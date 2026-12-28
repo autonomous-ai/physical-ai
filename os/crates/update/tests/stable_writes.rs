@@ -513,9 +513,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13038: the body owns the guarded fold. No installable files for it remain in the bundle.
         // #13038: posture comes with sit-back as one of its kinds, and the FAQ names both so.
         // #13038: the night is the lamp's own, by its owner's quiet hours. The skill that had it leaves the bundle.
+        // #13038: faq's knowledge says that what is heard and seen goes out over the internet, called or not. Text only.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "03e3b86ad64f0faf510b53da3ff555a0ad5b2f9d02d5a26e12c37ea718890fa5",
+            "0f191ef2d42fd9a7dfdbb64ade517bd4fe3eeb12993157597a922688a48b8b1d",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.

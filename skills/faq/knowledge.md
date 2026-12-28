@@ -52,7 +52,7 @@ Power button on my base
 - hold it about two seconds and I go to sleep.
 - hold it five to fifteen seconds and let go to turn me off.
 <!-- PAI_SHUTDOWN: on in the product -->
-Close the privacy switch to keep both microphones and my camera off. Leave it closed for privacy even if the power goes out.
+Close the privacy switch to keep both microphones and my camera off. Then nothing I would hear or see goes out over the internet. Leave it closed for privacy even if the power goes out.
 <!-- PAI_PRIVACY_CONTROLS: on in the product -->
 To start over, hold the RESET button in the hole on the back of my base for five seconds with a paperclip. This erases local data and settings.
 
@@ -79,7 +79,7 @@ I may say so when the air at your desk turns stuffy or dusty (`stuffy-air`). Tha
 
 ## guard_mode
 Guard mode (`guard-mode`) is an extra skill, not yet on every lamp. Where it's on, it watches your desk while you're out. Say "Lamp, keep an eye on things while I'm out", out loud at the lamp. A faint blue mark on my ring shows it's on.
-If messages are enabled I can send a text when someone comes to your desk. Guard mode keeps no pictures or recordings.
+If messages are enabled I can send a text when someone comes to your desk. Guard mode keeps no pictures or recordings. What I see and hear goes out over the internet to be understood, as at any other time.
 <!-- PAI_PRESENCE and PAI_SKILL_MESSAGES are on in the product. Guard mode is optional. -->
 Say "I'm back" to stop it. Sliding the privacy switch ends it too.
 
@@ -110,8 +110,9 @@ You can ask me to turn myself off by voice. This is built in. I fold my arm and 
 <!-- PAI_UNPLUG and PAI_UNPLUG_OFF_SOCKET: on in the product with PAI_SHUTDOWN -->
 
 ## memory
-By default, I don't save voice recordings on the lamp. I may send your speech to an online service to turn it into text.
-I keep a written journal of our talks and facts you ask me to remember until you ask me to forget them. Words and facts marked as coming from a guest expire after 30 days. A separate log of my replies and actions can include your words for up to a day.
+What is said near me and what my camera sees goes out over the internet to be understood, also when nobody calls me. So it is no longer between you and me alone, and I don't know what the services out there keep of it or who can look at it there. The privacy switch stops both: closed, I hear and see nothing, and nothing of it goes out.
+By default, I don't save voice recordings on the lamp.
+I keep a written journal of our talks and facts you ask me to remember until you ask me to forget them. Words and facts marked as coming from a guest expire after 30 days. A separate log of my replies and actions can include your words, and in words what else I heard and saw, for up to a day.
 For a special moment, I can save a picture and a description on the lamp. They have no time limit. When I forget everything about a person, I clear all saved moments because a picture can show more than one person.
 Name what you want me to forget, like "forget what I said about my bike". If you say "forget everything about me", I need to know who's asking and will ask you to confirm. If I learned your name and face before, I still know them after forgetting our conversations.
 I learn your face when you ask me to or agree to it. Say "Lamp, remember my face" or ask me separately to forget your face.
