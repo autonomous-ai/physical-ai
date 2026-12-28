@@ -64,6 +64,7 @@ notifications. Callers that still use sockets need no changes.
 | `memory/page` | `pai_msgs/MemoryPage` | pai-thought.service and pai-learn.service as root, pai-mind.service as pai | Only the page asks: yesterday's, today's, the place's, its own, one person's or a `learned` list, below ("The pages"); and, to pai-mind alone, all that is told in one answer (`told`, contract 0.239), to pai-thought that answer's one person (0.245) |
 | `memory/remember` | same | pai-thought.service as root (contract 0.103) | Only `{op: moment, at_unix_ms, feeling?, text}` with its JPEG attached, at most 512 KiB: kept for good as `Pages/moments/<unix ms>.jpg` and `.md`, never the store. Refused `no_picture`, `bad_picture`, `bad_moment`, or `full` at 512 MiB of moments |
 | `memory/remember` | same | pai-learn.service as root (contract 0.100) | Only `{op: learned, begin: true}`, answered the lists' mark, and `{op: learned, from: mark, list: [text]}`, at most 40, with `person` for one person's: that `learned` page, replaced, or refused `forgotten` when something was forgotten since the mark (below, "The pages"); never the store |
+| `memory/remember` | same | pai-learn.service as root (contract [0.527](contract/0.527.md)) | Only `{op: left_there, speaker, number, at_unix_ms}`: what the lamp asked in that exchange of theirs, they left there. Answered `left`, false when it is gone or isn't theirs |
 | `memory/recall` | same | pai-learn.service as root (contracts 0.100 and 0.239) | Only `{op: said_after, after, limit, person?}`: what that person said after the line with that number in the whole store, oldest first, the room's lines of theirs among them; with no person, all that stands with the room. And `{op: said_by, back}`: everybody who said something, each with the number their newest `back` lines come after |
 
 Use the socket request fields inside the service body. All five services
@@ -490,7 +491,8 @@ compared for equality. They do not give a time or an order.
 - **`last`** (contract 0.245) is the newest of what they and the lamp said to each
   other, at most 6 lines: their own, and the room's they were seen saying. An
   appended line of theirs is told right after its answer, on their topic alone, so no turn
-  waits on it. **`owner`** says whether they are the one the lamp lives with, and
+  waits on it. `left` (contract [0.527](contract/0.527.md)) is on one in which the lamp asked something and they left it
+  there, as `pai-learn` says it: it isn't told as they come back. **`owner`** says whether they are the one the lamp lives with, and
   **`name`** is told of everybody the eyes have a name for, asked of them
   (`eyes/who`, `{"list":true}`) each time this is made again.
 - **Made again from the pages and the store** after each ask that may have

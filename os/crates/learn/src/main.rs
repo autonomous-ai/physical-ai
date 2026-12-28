@@ -192,11 +192,12 @@ fn chat(
 async fn whole_answer(
     chat: &pai_mind::model::ChatModel,
     messages: Vec<serde_json::Value>,
+    what: &'static str,
 ) -> Result<String, String> {
     use pai_mind::model::{Ask, Model, Piece};
     let mut pieces = chat.ask(Ask {
         messages,
-        what: "a list to learn from",
+        what,
         ..Ask::default()
     });
     let mut text = String::new();
@@ -229,7 +230,7 @@ fn ask_list(
     input: &serde_json::Value,
 ) -> Result<Vec<String>, String> {
     let messages = pai_learn::list::ask(input)?;
-    let answer = runtime.block_on(whole_answer(chat, messages))?;
+    let answer = runtime.block_on(whole_answer(chat, messages, "a list to learn from"))?;
     pai_learn::list::read(&answer)
 }
 
@@ -276,7 +277,7 @@ const MEMORY_WITHIN: Duration = Duration::from_secs(5);
 /// `learned` page.
 fn learning(root: PathBuf, config: PathBuf, between: Arc<BetweenTalks>, stop: Arc<AtomicBool>) {
     use pai_bus::service::Client;
-    use pai_learn::learner;
+    use pai_learn::{learner, left};
     let opened = (|| -> Result<_, String> {
         let bus = Bus::new(&root).map_err(|error| format!("bus: {error}"))?;
         let client = |name: &str, ty: &str| {
@@ -304,8 +305,11 @@ fn learning(root: PathBuf, config: PathBuf, between: Arc<BetweenTalks>, stop: Ar
         remember,
         page,
         told: None,
+        between: between.clone(),
     };
     let mut learner = learner::Learner::default();
+    let mut left = left::Left::default();
+    let mut unasked: Option<String> = None;
     let mut tried: Option<u64> = None;
     let mut said: Option<String> = None;
     eprintln!(
@@ -323,7 +327,19 @@ fn learning(root: PathBuf, config: PathBuf, between: Arc<BetweenTalks>, stop: Ar
         lamp.told = pai_mind::time::zone_now().map(|(zone, _)| {
             Box::new(move |at| pai_mind::time::told(&zone, at)) as Box<dyn Fn(u64) -> String>
         });
-        match learner.round(&mut lamp) {
+        let lists = learner.round(&mut lamp);
+        // With the model out of reach for the lists, it is for this too.
+        if lists.is_ok() {
+            let (marked, why) = left.round(&mut lamp);
+            if marked > 0 {
+                eprintln!("pai-learn: {marked} exchanges that they left there");
+            }
+            if let Some(why) = why.as_ref().filter(|why| unasked.as_ref() != Some(why)) {
+                eprintln!("pai-learn: whether they left it there isn't known of all: {why}");
+            }
+            unasked = why;
+        }
+        match lists {
             Ok(Some(made)) => {
                 said = None;
                 eprintln!(
@@ -354,6 +370,7 @@ struct Lamp {
     page: pai_bus::service::Client,
     /// A time told where the lamp stands; none while that isn't known.
     told: Option<Box<dyn Fn(u64) -> String>>,
+    between: Arc<BetweenTalks>,
 }
 
 /// One private ask of memory.
@@ -385,6 +402,17 @@ impl pai_learn::learner::World for Lamp {
             None => pai_mind::time::told_now(),
             Some(at) => self.told.as_ref().map(|told| told(at)),
         }
+    }
+}
+
+impl pai_learn::left::Asks for Lamp {
+    fn answer(&mut self, messages: Vec<serde_json::Value>) -> Result<String, String> {
+        let chat = chat(&self.config, None, Some(pai_learn::list::TEMPERATURE))?;
+        self.runtime
+            .block_on(whole_answer(&chat, messages, "whether they left it there"))
+    }
+    fn between_talks(&self) -> bool {
+        self.between.now(monotonic_us())
     }
 }
 

@@ -75,6 +75,35 @@ pub struct LastLine {
     pub at_unix_ms: u64,
     pub heard: String,
     pub said: String,
+    /// The lamp asked them something in it, and they left it there (contract 0.527): not brought up as they come back.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub left: bool,
+}
+
+/// What `memory/remember` is told of an exchange that somebody left there (contract 0.527): `pai-learn` alone says it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LeftThere {
+    /// [`Self::OP`].
+    pub op: String,
+    /// Memory's id of who left it there.
+    pub speaker: String,
+    /// The exchange, by its number and its time as `said_after` gives them.
+    pub number: u64,
+    pub at_unix_ms: u64,
+}
+
+impl LeftThere {
+    pub const OP: &str = "left_there";
+
+    pub fn new(speaker: String, number: u64, at_unix_ms: u64) -> Self {
+        Self {
+            op: Self::OP.into(),
+            speaker,
+            number,
+            at_unix_ms,
+        }
+    }
 }
 
 /// One person, on their own topic. Not `pai_msgs/MemoryPerson`, which is the ask

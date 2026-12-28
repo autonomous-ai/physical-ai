@@ -100,6 +100,21 @@ which rules, is memory's: [memory-days.md](memory-days.md), "Nightly pass B" and
 - **To try one:** `tools/night-pages/night_pages.py` plays a night on the virtual lamp over a made-up month and writes down every
   entry beside the lines it rests on.
 
+## What they left there
+
+Contract [0.527](contract/0.527.md), `src/left.rs`. The lamp asked somebody something, and they went on to something else or
+said that they'd rather not. Told of it as they came back, it asked again.
+
+- **When:** right behind a round of the lists that went well, so between talks and at most once in 5 minutes. Before each question
+  it looks whether a talk has opened, and leaves the rest for the next round.
+- **What is asked:** each of a person's six newest exchanges, with what they said next in the same talk (at most 5 min on), once.
+  They are read anew each round (`said_by` with `back: 6`, then `said_after`), since what they say after a round can be what
+  leaves the last line there. After a restart they are asked once more, and nothing changes.
+- **The question** is `crates/learn/src/left-there.md`, with four answers: `answered`, `later`, `left`, `none`. Only `left` is told to
+  memory (`{op: "left_there"}`), which marks the exchange in the person's `last`.
+- **No answer** holds up no other exchange. It is asked again in the next round, and told as before until then.
+- **The journal** has how many were marked, never whose, and never a word.
+
 ## The engine off the lamp
 
 The list's engine runs once, off the bus:
