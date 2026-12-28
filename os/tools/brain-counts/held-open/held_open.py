@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""held_open.py BUS HH:MM:SS... : why did the line at that moment stay open so long after their last word?
+"""held_open.py [--journal JOURNAL] BUS HH:MM:SS... : why did the line at that moment stay open so long after their last word?
 
 BUS is a list's bus.jsonl[.gz] ({"t": topic, "at": unix ms, "b": body} a line) or a folder of a recording (hearing_turn.jsonl and so on).
 For each moment it takes the line that was open then or began last before it, and prints what was said of it, in ms from its last speech as
 the ear had it at the end: its pauses and when they went on (`hearing/turn`), what the mind said of each pause (`call/pause`), what was
-decided (`call/verdict`), and what else began or sounded meanwhile. The last column says what held it. No words."""
-import base64, datetime, gzip, json, os, sys
+decided (`call/verdict`), and what else began or sounded meanwhile. No words.
+
+Where the record has no `call/pause`, the journal of `pai-mind` says what became of each asking: how long they had been quiet, what it said
+and how long the model took. Of a journal's line only that is printed."""
+import base64, datetime, gzip, json, os, re, sys
 
 TOPICS = ("hearing/turn", "call/pause", "call/verdict", "hearing/line", "voice/state")
 
@@ -31,8 +34,24 @@ def read(path):
                     yield head["topic"], head["at_unix_ms"], head["at_us"], json.loads(base64.b64decode(one["payload_b64"]))
 
 
-def main(path, *moments):
+ASKED = re.compile(r"pai-call: line (\S+?), quiet for (\d+) ms, finished: (\w+) \(asked, (\d+) ms\)|pai-call: line (\S+?)(?: at a pause)?: no answer")
+
+
+def asked(journal):
+    found = {}
+    with (gzip.open if journal.endswith(".gz") else open)(journal, "rt", errors="replace") as lines:
+        for line in lines:
+            if one := ASKED.search(line):
+                found.setdefault(one[1] or one[5], []).append(f"quiet for {one[2]} ms, {one[3]}, the model took {one[4]} ms" if one[1] else "no answer")
+    return found
+
+
+def main(path, *moments, journal=None):
     said = sorted(read(path), key=lambda one: one[1])
+    told = asked(journal) if journal else {}
+    known = any(topic == "call/pause" for topic, *_ in said)
+    if not known and not journal:
+        print("call/pause isn't in this record: what the mind said of a pause can't be seen here, give the journal")
     if not said:
         return print("none of the topics is in there")
     # The bus's clock against Unix time, by what is told at once: the smallest lag of `since_us` behind when it was written down.
@@ -59,6 +78,8 @@ def main(path, *moments):
             continue
         last = max(pauses) / 1000 + lag
         print(f"\n{moment}: line {line[-9:]}, begun {(states[0][2] / 1000 + lag - last) / 1000:+.2f} s, over {(ended - last) / 1000:+.2f} s from its last speech; {len(pauses)} pauses")
+        for one in told.get(line, ()):
+            print(f"           asked  {one}")
         for topic, at, _, body in said:
             here = at - last
             if not states[0][0] - 500 <= at <= ended + 1500:
@@ -84,4 +105,6 @@ def main(path, *moments):
 if __name__ == "__main__":
     if len(sys.argv) < 3:
         sys.exit(__doc__)
-    main(*sys.argv[1:])
+    args = sys.argv[1:]
+    journal = args[1] if args[0] == "--journal" else None
+    main(*(args[2:] if journal else args), journal=journal)
