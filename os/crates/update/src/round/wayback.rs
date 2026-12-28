@@ -16,6 +16,18 @@ const CARRIED: &str = "/var/lib/pai-gate/carried-over";
 const VOICE_MUTE: &str = "/var/lib/pai/voice/mute/record.json";
 const GUARD: &str = "/var/lib/pai/voice/mute/record.json.restart-guard";
 const DEAD: &str = "the new voice did not come up after a restart";
+/// The question's steps that go to the speech and language services too.
+const LATER: [&str; 4] = ["hearing", "reply", "playback", "verification"];
+
+/// The new voice after a boot.
+enum Judged {
+    /// It came up and answered.
+    Answers,
+    /// Not up, twice, freshly started in between.
+    NotUp,
+    /// Up, and the question fails at a later step: asked again each round.
+    FailsLater(String),
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Mute {
@@ -181,7 +193,12 @@ impl super::Run<'_, '_> {
         let Some(off) = &state.old_voice else {
             return Ok(());
         };
-        if off.sequence != manifest.sequence {
+        // Only a switch from the old voice itself, whose links go after it.
+        let from_the_old_voice = self
+            .old_voice_links()
+            .iter()
+            .any(|link| self.config.on(link).symlink_metadata().is_ok());
+        if off.sequence != manifest.sequence || !from_the_old_voice {
             return Ok(());
         }
         let journal = self
@@ -252,7 +269,7 @@ impl super::Run<'_, '_> {
             return waits();
         }
         match self.new_voice_after_boot(&way) {
-            Ok(true) => {
+            Ok(Judged::Answers) => {
                 if let Err(error) = self.records.clear_way_back() {
                     self.say(&format!("the way back cannot be let go: {error}"));
                     return waits();
@@ -260,7 +277,13 @@ impl super::Run<'_, '_> {
                 self.say("the new voice answered after a restart");
                 None
             }
-            Ok(false) => {
+            // A newer build may be the mend: it does not wait. Its switch
+            // ends this way back, as it writes over what this one needs.
+            Ok(Judged::FailsLater(why)) => {
+                self.say(&format!("the new voice has not answered yet: {why}"));
+                None
+            }
+            Ok(Judged::NotUp) => {
                 let mut journal = way.journal.clone();
                 journal.refusing = Some(DEAD.into());
                 match self.records.save_journal(&journal) {
@@ -277,9 +300,21 @@ impl super::Run<'_, '_> {
         }
     }
 
-    /// Whether the new voice stays up and answers. An error: it cannot be
-    /// told, which is not dead.
-    fn new_voice_after_boot(&mut self, way: &WayBack) -> Result<bool, String> {
+    /// Before a switch writes anything: the way back kept from an earlier one
+    /// ends here, the units' former texts and programs being written over.
+    pub(super) fn end_way_back(&mut self, build: u64) -> Result<(), String> {
+        let way = self.records.way_back().map_err(|error| error.to_string())?;
+        if way.is_some_and(|way| way.journal.build.sequence != build) {
+            self.records
+                .clear_way_back()
+                .map_err(|error| format!("the way back cannot be let go: {error}"))?;
+            self.say("the way back to the old voice ends with this newer build");
+        }
+        Ok(())
+    }
+
+    /// An error: it cannot be told, which is not dead.
+    fn new_voice_after_boot(&mut self, way: &WayBack) -> Result<Judged, String> {
         let units: Vec<String> = question::PARTS
             .iter()
             .map(|part| format!("pai-{part}.service"))
@@ -289,33 +324,78 @@ impl super::Run<'_, '_> {
         if let Some(held) = states.iter().find(|state| state.held().is_some()) {
             return Err(format!("{} is held", held.unit));
         }
-        let mut watches: Vec<_> = question::PARTS
-            .iter()
-            .zip(&units)
-            .map(|(part, unit)| Watch::new(unit, part, Before::default()))
-            .collect();
-        if let Err((_, why, judged)) = self.watch(&mut watches) {
-            return if judged { Ok(false) } else { Err(why) };
+        let failed = match self.stays_and_answers(way, &units, 0)? {
+            Ok(None) => return Ok(Judged::Answers),
+            Ok(Some(later)) => return Ok(Judged::FailsLater(later)),
+            Err(why) => why,
+        };
+        // A lamp just booted is slow: once more, freshly started.
+        self.say(&format!(
+            "the new voice is started afresh and asked again: {failed}"
+        ));
+        let since = pai_bus::monotonic_us();
+        for unit in &units {
+            // One that is not there or cannot be started is found not
+            // running below.
+            if self
+                .config
+                .on(&format!("{}/{unit}", crate::added::UNITS))
+                .is_file()
+                && let Err(why) = self.world.systemd.restart(unit)
+            {
+                self.say(&why);
+            }
         }
-        if let Err(why) = self.check_voice(false, 0) {
-            self.say(&why);
-            return Ok(false);
-        }
+        Ok(match self.stays_and_answers(way, &units, since)? {
+            Ok(None) => Judged::Answers,
+            Ok(Some(later)) => Judged::FailsLater(later),
+            Err(why) => {
+                self.say(&why);
+                Judged::NotUp
+            }
+        })
+    }
+
+    /// One asking, of reports made after `since`: the outer error, it cannot
+    /// be told; the inner, what did not come up; inside that, the later step
+    /// that failed.
+    fn stays_and_answers(
+        &mut self,
+        way: &WayBack,
+        units: &[String],
+        since: u64,
+    ) -> Result<Result<Option<String>, String>, String> {
         let programs: BTreeMap<&str, PathBuf> = way
             .programs
             .iter()
             .map(|(part, path)| (part.as_str(), PathBuf::from(path)))
             .collect();
+        let mut watches: Vec<_> = question::PARTS
+            .iter()
+            .zip(units)
+            .map(|(part, unit)| Watch::new(unit, part, Before::default()))
+            .collect();
+        if let Err((_, why, judged)) = self.watch(&mut watches) {
+            return if judged { Ok(Err(why)) } else { Err(why) };
+        }
+        if let Err(why) = self.check_voice(false, since) {
+            return Ok(Err(why));
+        }
         self.listen(Duration::ZERO);
         match self
             .world
             .systemd
             .private_voice(&programs, way.journal.build.sequence, &mut || true)
         {
-            Ok(()) => Ok(true),
-            // Its later steps go to the speech and language services, whose
-            // own outage says nothing of the lamp's programs.
-            Err(why) if why.ends_with("failed at startup") => Ok(false),
+            Ok(()) => Ok(Ok(None)),
+            Err(why) if why.ends_with("failed at startup") => Ok(Err(why)),
+            Err(why)
+                if LATER
+                    .iter()
+                    .any(|step| why.ends_with(&format!("failed at {step}"))) =>
+            {
+                Ok(Ok(Some(why)))
+            }
             Err(why) => Err(why),
         }
     }

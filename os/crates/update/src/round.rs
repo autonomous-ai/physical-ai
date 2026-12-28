@@ -4169,6 +4169,9 @@ impl Run<'_, '_> {
             former_voice: self.former_voice,
             refusing: None,
         };
+        if let Err(why) = self.end_way_back(build.sequence) {
+            return Outcome::Failed(why);
+        }
         let keep = if handover {
             Ok(())
         } else {
