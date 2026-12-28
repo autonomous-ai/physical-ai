@@ -99,11 +99,10 @@ pub enum Word {
     Shut,
 }
 
-/// How long a word is gone by. Past it there is no word.
-pub const WORD_KEPT_US: u64 = 10_000_000;
-
 /// What the ears' health says of their microphone. One that did not open when last tried is only "closed",
 /// whatever was said since; "not permitted" takes somebody's word, never a permission that is only missing.
+/// A word is gone by as long as it holds (`GateSenses::LASTS`); `now` is when the words were last read, so
+/// that a device slow to open doesn't age the gate's word out and pass for a gate that says nothing.
 pub fn health_words(
     open: bool,
     does_not_open: bool,
@@ -111,7 +110,7 @@ pub fn health_words(
     now: u64,
 ) -> &'static str {
     let word = word
-        .filter(|(at, _)| now.saturating_sub(*at) < WORD_KEPT_US)
+        .filter(|(at, _)| now.saturating_sub(*at) < FRESH_US)
         .map(|(_, word)| word);
     match word {
         _ if open => "microphone observed open",

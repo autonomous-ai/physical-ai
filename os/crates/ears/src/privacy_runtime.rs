@@ -870,6 +870,8 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                 owner.invalidate()?;
                 shared.pcm.invalidate();
             }
+            // The gate's words were read up to here; an opening below may take long.
+            let heard = pai_ipc::monotonic_us();
             let permit = owner.maintain(pai_ipc::monotonic_us())?;
             if let Some(line) = unpermitted.note(permit.is_some(), pai_ipc::monotonic_us()) {
                 log(line);
@@ -946,7 +948,7 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                         owner.is_open(),
                         does_not_open,
                         owner.word(),
-                        reported,
+                        heard,
                     ),
                     observed_us: reported,
                 });

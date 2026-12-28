@@ -716,7 +716,7 @@ fn not_permitted_takes_somebodys_word() {
     }
     assert_eq!(words(None, START), RoomSound::SHUT_BY_GATE);
     let slide = said(false, "slide");
-    assert_eq!(words(slide, START + WORD_KEPT_US), RoomSound::SHUT_BY_GATE);
+    assert_eq!(words(slide, START + FRESH_US), RoomSound::SHUT_BY_GATE);
     assert_eq!(
         health_words(false, true, slide, later),
         "microphone observed closed"
