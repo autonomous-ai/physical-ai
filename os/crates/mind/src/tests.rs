@@ -23295,7 +23295,13 @@ async fn a_no_to_a_skill_turns_it_where_the_look_back_found_nothing() {
         );
         let stage = Arc::new(stage);
         let talk = Scripted::new(vec![Turn::says(&["Okay."]); 3]);
-        let senses = Arc::new(Nudged(Mutex::new(vec![water(whose)])));
+        // Its own answer to this line is over by the time that is asked, and told as its newest.
+        let okay = Own {
+            ago: Duration::ZERO,
+            text: "Okay.".into(),
+            ..water("l-1")
+        };
+        let senses = Arc::new(Nudged(Mutex::new(vec![water(whose), okay])));
         let mind = Mind::new(
             talk,
             senses.clone(),
@@ -23333,7 +23339,7 @@ async fn a_no_to_a_skill_turns_it_where_the_look_back_found_nothing() {
             .words;
         for told in [
             "Suggests a sip of water.",
-            "\"How about a sip of water?\"",
+            "4 s ago it said: \"How about a sip of water?\"",
             "\"Not today, thanks.\"",
         ] {
             assert!(question.contains(told), "{told}: {question}");
@@ -23344,7 +23350,7 @@ async fn a_no_to_a_skill_turns_it_where_the_look_back_found_nothing() {
         assert_eq!(turns().last().unwrap()["to"], "on", "{case}");
         let last = thinks.asked().pop().unwrap().words;
         assert!(
-            last.contains("They have told it to leave that"),
+            last.contains("ago they told it to leave that, and it does."),
             "{case}: {last}"
         );
         let before = thinks.asked().len();

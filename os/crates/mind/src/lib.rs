@@ -2675,7 +2675,7 @@ impl Mind {
         // Whether somebody was asked if the answer is counted on, once for all its looks.
         let (mut counted, mut counts) = (false, true);
         // Whether it was asked what they said of a skill ([`a_no`]), once.
-        let mut asked_a_no = false;
+        let (mut asked_a_no, mut failed) = (false, false);
         // Its words are out, and nobody waits: the next ask is a look back at what they left undone ([`undone`]). One
         // follows another until it calls nothing; what one of them couldn't do is told, and that ends the answer.
         let (mut looks, mut looked) = (false, false);
@@ -2708,20 +2708,33 @@ impl Mind {
                     }
                     false => Some(Vec::new()),
                 };
-                let Some(calls) = undone else {
-                    return ended::WHOLE;
+                // One that had no answer leaves the question what they said of a skill as open as one that found nothing.
+                let calls = match undone {
+                    Some(calls) => calls,
+                    None if self.newest.load(Ordering::SeqCst) == turn
+                        && !answer.out.is_closed() =>
+                    {
+                        failed = true;
+                        Vec::new()
+                    }
+                    None => return ended::WHOLE,
                 };
                 // A skill's own function by its name there, "run_skill".
                 let calls: Vec<Call> = (calls.into_iter())
                     .filter(|call| undone::may_follow(&acts::as_run(call.clone(), &skills).name))
                     .collect();
                 // Where nothing was left to do, a no to what a skill had it say can still have gone by.
-                match calls.is_empty() && !std::mem::replace(&mut asked_a_no, true) {
+                let calls = match calls.is_empty() && !std::mem::replace(&mut asked_a_no, true) {
                     true => (self.told_of_a_skill(turn, line, &ask, answer).await)
                         .into_iter()
                         .collect(),
                     false => calls,
+                };
+                // The look stays open then: the next line is told what was done.
+                if failed && calls.is_empty() {
+                    return ended::WHOLE;
                 }
+                calls
             } else {
                 match with_yes.take() {
                     Some(calls) => calls,
@@ -3166,10 +3179,13 @@ impl Mind {
             return None;
         }
         let own = self.last_lines(std::slice::from_ref(&line.line)).await;
-        let last = (own.iter().rev().filter(|own| own.lamps())).min_by_key(|own| own.ago);
-        let its_words = last.and_then(|own| Some((self.held.skill_of(&own.of)?, own.text.clone())));
+        // Its answer to this very line may be over by now, and told as its newest.
+        let before = |own: &&Own| own.lamps() && !own.of.contains(&line.line);
+        let last = (own.iter().rev().filter(before)).min_by_key(|own| own.ago);
+        let its_words =
+            last.and_then(|own| Some((self.held.skill_of(&own.of)?, own.text.clone(), own.ago)));
         let (skill, before) = match its_words {
-            Some((skill, words)) => (skill, a_no::Before::Said(words)),
+            Some((skill, words, ago)) => (skill, a_no::Before::Said(words, ago)),
             None => {
                 let deed = deeds.last()?;
                 let skills = deed.call.args["skills"].as_array()?;
@@ -3177,7 +3193,8 @@ impl Mind {
                     return None;
                 };
                 let off = turned(&deed.call.name) && deed.call.args["to"] != "on";
-                let left = off.then_some(a_no::Before::Left)?;
+                let since_us = clock::now_us().saturating_sub(deed.at_us);
+                let left = off.then_some(a_no::Before::Left(Duration::from_micros(since_us)))?;
                 (skill.as_str()?.to_owned(), left)
             }
         };
