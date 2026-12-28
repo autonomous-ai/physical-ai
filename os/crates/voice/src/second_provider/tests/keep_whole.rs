@@ -236,7 +236,9 @@ fn a_change_said_beside_another_call_is_that_calls() {
 }
 
 /// A long story is said sentence by sentence, its first after one sentence,
-/// whole and with no note.
+/// whole and with no note. Its first sentence, "Okay.", is a lone word, so
+/// it is said joined with the sentence after it (lamp-9e5f, 26 Dec: a lone
+/// first piece paused about 0.5 s after it).
 #[test]
 fn a_long_story_is_said_sentence_by_sentence() {
     let reply = "Okay. Here's a short one. A lamp once lit a room. Everyone smiled. The end.";
@@ -244,9 +246,9 @@ fn a_long_story_is_said_sentence_by_sentence() {
     assert!(!went.noted, "{went:?}");
     assert_eq!(went.rounds, 1, "{went:?}");
     assert!(
-        went.said
-            .first()
-            .is_some_and(|said| said.trim_start_matches("said:").trim() == "Okay."),
+        went.said.first().is_some_and(
+            |said| said.trim_start_matches("said:").trim() == "Okay. Here's a short one."
+        ),
         "{went:?}"
     );
     assert!(

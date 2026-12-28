@@ -230,14 +230,47 @@ kê), và `reason` là bước nó đã tới (`job::Said`):
 | `fetching` | quyền cập nhật theo đợt: chưa có, hoặc đèn nằm ngoài phần được cấp |
 | `switching` | sau khi có quyền, cho đến lúc khởi động tác vụ |
 
+Phần cloud của 21233 được dựng trước khi có `detail`, `updater` và
+`hardware` nên bỏ cả ba, nhưng chuyển nguyên `reason`. Vì vậy `reason` của
+lần thử bị hoãn mang thêm các thông tin đó sau tên bước, dạng `;tên=giá trị`
+(`status::Telling::finish_beside_old`), ví dụ
+`switching;detail=unit_snapshot;unit=lamp-voice.service;updater=20/e8c98f392f77;hat=v1/board;body=unknown;sound=c-media+usb-mic`:
+
+| Tên | Cho biết |
+|---|---|
+| `detail` | điều gì chặn lần thử ([các tên](#vì-sao-một-lượt-cập-nhật-bị-từ-chối)) |
+| `unit` | dịch vụ đầu tiên của sản phẩm mà lý do trong nhật ký nhắc tới, nếu có |
+| `run` | mục trong `/run` mà lý do `runtime_path` nói tới, nếu có |
+| `before` | vì sao lần chuyển trước bị trả về, dùng cùng các tên như `detail`: chỉ khi `migration-reversed.json` có ghi lỗi và không phải do người dùng tự trả về |
+| `updater` | mức của trình cập nhật đang chạy và 12 ký tự đầu của mã băm |
+| `hat`, `body`, `sound` | [phần cứng](#phần-cứng-của-đèn-hardware): `hat` kèm nơi đọc được, các card âm thanh nối bằng `+` |
+
+Tên nào không có thông tin thì được bỏ qua. Chỉ báo các tên cố định, dịch vụ
+và mục do chính sản phẩm liệt kê, và mã băm, không bao giờ báo dịch vụ của
+ứng dụng hay nội dung lý do. Bên đọc lấy tên bước đến dấu `;` đầu tiên. Cảnh
+báo cập nhật của 21233 chỉ biết các tên bước đứng một mình, nên cảnh báo cho
+lần thử này không có mã. `reason` của đèn đã đổi tên vẫn chỉ là tên bước.
+Đèn còn chạy sản phẩm cũ mà `reason` chỉ có tên bước là đang chạy trình cập
+nhật có trước thay đổi này.
+
 Đèn dưới 21233 cài bước 21233 đã ký rồi đi lại các bước kiểm tra, nên lần
 thử dừng ở đó báo `checking`.
 
 Cùng một lý do hoãn lặp lại mỗi 900 giây được coi là cùng một kết quả,
-nên cảnh báo của sản phẩm cũ chỉ gửi một lần, và gửi lại khi bước dừng
-thay đổi. Khi Auto update tắt, lần thử vẫn kết thúc `not-quiet`, với bản
+nên cảnh báo của sản phẩm cũ chỉ gửi một lần cho mỗi bản trên kênh, không
+gửi lại khi bước dừng hay thông tin kèm theo thay đổi, vì nó không đọc được
+`reason` có kèm thông tin. Khi Auto update tắt, lần thử vẫn kết thúc `not-quiet`, với bản
 đang chờ người dùng bấm Update now. Nội dung lý do hoãn vẫn chỉ nằm trong
 nhật ký của lamp-update, dạng `automatic migration deferred: …`.
+
+Trước khi chuyển đổi, trình cập nhật đọc `lamp-update-harness.service` và
+chỉ nhận nội dung do một bản của chúng ta ghi: của 21233, hoặc một trong
+năm nội dung mà các bản trước 20336 đã ghi (`migration/host/late.rs`, theo
+SHA-256). Chỉ vòng cập nhật nào khởi động trình cài Harness mới ghi lại
+tệp này, nên đèn đã có Harness từ trước vẫn giữ nội dung cũ. Nội dung khác
+sẽ hoãn lần chuyển đổi ("unexpected generated installation during
+return"). Khi quay lại, nội dung của 21233 được ghi trở lại nếu bản mới đã
+ghi nội dung của nó; nội dung cũ còn nguyên thì được để yên.
 
 Quy trình thiết lập giữ lại một lần thử chuyển đổi tự động như cách nó giữ
 một vòng cập nhật thường (#3689): tối đa `walk::MOST_HELD` lần thử, đếm
@@ -735,7 +768,16 @@ danh sách chuyển: đó là cách một đèn khách chuyển trên nguồn st
 các vòng cập nhật của nó trước một đợt (#12192, gate trước một đợt, bên dưới). Những
 đèn mà tỷ lệ 10% nhận được cố định theo tên máy của từng đèn và SHA-256 của
 phong bì bản phát hành (`member`), nên biết được ngay khi phong bì đã ký,
-trước khi công bố quyền:
+trước khi công bố quyền.
+
+Tên máy được đọc lại ở mỗi lần kiểm tra quyền (`rollout::authorize_for`), và
+phải là `lamp-` cùng bốn ký tự hex viết thường. Khi lamp-update chạy không có
+`--lamp`, như mọi unit của sản phẩm vẫn chạy, định danh là tên máy lúc kiểm
+tra, không phải tên nó đọc lúc khởi động (`Config::lamp_from_host`): điểm phát
+Wi-Fi của bước cài đặt đặt tên `lamp-xxxx` cho đèn mới sau khi lamp-update đã
+chạy, và một tên chỉ đọc một lần khiến mọi vòng bị từ chối `rollout_identity`
+cho tới khi khởi động lại (#12192 c8054687844, đèn 21233 trên nguồn stable).
+`--lamp` ghi trên dòng lệnh vẫn phải trùng tên máy. Để in các đèn được nhận:
 
     python3 -IB .github/scripts/lampos-rollout-members.py \
         --envelope-sha256 <github_envelope_sha256> [--share-bps 1000] < hosts.txt
@@ -1054,8 +1096,13 @@ Trên máy kiểm thử, chạy trình cập nhật đã xác nhận bằng lệ
 Dùng thư mục đã ghim và SHA256 của phong bì có chữ ký đã duyệt. Lệnh
 giữ khóa cập nhật, dùng khóa công khai và tên máy đã cài, yêu cầu máy đã
 thiết lập xong, có cơ chế khôi phục độc lập, đúng trình cập nhật đã xác
-nhận và giấy phép kiểm thử còn hạn ghi đúng máy này. **Hiện tại mọi máy HAT
-v2 đều bị giữ lại** (Leo trên #12192, c7984578274): máy có bất kỳ dấu vết nào
+nhận và giấy phép kiểm thử còn hạn ghi đúng máy này. **Từ 25/12 không máy HAT
+v2 nào bị giữ** (Leo, HAT v2 tới tay người dùng): `HATV2_MOVES` đã bật, các
+kiểm tra bên dưới quyết định máy HAT v2 nào chuyển, không cần giấy phép Gate,
+và máy từng bị giữ sau khi đổi tên thì ra khỏi vòng chỉ-trình-cập-nhật để chạy
+các bước của agent (gateway keeper, Harness, Hermes, OpenClaw; hw-first
+c8050428241). **Trước đó mọi máy HAT v2 đều bị giữ lại** (Leo trên #12192,
+c7984578274): máy có bất kỳ dấu vết nào
 của bộ công cụ (dịch vụ thay thế nút reset, trình đọc riêng tư, các chân mà
 cách dev đã để riêng, hoặc drop-in dev dưới một trong hai unit Controls) bị từ
 chối "HAT v2 reset kit present; rename held for its handoff" trước các kiểm
@@ -1071,8 +1118,8 @@ rename held". Máy không phân biệt được (chân đang bị dùng, không 
 đổi mức trong lúc đọc) bị từ chối "cannot tell a HAT v1 board from a v2; rename
 held", kèm nguyên nhân, và được hỏi lại ở vòng sau. Khi dưới thư mục gốc không
 có chip này, như ở bản chụp đĩa, chỉ các tệp của bộ công cụ được đọc.
-Đó là `HATV2_MOVES` trong `migration/job.rs`, đang tắt; khi bật, các kiểm tra
-bên dưới quyết định. **Máy thử Gate là ngoại lệ** (Lead, #12192 c7991906886,
+Đó là `HATV2_MOVES` trong `migration/job.rs`, bật từ 25/12; khi bật, các kiểm
+tra bên dưới quyết định. Khi còn tắt, **máy thử Gate là ngoại lệ** (Lead, #12192 c7991906886,
 để R11a, R11d và R11e2 thử lần chuyển thật): máy HAT v2 được một giấy phép Gate
 còn hạn ghi tên cho bản phát hành đang có thì không bị giữ, và các kiểm tra bên
 dưới quyết định nó có chuyển hay không (`hatv2_held`, cách đọc của bước kiểm
@@ -1884,6 +1931,18 @@ của một part mà đèn có. Tệp của part thay tệp của cấu hình �
 cấu hình đó đã phát hành. Đèn v1, hay đèn không có part nào, không ghi tệp
 nào trong số đó, không ghi nhận part nào và không báo gì về chúng. Đèn bật
 công tắc ảnh hệ thống vẫn ghi như trước.
+
+Đèn đã chạy bản dựng như vậy mà chưa có tệp của part, như đèn 21233 sau
+migration job (job không ghi tệp nào của ảnh hệ thống, #12192 R16b trên
+25554), hay đèn mà part chỉ được nhận ra sau lần chuyển, sẽ nhận các tệp đó ở
+lượt kế tiếp (`Run::parts_owed`): lượt đó đọc part, ghi nhận part, lập kế hoạch
+cho cùng tập tệp đó, rồi chuyển sang chính bản dựng đang chạy chỉ với các tệp
+đó. Khi một lượt thấy không còn gì phải ghi (không có part, tệp đã là của bản
+dựng hoặc được giữ lại, hoặc bản dựng đã bị trả lại trên đèn này), `parts-seen`
+trong thư mục records lưu số của bản dựng, và board không được đọc lại cho bản
+dựng đó nữa. Tệp của part không cần unit của nó: sau khi ghi,
+`systemctl try-restart lamp-amp-auto.service` được chạy, và nếu đèn không có
+unit đó thì lỗi chỉ được báo (`image::after`).
 
 ## Nhật ký hệ thống (#7254)
 

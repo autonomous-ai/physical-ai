@@ -566,7 +566,7 @@ def _doctor(args: argparse.Namespace) -> int:
     if reached.looked >= _SLOW_LOOKUP:  # every command by name pays it: the address is quicker
         at = address if port == client.DEFAULT_PORT else _hostport(address, port)
         check(True, f"{host} is {said_all}, but looking it up took {reached.looked:.1f} s",
-              f"export ROBOT={at}, and open Mirror at {_page(address, port)}", note=True)
+              f"export ROBOT={at}, and open the viewer at {_page(address, port)}", note=True)
     else:
         check(True, f"{host} is {said_all}" if reached.tried != [host] else f"the address is {host}")
     if reached.error is not None:
@@ -959,7 +959,7 @@ def _sim(args: argparse.Namespace) -> int:
     topics and services, the body (gestures and moves, said on body/gesture; body/limits; the
     lamp's clock), the ring's word on each light and what it draws, the agent (think slow) and
     the apps (pai program deploy's programs, run here as the bridge runs them, ended with it), each taking
-    a robot's time unless --fast. Mirror shows its words and can read them aloud. It prints the line that
+    a robot's time unless --fast. The viewer shows its words and can read them aloud. It prints the line that
     points pai and programs at it (the Mac 3 teams' run: a game and a focus buddy built against
     it before any robot; the owner, 3 Dec: "pai fake sounds weird")."""
     if (args.check or args.example) and (args.what != "play" or not args.value or args.value=="stop"):
@@ -991,7 +991,7 @@ def _sim(args: argparse.Namespace) -> int:
                          "choose an available port and try again", args.json)
         bridge = testing.lamp_bridge(host="127.0.0.1", port=0, record=False, fast=args.fast, trust=trust)
     if args.mirror and not (Path(args.mirror) / "index.html").is_file():
-        raise _Usage(f"no Mirror build in {args.mirror}: it has no index.html")
+        raise _Usage(f"no viewer build in {args.mirror}: it has no index.html")
     if args.drop:  # as a hand holding the robot: the body's why, and its reason (#9484)
         testing.FakeBody(bridge, drop=True, why="dropped: held by a hand", reason="a hand holds it")
     else:

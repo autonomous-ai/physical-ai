@@ -27,7 +27,7 @@ It prints:
 {"ready": true}
 ```
 
-In Mirror, open **Tools** and find `demo/team` under **Topics**.
+In the viewer, open **Tools** and find `demo/team` under **Topics**.
 
 For an event, open another client terminal. Activate the same environment,
 check the selected name with `pai robot ls` and run

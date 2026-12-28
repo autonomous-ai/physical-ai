@@ -53,7 +53,18 @@ pub const FIRST_WORDS_ENVIRONMENT: &str = "PAI_FIRST_WORDS";
 
 /// Whether the voice's environment says `kept`.
 pub fn first_words_kept() -> bool {
+    #[cfg(test)]
+    if let Some(kept) = TEST_FIRST_WORDS.with(std::cell::Cell::get) {
+        return kept;
+    }
     pai_env::var(FIRST_WORDS_ENVIRONMENT).ok().as_deref() == Some("kept")
+}
+
+#[cfg(test)]
+thread_local! {
+    /// A loop test's [`first_words_kept`], in place of the environment's.
+    pub(crate) static TEST_FIRST_WORDS: std::cell::Cell<Option<bool>> =
+        const { std::cell::Cell::new(None) };
 }
 
 /// With first words kept, how far back a yield's request may begin: 1.6 s,

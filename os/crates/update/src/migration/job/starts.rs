@@ -7,8 +7,11 @@ use std::{collections::BTreeSet, fs, io, path::Path};
 pub(super) fn admit(manager: &mut dyn Systemd) -> Result<(), String> {
     let names = ["lampos.target", "pai.target", "lamp-health.service"].map(String::from);
     let live = active(&names, manager.states(&names)?)?;
-    if live != BTreeSet::from([names[0].clone(), names[2].clone()]) {
-        return Err("need active legacy target and health with candidate target inactive".into());
+    let wanted = BTreeSet::from([names[0].clone(), names[2].clone()]);
+    if let Some(name) = live.symmetric_difference(&wanted).next() {
+        return Err(format!(
+            "need active legacy target and health with candidate target inactive: {name}"
+        ));
     }
     Ok(())
 }

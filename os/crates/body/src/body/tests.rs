@@ -17830,19 +17830,18 @@ fn with_own_ranges_a_roll_resting_near_its_stop_is_taken_hold_of_at_start() {
 
 /// #3558: the head and base held where they are in one write (`send_holds`)
 /// are checked against their own ranges, as a hold of one joint is; the same
-/// goals sent as motion (`send_goals`) are still refused.
+/// goals sent as motion (`send_goals`) are held to their windows.
 #[test]
-fn with_own_ranges_a_hold_of_the_head_near_its_stop_is_written_and_motion_is_not() {
+fn with_own_ranges_a_hold_of_the_head_near_its_stop_is_written_and_motion_is_held_inside() {
     let (mut lamp, mut clock) = folded(Duration::from_secs(8));
     let mut bus = Bus::new(&mut lamp, &mut clock, None);
     bus.windows = PAI_52E6_RANGES.map(own_window);
     bus.ranges = PAI_52E6_RANGES;
     let hold = [2_000, 2_410, 2_015];
-    assert!(bus.send_goals(hold, None).is_err());
-    assert!(matches!(
-        bus.refused.take(),
-        Some(Stop::Window { goal: 2_410, .. })
-    ));
+    let top = bus.window(Joint::WristRoll).1;
+    assert_eq!(bus.send_goals(hold, None), Ok([2_000, top, 2_015]));
+    assert_eq!(bus.goals[Joint::WristRoll.index()], Some(top));
+    assert_eq!(bus.refused, None);
     assert_eq!(bus.send_holds(hold, None), Ok(()));
     assert_eq!(bus.goals[Joint::WristRoll.index()], Some(2_410));
     assert_eq!(bus.refused, None);
@@ -18301,6 +18300,415 @@ fn a_head_joint_given_way_under_a_gentle_hand_is_said_as_a_hand() {
     let (report, hand) = ran(Mood::Listening, &|_| {});
     assert_eq!(report.stalls, [0; 5], "{report:?}");
     assert!(hand.is_empty(), "{hand:?}");
+}
+
+/// The same gentle hand, on a roll whose servo's own range ends near where the hand takes it (2018):
+/// inside the range, on its end, or up to 6 counts past it. The joint is held at that end, the hand is
+/// said and the run goes on; the goal at the place read ended it, with the arm let go.
+#[test]
+fn a_gentle_hand_past_the_end_of_a_joints_range_is_said_and_the_run_goes_on() {
+    let s = Duration::from_secs;
+    // From 7 s it stands and rests. Earlier the hand is there as it wakes and first rests.
+    let cases = [0, 1, 2, 3, 7]
+        .into_iter()
+        .flat_map(|from| [2_010, 2_018, 2_019, 2_020, 2_022, 2_024].map(|low| (from, low)));
+    for (from, lowest) in cases {
+        let what = format!("a hand from {from} s, the range from {lowest}");
+        let (mut lamp, mut clock) = folded(s(45));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        lamp.hand = Some((s(from), s(60), ROLL, 2_018.0));
+        lamp.strains = vec![(s(from), s(60), ROLL, 116)];
+        lamp.servos[ROLL].range = (lowest, 4_095);
+        let time = clock.time.clone();
+        let (mut hands, mut least) = (0, u16::MAX);
+        let report = run_standing(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                own_ranges: true,
+                ..giving_way(GiveWay::Return)
+            },
+            Some(HOME),
+            Some(standing(100, 60)),
+            || Some((Mood::Resting, 100)),
+            |glimpse| {
+                hands += u32::from(glimpse.hand && time.get() >= s(7));
+                least = least.min(glimpse.goals[1]);
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{what}: {report:?}");
+        assert!(least >= lowest, "{what}: held at {least}");
+        if from == 7 {
+            assert!(report.stalls[1] >= 1, "{what}: {report:?}");
+            assert!(hands > 0, "{what}: never said a hand");
+            assert_eq!(least, lowest.max(2_018), "{what}");
+        }
+    }
+}
+
+/// A hand holds the roll 6 counts past the end of its servo's range (2018, the range from 2024) from
+/// `from` on, as a lamp woken from a power cut stands; the pose and the cancel are the caller's.
+fn woken_under_a_hand(
+    from: Duration,
+    cancel: Duration,
+    hand_at: f32,
+    lowest: u16,
+    mood: Mood,
+    load: Option<(Duration, usize, u16)>,
+    push: Option<(Duration, usize, f32)>,
+) -> BodyReport {
+    let (mut lamp, mut clock) = folded(cancel);
+    lamp.may_take_hold = true;
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    for (index, at) in [
+        (YAW, 1_958.0),
+        (1, 2_045.0),
+        (2, 2_083.0),
+        (ROLL, 2_100.0),
+        (PITCH, 2_034.0),
+    ] {
+        let servo = &mut lamp.servos[index];
+        (servo.position, servo.goal, servo.torque, servo.status) = (at, 0, 0, 0);
+    }
+    lamp.hand = Some((from, Duration::from_secs(60), ROLL, hand_at));
+    lamp.strains = vec![(from, Duration::from_secs(60), ROLL, 116)];
+    if let Some((at, servo, load)) = load {
+        lamp.strains
+            .push((at, at + Duration::from_secs(3), servo, load));
+    }
+    lamp.event = push.map(|(at, servo, by)| (at, servo, Event::Push(by)));
+    lamp.servos[ROLL].range = (lowest, 4_095);
+    run_standing(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            own_ranges: true,
+            wake: true,
+            torque_on: true,
+            ..giving_way(GiveWay::Return)
+        },
+        Some(HOME),
+        Some(standing(100, 8)),
+        move || Some((mood, 100)),
+        |_| {},
+    )
+}
+
+/// A joint that gave way is commanded where it was read, and on the next steps that command was
+/// written as its goal: past the end of the range it was refused.
+#[test]
+fn a_head_joint_that_gave_way_past_the_end_of_its_range_is_held_inside_it() {
+    let ms = Duration::from_millis;
+    for from in [0, 500, 2_000, 5_000] {
+        let report = woken_under_a_hand(
+            ms(from),
+            ms(14_000),
+            2_018.0,
+            2_024,
+            Mood::Listening,
+            None,
+            None,
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "from {from} ms: {report:?}");
+    }
+}
+
+/// Asked to stop while it wakes under such a hand: the lamp is held, the roll at the end of its range.
+#[test]
+fn a_wake_that_stops_under_a_hand_past_the_end_of_a_range_still_holds_the_lamp() {
+    let ms = Duration::from_millis;
+    for cancel in [300, 4_000] {
+        let report = woken_under_a_hand(
+            ms(0),
+            ms(cancel),
+            2_018.0,
+            2_024,
+            Mood::Listening,
+            None,
+            None,
+        );
+        assert_eq!(
+            report.stop,
+            Stop::Cancelled,
+            "cancel {cancel} ms: {report:?}"
+        );
+        let held = report.held_at.map(|held| held[1]);
+        // Early in the wake the roll is still on its way to the hand: held where it then is.
+        assert!(
+            held.is_some_and(|held| held >= 2_024),
+            "cancel {cancel} ms: {report:?}"
+        );
+        if cancel > 300 {
+            assert_eq!(held, Some(2_024), "cancel {cancel} ms: {report:?}");
+        }
+    }
+}
+
+/// A wake that ends with the joint farther from home than it may be tracked takes its goal where it
+/// reads: past the end of the range, that is the end.
+#[test]
+fn a_wake_that_ends_under_a_hand_past_the_end_of_a_range_runs_on() {
+    let ms = Duration::from_millis;
+    let report = woken_under_a_hand(ms(0), ms(14_000), 2_006.0, 2_012, Mood::Resting, None, None);
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+}
+
+/// A joint that arrives at rest under such a hand takes its hold inside the range.
+#[test]
+fn a_joint_that_arrives_under_a_hand_past_the_end_of_a_range_is_held_inside_it() {
+    let ms = Duration::from_millis;
+    let report = woken_under_a_hand(
+        ms(15_000),
+        ms(60_000),
+        2_018.0,
+        2_024,
+        Mood::Resting,
+        None,
+        Some((ms(200), 1, 300.0)),
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+}
+
+/// A run ended by another joint's load under such a hand is still held where it lies.
+#[test]
+fn a_run_that_ends_under_a_hand_past_the_end_of_a_range_still_holds_the_lamp() {
+    let (mut lamp, mut clock) = folded(Duration::from_millis(1_500));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    lamp.hand = Some((Duration::ZERO, Duration::from_secs(60), ROLL, 2_018.0));
+    lamp.strains = vec![
+        (Duration::ZERO, Duration::from_secs(60), ROLL, 116),
+        (
+            Duration::from_millis(600),
+            Duration::from_millis(3_600),
+            YAW,
+            600,
+        ),
+    ];
+    lamp.servos[ROLL].range = (2_024, 4_095);
+    let report = run_standing(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            own_ranges: true,
+            ..giving_way(GiveWay::Return)
+        },
+        Some(HOME),
+        Some(standing(100, 8)),
+        || Some((Mood::Resting, 100)),
+        |_| {},
+    );
+    assert!(matches!(report.stop, Stop::Load { .. }), "{report:?}");
+    assert_eq!(
+        report.held_at.map(|held| held[1]),
+        Some(2_024),
+        "{report:?}"
+    );
+}
+
+/// The same hand, there from the start as a lamp let go wakes from power-up: listening as well as resting
+/// (eighth's case on #12831: a joint given way is commanded where it is read, 2018, and its goal went there).
+#[test]
+fn a_lamp_that_wakes_with_a_hand_past_the_end_of_a_joints_range_goes_on() {
+    let s = Duration::from_secs;
+    for mood in [Mood::Resting, Mood::Listening] {
+        for lowest in [2_010, 2_018, 2_020, 2_022, 2_024] {
+            let what = format!("{mood:?}, the range from {lowest}");
+            let (mut lamp, mut clock) = folded(s(30));
+            lamp.may_take_hold = true;
+            lamp.arm_moves = true;
+            lamp.overload_clears = 1;
+            for (servo, at) in
+                (lamp.servos.iter_mut()).zip([1_958.0, 2_045.0, 2_083.0, 2_100.0, 2_034.0])
+            {
+                (servo.position, servo.goal, servo.torque, servo.status) = (at, 0, 0, 0);
+            }
+            lamp.hand = Some((s(0), s(60), ROLL, 2_018.0));
+            lamp.strains = vec![(s(0), s(60), ROLL, 116)];
+            lamp.servos[ROLL].range = (lowest, 4_095);
+            let mut least = u16::MAX;
+            let report = run_standing(
+                &mut lamp,
+                &mut clock,
+                Limits {
+                    torque_on: true,
+                    wake: true,
+                    own_ranges: true,
+                    ..giving_way(GiveWay::Return)
+                },
+                Some(HOME),
+                Some(standing(100, 60)),
+                || Some((mood, 100)),
+                |glimpse| least = least.min(glimpse.goals[1]),
+            );
+            assert_eq!(report.stop, Stop::Cancelled, "{what}: {report:?}");
+            assert!(least >= lowest, "{what}: asked for {least}");
+        }
+    }
+}
+
+/// A standing lamp under `--limp on` that a hand on its base stops, so that it lets its head go and
+/// takes it up again, with a second hand holding the roll at `at` from `from` on, its servo's range
+/// beginning at `lowest`.
+fn slumped_under_a_hand(from: Duration, at: f32, lowest: u16) -> (BodyReport, Lamp) {
+    let ms = Duration::from_millis;
+    let (mut lamp, mut clock) = folded(ms(30_000));
+    lamp.may_take_hold = true;
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    for (index, place) in [
+        (YAW, 2_035.0),
+        (1, 2_600.0),
+        (2, 2_550.0),
+        (ROLL, 2_035.0),
+        (PITCH, 1_900.0),
+    ] {
+        let servo = &mut lamp.servos[index];
+        (servo.position, servo.goal, servo.status) = (place, place as u16, 0);
+    }
+    lamp.hands = vec![(ms(1_500), ms(3_000), YAW, 2_065.0)];
+    lamp.hand = Some((from, ms(60_000), ROLL, at));
+    lamp.strains = vec![
+        (ms(1_500), ms(3_000), YAW, 600),
+        (from, ms(60_000), ROLL, 116),
+    ];
+    lamp.servos[ROLL].range = (lowest, 4_095);
+    let report = run_standing(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            own_ranges: true,
+            limp: true,
+            torque_on: true,
+            ..giving_way(GiveWay::Return)
+        },
+        Some(HOME),
+        Some(standing(100, 8)),
+        || Some((Mood::Resting, 100)),
+        |_| {},
+    );
+    (report, lamp)
+}
+
+/// The take-up after a slump, with the head's torque off: a head joint up to `TAKE_HOLD_SLACK` past
+/// the end of its range is held at that end.
+#[test]
+fn a_head_joint_a_little_past_its_range_is_taken_up_again_after_a_slump() {
+    let ms = Duration::from_millis;
+    for from in [2_500, 3_000, 5_000] {
+        let (report, _) = slumped_under_a_hand(ms(from), 1_984.0, 1_990);
+        assert_eq!(report.stop, Stop::Cancelled, "from {from} ms: {report:?}");
+        assert!(!report.released.is_empty(), "no slump: {report:?}");
+    }
+}
+
+/// Farther past than that (13 counts, or far, as a bad read is), the goal at the end of the range
+/// would push it: it is refused as it is, and nothing is written there.
+#[test]
+fn a_head_joint_far_past_its_range_is_not_pushed_back_as_it_is_taken_up() {
+    let ms = Duration::from_millis;
+    for (at, lowest) in [(1_984.0, 1_997), (1_700.0, 1_990)] {
+        for from in [2_500, 3_000, 5_000] {
+            let (report, lamp) = slumped_under_a_hand(ms(from), at, lowest);
+            let what = format!("at {at}, the range from {lowest}, from {from} ms: {report:?}");
+            assert!(
+                matches!(report.stop, Stop::Window { joint: 4, .. }),
+                "{what}"
+            );
+            let pushed =
+                (lamp.goals.iter().flatten()).any(|(id, goal)| *id == 4 && *goal == lowest);
+            assert!(!pushed, "{what}");
+        }
+    }
+}
+
+/// The wake that brings a lamp back after a slump starts from where a hand holds a joint.
+#[test]
+fn a_wake_after_a_slump_with_a_hand_past_the_end_of_a_range_goes_on() {
+    let ms = Duration::from_millis;
+    for from in [0, 500, 7_000] {
+        let (report, _) = slumped_under_a_hand(ms(from), 1_984.0, 1_990);
+        assert_eq!(report.stop, Stop::Cancelled, "from {from} ms: {report:?}");
+    }
+}
+
+/// A share of the sweep that found these paths: each head joint pressed 6 counts past either end of
+/// its range, on a lamp woken cold, standing, or let go by another hand, resting and listening. No
+/// run that wrote a goal ends on a head goal past its window.
+#[test]
+fn a_hand_past_either_end_of_a_head_joints_range_never_ends_a_run_that_has_begun() {
+    let ms = Duration::from_millis;
+    let mut cases = Vec::new();
+    for state in 0..3 {
+        for mood in [Mood::Resting, Mood::Listening] {
+            for (joint, home) in [(PITCH, 2_000.0), (ROLL, 2_044.0), (YAW, 2_015.0)] {
+                for side in [-26.0, 26.0] {
+                    for from in [0, 500, 7_000] {
+                        cases.push((state, mood, joint, home + side, side, from));
+                    }
+                }
+            }
+        }
+    }
+    for (state, mood, joint, at, side, from) in cases {
+        let (mut lamp, mut clock) = folded(ms(20_000));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let places: Option<[f32; 5]> = match state {
+            0 => Some([1_958.0, 2_045.0, 2_083.0, 2_100.0, 2_034.0]),
+            1 => Some([2_035.0, 2_600.0, 2_550.0, 2_035.0, 1_900.0]),
+            _ => None,
+        };
+        if let Some(places) = places {
+            lamp.may_take_hold = true;
+            for (servo, place) in lamp.servos.iter_mut().zip(places) {
+                (servo.position, servo.goal, servo.status) = (place, place as u16, 0);
+                if state == 0 {
+                    (servo.torque, servo.goal) = (0, 0);
+                }
+            }
+        }
+        if state == 1 {
+            lamp.hands = vec![(ms(1_500), ms(3_000), YAW, 2_065.0)];
+            lamp.strains.push((ms(1_500), ms(3_000), YAW, 600));
+        }
+        lamp.hand = Some((ms(from), ms(60_000), joint, at));
+        lamp.strains.push((ms(from), ms(60_000), joint, 116));
+        lamp.servos[joint].range = if side < 0.0 {
+            ((at + 6.0) as u16, 4_095)
+        } else {
+            (0, (at - 6.0) as u16)
+        };
+        let report = run_standing(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                own_ranges: true,
+                wake: state == 0,
+                torque_on: state < 2,
+                limp: state == 1,
+                ..giving_way(GiveWay::Return)
+            },
+            Some(HOME),
+            Some(standing(100, 8)),
+            move || Some((mood, 100)),
+            |_| {},
+        );
+        let head = matches!(
+            report.stop,
+            Stop::Window {
+                joint: 1 | 4 | 5,
+                ..
+            }
+        );
+        assert!(
+            !head || report.goal_writes == 0,
+            "state {state}, {mood:?}, joint {joint} at {at} from {from} ms: {:?}",
+            report.stop
+        );
+    }
 }
 
 /// A pitch that rests a few counts short of each goal under its weight,
@@ -27077,5 +27485,209 @@ fn a_stand_far_over_the_support_moves_as_before() {
         let (_, _, with) = bde1_run(up, true, clip);
         let (_, _, without) = bde1_run(up, false, clip);
         assert_eq!(with, without, "{}", clip.name);
+    }
+}
+
+/// Seen on a real lamp: a move's head roll, laid over the pose, asked a goal past the servo's
+/// window and the whole body ended on `Stop::Window`, the arm sinking. A move of 190 counts of roll is
+/// inside every reach a move is checked against; here the roll's stored range leaves 130 above home.
+#[test]
+fn a_moves_roll_past_the_servos_window_does_not_end_the_body() {
+    static ROLL: Clip = Clip {
+        name: "roll",
+        step_ms: 500,
+        frames: &[
+            [0, 0, 0, 0, 0],
+            [0, 95, 0, 0, 0],
+            [0, 190, 0, 0, 0],
+            [0, 190, 0, 0, 0],
+            [0, 95, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+        ],
+    };
+    let roll = Joint::WristRoll.index();
+    for (most, past) in [(3_153, false), (HOME[1] + 150, true)] {
+        let mut ranges = PAI_75C9_RANGES;
+        ranges[roll] = (897, most);
+        let (report, _, seen) = gesture_run_app(
+            &ROLL,
+            Duration::from_secs(9),
+            16,
+            |_| {},
+            None,
+            Some(ranges),
+        );
+        let asked = seen.iter().map(|step| step.2[1]).max().unwrap_or(0);
+        assert_eq!(
+            report.stop,
+            Stop::Cancelled,
+            "stored max {most}, past {past}: the most roll asked {asked}"
+        );
+        assert!(
+            asked <= most - 20,
+            "past the window: {asked} over {}",
+            most - 20
+        );
+    }
+}
+
+/// The most each shipped clip rolls the head at each energy level, with the level's standing tilt,
+/// on one real lamp's roll (home 2059, stored 897..3153, so a window of 917..3133).
+#[test]
+fn no_shipped_clip_reaches_a_narrow_roll_window_from_its_home() {
+    let (home, window) = (2_059i32, own_window((897, 3_153)));
+    let room = i32::from(window.1) - home;
+    let mut worst = (0i32, "", 0u8);
+    for level in 1..=5u8 {
+        let clips: Vec<&'static Clip> = crate::clips::ALL
+            .into_iter()
+            .chain(crate::idle::MOVES.iter().copied())
+            .chain(std::iter::once(&crate::clips::CALLED))
+            .map(|clip| crate::energy::livelier(clip, level))
+            .collect();
+        let tilt = i32::from(crate::energy::of(level).stand_roll);
+        for clip in clips {
+            let roll = clip
+                .frames
+                .iter()
+                .map(|frame| i32::from(frame[1]).abs())
+                .max()
+                .unwrap_or(0);
+            if clip.name.starts_with("dance") {
+                println!(
+                    "level {level} {}: clip roll {roll}, with tilt {tilt}: {} of {room}",
+                    clip.name,
+                    roll + tilt
+                );
+            }
+            if roll + tilt > worst.0 {
+                worst = (roll + tilt, clip.name, level);
+            }
+        }
+    }
+    println!("worst: {worst:?} of {room} counts");
+    assert!(worst.0 < room, "{worst:?} reaches {room}");
+}
+
+/// lite's `brain-2` rolled the head about 1,000 counts. Here a sent move's roll is held to today's reach
+/// as it begins, so one that big is dropped whole and the body goes on.
+#[test]
+fn a_move_that_rolls_as_far_as_brain_2_is_dropped_whole_on_read_ranges() {
+    static BIG: Clip = Clip {
+        name: "big_roll",
+        step_ms: 1_000,
+        frames: &[
+            [0, 0, 0, 0, 0],
+            [0, 450, 0, 0, 0],
+            [0, 900, 0, 0, 0],
+            [0, 1_100, 0, 0, 0],
+            [0, 550, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+        ],
+    };
+    let (report, _, seen) = gesture_run_app(
+        &BIG,
+        Duration::from_secs(9),
+        20,
+        |_| {},
+        None,
+        Some(PAI_75C9_RANGES),
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.gestures_dropped, 1, "{report:?}");
+    assert!(seen.iter().all(|step| step.2[1].abs_diff(HOME[1]) < 100));
+}
+
+/// A move somebody sent that would turn the head past its servo's window, to either side or down, is
+/// dropped whole as it begins, and the body goes on; one just inside is played.
+#[test]
+fn a_sent_move_past_the_heads_window_is_dropped_whole() {
+    let sent = |joint: usize, most: i16| -> &'static Clip {
+        let frames: Vec<[i16; 5]> = [0, 1, 2, 2, 1, 0]
+            .iter()
+            .map(|part| {
+                std::array::from_fn(|index| if index == joint { most * part / 2 } else { 0 })
+            })
+            .collect();
+        let clip = Box::leak(Box::new(Clip {
+            name: "sent",
+            step_ms: 500,
+            frames: Box::leak(frames.into_boxed_slice()),
+        }));
+        crate::moves::kept_for_test(clip);
+        clip
+    };
+    let (pitch, roll) = (Joint::WristPitch.index(), Joint::WristRoll.index());
+    for (joint, servo, range, most, dropped) in [
+        (1, roll, (897, HOME[1] + 150), 190, true),
+        (1, roll, (HOME[1] - 150, 3_153), -190, true),
+        (1, roll, (897, 3_153), 190, false),
+        (0, pitch, (1_457, 2_060), 190, true),
+        (0, pitch, (1_457, 3_029), 190, false),
+    ] {
+        let mut ranges = PAI_75C9_RANGES;
+        ranges[servo] = range;
+        let (report, _, seen) = gesture_run_app(
+            sent(joint, most),
+            Duration::from_secs(9),
+            16,
+            |_| {},
+            None,
+            Some(ranges),
+        );
+        let what = format!("joint {joint}, {most} in {range:?}: {report:?}");
+        assert_eq!(report.stop, Stop::Cancelled, "{what}");
+        assert_eq!(report.gestures_dropped, u32::from(dropped), "{what}");
+        // How far its goals went from the first of the move: the head may stand off its home.
+        let goals = || {
+            (seen.iter())
+                .filter(|step| step.0 >= Duration::from_secs(9))
+                .map(|step| step.2[joint])
+        };
+        let from = goals().next().unwrap();
+        let farthest = goals().map(|goal| goal.abs_diff(from)).max().unwrap();
+        assert_eq!(farthest >= 150, !dropped, "{farthest} counts, {what}");
+    }
+}
+
+/// The pitch is the same on its downward side: a move's pitch is laid over the pose and cut only from
+/// below (the floor), so past the window's upper edge it ends the body too.
+#[test]
+fn a_moves_pitch_past_the_servos_window_does_not_end_the_body() {
+    static DOWN: Clip = Clip {
+        name: "down",
+        step_ms: 500,
+        frames: &[
+            [0, 0, 0, 0, 0],
+            [95, 0, 0, 0, 0],
+            [190, 0, 0, 0, 0],
+            [190, 0, 0, 0, 0],
+            [95, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+        ],
+    };
+    let pitch = Joint::WristPitch.index();
+    for (most, past) in [(3_029, false), (2_060, true)] {
+        let mut ranges = PAI_75C9_RANGES;
+        ranges[pitch] = (1_457, most);
+        let (report, _, seen) = gesture_run_app(
+            &DOWN,
+            Duration::from_secs(9),
+            16,
+            |_| {},
+            None,
+            Some(ranges),
+        );
+        let asked = seen.iter().map(|step| step.2[0]).max().unwrap_or(0);
+        assert_eq!(
+            report.stop,
+            Stop::Cancelled,
+            "stored max {most}, past {past}: the most pitch asked {asked}"
+        );
+        assert!(
+            asked <= most - 20,
+            "past the window: {asked} over {}",
+            most - 20
+        );
     }
 }

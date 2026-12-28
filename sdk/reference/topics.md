@@ -864,7 +864,7 @@ Example values (made up from the type, not from a lamp):
 The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). `{timestamp:{sec,nsec}, frame_id:"camera", data:<base64 JPEG>, format:"jpeg"}`.
 
 - **Published by:** the bridge, from `pai-eyes`' newest frame
-- **Listened to by:** Mirror, Foxglove's Image panel, any client
+- **Listened to by:** the viewer, Foxglove's Image panel, any client
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|

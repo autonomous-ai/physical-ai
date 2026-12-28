@@ -255,7 +255,8 @@ fn a_third_late_turn_is_not_held() {
         vec![saying("Sunny. Warm.")],
         vec![],
     );
-    assert_eq!(third.said, said(&["Sunny.", " Warm."]));
+    // "Sunny." is a lone first word, said joined with the next sentence.
+    assert_eq!(third.said, said(&["Sunny. Warm."]));
     assert!(third.judged.is_empty());
     assert!(told_not_on(&third), "the note still tells it");
     crate::skill_write_yes::clear_for_test();

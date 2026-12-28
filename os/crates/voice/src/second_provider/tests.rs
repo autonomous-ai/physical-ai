@@ -709,8 +709,10 @@ async fn a_slow_second_speech_piece_keeps_order_until_release_or_retirement() {
         let (ready, mut speech_ready) = mpsc::unbounded_channel();
         let script = Arc::new(Script {
             chats: Mutex::new(
+                // A first piece of two words, said at once: a lone word
+                // ("Yes.") would wait to be joined with the piece after it.
                 [vec![
-                    text("Yes. Let me explain. Third piece."),
+                    text("Yes, sure. Let me explain. Third piece."),
                     Ok(ChatEvent::Done),
                 ]]
                 .into(),
@@ -751,7 +753,7 @@ async fn a_slow_second_speech_piece_keeps_order_until_release_or_retirement() {
             .flatten()
             .copied()
             .collect();
-        assert_eq!(first_samples, vec![4; 1_500]);
+        assert_eq!(first_samples, vec![10; 1_500]);
 
         // The third packet really is ready; absence of output below is not
         // explained by another slow service or by serial speech requests.
@@ -765,7 +767,7 @@ async fn a_slow_second_speech_piece_keeps_order_until_release_or_retirement() {
             );
         }
         ready.sort();
-        assert_eq!(ready, ["Third piece.", "Yes."]);
+        assert_eq!(ready, ["Third piece.", "Yes, sure."]);
         assert!(script.speech_hold.lock().unwrap().is_none());
         assert!(!release.is_closed());
         // Match the reported slow piece's scale without waiting in real
@@ -847,9 +849,9 @@ async fn a_slow_second_speech_piece_keeps_order_until_release_or_retirement() {
             labels,
             [
                 "started",
-                "said:false:Yes.",
-                "audio:4:960",
-                "audio:4:540",
+                "said:false:Yes, sure.",
+                "audio:10:960",
+                "audio:10:540",
                 "said:false: Let me explain.",
                 "audio:15:960",
                 "audio:15:540",
@@ -864,6 +866,72 @@ async fn a_slow_second_speech_piece_keeps_order_until_release_or_retirement() {
         );
         assert!(engine.try_output().is_none());
     }
+}
+
+/// What a spoken turn said, trimmed, its chat rounds `rounds`.
+async fn said_in_rounds(rounds: Vec<Vec<net::Result<ChatEvent>>>) -> Vec<String> {
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok("What time is it?".to_owned())].into()),
+        chats: Mutex::new(rounds.into()),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script);
+    let mut engine = engine.announcing(false);
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    turn(&mut engine)
+        .await
+        .iter()
+        .filter_map(|label| label.strip_prefix("said:"))
+        .map(|said| said.trim().to_owned())
+        .filter(|said| !said.is_empty())
+        .collect()
+}
+
+/// lamp-9e5f, 26 Dec (ux-audio): the voice says a lone word as a whole
+/// utterance, with about 0.5 s of silence after it, so an answer whose first
+/// piece was one word paused there ("It's … 6:04 in the evening"). A first
+/// sentence that is a lone word is said joined with the piece after it, the
+/// same words with one space between them; one of two words goes as it is.
+#[tokio::test]
+async fn a_lone_first_word_is_said_joined_with_the_next_piece() {
+    let say = |words: &str| vec![text(words), Ok(ChatEvent::Done)];
+    assert_eq!(
+        said_in_rounds(vec![say("Sure. It is six.")]).await,
+        ["Sure. It is six."]
+    );
+    assert_eq!(
+        said_in_rounds(vec![say("Sure thing. It is six.")]).await,
+        ["Sure thing.", "It is six."]
+    );
+}
+
+/// A lone word that is the whole answer ("Sure.") is said once, at its
+/// round's end. Before a call, it is said then, alone, never held past the
+/// call for the next round's words.
+#[tokio::test]
+async fn a_lone_word_answer_is_said_once_at_its_rounds_end() {
+    assert_eq!(
+        said_in_rounds(vec![vec![text("Sure."), Ok(ChatEvent::Done)]]).await,
+        ["Sure."]
+    );
+    assert_eq!(
+        said_in_rounds(vec![
+            vec![
+                text("Sure."),
+                Ok(ChatEvent::ToolCalls(vec![call(
+                    "c1",
+                    "get_time",
+                    json!({})
+                )])),
+                Ok(ChatEvent::Done),
+            ],
+            vec![text("It is six."), Ok(ChatEvent::Done)],
+        ])
+        .await,
+        ["Sure.", "It is six."]
+    );
 }
 
 #[tokio::test]
@@ -14425,11 +14493,12 @@ async fn a_held_offer_is_said_before_the_line_that_nothing_was_kept() {
         .filter_map(|label| label.strip_prefix("said:"))
         .map(|said| format!("said:{}", said.trim()))
         .collect();
+    // "Sure." is a lone first word, said joined with the piece after it
+    // (lamp-9e5f, 26 Dec: a lone first piece paused about 0.5 s after it).
     assert_eq!(
         said,
         [
-            "said:Sure.",
-            "said:Want me to keep that?",
+            "said:Sure. Want me to keep that?",
             &format!("said:{}", crate::remember::NOT_KEPT_LINE),
         ],
         "{labels:?}"

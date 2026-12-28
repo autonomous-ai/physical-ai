@@ -21041,6 +21041,8 @@ async fn answer(
         claimed_stop: crate::seen_yes::ClaimWatch::default(),
         after_its_step: false,
         own_words: false,
+        lone: LoneFirst::default(),
+        joining: false,
     };
     let began = Instant::now();
     // The bounds below are on the runtime's clock, which a test can step.
@@ -21440,7 +21442,7 @@ async fn answer(
     let (round_out, round_waited) = tokio::sync::watch::channel(false);
     // The carried look, for the chat refusing its still ([`Carrying`]).
     let carrying_ref = carrying.as_ref();
-    let writing = async move {
+    let answer_words = async move |queue: &mut Queue<'_>| -> Result<(), Stop> {
         if scope.as_ref().is_some_and(|scope| !scope.is_current()) {
             return Err(Stop::Gone);
         }
@@ -22335,6 +22337,8 @@ async fn answer(
                 round > 1 && shared.every_tool_cued && heard && !shared.take_tool_cued(request);
             // What the voice was given before this round: whether it said any.
             let pieces_before = queue.pieces;
+            // Its words may hold a lone first word, to its end's flush.
+            queue.joining = true;
             let mut refused = false;
             // Round 1 of a line that named a skill: its call, asked of no
             // chat ([`Engine::calling_skills_named`]).
@@ -22841,7 +22845,7 @@ async fn answer(
                                 format!("had not begun in {} ms", began.elapsed().as_millis());
                             look_after_its_phrase(
                                 shared,
-                                &mut queue,
+                                queue,
                                 (request, heard),
                                 (scope.as_ref(), crate::look_told::LookArgs::default()),
                                 &heard_words,
@@ -23047,7 +23051,7 @@ async fn answer(
                                 .unwrap_or_default();
                             look_after_its_phrase(
                                 shared,
-                                &mut queue,
+                                queue,
                                 (request, heard),
                                 (scope.as_ref(), args),
                                 &heard_words,
@@ -23767,7 +23771,7 @@ async fn answer(
                     if claimed {
                         return said_not_done(
                             shared,
-                            &mut queue,
+                            queue,
                             &mut offer_hold,
                             (request, round),
                             "a step word alone",
@@ -24673,7 +24677,7 @@ async fn answer(
                     Some(kind) => {
                         return said_not_done(
                             shared,
-                            &mut queue,
+                            queue,
                             &mut offer_hold,
                             (request, round),
                             &format!("{}{worded}", kind.label()),
@@ -24856,6 +24860,7 @@ async fn answer(
                 for sentence in offered(&mut offer_hold, remembers, request, round) {
                     queue.push(sentence).await?;
                 }
+                queue.flush().await?;
                 let asked_look =
                     ask_look(shared, request, heard, (LOOK_CALL, Value::Null), None).await?;
                 // What the model wrote with its look, and the line's words,
@@ -25024,7 +25029,10 @@ async fn answer(
             let approves = calls
                 .iter()
                 .any(|call| crate::made_not_on::approves(&call.name, &call.args));
-            said_made_not_on(shared, &mut queue, approves).await?;
+            said_made_not_on(shared, queue, approves).await?;
+            // The round's words are all given: a lone first word still held
+            // is said now, before any fallback line or call.
+            queue.flush().await?;
             // No words and no call, after nothing said or called in the
             // turn, to a line that began with the lamp's name: never silence
             // (`PAI_NO_WORDS_AGAIN`, #3704). Asked once more; with no words
@@ -25903,7 +25911,7 @@ async fn answer(
                 );
                 let mut answer = if app_tool {
                     said_while_app_answers(
-                        &mut queue,
+                        queue,
                         request,
                         !app_tool_blocked,
                         &mut app_waited,
@@ -25912,7 +25920,7 @@ async fn answer(
                     .await?
                 } else if recall_line_read(&call.name) && recall_line_due.is_some() {
                     let (answer, said) = said_while_recalls(
-                        &mut queue,
+                        queue,
                         request,
                         &call.name,
                         &mut recall_line_due,
@@ -25923,7 +25931,7 @@ async fn answer(
                     recall_line_said |= said.is_some();
                     answer
                 } else {
-                    said_while_made(&mut queue, request, made_call, answering, || {
+                    said_while_made(queue, request, made_call, answering, || {
                         crate::tools::ToolAnswer::plain(crate::long_make::let_go_told())
                     })
                     .await?
@@ -26662,6 +26670,12 @@ async fn answer(
         }
         Ok(())
     };
+    // A lone first word still held is said at the answer's end, whichever
+    // way its words ended; a cut answer drops it with the rest.
+    let writing = async move {
+        answer_words(&mut queue).await?;
+        queue.flush().await
+    };
     let playback = Playback {
         shared,
         request,
@@ -27368,6 +27382,58 @@ fn walk_reply_piece(
     ))
 }
 
+/// An answer's first piece when it is a lone word (no whitespace in it once
+/// trimmed, whatever its word and whichever cut made it), held to be said
+/// joined with the next piece: the same words, one piece. The voice says a
+/// lone word as a whole utterance with about 0.5 s of silence after it: on
+/// lamp-9e5f, 26 Dec (ux-audio), "It's … 6:04 in the evening" paused
+/// 0.50-0.56 s right after its 4-character first piece in 3 of 10 answers.
+/// Both answer paths give their pieces through it: the local chat's
+/// [`Queue`] and the agent route's `agent_reply::stream_reply`. Each piece
+/// is `(spoken, words)`: what the voice is asked to say, and the lamp's
+/// words.
+#[derive(Default)]
+struct LoneFirst {
+    held: Option<(String, String)>,
+}
+
+impl LoneFirst {
+    /// What to give the voice now for `piece`: nothing when it is a lone
+    /// word and `holds` (the answer's first piece, as its path judges), the
+    /// held word joined with it after one, else the piece as it came.
+    fn piece(&mut self, piece: (String, String), holds: bool) -> Option<(String, String)> {
+        if holds && !piece.1.trim().contains(char::is_whitespace) {
+            self.held = Some(piece);
+            return None;
+        }
+        Some(match self.held.take() {
+            Some((spoken, words)) => (joined(&spoken, &piece.0), joined(&words, &piece.1)),
+            None => piece,
+        })
+    }
+
+    /// A lone first word is held.
+    fn held(&self) -> bool {
+        self.held.is_some()
+    }
+
+    /// The held word, to be said alone: no piece came after it.
+    fn flush(&mut self) -> Option<(String, String)> {
+        self.held.take()
+    }
+}
+
+/// `held` and `next` as one piece: as they came when `held` keeps the
+/// whitespace after it (the agent route's pieces), else with one space
+/// between them (the local chat's, trimmed).
+fn joined(held: &str, next: &str) -> String {
+    if held.ends_with(char::is_whitespace) {
+        format!("{held}{next}")
+    } else {
+        format!("{held} {}", next.trim_start())
+    }
+}
+
 /// Sentences on their way to being said, each with its speech started.
 struct Queue<'a> {
     shared: &'a Shared,
@@ -27416,6 +27482,14 @@ struct Queue<'a> {
     after_its_step: bool,
     /// Code-owned walk and skill lines bypass model-only reply guards.
     own_words: bool,
+    /// The answer's first piece when it is a lone word, held to be said
+    /// joined with the next piece, or alone by [`Self::flush`] at its
+    /// round's or the answer's end.
+    lone: LoneFirst,
+    /// A round's words are streaming: only then is a lone first word held.
+    /// A line said while calls run or before a round ("Brighter." at once,
+    /// the checking line over a search) is said at once, as it is meant to.
+    joining: bool,
 }
 impl Drop for Queue<'_> {
     /// The reply's end: its last piece judged for a claimed stop, and its
@@ -27504,6 +27578,46 @@ impl Queue<'_> {
             }
             return Ok(());
         }
+        // An answer's first piece that is a lone word is held and said
+        // joined with the next piece ([`LoneFirst`]), only while a round's
+        // words stream. Held, it counts as given to the voice: it is said
+        // alone at its round's or the answer's end ([`Self::flush`]), and a
+        // cut answer drops it with the rest.
+        let joins = self.lone.held();
+        let first = !self.started || joins;
+        let holds = self.joining && !self.started && !ends;
+        let Some((spoken, text)) = self.lone.piece((spoken, text), holds) else {
+            self.started = true;
+            self.pieces += 1;
+            return Ok(());
+        };
+        if !joins {
+            self.pieces += 1;
+        }
+        self.given(spoken, text, ends, first).await
+    }
+
+    /// The held lone first word ([`Self::lone`]), if any, said alone: at
+    /// its round's end, before a clip, and at the answer's end, so a whole
+    /// answer of one word ("Sure.") is said once, never later than that.
+    /// Nothing more is held until the next round's words begin.
+    async fn flush(&mut self) -> Result<(), Stop> {
+        self.joining = false;
+        match self.lone.flush() {
+            Some((spoken, text)) => self.given(spoken, text, false, true).await,
+            None => Ok(()),
+        }
+    }
+
+    /// A piece given to the voice (`spoken`, the lamp's words `text`),
+    /// `first` of the answer.
+    async fn given(
+        &mut self,
+        spoken: String,
+        text: String,
+        ends: bool,
+        first: bool,
+    ) -> Result<(), Stop> {
         // A claim to have stopped looking, with desk noticing still on and
         // no stop called (lamp-06c1's third re-row of #8674, 26 Nov, Q3):
         // the stop is run now, before the words are said, so they are true.
@@ -27516,7 +27630,7 @@ impl Queue<'_> {
             self.heard_line.as_deref(),
         );
         self.announce().await?;
-        if !self.started {
+        if first {
             eprintln!(
                 "pai-voice second: request {} first piece to the voice {} ms after the words were heard, {} words",
                 self.request,
@@ -27525,7 +27639,6 @@ impl Queue<'_> {
             );
         }
         self.started = true;
-        self.pieces += 1;
         if let Ok(mut said) = self.shared.lamp_said.lock() {
             if said.0 != self.request {
                 *said = (self.request, String::new());
@@ -27545,6 +27658,7 @@ impl Queue<'_> {
     /// A fixed line (`line`) said from its clip rendered ahead, as the
     /// answer's piece: the same as [`Self::push`], but the voice not asked.
     async fn push_clip(&mut self, line: &str, clip: Vec<i16>) -> Result<(), Stop> {
+        self.flush().await?;
         self.announce().await?;
         if !self.started {
             eprintln!(

@@ -53,4 +53,18 @@ giữ khớp tại chỗ vừa đọc khi nắm lại khớp, không phải chuy
 như trước. Không ghi giới hạn nào vào servo. Không có `--body v2` thì không có
 gì thay đổi.
 
+**Servo của đầu cũng có chốt chặn tương tự, trên mọi đèn đã đọc dải của servo** (`own_ranges`): mục tiêu của đầu hoặc
+đế được giữ trong cửa sổ riêng của khớp ngay tại chỗ nó được tạo ra (`head_window`), vì mục tiêu vượt cửa sổ bị từ
+chối khi ghi, và việc đó kết thúc cả lượt chạy, buông cánh tay ra. Chuyện này đã xảy ra trên một đèn thật ngày 24/12,
+khi một động tác đòi đầu nghiêng quá cửa sổ 4 đơn vị. Động tác được gửi tới có khung hình nào, tính từ chỗ đầu đang ở
+lúc bắt đầu, nghiêng đầu quá cửa sổ về một trong hai phía hoặc cúi quá cửa sổ thì bị bỏ cả động tác và được báo
+(`dropped: past this lamp's reach, its head servo's own window`; `reach` trên `robot/outcome`). Khớp được thấy nằm
+ngoài cửa sổ vẫn được quay về phía cửa sổ, còn khớp bị tay ấn quá đầu dải của servo thì được giữ ở đầu dải đó
+(`hold_at`), dù đèn đang đứng, đang thức dậy hay đang nghỉ.
+Mọi mục tiêu được ghi khi mô-men đang bật đều được giữ trong cửa sổ của khớp tại một chỗ duy nhất (`bound_head`), và
+được báo một lần mỗi khi bắt đầu bị cắt (`... is past its window ...: written as ...`), nên lớp chặn cuối không còn
+kết thúc lượt chạy vì một mục tiêu của đầu vượt cửa sổ; nó vẫn làm vậy với cánh tay và với số đếm vượt quá bộ mã hoá.
+Sau khi đèn sụp xuống, lúc mô-men của đầu đang tắt, một khớp chỉ được giữ lại ở đầu dải nếu nó vượt không quá 12 đơn
+vị; xa hơn thì bị từ chối như trước. Lúc khởi động vẫn như cũ.
+
 [Xem thêm tài liệu thân đèn bằng tiếng Anh](../body.md).

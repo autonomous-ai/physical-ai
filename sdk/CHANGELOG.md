@@ -26,7 +26,18 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 | `say` for think fast and think slow | 0.1.48 |
 | `pai program deploy` takes the library along to an older lamp | 0.1.46 |
 
-## 0.1.113rc15 · not released
+## 0.1.113rc17.dev0 · not released
+
+- The address `pai robot new` prints shows the lamp. It was an empty page until you opened a room.
+- Without Chrome, `pai env open` says which browser to install, and no longer to fix the environment's source. `pai env test` says when your robot is in another environment, and how to open yours again.
+
+## 0.1.113rc16 · not released
+
+- `pai env ls` shows FILAMENT and The Low Ceiling. Shadow Story is no longer in this repository.
+- FILAMENT's official run is one night, a new one each time. The floor is worth 35 of its 100 points, music included.
+- The browser page is called the robot viewer, and its room tabs say Environments.
+
+## 0.1.113rc15 · release candidate 15
 
 - `pai env submit` ends with your run's link, not its score. Watch the run on the site for about a minute, signed in, and the site shows its score. The next run in that environment can start then. Practice has no limit.
 - FILAMENT's official run is three nights, scored on their average.

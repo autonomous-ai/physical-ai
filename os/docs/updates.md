@@ -3866,6 +3866,18 @@ part or its variant shipped, as above. A v1 lamp, or any lamp with no part,
 writes none of them and records no part. A lamp with the image switch on
 writes them as before.
 
+A lamp that already runs such a build without its parts' files, as the
+migration job leaves a 21233 lamp (the job writes no image file, #12192
+R16b on 25554), or one whose part was found only after its switch, gets them
+at its next round (`Run::parts_owed`): that round reads its parts, records
+them, plans the same subset, and switches to the build it runs with those
+files alone. Once a round finds nothing owed (no part, the files already the
+build's or kept, or the build put back on this lamp), `parts-seen` in the
+records folder holds the build's number, and the board is not read again
+for it. The part's file does not need its unit: after a write,
+`systemctl try-restart lamp-amp-auto.service` runs, and where the unit is
+absent its failure is only said (`image::after`).
+
 ## What was measured, and where
 
 On the development Mac (Intel, macOS 26.6, Rust 1.96.0), not on a lamp:
@@ -5107,14 +5119,46 @@ once the envelope was read), and its `reason` is the step it reached
 | `fetching` | the rollout grant: none yet, or the lamp is outside its share |
 | `switching` | after the grant, up to starting the job |
 
+21233's cloud part was built before `detail`, `updater` and `hardware`, so
+it drops all three, and it passes `reason` on as it comes. So a deferred
+try's `reason` also carries them after the step, as `;name=value`
+(`status::Telling::finish_beside_old`), for example
+`switching;detail=unit_snapshot;unit=lamp-voice.service;updater=20/e8c98f392f77;hat=v1/board;body=unknown;sound=c-media+usb-mic`:
+
+| Name | What it says |
+|---|---|
+| `detail` | what stopped the try ([the names](#why-a-round-was-refused)) |
+| `unit` | the first of the product's own units the journal's reason names, if any |
+| `run` | the entry of `/run` that a `runtime_path` stop is about, if it names one |
+| `before` | why the last move was put back, by the same names as `detail`: only with a `migration-reversed.json` that keeps a failure and was not the person's own return |
+| `updater` | the running updater's level and the first 12 hex of its hash |
+| `hat`, `body`, `sound` | the [hardware](#the-lamps-hardware), `hat` with where it was read and the sound cards joined by `+` |
+
+A name with nothing to say is left out. Only fixed names, units and entries
+the product itself lists, and the hash are said, never an app's unit or the
+reason's text. A reader takes the step up to the first `;`. 21233's update
+alert knows only the bare step names, so its alert for such a try has no
+code. A renamed lamp's `reason` stays a bare name. A lamp on the old product
+whose `reason` is still bare runs an updater from before this.
+
 A lamp below 21233 that installs the signed 21233 step goes through the
 checks again after it, so a try that stops there says `checking`.
 
 The same deferral every 900 s is the same end, so the old product's alerts
-tell it once, and again only when the step changes. With Auto update off
+tell it once for each build the feed offers, not again as its step or facts
+change: they can't read a `reason` that carries facts. With Auto update off
 the try still ends `not-quiet`, its build waiting for Update now. The
 deferral's own text stays in lamp-update's journal, as `automatic
 migration deferred: …`.
+
+Before the move the updater reads `lamp-update-harness.service`, and takes
+only a text a build of ours wrote: 21233's, or one of the five that builds
+before 20336 wrote (`migration/host/late.rs`, by SHA-256). Only a round
+that starts Harness's installer writes that file again, so a lamp that has
+had Harness since then still carries the text of its day. Any other text
+defers the move ("unexpected generated installation during return"). A
+return puts 21233's text back if the new build had written its own, and
+leaves an older one it finds alone.
 
 The setup walk holds a try of the automatic migration as it holds an
 ordinary round (#3689): at most `walk::MOST_HELD` tries, counted in the
@@ -5437,7 +5481,17 @@ guest moves on the stable feed by its own rounds before a wave (#12192, the
 gate before a wave, below). Which lamps a 10%
 share takes is fixed by each lamp's hostname and the release envelope's
 SHA-256 (`member`), so it is known once the envelope is signed, before the
-grant is published:
+grant is published.
+
+The hostname is read again at each grant check (`rollout::authorize_for`),
+and it must be `lamp-` plus four lowercase hex characters. When lamp-update is
+started without `--lamp`, as every product unit starts it, the identity is
+the hostname at that check, not the one it read at its start
+(`Config::lamp_from_host`): setup's hotspot names a fresh lamp `lamp-xxxx`
+after lamp-update has started, and a name read once refused every round
+`rollout_identity` until a restart (#12192 c8054687844, 21233 lamps on the
+stable feed). A `--lamp` given on the command line must still be the
+hostname. To print the lamp members:
 
     python3 -IB .github/scripts/lampos-rollout-members.py \
         --envelope-sha256 <github_envelope_sha256> [--share-bps 1000] < hosts.txt
@@ -5715,8 +5769,12 @@ On a gate lamp, run the confirmed updater through
 Use the pinned folder and the SHA256 of its reviewed signed envelope. The
 check takes the update lock, uses the installed public key and hostname,
 and requires a completed setup, independent recovery, the exact confirmed
-updater and a live gate grant naming this lamp. **For now every HAT v2 lamp
-is held** (Leo on #12192, c7984578274): a lamp with any trace of the kit (its
+updater and a live gate grant naming this lamp. **Since 25 Dec no HAT v2 lamp
+is held** (Leo, HAT v2 ships to users): `HATV2_MOVES` is on, the checks below
+decide which HAT v2 lamps move, with no gate grant, and a held lamp that
+renames then leaves the updater-only loop for its agents' steps (the gateway
+keeper, Harness, Hermes, OpenClaw; hw-first c8050428241). **Until then every
+HAT v2 lamp was held** (Leo on #12192, c7984578274): a lamp with any trace of the kit (its
 reset stand-in, its privacy reader, the pins its dev way kept aside, or the
 dev drop-in under either Controls unit) is refused "HAT v2 reset kit present;
 rename held for its handoff" before the checks below, as on 23970, until the
@@ -5731,8 +5789,8 @@ line is in use, cannot be read, or changed while it was read) is refused
 "cannot tell a HAT v1 board from a v2; rename held", with the cause, and is
 asked again at the next round. With no such chip under the root, as in a
 snapshot of a disk, only the kit's files are read. That is `HATV2_MOVES` in
-`migration/job.rs`, off; on, the checks below decide. **Gate lamps are the
-exception** (Lead, #12192 c7991906886, so R11a, R11d and R11e2 test the real
+`migration/job.rs`, on since 25 Dec; on, the checks below decide. While it
+was off, **gate lamps were the exception** (Lead, #12192 c7991906886, so R11a, R11d and R11e2 test the real
 moves): a HAT v2 lamp that a live gate grant names for the release on offer
 is not held, and the checks below decide whether it moves (`hatv2_held`, the
 gate check's reading, which records nothing). A customer lamp is never named

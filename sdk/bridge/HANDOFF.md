@@ -2,7 +2,7 @@
 
 The `lamp-bridge` crate (`sdk/bridge`, binary `pai-bridge`) serves the
 lamp's bus topics and service sockets over Foxglove's WebSocket protocol
-(`foxglove.websocket.v1`, JSON) and Mirror, the kit's viewer, both on port 8765,
+(`foxglove.websocket.v1`, JSON) and the kit's viewer, both on port 8765,
 every interface, fully open (no pairing, grant or filter: the product owner's
 decision). All kit code lives under `sdk/`, away from the old SDK (the
 product owner's rule). The contract is the developer kit's design,
@@ -108,7 +108,7 @@ See the [lifecycle boundary](../../os/docs/developer-kit-product.md).
   "pcm_b64": …}`; `none` as `{}`; any other encoding `{"enc", "data_b64"}`.
   Message Data's time is the header's `at_unix_ms` (when published).
 - **Up to 256 topics at once** (all clients together) and 192 subscriptions per
-  client, so one client never holds every feed: Mirror subscribes to every
+  client, so one client never holds every feed: the viewer subscribes to every
   topic (118 on a lamp on 2 Dec; the bus could name about 141). The 256 holds exactly: a feed's thread counts until it
   has ended, a let-go one too, and a feed let go a moment ago is taken back,
   socket and kept value as they were, while its thread still runs (a page
@@ -264,7 +264,7 @@ See the [lifecycle boundary](../../os/docs/developer-kit-product.md).
     runs the entry as `__main__` (`runpy`), the folders and entry as arguments,
     never in the code. The library is `sdk/python/src/pai/` and
     `sdk/python/vendor/websockets/` (first/kit-python, websockets 15.0.1 with its
-    BSD licence), built in by `build.rs` like Mirror and unpacked into
+    BSD licence), built in by `build.rs` like the viewer and unpacked into
     `<apps>/.python` at start (or at the first deploy into a new folder). Not
     built in, a deploy fails `the lamp library isn't built into this bridge`.
   - Supervised: started again after a failure (an exit code other than 0, a
@@ -320,7 +320,7 @@ See the [lifecycle boundary](../../os/docs/developer-kit-product.md).
   `{"bridge_commit":"a48690e17f","bridge_version":"0.1.0","library":"physical-ai","library_version":"0.1.32"}`.
   The startup line names them too: `lamp-bridge 0.1.0 (a48690e17f): serving …`.
   No wheels and no `/pip/`: installing the library from the lamp was dropped.
-- **HTTP on the same port**: a plain GET serves Mirror's files, embedded from
+- **HTTP on the same port**: a plain GET serves the viewer's files, embedded from
   `sdk/apps/mirror/dist/` at build time (`build.rs`, `include_bytes!`; `/` is
   `index.html`; types by extension; `Cache-Control: no-cache`, no CORS header);
   with no `sdk/apps/mirror/dist/`, `/` is a one-line placeholder page. A WebSocket
@@ -330,10 +330,10 @@ See the [lifecycle boundary](../../os/docs/developer-kit-product.md).
   upgrade with no `Origin` (`pai`, the Python library, Foxglove's desktop app)
   is always taken; one with an `Origin` only when it is the bridge's own page
   (the address the connection reached, or the machine's host name or `.local`
-  name, at the bridge's port: Mirror by address or by name) or on loopback
+  name, at the bridge's port: the viewer by address or by name) or on loopback
   (`localhost`, `127.0.0.0/8`, `::1`, any port: the simulator, a tunnel). Any
-  other is answered 403 before the upgrade. Build Mirror before the bridge: its files
-  are taken at build time; `build.rs` watches `sdk/` until Mirror's folder is
+  other is answered 403 before the upgrade. Build the viewer before the bridge: its files
+  are taken at build time; `build.rs` watches `sdk/` until the viewer's folder is
   there, so its arrival rebuilds the list. Checked by building with a stand-in
   `sdk/apps/mirror/dist/` of two files (both embedded and served with their types)
   and again without it (the placeholder).
@@ -402,7 +402,7 @@ the very moment a let-go thread was ending, which the most rightly refuses; it
 now waits for that place to come free.
 
 The census tests that read every crate now read the kit's Rust crates under
-`sdk/` too (those with a `Cargo.toml`, so not `sdk/python` or Mirror's files):
+`sdk/` too (those with a `Cargo.toml`, so not `sdk/python` or the viewer's files):
 `lamp-msgs`' `lamp_did_stays_home`, `lamp-ears`' `body_sounds_stay_home`,
 `lamp-update`'s scratch paths and `lamp-setup`'s shutdown-switch readers. All
 four pass with the bridge in `sdk/`.
@@ -503,7 +503,7 @@ the run (57 files built in) and taken out again: not committed on this branch.
    `Sockets::memory` still names the socket for then.
 4. **An ARM64 binary for the lamp**: `cargo zigbuild` and zig are not installed
    on this Mac, so none was built here; build it the team's usual way
-   (`--release --target aarch64-unknown-linux-gnu.2.36`). Mirror ran against a
+   (`--release --target aarch64-unknown-linux-gnu.2.36`). The viewer ran against a
    build of `2a8d14e55b` on a real lamp (the coordinator's report).
 5. **Product unit.** The optional `pai-bridge` executable ships with
    [pai-bridge.service](../../os/deploy/product/pai-bridge.service).
@@ -515,7 +515,7 @@ the run (57 files built in) and taken out again: not committed on this branch.
 ## Decisions, and where this differs from DESIGN.md
 
 - `lamp/transforms` and the URDF are not built: dropped from the design on
-  2 Dec (Mirror draws the lamp from `body/joint_states`).
+  2 Dec (the viewer draws the lamp from `body/joint_states`).
 - The design's `schema` `{}` is `{"type":"object"}`: Foxglove requires an object
   at a JSON schema's root (the Reviewer's fourth P2 on #9423).
 - `think/fast` is a thin call to a configurable socket (the coordinator's

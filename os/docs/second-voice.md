@@ -976,7 +976,8 @@ order is kept. A written turn is the same from the chat on.
 - **Each stage after the words is journaled, without words:** `chat round
   1 first event in … ms`, then `first piece to the voice … ms after the
   words were heard, K words` (the first clause or sentence asked of the
-  voice), then `first answer audio … ms after the words were heard`. The
+  voice; a lone first word joined with the piece after it counts as that
+  one piece, below), then `first answer audio … ms after the words were heard`. The
   first piece's time less the first event's is the wait for the clause.
   The first audio's time less the first piece's is the voice's own. The
   coordinator's `--playout-start-ms` (350 on the units) comes after (#1712,
@@ -1509,6 +1510,26 @@ order is kept. A written turn is the same from the chat on.
   (`CONFIGURED_FIRST_WORDS`; the first builder at 18:26: a 9-word first
   clause went to ElevenLabs 2.8 s after the words), and 6 with Gemini's
   (`FIRST_WORDS`).
+- **A first piece that is a lone word is said joined with the piece after
+  it**, whatever the word and whichever cut made it (a sentence, a clause,
+  the first words, or the cut before a number below). The voice says a
+  lone word as a whole utterance with about 0.5 s of silence after it: on
+  lamp-9e5f, 26 Dec (ux-audio), "It's … 6:04 in the evening" paused 0.50
+  to 0.56 s right after its first piece "It's" in 3 of 10 answers. Lone is
+  a property of the piece, no whitespace in it once trimmed, never a count
+  (so a sentence written without spaces, as in Japanese, is one too). The
+  joined piece is the two pieces' words with one space between them. Only
+  a round's streamed words hold it: it is said alone at its round's end (a
+  whole answer "Sure.", or words before a call), before a clip rendered
+  ahead, and at the answer's end; a line said while calls run ("Brighter."
+  at once, the checking line over a search) goes at once; a cut or
+  declined answer drops it with the rest (`Queue::push_ending`,
+  `Queue::flush`). The agent route's reply (`agent_reply::stream_reply`)
+  holds its first piece the same way, through the same helper
+  (`LoneFirst`): its pieces keep the whitespace after their stop, so
+  "Sure. " and "It is six." go as "Sure. It is six.", the text as it came;
+  a lone word that is the whole reply is said at the stream's end, and a
+  cut or stale reply drops it with the rest.
 - **Each line's speech-to-text socket is journaled as it is taken:**
   `request N: speech to text opened in C ms, A ms of the line's sound
   waiting` (or `kept ready`). The line's sound comes in 10 ms blocks from
@@ -2866,8 +2887,11 @@ that follows their cut care turn, below), never on its own.
 - **The check in code** (`care_line::said_harm`). Phrases on word
   boundaries, in English and Vietnamese, with and without the marks a
   transcript drops, on NFC text (a transcript may give Vietnamese
-  decomposed). Not "tu tu" nor "treo co" (unmarked, also "từ từ" and
-  "treo cờ"). A few phrases are guarded by the word before or after (not
+  decomposed). A phrase is caught in either spelling, in the line and in the
+  list: "any more" as "anymore" (not "any more than"), "cannot" and "can not"
+  as "can't", "do not" as "don't", "was not" as "wasn't", "had not" as
+  "hadn't", "going to" as "gonna", "want to" as "wanna". Not "tu tu" nor
+  "treo co" (unmarked, also "từ từ" and "treo cờ"). A few phrases are guarded by the word before or after (not
   "nóng muốn chết", "wake up late", "can't go on Friday", "killing myself
   laughing"). It leans to firing: a gentle line not needed is acceptable, a
   miss isn't. Everyone heard counts, with no face check, and such a line is
@@ -4568,8 +4592,8 @@ after a take-over, but now for every turn:
   and never "52 to" (the 06c1 S1 leg on #8224). Any other line is cut as
   with the switch off but before a number: "Your timer is set for 5
   minutes" is cut as "Your timer is set", as off, and "That's 3 sessions
-  this week" at "That's", sooner than off, so its first sound is never
-  later; a reply that opens with a number ("Three hours is 180 minutes.")
+  this week" at "That's", a lone word, said joined with the piece after
+  it; a reply that opens with a number ("Three hours is 180 minutes.")
   waits for its sentence's end. A piece cut off before its
   sentence's end leads the rest when that is judged ("The temperature in
   Hanoi" said, "is 30 degrees." is still the weather's figure). The

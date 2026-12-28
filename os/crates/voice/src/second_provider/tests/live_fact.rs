@@ -729,22 +729,26 @@ fn the_first_words_wait_only_on_a_line_asking_a_live_fact() {
         reply
     );
     // A timer or a count asked plainly: never waits, number and all.
-    for (line, reply) in [
+    for (line, reply, first) in [
         (
             "Lamp, set a timer for 5 minutes.",
             "Your timer is set for 5 minutes.",
+            "said:Your timer is set",
         ),
         (
             "How many sessions did I do this week?",
             "That's 3 sessions this week, nice work.",
+            "said:That's 3 sessions this week, nice work.",
         ),
     ] {
         // Cut, never held: at its first words, or before its number when
-        // that comes first (no later), and every word said as off.
+        // that comes first (no later), and every word said as off. Cut
+        // before "3", the count's first piece is the lone word "That's",
+        // said joined with the piece after it (lamp-9e5f, 26 Dec: a lone
+        // first piece paused about 0.5 s after it).
         let on = cut(true, line, vec![streaming(reply)]);
         let off = cut(false, line, vec![streaming(reply)]);
-        assert!(on.said.len() > 1, "{on:?}");
-        assert!(on.said[0].len() <= off.said[0].len(), "{on:?} {off:?}");
+        assert_eq!(on.said[0], first, "{on:?}");
         let words = |went: &Went| went.said.concat().replace("said:", "");
         assert_eq!(words(&on), words(&off), "{line}");
         assert_eq!((on.asked, on.notes.len()), (1, 0), "{line}");
@@ -906,6 +910,27 @@ fn a_first_piece_is_cut_before_its_first_number() {
         "{on:?}"
     );
     assert_eq!(on.said.concat().replace("said:", ""), timer);
+}
+
+/// lamp-9e5f, 26 Dec (ux-audio): "It's … 6:04 in the evening" paused 0.50
+/// to 0.56 s in 3 of 10 answers, right after the first piece "It's", cut
+/// before its first number while live figures are judged (#8224). The
+/// voice says a lone word as a whole utterance, with about 0.5 s of
+/// silence after it, so the lone first word is said joined with the piece
+/// after it: the same words, one piece.
+#[test]
+fn a_lone_word_cut_before_a_number_is_said_with_the_piece_after_it() {
+    let reply = "It's 6:04 in the evening.";
+    let went = turns(
+        Setup {
+            on: true,
+            cut: true,
+            ..Setup::default()
+        },
+        vec![("What time is it?", vec![streaming(reply)])],
+    );
+    assert_eq!(went.said, said(&[reply]), "{went:?}");
+    assert_eq!((went.asked, went.notes.len()), (1, 0), "{went:?}");
 }
 
 /// Thirteen's HOLD on #8224 (at 7b36d055f2): with every lookup failing,

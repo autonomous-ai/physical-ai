@@ -38,9 +38,9 @@ def check(root=Path(__file__).resolve().parent):
             "outputs": {p.relative_to(dist).as_posix(): digest(p) for p in files(dist) if p != manifest},
         }
     except (OSError, ValueError) as exc:
-        raise SystemExit(f"Missing or unreadable Mirror build ({exc}). {rebuild}") from exc
+        raise SystemExit(f"Missing or unreadable viewer build ({exc}). {rebuild}") from exc
     if data != expected or not {"index.html", "assets/mirror.js", "assets/local.js", "room-sources.json"} <= expected["outputs"].keys():
-        raise SystemExit(f"Stale or incomplete Mirror build. {rebuild}")
+        raise SystemExit(f"Stale or incomplete viewer build. {rebuild}")
 
 
 if __name__ == "__main__":

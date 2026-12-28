@@ -1,6 +1,6 @@
-//! On the ReSpeaker Lite, a line begun with the lamp quiet is admitted
-//! only once speech to text hears a word in it (#12837,
-//! `docs/duplex-listening.md`, "On the ReSpeaker Lite").
+//! On the ReSpeaker Lite, a line is admitted only once speech to text
+//! hears a word in it, whether it began with the lamp quiet or over its
+//! voice (#12837, `docs/duplex-listening.md`, "On the ReSpeaker Lite").
 //!
 //! The Lite's chip lifts an empty room to about -30 dBFS, and the detector
 //! opens lines on it that hear no words. Admitted at once, as everywhere
@@ -18,13 +18,28 @@
 //!   until they come. None: the room's, never admitted. Nothing is
 //!   cancelled and no Start is sent; the answer in hand plays on.
 //! - **no answer:** the stream could not be reached, failed, ended or was
-//!   not given all the line ([`Answer::Lost`]), or another line began
-//!   while this one waited: admitted then, as today.
+//!   not given all the line ([`Answer::Lost`]): admitted then, as today.
+//! - **another line begins while it waits for its words:** that line is
+//!   decided as any line is and carried in the held one, its blocks after
+//!   the held one's, on the same stream: one line, judged as above. A
+//!   word in either part admits all of it; none is the room's only once
+//!   every part's words have been answered with none. Admitted in the new
+//!   line's place, the held line's request had none of a person's ask
+//!   begun just after a wordless line (lamp-9e5f, 26 December).
 //!
-//! Nothing waits on a clock of its own: a result, the line's end, the
-//! stream's own end and the next line's beginning are the only triggers. A
-//! line begun over the lamp's voice (cut-ins, stops) is never held. Off the
-//! Lite, or without the second voice's speech to text, there is no veto and
+//! Nothing waits on a clock of its own: a result, the line's end and the
+//! stream's own end are the only triggers.
+//!
+//! A line begun over the lamp's voice is held the same way. The Lite
+//! cancels the lamp's echo on its own chip, so the duplex mask finds no
+//! echo of its own in what is left and takes it for a person over the
+//! lamp: on lamp-9e5f, 462 yields (each a gap of zeros on the speaker) and
+//! 362 commits in 354 answers, 48 of the 52 lines that cut an answer short
+//! hearing no word. With the veto the mask yields to nothing (its
+//! `room_talk`, set by the coordinator), so the answer plays on while the
+//! line is held; at its first word it is admitted and the answer cancelled,
+//! as a commit did; with none, the answer was never touched. Off the Lite,
+//! or without the second voice's speech to text, there is no veto and
 //! nothing here runs.
 use crate::activity::ObservedAudio;
 use crate::admission::{Accepted, InputAdmission, Step};
@@ -43,12 +58,27 @@ pub(super) enum Held {
 }
 
 /// The line held: its number, what the admission accepted with every block
-/// since, its End once it came, and its first block's capture time.
+/// since, its End once it came, its first block's capture time, how many
+/// of its parts' words were asked for and are not yet answered, and the
+/// first block (its sequence) of each line carried in it, pre-roll and
+/// all, whose part before has no answer yet.
 struct Line {
     number: u64,
     accepted: Accepted,
     end: Option<ObservedAudio>,
     opened_us: u64,
+    asked: usize,
+    parts: std::collections::VecDeque<u64>,
+}
+
+impl Line {
+    /// The last block it has.
+    fn last_sequence(&self) -> u64 {
+        self.end
+            .as_ref()
+            .or(self.accepted.audio.last())
+            .map_or(0, |frame| frame.sequence)
+    }
 }
 
 /// The veto, on the Lite with the second voice's speech to text only.
@@ -96,7 +126,7 @@ impl LiteVeto {
         match crate::stop_words::RelayEars::for_lite_lines(config) {
             Ok(ears) => {
                 eprintln!(
-                    "pai-voice: the ReSpeaker Lite is present: a line begun with the lamp quiet is admitted once speech to text hears a word in it (#12837)"
+                    "pai-voice: the ReSpeaker Lite is present: a line, the lamp quiet or speaking, is admitted once speech to text hears a word in it (#12837)"
                 );
                 Some(Self::new(Box::new(ears)))
             }
@@ -114,26 +144,74 @@ impl LiteVeto {
         self.held.is_some()
     }
 
+    /// The line held goes with the rest of its utterance, which the
+    /// admission has let go (a Stop, spoken or by hand, the mute, a gap):
+    /// never admitted, whatever is heard in it later. Whether one was held.
+    pub(super) fn let_go(&mut self) -> bool {
+        let Some(held) = self.held.take() else {
+            return false;
+        };
+        self.ears.forget();
+        self.ears.ready();
+        eprintln!(
+            "pai-voice: Lite line {}: let go with its utterance: not admitted (#12837)",
+            held.number
+        );
+        true
+    }
+
     /// Hold the line `line` the admission just accepted: None, kept or let
-    /// go as the room's, or the line back to be admitted now.
-    pub(super) fn hold(&mut self, line: u64, accepted: Accepted) -> Option<Accepted> {
+    /// go as the room's, or the line back to be admitted now. Begun while
+    /// another is held for its words, it is carried in that one, on its
+    /// stream, its blocks after the held one's: the admission streams it
+    /// now, so the held line goes on as it.
+    pub(super) fn hold(&mut self, line: u64, mut accepted: Accepted) -> Option<Accepted> {
+        // Its pre-roll may reach back into the held line's tail: those
+        // blocks are heard and kept once.
+        let begins = accepted
+            .audio
+            .first()
+            .map_or(u64::MAX, |frame| frame.sequence);
+        let after = self.held.as_ref().map_or(0, Line::last_sequence);
+        accepted.audio.retain(|frame| frame.sequence > after);
         for frame in &accepted.audio {
             self.ears.hear(frame.captured_at_us, &frame.samples);
         }
         if accepted.ended {
             self.ears.finalize();
         }
-        let opened_us = accepted
-            .audio
-            .first()
-            .map_or_else(super::monotonic_us, |frame| frame.captured_at_us);
-        self.held = Some(Line {
-            number: line,
-            accepted,
-            end: None,
-            opened_us,
-        });
-        match self.decide(false) {
+        let asked = usize::from(accepted.ended);
+        match self.held.as_mut() {
+            Some(held) => {
+                eprintln!(
+                    "pai-voice: Lite line {}: line {line} began before speech to text answered: carried in it, on its stream (#12837)",
+                    held.number
+                );
+                let end = held.end.take();
+                held.accepted.audio.extend(end);
+                held.parts.push_back(begins);
+                held.accepted.audio.append(&mut accepted.audio);
+                held.accepted.candidate = accepted.candidate;
+                held.accepted.basis = accepted.basis;
+                held.accepted.ended = accepted.ended;
+                held.asked += asked;
+            }
+            None => {
+                let opened_us = accepted
+                    .audio
+                    .first()
+                    .map_or_else(super::monotonic_us, |frame| frame.captured_at_us);
+                self.held = Some(Line {
+                    number: line,
+                    accepted,
+                    end: None,
+                    opened_us,
+                    asked,
+                    parts: Default::default(),
+                });
+            }
+        }
+        match self.decide() {
             Held::Admit(accepted, _) => Some(accepted),
             // Let go as the room's, it had ended: nothing of it to drain.
             Held::Kept | Held::Dropped { .. } => None,
@@ -150,33 +228,60 @@ impl LiteVeto {
         self.ears.hear(frame.captured_at_us, &frame.samples);
         if ended {
             held.end = Some(frame);
+            held.asked += 1;
             self.ears.finalize();
         } else {
             held.accepted.audio.push(frame);
         }
     }
 
-    /// What becomes of the line held now; `late` when another line has
-    /// begun while it waits for its words.
-    pub(super) fn decide(&mut self, late: bool) -> Held {
-        let Some(held) = self.held.as_ref() else {
+    /// What becomes of the line held now.
+    pub(super) fn decide(&mut self) -> Held {
+        let Some(held) = self.held.as_mut() else {
             return Held::Kept;
         };
         let ended = held.accepted.ended || held.end.is_some();
         let worded = |words: &str| !words.trim().is_empty();
-        let heard = std::iter::from_fn(|| self.ears.result()).any(|said| worded(&said.words));
+        let mut heard = std::iter::from_fn(|| self.ears.result()).any(|said| worded(&said.words));
+        let mut lost = false;
+        // Each part's answer, in order: one with none leaves the parts
+        // still asked for to decide. A part with a line carried after it,
+        // answered with none, is the room's, and its blocks before the
+        // carried line's first are left out: the request starts at that
+        // line's first block, its pre-roll's though the held line had it
+        // too, block for block as that line's own would. Carried whole, its speech to text heard the
+        // room's sound first, and its words came that much later (Jerry,
+        // 26 December: 1.0 to 6.0 s of it, the last word 2.2 to 5.9 s
+        // after the line's end, against about 1.2 s).
+        while !heard && !lost {
+            match self.ears.answer() {
+                Some(Answer::Words(words)) if worded(&words) => heard = true,
+                Some(Answer::Words(_)) => {
+                    held.asked = held.asked.saturating_sub(1);
+                    if let Some(next) = held.parts.pop_front() {
+                        let next = held
+                            .accepted
+                            .audio
+                            .partition_point(|frame| frame.sequence < next);
+                        held.accepted.audio.drain(..next);
+                        eprintln!(
+                            "pai-voice: Lite line {}: a part with no word in it, {next} blocks, left out as the room's (#12837)",
+                            held.number
+                        );
+                    }
+                }
+                Some(Answer::Lost) => lost = true,
+                None => break,
+            }
+        }
         let (admit, why) = if heard {
             (true, "a word heard")
+        } else if lost {
+            (true, "speech to text gave no answer")
+        } else if ended && held.asked == 0 {
+            (false, "no word by its end, and speech to text said none")
         } else {
-            match self.ears.answer() {
-                Some(Answer::Words(words)) if worded(&words) => (true, "a word heard"),
-                Some(Answer::Words(_)) if ended => {
-                    (false, "no word by its end, and speech to text said none")
-                }
-                Some(Answer::Lost) => (true, "speech to text gave no answer"),
-                _ if late => (true, "another line began before speech to text answered"),
-                _ => return Held::Kept,
-            }
+            return Held::Kept;
         };
         let ms = super::monotonic_us().saturating_sub(held.opened_us) / 1_000;
         let Line {
@@ -208,8 +313,9 @@ impl LiteVeto {
 /// the line held is kept with it (no step); the held line admitted, or
 /// released and not yet taken, is a candidate deciding now
 /// (`lite_released`); the room's is drained as an accepted line not sent.
-/// A new line's candidate while one is held lets the held one go to be
-/// admitted. With no line held or released, `step` as it was.
+/// A new line's candidate while one is held is the coordinator's to decide
+/// as ever, and is carried in the held one ([`LiteVeto::hold`]). With no
+/// line held or released, `step` as it was.
 pub(super) fn lite_step(
     step: Step,
     veto: Option<&mut LiteVeto>,
@@ -235,15 +341,24 @@ pub(super) fn lite_step(
     let Some(veto) = veto.filter(|veto| veto.holding()) else {
         return Ok(step);
     };
-    // The admission only has a new candidate once the held line has ended.
-    let late = matches!(step, Step::Candidate(_));
-    match step {
-        Step::Audio(frame) => veto.heard(frame, false),
-        Step::End(frame) => veto.heard(frame, true),
-        _ => {}
-    }
-    Ok(match veto.decide(late) {
-        Held::Kept => Step::None,
+    let step = match step {
+        Step::Audio(frame) => {
+            veto.heard(frame, false);
+            Step::None
+        }
+        Step::End(frame) => {
+            veto.heard(frame, true);
+            Step::None
+        }
+        // The admission only has a new candidate once the held line has
+        // ended. It goes on to be decided, and the held line is decided
+        // with it once it is carried in it: never released, or let go,
+        // while the candidate waits in the admission.
+        Step::Candidate(candidate) => return Ok(Step::Candidate(candidate)),
+        step => step,
+    };
+    Ok(match veto.decide() {
+        Held::Kept => step,
         Held::Admit(accepted, its_end) => {
             let candidate = accepted.candidate;
             *released = Some(accepted);
@@ -254,7 +369,7 @@ pub(super) fn lite_step(
             if !ended {
                 admission.discard_stream_until_end(super::monotonic_us())?;
             }
-            Step::None
+            step
         }
     })
 }
@@ -280,10 +395,7 @@ impl Kept {
             .and_then(|mut kept| kept.get_or_insert_with(LiteVeto::for_this_lamp).take());
         Self(veto.map(|mut veto| {
             // A line held in a cycle that ended is no line of this one.
-            if veto.held.take().is_some() {
-                veto.ears.forget();
-                veto.ears.ready();
-            }
+            veto.let_go();
             veto
         }))
     }
@@ -321,6 +433,9 @@ pub(super) enum Heard {
     WordAfter(usize),
     /// These words, once its words are asked for.
     Said(&'static str),
+    /// These words, asked for, given only once a line carried in it has
+    /// begun: an answer slower than the next line's start.
+    Slow(&'static str),
     /// No answer, once its words are asked for.
     Lost,
     /// Nothing, ever.
@@ -329,7 +444,9 @@ pub(super) enum Heard {
 
 /// A stand-in for the veto's stream: each line, from its first block heard
 /// after the last was forgotten, hears the next of `lines`; a word after
-/// its first block once they run out. `begun` counts the lines.
+/// its first block once they run out. A line carried in one whose words
+/// were asked for, the stream kept, hears the next too. `begun` counts the
+/// lines heard on streams of their own.
 #[cfg(test)]
 pub(super) struct Scripted {
     lines: std::collections::VecDeque<Heard>,
@@ -337,6 +454,8 @@ pub(super) struct Scripted {
     blocks: usize,
     asked: bool,
     fresh: bool,
+    /// A [`Heard::Slow`] line's answer, once a line is carried in it.
+    late: Option<Answer>,
     pub(super) begun: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 }
 
@@ -349,6 +468,7 @@ impl Scripted {
             blocks: 0,
             asked: false,
             fresh: true,
+            late: None,
             begun: Default::default(),
         }
     }
@@ -358,12 +478,16 @@ impl Scripted {
 impl Ears for Scripted {
     fn ready(&mut self) {}
     fn hear(&mut self, _: u64, _: &[i16]) {
-        if self.fresh {
+        if self.fresh || self.asked {
+            if self.fresh {
+                self.begun.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            } else if let Some(Heard::Slow(words)) = self.line {
+                self.late = Some(Answer::Words(words.into()));
+            }
             self.fresh = false;
             self.line = Some(self.lines.pop_front().unwrap_or(Heard::WordAfter(1)));
             self.blocks = 0;
             self.asked = false;
-            self.begun.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
         self.blocks += 1;
     }
@@ -386,6 +510,9 @@ impl Ears for Scripted {
         })
     }
     fn answer(&mut self) -> Option<Answer> {
+        if let Some(answer) = self.late.take() {
+            return Some(answer);
+        }
         let answer = match self.line? {
             Heard::Said(words) if self.asked => Answer::Words(words.into()),
             Heard::Lost if self.asked => Answer::Lost,
@@ -396,9 +523,10 @@ impl Ears for Scripted {
     }
     fn forget(&mut self) {
         self.fresh = true;
+        self.late = None;
     }
     fn rest(&mut self) {
-        self.fresh = true;
+        self.forget();
     }
 }
 
@@ -441,6 +569,17 @@ mod tests {
             candidate: candidate(1),
             basis: AcceptanceBasis::DirectedSessionVadOnly,
             audio: (1..=30).map(frame).collect(),
+            ended: false,
+        }
+    }
+
+    /// The next line, candidate 2, accepted with its pre-roll, blocks 51
+    /// to 90: it reaches back ten blocks into a line that ended at 60.
+    fn the_next() -> Accepted {
+        Accepted {
+            candidate: candidate(2),
+            basis: AcceptanceBasis::DirectedSessionVadOnly,
+            audio: (51..=90).map(frame).collect(),
             ended: false,
         }
     }
@@ -558,23 +697,175 @@ mod tests {
         );
     }
 
+    /// lamp-9e5f, 26 December: a wordless line held for its words, and a
+    /// person's begun before they came. The new line's candidate goes on to
+    /// be decided; accepted, it is carried in the held line on its stream,
+    /// and its first word admits both, every block once, in order, as the
+    /// new line's candidate. The held line was admitted in its place.
     #[test]
-    fn a_line_still_waiting_for_its_words_when_another_begins_is_admitted() {
-        let mut veto = holding(Heard::Never);
+    fn a_line_begun_while_another_waits_for_its_words_is_carried_in_it() {
+        let mut veto = LiteVeto::new(Box::new(Scripted::hearing([
+            Heard::Slow(""),
+            Heard::WordAfter(34),
+        ])));
+        assert!(veto.hold(30, accepted()).is_none());
         let mut steps = to_its_end(60);
-        steps.push(Step::None);
         steps.push(Step::Candidate(candidate(2)));
-        let told = told(&mut veto, steps);
+        let before = told(&mut veto, steps);
         assert!(
-            told.steps[..31]
+            before.steps[..30]
                 .iter()
                 .all(|step| matches!(step, Step::None))
         );
         assert!(
-            matches!(told.steps[31], Step::Candidate(candidate) if candidate.id == CandidateId::for_test(1))
+            matches!(before.steps[30], Step::Candidate(candidate) if candidate.id == CandidateId::for_test(2))
+        );
+        assert!(veto.holding() && before.released.is_none());
+        // Its pre-roll after the held line's End heard, the held line's
+        // slow answer of none comes, and the word four blocks on, at the
+        // 34th block its stream hears.
+        assert!(veto.hold(80, the_next()).is_none());
+        let told = told(
+            &mut veto,
+            (91..=95).map(|sequence| Step::Audio(frame(sequence))),
+        );
+        assert!(matches!(
+            told.steps[..3],
+            [Step::None, Step::None, Step::None]
+        ));
+        assert!(
+            matches!(told.steps[3], Step::Candidate(candidate) if candidate.id == CandidateId::for_test(2))
         );
         assert!(!veto.holding());
-        assert!(matches!(told.end, Some(frame) if frame.sequence == 60));
+        let admitted = told.released.unwrap();
+        assert_eq!(admitted.candidate.id, CandidateId::for_test(2));
+        // The held line's part, answered with none, is the room's: left
+        // out, the line is admitted with the blocks the carried line would
+        // have had alone, its pre-roll into the held line's tail with them.
+        assert_eq!(sequences(&admitted), (51..=95).collect::<Vec<_>>());
+        assert!(told.end.is_none());
+    }
+
+    /// The held line's part with no answer yet when the carried line's
+    /// first word comes: nothing is known of it, so it is kept, every
+    /// block in order.
+    #[test]
+    fn a_held_part_not_yet_answered_is_admitted_with_the_line_carried_in_it() {
+        let mut veto = LiteVeto::new(Box::new(Scripted::hearing([
+            Heard::Never,
+            Heard::WordAfter(34),
+        ])));
+        assert!(veto.hold(30, accepted()).is_none());
+        told(&mut veto, to_its_end(60));
+        assert!(veto.hold(80, the_next()).is_none());
+        let told = told(
+            &mut veto,
+            (91..=95).map(|sequence| Step::Audio(frame(sequence))),
+        );
+        assert!(matches!(told.steps[3], Step::Candidate(_)));
+        assert_eq!(
+            sequences(&told.released.unwrap()),
+            (1..=95).collect::<Vec<_>>()
+        );
+    }
+
+    /// Both parts wordless: the held line is the room's only once each
+    /// part's words have been answered with none, the earlier's though it
+    /// came after the next began.
+    #[test]
+    fn a_line_and_the_one_carried_in_it_both_wordless_are_the_rooms() {
+        let mut veto = LiteVeto::new(Box::new(Scripted::hearing([
+            Heard::Slow(""),
+            Heard::Said(""),
+        ])));
+        assert!(veto.hold(30, accepted()).is_none());
+        told(&mut veto, to_its_end(60));
+        assert!(veto.holding());
+        assert!(veto.hold(80, the_next()).is_none());
+        let told = told(
+            &mut veto,
+            (91..=100).map(|sequence| {
+                if sequence == 100 {
+                    Step::End(frame(sequence))
+                } else {
+                    Step::Audio(frame(sequence))
+                }
+            }),
+        );
+        assert!(told.steps.iter().all(|step| matches!(step, Step::None)));
+        assert!(!veto.holding());
+        assert!(told.released.is_none() && told.end.is_none());
+    }
+
+    /// Six wordless lines, each begun while the one before waited for its
+    /// words, carried one in the next. Each part's none, come as the next
+    /// is carried, leaves that part out with its blocks: the held line is
+    /// never more than the last part, from its first block, pre-roll and
+    /// all. The last part's none makes the line the room's. What a held
+    /// line takes to the provider's queue is bounded by the speech to
+    /// text's answers, not by a count of parts (Jerry, lamp-9e5f, 26
+    /// December 23:13:38: a held line with one carried in it, admitted
+    /// 5014 ms after it opened).
+    #[test]
+    fn wordless_lines_carried_one_in_the_next_leave_only_the_last_part_held() {
+        let mut veto = LiteVeto::new(Box::new(Scripted::hearing([
+            Heard::Slow(""),
+            Heard::Slow(""),
+            Heard::Slow(""),
+            Heard::Slow(""),
+            Heard::Slow(""),
+            Heard::Said(""),
+        ])));
+        assert!(veto.hold(30, accepted()).is_none());
+        told(&mut veto, to_its_end(60));
+        assert!(veto.holding());
+        // Line `part` reaches back ten blocks into the one before, which
+        // ended at its block 60 × `part`, and ends at 60 × (`part` + 1).
+        for part in 1..=5u64 {
+            let first = 60 * part - 9;
+            let last = 60 * (part + 1);
+            let line = Accepted {
+                candidate: candidate(part + 1),
+                basis: AcceptanceBasis::DirectedSessionVadOnly,
+                audio: (first..=last).map(frame).collect(),
+                ended: true,
+            };
+            assert!(veto.hold(last, line).is_none());
+            if part < 5 {
+                let held = veto.held.as_ref().expect("still held");
+                assert!(held.parts.is_empty(), "{part}");
+                assert_eq!(held.asked, 1, "{part}");
+                assert_eq!(
+                    sequences(&held.accepted),
+                    (first..=last).collect::<Vec<_>>(),
+                    "{part}"
+                );
+            }
+        }
+        assert!(!veto.holding());
+    }
+
+    /// A line over the lamp's voice is accepted on the duplex basis: held
+    /// and judged as a quiet one is, by its first word, and admitted with
+    /// its basis as it was accepted.
+    #[test]
+    fn a_line_over_the_lamps_voice_is_judged_by_its_first_word_as_a_quiet_one() {
+        let over = || Accepted {
+            basis: AcceptanceBasis::DirectedSessionDuplex,
+            ..accepted()
+        };
+        let judged = |heard: Heard| {
+            let mut veto = LiteVeto::new(Box::new(Scripted::hearing([heard])));
+            assert!(veto.hold(30, over()).is_none());
+            let told = told(&mut veto, to_its_end(60));
+            assert!(!veto.holding());
+            told.released
+        };
+        let worded = judged(Heard::WordAfter(40)).unwrap();
+        assert_eq!(worded.basis, AcceptanceBasis::DirectedSessionDuplex);
+        assert_eq!(sequences(&worded), (1..60).collect::<Vec<_>>());
+        assert!(judged(Heard::Said("")).is_none());
+        assert!(judged(Heard::Lost).is_some());
     }
 
     #[test]

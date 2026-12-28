@@ -898,13 +898,14 @@ fn a_step_word_with_no_call_is_not_said_and_the_call_is_asked_for() {
     );
     assert_eq!(went.said, said(&["Brighter."]));
     assert_eq!((went.asked, went.ran), (2, 1));
-    // Other words are said as they are, sentence by sentence.
+    // Other words are said as they are, sentence by sentence; a lone
+    // first word is said joined with the sentence after it.
     for (words, sentences) in [
         (
             "Louder music helps me focus.",
             vec!["said:Louder music helps me focus."],
         ),
-        ("Brighter. Better?", vec!["said:Brighter.", "said: Better?"]),
+        ("Brighter. Better?", vec!["said:Brighter. Better?"]),
     ] {
         let went = turn_with(
             true,

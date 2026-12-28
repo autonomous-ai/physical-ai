@@ -6,13 +6,14 @@ use super::*;
 /// The pieces sent to the voice half way between the chat's `!` and the
 /// piece after it, and every label of the turn.
 async fn first_piece(on: bool) -> (Vec<String>, Vec<String>) {
-    // Each chat event comes a second after the last: "Hey" at 1 s, "!" at
-    // 2 s, " It's bright." at 3 s.
+    // Each chat event comes a second after the last: "Hey there" at 1 s,
+    // "!" at 2 s, " It's bright." at 3 s. Two words: a lone first word
+    // waits to be joined with the piece after it, at its mark or not.
     let script = Arc::new(Script {
         heard: Mutex::new([Ok("How is it out there?".to_owned())].into()),
         chats: Mutex::new(
             [vec![
-                text("Hey"),
+                text("Hey there"),
                 text("!"),
                 text(" It's bright."),
                 Ok(ChatEvent::Done),
@@ -46,10 +47,11 @@ async fn first_piece(on: bool) -> (Vec<String>, Vec<String>) {
 async fn the_first_piece_goes_at_its_mark_and_says_the_same_words() {
     let (early_off, off) = first_piece(false).await;
     let (early_on, on) = first_piece(true).await;
-    // Off (tests only): "Hey!" waits for the whitespace the next piece brings.
+    // Off (tests only): "Hey there!" waits for the whitespace the next
+    // piece brings.
     assert!(early_off.is_empty(), "{early_off:?}");
     // On, as on a lamp: it goes as soon as its "!" is written.
-    assert_eq!(early_on, ["Hey!"]);
+    assert_eq!(early_on, ["Hey there!"]);
     let said = |labels: &[String]| -> Vec<String> {
         labels
             .iter()
@@ -58,5 +60,5 @@ async fn the_first_piece_goes_at_its_mark_and_says_the_same_words() {
             .collect()
     };
     assert_eq!(said(&on), said(&off));
-    assert_eq!(said(&on), ["said:Hey!", "said: It's bright."]);
+    assert_eq!(said(&on), ["said:Hey there!", "said: It's bright."]);
 }

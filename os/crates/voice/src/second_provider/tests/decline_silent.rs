@@ -109,6 +109,8 @@ fn silent(on: bool) -> Answered {
 /// was known: as the lamp's words, which the thread keeps, and to the
 /// voice. With the switch nothing is said, on a line told it may not
 /// be for the lamp, and on one let out only as the conversation going on.
+/// Off, a first piece that is a lone word ("Okay.") waits to be joined
+/// with the piece after it, so the decline drops it with the rest, unsaid.
 #[tokio::test(start_paused = true)]
 async fn a_decline_with_words_streamed_before_the_call_says_nothing() {
     for note in [worker::DECLINE_NOTE, worker::CONVERSATION_ALONE] {
@@ -119,9 +121,14 @@ async fn a_decline_with_words_streamed_before_the_call_says_nothing() {
         ] {
             let (labels, told, declined) = answered(true, note, reply(words, true)).await;
             assert_eq!((labels, told, declined), silent(true), "{words}");
-            // Off, its first words are said, as before.
+            // Off, its first words are said, as before, unless they are a
+            // lone word.
             let (labels, told, declined) = answered(false, note, reply(words, true)).await;
-            assert!(!spoken(&labels).is_empty(), "{words}: {labels:?}");
+            assert_eq!(
+                spoken(&labels).is_empty(),
+                words.starts_with("Okay."),
+                "{words}: {labels:?}"
+            );
             assert_eq!(told, [(1, pai_msgs::TurnVerdict::HeldBack)]);
             assert!(declined.is_empty());
         }
