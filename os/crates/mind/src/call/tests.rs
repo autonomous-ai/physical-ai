@@ -992,6 +992,36 @@ fn a_near_hearing_calls_a_line_that_nearly_opens_with_the_call() {
     assert_eq!(why(&mut call, 104 * S), Some(CalledWhy::Name));
 }
 
+/// In a home with two languages the surer reading can be the one that never writes the lamp's name: it counts where the other has it.
+/// The other alone calls nothing by anything else in it.
+#[test]
+fn a_name_in_the_other_languages_reading_calls() {
+    for (other, called) in [
+        (Some("Hey Lamp, may you roy"), true),
+        (Some("Hey man, may you roy"), false),
+        (Some("The lamp may you roy"), false),
+        (None, false),
+    ] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        let line = HearingLine {
+            language: Some("vi".into()),
+            other_reading: other.map(|words| pai_msgs::OtherReading {
+                language: "en".into(),
+                words: words.into(),
+            }),
+            ..final_line("l-1", "Mấy giờ rồi?", 101 * S)
+        };
+        line.check().unwrap();
+        call.words(&line, 102 * S);
+        assert_eq!(
+            why(&mut call, 102 * S),
+            called.then_some(CalledWhy::Name),
+            "{other:?}"
+        );
+    }
+}
+
 #[test]
 fn a_stop_or_a_pause_over_its_words_is_said_at_once_and_never_answered() {
     for kind in [CallKind::Stop, CallKind::Pause] {

@@ -108,8 +108,19 @@ pub fn opening(text: &str) -> Opening {
     opening_at(text, false)
 }
 
+/// How `heard` opens, whose words are `words`. In a home with two languages the name can stand in the other reading alone: a
+/// reader told that it is Vietnamese never wrote "Lamp" (contract 0.540).
+pub(super) fn opening_of(words: &str, heard: &pai_msgs::HearingLine) -> Opening {
+    let own = opening_at(words, heard.words_before_name);
+    let other = (heard.other_reading.as_ref()).filter(|_| !own.names);
+    let other = other.map(|other| opening_at(&other.words, heard.words_before_name));
+    other
+        .filter(|other| other.names && !other.mention)
+        .unwrap_or(own)
+}
+
 /// The reader may have timed words before the detector heard the name.
-pub(super) fn opening_at(text: &str, words_before_name: bool) -> Opening {
+fn opening_at(text: &str, words_before_name: bool) -> Opening {
     let words = plain(text);
     let mut words = words
         .iter()
