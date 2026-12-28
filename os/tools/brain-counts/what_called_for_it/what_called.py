@@ -256,6 +256,19 @@ def alone(day):
         print(f"{name:<32}{len(some):>7}{len(why):>8}{time:>9}{asks:>6}{new:>6}   {of[0]:>21.1f}{of[1]:>9.1f}{of[2]:>6.1f}{of[3]:>6.1f}")
 
 
+def still(day):
+    """The longest time with nobody there in which it wished nothing, in minutes, and when it began. A gap of over a minute between two steps ends it."""
+    longest, since, last = (0, None), None, None
+    for at_ms, cause, question, text in day:
+        if cause not in ("clock", "change"):
+            continue
+        if last is None or at_ms - last > MINUTE or '"someone":false' not in question or wished(cause, text):
+            since = at_ms
+        last = at_ms
+        longest = max(longest, (at_ms - since, since))
+    return longest[0] / MINUTE, longest[1]
+
+
 def clock(at_ms):
     return datetime.datetime.fromtimestamp(at_ms / 1000).strftime("%H:%M:%S")
 
@@ -278,6 +291,10 @@ def test():
     assert day.verdict(9, "a line", None, 'Heard since: {"said_to":"phone"}', "they asked for tea", []) == "others'"
     assert wished("clock", "thought: quiet\nactions:\n- none") is None and wished("skills", "none: nothing fits") is None
     assert wished("clock", "thought: hm\nactions:\n- light: warm {}") == (["light"], "hm | light: warm {}")
+    quiet, act = "thought: quiet\nactions:\n- none", "thought: hm\nactions:\n- look: up"
+    alone_there = '"someone":false'
+    kept = [(n * 30_000, "clock", alone_there, act if n == 1 else quiet) for n in range(6)]
+    assert still(kept) == (2.0, 30_000) and still([*kept, (400_000, "clock", alone_there, quiet)]) == (2.0, 30_000)
     print("ok")
 
 
@@ -306,7 +323,11 @@ def main(args):
     at = {key: datetime.datetime.strptime(date + value, "%Y-%m-%d %H:%M").timestamp() * 1000 for key, value in bounds.items() if value}
     day = [step for step in everything if at.get("--from", 0) <= step[0] < at.get("--at", 1 << 62)]
     if by_beginning:
-        return alone(day)
+        alone(day)
+        minutes, since = still(day)
+        if since:
+            print(f"the longest with nobody there and nothing wished: {minutes:.1f} min, from {clock(since)}")
+        return None
     found = judge(day)
     if verdict:
         found = [one for one in found if one[3] == verdict]
