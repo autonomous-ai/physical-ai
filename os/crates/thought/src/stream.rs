@@ -180,32 +180,43 @@ impl Talk {
     }
 }
 
-/// How often its body has moved since anybody last talked with the lamp or had a hand on it, by whoever's wish, and when last. Told while
-/// it has the time to itself ([`View::with_it`]), or it doesn't know how restless it has been: on 28 December it moved some 1,900
-/// times among people who were busy with each other. Not since that time began: a glance ends it, half of them lasted four seconds,
-/// and where it was most restless it would have been told the smallest number (Builder 3).
+/// A time in which nobody is with the lamp ([`View::with_it`]): since when, how often its body has moved in it, by whoever's wish,
+/// and when last. Told, or it doesn't know how restless it has been: on 28 December it moved some 1,900 times among people who were
+/// busy with each other. Counted since the last talk and through every glance the number grew so large that it didn't stir at all, in
+/// 0 of 68 moments (`os/tools/brain-counts/with-me`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Moved {
+struct OwnTime {
     since_us: u64,
-    times: u32,
+    /// It was so already as the program started: nobody knows for how long.
+    from_start: bool,
+    moved: u32,
     last_us: Option<u64>,
 }
 
-impl Moved {
-    fn told(&self, now_us: u64) -> String {
+impl OwnTime {
+    fn told(&self, somebody_here: bool, now_us: u64) -> String {
+        let who = match somebody_here {
+            true => {
+                "the people here are busy without you, none of them turned to you or talking with you"
+            }
+            false => "you are on your own",
+        };
+        let least = if self.from_start { "at least " } else { "" };
         let long = for_how_long(now_us.saturating_sub(self.since_us));
         let moved = match self.last_us {
             Some(last) => {
-                let times = match self.times {
+                let times = match self.moved {
                     1 => "once".to_owned(),
                     n => format!("{n} times"),
                 };
                 let ago = ago(now_us.saturating_sub(last));
-                format!("you have moved {times} in that time, last {ago}")
+                format!("you have moved {times}, last {ago}")
             }
-            None => "you haven't moved in that time".to_owned(),
+            None => "you haven't moved".to_owned(),
         };
-        format!("Nobody has talked with you or touched you for {long}, and {moved}.\n")
+        format!(
+            "You have the time to yourself: {who}, for {least}{long} now. In that time {moved}.\n"
+        )
     }
 }
 
@@ -522,14 +533,6 @@ impl View {
             || self.now.hand.is_some()
             || self.world["signals"]["head"]["hand"] == true
             || self.in_need_us.is_some()
-    }
-
-    /// Somebody talks with the lamp now, or has a hand on it.
-    fn in_touch(&self) -> bool {
-        self.conversation_open
-            || self.talk.is_some()
-            || self.now.hand.is_some()
-            || self.world["signals"]["head"]["hand"] == true
     }
 
     /// A time of day, never a person's reminder text. The words actually said are
@@ -1832,9 +1835,10 @@ pub struct Stream {
     model_answered_us: Option<u64>,
     /// An event came while a step ran: the next step starts as soon as it ends.
     pending: bool,
-    /// Since when nobody has been with it.
-    own_since_us: Option<u64>,
-    moved: Option<Moved>,
+    /// While nobody is with it.
+    own_time: Option<OwnTime>,
+    /// It has looked at the world once.
+    looked: bool,
     /// Nobody was with it as its last step began. Whoever speaks from behind is somebody there from their first word on, so
     /// now is too late to ask whether it was alone.
     alone: bool,
@@ -2118,8 +2122,8 @@ impl Stream {
             due_us: None,
             model_answered_us: None,
             pending: false,
-            own_since_us: None,
-            moved: None,
+            own_time: None,
+            looked: false,
             alone: false,
             stirred: false,
             failures: 0,
@@ -4622,17 +4626,20 @@ impl Stream {
             // Whatever wait a failed step left is over.
             self.due_us = None;
         }
-        self.own_since_us = (!view.with_it()).then(|| self.own_since_us.unwrap_or(now_us));
-        let mut moved = (self.moved.filter(|_| !view.in_touch())).unwrap_or(Moved {
-            since_us: now_us,
-            times: 0,
-            last_us: None,
+        let from_start = !std::mem::replace(&mut self.looked, true);
+        self.own_time = (!view.with_it()).then(|| {
+            let mut own = self.own_time.unwrap_or(OwnTime {
+                since_us: now_us,
+                from_start,
+                moved: 0,
+                last_us: None,
+            });
+            for at_us in &fresh.moved {
+                own.moved += 1;
+                own.last_us = own.last_us.max(Some(*at_us));
+            }
+            own
         });
-        for at_us in fresh.moved.iter().filter(|at_us| **at_us >= moved.since_us) {
-            moved.times += 1;
-            moved.last_us = moved.last_us.max(Some(*at_us));
-        }
-        self.moved = Some(moved);
         let turned = fresh.turned;
         self.over = self.over.max(fresh.over);
         let kept_before = self.to_say.is_some();
@@ -5294,21 +5301,8 @@ impl Stream {
         if view.faced || view.conversation_open || view.talk.is_some() {
             return "Somebody is turned to you or talking with you now.\n".to_owned();
         }
-        let Some(since_us) = self.own_since_us else {
-            return String::new();
-        };
-        let who = match view.nobody_here {
-            true => "you are on your own",
-            false => {
-                "the people here are busy without you, none of them turned to you or talking with you"
-            }
-        };
-        let long = for_how_long(now_us.saturating_sub(since_us));
-        let moved = self
-            .moved
-            .map(|moved| moved.told(now_us))
-            .unwrap_or_default();
-        format!("You have the time to yourself: {who}, for {long} now. {moved}")
+        self.own_time
+            .map_or_else(String::new, |own| own.told(!view.nobody_here, now_us))
     }
 
     /// Whether no step begins by the clock alone: somebody sent the lamp to sleep, and nothing in the room is

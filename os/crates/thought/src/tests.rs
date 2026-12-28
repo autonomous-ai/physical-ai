@@ -7339,8 +7339,8 @@ async fn each_moment_carries_how_long_in_words() {
     );
 }
 
-/// Each moment says whose time it is: people who are busy with each other are here and not with it. Beside its own time stands how
-/// often it has moved since anybody last talked with it or touched it, which a glance doesn't set back (28 Dec).
+/// Each moment says whose time it is, and beside its own how often it has moved in it: people who are busy with each other are here and
+/// not with it. A face turned to it or a talk ends that time, and the next begins anew (28 Dec).
 #[tokio::test]
 async fn a_moment_says_whose_time_it_is_and_how_often_it_has_moved() {
     let model = Scripted::new(vec![Turn::says(&[RECORD]); 32]);
@@ -7376,15 +7376,56 @@ async fn a_moment_says_whose_time_it_is_and_how_often_it_has_moved() {
     const S: u64 = 1_000_000;
     let among = "You have the time to yourself: the people here are busy without you, none of them turned to you or talking with you";
     let with = "Somebody is turned to you or talking with you now.";
+    let own = |who: &str, long: &str, moved: &str| {
+        Some(format!("{who}, for {long} now. In that time {moved}."))
+    };
+    let alone_told = "You have the time to yourself: you are on your own";
     for (at_s, view, fresh, told) in [
-        (10, &busy, Fresh::default(), Some(format!("{among}, for 0 s now. Nobody has talked with you or touched you for 0 s, and you haven't moved in that time."))),
-        (30, &busy, moved(25 * S), Some(format!("{among}, for 20 s now. Nobody has talked with you or touched you for 20 s, and you have moved once in that time, last 5 s ago."))),
-        (70, &faced, moved(68 * S), Some(with.into())),
-        // The glance ended its own time, and not the count.
-        (80, &busy, Fresh::default(), Some(format!("{among}, for 0 s now. Nobody has talked with you or touched you for 1 min, and you have moved 2 times in that time, last 12 s ago."))),
-        (90, &talk, moved(89 * S), Some(with.into())),
-        (100, &alone, Fresh::default(), Some("You have the time to yourself: you are on your own, for 0 s now. Nobody has talked with you or touched you for 10 s, and you haven't moved in that time.".into())),
-        (130, &owed, Fresh::default(), None),
+        // So already as it started: nobody knows for how long.
+        (
+            10,
+            &busy,
+            Fresh::default(),
+            own(among, "at least 0 s", "you haven't moved"),
+        ),
+        (
+            30,
+            &busy,
+            moved(25 * S),
+            own(among, "at least 20 s", "you have moved once, last 5 s ago"),
+        ),
+        (
+            70,
+            &busy,
+            moved(68 * S),
+            own(
+                among,
+                "at least 1 min",
+                "you have moved 2 times, last 2 s ago",
+            ),
+        ),
+        (80, &faced, moved(79 * S), Some(with.into())),
+        (
+            85,
+            &busy,
+            Fresh::default(),
+            own(among, "0 s", "you haven't moved"),
+        ),
+        (90, &talk, Fresh::default(), Some(with.into())),
+        (
+            100,
+            &alone,
+            Fresh::default(),
+            own(alone_told, "0 s", "you haven't moved"),
+        ),
+        // They come back in without a word to it: it is one time.
+        (
+            130,
+            &busy,
+            moved(120 * S),
+            own(among, "30 s", "you have moved once, last 10 s ago"),
+        ),
+        (140, &owed, Fresh::default(), None),
     ] {
         stream.poll(at_s * S, view, fresh);
         // The step under way began before; the next has this moment.
@@ -7393,7 +7434,10 @@ async fn a_moment_says_whose_time_it_is_and_how_often_it_has_moved() {
         let words = model.asked().last().unwrap().words.clone();
         match told {
             Some(told) => assert!(words.contains(&format!("{told}\n")), "{at_s}: {words}"),
-            None => assert!(!words.contains(with) && !words.contains("time to yourself"), "{at_s}: {words}"),
+            None => assert!(
+                !words.contains(with) && !words.contains("time to yourself"),
+                "{at_s}: {words}"
+            ),
         }
     }
 }

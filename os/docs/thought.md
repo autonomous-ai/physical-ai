@@ -422,12 +422,12 @@ A step is a **change** when one of eleven `world/events` kinds came since the la
 id; otherwise it is the **clock**'s. Any other line heard, and every other event, is part of the
 moment, like a frame, and never makes a step a change.
 
-**Whose time it is** (`Stream::whose_time`, `View::with_it`). A moment says "Somebody is turned to you or talking with you now.", or
+**Whose time it is** (`Stream::whose_time`, `View::with_it`, `OwnTime`). A moment says "Somebody is turned to you or talking with you now.", or
 "You have the time to yourself:" and then either "you are on your own" or "the people here are busy without you, none of them turned to
-you or talking with you", and for how long. With the second goes how restless it has been: for how long nobody has talked with it or touched it,
-and how often its body has moved in that time and when last, by whoever's wish. A glance ends the time to itself and not that count.
-While its voice owes somebody an answer, or somebody is in need, it has no time to itself either, and neither is said: they may be
-out of the room, and each has its own line. `steps.md` goes by it: with somebody the curious kid, else the cat on its windowsill.
+you or talking with you", for how long, and how often its body has moved in that time and when last, by whoever's wish; an act counts once,
+and not again for what it is drawn with. A time that was so already as the program started is told as "at least". While its voice owes somebody
+an answer, or somebody is in need, it has no time to itself either, and neither is said: they may be out of the room, and each has its
+own line. `steps.md` goes by it: with somebody the curious kid, else the cat on its windowsill.
 
 **Alone, whatever happens is one** (`WorldEventKind::starts_a_step_alone`, `Stream::alone`; step 1 of [when it thinks](when-it-thinks.md)): every
 other event of the world's but its own doing, any line with words, whoever it is for, a sign-in, a stop. In a room with people

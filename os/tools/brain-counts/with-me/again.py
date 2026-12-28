@@ -114,7 +114,7 @@ def test():
     with_me.test()
     was, new = with_me.texts(with_me.HERE / "was"), with_me.texts(with_me.LAMP / "thought")
     opening = was["character"] + "\n" + was["steps"] + "\n\n" + was["manners"] + "\n\n" + was["record"]
-    one = {"at": 60_000, "messages": [("system", opening), ("user", "At ten:\nYour notes from your last step: \"old\""), ("user", "Now.")], "seeing": "a cup", "own": 1, "moved": (1, 1, 30_000), "turned": False, "here": False}
+    one = {"at": 60_000, "messages": [("system", opening), ("user", "At ten:\nYour notes from your last step: \"old\""), ("user", "Now.")], "seeing": "a cup", "own": (1, 1, 30_000), "turned": False, "here": False}
     plain, noted = asked(one, was, new), asked(one, was, new, "look in 10 s")
     assert plain[0]["content"].count("again in:") == 1 and plain[0]["content"].index("again in:") > plain[0]["content"].index("my notes: ... (") and "twelve short lines" in plain[0]["content"]
     assert plain[1]["content"] == "At ten:\nYour notes from your last step: \"old\"" and noted[1]["content"] == "At ten:\nYour notes from your last step: \"look in 10 s\"" and "time to yourself" in plain[-1]["content"]

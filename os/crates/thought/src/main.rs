@@ -465,7 +465,10 @@ fn why_not_said(code: &str) -> Option<&'static str> {
 fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fresh) {
     let told = pai_mind::looked::was_told(outcome);
     fresh.ended.push((outcome.ask.clone(), told));
-    let moved = outcome.who == Actor::Body && matches!(outcome.outcome, Went::Did | Went::Cut);
+    // What an act of its own is drawn with ends too, and is no second move.
+    let moved = outcome.who == Actor::Body
+        && outcome.what != "move.drawn"
+        && matches!(outcome.outcome, Went::Did | Went::Cut);
     if moved && !fresh.did.iter().any(|did| did.ask == outcome.ask) {
         fresh.moved.push(now_us);
     }
@@ -2365,6 +2368,20 @@ mod tests {
             outcome.check().unwrap();
             outcome
         };
+        // A gesture ends twice, as itself and as what it is drawn with, in either order: it moved once. What never began is no move.
+        let ends = [
+            ended("run-9-0", "body", "act.curious", "did", None),
+            ended("act-1-d", "body", "move.drawn", "did", None),
+            ended("run-9-1", "body", "move.nod", "dropped", Some("busy")),
+            ended("run-9-2", "light", "light.blue", "did", None),
+        ];
+        for order in [[0, 1, 2, 3], [1, 0, 3, 2]] {
+            let mut fresh = Fresh::default();
+            for n in order {
+                outcome_told(&ends[n], "run", 9, &mut fresh);
+            }
+            assert_eq!(fresh.moved, [9]);
+        }
         let mut fresh = Fresh::default();
         for outcome in [
             ended("run-4-0", "body", "move.nod", "did", None),
