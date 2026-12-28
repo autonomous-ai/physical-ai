@@ -1,0 +1,15 @@
+## Reviewer 1's six
+2:53:52/0                today -     both -      -41 dBFS, before it  -50 | the lamp's own 52, somebody's 26, not known 8 | Silero at most 0.08
+2:59:19/0                today -     both -      -37 dBFS, before it  -43 | the lamp's own 67, somebody's 17, not known 2 | Silero at most 0.30
+2:59:20/0                today -     both -      -30 dBFS, before it  -54 | the lamp's own 56, somebody's 25, not known 5 | Silero at most 0.30
+3:00:01/0                today -     both -      -48 dBFS, before it  -35 | the lamp's own 59, somebody's 24, not known 3 | Silero at most 0.59
+3:00:41/0                today -     both -      -62 dBFS, before it  -19 | the lamp's own 78, somebody's 7, not known 1 | Silero at most 0.30
+3:13:18/0                today line  both line   -32 dBFS, before it  -43 | the lamp's own 56, somebody's 28, not known 2 | Silero at most 0.75
+
+6 of 6 clips lie in these recordings: {'today False, both False': 5, 'today True, both True': 1}
+
+## all of its own voice
+
+t1229a-stops30-mic2: its own voice sounds 25.2 min
+  today  begins 1 lines in it with nothing played, 0 of them under 250 ms: 1284.8 s
+  both   begins 1 lines in it with nothing played, 1 of them under 250 ms: 1284.8 s

@@ -1,0 +1,15 @@
+
+t1229a-stops30-mic2: 26.3 min of microphone
+  its own voice, nothing played: 9 lines, 9 of them under 0.25 s
+    a voice by its sound (70 and more) 6, a noise (under 40) 2; its own both right before and right behind 2; blocks missing at 0, a gap in what was played at 0
+    1798487632485    110 ms  yyyyyy|nnnnnnnnnn   -60 dBFS, before it  -79  voice  89 at 267 Hz  missing 0, gaps 0
+    1798487959450     60 ms  yyyyy-|nnnnnyyyyy   -66 dBFS, before it  -55  voice  79 at 364 Hz  missing 0, gaps 0
+    1798487961050    140 ms  yy-yyy|ynnnnnnnnn   -62 dBFS, before it  -67  voice  76 at 400 Hz  missing 0, gaps 0
+    1798488001458    210 ms  yy-nnn|nnnnnnnnnn   -51 dBFS, before it  -46  voice  53 at 286 Hz  missing 0, gaps 0
+    1798488041966     90 ms  yyynnn|nnnn-yyyyy   -63 dBFS, before it  -80  voice  34 at 400 Hz  missing 0, gaps 0
+    1798488073253    139 ms  nnnnnn|nnnnn-----   -43 dBFS, before it  -76  voice  93 at 235 Hz  missing 0, gaps 0
+    1798488504257    119 ms  ---yy-|nnnnnnnnn-   -58 dBFS, before it  -33  voice  21 at 160 Hz  missing 0, gaps 0
+    1798488771452     69 ms  y-nnnn|nnnnnnnn-n   -40 dBFS, before it  -59  voice  94 at 211 Hz  missing 0, gaps 0
+    1798488798435     80 ms  nnnnnn|nnnnyyyyyy   -27 dBFS, before it  -46  voice  87 at 235 Hz  missing 0, gaps 0
+  a clip over its voice: 13 lines, 8 of them under 0.25 s
+    a voice by its sound (70 and more) 10, a noise (under 40) 0; its own both right before and right behind 6; blocks missing at 0, a gap in what was played at 0
