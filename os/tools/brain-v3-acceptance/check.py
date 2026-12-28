@@ -55,7 +55,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
 SCENES += ("reminder-asked", "asked-while-writing", "light-at-its-lowest")
 SCENES += ("made-asleep", "made-timers-whole")
-SCENES += ("yours-later",)
+SCENES += ("yours-later", "touched-asleep")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("see-says", "see-unwatched")
 SCENES += ("first-minute", "first-minute-there")
@@ -3076,6 +3076,15 @@ def scene_told_to_sleep(messages, report, args, requests):
     report.check(bool(woken), "a-hand-wakes-it", "open again after the hand, before the next line" if woken else "still shut at the next line")
     answered = said(later)
     report.check(bool(answered), "answers-again", f"answered at n={answered[0].n}" if answered else "the line after it was never answered")
+
+
+
+def scene_touched_asleep(messages, report, args, requests):
+    """A hand on the sleeping lamp opens its ears, and the line said then wakes it and is answered (contract 0.470)."""
+    scene_told_to_sleep(messages, report, args, requests)
+    for m in on(messages, "act/progress"):
+        if m.payload.get("kind") == "talk" and m.payload.get("status") in ("done", "stopped", "failed"):
+            report.say("NOTE", "talk-ended", f"{m.payload.get('status')} {m.payload.get('why')}")
 
 
 def scene_slide_sleeps(messages, report, args, requests):

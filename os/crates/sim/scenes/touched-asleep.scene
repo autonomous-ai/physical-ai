@@ -1,0 +1,10 @@
+# Sent to sleep, a hand touches its head and somebody asks the time (contract 0.470): that line wakes it, and is answered. The word
+# that wakes it (`call/verdict`, settled) is the one its answer begins on, so the gate and the answer start together: the model answers at once here. The
+# line lasts as long as a person takes (`speak`): with `say` it begins and is settled in one instant.
+# Run it with `pai-sim run DIR --brain --mind-script touched-asleep.model.json`.
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, go to sleep.
+0:35 touch
+0:36.5 speak 0:38 What's the time?
+0:50 end
