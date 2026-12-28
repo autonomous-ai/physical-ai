@@ -6810,6 +6810,15 @@ fn hears_until(run: &mut Replay, id: &str, at: u64, view: &[(&str, f32, bool, &s
     over
 }
 
+/// Two lines from out of view: who said the first is known only after the second. The newest time stays (Light on #13038).
+#[test]
+fn an_earlier_line_known_late_takes_no_time_back() {
+    let second = crate::here::Unseen::heard(None, T0 + 4 * S);
+    let first = crate::here::Unseen::heard(Some(second), T0 + S);
+    assert_eq!(first.heard_us(), Some(T0 + 4 * S));
+    assert!(first.here(T0 + 20 * S), "held from the newest");
+}
+
 /// "Hey Lamp" is over before a second of anybody's lips is read, and judged before it too. Once it is read that nobody in view said it,
 /// somebody the eyes don't see is there, as after a longer line. Not where they did say it, nor for a line that was for somebody else.
 #[test]

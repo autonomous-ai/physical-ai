@@ -53,10 +53,12 @@ impl Unseen {
         }
     }
 
+    /// They said something to the lamp, settled at `at_us`. Who said an earlier line may be known after a later one's: the newest stays.
     pub fn heard(was: Option<Self>, at_us: u64) -> Self {
+        let sign = Self::sign(was, at_us);
         Self {
-            heard_us: Some(at_us),
-            ..Self::sign(was, at_us)
+            heard_us: sign.heard_us.max(Some(at_us)),
+            ..sign
         }
     }
 
