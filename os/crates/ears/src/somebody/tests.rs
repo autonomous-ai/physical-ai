@@ -276,3 +276,29 @@ fn the_pinned_model_answers_while_the_microphones_are_open() {
         assert_eq!(asked(Some(&model), true, bad), None);
     }
 }
+
+/// A measurement, on the bench branch only: the digest two bytes at a time against in blocks.
+#[test]
+#[ignore]
+fn digest_timing() {
+    for seconds in [10, 120] {
+        let line = noise(16_000 * seconds, 3_000);
+        let (mut old, mut new) = (Vec::new(), Vec::new());
+        for _ in 0..30 {
+            let began = std::time::Instant::now();
+            let mut digest = Sha256::new();
+            for &sample in std::hint::black_box(&line[..]) {
+                digest.update(sample.to_le_bytes());
+            }
+            let by_sample: [u8; 32] = digest.finalize().into();
+            old.push(began.elapsed().as_secs_f64() * 1e3);
+            let began = std::time::Instant::now();
+            let in_blocks = digest_of(std::hint::black_box(&line[..]));
+            new.push(began.elapsed().as_secs_f64() * 1e3);
+            assert_eq!(by_sample, in_blocks);
+        }
+        old.sort_by(f64::total_cmp);
+        new.sort_by(f64::total_cmp);
+        println!("DIGEST {seconds} s: by sample {:.2} ms, in blocks {:.2} ms (middle of 30)", old[15], new[15]);
+    }
+}
