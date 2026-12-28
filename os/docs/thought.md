@@ -422,6 +422,12 @@ A step is a **change** when one of eleven `world/events` kinds came since the la
 id; otherwise it is the **clock**'s. Any other line heard, and every other event, is part of the
 moment, like a frame, and never makes a step a change.
 
+**Whose time it is** (`View::with_it`, `OwnTime`). Each moment says one of three: "Somebody is turned to you or talking with you now.", or
+"You have the time to yourself:" and then either "you are on your own" or "the people here are busy without you, none of them turned to
+you or talking with you", for how long, and how often its body has moved in that time and when last, by whoever's wish. Somebody is with it
+who is turned to it, in a talk with it, waiting for what its voice owes them, has a hand on it, or is in need. When they go back to their
+work its own time begins anew. `steps.md` goes by it: with somebody the curious kid, else the cat on its windowsill.
+
 **What they left there** (contract [0.527](contract/0.527.md), `Stream::they_left`). An exchange that memory calls left there, in which
 the lamp asked something and they went on to something else, is in neither the time so far nor the moment any more: not their line, nor
 what the lamp said to it. With it there the lamp asked again as they came back. As the mark comes, its notes for the next step go once

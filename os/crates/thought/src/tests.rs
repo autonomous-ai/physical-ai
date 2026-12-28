@@ -5547,7 +5547,7 @@ async fn what_the_world_said_stays_told_after_its_step() {
         "At 09:32 on Tuesday:\n  - sudden_sound"
     );
     assert!(
-        !next.words.contains("sudden_sound") && !next.words.contains("talking"),
+        !next.words.contains("sudden_sound") && !next.words.contains("talking ("),
         "{}",
         next.words
     );
@@ -7239,6 +7239,50 @@ async fn each_moment_carries_how_long_in_words() {
         ),
         "{words}"
     );
+}
+
+/// Each moment says whether anybody is with it, and with nobody, since when and how often it has moved since: people who are busy
+/// with each other are here and not with it. A face turned to it or a talk ends that time, and the next begins anew (28 Dec).
+#[tokio::test]
+async fn a_moment_says_whose_time_it_is_and_how_often_it_moved_in_it() {
+    let model = Scripted::new(vec![Turn::says(&[RECORD]); 24]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let busy = awake();
+    let alone = View {
+        nobody_here: true,
+        ..awake()
+    };
+    let faced = View {
+        faced: true,
+        ..awake()
+    };
+    let talk = View {
+        conversation_open: true,
+        ..awake()
+    };
+    let moved = |at_us: u64| Fresh {
+        moved: vec![at_us],
+        ..Fresh::default()
+    };
+    const S: u64 = 1_000_000;
+    let to_itself = "You have the time to yourself: the people here are busy without you, none of them turned to you or talking with you";
+    for (at_s, view, fresh, told) in [
+        (10, &busy, Fresh::default(), format!("{to_itself}, for 0 s now. In that time you haven't moved.")),
+        (30, &busy, moved(25 * S), format!("{to_itself}, for 20 s now. In that time you have moved once, last 5 s ago.")),
+        (70, &busy, moved(68 * S), format!("{to_itself}, for 1 min now. In that time you have moved 2 times, last 2 s ago.")),
+        (80, &faced, moved(79 * S), "Somebody is turned to you or talking with you now.".into()),
+        (90, &talk, Fresh::default(), "Somebody is turned to you or talking with you now.".into()),
+        (100, &alone, Fresh::default(), "You have the time to yourself: you are on your own, for 0 s now. In that time you haven't moved.".into()),
+        // They come back in without a word to it: it is one time.
+        (130, &busy, Fresh::default(), format!("{to_itself}, for 30 s now. In that time you haven't moved.")),
+    ] {
+        stream.poll(at_s * S, view, fresh);
+        // The step under way began before; the next has this moment.
+        until_said(&mut stream, at_s * S, view).await;
+        until_said(&mut stream, at_s * S, view).await;
+        let words = model.asked().last().unwrap().words.clone();
+        assert!(words.contains(&format!("{told}\n")), "{at_s}: {words}");
+    }
 }
 
 /// The body's posture in words, so the lamp knows it is sitting low (the PM's 18:08 on #12464,

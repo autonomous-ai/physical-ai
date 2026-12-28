@@ -465,6 +465,10 @@ fn why_not_said(code: &str) -> Option<&'static str> {
 fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fresh) {
     let told = pai_mind::looked::was_told(outcome);
     fresh.ended.push((outcome.ask.clone(), told));
+    let moved = outcome.who == Actor::Body && matches!(outcome.outcome, Went::Did | Went::Cut);
+    if moved && !fresh.did.iter().any(|did| did.ask == outcome.ask) {
+        fresh.moved.push(now_us);
+    }
     // What was said is told by its words (`voice/line`), cut short or not.
     if outcome.who == Actor::Voice && matches!(outcome.outcome, Went::Did | Went::Cut) {
         return;

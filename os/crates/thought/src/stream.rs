@@ -179,6 +179,40 @@ impl Talk {
     }
 }
 
+/// A time in which nobody is with the lamp ([`View::with_it`]): since when, how often its body has moved in it, by whoever's wish,
+/// and when last. Told, or it doesn't know how restless it has been: on 28 December nearly every thought ended in a move, some 1,900
+/// among people who were busy with each other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct OwnTime {
+    since_us: u64,
+    moved: u32,
+    last_us: Option<u64>,
+}
+
+impl OwnTime {
+    fn told(&self, somebody_here: bool, now_us: u64) -> String {
+        let long = for_how_long(now_us.saturating_sub(self.since_us));
+        let who = match somebody_here {
+            true => format!(
+                "You have the time to yourself: the people here are busy without you, none of them turned to you or talking with you, for {long} now."
+            ),
+            false => format!("You have the time to yourself: you are on your own, for {long} now."),
+        };
+        let times = match self.moved {
+            1 => "once".to_owned(),
+            n => format!("{n} times"),
+        };
+        let moved = match self.last_us {
+            Some(last) => format!(
+                "In that time you have moved {times}, last {}.",
+                ago(now_us.saturating_sub(last))
+            ),
+            None => "In that time you haven't moved.".to_owned(),
+        };
+        format!("{who} {moved}\n")
+    }
+}
+
 /// An answer its voice still owes somebody: the one that said "let me look" is over long before.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Owed {
@@ -481,6 +515,19 @@ pub struct View {
 }
 
 impl View {
+    /// Whether anybody is with the lamp, and not only in the room: turned to it, in a talk with it (its name just said is one), waiting
+    /// for what its voice owes them, with a hand on it, or in need. People who are busy with each other or with their work are here and
+    /// not with it (the PM for the product owner, 28 Dec).
+    pub fn with_it(&self) -> bool {
+        self.faced
+            || self.conversation_open
+            || self.talk.is_some()
+            || !self.owes.is_empty()
+            || self.now.hand.is_some()
+            || self.world["signals"]["head"]["hand"] == true
+            || self.in_need_us.is_some()
+    }
+
     /// A time of day, never a person's reminder text. The words actually said are
     /// already in the conversation, even after the schedule has dropped the item.
     pub fn scheduled_call(&mut self, zone: &pai_local_time::LocalTime) {
@@ -606,6 +653,8 @@ pub struct Fresh {
     /// The world's changes: each starts a step at once, or the next one as soon as the running
     /// one ends.
     pub events: Vec<String>,
+    /// When each move of its body's ended, whoever had asked for it.
+    pub moved: Vec<u64>,
     /// Events told in the next moment that are never a change (all but the eleven kinds that
     /// [`pai_msgs::WorldEventKind::starts_a_step`]): the lamp's own (how its act went), so a
     /// step's own nod doesn't start the next step, and the many a busy room's talk brings.
@@ -1775,6 +1824,8 @@ pub struct Stream {
     model_answered_us: Option<u64>,
     /// An event came while a step ran: the next step starts as soon as it ends.
     pending: bool,
+    /// While nobody is with it.
+    own_time: Option<OwnTime>,
     /// Failed steps in a row, for [`failed_wait`].
     failures: u32,
     /// Steps that ended in rest (no action) since the last kept exchange: counted, not kept.
@@ -2052,6 +2103,7 @@ impl Stream {
             due_us: None,
             model_answered_us: None,
             pending: false,
+            own_time: None,
             failures: 0,
             past: std::collections::VecDeque::new(),
             cut: std::collections::VecDeque::new(),
@@ -3275,6 +3327,10 @@ impl Stream {
         }
         let now = view.now.clone().without_the_touch(&view.world);
         text.push_str(&now.words_with_gate(now_us, !view.closed));
+        text.push_str(&match self.own_time {
+            Some(own) => own.told(!view.nobody_here, now_us),
+            None => "Somebody is turned to you or talking with you now.\n".to_owned(),
+        });
         text.push_str(&pai_mind::now::hand_told(&view.world, now_us));
         text.push_str(&self.under_way(view, now_us));
         text.push_str(&in_need(view, now_us));
@@ -4548,6 +4604,18 @@ impl Stream {
             // Whatever wait a failed step left is over.
             self.due_us = None;
         }
+        self.own_time = (!view.with_it()).then(|| {
+            let mut own = self.own_time.unwrap_or(OwnTime {
+                since_us: now_us,
+                moved: 0,
+                last_us: None,
+            });
+            for at_us in &fresh.moved {
+                own.moved += 1;
+                own.last_us = own.last_us.max(Some(*at_us));
+            }
+            own
+        });
         let turned = fresh.turned;
         self.over = self.over.max(fresh.over);
         let kept_before = self.to_say.is_some();
