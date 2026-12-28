@@ -197,6 +197,11 @@ impl Turn {
             .collect()
     }
 
+    /// Since when the open line's sound is kept.
+    pub fn from_us(&self) -> Option<u64> {
+        self.open.as_ref().map(|open| open.from_us)
+    }
+
     /// The open line's sound so far.
     pub fn sound(&self) -> &[i16] {
         self.open.as_ref().map_or(&[], |open| &open.sound)

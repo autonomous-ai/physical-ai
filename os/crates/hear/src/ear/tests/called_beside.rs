@@ -629,3 +629,38 @@ fn a_second_call_can_finish_before_the_first_is_cut_out() {
     with.speaks(RADIO, 1_000);
     assert_eq!(with.turn().state, TurnState::GoesOn);
 }
+
+/// The lamp slept, and a television talks on as its name wakes it. That is no line, and has no end for minutes. Whoever calls it
+/// then has a line of their own from "Hey" on, also as it is only just awake; the last report of the call that woke it begins none.
+#[test]
+fn who_calls_it_beside_a_television_once_it_woke_is_heard() {
+    for before_ms in [4_000, 0] {
+        let mut with = WithRadio::new(&format!("woke-beside-{before_ms}"));
+        with.room.senses.lock().unwrap().2 = true;
+        with.room.senses(false);
+        let woke_us = with.room.clock.unwrap() - 300_000;
+        thread::sleep(Duration::from_millis(100));
+        with.room.senses(true);
+        with.speaks(RADIO, before_ms / 2);
+        with.name(woke_us, false);
+        with.speaks(RADIO, before_ms / 2);
+        let told = with.room.lines.recv(Duration::from_millis(200)).unwrap();
+        assert!(told.is_none(), "the television's");
+        with.speaks(CALLER, 1_000);
+        let said_us = with.room.clock.unwrap() - 500_000;
+        with.name(said_us, true);
+        with.speaks(CALLER, 2_000);
+        let asked = loop {
+            let asked = with.asked();
+            if with.reads(&asked) == Finished::Yes {
+                break asked;
+            }
+        };
+        assert!(count(&asked).starts_with("call "), "{}", count(&asked));
+        let theirs = with.told(|line| line.r#final && line.line == asked.line);
+        assert_eq!(count(&theirs), "call 6", "{before_ms}");
+        assert!(theirs.start_us.abs_diff(said_us - 500_000) <= 50_000);
+        // And the television goes on, as beside any call.
+        with.radio_after(&[&theirs]);
+    }
+}

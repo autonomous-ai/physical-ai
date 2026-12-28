@@ -119,8 +119,9 @@ enum Woke {
     Now,
     /// Hears since, and there was no pause yet.
     Since(u64),
-    /// Somebody was in the middle of a sentence, and is still.
-    MidSentence,
+    /// Hears since, and somebody was in the middle of a sentence then, and is still. A television has no end for minutes: the
+    /// lamp's name, begun since, ends it too ([`Ear::named`]).
+    MidSentence(u64),
 }
 
 impl Woke {
@@ -132,14 +133,18 @@ impl Woke {
         match (*self, step) {
             (Self::Since(since_us), Step::Began { spoke_us, .. }) => {
                 let on = *spoke_us < since_us + PAUSE_US;
-                *self = if on { Self::MidSentence } else { Self::No };
+                *self = if on {
+                    Self::MidSentence(since_us)
+                } else {
+                    Self::No
+                };
                 on
             }
-            (Self::MidSentence, Step::Ended { .. }) => {
+            (Self::MidSentence(_), Step::Ended { .. }) => {
                 *self = Self::No;
                 true
             }
-            (woke, _) => woke == Self::MidSentence,
+            (woke, _) => matches!(woke, Self::MidSentence(_)),
         }
     }
 }

@@ -4,7 +4,7 @@
 //! The mind reads which of them are the caller's (`call/pause`), and the line is cut where they were said: what came before is a
 //! line of its own, the caller's is over, and the rest belongs to a voice that goes on beside them (contract 0.331).
 //! A voice that begins only after the call is known by the words: the mind's answer at a pause says so (contract 0.450).
-use super::{Ear, monotonic_us};
+use super::{Ear, Woke, monotonic_us};
 use crate::{
     reading::Sound,
     somebody::{self, Of},
@@ -87,6 +87,24 @@ impl Ear {
     /// The lamp's name was `heard`, and told at `sent_us`.
     pub(super) fn named(&mut self, heard: NameHeard, sent_us: u64) {
         let (hearing, began_us) = (heard.hearing, heard.began_us(sent_us));
+        let first_us = heard.first_us(sent_us);
+        // Called again since it woke: whatever goes on from its sleep, theirs is a line from here. The call that woke it began before.
+        let mut goes_on = false;
+        if let Woke::MidSentence(since_us) = self.woke
+            && first_us > since_us
+        {
+            let from_us = first_us.saturating_sub(NameHeard::SAID_BEFORE_US);
+            goes_on = self.another(from_us.max(since_us), None);
+            // They called as it woke: nobody spoke before them, and all that is open is theirs.
+            if !goes_on && let Some(from_us) = self.turn.from_us() {
+                goes_on = true;
+                (self.began_us, self.whose_asked, self.asked) = (from_us, false, None);
+                self.began(from_us, self.turn.sound().to_vec());
+            }
+            if goes_on {
+                self.woke = Woke::No;
+            }
+        }
         // One said before this line began called in the line before it: a hearing is told again as it is over (contract
         // 0.342), and theirs may be cut out by then.
         if self.lines.start_us().is_none_or(|start| began_us <= start) {
@@ -113,10 +131,15 @@ impl Ear {
             .filter(|(id, _)| self.lines.open() == Some(id.as_str()))
             .map(|(_, address)| address);
         // What was said before the name is what came before its first sign, not before the ear was sure of it.
-        let first_us = heard.first_us(sent_us).saturating_sub(self.began_us);
+        let first_us = first_us.saturating_sub(self.began_us);
         let first = address.is_some_and(|a| a.heard(first_us));
         // Said once more, others may have spoken since: what the first call asked for is cut out before it.
-        if beside || self.calls.len() > 1 || address.is_some_and(|a| a.words_before_name()) {
+        // So is it where that voice has gone on since its sleep: it will do so behind them too.
+        if beside
+            || goes_on
+            || self.calls.len() > 1
+            || address.is_some_and(|a| a.words_before_name())
+        {
             self.hears_whole(self.calls[0].began_us);
         } else if first
             && self.lines.open_by() == Some(pai_msgs::HeardBy::Parakeet)
