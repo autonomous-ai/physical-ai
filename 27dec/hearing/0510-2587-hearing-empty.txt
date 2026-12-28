@@ -1,0 +1,6 @@
+
+lamp: 42.3 min; the lamp itself began 761 lines
+  today's ear                         770 lines,   1091 an hour, 690 of them under 250 ms | [770, 770, 771, 768]
+  Silero at .05, the ear of 19:00     768 lines,   1088 an hour, 714 of them under 250 ms | [767, 768, 769, 765]
+  at .1                               766 lines,   1086 an hour, 713 of them under 250 ms | [766, 767, 767, 764]
+  at .5                               741 lines,   1050 an hour, 688 of them under 250 ms | [748, 740, 735, 742]

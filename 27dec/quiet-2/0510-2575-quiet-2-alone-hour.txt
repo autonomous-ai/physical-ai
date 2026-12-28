@@ -1,0 +1,31 @@
+| where people were | minutes | thoughts an hour | by the clock | moves an hour | of them by the clock | one in so many thoughts | the bar would be one in | if it rested, moves an hour |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| with it | 0 | 1629 | 0 | 0 | 0 | 0 | 136 | 0 |
+| in the room | 40 | 1454 | 150 | 1 | 0 | 980 | 121 | 1 |
+| nobody | 2 | 1574 | 1574 | 0 | 0 | 0 | 131 | 0 |
+| to itself, both | 42 | 1459 | 213 | 1 | 0 | 1029 | 122 | 1 |
+
+of 1030 thoughts, 1459 an hour: 0 say that they think nothing, 383 are one it had before word for word, so **63 of 100 are new**; of a thought's words 17 of 100 in the middle were in none of the 10 before; 1030 had a fresh picture
+it wished, an hour: act 7 · talk 6 · light 6 · note 6 · body 1
+
+joints for 42.4 min
+
+| who asked | moves an hour | of 5 cm or more | size, the middle | 9 of 10 under | fastest, the middle | 9 of 10 under | metres an hour | s an hour |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| thought | 9 | 9 | 13.6 cm | 17.0 | 23 cm/s | 36 | 4.3 | 100 |
+| nobody told | 34 | 4 | 2.7 cm | 5.2 | 5 cm/s | 6 | 2.0 | 119 |
+| a reflex | 1 | 0 | 4.9 cm | 4.9 | 8 cm/s | 8 | 0.1 | 4 |
+
+| where people were | minutes | still ones | unasked of 5 cm or more, an hour |
+|---|---:|---:|---:|
+| in the room | 41 | 33 (80 of 100) | 13 |
+| nobody | 1 | 1 (100 of 100) | 0 |
+
+- **Unasked, an hour:** 5 cm or more 13 (bar 12, missed) · 15 cm or more 1 (bar 2) · faster than 30 cm/s 1 (bar 4) · metres 6 (bar 3, missed)
+- **The breath between them:** 1.2 cm within 6 s in the middle, 9 of 10 under 1.5. *No move is counted for it.*
+- **The nod:** its goal stood still for 30.5 of 42.4 min, the longest 1012 s
+- **Nobody told, 5 cm or more:** 3, and how long after the last act had ended: 96 s, 101 s, no act before
+- **Which, the longest way first:** no name by nobody told: 24, 3 cm, 5 cm/s · act.lean by thought: 2, 14 cm, 26 cm/s · act.curious by thought: 1, 9 cm, 17 cm/s · act.listening by thought: 2, 9 cm, 15 cm/s · act.sleepy by thought: 1, 17 cm, 36 cm/s · move, one of somebody's own by a reflex: 1, 5 cm, 8 cm/s
+- **The ten largest:** 04:37:00 act.sleepy by thought, 17 cm, 36 cm/s · 04:29:36 act.lean by thought, 14 cm, 23 cm/s · 04:45:27 act.lean by thought, 14 cm, 26 cm/s · 04:27:41 act.curious by thought, 9 cm, 17 cm/s · 04:37:26 act.listening by thought, 9 cm, 15 cm/s · 04:34:27 act.listening by thought, 8 cm, 13 cm/s · 04:26:49 no name by nobody told, 8 cm, 12 cm/s · 04:47:09 no name by nobody told, 5 cm, 6 cm/s · 04:47:15 no name by nobody told, 5 cm, 6 cm/s · 04:36:12 move, one of somebody's own by a reflex, 5 cm, 8 cm/s
+
+**The bars:** moves of 5 cm or more 13 an hour, missed · new thoughts 63 of 100, missed · still minutes 34 of 42, held

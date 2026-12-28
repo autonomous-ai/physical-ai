@@ -1,0 +1,41 @@
+| pictures with it | thoughts | the whole answer, ms, in the middle | nine in ten | within 2 s |
+|---|---:|---:|---:|---:|
+| all | 1022 | 2229 | 2843 | 142 of 1022 (14 of 100) |
+| 2 | 2 | 2133 | 2133 | 1 of 2 (50 of 100) |
+| 8 | 7 | 2237 | 2401 | 2 of 7 (29 of 100) |
+| 9 | 215 | 2265 | 2889 | 35 of 215 (16 of 100) |
+| 10 | 798 | 2226 | 2833 | 104 of 798 (13 of 100) |
+
+| the world has | it says somebody is there |
+|---|---:|
+| somebody there | 9 of 9 (100 of 100) |
+| nobody there | 3 of 1013 (0 of 100) |
+| a face was in view a minute or more ago, or never | 3 of 1013 (0 of 100) |
+| an older picture too, and its words before: nobody named | 2 of 815 (0 of 100) |
+| an older picture too, and its words before: somebody | 0 of 22 (0 of 100) |
+| its own words before: nobody named | 2 of 983 (0 of 100) |
+| its own words before: somebody | 1 of 30 (3 of 100) |
+| the newest alone, and its words before: nobody named | 0 of 168 (0 of 100) |
+| the newest alone, and its words before: somebody | 1 of 8 (12 of 100) |
+| with it went: an older picture too | 2 of 837 (0 of 100) |
+| with it went: the newest alone | 1 of 176 (1 of 100) |
+
+| its thoughts | the same as one in the last 10 min | as the one right before | as five or more | word for word |
+|---|---:|---:|---:|---:|
+| all | 648 of 1006 (64 of 100) | 96 of 1006 (10 of 100) | 344 of 1006 (34 of 100) | 329 of 1006 (33 of 100) |
+| it only thinks, so 1.0 since 7757a014c1 | 643 of 981 (66 of 100) | 96 of 981 (10 of 100) | 342 of 981 (35 of 100) | 327 of 981 (33 of 100) |
+| begun by the clock | 75 of 135 (56 of 100) | 15 of 135 (11 of 100) | 25 of 135 (19 of 100) | 29 of 135 (21 of 100) |
+| something new | 575 of 883 (65 of 100) | 82 of 883 (9 of 100) | 319 of 883 (36 of 100) | 300 of 883 (34 of 100) |
+| its note says the same already | 66 of 96 (69 of 100) | 23 of 96 (24 of 100) | 31 of 96 (32 of 100) | 42 of 96 (44 of 100) |
+| its note says something else, or nothing | 582 of 910 (64 of 100) | 73 of 910 (8 of 100) | 313 of 910 (34 of 100) | 287 of 910 (32 of 100) |
+| begun by something that happened | 573 of 871 (66 of 100) | 81 of 871 (9 of 100) | 319 of 871 (37 of 100) | 300 of 871 (34 of 100) |
+| nothing else new | 73 of 123 (59 of 100) | 14 of 123 (11 of 100) | 25 of 123 (20 of 100) | 29 of 123 (24 of 100) |
+| it is asked what it wants, so 0.3 | 5 of 25 (20 of 100) | 0 of 25 (0 of 100) | 2 of 25 (8 of 100) | 2 of 25 (8 of 100) |
+
+| pictures with it | thoughts | the whole answer, ms, the middle | its head moved | a little | still | the joints aren't told | something happened, or a line was heard |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| none | 799 | 2332 | 0 | 0 | 0 | 0 | 799 |
+| 1 or 2 | 2 | 2133 | 0 | 0 | 2 | 0 | 0 |
+| 8 to 10 | 1029 | 2228 | 14 | 126 | 1 | 0 | 888 |
+
+Of 141 with eight or more, by the clock and without a line, its own head: 10 of 100 (bar 60), and with "a little" 99

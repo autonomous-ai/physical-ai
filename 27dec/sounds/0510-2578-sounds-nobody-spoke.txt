@@ -1,0 +1,7 @@
+from 04:10:00 to 04:51:59, 0.7 h: 758 lines with words, how sure of a person is known of 757
+- how sure, in tens: 0: 4, 10: 17, 20: 14, 30: 41, 40: 34, 50: 41, 60: 66, 70: 74, 80: 169, 90: 297
+- a noise is likelier: 110 (15 of 100), 157.2 an hour; one word 89
+- the world said somebody spoke within 2.5 s of it: 110 of 110
+- lines by its name: 0, of them a noise likelier: 0
+- lines for the lamp, any way: 0, of them a noise likelier: 0
+- why it took a line for itself: 

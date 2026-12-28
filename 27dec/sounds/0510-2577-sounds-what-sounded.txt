@@ -1,0 +1,19 @@
+in it: hearing/turn 8603, hearing/line 3107, ears/classes 5040, ears/level 25199, act/progress 74, body/joint_states 31498
+
+## 04:10:00 to 04:51:59: 761 lines, 18.1 a minute
+- the base's microphone, while a line was open: 2722 windows, first kind: Music 34 %, Sound effect 31 %, Sonar 10 %, Rustle 8 %, Speech 3 %; how sure, in the middle 0.11
+- the base's microphone, between lines: 2318 windows, first kind: Sound effect 34 %, Sonar 18 %, Music 17 %, Rustle 15 %, White noise 4 %; how sure, in the middle 0.12
+- `ears/level` floor_db: open -53.1, between -53.1, +0.0 dB
+- `ears/level` level_db: open -52.3, between -52.5, +0.2 dB
+- from one line's end to the next one's begin: 1878.0 ms in the middle, 5 of 760 within 0.5 s
+- from begin to begin: 2701.0 ms in the middle; best beat 2.71 s, 8 in 100 more on it than by chance
+- those, at 10, 25, 50, 75, 90 of 100: 2542, 2621, 2701, 2840, 3120 ms
+- the pace: 677 of 760 intervals within a quarter of 2701 ms, they differ by 148 ms; one against the next +0.25; ten together differ by 944 ms, 6.4 times one
+- the arm, base_yaw: before a line 0.020 rad/s, evenly 0.019 (1.08 times); moving 4 against 4 of 100
+- the arm, shoulder: before a line 0.068 rad/s, evenly 0.067 (1.01 times); moving 63 against 58 of 100
+- the arm, elbow: before a line 0.073 rad/s, evenly 0.071 (1.03 times); moving 47 against 45 of 100
+- the arm, head_roll: before a line 0.001 rad/s, evenly 0.003 (0.30 times); moving 0 against 1 of 100
+- the arm, head_pitch: before a line 0.008 rad/s, evenly 0.008 (1.00 times); moving 2 against 2 of 100
+- the arm's own rhythm: 1.9 s (0.29), 2.4 s (0.27), 5.2 s (0.21)
+- acts begun: light 14 (0.3 a minute), move 13 (0.3 a minute)
+- a line that began within 1 s of an act's word: 18 of 761

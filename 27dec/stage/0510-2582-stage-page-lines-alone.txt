@@ -1,0 +1,24 @@
+1292 pages; the clocks laid on each other by 1030 steps, 0.0 s apart, nine in ten within 0.0 s
+
+## 04:10 to 04:50: 996 pages
+
+| the line says | checked | wrong | in 100 | and how | clock of the first and the last | couldn't be checked |
+|---|---:|---:|---:|---|---|---:|
+| **how long ago it last moved** | 531 | 137 | 25.8 | its joints had turned since 137 | 04:37 to 04:50 | 13 |
+| that it hasn't moved | 369 | 16 | 4.3 | its joints had turned 16 | 04:36 to 04:37 | 80 |
+| that it sees no face | 996 | 0 | 0.0 |  |  | 0 |
+| how long ago somebody spoke | 996 | 0 | 0.0 |  |  | 0 |
+| that somebody is speaking | 281 | 0 | 0.0 |  |  | 0 |
+| how its body stands | 996 | 0 | 0.0 |  |  | 0 |
+| which light it shows | 993 | 0 | 0.0 |  |  | 3 |
+| that others have talked to each other | 994 | 0 | 0.0 |  |  | 0 |
+| for how long somebody has been speaking | 269 | 0 | 0.0 |  |  | 12 |
+| that it has the time to itself | 919 | 0 | 0.0 |  |  | 74 |
+| that somebody is here | 2 | 0 | 0.0 |  |  | 0 |
+| for how long somebody has been here | 2 | 0 | 0.0 |  |  | 0 |
+| that somebody is turned to it or talking with it | 2 | 0 | 0.0 |  |  | 0 |
+| for how long its body has stood so | 0 | – | – | | | 996 |
+| how long ago it spoke itself | 0 | – | – | | | 2 |
+| that a part doesn't work: tasks | 0 | – | – | | | 996 |
+
+**Bars:** wrong more than 5 in 100: how long ago it last moved. Pages with at least one wrong line: 153 of 996, met (1 in 5).
