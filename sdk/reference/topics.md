@@ -27,7 +27,7 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 ## Index
 
 - **[Body](#body)**: [`body/gaze_command`](#topic-body-gaze_command), [`body/gesture`](#topic-body-gesture), [`body/hand`](#topic-body-hand), [`body/joint_states`](#topic-body-joint_states), [`body/lease`](#topic-body-lease), [`body/limits`](#topic-body-limits), [`body/mood_command`](#topic-body-mood_command), [`body/motors`](#topic-body-motors), [`body/move/reply`](#topic-body-move-reply), [`body/move/request`](#topic-body-move-request), [`body/now`](#topic-body-now), [`body/posture`](#topic-body-posture), [`body/request`](#topic-body-request), [`body/stand_asked`](#topic-body-stand_asked), [`body/unplug_cancel`](#topic-body-unplug_cancel), [`body/unplug_request`](#topic-body-unplug_request), [`body/unplug_state`](#topic-body-unplug_state), [`character/energy`](#topic-character-energy), [`expression/body`](#topic-expression-body), [`expression/rest_request`](#topic-expression-rest_request), [`expression/rest_state`](#topic-expression-rest_state), [`expression/sleep_claim`](#topic-expression-sleep_claim), [`expression/state`](#topic-expression-state), [`expression/unplug_state`](#topic-expression-unplug_state)
-- **[Senses](#senses)**: [`air/state`](#topic-air-state), [`camera/decoded`](#topic-camera-decoded), [`camera/image`](#topic-camera-image), [`camera/jpeg`](#topic-camera-jpeg), [`camera/ring/reply`](#topic-camera-ring-reply), [`camera/ring/request`](#topic-camera-ring-request), [`controls/gesture`](#topic-controls-gesture), [`controls/pet`](#topic-controls-pet), [`controls/state`](#topic-controls-state), [`controls/touch`](#topic-controls-touch), [`controls/touch_state`](#topic-controls-touch_state), [`ears/body`](#topic-ears-body), [`ears/classes`](#topic-ears-classes), [`ears/level`](#topic-ears-level), [`ears/sudden`](#topic-ears-sudden), [`eyes/light`](#topic-eyes-light), [`eyes/near`](#topic-eyes-near), [`mic1/audio`](#topic-mic1-audio), [`mic2/audio`](#topic-mic2-audio), [`mic2/over_voice`](#topic-mic2-over_voice), [`mic2/sleep_audio`](#topic-mic2-sleep_audio), [`name/heard`](#topic-name-heard), [`stop/heard`](#topic-stop-heard), [`stop/settled`](#topic-stop-settled)
+- **[Senses](#senses)**: [`air/state`](#topic-air-state), [`camera/decoded`](#topic-camera-decoded), [`camera/image`](#topic-camera-image), [`camera/jpeg`](#topic-camera-jpeg), [`camera/ring/reply`](#topic-camera-ring-reply), [`camera/ring/request`](#topic-camera-ring-request), [`controls/gesture`](#topic-controls-gesture), [`controls/pet`](#topic-controls-pet), [`controls/state`](#topic-controls-state), [`controls/touch`](#topic-controls-touch), [`controls/touch_state`](#topic-controls-touch_state), [`ears/body`](#topic-ears-body), [`ears/classes`](#topic-ears-classes), [`ears/level`](#topic-ears-level), [`ears/sudden`](#topic-ears-sudden), [`eyes/light`](#topic-eyes-light), [`eyes/near`](#topic-eyes-near), [`mic1/audio`](#topic-mic1-audio), [`mic2/audio`](#topic-mic2-audio), [`mic2/over_voice`](#topic-mic2-over_voice), [`mic2/sleep_audio`](#topic-mic2-sleep_audio), [`name/heard`](#topic-name-heard), [`stop/heard`](#topic-stop-heard), [`stop/looked`](#topic-stop-looked), [`stop/settled`](#topic-stop-settled)
 - **[People and the room](#people-and-the-room)**: [`humans/bodies/tracked`](#topic-humans-bodies-tracked), [`humans/doing`](#topic-humans-doing), [`humans/doing_more`](#topic-humans-doing_more), [`humans/doing_now`](#topic-humans-doing_now), [`humans/doing_seen`](#topic-humans-doing_seen), [`humans/faces/gaze`](#topic-humans-faces-gaze), [`humans/faces/marks`](#topic-humans-faces-marks), [`humans/faces/speaking`](#topic-humans-faces-speaking), [`humans/faces/tracked`](#topic-humans-faces-tracked), [`humans/familiar`](#topic-humans-familiar), [`humans/gestures`](#topic-humans-gestures), [`humans/hands/tracked`](#topic-humans-hands-tracked), [`humans/hands/wanted`](#topic-humans-hands-wanted), [`humans/posture`](#topic-humans-posture), [`humans/seems`](#topic-humans-seems), [`room/activity`](#topic-room-activity), [`room/presence`](#topic-room-presence), [`room/state`](#topic-room-state), [`room/stood_up`](#topic-room-stood_up)
 - **[Voice](#voice)**: [`selftest/speaker`](#topic-selftest-speaker), [`selftest/speaker/request`](#topic-selftest-speaker-request), [`speaker/audio`](#topic-speaker-audio), [`speaker/play`](#topic-speaker-play), [`speaker/played`](#topic-speaker-played), [`speaker/state`](#topic-speaker-state), [`speaker/volume`](#topic-speaker-volume), [`speaker1/play`](#topic-speaker1-play), [`voice/activity`](#topic-voice-activity), [`voice/camera_permit`](#topic-voice-camera_permit), [`voice/care`](#topic-voice-care), [`voice/decision`](#topic-voice-decision), [`voice/exchange`](#topic-voice-exchange), [`voice/heard`](#topic-voice-heard), [`voice/level`](#topic-voice-level), [`voice/line`](#topic-voice-line), [`voice/link`](#topic-voice-link), [`voice/mute`](#topic-voice-mute), [`voice/now`](#topic-voice-now), [`voice/permission`](#topic-voice-permission), [`voice/phrase`](#topic-voice-phrase), [`voice/playout`](#topic-voice-playout), [`voice/privacy`](#topic-voice-privacy), [`voice/progress`](#topic-voice-progress), [`voice/said`](#topic-voice-said), [`voice/saying`](#topic-voice-saying), [`voice/sentence`](#topic-voice-sentence), [`voice/set/reply`](#topic-voice-set-reply), [`voice/set/request`](#topic-voice-set-request), [`voice/sound`](#topic-voice-sound), [`voice/state`](#topic-voice-state), [`voice/stt`](#topic-voice-stt), [`voice/timing`](#topic-voice-timing), [`voice/tone`](#topic-voice-tone), [`voice/turn`](#topic-voice-turn), [`voice/turn_record`](#topic-voice-turn_record)
 - **[Light](#light)**: [`light/command`](#topic-light-command), [`light/drawn`](#topic-light-drawn), [`light/mark`](#topic-light-mark), [`light/mark_drawn`](#topic-light-mark_drawn), [`light/outranked`](#topic-light-outranked), [`light/reached`](#topic-light-reached), [`light/request`](#topic-light-request), [`light/show`](#topic-light-show), [`light/sign`](#topic-light-sign), [`light/state`](#topic-light-state), [`light/test`](#topic-light-test), [`output/caps`](#topic-output-caps), [`ring/unplug_state`](#topic-ring-unplug_state)
@@ -861,6 +861,7 @@ What the lamp hears, sees and feels: microphones, sounds, its name, touch, butto
 | [`mic2/sleep_audio`](#topic-mic2-sleep_audio) | `pai_msgs/Audio` | event | at least every 20 ms | off on a product lamp | Microphone 2 of a lamp put to sleep, from `pai-sound` to `pai-name` alone, for its name (0.521). |
 | [`name/heard`](#topic-name-heard) | `pai_msgs/NameHeard` | event | as it happens | none in 4 s | Something like the lamp's name was heard in what its microphone hears (contract 0.342): `hearing`, which one it is, `score`, how sure `pai-name` is, from 0 to 1, how many milliseconds before this w… |
 | [`stop/heard`](#topic-stop-heard) | `pai_msgs/StopHeard` | event | as it happens | off on a product lamp | A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, `word_us` (0.338), when that was o… |
+| [`stop/looked`](#topic-stop-looked) | `pai_msgs/StopLooked` | event | as it happens | not seen on the lamp read | What the stop model makes of a hint over the lamp's own voice, looked at twice (0.551), by `pai-stop` alone (`WRITERS`), once for each score of 0.3 and more: `word_us`, when the hint came, on the s… |
 | [`stop/settled`](#topic-stop-settled) | `pai_msgs/StopSettled` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Up to which stop word `pai-mind`, its one writer (`WRITERS`), knows what each was (0.338): `until_us`, a `StopHeard.word_us`; 0 before any. |
 
 <a id="topic-air-state"></a>
@@ -1769,6 +1770,35 @@ Example values (made up from the type, not from a lamp):
     "move": true
   },
   "word_us": 1
+}
+```
+
+<a id="topic-stop-looked"></a>
+
+### `stop/looked`
+
+**Type** `pai_msgs/StopLooked` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
+
+What the stop model makes of a hint over the lamp's own voice, looked at twice (0.551), by `pai-stop` alone (`WRITERS`), once for each score of 0.3 and more: `word_us`, when the hint came, on the sound's own clock; `heard`, how sure the model is of a word in the second before it, in `mic2/over_voice`; `alone`, the same without what the speaker was given; each 0 to 1. `sure()` is both together. `stop/heard` of the same word comes with it or up to a second later, or never. What the sound tells, no verdict: "stopped" sounds nearly the same. In the record alone for now, read by nobody
+
+- **Published by:** `pai-stop`: each hint of a stop word over the lamp's own voice, looked at again without that voice (0.551, stop-word.md)
+- **Listened to by:** nobody yet: it is for the record
+
+Fields of `StopLooked` (`crates/msgs/src/sound_pair.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `word_us` | integer | µs | When the hint came, on the clock of the sound: the end of the block in which the score first reached `StopLooked::HINT`. |
+| `heard` | number | 0 to 1 | How sure the model is of a stop word in the second before it, from 0 to 1, in the sound as it was heard. |
+| `alone` | number | 0 to 1 | The same, from 0 to 1, in the same sound without what the speaker was given. |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "word_us": 1,
+  "heard": 0.5,
+  "alone": 0.5
 }
 ```
 

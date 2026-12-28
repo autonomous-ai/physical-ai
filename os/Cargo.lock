@@ -3929,6 +3929,7 @@ dependencies = [
  "pai-msgs",
  "pai-ring-loop",
  "pai-volume",
+ "serde_json",
  "signal-hook",
  "thread-priority",
 ]
@@ -3989,6 +3990,7 @@ dependencies = [
  "pai-env",
  "pai-msgs",
  "pai-name",
+ "rustfft",
  "serde_json",
  "signal-hook",
  "sonora-agc2",

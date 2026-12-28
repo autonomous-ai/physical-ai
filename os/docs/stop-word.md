@@ -1825,6 +1825,30 @@ What it would cost, once on:
 - **What a stop does:** it ends the answer as the hand does (`spoken_stop`):
   the lamp falls silent and listens, and the model is not asked.
 
+## A second look, over the lamp's own voice (29 December)
+
+Under its own voice the word is hidden by what the canceller leaves of that voice. The canceller has to be ready at once, each 10 ms, by what came before. A hint is over: the seconds that end with it can be cleaned from both sides, and what the speaker was given in them is known to the sample. So over its own voice every score from 0.3 on is looked at once more (`stop/looked`, contract [0.551](contract/0.551.md)):
+
+1. `pai-stop` asks `pai-sound` for the last four seconds of the microphone, before anything was taken out, and of what was played (`sound/pair`).
+2. It takes the lamp's voice out (`behind.rs`). Microphone 2's echo lies at exact steps of 5.33 ms and jumps between them two or three times in eight seconds; each jump is found first. Then the room is fitted anew for each moment, from 0.6 s before and behind it, by least squares, and what a fit can't have is taken off by loudness. That took out 12 to 16 dB on the lamp's recordings, and leaves whoever spoke, as they aren't in what was played.
+3. The same model hears those seconds twice, as they were and without that voice. What counts is both together, in the middle between them as odds.
+
+Nine recordings of the lamp's own microphone, with 280 stops really played to it and 20.8 minutes of its voice alone. The bar for both looks was set on four of them, with none of its own voice over it; the one is on another:
+
+| | stops, of 280 | its own voice |
+|---|---:|---:|
+| a score of 0.7, as `stop/heard` goes by | 178 | 3 |
+| a hint, 0.3 | 228 | 29 |
+| **a hint, and both looks from 0.524 on** | **187** | **1** |
+
+- **Where it adds:** of 24 real stops that had reached 0.7 and that neither speech reader could write, it knew 22.
+- **What it can't tell:** words like it. Laid over its voice at four levels, "stopped", "shop" and their like were taken for a stop in 20 to 29 of 100, other words in 2 to 5. So it can never speak against a word that somebody did write.
+- **It looks once, as the hint comes.** Looked at half a second later, one passage of a story passed for a stop, in 2 of 80 pieces of its own voice.
+- **What was tried besides:** a model taught on what the canceller leaves hears more (204 of 280), and its own voice more often too; the readers given the cleaned sound wrote 73 of 103 for 79 before.
+- `examples/looks_again.rs` runs just this on recordings, and tells how long it takes.
+
+**Nobody goes by it yet,** and none of this was measured on a lamp.
+
 ## Not shown
 
 - **The lamp.** No sound from the lamp's microphones went into training,
