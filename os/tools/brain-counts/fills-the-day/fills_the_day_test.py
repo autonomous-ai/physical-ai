@@ -44,6 +44,12 @@ class Three(unittest.TestCase):
         self.assertIn("told as one, from when to when and how often: 3 lines", text)
         self.assertNotIn("SECRET", text)
 
+    def test_a_page_that_tells_the_same_in_one_line(self):
+        text = printed([page("14:01:00", "14:00, 2 times: SECRET a", "14:00 SECRET b"), page("14:09:00", "14:00 to 14:08, 90 times: SECRET a", "14:09 SECRET b")])
+        self.assertIn("| lines | 0 | 3 |", text)
+        self.assertIn("| noted again, told in one of them | 0 | 89 |", text)
+        self.assertNotIn("SECRET", text)
+
     def test_a_note_again_with_and_without_something_between(self):
         text = printed([step("14:00:00", 1, "clock", "SECRET"), step("14:00:02", 2, "clock", "SECRET"), step("14:00:02", 2, "clock", "SECRET"), step("14:00:04", 3, "change"),
                         step("14:00:06", 4, "clock", "SECRET"),

@@ -7,7 +7,7 @@ import collections, datetime, gzip, json, os, re, sys
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 WANTED = ("memory/today", "thought/step", "act/request", "act/progress", "tasks/progress", "humans/faces/tracked")
 ENDS = ("done", "stopped", "failed")
-LINE = re.compile(r"- (\d\d:\d\d) (.+)")
+LINE = re.compile(r"- (\d\d:\d\d)(?:(?: to \d\d:\d\d)?, (\d+) times:)? (.+)")
 MOST = 8 * 1024  # `memory_page::MOST_BYTES`: a longer page is told from its end
 FULL = 256 * 1024  # `pages::MOST_DAY_BYTES`: a longer page takes no more notes
 
@@ -50,12 +50,15 @@ def minutes(hhmm):
 
 def the_page(rows, split):
     # Snapshots overlap, and a cut one lost its oldest lines: of each line the most that any snapshot had.
-    page, order, told = collections.Counter(), {}, []
+    page, order, told, again = collections.Counter(), {}, [], collections.Counter()
     for at, topic, body in rows:
         if topic != "memory/today" or body.get("day") != moment(at).strftime("%Y-%m-%d"):
             continue
         text = body.get("text") or ""
-        lines = [found.groups() for found in map(LINE.fullmatch, text.splitlines()) if found]
+        found = [found.groups() for found in map(LINE.fullmatch, text.splitlines()) if found]
+        lines = [(since, words) for since, _, words in found]
+        for since, times, words in found:
+            again[since, words] = max(again[since, words], int(times or 1) - 1)
         for n, line in enumerate(lines):
             order.setdefault(line, (line[0], at, n))
         page |= collections.Counter(lines)
@@ -74,6 +77,7 @@ def the_page(rows, split):
         return sum(1 for n, line in enumerate(half) if n == 0 or half[n - 1][1] != line[1])
 
     row("lines", len)
+    row("noted again, told in one of them", lambda half: sum(again[line] for line in set(half)))
     row("of other words than the line before", runs)
     row("different words in all", lambda half: len({words for _, words in half}))
     row("most in one minute", lambda half: max(collections.Counter(at for at, _ in half).values(), default=0))
