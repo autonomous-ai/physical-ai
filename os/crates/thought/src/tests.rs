@@ -3988,6 +3988,67 @@ async fn how_a_skill_was_taken_is_told_to_the_skill_question() {
     assert!(!told.contains(what), "{told}");
 }
 
+/// "They are at the computer", a minute ago: that it had been so for two hours nobody told it, and a word for tired
+/// eyes is for just that. It is as long as it looked: what was before its eyes were shut isn't counted.
+#[tokio::test]
+async fn for_how_long_it_has_seen_the_same_is_told_to_the_skill_question() {
+    let eyes = skill(
+        "rest-your-eyes",
+        "After a long while at a screen.",
+        &[],
+        false,
+    );
+    let (model, mut stream) = Picks::stream(&[], &[eyes]);
+    let view = |shut: bool| {
+        let mut world = json!({"signals": {"desk": {"state": "at_desk", "since_us": 1_000_000,
+            "sitting_since_us": 1_000_000}}});
+        if shut {
+            world["signals"]["eyes_shut"] = json!({"why": "desk"});
+        }
+        let now = pai_mind::now::Now::of(&world);
+        assert_eq!(now.eyes_shut.is_some(), shut);
+        View {
+            now,
+            world,
+            ..awake()
+        }
+    };
+    let what = "a man at the desk, typing";
+    for (minute, shut, told) in [
+        (1, false, None),
+        (3, false, Some("2 min ago:")),
+        (5, false, Some("2 min ago, and the same for 2 min now:")),
+        (7, false, Some("2 min ago, and the same for 4 min now:")),
+        (8, true, None),
+        (9, false, Some("2 min ago:")),
+        (11, false, Some("2 min ago:")),
+        (13, false, Some("2 min ago, and the same for 2 min now:")),
+    ] {
+        let now_us = minute * 60_000_000;
+        let frames = vec![Frame {
+            at_us: now_us,
+            jpeg: b"desk".to_vec(),
+            changed_pct: None,
+            large: None,
+            pose: None,
+        }];
+        let fresh = Fresh {
+            frames: if shut { Vec::new() } else { frames },
+            ..Fresh::default()
+        };
+        picked(&mut stream, now_us, &view(shut), fresh).await;
+        let asked = model.asked();
+        // The first of the minute: it is asked before the look at this minute has said anything.
+        let asked = asked
+            .iter()
+            .rfind(|asked| asked.contains("What you saw before"));
+        if let Some(told) = told {
+            let so = format!("What you saw before, {told} \"{what}\"\n");
+            assert!(asked.unwrap().contains(&so), "{minute}: {asked:?}");
+        }
+    }
+}
+
 /// While the slide is shut or the lamp is muted it knows nothing of the moment and nobody would hear a
 /// hint: none is picked, so none is lost and none is made up for (#9053). Open again, the moment is
 /// weighed anew, as it is then.

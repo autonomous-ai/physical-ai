@@ -316,7 +316,9 @@ closed the eyes, the camera stopped), nor one more than that before the newest, 
 stream saw before:** beside them, the moment gives the `seeing` answer of the last whole step
 that was shown one (`What you saw before, 3 s ago: "…"`, by when that picture was taken; a step
 shown none says the same on `thought/step`, as `last_saw`, contract 0.123), so what is new in front of it is
-what differs. **The one it described last goes before them, small** (`Stream::described`): `Two
+what differs. The question whether a skill fits is told as well for how long it has seen the same, in its own
+words and with its eyes open all the while (`What you saw before, 1 min ago, and the same for 1 h 50 min now: "…"`,
+`Stream::seen_so_since`): a word for tired eyes is for somebody who has long been at a screen. **The one it described last goes before them, small** (`Stream::described`): `Two
 pictures from your camera are attached: the one of 29 min ago, then the newest (0 s ago).` and `What you saw in the first: "…"`.
 While it says the same again, that one stays, so whatever has come since is new in front of it; once it says something else, that
 picture takes its place. By its words alone it wrote its last ones again: a red box stood on the desk for 39 minutes, and none of

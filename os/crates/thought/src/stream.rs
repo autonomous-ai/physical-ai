@@ -1794,6 +1794,9 @@ pub struct Stream {
     /// beside a new picture, so the stream can tell what in it is new (the PM's 21:18 on #12464,
     /// item 1), and said with a step shown none (contract 0.123). With when that picture was taken.
     last_seeing: Option<pai_msgs::MindNotice>,
+    /// When the first of the pictures was taken of which it has said the same as of the last, one after the other, with
+    /// its eyes open all the while. "They are at the computer, 1 min ago" was all it knew of two hours at a screen.
+    seen_so_since: Option<u64>,
     /// The picture its newest words on what it sees were first said of ([`Described`]).
     described: Option<Described>,
     /// The newest step's awareness that said anything, and when that step began.
@@ -2026,6 +2029,7 @@ impl Stream {
             notes: std::collections::VecDeque::new(),
             last_whole_us: None,
             last_seeing: None,
+            seen_so_since: None,
             described: None,
             last_aware: None,
             last_people: None,
@@ -2398,6 +2402,7 @@ impl Stream {
         // What it said it saw describes who was in front of it: a forget drops it too (Reviewer 1
         // on #12745).
         self.last_seeing = None;
+        self.seen_so_since = None;
         self.described = None;
         self.last_aware = None;
         self.last_people = None;
@@ -3457,9 +3462,17 @@ impl Stream {
                 text.push_str(&format!("The picture: {}\n", view.picture));
             }
             if let Some(seeing) = &self.last_seeing {
+                // As far as it has looked, in whole minutes: two looks within one say nothing of it.
+                let so = (self.seen_so_since)
+                    .map(|since| whole_minute(seeing.at_us.saturating_sub(since)))
+                    .filter(|us| *us > 0)
+                    .map(|us| {
+                        format!(", and the same for {} now", pai_mind::now::for_how_long(us))
+                    });
                 text.push_str(&format!(
-                    "What you saw before, {}: \"{}\"\n",
+                    "What you saw before, {}{}: \"{}\"\n",
                     ago(now_us.saturating_sub(seeing.at_us)),
+                    so.unwrap_or_default(),
                     quoted(&seeing.what)
                 ));
             }
@@ -4236,6 +4249,9 @@ impl Stream {
         {
             self.persons_light = Some(light.clone());
         }
+        if view.now.eyes_shut.is_some() {
+            self.seen_so_since = None;
+        }
         let down = view.now.desk.and_then(|desk| desk.head_down);
         if let Some((since, until)) = down.and_then(|down| Some((down.since_us, down.until_us?))) {
             self.looked_up = Some((since, whole_minute(until.saturating_sub(since))));
@@ -4767,6 +4783,10 @@ impl Stream {
                                         who: running.who,
                                     });
                                 }
+                                let same = (self.last_seeing.as_ref())
+                                    .is_some_and(|before| before.what == seeing);
+                                self.seen_so_since =
+                                    self.seen_so_since.filter(|_| same).or(Some(at_us));
                                 self.last_seeing = Some(notice(at_us, seeing));
                             }
                             // The newest picture decides, also when it says nothing of anybody: how
