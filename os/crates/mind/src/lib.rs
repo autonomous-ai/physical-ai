@@ -2403,6 +2403,7 @@ impl Mind {
         } else {
             self.answer(turn, &line, &mut answer).await
         };
+        self.held.has_come(&line.line);
         if let Some((asking, wishes)) = answer.let_off.take() {
             self.take_back_let_off(turn, &line, asking, wishes);
         }
@@ -3070,6 +3071,7 @@ impl Mind {
                     return Err(quiet::SUPERSEDED);
                 }
                 answer.stopped = Some(quiet::SUPERSEDED);
+                self.held.still_comes(&answer.cause_id);
             }
             if woken {
                 continue;

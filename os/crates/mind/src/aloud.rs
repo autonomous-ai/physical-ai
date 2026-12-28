@@ -741,7 +741,8 @@ impl Mind {
                 tokio::time::sleep(LOOK_EVERY).await;
                 continue;
             }
-            let (heard, whole) = self.answer_aloud(self.waiting_with(&id, note)).await?;
+            let lines = self.waiting_with(&id, note);
+            let (heard, whole) = self.answer_aloud(lines, turn).await?;
             // Ended by a newer line with none of it heard: still to be answered, with that one if it
             // took it along, or after it. Or by a stop said before this line, for an older one.
             if whole || !self.waits(&id) {
@@ -1036,28 +1037,42 @@ impl Mind {
     }
 
     /// One answer to `lines`, the oldest first, made and said: and whether neither a newer line nor
-    /// a stop ended it. None for no line.
-    async fn answer_aloud(&self, lines: Vec<Line>) -> Option<(Heard, bool)> {
+    /// a stop ended it. None for no line. `turn`: one answer at a time.
+    async fn answer_aloud(
+        &self,
+        lines: Vec<Line>,
+        turn: tokio::sync::MutexGuard<'_, ()>,
+    ) -> Option<(Heard, bool)> {
         let mut line = together(&lines)?;
         // What became of the answer before it: heard in part, or not at all.
         line.cut = self.last_cut.lock().ok().and_then(|mut cut| cut.take());
         self.held.told_unheard(line.cut.as_ref());
         line.care |= self.open_in_care(&line);
         let ids: Vec<String> = lines.iter().map(|one| one.line.clone()).collect();
-        Some(self.answer_as(line, &ids, lines.first()?).await)
+        Some(self.answer_as(line, &ids, lines.first()?, Some(turn)).await)
     }
 
     /// [`Self::answer_as`], for a test with two lines in one.
     #[cfg(test)]
     pub(crate) async fn answer_together(&self, line: Line, lines: &[String], oldest: &Line) {
-        self.answer_as(line, lines, oldest).await;
+        self.answer_as(line, lines, oldest, None).await;
     }
 
     /// [`Self::answer_aloud`] of `line`, the last of `lines`, of which `oldest` is the first.
-    async fn answer_as(&self, line: Line, lines: &[String], oldest: &Line) -> (Heard, bool) {
-        let _speaking = Counted::begin(&self.aloud);
-        let _answers = self.answers_to(&line);
-        let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
+    ///
+    /// The turn is the next line's as soon as the voice is done with this one, where a newer line ended it: what is still
+    /// written then is read for what its words had promised ([`crate::PROMISED_WITHIN`]) and done beside the new answer. Whoever
+    /// talked into a story waited 3.1 and 3.4 s for that (the lamp, 28 Dec, #13038).
+    async fn answer_as(
+        &self,
+        line: Line,
+        lines: &[String],
+        oldest: &Line,
+        turn: Option<tokio::sync::MutexGuard<'_, ()>>,
+    ) -> (Heard, bool) {
+        // Let go in this order: the next answer is told whom it answers once it has the turn.
+        let mut has_the_turn = Some((self.answers_to(&line), Counted::begin(&self.aloud), turn));
+        let number = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
         let id = new_id("d");
         let answers = line.line.clone();
         let said_us = line.said_us();
@@ -1069,7 +1084,7 @@ impl Mind {
         let (over_tx, over) = oneshot::channel();
         let (written_tx, written) = oneshot::channel();
         let marks = Some(WordMarks::default());
-        let newest = || self.newest.load(Ordering::SeqCst) == turn;
+        let newest = || self.newest.load(Ordering::SeqCst) == number;
         let ended = || self.ended_since(oldest);
         let told = Told {
             written: written_tx,
@@ -1087,7 +1102,7 @@ impl Mind {
             marks: marks.clone(),
         };
         let (heard, ()) = tokio::join!(
-            self.hear_as(turn, id.clone(), line, out, marks, Some(told)),
+            self.hear_as(number, id.clone(), line, out, marks, Some(told)),
             async {
                 let on = || newest() && !ended();
                 let mut taken = Vec::new();
@@ -1121,6 +1136,9 @@ impl Mind {
                 self.held.said(&answers, said == Said::Whole);
                 self.keep_said(&answers, said_us, said);
                 let _ = over_tx.send(said);
+                if !newest() {
+                    has_the_turn = None;
+                }
                 self.sleep_soon();
             }
         );

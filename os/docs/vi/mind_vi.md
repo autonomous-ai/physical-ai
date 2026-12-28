@@ -204,7 +204,9 @@ Khi kết luận một câu không dành cho đèn, bộ xét gửi người ngh
 
 1. Câu đến từ một trong hai cửa. Câu mới hơn của chính người đang được trả lời dừng câu trả lời cũ ở mảnh kế tiếp. Câu của người khác, hoặc không biết của ai, được trả lời sau câu đó (`behind.rs`, [0.506](../contract/0.506.md)).
    Câu trả lời mà lời của nó đã được nghe thì đọc nốt vòng của mô hình, tối đa 3 s
-   (`PROMISED_WITHIN`), và nhờ các hành động mô hình đã gọi, vì lời của nó đã hứa. Nó không nói
+   (`PROMISED_WITHIN`), và nhờ các hành động mô hình đã gọi, vì lời của nó đã hứa. Việc đó diễn ra *song song* với câu trả lời
+   mới: câu mới bắt đầu ngay khi giọng nói xong với câu cũ, và được cho biết việc sắp làm vẫn đang trên đường
+   (`undone::STILL_COMES`), để nó không gọi lại lần nữa. Nó không nói
    gì thêm và không hỏi vòng thứ hai. Nếu câu mới hơn rút lại câu trả lời thì các hành động đó
    không được nhờ: bất kỳ từ không nào, hoặc "not", "wait", "actually", "instead" hay "hold"
    (`repair::takes_back`, lỏng hơn lời không của một việc, nên "No, not that." cũng tính).

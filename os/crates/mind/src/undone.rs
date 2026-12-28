@@ -39,6 +39,11 @@ const LOOK: &str = " What they want done, or no longer want, and what you have j
 function, without a word. What you have just asked them or offered them, they haven't answered yet: wait for it. If \
 there is nothing to do, answer: nothing.";
 
+/// Told beside an answer they talked into, while it may still do what it had promised ([`crate::held::Held::still_comes`]): the
+/// answer after it is made meanwhile, and would set the same timer once more.
+pub(crate) const STILL_COMES: &str = "They spoke before you were done with this. If you were about to do something for it, \
+you still do, without another word: it is not to be called again.";
+
 /// What was done with a line whose answer `called` something, or nothing. Behind an exchange whose look back was ended
 /// it stands alone: with [`LOOK`] too, the next answer said no word, 12 times of 12 (27 Dec).
 pub(crate) fn fact(called: bool) -> String {

@@ -254,7 +254,9 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
 1. The line comes on either door. A newer line of whoever is answered stops an older answer at once (somebody else's is
    answered behind it, [0.506](contract/0.506.md)),
    also while its model gives nothing. One whose words were already heard reads the rest of its model's round, at most 3 s
-   (`PROMISED_WITHIN`), and asks the acts it called, since its words promised them. It says
+   (`PROMISED_WITHIN`), and asks the acts it called, since its words promised them. It does so *beside* the new answer, which
+   begins as soon as the voice is done with the old one, and is told that what was about to be done is still on its way
+   (`undone::STILL_COMES`), so that it doesn't call it again. It says
    nothing more and asks no second round. A newer line that takes it back leaves those acts unasked:
    any no word, or "not", "wait", "actually", "instead" or "hold" (`repair::takes_back`, looser
    than a task's plain no, so "No, not that." counts). A yes to work that waits for it (a mail that is to go) is brought only
