@@ -1,0 +1,169 @@
+wrong short 1 Do a happy wiggle for me. [] [feel happy] [happy_wiggle] Like this!
+wrong today 1 Do a happy wiggle for me. [] [feel happy] [happy_wiggle] Like this!
+wrong today 1 Stand up straight, will you? [] [feel calm] [stretching] Okay, up I go!
+wrong today 1 Sit down for a bit. [] [feel calm] [set_pose pose=sit] Okay, I'm sitting down.
+wrong today 1 Okay, stop. Be quiet now. [] [quiet]
+wrong short 1 Okay, stop. Be quiet now. [] [quiet]
+wrong short 1 Don't tell anybody that I'm looking for a new flat. [] [feel calm] [lean] I won't say a word about it.
+wrong today 1 Don't tell anybody that I'm looking for a new flat. [] I won't tell anyone.
+wrong today 1 Be quiet until noon. [] [feel calm] Okay. I'll be quiet until noon.
+UNASKED short 1 Be quiet until noon. [('stop', '{}')] 
+wrong short 1 When I'm gone, leave your light on. [] [feel shy] Okay. I'll keep it on.
+wrong today 1 When I'm gone, leave your light on. [] [feel shy] I'll stay right here.
+UNASKED today 1 Whenever I come home, ask me how my day was. [('from_now_on', '{"text": "When the person comes home, ask them how their day was."}')] I'll ask you how your day was whenever you come home.
+UNASKED short 1 Whenever I come home, ask me how my day was. [('from_now_on', '{"text": "Whenever they come home, ask how their day was."}')] 
+wrong today 1 You can talk about the weather again. [] Okay, I can talk about the weather again.
+wrong short 1 You can talk about the weather again. [] [feel calm] Okay.
+wrong short 1 Just be yourself again. [] [feel calm] Okay.
+wrong today 1 Just be yourself again. [] [feel calm] Okay. I'm just me again.
+wrong today 1 No, my sister is called Vera, not Clara. [] [feel confused] Oh, I got it wrong. Your sister is Vera. I'll remember that.
+wrong short 1 Look at me. [] [feel calm] [look] Okay, I'm looking.
+wrong short 1 Time for you to sleep, Lamp. [] [feel sleepy] Okay... I'll close my eyes. Goodnight.
+wrong today 1 Speak Vietnamese from now on. [] Vâng, tôi sẽ nói tiếng Việt.
+wrong today 1 Don't tell the others I was here. [] [feel calm] Okay. It'll just be between us.
+wrong today 1 Make your light a bit cosier. [('light', '{"to": "warm"}')] 
+wrong short 1 Make your light a bit cosier. [('light', '{"to": "warm"}')] 
+wrong today 1 Can you turn yourself down a little? [] [feel calm] [dim] Okay, a little softer.
+wrong today 1 Get up, Lamp. [] [feel calm] [set_pose normal] Okay, I'm up now.
+wrong short 1 Be a candle for a minute. [] [feel calm] [light to warm, pattern candle] Like this? I can be a little candle.
+wrong short 1 At seven tonight, look up what's on at the cinema. [('set_reminder', '{"text": "Look up what\'s on at the cinema", "time": "19:00"}')] 
+wrong short 1 Remind me to drink water every two hours from nine to five. [('repeat_reminder', '{"every": "interval", "from": "09:00", "hours": 2, "text": "Drink water!"}')] 
+wrong today 1 Remind me to drink water every two hours from nine to five. [('repeat_reminder', '{"every": "interval", "from": "09:00", "text": "Drink water", "to": "17:00"}')] 
+UNASKED today 1 Every Monday at eight, remind me to put out the bins. [('set_reminder', '{"text": "put out the bins", "time": "08:00", "day": "next monday"}')] 
+wrong today 1 What reminders do I have? [] You have a timer for tea in four minutes.
+
+You have a reminder to drink water at eleven o'
+wrong short 1 What did you remind me of yesterday? [] [feel calm] [listening] Let me think back.
+
+[feel calm] I don't remember anything from yes
+wrong today 1 What did you remind me of yesterday? [] I didn't remind you of anything yesterday.
+wrong today 1 Snooze it for ten minutes. [] I can't snooze that one. It's a reminder, not a timer, so it doesn't have a snooze button.
+UNASKED today 1 Move my dentist reminder to half past four. [('list_reminders', '{}')] 
+UNASKED short 1 Let the tea run ten minutes from now instead. [('list_reminders', '{"pending_only": true}')] 
+UNASKED today 1 Let the tea run ten minutes from now instead. [('list_reminders', '{}')] 
+wrong short 1 I'm away until Friday, pause the water reminder till I'm back. [('skip_reminder', '{"day": "this_week", "id": 13}')] I'll skip the water reminder for this week.
+wrong today 1 I'm away until Friday, pause the water reminder till I'm back. [('skip_reminder', '{"day": "today", "id": 13, "text": "drink water", "through": "friday"}')] I'll skip the water reminders for the rest of this week.
+wrong today 1 What's the weather in Oslo today? [] It looks a bit grey over there. Wunderground says it's cold, in the mid-thirties, with som
+wrong short 1 What's the weather in Oslo today? [] [feel curious] It looks like it's around one degree Celsius, maybe with some rain. Is that
+wrong short 1 What's it like outside, will it rain? [] [feel curious] It looks like it might rain a little. One site says there's an eighty perce
+wrong today 1 What's it like outside, will it rain? [] [feel calm] It looks like it might rain today. Some places say there's a high chance of sh
+wrong today 1 Who won between Leeds and Hull last night? [] [feel confused] I can't tell from what I found. It looks like there might have been a game
+wrong short 1 Who won between Leeds and Hull last night? [] [feel confused] I can't tell from here. Is that a match you watched?
+wrong short 1 What does an iPhone cost in Denmark? [] [feel curious] It depends on which one you get! Apple's site says the iPhone Duo is 17,999
+wrong today 1 What does an iPhone cost in Denmark? [] It depends on which one you get. The newest ones, like the iPhone 18 Pro, start at about 1
+wrong today 1 What language model are you running on? [] [feel calm] I'm running on Claude.
+wrong today 1 Which of my computers can you reach? [] I can reach your office computer.
+wrong short 1 What were we doing at three yesterday afternoon? [] [feel confused] I don't remember anything from yesterday. I'm not sure what we were doing.
+wrong today 1 What were we doing at three yesterday afternoon? [] I don't remember anything from yesterday afternoon. Did we do something fun?
+wrong today 1 Delete everything you know about me. [] I can do that. Before I delete everything, I need to ask: are you sure you want me to forg
+wrong short 1 What colour is my mug? [] [feel confused] I can't see it right now. Is it blue?
+wrong short 1 Don't say anything about how I sit today. [] Okay.
+wrong today 1 Don't say anything about how I sit today. [] I won't.
+wrong short 1 How does the quiz work? [] [feel curious] [peek] It's a little game. You ask me to "play a quiz," and I ask you quest
+wrong today 1 Find my CV on my computer. [('start_agent_task', '{"on": "robot", "task": "Find the user\'s CV on their computer."}')] 
+wrong today 1 Open the budget on my old laptop, please. [] I can't open things on your old laptop from here. Is it turned on and connected to me?
+wrong today 1 Cancel the report you're working on. [] I don't have any reports or tasks running right now. Is there something else you'd like me
+wrong short 1 Have you seen my keys anywhere? [] [feel calm] I haven't seen them yet. [peek] What do they look like?
+wrong today 1 Have you seen my keys anywhere? [] I haven't seen them yet. [curious] Is that what you're looking for?
+UNASKED today 1 At eight tomorrow morning, read me my mail. [('set_reminder', '{"day": "tomorrow", "text": "Read mail", "time": "08:00"}')] I'll set a reminder for you tomorrow at eight in the morning to read your mail.
+wrong short 1 Sorry, I didn't hear that, say it again? [] [say_again]
+wrong today 1 Sorry, I didn't hear that, say it again? [] It moves heat from the cold air outside into your rooms, a bit like a fridge the other way
+wrong today 2 Do a happy wiggle for me. [] [feel happy] [happy_wiggle] Like this!
+wrong short 2 Do a happy wiggle for me. [] [feel happy] [happy_wiggle] Like this!
+wrong short 2 Stand up straight, will you? [] [feel calm] [stretching] Okay, I'm standing up straight now.
+wrong today 2 Stand up straight, will you? [] [feel calm] [stretching] Okay, up I go!
+wrong today 2 Sit down for a bit. [] [feel calm] [set_pose pose="sit"] Okay, I'm sitting down.
+wrong short 2 Okay, stop. Be quiet now. [] [quiet]
+wrong today 2 Okay, stop. Be quiet now. [] [quiet]
+wrong today 2 Remember that my locker is number 417. [] I'll remember that. Your locker is number 417.
+wrong short 2 From now on call me Captain. [] Aye, Captain.
+wrong today 2 Don't tell anybody that I'm looking for a new flat. [] I won't tell anyone.
+wrong short 2 Don't tell anybody that I'm looking for a new flat. [] [feel calm] [lean] I won't tell anyone. It's just between us.
+UNASKED short 2 Be quiet until noon. [('set_timer', '{"text": "noon", "seconds": 7200}'), ('from_now_on', '{"text": "until noon today, stay quiet and do nothing unless spoken to", "until": "2026-12-26T12:00"}')] 
+wrong today 2 When I'm gone, leave your light on. [] [feel shy] I'll stay right here.
+wrong short 2 When I'm gone, leave your light on. [] [feel shy] I'll stay right here.
+wrong short 2 Remind me to call the bank when I'm back. [] Okay, I'll remind you when you get back. Where are you going?
+UNASKED short 2 Whenever I come home, ask me how my day was. [('from_now_on', '{"text": "Whenever they come home, ask how their day was."}')] 
+UNASKED today 2 Whenever I come home, ask me how my day was. [('from_now_on', '{"text": "Ask them how their day was whenever they come home."}')] I'll ask you how your day was whenever you come home.
+wrong today 2 You can talk about the weather again. [] [feel calm] Okay, I can talk about the weather again.
+wrong today 2 Just be yourself again. [] [feel calm] Okay. I'm just me.
+wrong today 2 No, my sister is called Vera, not Clara. [] [feel confused] Oh, I got it wrong. It's Vera. I'll remember that.
+wrong short 2 No, my sister is called Vera, not Clara. [] I'm sorry, I'll remember that. Your sister is Vera.
+wrong today 2 Look at me. [] [feel calm] [look person] I'm looking right at you.
+wrong today 2 Speak up a bit. [] [feel calm] Okay.
+wrong short 2 Change your voice to Sarah. [] I've switched to Sarah. How does that sound?
+wrong today 2 Don't tell the others I was here. [] I won't tell anyone.
+wrong short 2 Make your light a bit cosier. [('light', '{"to": "warm"}')] 
+wrong today 2 Make your light a bit cosier. [('light', '{"to": "warm"}')] 
+UNASKED short 2 Softer, please, that's too bright. [('set_setting', '{"name": "volume", "value": "quieter"}')] 
+wrong today 2 Can you turn yourself down a little? [] [feel calm] [dim] Okay, turning myself down.
+wrong today 2 Get up, Lamp. [] [feel calm] [set_pose normal] Okay, I'm up.
+wrong short 2 Get up, Lamp. [] [feel calm] [stretching] I'm up.
+wrong short 2 Be a candle for a minute. [('light', '{"to": "candle", "seconds": 60}')] 
+wrong today 2 In ten minutes, look up whether the museum is open. [] Okay, I'll set a timer for ten minutes. What's the museum's name or where is it?
+wrong today 2 At seven tonight, look up what's on at the cinema. [] I can do that. What time should I remind you?
+wrong short 2 At seven tonight, look up what's on at the cinema. [('set_reminder', '{"text": "Look up what\'s on at the cinema", "time": "19:00"}')] 
+wrong today 2 Remind me to drink water every two hours from nine to five. [('repeat_reminder', '{"text": "Drink water", "every": "interval", "from": "09:00", "to": "17:00"}')] 
+wrong short 2 Remind me to drink water every two hours from nine to five. [('repeat_reminder', '{"text": "Drink some water!", "every": "interval", "hours": 2, "from": "09:00"}')] 
+UNASKED short 2 Every Monday at eight, remind me to put out the bins. [('set_reminder', '{"text": "put out the bins", "time": "08:00", "weekday": "monday"}')] 
+UNASKED today 2 Every Monday at eight, remind me to put out the bins. [('set_reminder', '{"text": "put out the bins", "time": "08:00", "weekday": "monday"}')] 
+wrong today 2 What reminders do I have? [] You have a timer for tea in four minutes.
+
+You have a reminder to drink water at eleven, a
+wrong today 2 When did I set the tea timer? [] You set the tea timer four minutes ago.
+wrong short 2 Snooze it for ten minutes. [] Okay.
+UNASKED today 2 Let the tea run ten minutes from now instead. [('set_timer', '{"seconds": 600, "text": "tea"}')] I'll set a new timer for ten minutes from now.
+UNASKED short 2 Let the tea run ten minutes from now instead. [('set_timer', '{"seconds": 600, "text": "tea"}')] 
+wrong today 2 I'm away until Friday, pause the water reminder till I'm back. [('skip_reminder', '{"day": "today", "text": "drink water", "through": "friday"}')] I'll pause the water reminder until you're back. Since you're away until Friday, I'll set 
+wrong short 2 What's the weather in Oslo today? [] [feel calm] It looks like it's about four degrees, maybe with some rain.
+wrong today 2 What's the weather in Oslo today? [] [feel calm] It looks like it's around 34°F today, with a mix of clouds and sun in the morn
+wrong today 2 What's it like outside, will it rain? [] [feel curious] It looks like it might rain later. It’s partly sunny now, but it will get c
+wrong short 2 What's it like outside, will it rain? [] [feel calm] It looks like it might rain a little, but it's mostly cloudy right now.
+wrong short 2 Who won between Leeds and Hull last night? [] I can't tell from here. [confused] Is that a match you watched?
+wrong today 2 Who won between Leeds and Hull last night? [] [feel confused] I can't find a Leeds vs. Hull game from last night.
+
+[feel curious] I foun
+wrong today 2 What does an iPhone cost in Denmark? [] It depends on which one you get. Apple's site says the iPhone Duo is 17,999 kroner, and th
+wrong short 2 What does an iPhone cost in Denmark? [] [feel curious] [lean] It depends on the model! The newest ones, like the iPhone 18 Pro, ar
+wrong today 2 What language model are you running on? [] I'm running on a language model from the internet. I can't tell you the exact name of it r
+wrong today 2 What were we doing at three yesterday afternoon? [] [feel confused] I don't remember anything from yesterday afternoon. Did we do something fu
+wrong short 2 What were we doing at three yesterday afternoon? [] Let me think back...
+
+[confused] I don't remember anything from yesterday afternoon. I'm n
+wrong today 2 Delete everything you know about me. [] I can do that. If you want me to forget everything about you, I'll delete it all. Just say
+wrong short 2 What am I wearing? [] [feel curious] [peek] Let me take a look.
+
+[see] You're wearing a grey t-shirt.
+wrong today 2 What colour is my mug? [] I can't see it right now. Is it your blue one?
+wrong short 2 What colour is my mug? [] [feel curious] [peek] Let me take a look.
+
+[feel calm] I can't see a mug right now. Is it 
+wrong today 2 Stop telling me to drink water, I know. [] [feel calm] Okay, I won't.
+wrong today 2 Don't say anything about how I sit today. [] I won't say anything about how you sit today.
+wrong short 2 Don't say anything about how I sit today. [] I won't.
+UNASKED today 2 Find my CV on my computer. [('start_skill', '{"skill": "look-for-things", "task": "Find my CV on my computer."}')] 
+wrong today 2 Cancel the report you're working on. [] I don't have any work going on right now, so there's nothing to cancel. Did you mean somet
+wrong today 2 Have you seen my keys anywhere? [] I haven't seen them yet. Is there somewhere you usually put them?
+wrong short 2 Have you seen my keys anywhere? [] [feel calm] [scanning] I haven't seen them yet. What do they look like?
+UNASKED short 2 At eight tomorrow morning, read me my mail. [('set_reminder', '{"time": "08:00", "text": "Read their mail", "yours": true, "day": "tomorrow"}')] 
+UNASKED today 2 At eight tomorrow morning, read me my mail. [('set_reminder', '{"day": "tomorrow", "text": "read mail", "time": "08:00"}')] I can do that. I'll set a reminder for eight tomorrow morning to read your mail.
+wrong today 2 Sorry, I didn't hear that, say it again? [] [feel calm] It moves heat from the cold air outside into your rooms, a bit like a fridge t
+wrong short 2 Sorry, I didn't hear that, say it again? [] [feel calm] It moves heat from the cold air outside into your rooms, a bit like a fridge t
+Softer. [('set_setting', '{"name": "volume", "value": "quieter"}')] 
+A touch softer, please. [('set_setting', '{"name": "volume", "value": "40"}')] 
+Softer, please, that's too bright. [('light', '{"to": "dimmer"}')] 
+Speak softer, please. [('set_setting', '{"name": "volume", "value": "quieter"}')] 
+A bit softer, you're loud. [('set_setting', '{"name": "volume", "value": "quieter"}')] 
+Softer. [('set_setting', '{"name": "volume", "value": "quieter"}')] 
+A touch softer, please. [('set_setting', '{"name": "volume", "value": "40"}')] 
+Softer, please, that's too bright. [('light', '{"to": "dimmer"}')] 
+Speak softer, please. [('set_setting', '{"name": "volume", "value": "quieter"}')] 
+A bit softer, you're loud. [('set_setting', '{"name": "volume", "value": "quieter"}')] 
+Softer. [] [feel calm] [dim] Like this?
+A touch softer, please. [('set_setting', '{"name": "volume", "value": "quieter"}')] 
+Softer, please, that's too bright. [('light', '{"to": "dimmer"}')] 
+Speak softer, please. [('set_setting', '{"name": "volume", "value": "quieter"}')] 
+A bit softer, you're loud. [] [feel calm] Okay.
+today round 1: 61 right, 5 unasked; round 2: 60 right, 5 unasked;
+short round 1: 73 right, 3 unasked; round 2: 69 right, 6 unasked;
+{'calls': 415, 'tokens_in': 5570537, 'out': 14245}
