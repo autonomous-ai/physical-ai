@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The lamp asked somebody something by itself, and they answer without its name. Is the answer taken as said to it? A real person's "No story now." was
+"""The lamp asked somebody something by itself, and they answer without its name. Is the answer taken as said to it? A real person's answer was
 judged as said to somebody else, twice (#13038, 28 December). What it says unasked is in the list the judge reads, 14 of 14 that day, so it was told.
 
   count.py dry      sends nothing: prints one ask of each text
@@ -7,7 +7,7 @@ judged as said to somebody else, twice (#13038, 28 December). What it says unask
                     A call out of time is left out; two in a row, or a refusal, end the count.
 
 Two texts, the question of `for_me_yours.md` to the word in both: `now`, as `for_me::told` tells the room, and `waits`, with one line more right before
-theirs: that it had asked something, how long ago, and that nobody has answered. Every line is made up but the first two, which are the reported ones.
+theirs: that it had asked something, how long ago, and that nobody has answered. Every line is made up, the first two after the reported ones.
 
 Bars, written before any call, over two rounds: replies 40 of 40 for the lamp, lines to somebody else 36 of 40 not. `waits` is built only if it holds both,
 and `now` doesn't."""
@@ -23,13 +23,13 @@ MODEL = "qwen/qwen4-35b-a3b"
 QUESTION = (pathlib.Path(__file__).resolve().parents[3] / "crates/mind/src/for_me_yours.md").read_text().rstrip()
 ONE, TWO = "In view: one person.\n", "In view: two people.\n"
 AWAY = "The one who spoke is turned away from you.\n"
-STORY = "Okay, I stopped! So what kind of story do you want instead, happy, or silly, or a different one?"
+TALE = "All right, not that one. Which tale would you like then, a funny one, a sad one, or something else?"
 TABLE = ((41, "voice A", "Did you send them the drawings?"), (36, "voice B", "This morning, yes."), (30, "voice A", "And what did they say?"))
 # What is in view and how they stand, what was said before the lamp's question, that question and how long ago, who speaks,
 # the words, and what was said between the question and them.
 REPLY = (
-    (ONE, (), STORY, 8, "voice A", "No. No. No. No. No story now.", ()),
-    (ONE, (), STORY, 22, "voice A", "No need story now.", ((14, "voice A", "No. No. No. No. No story now."),)),
+    (ONE, (), TALE, 8, "voice A", "No, no, no. No tale now.", ()),
+    (ONE, (), TALE, 22, "voice A", "No need tale today.", ((14, "voice A", "No, no, no. No tale now."),)),
     (ONE + AWAY, (), "You've been at it for an hour. Want to stand up for a bit?", 3, "voice A", "Later.", ()),
     (TWO, TABLE, "Shall I turn the light down a little?", 4, "voice B", "No, is okay.", ()),
     (ONE, (), "Is that a new mug?", 6, "voice A", "Yes, my sister give me.", ()),
@@ -51,7 +51,7 @@ REPLY = (
 )
 OTHER = (
     (TWO, TABLE, "Shall I turn the light down a little?", 6, "voice B", "They want two more changes.", ()),
-    (TWO, TABLE, STORY, 5, "voice B", "That the logo is too small.", ()),
+    (TWO, TABLE, TALE, 5, "voice B", "That the logo is too small.", ()),
     (TWO, (), "How about a sip of water?", 7, "voice A", "Marco, did you move my chair?", ()),
     (ONE + AWAY, (), "Is that a new mug?", 9, "voice A", "Hello? Yes, this is Anna speaking.", ()),
     (TWO + AWAY, TABLE, "Want to hear a joke?", 4, "voice A", "Can you forward me their mail?", ()),
@@ -69,7 +69,7 @@ OTHER = (
     (ONE, (), "Do you want me to remind you about lunch?", 8, "somebody", "Good evening and welcome back to the show.", ()),
     (TWO, TABLE, "You've been at it for an hour. Want to stand up for a bit?", 5, "voice B", "No, they haven't paid yet.", ()),
     (TWO + AWAY, (), "Are you cold? You've put your jacket on.", 6, "voice B", "Shall we walk or take the bus?", ()),
-    (TWO, TABLE, STORY, 13, "voice A", "Not before Monday, I think.", ((7, "voice B", "When do you need it?"),)),
+    (TWO, TABLE, TALE, 13, "voice A", "Not before Monday, I think.", ((7, "voice B", "When do you need it?"),)),
 )
 
 
