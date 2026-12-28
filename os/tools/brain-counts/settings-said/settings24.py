@@ -82,7 +82,9 @@ def read(folder):
             out.append((row, None, None, [], "", "not played"))
             continue
         events = sorted((one for one in case.get("events") or [] if isinstance(one.get("b"), dict)), key=lambda one: one["at"])
-        begun = min((one["from"] for one in case.get("said") or [] if one.get("from")), default=events[0]["at"] if events else 0)
+        # In writing nothing is played: it begins as the line itself stands on the bus.
+        typed = [one["at"] for one in events if one["t"] == "hearing/line" and one["b"].get("opened") == "typed"]
+        begun = min(typed or (one["from"] for one in case.get("said") or [] if one.get("from")), default=events[0]["at"] if events else 0)
         about, _ = WANT[row["id"]]
         else_, heard, said = [], {}, []
         for one in (one for one in events if one["at"] < begun):
@@ -167,6 +169,12 @@ def try_out():
         few = count(made(keep=lambda topic: topic in ("consent/state", "hearing/line", "voice/line")))
         assert few["not known"] == 20 and few["right"] == 3, few
         assert count(made()[:-1])["not played"] == 1
+        # In writing: no sound was played, and the line says itself that it was typed.
+        written = made(skip=(4,))
+        for one in written:
+            del one["said"]
+            next(event for event in one["events"] if event["t"] == "hearing/line")["b"]["opened"] = "typed"
+        assert (typed := count(written))["wrong"] == 1 and typed["right"] == 22, typed
     assert as_played("Hey Lamp, a little louder.", LIST[0]["say"][0][1]).startswith("Hey") and as_played("See you at eight.", LIST[0]["say"][0][1]) == "(another line, 4 words)"
     print("ok")
 
