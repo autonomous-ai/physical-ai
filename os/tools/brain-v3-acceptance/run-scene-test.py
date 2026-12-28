@@ -304,7 +304,7 @@ class Runs(Bench):
         with tempfile.TemporaryDirectory() as folder:
             os.environ["BRAIN_V3_RESULTS"] = os.path.join(folder, "results")
             try:
-                self.go("company-answered", STUB_CHECK_FAILS="1")
+                self.go("reminder", STUB_CHECK_FAILS="1")
             finally:
                 path = os.environ.pop("BRAIN_V3_RESULTS")
             kept = against.results([path])
