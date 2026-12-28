@@ -1739,6 +1739,13 @@ mod tests {
             (needs(true), needs(false)),
             (json!(["query", "here", "say"]), json!(["query", "here"]))
         );
+        // And only where the call has them it is told that they are spoken for it: left out of a shorter text once, that cost 2.4 s
+        // of each look-up (29 Dec).
+        let speaks = |says| {
+            let text = search::tool(says)["function"]["description"].clone();
+            text.as_str().unwrap().contains("they hear while it looks")
+        };
+        assert_eq!((speaks(true), speaks(false)), (true, false));
     }
 
     /// What came is worded while "let me look" is still being said, and only said once that is over: the
