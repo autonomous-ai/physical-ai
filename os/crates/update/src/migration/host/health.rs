@@ -644,7 +644,7 @@ fn observed(variants: &[Variant]) -> BTreeMap<&'static str, &'static str> {
                 || (name.starts_with("pai-")
                     && !name.ends_with(".slice")
                     && !name.contains('@')
-                    && !matches!(*name, "pai-selftest.service" | "pai-records.service"))
+                    && *name != "pai-selftest.service")
         })
         .chain(variants.iter().filter(|v| **v == Variant::Start).map(|v| {
             let (_, name, text) = v.unit();
@@ -897,12 +897,12 @@ mod tests {
             units: [
                 ("pai.target", ""),
                 ("pai-speak.service", ""),
-                ("pai-records.timer", ""),
+                ("pai-selftest.timer", ""),
             ]
             .into(),
             gateways: [(gateway, "")].into(),
             enabled: vec![gateway],
-            idle: ["pai-records.timer".to_owned()].into(),
+            idle: ["pai-selftest.timer".to_owned()].into(),
             before,
             region_watch: false,
         };
@@ -913,7 +913,7 @@ mod tests {
             ),
             updater_alone: true,
             shown: Ok(format!(
-                "Id=pai.target\n\nId=pai-speak.service\n\nId=pai-records.timer\nActiveState=inactive\n\nId={gateway}\n"
+                "Id=pai.target\n\nId=pai-speak.service\n\nId=pai-selftest.timer\nActiveState=inactive\n\nId={gateway}\n"
             )),
             kit: Ok(false),
             links: [(gateway, true)].into(),
@@ -982,11 +982,11 @@ mod tests {
         one(
             &|_, s| {
                 s.list = Ok(
-                    "pai.target loaded active active\npai-records.timer loaded active waiting\n"
+                    "pai.target loaded active active\npai-selftest.timer loaded active waiting\n"
                         .into(),
                 )
             },
-            "pai-records.timer: previously dormant unit is live",
+            "pai-selftest.timer: previously dormant unit is live",
         );
         // A duplicate or aliased unit.
         one(
@@ -1027,7 +1027,7 @@ mod tests {
         // Everything at once: each is said, none stops the next.
         let all = judged(&before, |p, s| {
             s.lamp = Err("setup marker missing".into());
-            s.list = Ok("lamp-voice.service loaded active running\npai-records.timer loaded active waiting\n".into());
+            s.list = Ok("lamp-voice.service loaded active running\npai-selftest.timer loaded active waiting\n".into());
             s.updater_alone = false;
             s.shown = Ok("Id=pai.target\n\nId=pai.target\n\nId=stale-unit.service\n".into());
             p.units.insert("stale-unit.service", "");
@@ -1038,7 +1038,7 @@ mod tests {
             "lamp markers: setup marker missing",
             "pai.target: absent from live graph",
             "legacy product unit: still present in live graph",
-            "pai-records.timer: previously dormant unit is live",
+            "pai-selftest.timer: previously dormant unit is live",
             "legacy slice: cannot prove only the verified updater remains in it",
             "pai.target: duplicate or aliased unit",
             "pai-hermes-gateway.service: missing or redirected gateway activation",

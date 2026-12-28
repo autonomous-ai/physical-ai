@@ -5,8 +5,8 @@
 use super::*;
 
 const AIR: &str = "pai-air.service";
-const RECORDS: &str = "pai-records.service";
-const RECORDS_TIMER: &str = "pai-records.timer";
+const SELFTEST: &str = "pai-selftest.service";
+const SELFTEST_TIMER: &str = "pai-selftest.timer";
 // A helper of a part the lamp has: the skills' manage socket and its
 // template (the eyes' camera socket was this until #10152 put its helper on
 // the bus; no product socket of the eyes is left).
@@ -18,11 +18,11 @@ fn air() -> String {
     "[Service]\nUser=pai\nGroup=pai\nExecStart=/opt/pai/air/current/pai-air\n[Install]\nWantedBy=pai.target\n".into()
 }
 
-fn records() -> String {
-    "[Service]\nExecStart=/opt/pai/records/current/pai-records check\n".into()
+fn selftest() -> String {
+    "[Service]\nExecStart=/opt/pai/selftest/current/pai-selftest check\n".into()
 }
 
-fn records_timer() -> String {
+fn selftest_timer() -> String {
     "[Timer]\nOnCalendar=hourly\n[Install]\nWantedBy=timers.target\n".into()
 }
 
@@ -34,7 +34,7 @@ fn socket() -> String {
     "[Socket]\nListenStream=/run/pai-skills-manage/manage.sock\nAccept=yes\n[Install]\nWantedBy=sockets.target\n".into()
 }
 
-fn product_eyes_unit() -> String {
+pub(super) fn product_eyes_unit() -> String {
     "[Service]\nExecStart=/opt/pai/eyes/current/pai-eyes --device /dev/video0\nRestart=on-failure\n"
         .into()
 }
@@ -63,7 +63,7 @@ fn with_product_eyes() -> Lamp {
 /// A lamp installed as the product: its eyes and its skills started through
 /// their links, no unit of its own, a managed updater, its users, and setup
 /// done (so `pai.target` runs).
-fn product_lamp() -> Lamp {
+pub(super) fn product_lamp() -> Lamp {
     let mut lamp = with_product_eyes();
     let hash = sha("skills 1");
     let folder = lamp.root.join(format!("opt/pai/skills/{hash}"));
@@ -148,8 +148,8 @@ fn publish(lamp: &mut Lamp, level: u64, binaries: &[(&str, &str)], units: &[(&st
 fn all() -> Vec<(&'static str, String)> {
     vec![
         (AIR, air()),
-        (RECORDS, records()),
-        (RECORDS_TIMER, records_timer()),
+        (SELFTEST, selftest()),
+        (SELFTEST_TIMER, selftest_timer()),
         (TEMPLATE, template()),
         (SOCKET, socket()),
         ("pai-eyes.service", product_eyes_unit()),
@@ -160,7 +160,7 @@ fn binaries(eyes: &str, air: &str) -> Vec<(&'static str, String)> {
     vec![
         ("pai-eyes", eyes.into()),
         ("pai-air", air.into()),
-        ("pai-records", "records 1".into()),
+        ("pai-selftest", "selftest 1".into()),
     ]
 }
 
@@ -199,8 +199,8 @@ fn a_new_part_its_timer_and_a_helper_of_a_part_the_lamp_has_are_added_and_enable
     // New parts: installed afresh, each through its link.
     assert_eq!(link(&lamp, "/opt/pai/air/current"), Some(sha("air 1")));
     assert_eq!(
-        link(&lamp, "/opt/pai/records/current"),
-        Some(sha("records 1"))
+        link(&lamp, "/opt/pai/selftest/current"),
+        Some(sha("selftest 1"))
     );
     assert_eq!(
         lamp.read(&format!("/opt/pai/air/{}/pai-air", sha("air 1"))),
@@ -210,7 +210,7 @@ fn a_new_part_its_timer_and_a_helper_of_a_part_the_lamp_has_are_added_and_enable
     // never.
     for (wants, unit) in [
         ("pai.target.wants", AIR),
-        ("timers.target.wants", RECORDS_TIMER),
+        ("timers.target.wants", SELFTEST_TIMER),
         ("sockets.target.wants", SOCKET),
     ] {
         assert_eq!(
@@ -352,7 +352,7 @@ fn a_build_put_back_takes_away_every_unit_link_and_part_it_added() {
         lamp.said
     );
     assert_eq!(lamp.lamp_files(), before);
-    for unit in [SOCKET, AIR, RECORDS_TIMER] {
+    for unit in [SOCKET, AIR, SELFTEST_TIMER] {
         assert!(lamp.calls().contains(&format!("stop {unit}")), "{unit}");
     }
 }
@@ -363,8 +363,8 @@ fn an_enabling_link_already_there_is_left_as_it_is_both_ways() {
     let wants = lamp.root.join("etc/systemd/system/timers.target.wants");
     fs::create_dir_all(&wants).unwrap();
     std::os::unix::fs::symlink(
-        "/etc/systemd/system/pai-records.timer",
-        wants.join(RECORDS_TIMER),
+        "/etc/systemd/system/pai-selftest.timer",
+        wants.join(SELFTEST_TIMER),
     )
     .unwrap();
     publish_with_eyes(
@@ -381,11 +381,11 @@ fn an_enabling_link_already_there_is_left_as_it_is_both_ways() {
     assert_eq!(
         link(
             &lamp,
-            &format!("/etc/systemd/system/timers.target.wants/{RECORDS_TIMER}")
+            &format!("/etc/systemd/system/timers.target.wants/{SELFTEST_TIMER}")
         ),
-        Some(format!("/etc/systemd/system/{RECORDS_TIMER}"))
+        Some(format!("/etc/systemd/system/{SELFTEST_TIMER}"))
     );
-    assert!(!lamp.exists(&format!("/etc/systemd/system/{RECORDS_TIMER}")));
+    assert!(!lamp.exists(&format!("/etc/systemd/system/{SELFTEST_TIMER}")));
 }
 
 #[test]
@@ -417,7 +417,7 @@ fn a_unit_that_runs_as_a_user_the_lamp_lacks_is_not_added_and_that_is_said() {
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
     assert!(!lamp.exists(&format!("/etc/systemd/system/{AIR}")));
     assert!(!lamp.exists("/opt/pai/air"));
-    assert!(lamp.exists(&format!("/etc/systemd/system/{RECORDS_TIMER}")));
+    assert!(lamp.exists(&format!("/etc/systemd/system/{SELFTEST_TIMER}")));
     assert!(
         lamp.said
             .iter()
@@ -537,7 +537,7 @@ fn a_build_put_back_takes_away_a_product_unit_the_updater_did_not_list() {
     let binaries = [
         ("pai-eyes", "eyes 2 which crashes"),
         ("pai-air", "air 1"),
-        ("pai-records", "records 1"),
+        ("pai-selftest", "selftest 1"),
         ("pai-newer", "newer 1"),
     ];
     publish(&mut lamp, manifest::ADDS_UPDATER, &binaries, &units);

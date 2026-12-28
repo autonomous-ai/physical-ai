@@ -1,5 +1,8 @@
 # Connectors: a person's services on the lamp (Queue #4710, built, off unless set)
 
+**Current callers.** The former voice’s general tool caller has been removed. No service reads or writes a spoken-asks file. Calls made by a skill, a run or its keys helper retain their separate checks. The admin socket is still for pai-cloud alone. Descriptions of the original voice’s tools and read-back protocol below document earlier builds.
+
+
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
 A person links their own accounts in the app, as in V1: Gmail (and on a
@@ -169,13 +172,13 @@ every send is refused and every read brief, as before. A lamp updated by a `lamp
 the one that installs `pai-services` has no tools folder until its next
 switch, and the voice then declares no services' functions.
 
-## The three parts and their sockets
+## The parts and their sockets
 
 | Part | Runs as | What it does here |
 |---|---|---|
 | `pai-services` (`crates/services`, package and binary `pai-services`) | root with no capability (`CapabilityBoundingSet=`), `Group=pai`, `pai-services.service`, network allowed, the system read-only but its two folders, the kernel, clock, hostname and control groups protected, no namespaces, realtime or write-and-execute memory, system calls held to `@system-service` less `@privileged` and `@resources` (`setrlimit` and `prlimit64` back, for the PDF reader's memory cap) | Keeps the tokens; makes every call to a service; holds a prepared write for its "send" |
 | `pai-cloud` (`crates/cloud/src/services.rs`) | `pai` | Takes the app's kinds, fetches a link's data from the backend and hands it on; wipes on sign-out |
-| `pai-voice` (`crates/voice/src/services.rs`) | root | Declares the three functions to the model and holds the send gate |
+| `pai-skills`, `pai-control`, `pai-tasks` | their own units | The tools socket accepts only the enabled fixed skill operations, calls under a run’s grants, and requests for its keys, respectively. |
 
 On the bus `pai-services` answers three things. `services/linked`: which services are linked, by name alone, asked by `pai-mind` for a person's line ([0.191](contract/0.191.md)) and by `pai-thought` for whether the moment of a skill that reads one has come ([0.326](contract/0.326.md)). `services/read`: one read, with the limits of a made skill's (no security mail, no whole text but a mail for the lamp's own `mail` skill, `lamps_own`), asked by `pai-control` for the lamp's agent, when the skill it works by names the service in its own file ([0.311](contract/0.311.md)). A calendar's `events` take `day` too: `today`, `tomorrow` or a date, the lamp's own. `services/change`: one change, a mail or an event, asked by `pai-control` too, when that file says `"write"` ([0.328](contract/0.328.md)). First it says all of what it would do and does nothing; asked again with that, once the person said yes, it does it if it is still that. In the private room whoever speaks is answered; without it nobody is.
 

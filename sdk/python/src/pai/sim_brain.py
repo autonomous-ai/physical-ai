@@ -1,7 +1,7 @@
 """A scripted Brain v3 story for the virtual lamp: the topics a brain view reads, with no brain behind them.
 
 `python -m pai.sim_worker --brain-demo` plays one story of `LENGTH` seconds, again and again. Its shapes are the contract's
-(os/docs/brain-v3-contract.md): `world/state` with `self`, `here` and `turn` (0.35), `skills/impulses`, `policy/decisions`,
+(os/docs/brain-v3-contract.md): `world/state` with `self`, `here` and `turn` (0.35), `policy/decisions`,
 `mind/decision`, `act/progress` (an act's end). No words and no names are on any of them. Times are microseconds on one monotonic
 clock (`_us`); an id is an opaque string that the cause carries to its outcome.
 
@@ -21,7 +21,6 @@ LENGTH = 60.0  # seconds of one story; the next begins at once, with new ids
 # Which topics, and whether a late reader should find the latest value (the contract's kinds).
 TOPICS = {
     "body/posture": "latest",
-    "skills/impulses": "latest",
     "policy/decisions": "event",
     "mind/decision": "event",
     "act/progress": "event",
@@ -38,11 +37,8 @@ POSTURE = [(0, "folded", 0), (5, "rising", 40), (8, "standing", 100), (55, "fold
 MOOD = [(0, 0.2, 0.5, 0.4), (5, 0.6, 0.5, 0.4), (8, 1.0, 0.8, 0.7), (44, 1.0, 0.8, 0.6), (55, 0.5, 0.7, 0.6), (58, 0.2, 0.7, 0.6)]
 NEEDS = [(0, 0.3, 0.2, 0.4), (30, 0.1, 0.2, 0.5), (56, 0.4, 0.3, 0.4)]  # company, rest, curiosity
 
-IMPULSES = {
-    # id: skill, kind, needs words, its skill can say it plain (never the words: the skill keeps them), from, to
-    "imp-1": ("reminders", "owed", True, True, 10, 21),
-    "imp-2": ("stretch", "own", False, False, 35, 36),
-}
+# What each `policy/decisions` is about, by its id: the skill.
+ASKED = {"imp-1": "reminders", "imp-2": "stretch"}
 
 
 def _until(table, t):
@@ -65,7 +61,7 @@ def _decision(impulse: str, verdict: str, why: str, to: str | None, opening: str
     check refuses that, so the two disagree until one moves; the feed follows the type.)"""
     message = {"about": "impulse", "choice": verdict, "probability": 1.0 if verdict == "go" else 0.0, "answers": {},
                "by": "rule", "took_ms": 0, "shadow": False, "impulse": impulse, "verdict": verdict, "why": why,
-               "opening": opening, "skill": IMPULSES[impulse][0]}
+               "opening": opening, "skill": ASKED[impulse]}
     if verdict == "go":
         message.update(to=to, deadline_ms=MIND_BEGINS_WITHIN_MS)
     return message
@@ -129,20 +125,6 @@ def events(n: int, base_us: int) -> list[tuple[float, str, dict]]:
     return found
 
 
-def impulses(n: int, t: float, base_us: int) -> dict | None:
-    """`skills/impulses` at second t: the impulses held, or None when none is (nothing is renewed)."""
-    held = []
-    for name, (skill, kind, words, plain, since, until) in IMPULSES.items():
-        if since <= t < until:
-            each = {"id": f"L{n}-{name}", "skill": skill, "kind": kind, "words": words, "person": 1 if words else None,
-                    "since_us": base_us + int(since * 1_000_000), "until_us": base_us + int((until + 9) * 1_000_000),
-                    "facts": {"minutes": 10} if words else {}}
-            if plain:  # `plain` is a yes or no and left out when no: the words never travel here
-                each["plain"] = True
-            held.append(each)
-    return {"impulses": held} if held else None
-
-
 def posture(n: int, t: float, base_us: int) -> dict:
     """`body/posture` at second t, as pai-posture says it (checked on the box: stand, share, aim, moving, at_us)."""
     stand, share = _until(POSTURE, t)[1:]
@@ -162,8 +144,6 @@ def world(n: int, t: float, base_us: int) -> dict:
         if topic == "act/progress" and second <= t:
             last.append({"ask": message["id"], "cause": message.get("cause"), "act": message["what"],
                          "outcome": OUTCOMES[message["status"]], "why": message.get("why")})
-    held = impulses(n, t, base_us)
-    waiting = [{"kind": f"{each['kind']}:{each['skill']}", "since_us": each["since_us"]} for each in held["impulses"]] if held else []
     since, someone = _until(HERE, t)
     turn_since, state = _until(TURN, t)
     turn = {"turn": {"state": state, "since_us": base_us + int(turn_since * 1_000_000)}} if state else {}
@@ -178,13 +158,13 @@ def world(n: int, t: float, base_us: int) -> dict:
             "needs": {"company": company, "rest": rest, "curiosity": curiosity},
             "health": "ok",
             "posture": {"stand": stand, "share": share},
-            "waiting": waiting,
+            "waiting": [],
         },
     }
 
 
 class Feed:
-    """Plays the story on a bridge: each event once, `skills/impulses` renewed each second while any is held, and
+    """Plays the story on a bridge: each event once, and
     `world/state` each second and when the story changes it (at most 10 a second)."""
 
     def __init__(self, bridge: Any, player: Any = None, *, clock=time.monotonic) -> None:
@@ -192,7 +172,7 @@ class Feed:
         self.started = clock()
         self.base_us = time.monotonic_ns() // 1000
         self.stop = threading.Event()
-        self.sent, self.shown, self.renewed, self.loop = set(), None, -1.0, -1
+        self.sent, self.shown, self.loop = set(), None, -1
         for topic, kind in TOPICS.items():
             bridge.add_topic(topic, "json", kind=kind)
 
@@ -214,13 +194,6 @@ class Feed:
             if second <= t and index not in self.sent:
                 self.sent.add(index)
                 self.bridge.emit(topic, message)
-        held = impulses(n, t, base)
-        if held and t - self.renewed >= 1.0:
-            self.renewed = t
-            self.bridge.emit("skills/impulses", held, keep=True)
-        elif held is None and self.renewed >= 0:
-            self.renewed = -1.0
-            self.bridge.emit("skills/impulses", {"impulses": []}, keep=True)
         brain = world(n, t, base)
         if brain != self.shown or int(t) != int(max(t - 0.1, 0)):
             self.shown = brain

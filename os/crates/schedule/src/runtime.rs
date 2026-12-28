@@ -618,7 +618,7 @@ fn answer(line: &[u8], deadline: Instant, owner: &SyncSender<Work>, unit: Option
 }
 
 use crate::client::{SERVICE, TYPE};
-/// Who may ask `schedule/call`: the action layer (every change), the mind (the list), skills, voice
+/// Who may ask `schedule/call`: the action layer (every change), the mind (the list), tasks, skills
 /// and cloud by their units, and pai-control, for an agent's work that reads the list; off
 /// Linux (the simulator on a developer's machine) also the developer's own
 /// processes, as no kernel names a caller there (`pai-mind`'s `mind/moment` the same).
@@ -628,7 +628,6 @@ const CALLERS: &[Writer] = &[
     Writer::new("pai-mind.service", "pai"),
     Writer::new("pai-tasks.service", "pai"),
     Writer::new("pai-skills.service", "pai"),
-    Writer::new("pai-voice.service", "root"),
     Writer::new("pai-cloud.service", "pai"),
     Writer::new("pai-control.service", "pai"),
 ];
@@ -638,7 +637,6 @@ const CALLERS: &[Writer] = &[
     Writer::new("pai-mind.service", "pai"),
     Writer::new("pai-tasks.service", "pai"),
     Writer::new("pai-skills.service", "pai"),
-    Writer::new("pai-voice.service", "root"),
     Writer::new("pai-cloud.service", "pai"),
     Writer::new("pai-control.service", "pai"),
     Writer::same_user(),
@@ -1223,6 +1221,19 @@ mod tests {
         assert_eq!(budget(&header, now, REQUEST_DEADLINE), Duration::ZERO);
     }
 
+    // Hosts need no pai account. Verify the production list, then substitute
+    // root for the action layer's uid on this isolated test bus only.
+    fn test_callers() -> &'static [Writer] {
+        assert!(CALLERS.contains(&Writer::new("pai-act.service", "pai")));
+        assert!(
+            !CALLERS
+                .iter()
+                .any(|writer| writer.unit == "pai-voice.service")
+        );
+        const ACT: &[Writer] = &[Writer::new("pai-act.service", "root")];
+        ACT
+    }
+
     #[test]
     fn private_calls_and_socket_share_guards_items_and_refusals() {
         use pai_bus::service::{Caller, Client};
@@ -1253,10 +1264,16 @@ mod tests {
                 let caller = Caller {
                     pid: std::process::id(),
                     uid: 0,
-                    unit: Some("pai-voice.service".into()),
+                    unit: Some("pai-act.service".into()),
                 };
-                let server =
-                    Server::bind_private_for_test(bus, SERVICE, TYPE, "schedule", CALLERS, caller)?;
+                let server = Server::bind_private_for_test(
+                    bus,
+                    SERVICE,
+                    TYPE,
+                    "schedule",
+                    test_callers(),
+                    caller,
+                )?;
                 ready.send(()).unwrap();
                 Ok(server)
             })
@@ -1344,7 +1361,12 @@ mod tests {
                 };
                 serve_bound(config, clock, stopped, |bus| {
                     let server = Server::bind_private_for_test(
-                        bus, SERVICE, TYPE, "schedule", CALLERS, caller,
+                        bus,
+                        SERVICE,
+                        TYPE,
+                        "schedule",
+                        test_callers(),
+                        caller,
                     )?;
                     ready.send(()).unwrap();
                     Ok(server)
@@ -1355,14 +1377,14 @@ mod tests {
                 &bus,
                 SERVICE,
                 TYPE,
-                "voice",
+                "act",
                 SERVER,
                 Arc::new(|| Box::new(|_| Some(named("pai-schedule.service")))),
             );
             (root, socket, calls, stop, handle)
         };
         let wait = Duration::from_secs(3);
-        let (root, socket, calls, stop, handle) = start(named("pai-voice.service"));
+        let (root, socket, calls, stop, handle) = start(named("pai-act.service"));
         let on_bus = |body: &Value| client::call(&calls, body, Instant::now() + wait);
         let on_socket =
             |body: &Value| client::exchange(&socket, body, Instant::now() + wait).unwrap();
@@ -1397,7 +1419,7 @@ mod tests {
         drop(root);
 
         // A unit Schedule doesn't list: refused before it reads, nothing done.
-        let (_root, socket, calls, stop, handle) = start(named("pai-other.service"));
+        let (_root, socket, calls, stop, handle) = start(named("pai-voice.service"));
         let before = client::exchange(&socket, &status, Instant::now() + wait).unwrap();
         let set = json!({
             "op":"set",

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Historical input: voice/timing has no writer on a split lamp. Missing samples are not a zero count.
 # #933's A/B on one lamp (#1759): the same spoken request twice, Expression's
 # catalogue without its `speaking` section (off) and then with it (on), and
 # what the lamp did each time, as counts. Run on the computer beside the lamp

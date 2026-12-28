@@ -6,7 +6,7 @@
 //!
 //! - A sender the body cannot name is dropped and counted, never let through.
 //! - What a sender may ask depends on its unit: a mood or a named gesture
-//!   from the voice, control, the action layer, the PhysicalAI SDK's bridge or
+//!   from control, the action layer, the PhysicalAI SDK's bridge or
 //!   root; a whole move from control and the bridge only.
 //! - How much a request may claim (its priority, `replace`) is the unit's
 //!   ceiling, not what the payload says; a claim above it is clamped.
@@ -18,7 +18,6 @@ use std::time::{Duration, Instant};
 /// The part of the lamp that sent, as its cgroup names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Unit {
-    Voice,
     Control,
     /// The PhysicalAI SDK's bridge (`body/mood` for an app): the PhysicalAI SDK is fully
     /// open in developer mode, so a whole move and a stamped request pass.
@@ -31,7 +30,6 @@ pub(super) enum Unit {
 impl Unit {
     pub fn of(name: &str) -> Option<Self> {
         match name {
-            "pai-voice.service" => Some(Self::Voice),
             "pai-control.service" => Some(Self::Control),
             "pai-bridge.service" => Some(Self::Bridge),
             "pai-act.service" => Some(Self::Act),
@@ -152,7 +150,7 @@ impl Judge {
     /// whom. A refusal is counted here.
     pub fn allow(&mut self, caller: Option<&Caller>, kind: Kind) -> Result<Who, Refusal> {
         let verdict = self.who(caller).and_then(|who| match (who, kind) {
-            (Who::Root | Who::Part(Unit::Voice | Unit::Act), Kind::Move) => Err(Refusal::Kind),
+            (Who::Root | Who::Part(Unit::Act), Kind::Move) => Err(Refusal::Kind),
             _ => Ok(who),
         });
         if let Err(refusal) = verdict {
@@ -203,7 +201,7 @@ impl Judge {
                 priority: Priority::Conversation,
                 replace: true,
             },
-            Who::Part(Unit::Voice | Unit::Act) | Who::Root => Ceiling {
+            Who::Part(Unit::Act) | Who::Root => Ceiling {
                 priority: Priority::Conversation,
                 replace: false,
             },

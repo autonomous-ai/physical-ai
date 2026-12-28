@@ -8,8 +8,12 @@ const OLD: &str = "tests/fixtures/21233";
 /// 21233's units the move no longer maps (#10152: the camera helper's socket
 /// and template, whose helper is now on the bus): retired by the move and
 /// put back by a return (`catalog::RETIRED`).
-pub(in crate::migration) const LEFT_AS_FOUND: [&str; 2] =
-    ["lamp-eyes-camera.socket", "lamp-eyes-camera@.service"];
+pub(in crate::migration) const LEFT_AS_FOUND: [&str; 4] = [
+    "lamp-eyes-camera.socket",
+    "lamp-eyes-camera@.service",
+    "lamp-records.timer",
+    "lamp-records.service",
+];
 pub(in crate::migration) fn fixture() -> (tempfile::TempDir, State, Manifest) {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
@@ -19,7 +23,7 @@ pub(in crate::migration) fn fixture() -> (tempfile::TempDir, State, Manifest) {
     };
     let units = root.join("etc/systemd/system");
     // 21233's units: each old name the move maps but the one no lamp has
-    // (`catalog::ADDED`), and the camera's socket and template, which it no
+    // (`catalog::ADDED`), and the camera helper and cleaner, which it no
     // longer maps and retires (#10152).
     for name in include_str!("../original-units.txt")
         .lines()
@@ -780,8 +784,13 @@ fn image_round_trip_with(on: bool, older: bool, leftover: Option<&str>, boot: bo
     let camera = dir.join("sockets.target.wants/lamp-eyes-camera.socket");
     fs::create_dir_all(camera.parent().unwrap()).unwrap();
     symlink("../lamp-eyes-camera.socket", &camera).unwrap();
+    // A timer enabled independently of the voice must not survive the move.
+    let timer = dir.join("timers.target.wants/lamp-records.timer");
+    fs::create_dir_all(timer.parent().unwrap()).unwrap();
+    symlink("../lamp-records.timer", &timer).unwrap();
     let mut manager = Manager::default();
     let baseline = capture(&root, &state).unwrap();
+    assert!(!baseline.independent().contains("lamp-records.timer"));
     assert!(
         baseline
             .enabled
@@ -839,6 +848,9 @@ fn image_round_trip_with(on: bool, older: bool, leftover: Option<&str>, boot: bo
     // Stopped by the move, not left listening until the next boot.
     assert!(manager.stops.iter().any(|u| u == "lamp-eyes-camera.socket"));
     assert!(fs::symlink_metadata(&camera).is_err());
+    assert!(fs::symlink_metadata(&timer).is_err());
+    assert!(manager.stops.iter().any(|u| u == "lamp-records.timer"));
+    assert!(manager.stops.iter().any(|u| u == "lamp-records.service"));
     if boot {
         assert!(manager.stops.iter().any(|u| u == "user@996.service"));
         assert_eq!(
@@ -910,6 +922,10 @@ fn image_round_trip_with(on: bool, older: bool, leftover: Option<&str>, boot: bo
     baseline.verify_restored(&root).unwrap();
     assert_eq!(baseline.originals(&root).unwrap(), units);
     assert!(LEFT_AS_FOUND.iter().all(|name| units.contains_key(*name)));
+    assert_eq!(
+        fs::read_link(&timer).unwrap(),
+        Path::new("../lamp-records.timer")
+    );
     assert_eq!(
         fs::read_link(&camera).unwrap(),
         Path::new("../lamp-eyes-camera.socket")

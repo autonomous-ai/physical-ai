@@ -7,12 +7,12 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/bin"
 cat >"$work/list.json" <<'JSON'
-{"core": ["pai-voice"], "optional": ["pai-skills"], "provisioning": [], "development": ["pai-station"]}
+{"core": ["pai-speak"], "optional": ["pai-skills"], "provisioning": [], "development": ["pai-station"]}
 JSON
-for name in pai-voice pai-skills pai-station; do
+for name in pai-speak pai-skills pai-station; do
   printf '#!/bin/sh\n' >"$work/bin/$name" && chmod +x "$work/bin/$name"
 done
-touch "$work/bin/pai-voice.d"
+touch "$work/bin/pai-speak.d"
 bash "$check" "$work/list.json" "$work/bin" >/dev/null || { echo "FAIL: all classified, still refused"; exit 1; }
 printf '#!/bin/sh\n' >"$work/bin/pai-new" && chmod +x "$work/bin/pai-new"
 if out=$(bash "$check" "$work/list.json" "$work/bin" 2>&1); then echo "FAIL: an unclassified binary passed"; exit 1; fi
@@ -24,10 +24,10 @@ grep -q "pai-skills is in more than one list" <<<"$out" || { echo "FAIL: said $o
 set +e; bash "$check" "$work/list.json" >/dev/null 2>&1; code=$?; set -e
 [ "$code" -eq 2 ] || { echo "FAIL: wrong use gave $code"; exit 1; }
 mkdir "$work/renamed"
-echo '{"core":["pai-voice"],"optional":["lamp-update"],"provisioning":[],"development":[]}' > "$work/new.json"
-cp "$work/bin/pai-voice" "$work/renamed/pai-voice"
-cp "$work/bin/pai-voice" "$work/renamed/lamp-update"
+echo '{"core":["pai-speak"],"optional":["lamp-update"],"provisioning":[],"development":[]}' > "$work/new.json"
+cp "$work/bin/pai-speak" "$work/renamed/pai-speak"
+cp "$work/bin/pai-speak" "$work/renamed/lamp-update"
 bash "$check" "$work/new.json" "$work/renamed" >/dev/null
-cp "$work/bin/pai-voice" "$work/renamed/lamp-update-new"
+cp "$work/bin/pai-speak" "$work/renamed/lamp-update-new"
 if bash "$check" "$work/new.json" "$work/renamed" >/dev/null 2>&1; then echo "FAIL: an unclassified updater binary passed"; exit 1; fi
 echo "package-binaries: ok"

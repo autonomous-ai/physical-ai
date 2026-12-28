@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Count how often the lamp looks at a person who talks to it (body goal 1).
+"""Historical input: voice/activity has no writer on a split lamp. Missing samples are not a zero count.
+
+Count how often the lamp looks at a person who talks to it (body goal 1).
 
 Record on the lamp, then count the folder (it only reads):
 
