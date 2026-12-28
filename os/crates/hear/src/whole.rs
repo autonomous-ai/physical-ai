@@ -5,6 +5,7 @@ use crate::{
     address::Address,
     ear::log,
     net,
+    reading::LAST_WORDS,
     stream::Service,
     words::{Alternative, Sure, Word},
 };
@@ -12,7 +13,9 @@ use futures_util::stream;
 use pai_msgs::OtherReading;
 use reqwest::{Body, header::HeaderValue};
 use std::{
+    future::Future,
     io,
+    pin::pin,
     sync::{Arc, OnceLock},
     time::{Duration, Instant},
 };
@@ -185,7 +188,7 @@ impl Whole {
         };
         // A reader told one language writes whatever it hears down as that, and how sure it is says only that something is wrong. The
         // two against each other say which it was: no number stands between them (hear-m2 on #13038, 28 Dec).
-        let (first, second) = tokio::join!(first, self.read_in(&service, sound));
+        let (first, second) = both(first, self.read_in(&service, sound)).await;
         let (one, other) = match (first, second) {
             (Ok(Some(first)), Ok(Some(second))) => {
                 let surer = first.sure.zip(second.sure);
@@ -293,6 +296,31 @@ impl Whole {
             each,
             sure,
         }))
+    }
+}
+
+/// What `first` and `second` had. Once one of them has read, the other gets as long as a reader gets for its last words: whoever
+/// called waits for the better words, and not for one that hangs.
+async fn both<T>(
+    first: impl Future<Output = io::Result<T>>,
+    second: impl Future<Output = io::Result<T>>,
+) -> (io::Result<T>, io::Result<T>) {
+    async fn rest<T>(read: bool, other: impl Future<Output = io::Result<T>>) -> io::Result<T> {
+        if !read {
+            return other.await;
+        }
+        let late = |_| io::Error::other("speech to text: the other language didn't come in time");
+        tokio::time::timeout(LAST_WORDS, other)
+            .await
+            .map_err(late)?
+    }
+    let (mut first, mut second) = (pin!(first), pin!(second));
+    tokio::select! {
+        had = &mut first => {
+            let other = rest(had.is_ok(), second).await;
+            (had, other)
+        }
+        had = &mut second => (rest(had.is_ok(), first).await, had),
     }
 }
 
@@ -428,6 +456,31 @@ mod tests {
             .and_in(Some("vi"))
             .read(&[5; 10])
             .await
+    }
+
+    /// One that has read waits for the other as long as for last words, whichever hangs. One that broke waits for the other to its end.
+    #[tokio::test]
+    async fn a_reading_that_hangs_holds_back_none_that_came() {
+        async fn after(ms: u64, read: Option<u8>) -> io::Result<u8> {
+            tokio::time::sleep(Duration::from_millis(ms)).await;
+            read.ok_or_else(|| io::Error::other("broke"))
+        }
+        let case = |first: (u64, Option<u8>), second: (u64, Option<u8>), had, waited_ms| async move {
+            let since = Instant::now();
+            let (one, two) = both(after(first.0, first.1), after(second.0, second.1)).await;
+            assert_eq!((one.ok(), two.ok()), had);
+            let waited = since.elapsed().as_millis();
+            assert!(
+                (waited_ms..waited_ms + 500).contains(&waited),
+                "{waited} ms, not {waited_ms}"
+            );
+        };
+        tokio::join!(
+            case((100, Some(1)), (600, Some(2)), (Some(1), Some(2)), 600),
+            case((100, Some(1)), (9_000, Some(2)), (Some(1), None), 1_100),
+            case((9_000, Some(1)), (100, Some(2)), (None, Some(2)), 1_100),
+            case((100, None), (2_000, Some(2)), (None, Some(2)), 2_000),
+        );
     }
 
     /// In a home with two languages both readers have the line, and the surer one's words are the line's. At a tie it is the

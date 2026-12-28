@@ -992,33 +992,61 @@ fn a_near_hearing_calls_a_line_that_nearly_opens_with_the_call() {
     assert_eq!(why(&mut call, 104 * S), Some(CalledWhy::Name));
 }
 
-/// In a home with two languages the surer reading can be the one that never writes the lamp's name: it counts where the other has it.
-/// The other alone calls nothing by anything else in it.
+/// In a home with two languages the surer reading can be the one that never writes the lamp's name. In the other it may be the lamp's, or
+/// made of what the surer one read rightly, somebody else's: with its sound it calls, and without only the judge can.
 #[test]
-fn a_name_in_the_other_languages_reading_calls() {
-    for (other, called) in [
-        (Some("Hey Lamp, may you roy"), true),
-        (Some("Hey man, may you roy"), false),
-        (Some("The lamp may you roy"), false),
-        (None, false),
+fn a_name_in_the_other_languages_reading_calls_with_its_sound() {
+    for (score, words, other, called) in [
+        (
+            Some(0.85),
+            "Mấy giờ rồi?",
+            Some("Hey Lamp, may you roy"),
+            true,
+        ),
+        (
+            Some(0.85),
+            "Này Lâm, mấy giờ rồi?",
+            Some("Hey Lam, may you roy"),
+            true,
+        ),
+        (
+            None,
+            "Này Lâm, mấy giờ rồi?",
+            Some("Hey Lam, may you roy"),
+            false,
+        ),
+        (None, "Mấy giờ rồi?", Some("Hey Lamp, may you roy"), false),
+        (
+            Some(0.85),
+            "Mấy giờ rồi?",
+            Some("Hey man, may you roy"),
+            false,
+        ),
+        (
+            Some(0.85),
+            "Mấy giờ rồi?",
+            Some("The lamp may you roy"),
+            false,
+        ),
+        (Some(0.85), "Mấy giờ rồi?", None, false),
     ] {
         let mut call = Call::new();
         begun(&mut call, "l-1", 100 * S);
+        if let Some(score) = score {
+            call.heard(score, 100 * S + 300 * MS, 0);
+        }
         let line = HearingLine {
             language: Some("vi".into()),
             other_reading: other.map(|words| pai_msgs::OtherReading {
                 language: "en".into(),
                 words: words.into(),
             }),
-            ..final_line("l-1", "Mấy giờ rồi?", 101 * S)
+            ..final_line("l-1", words, 101 * S)
         };
         line.check().unwrap();
         call.words(&line, 102 * S);
-        assert_eq!(
-            why(&mut call, 102 * S),
-            called.then_some(CalledWhy::Name),
-            "{other:?}"
-        );
+        let name = called.then_some(CalledWhy::Name);
+        assert_eq!(why(&mut call, 102 * S), name, "{score:?} {words} {other:?}");
     }
 }
 
