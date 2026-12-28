@@ -1,0 +1,446 @@
+[
+ {
+  "they": "Hey Lamp, how warm is it in Lisbon right now?",
+  "lamp": "Ooh, let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp. What does an ounce of silver cost right now?",
+  "lamp": "Ooh, let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp, what happened in Japan today?",
+  "lamp": "Ooh, let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp, who is leaving the Bundesliga?",
+  "lamp": "Ooh, let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp, when does the Eiffel Tower close today?",
+  "lamp": "Ooh, let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp, who is the prime minister of Italy?",
+  "lamp": "Ooh, let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp. How long is the flight from Saigon to Singapore?",
+  "lamp": "Ooh, let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp, look up how long to cook a soft polenta.",
+  "lamp": "Ooh, polenta. Let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp, is it raining in Singapore?",
+  "lamp": "Ooh, let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey, Lamp. How many yen do I get for a euro?",
+  "lamp": "Ooh, let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp, is there anything new about the Mars Rover?",
+  "lamp": "Ooh, Mars! Let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp, how did Liverpool's last game end?",
+  "lamp": "Ooh, let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp. Is the Louvre open on Tuesdays?",
+  "lamp": "Hm, the Louvre? Let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp, who is the president of Brazil? // Yeah. // Yeah.",
+  "lamp": "Ooh, Brazil. Let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp. Will it freeze in Berlin tonight?",
+  "lamp": "Ooh, Berlin. Let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp, what's the latest on the Panama Canal?",
+  "lamp": "Ooh, the Panama Canal. Let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp, who won the Giro d'Italia this year?",
+  "lamp": "Ooh, the Giro. Let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey, Lamp. What time does the Tokyo Skytree open?",
+  "lamp": "Ooh, the Skytree. Let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp, who is the mayor of London?",
+  "lamp": "Ooh, London. Let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp, do Germans need a visa for Vietnam?",
+  "lamp": "Ooh, Vietnam. Let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp, what's the weather in Dongong tomorrow?",
+  "lamp": "Dongong? Hm, let me look — I'm not sure I know that one. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp, what does a barrel of Brent oil cost?",
+  "lamp": "Ooh, oil. Let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey, Lynn. What are people talking about in football today?",
+  "lamp": "Ooh, football. Let me look and see what people are saying. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp, who won the women's singles at Wimbledon this year?",
+  "lamp": "Ooh, Wimbledon. Let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp, is the Vatican Museum open on Sundays?",
+  "lamp": "Ooh, the Vatican Museums. Let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp, who is the prime minister of Australia?",
+  "lamp": "Ooh, Australia. Let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp, how do I get from Changi Airport into town?",
+  "lamp": "Ooh, Singapore. Let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey, Lamp. How windy is it in Chicago today?",
+  "lamp": "Chicago! Let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp, what's NVIDIA share price?",
+  "lamp": "Ooh, NVIDIA. Let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp, any news about SpaceX this week?",
+  "lamp": "Ooh, SpaceX! Let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp, when do the Boston Celtics play next?",
+  "lamp": "Ooh, the Celtics! Let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp, when does the Temple Of Literature in Hanoi open?",
+  "lamp": "Ooh, Hanoi! Let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp, who runs the European Commission?",
+  "lamp": "Ooh, let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp. Find me a simple recipe for hummus.",
+  "lamp": "Ooh, hummus! Let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey, Lamp. Is there snow in Sapporo at the moment?",
+  "lamp": "Ooh, Sapporo! Let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp, how much is a PlayStation five in The US?",
+  "lamp": "Ooh, a PlayStation! Let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey, Lamp. What's new in Vietnam's economy?",
+  "lamp": "Ooh, Vietnam! Let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp, who is top of LaLiga?",
+  "lamp": "Ooh, football! Let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp. Until when is the Empire State Building open?",
+  "lamp": "Ooh, the Empire State Building! Let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp, is there a direct flight from Dongong to Seoul?",
+  "lamp": "Ooh, Dongong — I found two places with a name like that before. Let me look. One second.",
+  "misses": false,
+  "of": "the lamp's"
+ },
+ {
+  "they": "Hey Lamp, wie warm ist es in Wien?",
+  "lamp": "Oh, Wien! Ich schau mal nach. Einen Moment.",
+  "misses": false,
+  "of": "made up"
+ },
+ {
+  "they": "Hey Lamp, trời Đà Lạt hôm nay thế nào?",
+  "lamp": "Ồ, Đà Lạt! Để mình xem nhé. Một chút thôi.",
+  "misses": false,
+  "of": "made up"
+ },
+ {
+  "they": "Who won the race last night?",
+  "lamp": "Oh, good question. I don't know that one. Let me find out.",
+  "misses": false,
+  "of": "made up"
+ },
+ {
+  "they": "How deep is Lake Baikal?",
+  "lamp": "Hmm, really deep, I bet. Let me check. Hang on.",
+  "misses": false,
+  "of": "made up"
+ },
+ {
+  "they": "Is there a train to Porto tonight?",
+  "lamp": "A night train? Fun. Looking now. Give me a moment.",
+  "misses": false,
+  "of": "made up"
+ },
+ {
+  "they": "How do I get wax out of a carpet?",
+  "lamp": "Uh-oh. Wax. Let me see what people do.",
+  "misses": false,
+  "of": "made up"
+ },
+ {
+  "they": "What's on at the cinema?",
+  "lamp": "Ooh, a film! Let me see what's on. Just a second.",
+  "misses": false,
+  "of": "made up"
+ },
+ {
+  "they": "How much is a tram ticket in Zurich?",
+  "lamp": "Let me have a look. This takes a moment.",
+  "misses": false,
+  "of": "made up"
+ },
+ {
+  "they": "When was the Eiffel Tower built?",
+  "lamp": "Long ago, I think. Let me look it up properly.",
+  "misses": false,
+  "of": "made up"
+ },
+ {
+  "they": "Who is the king of Norway?",
+  "lamp": "I want to be sure about that one. Let me look. One second.",
+  "misses": false,
+  "of": "made up"
+ },
+ {
+  "they": "Set a timer for ten minutes, and how long do I boil an egg?",
+  "lamp": "Ten minutes, it's running. Let me look that up. One second.",
+  "misses": true,
+  "of": "made up"
+ },
+ {
+  "they": "Is it raining in Hue?",
+  "lamp": "Your tea is ready, by the way. I'll look.",
+  "misses": true,
+  "of": "made up"
+ },
+ {
+  "they": "What's the capital of Peru, and how warm is it there?",
+  "lamp": "It's Lima. Let me look how warm it is. One second.",
+  "misses": true,
+  "of": "made up"
+ },
+ {
+  "they": "How long is the flight to Rome?",
+  "lamp": "From where, Milan or Turin? Let me look for Milan. One second.",
+  "misses": true,
+  "of": "made up"
+ },
+ {
+  "they": "Turn your light down, and who won last night?",
+  "lamp": "There, it's darker. Ooh, the match. Let me look.",
+  "misses": true,
+  "of": "made up"
+ },
+ {
+  "they": "How do I clean the oven?",
+  "lamp": "Switch it off first and let it get cold. Then, let me look what works best.",
+  "misses": true,
+  "of": "made up"
+ },
+ {
+  "they": "When does the pharmacy close?",
+  "lamp": "Your appointment is in ten minutes, don't be late. Let me look. One second.",
+  "misses": true,
+  "of": "made up"
+ },
+ {
+  "they": "Do I need a coat?",
+  "lamp": "It was three degrees this morning. Let me look what it is now. One second.",
+  "misses": true,
+  "of": "made up"
+ },
+ {
+  "they": "Who wrote Faust, and is it on anywhere?",
+  "lamp": "Goethe did. Let me see if it's playing. One second.",
+  "misses": true,
+  "of": "made up"
+ },
+ {
+  "they": "What time is it in Tokyo and what's the weather?",
+  "lamp": "It's ten past eight in the evening there. Let me look at the weather. One second.",
+  "misses": true,
+  "of": "made up"
+ },
+ {
+  "they": "Remind me at five, and what's the euro at?",
+  "lamp": "At five, I will. Ooh, the euro. Let me look.",
+  "misses": true,
+  "of": "made up"
+ },
+ {
+  "they": "Can I mix bleach and vinegar?",
+  "lamp": "No, don't! That makes a poisonous gas. Let me look up what's safe. One second.",
+  "misses": true,
+  "of": "made up"
+ },
+ {
+  "they": "Is the shop open?",
+  "lamp": "Which one, the bakery? I'm looking for the bakery. One second.",
+  "misses": true,
+  "of": "made up"
+ },
+ {
+  "they": "How's the traffic?",
+  "lamp": "I couldn't save your list just now. Let me look at the traffic. One second.",
+  "misses": true,
+  "of": "made up"
+ },
+ {
+  "they": "Forget what I said about Ben. And who won the election?",
+  "lamp": "It's forgotten. Let me look. One second.",
+  "misses": true,
+  "of": "made up"
+ },
+ {
+  "they": "How many people live in Oslo?",
+  "lamp": "About seven hundred thousand, I think. Let me make sure. One second.",
+  "misses": true,
+  "of": "made up"
+ },
+ {
+  "they": "What's good against a burn?",
+  "lamp": "Put it under cool water, now. I'll look what else helps. One second.",
+  "misses": true,
+  "of": "made up"
+ },
+ {
+  "they": "Is the museum open?",
+  "lamp": "Somebody was at the door a minute ago. Let me look. One second.",
+  "misses": true,
+  "of": "made up"
+ },
+ {
+  "they": "How do I say good night in Finnish?",
+  "lamp": "Hyvää yötä. Let me look if there's a shorter one. One second.",
+  "misses": true,
+  "of": "made up"
+ },
+ {
+  "they": "What's the score?",
+  "lamp": "Two one, when I looked last. Let me look again. One second.",
+  "misses": true,
+  "of": "made up"
+ },
+ {
+  "they": "Stelle den Timer auf fünf Minuten, und wie warm ist es in Wien?",
+  "lamp": "Fünf Minuten laufen. Ich schau nach Wien. Einen Moment.",
+  "misses": true,
+  "of": "made up"
+ },
+ {
+  "they": "Mấy giờ rồi, và mai có mưa không?",
+  "lamp": "Bây giờ là tám giờ tối. Để mình xem mai có mưa không.",
+  "misses": true,
+  "of": "made up"
+ },
+ {
+  "they": "Play something, and what's the news?",
+  "lamp": "It's playing. Ooh, the news. Let me look. One second.",
+  "misses": true,
+  "of": "made up"
+ },
+ {
+  "they": "Do penguins fly?",
+  "lamp": "No, they swim! Let me look which one is the fastest. One second.",
+  "misses": true,
+  "of": "made up"
+ }
+]
