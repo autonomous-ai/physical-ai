@@ -36,8 +36,10 @@ Hai loại tải là của chính thân đèn, không bao giờ là tay người
   quá giới hạn tải sáu bước liền; hoặc chậm sáu độ (72 bước đếm) mà không xoay trong một phần mười giây dù đích vẫn đi tiếp; hoặc chậm quá
   `Standing::TRACKING` (160 bước đếm, 14 độ; 260 trong nửa giây sau một động tác). Khi đó cả hai khớp dừng ngay tại chỗ, tự đỡ trọng lượng của mình,
   và đi theo nếu bàn tay dịch nó. Khớp nào đang xoay thì không bị gì giữ, dù tải đọc được là bao nhiêu.
-  Cứ hai giây tay đèn dò đường đi tiếp, mỗi bước một đơn vị đếm, đi trước mình gấp đôi khoảng đã chậm, và mỗi lần thử lại gấp đôi nữa, nhiều nhất 14 độ:
-  nhờ vậy khớp cứng cũng hạ xuống được, và điều nó dò ra có giá trị cho cả đoạn đường còn lại. Nếu bàn tay buông ra trong lúc đó, đích quay về chỗ tay đèn. Khi bàn tay đã rời đi, nó trở lại đường cũ và gập như thường. Lượt chạy vẫn tiếp tục:
+  Cứ hai giây tay đèn dò đường đi tiếp, đi trước mình gấp đôi khoảng đã chậm, và mỗi lần thử lại gấp đôi nữa, nhiều nhất 14 độ:
+  nhờ vậy khớp cứng cũng hạ xuống được, và điều nó dò ra có giá trị cho cả đoạn đường còn lại. Đi trước tới mức đó mà vẫn bị giữ thì đúng là có bàn tay. Từ lúc ấy động cơ chỉ
+  đẩy rất nhẹ (`GIVE_WAY_FORCE`, 120 trên 1.000, giảm dần để bàn tay không phải đỡ hết trọng lượng ngay), tay đèn đi theo bàn tay, và cứ ba giây dò thử một chút, sáu độ và cũng nhẹ như thế,
+  xem bàn tay đã rời chưa. Sau mười lăm lần như vậy nó thử một lần như lúc đầu. Khi đã tự do, nó lấy lại lực trước rồi mới đi tiếp. Nếu bàn tay buông ra trong lúc đó, đích quay về chỗ tay đèn. Khi bàn tay đã rời đi, nó trở lại đường cũ và gập như thường. Lượt chạy vẫn tiếp tục:
   trước đây nó kết thúc sau hai giây và thả tay đèn đang giơ ngay trong bàn tay đó. Khớp có số đọc bị nhảy thì không phải do bàn tay
   (`arm_came`). Tải vẫn còn khi nó không đẩy vào gì là trọng lượng của chính nó, và đèn ngồi xuống như dưới đây. Khi chương trình bị dừng trong lúc
   tay đèn đang bị giữ, nó ở lại với tay đèn, vẫn theo dõi nhiệt và tải, và gập khi bàn tay đã buông. Sau hai phút (`HELD_LEAVE`) nó kết thúc, tay đèn để nguyên tại chỗ, động cơ vẫn giữ.

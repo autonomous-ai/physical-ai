@@ -1289,14 +1289,20 @@ On its way down, whatever it folds for, an arm that something holds gives way un
 one over its load bound for six steps; one six degrees behind (72 counts) that hasn't turned for a tenth of a second while its
 goal went on; and any that is more than `Standing::TRACKING` behind (160 counts, 14 degrees; 260 for half a second after a move).
 Both joints then stop where they are and carry themselves, and go along if the hand moves them. A joint that turns is
-held by nothing, whatever it reads. Every two seconds the arm feels its way on, a count a step, twice as far ahead of itself
-as it was behind and twice that at each further try, up to those 14 degrees: so a joint that stops short comes down too
-(`a_stiff_joint_is_no_hand`), and what it found out counts for the rest of the way. If the hand lets go meanwhile, the goal
-comes back to the arm. Then it folds as before. Up to 14 degrees above its fold a hand and a stiff joint are the same to it. The run goes on: it ended
+held by nothing, whatever it reads. Every two seconds the arm
+feels its way on, twice as far ahead of itself as it was behind and twice that at each further try, up to those 14 degrees:
+so a joint that stops short comes down too (`a_stiff_joint_is_no_hand`), and what it found out counts for the rest of the
+way. Held still as far ahead as that, it is in a hand. From then on its motors push with little (`GIVE_WAY_FORCE`, 120 of
+1,000, less by 10 a step so that the hand isn't given the weight at once), it goes along, and every three seconds it feels
+for a moment, six degrees and that softly, whether the hand is gone. After fifteen such tries it tries once as at first: an
+arm that its gears carry wouldn't come down by so little. Free, it has its force again first. A hand that stays for two
+minutes is pushed at in full for 7 to 9 s of them on the test's servos, it was 74 (`a_hand_that_stays_is_hardly_pushed_at`).
+If the hand lets go meanwhile, the goal comes back to the arm. Then it folds as before. Up to 14 degrees above its fold a hand and a stiff joint are the same to it. The run goes on: it ended
 after two seconds and let the arm go, up, in that hand. A joint whose reading jumped is in no hand (`arm_came`). What loads
 it still while it pushes at nothing is its own weight, and it sits down as below. Told to stop while it is held, the
 body stays with it, watching heat and load as ever, and folds once the hand is gone. After two minutes (`HELD_LEAVE`;
-`TimeoutStopSec` of `pai-body.service` is longer than that and the fold) it ends with the arm where it is, its motors on
+`TimeoutStopSec` of `pai-body.service` is longer than that and the fold) it ends with the arm where it is, its motors on, with as little force as they had then. Held or stiff in the lowest 14
+degrees, it ends at once, its goal where the arm is and its motors on
 (`an_arm_held_as_the_body_is_stopped_is_not_let_go`, `an_arm_held_as_it_folds_gives_way_and_is_never_let_go`,
 `a_stiff_arm_still_comes_down`).
 
