@@ -14,10 +14,13 @@ Each time the state is another one (`at_ms`), as on the lamp: with the same one 
 **Bars.** Picks, 110 lines of `asks.jsonl` (five that ask for each of eleven skills, five that only look so), by the first answer: due, no fewer than as it is minus 2;
 not due, no more wrong ones than as it is plus 1. **What it knows of now,** sixteen questions (the time, its light, the air): no fewer right than as it is minus 1.
 **Known from before:** at least 60 of a hundred tokens, if this server tells. How long an answer took is printed, and is this server's, not the lamp's.
+**Played on 28 Dec, 20:24 (our Qwen):** due 36 of 55, as it is 33; what is now 16 of 16, both; but 4 wrong ones where none was due, as it is 2: missed by one.
+`HALF=2` asks the other five of each, which nobody had played so, with the same bars: missed again, it's out. 220 questions.
 252 questions of some 18,000 tokens, not let think, one after the other, each line both ways, by turns the one first and the other. One late is counted by itself and a
 minute waited; two in a row end it, and a refusal at once. All of it is invented."""
 import collections
 import json
+import os
 import re
 import statistics
 import sys
@@ -45,14 +48,16 @@ def asked(ask, way, line, nth):
 
 
 def lines():
-    took = collections.Counter()
+    took, second = collections.Counter(), os.environ.get("HALF") == "2"
     for row in e.rows("asks.jsonl"):
         key = (row["skill"], row["due"])
-        if "while" in row or "mark" in row or took[key] == 5:
+        if "while" in row or "mark" in row:
             continue
         took[key] += 1
+        if (took[key] > 5) != second or took[key] > 10:
+            continue
         yield {"kind": "due" if row["due"] else "not due", **row}
-    for said, right in NOW:
+    for said, right in () if second else NOW:
         yield {"kind": "what is now", "said": said, "right": right}
 
 
