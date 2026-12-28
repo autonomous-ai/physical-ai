@@ -1,0 +1,19 @@
+# This branch only, never merged.
+name: eighth-room-mic-v3
+on:
+  push:
+    branches: ['eighth/selftest-room-mic-v3-ci']
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev pkg-config >/dev/null
+          rustup toolchain install 1.96.0 --profile minimal -c clippy
+          cd os
+          cargo +1.96.0 test --locked -p pai-ears -p pai-selftest -p pai-health -p pai-msgs
+          cargo +1.96.0 clippy --locked -p pai-ears -p pai-selftest -p pai-health -p pai-msgs --all-targets -- -D warnings
