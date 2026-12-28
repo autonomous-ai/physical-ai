@@ -1,0 +1,13 @@
+468 asks of the talk, 45 answers with a second round
+
+| the second round | answers | behind one told and offered the same | new to the service, middle | begun, middle ms | nine in ten |
+|---|---:|---:|---:|---:|---:|
+| all | 45 | 45 | 216 | 716 | 1,031 |
+| found, with a count | 45 | 45 | 216 | 716 | 1,031 |
+| at most 2,000 new tokens | 43 | 43 | 215 | 716 | 1,031 |
+| more than that | 2 | 2 | 14,914 | 791 | 791 |
+| not found, or no count | 0 | 0 | – | – | – |
+
+all asks of the talk: begun within 500 ms 20 of 468, the middle 777 ms
+
+**closed**
