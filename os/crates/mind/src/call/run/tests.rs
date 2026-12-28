@@ -235,22 +235,26 @@ async fn the_talks_model_is_asked_once() {
     }
 }
 
-/// The lamp asked something by itself, and a real person's short answers went to somebody else, twice (#13038, 28 Dec). Whether it
-/// was answered is asked beside whom the line was said to, of the judge's own model. A no leaves the line where it was, and once
-/// somebody has answered nobody asks any more.
+/// The lamp asked something by itself, and a real person's short answers went to somebody else, twice; so did what somebody told it
+/// about themselves (#13038, 28 Dec). Whether they say it to the lamp is asked beside whom the line was said to, of the judge's own
+/// model, behind words that ask nothing too. A no leaves the line where it was, and once somebody has spoken nobody asks any more.
 #[tokio::test]
-async fn an_answer_to_what_the_lamp_asked_by_itself_is_for_it() {
+async fn what_is_said_to_the_lamp_right_after_its_words_is_for_it() {
     let at = monotonic_us() - 9_000_000;
     let asked = json!({"kind":"said", "n":1, "at_us":at, "since_us":at, "ref":"d-1-s0",
         "said":{"by":"lamp", "text":"Which tale would you like, a funny one or a sad one?"}});
     let answered = json!({"kind":"heard", "n":2, "at_us":at + 1_000_000, "since_us":at, "ref":"l-0",
         "heard":{"faced":false, "words":"A sad one.", "called":{"open":true, "why":"for_me"}}});
+    let mut kind = asked.clone();
+    kind["said"]["text"] = "That sounds hard.".into();
     for (name, entries, says, called, asks) in [
         ("waits-yes", vec![asked.clone()], "yes", true, 1),
         ("waits-no", vec![asked.clone()], "no", false, 1),
         ("waits-over", vec![asked, answered], "yes", false, 0),
+        ("kind-yes", vec![kind.clone()], "yes", true, 1),
+        ("kind-no", vec![kind], "no", false, 1),
     ] {
-        let own = Scripted::new(vec![Turn::says(&[says])]);
+        let own = Scripted::new(vec![Turn::says(&[says]).goes_on()]);
         let talks = Scripted::new(vec![Turn::says(&["person"])]);
         let (model, first) = (
             Some(own.clone() as Arc<dyn Model>),
@@ -264,22 +268,23 @@ async fn an_answer_to_what_the_lamp_asked_by_itself_is_for_it() {
         let own = own.asked();
         assert_eq!((talks.asked().len(), own.len()), (1, asks), "{name}");
         for one in own {
-            assert_eq!(one.system, crate::for_me::ANSWERS.trim_end());
-            assert!(one.words.contains("a funny one or a sad one?"));
+            assert_eq!(one.system, crate::for_me::GOES_ON.trim_end());
+            assert!(one.words.contains("\n\nYou had said, "), "{}", one.words);
         }
     }
 }
 
-/// What was said of their words at the last pause stands as the line ends with the same ones: nobody is asked again, while the lamp waits
-/// for an answer as otherwise.
+/// What was said of their words at the last pause stands as the line ends with the same ones: nobody is asked again, right after the
+/// lamp's words as otherwise.
 #[tokio::test]
 async fn an_answer_known_at_the_pause_is_known_at_the_end() {
     let at = monotonic_us() - 9_000_000;
     for (name, text, own_asks) in [
         ("carries-asked", "Which tale would you like?", 1),
-        ("carries-said", "Here is one. Listen.", 0),
+        ("carries-said", "Here is one. Listen.", 1),
+        ("carries-untold", "", 0),
     ] {
-        let own = Scripted::new(vec![Turn::says(&["yes"]); 3]);
+        let own = Scripted::new(vec![Turn::says(&["yes"]).goes_on(); 3]);
         let talks = Scripted::new(vec![
             Turn::says(&["person"]),
             Turn::says(&["yes"]),
@@ -1340,10 +1345,10 @@ struct AtAPause {
 
 impl Model for AtAPause {
     fn ask(&self, ask: crate::model::Ask) -> tokio::sync::mpsc::Receiver<crate::model::Piece> {
-        use crate::for_me::{ANSWERS, AT_A_LONGER_PAUSE, AT_A_PAUSE, AT_A_PAUSE_YOURS};
+        use crate::for_me::{AT_A_LONGER_PAUSE, AT_A_PAUSE, AT_A_PAUSE_YOURS, GOES_ON};
         let asks = |question: &str| ask.messages[0]["content"] == question.trim_end();
-        // Where the lamp waits for an answer: none of these lines is one.
-        if asks(ANSWERS) {
+        // Where the lamp spoke last: none of these lines goes on with that.
+        if asks(GOES_ON) {
             return Scripted::new(vec![Turn::says(&["no"])]).ask(ask);
         }
         let of_the_pause = [AT_A_PAUSE, AT_A_PAUSE_YOURS, AT_A_LONGER_PAUSE]

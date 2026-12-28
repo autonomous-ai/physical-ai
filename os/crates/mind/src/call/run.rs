@@ -513,7 +513,7 @@ impl Asking {
             sounds: beside.sounds,
             saying: beside.saying,
             asking: beside.asking,
-            waits: for_me::waits(line, now_us, &world, so_far.as_deref()),
+            last: for_me::last_words(line, now_us, &world, so_far.as_deref()),
             so_far,
             ..heard
         };
@@ -564,8 +564,8 @@ impl Asking {
                                 said => said,
                             }
                         };
-                        // Beside it, whether they answer what the lamp asked, if it waits for that.
-                        let whom = for_me::whom_or_answers(whom, for_me::answers_it(&*model, &heard));
+                        // Beside it, whether they go on with what the lamp said, if those were the last words.
+                        let whom = for_me::whom_or_goes_on(whom, for_me::goes_on(&*model, &heard));
                         // And whether it heard its own voice. A stop's question has that in it already.
                         let own = async { !heard.sounds.stop && for_me::own_words(&*judge, &heard).await };
                         Ok(match for_me::whom_and(whom, own).await? {
@@ -1185,7 +1185,7 @@ pub fn serve(
                         heard.sounds = sounds;
                         // As it was asked at the pause, or what was said there counts for nothing.
                         let so_far = own.so_far(world.happened.as_ref(), now_us, seen.start_us);
-                        heard.waits = for_me::waits(&seen, now_us, &world, so_far.as_deref());
+                        heard.last = for_me::last_words(&seen, now_us, &world, so_far.as_deref());
                         Some(heard.room(&world))
                     });
                     // The other reading's words change nothing in it.

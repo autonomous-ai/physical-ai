@@ -578,8 +578,8 @@ const SMALL_QUESTIONS: [(&str, &str, &str); 22] = [
         "no",
     ),
     (
-        include_str!("../../mind/src/answers.md"),
-        "Decide whether that is their answer to you",
+        include_str!("../../mind/src/goes_on.md"),
+        "Decide whether they said it to you",
         "no",
     ),
     (
