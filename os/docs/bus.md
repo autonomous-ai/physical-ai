@@ -1175,7 +1175,7 @@ that owns it:
 | `room/activity`, `room/stood_up` | the eyes, with `PAI_ACTIVITY=on`, from their looks ([eyes.md](eyes.md)) | `pai-skills`, for a skill on the lamp whose condition names it |
 | `humans/doing`, `humans/doing_seen`, `humans/posture` | `pai-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `pai_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `pai-seen` from phase 2, `humans/posture` by nobody yet | `pai-world`, `humans/doing`, `humans/doing_more` and `humans/posture`, for `signals.desk` (contracts 0.314 and 0.317); memory, the policy and skills, each as it is built (#6543); a skill names them in `[permissions] topics`, the `seen` use ([cloud.md](cloud.md)) |
 | `humans/doing_more` | `pai-seen` (`lamp_seen`), only with `PAI_SEEN_MORE_DOINGS=on`: tiredness, desk work as a coarse kind and celebrating, timed from the same bursts (#6543); declared in `pai_msgs::doing_topics()` | nobody yet; a skill names it in `[permissions] topics`, the `seen_more` use, apart from `seen` ([cloud.md](cloud.md)) |
-| `voice/timing`, `voice/activity`, `voice/playout` | the voice, with `PAI_EXPRESSION_OUT=on` ([expression.md](expression.md), "What the voice says, as built") | Expression |
+| `voice/timing`, `voice/activity`, `voice/playout` | nobody since the old voice went ([expression.md](expression.md)) | nobody |
 | `expression/rest_request` | `pai-skills`, with an enabled routine | Expression |
 | `expression/rest_state` | `pai-expression` | Skills' routine manager |
 | `output/caps` | `pai-sound` (its volume), with `PAI_OUTPUT_CAPS=on` | `pai-light`'s ring, with `PAI_OUTPUT_CAPS=on`; `pai-mind`, which skill keeps the volume low and until when |
@@ -1215,21 +1215,20 @@ service, and keeps trying`, with for how long.
 
 ## Optional Expression topics (Third, 2026-10-14)
 
-The new `pai-expression` process subscribes to existing context and new
-`voice/timing`, `voice/activity` and `voice/playout` messages. It publishes `expression/state` and
+`pai-expression` subscribes to existing context, and knows of a talk by
+`voice/state`, `voice/now` and `speaker/played`. It publishes `expression/state` and
 its `diagnostics`, and only with `--enable` may publish leased
 `expression/body` requests. (`expression/light` is no longer published, Brain
 v3: no program read it.) It does not publish on
 the existing `light/command`. Their types, periods and
 lifespans are in [msgs.md](msgs.md), with the contract in
-[expression.md](expression.md). The voice publishes its three since
-2026-10-14 when switched on. First has added Body's optional consumer;
+[expression.md](expression.md). First has added Body's optional consumer;
 the light and the resumable Voice contract still need First's integration.
 
 The task 18 catalogue option `resumable_voice: true` selects the additive
 `voice/progress` latest topic and `voice/sound` event topic in place of the
-original timing/playout pair. The process subscribes to only its selected
-pair; replay recognizes both but rejects a protocol mismatch. Progress carries
+original timing/playout pair. The process subscribes to neither pair any more and
+makes the second one itself (`new_voice.rs`); replay recognizes both but rejects a protocol mismatch. Progress carries
 the complete state/readiness heartbeat, a positive audio generation and a
 held flag. Sound carries that generation on each committed interval. A hold
 discards earlier queued sound; a later resume cannot revive the old generation.

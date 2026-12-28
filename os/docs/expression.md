@@ -7,6 +7,13 @@ an opt-in consumer, `PAI_EXPRESSION_BODY=on`, used by First on lamp-4ace
 since 2026-10-14, 10:05, and set in the product's body unit. Voice's ring integration and all physical
 qualification remain First's work.
 
+**On the bus it listens to no topic of the old voice (`pai-voice`) any more** (28 December). What the head and the face
+know of a talk is made of what `pai-speak` and `pai-sound` say: `voice/state`, `voice/now` and `speaker/played`
+(`src/new_voice.rs`). Out of these it makes the inputs described below, `VoiceProgress` and `VoiceSound`, for its own
+engine; they stay the engine's language, and a recording of the old topics can still be replayed. `voice/state` holds
+for 3 s, where the old voice's word held for half a second: when `pai-speak` dies, a glow goes on for that long.
+What follows on the old voice's own topics tells how it was.
+
 Since 2026-10-14 the voice publishes the three inputs it owes
 (`voice/timing`, `voice/activity`, `voice/playout`) when its unit has
 `PAI_EXPRESSION_OUT=on`: see "What the voice says, as built" below.
@@ -702,7 +709,8 @@ and `once_the_voice_says_the_turn_its_activity_is_passed_over`.
 `Catalogue.resumable_voice` defaults to `false`: read `voice/timing` and
 `voice/playout`. When true, read the complete `voice/progress` and
 `voice/sound` pair instead, with the same `voice/activity` input. The live
-service subscribes only to the selected pair; the engine refuses the other
+service subscribes to neither and makes the second pair itself, so a lamp's
+catalogue has it `true`; the engine refuses the other
 pair, including in replay. There is no legacy fallback that could overwrite
 a held state or admit untagged sound.
 

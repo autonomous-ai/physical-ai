@@ -1,16 +1,13 @@
 //! Authored arrival-clock scenarios and real local bus adaptation. These
 //! checks establish planned requests, never speaker output or motor movement.
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use pai_bus::{Bus, Header, Kind, Message};
+use pai_bus::{Header, Kind, Message};
 use pai_expression::{
     Catalogue, Engine, Input, TICK_US, Trigger,
     replay::{self, Summary, WarningKind},
     runtime,
 };
-use pai_msgs::{
-    ExpressionState, JointState, Level, VoicePlayout, VoiceProgress, VoiceSound, VoiceTiming,
-    WorldState,
-};
+use pai_msgs::{ExpressionState, Level, VoiceProgress, VoiceSound};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -85,12 +82,6 @@ fn has(output: &Value, name: &str) -> bool {
 
 fn stamp(at_us: u64) -> Value {
     json!({"clock_id":CLOCK,"at_us":at_us,"sequence":at_us+1})
-}
-
-fn progress(at_us: u64, state: &str, generation: u64, held: bool) -> Value {
-    json!({"at_us":at_us,"input":{"kind":"progress","stamp":stamp(at_us),
-        "session_id":"fixture-voice","turn":1,"request":1,"state":state,"event":"state",
-        "accepting_input":true,"first_audio_us":null,"audio_generation":generation,"held":held}})
 }
 
 #[test]
@@ -448,34 +439,6 @@ fn message(input: &Value) -> Message {
     }
 }
 
-#[test]
-fn runtime_adapts_additive_topics_without_replacing_shared_stamps_or_generation() {
-    for row in rows(RESUMED)
-        .into_iter()
-        .filter(|row| matches!(row["input"]["kind"].as_str(), Some("progress" | "sound")))
-    {
-        let value = &row["input"];
-        let item = message(value);
-        let input = runtime::input_from_message(&item, 200_000, 1_020, "wrong-adapter-clock", 9999)
-            .unwrap();
-        // Optional first_audio_us=None is omitted when reserialized; compare
-        // the typed contract rather than the fixture's explicit null spelling.
-        assert_eq!(
-            input,
-            serde_json::from_value::<Input>(value.clone()).unwrap()
-        );
-        let mut bad = item.clone();
-        bad.header.type_name = Some("pai_msgs/VoiceTiming".into());
-        assert!(runtime::input_from_message(&bad, 200_000, 1_020, CLOCK, 9999).is_err());
-        bad = item.clone();
-        bad.expired = true;
-        assert!(runtime::input_from_message(&bad, 200_000, 1_020, CLOCK, 9999).is_err());
-        bad = item;
-        bad.header.at_unix_ms = 1_071;
-        assert!(runtime::input_from_message(&bad, 200_000, 1_020, CLOCK, 9999).is_err());
-    }
-}
-
 static NEXT: AtomicU64 = AtomicU64::new(0);
 struct Root(PathBuf);
 impl Root {
@@ -612,114 +575,6 @@ fn bad_new_contracts_fail_before_output_or_engine_mutation() {
         assert!(written.is_empty());
         assert_eq!(engine.queued_playout_frames(), 0);
         assert_eq!(engine.rejected_inputs(), 0);
-    }
-}
-
-#[test]
-fn real_service_subscribes_to_exactly_one_complete_voice_protocol() {
-    for resumable in [false, true] {
-        let root = Root::new();
-        let bus = Bus::new(&root.0).unwrap();
-        let mut selected = if resumable {
-            catalogue()
-        } else {
-            Catalogue::builtin()
-        };
-        selected.timing.body_lag_us = Some(0);
-        let mut service = runtime::Service::new(&bus, selected, true, CLOCK).unwrap();
-        let mut source = rows(RESUMED);
-        for row in &mut source {
-            row["input"]["stamp"]["at_us"] = 10_000_000.into();
-        }
-        let light = &source
-            .iter()
-            .find(|row| row["input"]["kind"] == "light")
-            .unwrap()["input"]["value"];
-        // The room is quiet, and the person's light is as the recording has it.
-        let mut view = crate::world_view::view(0, 1);
-        view.signals = Some(pai_msgs::WorldSignals {
-            own_light: Some(serde_json::from_value(light.clone()).unwrap()),
-            ..Default::default()
-        });
-        bus.publisher_declared(
-            WorldState::TOPIC,
-            &WorldState::declaration(),
-            WorldState::SOURCE,
-        )
-        .unwrap()
-        .publish_json(13, &view)
-        .unwrap();
-        let mut payload = progress(10_000_000, "speaking", 1, false)["input"].clone();
-        payload.as_object_mut().unwrap().remove("kind");
-        let progress: VoiceProgress = serde_json::from_value(payload).unwrap();
-        for (topic, declaration, payload) in [
-            (
-                VoiceTiming::TOPIC,
-                VoiceTiming::declaration(),
-                serde_json::to_value(&progress.timing).unwrap(),
-            ),
-            (
-                VoiceProgress::TOPIC,
-                VoiceProgress::declaration(),
-                serde_json::to_value(&progress).unwrap(),
-            ),
-        ] {
-            bus.publisher_declared(topic, &declaration, "voice")
-                .unwrap()
-                .publish_json(3, &payload)
-                .unwrap();
-        }
-        // Loosest limit first, strictest last (#912): the room and the
-        // light, the voice's progress (500 ms), the joints (300 ms in the
-        // engine), its playout and sound (200 ms).
-        let joints = &source
-            .iter()
-            .find(|row| row["input"]["kind"] == "joints")
-            .unwrap()["input"]["value"];
-        bus.publisher_declared(JointState::TOPIC, &JointState::declaration(), "fixture")
-            .unwrap()
-            .publish_json(13, joints)
-            .unwrap();
-        let mut frame = source
-            .iter()
-            .find(|row| row["input"]["kind"] == "sound")
-            .unwrap()["input"]
-            .clone();
-        frame.as_object_mut().unwrap().remove("kind");
-        frame["start_us"] = 10_000_000.into();
-        frame["end_us"] = 10_100_000.into();
-        let sound: VoiceSound = serde_json::from_value(frame).unwrap();
-        for (topic, declaration, payload) in [
-            (
-                VoicePlayout::TOPIC,
-                VoicePlayout::declaration(),
-                serde_json::to_value(&sound.playout).unwrap(),
-            ),
-            (
-                VoiceSound::TOPIC,
-                VoiceSound::declaration(),
-                serde_json::to_value(&sound).unwrap(),
-            ),
-        ] {
-            bus.publisher_declared(topic, &declaration, "voice")
-                .unwrap()
-                .publish_json(4, &payload)
-                .unwrap();
-        }
-        // The wall clock just after publishing: a loaded machine's delay
-        // before the step cannot age the fixture past its freshness.
-        let wall = runtime::unix_ms();
-        let output = service.step(|| 10_000_000, wall);
-        assert_eq!(service.counts.accepted, 4);
-        assert_eq!(service.counts.refused, 0);
-        assert!(output.body.is_some() && output.light.is_some());
-        assert!(
-            output
-                .state
-                .behaviours
-                .iter()
-                .any(|name| name == "follow played sound")
-        );
     }
 }
 

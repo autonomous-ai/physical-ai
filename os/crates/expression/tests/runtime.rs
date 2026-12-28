@@ -2,7 +2,7 @@ use pai_bus::{Bus, Header, Kind, Message};
 use pai_expression::{Catalogue, runtime};
 use pai_msgs::{
     ClockStamp, Diagnostic, ExpressionBody, ExpressionLight, ExpressionState, GateSenses,
-    JointState, Light, Voice, VoiceEvent, VoiceTiming,
+    JointState, Light, Voice, VoiceState,
 };
 use std::{
     fs,
@@ -145,20 +145,21 @@ fn world_from(bus: &Bus, source: &str) -> pai_bus::Publisher {
     .unwrap()
 }
 
-fn voice(at_us: u64) -> VoiceTiming {
-    VoiceTiming {
-        stamp: ClockStamp {
-            clock_id: "test".into(),
-            at_us,
-            sequence: 1,
-        },
-        session_id: "voice_session".into(),
-        turn: 1,
-        request: 1,
-        state: Voice::Listening,
-        accepting_input: true,
-        event: VoiceEvent::State,
-        first_audio_us: None,
+/// `voice/state` as `pai-speak` says it.
+fn speaks(bus: &Bus) -> pai_bus::Publisher {
+    bus.publisher_declared(
+        VoiceState::TOPIC,
+        &VoiceState::declaration(),
+        pai_expression::new_voice::SPEAKS,
+    )
+    .unwrap()
+}
+
+/// As every product's catalogue has it, of a talk that can go on after a cut.
+fn builtin() -> Catalogue {
+    Catalogue {
+        resumable_voice: true,
+        ..Catalogue::builtin()
     }
 }
 
@@ -169,7 +170,7 @@ fn voice(at_us: u64) -> VoiceTiming {
 /// the world with the light in it (2 s), the voice (500 ms), the joints (300 ms in
 /// the engine) last. A stall between the voice and the clock read longer
 /// than 500 ms still fails (docs/realtime-tests.md).
-fn populate(bus: &Bus, at_us: u64) -> u64 {
+fn populate(bus: &Bus) -> u64 {
     let joints = JointState {
         name: ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
             .map(str::to_owned)
@@ -186,9 +187,8 @@ fn populate(bus: &Bus, at_us: u64) -> u64 {
             &world_with(serde_json::json!({ "own_light": light })),
         )
         .unwrap();
-    bus.publisher_declared(VoiceTiming::TOPIC, &VoiceTiming::declaration(), "voice")
-        .unwrap()
-        .publish_json(5, &voice(at_us))
+    speaks(bus)
+        .publish_json(5, &VoiceState::of(Voice::Listening))
         .unwrap();
     bus.publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
         .unwrap()
@@ -203,8 +203,8 @@ fn populate(bus: &Bus, at_us: u64) -> u64 {
 fn shadow_mode_has_diagnostics_but_never_an_actuator_request() {
     let root = Root::new();
     let bus = Bus::new(&root.0).unwrap();
-    let wall = populate(&bus, 10_000_000);
-    let mut service = runtime::Service::new(&bus, Catalogue::builtin(), false, "test").unwrap();
+    let wall = populate(&bus);
+    let mut service = runtime::Service::new(&bus, builtin(), false, "test").unwrap();
     let output = service.step(|| 10_000_000, wall);
     assert!(output.body.is_none() && output.light.is_none());
     assert!(!output.state.enabled);
@@ -226,7 +226,7 @@ fn shadow_mode_has_diagnostics_but_never_an_actuator_request() {
 fn no_sense_is_read_but_out_of_the_world() {
     let root = Root::new();
     let bus = Bus::new(&root.0).unwrap();
-    let _service = runtime::Service::new(&bus, Catalogue::builtin(), false, "test")
+    let _service = runtime::Service::new(&bus, builtin(), false, "test")
         .unwrap()
         .with_head_touch(&bus)
         .unwrap()
@@ -257,8 +257,8 @@ fn no_sense_is_read_but_out_of_the_world() {
 fn enabled_output_uses_a_new_session_and_expires_after_input_loss() {
     let root = Root::new();
     let (bus, _) = bus_on_its_own_clocks(&root.0);
-    let mut service = runtime::Service::new(&bus, Catalogue::builtin(), true, "test").unwrap();
-    let wall = populate(&bus, 10_000_000);
+    let mut service = runtime::Service::new(&bus, builtin(), true, "test").unwrap();
+    let wall = populate(&bus);
     let output = service.step(|| 10_000_000, wall);
     let body = output.body.expect("fresh voice and joints");
     body.check().unwrap();
@@ -268,15 +268,18 @@ fn enabled_output_uses_a_new_session_and_expires_after_input_loss() {
     assert_eq!(body.lease.session_id, light.lease.session_id);
     assert_eq!(body.lease.clock_id, "test");
     assert!(body.lease.valid_until_us <= 10_200_000);
-    let expired = service.step(|| 12_000_000, wall + 2_000);
+    // The last word of its voice holds the longest of them.
+    let lost_us = 10_000_000 + VoiceState::LASTS.as_micros() as u64 + 1_000_000;
+    let wall = wall + (lost_us - 10_000_000) / 1_000;
+    let expired = service.step(|| lost_us, wall);
     assert!(expired.body.is_none() && expired.light.is_none());
     drop(service);
-    let mut restarted = runtime::Service::new(&bus, Catalogue::builtin(), true, "test").unwrap();
+    let mut restarted = runtime::Service::new(&bus, builtin(), true, "test").unwrap();
     // Kept old voice and joints cannot acquire authority after a restart.
-    let empty = restarted.step(|| 12_000_000, wall + 2_000);
+    let empty = restarted.step(|| lost_us, wall);
     assert!(empty.body.is_none() && empty.light.is_none());
-    let wall = populate(&bus, 12_100_000);
-    let fresh = restarted.step(|| 12_100_000, wall);
+    let wall = populate(&bus);
+    let fresh = restarted.step(|| lost_us + 100_000, wall);
     assert_ne!(fresh.body.unwrap().lease.session_id, body.lease.session_id);
 }
 
@@ -284,10 +287,10 @@ fn enabled_output_uses_a_new_session_and_expires_after_input_loss() {
 fn two_expression_processes_cannot_own_one_bus() {
     let root = Root::new();
     let bus = Bus::new(&root.0).unwrap();
-    let first = runtime::Service::new(&bus, Catalogue::builtin(), false, "test").unwrap();
-    assert!(runtime::Service::new(&bus, Catalogue::builtin(), true, "test").is_err());
+    let first = runtime::Service::new(&bus, builtin(), false, "test").unwrap();
+    assert!(runtime::Service::new(&bus, builtin(), true, "test").is_err());
     drop(first);
-    assert!(runtime::Service::new(&bus, Catalogue::builtin(), false, "test").is_ok());
+    assert!(runtime::Service::new(&bus, builtin(), false, "test").is_ok());
 }
 
 #[test]
@@ -295,7 +298,7 @@ fn expression_does_not_subscribe_to_remarks() {
     use pai_msgs::VoiceRemarked;
     let root = Root::new();
     let bus = Bus::new(&root.0).unwrap();
-    let _service = runtime::Service::new(&bus, Catalogue::builtin(), false, "test").unwrap();
+    let _service = runtime::Service::new(&bus, builtin(), false, "test").unwrap();
     assert!(
         bus.subscribers(VoiceRemarked::TOPIC)
             .unwrap_or_default()
@@ -357,26 +360,11 @@ fn older_topics_are_aged_by_wall_time_not_private_publisher_time() {
 }
 
 #[test]
-fn typed_timing_keeps_its_shared_stamp_and_bad_inputs_are_counted() {
-    let item = message(
-        VoiceTiming::TOPIC,
-        VoiceTiming::TYPE,
-        serde_json::to_value(voice(400_000)).unwrap(),
-    );
-    assert_eq!(
-        runtime::input_from_message(&item, 500_000, 1_020, "test", 8)
-            .unwrap()
-            .stamp()
-            .at_us,
-        400_000
-    );
+fn an_input_that_cannot_be_read_is_counted_and_asks_nothing() {
     let root = Root::new();
     let bus = Bus::new(&root.0).unwrap();
-    let mut service = runtime::Service::new(&bus, Catalogue::builtin(), true, "test").unwrap();
-    let mut publisher = bus
-        .publisher_declared(VoiceTiming::TOPIC, &VoiceTiming::declaration(), "voice")
-        .unwrap();
-    publisher
+    let mut service = runtime::Service::new(&bus, builtin(), true, "test").unwrap();
+    speaks(&bus)
         .publish_json(0, &serde_json::json!({"unexpected":"shape"}))
         .unwrap();
     let output = service.step(|| 1_000_000, runtime::unix_ms());
@@ -399,8 +387,8 @@ fn boot_identity_cannot_be_empty_or_a_path() {
 fn slow_input_draining_does_not_make_old_joints_fresh() {
     let root = Root::new();
     let bus = Bus::new(&root.0).unwrap();
-    let mut service = runtime::Service::new(&bus, Catalogue::builtin(), true, "test").unwrap();
-    let wall = populate(&bus, 10_000_000);
+    let mut service = runtime::Service::new(&bus, builtin(), true, "test").unwrap();
+    let wall = populate(&bus);
     let clock = std::cell::Cell::new(10_000_000_u64);
     let output = service.step(
         || {
@@ -590,7 +578,6 @@ mod sleep_name {
     use super::*;
     use pai_bus::Publisher;
     use pai_expression::Output;
-    use pai_msgs::VoiceProgress;
     use serde_json::{Value, json};
     use std::{
         process::{Child, Command, Stdio},
@@ -703,13 +690,7 @@ mod sleep_name {
             let service = change(service);
             Self {
                 service,
-                voice: bus
-                    .publisher_declared(
-                        VoiceProgress::TOPIC,
-                        &VoiceProgress::declaration(),
-                        "voice",
-                    )
-                    .unwrap(),
+                voice: speaks(&bus),
                 joints: bus
                     .publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
                     .unwrap(),
@@ -806,9 +787,6 @@ mod sleep_name {
             // inputs past their limits (#1386), or placed this step's room
             // before the last one's (#1196).
             let wall = self.wall_ms.fetch_add(step_us / 1_000, Ordering::Relaxed) + step_us / 1_000;
-            let mut timing = voice(self.now_us);
-            timing.stamp.sequence = self.now_us + 1;
-            timing.state = self.state;
             // Loosest limit first, strictest last (#912): the world (2 s),
             // the voice (500 ms), the joints (300 ms).
             let mut signals = self.signals.take();
@@ -819,15 +797,7 @@ mod sleep_name {
                 .publish_json(987_654_321, &world_with(signals))
                 .unwrap();
             self.voice
-                .publish_json(
-                    987_654_321,
-                    &VoiceProgress {
-                        timing,
-                        audio_generation: 1,
-                        held: false,
-                        ring: pai_msgs::RingTurn::default(),
-                    },
-                )
+                .publish_json(987_654_321, &VoiceState::of(self.state))
                 .unwrap();
             self.joints
                 .publish_json(
@@ -1083,12 +1053,12 @@ fn keeper(bus: &Bus) -> pai_bus::Publisher {
 fn paused_by_the_keeper_nothing_is_asked_of_the_body_or_the_light_until_resumed() {
     let root = Root::new();
     let bus = Bus::new(&root.0).unwrap();
-    let wall = populate(&bus, 10_000_000);
+    let wall = populate(&bus);
     let mut keeper = keeper(&bus);
     keeper
         .publish_json(1, &pai_msgs::Pause { paused: true })
         .unwrap();
-    let mut service = runtime::Service::new(&bus, Catalogue::builtin(), true, "test").unwrap();
+    let mut service = runtime::Service::new(&bus, builtin(), true, "test").unwrap();
     let paused = service.step(|| 10_000_000, wall);
     assert!(paused.body.is_none() && paused.light.is_none());
     assert!(bus.latest(ExpressionBody::TOPIC).unwrap().is_none());
@@ -1098,7 +1068,7 @@ fn paused_by_the_keeper_nothing_is_asked_of_the_body_or_the_light_until_resumed(
         .unwrap();
     // The pause is looked at once a second, as the body looks at it.
     std::thread::sleep(std::time::Duration::from_millis(1_100));
-    let wall = populate(&bus, 10_100_000);
+    let wall = populate(&bus);
     let resumed = service.step(|| 10_100_000, wall);
     assert!(resumed.body.is_some() && resumed.light.is_some());
     assert!(bus.latest(ExpressionBody::TOPIC).unwrap().is_some());
@@ -1118,8 +1088,8 @@ fn without_a_pause_said_expression_asks_exactly_as_before() {
                 .publish_json(1, &pai_msgs::Pause { paused })
                 .unwrap();
         }
-        let mut service = runtime::Service::new(&bus, Catalogue::builtin(), true, "test").unwrap();
-        let wall = populate(&bus, 10_000_000);
+        let mut service = runtime::Service::new(&bus, builtin(), true, "test").unwrap();
+        let wall = populate(&bus);
         let output = service.step(|| 10_000_000, wall);
         let mut body = serde_json::to_value(output.body.expect("a body request")).unwrap();
         let mut light = serde_json::to_value(output.light.expect("a light request")).unwrap();
@@ -1138,8 +1108,8 @@ fn without_a_pause_said_expression_asks_exactly_as_before() {
 fn asked_under_hold(source: &str, scopes: &[&str]) -> (bool, bool) {
     let root = Root::new();
     let (bus, _) = bus_on_its_own_clocks(&root.0);
-    let mut service = runtime::Service::new(&bus, Catalogue::builtin(), true, "test").unwrap();
-    let wall = populate(&bus, 10_000_000);
+    let mut service = runtime::Service::new(&bus, builtin(), true, "test").unwrap();
+    let wall = populate(&bus);
     let mut view = world(scopes, None);
     let light = Light::new(true, "warm", 2).unwrap();
     view.signals = Some(pai_msgs::WorldSignals {
@@ -1286,11 +1256,13 @@ mod feeling_light {
     use pai_bus::{Publisher, Subscriber};
     use pai_expression::{feeling, glow, notice};
     use pai_msgs::ActLibrary;
-    use pai_msgs::{ActFrom, ActNow, ActRequest, ActionKind, FeltKind, VoiceState, WorldState};
+    use pai_msgs::{ActFrom, ActNow, ActRequest, ActionKind, FeltKind, WorldState};
     use serde_json::{Value, json};
     use std::time::Duration;
 
     const TICK_US: u64 = 100_000;
+    /// So long the last word of its voice holds, and a moment: seconds of [`Lamp::run`].
+    const LAST_WORD_S: u64 = VoiceState::LASTS.as_secs() + 1;
     const NOON: i32 = 12 * 60;
 
     /// A lamp at rest whose person has white at level 3, on the test's own
@@ -1330,7 +1302,6 @@ mod feeling_light {
         /// The ask that tells what the look brought is there.
         tells: bool,
         /// Its `voice/state`, which goes with its timing.
-        voice_state: Publisher,
         /// What `pai-act` says has the head; none, and it says nothing.
         turns: Option<ActNow>,
         library: Publisher,
@@ -1380,7 +1351,7 @@ mod feeling_light {
             let root = Root::new();
             let (bus, wall_ms) = bus_on_its_own_clocks(&root.0);
             let offset = minute - i32::from(runtime::minute_of_day(bus.now().unix_ms, 0));
-            let service = runtime::Service::new(&bus, Catalogue::builtin(), true, "test")
+            let service = runtime::Service::new(&bus, builtin(), true, "test")
                 .unwrap()
                 .with_local_time(offset)
                 .with_feelings(feelings(&bus), bus.now().monotonic_us)
@@ -1393,8 +1364,7 @@ mod feeling_light {
                 now: publisher(ActNow::TOPIC, ActNow::declaration(), "act"),
                 library: publisher(ActLibrary::TOPIC, ActLibrary::declaration(), "act"),
                 there: Some(own_library()),
-                voice: publisher(VoiceTiming::TOPIC, VoiceTiming::declaration(), "voice"),
-                voice_state: publisher(VoiceState::TOPIC, VoiceState::declaration(), "voice"),
+                voice: speaks(&bus),
                 joints_say: true,
                 joints: publisher(JointState::TOPIC, JointState::declaration(), "body"),
                 world: world_from(&bus, WorldState::SOURCE),
@@ -1426,11 +1396,6 @@ mod feeling_light {
         fn step(&mut self) -> Step {
             self.now_us += TICK_US;
             let wall = self.wall_ms.fetch_add(TICK_US / 1_000, Ordering::Relaxed) + TICK_US / 1_000;
-            let stamp = ClockStamp {
-                clock_id: "test".into(),
-                at_us: self.now_us,
-                sequence: self.now_us,
-            };
             if self.world_says {
                 let mut view = world(&self.holds, self.here);
                 view.signals = Some(pai_msgs::WorldSignals {
@@ -1466,18 +1431,12 @@ mod feeling_light {
                 }
                 self.world.publish_json(self.now_us, &view).unwrap();
             }
-            let mut timing = voice(self.now_us);
-            timing.stamp = stamp;
-            timing.state = self.state;
-            // It takes what someone says while they say it.
-            timing.accepting_input = self.line_since.is_some();
             if self.voice_says {
-                self.voice.publish_json(self.now_us, &timing).unwrap();
                 let mut state = json!({"state": self.state});
                 if self.still {
                     state["holds"] = json!(true);
                 }
-                self.voice_state.publish_json(self.now_us, &state).unwrap();
+                self.voice.publish_json(self.now_us, &state).unwrap();
             }
             let joints = JointState {
                 name: ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
@@ -1780,11 +1739,13 @@ mod feeling_light {
         assert!(stale.iter().all(|step| !step.body_requested));
         assert!(!asked(&stale).is_empty());
 
-        // A loss of voice timing is still a stop, even on a tick that
+        // A voice that says nothing more is still a stop, even on a tick that
         // returns early, before the planner has computed a new glow.
         lamp.voice_says = false;
-        lamp.run(1);
-        assert!(asked(&lamp.run(2)).is_empty());
+        lamp.run(LAST_WORD_S);
+        let mut then = lamp.feels("happy");
+        then.extend(lamp.run(2));
+        assert!(asked(&then).is_empty());
     }
 
     #[test]
@@ -1860,13 +1821,17 @@ mod feeling_light {
     /// With nothing fresh from the voice no head is planned, and no ring.
     #[test]
     fn a_silent_voice_ends_the_ring() {
-        let mut lamp = Lamp::new(NOON);
-        lamp.feels("happy");
-        assert!(!asked(&lamp.run(3)).is_empty());
-        lamp.voice_says = false;
-        // Its last word is good for half a second.
-        lamp.run(1);
-        assert!(asked(&lamp.run(3)).is_empty());
+        for says in [true, false] {
+            let mut lamp = Lamp::new(NOON);
+            lamp.feels("happy");
+            assert!(!asked(&lamp.run(3)).is_empty());
+            lamp.voice_says = says;
+            lamp.run(LAST_WORD_S);
+            // The first is over by itself by now.
+            let mut then = lamp.feels("happy");
+            then.extend(lamp.run(3));
+            assert_eq!(!asked(&then).is_empty(), says);
+        }
     }
 
     /// Held once it has begun, the ring is asked no more, and what it was

@@ -3,7 +3,8 @@ use pai_expression::{Catalogue, Engine, Input, Output, runtime};
 use pai_msgs::{
     ClockStamp, ExpressionBody, ExpressionRestOp as Op, ExpressionRestPhase as Phase,
     ExpressionRestRequest as Request, ExpressionRestState as Receipt, ExpressionState, JointState,
-    MuteReason, NameHeard, Pause, Voice, VoiceEvent, VoiceMute, VoiceProgress, VoiceTiming,
+    MuteReason, NameHeard, Pause, Voice, VoiceEvent, VoiceMute, VoiceProgress, VoiceState,
+    VoiceTiming,
 };
 use std::{
     fs,
@@ -766,10 +767,19 @@ fn bus_on_test_clock(root: &Path) -> (Bus, TestClock) {
     )
 }
 
-fn publish_context(bus: &Bus, now: u64) {
-    bus.publisher_declared(VoiceProgress::TOPIC, &VoiceProgress::declaration(), "voice")
-        .unwrap()
-        .publish_json(1, &progress(voice(now, 1)))
+/// `voice/state` as `pai-speak` says it.
+fn speaks(bus: &Bus) -> pai_bus::Publisher {
+    bus.publisher_declared(
+        VoiceState::TOPIC,
+        &VoiceState::declaration(),
+        pai_expression::new_voice::SPEAKS,
+    )
+    .unwrap()
+}
+
+fn publish_context(bus: &Bus) {
+    speaks(bus)
+        .publish_json(1, &VoiceState::of(Voice::Resting))
         .unwrap();
     bus.publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
         .unwrap()
@@ -786,7 +796,7 @@ fn live_bus_request_uses_the_existing_writer_and_publishes_only_a_planning_recei
         .unwrap()
         .with_rest_requests(&bus)
         .unwrap();
-    publish_context(&bus, START);
+    publish_context(&bus);
     service.step(|| START, clock.at(START));
     let state = bus.latest(ExpressionState::TOPIC).unwrap().unwrap();
     let idle: Receipt = bus
@@ -830,9 +840,7 @@ fn live_privacy_read_error_refuses_rest_until_a_valid_open_lease() {
         .unwrap()
         .with_rest_requests(&bus)
         .unwrap();
-    let mut voice_publisher = bus
-        .publisher_declared(VoiceProgress::TOPIC, &VoiceProgress::declaration(), "voice")
-        .unwrap();
+    let mut voice_publisher = speaks(&bus);
     let mut joint_publisher = bus
         .publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
         .unwrap();
@@ -842,9 +850,9 @@ fn live_privacy_read_error_refuses_rest_until_a_valid_open_lease() {
     let mut publisher = bus
         .publisher_declared(Request::TOPIC, &Request::declaration(), "skills")
         .unwrap();
-    let mut context = |at, sequence| {
+    let mut context = |at| {
         voice_publisher
-            .publish_json(at, &progress(voice(at, sequence)))
+            .publish_json(at, &VoiceState::of(Voice::Resting))
             .unwrap();
         joint_publisher.publish_json(at, &joints()).unwrap();
     };
@@ -868,7 +876,7 @@ fn live_privacy_read_error_refuses_rest_until_a_valid_open_lease() {
         let message = bus.latest(GateSenses::TOPIC).unwrap().unwrap();
         assert_eq!(message.parse::<GateSenses>().unwrap(), senses);
     };
-    context(START, 1);
+    context(START);
     service.step(|| START, clock.at(START));
     let target = receipt().expression_session_id;
 
@@ -889,7 +897,7 @@ fn live_privacy_read_error_refuses_rest_until_a_valid_open_lease() {
             }
             _ => switch(now, false),
         }
-        context(now, sequence + 1);
+        context(now);
         let mut rest = request(now, sequence, sequence, Op::Rest);
         rest.skill_session_id = publisher.boot().to_owned();
         rest.expression_session_id = target.clone();
@@ -926,7 +934,7 @@ fn live_privacy_read_error_refuses_rest_until_a_valid_open_lease() {
     );
     let now = START + 800_000;
     clock.at(now);
-    context(now, 5);
+    context(now);
     service.step(|| now, clock.at(now));
     let cancelled = receipt();
     assert_eq!(cancelled.stamp.at_us, now);
@@ -939,7 +947,7 @@ fn live_privacy_read_error_refuses_rest_until_a_valid_open_lease() {
     let now = START + 1_000_000;
     clock.at(now);
     switch(now, false);
-    context(now, 6);
+    context(now);
     service.step(|| now, clock.at(now));
     let reopened = receipt();
     assert_eq!(reopened.stamp.at_us, now);
@@ -956,15 +964,13 @@ fn live_bus_keeps_the_original_receipt_after_a_stale_renewal_error() {
         .unwrap()
         .with_rest_requests(&bus)
         .unwrap();
-    let mut voice_publisher = bus
-        .publisher_declared(VoiceProgress::TOPIC, &VoiceProgress::declaration(), "voice")
-        .unwrap();
+    let mut voice_publisher = speaks(&bus);
     let mut joint_publisher = bus
         .publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
         .unwrap();
-    let mut context = |at, sequence| {
+    let mut context = |at| {
         voice_publisher
-            .publish_json(at, &progress(voice(at, sequence)))
+            .publish_json(at, &VoiceState::of(Voice::Resting))
             .unwrap();
         joint_publisher.publish_json(at, &joints()).unwrap();
     };
@@ -978,7 +984,7 @@ fn live_bus_keeps_the_original_receipt_after_a_stale_renewal_error() {
         receipt.check().unwrap();
         receipt
     };
-    context(START, 1);
+    context(START);
     service.step(|| START, clock.at(START));
     let mut publisher = bus
         .publisher_declared(Request::TOPIC, &Request::declaration(), "skills")
@@ -991,7 +997,7 @@ fn live_bus_keeps_the_original_receipt_after_a_stale_renewal_error() {
     for step in 1..=6 {
         let now = START + step * 100_000;
         clock.at(now);
-        context(now, step + 1);
+        context(now);
         if step == 6 {
             let mut late = original.clone();
             late.stamp = stamp(START + 100_000, 2);
@@ -1015,7 +1021,7 @@ fn live_bus_keeps_the_original_receipt_after_a_stale_renewal_error() {
     let now = START + 800_000;
 
     clock.at(now);
-    context(now, 8);
+    context(now);
     let mut fresh = original;
     fresh.stamp = stamp(now, 3);
     fresh.valid_until_us = now + 3_000_000;
@@ -1039,7 +1045,7 @@ fn live_pause_is_checked_before_a_request_and_shadow_never_claims_rest() {
             .unwrap()
             .with_rest_requests(&bus)
             .unwrap();
-        publish_context(&bus, START);
+        publish_context(&bus);
         service.step(|| START, clock.at(START));
         let state = bus.latest(ExpressionState::TOPIC).unwrap().unwrap();
         let mut publisher = bus

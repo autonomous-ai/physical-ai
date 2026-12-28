@@ -3,8 +3,7 @@ use crate::{Catalogue, Engine, Input, Output};
 use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{
     ClockStamp, Diagnostic, ExpressionBody, ExpressionState, HearingTurn, JointState, Level,
-    SpeakerPlayed, VoiceNow, VoicePlayout, VoiceProgress, VoiceSound, VoiceState, VoiceTiming,
-    WorldState, WorldView,
+    SpeakerPlayed, VoiceNow, VoiceState, WorldState, WorldView,
 };
 use std::{
     fs::{self, File, OpenOptions},
@@ -23,11 +22,7 @@ use std::{
 /// The actors' own reports, each with a separate bounded drain so noisy text
 /// cannot starve a stop, and the lamp's one picture for all the rest: no sense
 /// is read here (`docs/brain-v3.md`).
-pub const INPUTS: [(&str, &str); 7] = [
-    (VoiceTiming::TOPIC, VoiceTiming::TYPE),
-    (VoiceProgress::TOPIC, VoiceProgress::TYPE),
-    (VoicePlayout::TOPIC, VoicePlayout::TYPE),
-    (VoiceSound::TOPIC, VoiceSound::TYPE),
+pub const INPUTS: [(&str, &str); 3] = [
     (JointState::TOPIC, JointState::TYPE),
     (VoiceState::TOPIC, VoiceState::TYPE),
     (WorldView::TOPIC, WorldView::TYPE),
@@ -255,10 +250,6 @@ pub fn input_from_message(
         sequence,
     };
     Ok(match topic {
-        VoiceTiming::TOPIC => Input::Voice(message.parse()?),
-        VoiceProgress::TOPIC => Input::Progress(message.parse()?),
-        VoicePlayout::TOPIC => Input::Playout(message.parse()?),
-        VoiceSound::TOPIC => Input::Sound(message.parse()?),
         JointState::TOPIC => Input::Joints {
             stamp,
             value: message.parse()?,
@@ -494,7 +485,6 @@ impl Service {
         unplug: bool,
     ) -> io::Result<Self> {
         let resting = catalogue.face_levels.resting;
-        let resumable = catalogue.resumable_voice;
         // Make the root using the bus's directory permissions before locking.
         let state = bus.publisher_declared(
             ExpressionState::TOPIC,
@@ -511,14 +501,6 @@ impl Service {
             clock: clock.to_owned(),
             inputs: INPUTS
                 .iter()
-                // A process selects one complete protocol. The other Voice
-                // publications can continue serving legacy consumers without
-                // becoming input refusals here or acquiring mixed authority.
-                .filter(|(topic, _)| match *topic {
-                    VoiceTiming::TOPIC | VoicePlayout::TOPIC => !resumable,
-                    VoiceProgress::TOPIC | VoiceSound::TOPIC => resumable,
-                    _ => true,
-                })
                 .map(|(topic, kind)| bus.subscribe_typed(topic, "expression", kind))
                 .collect::<io::Result<_>>()?,
             world_in: crate::world_in::WorldIn::default(),
@@ -1269,7 +1251,7 @@ impl Recorder {
 mod unplug_tests {
     use super::*;
     use pai_bus::Kind;
-    use pai_msgs::{ExpressionFace, Light, Voice, VoiceEvent, VoiceTiming, WorldSignals};
+    use pai_msgs::{ExpressionFace, Light, Voice, WorldSignals};
 
     struct Fixture {
         root: std::path::PathBuf,
@@ -1305,16 +1287,18 @@ mod unplug_tests {
             if light_before {
                 light();
             }
+            // As every product's catalogue has it.
+            let catalogue = Catalogue {
+                resumable_voice: true,
+                ..catalogue
+            };
             let service =
                 Service::new_with_unplug(&bus, catalogue, enabled, "test", unplug).unwrap();
             if !light_before {
                 light();
             }
             if initial_voice {
-                let mut voice = bus
-                    .publisher_declared(VoiceTiming::TOPIC, &VoiceTiming::declaration(), "voice")
-                    .unwrap();
-                Self::publish_speaking(&mut voice);
+                Self::publish_voice(&bus, Voice::Speaking);
             }
             Self { root, bus, service }
         }
@@ -1340,26 +1324,16 @@ mod unplug_tests {
             .publish_json(1, &view)
             .unwrap();
         }
-        fn publish_speaking(voice: &mut Publisher) {
-            voice
-                .publish_json(
-                    1,
-                    &VoiceTiming {
-                        stamp: ClockStamp {
-                            clock_id: "test".into(),
-                            at_us: 1_000_000,
-                            sequence: 1,
-                        },
-                        session_id: "voice".into(),
-                        turn: 1,
-                        request: 1,
-                        state: Voice::Speaking,
-                        accepting_input: false,
-                        event: VoiceEvent::State,
-                        first_audio_us: None,
-                    },
-                )
-                .unwrap();
+        /// As `pai-speak` says it.
+        fn publish_voice(bus: &Bus, state: Voice) {
+            bus.publisher_declared(
+                VoiceState::TOPIC,
+                &VoiceState::declaration(),
+                crate::new_voice::SPEAKS,
+            )
+            .unwrap()
+            .publish_json(1, &VoiceState::of(state))
+            .unwrap();
         }
         fn say(&self, topic: &str, value: serde_json::Value) {
             let source = if topic == pai_body::unplug::STATE_TOPIC {
@@ -1402,12 +1376,8 @@ mod unplug_tests {
         // This case's single speaking observation follows all Ready setup.
         let mut fixture =
             Fixture::with_initial_voice(true, true, Catalogue::builtin(), false, false);
-        let mut voice = fixture
-            .bus
-            .publisher_declared(VoiceTiming::TOPIC, &VoiceTiming::declaration(), "voice")
-            .unwrap();
         fixture.request("ready", "r1");
-        Fixture::publish_speaking(&mut voice);
+        Fixture::publish_voice(&fixture.bus, Voice::Speaking);
         let output = fixture.step(unix_ms());
         assert_eq!(output.light.unwrap().face, ExpressionFace::Resting);
         assert!(output.state.behaviours.contains(&"asleep".into()));
@@ -1427,53 +1397,25 @@ mod unplug_tests {
     /// lamp-52e6 on 2026-10-20 (#1699 try 3): the body said Ready and
     /// Expression never acknowledged asleep. Here everything comes as the
     /// lamp's services send it: its catalogue, declared publishers, live
-    /// clocks, a light set before Expression started, and a voice whose
-    /// last turn was cancelled or that says nothing fresh.
+    /// clocks, a light set before Expression started, and a voice in
+    /// whatever it is at, or none.
     #[test]
     fn body_ready_from_the_real_publishers_is_acknowledged_asleep() {
         for voice in [
-            Some(VoiceEvent::State),
-            Some(VoiceEvent::Cancelled),
-            Some(VoiceEvent::Finished),
+            Some(Voice::Resting),
+            Some(Voice::Thinking),
+            Some(Voice::Speaking),
             None,
         ] {
             let catalogue = Catalogue::from_json(include_str!(
                 "../../../deploy/lamp-4ace/expression-alive-lamp-4ace.json"
             ))
             .unwrap();
-            let mut fixture = Fixture::with(true, true, catalogue, true);
+            let mut fixture = Fixture::with_initial_voice(true, true, catalogue, true, false);
             let bus = fixture.bus.clone();
             let now = pai_ipc::monotonic_us();
-            if let Some(event) = voice {
-                bus.publisher_declared(
-                    pai_msgs::VoiceProgress::TOPIC,
-                    &pai_msgs::VoiceProgress::declaration(),
-                    "voice",
-                )
-                .unwrap()
-                .publish_json(
-                    now,
-                    &pai_msgs::VoiceProgress {
-                        timing: VoiceTiming {
-                            stamp: ClockStamp {
-                                clock_id: "test".into(),
-                                at_us: now,
-                                sequence: 2,
-                            },
-                            session_id: "voice".into(),
-                            turn: 1,
-                            request: 1,
-                            state: Voice::Resting,
-                            accepting_input: false,
-                            event,
-                            first_audio_us: None,
-                        },
-                        audio_generation: 1,
-                        held: false,
-                        ring: pai_msgs::RingTurn::default(),
-                    },
-                )
-                .unwrap();
+            if let Some(state) = voice {
+                Fixture::publish_voice(&bus, state);
             }
             bus.publisher_declared(
                 pai_body::unplug::Request::TOPIC,
@@ -1567,27 +1509,7 @@ mod unplug_tests {
             fixture.service.local = Some(crate::local_time::LocalTime::Offset(noon));
             fixture.service.feeling = Some((asks, Default::default(), Default::default()));
             let mut ring = bus.subscribe(ActRequest::TOPIC, "ring").unwrap();
-            let stamp = ClockStamp {
-                clock_id: "test".into(),
-                at_us: 1_000_000,
-                sequence: 1,
-            };
-            bus.publisher_declared(VoiceTiming::TOPIC, &VoiceTiming::declaration(), "voice")
-                .unwrap()
-                .publish_json(
-                    1,
-                    &VoiceTiming {
-                        stamp,
-                        session_id: "voice".into(),
-                        turn: 1,
-                        request: 1,
-                        state: Voice::Resting,
-                        accepting_input: false,
-                        event: VoiceEvent::State,
-                        first_audio_us: None,
-                    },
-                )
-                .unwrap();
+            Fixture::publish_voice(&bus, Voice::Resting);
             Fixture::publish_world(&bus, WorldSignals::default());
             if joints {
                 bus.publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
@@ -1658,26 +1580,7 @@ mod unplug_tests {
             for no_start in &wishes {
                 said.publish_json(1, &rules(*no_start)).unwrap();
             }
-            bus.publisher_declared(VoiceTiming::TOPIC, &VoiceTiming::declaration(), "voice")
-                .unwrap()
-                .publish_json(
-                    1,
-                    &VoiceTiming {
-                        stamp: ClockStamp {
-                            clock_id: "test".into(),
-                            at_us: 1_000_000,
-                            sequence: 1,
-                        },
-                        session_id: "voice".into(),
-                        turn: 1,
-                        request: 1,
-                        state: Voice::Resting,
-                        accepting_input: false,
-                        event: VoiceEvent::State,
-                        first_audio_us: None,
-                    },
-                )
-                .unwrap();
+            Fixture::publish_voice(&bus, Voice::Resting);
             Fixture::publish_world(&bus, WorldSignals::default());
             let mut joints = bus
                 .publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
@@ -1808,18 +1711,19 @@ mod unplug_tests {
                 .clone()
                 .clocks(move || scene_wall, || SCENE_US)
                 .boot_id(Some("pai-sim-scene"));
-            let mut service =
-                Service::new_with_unplug(&scene, Catalogue::builtin(), true, "test", false)
-                    .unwrap()
-                    .with_body_on_host(&host, host_now)
-                    .unwrap();
+            // As every product's catalogue has it.
+            let catalogue = Catalogue {
+                resumable_voice: true,
+                ..Catalogue::builtin()
+            };
+            let mut service = Service::new_with_unplug(&scene, catalogue, true, "test", false)
+                .unwrap()
+                .with_body_on_host(&host, host_now)
+                .unwrap();
             let mut head = host
                 .subscribe_typed(ExpressionBody::TOPIC, "body", ExpressionBody::TYPE)
                 .unwrap();
-            let mut voice = scene
-                .publisher_declared(VoiceTiming::TOPIC, &VoiceTiming::declaration(), "voice")
-                .unwrap();
-            Fixture::publish_speaking(&mut voice);
+            Fixture::publish_voice(&scene, Voice::Speaking);
             host.publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
                 .unwrap()
                 .publish_json(
