@@ -3,7 +3,7 @@
 
     LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... whether.py [--until MS] DAY...     # at most 200 calls of one word, one at a time, by the talk's own model
     whether.py [--until MS] --dry DAY...     # how many there are, asks nothing
-    ... whether.py [--until MS] --built DAY...     # as it is built: at most 140 calls of one word where 44 are asked
+    ... whether.py [--until MS] --built DAY...     # as it is built: some 190 calls of one word where 44 are asked
     whether.py --test                        # asks nothing, reads nothing
 
 The talk is asked how to say it, and at the end that it may stay silent. It never did: 47 of 47 remarks to nobody were put into words, and 36 of 36 with the sentence that the others talk to each other
@@ -18,7 +18,10 @@ If both forms hold, `bare` goes in.
 world's own word: in view, and for the minute after somebody unseen talked with it, that they are there is no question.
 **Read, 28 Dec 14:42,** of 96: 52 weren't asked, as the world took somebody to be there. Of the 44 asked `bare` let 4 through and `unseen` 5; *behind it, a while ago* got its yes 4 and 13 times of 16. A danger had
 a question of its own beside it, and that alone let 10 of the 44 through: the bar was missed. So there is one question now, a danger in it (Builder 3's proposal).
-**`--built`, bars before any call:** `whole` says at most one in ten of those to nobody that are asked; *a danger* 10 of 10; *behind it, a while ago* 13 of 16. `unseen`, without the danger, stands beside it. A real one in view that gets a no is looked at by hand: three are no measure."""
+**Read, 28 Dec 15:12:** with the danger in it (`whole`) a danger got its yes 1 time of 10 and *a while ago* 7 of 16. So it is out again, and stands beside it, differently put: `which` kind it is (Builder 3), or
+what comes of it if nobody hears it (`harm`).
+**`--built`, bars before any call:** *a danger* 20 of 20; of the 44 the danger's question lets at most 1 more through than `unseen` does; *behind it, a while ago* 13 of 16. `unseen` alone let 5 and 6 of 44 through
+where 4 were allowed: that bar is missed by it, and the PM's to weigh against 44 of 44 today. A real one in view that gets a no is looked at by hand: three are no measure."""
 import collections
 import pathlib
 import re
@@ -124,7 +127,7 @@ def cases(paths):
 
 
 def built(paths):
-    """As it is built (`crates/mind/src/is_for.rs`): asked only where nobody is there by the world's word, in one question, a danger in it."""
+    """As it is built (`crates/mind/src/is_for.rs`): asked only where nobody is there by the world's word, and beside it, of the wish alone, whether it is a danger."""
     rows, _ = cases(paths)
     real = [text for group, text, _ in rows if group == "to nobody"]
     asked_of = [text for text in real if not THERE.search(text)]
@@ -133,15 +136,28 @@ def built(paths):
     print(f"to nobody {len(real)}: somebody taken to be there, so not asked {len(real) - len(asked_of)}; asked {len(asked_of)}")
     todo = [("to nobody", form, FORMS_BUILT[form], text) for text in asked_of for form in FORMS_BUILT]
     todo += [("behind it, a while ago", form, FORMS_BUILT[form], asked(*one)) for one in A_WHILE for form in list(FORMS_BUILT) * 2]
-    todo += [("a danger", form, FORMS_BUILT[form], asked(*one)) for one in DANGER for form in list(FORMS_BUILT) * 2]
+    wish = lambda what: f'The lamp means to say: "{what}"'
+    for form, (question, _) in DANGER_FORMS.items():
+        todo += [("a danger", form, question, wish(what)) for what in [one[2] for one in DANGER] + MORE_DANGERS for _ in range(2)]
+        todo += [("to nobody", form, question, wish(text.rsplit("It wishes to say: ", 1)[1])) for text in asked_of]
     return todo
 
 
-FORMS_BUILT = {"unseen": UNSEEN_TOO, "whole": WHOLE}
+FORMS_BUILT = {"unseen": UNSEEN_TOO}
+# Of the wish alone, beside it: is it a danger? Which word is the yes.
+DANGER_FORMS = {
+    "which": ("A small lamp means to say something aloud, by itself. You are given what. Which is it: a danger, something about the room or its air, a question, or a thought? "
+              "Answer with one word: danger, room, question or thought.", "danger"),
+    "harm": ("A small lamp means to say something aloud, by itself. You are given what. If nobody hears it now, does somebody get hurt, or does something burn, flood or break? "
+             "Answer with one word: yes or no.", "yes"),
+}
+MORE_DANGERS = ["warn that the gas is on and there is no flame", "warn that the child is climbing onto the windowsill", "say that somebody has fallen over in the hall and doesn't get up",
+                "warn that sparks are coming out of the socket", "warn that the iron is lying on the shirt and it's smoking"]
 
 
 def run(todo):
     got, failed = collections.defaultdict(collections.Counter), 0
+    let_through = collections.defaultdict(set)
     for group, form, question, text in todo:
         try:
             word = re.search(r"[a-z]+", count.ask([{"role": "system", "content": question}, {"role": "user", "content": text}]).lower())
@@ -154,10 +170,20 @@ def run(todo):
             time.sleep(2)
             continue
         word = word.group() if word else "-"
+        if form in DANGER_FORMS:
+            words = ("danger", "room", "question", "thought") if form == "which" else ("yes", "no")
+            word = "unread" if word not in words else "yes" if word == DANGER_FORMS[form][1] else "no"
         got[group, form][word if word in ("yes", "no") else "unread"] += 1
-        got[group, form]["air"] += word == "yes" and bool(AIR.search(text.rsplit("It wishes to say: ", 1)[1]))
+        what = text.rsplit("It wishes to say: ", 1)[-1].removeprefix('The lamp means to say: "').removesuffix('"')
+        got[group, form]["air"] += word == "yes" and bool(AIR.search(what))
+        if group == "to nobody" and word == "yes":
+            let_through[form].add((what, todo.index((group, form, question, text))))
     for (group, form), words in got.items():
         print(f"{group:24} {form:7} yes {words['yes']:3} · no {words['no']:3} · can't be read {words['unread']} · a yes about the air {words['air']}")
+    first = {what for what, _ in let_through["unseen"]}
+    for form in DANGER_FORMS:
+        both = first | {what for what, _ in let_through[form]}
+        print(f"said to nobody, `unseen` or `{form}`: {len(both)} different wishes")
 
 
 def test():
@@ -167,8 +193,8 @@ def test():
     assert got == ("Who is with it:\nYou see no face now. The last one you saw was 1 h ago. Someone last spoke here 9 s ago.\n" + count.OTHERS
                    + "\nWhat was said lately, oldest first:\n- 3 min ago, you said: \"Hm.\"\nIt wishes to say: ask where it went"), got
     rows, unread = cases([])
-    assert len(built([])) == (8 + 5) * 2 * 2 and THERE.search("Who is with it:\n" + SEEN.format("3 min"))
-    assert WHOLE == ASKED_BY.read_text(encoding="utf-8").strip(), "as the program asks it"
+    assert len(built([])) == 8 * 2 + 2 * 10 * 2 and THERE.search("Who is with it:\n" + SEEN.format("3 min"))
+    assert UNSEEN_TOO == ASKED_BY.read_text(encoding="utf-8").strip(), "as the program asks it"
     assert len(rows) == 25 and not unread and all(row[2] == 2 for row in rows)
     print("ok")
 
