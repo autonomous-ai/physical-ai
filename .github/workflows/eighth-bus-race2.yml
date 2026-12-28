@@ -9,27 +9,10 @@ jobs:
   unforced:
     runs-on: ubuntu-22.04-arm
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: head, mend: 'folders_clock() <= changed', which: how_often_unforced }
-          - { name: head-pubs, mend: 'folders_clock() <= changed', which: how_often_unforced_pubs }
-          - { name: never-kept, mend: 'let _ = changed; true', which: how_often_unforced }
-          - { name: past-by-20ms, mend: 'let now = folders_clock(); (now.0 - changed.0) * 1_000_000_000 + (now.1 - changed.1) <= 20_000_000', which: how_often_unforced }
-    name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
       - run: |
           rustup toolchain install 1.96.0 --profile minimal
           uname -r; nproc
           cd os
-          MEND='${{ matrix.mend }}' python3 - <<'EOF'
-          import os
-          p='crates/bus/src/files.rs'; s=open(p).read()
-          a='    folders_clock() <= changed\n'
-          assert s.count(a)==1
-          open(p,'w').write(s.replace(a,'    '+os.environ['MEND']+'\n'))
-          EOF
-          git diff --stat
-          cargo +1.96.0 test --release --locked -p pai-bus --lib subscribe::tests::${{ matrix.which }} -- --ignored --exact --nocapture
+          cargo +1.96.0 test --release --locked -p pai-bus --lib subscribe::tests::how_long_it_stays_old -- --ignored --exact --nocapture

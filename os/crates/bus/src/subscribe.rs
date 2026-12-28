@@ -1867,6 +1867,79 @@ mod tests {
         }
     }
 
+    /// After a miss: nothing more is written. Does the value ever come to the listener by itself?
+    #[test]
+    #[ignore]
+    fn how_long_it_stays_old() {
+        let root = DeadlineRoot::new();
+        let bus = root.bus();
+        let other = DeadlineRoot::new();
+        let mut publisher = other.bus().publisher("t", Kind::Latest, "body").unwrap();
+        publisher.publish_json(1, &1).unwrap();
+        let bytes = fs::read(other.0.join("t/latest")).unwrap();
+        let (mut rounds, mut missed) = (0_u64, 0_u64);
+        let until = Instant::now() + Duration::from_secs(420);
+        let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+        while Instant::now() < until && missed < 8 {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            let after = Duration::from_micros(1_000 + seed % 5_000);
+            let mut reader = bus.subscribe("t", "slow").unwrap();
+            let latest = root.0.join("t/latest");
+            let _ = fs::remove_file(&latest);
+            let done = std::sync::atomic::AtomicBool::new(false);
+            let mut had = false;
+            let put = || {
+                let beside = latest.with_extension("new");
+                fs::write(&beside, &bytes).unwrap();
+                fs::rename(&beside, &latest).unwrap();
+            };
+            std::thread::scope(|round| {
+                round.spawn(|| {
+                    let from = Instant::now();
+                    while from.elapsed() < after {}
+                    put();
+                    done.store(true, Ordering::Release);
+                });
+                while !had && !done.load(Ordering::Acquire) {
+                    reader.looked = None;
+                    had = reader.kept_news().is_some();
+                }
+            });
+            if !had {
+                std::thread::sleep(Duration::from_millis(10));
+                reader.looked = None;
+                had = reader.kept_news().is_some();
+            }
+            rounds += 1;
+            if had {
+                continue;
+            }
+            missed += 1;
+            // As a listener waits: the public recv, for ten seconds, nothing written.
+            let from = Instant::now();
+            let quiet = reader.recv(Duration::from_secs(10)).unwrap().is_some();
+            let quiet_after = from.elapsed();
+            // Another sender's entry comes into pubs/ and goes again.
+            let pubs = root.0.join("t/pubs");
+            let _ = fs::create_dir(&pubs);
+            let entry = pubs.join(format!("body.{}.{:016x}", std::process::id(), 7));
+            fs::write(&entry, "").unwrap();
+            let beside_it = reader.recv(Duration::from_secs(2)).unwrap().is_some();
+            let _ = fs::remove_file(&entry);
+            // Is it really there to be had?
+            let kept = bus.latest("t").unwrap().is_some();
+            // And the next write.
+            put();
+            let next = reader.recv(Duration::from_secs(2)).unwrap().is_some();
+            println!(
+                "STAYS miss {missed} (round {rounds}): latest() has it {kept}; came with nothing written {quiet} ({quiet_after:?}); after a sender's entry {beside_it}; after the next write {next}"
+            );
+        }
+        println!("STAYS {missed} misses in {rounds} rounds");
+    }
+
     /// A topic nobody speaks on: a look reads nothing, whoever holds it, and the first word on it is had at once.
     #[test]
     fn a_silent_topic_is_not_read_again_until_something_is_put_there() {
