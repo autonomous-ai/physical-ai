@@ -10,32 +10,32 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 /// can still be told with it.
 const KEPT: usize = pai_msgs::WorldHappened::ENTRIES_MOST;
 /// How far voices lie apart, and how far the lines of one voice lie round it: the variance of each number of a print, which
-/// has the length 1. And how many numbers of it there really are, as they go together. Measured on 1,272 lines of 34 people at
-/// their meetings, 20 dB over a lamp's quiet room (28 Dec 2026, `docs/same-voice.md`); with either half of the meetings it
-/// comes out alike. Computer voices, which it was of before, are more like themselves and less like each other.
-const APART: f64 = 0.000_706;
-const AROUND: f64 = 0.001_14;
-const FREE: f64 = 101.0;
+/// has the length 1. And how many numbers of it there really are, as they go together. Measured on people at 135 meetings, 20 dB
+/// over a lamp's quiet room, and moved by the one step at which those meetings, as loud as that room, had at most 10 of 100
+/// mixed up (29 Dec 2026, `docs/same-voice.md`). They are the model's own: another one needs its own.
+const APART: f64 = 0.002_63;
+const AROUND: f64 = 0.002_79;
+const FREE: f64 = 103.0;
 /// The less speech a print is of, the further it lies from its voice, and the less of that voice is in it: seconds of speech, how
 /// much of the voice, and how far the print lies round that. Measured as [`AROUND`], on lines of 0.3 s and more.
 const BY_LENGTH: [[f64; 3]; 5] = [
-    [0.39, 0.35, 0.001_84],
-    [0.64, 0.56, 0.001_69],
-    [0.97, 0.74, 0.001_47],
-    [1.38, 0.92, 0.001_23],
-    [1.78, 1.03, 0.001_02],
+    [0.39, 0.40, 0.004_81],
+    [0.64, 0.58, 0.004_38],
+    [0.97, 0.77, 0.003_71],
+    [1.38, 0.92, 0.003_11],
+    [1.78, 1.03, 0.002_51],
 ];
 /// How readily one more voice is taken to be there, before anything is heard of it: at [`KEPT`] lines about four have been heard then,
 /// as many as sat at those meetings.
 const ANOTHER: f64 = 1.0;
 /// Two people at once give a print, too, and it is no muddled one of either: it lies between their two voices, and is shorter
-/// than one of a voice alone. Measured on 48 people two at a time, with one piece in four taken to have two in it, and counted
-/// on a lamp's `mic2` with six other voices (`docs/same-voice.md`): how the odds of that go with the print's length, as a
-/// logarithm; which part of each voice is in it, where they are as loud and where one is 6 dB softer, either way round; and how
-/// far such prints lie round that, as many times [`AROUND`] as it was with those people.
-const TWO: [f64; 2] = [13.329, -0.636];
-const PARTS: [[f64; 2]; 4] = [[0.43, 0.43], [0.43, 0.43], [0.68, 0.205], [0.205, 0.68]];
-const ROUND_TWO: f64 = 0.001_56;
+/// than one of a voice alone. Measured on 5,304 pairs of people laid over each other, with one piece in four taken to have two in
+/// it (`docs/same-voice.md`): how the odds of that go with the print's length, as a logarithm; which part of each voice is in
+/// it, where they are as loud and where one is 6 dB softer, either way round; and how far such prints lie round that, as many times
+/// [`AROUND`] as it was with those people.
+const TWO: [f64; 2] = [11.099, -1.625];
+const PARTS: [[f64; 2]; 4] = [[0.46, 0.46], [0.46, 0.46], [0.78, 0.17], [0.17, 0.78]];
+const ROUND_TWO: f64 = 0.003_51;
 
 /// One that a print was made of: what it is called by whoever asked, the number it has now, who else is in it, and the print,
 /// of the length 1, with the length it had.
@@ -354,10 +354,10 @@ mod tests {
     use super::*;
 
     /// How many numbers a print has here, as many as on the lamp.
-    const LONG: usize = 512;
+    const LONG: usize = 192;
 
     /// How long a print is of one voice alone, in the middle.
-    const ALONE: f32 = 23.5;
+    const ALONE: f32 = 7.8;
 
     /// A line of the voice `whose`, `like` to its other lines and to nobody else's: what is its own is in the number `line`.
     fn said(whose: usize, line: usize, like: f32) -> Vec<f32> {
@@ -405,12 +405,12 @@ mod tests {
 
     #[test]
     fn how_far_a_print_lies_goes_by_how_much_was_said() {
-        assert_eq!(by_length(0.1), (0.35, 0.001_84));
-        assert_eq!(by_length(1.78), (1.03, 0.001_02));
-        assert_eq!(by_length(9.0), (1.03, 0.001_02));
+        assert_eq!(by_length(0.1), (0.40, 0.004_81));
+        assert_eq!(by_length(1.78), (1.03, 0.002_51));
+        assert_eq!(by_length(9.0), (1.03, 0.002_51));
         let (part, around) = by_length(0.805);
         assert!(
-            (part - 0.65).abs() < 1e-6 && (around - 0.001_58).abs() < 1e-9,
+            (part - 0.675).abs() < 1e-6 && (around - 0.004_045).abs() < 1e-9,
             "{part} {around}"
         );
     }
@@ -432,7 +432,7 @@ mod tests {
         };
         let mut lately = known();
         let (first, second) = (Some(102), Some(103));
-        let two = lately.hear("two", both(6, 17.0), 200);
+        let two = lately.hear("two", both(6, 5.6), 200);
         assert_eq!((two.voice, two.changed), (second, Vec::new()));
         assert_eq!(two.beside, [("two".to_owned(), vec![102])]);
         // Said once, and none of the others is.
@@ -440,7 +440,7 @@ mod tests {
         let more = (more.voice, more.beside);
         assert_eq!(more, (first, vec![("more".to_owned(), Vec::new())]));
         // The same print and as long as one of a voice alone: somebody with a little of the other in the voice.
-        let alone = known().hear("alone", both(6, 27.0), 200);
+        let alone = known().hear("alone", both(6, 9.0), 200);
         let alone = (alone.voice, alone.beside);
         assert_eq!(alone, (second, vec![("alone".to_owned(), Vec::new())]));
         // However short its print is, somebody who is like nobody else is alone.
@@ -483,7 +483,7 @@ mod tests {
                 100 + line as u64,
             );
         }
-        let two = lately.hear("two", both(6, 17.0), 200);
+        let two = lately.hear("two", both(6, 5.6), 200);
         assert_eq!(two.beside, [("two".to_owned(), vec![102])]);
         for line in 7..KEPT + 5 {
             let more = lately.hear(&line.to_string(), said(2, line, 0.6), 200 + line as u64);
@@ -504,7 +504,7 @@ mod tests {
         for line in 0..3 {
             lately.hear(&line.to_string(), said(2, line, 0.6), 100 + line as u64);
         }
-        let two = lately.hear("two", both(3, 17.0), 200);
+        let two = lately.hear("two", both(3, 5.6), 200);
         let two = (two.voice, two.beside);
         assert_eq!(two, (Some(101), vec![("two".to_owned(), Vec::new())]));
         assert_eq!(lately.hear("a", said(1, 4, 0.6), 300).beside, []);
@@ -518,7 +518,7 @@ mod tests {
             [alone("a"), alone("b"), ("two".to_owned(), vec![400])]
         );
         lately.forget();
-        assert_eq!(lately.hear("c", both(6, 17.0), 500), Whose::default());
+        assert_eq!(lately.hear("c", both(6, 5.6), 500), Whose::default());
     }
 
     /// The number each has at last, by what was told of it: with its own line, or later.
