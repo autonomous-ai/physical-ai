@@ -20,6 +20,8 @@ Scripts no longer run (broken, stale copies, one-off) are in `attic/` too.
   so when a `git fetch` is needed). It sends the kit's commit (`KIT`) and the
   lamp's end0 address (`END0`): a name that this Mac knows on another board is said and recorded, and only another board
   than the one started for stops the run (`END0=<address> frun.sh ID IP` starts it on that board only)
+- `uart-test.sh ID IP` — the UART of a lamp pro through its cable: a tmux session (`uart-lamp`, `uart-read.sh`) and keys sent to it. `frun.sh` starts
+  it beside the run of a lamp whose colour has `pro` in it; no such lamp is reset without its PASS
 - `full.sh ID IP` — `fenv.sh`, and on PASS `finish.sh`
 - `burn.sh ID IP` — burn-in --quick, watched to its verdict
 - `finish.sh ID IP` — burn-in, its record, then `rst.sh`; stops on anything but a heat-only failure. It counts HAT v1's four USB parts, so it

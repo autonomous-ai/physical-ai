@@ -20,6 +20,7 @@ out=$(sshpass -p orangepi ssh $O orangepi@$IP '[ "$(hostname)" = lamp-'$ID' ] ||
   P bash /home/orangepi/factory-run.sh note '$ID' "LAMP_COLOR='$C'" "LAMP_COLOR_SAID='"$at"'" >/dev/null
   P grep -qx "LAMP_COLOR='$C'" /var/lib/lamp-test/factory.env || { echo "its record did not take it"; exit 1; }
   systemctl is-active -q factory-run && echo RUN-ON || echo NOTED' 2>/dev/null)
+case $C$out in *pro*NOTED|*pro*RUN-ON) echo "a pro lamp: its UART has to pass too, with the cable on it: bash $D/uart-test.sh $ID $IP" ;; esac
 case $out in
   *RUN-ON) echo "lamp-$ID is $C: in its record, and it goes out with the result of the run that is on" ;;
   *NOTED) bash "$D/save.sh" "$ID" "$IP" && echo "lamp-$ID is $C: on the lamp, on this Mac and in the API" ;;

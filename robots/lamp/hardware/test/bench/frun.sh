@@ -25,6 +25,9 @@ e=$(sed -n 's/^end0 \([0-9a-f:]\{17\}\)$/\1/p' <<<"$e"); [ -n "$e" ] || echo "WA
 END0=$e; OTHERS=; [ -z "$END0" ] || OTHERS=$(python3 $T/results.py boards "$ID" "$END0")
 [ -z "$OTHERS" ] || echo "WARN lamp-$ID is the name of another board too (end0 $OTHERS in this Mac's records); this one is $END0"
 LC=$(bash $T/lamp-color.sh "$ID" "$END0") || exit 1   # never guessed: it says what to ask the lead
+# A lamp pro has the UART connector: it is used through its cable beside the run, once the run is on for good (uart-test.sh; the lead, 28 Dec: "every run
+# with lamp pro need add a step to test uart session"). Not before a restart for the fan: that goes on in a new frun.sh, which leaves this line behind.
+case $LC in *pro*) trap 'rc=$?; [ $rc != 0 ] || { mkdir -p ~/.factory-lamp/runs; nohup bash "$D/uart-test.sh" $ID '"$2"' > ~/.factory-lamp/runs/uart-$ID.log 2>&1 < /dev/null & echo "lamp-$ID is a pro lamp: its UART is tested beside the run (tmux attach -t uart-lamp; ~/.factory-lamp/runs/uart-$ID.log)"; }; exit $rc' EXIT ;; esac
 bash "$D/api-key.sh" $ID $2   # the lamp sends its result itself at the end of the run
 sshpass -p orangepi scp -q $O ${STEPS:-$K/steps.sh} $T/factory-run.sh $T/lamp-names.sh $T/lamp-updates.sh $T/lamp-guard.sh $T/factory-voice.py $T/head-nudge.py $T/input-check.py $T/ring-check.py $T/measure.py $T/servo-calibrate.py $T/servo-stress.py $T/device-tests.sh $H:/tmp/fkit/ && sshpass -p orangepi scp -q $O $K/prompts/*.wav $H:/tmp/fkit/prompts/ && sshpass -p orangepi scp -q -r $O $T/hatv2 $H:/tmp/fkit/ && \
 { [ -z "$B" ] || sshpass -p orangepi scp -q $O "$B" $T/body-v2/install.sh $T/body-v2/lamp-body.commit $H:/tmp/fkit/body-v2/; } && \

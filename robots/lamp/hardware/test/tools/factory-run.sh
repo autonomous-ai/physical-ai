@@ -221,7 +221,7 @@ if [[ $MODE == unset ]]; then
   for k in CAMERA_4B USB_HAT UPDATE_CHANNEL_4F V1_UNITS_4G CARD_4I FAN_TEST FAN_RPM_100 FAN_RPM_50 FAN_RPM_0 FACTORY_FAN \
            INPUTS HEAD_PAD_LINES HEAD_PADS HEAD_PAD_DROPOUT BUTTON_PRIMARY RESET_BUTTON PRIVACY_SWITCH BUTTON_BT3 SLIDE_SWITCH PRIVACY_LEFT \
            SERVO_STRESS SERVO_STRESS_CPU_RESULT SERVO_RELEASED HATV2_SETUP FACTORY_4C1 FACTORY_4C2 FACTORY_4C3 FACTORY_4D FACTORY_4H \
-           SPEAKER_LEVEL_WAS ROOM_MIC_GAIN SPEAKER_DB MIC_VOICE SOUND SPEAKER_DB_2 MIC_VOICE_2 SOUND_2 MIC_ROOM_DB; do
+           SPEAKER_LEVEL_WAS ROOM_MIC_GAIN SPEAKER_DB MIC_VOICE SOUND SPEAKER_DB_2 MIC_VOICE_2 SOUND_2 MIC_ROOM_DB UART_TEST; do
     grep -q "^$k=" "$REC" && rec "$k=not run in this run"
   done
   rm -f "$DIR/measure.jsonl"                  # measure.py adds to it; the run before has its own copy in history/
@@ -238,7 +238,8 @@ LAMP_COLOR=$(printf %s "${LAMP_COLOR:-}" | tr '[:upper:] ' '[:lower:]-' | tr -cd
 case $LAMP_COLOR in
   ""|ask) c=$(sed -n 's/^LAMP_COLOR=//p' "$REC")
     [[ -n $(sed -n 's/^LAMP_COLOR_SAID=//p' "$REC") || ( -n $c && $c != charcoal ) ]] || rec "LAMP_COLOR=not said yet" ;;
-  *) rec "LAMP_COLOR=$LAMP_COLOR" "LAMP_COLOR_SAID=$(date '+%F %T %z')" ;;
+  *) rec "LAMP_COLOR=$LAMP_COLOR" "LAMP_COLOR_SAID=$(date '+%F %T %z')"
+    [[ $MODE != unset || $LAMP_COLOR != *pro* ]] || rec "UART_TEST=not run in this run" ;;     # from the bench Mac, beside this run: bench/uart-test.sh
 esac
 # Which kit runs (24 Dec: an older copy still passed lamps, and nothing said so). The pass-mode reset asks for it, and for
 # the PASS below to be this kit's. A self-test's is kept apart, as it gives no unset PASS.

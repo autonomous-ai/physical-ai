@@ -25,6 +25,7 @@ run() {   # the colour given, then the record before
 has() { grep -q "^$1" "$W/lt/factory.env"; }; hasnt() { ! has "$1"; }
 run dune;                                   check "a run with a colour: kept, with when it was said" has LAMP_COLOR=dune; check "   its mark" has "LAMP_COLOR_SAID=20"
 run "";                                     check "a run without one: no charcoal" has "LAMP_COLOR=not said yet"; check "   no mark" hasnt LAMP_COLOR_SAID
+MODE=unset; export MODE; run charcoal-pro;    check "a pro lamp's run: its UART is still to be tested" has "UART_TEST=not run in this run"; run charcoal; check "   another lamp's: nothing of it" hasnt UART_TEST
 run ask LAMP_COLOR=charcoal;                check "ask, over an older kit's default" has "LAMP_COLOR=not said yet"
 run ask LAMP_COLOR=matcha "LAMP_COLOR_SAID=x"; check "ask, and the answer came in meanwhile: kept" has LAMP_COLOR=matcha
 run "" LAMP_COLOR=white;                    check "none, an older kit's white: kept" has LAMP_COLOR=white
@@ -38,6 +39,12 @@ guard ship LAMP_COLOR=charcoal;             check "   an older kit's charcoal, o
 guard any LAMP_COLOR=charcoal;              check "   on the lead's order (any): only noted" g NOTE
 guard pass LAMP_COLOR=charcoal LAMP_COLOR_SAID=x; check "said: nothing about it" g ""
 guard pass LAMP_COLOR=dune;                 check "   an older kit's dune: nothing about it" g ""
+uart() { mkdir -p "$W/root/var/lib/lamp-test"; printf '%s\n' LAMP_COLOR_SAID=x "${@:2}" > "$W/root/var/lib/lamp-test/factory.env"; out=$(LAMP_ROOT=$W/root bash "$H/lamp-guard.sh" "$1" 2>/dev/null | grep "pro lamp whose UART" | cut -d'|' -f1 | sort -u); rc=; }
+uart pass LAMP_COLOR=charcoal-pro;          check "a pro lamp without a UART test: no reset" g "$(printf "GUARD\nNO")"
+uart pass LAMP_COLOR=pro-matcha "UART_TEST=not run in this run"; check "   not run in this run: no reset" g "$(printf "GUARD\nNO")"
+uart ship LAMP_COLOR=matcha-pro "UART_TEST=FAIL: nothing comes through the cable"; check "   failed, on the lead's ship word: no reset" g "$(printf "GUARD\nNO")"
+uart pass LAMP_COLOR=matcha-pro "UART_TEST=PASS: logged in"; check "   passed: nothing about it" g ""
+uart pass LAMP_COLOR=matcha;                check "   not a pro lamp: nothing about it" g ""
 
 # frun.sh and color.sh against a lamp that is a script: every scp and ssh is written down
 mkdir -p "$W/bin" "$W/home/.factory-lamp/kit/prompts" "$W/lamp"; touch "$W/home/.factory-lamp/kit/prompts/factory_inputs_touch_all.wav" "$W/home/.factory-lamp/kit/prompts/factory_restart.wav" "$W/home/.factory-lamp/kit/steps.sh"
