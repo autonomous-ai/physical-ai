@@ -358,9 +358,13 @@ WHY = ("the world went along: this face has the number of the one it named, and 
 
 def passed_over(rows, way):
     """Of those in [`split`] whom the eyes had named before the sitting began anew: what the world did then, by its own word."""
-    told, last, worlds = {}, {}, []
+    told, last, worlds, came, order = {}, {}, [], {}, []
     for at, topic, body in rows:
         if topic == ws.FACES:
+            for face in body.get("faces") or []:
+                if face["id"] not in came:
+                    came[face["id"]] = at
+                    order.append(at)
             for name, before in (body.get("again") or {}).items():
                 told.setdefault(name, (at, before))
         elif topic == ws.WORLD:
@@ -388,6 +392,9 @@ def passed_over(rows, way):
             key = (WHY[0] if track == its_track else WHY[1] if known else WHY[2] if n in was else WHY[4] if by_word else WHY[3])
             if key == WHY[3]:
                 gaps.append((at - seen) / 1000)
+        # `pai-world` had room for 16, and let go of who came first: long there and seen just now goes before a passer-by.
+        since = bisect.bisect_right(order, at) - bisect.bisect_right(order, came.get(before, at))
+        its += f", {KEPT} new faces and more since it came" if since >= KEPT else ", fewer new faces since it came"
         found[key, its] = found.get((key, its), 0) + 1
     return found, sorted(gaps)
 
@@ -576,14 +583,16 @@ def test_passed_over():
     own, guess = (["f1"], state("f1", "f1", 1)), (["f1"], state("f1", "f0", 1))
     def back(*its, **more):
         return [(["f2"], state("f2", *its, **more), word)] * 3
-    assert play([guess, guess, gone, gone, gone, *back("f2", 2)]) == ({(WHY[3], "the sitting's own face"): 1}, [4.001])
-    assert play([own, own, gone, gone, gone, *back("f2", 2)])[0] == {(WHY[4], "the sitting's own face"): 1}
-    assert play([own, own, gone, gone, gone, *back("f2", 2, [1])])[0] == {(WHY[2], "the sitting's own face"): 1}
-    assert play([own, own, gone, gone, gone, *back("f2", 2, person="p1")])[0] == {(WHY[1], "the sitting's own face"): 1}
+    assert play([guess, guess, gone, gone, gone, *back("f2", 2)]) == ({(WHY[3], "the sitting's own face, fewer new faces since it came"): 1}, [4.001])
+    assert play([own, own, gone, gone, gone, *back("f2", 2)])[0] == {(WHY[4], "the sitting's own face, fewer new faces since it came"): 1}
+    assert play([own, own, gone, gone, gone, *back("f2", 2, [1])])[0] == {(WHY[2], "the sitting's own face, fewer new faces since it came"): 1}
+    assert play([own, own, gone, gone, gone, *back("f2", 2, person="p1")])[0] == {(WHY[1], "the sitting's own face, fewer new faces since it came"): 1}
     assert play([own, own, gone, gone, gone, *back("f1", 2, [1])])[0] == {}, "the same number is no sitting begun anew"
     third = [(["f3"], state("f3", "f3", 3), {"f3": "f1"})] * 2
     turned = [(["f2"], state("f2", "f1", 2, [1]), word)] * 3
-    assert play([own, *third, gone, gone, gone, *turned])[0] == {(WHY[0], "an earlier face of theirs"): 1}
+    assert play([own, *third, gone, gone, gone, *turned])[0] == {(WHY[0], "an earlier face of theirs, fewer new faces since it came"): 1}
+    crowd = [(["f1", f"x{2 * n}", f"x{2 * n + 1}"], state("f1", "f1", 1)) for n in range(8)]
+    assert play([own, *crowd, own, gone, gone, gone, *back("f2", 2)])[0] == {(WHY[4], "the sitting's own face, 16 new faces and more since it came"): 1}
     print("test of passed_over: green")
 
 
