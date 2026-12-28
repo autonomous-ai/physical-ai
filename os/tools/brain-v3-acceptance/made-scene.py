@@ -1488,7 +1488,8 @@ def afternoon(draw):
             turns.append({"when": question, "again": True, "first_ms": 500, "say": answer})
             theirs = json.dumps({"theirs": call, "finished": True})
             asked += [{"first": "Work out which words belong to the person calling you", "when": question, "again": True, "first_ms": 700, "say": theirs},
-                      {"when": f'said: "{call}', "again": True, "first_ms": 300, "say": "lamp"}]
+                      # By the line asked about, the last one there: the calls before it stand in the text too.
+                      {"ends": f'said: "{call}"', "again": True, "first_ms": 300, "say": "lamp"}]
             continue
         words = round(as_it_was(draw, "a line's words"))
         over = now + 0.35 * words + 0.25
