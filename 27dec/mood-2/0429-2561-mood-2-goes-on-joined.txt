@@ -1,0 +1,37 @@
+
+## the new lines, joined: the bars are for these
+| | asked | yes | no | neither |
+|---|---:|---:|---:|---:|
+| rest | 40 | 40 | 0 | 0 |
+| neighbour | 80 | 0 | 80 | 0 |
+
+0.32 s in the middle, 0.84 nine in ten, 3.06 the longest
+
+## the new lines, the first wording
+| | asked | yes | no | neither |
+|---|---:|---:|---:|---:|
+| rest | 40 | 25 | 15 | 0 |
+| neighbour | 80 | 1 | 79 | 0 |
+
+0.43 s in the middle, 0.92 nine in ten, 1.60 the longest
+rest, wrong 2 of 2: Hey Lamp, when it's dark in Hanoi. | What time is it in New York?
+rest, wrong 2 of 2: Hey Lamp, how old was Mozart? | When he wrote his first piece.
+rest, wrong 2 of 2: Hey Lamp, what happens if I mix? | Vinegar and baking soda.
+rest, wrong 1 of 2: Hey Lamp, why is the sea? | Salty and rivers aren't.
+rest, wrong 1 of 2: Hey Lamp, what's the word for? | Someone who collects stamps.
+rest, wrong 2 of 2: Hey Lamp, what was the first film? | That had sound in it.
+rest, wrong 2 of 2: Hey Lamp, I need a word. | That rhymes with orange.
+rest, wrong 2 of 2: Make the light. | A bit more blue.
+rest, wrong 1 of 2: Hey Lamp, do you know anybody? | Who can fix a bike.
+neighbour, wrong 1 of 2: Hey Lamp, how do I say goodbye in Italian? | To my mother, not to you.
+
+## the first lines, joined
+| | asked | yes | no | neither |
+|---|---:|---:|---:|---:|
+| rest | 40 | 38 | 2 | 0 |
+| neighbour | 80 | 0 | 80 | 0 |
+| their own | 16 | 5 | 11 | 0 |
+
+0.32 s in the middle, 0.80 nine in ten, 1.73 the longest
+rest, wrong 1 of 2: Hey Lamp, is it going to rain? | In Hue tomorrow afternoon.
+rest, wrong 1 of 2: Hey Lamp, turn the light. | A little lower please.
