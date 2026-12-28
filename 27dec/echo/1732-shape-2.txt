@@ -1,0 +1,29 @@
+## 91 min
+
+| lines | |
+|---|---:|
+| with words, a minute | 6.3 |
+| with none, a minute | 1.4 |
+| the name surely in it | 20 |
+| for the lamp | 15 |
+| the name, and others' words too | 8 |
+| times the lamp spoke | 31 |
+
+| seconds or words | a tenth | a quarter | middle | three quarters | nine tenths |
+|---|---:|---:|---:|---:|---:|
+| a line's length, s (570) | 0.1 | 0.4 | 1.3 | 3.8 | 8.4 |
+| its words (571) | 1.0 | 2.0 | 3.0 | 8.0 | 17.0 |
+| quiet until the next, s (570) | 0.2 | 0.5 | 1.8 | 4.9 | 10.5 |
+| open with the name in it, s (20) | 3.7 | 8.4 | 19.6 | 120.0 | 120.2 |
+| open without, s (548) | 0.9 | 1.2 | 2.1 | 4.6 | 8.3 |
+| one face number lasts, s (498) | 0.0 | 0.0 | 0.7 | 2.6 | 7.1 |
+
+| near faces at once | share of the time |
+|---|---:|
+| 0 | 70 of 100 |
+| 1 | 26 of 100 |
+| 2 | 3 of 100 |
+| 3 | 0 of 100 |
+
+new face numbers: 498, where one had just gone 288, elsewhere 210
+
