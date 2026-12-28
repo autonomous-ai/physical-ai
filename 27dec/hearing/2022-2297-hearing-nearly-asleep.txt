@@ -1,0 +1,11 @@
+## as1228
+75 calls with its name in them
+
+| the sound at least | reached | Daniel | Karen | Moira |
+|---|---:|---:|---:|---:|
+| 0.5 | 70 of 75 | 25 of 25 | 20 of 25 | 25 of 25 |
+| 0.6 | 68 of 75 | 25 of 25 | 18 of 25 | 25 of 25 |
+| 0.7 | 67 of 75 | 25 of 25 | 17 of 25 | 25 of 25 |
+| 0.8 | 66 of 75 | 25 of 25 | 16 of 25 | 25 of 25 |
+| 0.9 | 55 of 75 | 25 of 25 | 11 of 25 | 19 of 25 |
+
