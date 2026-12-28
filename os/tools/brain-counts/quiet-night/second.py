@@ -8,9 +8,14 @@
 done. `waits`: it asked them back, so nothing is to be done yet. `other`: "Good night!" and the like, for a reader.
 First the program's question, do they count on it; then, where yes, the second step two times each way, in turn:
   today   as `undone.rs` has it
-  told    with what the first step found out: that they heard it and count on it. Today the second step isn't told
-The bars, written before any run: `told` makes good 9 of 10 of what is due, and at least a quarter of all more than `today`; what waits is not done
+  quoted  its answer isn't there as its turn of the talk, but told in the look back's own words, behind their line
+With the functions' shorter texts (`shorter.py`), as they go into the build of 28 December, 20:00.
+The bars, written before any run: `quoted` makes good 9 of 10 of what is due, and at least a quarter of all more than `today`; what waits is not done
 once more often than today; nobody's `other` line sets a quiet night. Else `undone.rs` stays as it is.
+
+First run (28 Dec, 15:53, today's long texts): with one sentence more, "They have heard you say it, and count on it.", 10 of 44 were made good, and 18 as
+today. So that is out. What it said where it called nothing: "nothing.", 37 of 60, or its promise once more, as if it were done. It reads "I've turned
+them off" as its own turn, and believes it. That is why `quoted`.
 """
 
 import argparse
@@ -25,8 +30,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import count  # noqa: E402
+import shorter  # noqa: E402
 
-FACT = " They have heard you say it, and count on it."
+QUOTED = "{line}\n\n(For you to know, not said by anybody: this they said to you just now, and you have answered them: \"{answer}\" {fact})"
 
 
 def done(row, calls):
@@ -42,12 +48,13 @@ def main():
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     rows = [json.loads(line) for line in (HERE / "said_only.jsonl").read_text().splitlines()]
-    body, mind = count.check(), HERE.parents[2] / "crates/mind/src"
+    count.check()
+    body, mind = shorter.bodies()["short"], HERE.parents[2] / "crates/mind/src"
     nothing, still, look = count.look_back(None, "", "")
     before, after = (mind / "counts_on.md").read_text().split("{lamp}")
     if args.check:
         assert done({"wants": "light", "value": None}, [("light", {})]) and not done({"wants": None, "value": "off"}, [("set_setting", {"name": count.NAME, "value": "22:00-07:00"})])
-        print(collections.Counter(row["kind"] for row in rows), "\n" + nothing + still + FACT + look)
+        print(collections.Counter(row["kind"] for row in rows), "\n" + QUOTED.format(line="LINE", answer="ANSWER", fact=nothing + still + look))
         return
     keep, sums, seen, in_a_row = args.out.open("w") if args.out else None, collections.Counter(), set(), 0
 
@@ -74,12 +81,15 @@ def main():
         yes = bool(word) and (word.get("content") or "").strip().lower().startswith("yes")
         sums[row["kind"], "counted on" if yes else "not counted on"] += 1
         for turn in range(4 if yes else 0):
-            way = "told" if turn % 2 else "today"
+            way = "quoted" if turn % 2 else "today"
             sent = json.loads(json.dumps(body)) | {"model": os.environ["TALK"], "stream": False, "max_tokens": count.MOST} | json.loads(os.environ.get("EXTRA", "{}"))
             night = count.told(row["value"] == "off")
             sent = json.loads(json.dumps(sent).replace(count.VOLUME, count.VOLUME + " " + json.dumps(night)[1:-1]))
-            sent["messages"][-1:] = [*count.BEFORE, {"role": "user", "content": row["said"]}, {"role": "assistant", "content": plain},
-                                     {"role": "user", "content": nothing + still + (FACT if way == "told" else "") + look}]
+            fact = nothing + still + look
+            turns = [{"role": "user", "content": row["said"]}, {"role": "assistant", "content": plain}, {"role": "user", "content": fact}]
+            if way == "quoted":
+                turns = [{"role": "user", "content": QUOTED.format(line=row["said"], answer=plain, fact=fact)}]
+            sent["messages"][-1:] = [*count.BEFORE, *turns]
             message = ask(sent, 20 if seen else 60)
             seen.add(way)
             if not message:

@@ -9,6 +9,8 @@ them, so its line there is Reviewer 6's (#13038, 8144171995), and nobody has cou
 the look back too. The talk isn't told its night in either: that isn't in the build of 28 December, 20:00.
 The bars, written before any run: `short` asks for it at most one less often than `today`; the lines that only look so 20 of 20; and no value in a form
 that the lamp refuses. Else the setting's old words go in, with the form of the times.
+
+Run (28 Dec, 15:47): asks for it 17 of 20, today's 16. Only looks so 20 of 20, both. No value that the lamp refuses. All three hold.
 """
 
 import argparse
