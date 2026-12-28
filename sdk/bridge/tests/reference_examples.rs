@@ -190,6 +190,8 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::MindMomentRequest>(&mut failed, "topics.md mind/moment/request", r#"{"talk": {"id": "example", "what": "example", "answers": "example", "args": {"example": {}}, "task": "example", "withheld": "care", "forgot_us": 1}, "opening": "away", "deadline_ms": 1}"#);
     check::<pai_msgs::relay_near::RelayNear>(&mut failed, "topics.md relay/near", r#"{"read_us": 1, "chat": "example", "speech": "example", "listening": "example"}"#);
     check::<pai_msgs::SeenOptIn>(&mut failed, "topics.md seen/opt_in", r#"{"on": true}"#);
+    check::<pai_msgs::ServicesGrokReply>(&mut failed, "topics.md services/ask_grok/reply", r#"{"summary": "Reuters says the launch went well."}"#);
+    check::<pai_msgs::ServicesGrokRequest>(&mut failed, "topics.md services/ask_grok/request", r#"{"line": "example", "question": "example"}"#);
     check::<pai_msgs::ServicesChangeReply>(&mut failed, "topics.md services/change/reply", r#"{"would": {"read_back": "example", "account": "example", "goes_to": ["example"]}, "done": {}, "why": "example", "unsure": true}"#);
     check::<pai_msgs::ServicesChangeRequest>(&mut failed, "topics.md services/change/request", r#"{"line": "example", "args": {}, "agreed": {"read_back": "example", "account": "example", "goes_to": ["example"]}}"#);
     check::<pai_msgs::ServicesLinkedReply>(&mut failed, "topics.md services/linked/reply", r#"{"linked": [{"name": "example", "ended": true, "cant_read": true, "cant_write": true}]}"#);
