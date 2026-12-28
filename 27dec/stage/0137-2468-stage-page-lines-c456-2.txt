@@ -1,0 +1,28 @@
+401 pages; the clocks laid on each other by 270 steps, -0.4 s apart, nine in ten within 0.0 s
+
+## 01:03 to 01:19: 388 pages
+
+| the line says | checked | wrong | in 100 | and how | clock of the first and the last | couldn't be checked |
+|---|---:|---:|---:|---|---|---:|
+| **how long ago it spoke itself** | 169 | 10 | 5.9 | it was later 10 | 01:07 to 01:08 | 2 |
+| how its body stands | 275 | 0 | 0.0 |  |  | 0 |
+| how long ago somebody spoke | 274 | 0 | 0.0 |  |  | 1 |
+| that somebody is speaking | 55 | 0 | 0.0 |  |  | 0 |
+| that somebody is here | 273 | 0 | 0.0 |  |  | 2 |
+| that it is speaking | 92 | 0 | 0.0 |  |  | 0 |
+| that nobody has answered it | 162 | 0 | 0.0 |  |  | 2 |
+| for how long somebody has been speaking | 54 | 0 | 0.0 |  |  | 1 |
+| that others have talked to each other | 5 | 0 | 0.0 |  |  | 0 |
+| for how long its body has stood so | 0 | – | – | | | 275 |
+| for how long somebody has been here | 0 | – | – | | | 273 |
+| how long ago it last moved | 0 | – | – | | | 9 |
+| that a part doesn't work: tasks | 0 | – | – | | | 275 |
+| that it has the time to itself | 0 | – | – | | | 18 |
+| that it hasn't moved | 0 | – | – | | | 9 |
+| that it sees no face | 0 | – | – | | | 275 |
+| that somebody is turned to it or talking with it | 0 | – | – | | | 257 |
+| which light it shows | 0 | – | – | | | 275 |
+
+113 of these pages lie where the bus wasn't recorded: not checked.
+
+**Bars:** wrong more than 5 in 100: how long ago it spoke itself. Pages with at least one wrong line: 10 of 275, met (1 in 5).
