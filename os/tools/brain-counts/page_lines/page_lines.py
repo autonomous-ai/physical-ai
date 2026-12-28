@@ -17,7 +17,7 @@ that, so the two would agree in every mistake. The two clocks are laid on each o
 | somebody is here, and for how long | such a face, a line settled as said to it, or a hand on it (`controls/touch`), within 100 s; and no hole of three minutes in all that time |
 | somebody sits at the desk, for how long | such a face, no hole of three minutes (the eyes forgive two) |
 | somebody last spoke, nothing said for so long, somebody speaks now | `hearing/line`, `hearing/turn`, `speaker/played` |
-| the body, the light, that it speaks now | `body/posture`, `light/state` and `light/show`, `speaker/played` |
+| the body, the light (and whose, in what and for how long another one), that it speaks now | `body/posture`, `light/drawn`, or the light chosen while a feeling breathes in it (`light/show`), `speaker/played` |
 | it can't make out sounds | `gate/senses` open and `ears/level` coming |
 | a part doesn't work | that part's own topic, coming all the while |
 | nobody has answered what it said | a line settled as said to it since |
@@ -29,11 +29,11 @@ the eyes on a thing, the picture's description and what is told of memory are ch
 import argparse, base64, bisect, collections, datetime, gzip, json, pathlib, re, sys  # noqa: E401
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
-TOPICS = ("humans/faces/tracked", "call/verdict", "hearing/line", "hearing/turn", "speaker/played", "voice/saying", "body/posture", "light/state", "light/show", "gate/senses", "ears/level",
+TOPICS = ("humans/faces/tracked", "call/verdict", "hearing/line", "hearing/turn", "speaker/played", "voice/saying", "body/posture", "light/drawn", "light/show", "gate/senses", "ears/level",
           "thought/step", "controls/touch", "voice/state", "tasks/progress", "attention/focus", "body/now", "expression/state")
 # Each part by the name the page has for it, and what it says all the while it works.
 PART = {"body": "body/posture", "voice": "voice/state", "ears": "ears/level", "eyes": "humans/faces/tracked", "gate": "gate/senses", "tasks": "tasks/progress", "attention": "attention/focus",
-        "expression": "expression/state", "light": "light/state"}
+        "expression": "expression/state", "light": "light/drawn"}
 TOPIC = re.compile(r'"(?:t|topic)"\s*:\s*"([^"]+)"')
 NEAR_MS, HERE_MS, HOLE_MS = 1_500, 100_000, 180_000
 LONG = r"(\d+) (s|min|h)(?: (\d+) min)?"
@@ -97,9 +97,11 @@ class Bus:
             return body.get("state")
         if topic == "body/posture":
             return body.get("stand"), body.get("share")
-        if topic in ("light/state", "light/show"):
-            light = body if topic == "light/state" else (body.get("request") or {}).get("light")
-            return (bool(light.get("on")), light.get("colour"), light.get("level")) if light else None
+        if topic == "light/drawn":
+            return lit(body)
+        if topic == "light/show":        # a feeling breathes in a light that was chosen: the page tells that one, and is right to
+            asked = body.get("request") or {}
+            return lit(body.get("chosen")), lit(asked.get("light")), (asked.get("claim") or {}).get("source") in SIGNS
         if topic == "gate/senses":
             return bool(body.get("open"))
         return body.get("id") if topic == "thought/step" else True
@@ -145,6 +147,30 @@ def hole(times, holes, since, until):
         return until - since > HOLE_MS
     n = bisect.bisect_left(holes, times[first])
     return times[first] - since > HOLE_MS or until - times[final - 1] > HOLE_MS or n < len(holes) and holes[n] < times[final - 1]
+
+
+def lit(light):
+    return (bool(light.get("on")), light.get("colour"), light.get("level")) if light else None
+
+
+# Shown over the light for a moment. The page tells the light under it (`WorldState.self.light`).
+SIGNS = ("expression-called", "expression-notice", "expression-startled", "expression-waits_for_them")
+WHOSE = ("the person's own light", "the light a person asked you for", "the light you asked for", "your mood's glow", "the light of the skill", "a skill's light",
+         "the light a paired computer asked for", "the light the app is showing", "a light another part of you asked for")
+
+
+def light_apart(line, told, bus, at):
+    """How the light the page tells differs from the one drawn: whose the page says it is, in what, and how long the drawn one had been so. Fixed words alone."""
+    whose = next((one for one in WHOSE if one in line), "nobody's")
+    n = since = bisect.bisect_right(bus.at["light/drawn"], at) - 1
+    if n < 0:
+        return f"{whose}, none drawn before"
+    on, colour, level = bus.what["light/drawn"][n]
+    what = "told off, was on" if told[0] and on else "told on, was off" if not told[0] and not on else "the colour" if (colour or "").replace("_", " ") != told[1] else "the level alone" if str(level) != told[2] else "right a moment before"
+    while since and bus.what["light/drawn"][since - 1] == bus.what["light/drawn"][n]:
+        since -= 1
+    age = at - bus.at["light/drawn"][since]
+    return f"{whose}: {what}, so for {'under 3 s' if age < 3_000 else 'under 10 s' if age < 10_000 else 'under 1 min' if age < 60_000 else 'over 1 min'}"
 
 
 def fits(age, low, high):
@@ -208,9 +234,11 @@ def check(page, at, bus):
             "another height" if any(stand == body[1] for stand, _ in stands) else "another stand")
     light = find(r"Your light now: (?:(off)|([a-z ]+) at level (\d))")
     if light:
-        lights = bus.around("light/state", at) + bus.around("light/show", at)
+        drawn = bus.around("light/drawn", at)
+        shows = bus.around("light/show", at)
+        lights = drawn + [chosen for chosen, breathes, _ in shows if chosen and breathes in drawn]
         want = (lambda one: not one[0]) if light[1] else (lambda one: one[0] and one[2] == int(light[3]) and (one[1] or "").replace("_", " ") == light[2])
-        say("which light it shows", None if not lights else "" if any(map(want, lights)) else "another light")
+        say("which light it shows", None if not drawn else "" if any(map(want, lights)) else None if any(sign for *_, sign in shows) else light_apart(light.string, light.groups(), bus, at))
     doing = find(r"What you are doing now: (.*)")
     if doing and "speaking (" in doing[1]:
         played = bus.at["speaker/played"]
@@ -296,7 +324,7 @@ def test():
         send(s, "gate/senses", open=True)
         send(s, "ears/level", level_db=-40)
         send(s, "body/posture", stand="standing", share=70)
-        send(s, "light/state", on=True, colour="warm", level=1)
+        send(s, "light/drawn", on=True, colour="warm", level=1)
     send(200, "hearing/line", words="x")
     send(201, "call/verdict", settled=True, called={"open": True})
     send(900, "hearing/line", words="x")
@@ -313,7 +341,7 @@ def test():
                 "Your body: folded, 0% up, for 1 min.", "Your light now: blue at level 3 of 5, x.", "Nothing has been said for 5 min.", "Not working in you now: body, for 5 min: x; memory, for 1 h.",
                 "People have talked here since then, to each other or on the phone, not to you.")
     assert then == {"how many are in view": "told of more than there were", "that somebody is here": "no face, no word to it and no hand for over 100 s", "that it can't make out sounds": "the gate was open and the microphone heard",
-                    "how its body stands": "another stand", "which light it shows": "another light", "that nothing has been said": "somebody spoke, or it did", "that a part doesn't work: body": "it was at work",
+                    "how its body stands": "another stand", "which light it shows": "nobody's: the colour, so for over 1 min", "that nothing has been said": "somebody spoke, or it did", "that a part doesn't work: body": "it was at work",
                     "that a part doesn't work: another": None, "that others have talked to each other": ""}, then
     gone = told(1100, "You see no face now. The last one you saw was 13 min ago. Someone last spoke here 3 min ago.")
     assert gone == {"that it sees no face": "", "how long ago the last face was": "", "how long ago somebody spoke": ""}, gone
@@ -321,6 +349,17 @@ def test():
     assert both == {"that somebody is speaking": None, "that nothing has been said": "somebody was speaking just then"}, both
     late = told(1100, "You see no face now. The last one you saw was 2 min ago. Someone last spoke here 9 s ago.")
     assert late["how long ago the last face was"] == "it was longer ago" and late["how long ago somebody spoke"] == "it was longer ago", late
+    off = told(1100, "Your light now: off, your mood's glow, since 5 s ago.")
+    assert off == {"which light it shows": "your mood's glow: told off, was on, so for over 1 min"}, off
+    low = told(1100, "Your light now: warm at level 3 of 5, the light of the skill x, since 5 s ago.")
+    assert low == {"which light it shows": "the light of the skill: the level alone, so for over 1 min"}, low
+    send(1099.5, "light/show", chosen={"on": True, "colour": "blue", "level": 3}, request={"light": {"on": True, "colour": "warm", "level": 1}})
+    bus.settle()
+    breathes = told(1100, "Your light now: blue at level 3 of 5, breathe, the light you asked for, since 5 s ago.")
+    assert breathes == {"which light it shows": ""}, breathes
+    send(1099.6, "light/show", request={"claim": {"source": "expression-called"}, "light": {"on": True, "colour": "warm", "level": 1}})
+    bus.settle()
+    assert told(1100, "Your light now: red at level 3 of 5, your mood's glow, since 5 s ago.") == {"which light it shows": None}
     show("a test", [(t + 1_100_000, "r-1", "A new moment (clock).\nSomeone has been here with you for 18 min.")] * 60, bus, 0)
     print("\nok")
 
