@@ -60,7 +60,7 @@ use std::time::Duration;
 use pai_ipc::act_ask::{self, NotDone};
 use pai_msgs::{
     ActFrom, ActRequest, ActionKind, AnswerEnd, Drawn, DrawnMove, DrawnPath, Light, LightPattern,
-    PatternKind, TalkPiece, Went,
+    PatternKind, RobotOutcome, TalkPiece, Went,
 };
 use serde_json::{Value, json};
 
@@ -1219,6 +1219,8 @@ fn said_by_act(
         Ok(end) => match end.outcome {
             Went::Did => ("finished", None),
             Went::Cut => ("cut_short", end.why),
+            // Nobody knows how far it came, as of a move: "dropped" would say that nobody heard it.
+            went if RobotOutcome::is_not_known(went, end.why.as_deref()) => ("cut_short", end.why),
             Went::Dropped | Went::Failed if stopped() => {
                 dropped(&format!("dropped: {STOPPED_BY_ASKER}"))
             }
@@ -1888,6 +1890,31 @@ mod tests {
             frames: vec![[0; 5], [70_000, 0, 0, 0, 0], [0; 5]],
         };
         assert!(answer(&mut lamp, "c_1", 6, &far).is_err());
+    }
+
+    /// A line whose end nobody knows may have been heard, so its computer isn't told that it was dropped. One the voice
+    /// had no way to say was.
+    #[test]
+    fn a_line_nobody_knows_the_end_of_isnt_told_as_never_said() {
+        let ends =
+            |ask: &ActRequest| match ask.piece.as_ref().map_or("", |piece| piece.text.as_str()) {
+                "one" => ("failed", Some("not_known")),
+                "two" => ("failed", Some("no_service")),
+                _ => ("cut", Some("stopped")),
+            };
+        let (mut lamp, _act, told) = with_acts(given, ends);
+        for (text, how, why) in [
+            ("one", "cut_short", "not_known"),
+            ("two", "dropped", "dropped: no_service"),
+            ("three", "cut_short", "stopped"),
+        ] {
+            let say = op(&json!({"id": 5, "op": "say", "text": text}).to_string());
+            answer(&mut lamp, "c_1", 5, &say).unwrap();
+            assert_eq!(
+                told.recv_timeout(Duration::from_secs(5)).unwrap().1,
+                json!({"ev": "done", "re": 5, "how": how, "why": why})
+            );
+        }
     }
 
     /// The pairing cue (#7471): one light request, the ring's own "something
