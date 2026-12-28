@@ -5,6 +5,7 @@
 use pai_msgs::{EARS_SILENCE_DB, RoomSound, SuddenSound};
 use std::collections::VecDeque;
 
+pub mod both;
 pub mod bus_input;
 pub mod classes;
 pub mod named;
