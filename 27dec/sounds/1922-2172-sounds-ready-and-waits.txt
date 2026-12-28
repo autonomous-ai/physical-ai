@@ -1,0 +1,29 @@
+67 answers heard, 67 of them with the moment their sound came
+from the ask until its sound is here: the middle 328 ms, nine in ten 547
+from there until it is heard: the middle 162 ms, nine in ten 1860
+
+| waits for | in how many over 0.2 s | over 0.5 s | mean of all, ms | the longest |
+|---|---:|---:|---:|---:|
+| they talk | 5 | 4 | 215 | 6842 |
+| the asker | 0 | 0 | 0 | 0 |
+| not judged | 10 | 9 | 230 | 3577 |
+| its own | 0 | 0 | 0 | 0 |
+| nothing | 13 | 7 | 235 | 2314 |
+
+the lines not judged, where that took over 0.2 s, were in the end: no words 7, for the lamp 2, for somebody else 1
+
+the longest:
+  16:43:33  288 + 7577 ms: they talk 4000, not judged 3577  (no words)  17af3.33bcde-5308-s1
+  16:31:56  335 + 7532 ms: they talk 6842, not judged 690  (no words)  17af3.33bcde-4737-s1
+  16:56:11  253 + 3276 ms: not judged 3250  (no words)  f3.33bcde-6245-p2-s1
+  15:13:56  287 + 2970 ms: not judged 1900, they talk 1070  (for the lamp)  b17af3.33bcde-446-s1
+  17:57:28  300 + 2579 ms: they talk 1750, not judged 829  (no words)  17af3.33bcde-9813-s1
+  14:01:20  483 + 2314 ms: nothing 2314  6e245b.32a92a-173-s1
+  14:01:27  283 + 1860 ms: nothing 1860  6e245b.32a92a-190-s1
+  14:51:40  458 + 1821 ms: not judged 1730, they talk 90  (no words)  e245b.32a92a-1284-s1
+  17:57:07  279 + 1502 ms: not judged 1480  (for the lamp)  f3.33bcde-9794-p3-s1
+  15:14:03  261 + 983 ms: not judged 653, they talk 330  (for somebody else)  b17af3.33bcde-451-s1
+  14:01:34  463 + 962 ms: nothing 962  6e245b.32a92a-195-s1
+  12:26:19  321 + 941 ms: nothing 941  7de05.310617-1692-s1
+  10:43:38  447 + 869 ms: nothing 869  a4a55.2a3848-1229-s1
+  10:47:47  297 + 855 ms: nothing 855  c12a57.2ff2ca-210-s1
