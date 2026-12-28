@@ -1,0 +1,14 @@
+11 played lines with a better reading; the journal's end of it +0.34 s from its words in the middle, -1.36 to +0.35
+
+| who had it first | lines | every word right | words missing | another word | more words | behind the last word, s |
+|---|---:|---:|---:|---:|---:|---:|
+| live | 3 | 0 (0) | 0 | 1 | 2 | 0.91 |
+| whole | 3 | 2 (66) | 0 | 1 | 0 | 0.90 |
+| neither | 5 | 5 (100) | 0 | 0 | 0 | 0.64 |
+
+| wrong | at | called | who | what | played words lost | others there |
+|---|---|---|---|---|---|---:|
+| t1229c-settings24 set-01 | 06:05:56 | yes | live | another word | please | 2 |
+| t1229c-settings24 set-06 | 06:08:02 | yes | live | more words | none | 1 |
+| t1229c-settings24 set-08 | 06:09:10 | yes | live | more words | none | 1 |
+| t1229c-settings24 set-09 | 06:09:51 | yes | whole | another word | light blue | 2 |

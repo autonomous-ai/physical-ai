@@ -1,0 +1,74 @@
+55 played lines in 2 lists; 0 with no line at all, 23 heard as two or more, 0 where a reader failed
+
+## pai-hear, the words that count: 55 of 55 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a call at rest | 4 | 2 (50) | 80.0 | 3 of 4 | 2 | 0.23 s, nine in ten by 0.91 |
+| a call in a talk | 36 | 31 (86) | 98.2 | 34 of 36 | 22 | 0.38 s, nine in ten by 0.90 |
+| a long one | 2 | 2 (100) | 100.0 | 2 of 2 | 2 | 0.32 s, nine in ten by 0.41 |
+| a word or two | 1 | 1 (100) | 100.0 | 1 of 1 | 0 | 0.76 s, nine in ten by 0.76 |
+| without its name | 12 | 9 (75) | 91.8 | 0 of 0 | 7 | 0.40 s, nine in ten by 0.82 |
+| all | 55 | 45 (81) | 96.3 | 40 of 43 | 33 | 0.38 s, nine in ten by 0.90 |
+the words too many: in front, other words, 2 + in the middle, other words, 1: 1 lines; in the middle, other words, 1: 1 lines
+what is wrong: another word 6, words missing 2, more words 2
+
+## Parakeet, the first words: 9 of 55 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a call at rest | 3 | 2 (66) | 80.0 | 3 of 3 | 2 | 0.19 s, nine in ten by 0.22 |
+| a call in a talk | 6 | 2 (33) | 78.6 | 3 of 6 | 2 | 0.20 s, nine in ten by 0.27 |
+| all | 9 | 4 (44) | 78.9 | 6 of 9 | 4 | 0.19 s, nine in ten by 0.27 |
+the words too many: behind, other words, 1 + in front, other words, 2: 1 lines; behind, other words, 1 + in front, other words, 1: 1 lines
+what is wrong: another word 3, more words 2
+
+## Nova, the better words: 54 of 55 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a call at rest | 4 | 2 (50) | 80.0 | 3 of 4 | 1 | 0.83 s, nine in ten by 1.19 |
+| a call in a talk | 35 | 30 (85) | 98.1 | 33 of 35 | 20 | 0.39 s, nine in ten by 0.94 |
+| a long one | 2 | 2 (100) | 100.0 | 2 of 2 | 2 | 0.32 s, nine in ten by 0.42 |
+| a word or two | 1 | 1 (100) | 100.0 | 1 of 1 | 0 | 0.76 s, nine in ten by 0.76 |
+| without its name | 12 | 9 (75) | 91.8 | 0 of 0 | 7 | 0.40 s, nine in ten by 0.82 |
+| all | 54 | 44 (81) | 96.2 | 39 of 42 | 30 | 0.42 s, nine in ten by 0.94 |
+the words too many: in front, other words, 2 + in the middle, other words, 1: 1 lines; in the middle, other words, 1: 1 lines
+what is wrong: another word 6, words missing 2, more words 2
+
+read by the quick reader alone: 1 lines, right 1; by the good one: 54, right 44
+of the quick one's, one line each and only words too many: 0; right at a pause and longer at the end: 0, too long at the pause already: 0, never told before the end: 0
+
+| a line read whole more than once | who had the last word | lines |
+|---|---|---:|
+| right, and wrong in the end | the last by nova, better | 2 |
+| the same | the last by nova, at its end | 20 |
+| the same | the last by nova, better | 3 |
+| the same | the last by parakeet, not_read | 1 |
+| wrong, and right in the end | the last by nova, at its end | 3 |
+
+the quick reader's lines that nobody went on with after the pause: 1, and 0 whose turns aren't in the record, 0 where the turns and the length of the speech disagree
+changed by what came behind: 0
+
+of 43 calls by name: judged a stop or a wait 0, answered aloud 42, that answer broken off 1
+
+both had it, 8: right both 1, Parakeet alone 2, Nova alone 3
+
+| | lines | every word right in the end |
+|---|---:|---:|
+| voice Daniel | 37 | 30 |
+| voice Karen | 6 | 4 |
+| voice Moira | 6 | 6 |
+| voice Samantha | 6 | 5 |
+| list t1229c-pm-evening | 32 | 26 |
+| list t1229c-settings24 | 23 | 19 |
+
+| wrong in the end | voice | kind | lines | played words lost | others there | first words | better words |
+|---|---|---|---:|---|---:|---|---|
+| t1229c-pm-evening 02-day | Daniel | without its name | 2 | it | 0 | - | words missing |
+| t1229c-pm-evening 06-cancel | Daniel | a call in a talk | 2 | timer | 0 | - | words missing |
+| t1229c-pm-evening 12-shorter | Daniel | without its name | 4 | can | 3 | - | another word |
+| t1229c-pm-evening 24-phone1 | Daniel | without its name | 1 | meet at 8 | 2 | - | another word |
+| t1229c-pm-evening 26-sister | Daniel | a call in a talk | 1 | fourth of | 1 | - | another word |
+| t1229c-pm-evening 29-dentist | Daniel | a call in a talk | 2 | dentist | 1 | - | another word |
+| t1229c-settings24 set-01 | Karen | a call at rest | 1 | please | 2 | right | another word |
+| t1229c-settings24 set-06 | Samantha | a call in a talk | 1 | none | 1 | more words | more words |
+| t1229c-settings24 set-08 | Daniel | a call in a talk | 1 | none | 1 | right | more words |
+| t1229c-settings24 set-09 | Karen | a call at rest | 1 | light blue | 2 | another word | another word |
