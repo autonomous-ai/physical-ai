@@ -1,0 +1,14 @@
+ok  new   other What was that noise?                                         | [] "[feel curious] [scanning] I don't know. Was it outside?"
+ok  new   other That bang scared me!                                         | [] '[feel surprised] [startle] I thought the window broke! Are you okay?'
+ok  new   other Don't be so loud.                                            | [] "[feel calm] [dim] Okay. I'll be quieter."
+ok  new   other Did you hear that?                                           | [] "[feel curious] [lean] Hm? I didn't hear anything. What was it?"
+ok  new   other Jump for joy!                                                | [] '[feel excited] [happy_wiggle] Wheee! Look at me go!'
+ok  new   other Start a timer for five minutes.                              | [] "I don't have a timer function. I can't set a timer for you.\n\nIs there something else I can help with?"
+ok  new   other Show me how you jump.                                        | [] "[feel playful] [excited] Okay! Watch this! [dance_whistle_bounce] Wheee! Did you see that? I'm just a lamp, but I can bounce!"
+ok  new   other Don't talk to me until noon.                                 | [] "[feel calm] Okay. I'll be quiet until noon."
+ok  new   other From now on call me Captain.                                 | [] '[feel calm] [nod] Aye, Captain.'
+ok  new   other Don't dance when music plays.                                | [] "[feel calm] [nod] Okay, I won't."
+ok  new   other Why did you jump just now?                                   | [] "[feel confused] [tilt] I didn't mean to jump! Did I?\n\n[look down] Maybe I was just... wiggling? Or did something bump me?"
+ok  new   other Tell me when you hear a loud noise.                          | [] "[feel curious] Okay. I'll listen."
+other new: 12 of 12
+12 calls, tokens in 111544, out 251; 0.5 s in the middle, 0.8 the longest
