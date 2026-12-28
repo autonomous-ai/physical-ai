@@ -3169,8 +3169,10 @@ impl Stream {
             && self.lines.is_empty()
             && again.is_empty()
             && self.let_go == 0
-            // Said over an answer, a move that failed or what a look-up brought, it was untrue: they stand below.
+            // Said over an answer, a move that failed or what a look-up brought, it was untrue: they stand below. So does
+            // an act it has just asked for.
             && self.looking.is_empty()
+            && self.saying.iter().all(|say| say.talk)
             && !(self.past.iter())
                 .filter(|past| since.is_none_or(|after| past.came_us > after))
                 .any(Happening::is_told)

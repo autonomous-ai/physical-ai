@@ -24,6 +24,17 @@ learning: none yet\n\
 actions:\n\
 - body: glance {\"at\": \"face\"}\n\
 - light: warm\n";
+/// The same, with no act asked for: with one under way it isn't true that nothing is new.
+const MOVES_NOT: &str = "seeing: a man at the desk, typing\n\
+listening: nothing\n\
+people: one, the owner\n\
+mood: calm\n\
+awareness: he is busy\n\
+thought: let him work\n\
+habits: none\n\
+action selection: a small glance, no words\n\
+learning: none yet\n\
+actions: none";
 
 #[test]
 fn a_record_gives_its_nine_answers_and_actions() {
@@ -5381,7 +5392,7 @@ async fn no_picture_of_who_has_gone_goes_with_another() {
 /// described last (#13006).
 #[tokio::test]
 async fn ten_pictures_when_something_moves_or_someone_speaks_and_one_when_nothing_does() {
-    let model = Scripted::new((0..6).map(|_| Turn::says(&[RECORD])).collect());
+    let model = Scripted::new((0..6).map(|_| Turn::says(&[MOVES_NOT])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
     // Eleven pictures a third of a second apart, the last at `to_us`, each with what changed.
     let eleven = |to_us: u64, changed: [u8; 11]| -> Vec<Frame> {
@@ -6004,7 +6015,7 @@ fn the_cameras_permission_holds_only_while_the_gate_says_open() {
 /// #12464, item 1).
 #[tokio::test]
 async fn a_new_picture_comes_with_what_it_saw_before_and_is_never_nothing_new() {
-    let model = Scripted::new((0..12).map(|_| Turn::says(&[RECORD])).collect());
+    let model = Scripted::new((0..12).map(|_| Turn::says(&[MOVES_NOT])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
     let settle = || tokio::time::sleep(Duration::from_millis(20));
     let picture = |at_us: u64| Fresh {
@@ -8447,6 +8458,12 @@ async fn an_act_it_asked_for_is_told_until_it_is_over() {
         assert_eq!(has, [true, true, false], "{line}: {asked:?}");
         // A light is told where it is.
         assert!(!asked[0].contains("your act: light"), "{}", asked[0]);
+        // "Nothing new" stood right above it.
+        let nothing: Vec<bool> = asked
+            .iter()
+            .map(|words| words.contains("Nothing new since"))
+            .collect();
+        assert_eq!(nothing, [false, false, true], "{asked:?}");
     }
 }
 
