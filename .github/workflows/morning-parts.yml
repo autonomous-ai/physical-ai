@@ -44,7 +44,7 @@ jobs:
           path: ${{ runner.temp }}
           run-id: ${{ env.BUILD }}
           github-token: ${{ github.token }}
-      - name: Play only the named component fixtures, once
+      - name: Diagnose the failed sound fixture alone
         working-directory: os
         run: |
-          python3 -BI tools/morning-parts/parts.py "$RUNNER_TEMP/lampos-tests.tar.zst"
+          python3 -BI tools/morning-parts/parts.py "$RUNNER_TEMP/lampos-tests.tar.zst" --sound-diagnostic
