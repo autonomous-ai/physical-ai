@@ -7006,8 +7006,10 @@ def smoke_calls(report, case, zero, calls, ends):
     wrong += [f"{case['heard_s'] - before[-1]:.0f} s without a call before he had heard it"] if before and case["heard_s"] - before[-1] > SMOKE_AGAIN_S else []
     after = [s for s in at if s > case["heard_s"] + SMOKE_HEARD_S]
     wrong += [f"said {len(after)} more time(s) after his word"] if after else []
-    lifts = [m for m in ends if "curious" in str(m.payload.get("what")) and m.payload.get("outcome") == "did"]
-    report.check(len(lifts) >= len(at), "it-lifts-each-time", f"{len(lifts)} lift(s) of the head for {len(at)} call(s)")
+    # Each call has a lift of its own, which ends before the next one begins.
+    lifts = [(m.at_us - zero) / 1e6 for m in ends if "curious" in str(m.payload.get("what")) and m.payload.get("outcome") == "did"]
+    without = [s for s, till in zip(at, at[1:] + [at[-1] + SMOKE_AGAIN_S]) if not any(s <= lift < till for lift in lifts)]
+    report.check(not without, "it-lifts-each-time", f"{len(at) - len(without)} of {len(at)} calls with a lift of the head")
     return wrong
 
 

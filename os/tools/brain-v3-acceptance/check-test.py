@@ -13,6 +13,7 @@ import math
 import os
 import sys
 import tempfile
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -5862,6 +5863,23 @@ def main():
     expect("task: decisions on another clock are still placed by the recording's order",
            (0 if "PASS run-on-the-asking" in printed and "PASS task-did" in printed else 1, printed), 0)
 
+    # The smoke warning's calls, each with a lift of its own: one before the first call stood in for the last one's (Results, 28 Dec).
+    def smoke(calls, lifts, talks=None):
+        at = lambda s, **told: types.SimpleNamespace(at_us=s * 1e6, payload=told)
+        said = types.SimpleNamespace(check=lambda good, name, words: seen.append((good, words)))
+        seen = []
+        wrong = check.smoke_calls(said, {"at_s": 0, "talks_s": talks, "heard_s": 112}, 0, [at(s) for s in calls],
+                                  [at(s, what="act.curious", outcome="did") for s in lifts])
+        good = not wrong and all(good for good, _ in seen)
+        return (0 if good else 1, " ".join([*wrong, *(words for _, words in seen)]))
+    calls = [48, 60, 72, 84, 96, 108]
+    lifts = [s + 2 for s in calls]
+    expect("smoke: called each breath until heard, with a lift each, passes", smoke(calls, lifts, [25, 95]), 0)
+    expect("smoke: a lift before the first call is none of the last one's", smoke(calls, [32, *lifts[:-1]]), 1, "5 of 6 calls")
+    expect("smoke: one lift for six calls fails", smoke(calls, lifts[:1]), 1, "1 of 6 calls")
+    expect("smoke: called on after his word fails", smoke([*calls, 120], [*lifts, 122]), 1, "after his word")
+    expect("smoke: said once and left fails", smoke(calls[:1], lifts[:1]), 1, "not said again")
+    expect("smoke: kept back until his talk is over fails", smoke([97, 109], [99, 111], [25, 95]), 1, "waited for the end")
     print(f"{len(FAILED)} failed")
     return 1 if FAILED else 0
 
