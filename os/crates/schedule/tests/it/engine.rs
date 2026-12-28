@@ -1,4 +1,4 @@
-use pai_msgs::{ClockStamp, ScheduleDue};
+use pai_msgs::{ClockStamp, ScheduleDue, ScheduledKind};
 use pai_schedule::{
     engine::{Engine, MAX_ITEMS, Persistence},
     protocol::{Asker, Guard, MAX_REPLY_BYTES, Request},
@@ -65,7 +65,6 @@ fn set(engine: &mut Engine<Disk>, at: &ClockSample, seconds: u64) -> Value {
         .answer(
             Request::Set {
                 wake: false,
-                remind: false,
                 person: None,
                 guard: guard(engine),
                 text: "Call Maria".into(),
@@ -81,7 +80,6 @@ fn create(engine: &mut Engine<Disk>, at: &ClockSample, when: When) -> Value {
         .answer(
             Request::Set {
                 wake: false,
-                remind: false,
                 person: None,
                 guard: guard(engine),
                 text: "Check the calendar".into(),
@@ -200,55 +198,6 @@ fn absent_voice_neither_consumes_due_nor_rewrites_the_store_on_every_tick() {
     }
     assert_eq!(disk.0.lock().unwrap().writes, writes);
 }
-/// On the phone only the sound comes. That ends a timer. What somebody wanted to be told of in a minute is still owed, as it
-/// is for a time by the clock, also after the program began again.
-#[test]
-fn a_ring_ends_a_timer_and_never_what_they_wanted_to_be_told_of() {
-    for remind in [false, true] {
-        let disk = Disk::default();
-        let mut e = open(disk.clone(), &now(0));
-        e.answer(
-            Request::Set {
-                wake: false,
-                remind,
-                person: None,
-                guard: guard(&e),
-                text: "Call Ana".into(),
-                when: When::After { seconds: 60 },
-            },
-            &now(0),
-        )
-        .unwrap();
-        let view = get(&mut e, &now(0), 1);
-        let kind = if remind { "reminder" } else { "timer" };
-        assert_eq!(view["kind"], kind, "{view}");
-        assert_eq!(view["from_now"] == true, remind, "{view}");
-        let at = now(60_000);
-        e.tick(&at).unwrap();
-        let words = due(&e, &at).oldest.unwrap().words.unwrap();
-        assert_eq!(json!(words.kind), kind);
-        let rung = Request::Rung {
-            guard: guard(&e),
-            id: 1,
-            delivery: 1,
-        };
-        e.answer(rung, &at).unwrap();
-        drop(e);
-        let mut e = open(disk, &at);
-        e.tick(&at).unwrap();
-        assert_eq!(due(&e, &at).pending, u32::from(remind));
-        if remind {
-            let heard = Request::Ack {
-                guard: guard(&e),
-                id: 1,
-                delivery: 1,
-            };
-            e.answer(heard, &at).unwrap();
-            assert_eq!(due(&e, &at).pending, 0);
-        }
-    }
-}
-
 #[test]
 fn a_ring_cannot_settle_a_wake_call_or_a_snoozed_occurrence() {
     for wake in [false, true] {
@@ -256,7 +205,6 @@ fn a_ring_cannot_settle_a_wake_call_or_a_snoozed_occurrence() {
         e.answer(
             Request::Set {
                 wake,
-                remind: false,
                 person: None,
                 guard: guard(&e),
                 text: "Train".into(),
@@ -310,7 +258,7 @@ fn a_ring_cannot_settle_a_wake_call_or_a_snoozed_occurrence() {
 }
 
 #[test]
-fn a_phone_call_does_not_hide_the_next_alert_or_consume_a_reminders_words() {
+fn a_phone_call_does_not_hide_the_next_alert_or_consume_anybodys_words() {
     let disk = Disk::default();
     let mut e = open(disk.clone(), &now(0));
     create(
@@ -352,15 +300,19 @@ fn a_phone_call_does_not_hide_the_next_alert_or_consume_a_reminders_words() {
     e.answer(timer.clone(), &later).unwrap();
     let mut e = open(disk, &later);
     assert_eq!(e.answer(timer, &later).unwrap()["rung"], true);
+    // A timer's sound says no more of what it was for than a reminder's: both are still owed, the older first.
     let state = due(&e, &later);
-    assert_eq!(state.oldest.unwrap().id, 1);
-    assert_eq!(state.told.len(), 1);
-    assert!(state.told[0].ring_only);
+    let oldest = state.oldest.unwrap();
+    assert_eq!((oldest.id, oldest.rang, state.pending), (1, true, 2));
+    assert!(state.told.is_empty());
     ack(&mut e, &later, 1, 1);
+    let oldest = due(&e, &later).oldest.unwrap();
+    assert_eq!((oldest.id, oldest.rang), (2, true));
+    assert_eq!(oldest.words.unwrap().kind, ScheduledKind::Timer);
+    ack(&mut e, &later, 2, 1);
     let state = due(&e, &later);
-    assert_eq!(state.pending, 0);
-    assert_eq!(state.told.len(), 2);
-    assert!(!state.told[1].ring_only);
+    assert_eq!((state.pending, state.told.len()), (0, 2));
+    assert!(state.told.iter().all(|one| !one.ring_only));
 }
 
 #[test]
@@ -433,7 +385,6 @@ fn a_lost_create_reply_is_replayed_after_restart_without_a_second_timer() {
     let mut e = open(disk.clone(), &now(0));
     let r = Request::Set {
         wake: false,
-        remind: false,
         person: None,
         guard: guard(&e),
         text: "Tea".into(),
@@ -452,7 +403,6 @@ fn changing_the_payload_of_a_retried_guard_is_a_conflict() {
     set(&mut e, &now(0), 10);
     let r = Request::Set {
         wake: false,
-        remind: false,
         person: None,
         guard: old,
         text: "Different".into(),
@@ -466,7 +416,6 @@ fn an_old_retry_after_another_mutation_cannot_recreate_a_cancelled_timer() {
     let mut e = open(Disk::default(), &now(0));
     let r = Request::Set {
         wake: false,
-        remind: false,
         person: None,
         guard: guard(&e),
         text: "Tea".into(),
@@ -487,7 +436,6 @@ fn automatic_due_updates_preserve_the_last_mutation_receipt() {
     let mut e = open(Disk::default(), &now(0));
     let r = Request::Set {
         wake: false,
-        remind: false,
         person: None,
         guard: guard(&e),
         text: "Tea".into(),
@@ -796,7 +744,6 @@ fn a_commit_error_before_write_stops_the_owner_and_does_not_announce_the_candida
     disk.0.lock().unwrap().fail = true;
     let r = Request::Set {
         wake: false,
-        remind: false,
         person: None,
         guard: guard(&e),
         text: "Tea".into(),
@@ -815,7 +762,6 @@ fn a_commit_then_sync_error_recovers_the_receipt_without_duplicate_creation() {
     disk.0.lock().unwrap().after_commit = true;
     let r = Request::Set {
         wake: false,
-        remind: false,
         person: None,
         guard: guard(&e),
         text: "Tea".into(),
@@ -932,7 +878,6 @@ fn after_a_reboot_with_the_clock_a_day_behind_nothing_calendar_timed_acts_until_
     let made = e.answer(
         Request::Set {
             wake: false,
-            remind: false,
             person: None,
             guard: guard(&e),
             text: "Tea".into(),
@@ -1067,7 +1012,6 @@ fn a_timer_is_counted_without_the_time_of_day_and_gets_its_real_one() {
     let mut e = open(disk.clone(), &at);
     let ask = |e: &Engine<Disk>, when| Request::Set {
         wake: false,
-        remind: false,
         person: None,
         guard: guard(e),
         text: "Tea".into(),
@@ -1289,7 +1233,6 @@ fn capacity_refuses_new_work_without_evicting_a_due_reminder() {
     e.tick(&now(2000)).unwrap();
     let r = Request::Set {
         wake: false,
-        remind: false,
         person: None,
         guard: guard(&e),
         text: "Extra".into(),
@@ -1323,7 +1266,6 @@ fn wrong_store_or_invalid_request_identity_cannot_mutate() {
         let mut e = open(Disk::default(), &now(0));
         let r = Request::Set {
             wake: false,
-            remind: false,
             person: None,
             guard: bad,
             text: "Tea".into(),
@@ -1339,7 +1281,6 @@ fn text_is_unicode_preserving_and_never_silently_truncated() {
     let text = "Nhắc tôi gọi Maria";
     let r = Request::Set {
         wake: false,
-        remind: false,
         person: None,
         guard: guard(&e),
         text: text.into(),
@@ -1350,7 +1291,6 @@ fn text_is_unicode_preserving_and_never_silently_truncated() {
     for text in [" ".into(), "a\nb".into(), "a\0b".into(), "é".repeat(151)] {
         let r = Request::Set {
             wake: false,
-            remind: false,
             person: None,
             guard: guard(&e),
             text,
@@ -1434,7 +1374,6 @@ fn maximum_text_and_repeat_metadata_fit_a_whole_list_reply() {
         g.request_id = "x".repeat(64);
         let r = Request::Set {
             wake: false,
-            remind: false,
             person: None,
             guard: g,
             text: "\"".repeat(300),
@@ -1761,7 +1700,6 @@ fn with_no_known_zone_or_offset_a_clock_time_is_refused_and_minutes_still_work()
                 .answer(
                     Request::Set {
                         wake: false,
-                        remind: false,
                         person: None,
                         guard: guard(&engine),
                         text: "Call Maria".into(),
@@ -1914,7 +1852,6 @@ fn set_when(
         .answer(
             Request::Set {
                 wake: false,
-                remind: false,
                 guard: guard(engine),
                 text: text.into(),
                 when,
@@ -2290,7 +2227,6 @@ fn a_store_from_before_setters_loads_with_every_item_no_persons_and_keeps_the_se
         .answer(
             Request::Set {
                 wake: false,
-                remind: false,
                 guard: guard(&e),
                 text: "x".into(),
                 when: When::After { seconds: 60 },
@@ -2325,7 +2261,6 @@ fn every_is_refused_with_its_switch_off_and_cancelled_whole_with_it_on() {
         .answer(
             Request::Set {
                 wake: false,
-                remind: false,
                 person: None,
                 guard: guard(&e),
                 text: "Drink some water".into(),
@@ -2946,7 +2881,6 @@ fn a_one_time_reminder_just_said_is_cancelled_for_good_and_only_by_its_own_line(
         .answer(
             Request::Set {
                 wake: false,
-                remind: false,
                 person: Some(ANN.into()),
                 guard: guard(&e),
                 text: "Call the plumber".into(),
@@ -3006,7 +2940,6 @@ fn what_is_still_to_come_is_said_soonest_first_with_whose_it_is() {
     let mut one = |seconds: u64, person: Option<&str>| {
         let request = Request::Set {
             wake: false,
-            remind: false,
             person: person.map(str::to_owned),
             guard: guard(&e),
             text: format!("in {seconds}"),

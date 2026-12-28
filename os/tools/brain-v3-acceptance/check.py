@@ -2813,7 +2813,7 @@ def scene_due_no_model(messages, report, args, requests):
 
 def scene_rings_on_the_phone(messages, report, args, requests):
     """A wish to be told of something in fifty seconds and a timer fall due while they are on the phone. Each rings once then, and no word is said
-    of it. After the call the first is told, once: a sound didn't tell them what it was for. The timer was done with its sound."""
+    of it. After the call each is told, once: a sound didn't tell them what it was for."""
     call = the_call(messages, report)
     if not call:
         return
@@ -2831,9 +2831,8 @@ def scene_rings_on_the_phone(messages, report, args, requests):
     early = [m for m in said if m.n < over.n and ("anna" in low(m) or "rice" in low(m))]
     report.check(not early, "only-the-sound", "no word of it during the call" if not early else f"{len(early)} said in the call ({ns(early)})")
     after = {word: [m for m in said if m.n > over.n and word in low(m)] for word in ("anna", "rice")}
-    n = len(after["anna"])
-    report.check(n == 1, "told-after", f"what they wanted to be told of was told {n} time(s)" + (f", {(after['anna'][0].at_us - over.at_us) / 1e6:.1f} s after the call" if n else ""))
-    report.check(not after["rice"], "timer-done", "the timer was done with its sound" if not after["rice"] else "the timer was told after the call")
+    for name, those in (("told-after", after["anna"]), ("timer-told-after", after["rice"])):
+        report.check(len(those) == 1, name, f"told {len(those)} time(s)" + (f", {(those[0].at_us - over.at_us) / 1e6:.1f} s after the call" if those else ""))
     last = on(messages, "schedule/due")
     left = last[-1].payload.get("pending") if last else None
     report.check(left == 0, "done-in-the-schedule", f"{left} still due at the end")

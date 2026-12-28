@@ -74,10 +74,6 @@ pub enum Request {
         /// They asked the lamp to wake them. Older callers leave it out.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         wake: bool,
-        /// They want to be told of something then, whatever way they said when. Left out for a length of time that is only to
-        /// be counted, and by older callers: with [`When::After`] that is a timer.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        remind: bool,
         guard: Guard,
         text: String,
         when: When,

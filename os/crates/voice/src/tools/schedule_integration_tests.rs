@@ -112,7 +112,6 @@ impl Schedule {
                 .answer(
                     Request::Set {
                         wake: false,
-                        remind: false,
                         person: None,
                         guard,
                         text: text.into(),

@@ -226,9 +226,6 @@ struct Item {
     /// Purpose of the call, kept across snoozes and repeats. No inference from its words.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     wake: bool,
-    /// They want to be told of it then ([`Request::Set`]'s `remind`): no timer, though it was set for a time from now.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    remind: bool,
     /// The last missed start of this page. Its next time is independent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     missed: Option<Missed>,
@@ -325,17 +322,11 @@ impl Item {
         self.pending.as_ref().is_some_and(|pending| pending.rang)
     }
 
-    /// Set for a duration from now (`set_timer`'s `After`), the only one
+    /// A timer: a duration from now (`set_timer`'s `After`), the only kind
     /// whose deadline keeps an elapsed clock. A snooze never changes the
     /// original deadline, so a snoozed timer stays a timer (#1595).
-    fn is_from_now(&self) -> bool {
-        self.text.spoken() && self.deadline.elapsed.is_some()
-    }
-
-    /// A timer: a length of time to be counted, done once it has rung. "Remind me in ten minutes to call Ana" is a reminder:
-    /// it is done once its words were heard.
     fn timer(&self) -> bool {
-        self.is_from_now() && !self.remind
+        self.text.spoken() && self.deadline.elapsed.is_some()
     }
 
     /// A timer the room hears ([`visible`]): set with nobody sure, for at
@@ -347,8 +338,7 @@ impl Item {
     /// A timer set for at most [`ROOM_TIMER_MS`]: a kitchen timer's, not a
     /// relative reminder's ("in three weeks, renew my prescription").
     fn short_timer(&self) -> bool {
-        self.is_from_now()
-            && self.deadline.unix_ms.saturating_sub(self.created_unix_ms) <= ROOM_TIMER_MS
+        self.timer() && self.deadline.unix_ms.saturating_sub(self.created_unix_ms) <= ROOM_TIMER_MS
     }
 }
 
@@ -657,7 +647,7 @@ impl State {
                         || m.delivery >= item.delivery
                         || !(time::MIN_UNIX_MS..=time::MAX_UNIX_MS).contains(&m.unix_ms)
                 })
-                || (item.rang() && (item.wake || item.timer() || item.speech().is_none()))
+                || (item.rang() && (item.wake || item.speech().is_none()))
                 || item.pending.as_ref().is_some_and(|p| match &p.blocked {
                     Some(why) => item.text.spoken() || !pai_msgs::is_code(why),
                     None => p.told,
@@ -710,8 +700,6 @@ impl State {
                         || item.request_id != guard.request_id
                         || item.person != *person
                         || item.wake != matches!(receipt.request, Request::Set { wake: true, .. })
-                        || item.remind
-                            != matches!(receipt.request, Request::Set { remind: true, .. })
                         || item.text != Content::new(&receipt.request, text)
                         || item.delivery != 1
                         || item.snooze.is_some()
@@ -1387,9 +1375,6 @@ impl<P: Persistence> Engine<P> {
         if item.text.yours() {
             view["you_do_it"] = json!(true);
         }
-        if item.remind && item.is_from_now() {
-            view["from_now"] = json!(true);
-        }
         view
     }
 
@@ -1902,7 +1887,6 @@ impl<P: Persistence> Engine<P> {
                     .ok_or_else(|| err("full", "Schedule identifiers are exhausted."))?;
                 next.items.push(Item {
                     wake: matches!(request, Request::Set { wake: true, .. }),
-                    remind: matches!(request, Request::Set { remind: true, .. }),
                     id,
                     text: content,
                     missed: None,
@@ -2091,9 +2075,9 @@ impl<P: Persistence> Engine<P> {
                 {
                     return Err(err("not_found", "Wrong delivery kind."));
                 }
-                if ring_only && !next.items[index].timer() {
-                    // Keep the original pending item. Cancellation, snooze and forget
-                    // still reach it, and a restart knows to offer only the words.
+                if ring_only {
+                    // A sound tells nobody what it was for, of a timer neither. Keep the original pending item. Cancellation,
+                    // snooze and forget still reach it, and a restart knows to offer only the words.
                     next.items[index]
                         .pending
                         .as_mut()
@@ -2109,7 +2093,7 @@ impl<P: Persistence> Engine<P> {
                             next.told.remove(0);
                         }
                         next.told.push(ScheduleTold {
-                            ring_only,
+                            ring_only: false,
                             id: *id,
                             delivery: *delivery,
                             words,
@@ -2402,7 +2386,6 @@ mod tests {
             };
             let request = Request::Set {
                 wake,
-                remind: false,
                 guard,
                 text: "Seven".into(),
                 when: When::After { seconds: 60 },
@@ -2480,7 +2463,6 @@ mod tests {
             .answer(
                 Request::Set {
                     wake: false,
-                    remind: false,
                     guard,
                     text: "Tea".into(),
                     when: When::After { seconds: 60 },

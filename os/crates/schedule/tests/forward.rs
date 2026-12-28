@@ -45,7 +45,6 @@ fn guard<P: Persistence>(engine: &Engine<P>) -> Guard {
 fn set<P: Persistence>(engine: &Engine<P>, when: When) -> Request {
     Request::Set {
         wake: false,
-        remind: false,
         person: None,
         guard: guard(engine),
         text: "Check the timer".into(),

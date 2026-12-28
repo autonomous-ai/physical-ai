@@ -186,7 +186,6 @@ fn create(
     save(store, &ledger)?;
     let reply = rpc(Request::Set {
         wake: false,
-        remind: false,
         guard: Guard {
             store_id: intent.store.clone(),
             revision: intent.revision,

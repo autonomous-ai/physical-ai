@@ -1251,7 +1251,6 @@ mod tests {
             };
             let request = Request::Set {
                 wake: false,
-                remind: false,
                 guard,
                 text,
                 person: Some(format!("p-{}", "0".repeat(16))),

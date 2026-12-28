@@ -58,7 +58,6 @@ impl Fixture {
     fn set(&mut self, key: &str, person: Option<String>) -> u64 {
         let request = Request::Set {
             wake: false,
-            remind: false,
             guard: self.guard(key),
             text: "synthetic fixture".into(),
             when: When::After { seconds: 450 },

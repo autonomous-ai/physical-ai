@@ -1190,8 +1190,9 @@ impl Owed {
             ));
         }
         if self.item["rang"] == true {
+            let what = self.item["kind"].as_str().unwrap_or("reminder");
             return Some(format!(
-                "A reminder rang without words. They are still owed {}. {AFTER}",
+                "A {what} rang without words. They are still owed {}. {AFTER}",
                 self.item["text"]
             ));
         }
@@ -2208,7 +2209,7 @@ impl Mind {
         }
     }
 
-    /// A timer is done when it sounds. Schedule keeps a reminder pending
+    /// It has rung, and nobody was told what for. Schedule keeps it pending, a timer too,
     /// under the same identity until its words have also been heard.
     fn rung(&self, due: &ScheduleDue, ask: &str) {
         let Some(notice) = &due.oldest else { return };
@@ -2217,7 +2218,6 @@ impl Mind {
         if self.schedule(&receipt).is_ok()
             && let Ok(mut all) = self.owed.lock()
             && let Some(one) = all.iter_mut().find(|one| one.request.id == ask)
-            && one.item["kind"] == "reminder"
         {
             one.item["rang"] = json!(true);
             one.rang_us = clock::now_us();
@@ -3175,6 +3175,7 @@ mod tests {
         private: AtomicBool,
         unfinished: AtomicBool,
         named_reminders: AtomicBool,
+        timers: AtomicBool,
         wake: AtomicBool,
         recent: Mutex<Vec<crate::Own>>,
         /// The voice's service can't be reached.
@@ -3340,6 +3341,9 @@ mod tests {
             if self.0.unfinished.load(Ordering::SeqCst) {
                 ana["you_do_it"] = json!(true);
                 ana["text"] = json!("check the train");
+            }
+            if self.0.timers.load(Ordering::SeqCst) {
+                ana["kind"] = json!("timer");
             }
             if self.0.named_reminders.load(Ordering::SeqCst) {
                 ana["person"] = json!(ANA);
@@ -5280,10 +5284,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_call_gets_one_sound_and_the_reminder_waits_for_an_answer_or_a_change_of_activity() {
-        for asked in [false, true] {
+    async fn a_call_gets_one_sound_and_its_words_wait_for_an_answer_or_a_change_of_activity() {
+        for (asked, timer) in [(false, false), (true, false), (false, true), (true, true)] {
             let (room, mind, model) =
                 lamp(vec![Turn::says(&[if asked { "yes" } else { "Call Ana." }])]);
+            room.timers.store(timer, Ordering::SeqCst);
             room.no_call.store(false, Ordering::SeqCst);
             mind.due(&one(1));
             let first = room.asked.lock().unwrap()[0].clone();

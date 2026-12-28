@@ -79,7 +79,6 @@ impl<P: Persistence> Engine<P> {
                 .ok_or_else(|| err("full", "Schedule identifiers are exhausted."))?;
             next.items.push(Item {
                 wake: false,
-                remind: false,
                 id,
                 text: Content::Installed { skill, schedule },
                 first_set_unix_ms: None,

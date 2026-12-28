@@ -629,41 +629,6 @@ fn moving_a_wake_up_call_keeps_its_purpose() {
     assert_eq!(list["result"]["items"][0]["wake"], true, "{list}");
 }
 
-/// "Remind me in five minutes": a reminder in the list, with the length it was set with. "Two minutes more" and "make it at nine"
-/// both reach it, and it stays what they want to be told of.
-#[test]
-fn a_reminder_for_a_time_from_now_is_moved_either_way() {
-    let schedule = Schedule::new();
-    let actions = schedule.actions();
-    let ann = caller(Some(ANN), false);
-    let call = |name: &str, args: Value| actions.call_as(name, args, ann.clone());
-    let set = call(
-        "set_timer",
-        json!({"text":"Call Ana","seconds":300,"remind":true}),
-    );
-    let one = |list: &Value| list["result"]["items"][0].clone();
-    let first = one(&call("list_reminders", json!({})));
-    assert_eq!(first["kind"], "reminder", "{first}");
-    assert_eq!(
-        (&first["seconds"], &first["from_now"]),
-        (&json!(300), &json!(true)),
-        "{first}"
-    );
-    let longer = call(
-        "change_timer",
-        json!({"id":set["result"]["id"],"more_seconds":120}),
-    );
-    assert_eq!(longer["result"]["changed"], true, "{longer}");
-    let changed = one(&call("list_reminders", json!({})));
-    assert_eq!(changed["kind"], "reminder", "{changed}");
-    assert_eq!(changed["seconds"], 420, "{changed}");
-    let moved = call("move_reminder", json!({"id":changed["id"],"time":"09:00"}));
-    assert_eq!(moved["result"]["moved"], true, "{moved}");
-    let list = call("list_reminders", json!({}));
-    assert_eq!(texts(&list), ["Call Ana"], "{list}");
-    assert_eq!(one(&list)["kind"], "reminder", "{list}");
-}
-
 /// "Two more minutes", "make it ten", "a minute less": the timer rings at its new end, once, with its words. By a minute more
 /// after a minute it has just the length it was set with, and that is no second wish for the same.
 #[test]

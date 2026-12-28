@@ -5767,7 +5767,7 @@ def main():
     expect("due-no-model: no answer after it fails", due_no_model(legs=0), 1, "FAIL answered-after")
     expect("due-no-model: a bare timer called a reminder fails", due_no_model(words=("You have a reminder. stretch", "Your timer is done. rice", "You have a reminder. timer")), 1, "FAIL says-a-timer")
 
-    def rings_on_the_phone(told=("anna",), early=None, calls=True, left=0, rang=(1, 2)):
+    def rings_on_the_phone(told=("anna", "rice"), early=None, calls=True, left=0, rang=(1, 2)):
         r = Recording().world(0.0)
         r.add(40.0, "world/doing", {"kind": "on_a_call" if calls else "none", "sure": 0.9, "since_s": 0})
         for k, item in enumerate(rang):
@@ -5804,11 +5804,11 @@ def main():
     expect("news-on-the-phone: a question left till after the call fails", news_on_the_phone(mile=100.0), 1, "FAIL answered-in-the-call")
     expect("news-on-the-phone: a question with no answer fails", news_on_the_phone(mile=None), 1, "FAIL answered-in-the-call")
     expect("news-on-the-phone: no call shows nothing", news_on_the_phone(calls=False), 1, "FAIL case-phone")
-    expect("rings-on-the-phone: told after it, the timer not, passes", rings_on_the_phone(), 0, "PASS told-after")
-    expect("rings-on-the-phone: the one with a length lost fails", rings_on_the_phone(told=()), 1, "FAIL told-after")
-    expect("rings-on-the-phone: told twice fails", rings_on_the_phone(told=("anna", "anna")), 1, "FAIL told-after")
+    expect("rings-on-the-phone: each told after it passes", rings_on_the_phone(), 0, "PASS timer-told-after")
+    expect("rings-on-the-phone: the one with a length lost fails", rings_on_the_phone(told=("rice",)), 1, "FAIL told-after")
+    expect("rings-on-the-phone: told twice fails", rings_on_the_phone(told=("anna", "anna", "rice")), 1, "FAIL told-after")
     expect("rings-on-the-phone: a word in the call fails", rings_on_the_phone(early="anna"), 1, "FAIL only-the-sound")
-    expect("rings-on-the-phone: the timer told again fails", rings_on_the_phone(told=("anna", "rice")), 1, "FAIL timer-done")
+    expect("rings-on-the-phone: the timer lost fails", rings_on_the_phone(told=("anna",)), 1, "FAIL timer-told-after")
     expect("rings-on-the-phone: a ring over and over fails", rings_on_the_phone(rang=(1, 2, 1)), 1, "FAIL rings-in-the-call")
     expect("rings-on-the-phone: no ring at all fails", rings_on_the_phone(rang=()), 1, "FAIL rings-in-the-call")
     expect("rings-on-the-phone: one still due fails", rings_on_the_phone(left=1), 1, "FAIL done-in-the-schedule")
