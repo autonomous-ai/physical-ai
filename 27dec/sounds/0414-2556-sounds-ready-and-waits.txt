@@ -1,0 +1,98 @@
+## the evening, fresh16, whom50
+in it: act/progress 2205, call/verdict 622, hearing/line 1112, hearing/turn 5838, mind/decision 241, speaker/played 28899, voice/saying 530
+96 answers heard, 96 of them with the moment their sound came
+heard over a second after the ask: 3 of 96; 0 of these while or right after (0.3 s) another line of the lamp's own sounded, so 3 of 96 where nothing of its own did
+from the ask until its sound is here: the middle 520 ms, nine in ten 713
+from there until it is heard: the middle 0 ms, nine in ten 0
+
+| waits for | in how many over 0.2 s | over 0.5 s | mean of all, ms | the longest |
+|---|---:|---:|---:|---:|
+| they talk | 0 | 0 | 0 | 0 |
+| the asker | 0 | 0 | 0 | 0 |
+| not judged | 2 | 0 | 7 | 360 |
+| its own | 0 | 0 | 0 | 0 |
+| nothing | 0 | 0 | 0 | 20 |
+
+the lines not judged, where that took over 0.2 s, were in the end: for the lamp 2
+
+the longest:
+  01:33:50  761 + 380 ms: not judged 360  (for the lamp)  bdd23498.38bf-460-s1
+  01:04:23  893 + 338 ms: not judged 338  (for the lamp)  2bdd23498.38bf-28-s1
+  01:03:49  296 + 0 ms:   2bdd23498.38bf-12-s1
+  01:04:29  436 + 0 ms:   2bdd23498.38bf-35-s1
+  01:04:43  599 + 0 ms:   2bdd23498.38bf-45-s1
+  01:05:02  900 + 0 ms:   2bdd23498.38bf-50-s1
+  01:05:14  446 + 0 ms:   2bdd23498.38bf-55-s1
+  01:05:30  487 + 0 ms:   2bdd23498.38bf-63-s1
+  01:05:41  674 + 0 ms:   2bdd23498.38bf-68-s1
+  01:05:54  459 + 0 ms:   2bdd23498.38bf-76-s1
+  01:06:08  582 + 0 ms:   2bdd23498.38bf-82-s1
+  01:06:27  524 + 0 ms:   2bdd23498.38bf-88-s1
+  01:06:51  356 + 0 ms:   2bdd23498.38bf-93-s1
+  01:07:09  459 + 0 ms:   2bdd23498.38bf-95-s1
+
+## the look-ups
+in it: act/progress 1457, call/verdict 137, hearing/line 320, hearing/turn 1981, mind/decision 192, speaker/played 43169, voice/saying 530
+48 answers heard, 48 of them with the moment their sound came
+heard over a second after the ask: 1 of 48; 0 of these while or right after (0.3 s) another line of the lamp's own sounded, so 1 of 48 where nothing of its own did
+from the ask until its sound is here: the middle 540 ms, nine in ten 610
+from there until it is heard: the middle 0 ms, nine in ten 0
+
+| waits for | in how many over 0.2 s | over 0.5 s | mean of all, ms | the longest |
+|---|---:|---:|---:|---:|
+| they talk | 0 | 0 | 0 | 0 |
+| the asker | 0 | 0 | 0 | 0 |
+| not judged | 0 | 0 | 0 | 0 |
+| its own | 0 | 0 | 0 | 0 |
+| nothing | 0 | 0 | 0 | 0 |
+
+the lines not judged, where that took over 0.2 s, were in the end: –
+
+the longest:
+  02:00:01  445 + 0 ms:   dd23498.38bf-1243-s1
+  02:00:33  305 + 0 ms:   dd23498.38bf-1256-s1
+  02:01:18  436 + 0 ms:   dd23498.38bf-1269-s1
+  02:02:02  315 + 0 ms:   dd23498.38bf-1288-s1
+  02:02:56  429 + 0 ms:   dd23498.38bf-1315-s1
+  02:03:46  385 + 0 ms:   dd23498.38bf-1328-s1
+  02:04:18  433 + 0 ms:   dd23498.38bf-1344-s1
+  02:04:57  668 + 0 ms:   dd23498.38bf-1361-s1
+  02:05:36  329 + 0 ms:   dd23498.38bf-1374-s1
+  02:06:38  415 + 0 ms:   dd23498.38bf-1392-s1
+  02:07:13  732 + 0 ms:   dd23498.38bf-1405-s1
+  02:07:56  432 + 0 ms:   dd23498.38bf-1419-s1
+  02:08:24  546 + 0 ms:   dd23498.38bf-1434-s1
+  02:08:55  540 + 0 ms:   dd23498.38bf-1451-s1
+
+## the stops
+in it: act/progress 3126, call/verdict 245, hearing/line 553, hearing/turn 3593, mind/decision 114, speaker/played 89431, voice/saying 1522
+36 answers heard, 36 of them with the moment their sound came
+heard over a second after the ask: 3 of 36; 0 of these while or right after (0.3 s) another line of the lamp's own sounded, so 3 of 36 where nothing of its own did
+from the ask until its sound is here: the middle 589 ms, nine in ten 956
+from there until it is heard: the middle 0 ms, nine in ten 0
+
+| waits for | in how many over 0.2 s | over 0.5 s | mean of all, ms | the longest |
+|---|---:|---:|---:|---:|
+| they talk | 0 | 0 | 1 | 40 |
+| the asker | 0 | 0 | 0 | 0 |
+| not judged | 2 | 0 | 25 | 468 |
+| its own | 0 | 0 | 0 | 0 |
+| nothing | 0 | 0 | 0 | 0 |
+
+the lines not judged, where that took over 0.2 s, were in the end: no words 1, for somebody else 1
+
+the longest:
+  02:58:29  966 + 508 ms: not judged 468  (for somebody else)  dd23498.38bf-2255-s1
+  02:38:21  956 + 434 ms: not judged 434  (no words)  dd23498.38bf-2072-s1
+  02:34:02  420 + 0 ms:   dd23498.38bf-2012-s1
+  02:34:28  570 + 0 ms:   dd23498.38bf-2031-s1
+  02:35:58  1067 + 0 ms:   dd23498.38bf-2036-s1
+  02:36:33  547 + 0 ms:   dd23498.38bf-2055-s1
+  02:40:14  745 + 0 ms:   dd23498.38bf-2077-s1
+  02:42:37  603 + 0 ms:   dd23498.38bf-2101-s1
+  02:43:12  752 + 0 ms:   dd23498.38bf-2120-s1
+  02:45:13  566 + 0 ms:   dd23498.38bf-2125-s1
+  02:45:26  573 + 0 ms:   dd23498.38bf-2130-s1
+  02:47:32  765 + 0 ms:   dd23498.38bf-2147-s1
+  02:50:20  587 + 0 ms:   dd23498.38bf-2161-s1
+  02:50:59  655 + 0 ms:   dd23498.38bf-2177-s1
