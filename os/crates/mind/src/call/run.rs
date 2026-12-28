@@ -173,6 +173,8 @@ struct Settled {
     had: Vec<CallVerdict>,
     /// The lines whose second reading is still to come, and which run of their writer said so.
     coming: Vec<(HearingLine, String)>,
+    /// How it went, where the line isn't settled yet: handed on with its verdict.
+    early: Vec<MindHearRequest>,
 }
 
 impl Settled {
@@ -186,7 +188,7 @@ impl Settled {
 
     /// The writer of a line stopped before its second reading was over: it won't come any more, and what the
     /// first one made of the line is all there is.
-    fn writers_gone(&mut self, bus: &Bus, answering: Option<&Answering>) {
+    fn writers_gone(&mut self, bus: &Bus, call: &mut Call, answering: Option<&Answering>) {
         // Nobody can say who writes while the bus can't be read.
         if self.coming.is_empty() {
             return;
@@ -194,6 +196,11 @@ impl Settled {
         let Ok(writers) = bus.publishers(HearingLine::TOPIC) else {
             return;
         };
+        for (line, of) in &self.coming {
+            if !writers.iter().any(|one| one.boot == *of) {
+                call.no_better_words(&line.line);
+            }
+        }
         // One that isn't settled yet waits for that too: the talk begins on its settled verdict.
         let settled = |line: &str| {
             self.verdicts
@@ -215,7 +222,11 @@ impl Settled {
     /// had then: the talk begins on its settled verdict.
     fn read_again(&mut self, read: MindHearRequest, answering: Option<&Answering>) {
         let of = (self.verdicts.iter_mut()).find(|(verdict, _)| verdict.line == read.line);
-        let Some((verdict, handed)) = of else { return };
+        let Some((verdict, handed)) = of else {
+            self.early.retain(|one| one.line != read.line);
+            self.early.push(read);
+            return;
+        };
         // Handed on first: once it is said to be had, nobody says it again.
         if !std::mem::replace(handed, true)
             && let Some((mind, runtime)) = answering
@@ -250,6 +261,8 @@ enum Told {
         to: Option<for_me::To>,
         /// Asked once more, as nobody had answered it.
         again: bool,
+        /// It was asked by the line's better words.
+        better: bool,
     },
     /// Whether a line's words so far were for the lamp, as somebody still says it.
     SoFar { line: String, for_it: bool },
@@ -457,6 +470,8 @@ struct Beside<'a> {
     own: &'a Saying,
     /// Nobody has answered it, for so long: it is asked about once more.
     unanswered: Option<Duration>,
+    /// Its words are its better reading's.
+    better: bool,
 }
 
 impl Asking {
@@ -475,7 +490,7 @@ impl Asking {
     ) -> Option<Room> {
         let world = room_now(bus)?;
         let heard = Heard::of(line, now_us, &world)?;
-        let again = beside.unanswered.is_some();
+        let (again, better) = (beside.unanswered.is_some(), beside.better);
         let heard = Heard {
             sounds: beside.sounds,
             saying: beside.saying,
@@ -493,7 +508,9 @@ impl Asking {
         let asked = match until_us {
             _ if again => Question::WhomAfterAll,
             Some(at) => Question::WhomAtAPause(at),
-            None => Question::Whom,
+            None => Question::Whom {
+                better: beside.better,
+            },
         };
         let of = line.clone();
         let (judge, question) = match &self.talks {
@@ -551,6 +568,7 @@ impl Asking {
                         answer: Answer::NobodyKnows,
                         to: None,
                         again,
+                        better,
                     });
                     return;
                 }
@@ -587,6 +605,7 @@ impl Asking {
                 answer,
                 to,
                 again,
+                better,
             });
         });
         questions.begins(of, asked, task);
@@ -1092,7 +1111,18 @@ pub fn serve(
                         && call.knows(&line.line)
                     {
                         settled.read_again(read, answering);
-                        return true;
+                        // Better words of a line that isn't settled are what it is judged by.
+                        if line.again != Some(ReadAgain::Better) {
+                            call.no_better_words(&line.line);
+                            return true;
+                        }
+                        if !call.is_unsettled(&line.line) {
+                            return true;
+                        }
+                    }
+                    // The answer was begun on these at its last pause.
+                    if line.r#final && call.knew_better(&line.line) {
+                        keep_begun.push(line.line.clone());
                     }
                     let before = call.stop_stands(&line.line).filter(|_| line.r#final);
                     let now_us = clock_now();
@@ -1115,6 +1145,14 @@ pub fn serve(
                         heard.sounds = sounds;
                         Some(heard.room(&world))
                     });
+                    // The other reading's words change nothing in it.
+                    let better = line.again == Some(ReadAgain::Better);
+                    if line.r#final && better != call.goes_by_better(&line.line) {
+                        return true;
+                    }
+                    if line.r#final && better {
+                        over.retain(|one: &HearingLine| !(one.r#final && one.line == line.line));
+                    }
                     if line.r#final
                         && let Some((mind, _)) = answering
                         && let Some(told) = as_judged(bus, &line, &own, now_us)
@@ -1196,7 +1234,15 @@ pub fn serve(
                     answer,
                     to,
                     again,
+                    better,
                 } => {
+                    // Said of words that have given way to better ones.
+                    if until_us.is_none()
+                        && !again
+                        && !call.still_asks(&line, Question::Whom { better })
+                    {
+                        continue;
+                    }
                     let mind = asking.and_then(|asking| asking.talk.as_ref());
                     let others = to.is_some_and(for_me::To::for_others);
                     let said_to = to.and_then(for_me::To::said_to);
@@ -1382,6 +1428,7 @@ pub fn serve(
                         asking: own.asks_between(from_us, to_us),
                         own: &own,
                         unanswered: None,
+                        better: false,
                     };
                     let Some(room) =
                         asking.ask(bus, line, now_us, &questions, talk.clone(), beside)
@@ -1447,13 +1494,13 @@ pub fn serve(
         for id in call.to_ask() {
             // One asked about at its pause that got no answer was over in an earlier look.
             let line = (over.iter().find(|line| line.r#final && line.line == id))
-                .or_else(|| call.over_as_it_paused(&id))
+                .or_else(|| call.as_it_was_over(&id))
                 .map(|line| as_seen(bus, line.clone()));
             let line = line.as_ref();
             let talk = line
                 .zip(call.if_for_me(&id, now_us))
                 .and_then(|(line, yes)| aloud::line_of(line.clone(), &yes));
-            let sounds = call.sounds(&id);
+            let (sounds, better) = (call.sounds(&id), call.goes_by_better(&id));
             let asked = asking.zip(line).filter(|(asking, line)| {
                 let (from_us, until_us) = said_from(line, now_us);
                 let beside = Beside {
@@ -1462,6 +1509,7 @@ pub fn serve(
                     asking: own.asks_between(from_us, until_us),
                     own: &own,
                     unanswered: None,
+                    better,
                 };
                 asking
                     .ask(bus, line, now_us, &questions, talk.clone(), beside)
@@ -1496,6 +1544,7 @@ pub fn serve(
                 asking: own.asks_between(line.start_us, until_us),
                 own: &own,
                 unanswered: Some(Duration::from_micros(now_us.saturating_sub(until_us))),
+                better: call.goes_by_better(&id),
             };
             let asked = asking.filter(|asking| {
                 asking
@@ -1515,11 +1564,13 @@ pub fn serve(
             tell_what_it_leaves(&mut pauses, answering, line, now_us);
         }
         settled.coming.retain(|(line, _)| call.knows(&line.line));
-        settled.writers_gone(bus, answering);
+        settled.early.retain(|read| call.knows(&read.line));
+        settled.writers_gone(bus, &mut call, answering);
         over.clear();
         for had in settled.had.drain(..) {
             let _ = out.publish_json(now_us, &had);
         }
+        let mut read_early = Vec::new();
         for verdict in verdicts {
             if verdict.check().is_err() {
                 continue;
@@ -1533,6 +1584,8 @@ pub fn serve(
             if verdict.settled {
                 settled.verdicts.retain(|(of, _)| call.knows(&of.line));
                 settled.verdicts.push((verdict.clone(), false));
+                let of = |read: &mut MindHearRequest| read.line == verdict.line;
+                read_early.extend(settled.early.extract_if(.., of));
             }
             // Each line once, by its settled verdict.
             if verdict.settled && verdict.called.open {
@@ -1583,6 +1636,9 @@ pub fn serve(
                 tell_what_it_leaves(&mut pauses, answering, &line, now_us);
             }
             let _ = out.publish_json(now_us, &verdict);
+        }
+        for read in read_early {
+            settled.read_again(read, answering);
         }
         // After the verdicts, so whoever reads that a word is known has read that it was a stop.
         let settled_now = StopSettled {

@@ -687,6 +687,139 @@ fn final_line(line: &str, words: &str, start_us: u64) -> HearingLine {
     }
 }
 
+/// `l-1` over since 102 s, as one of its two readings has it.
+fn read_as(call: &mut Call, words: &str, before_name: bool, again: ReadAgain) {
+    let heard = HearingLine {
+        words_before_name: before_name,
+        again: Some(again),
+        ..final_line("l-1", words, 100 * S)
+    };
+    assert_eq!(heard.check(), Ok(()));
+    call.words(&heard, 102 * S);
+}
+
+/// The lamp, 28 Dec 10:47, in a talking office: called by its name, clearly heard, and the first reader made "Amen" of it.
+/// The better words came 19 ms behind those, and reached only the talk: it was taken for a person's and never answered.
+#[test]
+fn a_call_is_judged_by_the_better_words_that_come_behind_the_first() {
+    let (first, better) = (
+        "Amen. Look to your left. Please.",
+        "Hey, Lamp. Look to your left, please.",
+    );
+    for asked in [true, false] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        call.heard(0.95, 100 * S, 0);
+        read_as(&mut call, first, true, ReadAgain::Coming);
+        if asked {
+            assert!(call.take(102 * S).iter().all(|said| !said.settled));
+            assert_eq!(call.to_ask(), ["l-1"]);
+            // What is said of them settles nothing: the better ones are still to come.
+            call.answered("l-1", Answer::NotForIt);
+            assert!(call.take(102 * S).iter().all(|said| !said.settled));
+        }
+        read_as(&mut call, better, false, ReadAgain::Better);
+        assert!(!call.still_asks("l-1", Question::Whom { better: false }));
+        let told = settled_of(&mut call, 102 * S);
+        assert_eq!(told.called.why, Some(CalledWhy::Name));
+        assert!(call.to_ask().is_empty(), "its name needs no model");
+    }
+}
+
+/// A verdict belongs to its words: with others in the better reading they are asked about, with the same ones what was
+/// said stands, and where none come the first ones are all there is.
+#[test]
+fn the_model_settles_a_line_by_its_better_words() {
+    let first = "Can it fly?";
+    let start = || {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        read_as(&mut call, first, false, ReadAgain::Coming);
+        call.take(102 * S);
+        answer(&mut call, "l-1", Answer::ForTheLamp);
+        assert!(call.take(102 * S).iter().all(|said| !said.settled));
+        call
+    };
+    let mut other = start();
+    read_as(&mut other, "Can I try?", false, ReadAgain::Better);
+    // The first reading once more takes nothing back.
+    read_as(&mut other, first, false, ReadAgain::Coming);
+    assert!(other.take(102 * S).iter().all(|said| !said.settled));
+    assert!(other.goes_by_better("l-1"));
+    assert!(other.still_asks("l-1", Question::Whom { better: true }));
+    answer(&mut other, "l-1", Answer::NotForIt);
+    assert!(!settled_of(&mut other, 102 * S).called.open);
+    let mut same = start();
+    read_as(&mut same, "can it, fly?", false, ReadAgain::Better);
+    let mut none = start();
+    none.no_better_words("l-1");
+    for call in [&mut same, &mut none] {
+        let told = settled_of(call, 102 * S);
+        assert_eq!(told.called.why, Some(CalledWhy::ForMe));
+        assert!(call.to_ask().is_empty());
+    }
+}
+
+/// The better reader is worse at the lamp's own name: of 62 calls it had no name in, 61 were calls. So it takes none back.
+#[test]
+fn the_better_words_take_no_name_back() {
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    read_as(
+        &mut call,
+        "Hey Lamp, what day is it?",
+        false,
+        ReadAgain::Coming,
+    );
+    read_as(
+        &mut call,
+        "Hey, ma'am. What day is it?",
+        false,
+        ReadAgain::Better,
+    );
+    let told = settled_of(&mut call, 102 * S);
+    assert_eq!(told.called.why, Some(CalledWhy::Name));
+    assert!(call.to_ask().is_empty());
+}
+
+/// The better words were there at the pause the line ended at: nobody is asked about the first ones again, unless whoever
+/// reads the line better is gone.
+#[test]
+fn nobody_is_asked_about_words_already_known_to_be_misread() {
+    for comes in [true, false] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        for (words, again) in [
+            ("Can it fry?", None),
+            ("Can it fly?", Some(ReadAgain::Better)),
+        ] {
+            let heard = HearingLine {
+                r#final: false,
+                until_us: Some(101 * S),
+                again,
+                ..final_line("l-1", words, 100 * S)
+            };
+            call.words(&heard, 101 * S + 200 * MS);
+        }
+        read_as(&mut call, "Can it fry?", false, ReadAgain::Coming);
+        assert!(call.take(102 * S).iter().all(|said| !said.settled));
+        assert!(call.to_ask().is_empty() && call.knew_better("l-1"));
+        if comes {
+            read_as(&mut call, "Can it fly?", false, ReadAgain::Better);
+        } else {
+            call.no_better_words("l-1");
+        }
+        call.take(102 * S);
+        let words = call.as_it_was_over("l-1").unwrap().words.clone();
+        assert_eq!(
+            words.as_deref(),
+            Some(if comes { "Can it fly?" } else { "Can it fry?" })
+        );
+        answer(&mut call, "l-1", Answer::ForTheLamp);
+        assert!(settled_of(&mut call, 102 * S).called.open);
+    }
+}
+
 /// A line over, begun at `start_us`, in which speech to text found no word.
 fn no_words(line: &str, start_us: u64) -> HearingLine {
     HearingLine {
@@ -2273,7 +2406,7 @@ fn a_question_ends_with_what_it_is_about() {
         108 * S,
     );
     assert!(!second.iter().any(|&one| call.still_asks("l-1", one)));
-    assert!(call.still_asks("l-1", Question::Whom));
+    assert!(call.still_asks("l-1", Question::Whom { better: false }));
     assert!(!call.still_asks("l-1", Question::WhomAfterAll));
 }
 

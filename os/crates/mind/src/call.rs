@@ -236,6 +236,16 @@ impl Pause {
         no_word_since(before.unwrap_or(&self.heard), heard)
     }
 
+    /// `words`, a line's first reading, are the ones this pause's better words came for: the same sound, read worse.
+    fn read_better(&self, words: &str) -> bool {
+        let first = self.readings[0]
+            .as_ref()
+            .and_then(|first| first.words.as_deref());
+        !self.over
+            && self.heard.again == Some(ReadAgain::Better)
+            && first.is_some_and(|first| same_words(first, words))
+    }
+
     /// The final line can repeat the first reading while the second one is on
     /// its way. Keep the reply already begun for that second reading too.
     fn answered_words(&self, end: &HearingLine) -> bool {
@@ -277,8 +287,8 @@ pub struct AtAPause {
 /// ([`Call::still_asks`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Question {
-    /// Whom the line, which is over, was said to.
-    Whom,
+    /// Whom the line, which is over, was said to: by its better reading's words, or by its first ones.
+    Whom { better: bool },
     /// The same of its words at the pause that began then.
     WhomAtAPause(u64),
     /// The same once more, as nobody had answered it.
@@ -333,6 +343,12 @@ struct Line {
     others: Answered,
     /// The line as it was over, with its words, and when its last word was: until it is settled.
     over: Option<(HearingLine, u64)>,
+    /// Its better words are still to come: what the model says of the first ones doesn't settle it.
+    better_comes: bool,
+    /// They were there at its last pause already, so nobody is asked about the first ones.
+    better_known: bool,
+    /// It is judged by its better words.
+    better: bool,
     /// How its words open.
     opening: asked::Opening,
     /// Who opened it, when its words are read (contract 0.114): typed on the
@@ -511,6 +527,9 @@ impl Call {
             to_others: false,
             others: Answered::NotLookedFor,
             over: None,
+            better_comes: false,
+            better_known: false,
+            better: false,
             opening: asked::Opening::default(),
             opened: None,
             asked: asked.map(|heard| heard.kind),
@@ -549,13 +568,14 @@ impl Call {
     /// Whom a line that is over was said to is told to the talk's memory too, whether it is one of those remembered here or not.
     pub fn still_asks(&self, line: &str, question: Question) -> bool {
         let Some(line) = self.lines.iter().find(|known| known.id == line) else {
-            return question == Question::Whom;
+            return matches!(question, Question::Whom { .. });
         };
         let at_pause = |at: u64| (line.pause.as_ref()).is_some_and(|pause| pause.until_us == at);
         // Whether they have finished is asked of the words: a sound without one leaves it as it is.
         let of_its_words = |at: u64| (line.pause.as_ref()).is_some_and(|pause| pause.is_of(at));
         match question {
-            Question::Whom => true,
+            // What was said of the first reading's words says nothing of the better ones.
+            Question::Whom { better } => line.better == better,
             // Of a stop word it says enough also where the line has gone on since.
             Question::WhomAtAPause(at) => {
                 at_pause(at) || line.word_asks.iter().any(|(of, _)| *of == at)
@@ -996,13 +1016,11 @@ impl Call {
         })
     }
 
-    /// The line `id` as it was over, when its words are those of its last pause: for the one that was
-    /// asked about there and got no answer.
-    pub fn over_as_it_paused(&self, id: &str) -> Option<&HearingLine> {
+    /// The line `id` as it was over, until it is settled: for the one that got no answer at its last pause, or whose better
+    /// words never came.
+    pub fn as_it_was_over(&self, id: &str) -> Option<&HearingLine> {
         let line = self.lines.iter().find(|known| known.id == id)?;
-        (line.pause.as_ref())
-            .map(|pause| &pause.heard)
-            .filter(|heard| heard.r#final)
+        line.over.as_ref().map(|(heard, _)| heard)
     }
 
     /// Whom the model says the words at that pause were said to: kept for the line over with the
@@ -1473,11 +1491,12 @@ impl Call {
             return;
         };
         let speaks = self.speaks();
-        let line = &mut self.lines[index];
-        if line.settled {
+        if self.lines[index].settled || self.read_before(index, heard) {
             return;
         }
+        let line = &mut self.lines[index];
         line.heard = true;
+        line.better = reader(heard) == 1;
         // Its words are whole, so it is over, also when its turn's end hasn't been read yet: what the
         // lamp does from here on was not done as it was said.
         line.ended_us.get_or_insert(now_us);
@@ -1505,6 +1524,9 @@ impl Call {
             return;
         };
         line.over = Some((heard.clone(), until_us));
+        line.better_comes = heard.again == Some(ReadAgain::Coming);
+        line.better_known |=
+            line.better_comes && pause.as_ref().is_some_and(|p| p.read_better(words));
         // Removing the pause also keeps an answer still in flight from settling
         // the final line. A stop already acted on closed its own sound. Compare
         // with that sound present, and keep it as evidence on a retry.
@@ -1595,6 +1617,69 @@ impl Call {
         }
         self.was_another_name(index);
         self.nobody_can_say(index, now_us);
+    }
+
+    /// Whether `heard`, final words of the line at `index`, change nothing in what it is judged by. Better words that are
+    /// others are judged in place of the first ones, and what was said of those is let go. A line that its first words, a
+    /// touch or a stop settled already goes by that: the better reader is worse at the lamp's own name.
+    fn read_before(&mut self, index: usize, heard: &HearingLine) -> bool {
+        let line = &self.lines[index];
+        if !line.heard {
+            return false;
+        }
+        if reader(heard) == 0 {
+            // The first reading, told late or once more.
+            return line
+                .over
+                .as_ref()
+                .is_some_and(|(over, _)| reader(over) == 1);
+        }
+        if line.asked.is_some() || line.called.is_some() || self.is_named(line) {
+            return true;
+        }
+        let words = heard.words.as_deref().unwrap_or_default();
+        let line = &mut self.lines[index];
+        line.better_comes = false;
+        line.better_known = false;
+        if let Some((over, _)) = &mut line.over
+            && same_words(over.words.as_deref().unwrap_or_default(), words)
+        {
+            *over = heard.clone();
+            return true;
+        }
+        line.answer = None;
+        line.said_to = None;
+        line.others = Answered::NotLookedFor;
+        line.waits = false;
+        line.wordless = false;
+        false
+    }
+
+    /// No better words come for `line`: its first ones are all there is.
+    pub fn no_better_words(&mut self, line: &str) {
+        if let Some(line) = self.lines.iter_mut().find(|known| known.id == line) {
+            line.better_comes = false;
+            line.better_known = false;
+        }
+    }
+
+    /// Whether `line` is judged by its better words.
+    pub fn goes_by_better(&self, line: &str) -> bool {
+        self.lines
+            .iter()
+            .any(|known| known.id == line && known.better)
+    }
+
+    /// Whether `line` waits for better words that were there at its last pause.
+    pub fn knew_better(&self, line: &str) -> bool {
+        (self.lines.iter()).any(|known| known.id == line && known.better_known)
+    }
+
+    /// Whether what `line` was is still open.
+    pub fn is_unsettled(&self, line: &str) -> bool {
+        self.lines
+            .iter()
+            .any(|known| known.id == line && !known.settled)
     }
 
     /// The line at `index` was called by its first words, and has another name now that they are whole:
@@ -1966,7 +2051,7 @@ impl Call {
             let Some((called, score)) = self.judge(line, now_us) else {
                 // Its words are read and only the model can still call it:
                 // asked once, and said, so the voice lets the turn go meanwhile.
-                if line.heard && !line.waits {
+                if line.heard && !line.waits && !line.better_known {
                     let line = &mut self.lines[index];
                     line.wait_for_answer(&mut self.to_ask);
                     verdicts.push(verdict_on(&self.lines[index], false, now_us));
@@ -2112,7 +2197,7 @@ impl Call {
             Some(CalledWhy::Touch)
         } else if self.is_named(line) {
             Some(CalledWhy::Name)
-        } else if line.waits_for_others() {
+        } else if line.better_comes || line.waits_for_others() {
             return None;
         } else if let Some(answer) = line.answer {
             matches!(answer, Answer::ForTheLamp | Answer::ByName).then_some(CalledWhy::ForMe)
