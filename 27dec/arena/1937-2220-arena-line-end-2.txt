@@ -1,0 +1,61 @@
+answers 66 unmatched 2 recorded final before end 0
+all ms n 64
+  baseline            n 64 median 1102.3 p90 1758.2
+  open                n 64 median 1057.4 p90 1663.2
+  read                n 64 median 3.0 p90 241.0
+  to pause            n 64 median 212.0 p90 214.7
+  pause to close      n 64 median 849.0 p90 1459.0
+  pause to words      n 61 median 242.0 p90 324.0
+  words before close  n 61 median 551.0 p90 1095.0
+  after decision      n 61 median 31.2 p90 37.9
+larger part: open / read / tied 63 1 0
+last call/pause yes n 58
+  baseline            n 58 median 1083.5 p90 1699.5
+  open                n 58 median 1037.8 p90 1663.2
+  read                n 58 median 2.5 p90 64.0
+  to pause            n 58 median 208.9 p90 214.8
+  pause to close      n 58 median 829.5 p90 1459.0
+  pause to words      n 58 median 242.5 p90 327.0
+  words before close  n 58 median 543.5 p90 1095.0
+  after decision      n 58 median 30.5 p90 37.2
+last call/pause no n 1
+  baseline            n 1 median 1752.0 p90 1752.0
+  open                n 1 median 1513.7 p90 1513.7
+  read                n 1 median 242.0 p90 242.0
+  to pause            n 1 median 212.7 p90 212.7
+  pause to close      n 1 median 1301.0 p90 1301.0
+  pause to words      n 1 median 27.0 p90 27.0
+  words before close  n 1 median 1274.0 p90 1274.0
+  after decision      n 1 median 224.6 p90 224.6
+last call/pause asked n 0
+last call/pause not_known n 2
+  baseline            n 2 median 1216.0 p90 1510.9
+  open                n 2 median 1217.7 p90 1513.2
+  read                n 2 median 2.0 p90 2.0
+  to pause            n 2 median 208.7 p90 213.2
+  pause to close      n 2 median 1009.0 p90 1300.0
+  pause to words      n 2 median 236.0 p90 266.0
+  words before close  n 2 median 773.0 p90 1094.0
+  after decision      n 2 median 388.1 p90 737.2
+last call/pause unobserved n 3
+  baseline            n 3 median 1803.5 p90 3932.0
+  open                n 3 median 1504.4 p90 1512.2
+  read                n 3 median 302.0 p90 2423.0
+  to pause            n 3 median 213.2 p90 213.6
+  pause to close      n 3 median 1299.0 p90 1300.0
+earlier text followed by speech: lines 26 pauses 91
+last pause had text before close 61
+same first 49 of 61
+same last 46 of 61
+same settled 1 of 19
+unchanged first and settled, no other speaker flagged n 1
+  baseline            n 1 median 822.5 p90 822.5
+  open                n 1 median 822.1 p90 822.1
+  read                n 1 median 3.0 p90 3.0
+  to pause            n 1 median 203.1 p90 203.1
+  pause to close      n 1 median 619.0 p90 619.0
+  pause to words      n 1 median 160.0 p90 160.0
+  words before close  n 1 median 459.0 p90 459.0
+  after decision      n 1 median 34.8 p90 34.8
+unchanged words at least 300 ms before first final 1
+over 4s 25 still over if unchanged words used immediately (upper bound on savings) 25
