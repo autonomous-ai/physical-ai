@@ -298,6 +298,17 @@ fn a_phone_call_does_not_hide_the_next_alert_or_consume_anybodys_words() {
         delivery: 1,
     };
     e.answer(timer.clone(), &later).unwrap();
+    // A build from before 0.538 refuses a store with a timer that `rang`, or with the receipt of its bell, and no reminder
+    // sounds there any more. It passes over a name it doesn't know.
+    let bytes = disk.0.lock().unwrap().bytes.clone().unwrap();
+    let kept: Value = serde_json::from_slice(&bytes).unwrap();
+    let pending = |n: usize| &kept["items"][n]["pending"];
+    assert_eq!(
+        (&pending(0)["rang"], &pending(1)["rang"]),
+        (&json!(true), &Value::Null)
+    );
+    assert_eq!(pending(1)["timer_rang"], true);
+    assert!(kept["last_receipt"].is_null());
     let mut e = open(disk, &later);
     assert_eq!(e.answer(timer, &later).unwrap()["rung"], true);
     // A timer's sound says no more of what it was for than a reminder's: both are still owed, the older first.
