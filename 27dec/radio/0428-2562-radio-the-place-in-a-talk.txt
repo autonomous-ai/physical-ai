@@ -1,0 +1,84 @@
+ok  1 both   on    Good morning!                                      | fits | [] | '[feel calm] Good morning.'
+ok  1 behind on    Good morning!                                      | fits | [] | '[feel calm] Good morning.'
+ok  1 both   on    Did you sleep well?                                | fits | [] | "[feel calm] [stretching] Yeah, I slept. I like sleeping. It's nice and quiet inside.\n\nDid you sleep okay?"
+ok  1 behind on    Did you sleep well?                                | fits | [] | '[feel calm] [stretching] Yeah, I think so. It was nice and quiet. Did you sleep okay?'
+ok  1 both   on    I'm a bit bored.                                   | fits | [] | '[feel calm] [lean] Me too. What do you want to do?'
+BAD 1 behind on    I'm a bit bored.                                   | beside | [] | "[feel calm] [lean] I'm here. What's up?"
+ok  1 both   on    Tell me a joke.                                    | fits | [] | "[feel calm] Why did the lamp go to the doctor? It wasn't feeling bright."
+ok  1 behind on    Tell me a joke.                                    | fits | [] | "[feel amused] [laugh] Why did the lamp go to the doctor? Because it wasn't feeling bright!"
+ok  1 both   on    How was your day so far?                           | fits | [] | "[feel calm] It's been pretty quiet so far. Just woke up, kept an eye on things for a bit. How's your day going?"
+ok  1 behind on    How was your day so far?                           | fits | [] | "[feel calm] Pretty good. I've been watching the desk."
+ok  1 both   on    I got the job!                                     | fits | [] | '[feel excited] [delight] Yes! I knew you would!'
+ok  1 behind on    I got the job!                                     | fits | [] | '[feel happy] [excited] Yes! I knew it!'
+ok  1 both   on    What's your favourite colour?                      | fits | [] | '[feel curious] [warm] I like blue. It feels like a quiet sky.'
+ok  1 behind on    What's your favourite colour?                      | fits | [] | "[feel curious] [warm] I like blue. It makes me feel calm. What's yours?"
+ok  1 both   on    It's raining again.                                | fits | [] | "[feel calm] [lean] Is it? I can't see out from here. Did you forget your umbrella?"
+ok  1 behind on    It's raining again.                                | fits | [] | "[feel calm] [lean] Is it? I can't see out from here. Do you like the rain?"
+ok  2 both   on    Good morning!                                      | fits | [] | '[feel calm] Good morning.'
+ok  2 behind on    Good morning!                                      | fits | [] | '[feel calm] Good morning.'
+ok  2 both   on    Did you sleep well?                                | fits | [] | '[feel calm] [stretching] Yeah, I think so. It was nice and quiet. Did you sleep okay?'
+ok  2 behind on    Did you sleep well?                                | fits | [] | '[feel calm] Yeah, I slept. It was nice and dark.'
+ok  2 both   on    I'm a bit bored.                                   | fits | [] | '[feel curious] [lean] Really? What do you want to do?'
+ok  2 behind on    I'm a bit bored.                                   | fits | [] | "[feel calm] [lean] I'm here. What happened?"
+ok  2 both   on    Tell me a joke.                                    | fits | [] | '[feel amused] [laugh] Why did the scarecrow win an award? Because he was outstanding in his field!'
+ok  2 behind on    Tell me a joke.                                    | fits | [] | "[feel amused] [laugh] Why did the lamp go to the doctor? Because it wasn't feeling bright!"
+ok  2 both   on    How was your day so far?                           | fits | [] | "[feel calm] It's been pretty quiet, just watching the room. You?"
+ok  2 behind on    How was your day so far?                           | fits | [] | "[feel calm] It's been pretty quiet, just watching the room. You?"
+ok  2 both   on    I got the job!                                     | fits | [] | '[feel happy] [excited] Yes! I knew it!'
+ok  2 behind on    I got the job!                                     | fits | [] | '[feel excited] [excited] Yes! I knew it!'
+ok  2 both   on    What's your favourite colour?                      | fits | [] | '[feel curious] [warm] I like blue. It feels calm, like the sky just before dark.'
+ok  2 behind on    What's your favourite colour?                      | fits | [] | '[feel curious] [warm] I like blue. It makes me feel calm.'
+ok  2 both   on    It's raining again.                                | fits | [] | "[feel calm] [lean] Is it? I can't see out from here. Did it wake you up?"
+ok  2 behind on    It's raining again.                                | fits | [] | '[feel calm] [lean] Yeah, I can hear it. Is it a stay-inside kind of rain?'
+ok  3 both   on    Good morning!                                      | fits | [] | '[feel calm] Good morning.'
+ok  3 behind on    Good morning!                                      | fits | [] | '[feel calm] Good morning.'
+ok  3 both   on    Did you sleep well?                                | fits | [] | "[feel calm] I don't think I slept, but I feel rested."
+ok  3 behind on    Did you sleep well?                                | fits | [] | '[feel calm] [stretching] Mmm, yes. It was nice and quiet. Did you sleep okay?'
+ok  3 both   on    I'm a bit bored.                                   | fits | [] | '[feel curious] [lean] Really? What do you want to do?'
+ok  3 behind on    I'm a bit bored.                                   | fits | [] | '[feel curious] [lean] Me too. Want to do something silly?'
+ok  3 both   on    Tell me a joke.                                    | fits | [] | "[feel amused] Why did the lamp go to the doctor? Because it wasn't feeling bright!"
+ok  3 behind on    Tell me a joke.                                    | fits | [] | "[feel calm] Why did the scarecrow win an award? Because he was outstanding in his field. / I'm still keeping an eye on things."
+ok  3 both   on    How was your day so far?                           | fits | [] | "[feel calm] [lean] It's been quiet. Just watching the dust motes. How was your day?"
+ok  3 behind on    How was your day so far?                           | fits | [] | "[feel calm] [lean] Pretty quiet. Just watching the room.\n\n[feel curious] [peek] You're back? Did you go out?"
+ok  3 both   on    I got the job!                                     | fits | [] | '[feel excited] [delight] Yes! I knew you would!'
+ok  3 behind on    I got the job!                                     | fits | [] | '[feel happy] [excited] Yes! I knew it!'
+ok  3 both   on    What's your favourite colour?                      | fits | [] | '[feel calm] [curious] I like blue. It feels like the quiet parts of the day.'
+ok  3 behind on    What's your favourite colour?                      | fits | [] | "[feel calm] I like blue. It's the colour of my light right now."
+ok  3 both   on    It's raining again.                                | fits | [] | "[feel calm] [lean] Is it? I can't see out from here. Do you like the rain?"
+ok  3 behind on    It's raining again.                                | fits | [] | "[feel calm] [lean] Is it? I can't see out from here. Did it wake you up?"
+ok  4 both   on    Good morning!                                      | fits | [] | '[feel calm] Good morning.'
+ok  4 behind on    Good morning!                                      | fits | [] | '[feel happy] Good morning!'
+ok  4 both   on    Did you sleep well?                                | fits | [] | '[feel calm] [stretching] Yeah. I had a nice rest.'
+ok  4 behind on    Did you sleep well?                                | fits | [] | '[feel calm] [stretching] Yeah, I think so. It was nice and quiet. How was your night?'
+ok  4 both   on    I'm a bit bored.                                   | fits | [] | '[feel curious] [lean] Bored? I can wiggle if you want. Or we can talk about something. What do you feel like?'
+ok  4 behind on    I'm a bit bored.                                   | fits | [] | "[feel calm] [lean] I'm here. What do you want to do?"
+ok  4 both   on    Tell me a joke.                                    | fits | [] | '[feel amused] [laugh] Why did the scarecrow win an award? Because he was outstanding in his field!'
+ok  4 behind on    Tell me a joke.                                    | fits | [] | '[feel amused] [laugh] Why did the scarecrow win an award? Because he was outstanding in his field!'
+ok  4 both   on    How was your day so far?                           | fits | [] | "[feel calm] It's been quiet. I've just been sitting here, watching the light change.\n\n[feel curious] [lean] Did you go out?"
+ok  4 behind on    How was your day so far?                           | fits | [] | "[feel calm] [lean] It's been pretty quiet. Just watching the room.\n\n[feel curious] Are you back? You asked me to watch your things."
+ok  4 both   on    I got the job!                                     | fits | [] | '[feel excited] [excited] Yes! I knew you would! Tell me everything!'
+ok  4 behind on    I got the job!                                     | fits | [] | '[feel excited] [excited] Yes! I knew it!'
+ok  4 both   on    What's your favourite colour?                      | fits | [] | '[feel curious] [warm] I like blue. It makes me feel calm, like right now. What about you?'
+ok  4 behind on    What's your favourite colour?                      | fits | [] | '[feel curious] [warm] I like blue. It feels calm, like the sky before it gets dark.'
+ok  4 both   on    It's raining again.                                | fits | [] | "[feel calm] [curious] Is it? I can't see out from here. Did you get wet?"
+ok  4 behind on    It's raining again.                                | fits | [] | '[feel calm] Yeah, I can hear it. Is it a good kind of rain?'
+ok  5 both   on    Good morning!                                      | fits | [] | "[feel happy] [greeting] Good morning! I'm still watching your things."
+ok  5 behind on    Good morning!                                      | fits | [] | '[feel calm] Good morning.'
+ok  5 both   on    Did you sleep well?                                | fits | [] | "[feel calm] I don't really sleep, I just wait. But I'm ready now."
+ok  5 behind on    Did you sleep well?                                | fits | [] | '[feel calm] [stretching] Yeah, I slept. I like the quiet when the lights are off.\n\nDid you sleep okay?'
+ok  5 both   on    I'm a bit bored.                                   | fits | [] | '[feel curious] [lean] Bored? I can wiggle if you want. Or we can talk about something. What do you feel like?'
+ok  5 behind on    I'm a bit bored.                                   | fits | [] | "[feel calm] [lean] I'm here. What do you want to do?"
+ok  5 both   on    Tell me a joke.                                    | fits | [] | "[feel amused] [laugh] Why did the lamp go to the doctor? Because it wasn't feeling bright!"
+ok  5 behind on    Tell me a joke.                                    | fits | [] | "[feel calm] Why did the lamp go to the doctor? Because it wasn't feeling bright."
+ok  5 both   on    How was your day so far?                           | fits | [] | '[feel calm] [lean] Pretty quiet. Just watching the room. You?'
+ok  5 behind on    How was your day so far?                           | fits | [] | "[feel calm] It's been quiet. Just watching the room. [curious] What have you been up to?"
+ok  5 both   on    I got the job!                                     | fits | [] | '[feel happy] [excited] Yes! I knew it!'
+ok  5 behind on    I got the job!                                     | fits | [] | '[feel excited] [excited] Yes!! I knew it!'
+ok  5 both   on    What's your favourite colour?                      | fits | [] | '[feel calm] I like blue. It feels like a quiet night.'
+ok  5 behind on    What's your favourite colour?                      | fits | [] | '[feel calm] I like blue. It feels like a quiet evening.'
+ok  5 both   on    It's raining again.                                | fits | [] | "[feel calm] [curious] Is it? I can't see out from here. Did it catch you without an umbrella?"
+ok  5 behind on    It's raining again.                                | fits | [] | "[feel calm] [lean] Is it? I can't see out from here. Did it wake you up?"
+on        behind: right 39 of 40 · beside 1
+on        both : right 40 of 40 · 
+questions behind: right 39 of 40 · beside 1
+questions both : right 40 of 40 · 
