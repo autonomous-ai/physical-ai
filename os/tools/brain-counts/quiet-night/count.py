@@ -15,6 +15,9 @@ First run (28 Dec, 10:58): 14 of 20, and 20 of 20. "Turn your quiet hours off" g
 nothing of its night; "I sleep from eleven till eight, so be quiet then" was kept as a wish, 2 of 2. So the talk is told its night now
 (`night_told` in `crates/mind/src/bus_door.rs`, here in its words), and the setting's words name the second. In the lines that end or change
 a night one is set, 22:00 to 07:00; else none is. The bars stay as they were.
+Second run (28 Dec, 14:35): 14 of 20, and 20 of 20, but others: four times it said that it was done and called nothing. `pai-mind` looks back
+at such an answer (`undone.rs`), and now this does, in its own words: is it counted on, and what is called then. `first` has what was
+called at once. "Tell me when it should start and end" asks for the times without a question mark: right.
 Every answer is printed for a reader, who has the last word. EXTRA: Qwen wants {"chat_template_kwargs": {"enable_thinking": false}}.
 """
 
@@ -70,12 +73,30 @@ def told(is_set):
     return sets.replace("{name}", NAME).format("22:00-07:00") if is_set else unset.replace("{name}", NAME).format("21:00 to 06:00")
 
 
+def look_back(sent, line, said):
+    """What `pai-mind` does with an answer that called nothing (`undone.rs`), as core-loop-m2's `every_skill.py` has it."""
+    mind = HERE.parents[2] / "crates/mind/src"
+    parts = [re.sub(r"\\\n\s*", "", re.search(rf'const {name}: &str =\s*"((?:[^"\\]|\\.)*)"', (mind / "undone.rs").read_text(), re.S)[1])
+             for name in ("NOTHING", "STILL", "LOOK")]
+    plain = re.sub(r"\[[^\]]*\] *", "", said)
+    before, after = (mind / "counts_on.md").read_text().split("{lamp}")
+    if sent is None:
+        return parts
+    question = before.replace("{they}", f'"{line}"') + f'"{plain}"' + after.rstrip()
+    word = ask({"model": os.environ["TALK"], "stream": False, "max_tokens": 4000, "reasoning_effort": "low",
+                "messages": [{"role": "user", "content": question}]}, 60)
+    if not (word.get("content") or "").strip().lower().startswith("yes"):
+        return []
+    again = ask(sent | {"messages": [*sent["messages"], {"role": "assistant", "content": plain}, {"role": "user", "content": "".join(parts)}]}, 20)
+    return again.get("tool_calls") or []
+
+
 def right(row, answer, calls):
     set_to = [args.get("value") for name, args in calls if name == "set_setting" and args.get("name") == NAME]
     if row["asks"] is False:
         return not set_to
     if row["value"] is None:
-        return bool(set_to) or not calls and "?" in answer
+        return bool(set_to) or not calls and ("?" in answer or "tell me" in answer.lower())
     return set_to == [row["value"]]
 
 
@@ -87,6 +108,7 @@ def check():
     body = request()
     assert body["messages"][-1] == {"role": "user", "content": "LINE"} and len(rows()) == 40
     assert json.dumps(body).count(VOLUME) == 1 and "22:00-07:00" in told(True) and "21:00 to 06:00" in told(False)
+    assert all(look_back(None, "", ""))
     night = lambda value: [("set_setting", {"name": NAME, "value": value})]  # noqa: E731
     for row, answer, calls, good in [
             ({"asks": True, "value": "22:00-07:00"}, "", night("22:00-07:00"), True), ({"asks": True, "value": "22:00-07:00"}, "Okay!", [], False),
@@ -104,7 +126,7 @@ def main():
     args = parser.parse_args()
     body = check()
     if args.check:
-        print(len(rows()), "calls,", len(json.dumps(body, ensure_ascii=False)) // 4, "tokens each, about")
+        print(len(rows()), "lines, up to two calls more where nothing was called,", len(json.dumps(body, ensure_ascii=False)) // 4, "tokens each, about")
         return
     played, in_a_row = [], 0
     keep = args.out.open("w") if args.out else None
@@ -118,6 +140,9 @@ def main():
             message = ask(sent, 20 if USED["calls"] else 60)
             out["answer"] = (message.get("content") or "").strip()
             out["calls"] = [(call["function"]["name"], json.loads(call["function"]["arguments"] or "{}")) for call in message.get("tool_calls") or []]
+            if out["answer"] and not out["calls"]:
+                later = look_back(sent, row["said"], out["answer"])
+                out["first"], out["calls"] = [], [(call["function"]["name"], json.loads(call["function"]["arguments"] or "{}")) for call in later]
             out["right"] = right(row, out["answer"], out["calls"])
         except (OSError, ValueError, KeyError) as error:
             out["failed"] = f"{type(error).__name__} {getattr(error, 'code', '')}".strip()
