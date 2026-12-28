@@ -13290,6 +13290,8 @@ async fn a_stop_is_told_with_what_its_answer_means() {
         (not("cannot_stop", None), goes_on, true),
         (not("unconfirmed", None), unsure, true),
         (not("stop_requested", None), unsure, true),
+        (not("no_answer", None), unsure, true),
+        (not("not_found", None), "nothing has stopped", true),
         (not("unresolved", None), unsure, true),
         (not("not_running", None), "over already", true),
         (not("nothing_running", None), "no work is going", true),
