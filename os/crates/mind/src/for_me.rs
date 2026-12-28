@@ -138,6 +138,9 @@ pub struct Heard {
     pub speech_ms: Option<u32>,
     /// What the lamp itself was saying as the line was heard: its last words aren't among those before until it is over.
     pub saying: Option<String>,
+    /// What it began to say behind their last sound, while the line was still open: that is in the sound its words were read
+    /// from, too. Only for the question whether they are its own ([`own_words`]).
+    pub came_after: Option<String>,
     /// Whether the sentence it was in then is a question.
     pub asking: bool,
     /// What the lamp has said that isn't among those before yet, up to where the line began: an answer is in the room's list
@@ -362,6 +365,7 @@ impl Heard {
             speech_ms: line.sound.map(|sound| sound.for_ms),
             person_sure: line.person_sure,
             saying: None,
+            came_after: None,
             asking: false,
             so_far: None,
             waits: None,
@@ -802,9 +806,11 @@ pub async fn confirm_name(model: &dyn Model, heard: &Heard) -> bool {
 
 /// Whether what the microphone heard over the lamp's own voice was that voice: asked by itself, and only where it was
 /// speaking. The question stands behind what was said and heard, and names somebody else as the other answer: in front, and
-/// without that, 19 of 20 short answers were taken for its own words (Bench M2 (b)'s counts on #13006, 27 Dec).
+/// without that, 19 of 20 short answers were taken for its own words (Bench M2 (b)'s counts on #13006, 27 Dec). A noise may open
+/// a line, and the lamp's voice begin before it ends: "One oh four" was read as "104." there, nobody asked, and the lamp broke
+/// off its own answer for it (the test lamp, 29 Dec).
 pub async fn own_words(model: &dyn Model, heard: &Heard) -> bool {
-    let Some(own) = &heard.saying else {
+    let Some(own) = heard.saying.as_ref().or(heard.came_after.as_ref()) else {
         return false;
     };
     let asking = if heard.asking {
@@ -1152,6 +1158,7 @@ mod tests {
             person_sure: None,
             speech_ms: None,
             saying: None,
+            came_after: None,
             asking: false,
             so_far: None,
             waits: None,
@@ -1764,6 +1771,7 @@ mod tests {
             person_sure: None,
             speech_ms: None,
             saying: None,
+            came_after: None,
             asking: false,
             so_far: None,
             waits: None,
@@ -1937,6 +1945,17 @@ mod tests {
             asked.contains("[reading from a private account]"),
             "{asked}"
         );
+        // Also where its voice began only behind the last sound of the line. To the judge it wasn't speaking over them.
+        let model = Scripted::new(vec![Turn::says(&["yes"])]);
+        let behind = Heard {
+            words: "104.".into(),
+            came_after: Some("One oh four at".into()),
+            ..logo()
+        };
+        assert!(own_words(&*model, &behind).await);
+        let asked = model.asked()[0].messages.last().unwrap()["content"].to_string();
+        assert!(asked.contains("One oh four at") && asked.contains("104."));
+        assert!(!told(&behind).contains("One oh four"));
         let quiet = Scripted::new(vec![]);
         assert!(!own_words(&*quiet, &logo()).await);
         assert!(quiet.asked().is_empty(), "it wasn't speaking");

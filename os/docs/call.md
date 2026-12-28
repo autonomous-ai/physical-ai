@@ -235,6 +235,11 @@ by a model, with the words as backup, and `pai-call` decides.
 **The lamp's own voice** can set the model off when a story has "stop" or
 "wait" in it. Nothing here tells that apart: it is for `pai-stop` to measure.
 
+**Its own voice read as somebody's words.** Where the lamp was speaking, it is asked beside whom the line was for whether the words
+are its own, come back. That holds from the line's start to its *end*, and not only to the last sound of whoever spoke: the words
+are read from all of it. A noise had opened a line, the answer "One oh four at night" began behind that, was read as "104.", and
+the lamp broke it off and said it once more (29 December). The judge itself isn't told of a voice that came behind their last sound.
+
 ## How fast
 
 From the line's start to its verdict:
