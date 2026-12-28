@@ -2,16 +2,20 @@
 """Did a skill whose moment had come stand among the choices of "does one of my skills fit?", was the fact told that it is for, and what was answered? From the lamp's own record. No model is
 asked, nothing is written down, no words are printed: names of skills, numbers and clocks alone.
 
-    offered.py [--from 11:13] [--to 18:20] [--skill stuffy-air] [--fact "CO₂: (?:very )?stuffy"] DAY...
+    offered.py [--from 11:13] [--to 18:20] [--skill stuffy-air] [--fact "CO₂: (?:very )?stuffy"] [--bus BUS] DAY...
     offered.py --test
 
 DAY: memory's `day.*.jsonl`, packed or not, or folders of them. A question is a row `…-fits` that was `asked`: its first message has the skills on offer, its last one the moment.
 
+**A skill of several kinds is asked about twice,** and the record keeps the answer of the second alone: "stuffy" is a kind of `stuffy-air`, and a yes to it. BUS (topics act/request, act/progress,
+robot/outcome): what became of each pick, by its own id: the question's with `-0` behind it, and of each act its run asked for.
+
 **What each outcome means, written before any run,** for the questions in which the fact was told:
 - on offer in under half of them: something takes it off the list, and I look for what
 - on offer, and half or more of the questions let go before their answer: the asking is what is in the way
-- on offer, answered whole, and "none": the question itself, or what it is told, keeps it from being chosen"""
-import argparse, collections, datetime, pathlib, re, sys  # noqa: E401
+- on offer, answered whole, and "none": the question itself, or what it is told, keeps it from being chosen
+- chosen, and its run ended before a word: what stopped it is in the way, and no question"""
+import argparse, collections, datetime, json, pathlib, re, sys  # noqa: E401
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -24,7 +28,7 @@ clock = lambda at: f"{datetime.datetime.fromtimestamp(at / 1000, ZONE):%H:%M}"  
 
 class Day:
     def __init__(self):
-        self.parts, self.asked, self.answers, self.picked = {}, [], {}, collections.Counter()
+        self.parts, self.asked, self.answers, self.kind_of = {}, [], {}, {}
 
     def text(self, content):
         if isinstance(content, dict):
@@ -40,12 +44,51 @@ class Day:
         elif name.endswith("-fits") and what == "asked":
             messages = (row.get("words") or {}).get("messages") or [{}]
             opening = self.text(messages[0].get("content"))
+            if (row.get("facts") or {}).get("round") == 2:
+                skill = re.search(r"one of your skills, ([a-z][a-z0-9-]+)", opening)
+                self.kind_of[name] = skill and skill[1]
+                return
             # What stands behind the list are examples, and no skills.
             opening = opening.split("\n\n")[0]
             self.asked.append((row["at_ms"], name, frozenset(ON_OFFER.findall(opening)), self.text(messages[-1].get("content")).split("\nNow:\n")[-1] if len(messages) > 1 else ""))        # the day so far may tell of an air long gone
         elif name.endswith("-fits") and what == "answered":
             text = str((row.get("words") or {}).get("text") or "").strip()
-            self.answers[name] = (str((row.get("facts") or {}).get("ended")), re.split(r"[^\w-]", text.lstrip("*-`# "), maxsplit=1)[0])
+            word = re.split(r"[^\w-]", text.lstrip("*-`# "), maxsplit=1)[0]
+            self.answers[name] = (str((row.get("facts") or {}).get("ended")), self.kind_of.get(name) or word)
+
+
+def ends(files):
+    """{a pick's act: (when, the skill, its kind, [how the run ended], [how each act of the run ended])}"""
+    picks, of, last = {}, {}, {}
+    for file in files:
+        for row in lines(file):
+            body, topic = row.get("b") or {}, row.get("t")
+            if topic == "act/request":
+                action, name = body.get("action") or {}, str(body.get("id"))
+                if name.endswith("-fits-0"):
+                    picks.setdefault(name, (row["at"], str(action.get("what")), str((action.get("args") or {}).get("on") or "")))
+                else:
+                    of[name] = (str(body.get("cause")), str(action.get("kind")))
+            elif topic == "act/progress":
+                last[str(body.get("id"))] = " ".join(str(part) for part in (body.get("status"), body.get("why")) if part)
+            elif topic == "robot/outcome":
+                last[str(body.get("ask"))] = " ".join(str(part) for part in (body.get("outcome"), body.get("why")) if part)
+    runs = collections.defaultdict(list)
+    for name, (cause, kind) in of.items():
+        if cause in picks:
+            runs[cause].append(f"{kind}: {last.get(name, 'no end told')}")
+    return {name: (*pick, last.get(name, "no end told"), runs[name]) for name, pick in picks.items()}
+
+
+def show_ends(picks, since, until):
+    mine = sorted(pick for pick in picks.values() if since <= pick[0] < until)
+    print(f"\n**What became of {len(mine)} picks**\n\n| skill | kind | picked | its run ended | what the run asked for | first, last |\n|---|---|---:|---|---|---|")
+    groups = collections.defaultdict(list)
+    for pick in mine:
+        groups[pick[1:3]].append(pick)
+    told = lambda counts: " · ".join(f"{how} {n}" for how, n in counts.most_common(7)) or "nothing"
+    for (skill, kind), its in sorted(groups.items(), key=lambda one: -len(one[1])):
+        print(f"| {skill} | {kind} | {len(its)} | {told(collections.Counter(pick[3] for pick in its))} | {told(collections.Counter(act for pick in its for act in pick[4]))} | {clock(its[0][0])}, {clock(its[-1][0])} |")
 
 
 def show(day, since, until, skill, fact):
@@ -101,7 +144,21 @@ def test():
         answer(n, ended, text)
     ask(6, "Your day so far:\nAt 9:00 it was stuffy.\n\nNow:\nFine.")
     assert "stuffy" not in day.asked[-1][3] and day.asked[0][2] == {"stuffy-air", "sip"} and day.answers["r-3-fits"] == ("whole", "sip") and day.answers["r-4-fits"][1] == "stuffy-air"
+    day.take({"what": "asked", "id": "r-7-fits", "at_ms": t + 7, "facts": {"round": 1}, "words": {"messages": [{"content": {"part": "p"}}, {"content": "It is stuffy."}]}})
+    day.take({"what": "asked", "id": "r-7-fits", "at_ms": t + 8, "facts": {"round": 2}, "words": {"messages": [{"content": "You are about to use one of your skills, stuffy-air: Says it.\n\nIt comes in these kinds: stuffy, dusty."}, {"content": "It is stuffy."}]}})
+    answer(7, "whole", "stuffy")
+    assert day.answers["r-7-fits"] == ("whole", "stuffy-air") and len(day.asked) == 7
     show(day, 0, t * 2, "stuffy-air", "stuffy")
+    import tempfile
+    with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as bus:
+        bus.write("\n".join(json.dumps({"t": topic, "at": t + n, "b": body}) for n, (topic, body) in enumerate([
+            ("act/request", {"id": "r-7-fits-0", "action": {"kind": "skill", "what": "stuffy-air", "args": {"on": "stuffy"}}}), ("act/progress", {"id": "r-7-fits-0", "status": "started"}),
+            ("act/request", {"id": "s-1", "cause": "r-7-fits-0", "action": {"kind": "talk"}}), ("robot/outcome", {"ask": "s-1", "outcome": "dropped", "why": "others_are_talking"}),
+            ("act/progress", {"id": "r-7-fits-0", "status": "stopped", "why": "others_are_talking"})])) + "\n")
+        bus.flush()
+        got = ends([pathlib.Path(bus.name)])
+    assert got == {"r-7-fits-0": (t, "stuffy-air", "stuffy", "stopped others_are_talking", ["talk: dropped others_are_talking"])}, got
+    show_ends(got, 0, t * 2)
     print("\nok")
 
 
@@ -112,6 +169,7 @@ def main():
     p.add_argument("--to", default="23:59")
     p.add_argument("--skill", default="stuffy-air")
     p.add_argument("--fact", default="CO₂: (?:very )?stuffy")
+    p.add_argument("--bus", type=pathlib.Path)
     p.add_argument("--test", action="store_true")
     p.add_argument("record", nargs="*", type=pathlib.Path)
     args = p.parse_args()
@@ -122,7 +180,10 @@ def main():
         for row in lines(file):
             day.take(row)
     at = lambda told: int(datetime.datetime.fromisoformat(f"{args.day}T{told}:00+07:00").timestamp() * 1000)
-    return show(day, at(args.since), at(args.to), args.skill, args.fact)
+    show(day, at(args.since), at(args.to), args.skill, args.fact)
+    if args.bus:
+        show_ends(ends(sorted(args.bus.glob("*.jsonl*")) if args.bus.is_dir() else [args.bus]), at(args.since), at(args.to))
+    return None
 
 
 if __name__ == "__main__":
