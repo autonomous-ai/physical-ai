@@ -1,0 +1,5 @@
+BAD new   back  You can jump at noises again.                                | [] "[feel calm] Okay. I'll go back to listening for that."
+ok  new   back  It's fine to start at a bang again, I miss that.             | [('not_any_more', {'number': 1})] ''
+BAD new   back  Forget what I said about not jumping.                        | [] "[feel calm] Okay, I won't."
+back new: 1 of 3
+3 calls, tokens in 28037, out 55; 0.5 s in the middle, 0.7 the longest
