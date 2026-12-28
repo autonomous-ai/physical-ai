@@ -11,8 +11,8 @@ use pai_gate::Gate;
 use pai_msgs::{
     ActRequest, CallOpen, CallVerdict, ControlsState, Diagnostic, GateAskStopReply,
     GateAskStopRequest, GateHold, GateMaySay, GateMuteBy, GateMuteReply, GateMuteRequest,
-    GateSenses, GateStop, HearingTurn, Level, NameHeard, StopHeard, StopSettled, TouchEvent,
-    VoiceMute, VoiceState,
+    GateSenses, GateStop, HearingNamed, HearingTurn, Level, NameHeard, StopHeard, StopSettled,
+    TouchEvent, VoiceMute, VoiceState,
 };
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -200,6 +200,13 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
         bus.subscribe_typed(topic, NAME, of)?
     } else {
         bus.subscribe_from(topic, NAME, of, NameHeard::WRITERS)?
+    };
+    // And only with this from `pai-hear`.
+    let (topic, of) = (HearingNamed::TOPIC, HearingNamed::TYPE);
+    let mut named = if off_a_lamp() {
+        bus.subscribe_typed(topic, NAME, of)?
+    } else {
+        bus.subscribe_from(topic, NAME, of, HearingNamed::WRITERS)?
     };
     let mut voices = bus.subscribe_typed(VoiceState::TOPIC, NAME, VoiceState::TYPE)?;
     let mut senses_out =
@@ -440,6 +447,15 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
                 _ => false,
             }
         });
+        any |= take(&mut named, &mut counts, |message| {
+            match message.parse::<HearingNamed>() {
+                Ok(said) if said.check().is_ok() => {
+                    woken |= gate.named(&said, clock_now());
+                    true
+                }
+                _ => false,
+            }
+        });
         // A person's mute asked: shut at once, before it is kept; a lift
         // opens only once kept (below, after the senses are said).
         let mut asked: Vec<(Request, Option<GateMuteRequest>)> = Vec::new();
@@ -592,7 +608,9 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
             && let Some(next) = standing.now().woken(wall_ms())
         {
             match standing.take(dir, next) {
-                Ok(_) => eprintln!("pai-gate: asleep, it heard its name: it wakes"),
+                Ok(_) => eprintln!(
+                    "pai-gate: asleep, it was called by its name, in the sound and in the words: it wakes"
+                ),
                 Err(error) => eprintln!(
                     "pai-gate: it heard its name, and the sleep's end can't be kept: {error}"
                 ),

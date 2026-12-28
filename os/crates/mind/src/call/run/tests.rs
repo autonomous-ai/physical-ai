@@ -8,9 +8,9 @@ use crate::{Decision, Mind, aloud};
 use pai_bus::{Bus, Subscriber, monotonic_us};
 use pai_msgs::{
     ActProgress, ActRequest, CallKind, CallOpen, CallPause, CallVerdict, CalledWhy, Finished,
-    GateHold, GateMaySay, GateSenses, GateStop, HearingHeard, HearingLine, HearingWord, MaySay,
-    NameHeard, OverWhat, SaidLine, SpeakerPlayed, StopBy, StopHeard, StopSettled, TouchEvent,
-    VoiceSaying, VoiceState, WorldState,
+    GateHold, GateMaySay, GateSenses, GateStop, HearingHeard, HearingLine, HearingNamed,
+    HearingWord, MaySay, NameHeard, OverWhat, SaidLine, SpeakerPlayed, StopBy, StopHeard,
+    StopSettled, TouchEvent, VoiceSaying, VoiceState, WorldState,
 };
 use serde_json::json;
 use std::path::PathBuf;
@@ -689,17 +689,35 @@ async fn woken_by_its_name_it_listens_and_asks_who_the_next_line_is_for() {
     let wait = || tokio::time::sleep(Duration::from_millis(100));
     let asleep = json!({"open": false, "why": "put_to_sleep", "name": true});
     let awake = json!({"open": true});
-    let name = json!({"score": 0.96, "ago_ms": 0});
+    let mut words = (lamp.bus)
+        .publisher_declared(HearingNamed::TOPIC, &HearingNamed::declaration(), "hear")
+        .unwrap();
+    // Surely heard, and whether the words have it.
+    let mut called = |named: bool| {
+        let hearing = monotonic_us();
+        let name = json!({"hearing": hearing, "score": 0.96, "ago_ms": 0});
+        names.publish_json(hearing, &name).unwrap();
+        words
+            .publish_json(monotonic_us(), &json!({"hearing": hearing, "named": named}))
+            .unwrap();
+    };
     // Both read in one go, as by a mind that is behind.
-    names.publish_json(monotonic_us(), &name).unwrap();
+    called(true);
     gate.publish_json(monotonic_us() + 1, &asleep).unwrap();
     wait().await;
     gate.publish_json(monotonic_us(), &awake).unwrap();
     wait().await;
     assert_eq!(told(), None, "a hand woke it");
+    // Somebody else's word that sounds like it, and then a hand.
     gate.publish_json(monotonic_us(), &asleep).unwrap();
     wait().await;
-    names.publish_json(monotonic_us(), &name).unwrap();
+    called(false);
+    gate.publish_json(monotonic_us(), &awake).unwrap();
+    wait().await;
+    assert_eq!(told(), None, "no word of it had its name");
+    gate.publish_json(monotonic_us(), &asleep).unwrap();
+    wait().await;
+    called(true);
     gate.publish_json(monotonic_us(), &awake).unwrap();
     let by = Instant::now() + Duration::from_secs(10);
     let why = loop {
@@ -723,7 +741,7 @@ async fn woken_by_its_name_it_listens_and_asks_who_the_next_line_is_for() {
     }
     assert_eq!(model.asked().len(), 3);
     // Called once more it is their call, as ever, and nobody is asked.
-    names.publish_json(monotonic_us(), &name).unwrap();
+    called(true);
     wait().await;
     lamp.room();
     lamp.says("l-4", "What time is it?");

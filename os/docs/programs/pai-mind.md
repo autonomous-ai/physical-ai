@@ -52,6 +52,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `gate/senses` | kept | `pai-gate` |
 | `hearing/heard` | kept | `pai-hear` |
 | `hearing/line` | event | `pai-hear`, `pai-mind` |
+| `hearing/named` | event | `pai-hear` |
 | `hearing/turn` | kept | `pai-hear` |
 | `hearing/word` | event | `pai-hear` |
 | `memory/ahead` | kept | `pai-memory` |
