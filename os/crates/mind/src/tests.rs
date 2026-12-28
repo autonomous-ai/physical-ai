@@ -35005,7 +35005,8 @@ async fn two_skills_asked() {
 #[tokio::test]
 async fn whose_line_it_was_stands_at_the_line() {
     use pai_msgs::SaidLine;
-    struct Said(Mutex<Vec<String>>);
+    #[derive(Default)]
+    struct Said(Mutex<Vec<String>>, AtomicU64);
     impl Senses for Said {
         fn world(&self) -> Option<Value> {
             Some(standing())
@@ -35018,6 +35019,9 @@ async fn whose_line_it_was_stands_at_the_line() {
             own[0].of.clone_from(&self.0.lock().unwrap());
             own
         }
+        fn forgot_us(&self) -> u64 {
+            self.1.load(Ordering::SeqCst)
+        }
     }
     const NAMED: &str = "you asked: \"What kind?\" (one of your skills: sip-of-water)";
     const A_NO: &str = "off_until_tomorrow pauses it for today. With off it stays off until somebody turns it on again. To anything else you say";
@@ -35027,11 +35031,12 @@ async fn whose_line_it_was_stands_at_the_line() {
         (Some("part:update"), false, false),
         (None, false, false),
     ] {
-        let said = Arc::new(Said(Mutex::default()));
+        let said = Arc::new(Said::default());
         let model = Scripted::new(vec![Turn::says(&["What kind?"]), Turn::says(&["Okay."])]);
         let kept = Arc::new(Kept::default());
         let mind = Mind::new(model.clone(), said.clone(), kept, Stage::none());
-        let args = source.map_or(json!({}), |source| json!({ "source": source }));
+        let why = "they drank nothing for two hours,\nand the call is over";
+        let args = source.map_or(json!({}), |source| json!({ "source": source, "why": why }));
         let talk = json!({"id": "s-7-1", "what": "Suggest a sip.", "args": args});
         let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
         let by = std::time::Instant::now() + Duration::from_secs(5);
@@ -35044,6 +35049,9 @@ async fn whose_line_it_was_stands_at_the_line() {
         let told = model.asked().last().unwrap().system.clone();
         assert_eq!(told.contains(NAMED), named, "{source:?}: {told}");
         assert_eq!(told.contains(A_NO), named, "{source:?}");
+        // And why it did, for whoever asks.
+        const WHY: &str = "(one of your skills: sip-of-water). Why you did it then: they drank nothing for two hours, and the call is over\n";
+        assert_eq!(told.contains(WHY), named, "{source:?}: {told}");
     }
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
@@ -35115,5 +35123,61 @@ async fn what_a_timer_has_left_to_tell_is_told_though_it_was_spoken_of_already()
         let (_, said) = hear(&mind, line("l-1", "do that for me")).await;
         assert_eq!(model.asked().len(), rounds, "{result}");
         assert_eq!(said.concat().contains("two now"), rounds == 2, "{result}");
+    }
+}
+
+/// Why a skill spoke is told to whoever speaks next: so none that was thought after the words of somebody in need, nor
+/// before a forget, whichever of the two the mind hears of first. Whose line it was is told all the same.
+#[tokio::test]
+async fn why_a_skill_spoke_keeps_no_words_of_need_and_none_forgotten() {
+    #[derive(Default)]
+    struct Said(Mutex<Vec<String>>, AtomicU64);
+    impl Senses for Said {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn own_lines(&self) -> Vec<Own> {
+            let mut own = Aware(None).own_lines();
+            own[0].of.clone_from(&self.0.lock().unwrap());
+            own
+        }
+        fn forgot_us(&self) -> u64 {
+            self.1.load(Ordering::SeqCst)
+        }
+    }
+    for (withheld, knew_us, before, after, told_why) in [
+        (json!(null), json!(7), 7, 0, true),
+        (json!("care"), json!(7), 7, 0, false),
+        (json!("private_read"), json!(7), 7, 0, false),
+        (json!(null), json!(7), 9, 0, false),
+        (json!(null), json!(null), 9, 0, false),
+        (json!(null), json!(null), 0, 0, true),
+        (json!(null), json!(7), 7, 9, false),
+    ] {
+        let said = Arc::new(Said::default());
+        said.1.store(before, Ordering::SeqCst);
+        let model = Scripted::new(vec![Turn::says(&["What kind?"]), Turn::says(&["Okay."])]);
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), said.clone(), kept, Stage::none());
+        let talk = json!({"id": "s-7-1", "what": "Suggest a sip.", "withheld": withheld, "forgot_us": knew_us,
+            "args": {"source": "skill:sip-of-water", "why": "they have been crying"}});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(5);
+        let decision = mind.talk_by(talk, by, |_| {}).await;
+        said.0.lock().unwrap().push(format!("{}-s1", decision.id));
+        if after > 0 {
+            mind.held.forget_asked(after);
+        }
+        hear(&mind, said_ago("l-20", "Why do you ask?", 0)).await;
+        let told = model.asked().last().unwrap().system.clone();
+        let case = format!("{withheld} {knew_us} {before} {after}: {told}");
+        assert!(
+            told.contains("(one of your skills: sip-of-water)"),
+            "{case}"
+        );
+        assert_eq!(told.contains("they have been crying"), told_why, "{case}");
     }
 }
