@@ -239,6 +239,41 @@ fn the_second_way_keeps_a_person_who_speaks_right_after_the_lamps_own_sound() {
     assert!(nobody < 0.1 * other, "{nobody:.0} of {other:.0}");
 }
 
+/// With nothing to take out the two ways are one, to the sample, so the second rests; and it is there again with the first
+/// sound after a silence, however long that was.
+#[test]
+fn the_second_way_is_the_first_in_a_silence_and_back_with_the_lamps_voice() {
+    let mut echo = EchoProcessor::new(false).with_over_voice();
+    let differ = |echo: &mut EchoProcessor, blocks: std::ops::Range<usize>, sounds: bool| {
+        let mut differ = 0;
+        for i in blocks {
+            let (render, mut capture) = synthetic_echo_block(i);
+            if !sounds {
+                // A person alone.
+                for (k, sample) in capture.iter_mut().enumerate() {
+                    *sample = (4_000.0 * ((i * CAPTURE_SAMPLES + k) as f64 * 0.13).sin()) as i16;
+                }
+            }
+            let silence = [0; RENDER_SAMPLES];
+            echo.render(if sounds { &render } else { &silence })
+                .unwrap();
+            let clean = echo.capture(&capture, 18).unwrap();
+            differ += usize::from(echo.over_voice() != Some(&clean));
+        }
+        differ
+    };
+    assert_eq!(
+        differ(&mut echo, 0..200, false),
+        0,
+        "before its first sound"
+    );
+    assert!(differ(&mut echo, 200..600, true) > 100);
+    // Its echo may still come for a second.
+    differ(&mut echo, 600..700, false);
+    assert_eq!(differ(&mut echo, 700..3_000, false), 0);
+    assert!(differ(&mut echo, 3_000..3_400, true) > 100, "back again");
+}
+
 fn energy(samples: &[i16]) -> f64 {
     samples.iter().map(|&x| f64::from(x).powi(2)).sum()
 }
