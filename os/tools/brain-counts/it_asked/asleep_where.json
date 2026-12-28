@@ -1,0 +1,344 @@
+[
+ {
+  "kind": "call",
+  "score": 92,
+  "words": "Helene, how long do eggs take?",
+  "there": "Tha Land"
+ },
+ {
+  "kind": "call",
+  "score": 86,
+  "words": "Helene, keep an eye on my posture.",
+  "there": "He L"
+ },
+ {
+  "kind": "call",
+  "score": 88,
+  "words": "Helan, stop watching my desk.",
+  "there": "Hey Lamp"
+ },
+ {
+  "kind": "call",
+  "score": 98,
+  "words": "He learned. Turn your light off.",
+  "there": "He learned."
+ },
+ {
+  "kind": "call",
+  "score": 99,
+  "words": "Hell lam, stop watching my desk.",
+  "there": "Hey Lamp"
+ },
+ {
+  "kind": "call",
+  "score": 86,
+  "words": "Helene, what day is it to morrow?",
+  "there": "Hey Lamp"
+ },
+ {
+  "kind": "call",
+  "score": 87,
+  "words": "Hey, Lan, can you help me with something?",
+  "there": "Hey Lamp"
+ },
+ {
+  "kind": "call",
+  "score": 97,
+  "words": "Talan, what's the capital of Thuru?",
+  "there": "Hey Lamp"
+ },
+ {
+  "kind": "call",
+  "score": 90,
+  "words": "Ey Lam, how long have you been awake?",
+  "there": "Hey Lamp"
+ },
+ {
+  "kind": "call",
+  "score": 95,
+  "words": "Heyland, is anybody sitting here?",
+  "there": "Yeah."
+ },
+ {
+  "kind": "call",
+  "score": 82,
+  "words": "Alam, can you sing something for me?",
+  "there": "Hey Lamp"
+ },
+ {
+  "kind": "call",
+  "score": 82,
+  "words": "How many continents are there?",
+  "there": "Hey Lamp."
+ },
+ {
+  "kind": "call",
+  "score": 82,
+  "words": "Hey Land, which cities did I ask you the weather for to day?",
+  "there": "Hey Lamped."
+ },
+ {
+  "kind": "call",
+  "score": 89,
+  "words": "Okay. And one for bread, please.",
+  "there": "Okay. So what's the thing?"
+ },
+ {
+  "kind": "call",
+  "score": 99,
+  "words": "I didn't care. Ask your agent which planet has the most moves.",
+  "there": "I didn't care."
+ },
+ {
+  "kind": "call",
+  "score": 99,
+  "words": "Hi Lan, I've got a question for you.",
+  "there": "The best possible."
+ },
+ {
+  "kind": "call",
+  "score": 81,
+  "words": "That's what I love. Can you help me with something?",
+  "there": "I love it."
+ },
+ {
+  "kind": "call",
+  "score": 88,
+  "words": "Did you want to ask Hel An, I've got a question for you.",
+  "there": "Did you want to ask? Helen."
+ },
+ {
+  "kind": "call",
+  "score": 81,
+  "words": "Hey, Land, do you see a cat anywhere?",
+  "there": "Hey Lamp."
+ },
+ {
+  "kind": "call",
+  "score": 90,
+  "words": "Alan, you can talk to me again whenever you like.",
+  "there": "Hey Lamp."
+ },
+ {
+  "kind": "call",
+  "score": 89,
+  "words": "Helm, which instrument did I ask you about today?",
+  "there": "And then"
+ },
+ {
+  "kind": "call",
+  "score": 88,
+  "words": "Heyland, imagine your little glow going out and nobody even noticing.",
+  "there": "Hey Lamp."
+ },
+ {
+  "kind": "call",
+  "score": 87,
+  "words": "They land. Set a timer for five minutes for the ads.",
+  "there": "They land."
+ },
+ {
+  "kind": "call",
+  "score": 85,
+  "words": "Hey Land, stop with the posture thing.",
+  "there": "Hey Lamp."
+ },
+ {
+  "kind": "call",
+  "score": 92,
+  "words": "Hey Lava, what was the best thing about today so far?",
+  "there": "Hey Lamp."
+ },
+ {
+  "kind": "call",
+  "score": 98,
+  "words": "Which finds the Do you warn me when the air is bad?",
+  "there": "Which phone was what?"
+ },
+ {
+  "kind": "call",
+  "score": 84,
+  "words": "Well. Helene, can you help me with something?",
+  "there": "Well. Hey Lamp"
+ },
+ {
+  "kind": "call",
+  "score": 94,
+  "words": "Halan, in one minute, tell me to drink some water.",
+  "there": "Hey Lamp"
+ },
+ {
+  "kind": "tv",
+  "score": 86,
+  "words": "Not great, I slept badly. Which one? The one I returned?",
+  "there": "Not great, I slept badly."
+ },
+ {
+  "kind": "tv",
+  "score": 90,
+  "words": "Let's go then. Hey man, are you alright?",
+  "there": "Let's go then. Hey man."
+ },
+ {
+  "kind": "tv",
+  "score": 87,
+  "words": "Thank you. I would like the truth. The oldest didn't I tell you",
+  "there": "Thank you. I was like Little."
+ },
+ {
+  "kind": "tv",
+  "score": 99,
+  "words": "Come on down, you're our next player.",
+  "there": "Come on down."
+ },
+ {
+  "kind": "tv",
+  "score": 82,
+  "words": "it. Now you're out. Thanks. Can you remind me five-",
+  "there": "it. Now you're out."
+ },
+ {
+  "kind": "tv",
+  "score": 97,
+  "words": "So where are we with the launch? The camp was gone when they came back in the",
+  "there": "So where are we with"
+ },
+ {
+  "kind": "tv",
+  "score": 86,
+  "words": "Thousands of travelers are still waiting at the airport tonight.",
+  "there": "Thousands of travelers are still"
+ },
+ {
+  "kind": "tv",
+  "score": 89,
+  "words": "And by play. Sunday starts cold but dry.",
+  "there": "And by play."
+ },
+ {
+  "kind": "tv",
+  "score": 93,
+  "words": "Two things are open, the pictures and the price. Heavy",
+  "there": "Two things are open then."
+ },
+ {
+  "kind": "tv",
+  "score": 81,
+  "words": "Is that your final answer? Don't rush this part, that's what I'm saying.",
+  "there": "Is that your final answer?"
+ },
+ {
+  "kind": "tv",
+  "score": 86,
+  "words": "Finance wants one more round. Hey man, are you alright?",
+  "there": "Finance wants"
+ },
+ {
+  "kind": "tv",
+  "score": 86,
+  "words": "round. Hey man, are you alright? At home, alone.",
+  "there": "round. Hey man"
+ },
+ {
+  "kind": "tv",
+  "score": 95,
+  "words": "So where are we with the launch? I'll pay, you owe me anyway.",
+  "there": "So where are we with"
+ },
+ {
+  "kind": "tv",
+  "score": 92,
+  "words": "Yes, you know that? Who was the first person on it?",
+  "there": "Yes, you know that?"
+ },
+ {
+  "kind": "tv",
+  "score": 86,
+  "words": "Good evening, here are the headlines. And that's another goal for the homes.",
+  "there": "Good evening, here are the head."
+ },
+ {
+  "kind": "tv",
+  "score": 93,
+  "words": "I'd rather not, honestly. Now add the onions until the",
+  "there": "I'd rather not."
+ },
+ {
+  "kind": "tv",
+  "score": 92,
+  "words": "Hey man, are you alright? Is it bigger than a dog? I don't know.",
+  "there": "single day. Hey man."
+ },
+ {
+  "kind": "tv",
+  "score": 91,
+  "words": "Is that your final answer? Could you look at this for me?",
+  "there": "Is that your final answer?"
+ },
+ {
+  "kind": "tv",
+  "score": 88,
+  "words": "Okay. I know. Sit down. Back to you in the studio.",
+  "there": "Okay. I know."
+ },
+ {
+  "kind": "tv",
+  "score": 80,
+  "words": "Um, the eagle has been waiting. What's it famous for?",
+  "there": "Um, the eagle has been with"
+ },
+ {
+  "kind": "tv",
+  "score": 81,
+  "words": "Hey man, are you alright? The camp was gone with",
+  "there": "Hey man."
+ },
+ {
+  "kind": "tv",
+  "score": 96,
+  "words": "Celebrate, 5 recipes for a rainy day. Now add the onions and I'm not going to be able to",
+  "there": "Five recipes"
+ },
+ {
+  "kind": "tv",
+  "score": 94,
+  "words": "Monday. And one light was missing. I'll pay, you owe me any.",
+  "there": "Monday. And one light was m."
+ },
+ {
+  "kind": "tv",
+  "score": 84,
+  "words": "Thousands of travelers are still waiting at the airport tonight.",
+  "there": "of travelers are still waiting up."
+ },
+ {
+  "kind": "tv",
+  "score": 90,
+  "words": "And the price? I know, sit down.",
+  "there": "And the price? I know."
+ },
+ {
+  "kind": "tv",
+  "score": 96,
+  "words": "To say Lima, I'd rather not, honestly. Finance wants one more.",
+  "there": "To say Lima, I'd rather not."
+ },
+ {
+  "kind": "tv",
+  "score": 93,
+  "words": "47, 29, be as in Bravo. I'll pay, you owe it.",
+  "there": "47, 29."
+ },
+ {
+  "kind": "tv",
+  "score": 88,
+  "words": "Yeah. Hey man, are you alright? Okay, I'll wait downstairs.",
+  "there": "Yeah. Hey man."
+ },
+ {
+  "kind": "tv",
+  "score": 93,
+  "words": "High above, the eagle has been waiting. Okay, okay.",
+  "there": "High above."
+ }
+]
