@@ -482,7 +482,7 @@ Câu nói về tự làm hại mình cũng được hỏi như mọi câu khác:
 - **Tên của đèn trong bản nào cũng là gọi đèn.** Bản tốt hơn không lấy lại cái tên nào, cũng không lấy lại điều mà một cái chạm hay tiếng dừng đã chốt.
 - **Câu chỉ do mô hình coi là gọi đèn được đọc lại chính vì thế,** nên lời tốt hơn đến sau lời phán xét. Nếu lời khác đi, mô hình được hỏi về
   chúng, song song với câu trả lời được bắt đầu lại, và chưa nói gì trước đó. Nếu là nói với người khác, câu ấy được bỏ như một câu không có lời; lời của người đang cần giúp thì vẫn được trả lời, dù nói với ai.
-  Lời phán xét đã chốt không được nói lần thứ hai.
+  Phán quyết nói rằng lần đọc thứ hai đã có (`again: had`) cũng nói luôn điều đó: `called.open` là false và có `said_to`; `quiet` của quyết định là `to_others`.
 
 ## Chưa có
 

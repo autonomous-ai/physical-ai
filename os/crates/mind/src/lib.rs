@@ -711,6 +711,8 @@ pub mod ended {
 pub mod quiet {
     /// The line had no words.
     pub const NO_WORDS: &str = "no_words";
+    /// Its better words were said to somebody else: `call/verdict` says so too.
+    pub const TO_OTHERS: &str = "to_others";
     /// The model failed, timed out or its stream was cut.
     pub const MODEL_FAILED: &str = "model_failed";
     /// The model's service has given all it gives for now ([`Heard::back_at`]).
