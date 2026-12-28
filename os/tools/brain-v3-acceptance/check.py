@@ -55,7 +55,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
 SCENES += ("reminder-asked", "asked-while-writing", "light-at-its-lowest")
-SCENES += ("made-asleep", "made-timers-whole", "made-timers-prompt")
+SCENES += ("made-asleep", "made-timers-whole", "made-timers-prompt", "made-timer-moved")
 SCENES += ("yours-later", "made-promises")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("see-says", "see-unwatched")
@@ -6339,6 +6339,53 @@ def scene_made_timers(messages, report, args, requests):
 
 
 TOLD_ON_THE_SECOND_US = 300_000
+
+
+def scene_made_timer_moved(messages, report, args, requests):
+    """Two different drafts of one timer. Only its new deadline may be heard."""
+    cases = the_cases(report, args)
+    if not report.check(len(cases) == 1, "one-case", f"{len(cases)} cases"):
+        return
+    case = cases[0]
+    seen = [(m, i) for m in on(messages, "schedule/next") for i in m.payload.get("items", [])
+            if i.get("text") == case["timer"] and i.get("kind") == "timer"]
+    # change_timer replaces the item. Its first_set_unix_ms and the due notice are on the scheduler's
+    # clock. The displayed schedule/next deadlines are rounded to whole scene seconds (runtime.rs).
+    starts = {}
+    for m, item in seen:
+        starts.setdefault(item["id"], (m, item))
+    if not report.check(len(starts) == 2, "moved-once", f"timer IDs {list(starts)}"):
+        return
+    before, after = starts
+    (_, first), (changed, second) = starts.values()
+    notices = [(m, i) for m in on(messages, "schedule/due") if (i := m.payload.get("oldest"))]
+    due = [(m, i) for m, i in notices if i.get("id") == after]
+    if not report.check(bool(due) and due[0][1].get("late_by_ms") is not None and second.get("first_set_unix_ms") is not None,
+                        "replacement", "need the replacement's original set time and its first measured due notice"):
+        return
+    m, notice = due[0]
+    new = m.at_us - notice["late_by_ms"] * 1000
+    shift_ms = notice["due_unix_ms"] - (second["first_set_unix_ms"] + 30_000)
+    old = new - shift_ms * 1000
+    report.check(abs(shift_ms - 20_000) <= 500 and 0 < old - changed.at_us <= 5_000_000,
+                 "last-seconds", f"moved by {shift_ms/1000:g} s with {(old-changed.at_us)/1e6:.3f} s left")
+    drafts = [r.get("scene_us") for r in requests or [] if "is due now" in request_text(r)]
+    report.check(len(drafts) == 2 and all(drafts) and drafts[0] + 500_000 < changed.at_us < drafts[1] < new,
+                 "worded-twice", f"requests relative to move (s) {[round((t-changed.at_us)/1e6, 3) for t in drafts if t]}")
+    report.check(not any(i.get("id") == before for _, i in notices)
+                 and abs(first["due_unix_ms"] - first["set_unix_ms"] - 30_000) <= 1000
+                 and abs((new-changed.at_us) - (second["due_unix_ms"] - second["set_unix_ms"]) * 1000) <= 1_000_000,
+                 "new-due-only", f"old deadline {old/1e6:.3f} s, new deadline {new/1e6:.3f} s")
+    quiet = [m for m in on(messages, "voice/state") if old - 500_000 <= m.at_us < new]
+    report.check(bool(quiet) and not any(m.payload.get("state") == "speaking" for m in quiet),
+                 "old-silent", f"{len(quiet)} voice states around and after the old deadline")
+    lines = [m for m in lines_of_its_own(messages) if m.at_us >= old - 500_000 or case["old"] in m.payload["text"]]
+    report.check(len(lines) == 1 and really_said(messages, lines[0]) == case["new"] and not lines[0].payload.get("cut"),
+                 "fresh-once", f"words {[m.payload['text'] for m in lines]}")
+    start = words_began(messages, lines[0]) if lines else None
+    delay = start - new if start is not None else None
+    report.check(delay is not None and 0 <= delay <= TOLD_ON_THE_SECOND_US, "on-time",
+                 f"first sound {delay / 1000 if delay is not None else None} ms after new deadline")
 
 
 def scene_made_timers_prompt(messages, report, args, requests):
