@@ -151,7 +151,8 @@ pub fn refused(
 
 /// What the model is told beside the picture: how long after the person's words it was taken, as
 /// what they held up may be down again, that small print is easily misread (it was told as sure in
-/// the count), as the eyes don't measure how sharp a picture is, and that the head was moving:
+/// the count), as the eyes don't measure how sharp a picture is, that nobody can see whether somebody is a he or a she (the
+/// thinking is told the same, `thought/record.md`), and that the head was moving:
 /// `there` is whether a turn asked before it has ended, None with none asked.
 pub fn told(seen: &Glimpse, said_us: u64, there: Option<bool>, world: Option<&Value>) -> Value {
     let after_s = seen.at_us.saturating_sub(said_us) as f64 / 1_000_000.0;
@@ -159,6 +160,7 @@ pub fn told(seen: &Glimpse, said_us: u64, there: Option<bool>, world: Option<&Va
         "ok": true,
         "taken": format!("{after_s:.1} s after they said it"),
         "print": "small or blurred print is easily misread: say so when you aren't sure of it",
+        "somebody": "whether somebody is a he or a she can't be seen, only told: until then they are \"they\"",
     });
     let doing = world.and_then(|world| world["self"]["doing"].as_array());
     let moves = || doing.is_some_and(|doing| doing.iter().any(|one| one["who"] == "body"));
