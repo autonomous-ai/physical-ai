@@ -20,7 +20,7 @@ The product unit `pai-learn.service` starts `pai-learn --bus-root /run/pai-bus
 private settings and key for the list's model, with `/etc/pai/voice` read-only
 and the network allowed. Without `--second-config` it doesn't start. It reports on `diagnostics`
 once a second as `learn`, with `received`, `unreadable` and `failing`, and it says that it stops
-on purpose on SIGTERM. The virtual lamp starts it with `--learn FILE`, FILE
+on purpose on SIGTERM. The virtual lamp starts it with `--learn FILE` (or `--learn scripted`, for a scene: the stream's scripted model), FILE
 being a settings file for its model (`docs/second-voice.md`, "The configuration"), beside `--brain`, `--kit` and `--full`.
 
 ## The list
@@ -99,6 +99,22 @@ which rules, is memory's: [memory-days.md](memory-days.md), "Nightly pass B" and
   text goes as quoted data in the user's message.
 - **To try one:** `tools/night-pages/night_pages.py` plays a night on the virtual lamp over a made-up month and writes down every
   entry beside the lines it rests on.
+
+## What they left there
+
+Contract [0.527](contract/0.527.md), `src/left.rs`. The lamp asked somebody something, and they went on to something else or
+said that they'd rather not. Told of it as they came back, it asked again.
+
+- **When:** right behind a round of the lists, whatever came of that, so between talks and at most once in 5 minutes. Before each question
+  it looks whether a talk has opened, and leaves the rest for the next round.
+- **What is asked:** each of a person's six newest exchanges, with what they said next in the same talk (at most 5 min on), once.
+  They are read anew each round (`said_by` with `back: 6`, then `said_after`), since what they say after a round can be what
+  leaves the last line there. After a restart they are asked once more, and nothing changes.
+- **The question** is `crates/learn/src/left-there.md`, with four answers: `answered`, `later`, `left`, `none`. It goes to the thinking's
+  model by the door, which thinks before it answers (`route::thinking_first`), and not to the lists' model. Only `left` is told to
+  memory (`{op: "left_there"}`), which marks the exchange in the person's `last`.
+- **No answer** holds up no other exchange. It is asked again in the next round, and told as before until then.
+- **The journal** has how many were marked, never whose, and never a word.
 
 ## The engine off the lamp
 

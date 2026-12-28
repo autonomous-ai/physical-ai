@@ -22583,6 +22583,7 @@ async fn its_own_words_know_what_they_said_last() {
                 at_unix_ms: self.asked_ms - ago_ms,
                 heard: heard.into(),
                 said: String::new(),
+                left: false,
             };
             crate::remembered::Remembered {
                 person: person.map(|_| pai_msgs::memory_told::MemoryOfPerson {

@@ -10,7 +10,7 @@ use pai_bus::{
     service::{self, Writer},
 };
 use pai_msgs::memory_moment::Moment;
-use pai_msgs::memory_told::SaidOfSetUp;
+use pai_msgs::memory_told::{LeftThere, SaidOfSetUp};
 use serde_json::Value;
 use std::{io, path::Path, time::Duration};
 
@@ -166,9 +166,10 @@ impl Operation {
             // `pai-learn`'s two reads of the store: the talk after the last
             // exchange it read, of whoever is asked (the room's when none),
             // and who said something, to begin near each one's newest.
-            // Its `learned` write never reaches the store (`Server::call`).
+            // Its `learned` write never reaches the store (`Server::call`), and its other one is one mark.
             Self::Recall
                 if unit == Some(LEARN.unit) && matches!(op, Some("said_after" | "said_by")) => {}
+            Self::Remember if unit == Some(LEARN.unit) && op == Some(LeftThere::OP) => {}
             // One thing of the room's, by its key words, or all of the person's who asks, and no
             // other forget.
             Self::Forget if unit == Some(MIND.unit) => {
@@ -429,7 +430,10 @@ impl Server {
         }
         // `pai-learn`'s list (contract 0.100): the whole `learned` page,
         // replaced, from it alone; never the store, and nothing else of its.
-        if op == Operation::Remember && request.caller.unit.as_deref() == Some(LEARN.unit) {
+        if op == Operation::Remember
+            && request.caller.unit.as_deref() == Some(LEARN.unit)
+            && request.body["op"] != LeftThere::OP
+        {
             let result = match (learned_ask(&request.body), self.pages.as_ref()) {
                 (Some(Learned::Begin), Some(pages)) => {
                     Ok(serde_json::json!({"ok": true, "from": pages.list_mark()}))
