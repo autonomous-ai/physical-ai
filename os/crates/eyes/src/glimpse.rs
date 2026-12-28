@@ -1046,6 +1046,37 @@ mod tests {
         );
     }
 
+    /// 100 moments as the lamp makes them: a small picture, then the large one of its frame, over the bus, each timed.
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "a measurement"]
+    fn a_hundred_moments_timed() {
+        let mut eyes = Answering::start("time");
+        let frames: Vec<Vec<u8>> = (1..=10).map(room).collect();
+        for round in 1..=3 {
+            let (mut small, mut large) = (Vec::new(), Vec::new());
+            for n in 0..100 {
+                eyes.shelf
+                    .frame(&frames[n % 10], pai_ipc::monotonic_us(), 7);
+                let began = Instant::now();
+                let (said, ..) = eyes.ask(serde_json::json!({"longest": 320})).unwrap();
+                small.push(began.elapsed().as_secs_f64() * 1e3);
+                let began = Instant::now();
+                let ask = serde_json::json!({"longest": 800, "of_us": said.at_us});
+                eyes.ask(ask).expect("no large picture");
+                large.push(began.elapsed().as_secs_f64() * 1e3);
+            }
+            for (name, mut took) in [("small", small), ("large", large)] {
+                took.sort_by(f64::total_cmp);
+                let late = took.iter().filter(|ms| **ms >= 500.0).count();
+                println!(
+                    "round {round} {name}: middle {:.1} ms, 95th {:.1}, longest {:.1}; 500 ms or more: {late} of 100",
+                    took[50], took[95], took[99]
+                );
+            }
+        }
+    }
+
     /// Nobody but the thinking has a frame kept for them, nor is given the one kept for it.
     #[cfg(target_os = "linux")]
     #[test]
