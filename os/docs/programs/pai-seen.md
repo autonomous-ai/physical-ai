@@ -24,6 +24,7 @@ Camera frames cannot pass a closed gate. Without the account connection it drops
 | `room/presence` | – | `pai-eyes` |
 | `room/stood_up` | – | `pai-eyes` |
 | `voice/now` | – | `pai-speak` |
+| `world/state` | kept | `pai-world` |
 
 ## What it writes
 
