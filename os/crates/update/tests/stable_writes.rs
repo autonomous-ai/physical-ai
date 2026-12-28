@@ -512,9 +512,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13006: bedtime-morning holds the light at two fifths of the day's.
         // #13038: the body owns the guarded fold. No installable files for it remain in the bundle.
         // #13038: posture comes with sit-back as one of its kinds, and the FAQ names both so.
+        // #13006: and what each look of the ring says, how big the lamp is, its power, its Wi-Fi, the name each time.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "6dd4c0f5ccc25657f4fa143988a829b62805dcb93c5a2dc6525543f3aa31ece9",
+            "fbc5b6db1863c2cbd4767142c445c793f3121a30104f4ac2fb3a006ae4eb4809",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.

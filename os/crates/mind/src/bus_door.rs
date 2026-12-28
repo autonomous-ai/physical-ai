@@ -1612,6 +1612,26 @@ impl Senses for BusSenses {
             .then_some((doing.kind, doing.sure))
     }
 
+    fn ask_grok(&self, ask: &pai_msgs::ServicesGrokRequest) -> Option<pai_msgs::ServicesGrokReply> {
+        use pai_msgs::{ServicesGrokReply, ServicesGrokRequest as Ask};
+        ask.check().ok()?;
+        let mut client = pai_ipc::private_call::client(
+            &self.asks,
+            Ask::SERVICE,
+            Ask::STEM,
+            SOURCE,
+            ServicesGrokReply::WRITERS,
+        )
+        .ok()?;
+        // Allow the service its full search deadline plus the usual bus
+        // round trip, so a slow read can still report why it failed.
+        let within = crate::search::WITHIN + crate::acts::ASK_LIMIT;
+        let answer = client
+            .call(&crate::new_id("grok"), &json!(ask), within)
+            .ok()?;
+        serde_json::from_value(answer).ok()
+    }
+
     fn web_search(&self, query: &str) -> Result<Value, &'static str> {
         use crate::search;
         // The client is taken out for the call and put back after, so a second search (another
@@ -1740,6 +1760,11 @@ impl Senses for BusSenses {
     fn agent(&self) -> Option<String> {
         let engines = self.kept::<pai_msgs::TaskEngines>(pai_msgs::TaskEngines::TOPIC);
         engines.filter(|engines| engines.check().is_ok())?.default
+    }
+
+    fn first_talk_ms(&self) -> Option<u64> {
+        let met = self.kept::<pai_msgs::SetupMeeting>(pai_msgs::SetupMeeting::TOPIC);
+        met.filter(|met| met.check().is_ok())?.began_ms
     }
 
     fn accounts(&self, line: &str) -> Value {

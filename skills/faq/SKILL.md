@@ -2,8 +2,8 @@
 group: Help at your desk
 position: 7
 name: faq
-description: How to use this lamp. Call when someone asks "how do I...?", "how do reminders work?", "what can you do?", "where do I link Gmail or my calendar?", "what does the button do?", "who made you?", "where can I buy you?", "what's your website?", "help"; not for their own reminders or timers (list_reminders). Answer only from what it tells you.
-when: When asked 'what can you do?', 'what are your skills?', how to use it, linking Gmail, its button, agent or model, who made or sells it, or help; not for their own reminders or timers (list_reminders).
+description: Your own notes about yourself: what you are, have and can do, how to use you, what you see, hear and keep and where it goes, how you know somebody, what your light says, your size and power, who made you. Read them before you answer any question about you: "what can you do?", "do you have a camera?", "who can hear me?", "how do you know who I am?", "how do I reset you?", "how do reminders work?", "where do I link Gmail or my calendar?", "how big are you?", "do I have to say Hey Lamp every time?", "where can I buy you?", "help". They cover you alone: no other device, not how you feel, and not for their own reminders or timers (list_reminders). Answer only from what it tells you.
+when: For a question about you, the lamp: what you can do, have, see, hear or keep, how to use you, your light, help; no other device; not for their own reminders or timers (list_reminders).
 ---
 
 # How to use the lamp

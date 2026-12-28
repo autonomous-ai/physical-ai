@@ -1,5 +1,6 @@
-# Ask Grok (#11312): "what's the AI news today?", "what are people on X
-# saying about Tesla?", "what did @xai just post?", "ask Grok ...". Grok,
+# Ask Grok (#11312): "ask Grok ...", "what are people on X saying about
+# Tesla?", "what did @xai just post?". It costs the person money, so
+# never for news or talk with neither Grok nor X named (#13038). Grok,
 # the X chatbot, asked with the person's own xAI key, linked in the app as
 # the `grokbot` service (docs/services.md, "Ask Grok"). Started by its tool
 # alone, reached through `use_skill`: a person asked; no trigger, so it is

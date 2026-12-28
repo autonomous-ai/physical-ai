@@ -4120,6 +4120,268 @@ async fn an_installed_skills_call_is_told_back_by_the_name_it_was_offered() {
     assert!(told["content"].is_null(), "it said nothing as it called");
 }
 
+/// One private request even if the model repeats itself. A refusal ends the attempt too.
+#[tokio::test]
+async fn ask_grok_sends_the_speakers_two_pieces_once_and_keeps_a_refusal() {
+    use pai_msgs::{CalledWhy, ServicesGrokRequest as Ask};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses: Arc<dyn Senses> = Arc::new(bus_door::BusSenses::new(bus.clone()));
+    let callers = [pai_bus::Writer::same_user()];
+    let mut services =
+        pai_bus::service::Server::bind_private(&bus, Ask::SERVICE, Ask::STEM, "services", &callers)
+            .unwrap();
+    let serving = std::thread::spawn(move || {
+        let ask = services.recv(search::WITHIN).unwrap().unwrap();
+        let body = ask.body.clone();
+        services
+            .reply(ask, Ok(json!({"refused":"not_the_owner"})))
+            .unwrap();
+        body
+    });
+    let earlier = |id, words, voice, why| {
+        EarlierLine::of(&Line {
+            why: Some(why),
+            voice: Some(voice),
+            ..line(id, words)
+        })
+    };
+    let line = Line {
+        why: Some(CalledWhy::Window),
+        voice: Some(1),
+        earlier: vec![
+            earlier("l-0", "Someone else's words.", 2, CalledWhy::Name),
+            earlier("l-1", "Typed text.", 1, CalledWhy::Typed),
+            earlier("l-2", "Ask Grok who won", 1, CalledWhy::Name),
+        ],
+        ..line("l-3", "the match last night?")
+    };
+    let call = Call {
+        id: "q-1".into(),
+        name: "ask_grok".into(),
+        args: json!({}),
+    };
+    let mut asked = grok::Asked::default();
+    let cut = asked.finish(&senses, &line, false, &call).await;
+    assert_eq!(cut["why"], "not_asked");
+    let direct = Call {
+        name: acts::RUN_SKILL.into(),
+        args: json!({"skill":"ask-grok"}),
+        ..call.clone()
+    };
+    assert!(!grok::completed(&direct, &json!({"ok":false, "why":"off"})));
+    assert!(!grok::completed(
+        &direct,
+        &json!({"ok":true, "state":"asked","next":"wait"})
+    ));
+    assert_eq!(
+        asked.finish(&senses, &line, true, &direct).await["why"],
+        "not_asked"
+    );
+    let first = asked.finish(&senses, &line, true, &call).await;
+    assert_eq!(first["why"], "not_the_owner");
+    assert_eq!(
+        serving.join().unwrap(),
+        json!({"line":"l-3","question":"Ask Grok who won the match last night?"})
+    );
+    assert_eq!(first, asked.finish(&senses, &line, true, &call).await);
+}
+
+#[tokio::test]
+async fn ask_grok_only_for_the_installed_skill_on_a_spoken_line() {
+    use pai_msgs::{CalledWhy, ServicesGrokReply, ServicesGrokRequest};
+    #[derive(Default)]
+    struct Grok(Mutex<Vec<ServicesGrokRequest>>);
+    impl Senses for Grok {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            vec![]
+        }
+        fn ask_grok(&self, ask: &ServicesGrokRequest) -> Option<ServicesGrokReply> {
+            self.0.lock().unwrap().push(ask.clone());
+            Some(ServicesGrokReply::Summary("The home team won.".into()))
+        }
+    }
+
+    let spoken = || Line {
+        why: Some(CalledWhy::Name),
+        ..line("l-72", "Ask Grok who won.")
+    };
+    for (question, args, allowed) in [
+        (spoken(), json!({}), true),
+        (spoken(), json!({"query":"from the model"}), false),
+        (note("l-72", "Ask Grok who won."), json!({}), false),
+        (
+            Line {
+                why: Some(CalledWhy::Typed),
+                ..spoken()
+            },
+            json!({}),
+            false,
+        ),
+        (line("l-72", "Ask Grok who won."), json!({}), false),
+    ] {
+        let stage = Stage {
+            skills: json!({
+                "tools": [{"name": "ask_grok", "description": "Ask Grok."}],
+                "skills": {"ask_grok": "ask-grok"},
+            }),
+            ..Stage::default()
+        }
+        .answering(
+            SKILLS_RUN,
+            Ok(json!({"accepted": true, "next": "Now call service_read"})),
+        )
+        .ending(SKILLS_RUN, Duration::ZERO, Went::Did, None);
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling("ask_grok", args),
+            Turn::says(&["All done."]),
+        ]);
+        let heard = Arc::new(Grok::default());
+        let mind = Mind::new(
+            model.clone(),
+            heard.clone(),
+            Arc::new(Kept::default()),
+            Arc::new(stage),
+        );
+        hear(&mind, question).await;
+        let asks = heard.0.lock().unwrap();
+        let rounds = model.asked();
+        let last = rounds.last().unwrap().messages.last().unwrap().to_string();
+        assert!(!last.contains("service_read"), "{last}");
+        assert_eq!(asks.len(), usize::from(allowed), "{last}");
+        if allowed {
+            assert_eq!(asks[0].line, "l-72");
+            assert_eq!(asks[0].question, "Ask Grok who won.");
+            assert!(
+                last.contains("The home team won.") && last.contains("quoted"),
+                "{last}"
+            );
+        }
+    }
+}
+
+/// What the talk is asked with its own notes and Ask Grok there, each as its files declare it, and with each of them off.
+/// `tools/brain-counts/about-itself/count.py` puts people's words to it.
+#[tokio::test]
+async fn about_itself_asked() {
+    /// Keeps the question whole, its functions too.
+    struct Whole(Arc<Scripted>, Mutex<Vec<crate::model::Ask>>);
+    impl crate::model::Model for Whole {
+        fn ask(&self, ask: crate::model::Ask) -> mpsc::Receiver<crate::model::Piece> {
+            self.1.lock().unwrap().push(ask.clone());
+            self.0.ask(ask)
+        }
+    }
+    /// The installed skills as `pai-skills` lists them, one of them off.
+    struct Listing(&'static str);
+    impl Senses for Listing {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn skills_listed(&self) -> acts::Listed {
+            let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../skills");
+            let mut names: Vec<String> = std::fs::read_dir(folder)
+                .unwrap()
+                .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+                .filter(|name| {
+                    std::path::Path::new(&format!("{folder}/{name}/skill.toml")).exists()
+                })
+                .collect();
+            names.sort();
+            let skills: Vec<Value> = names
+                .iter()
+                .map(|name| {
+                    let does: String = said_of(name, "description: ").chars().take(280).collect();
+                    let turned = if *name == self.0 { "off" } else { "on" };
+                    json!({"skill": name, "does": does, "turned": turned})
+                })
+                .collect();
+            acts::Listed::of(&json!({ "skills": skills }))
+        }
+    }
+    fn file(skill: &str, name: &str) -> String {
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../skills");
+        std::fs::read_to_string(format!("{folder}/{skill}/{name}")).unwrap()
+    }
+    fn said_of(skill: &str, key: &str) -> String {
+        file(skill, "SKILL.md")
+            .lines()
+            .find_map(|line| line.strip_prefix(key).map(str::to_owned))
+            .unwrap()
+    }
+    let toml = file("faq", "skill.toml");
+    let after = |key: &str| {
+        toml.lines()
+            .find_map(|line| line.strip_prefix(key))
+            .unwrap()
+    };
+    let topics: Value = serde_json::from_str(after("one_of = ")).unwrap();
+    let about: Value = serde_json::from_str(after("about = ")).unwrap();
+    let functions = [
+        (
+            "faq",
+            json!({"name": "lamp_help", "description": said_of("faq", "description: "), "parameters": {
+                "type": "object",
+                "properties": {"topic": {"type": "string", "enum": topics, "description": about}},
+            }}),
+        ),
+        (
+            "ask-grok",
+            json!({"name": "ask_grok", "description": said_of("ask-grok", "description: ")}),
+        ),
+    ];
+    for off in ["", "faq", "ask-grok"] {
+        let there: Vec<_> = functions
+            .iter()
+            .filter(|(skill, _)| *skill != off)
+            .collect();
+        let named: serde_json::Map<String, Value> = there
+            .iter()
+            .map(|(skill, tool)| (tool["name"].as_str().unwrap().to_owned(), json!(skill)))
+            .collect();
+        let tools: Vec<&Value> = there.iter().map(|(_, tool)| tool).collect();
+        let stage = Stage {
+            skills: json!({"tools": tools, "skills": named}),
+            ..Stage::default()
+        };
+        let model = Arc::new(Whole(
+            Scripted::new(vec![Turn::says(&["Okay."])]),
+            Mutex::default(),
+        ));
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Listing(off)),
+            Arc::new(Kept::default()),
+            Arc::new(stage),
+        );
+        hear(&mind, said_ago("l-20", "What can you do?", 0)).await;
+        let ask = model.1.lock().unwrap()[0].clone();
+        let offered = json!(ask.tools).to_string();
+        assert_eq!(offered.contains("\"lamp_help\""), off != "faq");
+        assert_eq!(offered.contains("\"ask_grok\""), off != "ask-grok");
+        let page = ask.messages[0]["content"].as_str().unwrap();
+        assert!(page.contains("stands in your own notes"));
+        println!(
+            "ITSELF {}",
+            json!({"off": off, "messages": ask.messages, "tools": ask.tools})
+        );
+    }
+}
+
+/// The talk is sent to its own notes by what their function says it is, so the two have to say the same.
+#[test]
+fn the_notes_the_talk_reads_are_the_ones_lamp_help_says_it_has() {
+    let page = include_str!("../../../../skills/faq/SKILL.md");
+    assert!(PERSONA.contains("stands in your own notes"));
+    assert!(page.contains("description: Your own notes about yourself"));
+}
+
 /// A skill whose answer is its note ("what can you do?") gives the note back, and it is worded
 /// even after a first word was heard and the run is done: that word was not the answer.
 #[tokio::test]
@@ -16717,7 +16979,7 @@ async fn what_is_set_up_is_read_and_worded_in_the_same_answer() {
         [
             json!({"ok": true, "volume": 40}),
             // The scripted model has no name.
-            json!({"ok": true, "agent_on_you": "hermes", "not_known_just_now": ["language_model"]}),
+            json!({"ok": true, "agent_on_you": "hermes", "not_known_just_now": ["language_model", "first_talk_with_anybody"]}),
             json!({"ok": true, "linked": ["Gmail"]}),
             json!({"ok": false, "why": status::why::UNKNOWN})
         ]
@@ -16801,6 +17063,27 @@ fn the_agent_it_runs_on_is_read_from_the_bus() {
         tasks.publish_json(pai_bus::monotonic_us(), &said).unwrap();
         assert_eq!(senses.agent().as_deref(), name);
     }
+}
+
+/// "How long have you been here?": since its first talk, also once all of the meeting is over and nobody says it any more.
+#[test]
+fn since_when_people_talk_with_it_is_read_from_the_bus() {
+    use pai_msgs::SetupMeeting;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    assert_eq!(senses.first_talk_ms(), None);
+    let mut setup = bus
+        .publisher_declared(SetupMeeting::TOPIC, &SetupMeeting::declaration(), "setup")
+        .unwrap();
+    let mut met = SetupMeeting::default();
+    setup.publish_json(pai_bus::monotonic_us(), &met).unwrap();
+    assert_eq!(senses.first_talk_ms(), None, "nobody has talked with it");
+    met.began_ms = Some(1_000);
+    met.ended_ms = Some(2_000);
+    setup.publish_json(pai_bus::monotonic_us(), &met).unwrap();
+    drop(setup);
+    assert_eq!(senses.first_talk_ms(), Some(1_000));
 }
 
 /// How a person wrote that they would like the lamp to be, until they clear it: told right after who it

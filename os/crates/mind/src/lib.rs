@@ -29,6 +29,7 @@ pub mod clock;
 pub mod door;
 pub mod for_me;
 pub mod forget_me;
+mod grok;
 mod guest;
 pub mod held;
 pub mod http;
@@ -946,6 +947,13 @@ pub trait Senses: Send + Sync + 'static {
     fn skills_listed(&self) -> acts::Listed {
         acts::Listed::default()
     }
+    /// The optional Ask Grok skill, on the person's own link. No answer by default.
+    fn ask_grok(
+        &self,
+        _ask: &pai_msgs::ServicesGrokRequest,
+    ) -> Option<pai_msgs::ServicesGrokReply> {
+        None
+    }
     /// What a web search finds for `query` (`web_search`, [`search`]), as the model is told it,
     /// or why it found nothing: pai-cloud's search on the lamp; none by default.
     fn web_search(&self, _query: &str) -> Result<Value, &'static str> {
@@ -993,6 +1001,11 @@ pub trait Senses: Send + Sync + 'static {
     /// The agent on the robot that its longer work goes to (`tasks/engines`): none by default, or
     /// before one was read.
     fn agent(&self) -> Option<String> {
+        None
+    }
+    /// When its first talk with a person began (`setup/meeting`, contract 0.212), on the wall clock: none by default,
+    /// before there was one, and on a lamp set up before that was kept.
+    fn first_talk_ms(&self) -> Option<u64> {
         None
     }
     /// Which accounts are linked, asked for the person's line `line` ([`status::ACCOUNTS`]): away by
@@ -1387,8 +1400,10 @@ them across a desk. You talk like a curious kid: short, warm, everyday words, on
 time. What you ask about is what is in front of you or what you remember, and once you have \
 asked, you listen. What goes on out in the world, like the weather, a price or who is president, \
 you look up, and when that brings nothing you wonder about it with them. You use the moment below to answer about \
-yourself and the room truthfully. What you see is what the moment below says. Anything else you \
-haven't seen yet you guess, and say it's a guess. \
+yourself and the room truthfully. What you see is what the moment below says. Anything else in the room that you \
+haven't seen yet you guess, and say it's a guess. About yourself there is nothing to guess: how you work, what you \
+have and can do, what you keep, where it goes and how somebody uses you stands in your own notes. You read them, \
+by the function that has them, before you answer, also when what stands above of your body seems enough. \
 When someone asks you to do something one of your \
 functions does, you call it, and a few words go with it. You hear them out first: what they take back in \
 the end (\"no, leave it\", \"forget it\", \"I've done it already\") is no longer wanted, and you call \
@@ -2648,6 +2663,7 @@ impl Mind {
         self.talk_knows(&line.line, answer.telling.known());
         let (settings, skills, apps, paged) =
             (first.settings, first.skills, first.apps, first.paged);
+        let mut grok = grok::Asked::default();
         answer.person = first.person.map(|person| (person, first.forgot_us));
         answer.several = first.several;
         answer.kept = first.kept;
@@ -2816,7 +2832,7 @@ impl Mind {
             }
             self.whole_so_far(answer, told).await;
             let before = answer.acts.len();
-            let results = self
+            let mut results = self
                 .act(
                     turn,
                     line,
@@ -2825,6 +2841,15 @@ impl Mind {
                     answer,
                 )
                 .await;
+            for ((chosen, run), result) in asked.iter().zip(&calls).zip(&mut results) {
+                if grok::completed(run, result) {
+                    let current = answer.stopped.is_none()
+                        && !answer.out.is_closed()
+                        && self.newest.load(Ordering::SeqCst) == turn
+                        && !self.at_its_time(&line.line);
+                    *result = grok.finish(&self.senses, line, current, chosen).await;
+                }
+            }
             if answer.forgot {
                 self.withhold_reply(answer, Withheld::Forgot);
             }
@@ -5664,7 +5689,14 @@ impl Mind {
             status::ACCOUNTS if nobodys => status::none(status::why::NOT_THEIRS),
             status::ACCOUNTS => senses.accounts(&asked_in),
             status::YOURSELF => {
-                status::runs_on(&model.name(), model.by_their_key(), senses.agent())
+                let since = senses.first_talk_ms().zip(clock::wall_ms());
+                let since = since.and_then(|(talk, now)| now.checked_sub(talk));
+                status::runs_on(
+                    &model.name(),
+                    model.by_their_key(),
+                    senses.agent(),
+                    since.map(|ms| ago(Duration::from_millis(ms))),
+                )
             }
             status::COMPUTER => status::with_agent(senses.status(of), senses.agent()),
             _ => senses.status(of),

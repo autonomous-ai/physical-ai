@@ -1812,6 +1812,20 @@ impl<H: Http, M: Mail> Services<H, M> {
         read
     }
 
+    /// The only owner read the talk can ask for. A model cannot choose an account,
+    /// an operation or any extra arguments. Keep the existing link and query checks.
+    pub(crate) async fn ask_grok(&self, question: &str) -> pai_msgs::ServicesGrokReply {
+        use pai_msgs::ServicesGrokReply::{Refused, Summary};
+        let args = json!({"service":"grokbot", "what":"ask", "query":question});
+        match self.read(&args, Asker::Owner).await {
+            Ok(read) => match read["quoted"][0]["summary"].as_str() {
+                Some(text) if !text.trim().is_empty() => Summary(text.to_owned()),
+                _ => Refused("no_answer".into()),
+            },
+            Err(why) => Refused(why),
+        }
+    }
+
     /// One `service_read`, and its journal line ([`read_said`]): the read's
     /// kind and what became of it, never its words, its query or what came.
     async fn read(&self, args: &Value, asker: Asker) -> Result<Value, String> {
@@ -5219,6 +5233,51 @@ pub(crate) mod tests {
         // Made once.
         assert_eq!(run(on.tool(&send))["ok"], false);
         assert_eq!(on.http.calls.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn spoken_grok_needs_the_private_room_and_the_persons_link() {
+        use crate::read_asked::grok;
+        let dir = tempfile::tempdir().unwrap();
+        let answer = json!({"output":[{"type":"message","content":[{
+            "type":"output_text","text":"The home team won.",
+            "annotations":[{"type":"url_citation","url":"https://example.test/"}]
+        }]}]});
+        let on = services(dir.path(), &answer.to_string());
+        let ask = json!({"line":"l-1", "question":"Ask Grok who won."});
+        let unlinked = run(grok(&ask, true, &on));
+        assert!(unlinked["refused"].as_str().unwrap().contains(NOT_LINKED));
+        let (set, _) = run(on.admin(&set_line(
+            "grokbot",
+            json!({"connector":"grokbot","auth_type":"api_key","api_key":"planted-grok-11312"}),
+        )));
+        assert_eq!(set["ok"], true);
+        assert_eq!(
+            run(grok(&ask, false, &on)),
+            json!({"refused":"not_the_owner"})
+        );
+        for bad in [
+            json!({"line":"", "question":"Ask Grok who won."}),
+            json!({"line":"l-1", "question":"   "}),
+            json!({"line":"l-1", "question":"two\nlines"}),
+            json!({"line":"l-1", "question":"Hi", "service":"gmail"}),
+            json!({"line":"l-1", "question":"Hi", "args":{"what":"send"}}),
+        ] {
+            assert_eq!(run(grok(&bad, true, &on)), json!({"refused":"bad_request"}));
+        }
+        let long = json!({"line":"l-1","question":"x".repeat(reads::QUERY_MOST+1)});
+        assert!(run(grok(&long, true, &on))["refused"].is_string());
+        assert!(on.http.calls.lock().unwrap().is_empty());
+        assert_eq!(
+            run(grok(&ask, true, &on)),
+            json!({"summary":"The home team won."})
+        );
+        let calls = on.http.calls.lock().unwrap();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].url, "https://api.x.ai/v1/responses");
+        let body: Value = serde_json::from_slice(calls[0].body.as_ref().unwrap()).unwrap();
+        assert_eq!(body["input"][0]["content"], ask["question"]);
+        assert!(!body.to_string().contains("planted"));
     }
 
     /// GrokBot (#11312): the person's own xAI key, linked, listed and

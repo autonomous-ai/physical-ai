@@ -362,6 +362,8 @@ writes it, and every reader takes it from nobody else
 | `ServicesReadReply` | `services/read/reply` | event | none / none | `{result}`, what the account holds, or `{why}`, why nothing was read, in words a person can be told. One of the two |
 | `ServicesChangeRequest` | `services/change/request` (private service `services/change`) | event | none / none | One change in a linked account, asked by `pai-control` for an agent whose skill may write there (contract [0.328](contract/0.328.md)): `{line, args, agreed}`. Without `agreed` nothing is changed. `agreed` is the `would` of the reply before, which the person said yes to |
 | `ServicesChangeReply` | `services/change/reply` | event | none / none | `{would}`, what a yes would do: `read_back`, all of it in words, its `account` and the addresses it `goes_to`. Or `{done}`, what the service said of it. Or `{why}`, why it isn't done, with `unsure` when it may be all the same. One of the three |
+| `ServicesGrokRequest` | `services/ask_grok/request` (private service `services/ask_grok`) | event | none / none | One spoken question for Grok, asked by `pai-mind` (contract [0.498](contract/0.498.md)): `{line, question}`, the person's own words since the last answer |
+| `ServicesGrokReply` | `services/ask_grok/reply` | event | none / none | `{summary}`, what Grok answered, or `{refused}`, why it was not asked or gave nothing. One of the two |
 
 Version 1 refuses a `Consent` that is both allowed and a kept no, a kept no
 with no file, and an empty or over-long `by` (`check()`). `ConsentFollow`
