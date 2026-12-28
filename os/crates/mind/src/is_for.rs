@@ -6,14 +6,23 @@
 //! one who has just talked with it unseen, as whoever cooks behind it. With them there the model lost remarks that were theirs, and
 //! that they are there is no question. While the eyes can't tell, nobody asks either.
 //!
-//! A danger is for everybody who can hear it, and this question doesn't see that: with it in its own words it said no to nine dangers of
-//! ten. It wants a question of its own beside it, which isn't here yet.
+//! A danger is for everybody who can hear it, and that is a question of its own beside it, of the wish alone: what comes of it if nobody
+//! hears it. In the first one's words it took nine dangers of ten away, and asked whether something is going wrong at this moment it
+//! took ten remarks of 44 for one, most of them on the air. Put so it took none of 68 (28 Dec).
+use crate::for_me::quoted;
 use crate::guest::Answer;
 use crate::{Mind, now};
 use serde_json::Value;
 use std::time::Instant;
 
 const IS_FOR: &str = include_str!("is_for.md");
+const HARM: &str = include_str!("harm.md");
+
+/// Both questions, on their way.
+pub(crate) struct Asked {
+    is_for: Answer,
+    harm: Answer,
+}
 
 /// Who is with it, what was said lately, and `wish`. None where somebody is there, or nobody can say.
 fn told(wish: &str, lately: &str, world: &Value) -> Option<String> {
@@ -44,18 +53,28 @@ impl Mind {
         wish: &str,
         lately: &str,
         world: Option<&Value>,
-    ) -> Option<Answer> {
+    ) -> Option<Asked> {
         let told = told(wish, lately, world?)?;
-        Some(self.guest_ask(IS_FOR, told))
+        Some(Asked {
+            is_for: self.guest_ask(IS_FOR, told),
+            harm: self.guest_ask(HARM, format!("The lamp means to say: {}", quoted(wish))),
+        })
     }
 
-    /// Whether it is said. With no answer by `until` it isn't, as nobody waits for it.
-    pub(crate) async fn is_for_somebody(asked: Answer, until: Instant) -> bool {
-        let word = Self::guest_word(asked, until).await;
-        let said = word.as_deref() == Some("yes");
+    /// Whether it is said: there is somebody here it is for, or harm comes of it if nobody hears it. With no answer by `until` it
+    /// isn't, as nobody waits for it.
+    pub(crate) async fn is_for_somebody(asked: Asked, until: Instant) -> bool {
+        let (is_for, harm) = tokio::join!(
+            Self::guest_word(asked.is_for, until),
+            Self::guest_word(asked.harm, until)
+        );
+        let yes = |word: &Option<String>| word.as_deref() == Some("yes");
+        let said = yes(&is_for) || yes(&harm);
+        let word = |word: &Option<String>| word.clone().unwrap_or_else(|| "not known".into());
         eprintln!(
-            "pai-mind: nobody is there: somebody here it is for: {}: its own words are {}",
-            word.as_deref().unwrap_or("not known"),
+            "pai-mind: nobody is there: somebody here it is for: {}, harm if nobody hears it: {}: its own words are {}",
+            word(&is_for),
+            word(&harm),
             if said { "allowed" } else { "left unsaid" }
         );
         said

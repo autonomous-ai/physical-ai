@@ -25295,12 +25295,13 @@ async fn it_knows_for_a_whole_visit_what_they_answered() {
 }
 
 /// The thinking wishes to say something, and nobody is with it by the world's own word. Whether there is somebody here it is for is
-/// asked by itself, before it is put into words: with no, or no answer, it stays unsaid and isn't worded at all.
+/// asked by itself, before it is put into words: with no, or no answer, it stays unsaid and isn't worded at all. What brings harm if nobody hears it is said.
 /// With somebody there, seen or heard, while the eyes can't tell, or for what somebody wished to be told, nobody asks.
 #[tokio::test]
 async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
     struct ByQuestion {
         is_for: Option<&'static str>,
+        harm: &'static str,
         asked: std::sync::Mutex<Vec<model::Ask>>,
     }
     impl model::Model for ByQuestion {
@@ -25312,6 +25313,8 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             self.asked.lock().unwrap().push(ask);
             let answer = if told.contains("Is there somebody here it is for?") {
                 self.is_for
+            } else if told.contains("If nobody hears it now") {
+                Some(self.harm)
             } else if told.contains("Answer with one word") {
                 Some("no")
             } else {
@@ -25344,6 +25347,7 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             true,
             None,
         ),
+        ("a danger", nobody.clone(), &chosen, Some("no"), true, None),
         ("no answer", nobody.clone(), &chosen, None, true, unsaid),
         (
             "somebody behind it",
@@ -25388,6 +25392,7 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
     ] {
         let model = Arc::new(ByQuestion {
             is_for,
+            harm: if what == "a danger" { "yes" } else { "no" },
             asked: Default::default(),
         });
         let room = Arc::new(Room::default());
