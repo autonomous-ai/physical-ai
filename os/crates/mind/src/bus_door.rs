@@ -90,7 +90,6 @@ pub struct BusSenses {
     /// one for every line heard, far more than reach the mind.
     judged: Arc<crate::held::Calls>,
     said: Arc<Mutex<SaidLately>>,
-    care: Arc<Mutex<Care>>,
 }
 
 /// `call/verdict`, from its one writer (this program's judge, `crate::call`), checked by the kernel on a lamp.
@@ -657,51 +656,6 @@ fn keep_reading<T: Reads>(kept: &Arc<Mutex<T>>, name: &str) {
     }
 }
 
-/// `voice/care`, and the newest it said. Read as a line is answered, and as it comes
-/// ([`keep_reading`]): it is said each second.
-struct Care {
-    told: Option<pai_bus::Subscriber>,
-    newest: Option<pai_msgs::VoiceCare>,
-    /// The line as it was said last, and when it was told that it had been.
-    said: Option<(String, Instant)>,
-}
-
-impl Reads for Care {
-    fn read(&mut self) {
-        let Some(told) = &mut self.told else { return };
-        while let Ok(Some(message)) = told.recv(Duration::ZERO) {
-            if let Ok(care) = message.parse::<pai_msgs::VoiceCare>()
-                && care.check().is_ok()
-            {
-                let owed = (self.newest.as_ref()).is_some_and(|last| last.follows || !last.said);
-                if owed && care.said && !care.follows {
-                    self.said = Some((care.line.clone(), Instant::now()));
-                }
-                self.newest = Some(care);
-            }
-        }
-        // Nobody else says the line then, so the mind does.
-        if told.source_gone() {
-            self.newest = None;
-        }
-    }
-}
-
-/// `voice/care`, from its one writer, checked by the kernel on a lamp.
-#[cfg(all(target_os = "linux", not(test)))]
-fn subscribe_care(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
-    use pai_msgs::VoiceCare;
-    let (topic, kind) = (VoiceCare::TOPIC, VoiceCare::TYPE);
-    bus.subscribe_from(topic, "mind", kind, VoiceCare::WRITERS)
-}
-
-/// Off Linux no kernel names a writer, and Linux test senders have no service identity: typed only.
-#[cfg(not(all(target_os = "linux", not(test))))]
-fn subscribe_care(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
-    use pai_msgs::VoiceCare;
-    bus.subscribe_typed(VoiceCare::TOPIC, "mind", VoiceCare::TYPE)
-}
-
 /// `memory/forgot`, from memory alone, checked by the kernel on a lamp.
 #[cfg(all(target_os = "linux", not(test)))]
 fn subscribe_forgets(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
@@ -736,26 +690,6 @@ impl BusSenses {
         Self::reading(bus.clone(), bus)
     }
 
-    fn caring(told: Option<pai_bus::Subscriber>) -> Arc<Mutex<Care>> {
-        let care = Arc::new(Mutex::new(Care {
-            told,
-            newest: None,
-            said: None,
-        }));
-        keep_reading(&care, "mind-care");
-        care
-    }
-
-    /// These senses reading `voice/care` from `told`: the tests' seam, as a test names its sender
-    /// through `Bus::subscribe_from_naming` (no kernel names a test's process).
-    #[cfg(test)]
-    pub(crate) fn with_care(self, told: pai_bus::Subscriber) -> Self {
-        Self {
-            care: Self::caring(Some(told)),
-            ..self
-        }
-    }
-
     /// Topics on `bus` (on a scene, the scene's clock), and asks on `asks` (the host's clock):
     /// a request stamped on another boot's clock is dropped by its server unseen.
     pub fn reading(bus: Bus, asks: Bus) -> Self {
@@ -781,16 +715,10 @@ impl BusSenses {
         keep_reading(&said, "mind-said");
         let pages = Arc::new(Mutex::new(crate::pages::Pages::new(&bus)));
         crate::pages::keep(&pages);
-        let told = subscribe_care(&bus);
-        if let Err(error) = &told {
-            eprintln!("pai-mind: the voice's care line is not read: {error}");
-        }
-        let care = Self::caring(told.ok());
         // A topic, so on the topics' clock: on the asks' it would be dropped on a scene without a word.
         let library = crate::library::Library::read(&bus, SOURCE);
         Self {
             said,
-            care,
             bus,
             recall: Mutex::new(None),
             page: Mutex::new(None),
@@ -1401,19 +1329,9 @@ impl Senses for BusSenses {
         message.json().ok()
     }
 
-    fn care(&self) -> Option<pai_msgs::VoiceCare> {
-        let mut care = self.care.lock().ok()?;
-        care.read();
-        care.newest.clone()
-    }
-
     fn online(&self) -> Option<bool> {
         self.kept::<pai_msgs::Online>(pai_msgs::Online::TOPIC)?
             .online
-    }
-
-    fn care_said(&self) -> Option<(String, Instant)> {
-        self.care.lock().ok()?.said.clone()
     }
 
     fn place(&self) -> (Option<String>, String) {

@@ -1547,7 +1547,7 @@ impl Mind {
                 let failed = (left.end.as_ref()).is_none_or(|end| end.end == AnswerEnd::Failed);
                 if failed && place.is_some() {
                     left.trouble = Some(Trouble::Said);
-                } else if failed && talk.asked && self.senses.care().is_none() {
+                } else if failed && talk.asked {
                     let limit = left.end.as_ref().and_then(|end| end.limit);
                     let begun = !(left.went_out.clone() + &left.text).trim().is_empty();
                     let (line, words) = self.trouble_of_the_model(begun, limit);
@@ -1780,9 +1780,6 @@ impl Mind {
         heard: Option<u32>,
         place: Option<&str>,
     ) -> bool {
-        if self.senses.care().is_some() {
-            return false;
-        }
         let line = match trouble {
             Some(Trouble::Line(line)) => line,
             _ if heard.is_some_and(|heard| heard > 0) => pai_msgs::TURN_LOST,
@@ -1882,8 +1879,6 @@ impl Mind {
         let mut said = false;
         if why == Some(CalledWhy::ForMe) {
             self.nothing_to_say(line).await;
-        } else if self.senses.care().is_some() {
-            self.ends_with(line, AnswerEnd::Failed).await;
         } else {
             let words = trouble::in_language(pai_msgs::TURN_LOST, &self.senses.place().1);
             said = self
