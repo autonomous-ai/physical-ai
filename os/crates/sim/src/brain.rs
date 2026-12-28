@@ -479,7 +479,7 @@ fn always(first: &str, say: &str) -> pai_model_standin::Turn {
 const SMALL_QUESTIONS: [(&str, &str, &str); 25] = [
     (
         include_str!("../../mind/src/goes_on.md"),
-        "Do the second words go on with the first",
+        "Read in one go, is it one sentence that one person would say",
         "no",
     ),
     (
