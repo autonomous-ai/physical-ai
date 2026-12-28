@@ -146,6 +146,8 @@ def count(program, names, ends, reasons):
         for what, n in way.did.most_common():
             print(f"- {what}: {n}")
         print()
+    if reasons == "each":
+        return each(why(again, Each())[0], why(again, ByReach())[0])
     if reasons == "left":
         reach, its = why(again, ByReach())
         near(*why(again), reach, its)
@@ -210,6 +212,26 @@ class ByReach(Why):
         super().step(now, faces, closed, whose)
 
 
+class Each(ByReach):
+    """`ByReach`, where whoever takes the place has their own times, and the first one's are set aside for the 120 s (`Seat::step` in `keep.rs`)."""
+    def __init__(self):
+        super().__init__()
+        self.aside, self.open_at, self.changes = {}, 0, []
+
+    def step(self, now, faces, closed, whose):
+        self.was = self.whose, self.open_at, len(self.anew), len(self.handed)
+        self.alone = whose.get(faces[0]["id"]) if len(faces) == 1 else None
+        super().step(now, faces, closed, whose)
+        was, left, anew, handed_on = self.was
+        self.aside = {one: at for one, at in self.aside.items() if now - at < ws.KEEP}
+        if (len(self.anew), len(self.handed)) != (anew, handed_on):
+            last = self.anew[-1] if len(self.anew) > anew else self.handed[-1]
+            self.aside[was] = left
+            self.changes.append({**last, "back": self.aside.pop(self.alone, None) is not None, "closed": len(self.anew) > anew})
+        if self.whose and not closed:
+            self.open_at = now
+
+
 def one_person(rows):
     """What the eyes said of the passing ids by their print, over the whole day: the same as, and somebody else than."""
     up, unlike = {}, set()
@@ -255,6 +277,8 @@ def why(rows, way=None):
         return ("the same person, by the eyes" if was & here else "somebody else, by the eyes" if here and all(any((a, b) in unlike for b in was) for a in here)
                 else "the eyes never said")
 
+    for one in getattr(way, "changes", ()):
+        one["said"] = what_the_eyes_said(one)
     way.handed_on = {}
     for one in way.handed:
         row = way.handed_on.setdefault(what_the_eyes_said(one), dict.fromkeys(("all", "near", "minute", "back"), 0))
@@ -294,6 +318,26 @@ def handed(way, _):
         print(f"| {said} | {row['all']} | {row['near']} | {row['minute']} | {row['back']} |")
     others = len(way.handed) - way.handed_on.get("the same person, by the eyes", {"all": 0})["all"]
     print(f"\n- not the same person by the eyes: {others} · bar 20: {'it is mended' if others >= 20 else 'it is left'}")
+
+
+def each(way, reach):
+    """`--each`. Bars, set on 29 Dec before the run."""
+    rows = {}
+    for one in way.changes:
+        row = rows.setdefault((one["said"], "after nobody was in view" if one["closed"] else "with somebody in view all the time"), [0, 0])
+        row[0] += 1
+        row[1] += one["back"]
+    print(f"\n**Whoever takes the place has their own times:** the sitting changes {len(way.changes)} times\n")
+    print("| who has it now | | times | gets their own times back | begins |\n|---|---|---:|---:|---:|")
+    for (said, when), (times, back) in sorted(rows.items(), key=lambda one: -one[1][0]):
+        print(f"| {said} | {when} | {times} | {back} | {times - back} |")
+    word = lambda ok: "held" if ok else "**missed**"  # noqa: E731
+    lost = sum(one["said"].startswith("the same") and not one["back"] and not one["closed"] for one in way.changes)
+    right = sum(not one["said"].startswith("the same") and not one["closed"] for one in way.changes)
+    anew = sum(one["closed"] and not one["back"] for one in way.changes) + way.did["begins anew: the world has no number for it"]
+    print(f"\n- begun anew after nobody was in view: {anew}, before {ws.anew(reach)} · bar no more: {word(anew <= ws.anew(reach))}")
+    print(f"- with somebody in view all the time, the same person by the eyes and their times are gone: {lost}, against {right} that aren't handed somebody else's any more · "
+          f"bar a third at most: {word(lost * 3 <= right)}")
 
 
 def near(way, table, reach, its):
@@ -362,6 +406,18 @@ def test_why():
             rows += [(at, ws.PRESENCE, {"someone": True, "nobody_s": 0}), (at + 1, ws.WORLD, whose_), (at + 2, ws.FACES, {"faces": seen})]
         return len(why(rows, ByReach())[0].handed)
     assert (left(["f1"]), left(["f1", "f2"])) == (0, 1), "handed on to nobody at the back of the room, and still to whoever is at the lamp"
+
+    def changes(looks):
+        rows = []
+        for n, (seen, names) in enumerate(looks):
+            at, whose_ = 1_000_000 + n * 1000, Whose(names)
+            whose_.near = frozenset(names)
+            rows += [(at, ws.PRESENCE, {"someone": bool(seen), "nobody_s": 0 if seen else 3}), (at + 1, ws.WORLD, whose_), (at + 2, ws.FACES, {"faces": seen})]
+        return [(one["closed"], one["back"]) for one in why(rows, Each())[0].changes]
+    stays = (b[0], beside[1])
+    assert changes([a, a, beside, stays, stays, again, again, b, b]) == [(False, False), (False, True), (False, True)], "each has their own, and gets it back"
+    assert changes([a, a, beside] + [stays] * 130 + [again, again]) == [(False, False), (False, False)], "not after 120 s"
+    assert changes([a, a, away, away, away, b, b, away, away, away, again, again])[0] == (True, False), "and after nobody was in view"
     known = ([face("f1")], {"f1": "earlier"}, [])
     assert by_reach([sits, sits, known, known, gone, gone, known])[1] == by_reach([sits, sits, known, known, gone, gone, known])[0], "the very face is never passed over"
     print("test of why: green")
@@ -391,6 +447,7 @@ def main():
     ask.add_argument("--near", action="store_const", const="near", dest="why", help="and what comes of it if only somebody within reach takes the sitting")
     ask.add_argument("--handed", action="store_const", const="handed", dest="why", help="how often it goes on for somebody else without beginning anew")
     ask.add_argument("--left", action="store_const", const="left", dest="why", help="`--near`, and how often it is still handed on then")
+    ask.add_argument("--each", action="store_const", const="each", dest="why", help="and what comes of it if whoever takes the place has their own times")
     ask.add_argument("--from", dest="since")
     ask.add_argument("--to")
     ask.add_argument("--day")
