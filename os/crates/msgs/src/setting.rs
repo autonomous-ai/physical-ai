@@ -130,7 +130,7 @@ pub const SETTINGS: [Setting; 9] = [
         words: &CODES,
         in_app: &[],
         level: false,
-        about: "language, for good: en, vi, ja, zh, ko, fr, da, es; to say one thing in another, just say it.",
+        about: "language: the one you speak from now on, only when asked for that: en, vi, ja, zh, ko, fr, da, es. To say one thing in another, or that you can, just say it.",
     },
     Setting {
         name: SPEECH_SPEED,
