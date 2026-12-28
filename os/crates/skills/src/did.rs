@@ -236,10 +236,13 @@ impl Teller {
 /// something was still to be done.
 pub fn parts(dids: &[LampDid], run: &crate::impulses::RunWent) -> Vec<(DidWhat, pai_msgs::Went)> {
     use pai_msgs::Went;
+    let mut lights = (run.undone.iter())
+        .filter(|step| step.what.starts_with("light"))
+        .peekable();
+    // Every one of them: a light that failed beside a dim is still told.
     let nothing_to_dim = dids.len() > 1
-        && (run.undone.iter()).any(|step| {
-            step.what.starts_with("light") && crate::glow::had_nothing_to_do(&step.why)
-        });
+        && lights.peek().is_some()
+        && lights.all(|step| crate::glow::had_nothing_to_do(&step.why));
     dids.iter()
         .filter(|did| did.what != DidWhat::Lit || !nothing_to_dim)
         .map(|did| {
@@ -351,6 +354,16 @@ mod outcome_tests {
             run.undone[0].why = why.into();
             assert_eq!(parts(&steps, &run), [(DidWhat::Spoke, Went::Did)], "{why}");
             assert_eq!(parts(&steps[1..], &run), [(DidWhat::Lit, Went::Dropped)]);
+            // Another light of the same run that failed isn't hidden by it, whichever came first.
+            let mut failed = run.undone[0].clone();
+            failed.outcome = Went::Failed;
+            failed.why = "not_reached".into();
+            run.undone.push(failed);
+            for _ in 0..2 {
+                let lit = parts(&steps, &run);
+                assert!(lit.iter().any(|(what, _)| *what == DidWhat::Lit), "{lit:?}");
+                run.undone.swap(0, 1);
+            }
         }
     }
 
