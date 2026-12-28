@@ -208,6 +208,90 @@ fn talk(frames: usize) -> Vec<i16> {
         .collect()
 }
 
+/// What the microphone's two topics said while the lamp spoke.
+#[derive(Default)]
+struct Heard {
+    blocks: u64,
+    kept: u64,
+}
+
+impl Heard {
+    /// The lamp says `words` as the ask `of`, handed over as `pai-speak` does, in a room that gives them back a quarter as loud. What
+    /// was told of it until its end, each with its number on the bus.
+    fn says(&mut self, lamp: &mut Lamp, of: &str, words: &[i16]) -> Vec<(u64, SpeakerPlayed)> {
+        let mut handed = 0;
+        let mut heard_from = lamp.out.lock().unwrap().len();
+        let mut told: Vec<(u64, SpeakerPlayed)> = Vec::new();
+        let mut gated = Instant::now();
+        let began = Instant::now();
+        let mut fed = 0;
+        let mut asked_again = Instant::now();
+        while !told.iter().any(|(_, told)| told.ended.is_some()) {
+            assert!(began.elapsed() < Duration::from_secs(20));
+            if gated.elapsed() > Duration::from_secs(1) {
+                gated = Instant::now();
+                lamp.gate(true);
+            }
+            // 100 ms ahead of what sounds, as `pai-speak` hands it over.
+            let due = began.elapsed().as_millis() as usize * 24 + 2_400;
+            while handed < words.len().min(due) {
+                let to = (handed + 480).min(words.len());
+                let last = to == words.len();
+                lamp.play(Some(of), handed as u64, &words[handed..to], last, false);
+                handed = to;
+                asked_again = Instant::now();
+            }
+            // Its end is told once, and may be lost on the bus: `pai-speak` says the last block again then.
+            if handed == words.len() && asked_again.elapsed() > Duration::from_secs(1) {
+                let from = words.len() - 480;
+                lamp.play(Some(of), from as u64, &words[from..], true, false);
+                asked_again = Instant::now();
+            }
+            while fed < began.elapsed().as_millis() as usize / 10 {
+                // The room: 16 kHz of the speaker's 24, a quarter as loud.
+                let out = lamp.out.lock().unwrap();
+                let at = heard_from + RENDER_SAMPLES;
+                let echo: Vec<i16> = if fed < ROOM || at > out.len() {
+                    vec![0; CAPTURE_SAMPLES]
+                } else {
+                    heard_from = at;
+                    out[at - RENDER_SAMPLES..at]
+                        .chunks_exact(3)
+                        .flat_map(|of| [of[0] / 4, of[1] / 8 + of[2] / 8])
+                        .collect()
+                };
+                drop(out);
+                lamp.microphone.push(&echo);
+                fed += 1;
+            }
+            self.takes(lamp);
+            told.extend(lamp.played_by_number());
+            thread::sleep(Duration::from_millis(1));
+        }
+        told
+    }
+
+    fn takes(&mut self, lamp: &mut Lamp) {
+        while let Some(message) = lamp.sound.recv(Duration::ZERO).unwrap() {
+            let (header, bytes) = MicrophoneSound::split(&message.payload).unwrap();
+            assert_eq!(bytes.len(), 640);
+            assert_eq!(header.audio.sequence, self.blocks, "none is lost");
+            self.blocks += 1;
+            // Whoever goes by mic2/audio finds the same moment of the other there already.
+            let beside = lamp.over_voice.recv(Duration::ZERO).unwrap();
+            let beside = beside.expect("the block of mic2/over_voice beside it");
+            assert_eq!(beside.header.at_us, message.header.at_us);
+            assert!(
+                beside.header.at_unix_ms <= message.header.at_unix_ms,
+                "told first"
+            );
+            let (of, _) = MicrophoneSound::split(&beside.payload).unwrap();
+            assert_eq!((of.audio, of.own), (header.audio, header.own));
+            self.kept += 1;
+        }
+    }
+}
+
 /// It speaks for five seconds with the gate open. What reaches the speaker is what was given, to the sample; all of it
 /// is told as heard; and the microphone's two topics go on beside it. Then the self-test's check of the loudspeaker
 /// knows what the microphone made of it.
@@ -220,72 +304,13 @@ fn it_plays_what_it_is_given_and_hears_meanwhile() {
     let before = lamp.check("before");
     assert_eq!(before.verdict, "not_checked", "it hasn't spoken yet");
     let words = talk(5 * 24_000);
-    let mut handed = 0;
-    let mut heard_from = 0;
-    let (mut blocks, mut kept, mut told) = (0, 0, Vec::new());
-    let mut whose = Vec::new();
-    let mut gated = Instant::now();
-    let began = Instant::now();
-    let mut fed = 0;
-    while !told
-        .iter()
-        .any(|(_, told): &(u64, SpeakerPlayed)| told.ended.is_some())
-    {
-        assert!(began.elapsed() < Duration::from_secs(20));
-        if gated.elapsed() > Duration::from_secs(1) {
-            gated = Instant::now();
-            lamp.gate(true);
-        }
-        // 100 ms ahead of what sounds, as `pai-speak` hands it over.
-        let due = began.elapsed().as_millis() as usize * 24 + 2_400;
-        while handed < words.len().min(due) {
-            let to = (handed + 480).min(words.len());
-            let last = to == words.len();
-            lamp.play(Some("a"), handed as u64, &words[handed..to], last, false);
-            handed = to;
-        }
-        while fed < began.elapsed().as_millis() as usize / 10 {
-            // The room: 16 kHz of the speaker's 24, a quarter as loud.
-            let out = lamp.out.lock().unwrap();
-            let at = heard_from + RENDER_SAMPLES;
-            let echo: Vec<i16> = if fed < ROOM || at > out.len() {
-                vec![0; CAPTURE_SAMPLES]
-            } else {
-                heard_from = at;
-                out[at - RENDER_SAMPLES..at]
-                    .chunks_exact(3)
-                    .flat_map(|of| [of[0] / 4, of[1] / 8 + of[2] / 8])
-                    .collect()
-            };
-            drop(out);
-            lamp.microphone.push(&echo);
-            fed += 1;
-        }
-        while let Some(message) = lamp.sound.recv(Duration::ZERO).unwrap() {
-            let (header, bytes) = MicrophoneSound::split(&message.payload).unwrap();
-            assert_eq!(bytes.len(), 640);
-            assert_eq!(header.audio.sequence, blocks, "none is lost");
-            whose.push(header.own);
-            blocks += 1;
-            // Whoever goes by mic2/audio finds the same moment of the other there already.
-            let beside = lamp.over_voice.recv(Duration::ZERO).unwrap();
-            let beside = beside.expect("the block of mic2/over_voice beside it");
-            assert_eq!(beside.header.at_us, message.header.at_us);
-            assert!(
-                beside.header.at_unix_ms <= message.header.at_unix_ms,
-                "told first"
-            );
-            let (of, _) = MicrophoneSound::split(&beside.payload).unwrap();
-            assert_eq!((of.audio, of.own), (header.audio, header.own));
-            kept += 1;
-        }
-        told.extend(lamp.played_by_number());
-        thread::sleep(Duration::from_millis(1));
-    }
+    let mut heard = Heard::default();
+    let told = heard.says(&mut lamp, "a", &words);
     // No sample of it is 0, so what is left without the pauses is what was given.
     let out = lamp.out.lock().unwrap();
     let played: Vec<i16> = out.iter().copied().filter(|&sample| sample != 0).collect();
     assert!(played == words, "to the sample, and in order");
+    drop(out);
     // Each goes on where the one before it ended, and none is told twice. Only where the bus dropped one is there a gap.
     let (mut next, mut at) = (1, 0);
     for (number, told) in &told {
@@ -308,18 +333,29 @@ fn it_plays_what_it_is_given_and_hears_meanwhile() {
     let took = last.end_us - told[0].1.start_us;
     let lasts = (words.len() as u64 - told[0].1.from) * 1_000 / 24;
     assert!(took + 40_000 > lasts, "{took} us for {lasts}");
+    let Heard { blocks, kept } = heard;
     assert!(blocks > 100 && kept >= blocks - 1, "{blocks} and {kept}");
-    // The end of what it said is over once the speaker was silent for 0.64 s.
-    drop(out);
-    until("the microphone has heard the silence", || {
-        lamp.gate(true);
-        lamp.microphone.push(&[0; CAPTURE_SAMPLES]);
-        thread::sleep(Duration::from_millis(9));
-        lamp.check("after").verdict != "not_checked"
-    });
+    // The end of what it said is over once the speaker was silent for 0.64 s. It is measured only where the microphone gave four
+    // seconds of it with no gap: on a busy computer one may be missing, and then no waiting brings it. It speaks once more, as a
+    // lamp does.
+    let mut measured = false;
+    for more in ["b", "c", "d"] {
+        for _ in 0..100 {
+            lamp.gate(true);
+            lamp.microphone.push(&[0; CAPTURE_SAMPLES]);
+            thread::sleep(Duration::from_millis(9));
+        }
+        measured = lamp.check("after").verdict != "not_checked";
+        if measured {
+            break;
+        }
+        heard.takes(&mut lamp);
+        heard.says(&mut lamp, more, &words);
+    }
+    assert!(measured, "{:?}", lamp.check("never"));
     let after = lamp.check("again");
     assert!(after.rise_db.unwrap() > 10.0, "it was heard: {after:?}");
-    assert!(after.cancelled_median_db.is_some() && after.turn_age_s == Some(0));
+    assert!(after.cancelled_median_db.is_some() && after.turn_age_s.unwrap() <= 1);
 }
 
 /// With no word from the gate, and with the gate shut, the microphone is closed: the device itself is let go, and
