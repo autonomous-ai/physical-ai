@@ -1328,6 +1328,8 @@ pub struct Mind {
     record: std::sync::OnceLock<pai_ipc::day_record::DayRecord>,
     /// The model for a question that may think first ([`Self::thinks_first_with`]).
     thinks_first: std::sync::OnceLock<Arc<dyn Model>>,
+    /// The model for a question that an answer waits for ([`Self::at_once_with`]).
+    at_once: std::sync::OnceLock<Arc<dyn Model>>,
     /// The lines heard lately, as the judge is told them ([`asked_for`]).
     heard: asked_for::Heard,
     /// The one outstanding question about context for a worker.
@@ -1945,6 +1947,7 @@ impl Mind {
             line_ended: tokio::sync::Notify::new(),
             record: std::sync::OnceLock::new(),
             thinks_first: std::sync::OnceLock::new(),
+            at_once: std::sync::OnceLock::new(),
             heard: asked_for::Heard::default(),
             job_question: Default::default(),
             jobs: Default::default(),

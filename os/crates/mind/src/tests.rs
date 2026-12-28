@@ -14953,6 +14953,44 @@ async fn the_question_of_the_rest_is_waited_for_and_may_fail() {
     assert_eq!(came.concat().trim(), "Then a ship came.");
 }
 
+/// Which of those from before they want, if any, is asked of the model that answers at once: whoever wants none doesn't wait
+/// for the one that thinks, which is asked nothing. What they want before the one they do want is asked there.
+#[tokio::test]
+async fn nobody_who_wants_no_older_rest_waits_for_the_model_that_thinks() {
+    let slow = Duration::from_secs(3);
+    for (older, said, asks) in [("none", "Sure.", 2), ("1", "Then a ship came.", 3)] {
+        let (mind, _, _, _) = acting(
+            vec![
+                Turn::says(&["Once upon a time. ", "Then a ship came."]),
+                Turn::says(&["It's ten."]),
+                Turn::says(&["Sure."]),
+            ],
+            Stage::default(),
+        );
+        let thinks = Scripted::new(vec![
+            Turn::says(&["no"]),
+            Turn::says(&["nothing"]),
+            Turn::says(&["nothing"]).every(slow),
+        ]);
+        mind.thinks_first_with(thinks.clone());
+        // It never ends: its word is there before it writes the rest itself.
+        let answer = ["They talk of 7 ships.\n", older, "\nThen"];
+        let at_once = Scripted::new(vec![Turn::says(&answer).ending(End::Hang)]);
+        mind.at_once_with(at_once.clone());
+        hear(&mind, line("l-1", "tell me a story")).await;
+        hear(&mind, over("l-2", "what time is it", "l-1", 14)).await;
+        let began = std::time::Instant::now();
+        let (_, came) = hear(&mind, line("l-3", "and tomorrow?")).await;
+        assert_eq!(came.concat().trim(), said, "{older}");
+        assert_eq!(began.elapsed() >= slow, older == "1", "{older}");
+        assert_eq!(
+            (at_once.asked().len(), thinks.asked().len()),
+            (1, asks),
+            "{older}"
+        );
+    }
+}
+
 /// Two answers were cut. That of just now is asked of by itself, and beside it the one from before, by its own question: a
 /// line waits no longer for seven than for two. What comes before the older one is asked once that is the one they want.
 #[tokio::test]

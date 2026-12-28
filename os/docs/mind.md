@@ -132,7 +132,8 @@ no stop: the person may want the rest.
   answer and what they did not (its talk's `act/progress`, `heard`). The model
   answers what they say now.
 - **Whether the rest is said now is asked by itself** (`src/rest.rs`), at each line while one is kept, of the model that
-  thinks first (without thinking it kept 6 of 20 requests). The questions go out at a pause in the line already, beside the
+  thinks first (without thinking it kept 6 of 20 requests), but for the one about older rests. The questions
+  go out at a pause in the line already, beside the
   talk that is begun there, and end as every question does: answered, or failed as the service goes silent. A newer line ends
   them.
   - **Of what was cut just now, two questions side by side:** do they want the rest, and what before it: something to
@@ -146,7 +147,9 @@ no stop: the person may want the rest.
     the rest stays for the next line.
   - **Of all that was cut before, one question** (`src/rest_later.md`), beside those two: the newest first, each with how
     long ago its answer began, and with what was said since: is what they say now about one of those? So a line waits no
-    longer for seven than for one. What they want before that rest is asked once it is the one they want, and then it goes
+    longer for seven than for one. It is asked without thinking: the model writes first in a few words what they talk about, and
+    then its one word, which is the answer as soon as it is there. Half a second; thinking first it took up to 2 s, and held 7 of 13
+    late answers whose own words were there already (28 Dec). What they want before that rest is asked once it is the one they want, and then it goes
     as above.
   - The rest of a sign-in's code is never asked of nor said: its tool gives the code again.
 - **The rest waits while somebody is there who came in since,** as nobody can tell which words are private: it isn't asked of, and
