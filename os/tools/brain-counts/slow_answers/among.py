@@ -179,6 +179,37 @@ def lay_out(told):
     return sorted(said, key=lambda one: one["at"]), sum(line["verdict"] is not None and name not in speech for name, line in lines.items())
 
 
+def meanwhile(told, one, minds):
+    """What was under way while the mind held this answer back, from its verdict to the ask: what the lamp said, whose lines were for it, who was answered. Clocks and codes alone."""
+    since, until = one["thinks_from"] - 5_000, one["ask"]
+    rows, names = [], {}
+    short = lambda line: names.setdefault(line, "this" if line == one["line"] else f"line {len(names) + 1}")
+    decided = {body["id"]: body["cause_id"] for _, topic, body in told if topic == "mind/decision" and body.get("cause") == "line"}
+    lines = {body["line"] for _, topic, body in told if topic == "hearing/line"}
+    for at, topic, body in told:
+        if not since <= at <= until:
+            continue
+        if topic == "act/progress" and body["kind"] == "speech":
+            cause = decided.get(body.get("cause"), body.get("cause"))
+            whose = f"to {short(cause)}" if cause in lines else "of its own"
+            rows.append((at, f"it speaks {whose}: {body['status']}{' (' + body['why'] + ')' if body.get('why') else ''}"))
+        elif topic == "call/verdict" and body.get("settled") and body.get("line"):
+            if body["called"]["open"] or body["line"] == one["line"]:
+                rows.append((at, f"{short(body['line'])} settled {'for the lamp, ' + str(body['called'].get('why')) if body['called']['open'] else 'not for it'}"))
+        elif topic == "call/pause" and body.get("leaves"):
+            rows.append((at, f"{short(body['line'])} leaves the answer to {short(body['leaves'])} as it is"))
+        elif topic == "mind/decision" and body.get("cause") == "line":
+            rows.append((at, f"answer to {short(body['cause_id'])}{' and others' if body.get('also') else ''}: {'said' if body.get('said') else 'quiet, ' + str(body.get('quiet'))}{', over ' + str(body['over']) if body.get('over') else ''}"))
+    if one["line"] in minds:
+        rows.append((minds[one["line"]][0], "the mind begins with this one"))
+    rows.append((one["thinks_from"], "from here on it could have begun"))
+    out = [f"  {slow.clock(one['at'])}  words {one['words']:.0f}   {one['line'][-14:]}"]
+    for at, what in sorted(rows):
+        if out[-1].split("  ", 3)[-1] != what:
+            out.append(f"      {(at - one['thinks_from']) / 1000:+.1f} s  {what}")
+    return out
+
+
 def tell(name, some):
     if not some:
         return [f"## {name}: no answer", ""]
@@ -219,6 +250,12 @@ def main(argv):
         for one, parts in laid:
             if one["words"] >= 1_500:
                 print(f"  {slow.clock(one['at'])}  words {one['words']:.0f}: " + ", ".join(f"{name} {ms:.0f}" for name, ms in zip(IN_THE_MIND, parts) if ms >= 100) + f"   {one['line'][-14:]}")
+        print()
+    held = [one for one in said if one["words"] >= 2_500]
+    if held:
+        print("what was under way while the mind held one back, 2.5 s and more:")
+        for one in held:
+            print("\n".join(meanwhile(told, one, minds)))
         print()
     print("each answer, the parts over 0.2 s:")
     for one in said:
@@ -266,6 +303,10 @@ def test():
         file.write(f"{(base + 24_500) / 1000:.3f} lamp pai-mind[1]: pai-mind: line c: whole; first words 400 ms, the end 1500 ms after it came; 0 acts; model 1: asked at 50 ms, begun at 300 ms, done at 900 ms\n")
         file.flush()
         assert [round(ms) for ms in in_the_mind(said[1], journal([file.name])["c"])] == [100, 50, 250, 100, 200]
+    beside = [*told, row(23_000, "act/progress", id="o", status="started", kind="speech", what="say", at_us=us(23_000), took_ms=100),
+              row(23_300, "act/progress", id="o", status="done", kind="speech", what="say", at_us=us(23_300), took_ms=400)]
+    text = "\n".join(meanwhile(sorted(beside, key=lambda one: one[0]), said[1], {}))
+    assert "+0.1 s  it speaks of its own: started" in text and "+0.4 s  it speaks of its own: done" in text and "this settled for the lamp, None" in text, text
     assert parts[1] == dict(zip(PARTS, (0, 800, 0, 100, 0, 0, 0, 700, 0, 400))), parts[1]
     assert all(abs(sum(one[part] for part in PARTS) - one["all"]) < 1 for one in said)
     print("ok")
