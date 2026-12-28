@@ -662,8 +662,7 @@ fn called_beside_a_radio_that_talked_on_as_it_woke_is_a_line() {
     let mut with = WithRadio::new("woke-radio");
     with.room.senses.lock().unwrap().2 = true;
     with.room.senses(false);
-    thread::sleep(Duration::from_millis(100));
-    with.room.senses(true);
+    with.room.woken_by_its_name(&mut with.names);
     with.speaks(RADIO, 5_000);
     let quiet = with.room.lines.recv(Duration::from_millis(200)).unwrap();
     assert!(quiet.is_none(), "nobody called it");
@@ -688,8 +687,7 @@ fn who_calls_it_again_as_it_wakes_is_heard() {
         with.room.senses.lock().unwrap().2 = true;
         with.room.senses(false);
         let woke_us = with.room.clock.unwrap() - 300_000;
-        thread::sleep(Duration::from_millis(100));
-        with.room.senses(true);
+        with.room.woken_by_its_name(&mut with.names);
         with.speaks(RADIO, before_ms / 2);
         with.name(woke_us, false);
         with.speaks(RADIO, before_ms / 2);
@@ -721,8 +719,7 @@ fn a_name_told_ahead_of_its_sound_does_not_give_the_televisions_words() {
     let mut with = WithRadio::new("woke-ahead");
     with.room.senses.lock().unwrap().2 = true;
     with.room.senses(false);
-    thread::sleep(Duration::from_millis(100));
-    with.room.senses(true);
+    with.room.woken_by_its_name(&mut with.names);
     with.speaks(RADIO, 4_000);
     let now_us = with.room.clock.unwrap();
     let ahead = NameHeard {

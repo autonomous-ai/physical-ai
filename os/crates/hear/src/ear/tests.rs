@@ -367,6 +367,13 @@ impl Room {
         }
     }
 
+    /// Put to sleep, its senses are shut. Its name is surely heard, and the gate opens them for that.
+    fn woken_by_its_name(&mut self, names: &mut Publisher) {
+        thread::sleep(Duration::from_millis(100));
+        its_name(names);
+        self.senses(true);
+    }
+
     fn opens(&mut self) -> String {
         let _inside = self.runtime.enter();
         let within = tokio::time::timeout(Duration::from_secs(5), self.opened.recv());
@@ -1644,23 +1651,48 @@ fn the_sound_around_a_stop_word_is_read_for_that_word_alone() {
     assert!(word(300).is_none(), "its senses are shut");
 }
 
+/// The lamp's name, surely heard now.
+fn its_name(names: &mut Publisher) {
+    let now_us = monotonic_us();
+    let name = NameHeard {
+        hearing: now_us,
+        score: 0.95,
+        ago_ms: 0,
+        rising: true,
+    };
+    names.publish_json(now_us, &name).unwrap();
+}
+
 /// Put to sleep it hears its name and no more, so a sentence that goes on as it wakes is no line: not a word of its rest
-/// is told or read. What they say after a pause is one, and so is what is said at once after a mute.
+/// is told or read. What they say after a pause is one. Whoever wakes it by hand, or takes its mute away, has said nothing to it
+/// yet: what they say at once is whole, also if its name was said before it slept ("Hey Lamp, go to sleep").
 #[test]
 fn what_was_being_said_as_it_woke_is_no_line_and_the_next_is() {
-    for asleep in [true, false] {
-        let mut room = Room::new(if asleep { "woke" } else { "lifted" });
+    for (how, asleep, by_name) in [
+        ("woke", true, true),
+        ("by-hand", true, false),
+        ("lifted", false, false),
+    ] {
+        let mut room = Room::new(how);
+        let bus = Bus::new(&room.root).unwrap();
+        let names = bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "test");
+        let mut names = names.unwrap();
         room.senses(true);
+        its_name(&mut names);
         room.senses.lock().unwrap().2 = asleep;
         room.senses(false);
-        thread::sleep(Duration::from_millis(100));
-        room.senses(true);
+        if by_name {
+            room.woken_by_its_name(&mut names);
+        } else {
+            thread::sleep(Duration::from_millis(100));
+            room.senses(true);
+        }
         // "... what time is it?"
         room.hears(100, false);
         room.hears(900, true);
         room.hears(100, false);
         room.hears(500, true);
-        if asleep {
+        if by_name {
             room.hears(1_000, false);
             assert!(
                 room.lines

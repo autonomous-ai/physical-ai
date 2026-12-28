@@ -17,7 +17,7 @@ use crate::{
     whole::Whole,
     word::OverVoice,
 };
-use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
+use pai_bus::{Bus, Message, Publisher, Subscriber, Writer, monotonic_us};
 use pai_msgs::{
     Audio, CallPause, CallVerdict, Diagnostic, Finished, GateSenses, HeardBy, HearingHeard,
     HearingLine, HearingTurn, HearingWord, Level, MicrophoneSound, NameHeard, OpenLine, OpenedBy,
@@ -109,8 +109,9 @@ struct Reading {
     task: AbortHandle,
 }
 
-/// Asleep, the lamp hears its name and nothing else. So a sentence that goes on as it wakes is no line: nobody reads the
+/// Asleep, the lamp hears its name and nothing else. So a sentence that goes on as its name wakes it is no line: nobody reads the
 /// rest of it, and nobody answers half of it ("Hey Lamp, don't turn the light off", without what it is that they don't want).
+/// Whoever wakes it by hand has said nothing to it yet: what they say at once is whole.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Woke {
     /// Awake, and a sentence has begun since that is one.
@@ -217,6 +218,8 @@ struct Ear {
     heard_us: u64,
     /// The lamp slept and has just woken: what is being said already began while it did.
     woke: Woke,
+    /// Since when the lamp's name was said that was surely heard last.
+    named_us: Option<u64>,
     /// Who says up to where it has listened; none beside the old voice, which hears for the lamp.
     listens: Option<Publisher>,
     listened_said: Instant,
@@ -859,6 +862,21 @@ impl Ear {
         });
     }
 
+    /// Something like the lamp's name was heard.
+    fn name(&mut self, message: &Message) {
+        let Ok(heard) = message.parse::<NameHeard>() else {
+            return;
+        };
+        if heard.check().is_err() {
+            return;
+        }
+        self.begins_better();
+        if heard.score >= NameHeard::ITS_NAME {
+            self.named_us = Some(heard.first_us(message.header.at_us));
+            self.named(heard, message.header.at_us);
+        }
+    }
+
     /// The senses shut: no sound is kept, and none goes out any more.
     fn shut(&mut self) {
         self.woke = Woke::No;
@@ -966,6 +984,7 @@ pub fn serve(
         .transpose()?;
     let mut ear = Ear {
         woke: Woke::No,
+        named_us: None,
         runtime: runtime.clone(),
         language: services.live.language.clone(),
         services,
@@ -1017,8 +1036,8 @@ pub fn serve(
     log(&format!("started, listening to {}", topics.microphone));
     // Shut until the gate says open, and again when it hasn't said so for as long as its word is good.
     let mut open_until: Option<Instant> = None;
-    // Put to sleep, by the gate's last word before it opened.
-    let mut slept = false;
+    // Put to sleep since when, by the gate's last word before it opened.
+    let mut slept_us: Option<u64> = None;
     let mut open = false;
     let mut follows: Option<(String, u64)> = None;
     let mut reported: Option<Instant> = None;
@@ -1031,8 +1050,10 @@ pub fn serve(
             if let Ok(says) = message.parse::<GateSenses>() {
                 let until = Instant::now() + GateSenses::LASTS;
                 open_until = (says.open && !message.expired).then_some(until);
-                if !says.open {
-                    slept = says.name;
+                if says.name {
+                    slept_us.get_or_insert(message.header.at_us);
+                } else if !says.open {
+                    slept_us = None;
                 }
             }
         }
@@ -1057,7 +1078,12 @@ pub fn serve(
             log(if open { "senses open" } else { "senses shut" });
             follows = None;
             if open {
-                if std::mem::take(&mut slept) {
+                // The name that woke it was told before the gate opened. The gate doesn't say who woke it.
+                while let Some(message) = names.recv(Duration::ZERO)? {
+                    ear.name(&message);
+                }
+                let by_name = |slept_us| ear.named_us.is_some_and(|named_us| named_us >= slept_us);
+                if slept_us.take().is_some_and(by_name) {
                     ear.woke = Woke::Now;
                 }
                 ear.ready();
@@ -1155,14 +1181,7 @@ pub fn serve(
         }
         ear.tells();
         while let Some(message) = names.recv(Duration::ZERO)? {
-            if let Ok(heard) = message.parse::<NameHeard>()
-                && heard.check().is_ok()
-            {
-                ear.begins_better();
-                if heard.score >= NameHeard::ITS_NAME {
-                    ear.named(heard, message.header.at_us);
-                }
-            }
+            ear.name(&message);
         }
         while let Some(message) = verdicts.recv(Duration::ZERO)? {
             if let Ok(verdict) = message.parse::<CallVerdict>()
