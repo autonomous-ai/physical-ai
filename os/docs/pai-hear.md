@@ -194,6 +194,11 @@ read.
 
 ## The second reading, and how the mind gets it
 
+**As the line is said.** From the moment that something calls a line of the room, the better reader hears it too, from its first sound on. It is
+asked at each pause, and goes on listening when they do. Read whole, in one request at the pause, the words took about a second even for one
+second of sound, and by day three of four such readings were let go, since they talked on (Pipeline, 28 Dec). **One that breaks off, doesn't open or
+has no words within a second is read whole,** and so is a line that was called only once it was over.
+
 Today the voice brings the better words on `mind/hear`, with `again` or `none_heard`, and the mind waits for them
 (0.153, 0.232). `pai-hear` says them on `hearing/line`, where the first ones were:
 

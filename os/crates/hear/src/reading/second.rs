@@ -1,7 +1,7 @@
 //! A line of a talk in the second language of a home. The better reader hears the line live in the first, and this one beside it
 //! from its beginning in the other: whoever is surer of its own words has the line (hear-m2 on #13038, 28 Dec). Nobody waits for it
 //! longer than for the first: what it hasn't said by then isn't compared.
-use super::{Is, Rest};
+use super::{Is, LAST_WORDS, Rest};
 use crate::{
     ear::log,
     line::{Read, kept},
@@ -21,7 +21,9 @@ pub struct Second {
     opening: JoinSet<Option<Stream>>,
     live: Option<Stream>,
     words: Words,
-    /// What it was asked at the pause they are in.
+    /// Where their speech ended before the pause they are in, and until when its words are waited for.
+    pause: Option<(f64, Instant)>,
+    /// What it was asked there.
     rest: Option<Rest>,
 }
 
@@ -38,6 +40,7 @@ impl Second {
             opening,
             live: None,
             words: Words::default(),
+            pause: None,
             rest: None,
         }
     }
@@ -58,17 +61,27 @@ impl Second {
 
     /// They pause, their last speech at `spoke` seconds: it is asked for its words.
     pub fn pauses(&mut self, spoke: f64) {
-        self.rest = (self.live.as_mut()).and_then(|live| Rest::ask(live, &self.words, spoke));
+        self.pause = Some((spoke, Instant::now() + LAST_WORDS));
+        self.asks();
+    }
+
+    fn asks(&mut self) {
+        if let (Some((spoke, by)), Some(live)) = (self.pause, &mut self.live) {
+            let rest = Rest::ask(live, &self.words, spoke);
+            self.rest = rest.map(|rest| Rest { by, ..rest });
+        }
     }
 
     pub fn speaks(&mut self) {
-        self.rest = None;
+        (self.pause, self.rest) = (None, None);
     }
 
     /// Until when its answer is waited for; none when there is none to come.
     pub fn waits(&self) -> Option<Instant> {
-        let rest = self.rest.filter(|rest| rest.is == Is::Asked)?;
-        (rest.by > Instant::now()).then_some(rest.by)
+        let opens = self.live.is_none() && !self.opening.is_empty();
+        let asked = self.rest.is_some_and(|rest| rest.is == Is::Asked);
+        let (_, by) = self.pause.filter(|_| opens || asked)?;
+        (by > Instant::now()).then_some(by)
     }
 
     /// Takes the next thing that comes from it. `sound` is all of the line so far.
@@ -78,6 +91,7 @@ impl Second {
                 Some(Ok(Some(mut live))) => {
                     if sound.is_empty() || live.start_with(sound) {
                         self.live = Some(live);
+                        self.asks();
                     }
                     return;
                 }
@@ -107,9 +121,9 @@ impl Second {
     }
 
     /// Until it has answered, or has had its time.
-    pub async fn answers(&mut self) {
+    pub async fn answers(&mut self, sound: &[i16]) {
         while let Some(by) = self.waits() {
-            let _ = timeout_at(by, self.goes_on(&[])).await;
+            let _ = timeout_at(by, self.goes_on(sound)).await;
         }
     }
 
