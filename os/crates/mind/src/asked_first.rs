@@ -102,7 +102,7 @@ impl Whose {
     ) -> Option<String> {
         // Of the lines answered beside it nobody says here whose voice they were.
         if let Self::Voice(n) = self {
-            let theirs = line.face.is_none() && line.voice == Some(*n);
+            let theirs = line.known_by_voice() == Some(*n);
             return theirs.then(|| line.words.clone());
         }
         let said: Vec<String> = crate::by_speaker(line, world)
@@ -160,7 +160,8 @@ impl Whose {
         let theirs = by(&yes);
         let anothers = |one: &crate::EarlierLine| {
             by(one).is(&theirs, world) == Some(false)
-                || (one.voice.zip(yes.voice)).is_some_and(|(one, two)| one != two)
+                || (one.known_by_voice().zip(yes.known_by_voice()))
+                    .is_some_and(|(one, two)| one != two)
         };
         let noes = behind
             .iter()
@@ -1459,11 +1460,21 @@ mod tests {
         ] {
             let line = crate::Line {
                 voice,
+                sure: Some(99),
                 face: face.map(str::to_owned),
                 ..crate::tests::line("l-1", "tom@example.test")
             };
             let said = Whose::Voice(7).words(&line, None, None);
             assert_eq!(said.as_deref(), theirs.then_some("tom@example.test"));
+            // Less than sure, or with nobody knowing how sure, it is nobody's yes: somebody new often has the number of whoever is
+            // most like them.
+            for sure in [Some(98), None] {
+                let guess = crate::Line {
+                    sure,
+                    ..line.clone()
+                };
+                assert_eq!(Whose::Voice(7).words(&guess, None, None), None);
+            }
         }
         let of = |line: &crate::Line, world| Whose::Face(LAN).words(line, None, Some(world));
         let before = crate::EarlierLine {
@@ -1479,6 +1490,7 @@ mod tests {
             start_us: 1,
             early: false,
             voice: None,
+            sure: None,
         };
         let mine = line(Some("f4"), "No.", vec![before]);
         assert_eq!(of(&mine, &both).as_deref(), Some("No."));

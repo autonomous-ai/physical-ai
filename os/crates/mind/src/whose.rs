@@ -311,6 +311,7 @@ mod tests {
             start_us: 1,
             early: false,
             voice: first.2,
+            sure: None,
         }];
         newer
     }

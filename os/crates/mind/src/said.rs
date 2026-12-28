@@ -26,6 +26,11 @@ pub(crate) fn one_persons(
 }
 
 impl EarlierLine {
+    /// The number of the voice that said it, where that is known.
+    pub(crate) fn known_by_voice(&self) -> Option<u64> {
+        pai_msgs::HeardSound::surely(self.voice, self.sure)
+    }
+
     /// `line` itself, without those that wait beside it.
     pub(crate) fn of(line: &Line) -> Self {
         Self {
@@ -40,6 +45,7 @@ impl EarlierLine {
             ended_us: line.was.as_ref().and_then(|was| was.ended_us),
             early: line.early,
             voice: line.voice,
+            sure: line.sure,
             face: line.face.clone(),
         }
     }
@@ -71,12 +77,18 @@ impl From<pai_msgs::HearingLine> for EarlierLine {
             ended_us: None,
             early: heard.sound.is_some_and(|sound| sound.early),
             voice: heard.sound.and_then(|sound| sound.voice),
+            sure: heard.sound.and_then(|sound| sound.sure),
             face: heard.face,
         }
     }
 }
 
 impl Line {
+    /// The number of their voice, where no face was seen saying it and it is known: what a yes may go by (contract 0.548).
+    pub(crate) fn known_by_voice(&self) -> Option<u64> {
+        pai_msgs::HeardSound::surely(self.voice, self.sure).filter(|_| self.face.is_none())
+    }
+
     /// When the first of its pieces began.
     pub(crate) fn oldest_us(&self) -> u64 {
         let earlier = self.earlier.iter().map(|one| one.start_us);
