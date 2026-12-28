@@ -999,6 +999,28 @@ def first_minute_test():
             moment += "\nWhat has happened since, oldest first:\n  - " + ("1 min ago, " if ago else "") + 'you said: "Oh, you\'re back! Nice to see you."'
         r.files = {"thought.jsonl": stream_asked([ask(10.0, "a moment"), ask(15.0, moment), ask(18.0, moment)])}
         return r.run("thought-said", "--thought-asked", "{dir}/thought.jsonl")
+    def no_room_scene(room=False, anew=False, told=True, early=False, heard=1):
+        wish = lambda at, ident: r.add(at, "act/request", {"id": ident, "from": "thought", "action": {"kind": "talk", "what": "ask whose green umbrella that is"}})
+        r = Recording()
+        for at in (16.0, 22.0, 29.0):
+            r.add(at, "voice/heard", {"text": "so did you see the new budget", "finished": True})
+        wish(18.0, "run-3-0")
+        r.add(20.0, "act/progress", {"id": "run-3-0", "status": "stopped", "kind": "speech", "what": "talk", "why": "late" if room else "others_are_talking"})
+        if anew:
+            wish(24.0, "run-4-0")
+        wish(40.0, "run-3-0-again-1")
+        for n in range(heard):
+            r.add(25.0 if early else 43.0 + n, "voice/line", {"text": "Whose green umbrella is that?"})
+        said = 'You keep this until there is room for it, and your voice says it then by itself: "x".' if told else "Nothing new."
+        r.files = {"thought.jsonl": stream_asked([ask(24.0, said)])}
+        return r.run("thought-no-room", "--thought-asked", "{dir}/thought.jsonl")
+    expect("thought-no-room: kept, told so and said once they are through, passes", no_room_scene(), 0, "PASS after-them-s")
+    expect("thought-no-room: let go for something else doesn't make the case", no_room_scene(room=True), 1, "FAIL no-room")
+    expect("thought-no-room: wished for anew fails", no_room_scene(anew=True), 1, "FAIL wished-once")
+    expect("thought-no-room: not told that it keeps it fails", no_room_scene(told=False), 1, "FAIL told-it-keeps-it")
+    expect("thought-no-room: said into their talk fails", no_room_scene(early=True), 1, "FAIL not-into-their-talk")
+    expect("thought-no-room: never said fails", no_room_scene(heard=0), 1, "FAIL said-once-there-is-room")
+    expect("thought-no-room: said twice fails", no_room_scene(heard=2), 1, "FAIL said-once-there-is-room")
     def gave_way_scene(let_go=True, told=True, remarks=1, remark_first=False, by_act=False, answer="It's ten past ten."):
         r = Recording().world(4.0)
         if by_act:
