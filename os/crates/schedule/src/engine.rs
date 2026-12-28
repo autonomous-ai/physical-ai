@@ -226,6 +226,9 @@ struct Item {
     /// Purpose of the call, kept across snoozes and repeats. No inference from its words.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     wake: bool,
+    /// They want to be told of it then ([`Request::Set`]'s `remind`): no timer, though it was set for a time from now.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    remind: bool,
     /// The last missed start of this page. Its next time is independent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     missed: Option<Missed>,
@@ -322,11 +325,17 @@ impl Item {
         self.pending.as_ref().is_some_and(|pending| pending.rang)
     }
 
-    /// A timer: a duration from now (`set_timer`'s `After`), the only kind
+    /// Set for a duration from now (`set_timer`'s `After`), the only one
     /// whose deadline keeps an elapsed clock. A snooze never changes the
     /// original deadline, so a snoozed timer stays a timer (#1595).
-    fn timer(&self) -> bool {
+    fn from_now(&self) -> bool {
         self.text.spoken() && self.deadline.elapsed.is_some()
+    }
+
+    /// A timer: a length of time to be counted, done once it has rung. "Remind me in ten minutes to call Ana" is a reminder:
+    /// it is done once its words were heard.
+    fn timer(&self) -> bool {
+        self.from_now() && !self.remind
     }
 
     /// A timer the room hears ([`visible`]): set with nobody sure, for at
@@ -338,7 +347,8 @@ impl Item {
     /// A timer set for at most [`ROOM_TIMER_MS`]: a kitchen timer's, not a
     /// relative reminder's ("in three weeks, renew my prescription").
     fn short_timer(&self) -> bool {
-        self.timer() && self.deadline.unix_ms.saturating_sub(self.created_unix_ms) <= ROOM_TIMER_MS
+        self.from_now()
+            && self.deadline.unix_ms.saturating_sub(self.created_unix_ms) <= ROOM_TIMER_MS
     }
 }
 
@@ -700,6 +710,8 @@ impl State {
                         || item.request_id != guard.request_id
                         || item.person != *person
                         || item.wake != matches!(receipt.request, Request::Set { wake: true, .. })
+                        || item.remind
+                            != matches!(receipt.request, Request::Set { remind: true, .. })
                         || item.text != Content::new(&receipt.request, text)
                         || item.delivery != 1
                         || item.snooze.is_some()
@@ -1375,6 +1387,9 @@ impl<P: Persistence> Engine<P> {
         if item.text.yours() {
             view["you_do_it"] = json!(true);
         }
+        if item.remind && item.from_now() {
+            view["from_now"] = json!(true);
+        }
         view
     }
 
@@ -1887,6 +1902,7 @@ impl<P: Persistence> Engine<P> {
                     .ok_or_else(|| err("full", "Schedule identifiers are exhausted."))?;
                 next.items.push(Item {
                     wake: matches!(request, Request::Set { wake: true, .. }),
+                    remind: matches!(request, Request::Set { remind: true, .. }),
                     id,
                     text: content,
                     missed: None,
@@ -2386,6 +2402,7 @@ mod tests {
             };
             let request = Request::Set {
                 wake,
+                remind: false,
                 guard,
                 text: "Seven".into(),
                 when: When::After { seconds: 60 },
@@ -2463,6 +2480,7 @@ mod tests {
             .answer(
                 Request::Set {
                     wake: false,
+                    remind: false,
                     guard,
                     text: "Tea".into(),
                     when: When::After { seconds: 60 },

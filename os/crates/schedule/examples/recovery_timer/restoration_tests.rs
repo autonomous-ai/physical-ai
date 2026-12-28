@@ -37,6 +37,7 @@ fn extra(f: &mut Fixture) -> u64 {
         .answer(
             Request::Set {
                 wake: false,
+                remind: false,
                 guard,
                 text: "unrelated synthetic fixture".into(),
                 when: When::After { seconds: 900 },

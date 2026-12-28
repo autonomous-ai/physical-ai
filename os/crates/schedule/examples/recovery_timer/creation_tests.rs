@@ -74,6 +74,7 @@ impl Fixture {
                 ref when,
                 ref person,
                 wake: false,
+                remind: false,
             } = request
             {
                 let ledger = disk_ledger(&self.stage);

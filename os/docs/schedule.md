@@ -1171,7 +1171,7 @@ build that saves the store drops the skips.
 
 | Tool | Required arguments | Optional arguments | Schedule operation |
 |---|---|---|---|
-| `set_timer` | `text` | `seconds`: the length they said. Without it nothing is set, the code is `no_length`, and the words say to ask them for how long: a length the call had to have was made up | `Set` with `After` |
+| `set_timer` | `text` | `seconds`: the length they said. Without it nothing is set, the code is `no_length`, and the words say to ask them for how long: a length the call had to have was made up. `remind`: they want to be told of something then, which makes it a reminder ([0.538](contract/0.538.md)) | `Set` with `After` |
 | `set_reminder` | `text` | `time`, as they said it (without it nothing is set and the code is `no_time`, as with a timer's length), `day`, `zone`, `fold` | `Set` with `At`. One for when something happens ("when I'm back") is the talk's `remind_when`: it never comes here, memory keeps it (contract 0.433) |
 | `repeat_reminder` | `text`, `time`, `every` | `weekday` (required for weekly), `zone` | `Set` with `Daily` or `Weekly` |
 | `list_reminders` | none (empty object allowed) | `pending_only` (default false), `after_id` (default 0) | `ListSet` with the line's `asker`, at most eight source items per page, only the line's own, and the room's (set by no one) |
@@ -1517,7 +1517,7 @@ belong in the model's arguments.
 
 Relative requests use `set_timer` even when phrased as a reminder:
 "remind me in two minutes to stretch my legs" becomes
-`set_timer {"text":"Stretch my legs","seconds":120}`. "In ten minutes" uses
+`set_timer {"text":"Stretch my legs","seconds":120,"remind":true}`. "In ten minutes" uses
 600 seconds and "in an hour" uses 3600 seconds, with the requested label.
 Both tool descriptions distinguish these elapsed durations from clock times;
 they must not be rounded into `set_reminder`'s minute-only `HH:MM` argument.

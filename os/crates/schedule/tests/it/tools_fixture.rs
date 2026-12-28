@@ -35,6 +35,7 @@ fn guard(schedule: &Schedule, key: &str) -> Guard {
 fn fixture(guard: Guard) -> Request {
     Request::Set {
         wake: false,
+        remind: false,
         guard,
         text: LABEL.into(),
         when: When::After { seconds: SECONDS },

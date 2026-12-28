@@ -264,7 +264,7 @@ pub fn catalog_with(every: bool) -> Vec<Function> {
         function(
             NAMES[0],
             "Set a timer or a relative reminder only when asked. For a duration from now, such as 'in two minutes', 'in ten minutes', or 'in an hour', use this tool with the requested label and whole seconds (120, 600, or 3600 respectively); never round to a clock time. Confirm the returned time only after durable success. If the outcome is unknown, list current reminders before asking again.",
-            json!({"text":text,"wake":wake,"seconds":theirs}),
+            json!({"text":text,"wake":wake,"seconds":theirs,"remind":{"type":"boolean","description":"True when they want to be told of something then: \"remind me in ten minutes to call Ana\", \"tell me to stretch in an hour\". Leave it out for a length of time to be counted: \"a timer for ten minutes\", \"eight minutes for the rice\"."}}),
             json!(["text"]),
         ),
         function(
@@ -545,6 +545,7 @@ impl<'a> Tools<'a> {
                 text,
                 when,
                 wake,
+                remind,
                 replaces: None,
             },
             Some(line),
@@ -554,7 +555,7 @@ impl<'a> Tools<'a> {
         {
             // Keep a stable id for this line's particular timer or reminder.
             // An agent's own work keeps its existing ownership prefix.
-            guard.request_id = set_request(store_id, line, caller, text, when, *wake);
+            guard.request_id = set_request(store_id, line, caller, text, when, (*wake, *remind));
             if let Some(mut set) = self.set_already(&before, &guard.request_id, asker.as_ref())? {
                 match when {
                     When::After { seconds } => set["runs_for"] = json!(runs_for(*seconds)),
@@ -577,9 +578,11 @@ impl<'a> Tools<'a> {
                 text,
                 when,
                 wake,
+                remind,
                 replaces,
             } => Request::Set {
                 wake,
+                remind,
                 guard,
                 text,
                 when,
@@ -872,7 +875,7 @@ impl Tools<'_> {
         if self.work.is_some() && one["yours"] != true {
             return Err(Failure::NotYours);
         }
-        if one["kind"] != "timer" {
+        if one["kind"] != "timer" && one["from_now"] != true {
             return not("That is a reminder, not a timer: move_reminder gives it another time.");
         }
         let seconds = match left {
@@ -933,6 +936,7 @@ impl Tools<'_> {
                 text: text.clone(),
                 when,
                 wake: one["wake"] == true,
+                remind: one["from_now"] == true,
                 replaces: Some(old),
             },
             caller,
@@ -1235,10 +1239,11 @@ fn set_request(
     caller: &Caller,
     text: &str,
     when: &When,
-    wake: bool,
+    (wake, remind): (bool, bool),
 ) -> String {
     use sha2::{Digest, Sha256};
     let (kind, when) = match when {
+        When::After { seconds } if remind => ("told", json!(seconds)),
         When::After { seconds } => ("timer", json!(seconds)),
         when => ("reminder", json!(when)),
     };
@@ -1489,6 +1494,7 @@ enum Call {
     Skip(Skip),
     Set {
         wake: bool,
+        remind: bool,
         text: String,
         when: When,
         /// The item whose time changes. It keeps its setter and is a new
@@ -1554,6 +1560,8 @@ struct ChangedTimer {
 struct Timer {
     #[serde(default)]
     wake: bool,
+    #[serde(default)]
+    remind: bool,
     text: String,
     seconds: Option<u64>,
 }
@@ -1716,6 +1724,7 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
             seconds(length)?;
             Call::Set {
                 wake: a.wake,
+                remind: a.remind,
                 text: a.text,
                 when: When::After { seconds: length },
                 replaces: None,
@@ -1730,6 +1739,7 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
             }
             Call::Set {
                 wake: a.wake,
+                remind: false,
                 text: a.text,
                 when: When::At {
                     time,
@@ -1797,6 +1807,7 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
             };
             Call::Set {
                 wake: a.wake,
+                remind: false,
                 text: a.text,
                 when,
                 replaces: None,
@@ -2050,6 +2061,9 @@ struct Item {
     /// The talk does it itself then ([`Request::SetYours`]).
     #[serde(default)]
     you_do_it: bool,
+    /// A reminder set for a time from now: its length can be changed as a timer's.
+    #[serde(default)]
+    from_now: bool,
     /// The id of the ask that set it: whose work, when an agent's did.
     #[serde(default)]
     request_id: Option<String>,
@@ -2169,7 +2183,7 @@ fn page(
                 one["first_set_unix_ms"] = json!(first);
             }
             one["set_unix_ms"] = json!(set);
-            if i.kind == "timer"
+            if (i.kind == "timer" || i.from_now)
                 && let Some(end) = value["original_due_unix_ms"].as_i64()
             {
                 one["seconds"] = json!(end.saturating_sub(set) / 1000);
@@ -2196,6 +2210,9 @@ fn page(
         }
         if i.you_do_it {
             one["you_do_it"] = json!(true);
+        }
+        if i.from_now {
+            one["from_now"] = json!(true);
         }
         if let Some(work) = work {
             one["yours"] = json!(set_in(work, i.request_id.as_deref()));

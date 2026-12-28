@@ -30,7 +30,7 @@ impl<P: Persistence> Engine<P> {
             let first = if matches!(request, Request::Set { .. }) && now.wall_trusted {
                 ask.replaced_timer()
                     .and_then(|id| engine.visible_item(id, asker, now))
-                    .filter(|item| item.timer() && !item.guessed)
+                    .filter(|item| item.from_now() && !item.guessed)
                     .map(|item| item.first_set_unix_ms.unwrap_or(item.created_unix_ms))
             } else {
                 None
@@ -82,7 +82,7 @@ impl<P: Persistence> Engine<P> {
     fn describe(&self, item: &Item, now: &ClockSample) -> Description {
         let kind = if item.timer() { "timer" } else { "reminder" };
         let mut facts = Vec::new();
-        if item.timer() {
+        if item.from_now() {
             facts.push(duration(
                 item.deadline.unix_ms.saturating_sub(item.created_unix_ms),
             ));
@@ -112,13 +112,13 @@ impl<P: Persistence> Engine<P> {
             }
             // Of a timer its length and what is left of it say when, and of one put off how long it is until then. The
             // list of what is still to come has the time.
-            if !item.timer() && item.snooze.is_none() {
+            if !item.from_now() && item.snooze.is_none() {
                 facts.push(format!("due {}", civil(&Self::shown(item, now).local)));
             }
         }
         if item.snooze.is_some() {
             let left = time::remaining_ms(item.effective(), now).ok().flatten();
-            facts.push(match left.filter(|_| !item.timer()) {
+            facts.push(match left.filter(|_| !item.from_now()) {
                 Some(left) => format!("snoozed, {} left", duration(left.max(0))),
                 None => "snoozed".to_owned(),
             });
