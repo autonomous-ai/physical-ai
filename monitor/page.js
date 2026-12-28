@@ -271,6 +271,10 @@ function take(items) {
   soon();
 }
 const CONN = { idle: "starting", starting: "starting", connecting: "connecting", locked: "someone else is testing on it: waiting for them", live: "live", down: "no answer" };
+function connWhy(c) {                            // while it tries again, why the last try failed
+  if (!c.error || (c.state !== "down" && c.state !== "connecting")) return "";
+  return c.state === "down" ? ": " + c.error : " (try " + c.attempt + "). The last try: " + c.error;
+}
 function connect() {
   const es = new EventSource("/events");
   es.onmessage = e => { try { take(JSON.parse(e.data)); } catch (err) { console.error("a message not read", err); } };
@@ -278,7 +282,7 @@ function connect() {
     const c = JSON.parse(e.data);
     letGoOfRecord();                              // a forget isn't heard while the robot isn't
     $("robot").textContent = c.lamp; document.title = "Robot Monitor: " + c.lamp;
-    $("conn").className = c.state === "live" ? "live" : ""; $("conn").lastChild.textContent = (CONN[c.state] || c.state) + (c.state === "down" && c.error ? ": " + c.error : "");
+    $("conn").className = c.state === "live" ? "live" : ""; $("conn").lastChild.textContent = (CONN[c.state] || c.state) + connWhy(c);
   });
   es.onerror = () => {                            // the server is gone, or was begun again: it sends all it has anew
     M.clear(); words.forget(0); letGo(); units.length = 0; lastN = 0; soon();
