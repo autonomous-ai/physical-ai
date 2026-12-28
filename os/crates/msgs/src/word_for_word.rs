@@ -123,13 +123,13 @@ const LINES: [[&str; 8]; 12] = [
     ],
     [
         "I'll sleep now and only listen for my name; say it, and I'm awake.",
-        "Giờ mình ngủ đây, mình chỉ nghe tên mình thôi. Bạn gọi tên mình là mình dậy.",
-        "もう寝るね。自分の名前だけ聞いてるから、呼んでくれたら起きるよ。",
-        "我现在去睡了，只听自己的名字；叫我一声，我就醒。",
-        "이제 잘게요. 제 이름만 듣고 있을 테니, 이름을 부르면 깨어날게요.",
-        "Je m'endors et je n'écoute plus que mon nom ; dites-le, et je me réveille.",
+        "Giờ mình ngủ đây, mình chỉ để ý xem có ai gọi tên mình thôi. Bạn gọi tên mình là mình dậy.",
+        "もう寝るね。名前を呼ばれるかどうかだけ気にしてるから、呼んでくれたら起きるよ。",
+        "我现在去睡了，只留意有没有人叫我的名字。叫我的名字，我就醒。",
+        "이제 잘게요. 누가 제 이름을 부르는지만 듣고 있을게요. 이름을 부르면 깨어날게요.",
+        "Je m'endors maintenant et je guette seulement si on m'appelle par mon nom ; dites-le, et je me réveille.",
         "Jeg sover nu og lytter kun efter mit navn; sig det, så vågner jeg.",
-        "Ahora me duermo y solo escucho mi nombre; dilo y me despierto.",
+        "Ahora me duermo y solo estaré atenta a si alguien dice mi nombre; dilo y me despierto.",
     ],
 ];
 
