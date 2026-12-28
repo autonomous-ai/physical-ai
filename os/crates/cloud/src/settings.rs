@@ -1247,6 +1247,7 @@ impl Outcome {
                 data.insert(field.into(), json!(value));
             }
         }
+        crate::build::with_why(&mut reply, &self.kind, &self.result);
         reply
     }
 }
@@ -1650,6 +1651,29 @@ impl Changes {
                     kind,
                     result,
                     request_id,
+                    code: None,
+                });
+            }
+        });
+    }
+
+    /// `job`'s result, made on a thread of its own, kept for [`Self::take`]
+    /// as the helper's are, so it is said, acknowledged and said again on
+    /// the next connection the same way: `build.set`, whose result is
+    /// pai-tasks' (`crate::build`), never the helper's.
+    pub fn start_with(
+        &self,
+        kind: &str,
+        job: impl FnOnce() -> Result<Option<Value>, String> + Send + 'static,
+    ) {
+        let (done, kind) = (self.done.clone(), kind.to_owned());
+        std::thread::spawn(move || {
+            let result = job();
+            if let Ok(mut done) = done.lock() {
+                done.push(Outcome {
+                    kind,
+                    result,
+                    request_id: None,
                     code: None,
                 });
             }

@@ -9,6 +9,7 @@ pub mod answer;
 pub mod apps;
 pub mod attach;
 pub mod beat;
+pub mod build;
 pub mod chat;
 pub mod consent;
 pub mod control;
