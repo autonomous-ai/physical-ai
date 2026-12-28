@@ -28,11 +28,32 @@ pub struct Skill {
     pub does: String,
     /// Its steps by name, for one with several.
     pub steps: Vec<String>,
+    /// The fact that tells one of them is so, by its path in the world's `signals` (contract 0.520).
+    pub seen: Vec<(String, String)>,
     /// An agent does it by its page, so `pai-tasks` starts it.
     pub page: bool,
     /// When it last ran, by the wall clock.
     pub did_ms: Option<u64>,
     pub did_parts: Vec<(pai_msgs::DidWhat, pai_msgs::Went)>,
+}
+
+impl Skill {
+    /// The skill as it may be picked while `signals` are so: without the kinds that a fact tells of, where that fact doesn't.
+    /// Asked which of its kinds is right, the model can't answer "none", and it named one that nobody had seen. None where
+    /// no kind is left.
+    pub fn as_it_is(&self, signals: &serde_json::Value) -> Option<Self> {
+        let so = |kind: &String| {
+            let mut facts = self.seen.iter().filter(|(its, _)| its == kind);
+            facts.all(|(_, path)| {
+                signals.pointer(&format!("/{}", path.replace('.', "/"))) == Some(&json!(kind))
+            })
+        };
+        let steps: Vec<String> = self.steps.iter().filter(|kind| so(kind)).cloned().collect();
+        (self.steps.is_empty() || !steps.is_empty()).then(|| Self {
+            steps,
+            ..self.clone()
+        })
+    }
 }
 
 /// Both ways the lamp can choose work use the engine's current list.
@@ -60,6 +81,9 @@ pub fn skills(reply: &serde_json::Value) -> Vec<Skill> {
                 starts: listed.starts,
                 does: listed.does,
                 steps: listed.on,
+                seen: (listed.kinds.into_iter())
+                    .filter_map(|kind| Some((kind.kind, kind.seen?)))
+                    .collect(),
                 page: listed.page,
                 did_ms: listed.did_ms,
                 did_parts: listed.did_parts,
@@ -433,6 +457,30 @@ pub(crate) fn is_none(answer: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A kind that a fact tells of is offered only while it does, and a skill with none left isn't: leaned in for half an hour with
+    /// "sit back" off and no reading of how they sit, posture is nobody's choice (Reviewer 4 on #13038).
+    #[test]
+    fn a_kind_is_offered_only_where_its_fact_is() {
+        let listed = |on: &[&str]| {
+            let kinds: Vec<_> = (["neck", "trunk"].iter())
+                .map(|kind| json!({"kind": kind, "skill": "posture-alone", "turned": "on", "seen": "desk.posture.region"}))
+                .chain([json!({"kind": "leaning_in", "skill": "sit-back", "turned": "on"})])
+                .collect();
+            skills(
+                &json!({"skills": [{"skill": "posture", "does": "Says it.", "when": "They sit badly.", "turned": "on",
+                "on": on, "kinds": kinds}]}),
+            )
+        };
+        let of = |on: &[&str], signals| listed(on)[0].as_it_is(&signals).map(|skill| skill.steps);
+        let all = ["leaning_in", "neck", "trunk"];
+        let neck = json!({"desk": {"posture": {"region": "neck"}}});
+        assert_eq!(of(&all, neck.clone()).unwrap(), ["leaning_in", "neck"]);
+        assert_eq!(of(&all, json!({"desk": {}})).unwrap(), ["leaning_in"]);
+        assert_eq!(of(&all, json!(null)).unwrap(), ["leaning_in"]);
+        assert_eq!(of(&["neck", "trunk"], neck).unwrap(), ["neck"]);
+        assert_eq!(of(&["neck", "trunk"], json!({"desk": {}})), None);
+    }
 
     #[test]
     fn a_name_is_the_first_word_whatever_marks_are_around_it() {

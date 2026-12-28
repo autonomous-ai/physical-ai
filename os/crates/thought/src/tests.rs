@@ -3313,6 +3313,7 @@ impl Model for Picks {
 
 fn skill(name: &str, when: &str, steps: &[&str], page: bool) -> crate::fits::Skill {
     crate::fits::Skill {
+        seen: Vec::new(),
         name: name.into(),
         when: when.into(),
         starts: Vec::new(),

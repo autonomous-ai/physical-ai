@@ -1554,7 +1554,7 @@ fn serve(
             "skills",
             &pai_skills::kept::callers(),
         )
-        .and_then(|server| pai_skills::kept::serve(server, state.clone()));
+        .and_then(|server| pai_skills::kept::serve(server, state.clone(), dir.to_path_buf()));
         if let Err(error) = served {
             eprintln!(
                 "pai-skills: {} not served: {error}",
@@ -3101,10 +3101,15 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
                 .collect(),
         };
         let kinds = (skill.was.iter())
-            .map(|(on, old)| pai_msgs::SkillKindListed {
-                kind: on.clone(),
-                skill: old.clone(),
-                turned: engine.turned(old, now_us),
+            .map(|(on, old)| {
+                let alone = format!("{old}{}", pai_msgs::SkillKindListed::ALONE);
+                let its = if *old == skill.name { &alone } else { old };
+                pai_msgs::SkillKindListed {
+                    kind: on.clone(),
+                    skill: its.clone(),
+                    turned: engine.turned(its, now_us),
+                    seen: skill.seen.get(on).cloned(),
+                }
             })
             .collect();
         let listed = pai_msgs::SkillListed {

@@ -8230,38 +8230,36 @@ async fn the_reminder_list_has_the_same_listener_as_the_upcoming_timers() {
     }
 }
 
-/// One kind of a skill can be off by itself (contract 0.520): the talk can turn it by the name it once had, and is told
-/// that it is off beside the skill that is on.
+/// Each kind of a skill has a switch of its own (contract 0.520): the talk can turn one, or all by the skill's name, and is
+/// told which are off beside the skill that is on.
 #[test]
 fn a_kind_of_a_skill_is_turned_by_itself_and_told_when_it_is_off() {
     let listed = acts::Listed::of(&json!({"skills": [
-        {"skill": "stand-up", "does": "Invites to a break.", "turned": "on", "by_itself": "Invites to a break.",
-         "on": ["stand_up", "pause"], "kinds": [
-            {"kind": "pause", "skill": "comfort-break", "turned": "on"},
-            {"kind": "stretch", "skill": "stretch-break", "turned": "off"}]}]}));
-    let names: Vec<_> = listed
-        .turnable
-        .iter()
+        {"skill": "posture", "does": "Says how to sit easier.", "turned": "on", "by_itself": "Says how to sit easier.",
+         "on": ["neck", "upper_arm"], "kinds": [
+            {"kind": "leaning_in", "skill": "sit-back", "turned": "off"},
+            {"kind": "neck", "skill": "posture-alone", "turned": "on", "seen": "desk.posture.region"},
+            {"kind": "upper_arm", "skill": "posture-alone", "turned": "on", "seen": "desk.posture.region"}]}]}));
+    let names: Vec<_> = (listed.turnable.iter())
         .map(|(name, _)| name.as_str())
         .collect();
-    assert_eq!(names, ["stand-up", "comfort-break", "stretch-break"]);
-    let function = acts::turn_skills(&listed.turnable, &listed.by_itself).unwrap();
+    assert_eq!(names, ["posture", "sit-back", "posture-alone"]);
+    let function = &acts::turn_skills(&listed.turnable, &listed.by_itself).unwrap()["function"];
     assert_eq!(
-        function["function"]["parameters"]["properties"]["skills"]["items"]["enum"],
+        function["parameters"]["properties"]["skills"]["items"]["enum"],
         json!(names)
     );
-    let told = function["function"]["description"].as_str().unwrap();
-    assert!(
-        told.contains("- stretch-break: One kind of stand-up alone: stretch."),
-        "{told}"
-    );
+    let told = function["description"].as_str().unwrap();
+    for each in [
+        "- sit-back: Of posture only this, the rest stays: leaning in.",
+        "- posture-alone: Of posture only this, the rest stays: neck, upper arm.",
+    ] {
+        assert!(told.contains(each), "{told}");
+    }
     let note = acts::skill_note(&listed.states, &listed.by_itself, 1, None);
-    assert!(
-        note.contains("- stand-up (on): Invites to a break."),
-        "{note}"
-    );
-    assert!(note.contains("- stretch-break: off"), "{note}");
-    assert!(!note.contains("comfort-break"), "{note}");
+    assert!(note.contains("- posture (on): Says how"), "{note}");
+    assert!(note.contains("- sit-back: off"), "{note}");
+    assert!(!note.contains("posture-alone"), "{note}");
 }
 
 /// "Do you remind me to drink?" reads the list of reminders, which is empty: its answer says what the lamp does by itself,

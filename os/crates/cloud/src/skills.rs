@@ -1127,7 +1127,7 @@ pub mod tests {
             pai_skills::kept::SKILLS_STATE,
             pai_skills::kept::SKILLS_STATE_TYPE,
         );
-        pai_skills::kept::serve(server, state.to_path_buf()).unwrap();
+        pai_skills::kept::serve(server, state.to_path_buf(), state.join("skills")).unwrap();
     }
 
     /// pai-skills' `skills/catalog` on `bus` alone, answered from `root`'s

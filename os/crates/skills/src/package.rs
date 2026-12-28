@@ -3201,6 +3201,9 @@ pub fn turn(
         .ok_or_else(|| format!("no skill {name} on this lamp"))?
         .1
         .map_err(|why| format!("{name} does not load, so it can't be turned off or on: {why}"))?;
+    // In the app a skill is one switch: each of its kinds goes with it.
+    let mut switches: BTreeSet<String> = skill.was.values().cloned().collect();
+    switches.insert(name.to_owned());
     let failed = |path: &Path, error: io::Error| format!("{}: {error}", path.display());
     if !off
         && skills
@@ -3231,12 +3234,16 @@ pub fn turn(
             }
             super::keep_names(&on_file, &ons).map_err(|error| failed(&on_file, error))?;
         }
-        if offs.insert(name.to_owned()) {
+        let before = offs.len();
+        offs.extend(switches);
+        if offs.len() != before {
             super::keep_names(&off_file, &offs).map_err(|error| failed(&off_file, error))?;
         }
         return Ok(format!("turned {name} off"));
     }
-    if offs.remove(name) {
+    let before = offs.len();
+    offs.retain(|off| !switches.contains(off));
+    if offs.len() != before {
         super::keep_names(&off_file, &offs).map_err(|error| failed(&off_file, error))?;
     }
     // Every turn-on of a core skill is the person's, kept in `on` even when
