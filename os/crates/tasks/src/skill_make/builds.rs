@@ -12,7 +12,8 @@
 //! and takes makes ([`MakeHandOvers::build_ready`]). Only Hermes builds:
 //! only it has a namespace runner. The owner's words and the page are
 //! never in a journal and never on the bus: the ask is in the make's
-//! folder, 0600, and goes with it.
+//! folder, 0600, and goes with it. A forget lets go of the kept outcomes,
+//! where the work lets go of its words ([`Shelf::forget`]).
 //!
 //! - `{"build_get":{}}`: `{"on", "ready", "why"?}`, `why` one of
 //!   [`NO_AGENT`], [`AGENT_UNKNOWN`], [`AGENT_NOT_READY`] or [`OFF`].
@@ -147,11 +148,40 @@ struct Kept {
     /// Since when: its start while making, its end once done or failed.
     at: Instant,
     told: Value,
+    /// Forgotten while it was made: let go as it ends, never told.
+    forgotten: bool,
+}
+
+/// The builds' kept outcomes, shared with the store's owner, so that a
+/// forget reaches them where the work lets go of its words (`runtime.rs`,
+/// with `works::forget_all`).
+#[derive(Clone, Default)]
+pub struct Shelf(Arc<Mutex<VecDeque<Kept>>>);
+
+impl Shelf {
+    /// A forget, the owner's "forget everything" or memory's of anybody:
+    /// every finished build goes, its page and note with it, and one under
+    /// way is let go as it ends, so `build_made` tells it `unknown`. A page
+    /// doesn't say whose it is, so all of them go, as finished works'
+    /// words do.
+    pub fn forget(&self) {
+        self.held().retain_mut(|kept| {
+            let making = kept.told["state"] == "making";
+            kept.forgotten |= making;
+            making
+        });
+    }
+
+    /// Nothing is asked while they are held; a panic that held them anyway
+    /// leaves them as they were, never poisoned.
+    fn held(&self) -> MutexGuard<'_, VecDeque<Kept>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 /// The builds asked from the app, and the owner's switch.
 pub(crate) struct Builds {
-    recent: Mutex<VecDeque<Kept>>,
+    recent: Shelf,
     /// The owner's switch's file ([`SWITCH_FILE`] in the tasks folder);
     /// none, never on.
     switch: Option<PathBuf>,
@@ -165,7 +195,7 @@ pub(crate) struct Builds {
 
 impl Default for Builds {
     fn default() -> Self {
-        Self::at(None)
+        Self::at(None, Shelf::default())
     }
 }
 
@@ -222,23 +252,24 @@ impl Drop for Ending<'_> {
             );
             json!({"request_id": self.id, "state": "failed", "why": RUN_FAILED})
         });
-        if let Some(kept) = self
-            .builds
-            .recent()
-            .iter_mut()
-            .find(|kept| kept.id == self.id)
-        {
-            kept.at = Instant::now();
-            kept.told = told;
+        let mut recent = self.builds.recent();
+        let Some(at) = recent.iter().position(|kept| kept.id == self.id) else {
+            return;
+        };
+        if recent[at].forgotten {
+            recent.remove(at);
+        } else {
+            recent[at].at = Instant::now();
+            recent[at].told = told;
         }
     }
 }
 
 impl Builds {
-    /// With the owner's switch kept in `switch`.
-    pub(crate) fn at(switch: Option<PathBuf>) -> Self {
+    /// With the owner's switch kept in `switch`, the outcomes on `recent`.
+    pub(crate) fn at(switch: Option<PathBuf>, recent: Shelf) -> Self {
         Self {
-            recent: Default::default(),
+            recent,
             switch,
             switching: Mutex::new(()),
             within: MOST_WITHIN,
@@ -264,10 +295,9 @@ impl Builds {
         }
     }
 
-    /// The kept outcomes. Nothing is asked while they are held; a panic
-    /// that held them anyway leaves them as they were, never poisoned.
+    /// The kept outcomes ([`Shelf::held`]).
     fn recent(&self) -> MutexGuard<'_, VecDeque<Kept>> {
-        self.recent.lock().unwrap_or_else(PoisonError::into_inner)
+        self.recent.held()
     }
 
     /// Whether a build of `id` is kept, past ones let go first.
@@ -378,6 +408,7 @@ impl Builds {
                 id: id.to_owned(),
                 at: Instant::now(),
                 told: making.clone(),
+                forgotten: false,
             });
             recent.truncate(KEPT);
         }
@@ -647,7 +678,7 @@ mod tests {
     }
 
     fn switched_on(dir: &Path) -> Builds {
-        let builds = Builds::at(Some(dir.join(SWITCH_FILE)));
+        let builds = Builds::at(Some(dir.join(SWITCH_FILE)), Shelf::default());
         std::fs::write(dir.join(SWITCH_FILE), r#"{"version":1,"on":true}"#).unwrap();
         builds
     }
@@ -778,7 +809,7 @@ mod tests {
             call(&builds, &openclaw, &busy, &make("second-02")),
             json!({"refused": NOT_READY})
         );
-        let off = Builds::at(Some(dir.path().join("none.json")));
+        let off = Builds::at(Some(dir.path().join("none.json")), Shelf::default());
         assert_eq!(
             call(&off, &maker_ready, &busy, &make("second-03")),
             json!({"refused": OFF})
@@ -947,7 +978,7 @@ mod tests {
         let dir = tempfile::tempdir_in("/tmp").unwrap();
         let maker = maker(dir.path(), Writes::default(), Some(Ok(MakeAgent::Hermes)));
         std::fs::write(dir.path().join(SWITCH_FILE), r#"{"version":1,"on":true}"#).unwrap();
-        let book = Book::default().building(Some(dir.path().join(SWITCH_FILE)));
+        let book = Book::default().building(Some(dir.path().join(SWITCH_FILE)), Shelf::default());
         let busy = AtomicBool::new(false);
         let asks = |from: From, line: &Value| {
             let (mut client, server) = UnixStream::pair().unwrap();
@@ -1006,12 +1037,12 @@ mod tests {
         );
         std::thread::scope(|scope| {
             let held = scope.spawn(|| {
-                let _held = builds.recent.lock().unwrap();
+                let _held = builds.recent.0.lock().unwrap();
                 panic!("held");
             });
             assert!(held.join().is_err());
         });
-        assert!(builds.recent.is_poisoned());
+        assert!(builds.recent.0.is_poisoned());
         assert_eq!(
             call(&builds, &panics, &busy, &made("panic-001"))["why"],
             RUN_FAILED
@@ -1024,6 +1055,91 @@ mod tests {
         );
     }
 
+    /// A forget, "forget everything" or memory's of anybody: a finished
+    /// build goes with its page and note, one under way is let go as it
+    /// ends and never told, and builds after it are kept as before
+    /// (Reviewer 1's HOLD on #13068).
+    #[test]
+    fn a_forget_lets_go_of_every_kept_build_and_of_one_under_way_as_it_ends() {
+        /// [`Writes`], once it has said it began and was let go on.
+        struct Gated {
+            writes: Writes,
+            began: Mutex<std::sync::mpsc::SyncSender<()>>,
+            go: Mutex<std::sync::mpsc::Receiver<()>>,
+        }
+        impl Runner for Gated {
+            fn run(&self, run: &SkillRun, beat: &dyn Fn()) -> Result<u64, String> {
+                self.began.lock().unwrap().send(()).unwrap();
+                self.go.lock().unwrap().recv().unwrap();
+                self.writes.run(run, beat)
+            }
+        }
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let shelf = Shelf::default();
+        let builds = Builds::at(Some(dir.path().join(SWITCH_FILE)), shelf.clone());
+        std::fs::write(dir.path().join(SWITCH_FILE), r#"{"version":1,"on":true}"#).unwrap();
+        let busy = AtomicBool::new(false);
+
+        let fine = maker(dir.path(), Writes::default(), on_hermes());
+        call(&builds, &fine, &busy, &make("done-0001"));
+        assert_eq!(
+            call(&builds, &fine, &busy, &made("done-0001"))["state"],
+            "done"
+        );
+        shelf.forget();
+        assert_eq!(
+            call(&builds, &fine, &busy, &made("done-0001")),
+            json!({"request_id": "done-0001", "state": "unknown"})
+        );
+        assert!(shelf.held().is_empty(), "its page and note gone at once");
+
+        let (began, begun) = std::sync::mpsc::sync_channel(1);
+        let (go, gone) = std::sync::mpsc::sync_channel(1);
+        let gated = maker(
+            dir.path(),
+            Gated {
+                writes: Writes::default(),
+                began: Mutex::new(began),
+                go: Mutex::new(gone),
+            },
+            on_hermes(),
+        );
+        std::thread::scope(|scope| {
+            let under_way = scope.spawn(|| call(&builds, &gated, &busy, &make("late-0001")));
+            begun.recv().unwrap();
+            shelf.forget();
+            // Still under way: told as it is, and the same id starts nothing.
+            assert_eq!(
+                call(&builds, &gated, &busy, &made("late-0001"))["state"],
+                "making"
+            );
+            assert_eq!(
+                call(&builds, &gated, &busy, &make("late-0001"))["state"],
+                "making"
+            );
+            go.send(()).unwrap();
+            assert_eq!(under_way.join().unwrap()["state"], "making");
+        });
+        assert!(!busy.load(Ordering::Acquire), "its place let go");
+        assert_eq!(
+            call(&builds, &fine, &busy, &made("late-0001")),
+            json!({"request_id": "late-0001", "state": "unknown"}),
+            "never told once it ended"
+        );
+        assert!(shelf.held().is_empty());
+        assert_eq!(
+            std::fs::read_dir(dir.path()).unwrap().count(),
+            1,
+            "its folder gone, the switch kept"
+        );
+
+        call(&builds, &fine, &busy, &make("after-0001"));
+        assert_eq!(
+            call(&builds, &fine, &busy, &made("after-0001"))["state"],
+            "done"
+        );
+    }
+
     /// Switches asked together are kept one at a time: each answered as it
     /// kept it, none `unsaved`, the file whole and nothing left beside it.
     #[test]
@@ -1031,7 +1147,7 @@ mod tests {
         let dir = tempfile::tempdir_in("/tmp").unwrap();
         let maker = maker(dir.path(), Writes::default(), on_hermes());
         let busy = AtomicBool::new(false);
-        let builds = Builds::at(Some(dir.path().join(SWITCH_FILE)));
+        let builds = Builds::at(Some(dir.path().join(SWITCH_FILE)), Shelf::default());
         std::thread::scope(|scope| {
             for n in 0..8 {
                 let (builds, maker, busy) = (&builds, &maker, &busy);
@@ -1111,7 +1227,7 @@ mod tests {
             (None, true),
             (Some(From::App), false),
         ])));
-        let mut book = Book::default().building(Some(switch));
+        let mut book = Book::default().building(Some(switch), Shelf::default());
         book.author = Box::new(move |_| {
             let (author, voice) = callers.lock().unwrap().pop_front().unwrap();
             VOICE.store(voice, Ordering::Release);
@@ -1182,7 +1298,7 @@ mod tests {
     fn the_switch_is_kept_and_goes_on_only_while_hermes_is_ready() {
         let dir = tempfile::tempdir_in("/tmp").unwrap();
         let busy = AtomicBool::new(false);
-        let builds = Builds::at(Some(dir.path().join(SWITCH_FILE)));
+        let builds = Builds::at(Some(dir.path().join(SWITCH_FILE)), Shelf::default());
         let get = json!({"build_get": {}});
         let set = |on: bool| json!({"build_set": {"on": on}});
         let hermes = maker(dir.path(), Writes::default(), Some(Ok(MakeAgent::Hermes)));
@@ -1291,7 +1407,7 @@ mod tests {
         );
         assert_eq!(kept(dir.path()), json!({"version": 1, "on": true}));
         // Kept: a new pai-tasks reads it.
-        let again = Builds::at(Some(dir.path().join(SWITCH_FILE)));
+        let again = Builds::at(Some(dir.path().join(SWITCH_FILE)), Shelf::default());
         assert_eq!(
             call(&again, &hermes, &busy, &get),
             json!({"on": true, "ready": true})

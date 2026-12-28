@@ -1289,8 +1289,10 @@ the app's chat").
   `failure` with `bad_request` at once, with no `starting`): `starting`,
   then `success` with `{"on"}`, or `failure`: `no_agent`, `agent_unknown`
   or `agent_not_ready` for `on` while not ready, `unsaved`, `unreached`.
-  Off is always taken. Each is kept in the order it reaches pai-tasks, so
-  a fast on then off can end either way; each answer tells the state it
+  Off is always taken. They are asked of pai-tasks one at a time, in the
+  order they came, each once the last is answered and its result kept
+  (`settings::Changes::start_with`), so a fast on then off ends off and
+  their results are said in that order; each answer tells the state it
   kept.
 - **`build.make`** (`{"request_id", "ask"}` and nothing else; the id 8 to
   64 bytes of `[A-Za-z0-9_-]`, the ask the owner's words, not blank, at most
@@ -1303,9 +1305,9 @@ the app's chat").
   (one file, its CSS and JavaScript inline, at most 512 KiB of UTF-8), and
   `note`, the agent's one line; `failed` with `why` (`timeout` past 10
   minutes, `too_large`, `no_page`, `not_text`, `run_failed`); or
-  `unknown` (never asked, past the 8 newest, 24 hours after its end, or
-  pai-tasks started again since). Anything else the agent wrote stays on
-  the lamp, unread.
+  `unknown` (never asked, past the 8 newest, 24 hours after its end, a
+  forget since, or pai-tasks started again since). Anything else the
+  agent wrote stays on the lamp, unread.
 - **A failure** says its code as V1's `error` and as `data.why`
   (`build::with_why`).
 - **Size:** pai-tasks' answer to `build.made` is read up to 3 MiB and
@@ -1329,9 +1331,12 @@ text refused; the largest page escaped at worst read whole; a reply past
 1 MiB told `too_large`; `data.why` for these kinds alone),
 `answer::tests::a_page_built_from_chat_is_named_by_its_part_its_switch_and_hermes`
 (`can` in every state),
-`answer::tests::the_owners_build_switch_is_answered_twice_and_refused_on_while_not_ready`
-and `answer::tests::a_built_pages_reply_is_never_past_what_the_broker_carries`
-(through `online::reply`).
+`answer::tests::the_owners_build_switch_is_answered_twice_and_refused_on_while_not_ready`,
+`answer::tests::a_built_pages_reply_is_never_past_what_the_broker_carries`
+(through `online::reply`) and
+`settings::tests::jobs_started_together_end_in_the_order_they_were_started`
+(made and said in the order asked, a slow first before a quick second,
+and one that panics letting the next go).
 
 ## The skills page (#1722, `skills.list`, `skills.remove`, `skills.off`, `skills.on`, `skills.camera`, `skills.install`, `skills.files`)
 

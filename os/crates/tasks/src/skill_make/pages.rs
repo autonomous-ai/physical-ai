@@ -197,10 +197,11 @@ impl Book {
             ..Default::default()
         }
     }
-    /// With the owner's build switch kept in `switch` ([`super::builds::SWITCH_FILE`]).
-    pub(super) fn building(self, switch: Option<PathBuf>) -> Self {
+    /// With the owner's build switch kept in `switch` ([`super::builds::SWITCH_FILE`]),
+    /// the builds' outcomes on `shelf`, which a forget clears.
+    pub(super) fn building(self, switch: Option<PathBuf>, shelf: super::builds::Shelf) -> Self {
         Self {
-            builds: super::builds::Builds::at(switch),
+            builds: super::builds::Builds::at(switch, shelf),
             ..self
         }
     }

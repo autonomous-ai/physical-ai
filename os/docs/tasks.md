@@ -5073,8 +5073,10 @@ browser (OpenClaw's browser plugin is left out, Hermes is installed with
   only while a build could be made now; off is always taken. Each
   `build_set` is kept in the order it reaches pai-tasks, one at a time,
   checked and written together (two never share the one name
-  `write_atomically` writes beside the file), so a fast on then off from
-  the app can end either way; each answer tells the state it kept.
+  `write_atomically` writes beside the file); pai-cloud hands them over
+  one at a time in the order the app sent them, each once the last is
+  answered, so a fast on then off from the app ends off. Each answer
+  tells the state it kept.
   Turning it on in the app is the owner's consent to builds, as the
   `agent` grant is
   ([control.md](control.md)); the app's assistant still asks before each
@@ -5141,6 +5143,13 @@ browser (OpenClaw's browser plugin is left out, Hermes is installed with
   wrote stays unread, and the folder goes however the build ends.
 - **Kept:** the 8 newest builds by request id, each 24 hours from its end,
   in memory only; then, and after pai-tasks starts again, `unknown`.
+- **A forget lets go of them** (`builds::Shelf::forget`), where the work
+  lets go of its words, with `works::forget_all`: the owner's "forget
+  everything" (`forget_sessions`) and memory's forget of anybody. Every
+  finished build goes at once, its page and note with it; one under way
+  ends as it would, its place and folder let go, and is never told:
+  `unknown`. A page doesn't say whose it is, so a forget of one person
+  lets go of all of them, as of the finished works' words.
 - **Privacy:** the ask, the note and the page are never in the journal and
   never on the bus. The journal says only `[pai-tasks] build:
   request_id=ID STATE WHY-or-N-bytes in S s` and the owner's switch's
@@ -5152,6 +5161,9 @@ browser (OpenClaw's browser plugin is left out, Hermes is installed with
   place, `not_ready` on another agent, `off` with no switch; `timeout`
   past its deadline, its run given that bound, `run_failed`, and `unknown`
   once past its keep; the eighth newest kept and the ninth let go; the
+  a forget: a finished build `unknown` at once, one under way still
+  `making`, the same id starting nothing, then `unknown` as it ends, and
+  the next kept as before; the
   page missing, blank, past 512 KiB by a byte, not UTF-8, exactly 512 KiB,
   512 KiB of three-byte letters, as a link, and its folder swapped for a
   link; a panicking run `failed`, its place let go, the kept builds read

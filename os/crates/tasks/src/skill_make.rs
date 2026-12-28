@@ -1932,17 +1932,19 @@ impl MakeHandOvers {
     /// The socket bound and served on a thread of its own until `stop`, the
     /// socket removed then.
     pub fn start(self, stop: Arc<AtomicBool>) -> std::io::Result<std::thread::JoinHandle<()>> {
-        self.start_reporting(stop, None, None)
+        self.start_reporting(stop, None, None, builds::Shelf::default())
     }
 
-    /// [`Self::start`], each spoken page's outcome told on `finished`, and
-    /// the owner's build switch kept in `build_switch`
-    /// ([`builds::SWITCH_FILE`]; none, never on).
+    /// [`Self::start`], each spoken page's outcome told on `finished`, the
+    /// owner's build switch kept in `build_switch` ([`builds::SWITCH_FILE`];
+    /// none, never on), and the builds' outcomes on `built`, which the
+    /// store's owner clears on a forget ([`builds::Shelf::forget`]).
     pub(crate) fn start_reporting(
         self,
         stop: Arc<AtomicBool>,
         finished: Option<std::sync::mpsc::SyncSender<pages::Update>>,
         build_switch: Option<PathBuf>,
+        built: builds::Shelf,
     ) -> std::io::Result<std::thread::JoinHandle<()>> {
         // What a pai-tasks stopped mid-make left, before any make of its own.
         sweep(&self.work);
@@ -1953,7 +1955,7 @@ impl MakeHandOvers {
         }
         self.serving(
             stop,
-            pages::Book::reporting(finished).building(build_switch),
+            pages::Book::reporting(finished).building(build_switch, built),
         )
     }
 
