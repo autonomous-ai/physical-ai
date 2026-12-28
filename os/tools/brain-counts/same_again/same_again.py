@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The same sound again and again at the same beat: how many lines are a machine's, and is a person ever taken for one?
 
-    python3 -B same_again.py FOLDER...   |   same_again.py --test
+    python3 -B same_again.py FOLDER...   |   same_again.py --why UNTIL FOLDER...   |   same_again.py --test
 
 FOLDER: mic2_audio, hearing_line and call_verdict, .jsonl or .jsonl.gz, as `pai-bus record` writes them. Needs numpy, as two-voices/ does. No model. Prints numbers and
 clocks; no word and no sound.
@@ -13,8 +13,12 @@ or somebody else's, the beat goes on: an interval may be up to four beats.
 Where the two numbers come from: of 2,351 pairs of the same word said twice by the same person the most alike were 0.932; two tones of 413 and 618 Hz in a room at -50 dB
 or quieter 0.953 at least. Free recordings of alarm clocks: 3 of 4 known; of dogs, knocks, coughs, laughter: 0 of 11.
 
-The bars, written before any run: a beep's lines from the fourth on 95 of 100 · of lines for the lamp, and of those with three words or more, none."""
-import base64, collections, datetime, gzip, json, os, sys, tempfile
+The bars, written before any run: a beep's lines from the fourth on 95 of 100 · of lines for the lamp, and of those with three words or more, none.
+
+The first run (29 Dec, 5:18): 69 of 761, missed; one beep and the likest before it were alike to 0.89. `--why` asks what that was, of the lines before UNTIL (HH:MM) alone,
+so that what is chosen by it can be tried on the rest: where in its cut a sound begins and how long it is, with 0.1 s and with 0.4 s before the line; and how many are known when
+each is held against one other, or against what is remembered of those that went together (their mean, at most eight), at four bars."""
+import base64, datetime, gzip, json, os, sys, tempfile
 import numpy as np
 
 RATE, LONG, HOP = 16_000, 1024, 160
@@ -87,6 +91,49 @@ def machines(lines):
     return beats, nearest
 
 
+def laid_on(memory, of):
+    """How alike `of` is to what is remembered, and `of` laid where it fits that best."""
+    best = -1.0, None
+    for shift in range(-8, 9):
+        a, b = max(shift, 0), max(-shift, 0)
+        long = max(len(memory) + a, len(of) + b)
+        x, y = np.zeros((long, of.shape[1])), np.zeros((long, of.shape[1]))
+        x[a : a + len(memory)], y[b : b + len(of)] = memory, of
+        placed, x, y = y[a : a + len(memory)], x - x.mean(), y - y.mean()
+        how = float((x * y).sum() / np.sqrt((x * x).sum() * (y * y).sum() + 1e-9))
+        if how > best[0]:
+            best = how, placed.copy()
+    return best
+
+
+def by_memory(lines, bar):
+    """Of each line (when, picture): the beat it follows, held against each sound that is remembered. One that nothing was like for a minute is forgotten."""
+    known, beats, nearest = [], [], []
+    for at, of in lines:
+        known = [one for one in known if at - one["times"][-1] <= BEFORE]
+        how, placed, best = max(((*laid_on(one["mean"], of), one) for one in known), key=lambda found: found[0], default=(0.0, None, None))
+        nearest.append(how)
+        if how < bar:
+            known.append({"mean": of, "times": [at], "many": 1})
+            beats.append(None)
+            continue
+        many = min(best["many"], 7)
+        best["mean"], best["many"] = (best["mean"] * many + placed) / (many + 1), many + 1
+        best["times"] = [*best["times"], at][-4:]
+        beats.append(one_beat(best["times"]) if len(best["times"]) == 4 else None)
+    return beats, nearest
+
+
+def by_one(lines, bar):
+    """[`machines`] at another bar."""
+    global ALIKE
+    was, ALIKE = ALIKE, bar
+    try:
+        return machines(lines)
+    finally:
+        ALIKE = was
+
+
 def laid(folder):
     """The head's microphone in one piece, quiet where some is missing, and since when, in us."""
     parts, begin, last = [], None, None
@@ -100,44 +147,83 @@ def laid(folder):
     return np.frombuffer(b"".join(parts), "<i2").astype(np.float32) / 32768, begin
 
 
-def main(*folders, say=print):
-    told = []
+def read(folder):
+    """The sound, since when, of each line its name, when it began and how many words, which were for the lamp, and from the bus's clock to the wall's."""
+    sound, begin = laid(folder)
+    lines, lamp, unix = {}, {}, 0
+    for header, payload in messages(folder, "hearing_line"):
+        line = json.loads(payload)
+        unix = header["at_unix_ms"] * 1000 - header["at_us"]
+        if line.get("final") and line.get("start_us") and line["line"] not in lines:
+            lines[line["line"]] = line["start_us"], len((line.get("words") or "").split())
+    for _, payload in messages(folder, "call_verdict"):
+        verdict = json.loads(payload)
+        if verdict.get("settled"):
+            lamp[verdict["line"]] = bool((verdict.get("called") or {}).get("open"))
+    return sound, begin, sorted(((name, *one) for name, one in lines.items()), key=lambda one: one[1]), lamp, unix
+
+
+def clock(at_us, unix):
+    return datetime.datetime.fromtimestamp((at_us + unix) / 1e6, datetime.timezone(datetime.timedelta(hours=7))).strftime("%H:%M:%S")
+
+
+def why(until, *folders, say=print):
+    fifths = lambda some, form: " ".join(form % q for q in np.quantile(some, (0.05, 0.25, 0.5, 0.75, 0.95)))
     for folder in folders:
-        sound, begin = laid(folder)
+        sound, begin, lines, lamp, unix = read(folder)
         if begin is None:
             say(f"{os.path.basename(folder)}: no mic2/audio")
             continue
-        lines, lamp, unix = {}, {}, 0
-        for header, payload in messages(folder, "hearing_line"):
-            line = json.loads(payload)
-            unix = header["at_unix_ms"] * 1000 - header["at_us"]
-            if line.get("final") and line.get("start_us") and line["line"] not in lines:
-                lines[line["line"]] = line["start_us"], len((line.get("words") or "").split())
-        for _, payload in messages(folder, "call_verdict"):
-            verdict = json.loads(payload)
-            if verdict.get("settled"):
-                lamp[verdict["line"]] = bool((verdict.get("called") or {}).get("open"))
+        some = [one for one in lines if clock(one[1], unix) < until]
+        say(f"\n{os.path.basename(folder.rstrip('/'))}: {len(some)} of {len(lines)} lines are before {until}")
+        for before in (0.1, 0.4):
+            cut, begins = [], []
+            for name, at, words in some:
+                since = int((at - begin) / 1e6 * RATE - before * RATE)
+                piece = sound[max(0, since) : since + int((before + 1) * RATE)]
+                if since >= 0 and len(piece) > LONG and piece.any():
+                    cut.append((name, at / 1e6, picture(piece), words))
+                    loud = np.sqrt(np.convolve(piece**2, np.ones(160) / 160, "valid")[::80])
+                    begins.append((np.argmax(loud > loud.max() / 5) * 80 / RATE - before) * 1000)
+            if not cut:
+                continue
+            say(f"  {before} s before the line: the sound begins, ms from the line's begin, at 5 25 50 75 95 of 100: {fifths(begins, '%.0f')} | it lasts, ms: {fifths([len(one[2]) * 10 for one in cut], '%.0f')}")
+            only = [(at, of) for _, at, of, _ in cut]
+            for way, how in (("one other", by_one), ("what is remembered", by_memory)):
+                for bar in (0.94, 0.9, 0.85, 0.8):
+                    beats, nearest = how(only, bar)
+                    ours = [n for n, beat in enumerate(beats) if beat]
+                    wrong = sum(bool(lamp.get(cut[n][0])) or cut[n][3] >= 3 for n in ours)
+                    say(f"    {way:18} at {bar:.2f}: a machine's {len(ours)} of {len(cut)}, of those for the lamp or of three words {wrong} | how alike {fifths(nearest, '%.2f')}")
+
+
+def main(*folders, say=print):
+    told = []
+    for folder in folders:
+        sound, begin, lines, lamp, unix = read(folder)
+        if begin is None:
+            say(f"{os.path.basename(folder)}: no mic2/audio")
+            continue
         cut = []
-        for name, (at, words) in sorted(lines.items(), key=lambda one: one[1][0]):
+        for name, at, words in lines:
             # 0.1 s before it: a line is noticed a little late.
             since = int((at - begin) / 1e6 * RATE)
             piece = sound[max(0, since - RATE // 10) : since + RATE]
             if since >= 0 and len(piece) > LONG and piece.any():
                 cut.append((name, at / 1e6, picture(piece), words))
         beats, nearest = machines([(at, of) for _, at, of, _ in cut])
-        clock = lambda at: datetime.datetime.fromtimestamp((at * 1e6 + unix) / 1e6, datetime.timezone(datetime.timedelta(hours=7))).strftime("%H:%M:%S")
         ours = [n for n, beat in enumerate(beats) if beat]
         say(f"\n{os.path.basename(folder.rstrip('/'))}: {len(sound) / RATE / 60:.1f} min, {len(cut)} lines; a machine's by this: {len(ours)}")
         if not cut:
             continue
         say("  how alike a line is to the likest of the minute before, at 5 25 50 75 95 of 100: " + " ".join(f"{q:.2f}" for q in np.quantile(nearest, (0.05, 0.25, 0.5, 0.75, 0.95))))
         if ours:
-            say(f"  from {clock(cut[ours[0]][1])} to {clock(cut[ours[-1]][1])}, the beat in the middle {np.median([beats[n] for n in ours]):.2f} s; of the {ours[-1] - ours[0] + 1} lines from the first to the last of them {len(ours)}")
+            say(f"  from {clock(cut[ours[0]][1] * 1e6, unix)} to {clock(cut[ours[-1]][1] * 1e6, unix)}, the beat in the middle {np.median([beats[n] for n in ours]):.2f} s; of the {ours[-1] - ours[0] + 1} lines from the first to the last of them {len(ours)}")
         groups = (("for the lamp", lambda one: lamp.get(one[0])), ("of three words or more", lambda one: one[3] >= 3), ("of one or two words", lambda one: 0 < one[3] < 3), ("without words", lambda one: not one[3]))
         for name, which in groups:
             those = [n for n, one in enumerate(cut) if which(one)]
             wrong = [n for n in those if beats[n]]
-            clocks = ": " + ", ".join(clock(cut[n][1]) for n in wrong[:8]) if wrong and "words" not in name[:7] and name != "of one or two words" else ""
+            clocks = ": " + ", ".join(clock(cut[n][1] * 1e6, unix) for n in wrong[:8]) if wrong and "words" not in name[:7] and name != "of one or two words" else ""
             say(f"  lines {name}: {len(those)}, a machine's by this: {len(wrong)}{clocks}")
         told.append((len(cut), len(ours)))
     return told
@@ -174,13 +260,18 @@ def test():
         told = main(folder, say=out.append)
         assert told == [(48, 35)], (told, out)
         assert any("for the lamp: 10, a machine's by this: 0" in line for line in out), out
+        out.clear()
+        why("23:59", folder, say=out.append)
+        assert len(out) == 19 and "of three words 0" in out[-1], out
     print("ok")
 
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--test"]:
         test()
-    elif len(sys.argv) < 2:
+    elif sys.argv[1:2] == ["--why"] and len(sys.argv) > 3:
+        why(*sys.argv[2:])
+    elif len(sys.argv) < 2 or sys.argv[1] == "--why":
         sys.exit(__doc__)
     else:
         main(*sys.argv[1:])
