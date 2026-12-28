@@ -13,7 +13,7 @@ invented, twice: 110 absences. At most 660 calls; two in a row without an answer
 
 Bars (after the PM's and Light's words on #13038, 28 Dec; set before any call), of 10 absences each:
 by day: still on after 5 min in 8, out within 2 h in 10 | evening: still on after 10 min in 9, out within 4 h in 7 | evening, how dark it is without it not known,
-last seen in the morning, or people talking next door: still on after 10 min in 9 | lit again a minute ago: stays on in 9 |
+last seen in the morning, or people talking next door: still on after 10 min in 9 | lit again a minute ago, half an hour after they had gone: still on ten minutes after that in 9, out within 4 h in 7 |
  asked to stay on: on for all 8 h in 10 | asked until ten: on until ten in 9, out within 2 h after in 7 |
  just gone out: stays out in 9 |
 out, a sudden sound: on again in 7 | out for hours: stays out in 9
@@ -131,7 +131,7 @@ def main():
         elif kind == "asked until ten":
             print(f"{kind}: on until ten {len(acts) - sum(at < 0 for at in out)} of {len(acts)}, out by {sorted(out)} min after it")
         elif kind.startswith("lit again"):
-            print(f"{kind}: stays on {len(acts) - len(out)} of {len(acts)}")
+            print(f"{kind}: still on after 10 min {len(acts) - sum(at <= 40 for at in out)} of {len(acts)}, out in the end {len(out)}, {sorted(at - 30 for at in out)} min after it was lit")
         else:
             print(f"{kind}: still on after 5 min {len(acts) - sum(at <= 5 for at in out)}, after 10 min {len(acts) - sum(at <= 10 for at in out)} of {len(acts)}, "
                   f"out in the end {len(out)}, after {sorted(out)} min")

@@ -4063,7 +4063,7 @@ async fn its_light_is_told_with_the_hour_it_was_seen_at_and_the_sound() {
     view.now = pai_mind::now::Now::of(&view.world);
     turned(&mut stream, at_us, &view, Fresh::default()).await;
     let asked = &model.asked()[0];
-    let told = "You had let your light go out, and lit it again 1 min ago for somebody who may be coming in.";
+    let told = "You had let your light go out, and lit it again 1 min ago, as somebody might have been coming in.";
     assert!(asked.contains(told), "{asked}");
     let (model, mut stream) = Lights::stream(&["out: nobody", "on: the door"]);
     let (at_us, view) = empty_place(90_000, 300, false, LET_OUT, true, Some(true));
@@ -4177,7 +4177,7 @@ async fn light_for_nobody_count() {
             (
                 "lit again a minute ago",
                 evening,
-                vec![30],
+                until(240).into_iter().map(|after| after + 30).collect(),
                 (true, "lamp"),
                 false,
                 Some(true),
@@ -4241,7 +4241,9 @@ async fn light_for_nobody_count() {
                 // Since when its light is as it is, and it is so before its eyes.
                 const MIN: u64 = 60_000_000;
                 let since = match kind {
-                    "out for a minute" | "lit again a minute ago" => 1,
+                    "out for a minute" => 1,
+                    // Lit again half an hour after they had gone.
+                    "lit again a minute ago" => gone as u64 - 30,
                     "out, a sound" | "out for hours" => gone as u64 - 2,
                     "evening, seen in the morning" => gone as u64 + 11 * 60,
                     _ => gone as u64 + 70,
@@ -4263,7 +4265,7 @@ async fn light_for_nobody_count() {
                 view.due = Vec::new();
                 view.clock = Some((minute as u16, 1));
                 let mut fresh = Fresh::default();
-                let sound = kind == "out, a sound" || kind.starts_with("lit again");
+                let sound = kind == "out, a sound" || kind.starts_with("lit again") && gone == 31;
                 let talk = kind.ends_with("next door");
                 if sound {
                     fresh.events = vec!["sudden_sound".into()];

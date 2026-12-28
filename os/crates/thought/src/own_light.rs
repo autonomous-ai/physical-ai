@@ -71,7 +71,7 @@ pub(crate) fn of(view: &View, sound_us: Option<u64>, now_us: u64) -> Option<(Lig
         let again = light.ask.as_ref().is_some_and(|ask| ask.ends_with(ASK));
         let lit = light.since_us.map_or(String::new(), |at_us| match again {
             true => format!(
-                " You had let your light go out, and lit it again {} ago for somebody who may be coming in.",
+                " You had let your light go out, and lit it again {} ago, as somebody might have been coming in.",
                 since(at_us)
             ),
             false => format!(" Your light has been on for {}.", since(at_us)),
