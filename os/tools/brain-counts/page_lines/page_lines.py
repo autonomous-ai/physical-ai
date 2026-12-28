@@ -30,7 +30,7 @@ A line is *wrong* only where the sensor plainly says otherwise, with a second an
 the eyes on a thing, the picture's description and what is told of memory are checked nowhere here.
 
 **Bars, before any run:** each line wrong in at most 5 of 100, from 50 checks on. Pages with at least one wrong line: at most 1 in 5."""
-import argparse, base64, bisect, collections, datetime, gzip, json, pathlib, re, sys  # noqa: E401
+import argparse, base64, bisect, collections, datetime, gzip, json, math, pathlib, re, sys  # noqa: E401
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TOPICS = ("humans/faces/tracked", "call/verdict", "hearing/line", "hearing/turn", "speaker/played", "voice/saying", "body/posture", "light/drawn", "light/show", "gate/senses", "ears/level",
@@ -100,15 +100,23 @@ class Bus:
         self.what["body/joint_states"].append(True)
         while self.joints and not at - 1_000 <= self.joints[0][0] <= at:
             self.joints.popleft()
-        if any(len(one) == len(stand) and max(map(lambda a, b: abs(a - b), one, stand), default=0) >= TURNED for _, one in list(self.joints)[:1]):
+        by = max(((abs(a - b), n) for _, one in list(self.joints)[:1] if len(one) == len(stand) for n, (a, b) in enumerate(zip(one, stand))), default=(0, 0))
+        if by[0] >= TURNED:
             if self.moves and 0 <= at - self.moves[-1][1] < NEAR_MS:
-                self.moves[-1][1] = at
+                self.moves[-1][1:] = at, max(self.moves[-1][2], by)
             else:
-                self.moves.append([at, at])
+                self.moves.append([at, at, by])
         self.joints.append((at, stand))
 
     def moved(self, since, until):
-        return any(since < begun and ended < until for begun, ended in self.moves)
+        return any(since < begun and ended < until for begun, ended, _ in self.moves)
+
+    def turned(self):
+        """Each turn of a joint: when, how long, how far within a second and which joint, and the act that was under way or had just ended. No act: nobody told it to, and the page, which counts acts, can't know."""
+        acts = list(zip(self.at["act/progress"], self.what["act/progress"]))
+        for begun, ended, (far, joint) in self.moves:
+            near = [what for at, what in acts if what and begun - 10_000 <= at <= ended + NEAR_MS]
+            yield begun, (ended - begun) / 1000, math.degrees(far), joint, near[-1] if near else None
 
     def holds(self, topic, at, same):
         """Since when the newest value has been one of which `same` is true."""
@@ -589,6 +597,10 @@ def test():
     assert told(1490, "Your body: standing, 70% up, for 1 min.")["for how long its body has stood so"] == "" and told(1490, "Your body: standing, 70% up, for 3 min.")["for how long its body has stood so"] == "it hadn't stood so that long"
     alone = "You have the time to yourself: you are on your own, for {} now. In that time you {}."
     of = lambda s, line, kind: told(s, line)[kind]
+    turns = list(bus.turned())
+    assert [(round((at - t) / 1000), joint, act) for at, _, _, joint, act in turns][:1] == [(1300, 0, None)], turns
+    send(1295, "act/progress", id="a", status="running", what="act.lean")
+    assert next(bus.turned())[4] == ("a", "running", "act.lean")
     assert of(1299, alone.format("40 s", "haven't moved"), "that it hasn't moved") == "" and of(1340, alone.format("50 s", "haven't moved"), "that it hasn't moved") == "its joints had turned"
     assert of(1340, alone.format("2 min", "have moved once, last 40 s ago"), "how long ago it last moved") == "" and of(1340, alone.format("2 min", "have moved 3 times, last 1 min ago"), "how long ago it last moved") == "its joints had turned since"
     assert of(1340, "Your body: folded, 0% up, for 30 s.", "for how long its body has stood so") == "" and of(1340, "Your body: folded, 0% up, for 1 min.", "for how long its body has stood so") == "it hadn't stood so that long"
@@ -617,6 +629,7 @@ def main():
     p.add_argument("--test", action="store_true")
     p.add_argument("bus", nargs="?", type=pathlib.Path)
     p.add_argument("record", nargs="?", type=pathlib.Path)
+    p.add_argument("--turns", action="store_true", help="only each turn of a joint, and the act beside it")
     args = p.parse_args()
     if args.test:
         return test()
@@ -624,6 +637,13 @@ def main():
     for line in rows([args.bus], "*.jsonl*"):
         bus.take(line)
     bus.settle()
+    if args.turns:
+        print("| clock | s | degrees within a second | joint | the act within 10 s before it |\n|---|---:|---:|---:|---|")
+        turns = list(bus.turned())
+        for begun, long, far, joint, act in turns:
+            print(f"| {datetime.datetime.fromtimestamp(begun / 1000, ZONE):%H:%M:%S} | {long:.1f} | {far:.0f} | {joint + 1} | {f'{act[2]}, {act[1]}' if act else '**none**'} |")
+        print(f"\n{len(turns)} turns, {sum(act is None for *_, act in turns)} beside no act")
+        return None
     given, answered = pages(rows([args.record], "day.*.jsonl*"))
     if not given:
         sys.exit("no page in the record")
