@@ -18744,60 +18744,95 @@ async fn a_line_into_an_answer_they_hear_is_listened_to() {
 
 /// Somebody talks into a story that is still being written. What it had promised to do may come with its last words, so it is
 /// read on for that, and what comes of it is asked: beside the new answer and not before it, which nobody waits 3 s for (the
-/// lamp, 28 Dec, #13038: 3.1 and 3.4 s in the mind behind an answer that had stopped at once).
+/// lamp, 28 Dec, #13038: 3.1 and 3.4 s in the mind behind an answer that had stopped at once). What the new one calls waits
+/// for that. Was it done meanwhile, the model is told so and asked once more, and it isn't done twice; did nothing come, the
+/// new answer's call was the right one.
 #[tokio::test]
 async fn whoever_talks_into_a_story_does_not_wait_for_its_end() {
     let (story, newer) = ("h-1.2-3", "h-1.2-4");
-    let mut words = vec!["Once upon a time. "];
-    words.extend(["there "; 11]);
-    let turns = vec![
-        Turn::says(&words)
-            .every(Duration::from_millis(200))
-            .calling(acts::ACT, json!({"name": "nod"})),
-        Turn::says(&["It's three."]),
-    ];
-    let stage = Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true})));
-    let (stage, room) = (Arc::new(stage), Arc::new(Room::default()));
-    *room.world.lock().unwrap() = Some(json!({"here": {"someone": true}, "people": []}));
-    *room.answering.lock().unwrap() = Some(story.to_owned());
-    let model = Scripted::new(turns);
-    let kept = Arc::new(Kept::default());
-    let mind = Mind::new(model.clone(), room.clone(), kept, stage.clone());
-    let talked_into = async {
-        tokio::time::sleep(Duration::from_millis(500)).await;
-        let since = std::time::Instant::now();
-        let asked = async {
-            // Its line is for the lamp, and in the same moment the voice stops: told a little after.
-            tokio::time::sleep(Duration::from_millis(20)).await;
-            let ask = moment::say_id(&stage.pieces.lock().unwrap()[0].0.talk, 1);
-            let end = json!({"ask": ask, "who": "voice", "what": "say", "at_us": 1, "took_ms": 1, "outcome": "cut", "why": "user_interrupted", "heard": 12});
-            stage.outcomes.keep(serde_json::from_value(end).unwrap());
-            *room.answering.lock().unwrap() = Some(newer.to_owned());
-            while model.asked().len() < 2 {
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
-            assert!(mind.held.may_still_come(&[story.to_owned()]), "told so");
-            since.elapsed()
-        };
-        let next = mind.hear_aloud(said_ago(newer, "What time is it?", 0));
-        tokio::pin!(next);
-        tokio::select! {
-            _ = &mut next => panic!("the voice never tells its end here"),
-            took = asked => took,
+    let tea = || json!({"text": "I like tea"});
+    // Whether the old answer comes to call it, and the new one does; how often the model is asked in all.
+    for (old, new, asks) in [
+        (true, false, 2),
+        (true, true, 3),
+        (false, true, 3),
+        (false, false, 2),
+    ] {
+        let mut words = vec!["Once upon a time. "];
+        words.extend(["there "; 7]);
+        let mut first = Turn::says(&words).every(Duration::from_millis(200));
+        let mut second = Turn::says(&[if new { "" } else { "It's three." }]);
+        if old {
+            first = first.calling("remember", tea());
         }
-    };
-    let (first, took) = tokio::join!(
-        mind.hear_aloud(said_ago(story, "Tell me a story, and nod at its end.", 2)),
-        talked_into
-    );
-    assert!(took < Duration::from_millis(500), "asked after {took:?}");
-    let first = first.expect("answered");
-    assert_eq!(first.ended, quiet::SUPERSEDED);
-    assert_eq!(first.decision.acts.len(), 1, "what it had promised");
-    assert!(
-        !mind.held.may_still_come(&[story.to_owned()]),
-        "it has come"
-    );
+        if new {
+            second = second.calling("remember", tea());
+        }
+        let turns = vec![first, second, Turn::says(&["Tea it is."])];
+        let kept = Ok(json!({"ok": true, "id": 3}));
+        let stage = Arc::new(Stage::default().answering(acts::MEMORY_REMEMBER, kept));
+        let room = Arc::new(Room::default());
+        *room.world.lock().unwrap() = Some(json!({"here": {"someone": true}, "people": []}));
+        *room.answering.lock().unwrap() = Some(story.to_owned());
+        let model = Scripted::new(turns);
+        let mind = Mind::new(
+            model.clone(),
+            room.clone(),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let done = || {
+            stage
+                .asked()
+                .iter()
+                .filter(|asked| asked.0 == acts::MEMORY_REMEMBER.name)
+                .count()
+        };
+        let talked_into = async {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            let since = std::time::Instant::now();
+            let asked = async {
+                // Its line is for the lamp, and in the same moment the voice stops: told a little after.
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                let ask = moment::say_id(&stage.pieces.lock().unwrap()[0].0.talk, 1);
+                let end = json!({"ask": ask, "who": "voice", "what": "say", "at_us": 1, "took_ms": 1, "outcome": "cut", "why": "user_interrupted", "heard": 12});
+                stage.outcomes.keep(serde_json::from_value(end).unwrap());
+                *room.answering.lock().unwrap() = Some(newer.to_owned());
+                while model.asked().len() < 2 {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+                let took = since.elapsed();
+                assert_eq!((mind.held.coming(), done()), (vec![story.to_owned()], 0));
+                while !mind.held.coming().is_empty() {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                took
+            };
+            let next = mind.hear_aloud(said_ago(newer, "What time is it?", 0));
+            tokio::pin!(next);
+            tokio::select! {
+                _ = &mut next => panic!("the voice never tells its end here"),
+                took = asked => took,
+            }
+        };
+        let (first, took) = tokio::join!(
+            mind.hear_aloud(said_ago(story, "I like tea. And tell me a story.", 2)),
+            talked_into
+        );
+        let what = format!("old {old}, new {new}");
+        assert!(took < Duration::from_millis(500), "{what}: after {took:?}");
+        assert_eq!(first.expect("answered").ended, quiet::SUPERSEDED, "{what}");
+        assert_eq!(done(), usize::from(old || new), "{what}: once");
+        let all = model.asked();
+        assert_eq!(all.len(), asks, "{what}");
+        let told = |ask: &model::Asked| {
+            ask.messages
+                .iter()
+                .any(|one| one.to_string().contains("is done by now: remember"))
+        };
+        assert_eq!(all.last().is_some_and(told), old && new, "{what}");
+    }
 }
 
 /// "No, don't!" is too short for a voice's number. Whoever may have asked, a deed not done yet can be asked for again, and one
@@ -24050,15 +24085,6 @@ async fn the_last_exchange_is_told_with_what_was_done_in_it() {
     assert_eq!(asked.len(), 5, "{asked:?}");
     assert_eq!(asked[3]["content"], undone::fact(true));
     mind.held.looked_back("l-1");
-    // They talked into it, and what it had promised may still come: told so, and no more once that is over.
-    mind.held.still_comes("l-1");
-    for (id, comes) in [("l-2c", true), ("l-2d", false)] {
-        hear(&mind, line(id, "Good.")).await;
-        let asked = model.asked().last().unwrap().messages.clone();
-        let told = |one: &Value| one["content"] == undone::STILL_COMES;
-        assert_eq!(asked.iter().any(told), comes, "{asked:?}");
-        mind.held.has_come("l-1");
-    }
     // Words that are held back take their calls and their deeds with them, and so does a forget.
     for (id, held_back) in [("l-3", true), ("l-4", false)] {
         if held_back {

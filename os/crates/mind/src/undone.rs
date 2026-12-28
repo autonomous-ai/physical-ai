@@ -39,10 +39,22 @@ const LOOK: &str = " What they want done, or no longer want, and what you have j
 function, without a word. What you have just asked them or offered them, they haven't answered yet: wait for it. If \
 there is nothing to do, answer: nothing.";
 
-/// Told beside an answer they talked into, while it may still do what it had promised ([`crate::held::Held::still_comes`]): the
-/// answer after it is made meanwhile, and would set the same timer once more.
-pub(crate) const STILL_COMES: &str = "They spoke before you were done with this. If you were about to do something for it, \
-you still do, without another word: it is not to be called again.";
+/// Told where an answer was about to call something, and what the one before it had promised was done only meanwhile
+/// ([`crate::Mind::came_meanwhile`]). Told beforehand that it was still on its way, the same was called again in 15 of 24
+/// answers, and in 6 of 24 with nothing said of it (our Qwen, 28 Dec, #13038).
+pub(crate) fn came_note(did: &[(Call, Value)]) -> Value {
+    let each: Vec<String> = (did.iter())
+        .map(|(call, result)| {
+            let result = crate::outcomes::nobody_in_words(result);
+            format!("{} {}: {result}", call.name, call.args)
+        })
+        .collect();
+    json!({"role": "user", "content": format!(
+        "(For you to know, not said by anybody: what you had begun for what they asked before is done by now: {}. What you \
+        have just called isn't done. Call what is still wanted, and not what is done already, or go on with your answer.)",
+        each.join("; ")
+    )})
+}
 
 /// What was done with a line whose answer `called` something, or nothing. Behind an exchange whose look back was ended
 /// it stands alone: with [`LOOK`] too, the next answer said no word, 12 times of 12 (27 Dec).

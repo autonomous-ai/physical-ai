@@ -2403,7 +2403,6 @@ impl Mind {
         } else {
             self.answer(turn, &line, &mut answer).await
         };
-        self.held.has_come(&line.line);
         if let Some((asking, wishes)) = answer.let_off.take() {
             self.take_back_let_off(turn, &line, asking, wishes);
         }
@@ -2691,6 +2690,7 @@ impl Mind {
         for _ in 0..MOST_ROUNDS {
             let told = answer.text.len();
             answer.told = told;
+            let (coming, asked_us) = (self.held.coming(), clock::now_us());
             if !looks {
                 said_from = told;
             }
@@ -2791,6 +2791,21 @@ impl Mind {
                 self.whole_so_far(answer, told).await;
                 answer.after_acts = true;
                 continue;
+            }
+            let lasting = |call: &Call| undone::lasts(&acts::as_run(call.clone(), &skills).name);
+            if !coming.is_empty() && answer.stopped.is_none() && calls.iter().any(lasting) {
+                let did = self.came_meanwhile(turn, &coming, asked_us, answer).await;
+                if !did.is_empty() && self.newest.load(Ordering::SeqCst) == turn {
+                    let said = answer.text[told..].trim();
+                    if !said.is_empty() {
+                        (ask.messages)
+                            .push(serde_json::json!({"role": "assistant", "content": said}));
+                    }
+                    ask.messages.push(undone::came_note(&did));
+                    self.whole_so_far(answer, told).await;
+                    answer.after_acts = true;
+                    continue;
+                }
             }
             // Its last words, said here as they were: an answer, after which nothing is left to say but what else was asked.
             // Stopped, nothing more is said, and what else was called is asked still.
@@ -2988,6 +3003,29 @@ impl Mind {
         quiet::MODEL_FAILED
     }
 
+    /// What was done for the lines `coming` since `asked_us`, once nothing more can come of their answers: this one was asked
+    /// while those were still read for what they had promised ([`held::Held::still_comes`]), so it knows nothing of that, and
+    /// might do it a second time. Its words are out by then, and nobody waits. A newer line or a cut ends the wait.
+    async fn came_meanwhile(
+        &self,
+        turn: u64,
+        coming: &[String],
+        asked_us: u64,
+        answer: &Answer,
+    ) -> Vec<(Call, Value)> {
+        while (self.held.coming().iter()).any(|line| coming.contains(line))
+            && self.newest.load(Ordering::SeqCst) == turn
+            && !answer.out.is_closed()
+        {
+            let turned = self.turned.notified();
+            let _ = tokio::time::timeout(aloud::LOOK_EVERY, turned).await;
+        }
+        (self.held.done_since(coming, asked_us).into_iter())
+            .filter(|deed| self.untold([&deed.line]).is_none())
+            .map(|deed| (deed.call, deed.result))
+            .collect()
+    }
+
     /// One round with the model: its text sent on as it comes (the voice cuts its own pieces, so
     /// its first sound waits for a few words, not a clause), and the calls it asked. `begun`: the
     /// pieces of `ask` when it is with the model already ([`begun`]).
@@ -3071,7 +3109,6 @@ impl Mind {
                     return Err(quiet::SUPERSEDED);
                 }
                 answer.stopped = Some(quiet::SUPERSEDED);
-                self.held.still_comes(&answer.cause_id);
             }
             if woken {
                 continue;

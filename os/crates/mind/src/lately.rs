@@ -433,9 +433,6 @@ impl Mind {
             let fact = crate::undone::fact(called);
             talk.push(json!({"role": "user", "content": fact}));
         }
-        if self.untold(&said.of).is_none() && self.held.may_still_come(&said.of) {
-            talk.push(json!({"role": "user", "content": crate::undone::STILL_COMES}));
-        }
         if let Some(why) = held_back {
             talk.push(json!({"role": "user", "content": why}));
         }

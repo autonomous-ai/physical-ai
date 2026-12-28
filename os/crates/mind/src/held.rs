@@ -554,8 +554,8 @@ pub struct Held {
     /// The line whose look back ([`crate::undone`]) goes on, or was ended before it had an answer, when it was said, and
     /// whether its answer had called anything: what its words promised may still be undone.
     open: Mutex<Option<(String, u64, bool)>>,
-    /// The line whose answer they talked into, while what its words had promised may still come ([`Self::still_comes`]).
-    comes: Mutex<Option<String>>,
+    /// The lines whose answers they talked into, while what their words had promised may still come ([`Self::still_comes`]).
+    comes: Mutex<Vec<String>>,
     telling: Mutex<Option<Telling>>,
     /// What was cut before the last answer, or cut of that one, once a line came after it. The oldest first.
     paused: Mutex<Vec<Paused>>,
@@ -957,21 +957,32 @@ impl Held {
     }
 
     /// They talked into the answer to `line`, and the rest of it is still read for what it had promised to do: the next answer
-    /// is made meanwhile, and told so. Until [`Self::has_come`].
+    /// is made meanwhile, and its calls wait for that ([`Self::done_since`]). Until [`Self::has_come`].
     pub(crate) fn still_comes(&self, line: &str) {
         if let Ok(mut comes) = self.comes.lock() {
-            *comes = Some(line.to_owned());
+            comes.push(line.to_owned());
         }
     }
 
     pub(crate) fn has_come(&self, line: &str) {
         if let Ok(mut comes) = self.comes.lock() {
-            comes.take_if(|had| had == line);
+            comes.retain(|had| had != line);
         }
     }
 
-    pub(crate) fn may_still_come(&self, of: &[String]) -> bool {
-        (self.comes.lock()).is_ok_and(|comes| comes.as_ref().is_some_and(|line| of.contains(line)))
+    /// The lines of whose answers something may still come.
+    pub(crate) fn coming(&self) -> Vec<String> {
+        self.comes
+            .lock()
+            .map(|comes| comes.clone())
+            .unwrap_or_default()
+    }
+
+    /// What was done for `lines` since `at_us`.
+    pub(crate) fn done_since(&self, lines: &[String], at_us: u64) -> Vec<Deed> {
+        self.deeds_for(lines)
+            .filter(|deed| deed.at_us >= at_us)
+            .collect()
     }
 
     /// Whether the answer to one of the lines `of` had called anything, where the look back at it is still open.

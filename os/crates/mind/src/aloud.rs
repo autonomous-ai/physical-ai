@@ -27,7 +27,7 @@ use tokio::sync::{mpsc, oneshot};
 /// How often `robot/online` is said again.
 const ONLINE_EVERY: Duration = Duration::from_secs(1);
 /// How often a wait for a part's end looks whether a newer line came.
-const LOOK_EVERY: Duration = Duration::from_millis(100);
+pub(crate) const LOOK_EVERY: Duration = Duration::from_millis(100);
 
 /// The line `verdict` says the lamp is to answer: settled as said to it. A stop or a pause asks for
 /// no answer.
@@ -1061,7 +1061,8 @@ impl Mind {
     /// [`Self::answer_aloud`] of `line`, the last of `lines`, of which `oldest` is the first.
     ///
     /// The turn is the next line's as soon as the voice is done with this one, where a newer line ended it: what is still
-    /// written then is read for what its words had promised ([`crate::PROMISED_WITHIN`]) and done beside the new answer. Whoever
+    /// written then is read for what its words had promised ([`crate::PROMISED_WITHIN`]) and done beside the new answer, whose
+    /// own calls wait for it ([`crate::held::Held::still_comes`]). Whoever
     /// talked into a story waited 3.1 and 3.4 s for that (the lamp, 28 Dec, #13038).
     async fn answer_as(
         &self,
@@ -1101,8 +1102,16 @@ impl Mind {
             lines,
             marks: marks.clone(),
         };
+        let written_out = AtomicBool::new(false);
         let (heard, ()) = tokio::join!(
-            self.hear_as(number, id.clone(), line, out, marks, Some(told)),
+            async {
+                let heard = self
+                    .hear_as(number, id.clone(), line, out, marks, Some(told))
+                    .await;
+                written_out.store(true, Ordering::SeqCst);
+                self.held.has_come(&answers);
+                heard
+            },
             async {
                 let on = || newest() && !ended();
                 let mut taken = Vec::new();
@@ -1137,6 +1146,9 @@ impl Mind {
                 self.keep_said(&answers, said_us, said);
                 let _ = over_tx.send(said);
                 if !newest() {
+                    if !written_out.load(Ordering::SeqCst) {
+                        self.held.still_comes(&answers);
+                    }
                     has_the_turn = None;
                 }
                 self.sleep_soon();
