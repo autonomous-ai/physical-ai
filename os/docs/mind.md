@@ -437,6 +437,11 @@ work of theirs to read, the talk's model has `read_work`, by the work's number (
 That they asked to be told as it ends ("let me know when it's done") is a part of `start_agent_task` (`tell`, contract
 [0.363](contract/0.363.md)) and stays with the work.
 
+**What a stop came to** (`tasks::after_stop`). The code `pai-tasks` answers with comes to the talk with its meaning in
+words, in `next`: that it has stopped, hadn't begun, was over already, goes on where the lamp can't stop it, or that
+nobody knows yet. A code without a sentence of its own is told as not known to have stopped. Work the lamp can't place
+(`asked_by: somebody`) is said to be for somebody, never theirs.
+
 **[Coming back to news.](contract/0.310.md)** The talker tells the model how long the listener was away and how long they have been back, when
 `world/state` knows both. It includes the last words heard from the lamp in this stay, so the model can judge
 whether they have already exchanged greetings. The [thinking](thought.md) knows that this turn includes

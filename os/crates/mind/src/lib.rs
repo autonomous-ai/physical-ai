@@ -3871,7 +3871,10 @@ impl Mind {
                 )
             {
                 let ask = answer.ask_id(at);
-                let (act, result) = self.task_call(tasks, call, ask, line, answer, turn).await;
+                let (act, mut result) = self.task_call(tasks, call, ask, line, answer, turn).await;
+                if call.name == tasks::STOP_TASK {
+                    result["next"] = tasks::after_stop(&result).into();
+                }
                 answer.acts.extend(act);
                 results.push(result);
                 continue;
