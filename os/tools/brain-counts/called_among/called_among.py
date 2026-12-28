@@ -16,6 +16,7 @@ Of each line with a name that was sure (0.9), in ms from the first sign of that 
   its words how many of the words were the caller's, of how many
   dB        the loudest 100 ms at the name (from 0.5 s before to 0.4 s after), and the middle one of the loudest in each second from 0.6 s after it on
   still     from when a reading of the line last had a new word to the line's end: a voice goes on in it, and nobody can make out a word
+  led       from the first sign of a voice in the line to 0.5 s before the name's (its "Hey"): more than 0 is somebody who spoke before the call. `written`: a reader had words there
 A line is `among` others if it was parted, else `alone`. The drop in dB is then set against that: of 100 pairs, in how many `among` drops more."""
 import argparse, bisect, collections, datetime, importlib.util, os
 
@@ -33,6 +34,8 @@ S = load("slow", "slow_answers", "slow.py")
 F = load("facts", "a_sure_name", "name_facts.py")
 WANTED = ("name/heard", "hearing/line", "call/pause", "call/verdict", "hearing/turn", "ears/level", "act/progress", "mind/decision")
 F.S.WANTED = S.WANTED = WANTED
+# `NameHeard::SAID_BEFORE_US`, and what a line keeps from before its first speech (`LEAD` in `turn.rs`).
+SAID_BEFORE_US, KEPT_US = 500_000, 300_000
 
 
 def lines(told):
@@ -62,13 +65,14 @@ def lines(told):
         elif not name:
             continue
         else:
-            line = made.setdefault(name, {"at": at, "start": None, "end": None, "asked": [], "said": [], "over": None, "voice": None, "open": None, "words": 0, "most": 0, "grew": None})
+            line = made.setdefault(name, {"at": at, "start": None, "end": None, "asked": [], "said": [], "over": None, "voice": None, "open": None, "words": 0, "most": 0, "grew": None, "written": False})
             if topic == "hearing/line":
                 line["start"] = line["start"] or body.get("start_us")
                 sound = body.get("sound") or {}
                 if line["start"] and sound.get("for_ms") is not None:
                     line["end"] = line["start"] + sound["for_ms"] * 1000
                 line["voice"] = sound.get("voice", line["voice"])
+                line["written"] |= bool(body.get("words_before_name"))
                 many = len((body.get("words") or "").split())
                 line["words"] = many or line["words"]
                 # What was heard up to a pause is told a little later: that moment counts, and not when it was told.
@@ -107,7 +111,7 @@ def lines(told):
         out.append({"at": line["at"], "line": name, "among": bool(line["said"]), "asked": ms(line["asked"][0][0]) if line["asked"] else None, "voice": ms(known[0]) if known else None, "is_other": known and known[1],
                     "yes": ms(next((at for at, _, asked in line["asked"] if asked.get("after_other")), None)), "before": next((asked["before_other"] for _, _, asked in line["asked"] if asked.get("before_other") is not None), None),
                     "parted": ms(parted[0]) if parted else None, "over": ms(line["over"]), "answered": ms(first.get(name)), "still": (line["over"] - line["grew"]) / 1000 if line["over"] and line["grew"] and line["over"] > line["grew"] else None,
-                    "lasts": (end - line["start"]) / 1000, "most": line["most"], "theirs": cut[1] - cut[0] if cut else None, "words": max([many for _, many, _ in line["asked"]], default=line["words"]),
+                    "lasts": (end - line["start"]) / 1000, "most": line["most"], "led": (us - SAID_BEFORE_US - line["start"] - KEPT_US) / 1000, "written": line["written"], "theirs": cut[1] - cut[0] if cut else None, "words": max([many for _, many, _ in line["asked"]], default=line["words"]),
                     "number": line["voice"] is not None, "open": line["open"], "name_db": at_name, "after_db": after[len(after) // 2] if after else None,
                     "drop": at_name - after[len(after) // 2] if after and at_name is not None else None})
     return out
@@ -150,6 +154,11 @@ def main():
     for which, what in ((among, "parted among others"), (alone, "not")):
         still = [one["still"] for one in which if one["still"] is not None]
         print(f"| {what} | {len(still)} | {sum(ms >= 2_000 for ms in still)} | {sum(ms >= 5_000 for ms in still)} | " + (f"{S.middle(still) / 1000:.1f} s | {S.middle(still, 0.9) / 1000:.1f} s |" if still else "- | - |"))
+    print("\n| somebody spoke before the name, by the sound | lines | no reader wrote it | of these never asked whose words | the voice before it, middle |\n|---|---:|---:|---:|---:|")
+    for which, what in ((among, "parted among others"), (alone, "not")):
+        led = [one for one in which if one["led"] > 0]
+        bare = [one for one in led if not one["written"]]
+        print(f"| {what} | {len(led)} of {len(which)} | {len(bare)} | {sum(one['asked'] is None for one in bare)} | " + (f"{S.middle([one['led'] for one in bare]) / 1000:.1f} s |" if bare else "- |"))
     print("\nthe parted ones:")
     for one in among:
         print(f"  {S.clock(one['at'])}  asked {shown(one['asked'])}  voice {shown(one['voice'])} ({shown(one['is_other'])}), another's {shown(one['yes'])}  before {shown(one['before'])}  parted {shown(one['parted'])}  over {shown(one['over'])}  answered {shown(one['answered'])}  "

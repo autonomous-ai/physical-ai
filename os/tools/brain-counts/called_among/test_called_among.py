@@ -42,6 +42,8 @@ class Among(unittest.TestCase):
         self.assertIn("the caller's 1, another's 0, never 0", text)
         self.assertIn("the parted one drops more in | 100 |", text)
         self.assertIn("| parted among others | 1 | 0 | 0 | 0.9 s | 0.9 s |", text)
+        self.assertIn("| parted among others | 1 of 1 | 1 | 0 | 7.2 s |", text)
+        self.assertIn("| not | 0 of 1 | 0 | 0 | - |", text)
         self.assertNotIn("what time", text)
 
 
