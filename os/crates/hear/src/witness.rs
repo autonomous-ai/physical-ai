@@ -89,6 +89,11 @@ impl Witness {
                 task,
             } = self.reads.remove(at);
             let (read, why) = (runtime.block_on(task)).unwrap_or((Read::Failed, None));
+            // Other words and none at all are two things. How many, never which.
+            let many = match &read {
+                Read::Words(words) => words.split_whitespace().count(),
+                _ => 0,
+            };
             let named = match read {
                 Read::Words(words) => Some(has_name(&words)),
                 Read::Early(_) | Read::Nothing => Some(false),
@@ -96,7 +101,7 @@ impl Witness {
             };
             let took = since.elapsed().as_millis();
             log(&format!(
-                "asleep: its name is {} the words of what sounded like it, {took} ms{}",
+                "asleep: its name is {} the {many} words of what sounded like it, {took} ms{}",
                 match named {
                     Some(true) => "in",
                     Some(false) => "not in",
