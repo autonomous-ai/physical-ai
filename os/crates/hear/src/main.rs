@@ -84,6 +84,7 @@ fn run(args: &Args) -> io::Result<()> {
     let set = settings::read(&args.settings, args.key.as_deref(), args.own.as_deref())?
         .nearer(|| Near::follow(&bus, ear::NAME, near::Service::Listening));
     let services = Services {
+        also: set.also,
         live: set.live,
         by: set.by,
         talk: set.talk,
