@@ -1,0 +1,36 @@
+topics near plays {'gate/senses': 712, 'ears/level': 3579, 'hearing/turn': 570, 'hearing/line': 138, 'name/heard': 46, 'call/verdict': 71, 'mind/decision': 29, 'voice/line': 12}
+recorded 15 of 15
+person_sure/name score/reader/name written/question intact/address/reply/status
+soft15-1-00 100/0.79/nova/1/1/lamp/whole/whole
+soft15-4-00 100/0.74/nova/0/1/lamp/whole/whole
+soft15-3-00 100/0.94/nova/1/1/lamp/whole/whole
+soft15-2-00 100/1.00/nova/1/1/lamp/whole/whole
+soft15-5-00 100/0.88/nova/1/1/lamp/whole/whole
+0 dB down turn 5 of 5
+0 dB down name 4 of 5
+0 dB down question 5 of 5
+0 dB down yes 5 of 5
+0 dB down complete 5 of 5
+0 dB down all_three 5 of 5
+soft15-2-10 100/0.91/nova/1/0/lamp/whole/changed-words
+soft15-5-10 100/0.72/nova/1/1/lamp/whole/whole
+soft15-1-10 100/0.51/nova/0/1/lamp/whole/whole
+soft15-4-10 100/0.97/nova/1/1/lamp/whole/whole
+soft15-3-10 100/0.84/nova/0/1/lamp/whole/whole
+10 dB down turn 5 of 5
+10 dB down name 3 of 5
+10 dB down question 4 of 5
+10 dB down yes 5 of 5
+10 dB down complete 5 of 5
+10 dB down all_three 4 of 5
+soft15-3-20 100/-/parakeet/0/0/other/?/changed-words
+soft15-2-20 99/0.87/nova/0/1/other/?/address-rejected
+soft15-5-20 100/-/nova/1/1/lamp/whole/whole
+soft15-1-20 99/-/parakeet/0/0/other/?/changed-words
+soft15-4-20 99/0.59/nova/0/0/lamp/whole/changed-words
+20 dB down turn 5 of 5
+20 dB down name 1 of 5
+20 dB down question 2 of 5
+20 dB down yes 2 of 5
+20 dB down complete 2 of 5
+20 dB down all_three 1 of 5
