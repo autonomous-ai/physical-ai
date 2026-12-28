@@ -4757,6 +4757,11 @@ def happened_test():
     expect("happened: an end that is told and then another fails", run([line, told_cut, nod], [line, told_ended, nod, ended],
            [line, {**told_ended, "said": {**told_ended["said"], "ended": {"why": "stopped", "by": "person"}}}, nod, ended], went="cut"), 1, "FAIL happened-numbers")
     expect("happened: inside `world/state`, a line never told fails", run([said, nod], [nod], in_state=True), 1, "FAIL happened-once: a line heard is there 0")
+    # A question the virtual lamp answers by itself is one the count of a talk's calls leaves out: the two lists went apart once.
+    answers = open(os.path.join(HERE, "../../crates/sim/src/brain.rs")).read().split("const SMALL_QUESTIONS", 1)[1].split("\n];", 1)[0]
+    asked = {part.split('.md"', 1)[0] for part in answers.split('include_str!("../../mind/src/')[1:]}
+    unknown = sorted(asked - set(check.SMALL_QUESTIONS))
+    expect("talks: every small question of the virtual lamp is known here", (int(not asked or bool(unknown)), f"not known here: {unknown}"), 0, "not known here: []")
     code = open(os.path.join(HERE, "../../crates/msgs/src/world.rs")).read()
     says = code.split("impl WorldState", 1)[1].split('SOURCE: &str = "', 1)[1].split('"', 1)[0]
     expect("happened: looks at the program that says the world", (int(check.WORLD != says), says), 0, says)
