@@ -198,6 +198,7 @@ def main():
     given.add_argument("--rounds", type=int, default=2)
     given.add_argument("--check", action="store_true")
     given.add_argument("--weighed", action="store_true")
+    given.add_argument("--temperature", type=float, default=0.3, help="of --weighed: what only thinks is asked at 1.0 since 29 Dec (`THOUGHT_TEMPERATURE`)")
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
     if given.test:
@@ -215,7 +216,10 @@ def main():
         return None
     if not os.environ.get("KEY"):
         sys.exit("ended before the first call: KEY is not set")
-    return (weighed if given.weighed else run)(found, hours, given.each, given.rounds)
+    if not given.weighed:
+        return run(found, hours, given.each, given.rounds)
+    print(f"asked at {given.temperature}")
+    return weighed(found, hours, given.each, given.rounds, lambda messages, model: with_me.call(messages, model, given.temperature))
 
 
 if __name__ == "__main__":
