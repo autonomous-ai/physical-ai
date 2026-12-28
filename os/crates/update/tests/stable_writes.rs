@@ -506,11 +506,15 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Contract 0.320: prepare-unplug says what is asked as it folds (`asks_then`), and its own
         // question after the fold (`ask_off`) is gone: `pai-mind` asks, and brings the yes.
         // #12992: the FAQ describes voice shutdown, night limits, saved pictures and the current skills.
+        // #13006: the droop can be switched off. The unplug skill waits for proof before asking.
         // #13006: the FAQ explains button release, what survives forgetting a conversation, recordings and how long
         // written entries and pictures are kept.
+        // #13006: a failed fold warns people to keep their hands clear in prepare-unplug.
+        // #13006: bedtime-morning holds the light at two fifths of the day's.
+        // #13038: posture comes with sit-back as one of its kinds, and the FAQ names both so.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "3249320e48b83795f91dcfb29d45595aab7ec0025766cd8000ed7e5d7d9b0743",
+            "25d8c2b2cf7a8b23d3ecb5fc5bf69396d1737c6912f801faa4c9700436423c38",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -548,9 +552,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Contract 0.341 lets an agent page declare its own local [schedule], and 0.358 any skill on its chosen days.
         // Contract 0.383: each linked service by its one name.
         // Contract 0.328: a skill done by its page may have `"write"` in an account.
+        // #13038: `[was]` and `[seen]`, a skill's kinds with a switch and a fact each.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "3b99dd832a80b740955efdd88f4e8dec7239ac61ae11118477f181503eaaba73",
+            "a4fe25d85f392a85a7df15f117e111295e82c40a9dbdebe32fd7bb1e3726794d",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).

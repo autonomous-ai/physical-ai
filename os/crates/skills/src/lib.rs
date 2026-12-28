@@ -389,9 +389,12 @@ struct SkillFile {
     /// `pai_services::skill_secrets`): only beside a `do.task`, never a
     /// value. pai-tasks reads them through pai-services, not here.
     secrets: Option<Vec<String>>,
-    /// Of its steps by name (`on`), those that were a skill of their own once, each with that skill's name.
+    /// The switch of each of its steps by name (`on`): what the step was called as a skill of its own once.
     #[serde(default)]
     was: BTreeMap<String, String>,
+    /// The fact that tells one of its steps by name is so, by its path in the world's `signals`: it says that name then.
+    #[serde(default)]
+    seen: BTreeMap<String, String>,
     #[serde(rename = "do", default)]
     steps: Vec<StepFile>,
 }
@@ -643,6 +646,9 @@ fn checked_when(when: Option<String>, most: usize, whose: &str) -> Option<String
 /// The file in `--state-dir` that keeps the skills turned off: one line
 /// each, the skill's name, and nothing else.
 pub const OFF_FILE: &str = "off";
+/// The file in `--state-dir` beside [`OFF_FILE`] that keeps the skills off until tomorrow, each with the wall clock (Unix
+/// milliseconds) of that morning: "not today" holds for a lamp that was unplugged at noon too.
+pub const TOMORROW_FILE: &str = "until-tomorrow";
 /// Using a disabled skill never implies permission to enable it.
 pub const TOOL_TURNED_OFF: &str = "That skill is turned off and didn't run. Never turn it on for this request. Only use turn_skills when the owner asks to turn it on, and never say it is on or back on unless the call succeeds.";
 /// The file in `--state-dir` beside [`OFF_FILE`] that keeps the core skills
@@ -698,6 +704,11 @@ pub const NAMES_MOST: u64 = 256 * 1024;
 /// link, never waiting on what is there, and at most [`NAMES_MOST`] bytes
 /// (`pai_bus::files`); anything else is an error.
 pub fn read_names(file: &Path) -> std::io::Result<BTreeSet<String>> {
+    let names = read_lines(file)?.into_iter();
+    Ok(names.filter(|name| plain_name(name)).collect())
+}
+
+fn read_lines(file: &Path) -> std::io::Result<Vec<String>> {
     let read = || -> std::io::Result<String> {
         let invalid =
             |why: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, why.to_owned());
@@ -711,13 +722,8 @@ pub fn read_names(file: &Path) -> std::io::Result<BTreeSet<String>> {
         String::from_utf8(bytes).map_err(|_| invalid("not UTF-8"))
     };
     match read() {
-        Ok(text) => Ok(text
-            .lines()
-            .map(str::trim)
-            .filter(|name| plain_name(name))
-            .map(str::to_owned)
-            .collect()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(BTreeSet::new()),
+        Ok(text) => Ok(text.lines().map(|line| line.trim().to_owned()).collect()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(error) => Err(error),
     }
 }
@@ -1410,6 +1416,9 @@ pub fn ended_unsaid(outcome: &str) -> bool {
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct UnplugLines {
+    /// Said while the body folds, before it has proved anything.
+    #[serde(default = "UnplugLines::built_in_folding")]
+    pub folding: String,
     /// Said as written, once the fold and the asleep look are confirmed.
     pub ready: String,
     /// Said as written (#5777) when the fold isn't confirmed.
@@ -1428,7 +1437,7 @@ pub struct UnplugLines {
     /// before it says the built-in words.
     #[serde(default = "UnplugLines::built_in_not_off")]
     pub not_off: String,
-    /// With a turn-off socket, what the person is asked as it folds (contract
+    /// With a turn-off socket, what the person is asked after it folds (contract
     /// 0.320), as it goes on from "You asked somebody": the talk asks it in
     /// its own words. A file from before it has the built-in one.
     #[serde(default = "UnplugLines::built_in_asks_then")]
@@ -1456,6 +1465,7 @@ impl UnplugLines {
     /// is the voice's, which says them in the owner's language (#5777's P3).
     pub fn built_in() -> Self {
         Self {
+            folding: Self::built_in_folding(),
             ready: crate::lines::UNPLUG_READY.into(),
             failed: crate::lines::UNPLUG_FAILED.into(),
             stay: crate::lines::UNPLUG_STAY.into(),
@@ -1466,6 +1476,10 @@ impl UnplugLines {
             ask_off: None,
             updating: Self::built_in_updating(),
         }
+    }
+
+    fn built_in_folding() -> String {
+        "Please leave me plugged in while I fold my arm.".into()
     }
 
     fn built_in_not_off() -> String {
@@ -1484,6 +1498,7 @@ impl UnplugLines {
     /// bytes, with no control characters.
     fn checked(self) -> Result<Self, String> {
         for (name, line) in [
+            ("folding", &self.folding),
             ("ready", &self.ready),
             ("failed", &self.failed),
             ("stay", &self.stay),
@@ -2567,9 +2582,12 @@ pub struct Skill {
     /// An agent does it by its page (`page = true`): it has no step, trigger
     /// or function of its own, so `skills/run` can't run it.
     pub page: bool,
-    /// Its kinds that were a skill of their own once, each step's name with that skill's (contract 0.520): whoever turned
-    /// that one off keeps it off, and turns it by that name still.
+    /// The switch of each of its kinds, by the step's name (contract 0.520): what it was called as a skill of its own, the
+    /// first of them as the skill itself. Whoever turned one off keeps it off. Empty for a skill that is turned as one.
     pub was: BTreeMap<String, String>,
+    /// The fact by which each of its kinds is known to be so, where one is: its path in the world's `signals`, which says
+    /// the kind's name then. Without it that kind isn't offered.
+    pub seen: BTreeMap<String, String>,
     /// Its own local time, while the skill is on: `[schedule]`, or a lone trigger that is a time and
     /// nothing else ([`moment::set_time`]).
     pub schedule: Option<pai_msgs::SkillTime>,
@@ -5489,19 +5507,28 @@ fn manifest(
             ));
         }
     }
-    for (on, old) in &file.was {
-        if !names.contains(&on) {
-            return Err(format!("was.{on} names none of the skill's steps"));
-        }
-        if !plain_name(old)
-            || *old == name
-            || file.was.values().filter(|other| *other == old).count() > 1
-        {
-            return Err(format!("was.{on} = {old:?} is not another skill's name"));
-        }
+    if let Some(on) = file
+        .was
+        .keys()
+        .chain(file.seen.keys())
+        .find(|on| !names.contains(on))
+    {
+        return Err(format!(
+            "[was] or [seen]: {on:?} names none of the skill's steps"
+        ));
     }
-    if !file.was.is_empty() && names.iter().all(|on| file.was.contains_key(*on)) {
-        return Err("[was] names all of the skill's steps: with each of them off it would be on and do nothing".into());
+    if let Some(old) = file.was.values().find(|old| !plain_name(old)) {
+        return Err(format!("[was]: {old:?} is no skill's name"));
+    }
+    // A name turned off long ago says what it said then, so the skill's own has to be one of them.
+    if !file.was.is_empty()
+        && (names.iter().any(|on| !file.was.contains_key(*on))
+            || !file.was.values().any(|old| *old == name))
+    {
+        return Err(
+            "[was] gives each of the skill's steps a switch, one of them the skill's own name"
+                .into(),
+        );
     }
     let any_on = file.steps.iter().any(|step| step.on.is_some());
     // A tool alone starts it: a person asked, so what it does may be kept
@@ -6311,6 +6338,7 @@ fn manifest(
         version: file.version,
         page: file.page,
         was: file.was,
+        seen: file.seen,
         schedule: file.schedule,
         permissions: file.permissions,
         triggers,
@@ -6870,6 +6898,7 @@ fn retired(folder: &Path) -> bool {
         "seen-eat",
         "seen-tired",
         "sip-of-water",
+        "sit-back",
         "stand-up",
         "stretch-break",
         "stuffy-air",
@@ -7298,7 +7327,13 @@ pub fn load_each_among(
     // A skill that is a kind of another now gives way to it, wherever that one is on the lamp.
     let within: BTreeSet<String> = (loaded.iter())
         .filter_map(|(_, skill)| skill.as_ref().ok().filter(|skill| skill.enabled))
-        .flat_map(|skill| skill.was.values().cloned())
+        .flat_map(|skill| {
+            skill
+                .was
+                .values()
+                .filter(|old| **old != skill.name)
+                .cloned()
+        })
         .collect();
     loaded.retain(|(folder, _)| {
         let name = folder.file_name().and_then(|name| name.to_str());
@@ -7885,8 +7920,12 @@ pub struct Engine {
     nudges: HashMap<String, Nudge>,
     /// Until when each snoozed skill starts nothing itself, by skill: in
     /// memory, kept through a short restart beside the holds
-    /// ([`holds::Limits`]); a reboot forgets it (#1685).
+    /// ([`holds::Limits`]); after a reboot from `tomorrow` (#1685).
     snoozed: HashMap<String, u64>,
+    /// The mornings of [`TOMORROW_FILE`], in Unix milliseconds, by skill.
+    tomorrow: BTreeMap<String, u64>,
+    /// When "not today" was said of a skill since this start: which morning that is, only a clock that is right tells.
+    not_today: BTreeMap<String, u64>,
     /// Each skill whose snooze is a `[stop.done]`'s rest, and until when
     /// (the reviewer's P2 on #7753): while its snooze ends then, a chance
     /// that comes is kept, as in the quiet hours, not spent, so the rest is
@@ -8230,6 +8269,8 @@ impl Engine {
             privacy_told: None,
             nudges: HashMap::new(),
             snoozed: HashMap::new(),
+            tomorrow: BTreeMap::new(),
+            not_today: BTreeMap::new(),
             done_until: HashMap::new(),
             off: BTreeSet::new(),
             saved_off: BTreeSet::new(),
@@ -8677,14 +8718,26 @@ impl Engine {
 
     /// The skills turned off are kept in `dir` (`--state-dir`), one line
     /// each in [`OFF_FILE`], its skill's name and nothing else, and read
-    /// from it now ([`read_names`]): off stays off across a restart, a
-    /// snooze does not. The names read are returned. Without it, off lasts
-    /// until the program stops.
+    /// from it now ([`read_names`]): off stays off across a restart,
+    /// and one off until tomorrow until its morning ([`TOMORROW_FILE`]). The names read are returned. Without it, off
+    /// lasts until the program stops.
     pub fn keep_off_in(&mut self, dir: &Path) -> Result<Vec<String>, String> {
         let file = dir.join(OFF_FILE);
         self.off = read_names(&file).map_err(|error| format!("{}: {error}", file.display()))?;
         self.saved_off.clone_from(&self.off);
         self.off_file = Some(file);
+        match read_lines(&dir.join(TOMORROW_FILE)) {
+            Ok(lines) => {
+                self.tomorrow = (lines.iter())
+                    .filter_map(|line| line.split_once(' '))
+                    .filter(|(name, _)| plain_name(name))
+                    .filter_map(|(name, at_ms)| Some((name.to_owned(), at_ms.parse().ok()?)))
+                    .collect();
+            }
+            Err(error) => {
+                eprintln!("pai-skills: the skills off until tomorrow not read: {error}");
+            }
+        }
         // The owner's seen_more yeses beside it, kept across a restart: one
         // that can't be read gives none.
         let more = dir.join(SEEN_MORE_FILE);
@@ -8899,6 +8952,39 @@ impl Engine {
         }
     }
 
+    /// The mornings of the skills just turned, in [`TOMORROW_FILE`] too. With no wall clock yet nobody can say which morning.
+    fn keep_tomorrow<'a>(&mut self, names: impl IntoIterator<Item = &'a str>, now_us: u64) {
+        let before = self.tomorrow.clone();
+        for name in names {
+            self.tomorrow.remove(name);
+            self.not_today.remove(name);
+            if let Some(until) = self.snoozed.get(name) {
+                self.not_today.insert(name.to_owned(), now_us);
+                if let Some((_, at_us, at_ms)) = self.clock {
+                    let morning_ms = at_ms + until.saturating_sub(at_us) / 1_000;
+                    self.tomorrow.insert(name.to_owned(), morning_ms);
+                }
+            }
+        }
+        // Those that are over go, by a clock that is known to be right: one that is ahead for now would take a morning to come.
+        if let Some((_, at_us, at_ms)) = self.clock.filter(|_| self.daily_clock_trusted) {
+            let wall_ms = at_ms + now_us.saturating_sub(at_us) / 1_000;
+            self.tomorrow.retain(|_, morning_ms| *morning_ms > wall_ms);
+        }
+        self.write_tomorrow(&before);
+    }
+
+    /// [`TOMORROW_FILE`] anew, where the mornings aren't as `before`.
+    fn write_tomorrow(&mut self, before: &BTreeMap<String, u64>) {
+        let Some(off) = self.off_file.as_ref().filter(|_| *before != self.tomorrow) else {
+            return;
+        };
+        let lines = (self.tomorrow.iter()).map(|(name, at_ms)| format!("{name} {at_ms}"));
+        if let Err(error) = keep_names(&off.with_file_name(TOMORROW_FILE), &lines.collect()) {
+            eprintln!("pai-skills: the skills off until tomorrow not kept: {error}");
+        }
+    }
+
     /// Save only the named switches. A later write for another skill
     /// must not make an until-restart change permanent by accident.
     fn keep_off<'a>(&mut self, names: impl IntoIterator<Item = &'a str>) -> bool {
@@ -8929,14 +9015,39 @@ impl Engine {
         kept.is_ok()
     }
 
-    /// Whether `skill` is snoozed at `now_us` or turned off.
-    pub fn stopped(&self, skill: &str, now_us: u64) -> bool {
-        self.off.contains(skill) || self.snoozed.get(skill).is_some_and(|until| now_us < *until)
+    /// The switches `name` turns. A skill with kinds has one for each, and its own name is all of them: the first one alone is
+    /// `NAME-alone`. Any other name is its own.
+    fn switches(&self, name: &str) -> BTreeSet<String> {
+        let kinds = |name: &str| {
+            let skill = self.skills.iter().find(|skill| skill.name == name)?;
+            (!skill.was.is_empty()).then(|| skill.was.values().cloned().collect::<BTreeSet<_>>())
+        };
+        if let Some(all) = kinds(name) {
+            return all;
+        }
+        match name.strip_suffix(pai_msgs::SkillKindListed::ALONE) {
+            Some(own) if kinds(own).is_some() => BTreeSet::from([own.to_owned()]),
+            _ => BTreeSet::from([name.to_owned()]),
+        }
     }
 
-    /// How `skill` stands at `now_us`: on, turned off, or off until tomorrow.
+    /// Whether one switch is off now, for good or for a while.
+    fn switched_off(&self, switch: &str, now_us: u64) -> bool {
+        self.off.contains(switch)
+            || self
+                .snoozed
+                .get(switch)
+                .is_some_and(|until| now_us < *until)
+    }
+
+    /// Whether `skill` is snoozed at `now_us` or turned off: with kinds, each of them.
+    pub fn stopped(&self, skill: &str, now_us: u64) -> bool {
+        (self.switches(skill).iter()).all(|switch| self.switched_off(switch, now_us))
+    }
+
+    /// How `skill` stands at `now_us`: on, turned off, or off until tomorrow. On as long as one of its kinds is.
     pub fn turned(&self, skill: &str, now_us: u64) -> pai_msgs::SkillTurn {
-        if self.off.contains(skill) {
+        if self.switches(skill).is_subset(&self.off) {
             pai_msgs::SkillTurn::Off
         } else if self.stopped(skill, now_us) {
             pai_msgs::SkillTurn::OffUntilTomorrow
@@ -8945,10 +9056,9 @@ impl Engine {
         }
     }
 
-    /// The kinds of `skill` that may come now, by its steps' names: none that somebody turned off by the name it had as a
-    /// skill of its own.
+    /// The kinds of `skill` that may come now, by its steps' names: none that somebody turned off.
     pub fn kinds_on<'a>(&self, skill: &'a Skill, now_us: u64) -> Vec<&'a str> {
-        let off = |on: &str| (skill.was.get(on)).is_some_and(|old| self.stopped(old, now_us));
+        let off = |on: &str| (skill.was.get(on)).is_some_and(|old| self.switched_off(old, now_us));
         let mut kinds = skill.step_names();
         kinds.retain(|on| !off(on));
         kinds
@@ -8963,8 +9073,12 @@ impl Engine {
     ) -> Result<pai_msgs::SkillsTurnReply, &'static str> {
         use pai_msgs::{Effect, SkillSwitch, SkillTurn, SkillsTurnReply};
         for name in &ask.skills {
-            let named =
-                |skill: &&Skill| skill.name == *name || skill.was.values().any(|old| old == name);
+            let its = name.strip_suffix(pai_msgs::SkillKindListed::ALONE);
+            let named = |skill: &&Skill| {
+                skill.name == *name
+                    || skill.was.values().any(|old| old == name)
+                    || (!skill.was.is_empty() && its == Some(skill.name.as_str()))
+            };
             let skill = (self.skills.iter().find(named)).ok_or(SkillsTurnReply::NO_SKILL)?;
             if ask.to.is_some() && package::cannot_turn_off(name, &skill.permissions).is_some() {
                 return Err(SkillsTurnReply::PART_OF_THE_ROBOT);
@@ -8995,7 +9109,10 @@ impl Engine {
         };
         let was = states(self);
         let mut write = false;
-        for skill in was.keys().filter(|skill| !stays(skill)) {
+        let switches: BTreeSet<String> = (was.keys().filter(|skill| !stays(skill)))
+            .flat_map(|skill| self.switches(skill))
+            .collect();
+        for skill in &switches {
             self.snoozed.remove(skill);
             self.done_until.remove(skill);
             match to {
@@ -9008,15 +9125,15 @@ impl Engine {
                 }
             }
         }
+        self.keep_tomorrow(switches.iter().map(String::as_str), now_us);
         // A second explicit request retries that switch even if its
         // effective state already matches. Never overwrite an unreadable file.
         let retry = verified
             && to != SkillTurn::OffUntilTomorrow
-            && was
-                .keys()
+            && (switches.iter())
                 .any(|name| self.saved_off.contains(name) != self.off.contains(name));
         let until_restart =
-            (write || retry) && (!verified || !self.keep_off(was.keys().map(String::as_str)));
+            (write || retry) && (!verified || !self.keep_off(switches.iter().map(String::as_str)));
         let skills = states(self);
         let effect = if until_restart {
             None
@@ -9039,7 +9156,8 @@ impl Engine {
                 let kept = if now == SkillTurn::OffUntilTomorrow {
                     None
                 } else if verified {
-                    Some(self.saved_off.contains(&name) == (now == SkillTurn::Off))
+                    let saved = self.switches(&name).is_subset(&self.saved_off);
+                    Some(saved == (now == SkillTurn::Off))
                 } else if (was == SkillTurn::Off) != (now == SkillTurn::Off) {
                     Some(false)
                 } else {
@@ -9333,6 +9451,10 @@ impl Engine {
         } else {
             ""
         };
+        // Each by its switches from here on.
+        let targets: Vec<String> = (targets.iter())
+            .flat_map(|skill| self.switches(skill))
+            .collect();
         // What the app turned since is kept: read again before writing.
         let verified = matches!(how, Some("off" | "on")) && self.refresh_off().is_some();
         let note = match how {
@@ -9382,6 +9504,7 @@ impl Engine {
             }
             _ => return Err(HOW.into()),
         };
+        self.keep_tomorrow(targets.iter().map(String::as_str), now_us);
         Ok(Run {
             asked: None,
             picked: false,
@@ -9418,7 +9541,31 @@ impl Engine {
     /// injection for embedded callers/replays; live hosts use
     /// [`Engine::clock_in_with_trust`] with their clock's current evidence.
     pub fn clock(&mut self, utc_offset_minutes: i32, now_us: u64, unix_ms: u64) {
+        // Set for the first time, or anew by more than a minute: the mornings that are kept lie elsewhere on this clock.
+        let as_before = self.clock.is_some_and(|(_, at_us, at_ms)| {
+            (at_ms + now_us.saturating_sub(at_us) / 1_000).abs_diff(unix_ms) < 60_000
+        });
         self.clock = Some((utc_offset_minutes, now_us, unix_ms));
+        let before = self.tomorrow.clone();
+        // Said since this start, it is the morning after they said it, by the clock as it is known now: a small step of it, or
+        // another zone, can make that another one.
+        for (skill, said_us) in &self.not_today {
+            let morning_us = next_morning_us(self.clock, *said_us);
+            let morning_ms = (i128::from(unix_ms)
+                + (i128::from(morning_us) - i128::from(now_us)).div_euclid(1_000))
+            .max(0) as u64;
+            // To the minute, as a morning is: the clock's own trembling is no other one.
+            self.tomorrow
+                .insert(skill.clone(), (morning_ms + 30_000) / 60_000 * 60_000);
+        }
+        for (skill, morning_ms) in &self.tomorrow {
+            if !as_before || before.get(skill) != Some(morning_ms) {
+                let left_us = morning_ms.saturating_sub(unix_ms).saturating_mul(1_000);
+                self.snoozed
+                    .insert(skill.clone(), now_us.saturating_add(left_us));
+            }
+        }
+        self.write_tomorrow(&before);
         self.daily_clock_trusted = true;
     }
 
@@ -9847,10 +9994,17 @@ impl Engine {
     pub fn skill_rest(&self, skill: &Skill, now_us: u64) -> Option<pai_msgs::SkillRest> {
         use pai_msgs::{SkillRest, SkillRestReason};
         let name = &skill.name;
-        if self.off.contains(name) {
-            return None;
-        }
-        let snooze = self.snoozed.get(name).copied().filter(|end| *end > now_us);
+        // The first of its kinds to come again.
+        let ends = (self.switches(name).iter())
+            .filter(|switch| !self.off.contains(*switch))
+            .map(|switch| {
+                self.snoozed
+                    .get(switch)
+                    .copied()
+                    .filter(|end| *end > now_us)
+            })
+            .min()?;
+        let snooze = ends;
         if let Some(until_us) = self.resting_until(name, now_us)
             && Some(until_us) > snooze
         {

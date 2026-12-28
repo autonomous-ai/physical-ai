@@ -5,9 +5,14 @@ needs = ["air", "body", "light", "voice"]
 kind = "installable"
 version = "1.2.0"
 
-# Dust was a skill of its own: whoever turned that off keeps it off (docs/skills.md, `[was]`).
+# Two that were a skill of their own once, each with its switch still (docs/skills.md, "A skill that became a kind").
 [was]
+stuffy = "stuffy-air"
 dusty = "dusty-air"
+
+# Offered only while the world says that it is dusty.
+[seen]
+dusty = "air.dust"
 
 # What it may read and use, and nothing more.
 [permissions]

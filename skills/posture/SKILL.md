@@ -34,7 +34,8 @@ above (`when`). No timer or trigger starts it.
   until you ask for it again. The wellbeing nudges share that one function: it stops the one
   that came last, unless you ask for all of them.
 - "Don't tell me to sit back, but do watch my neck" turns off the leaning in alone. It was a skill
-  of its own once, `sit-back`: whoever turned it off then still has it off.
+  of its own once, `sit-back`: whoever turned one of the two off then still has it off, and the
+  other as before.
 
 Without the desk noticing, or with the pictures not going out, there is no such reading, and only
 the leaning in is left. It keeps nothing about you: no picture, no reading after you stand up; off is one line

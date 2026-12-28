@@ -457,6 +457,10 @@ pub trait Actors: Send + Sync + 'static {
     fn outcome(&self, _ask: &str, _until: Instant) -> Option<RobotOutcome> {
         None
     }
+    /// The publisher instance of the skills process that can finish a run.
+    fn skills_writer(&self) -> Option<String> {
+        None
+    }
     /// Whether the act asked under `ask` was told to have begun: never by default.
     fn has_begun(&self, _ask: &str) -> bool {
         false
@@ -750,6 +754,19 @@ pub struct Listed {
     pub(crate) states: Vec<SkillState>,
 }
 
+/// Each switch of a skill with kinds: its name, what it turns, and how it stands.
+fn switches_of(listed: &pai_msgs::SkillListed) -> Vec<(String, Vec<String>, pai_msgs::SkillTurn)> {
+    let mut switches: Vec<(String, Vec<String>, _)> = Vec::new();
+    for kind in &listed.kinds {
+        let what = kind.kind.replace('_', " ");
+        match switches.iter_mut().find(|(name, ..)| *name == kind.skill) {
+            Some((_, kinds, _)) => kinds.push(what),
+            None => switches.push((kind.skill.clone(), vec![what], kind.turned)),
+        }
+    }
+    switches
+}
+
 impl Listed {
     /// Only active pauses need the local zone. Read it on the same blocking worker as the list.
     pub(crate) fn pause_clock(&self) -> Option<PauseClock> {
@@ -825,14 +842,16 @@ impl Listed {
                         camera_waits: row.camera_waits,
                     })
                 })
-                .chain(listed.iter().flat_map(|row| &row.kinds).filter_map(|kind| {
-                    (kind.turned != pai_msgs::SkillTurn::On).then(|| SkillState {
-                        name: kind.skill.clone(),
-                        switch: kind.turned,
-                        rest: None,
-                        camera_waits: false,
-                    })
-                }))
+                .chain(
+                    (listed.iter().flat_map(switches_of))
+                        .filter(|(_, _, turned)| *turned != pai_msgs::SkillTurn::On)
+                        .map(|(name, _, switch)| SkillState {
+                            name,
+                            switch,
+                            rest: None,
+                            camera_waits: false,
+                        }),
+                )
                 .collect(),
             by_itself: (listed.iter())
                 .filter_map(|row| {
@@ -846,13 +865,15 @@ impl Listed {
                 .collect(),
             turnable: (listed.into_iter().filter(|listed| listed.turned.is_some()))
                 .flat_map(|listed| {
-                    let of = listed.skill.clone();
-                    let kinds = listed.kinds.into_iter().map(move |kind| {
-                        let does =
-                            format!("One kind of {of} alone: {}.", kind.kind.replace('_', " "));
-                        (kind.skill, does)
+                    let of = &listed.skill;
+                    let alone = (switches_of(&listed).into_iter()).map(|(name, kinds, _)| {
+                        (
+                            name,
+                            format!("Of {of} only this, the rest stays: {}.", kinds.join(", ")),
+                        )
                     });
-                    std::iter::once((listed.skill, listed.does)).chain(kinds)
+                    let alone: Vec<_> = alone.collect();
+                    std::iter::once((listed.skill, listed.does)).chain(alone)
                 })
                 .collect(),
         }
@@ -948,7 +969,13 @@ pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
             let given = if found.made { json!({}) } else { call.args };
             let mut args = json!({"skill": found.skill, "args": given});
             if let Some(whether) = &found.asks_then {
-                args[ASKS_THEN] = json!({"function": call.name, "whether": whether});
+                // A person can withdraw the request while the skill is still
+                // working. This can only carry a no, never grant consent.
+                if args["args"]["cancel"] == true {
+                    args["args"] = json!({pai_msgs::SkillsRunRequest::SAID_YES: false});
+                } else {
+                    args[ASKS_THEN] = json!({"function": call.name, "whether": whether});
+                }
             }
             Call {
                 args,
@@ -2316,6 +2343,15 @@ impl Actors for BusActors {
 
     fn outcome(&self, ask: &str, until: Instant) -> Option<RobotOutcome> {
         self.outcomes.wait(ask, until)
+    }
+
+    fn skills_writer(&self) -> Option<String> {
+        self.bus
+            .publishers(pai_msgs::SkillsChanged::TOPIC)
+            .ok()?
+            .into_iter()
+            .find(|writer| writer.name == "skills")
+            .map(|writer| writer.boot)
     }
 
     fn has_begun(&self, ask: &str) -> bool {

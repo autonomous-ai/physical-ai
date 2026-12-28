@@ -19,9 +19,22 @@ kind = "posture"
 about = "Snooze an installed wellbeing nudge until tomorrow morning, turn it off, or turn it back on. Use all = true for the whole group. Leave both out for 'that one', the last. Use cancel_reminder for reminders the person set."
 when = "When asked to snooze a wellbeing nudge (a break for now or today), turn it off (for good) or on again, or told they already did what it suggested. Use cancel_reminder for their own reminders."
 
-# Leaning in was a skill of its own once: whoever turned it off keeps it off.
+# Each kind's switch, by the name it had as a skill of its own: whoever turned one of them off keeps it off.
 [was]
 leaning_in = "sit-back"
+neck = "posture"
+trunk = "posture"
+upper_arm = "posture"
+lower_arm = "posture"
+general = "posture"
+
+# Said only while the reading of how they sit names it. Without pictures there is none, and leaning in is what's left.
+[seen]
+neck = "desk.posture.region"
+trunk = "desk.posture.region"
+upper_arm = "desk.posture.region"
+lower_arm = "desk.posture.region"
+general = "desk.posture.region"
 
 [[do]]
 on = "leaning_in"

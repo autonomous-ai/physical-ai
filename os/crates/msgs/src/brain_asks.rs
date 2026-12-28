@@ -888,8 +888,7 @@ pub struct SkillListed {
     /// Its kinds by name, for `skills/run` `args.on`: those that aren't off.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on: Vec<String>,
-    /// Its kinds that were a skill of their own once, and are turned by that name still (contract 0.520), also those
-    /// that are off.
+    /// Its kinds with a switch of their own (contract 0.520), also those that are off.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub kinds: Vec<SkillKindListed>,
     /// What `skills/run` takes in `args` for it, checked there as listed
@@ -903,9 +902,19 @@ pub struct SkillListed {
 pub struct SkillKindListed {
     /// Its name among the skill's steps.
     pub kind: String,
-    /// What it was called as a skill of its own: the name `skills/turn` takes.
+    /// The name `skills/turn` takes for it alone: what it was called as a skill of its own, or the skill's own name with
+    /// [`Self::ALONE`]. Several kinds may be turned by one.
     pub skill: String,
     pub turned: crate::SkillTurn,
+    /// The fact that tells it is so: a path in the world's `signals` that says this kind's name then. Whoever picks a kind
+    /// leaves it out without that. Absent for one that no such fact tells.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<String>,
+}
+
+impl SkillKindListed {
+    /// Behind a skill's own name, what it was before it had kinds, without the others: its name by itself is all of it.
+    pub const ALONE: &str = "-alone";
 }
 
 /// One way a skill starts, as far as its file says it in numbers (contract 0.489).

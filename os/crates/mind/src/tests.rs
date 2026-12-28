@@ -247,6 +247,7 @@ fn act_asked(id: &str, line: &str, kind: &str, what: &str, args: Value) -> Value
 /// The lamp's actors, played: each ask kept, each answered as scripted by service.
 #[derive(Default)]
 struct Stage {
+    skills_gone: std::sync::atomic::AtomicBool,
     replies: Mutex<HashMap<&'static str, Result<Value, String>>>,
     asked: Mutex<Vec<(&'static str, String, Value)>>,
     settings: Vec<Value>,
@@ -577,6 +578,9 @@ impl acts::Actors for Stage {
     }
     fn outcome(&self, ask: &str, until: std::time::Instant) -> Option<RobotOutcome> {
         self.outcomes.wait(ask, until)
+    }
+    fn skills_writer(&self) -> Option<String> {
+        (!self.skills_gone.load(Ordering::SeqCst)).then(|| "skills-instance".to_owned())
     }
     fn has_begun(&self, ask: &str) -> bool {
         self.outcomes.has_begun(ask)
@@ -8226,38 +8230,36 @@ async fn the_reminder_list_has_the_same_listener_as_the_upcoming_timers() {
     }
 }
 
-/// One kind of a skill can be off by itself (contract 0.520): the talk can turn it by the name it once had, and is told
-/// that it is off beside the skill that is on.
+/// Each kind of a skill has a switch of its own (contract 0.520): the talk can turn one, or all by the skill's name, and is
+/// told which are off beside the skill that is on.
 #[test]
 fn a_kind_of_a_skill_is_turned_by_itself_and_told_when_it_is_off() {
     let listed = acts::Listed::of(&json!({"skills": [
-        {"skill": "stand-up", "does": "Invites to a break.", "turned": "on", "by_itself": "Invites to a break.",
-         "on": ["stand_up", "pause"], "kinds": [
-            {"kind": "pause", "skill": "comfort-break", "turned": "on"},
-            {"kind": "stretch", "skill": "stretch-break", "turned": "off"}]}]}));
-    let names: Vec<_> = listed
-        .turnable
-        .iter()
+        {"skill": "posture", "does": "Says how to sit easier.", "turned": "on", "by_itself": "Says how to sit easier.",
+         "on": ["neck", "upper_arm"], "kinds": [
+            {"kind": "leaning_in", "skill": "sit-back", "turned": "off"},
+            {"kind": "neck", "skill": "posture-alone", "turned": "on", "seen": "desk.posture.region"},
+            {"kind": "upper_arm", "skill": "posture-alone", "turned": "on", "seen": "desk.posture.region"}]}]}));
+    let names: Vec<_> = (listed.turnable.iter())
         .map(|(name, _)| name.as_str())
         .collect();
-    assert_eq!(names, ["stand-up", "comfort-break", "stretch-break"]);
-    let function = acts::turn_skills(&listed.turnable, &listed.by_itself).unwrap();
+    assert_eq!(names, ["posture", "sit-back", "posture-alone"]);
+    let function = &acts::turn_skills(&listed.turnable, &listed.by_itself).unwrap()["function"];
     assert_eq!(
-        function["function"]["parameters"]["properties"]["skills"]["items"]["enum"],
+        function["parameters"]["properties"]["skills"]["items"]["enum"],
         json!(names)
     );
-    let told = function["function"]["description"].as_str().unwrap();
-    assert!(
-        told.contains("- stretch-break: One kind of stand-up alone: stretch."),
-        "{told}"
-    );
+    let told = function["description"].as_str().unwrap();
+    for each in [
+        "- sit-back: Of posture only this, the rest stays: leaning in.",
+        "- posture-alone: Of posture only this, the rest stays: neck, upper arm.",
+    ] {
+        assert!(told.contains(each), "{told}");
+    }
     let note = acts::skill_note(&listed.states, &listed.by_itself, 1, None);
-    assert!(
-        note.contains("- stand-up (on): Invites to a break."),
-        "{note}"
-    );
-    assert!(note.contains("- stretch-break: off"), "{note}");
-    assert!(!note.contains("comfort-break"), "{note}");
+    assert!(note.contains("- posture (on): Says how"), "{note}");
+    assert!(note.contains("- sit-back: off"), "{note}");
+    assert!(!note.contains("posture-alone"), "{note}");
 }
 
 /// "Do you remind me to drink?" reads the list of reminders, which is empty: its answer says what the lamp does by itself,
@@ -12980,6 +12982,35 @@ async fn current_work_reaches_the_next_line_before_the_world_catches_up() {
         mind.current_work(&standing()).is_none(),
         "task service gone"
     );
+}
+
+/// The task store's dated end reaches the talk even with no tasks/status at all.
+#[tokio::test]
+async fn a_dated_end_reaches_the_question_without_a_recent_watch() {
+    struct NoRecentWatch;
+    impl Senses for NoRecentWatch {
+        fn world(&self) -> Option<Value> {
+            let mut world = standing();
+            world["self"]["tasks"] = json!([]);
+            Some(world)
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            vec![]
+        }
+    }
+    let model = Scripted::new(vec![Turn::says(&["It finished."])]);
+    let mind = Mind::with_tasks(
+        model.clone(),
+        Arc::new(NoRecentWatch),
+        Arc::new(Kept::default()),
+        Stage::none(),
+        Handed::answering(Ok(())),
+    );
+    let report = json!({"store_id": "a".repeat(32), "tasks": [
+        {"id":8,"line_us":8,"status":"done","ended_boot_ms":pai_msgs::task_boot_ms().unwrap()}]});
+    mind.work(&serde_json::from_value(report).unwrap());
+    hear(&mind, said_by("l-2", "When did it finish?", None)).await;
+    assert!(model.asked()[0].system.contains("seen finished "));
 }
 
 /// The last look at an agent on their computer reaches "How far is it?", and only as a look at this very store's job.
@@ -30858,7 +30889,7 @@ async fn a_skill_that_asks_them_is_told_their_yes_or_no_alone() {
     );
     let call = |args| Turn::says(&[]).calling(FOLD, args);
     let first = || call(json!({}));
-    let question = || Turn::says(&["Shall I fold up and turn off? "]);
+    let question = || Turn::says(&["My arm is folded. Shall I turn off? "]);
     let ask = ("7", "I'm unplugging you.");
     let cases = [
         (
@@ -31003,7 +31034,7 @@ async fn a_skill_that_asks_them_is_told_their_yes_or_no_alone() {
             for told in [
                 "Answer with one word",
                 "whether to turn yourself off",
-                "Shall I fold up and turn off?",
+                "My arm is folded. Shall I turn off?",
                 "Yes.",
             ] {
                 assert!(judge.contains(told), "{judge}");
@@ -31017,6 +31048,200 @@ async fn a_skill_that_asks_them_is_told_their_yes_or_no_alone() {
             assert!(given(5).contains("You called this already"), "{}", given(5));
         }
     }
+}
+
+#[test]
+fn a_fold_only_opens_its_question_with_a_completed_run() {
+    for state in ["not_begun", "started", "failed", "done"] {
+        let mut result = json!({"ok": true, "state":state});
+        let asked = asked_first::ask_them(&mut result, "whether to turn off");
+        assert_eq!(asked, state == "done");
+        assert_eq!(
+            result["next"]
+                .as_str()
+                .unwrap()
+                .contains("ask them shortly"),
+            asked
+        );
+    }
+    for why in [
+        "body_unavailable",
+        "not_confirmed",
+        "body_unavailable_warned",
+        "not_confirmed_warned",
+    ] {
+        let mut failed = json!({"ok":false, "why":why});
+        assert!(!asked_first::ask_them(&mut failed, "whether to turn off"));
+        let next = failed["next"].as_str().unwrap();
+        assert_eq!(next.contains("[quiet]"), why.ends_with("_warned"));
+        assert!(next.contains("hands clear") && next.contains("could drop"));
+    }
+}
+
+fn fold_stage() -> Stage {
+    let skills = json!({
+        "tools": [{"name":"prepare_to_unplug","description":"Prepare to unplug."}],
+        "skills": {"prepare_to_unplug":"prepare-unplug"},
+        "asks_then": {"prepare_to_unplug":"whether to turn off"}
+    });
+    Stage {
+        skills,
+        ..Stage::default()
+    }
+    .answering(SKILLS_RUN, Ok(json!({"accepted":true})))
+}
+
+#[tokio::test]
+async fn a_fold_warning_reaches_the_talk_only_as_already_said_when_completed() {
+    for (why, spoken) in [("not_confirmed_warned", true), ("not_confirmed", false)] {
+        let stage = fold_stage().ending(
+            SKILLS_RUN,
+            Duration::from_millis(5),
+            Went::Failed,
+            Some(why),
+        );
+        let (mind, model, _, _) = remembering(
+            vec![
+                Turn::says(&[]).calling("prepare_to_unplug", json!({})),
+                Turn::says(&["[quiet]"]),
+            ],
+            stage,
+        );
+        hear(&mind, from("7", "I'm unplugging you.")).await;
+        let last = json!(model.asked()[1].messages.last().unwrap()).to_string();
+        assert_eq!(last.contains("skill already said"), spoken, "{last}");
+        assert!(
+            last.contains("hands clear") && last.contains("could drop"),
+            "{last}"
+        );
+        assert!(mind.asked_first.lock().unwrap().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn a_fold_can_be_taken_back_before_any_question() {
+    let stage = fold_stage().ending(SKILLS_RUN, Duration::from_millis(5), Went::Did, None);
+    let (mind, model, _, stage) = remembering(
+        vec![
+            Turn::says(&[]).calling("prepare_to_unplug", json!({"cancel":true, "said_yes":true})),
+            Turn::says(&["I'll stay on."]),
+        ],
+        stage,
+    );
+    hear(&mind, from("7", "Never mind, stay on.")).await;
+    let did = stage.asked();
+    assert_eq!(did.len(), 1);
+    assert_eq!(did[0].2["action"]["args"], json!({"said_yes":false}));
+    assert!(
+        !json!(model.asked()[1].messages)
+            .to_string()
+            .contains("ask them shortly")
+    );
+    assert!(mind.asked_first.lock().unwrap().is_empty());
+}
+
+/// A warning can outlast the proof wait. Neither an elapsed heartbeat nor
+/// an unrelated outcome can decide if it was spoken.
+#[tokio::test]
+async fn a_fold_waits_for_its_warning_only_while_the_same_skill_process_is_here() {
+    for gone in [false, true] {
+        let stage = fold_stage();
+        let (mind, model, _, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling("prepare_to_unplug", json!({})),
+                Turn::says(&["[quiet]"]),
+            ],
+            stage,
+        );
+        let finish = async {
+            let id = loop {
+                if let Some((_, id, _)) = stage
+                    .asked()
+                    .into_iter()
+                    .find(|(_, _, body)| body["action"]["what"] == "prepare-unplug")
+                {
+                    break id;
+                }
+                tokio::task::yield_now().await;
+            };
+            if gone {
+                stage.skills_gone.store(true, Ordering::SeqCst);
+            } else {
+                tokio::time::sleep(pai_msgs::SkillsChanged::EVERY * 2).await;
+                assert_eq!(model.asked().len(), 1);
+                stage.outcomes.keep(
+                    serde_json::from_value(json!({
+                        "ask":id, "who":"skills", "what":"run", "outcome":"failed",
+                        "why":"not_confirmed_warned", "at_us":1, "took_ms":39_000
+                    }))
+                    .unwrap(),
+                );
+            }
+        };
+        let answer = hear(&mind, from("7", "I'm unplugging you."));
+        tokio::time::timeout(Duration::from_secs(8), async {
+            tokio::join!(answer, finish)
+        })
+        .await
+        .unwrap();
+        let last = json!(model.asked()[1].messages.last().unwrap()).to_string();
+        assert_eq!(last.contains("skill already said"), !gone, "{last}");
+        assert!(!last.contains("ask them shortly"));
+        assert!(mind.asked_first.lock().unwrap().is_empty());
+    }
+}
+
+/// The two lines must pass through the same spoken-turn lock. Keep the first
+/// outcome back until the second call arrives, including on the failing path.
+#[tokio::test]
+async fn never_mind_reaches_the_skill_while_the_fold_is_still_open() {
+    let stage = Stage {
+        says_end: Some(Went::Did),
+        ..fold_stage()
+    };
+    let (mind, _, _, stage) = remembering(
+        vec![
+            Turn::says(&[]).calling("prepare_to_unplug", json!({})),
+            Turn::says(&[]).calling("prepare_to_unplug", json!({"cancel":true})),
+            Turn::says(&["I'll stay on."]),
+        ],
+        stage,
+    );
+    let speak = |line| {
+        let mind = mind.clone();
+        tokio::spawn(async move { mind.hear_aloud(line).await })
+    };
+    let sent = async |count| {
+        loop {
+            let calls: Vec<_> = stage
+                .asked()
+                .into_iter()
+                .filter(|(_, _, body)| body["action"]["what"] == "prepare-unplug")
+                .collect();
+            if calls.len() >= count {
+                return calls;
+            }
+            tokio::task::yield_now().await;
+        }
+    };
+    let first = speak(said_ago("h-1.2-3", "I'm unplugging you.", 3));
+    let limit = Duration::from_secs(3);
+    let call = tokio::time::timeout(limit, sent(1)).await.unwrap();
+    let next = speak(said_ago("h-1.2-4", "Never mind, stay on.", 1));
+    let both = tokio::time::timeout(limit, sent(2)).await;
+    let finish =
+        |id: &str, outcome: &str| {
+            stage.outcomes.keep(serde_json::from_value(json!({
+            "ask":id, "who":"skills", "what":"run", "outcome":outcome, "at_us":1, "took_ms":1
+        })).unwrap());
+        };
+    finish(&call[0].1, "cut");
+    let both = both.expect("the second line waited for the fold");
+    assert_eq!(both[1].2["action"]["args"], json!({"said_yes":false}));
+    finish(&both[1].1, "did");
+    first.await.unwrap();
+    next.await.unwrap();
+    assert!(mind.asked_first.lock().unwrap().is_empty());
 }
 
 /// What a skill refused to begin leaves nothing to ask: a yes after it is to nothing.

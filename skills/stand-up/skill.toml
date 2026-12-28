@@ -20,8 +20,9 @@ about = "Snooze an installed wellbeing nudge until tomorrow morning, turn it off
 # wellbeing skill, so whichever is first in folder order says it.
 when = "When asked to snooze a wellbeing nudge (a break for now or today), turn it off (for good) or on again, or told they already did what it suggested. Use cancel_reminder for their own reminders."
 
-# The two that were a skill of their own once: whoever turned one of them off keeps it off.
+# Each kind's switch, by the name it had as a skill of its own: whoever turned one of them off keeps it off.
 [was]
+stand_up = "stand-up"
 stretch = "stretch-break"
 pause = "comfort-break"
 

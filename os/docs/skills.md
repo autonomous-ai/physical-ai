@@ -196,11 +196,15 @@ Sit back's `a-bad-posture-alone-is-let-be`.
 
 **A skill that became a kind (contract 0.520).** Two skills for one moment took it from each other, and a no to one was
 answered by the other an hour later. So one of them is a kind of the other now: a step with a name (`on`), which the pick names in
-a second question. `[was]` says which it was: `stretch = "stretch-break"` in `skills/stand-up/skill.toml`. Dust is one of `stuffy-air`.
-- **Off stays off.** Whoever turned `stretch-break` off, for good or until tomorrow, is never offered the stretch again, and turns it on
-  by that name (`skills/turn` takes it, and the talk is told of it beside the skill). The skill's own name turns all its kinds.
+a second question.
+- **Each kind has a switch** (`[was]` in `skill.toml`), by the name it had as a skill of its own, the first one too: `stand_up =
+  "stand-up"`, `stretch = "stretch-break"`. So `DIR/off` says what it said before the join, and nothing is carried over.
+- **The skill's own name is all of them,** by voice (`skills/turn`) and in the app; it is off when each of them is. What it was
+  before, without the others, is `stand-up-alone` there.
+- **A kind is offered only where its fact is** (`[seen]`): Posture's neck, back, shoulders and forearms by `desk.posture.region`,
+  which says the kind's name. Without that reading only leaning in is left, and with that off Posture isn't asked about. Stuffy air's
+  dust by `air.dust`; its stuffiness has none, as the world has a second word for the worst of it.
 - **The old folder gives way** where the new skill is on the lamp too, and stays where it isn't: nobody loses what they put on.
-- Not all of a skill's kinds may be named there: with each of them off it would be on and do nothing.
 
 A stop said before Posture was its own skill is carried to it once (the
 Reviewer-lead's P2 on #8377): until then "posture" and "slouch" were Sit
@@ -645,7 +649,9 @@ skills".)
   Without either, a skill with quiet hours never starts itself.
 - `--state-dir DIR` is the part's own folder, where the skills a person
   turned off with a skill's `[stop]` are kept across a restart: `DIR/off`,
-  one skill's name a line (#1685). It is read at the start, and the journal
+  one skill's name a line (#1685). Those off until tomorrow stand in
+  `DIR/until-tomorrow`, each with the wall clock of that morning, so "not
+  today" holds for a lamp that was unplugged meanwhile. `DIR/off` is read at the start, and the journal
   says which, and again at each look, every 2 s (of `skills/folder`, #10709), and before
   a `[stop]`'s off or on is written: the app turns a skill off and on there
   too, through the manage helper (#2815, "The manage helper" below), and

@@ -223,12 +223,21 @@
       "pattern": "^[^\\u0000-\\u001f\\u007f]*$"
     },
     "was": {
-      "description": "The skill's steps by name that were a skill of their own once, each with that skill's name: whoever turned it off keeps that step off.",
+      "description": "A switch for each of the skill's steps by name: what the step was called as a skill of its own, one of them the skill's own name. Whoever turned one off keeps it off.",
       "type": "object",
       "minProperties": 1,
       "additionalProperties": {
         "type": "string",
         "pattern": "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$"
+      }
+    },
+    "seen": {
+      "description": "The fact that tells one of the skill's steps by name is so: a path in the world's signals that says that name then. Without it the step isn't offered.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
       }
     },
     "most_a_day": {

@@ -21,9 +21,8 @@ above (`when`), and then which of the three. No timer or trigger starts it.
 
 - "Not today" snoozes it until tomorrow morning, and "stop the break reminders" turns it off
   until you ask for it again: all three.
-- "No stretching, but do get me up" turns off that one alone. The stretch and the pause were
-  skills of their own once, `stretch-break` and `comfort-break`: whoever turned one off then
-  still has it off.
+- "No stretching, but do get me up" turns off that one alone. Each of the three was a skill of
+  its own once: whoever turned one off then still has it off, and has the others as before.
 
 It takes no picture and keeps nothing about you. Off is one line with its name.
 

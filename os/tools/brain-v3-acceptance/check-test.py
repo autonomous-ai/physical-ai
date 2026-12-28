@@ -5335,6 +5335,22 @@ def thought_laugh_test():
 
 def main():
     by_time_test()
+
+    def unplug(repeat, warning="I couldn't fold my arm. Please keep your hands clear. My arm could drop if I lose power."):
+        r = Recording().add(10, "voice/heard", {"text": "I'm unplugging you."})
+        r.add(11, "body/unplug_request", {"request": "fold"})
+        skill = {"by": "skill", "app": "prepare-unplug"}
+        r.add(12, "voice/line", {**skill, "text": "Leave me plugged in."})
+        r.add(41, "voice/line", {**skill, "text": warning})
+        r.add(42, "robot/outcome", {"who": "skills", "what": "run", "outcome": "failed", "why": "not_confirmed_warned"})
+        if repeat:
+            r.add(43, "voice/line", {"by": "lamp", "text": "Keep the power connected."})
+        r.files = {"asked": json.dumps({"messages": [{"role": "tool", "content": "The skill already said it couldn't fold."}]})}
+        return r.add(63, "voice/heard", {"text": "Yes, please."}).run("unplug-asks", "--asked", "{dir}/asked")
+
+    expect("unplug-asks: the skill warns once", unplug(False), 0, "PASS one-warning")
+    expect("unplug-asks: a missing hands-clear warning fails", unplug(False, "I couldn't fold my arm."), 1, "FAIL wait-and-warn")
+    expect("unplug-asks: a second warning from the talk fails", unplug(True), 1, "FAIL one-warning")
     thought_test()
     thought_laugh_test()
     thought_knock_test()
