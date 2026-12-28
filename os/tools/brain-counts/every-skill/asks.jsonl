@@ -224,3 +224,9 @@
 {"skill": "guard-mode", "due": true, "said": "Is the guard on?", "mark": "how it stands", "while": "on", "only": {"turn": "how_it_stands"}}
 {"skill": "guard-mode", "due": true, "said": "Did you keep watch, or did you forget?", "mark": "how it stands", "while": "on", "only": {"turn": "how_it_stands"}}
 {"skill": "guard-mode", "due": true, "said": "You're not watching, are you?", "mark": "how it stands", "only": {"turn": "how_it_stands"}}
+{"skill": "guard-mode", "due": true, "said": "I'm back.", "mark": "back", "while": "on", "only": {"turn": "off"}}
+{"skill": "guard-mode", "due": true, "said": "Thanks for watching my desk.", "mark": "back", "while": "on", "only": {"turn": "off"}}
+{"skill": "guard-mode", "due": true, "said": "No need to keep watch any more, I'm here.", "mark": "back", "while": "on", "only": {"turn": "off"}}
+{"skill": "guard-mode", "due": true, "said": "Okay, that's enough guarding.", "mark": "back", "while": "on", "only": {"turn": "off"}}
+{"skill": "guard-mode", "due": true, "said": "Stop keeping an eye on things.", "mark": "back", "while": "on", "only": {"turn": "off"}}
+{"skill": "guard-mode", "due": true, "said": "I'm at my desk again, you did well.", "mark": "back", "while": "on", "only": {"turn": "off"}}
