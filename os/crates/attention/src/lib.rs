@@ -283,6 +283,12 @@ struct Seen {
 }
 
 impl Seen {
+    /// Whether they were in view at `at_us`.
+    fn near(&self, at_us: u64) -> bool {
+        self.last_us.abs_diff(at_us) <= CALL_LOOK_US
+            || (self.last_us <= at_us && at_us - self.last_us <= GONE_US)
+    }
+
     fn of(face: &Face, first_us: u64, at_us: u64) -> Self {
         let clamp = |v: f32| {
             if v.is_finite() {
@@ -339,6 +345,10 @@ pub struct Attention {
     called: Option<(String, u64)>,
     /// When the newest call was heard, if nobody was seen to have made it yet.
     called_unseen: Option<u64>,
+    /// Who was in view as the newest call was heard.
+    there: HashSet<String>,
+    /// Of those, who didn't make it: the eyes saw nobody in view say its line ([`Self::line_said`]).
+    not_them: HashSet<String>,
     /// Who the name's first sign picked, and when: for [`RISING_US`] they
     /// alone are `called`, and then the line's caller above counts again.
     rising: Option<(String, u64)>,
@@ -493,7 +503,12 @@ impl Attention {
                 new.clone_into(track);
             }
         }
-        for kept in [&mut self.stay, &mut self.arrivals] {
+        for kept in [
+            &mut self.stay,
+            &mut self.arrivals,
+            &mut self.there,
+            &mut self.not_them,
+        ] {
             if kept.remove(old) {
                 kept.insert(new.to_owned());
             }
@@ -538,6 +553,11 @@ impl Attention {
     /// largest. Nobody in view, or somebody who may be passing by: the call waits for its caller too
     /// ([`Self::caller_seen`]).
     pub fn name_heard(&mut self, at_us: u64) {
+        self.not_them.clear();
+        self.there = (self.seen.iter())
+            .filter(|(_, seen)| seen.near(at_us))
+            .map(|(track, _)| track.clone())
+            .collect();
         let caller = self.caller(at_us);
         let sure = caller
             .as_ref()
@@ -547,6 +567,34 @@ impl Attention {
             self.called = Some((caller, at_us));
             // The line's call takes over from the glance.
             self.rising = None;
+        }
+    }
+
+    /// By its sound and the lips in view it is known who said `line` (`world/state`'s `happened`, also when that comes
+    /// later than its end): the face `by`, or nobody in view. Did it call, whoever was turned to at the name was a
+    /// guess. Said by nobody in view, they are let go of, and the call waits for its caller, who is none of those who
+    /// were there, unless their mouth is seen to speak. Said by somebody else, or by them after all, it is theirs.
+    pub fn line_said(&mut self, line: &str, by: Option<&str>) {
+        let mut lines = self.lines_called.iter();
+        let called = lines.find(|(called, _)| called == line);
+        let Some(at) = called.and_then(|(_, at)| *at) else {
+            return;
+        };
+        if let Some(face) = by {
+            let track = self.track_of(face);
+            let holds = self.called.as_ref().is_some_and(|(_, then)| *then == at);
+            if (holds || self.called_unseen == Some(at)) && self.seen.contains_key(&track) {
+                self.not_them.remove(&track);
+                self.called = Some((track, at));
+                self.called_unseen = None;
+            }
+            return;
+        }
+        let there = &self.there;
+        let guess = (self.called).take_if(|(who, then)| *then == at && there.contains(who));
+        if guess.is_some() {
+            self.called_unseen = Some(at);
+            self.not_them = std::mem::take(&mut self.there);
         }
     }
 
@@ -606,13 +654,10 @@ impl Attention {
     /// Who calls at `at_us`: the face seen then whose mouth is speaking, else
     /// the one looking at the lamp, else the largest.
     fn caller(&self, at_us: u64) -> Option<String> {
-        let near = |seen: &Seen| {
-            seen.last_us.abs_diff(at_us) <= CALL_LOOK_US
-                || (seen.last_us <= at_us && at_us - seen.last_us <= GONE_US)
-        };
+        let silent = |track: &String, seen: &Seen| self.not_them.contains(track) && !seen.speaking;
         self.seen
             .iter()
-            .filter(|(_, seen)| near(seen))
+            .filter(|(track, seen)| seen.near(at_us) && !silent(track, seen))
             .max_by(|(a_id, a), (b_id, b)| {
                 (a.speaking, a.facing)
                     .cmp(&(b.speaking, b.facing))

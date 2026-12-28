@@ -12,7 +12,7 @@
 //! would look newer than whoever came after it.
 use crate::Attention;
 use pai_msgs::{
-    Actor, CallKind, MindState, Room, ThoughtAttends, TurnState, WorldSignals, WorldView,
+    Actor, CallKind, MindState, Room, SaidBy, ThoughtAttends, TurnState, WorldSignals, WorldView,
 };
 
 /// How sure `pai-name` is, in percent, when the head turns to a name still being said. The light
@@ -70,6 +70,18 @@ impl WorldIn {
         // to look up at.
         attention.body(signals.body.as_ref().map(|body| (&body.it, body.at_us)));
         self.called(attention, signals, first, now_us);
+        // Who said a line that called, by its own entry: it is told as the line ends, or once its last lips are read.
+        for told in view.happened.iter().flat_map(|told| &told.entries) {
+            let (Some(line), Some(heard)) = (&told.r#ref, &told.heard) else {
+                continue;
+            };
+            match heard.said_by() {
+                SaidBy::Somebody { face, .. } => attention.line_said(line, Some(face)),
+                SaidBy::NobodyInView => attention.line_said(line, None),
+                // Nobody can tell: the guess stays.
+                SaidBy::CantTell => {}
+            }
+        }
         // A line as it begins, before any word of it is known: who says it is
         // looked at, which shows them the lamp heard.
         if let Some(turn) = &signals.turn {
@@ -555,6 +567,70 @@ mod tests {
             }
             let again = T0 + 21 * S;
             assert_eq!(asks(Some(again), again), (true, called), "{rising}");
+        }
+    }
+
+    /// Who said a line that called is told by its own entry, late or early: nobody in view, and who was turned to is let
+    /// go of; somebody else, and it is theirs; them after all, and they are turned to again. Another line of the same
+    /// talk takes nothing from who called, and where nobody can tell the guess stays.
+    #[test]
+    fn who_said_the_line_that_called_is_who_is_turned_to() {
+        let nobody = || json!({ "unseen": true, "seen_by": "nobody_in_view" });
+        let by = |face: &str| json!({ "face": face, "seen_by": "face" });
+        for (case, told, who) in [
+            ("nobody", vec![("l-1", nobody())], None),
+            ("another line", vec![("l-2", nobody())], Some("a")),
+            ("can't tell", vec![("l-1", json!({}))], Some("a")),
+            ("somebody else", vec![("l-1", by("b"))], Some("b")),
+            ("her", vec![("l-1", by("a"))], Some("a")),
+            (
+                "her after all",
+                vec![("l-1", nobody()), ("l-1", by("a"))],
+                Some("a"),
+            ),
+        ] {
+            let (mut world, mut attention) = (WorldIn::default(), Attention::new());
+            let mut calls = |verdict: Option<&str>, heard: Option<serde_json::Value>, at: u64| {
+                let face = |id: &str, x: f64, looking: bool| {
+                    json!({ "id": id, "xmin": x - 0.1, "ymin": 0.3, "xmax": x + 0.1, "ymax": 0.6,
+                            "confidence": 0.9, "looking": looking })
+                };
+                let faces = json!({ "faces": [face("a", 0.3, true), face("b", 0.8, false)] });
+                attention.faces(&serde_json::from_value(faces).unwrap(), at);
+                let verdict = verdict.map(|line| {
+                    json!({ "line": line, "called": { "open": true, "why": "name" }, "waited_ms": 0,
+                            "at_us": at, "settled": true, "kind": "start" })
+                });
+                let mut view = picture(json!({ "verdict": verdict }));
+                view.happened = heard.map(|entry| serde_json::from_value(entry).unwrap());
+                world.feed(&mut attention, &view, at);
+                let focus = attention.focus(at);
+                let who = focus
+                    .track
+                    .filter(|_| focus.why == Some(crate::Why::Called));
+                (who, attention.ask(at, "boot").is_some())
+            };
+            calls(None, None, T0);
+            assert_eq!(
+                calls(Some("l-1"), None, T0 + S),
+                (Some("a".into()), true),
+                "{case}"
+            );
+            let mut last = (None, false);
+            for (n, (line, mut heard)) in told.into_iter().enumerate() {
+                heard["words"] = json!("hey lamp");
+                heard["faced"] = json!(true);
+                let at = T0 + (3 + n as u64) * S;
+                let entry = json!({ "n": n + 1, "entries": [{ "n": n + 1, "kind": "heard", "at_us": at,
+                    "since_us": at, "ref": line, "heard": heard }] });
+                last = calls(None, Some(entry), at);
+            }
+            assert_eq!(last.0.as_deref(), who, "{case}");
+            assert_eq!(
+                last.1,
+                who == Some("b") || case == "her after all",
+                "{case}: a turn"
+            );
         }
     }
 
