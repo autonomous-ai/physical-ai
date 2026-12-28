@@ -33,6 +33,9 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 - `python -m pai.sim_worker --brain-demo` plays a scripted story of the lamp's new mind on the simulated bus, for a page that shows it.
 - The simulator speaks with the lamp's new default voice.
 - `peek/monitor` is gone with the page it was about, `pai-peek`. `tasks/step`, which was said only while that page was open, is gone too: `agent/step` says what an agent does, and `think_slow`'s `on_step` gets each tool it takes up.
+- `voice/line`: when the lamp reads somebody's mail or calendar aloud, the line comes without its words.
+- `world/state`'s `news` follows what the lamp saw or knew: a change of the air to or from "can't tell", and a turn
+  that nobody saw, are no longer in it.
 - `mood/state` is gone: the lamp's `energy`, `warmth` and `breath` are in `world/state`'s `self.mood`, and
   `pai mcp`'s mood state reads them there. The lamp no longer sleeps by itself, so nothing says `awake` or `asleep`.
 - Retired: no lamp sends these, so `pai.api`, the JS api, both catalogs, `pai mcp`, the topics page and `pai.testing` no longer name them.

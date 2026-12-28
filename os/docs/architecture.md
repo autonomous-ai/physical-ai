@@ -1,5 +1,7 @@
 # pai architecture
 
+> Historical snapshot. For the split of the old voice into sound, hearing and speech, see [Hearing and speaking](hear-and-speak.md).
+
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
 **The system as it runs, as of 20 Dec 2026** (`main` at `5da98f0fda`; the candidate for Monday 21 Dec's decision is build 22656). Each section below gives the date its own figures were taken.
@@ -977,5 +979,5 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `voice/state` | voice | control, expression, mood, onboarding, policy, skills, update, update_hermes, world | kept value |
 | `voice/timing` | voice | — | kept value |
 | `voice/turn` | — | eyes_presence, world | events |
-| `voice/turn_record` | — | control | — |
+| `voice/turn_record` | — | — | retired |
 | `world/state` | lamp_world | — | kept value |

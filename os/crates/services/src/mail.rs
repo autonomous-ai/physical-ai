@@ -2909,11 +2909,7 @@ async fn read_on<S: AsyncRead + AsyncWrite + Unpin>(
 }
 
 /// The whole of one draft's save up to APPEND's tagged OK, connecting
-/// and TLS included: well inside the 20 s the voice waits for a services
-/// call (`pai-voice`'s `services::DEADLINE`, its test holding this at
-/// least 3 s under it), so a draft saved is never told the person as
-/// unavailable (Reviewer-two on #5982: 5 s TCP, 5 s TLS, 20 s exchange and
-/// 2 s LOGOUT could end past it).
+/// and TLS included. One deadline covers the whole save (#5982).
 pub const DRAFT_WITHIN: Duration = Duration::from_secs(15);
 
 /// `work`, which may save a draft, all within `within`: with no answer once the draft was handed over

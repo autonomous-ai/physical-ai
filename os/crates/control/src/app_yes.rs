@@ -19,7 +19,6 @@
 //!   and `app_settings_set` (values checked against the installed manifest's
 //!   settings before any is kept).
 //! - The peer is known by its cgroup (`SO_PEERCRED`'s pid, `/proc/<pid>/cgroup`),
-//!   as the voice is ([`crate::task_yes::peer_is_voice`]): the voice's unit,
 //!   pai-cloud's, or the apps helper's, a unit of `pai-apps-manage@` (an
 //!   instance per CONNECTION, not per app) in `pai-parts.slice` and
 //!   nothing below it.
@@ -128,9 +127,7 @@ pub fn is_resume_path(path: &str) -> bool {
 
 /// The peer a cgroup's text says.
 pub fn peer_of_cgroup(cgroup: &str) -> Peer {
-    if crate::task_yes::from_voice(cgroup) {
-        Peer::Voice
-    } else if paths(cgroup).any(|path| path == PAI_CLOUD) {
+    if paths(cgroup).any(|path| path == PAI_CLOUD) {
         Peer::Cloud
     } else if paths(cgroup).any(is_helper_path) {
         Peer::Helper

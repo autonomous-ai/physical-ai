@@ -99,11 +99,9 @@ const ACT_WAIT: Duration = Duration::from_millis(1_500);
 pub const GATE_HOLD_WRITERS: &[pai_bus::Writer] =
     &[pai_bus::Writer::new("pai-gate.service", "pai")];
 /// Who says `voice/phrase` (each marked phrase as it begins to sound, and each speech as it ends) and `voice/line`:
-/// `pai-speak`, and `pai-voice` until it goes, which alone says `voice/now`. Only one of them runs.
-pub const VOICE_PHRASE_WRITERS: &[pai_bus::Writer] = &[
-    pai_bus::Writer::new("pai-voice.service", "root"),
-    pai_bus::Writer::new("pai-speak.service", "pai"),
-];
+/// `pai-speak`.
+pub const VOICE_PHRASE_WRITERS: &[pai_bus::Writer] =
+    &[pai_bus::Writer::new("pai-speak.service", "pai")];
 
 /// What the asks' thread sends back: an act, taken or refused by its part.
 struct Answer {

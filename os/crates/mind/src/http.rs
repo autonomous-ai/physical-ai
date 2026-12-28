@@ -41,7 +41,7 @@ pub fn check_listen(address: SocketAddr) -> Result<SocketAddr, String> {
 pub type Identify = fn(SocketAddr, SocketAddr) -> crate::caller::Caller;
 
 /// Serves the door until the listener fails. A caller not on loopback is closed unanswered, and
-/// one that is not the voice is refused ([`crate::caller`]); one in no service is taken only when
+/// one in a service is refused ([`crate::caller`]); one in no service is taken only when
 /// `login_callers`.
 pub async fn serve(listener: TcpListener, mind: Arc<Mind>, login_callers: bool) -> io::Result<()> {
     serve_identifying(listener, mind, crate::caller::of, login_callers).await
@@ -97,16 +97,13 @@ async fn checked(
         .await
         .unwrap_or(crate::caller::Caller::Unknown);
     if !crate::caller::allowed(&caller, login_callers) {
-        eprintln!(
-            "pai-mind: a line refused from {caller:?}: only {} hands the mind a line",
-            crate::caller::VOICE_UNIT
-        );
+        eprintln!("pai-mind: a line refused from {caller:?}");
         // Its request is read (and never used) first, so the refusal reaches it whole.
         let _ = tokio::time::timeout(REQUEST_WITHIN, read_request(&mut stream)).await;
         let _ = respond(
             &mut stream,
             403,
-            &json!({"error": {"message": "the voice only"}}),
+            &json!({"error": {"message": "the local chat door is closed to this caller"}}),
         )
         .await;
         return;

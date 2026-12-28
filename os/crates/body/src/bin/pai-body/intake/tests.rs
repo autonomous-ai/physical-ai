@@ -627,7 +627,7 @@ fn a_claim_above_the_senders_unit_is_lowered_on_the_way_in() {
     for (unit, priority, replace) in [
         ("pai-control.service", Priority::Conversation, true),
         ("pai-bridge.service", Priority::Conversation, true),
-        ("pai-voice.service", Priority::Conversation, false),
+        ("pai-act.service", Priority::Conversation, false),
     ] {
         let named = Caller {
             pid: 4242,
@@ -656,7 +656,7 @@ fn only_pai_control_may_name_its_asks_pai_controls() {
     let asked = br#"{"gesture":"nod","replace":true,"source":"control:c_9","priority":"skill"}"#;
     for (unit, kept) in [
         ("pai-control.service", true),
-        ("pai-voice.service", false),
+        ("pai-act.service", false),
         ("pai-bridge.service", false),
     ] {
         let named = Caller {
@@ -734,9 +734,9 @@ fn a_programs_ask_is_told_by_its_unit_and_not_by_the_name_it_writes() {
         ("pai-bridge.service", Some("tutorial"), true),
         ("pai-control.service", Some("control:c_1"), true),
         ("pai-control.service", None, true),
-        ("pai-voice.service", Some("control:c_1"), false),
-        ("pai-voice.service", Some("skill:dance"), false),
-        ("pai-voice.service", Some("pai-control/control:c_1"), false),
+        ("pai-act.service", Some("control:c_1"), false),
+        ("pai-act.service", Some("skill:dance"), false),
+        ("pai-act.service", Some("pai-control/control:c_1"), false),
     ] {
         let mut ask = serde_json::json!({"gesture": "nod", "priority": "skill"});
         if let Some(source) = source {

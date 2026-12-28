@@ -167,6 +167,9 @@ pub fn peer_for(apps: &Path, name: &str, net_unit: bool) -> Result<AppPeer, Stri
         }
         if pai_skills::app_package::DOCTOR_GRANTS.contains(&grant.as_str()) {
             if !pai_skills::app_package::doctor_on(grant) {
+                if grant == pai_skills::app_package::TURNS_GRANT {
+                    return Err("turns.finished is no longer available on this lamp".into());
+                }
                 return Err(format!("a grant this lamp does not know: {grant}"));
             }
             doctor.insert(grant.clone());

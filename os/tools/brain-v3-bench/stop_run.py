@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""pai-stop's played lines (docs/stop-word.md): what to play on a test lamp, and what it heard.
+"""Historical input: voice/playout has no writer on a split lamp. Missing samples are not a zero count.
+
+pai-stop's played lines (docs/stop-word.md): what to play on a test lamp, and what it heard.
 
     stop_run.py list                          every line, one JSON row each
     stop_run.py play PART LOG [--first N] [--lines N] [--offset-ms MS]
