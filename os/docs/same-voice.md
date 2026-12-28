@@ -88,10 +88,28 @@ and all prints it holds are put in groups anew with each line (`lately.rs`, [con
 voice go when the gate says that the senses are shut, or says nothing any more.
 
 **How they are grouped.** Each print begins alone, and the two groups go together that gain most by it, as long as they fit one
-voice better than two. What that is measured by: how far one voice's lines lie round it (0.000758 a number of the print), how far
-voices lie apart (0.00119), how many numbers there really are, as they go together (78 of the 512), and that a talk of twenty lines
-has about two voices (0.25). The first three came out alike from any five of the six voices. No number says from where on two
+voice better than two. What that is measured by: how far one voice's lines lie round it (0.00114 a number of the print), how far
+voices lie apart (0.000706), how many numbers there really are, as they go together (101 of the 512), and that a talk of twenty lines
+has about two voices (0.25). The first three are of 34 people at their meetings (below). No number says from where on two
 lines are alike. Before, there were two such bars, 0.30 and 0.45, and a line kept the number it got at first.
+
+**Whose spreads** (28 December 2026). Until then the first three were of six computer voices, near and clear (0.000758, 0.00119, 78). A
+computer says each line in the same voice. People don't, so one person was taken for several, and a line of one person alone for two at
+once. Now they are of 1,272 lines of 34 people in nine meetings of the AMI corpus, 20 dB louder than a lamp's quiet room, by its own
+cleaning and ear. Either half of the meetings gives nearly the same (0.00113 and 0.00115, 0.000705 and 0.000653). Of each line and the
+ten before it that have a number, the old ones and the new ones over the same prints:
+
+| People louder than the room by | One person, one number: before | now | Two people under one: before | now | Numbers a person: before | now | One alone taken for two at once: before | now | Two at once, told: before | now |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 20 dB | 85% | **96%** | 0.3% | 0.7% | 3.1 | **1.7** | 42% | **9%** | **61%** | 42% |
+| 10 dB | 76% | **92%** | **0.1%** | 2.7% | 4.2 | **2.3** | 57% | **19%** | **64%** | 54% |
+| 5 dB | 53% | **85%** | **0.6%** | 4.4% | 6.2 | **3.2** | 70% | **33%** | **70%** | 56% |
+| as loud | 25% | **72%** | **1.4%** | 6.4% | 5.5 | **3.5** | 72% | **51%** | 62% | 63% |
+
+With those of one half of the meetings, counted on the other, as loud as the room: 26 to 64 and 24 to 83 in 100 have one number, and 1.5
+to 6.8 and 1.2 to 5.9 are two people under one. In noise the prints lie further round their voice still (0.00136 at 5 dB, 0.00148 as
+loud). With the spreads of 5 dB more of one person's lines go together where they are as loud as the room, and more of two people's
+(9 to 16 in 100, in a run of the whole ear), so they aren't taken.
 
 *What follows, up to the next bold line, was counted with those bars.*
 
@@ -180,6 +198,7 @@ counted on the lamp's own `mic2` with six computer voices that weren't among the
   in view, the lamp is told when nobody it sees said the line.
 - **`ROUND_TWO` goes with `AROUND`:** how far prints lie round their voice differs from microphone to microphone (0.00109 there, 0.00076 on the
   lamp), and two at once lay 1.37 times as far round theirs. With the two from different microphones it found 37 in place of 84.
+  So it went up with the people's spread, to 0.00156. *The rows above were counted with the computer voices' numbers.*
 
 `tools/brain-counts/two-voices/alone_or_both.py` counts all of it, with `as-the-lamp` what stands in `lately.rs`.
 
@@ -187,7 +206,7 @@ Whether a line got a number, or why none, stands in the program's journal, once 
 were held, and how many earlier lines were told anew; or that there was no print of it. No voice's number is in it. It isn't
 in the `diagnostics`, which an installed program may be given: how many people were heard is nothing for it.
 
-**Not measured:** people's own voices, and another lamp.
+**Not measured:** people's own voices on a lamp, and another lamp.
 
 ## Measured (fourth builder's Intel Mac, 2026-10-15)
 
