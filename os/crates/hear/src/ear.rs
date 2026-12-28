@@ -832,6 +832,7 @@ impl Ear {
             };
             match told {
                 Heard::ItsName(hearing, written) => {
+                    self.readings.retain(|reading| reading.line != line);
                     self.services.asleep.its_name_read(hearing, written);
                 }
                 Heard::First(Told::Grew(words)) => {
@@ -1197,10 +1198,17 @@ impl Ear {
         // A reader makes the last word of what is cut off behind it: it has the quiet that a line has before it.
         sound.resize(sound.len() + LEAD * BLOCK, 0);
         self.services.asleep.reads_its_name(hearing);
-        self.runtime.spawn(async move {
+        let line = format!("name-{hearing}");
+        let of = line.clone();
+        let task = self.runtime.spawn(async move {
             let words = reading::read_at_once(&service, &sound).await;
             let written = words.is_some_and(|words| pai_msgs::address::has_name(&words));
-            let _ = tells.send((String::new(), Heard::ItsName(hearing, written)));
+            let _ = tells.send((of, Heard::ItsName(hearing, written)));
+        });
+        // A mute ends it as every other reading.
+        self.readings.push(Reading {
+            line,
+            task: task.abort_handle(),
         });
     }
 
