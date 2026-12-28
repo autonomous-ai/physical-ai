@@ -588,8 +588,13 @@ pub(crate) fn settles(told: &mut Value) {
 pub fn not_known(mut taken: Value) -> Value {
     if let Some(told) = taken.as_object_mut() {
         // Nor what it waited for, or what was to be said once it was taken: neither is so any more.
-        for field in ["state", WAITS_FOR, "next"] {
+        for field in ["state", WAITS_FOR] {
             told.remove(field);
+        }
+        // Beside a picture it says what may be said of that, which is there whatever became of the pose: without it a page
+        // nobody had checked would be judged (Builder 2b on #13038).
+        if !told.contains_key("picture") {
+            told.remove("next");
         }
     }
     taken["ok"] = "maybe".into();
@@ -661,6 +666,17 @@ mod tests {
         ] {
             assert_eq!(in_words(&other), other);
         }
+        let looked = serde_json::json!({"ok": true, "state": "started", "next": "It couldn't be checked.",
+            "picture": {"ok": true}});
+        let looked = in_words(&not_known(looked));
+        assert_eq!(
+            (&looked["ok"], &looked["next"], &looked["state"]),
+            (
+                &"maybe".into(),
+                &"It couldn't be checked.".into(),
+                &Value::Null
+            )
+        );
         let open = crate::acts::not_taken("no_answer");
         assert!(is_open(&open) && is_open(&not_known(serde_json::json!({}))));
         assert!(!is_open(&crate::acts::not_taken("held")));

@@ -143,6 +143,46 @@ pub struct AskedWhich {
     pub said: bool,
 }
 
+/// What the talk is told beside the answer to a stop ([`STOP_TASK`]): what its code means, where it is read. Whatever isn't
+/// known to have stopped is told as that, a code nobody has given a sentence yet too.
+fn what_a_stop_means(code: &str) -> &'static str {
+    match code {
+        "stopped" => "Tell them that it has stopped.",
+        "not_started" => "Tell them that it hadn't begun, and won't now.",
+        "stop_requested" | "unconfirmed" => {
+            "Tell them that you asked it to stop, and don't know yet whether it has."
+        }
+        "unresolved" => {
+            "Tell them that you couldn't stop it, and don't know whether it still runs."
+        }
+        "remote" => {
+            "Tell them that it runs where you can't stop it, on their computer or in the cloud, and goes on."
+        }
+        "cannot_stop" => "Tell them that you can't stop it, and that it goes on.",
+        "not_running" | "ended" => "Tell them that it was over already.",
+        "nothing_running" => "Tell them that no work is going.",
+        "which" => {
+            "Ask which of these they mean, and call this again with its number or queued ID."
+        }
+        "no_such_work" => "There is no such work: nothing has stopped. Ask which they mean.",
+        _ => "Tell them that you couldn't ask it to stop, and that it may still be going.",
+    }
+}
+
+/// What stands beside a stop's answer `told`: what it means, and that work nobody can place is not told as theirs.
+pub(super) fn after_stop(told: &Value) -> String {
+    let code = (told["stop"].as_str()).or(told["why"].as_str());
+    let mut next = what_a_stop_means(code.unwrap_or_default()).to_owned();
+    let of_somebody = |work: &Value| work["asked_by"] == "somebody";
+    let going = told["going"].as_array();
+    if of_somebody(told) || going.is_some_and(|going| going.iter().any(of_somebody)) {
+        next.push_str(
+            " You can't tell that work asked_by somebody is theirs: it is something for somebody.",
+        );
+    }
+    next
+}
+
 pub(super) fn hide_work(work: &mut Value) {
     if let Some(work) = work.as_object_mut() {
         work.remove("work");

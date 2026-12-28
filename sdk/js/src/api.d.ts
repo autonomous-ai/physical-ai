@@ -927,7 +927,7 @@ export type HealthItem = { name: string; level: Level; message: string; age_ms: 
 export type HeardBy = "nova" | "parakeet";
 
 /** The turn (`hearing/turn`): where the line a person is saying is, so the body can nod at a pause and stop at a cut-in. */
-export type HearingTurn = { line: string; state: TurnState; since_us: number; request?: number | null; words?: boolean | null };
+export type HearingTurn = { line: string; state: TurnState; since_us: number; request?: number | null; words?: boolean | null; began_after?: boolean };
 
 /** How hot the board is, as pai-health works it out with hysteresis. */
 export type HeatLevel = "ok" | "warm" | "hot";
@@ -1213,7 +1213,7 @@ export type RoomState = { state: Room; another_voice?: boolean | null };
 export type Route = "first" | "second" | "unknown";
 
 /** What the people at the lamp asked of it from then on, as facts for its skills, which read no words (`memory/rules`, contract 0.263). */
-export type Rules = { person: string; quiet: boolean; quiet_mornings: boolean; rules: number; hello?: Unprompted; news?: Unprompted; keep_light_on?: boolean; no_start?: boolean };
+export type Rules = { person: string; quiet: boolean; quiet_mornings: boolean; rules: number; hello?: Unprompted; news?: Unprompted; keep_light_on?: boolean };
 
 /** A line the lamp says (`voice/line`, #4209): once, when it begins to play (a reply: when it has played to its end or been cut). */
 export type SaidLine = { private_read?: boolean; text: string; by: LineBy; source: LineSource; app?: string | null; request?: number | null; cut?: boolean; scope?: LineScope | null; ask?: string | null; own?: OwnLine | null; answers?: string | null };
