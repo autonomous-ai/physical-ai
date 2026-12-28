@@ -1,6 +1,8 @@
 //! Personal skill authoring (0.298). For a request from talk or the paired
 //! app, pages::Book has the selected agent write SKILL.md and sends it to
 //! pai-skills for checking and installation. No executable bundle is accepted.
+//! A web page built from the app's chat runs as a make runs, on the lamp's
+//! Hermes alone, off until the owner switches it on ([`builds`]).
 //!
 //! The legacy voice protocol, kept for older callers, follows below.
 //!
@@ -1884,6 +1886,7 @@ pub struct MakeHandOvers {
     pub tries: Option<Arc<crate::make_try::Tries>>,
 }
 
+pub mod builds;
 pub(crate) mod pages;
 
 impl MakeHandOvers {
@@ -1921,13 +1924,17 @@ impl MakeHandOvers {
     /// The socket bound and served on a thread of its own until `stop`, the
     /// socket removed then.
     pub fn start(self, stop: Arc<AtomicBool>) -> std::io::Result<std::thread::JoinHandle<()>> {
-        self.start_reporting(stop, None)
+        self.start_reporting(stop, None, None)
     }
 
+    /// [`Self::start`], each spoken page's outcome told on `finished`, and
+    /// the owner's build switch kept in `build_switch`
+    /// ([`builds::SWITCH_FILE`]; none, never on).
     pub(crate) fn start_reporting(
         self,
         stop: Arc<AtomicBool>,
         finished: Option<std::sync::mpsc::SyncSender<pages::Update>>,
+        build_switch: Option<PathBuf>,
     ) -> std::io::Result<std::thread::JoinHandle<()>> {
         // What a pai-tasks stopped mid-make left, before any make of its own.
         sweep(&self.work);
@@ -1941,7 +1948,11 @@ impl MakeHandOvers {
             .name("tasks-skill-make".into())
             .spawn(move || {
                 let _binding = binding;
-                self.accept(&listener, &stop, pages::Book::reporting(finished));
+                self.accept(
+                    &listener,
+                    &stop,
+                    pages::Book::reporting(finished).building(build_switch),
+                );
             })?;
         Ok(served)
     }

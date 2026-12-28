@@ -6513,9 +6513,14 @@ pub fn serve<C: Clock>(
             // A voice make handed to the lamp's Hermes runs in the same
             // namespace as a skill's run (#6643, the first
             // builder's guard).
+            // A page built from the app's chat runs the same way, on the
+            // owner's switch kept beside the app's default engine.
             match crate::skill_make::MakeHandOvers::lamp(&home, skill_harness.clone())
-                .start_reporting(stop.clone(), Some(page_sender))
-            {
+                .start_reporting(
+                    stop.clone(),
+                    Some(page_sender),
+                    Some(config.dir.join(crate::skill_make::builds::SWITCH_FILE)),
+                ) {
                 Ok(_) => eprintln!(
                     "tasks: a voice make's runs are taken on {}",
                     crate::skill_make::MAKE_SOCKET

@@ -31,6 +31,8 @@ pub(super) struct Book {
     recent: Mutex<std::collections::VecDeque<(From, Value)>>,
     helper: PathBuf,
     finished: Option<std::sync::mpsc::SyncSender<Update>>,
+    /// The app's page builds, beside its skill pages ([`super::builds`]).
+    builds: super::builds::Builds,
 }
 
 impl Default for Book {
@@ -39,6 +41,7 @@ impl Default for Book {
             recent: Default::default(),
             helper: MANAGE.into(),
             finished: None,
+            builds: Default::default(),
         }
     }
 }
@@ -188,6 +191,13 @@ impl Book {
             ..Default::default()
         }
     }
+    /// With the owner's build switch kept in `switch` ([`super::builds::SWITCH_FILE`]).
+    pub(super) fn building(self, switch: Option<PathBuf>) -> Self {
+        Self {
+            builds: super::builds::Builds::at(switch),
+            ..self
+        }
+    }
     pub(super) fn serve(
         &self,
         maker: &MakeHandOvers,
@@ -202,6 +212,12 @@ impl Book {
         let Ok(q) = serde_json::from_slice::<Value>(&line) else {
             return;
         };
+        // A page built from chat: the app's alone.
+        if from == From::App
+            && let Some(ask) = super::builds::asked(&q)
+        {
+            return self.builds.serve(maker, ask, stream, busy);
+        }
         if from == From::Talk
             && let Some(id) = q["remove_page"].as_str()
         {
