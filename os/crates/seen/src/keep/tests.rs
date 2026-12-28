@@ -1079,12 +1079,8 @@ fn a_world_that_falls_silent_hands_nothing_on() {
                 assert!(plan.holds(), "{empty_ms} {at}: {plan:?}");
             }
         }
-        let own = timers(&seat, 29 * S + 900_000).1;
-        assert!(
-            empty_ms > 0 || own == 9,
-            "b's own, since they sat down: {own}"
-        );
-        assert_ne!(own, 23, "{empty_ms}: b has a's drink");
+        let own = timers(&seat, 29 * S + 900_000);
+        assert_eq!(own, (9, 9, 9), "since b sat down, gap {empty_ms} ms");
     }
 }
 
@@ -1122,4 +1118,32 @@ fn what_is_set_aside_lasts_from_when_they_were_last_there() {
         let own = timers(&seat, back).1;
         assert_eq!(own > 100, theirs, "{back_ms}: {own}");
     }
+}
+
+/// The room's clock runs through an empty picture. The second sitter
+/// starts fresh, and the first still has their own time on coming back.
+#[test]
+fn another_sitter_after_a_gap_starts_at_their_own_arrival() {
+    let mut scene = Scene::owner_at(0);
+    let mut seat = Seat::default();
+    for at in [599, 600] {
+        scene.faces(&[("f1", 0.4)], at * S);
+        scene.numbers(&[("f1", "a")], at * S);
+        seat_step(&mut scene, &mut seat, at * S, None, &[]);
+    }
+    assert_eq!(timers(&seat, 600 * S), (600, 600, 600));
+    scene.faces(&[], 601 * S);
+    scene.numbers(&[], 601 * S);
+    seat_step(&mut scene, &mut seat, 601 * S, None, &[]);
+
+    scene.faces(&[("f2", 0.4)], 604 * S);
+    scene.numbers(&[("f2", "b")], 604 * S);
+    seat_step(&mut scene, &mut seat, 604 * S, None, &[]);
+    assert_eq!(seat.whose(), Some("b"));
+    assert_eq!(timers(&seat, 604 * S), (0, 0, 0));
+
+    scene.faces(&[("f3", 0.4)], 605 * S);
+    scene.numbers(&[("f3", "a")], 605 * S);
+    seat_step(&mut scene, &mut seat, 605 * S, None, &[]);
+    assert_eq!(timers(&seat, 605 * S), (605, 605, 605));
 }

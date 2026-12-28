@@ -70,6 +70,8 @@
 //!   one's time (the first builder's rule on #6543). A stand-up, a forget,
 //!   and the gate opening on a new id without the hold (most often the
 //!   same person looking back up) begin from the arrival as before.
+//!   When the world confirms a different sitter, their time starts at
+//!   their first appearance, even after an empty picture.
 use crate::gate::{Closed, Inputs};
 use crate::hold;
 use crate::sitting::Sitting;
@@ -331,6 +333,7 @@ impl Away {
                     return Step::Resumed;
                 }
                 if again != Again::ByIdAlone {
+                    self.belongs_to(face, seen);
                     self.detail = Some("by the world it is somebody else".to_owned());
                     return Step::Wiped(match in_place {
                         true => Why::HandedOn,
@@ -580,9 +583,10 @@ pub struct Seat {
     sitting: Option<Sitting>,
     /// When the chair last emptied ([`chair_emptied`]), or went to somebody else ([`Why::HandedOn`]).
     emptied_us: Option<u64>,
-    /// When the sitting under way was last open, and since when it is kept unsaid, if it is.
+    /// When the sitting under way was last open.
     open_us: u64,
-    held_us: Option<u64>,
+    /// First sight of a sitter whose number we are waiting for.
+    pending_us: Option<u64>,
     /// The sittings of those whose place somebody else took, by the world's number, and when each was last open: theirs again if they are back
     /// within [`KEEP_US`]. In memory only, and never said while set aside.
     aside: Vec<(String, u64, Sitting)>,
@@ -620,11 +624,19 @@ impl Seat {
         if chair_emptied(plan.sitting, held_other_face) {
             self.emptied_us = Some(now.now_us);
         }
-        if plan.sitting == Step::Wiped(Why::HandedOn) {
-            // `room/activity`'s arrival is the first one's. The new one sat down when the keeping began, if the world was late to say who they are.
-            self.emptied_us = Some(self.held_us.unwrap_or(now.now_us));
+        // A passing id can change when the same person looks up. After a gap,
+        // count a handover only when the world gives two different numbers.
+        let changed = whose
+            .as_deref()
+            .zip(self.whose())
+            .is_some_and(|(old, new)| old != new);
+        if plan.sitting == Step::Wiped(Why::HandedOn)
+            || plan.sitting == Step::Wiped(Why::OtherFace) && changed
+        {
+            self.emptied_us = Some(self.pending_us.unwrap_or(now.now_us));
         }
-        self.held_us = (plan.sitting.holds()).then(|| self.held_us.unwrap_or(now.now_us));
+        self.pending_us = (plan.sitting.holds() && now.desk.is_ok())
+            .then(|| self.pending_us.unwrap_or(now.now_us));
         if plan.hard.is_some_and(Hard::ends_sitting) {
             self.aside.clear();
         }
