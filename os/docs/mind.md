@@ -602,8 +602,8 @@ no yes or no from both the look is left out, as with a newer line, and the next 
 **A no to what it does by itself** (`a_no.rs`): "How about a sip of water?" "Not today, thanks." "Okay.", and an hour later it asked again. The look
 takes that for an answer to the offer and finds nothing to do. So where it did nothing, or nobody counts on the answer, one question more is
 asked, of the words alone (`a_no.md`): do they tell the lamp to leave this for today, to stop it for good, to do it again, or none of these? The word
-turns the skill (`turn_skills`). It is asked only right behind a skill's own words, or where the last thing the lamp did for them was to turn that skill
-off. One part of a skill alone it can't tell; that stays with the talk.
+turns the skill off (`turn_skills`). It is asked only right behind a skill's own words. What brings a skill back is the talk's to hear: asked here, "Say
+that again, please." was taken for it. One part of a skill alone it can't tell; that stays with the talk.
 
 **The person's own model first** (`--own-keys`, the unit gives its credentials, copied
 from `/etc/pai/voice/own`; [own-keys.md](own-keys.md)): with a model key from the app in that folder, every answer is asked of

@@ -3156,10 +3156,11 @@ impl Mind {
         Some(word == "yes")
     }
 
-    /// What they tell the lamp with `line` about what a skill does by itself, as the call that turns it: where its words were
-    /// the last the lamp said, or it was the last thing they had it turn. The answer to a bare "Not today, thanks." was "Okay."
+    /// What they tell the lamp with `line` about what a skill does by itself, as the call that turns it off: only where its
+    /// words were the last the lamp said. The answer to a bare "Not today, thanks." was "Okay."
     /// and nothing more, and a look back at it found nothing to do 7 times in 8, as it took it for an answer to the offer; asked
-    /// this it was understood 5 times in 6 (Qwen, 28 Dec, #13038).
+    /// this it was understood 32 times in 36 (Qwen, 28 Dec, #13038). What brings a skill back isn't read here: asked behind a skill
+    /// they had turned off, 29 of 36 lines like "Say that again, please." were taken for it.
     async fn told_of_a_skill(
         &self,
         turn: u64,
@@ -3181,27 +3182,12 @@ impl Mind {
         let own = self.last_lines(std::slice::from_ref(&line.line)).await;
         // Its answer to this very line may be over by now, and told as its newest.
         let before = |own: &&Own| own.lamps() && !own.of.contains(&line.line);
-        let last = (own.iter().rev().filter(before)).min_by_key(|own| own.ago);
-        let its_words =
-            last.and_then(|own| Some((self.held.skill_of(&own.of)?, own.text.clone(), own.ago)));
-        let (skill, before) = match its_words {
-            Some((skill, words, ago)) => (skill, a_no::Before::Said(words, ago)),
-            None => {
-                let deed = deeds.last()?;
-                let skills = deed.call.args["skills"].as_array()?;
-                let [skill] = skills.as_slice() else {
-                    return None;
-                };
-                let off = turned(&deed.call.name) && deed.call.args["to"] != "on";
-                let since_us = clock::now_us().saturating_sub(deed.at_us);
-                let left = off.then_some(a_no::Before::Left(Duration::from_micros(since_us)))?;
-                (skill.as_str()?.to_owned(), left)
-            }
-        };
+        let last = (own.iter().rev().filter(before)).min_by_key(|own| own.ago)?;
+        let skill = self.held.skill_of(&last.of)?;
         let (listed, _) = self.skills_listed().await;
         let (_, does) = listed.turnable.iter().find(|(name, _)| *name == skill)?;
         let first = self.thinks_first.get().unwrap_or(&self.model);
-        let ask = a_no::question(does, &before, &line.all_words());
+        let ask = a_no::question(does, &last.text, last.ago, &line.all_words());
         let words = &a_no::WORDS;
         let word = self
             .one_of(turn, line, answer, [first, &self.model], ask, words)

@@ -1,9 +1,11 @@
 """What does somebody tell the lamp about something it does by itself? The question of `crates/mind/src/a_no.md`, to the word as `a_no.rs` asks it.
 
-    URL=… KEY=… MODEL=… python3 -B ask.py          134 small calls, one at a time (LAMP_SENSOR_RELAY_KEY alone will do)
+    URL=… KEY=… MODEL=… python3 -B ask.py          68 small calls, one at a time (LAMP_SENSOR_RELAY_KEY alone will do)
+    python3 -B ask.py --left                       with the 66 behind a skill they had turned off as well. The program doesn't ask there: 29 of 36
+                                                   plain lines with "again" were taken for "turn it on" (28 Dec)
     python3 -B ask.py --check                      no model is asked
 
-Six skills. Right behind the skill's own words: six noes, and five answers that are none. After they had it leave that: three ways to have it back, and eight lines
+Six skills. Right behind the skill's own words: six noes, and five answers that are none. With --left, after they had it leave that: three ways to have it back, and eight lines
 that aren't about it. None of these lines was in the counts that led here but "You can do that again." and "Not today."."""
 import json, os, pathlib, re, sys, urllib.error, urllib.request
 
@@ -32,7 +34,7 @@ def main():
         before = "5 min ago they told it to leave that, and it does." if left else f'4 s ago it said: "{SAID[skill]}"'
         return text.replace("{does}", does(skill)).replace("{before}", before).replace("{they}", f'"{words}"')
 
-    rows = [(skill, words, right, left) for skill in SAID for lines, left in ((AFTER, False), (LEFT, True)) for words, right in lines]
+    rows = [(skill, words, right, left) for skill in SAID for lines, left in ((AFTER, False), (LEFT, True)) if "--left" in sys.argv or not left for words, right in lines]
     rows += [("meal-check", "Not today, no. There wasn't any time.", "nothing", False), ("sip-of-water", "Leave it, I'll do it myself today.", "nothing", False)]
     if "--check" in sys.argv:
         print(f"{len(rows)} calls\n\n{question('sip-of-water', 'Not today.', False)}\n\n{question('meal-check', LEFT[0][0], True)}")

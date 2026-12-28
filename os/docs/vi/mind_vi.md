@@ -559,6 +559,6 @@ và phải hủy truy vấn khi tác vụ bị bỏ. Dịch vụ áp dụng th�
 
 **Lời từ chối việc đèn tự làm** (`a_no.rs`): "Uống ngụm nước nhé?" "Hôm nay thôi, cảm ơn." "Ừ.", rồi một giờ sau đèn lại hỏi. Lần nhìn lại coi đó
 là câu trả lời cho lời mời và không thấy gì để làm. Vì vậy, khi lần nhìn lại không làm gì, hoặc không ai trông vào câu trả lời, đèn hỏi thêm một
-câu, chỉ dựa vào lời nói (`a_no.md`): họ bảo để hôm nay thôi, thôi hẳn, làm lại, hay không phải các ý đó? Từ trả lời sẽ bật tắt kỹ năng
-(`turn_skills`). Chỉ hỏi ngay sau lời của chính kỹ năng, hoặc khi việc cuối cùng đèn làm cho họ là tắt kỹ năng đó. Riêng một phần của kỹ
+câu, chỉ dựa vào lời nói (`a_no.md`): họ bảo để hôm nay thôi, thôi hẳn, làm lại, hay không phải các ý đó? Từ trả lời sẽ tắt kỹ năng
+(`turn_skills`). Chỉ hỏi ngay sau lời của chính kỹ năng. Việc bật lại là của cuộc trò chuyện: hỏi ở đây thì câu "Nói lại đi" cũng bị hiểu là bật lại. Riêng một phần của kỹ
 năng thì câu hỏi này không phân biệt được; việc đó vẫn thuộc về cuộc trò chuyện.

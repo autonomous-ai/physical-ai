@@ -23235,8 +23235,8 @@ async fn only_an_answer_they_count_on_is_looked_back_at() {
 }
 
 /// A skill had it ask, they say no, and it says "Okay." and calls nothing. The look back finds nothing to do, or isn't begun as nobody
-/// counts on it: then what they told it of the skill is asked by itself, and turns it. Said later that it may, it comes back. With nothing
-/// of a skill before, nobody is asked.
+/// counts on it: then what they told it of the skill is asked by itself, and turns it. With nothing of a
+/// skill right before, nobody is asked.
 #[tokio::test]
 async fn a_no_to_a_skill_turns_it_where_the_look_back_found_nothing() {
     struct Nudged(Mutex<Vec<Own>>);
@@ -23292,6 +23292,7 @@ async fn a_no_to_a_skill_turns_it_where_the_look_back_found_nothing() {
         ),
         ("yes, fails", "nothing", "skill:sip-of-water", None, 1),
         ("yes", "nothing", "skill:sip-of-water", None, 1),
+        ("yes", "again", "skill:sip-of-water", None, 1),
         ("yes", "today", "l-0", None, 0),
     ] {
         let case = format!("{counted} {word} {whose}");
@@ -23325,7 +23326,7 @@ async fn a_no_to_a_skill_turns_it_where_the_look_back_found_nothing() {
             Arc::new(Kept::default()),
             stage.clone(),
         );
-        let words = [counted, word, "yes", "again", "no"].map(|word| Turn::says(&[word]).undone());
+        let words = [counted, word, "yes", "again"].map(|word| Turn::says(&[word]).undone());
         let thinks = Scripted::new(words.to_vec());
         mind.thinks_first_with(thinks.clone());
         let (_, out) = hear(&mind, line("l-1", "Not today, thanks.")).await;
@@ -23361,19 +23362,13 @@ async fn a_no_to_a_skill_turns_it_where_the_look_back_found_nothing() {
         ] {
             assert!(question.contains(told), "{told}: {question}");
         }
-        // They have it back, with its own words long gone by. On again there is nothing to tell it.
+        // Its own words long gone by, nobody is asked: "Say that again, please." would turn it on.
         senses.0.lock().unwrap().clear();
-        hear(&mind, line("l-2", "You can do that again.")).await;
-        assert_eq!(turns().last().unwrap()["to"], "on", "{case}");
-        let last = thinks.asked().pop().unwrap().words;
-        assert!(
-            last.contains("ago they told it to leave that, and it does."),
-            "{case}: {last}"
-        );
         let before = thinks.asked().len();
-        hear(&mind, line("l-3", "Good.")).await;
+        hear(&mind, line("l-2", "Say that again, please.")).await;
         let new = &thinks.asked()[before..];
-        assert!(!new.iter().any(asked), "{case}");
+        assert!(!new.iter().any(asked), "{case}: {new:?}");
+        assert_eq!(turns(), first, "{case}");
     }
 }
 

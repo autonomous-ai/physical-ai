@@ -11,28 +11,14 @@ const QUESTION: &str = include_str!("a_no.md");
 /// The words it may answer with.
 pub(crate) const WORDS: [&str; 4] = ["today", "ever", "again", "nothing"];
 
-/// What came before their words.
-pub(crate) enum Before {
-    /// The skill's own words, and how long ago they were said.
-    Said(String, Duration),
-    /// They had told it to leave that skill, so long ago, and it did.
-    Left(Duration),
-}
-
-/// The question, of `they`, their words, about what a skill `does`.
-pub(crate) fn question(does: &str, before: &Before, they: &str) -> Ask {
+/// The question, of `they`, their words, about what a skill `does`, which had it say `said` so long ago.
+pub(crate) fn question(does: &str, said: &str, since: Duration, they: &str) -> Ask {
     let quoted = |words: &str| {
         let words = words.trim().replace('"', "'").replace(['\n', '\r'], " ");
         format!("\"{words}\"")
     };
-    let ago = |since: &Duration| crate::now::for_how_long(since.as_micros() as u64);
-    let before = match before {
-        Before::Said(words, since) => format!("{} ago it said: {}", ago(since), quoted(words)),
-        Before::Left(since) => format!(
-            "{} ago they told it to leave that, and it does.",
-            ago(since)
-        ),
-    };
+    let ago = crate::now::for_how_long(since.as_micros() as u64);
+    let before = format!("{ago} ago it said: {}", quoted(said));
     // Each place is filled once, the last first: words that look like one stay words.
     let (rest, end) = QUESTION.split_once("{they}").unwrap_or((QUESTION, ""));
     let rest = rest
@@ -51,12 +37,11 @@ pub(crate) fn is_asked(ask: &Ask) -> bool {
     last.is_some_and(|last| last.ends_with(end.trim_end()))
 }
 
-/// What `word` turns the skill to; none where it was none of these.
+/// What `word` turns the skill to; none where it was none of these. It spoke by itself just now, so for "again" there is nothing to turn.
 pub(crate) fn to(word: &str) -> Option<&'static str> {
     match word {
         "today" => Some("off_until_tomorrow"),
         "ever" => Some("off"),
-        "again" => Some("on"),
         _ => None,
     }
 }
