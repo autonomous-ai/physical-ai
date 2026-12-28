@@ -4,14 +4,19 @@ day." On 28 Dec at 20:52 that was said to nobody but the lamp, and judged as sai
 the answer to its question, and that one isn't. `goes_on.md`, in its place, asks whether they say it to the lamp, and also where its last words were no question.
 
   goes_on.py dry      sends nothing: prints two asks
-  goes_on.py [OUT]    335 short calls, one at a time, 192 with ROUNDS=1. LOOK_READ_URL, LOOK_READ_KEY and TALK as for `count.py`.
+  goes_on.py [OUT]    346 short calls, one at a time, 183 with ROUNDS=1. LOOK_READ_URL, LOOK_READ_KEY and TALK as for `count.py`.
 
 Every line is made up; the two of `HERS` are after the PM's evening, with ten pauses each. `told` are twenty talks, each 3 s and 15 s after the lamp's words; `elsewhere`
 the same twenty sentences, said to somebody else in the room or into a phone. `answers`, `others` are the lines of `answers.py` where nobody has
 spoken since the lamp did: where somebody has, the question isn't asked at all (`for_me::waits`). `after`: to somebody else, behind words of the lamp's that ask nothing.
 
 Bars, before any call. Each round: told 18 of 20 after 3 s and 18 of 20 after 15 s, elsewhere 19 of 20. Once: hers 19 of 20. Over both rounds: answers 79 of
-88 (`answers.md` had 83 of 90), others 52 of 58, after 18 of 20. If one falls, this text falls."""
+88 (`answers.md` had 83 of 90), others 52 of 58, after 18 of 20. If one falls, this text falls.
+
+Counted on 28 Dec at 21:18 (`2323-builder-4-goes-on.txt`): told 40 and 39 of 40, hers 20 of 20, answers 87 of 88, others 56 of 58, after 20 of 20, and
+elsewhere 34 of 40, bar 38. In all six that were taken wrongly the lamp had spoken into somebody else's talk. That stood in the list, and nothing behind the words said so.
+So now the ask ends with what the lamp knows of it: whose words came before its own and whether they were for it (the judge had said so of that very line),
+and how the speaker stands. Twenty more talks were written before the second count, `fresh`. The same bars, and fresh: told 18 of 20, elsewhere 19 of 20."""
 import json
 import os
 import pathlib
@@ -87,6 +92,27 @@ HERS = (("Oh, hi! You're back. Was it smoky in here, or was that just me?", "Hey
         ("Oh no. What happened?", "Hey Lamp, I think I messed up at work today.", "I forgot an important meeting."))
 
 
+FRESH_TALKS = (
+    (NOBODY, FAR, "How are you feeling?", "I've been arguing with the bank all morning."),
+    (ONE, HALL, "It's good to see you.", "Nobody told me the lift was broken."),
+    (ONE + AWAY, FAR, "Shall I put the light a bit lower?", "I had to say goodbye to a friend today."),
+    (NOBODY, (), "Did it go the way you hoped?", "I just want to sleep."),
+    (ONE + AWAY, HALL, "I'm sorry to hear that.", "It was my fault, really."),
+    (ONE, FAR, "You're smiling!", "My son took his first steps."),
+    (NOBODY, HALL, "It's quiet without you here.", "The hospital kept me waiting for hours."),
+    (ONE, (), "Is your cold any better?", "I burned the rice again."),
+    (ONE + AWAY, FAR, "I've been thinking about your garden.", "I lost my keys and my temper."),
+    (NOBODY, FAR, "Hello again!", "I ran into my old teacher."),
+)
+FRESH_ELSEWHERE = (
+    (TWO, asked("You sound annoyed. What happened?"), "It's a quarter past two."), (TWO, asked("Why are you out of breath?"), "Hello, you two."),
+    (ONE + AWAY, phone("Hi, Mum.", "Yes, I'm on my way home.", "No, a bit sad."), "Is it too bright for you?"), (TWO, asked("Shall we go out tonight?"), "Your timer is done."),
+    (ONE + AWAY, phone("Hello, it's Tom.", "Yes, about the car.", "I should tell you something."), "Would you like some music?"), (TWO, asked("What are you grinning about?"), "The air is a bit dry."),
+    (TWO + AWAY, asked("Where were you all afternoon?"), "Did you sleep well?"), (TWO, asked("What's that smell?"), "It'll rain later."),
+    (TWO, asked("How was your morning?"), "What are you two building?"), (ONE + AWAY, phone("Hey, guess what.", "No, better.", "At the station, just now."), "There, a bit warmer."),
+)
+
+
 def case(view, before, own, ago, who, words):
     return view, tuple((at + ago, by, line) for at, by, line in before), own, ago, who, words, ()
 
@@ -96,6 +122,8 @@ def cases():
     yield "told, 3 s", [case(view, before, own, 3, "voice A" if at % 2 else "somebody", words) for at, (view, before, own, words) in enumerate(TALKS)]
     yield "told, 15 s", [case(view, before, own, 15, "voice A" if at % 2 else "somebody", words) for at, (view, before, own, words) in enumerate(TALKS)]
     yield "elsewhere", [case(view, before, own, 4, "voice A", talk[3]) for (view, before, own), talk in zip(ELSEWHERE, TALKS)]
+    yield "fresh told", [case(view, before, own, 3 + 3 * at, "somebody" if at % 2 else "voice A", words) for at, (view, before, own, words) in enumerate(FRESH_TALKS)]
+    yield "fresh elsewhere", [case(view, before, own, 3 + at % 4, "voice A", talk[3]) for at, ((view, before, own), talk) in enumerate(zip(FRESH_ELSEWHERE, FRESH_TALKS))]
     yield "answers", [one for one in (*count.REPLY, *answers.NEW_REPLY, *answers.FRESH_REPLY) if not one[6]]
     yield "others", alone((*count.OTHER, *answers.NEW_OTHER, *answers.FRESH_OTHER))
     yield "after", [case(*one) for one in AFTER]
@@ -105,7 +133,14 @@ def cases():
 def told(one, way):
     if way == "old":
         return answers.told(one)
-    return f'{count.told(one, "now")}\n\nYou had said, {one[3]} s ago: "{one[2]}"\nWere the words just said said to you?'
+    view, before, own, ago = one[:4]
+    last = min((said for said in before if said[1] != "you"), default=None)
+    whose = ""
+    if last:
+        at, who, words = last
+        whose = f'You spoke to {who}, who had said to you: "{words}"\n' if "Lamp" in words else f'The last words before yours were not for you. {at - ago} s before you spoke, {who} said: "{words}"\n'
+    stands = AWAY if AWAY in view else ""
+    return f'{count.told(one, "now")}\n\nYou had said, {ago} s ago: "{own}"\n{whose}{stands}Were the words just said said to you?'
 
 
 def main(argv):
@@ -116,8 +151,6 @@ def main(argv):
         return
     url, key = os.environ["LOOK_READ_URL"], os.environ["LOOK_READ_KEY"]
     asks = [("new", kind, one) for again in range(count.ROUNDS) for kind, every in kinds.items() for one in every if not (again and kind == "hers")]
-    # As it is in the morning's join, once: how many of these it misses today. It asks only where the lamp's words were a question.
-    asks += [("old", kind, one) for kind in ("told, 3 s", "hers") for one in kinds[kind] if one[2].endswith("?")]
     rows, used, late, lost, took = [], [0, 0], 0, 0, []
     for at, (way, kind, one) in enumerate(asks):
         count.QUESTION = NEW if way == "new" else OLD
@@ -138,8 +171,8 @@ def main(argv):
         took.append(time.monotonic() - began)
         late, used[0], used[1] = 0, used[0] + into, used[1] + out
         word = "".join(c for c in said.strip().split()[0] if c.isalpha()).lower() if said.strip() else ""
-        rows.append({"way": way, "kind": kind, "words": one[5], "ago": one[3], "said": said, "right": (word == "yes") == (kind not in ("elsewhere", "others", "after"))})
-        print("ok " if rows[-1]["right"] else "BAD", way, kind.ljust(10), f"{one[3]:3} s", one[5].ljust(50), repr(said[:12]), flush=True)
+        rows.append({"way": way, "kind": kind, "words": one[5], "ago": one[3], "said": said, "right": (word == "yes") == (kind not in ("elsewhere", "fresh elsewhere", "others", "after"))})
+        print("ok " if rows[-1]["right"] else "BAD", way, kind.ljust(15), f"{one[3]:3} s", one[5].ljust(50), repr(said[:12]), flush=True)
     print("\n| | right |\n|---|---:|")
     for way, kind in dict.fromkeys((row["way"], row["kind"]) for row in rows):
         mine = [row["right"] for row in rows if (row["way"], row["kind"]) == (way, kind)]
