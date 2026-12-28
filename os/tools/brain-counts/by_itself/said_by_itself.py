@@ -174,6 +174,10 @@ class Record:
                "worded": bool(wordings) and any(w.get("text") for _, w in wordings), "text": (last.get("sent") or (first and first[3]) or last.get("text") or "").strip(),
                "said": first and first[0], "end": end[0] if end else None, "calls": any(w.get("calls") or w.get("acts") for _, w in wordings), "warning": skill == "smoky-air",
                "withheld": any(w.get("withheld") for _, w in wordings)}
+        # Where the time went: the step's own answer, the wait for a turn, the wording with all that is asked beside it, and the voice's door.
+        if first and began and wordings and last.get("ended") and talk.get("at"):
+            stops = [began, talk["at"], wordings[-1][1]["at"], last["ended"], first[0]]
+            one["parts"] = [later - before for before, later in zip(stops, stops[1:])]
         if first is None:
             passed = [why or turn for _, turn, why in talk.get("turns", []) if turn == "passed"]
             quiet = last.get("quiet") or (("its own [quiet]" if "[quiet]" in (last.get("text") or "") else None))
@@ -247,6 +251,8 @@ def show(name, minutes, remarks):
     pictures = [one["said"] - one["began"] + one["picture"] for one in said if one["began"] and one["picture"] is not None]
     cut = [one for one in said if one["end"] and one["end"][1].get("outcome") != "did"]
     print(f"\n- **How late:** {seconds(late)}. Over 5 s {sum(ms > LATE_MS for ms in late)}, over 15 s {sum(ms > TOO_LATE_MS for ms in late)}. The newest picture by then: {seconds(pictures)}")
+    for n, part in enumerate(("the thinking, until it asks to talk", "the wait until it is worded", "the wording, and all asked beside it", "from there to the voice")):
+        print(f"  - *{part}:* {seconds([one['parts'][n] for one in said if one.get('parts')])}")
     print(f"- **With it, said:** {where(said)}\n- **With it, worded and not said:** {where(worded)}")
     print(f"- **After it:** {tally(one['answer'] for one in said)}. Of those with a face in view: {tally(one['answer'] for one in said if one['world'] and one['world'][0] == 'in view')}")
     print(f"- **How it ended:** {tally('no end in the record' if not one['end'] else 'whole' if one not in cut else 'broken off: ' + str(one['end'][1].get('why')) for one in said)}")
@@ -316,6 +322,7 @@ def test():
     assert (parcel["world"], parcel["answer"], parcel["end"][1]["outcome"]) == (("nobody", True), "they talked to each other", "cut"), parcel
     assert again["said"] is None and again["worded"] and again["kept"] == "others_are_talking"
     assert late["said"] - late["began"] == 22_000 and late["same"] == ("same words", 200_000, True, True), late["same"]
+    assert (first["parts"], late["parts"]) == ([1000, 100, 600, 300], [1000, 20_100, 600, 300]), (first["parts"], late["parts"])
     assert found["r1-5-0"]["kept"] == "unsaid" and not found["r1-9-0"]["worded"] and found["r1-9-0"]["kept"] == "busy"
     water = found["skill.1"]
     assert (water["kind"], water["said"] - water["began"]) == ("skill sip-of-water", 2000), water
