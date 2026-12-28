@@ -2325,8 +2325,6 @@ impl Mind {
         let known = |one: &Value, item: &ScheduledItem| {
             one["id"] == item.id && one["due_unix_ms"] == item.due_unix_ms
         };
-        let forgot_us = self.senses.forgot_us();
-        let own = self.senses.own_lines();
         let Ok(mut coming) = self.coming.lock() else {
             return;
         };
@@ -2349,6 +2347,11 @@ impl Mind {
             return;
         }
         let mut to_word = Vec::new();
+        let forgot_us = self.senses.forgot_us();
+        let own = match coming.is_empty() {
+            true => Vec::new(),
+            false => self.senses.own_lines(),
+        };
         for one in coming.iter_mut() {
             let (_, room, hello) = company(&world, one.item["person"].as_str(), &own);
             let stale = one.draft.as_ref().is_some_and(|draft| {

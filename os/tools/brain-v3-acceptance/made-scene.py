@@ -73,12 +73,13 @@ def timers_prompt(number):
     events, turns, cases = [(4, "arrive"), (7, "sit")], [], []
     for n, thing in enumerate(things):
         began, off = 14.0 + 7 * n, n == 12
-        seconds = 100 - n
+        # The last one is called off once the twelfth is told.
+        seconds = 100 - n + (8 if off else 0)
         events.append((began, f"say Hey Lamp, set a timer for the {thing}."))
         turns.append({"when": f"a timer for the {thing}", "first_ms": 300, "say": "Okay.",
                       "calls": [{"name": "set_timer", "arguments": {"text": thing, "seconds": seconds}}]})
         cases.append({"timer": thing, "seconds": seconds, "off": off, "answers": first_ms is not None})
-    last = 14.0 + 7 * 12 + 88
+    last = 14.0 + 7 * 12 + 96
     events += [(last - 5, f"say Hey Lamp, no {things[-1]} timer."), (last + 20, "end")]
     turns.append({"when": f"no {things[-1]} timer", "first_ms": 300, "say": "Okay.",
                   "calls": [{"name": "cancel_reminder", "arguments": {"text": things[-1]}}]})

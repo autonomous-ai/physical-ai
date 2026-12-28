@@ -1775,9 +1775,18 @@ all pending reminders have sounded, it names the oldest still owed words.
 `pai-mind` (`crates/mind/src/owed.rs`) checks the exact id and delivery and reads the words from
 `schedule/call` (`get`) and asks `pai-act` for a turn to talk, as for any
 remark; a person asked for it, so it ranks as theirs. The mind words it and
-the voice says it, as any talk. When the model has no words for it, or keeps quiet, the next
-ask is said in plain ones ("You have a reminder." or "Your timer is done.",
-and the person's text), from a clip the voice rendered while its speech
+the voice says it, as any talk.
+
+**It is worded before its time and told at it.** Up to ten seconds before (as long as a model may take to begin, and its few
+words), the mind has the model write what it will say, asked as it would be asked then. Nothing is said and no turn is asked for
+until `schedule/due` names it: then the words are there, and the model isn't asked again. They are for that item, that time and
+who is in the room. Called off or changed, it takes its words with it. When somebody else has come in, they are written anew.
+Muted, on the phone or with no voice service none are asked for. On the virtual lamp the words of a quick model began 0.66 s
+after the time before that, and with a slow one it was the plain ones after 3.05 s (`made-timers-prompt`, 28 Dec).
+
+When the model has no words by then, or keeps quiet, it is said in the person's own: "Close the window." While the internet is
+away, or when the voice couldn't make those, it is said in the plain ones ("You have a reminder." or "Your timer is done.",
+and the person's text), whose beginning is a clip the voice rendered while its speech
 service answered ([offline.md](offline.md#timers-and-reminders-with-no-link)).
 
 `schedule/due` names the oldest spoken item alone, so with more than one due the mind reads the others from
