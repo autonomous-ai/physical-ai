@@ -1,0 +1,20 @@
+00:41:39 to 01:41:39, 60.0 min; lines that can't be read: 0
+never said in it: controls/pet, act/request, gate/senses, body/hand
+the pads were read 100.0 of 100 s, bar 99: held
+states of the pads kept: 10.0 a second
+touches told: 10, bar 0: MISSED
+    00:56:08 head: touch, 21 ms
+    00:56:28 head: tap, 186 ms
+    00:56:31 head: touch, 20 ms
+    00:57:03 head: touch, 20 ms
+    00:58:20 head: touch, 20 ms
+    00:59:18 head: touch, 20 ms
+    01:00:12 head: touch, 20 ms
+    01:00:53 head: touch, 20 ms
+    01:00:59 head: touch, 20 ms
+    01:01:26 head: touch, 21 ms
+stops by a touch: 0, bar 0: held
+a sleeping lamp's ears opened by a touch: 0
+the pads said something and no touch came of it: 0
+beside it, not judged: the arm felt a hand 0 times
+ROW | quarters of an hour with nobody there, no touch told | 2 of 4 | virtual 0, lamp 4
