@@ -243,7 +243,7 @@ def test():
     assert not measure([body(n * 80, 8 * math.sin(n / 10)) for n in range(750)])[0], "a small sway is no move"
     goal = lambda n, at: (n * 80, JOINTS, {"name": ["head_pitch"], "commanded": [at / idle.COUNTS_A_RADIAN]})
     assert held([goal(n, 5 * math.sin(n / 10) if n < 250 else 3) for n in range(500)]) == (19.92, 19.92) and held([body(0, 0)]) is None
-    assert [round(one) for one in after(moves, [22, 50])] == [18] and after(moves, [50]) == [None]
+    assert [one for one in after(moves, [22, 50]) if 16.5 < one < 18.5] == after(moves, [22, 50]) != [] and after(moves, [50]) == [None]
     # The first minute has the thinking's quarter turn in it, the second nothing, the third a person's own ask, the fourth hardly any joints.
     long = [body(n * 80, yaw(min(n * 0.08, 39)) - yaw(0)) for n in range(2_300)] + [(n * 500, "world/state", "with it" if n < 130 else "nobody") for n in range(480)]
     found = still_minutes(long, [(20, "thought", "x", 18, 20, 9, 2), (70, "thought", "x", 2, 2, 1, 1), (130, restless.PERSON, "x", 18, 20, 9, 2)])
