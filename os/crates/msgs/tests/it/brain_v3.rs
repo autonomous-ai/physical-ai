@@ -3360,6 +3360,7 @@ fn an_act_of_the_library_has_a_digest() {
         voice_only: false,
         says: Vec::new(),
         reflex: false,
+        stays: false,
     };
     let good = act(&"0a".repeat(32));
     assert_eq!(good.check(), Ok(()));
@@ -3387,6 +3388,7 @@ fn an_act_of_the_library_has_a_digest() {
         assert!(says(bad).check().is_err(), "{bad:?}");
     }
     assert!(serde_json::to_value(&good).unwrap().get("says").is_none());
+    assert!(serde_json::to_value(&good).unwrap().get("stays").is_none());
     // A reflex is the lamp's own: no agent and no computer is offered it.
     let hm = pai_msgs::NamedAct {
         name: "hm".into(),

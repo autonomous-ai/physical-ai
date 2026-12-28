@@ -348,6 +348,11 @@ def test_a_reflex_sounds_without_words_and_says_what_it_is():
     assert "reflex" not in told["nod"]
 
 
+def test_an_act_that_stays_says_so():
+    told = [act["name"] for act in acts(motion.Library(LAMP)) if act.get("stays")]
+    assert told == ["crouch", "sit", "stand_tall"]
+
+
 def test_a_recording_goes_straight_and_a_drawn_move_smoothly():
     for name, path in [("nod", "straight"), ("dance_529", None)]:
         with Script(LAMP, act=name) as script:
