@@ -2216,15 +2216,17 @@ impl Mind {
         }
     }
 
+    /// Whether the judge confirmed that the line `id` opens with the lamp's name.
+    fn is_named(&self, id: &str) -> bool {
+        (self.named.lock()).is_ok_and(|names| names.iter().any(|name| name == id))
+    }
+
     /// A second reading may have given the same line quite different words.
     /// The judge confirmed only the address it was shown.
     fn name_in(&self, id: &str, words: &str, why: Option<pai_msgs::CalledWhy>) -> bool {
         use pai_msgs::CalledWhy::{ForMe, Name};
         matches!(why, Some(ForMe | Name))
-            && self
-                .named
-                .lock()
-                .is_ok_and(|names| names.iter().any(|name| name == id))
+            && self.is_named(id)
             && self
                 .senses
                 .heard_line(id)
