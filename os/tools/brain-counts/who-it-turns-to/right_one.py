@@ -83,7 +83,7 @@ NOBODY = {"whose": {}, "there": set(), "near": set(), "facing": set(), "busy": F
 class Timeline:
     """What stood when: the newest value at a time."""
     def __init__(self, first):
-        self.at, self.value = [0], [first]
+        self.at, self.value, self.why = [0], [first], {}
 
     def add(self, at, value):
         self.at.append(at)
@@ -152,22 +152,25 @@ def played(focus, worlds, known, way):
     for change in focus:
         at, to = change["at"], change["to"]
         then = worlds.when(at)
-        if way and to is not None and not (change["why"] == "called" or change["came"] or to in then["facing"]):
+        # In a talk only a call takes it from whom it is with, also not somebody whose face is turned to it.
+        if way == 3 and then["open"] and change["why"] != "called" and to not in (None, now) and now is not None and now in then["there"]:
+            to = now
+        elif way and to is not None and not (change["why"] == "called" or change["came"] or to in then["facing"]):
             before = [one for one in settled[to] if one[0] < at]
             others = way == 2 and change["why"] in ("heard", "speaking") and before and not max(before)[1]
-            stays = way == 3 and then["open"] and change["why"] in ("heard", "speaking") and now not in (None, to) and now in then["there"]
-            if stays:
-                to = now
-            elif then["busy"] or others:
+            if then["busy"] or others:
                 to = now if now in then["there"] and not then["busy"] else None
         if to != now:
             now = to
             out.add(at, now)
+            out.why[at] = (change["why"], "a talk is open" if then["open"] else "busy" if then["busy"] else "neither",
+                           "turned to it" if to in then["facing"] else "not turned to it")
     return out
 
 
 def judge(focus, worlds, known, comes, as_it_was):
     right = {kind: [] for kind in KINDS}
+    right["why"] = collections.Counter()
     for one in known:
         at, who = one["at"], one["who"]
         if one["for_it"] and who:
@@ -186,6 +189,9 @@ def judge(focus, worlds, known, comes, as_it_was):
         went = any(to is not None and to != before for when, to in focus.within(at, one["settled"] + 500) if when > at)
         if before is not None and before != who and before in worlds.when(at)["there"] and len(worlds.when(at)["there"]) > 1:
             right["others, in a talk"].append(not went)
+            if went:
+                first = next(when for when, to in focus.within(at, one["settled"] + 500) if when > at and to is not None and to != before)
+                right["why"][focus.why.get(first)] += 1
         elif before is None and worlds.when(at)["busy"]:
             right["others, alone"].append(not went)
     for at, near in comes:
@@ -206,6 +212,10 @@ def show(worlds, focus, lines, verdicts, comes, bad):
             word = "too few" if of < 10 else "held" if got * 10 >= of * 9 else "**missed**"
             cells.append(f"{got} of {of} · {word}")
         print(f"| {kind} | " + " | ".join(cells) + " |")
+    print("\nWhere it went over to somebody else while it was with one, by the reason, the room, and whether they were turned to it:\n")
+    print("| | " + " | ".join(WAYS) + " |\n|---|" + "---:|" * len(WAYS))
+    for why in sorted({why for way in ways for why in way["why"] if why}, key=lambda why: -ways[0]["why"][why]):
+        print(f"| {' · '.join(str(part) for part in why)} | " + " | ".join(str(way["why"][why]) for way in ways) + " |")
     return ways
 
 
@@ -247,6 +257,10 @@ def test():
     rows = [(1_000, WORLD, state({"a": True}, busy=True)), (2_000, LINE, line("l1", "a")), (2_300, FOCUS, {"track": "a", "why": "heard"}),
             (4_000, VERDICT, verdict("l1", True))]
     assert all(way["for it"] == [True] for way in show(*read(rows)))
+    # b is turned to the lamp and talks with a colleague: in a talk with a that takes it over in every way but the last.
+    rows = [(1_000, WORLD, {**state({"a": True, "b": True})}), (1_100, FOCUS, {"track": "a", "why": "called"}), (5_000, LINE, line("l1", "b")),
+            (5_200, FOCUS, {"track": "b", "why": "heard"}), (7_000, VERDICT, verdict("l1", False))]
+    assert [way["others, in a talk"] for way in show(*read(rows))] == [[False], [False], [False], [True]]
     print("test: green")
 
 
