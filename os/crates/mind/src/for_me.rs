@@ -133,6 +133,8 @@ pub struct Heard {
     /// only once it is over, and whoever goes on with it behind its last word looked like somebody nobody had spoken to
     /// (#13006, 27 Dec).
     pub so_far: Option<String>,
+    /// In which language `words` were read, and what the reader told another language had of the same sound (contract 0.540).
+    pub other_reading: Option<(String, pai_msgs::OtherReading)>,
 }
 
 /// Room evidence for a provisional verdict. Keep neither the words of earlier
@@ -145,6 +147,7 @@ pub(crate) struct Room {
     sounds: Sounds,
     before: Vec<(u64, Who)>,
     words: String,
+    other_words: Option<String>,
     saying: Option<String>,
     overlap: Option<String>,
     noise: Option<u8>,
@@ -172,6 +175,10 @@ impl Room {
             .partition_point(|(event, _)| now.oldest.is_some_and(|oldest| *event < oldest));
         self.forgot_us == now.forgot_us
             && self.asked_with(&now.words)
+            && match (&self.other_words, &now.other_words) {
+                (Some(then), Some(now)) => crate::aloud::same_words(then, now),
+                (then, now) => then == now,
+            }
             && self.noise == now.noise
             && self.overlap == now.overlap
             && self.saying == now.saying
@@ -238,6 +245,7 @@ impl Heard {
             forgot_us: list.and_then(|list| list.forgot_us),
             who: self.who.clone(),
             words: self.words.clone(),
+            other_words: (self.other_reading.as_ref()).map(|(_, other)| other.words.clone()),
             saying: self.saying.clone(),
             overlap: self.overlap(),
             noise: noise_likelier(self.person_sure),
@@ -340,6 +348,7 @@ impl Heard {
             saying: None,
             asking: false,
             so_far: None,
+            other_reading: line.language.clone().zip(line.other_reading.clone()),
         })
     }
 }
@@ -575,6 +584,20 @@ pub fn told(heard: &Heard) -> String {
             quoted(own)
         ),
     };
+    if let Some((language, other)) = &heard.other_reading {
+        let name = |code: &str| {
+            let known = pai_msgs::LANGUAGES.iter().find(|(known, _)| *known == code);
+            known.map_or("another language", |(_, name)| name)
+        };
+        let _ = write!(
+            text,
+            "\nPeople here speak two languages, and you heard that as each of them. That is it as {}, of which you are surer. As {} \
+             the same sound was: {}",
+            name(language),
+            name(&other.language),
+            quoted(&other.words)
+        );
+    }
     text
 }
 
@@ -941,6 +964,39 @@ mod tests {
         }
     }
 
+    /// In a home with two languages the judge sees what each reader had: the lamp's name can stand in the other one alone. An answer
+    /// given on one other reading isn't kept for another.
+    #[test]
+    fn the_judge_is_told_the_line_in_both_languages() {
+        let with = |other: &str| Heard {
+            words: "Mấy giờ rồi?".into(),
+            other_reading: Some((
+                "vi".into(),
+                pai_msgs::OtherReading {
+                    language: "en".into(),
+                    words: other.into(),
+                },
+            )),
+            ..logo()
+        };
+        let text = told(&with("Hey Lamp, may you roy"));
+        assert!(text.contains("That is it as Vietnamese"), "{text}");
+        assert!(
+            text.ends_with("As English the same sound was: \"Hey Lamp, may you roy\""),
+            "{text}"
+        );
+        assert!(!told(&logo()).contains("two languages"));
+        let world = world(look(1), serde_json::json!([]));
+        let room = |other: &str| with(other).room(&world);
+        assert!(room("Hey Lamp, may you roy").still_applies(&room("hey lamp may you roy."), true));
+        assert!(!room("May you roy").still_applies(&room("Hey Lamp, may you roy"), true));
+        assert!(
+            !logo()
+                .room(&world)
+                .still_applies(&room("May you roy"), true)
+        );
+    }
+
     fn logo() -> Heard {
         Heard {
             words: "The one on the box.".into(),
@@ -957,6 +1013,7 @@ mod tests {
             saying: None,
             asking: false,
             so_far: None,
+            other_reading: None,
         }
     }
 
@@ -1430,6 +1487,7 @@ mod tests {
             saying: None,
             asking: false,
             so_far: None,
+            other_reading: None,
         };
         assert_eq!(
             told(&heard),

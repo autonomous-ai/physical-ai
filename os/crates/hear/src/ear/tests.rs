@@ -212,11 +212,12 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>) {
     }
 }
 
-/// Reads a whole recording: as the same words, and more of them when it is longer than two seconds.
+/// Reads a whole recording: as the same words, and more of them when it is longer than two seconds. Told that it is Vietnamese, it
+/// has other words and is surer of them.
 async fn reading(listener: TcpListener, asked: mpsc::UnboundedSender<(usize, String)>) {
-    let answer = |words: &str| {
+    let answer = |words: &str, sure: f64| {
         let body = format!(
-            r#"{{"results":{{"channels":[{{"alternatives":[{{"transcript":"{words}"}}]}}]}}}}"#
+            r#"{{"results":{{"channels":[{{"alternatives":[{{"transcript":"{words}","words":[{{"word":"{words}","confidence":{sure}}}]}}]}}]}}}}"#
         );
         let length = body.len();
         format!("HTTP/1.1 200 OK\r\ncontent-length: {length}\r\nconnection: close\r\n\r\n{body}")
@@ -231,7 +232,8 @@ async fn reading(listener: TcpListener, asked: mpsc::UnboundedSender<(usize, Str
                 Some(head.len() + 4 + length.parse::<usize>().ok()?)
             });
             if whole.is_some_and(|whole| got.len() >= whole) {
-                let _ = asked.send((got.len(), language_of(&text)));
+                let language = language_of(&text);
+                let _ = asked.send((got.len(), language.clone()));
                 let longer = got.len() > 2 * 32_000 + 1_000;
                 let words = if longer {
                     "better words and more"
@@ -240,8 +242,11 @@ async fn reading(listener: TcpListener, asked: mpsc::UnboundedSender<(usize, Str
                 };
                 // Voices that are told apart by their words have a time for each, as live.
                 let speech = &got[got.len() - spoken_in(&got)..];
-                let answer =
-                    so_far(speech, true).map_or_else(|| answer(words), |said| read_whole(&said));
+                let answer = match (language.as_str(), so_far(speech, true)) {
+                    ("vi", _) => answer("mấy giờ rồi", 0.9),
+                    (_, Some(said)) => read_whole(&said),
+                    (_, None) => answer(words, 0.5),
+                };
                 let _ = socket.write_all(answer.as_bytes()).await;
                 break;
             }
@@ -299,6 +304,11 @@ impl Room {
     }
 
     fn on(name: &str, topics: Topics) -> Self {
+        Self::with(name, topics, None)
+    }
+
+    /// In a home where `also` is spoken too.
+    fn with(name: &str, topics: Topics, also: Option<&str>) -> Self {
         // A socket's path is short, and a Mac's own folder for such files is not.
         let short = Some(std::env::temp_dir()).filter(|at| at.as_os_str().len() < 32);
         let root = short.unwrap_or("/tmp".into());
@@ -333,6 +343,7 @@ impl Room {
         let (door, of) = (HearingOpen::SERVICE, HearingOpen::TYPE);
         let door = Server::bind_private_for_test(&bus, door, of, "hear", allowed, caller);
         let services = Services {
+            also: also.map(str::to_owned),
             door: Door::new(door.unwrap()),
             live: service(format!("ws://{at}/listen")),
             by: HeardBy::Parakeet,
@@ -1113,6 +1124,39 @@ fn lines_are_heard_in_the_language_the_owner_chose() {
     assert_eq!(again.unwrap().unwrap().1, "es");
     chosen("en");
     assert_eq!(room.opens(), "en");
+}
+
+/// A home with two languages: a called line is read again in both, the surer one's words are its words, and the other's go along
+/// for whoever judges it. A line that nobody calls is read once, as in every home.
+#[test]
+fn a_called_line_is_read_in_both_languages_of_a_home() {
+    let mut room = Room::with("two", FOR_THE_LAMP, Some("vi"));
+    room.senses(true);
+    room.hears(1_000, true);
+    room.hears(700, false);
+    let line = room.over();
+    assert_eq!((&line.language, &line.other_reading), (&None, &None));
+    assert!(room.asked.try_recv().is_err(), "nobody called it");
+    room.called(&line.line);
+    assert_eq!(room.over().again, Some(ReadAgain::Coming));
+    let better = room.over();
+    assert_eq!(better.check(), Ok(()));
+    assert_eq!(
+        (better.words.as_deref(), better.language.as_deref()),
+        (Some("mấy giờ rồi"), Some("vi"))
+    );
+    let other = better.other_reading.expect("what the English one had");
+    assert_eq!(
+        (other.language.as_str(), other.words.as_str()),
+        ("en", "better words")
+    );
+    let mut asked = [
+        room.asked.try_recv().unwrap().1,
+        room.asked.try_recv().unwrap().1,
+    ];
+    asked.sort();
+    assert_eq!(asked, ["en", "vi"]);
+    assert!(room.asked.try_recv().is_err(), "each once");
 }
 
 #[test]

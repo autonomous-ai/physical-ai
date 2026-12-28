@@ -229,6 +229,8 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
                 cut_answer: false,
                 words_unknown: false,
                 again: None,
+                language: None,
+                other_reading: None,
             },
         )
         .unwrap();
@@ -420,6 +422,8 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             cut_answer: false,
             words_unknown: false,
             again: None,
+            language: None,
+            other_reading: None,
         };
         lines.publish_json(now, &said).unwrap();
     };

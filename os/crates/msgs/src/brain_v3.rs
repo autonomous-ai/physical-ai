@@ -1357,6 +1357,21 @@ pub struct HearingLine {
     /// follows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub again: Option<ReadAgain>,
+    /// In which language `words` were read, where two were asked: one of [`crate::SetupLanguage::CODES`]. They are the surer
+    /// reader's. It stands with each message's own words and can be another at the next.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    /// What the other of the two had of the same sound, for whoever judges the line: it can have the lamp's name where `words`
+    /// doesn't. A person said it, so whatever clears `words` clears it, and no memory and no list has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other_reading: Option<OtherReading>,
+}
+
+/// The reading of a line in the other of two languages ([`HearingLine::other_reading`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OtherReading {
+    pub language: String,
+    pub words: String,
 }
 
 /// The second reading of a final line (contract 0.265). Each [`ReadAgain::Coming`] has one of the others after it, on
@@ -1551,6 +1566,25 @@ impl HearingLine {
         }
         if self.words_unknown && (!self.r#final || self.words.is_some()) {
             return invalid("words_unknown is a final line's, with no words".into());
+        }
+        let known = |code: &String| crate::SetupLanguage::CODES.contains(&code.as_str());
+        if self
+            .language
+            .as_ref()
+            .is_some_and(|code| self.words.is_none() || !known(code))
+        {
+            return invalid("language is one of setup's, of the words".into());
+        }
+        if let Some(other) = &self.other_reading
+            && (!known(&other.language)
+                || self
+                    .language
+                    .as_ref()
+                    .is_none_or(|code| *code == other.language)
+                || other.words.trim().is_empty()
+                || other.words.len() > Self::WORDS_MOST)
+        {
+            return invalid("other_reading is some words in the other of two languages".into());
         }
         let fits = match self.again {
             None => true,

@@ -1144,6 +1144,8 @@ pub fn heard_line(
         cut_answer: false,
         words_unknown: false,
         again: None,
+        language: None,
+        other_reading: None,
     }
 }
 
