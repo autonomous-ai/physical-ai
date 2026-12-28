@@ -45,10 +45,11 @@ door.
 
 Every request is a streamed OpenAI chat completion at `{base}/chat/completions`, sent by
 `pai-mind`'s client at temperature 0.3, with `reasoning_effort: "none"` to turn thinking off, and
-no other field. **A step alone is asked at 1.0** (`THOUGHT_TEMPERATURE`, `Stream::thinking_with`): 0.3 is a reply's, and at it the
+no other field. **A step that only thinks is asked at 1.0** (`THOUGHT_TEMPERATURE`, `Stream::thinking_with`): 0.3 is a reply's, and at it the
 same scene gave nearly the same thought, 62 new ones in 100 steps against 98, with every record whole and as much of what is there
-(29 December, #13080; `os/tools/brain-counts/qwen/a_new_thought.py`). Every question beside it, whether something has happened,
-where a thing is, what was, keeps 0.3. **At start** the stream asks the route a one-line chat ("Say ok."), so a route
+(29 December, #13080; `os/tools/brain-counts/qwen/a_new_thought.py`). A step that is asked what it wants
+to do keeps 0.3: warmer it wished 22 moves an hour in the room, not 16. So does every question beside it, whether something has
+happened, where a thing is, what was. **At start** the stream asks the route a one-line chat ("Say ok."), so a route
 or a field the service refuses shows in the journal before any step: "its model answers (HTTP
 200): a chat in N ms", or "its model can't be reached: " and why. **A refusal says why:** a
 status the service gives is journaled with the service's reason, its error's `type`, `code`,

@@ -3417,32 +3417,34 @@ async fn where_a_thing_is_comes_from_a_question_of_its_own_at_every_step() {
     assert!(asked[0].contains(&base64(b"large 1")), "{}", asked[0]);
 }
 
-/// A step is asked at a thought's own temperature, and the questions beside it at a reply's: where a thing is goes to the
-/// other of the two.
+/// A step that only thinks is asked at a thought's own temperature. One that is asked what it wants to do is asked at a reply's:
+/// in its own time as something is new, and with somebody turned to it every time.
 #[tokio::test]
-async fn a_step_alone_is_asked_as_a_thought() {
-    let record = RECORD.replace("actions:", "attending: thing, the mug\nactions:");
-    let thinks = Scripted::new(vec![Turn::says(&[record.as_str()]); 2]);
-    let other = Scripted::new(vec![Turn::says(&[r#"{"x": 400, "y": 500}"#]); 2]);
+async fn a_step_that_only_thinks_is_asked_as_a_thought() {
+    let turns = || (0..8).map(|_| Turn::says(&[RECORD])).collect();
+    let (thinks, other) = (Scripted::new(turns()), Scripted::new(turns()));
     let mut stream = Stream::new(other.clone(), "opening".into()).thinking_with(thinks.clone());
-    let sees = Fresh {
-        frames: vec![Frame {
-            at_us: 900_000,
-            jpeg: b"small".to_vec(),
-            changed_pct: None,
-            large: None,
-            pose: None,
-        }],
-        ..Fresh::default()
+    let quiet = Fresh::default;
+    for (at, (fresh, view)) in [
+        (quiet(), awake()),
+        (quiet(), awake()),
+        (quiet(), awake()),
+        (new(), awake()),
+        (quiet(), awake()),
+        (quiet(), beside()),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        stream.poll((at as u64 + 1) * 10_000_000, &view, fresh);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let only = |asked: Vec<pai_mind::model::Asked>| -> Vec<bool> {
+        let weighed = |one: &pai_mind::model::Asked| one.words.contains(crate::weigh::WEIGHED);
+        asked.iter().map(weighed).collect()
     };
-    stream.poll(1_000_000, &awake(), sees);
-    until_said(&mut stream, 1_100_000, &awake()).await;
-    tokio::time::sleep(Duration::from_millis(20)).await;
-    assert!(!thinks.asked().is_empty());
-    let asked = other.asked();
-    assert_eq!(asked.len(), 1);
-    let asked = json!(asked[0].messages).to_string();
-    assert!(asked.contains("Where is the mug?"), "{asked}");
+    assert_eq!(only(thinks.asked()), [true; 3]);
+    assert_eq!(only(other.asked()), [false; 3]);
 }
 
 /// The camera closing lets the question of where a thing is go, as it carries a picture.

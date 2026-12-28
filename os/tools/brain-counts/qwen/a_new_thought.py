@@ -24,7 +24,7 @@ Real moments begun by the clock, spread over the day, each asked in every way, i
 it goes on by itself: the moment stays as it is, and each step gets the notes of the step before it. **Bar: new in 9 of 10, and in no chain under 8 of 10.**
 **Read, 29 Dec 00:29,** 100 steps each: new in 52 with `now`, 51 `lead`, 49 `nonote`, 61 `both`. In a scene that stays as it is it runs out of thoughts, however it is asked. So `comes`.
 **Read, 00:49:** 66 with `comes`, 62 `leads`, 55 `now`: eleven better, and far from 90. So `t0.7` and `t1.0`.
-**Read, 01:11: 98 of 100 at `t1.0`,** 85 at `t0.7`, 84 `comes0.7`, 62 `now`, each record whole; of what is there 99, 93, 96, 99; moves or says something 7, 2, 2, 9. So a step is asked at 1.0 (`THOUGHT_TEMPERATURE`)."""
+**Read, 01:11: 98 of 100 at `t1.0`,** 85 at `t0.7`, 84 `comes0.7`, 62 `now`, each record whole; of what is there 99, 93, 96, 99; moves or says something 7, 2, 2, 9. So a step that only thinks is asked at 1.0 (`THOUGHT_TEMPERATURE`)."""
 import argparse
 import collections
 import datetime
