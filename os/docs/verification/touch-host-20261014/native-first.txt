@@ -257,7 +257,7 @@ lampOS — build and test on Linux ARM64	build (release, the lamps' binaries)	20
 lampOS — build and test on Linux ARM64	build (release, the lamps' binaries)	2026-10-14T11:51:50.5148182Z   Downloaded heck v0.5.0
 lampOS — build and test on Linux ARM64	build (release, the lamps' binaries)	2026-10-14T11:51:50.5156834Z   Downloaded hashlink v0.12.2
 lampOS — build and test on Linux ARM64	build (release, the lamps' binaries)	2026-10-14T11:51:50.5167596Z   Downloaded futures-sink v0.3.34
-lampOS — build and test on Linux ARM64	build (release, the lamps' binaries)	2026-10-14T11:51:50.5203726Z   Downloaded futures-core v0.3.34
+lampOS — build and test on Linux ARM64	build (release, the lamps' binaries)	2026-10-14T11:51:50.5173726Z   Downloaded futures-core v0.3.34
 lampOS — build and test on Linux ARM64	build (release, the lamps' binaries)	2026-10-14T11:51:50.5181783Z   Downloaded cfg_aliases v0.1.1
 lampOS — build and test on Linux ARM64	build (release, the lamps' binaries)	2026-10-14T11:51:50.5187309Z   Downloaded hyper v1.12.0
 lampOS — build and test on Linux ARM64	build (release, the lamps' binaries)	2026-10-14T11:51:50.6401671Z   Downloaded crypto-common v0.2.2

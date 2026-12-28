@@ -17,11 +17,11 @@ All intervals below are milliseconds on the Lamp monotonic clock. `local_endpoin
 | 3 | The deepest point, the Challenger Deep, is about thirty-six thousand feet deep. | 918.512 | 1314.028 | 392.512 |
 | 4 | The average depth of the ocean is around twelve thousand feet. | 861.599 | 1024.696 | 161.932 |
 | 5 | Of course. Take your time, I'm here to listen. | 993.694 | 1174.160 | 174.860 |
-| 6 | Try picking just one very small task to finish next to get a little momentum going. | 1046.681 | 1140.776 | 90.520 |
+| 6 | Try picking just one very small task to finish next to get a little momentum going. | 1046.681 | 1140.776 | 90.517 |
 | 7 | Clear one immediate email or organize your immediate workspace for a quick sense of completion. | 940.148 | 1120.411 | 173.734 |
 | 8 | Understood. I will keep responses brief. | 843.444 | 1027.283 | 175.708 |
 
-Across eight samples: endpoint→provider audio median **929.330 ms**, range **843.444–1,046.681**; endpoint→first ALSA median **1,123.123 ms**, range **1,024.696–1,314.028**. Provider-audio→ALSA median **180.365 ms**, range **94.095–395.516**. Gate age median **174.314 ms**, range **90.520–392.512**; gate-open→ALSA median **4.753 ms**, range **1.168–8.136**. All startup gates opened on `covered`, with configured horizon 200 ms; this is not a measured 200 ms latency addition. Exact event times and all eight samples are in [results.json](results.json).
+Across eight samples: endpoint→provider audio median **929.330 ms**, range **843.444–1,046.681**; endpoint→first ALSA median **1,123.123 ms**, range **1,024.696–1,314.028**. Provider-audio→ALSA median **180.365 ms**, range **94.095–395.516**. Gate age median **174.314 ms**, range **90.517–392.512**; gate-open→ALSA median **4.753 ms**, range **1.168–8.136**. All startup gates opened on `covered`, with configured horizon 200 ms; this is not a measured 200 ms latency addition. Exact event times and all eight samples are in [results.json](results.json).
 
 Initial service-start→capture-prepared was **223.902 ms**, →capture-started **232.123 ms**, →provider-ready **2,071.877 ms**, →listening-ready **2,075.478 ms**. This readiness requires the actual capture/reference/provider state; it does not establish addressee perception.
 

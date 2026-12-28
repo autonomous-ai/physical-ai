@@ -441,7 +441,7 @@
       "startup_gate": {
         "opened_by": "covered",
         "horizon_ms": 200.0,
-        "age_since_first_audio_ms": 90.520,
+        "age_since_first_audio_ms": 90.517,
         "opened_at_us": 47993238176,
         "provider_event_to_gate_open_ms": 90.512,
         "gate_open_to_first_alsa_ms": 3.583,
@@ -574,7 +574,7 @@
     },
     "startup_gate_age_since_first_audio_ms": {
       "n": 8,
-      "minimum_ms": 90.520,
+      "minimum_ms": 90.517,
       "median_ms": 174.314,
       "maximum_ms": 392.512
     },
