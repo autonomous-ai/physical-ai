@@ -233,12 +233,12 @@ ASKS = r"\b(what|who|where|why|wonder|if)\b"
 
 def alone(day):
     """How a step began, and of its wishes how many go by time and how many ask themselves something. A skill's pick is left out. 148 wishes marked by hand (28 Dec): good were 17 of 17 that somebody's doing began, 32 of 38 that ask, 1 of 47 that go by time."""
-    began = {"somebody did something": [], "by the clock, somebody there": [], "by the clock, nobody there": []}
+    began = {f"{how}, {who} there": [] for how in ("something happened", "by the clock") for who in ("somebody", "nobody")}
     for at_ms, cause, question, text in day:
         if cause in ("clock", "change"):
             nobody = '"someone":false' in question
-            began["somebody did something" if cause == "change" else list(began)[1 + nobody]].append((at_ms, wished(cause, text)))
-    print(f"{'how the step began':<32}{'steps':>7}{'wished':>8}{'by time':>9}{'ask':>6}{'new':>6}   {'of 100 steps: wished':>21}{'by time':>9}{'ask':>6}{'new':>6}")
+            began[list(began)[2 * (cause == "clock") + nobody]].append((at_ms, wished(cause, text)))
+    print(f"{'how the step began':<34}{'steps':>7}{'wished':>8}{'by time':>9}{'ask':>6}{'new':>6}   {'of 100 steps: wished':>21}{'by time':>9}{'ask':>6}{'new':>6}")
     for name, some in began.items():
         why = [wish[1].split(" | ")[0].lower() for _, wish in some if wish]
         time = sum(bool(re.search(TIME, one)) for one in why)
@@ -253,7 +253,7 @@ def alone(day):
             new += not any(nouns(thought) <= about for _, about in before)
             before.append((at_ms, nouns(thought)))
         of = [100 * n / max(1, len(some)) for n in (len(why), time, asks, new)]
-        print(f"{name:<32}{len(some):>7}{len(why):>8}{time:>9}{asks:>6}{new:>6}   {of[0]:>21.1f}{of[1]:>9.1f}{of[2]:>6.1f}{of[3]:>6.1f}")
+        print(f"{name:<34}{len(some):>7}{len(why):>8}{time:>9}{asks:>6}{new:>6}   {of[0]:>21.1f}{of[1]:>9.1f}{of[2]:>6.1f}{of[3]:>6.1f}")
 
 
 def still(day):
