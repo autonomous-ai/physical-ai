@@ -5,6 +5,7 @@ One scene played a hundred times is one test a hundred times. Here each number g
 the same number: what is asked, when, and in which order. It writes in FOLDER `made.scene`, the talk's script `made.model.json`, for some
 the thinking's `made.thought.json`, and `cases.json`, what check.py counts, one line for each (`CASE ok` or `CASE bad`)."""
 
+import collections
 import json
 import os
 import random
@@ -1401,83 +1402,127 @@ def one_gone(number):
                                         {"again": True, "first_ms": 300, "every_ms": 5, "say": calm + " nothing"}]
 
 
-# An hour among people, by the numbers of 28 December, 15:12 to 16:43: the PM's tables on #13038 (8146465299, and the print of 17:08) until shape.py's.
+# An hour among people as it was for the lamp: 28 December, 15:12 to 16:43, the print of `brain-counts/afternoon/shape.py` (`27dec/echo/1732-shape-2.txt`), 571 lines
+# with words and 498 face numbers. Each list is the least, a tenth, a quarter, the middle, three quarters, nine tenths and the most; the first and last are picked.
+SHARES = (0, 0.1, 0.25, 0.5, 0.75, 0.9, 1)
 AMONG_PEOPLE = {
-    "lines a minute": 11.6,
-    "new face numbers a minute": 3.5,
-    # How long others talk on behind a call, in seconds, and how often the ear can tell their voice within that: 4 of 18.
-    "talk on": (6, 9, 14, 20, 27, 40, 60),
-    "told apart": 4 / 18,
+    "a line's words": (1, 1, 2, 3, 8, 17, 30),
+    "quiet until the next, s": (0.1, 0.2, 0.5, 1.8, 4.9, 10.5, 20),
+    "one face number lasts, s": (0.2, 0.2, 0.2, 0.7, 2.6, 7.1, 30),
+    # 210 came where nobody had just been, in 91 min; behind each came 288 / 498 more in the same place.
+    "faces a minute": 210 / 91,
+    "and again": 288 / 498,
+    "sounds with no word a minute": 1.4,
 }
-# Everybody's place in the picture, by hundredths: its middle, and how tall the face is.
-PLACES = ((14, 30), (31, 20), (70, 22), (87, 32), (60, 14))
-CHAT = ("I left the blue one at home", "she said the train was late again", "no, the other door", "we could walk there after lunch", "and then the whole shelf came down",
+# How long others talk on behind a call: a line with the name stood open for 20 s in the middle, and one in four for 120, the longest the ear lets one be.
+TALK_ON_S = (8, 16, 30, 60, 112)
+# In 2 of the 18 lines parted that afternoon the ear could tell the other voice at all (`27dec/hearing/1708-called-among.txt`).
+TOLD_APART = 2 / 18
+SHORT = {1: ("yeah", "right", "really", "maybe", "nice", "sure", "exactly", "Monday"), 2: ("oh no", "of course", "me too", "how much", "good point", "the blue one"),
+         3: ("I think so", "that was Monday", "over there, look", "who told you", "same as always", "not that one")}
+CHAT = ("I left the blue one at home", "she said the train was late again", "we could walk there after lunch", "and then the whole shelf came down",
         "did you ever hear back from the plumber", "it was colder than last year, I think", "put it next to the printer", "that's what I told him on Monday",
-        "nobody eats the green ones", "my brother has the same bag", "ask at the front desk, they know", "right, and who pays for it", "I'd rather sit by the window",
-        "the second half was much better than the first", "so we took the ferry instead", "hold on, let me find the picture", "it tastes a bit like pears",
-        "you have to turn it twice", "they close at six on Sundays", "I can't read my own writing", "well, that explains the noise", "two tickets, and one for the dog",
+        "nobody eats the green ones", "my brother has the same bag", "ask at the front desk, they know", "I'd rather sit by the window",
+        "the second half was much better than the first", "so we took the ferry instead", "let me find the picture", "it tastes a bit like pears",
+        "you have to turn it twice", "they close at six on Sundays", "I can't read my own writing", "that explains the noise", "two tickets, and one for the dog",
         "he plays the cello now, of all things")
 MORE_ASKS = (("how many days has a leap year", "Three hundred and sixty six."), ("what color do blue and yellow make", "Green."), ("what is the capital of Chile", "Santiago."),
              ("how many legs has a beetle", "Six."), ("what is nine times nine", "Eighty one."), ("what month comes after May", "June."))
 
 
+def as_it_was(draw, what):
+    """One of those, as often as it was."""
+    share, seen = draw.random(), AMONG_PEOPLE[what]
+    n = next(n for n in range(1, len(SHARES)) if share <= SHARES[n])
+    return seen[n - 1] + (seen[n] - seen[n - 1]) * (share - SHARES[n - 1]) / (SHARES[n] - SHARES[n - 1])
+
+
+def chat(draw, words):
+    if words in SHORT:
+        return draw.choice(SHORT[words])
+    said = []
+    while len(said) < words:
+        said += draw.choice(CHAT).split()
+    return " ".join(said[:words]).rstrip(",")
+
+
 def afternoon(draw):
-    """Ten minutes with six people around the lamp, who talk to each other nearly all the time. Twelve times one of them calls it: four times the others are
-    quiet by then, eight times somebody talks on in the same line. The faces get new numbers as they turn. The models are right and as quick as
-    ours. The thinking does nothing, so whatever the lamp says beside its answers it says for no reason."""
-    much, end = AMONG_PEOPLE, 600
-    events, turns, cases, asked = [(3, "arrive"), (5, "sit")], [], [], []
-    for guest, (middle, tall) in enumerate(PLACES, 1):
-        comes = draw.uniform(4, 40)
-        events.append((comes, f"guest {guest} arrives {middle} {tall}"))
-        # Somebody goes out for a while, longer than the lamp takes them for still there.
-        if guest == 2:
-            goes = draw.uniform(200, 280)
-            events += [(goes, f"guest {guest} leaves"), (goes + draw.uniform(100, 140), f"guest {guest} arrives {middle} {tall}")]
-    turned = 0
-    for at_s in range(50, end - 10, round(60 / much["new face numbers a minute"])):
-        guest, turned = draw.choice((1, 3, 4, 5)), turned + 1
-        events += [(at_s, f"guest {guest} looks away"), (at_s + 1, f"guest {guest} new"), (at_s + draw.uniform(2, 6), f"guest {guest} looks back")]
-    hows = ["alone"] * 4 + ["among"] * 8
-    draw.shuffle(hows)
-    asks = iter(draw.sample(QUESTIONS + MORE_ASKS, len(hows)))
-    calls = [50 + (end - 110) / len(hows) * n + draw.uniform(0, 12) for n in range(len(hows))]
-    now, asides = 45.0, 0
+    """Twelve minutes near people who talk to each other. Most of the time nobody is near; a face shows for a second or two, and again under another number. Ten times
+    somebody calls the lamp, oftener than on that afternoon (three times in twelve minutes), so that a play shows something: five times the others are quiet, five times
+    somebody talks on in the same line. The models are right and as quick as ours. The thinking does nothing, so what the lamp says beside its answers it
+    says for no reason."""
+    end, events, turns, cases, asked, again = 720, [], [], [], [], []
+    # How often each has a new number, and from when they may show up anew.
+    numbers, free = collections.Counter(), collections.Counter()
+
+    def shows(guest, since, until):
+        """That face is there, under the number the eyes give it now."""
+        middle, tall = draw.randint(15, 85), draw.randint(12, 34)
+        events.extend([(since, f"guest {guest} arrives {middle} {tall}"), (until, f"guest {guest} leaves"), (until + 0.01, f"guest {guest} new")])
+        numbers[guest] += 1
+
+    calls, asks = [], iter(draw.sample(QUESTIONS + MORE_ASKS, 10))
+    behind, hows = list(TALK_ON_S), ["alone"] * 5 + ["among"] * 5
+    draw.shuffle(behind), draw.shuffle(hows)
+    now, asides, sounds, next_call = 12.0, 0, 0, 20.0
     while now < end - 12:
-        if calls and now >= calls[0]:
-            calls.pop(0)
-            how, (question, answer), caller = hows.pop(), next(asks), draw.choice((1, 3, 4, 5))
+        if hows and now >= next_call:
+            how, (question, answer) = hows.pop(), next(asks)
             call = f"Hey Lamp, {question}?"
             over = now + 0.35 * len(call.split()) + 0.5
-            case = {"how": how, "call": call, "answer": answer}
+            case = {"how": how, "call": call, "answer": answer, "seen": draw.random() < 0.5}
+            calls.append((now, over, case["seen"]))
+            events.append((now, f"guest 9 speaks {at(over)} {call}"))
             if how == "among":
-                other = draw.choice([guest for guest in (1, 3, 4, 5) if guest != caller])
-                until = min(over + draw.choice(much["talk on"]), end - 6)
-                known = at(draw.uniform(over + 2, until)) if draw.random() < much["told apart"] and until > over + 3 else "never"
-                words = []
-                while len(words) < (until - over) / 0.4:
-                    words += draw.choice(CHAT).replace(",", "").split()
-                events += [(now, f"guest {caller} speaks {at(over)} {call}"), (over - 0.2, f"guest {other} talks on {at(until)} {known} {' '.join(words)}")]
+                until = over + behind.pop()
+                known = at(draw.uniform(over + 2, until)) if draw.random() < TOLD_APART else "never"
+                events.append((over - 0.2, f"guest 8 talks on {at(until)} {known} {chat(draw, int((until - over) / 0.4)).replace(',', '')}"))
                 case.update(talks_on_s=round(until - over, 1), told_apart=known != "never")
-                now = until + draw.uniform(0.5, 3)
+                now = until + 0.5
             else:
-                events.append((now, f"guest {caller} speaks {at(over)} {call}"))
                 now = over + draw.uniform(5, 8)
+            # So that each of those to come has its room.
+            left = end - 30 - now - sum(behind) - 5 * len(hows)
+            next_call = now + left / max(len(hows), 1) * draw.uniform(0.4, 0.9)
             cases.append(case)
             turns.append({"when": question, "again": True, "first_ms": 500, "say": answer})
             theirs = json.dumps({"theirs": call, "finished": True})
             asked += [{"first": "Work out which words belong to the person calling you", "when": question, "again": True, "first_ms": 700, "say": theirs},
                       {"when": f'said: "{call}', "again": True, "first_ms": 300, "say": "lamp"}]
             continue
-        line = draw.choice(CHAT)
-        over, asides = now + 0.35 * len(line.split()) + 0.3, asides + 1
-        events.append((now, f"guest {draw.choice((1, 3, 4, 5))} speaks {at(over)} {line}"))
-        now = over + max(draw.expovariate(1 / max(60 / much["lines a minute"] - 2.8, 0.1)), 0.3)
-    cases += [{"how": "beside", "asides": asides}, {"how": "same face", "turned": turned}]
+        words = round(as_it_was(draw, "a line's words"))
+        over = now + 0.35 * words + 0.25
+        if draw.random() < 0.18:   # 1.4 of 7.7 a minute had no word
+            events.append((now, f"sound {at(over)}"))
+            sounds += 1
+        else:
+            events.append((now, f"guest {draw.choice((6, 7))} speaks {at(over)} {chat(draw, words)}"))
+            asides += 1
+        now = over + as_it_was(draw, "quiet until the next, s")
+    if hows:
+        raise ValueError(f"{len(hows)} calls found no room")
+    # Whoever calls and is seen is near while they do. The others come and go by their own time, one or two at once.
+    for since, until, seen in calls:
+        if seen:
+            shows(9, since - 1, until + 3)
+    now, guest = 10.0, 1
+    while (now := now + draw.expovariate(AMONG_PEOPLE["faces a minute"] / 60)) < end - 40:
+        guest, first = guest % 5 + 1, True
+        since = max(now, free[guest])
+        middle, tall = draw.randint(15, 85), draw.randint(12, 34)
+        while first or draw.random() < AMONG_PEOPLE["and again"]:
+            until = since + as_it_was(draw, "one face number lasts, s")
+            events += [(since, f"guest {guest} arrives {middle} {tall}"), (until, f"guest {guest} leaves"), (until + 0.01, f"guest {guest} new")]
+            if not first:
+                again.append(f"guest{guest}-{numbers[guest]}")
+            numbers[guest] += 1
+            first, since = False, until + draw.uniform(0.3, 2.5)
+        free[guest] = since + 4
+    cases += [{"how": "beside", "asides": asides, "sounds": sounds}, {"how": "same face", "again": again}]
     asked.append({"again": True, "first_ms": 300, "every_ms": 10, "say": "person"})
     nothing = ("seeing: people\nlistening: they talk to each other\nthe people: nobody new\nthe mood: calm\nawareness: the room\nthought: nothing\nattending: nothing\n"
                "habits: nothing\naction selection: no action\nlearning: nothing\nmy notes: nothing\nactions: none")
-    return events + [(end, "end")], turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, [
+    return [one for one in events if one[0] < end] + [(end, "end")], turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, [
         {"first": "these are your skills, each with what it is for", "again": True, "first_ms": 900, "say": "none"},
         {"again": True, "first_ms": 1200, "every_ms": 5, "say": nothing}], asked
 

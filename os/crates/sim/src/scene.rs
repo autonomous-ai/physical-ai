@@ -2158,9 +2158,14 @@ fn play_paced(
         }
         // The look: the face while in view, an empty list while not.
         let tall = if person.far { FAR_SIZE } else { FACE_SIZE };
-        if person.in_view {
+        // Somebody is there, whichever of them: the nearest is the tallest.
+        let nearest = (guests.values().filter_map(|guest| guest.there))
+            .map(|(_, tall)| tall)
+            .chain(person.in_view.then_some(tall))
+            .max_by(f32::total_cmp);
+        if let Some(size) = nearest {
             person.last_us = Some(now_us);
-            out.near.publish_json(now_us, &EyesNear { size: tall })?;
+            out.near.publish_json(now_us, &EyesNear { size })?;
         }
         let side = person
             .arrived_us
@@ -3345,6 +3350,31 @@ mod tests {
                 "scene0, guest2-0 away",
             ]
         );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// With guests alone there, the eyes and the room say that somebody is.
+    #[test]
+    fn a_guest_alone_is_somebody_near() {
+        let dir = folder("guest");
+        let events = parse("0:02 guest 1 arrives 30 40\n0:04 guest 1 leaves\n0:05 end\n").unwrap();
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut seen = Vec::new();
+        play(&events, &clock, &bus, |at| {
+            if [1, 3].contains(&at.as_secs()) && at.subsec_millis() == 0 {
+                let near = bus.latest(EyesNear::TOPIC).unwrap();
+                let someone = bus.latest(RoomPresence::TOPIC).unwrap().unwrap();
+                let someone = someone.parse::<RoomPresence>().unwrap().someone;
+                seen.push((
+                    near.map(|near| near.parse::<EyesNear>().unwrap().size),
+                    someone,
+                ));
+            }
+            true
+        })
+        .unwrap();
+        assert_eq!(seen, [(None, false), (Some(0.4), true)]);
         let _ = fs::remove_dir_all(&dir);
     }
 
