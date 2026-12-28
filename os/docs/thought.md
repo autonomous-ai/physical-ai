@@ -475,7 +475,7 @@ in the moment and in the time so far.
 **Whose time it is** (`Stream::whose_time`, `View::with_it`, `OwnTime`). A moment says "Somebody is turned to you or talking with you now.", or
 "You have the time to yourself:" and then either "you are on your own" or "the people here are busy without you, none of them turned to
 you or talking with you" (where the eyes can't tell which way somebody is turned, in the dark, out of the picture or with the slide shut, "nobody here is
-talking with you, and you can't see whether anybody is turned to you": no direction that no eye saw, contract 0.486), for how long, and how often its body has moved in that time and when last, by whoever's wish, and beside it how often its head came to rest looking elsewhere with no act under way, by its base in the pictures (`OwnTime::stood`); an act counts once,
+talking with you, and you can't see whether anybody is turned to you": no direction that no eye saw, contract 0.486), for how long, and how often its body has moved in that time and when last, by whoever's wish, its head come to rest pointing elsewhere with no act under way among them, by its base in the pictures (`OwnTime::stood`); an act counts once,
 and not again for what it is drawn with. A time that was so already as the program started is told as "at least". While its voice owes somebody
 an answer, or somebody is in need, it has no time to itself either, and neither is said: they may be out of the room, and each has its
 own line. `steps.md` goes by it: with somebody the curious kid, else the cat on its windowsill.

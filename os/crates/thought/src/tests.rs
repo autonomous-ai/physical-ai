@@ -8348,10 +8348,10 @@ async fn a_moment_says_whose_time_it_is_and_how_often_it_has_moved() {
     }
 }
 
-/// Its head comes to rest pointing elsewhere and no act turned it there: it looked, and is told so beside its acts. A breath, a turn still
+/// Its head comes to rest pointing elsewhere and no act turned it there: that is a move as an act is. A breath, a turn still
 /// under way, and where an act leaves it are none.
 #[tokio::test]
-async fn a_look_elsewhere_is_told_beside_what_it_did() {
+async fn a_look_elsewhere_is_a_move() {
     const S: u64 = 1_000_000;
     let model = Scripted::new(vec![Turn::says(&[RECORD]); 40]);
     let mut stream = Stream::new(model.clone(), "opening".into());
@@ -8409,34 +8409,29 @@ async fn a_look_elsewhere_is_told_beside_what_it_did() {
             32,
             &still,
             frames(31 * S, &[0.7, 0.7, 0.7], 0.0),
-            "you have only turned to look elsewhere, once, last 0 s ago.",
+            "you have moved once, last 0 s ago.",
         ),
         (
             40,
             &still,
             frames(35 * S, &[0.0, 0.0], 0.0),
-            "you have only turned to look elsewhere, 2 times, last 4 s ago.",
+            "you have moved 2 times, last 4 s ago.",
         ),
         // An act turns it, and leaves it elsewhere: that is the act.
         (
             50,
             &acts,
             frames(49 * S, &[0.0, 0.9, 0.9], 0.0),
-            "you have only turned to look elsewhere, 2 times, last 14 s ago.",
+            "you have moved 2 times, last 14 s ago.",
         ),
         // Taken while the act still held the head aside, and come after its end.
         (
             52,
             &still,
             frames(49 * S + 500_000, &[0.9, 0.9], 0.0),
-            "you have only turned to look elsewhere, 2 times, last 16 s ago.",
+            "you have moved 2 times, last 16 s ago.",
         ),
-        (
-            62,
-            &still,
-            moved,
-            "you have moved once, last 2 s ago, and turned to look elsewhere 2 times, last 26 s ago.",
-        ),
+        (62, &still, moved, "you have moved 3 times, last 2 s ago."),
     ] {
         stream.poll(at_s * S, view, fresh);
         until_said(&mut stream, at_s * S, view).await;

@@ -182,9 +182,9 @@ impl Talk {
 
 /// A time in which nobody is with the lamp ([`View::with_it`]): since when, how often its body has moved in it, by whoever's wish,
 /// and when last. Told, or it doesn't know how restless it has been: on 28 December it moved some 1,900 times among people who were
-/// busy with each other. A glance ends that time, and the count with it. Beside it how often its head came to rest pointing elsewhere with
-/// no act under way, and when last: a look is no act, and with its base swung round 40 degrees a moment ago the lamp was told that it
-/// had last moved nine minutes ago (29 Dec, #13080).
+/// busy with each other. A glance ends that time, and the count with it. A move is an act that ended, and its
+/// head come to rest pointing elsewhere with no act under way: with its base swung round 40 degrees a moment ago the lamp was told that
+/// it had last moved nine minutes ago (29 Dec, #13080). In the same words: with a sentence of its own for the looks it had fewer new thoughts.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct OwnTime {
     since_us: u64,
@@ -192,8 +192,6 @@ struct OwnTime {
     from_start: bool,
     moved: u32,
     last_us: Option<u64>,
-    looked: u32,
-    looked_us: Option<u64>,
     /// Which way it pointed at rest, by its base; none while an act has the body, and until it rests after one.
     rests: Option<f64>,
     /// Until when an act was seen to have it: a picture from before that comes later.
@@ -226,8 +224,8 @@ impl OwnTime {
             Some(was) if !elsewhere(was) => {}
             was => {
                 if was.is_some() {
-                    self.looked += 1;
-                    self.looked_us = Some(at_us);
+                    self.moved += 1;
+                    self.last_us = self.last_us.max(Some(at_us));
                 }
                 self.rests = Some(base_yaw);
             }
@@ -247,22 +245,16 @@ impl OwnTime {
         };
         let least = if self.from_start { "at least " } else { "" };
         let long = for_how_long(now_us.saturating_sub(self.since_us));
-        let times = |n: u32, last_us: u64| {
-            let times = match n {
-                1 => "once".to_owned(),
-                n => format!("{n} times"),
-            };
-            format!("{times}, last {}", ago(now_us.saturating_sub(last_us)))
-        };
-        let moved = self.last_us.map(|last| times(self.moved, last));
-        let looked = self.looked_us.map(|last| times(self.looked, last));
-        let moved = match (moved, looked) {
-            (Some(moved), Some(looked)) => {
-                format!("you have moved {moved}, and turned to look elsewhere {looked}")
+        let moved = match self.last_us {
+            Some(last) => {
+                let times = match self.moved {
+                    1 => "once".to_owned(),
+                    n => format!("{n} times"),
+                };
+                let ago = ago(now_us.saturating_sub(last));
+                format!("you have moved {times}, last {ago}")
             }
-            (Some(moved), None) => format!("you have moved {moved}"),
-            (None, Some(looked)) => format!("you have only turned to look elsewhere, {looked}"),
-            (None, None) => "you haven't moved".to_owned(),
+            None => "you haven't moved".to_owned(),
         };
         format!(
             "You have the time to yourself: {who}, for {least}{long} now. In that time {moved}.\n"
@@ -5194,8 +5186,6 @@ impl Stream {
                 from_start,
                 moved: 0,
                 last_us: None,
-                looked: 0,
-                looked_us: None,
                 rests: None,
                 acts_until_us: 0,
                 seen: None,
