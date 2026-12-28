@@ -364,9 +364,11 @@ def check(page, at, bus):
     if still:
         low, _ = span(still.groups())
         say("that it hasn't moved", None if low < 5_000 or not bus.around("body/joint_states", at) or at - low < began else "its joints had turned" if bus.moved(at - low + 2_000, at - NEAR_MS) else "")
-    moved = find(r"You have the time to yourself: .* In that time you have moved (?:once|\d+ times), last " + LONG + " ago")
+    # What it did and, since 29 December, where it only looked: whichever was later is what it says of its last move.
+    own = find(r"You have the time to yourself: .* In that time you have (?:moved|only turned to look elsewhere)[^\n]*")
+    moved = re.findall(r"last " + LONG + " ago", own[0]) if own else []
     if moved:
-        low, _ = span(moved.groups())
+        low = min(span(one)[0] for one in moved)
         say("how long ago it last moved", None if low < 5_000 or not bus.around("body/joint_states", at) or at - low < began else "its joints had turned since" if bus.moved(at - low + 3_000, at - NEAR_MS) else "")
     light = find(r"Your light now: (?:(off)|([a-z ]+) at level (\d))")
     if light:
@@ -597,6 +599,9 @@ def test():
     assert told(1490, "Your body: standing, 70% up, for 1 min.")["for how long its body has stood so"] == "" and told(1490, "Your body: standing, 70% up, for 3 min.")["for how long its body has stood so"] == "it hadn't stood so that long"
     alone = "You have the time to yourself: you are on your own, for {} now. In that time you {}."
     of = lambda s, line, kind: told(s, line)[kind]
+    for what, wrong in (("have moved once, last 1 min ago, and turned to look elsewhere 2 times, last 40 s ago", ""), ("have only turned to look elsewhere, 2 times, last 40 s ago", ""),
+                        ("have moved once, last 2 min ago, and turned to look elsewhere once, last 1 min ago", "its joints had turned since")):
+        assert of(1340, alone.format("2 min", what), "how long ago it last moved") == wrong, what
     turns = list(bus.turned())
     assert [(round((at - t) / 1000), joint, act) for at, _, _, joint, act in turns][:1] == [(1300, 0, None)], turns
     send(1295, "act/progress", id="a", status="running", what="act.lean")
