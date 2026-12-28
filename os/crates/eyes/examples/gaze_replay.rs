@@ -6,7 +6,7 @@
 //! through `gaze::Fused` and `gaze::Blend` (the eyes' reader), and each
 //! one's `gaze::Votes`, as the look loop and the bus do. One line of
 //! numbers per look: the face's size and box, the mesh's six features, each
-//! reader's angle and vote; never a point of the mesh, and no picture is
+//! reader's angle and vote, and the raw angles if available. No mesh point or picture is
 //! written. A tool for the laptop and the lamp kits (built for aarch64, run
 //! on a lamp over frames taken from `camera/image`, which the kit deletes
 //! after); nothing deploys it.
@@ -51,6 +51,7 @@ struct Looked {
     head_iris: Option<f32>,
     fused: Option<f32>,
     blend: Option<f32>,
+    xgaze: Option<gaze::Reading>,
 }
 
 fn eth(model: &Arc<TypedRunnableModel>, patch: &[u8]) -> Result<[f32; 2]> {
@@ -110,6 +111,12 @@ fn one(
             .transpose()?,
         None => None,
     };
+    // Keep the model's own angle separate from the two mapped readers.
+    // A missing patch must not count as a prediction from the mesh fallback.
+    looked.xgaze = angles.map(|[pitch, yaw]| gaze::Reading {
+        pitch_deg: pitch.to_degrees(),
+        yaw_deg: yaw.to_degrees(),
+    });
     let look = |model| gaze::Look {
         landmarks: &landmarks,
         face,
@@ -259,6 +266,9 @@ fn main() -> Result<()> {
             "head_iris_deg": look.head_iris.map(round),
             "fused_deg": look.fused.map(round),
             "blend_deg": look.blend.map(round),
+            "xgaze_deg": look.xgaze.map(|r| round(r.angle_deg())),
+            "xgaze_pitch_deg": look.xgaze.map(|r| round(r.pitch_deg)),
+            "xgaze_yaw_deg": look.xgaze.map(|r| round(r.yaw_deg)),
             "looking_head_iris": look.eyes_px.and(votes_head.looking(1, read.at_us)),
             "looking_fused": look.eyes_px.and(votes_fused.looking(1, read.at_us)),
             "looking_blend": look.eyes_px.and(votes_blend.looking(1, read.at_us)),
