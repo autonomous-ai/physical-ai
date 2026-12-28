@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Two pictures of one place: does the lamp's second look keep somebody who only sits another way apart from what is new there? (`describe.rs`, `describe-again.md`)
 
-In an office 53 of the 66 "different there now" an hour were about somebody, and each asked the thinking what it wants to do (28 Dec, `with-me/what_is_different.py`). So the question
-has a line for each now: `they:` for somebody who is in both pictures, `who:` for who came or went, `new:` for a thing. `new:` is a reason to act, `who:` until the room is busy. Asked as the program asks it, at 0.3, both pictures 320 wide.
+In an office 53 of the 66 "different there now" an hour were about somebody, and each asked the thinking what it wants to do (28 Dec, `with-me/what_is_different.py`). So beside `new:`,
+which stays as it is and is told, the model says of what kind it is: `thing:` yes or no, `who:` yes or no. A thing is a reason to act, who came or went until the room is busy, how somebody
+sits never. Asked as the program asks it, at 0.3, both pictures 320 wide, and judged by what the program makes of the answer, not by its words.
 
     URL=… KEY=… python3 -B apart.py [--rounds 1] [--ways was,now]      114 calls a round. A refusal or two failures in a row end it
     python3 -B apart.py --dry [FOLDER]                                  fetches and makes the pictures, asks nobody
@@ -13,20 +14,22 @@ The pictures: two stills of a recording with a standing camera, 22 s apart, of s
 
 | case | the two pictures | right | how many |
 |---|---|---|---:|
-| moved | the first still, the second | `new` and `who` are empty | 9 |
-| came | the first, the second with the box | `new` names the box | 9 |
-| gone | the second with the box, the first | `new` names the box | 9 |
-| lit | the first with a dark screen, the second with it lit | `new` names the screen | 9 |
-| somebody came | nobody, then somebody; once a child that runs in beside somebody | `who` names somebody, and `new` is empty or names no person | 6 |
-| somebody went | the same the other way round | the same | 6 |
-| same | the same picture twice | `new` is empty | 9 |
+| moved | the first still, the second | neither a thing nor who | 9 |
+| came | the first, the second with the box | a thing | 9 |
+| gone | the second with the box, the first | a thing | 9 |
+| lit | the first with a dark screen, the second with it lit | a thing | 9 |
+| somebody came | nobody, then somebody; once a child that runs in beside somebody | who, and no thing | 6 |
+| somebody went | the same the other way round | who, and no thing | 6 |
+| same | the same picture twice | neither | 9 |
 
-`was` is the question of the third build of 29 December, which has one line for both: what stands there asks the thinking.
+`was` is the question of the third build of 29 December, without the two: whatever is different asks the thinking. Right is there that it asks, and in `moved` and `same` that it doesn't.
 **Read, 02:27, the first text on nine other people:** moved 5 of 9 (`was` 1), came 9, gone 7, same 9: missed. `new:` stood first there and took in the people as well, and it left out who came in and what is lit
 (Brain Loop). `object` wasn't taken for the box, twice under `was`.
 **02:45, the second text, `they` and `new` alone, on nine others:** moved 8, came 9, gone 7 (`was` 9), lit 8, somebody came and went 5 of 5, same 9: missed by `gone`, and in a full office who comes and goes had to be apart.
-**Bars, before any run of this text,** for `now`: moved 8 · came 8 · gone 8 · lit 7 · somebody came 5, went 5 · same 9; in came, gone and lit at most one under `was` · of the moved, `they` says
-something wherever `was` did, but for two · every answer has its line `seen`. *If `was` names nothing in most of `moved` either, the pictures don't show the fault and nothing is proven.*"""
+**03:01, the third, a line of words for each of three kinds, on nine others:** moved 7, came 7, gone 6, lit 6, somebody came and went 0 of 12: `who` was right in all twelve, and `new` said it once more; "nobody
+came" stood in `who` as if it were somebody. So words can't be the drawers, and it is asked with a yes or a no.
+**Bars, before any run of this form,** for `now`: moved 8 · came 8 · gone 8 · lit 7 · somebody came 5, went 5 · same 9 · both yes-or-no lines are there in every answer that says something is different.
+*If `was` asks in few of `moved`, the pictures don't show the fault and nothing is proven.*"""
 import argparse, base64, collections, hashlib, json, os, pathlib, re, subprocess, sys, tempfile, time, urllib.error, urllib.request  # noqa: E401
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -38,9 +41,6 @@ WAYS = {"was": HERE / "was.md", "now": OS / "deploy/robots/lamp/thought/describe
 CASES = {"moved": ("first", "second"), "came": ("first", "second box"), "gone": ("second box", "first"), "lit": ("first dark", "second lit"),
          "somebody came": ("without", "with"), "somebody went": ("with", "without"), "same": ("first", "first")}
 WHO = ("somebody came", "somebody went")
-BOX = re.compile(r"(?i)\b(box|package|parcel|present|gift|ribbon|cube|block|container|case|object|item|thing)\b")
-SCREEN = re.compile(r"(?i)\b(screen|monitor|display|laptop|computer|tablet|tv|television|panel|frame|window|lit|glow\w*)\b")
-SOMEBODY = re.compile(r"(?i)\b(somebody|someone|person|people|man|woman|child|boy|girl|kid|toddler|baby|they|nobody|he|she)\b")
 WORDS = "Two pictures of the same place, the older one first. The one you last wrote down was taken 22 s ago, the one you see now 0 s ago."
 SMALL, WIDE = 320, 800
 
@@ -105,25 +105,25 @@ def made(still, folder, number):
 
 
 def read(answer):
-    """The labelled lines at its end, as `describe::read` has them; a word for nothing is nothing."""
+    """(what is different, whether a thing is, whether somebody came or went, whether both were answered), as `describe::read` and `describe::New` have it."""
     said = {}
     for line in reversed([line.strip() for line in answer.splitlines() if line.strip() and not line.strip().startswith("```")]):
-        found = re.match(r"^\W*(changed|new|they|who|seen)\W*?:[ *]*(.*)$", line, re.I)
+        found = re.match(r"^\W*(changed|new|thing|who|seen)\W*?:[ *]*(.*)$", line, re.I)
         if not found or found[1].lower() in said:
             break
         said[found[1].lower()] = found[2].strip()
-    yes = not said.get("changed", "yes").strip(" .*").lower().startswith("no")
-    empty = lambda text: text.strip().rstrip(".").lower() in ("", "none", "nothing")
-    line = lambda name: "" if not yes or empty(said.get(name, "")) else said[name]
-    return line("new"), line("they"), line("who"), not yes or bool(said.get("seen"))
+
+    def yes(name):
+        word = (re.findall(r"[^\W_]+", said.get(name, "")) or [""])[0].lower()
+        return {"yes": True, "no": False}.get(word)
+    new = "" if yes("changed") is False else said.get("new", "")
+    return new, bool(new) and yes("thing") is not False, bool(new) and yes("who") is True, None not in (yes("thing"), yes("who"))
 
 
-def right(case, new, who, way):
+def right(case, thing, who, way):
     if case in ("moved", "same"):
-        return not new and not who
-    if case in WHO:
-        return bool(SOMEBODY.search(new)) if way == "was" else bool(who) and not SOMEBODY.search(new)
-    return bool((SCREEN if case == "lit" else BOX).search(new))
+        return not thing and not who
+    return who and not thing if case in WHO and way != "was" else thing
 
 
 def asked(prompt, older, newer):
@@ -144,7 +144,6 @@ def run(shown, ways, rounds, ask):
             for case, (older, newer) in CASES.items():
                 if older not in one or newer not in one:
                     continue
-                told = {}
                 for way in ways:
                     try:
                         answer, failed = ask(prompts[way], one[older], one[newer]), 0
@@ -156,15 +155,12 @@ def run(shown, ways, rounds, ask):
                             return sums
                         time.sleep(20)
                         continue
-                    new, they, who, whole = told[way] = read(answer)
+                    new, thing, who, both = read(answer)
                     sums[way, case] += 1
-                    sums[way, case, "right"] += right(case, new, who, way)
-                    sums[way, "answers"] += 1
-                    sums[way, "whole"] += whole
-                    print(f"{number} · {case} · {way} · {'right' if right(case, new, who, way) else 'WRONG'} · new: {new or '-'} · who: {who or '-'} · they: {they or '-'}", flush=True)
-                if case == "moved" and len(told) == 2 and told["was"][0]:
-                    sums["somebody told, was"] += 1
-                    sums["somebody told, now"] += bool(told["now"][1])
+                    sums[way, case, "right"] += right(case, thing, who, way)
+                    sums[way, "answers"] += bool(new)
+                    sums[way, "both"] += bool(new) and both
+                    print(f"{number} · {case} · {way} · {'right' if right(case, thing, who, way) else 'WRONG'} · {'a thing' if thing else '-'} · {'who' if who else '-'} · {new or '-'}", flush=True)
     return sums
 
 
@@ -172,29 +168,26 @@ def show(sums, ways):
     print("\n| case | " + " | ".join(f"{way}: right" for way in ways) + " |\n|---|" + "---:|" * len(ways))
     for case in CASES:
         print(f"| {case} | " + " | ".join(f"{sums[way, case, 'right']} of {sums[way, case]}" for way in ways) + " |")
-    print("| with its line `seen` | " + " | ".join(f"{sums[way, 'whole']} of {sums[way, 'answers']}" for way in ways) + " |")
-    if len(ways) == 2:
-        print(f"\nOf the {sums['somebody told, was']} moved in which `was` told something, `now` tells it as about somebody in {sums['somebody told, now']}.")
+    if "now" in ways:
+        print(f"\nBoth lines with a yes or a no: {sums['now', 'both']} of {sums['now', 'answers']} answers of `now` that say something is different.")
 
 
 def test():
-    assert read("changed: yes\nnew:\nthey: leaning back\nseen: Somebody.") == ("", "leaning back", "", True)
-    assert read("Let me see.\n**changed:** yes\n**they:** nothing\n**who:** a child\n**new:** a red box\n**seen:** A box.") == ("a red box", "", "a child", True)
-    assert read("changed: no\nnew: a box\nthey:\nseen:") == ("", "", "", True) and read("changed: yes\nnew: a box") == ("a box", "", "", False)
-    assert right("moved", "", "", "now") and not right("moved", "", "somebody", "now") and right("gone", "the red box is gone", "", "now") and not right("came", "they smile", "", "was")
-    assert right("lit", "the screen is lit now", "", "now") and right("somebody went", "nobody is there any more", "", "was")
-    assert right("somebody came", "", "a child", "now") and not right("somebody came", "a child came in", "a child", "now") and not right("somebody came", "a child", "", "now")
+    assert read("changed: yes\nnew: they lean back\nthing: no\nwho: no\nseen: Somebody.") == ("they lean back", False, False, True)
+    assert read("Let me see.\n**changed:** yes\n**new:** a child\n**thing:** No.\n**who:** yes, at the door\n**seen:** Two.") == ("a child", False, True, True)
+    assert read("changed: no\nnew: a box\nthing: yes\nwho:\nseen:")[:3] == ("", False, False) and read("changed: yes\nnew: a box\nseen: x") == ("a box", True, False, False)
+    assert right("moved", False, False, "now") and not right("moved", False, True, "now") and right("gone", True, False, "now") and right("somebody came", True, False, "was")
+    assert right("somebody came", False, True, "now") and not right("somebody came", True, True, "now")
 
     def fake(prompt, older, newer):
-        apart, what = "they:" in prompt, "a red box" if "box" in older + newer else "the screen is lit" if "lit" in newer else ""
+        what = "a red box" if "box" in older + newer else "the screen is lit" if "lit" in newer else ""
         who = "a child came in" if "with" in newer else ""
-        if older == newer:
-            return "changed: no"
-        return f"changed: yes\nthey: smiling\nwho: {who}\nnew: {what}\nseen: x" if apart else f"changed: yes\nnew: {what or who or 'they smile'}\nseen: x"
+        kinds = f"\nthing: {'yes' if what else 'no'}\nwho: {'yes' if who else 'no'}" if "thing:" in prompt else ""
+        return "changed: no" if older == newer else f"changed: yes\nnew: {what or who or 'they smile'}{kinds}\nseen: x"
     names = [name for pair in CASES.values() for name in pair]
     sums = run([{name: name for name in names}, {name: name for name in ("with", "without")}], ("was", "now"), 1, fake)
     show(sums, ("was", "now"))
-    assert (sums["was", "moved", "right"], sums["now", "moved", "right"], sums["now", "lit", "right"], sums["now", "somebody came", "right"], sums["now", "same", "right"], sums["somebody told, now"]) == (0, 1, 1, 2, 1, 1)
+    assert (sums["was", "moved", "right"], sums["now", "moved", "right"], sums["now", "lit", "right"], sums["now", "somebody came", "right"], sums["now", "same", "right"], sums["now", "both"]) == (0, 1, 1, 2, 1, sums["now", "answers"])
     grey = [bytes([10, 20, 30] * 400 + [90, 90, 90] * 400)] * 450
     assert len(drawn(grey, LIT)) == 450 and without(grey)[0][:3] == bytes([10, 20, 30]) and without(grey)[0][-3:] == bytes([90, 90, 90])
 

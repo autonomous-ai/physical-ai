@@ -762,8 +762,8 @@ impl Fresh {
     /// and so may who came into the picture or went, until the room is busy. How somebody sits now, who was there already, is told as
     /// well and is none.
     pub fn saw(&mut self, new: &crate::describe::New) {
-        self.new |= new.thing.is_some();
-        self.passed |= new.who.is_some();
+        self.new |= new.thing;
+        self.passed |= new.who;
         self.looked.push((new.at_us, new.told()));
     }
 

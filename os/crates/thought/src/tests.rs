@@ -10694,12 +10694,12 @@ async fn what_it_saw_or_waited_for_is_new_and_its_own_doing_is_not() {
         nobody_here: true,
         ..awake()
     };
-    let looked = |thing: Option<&str>, who: Option<&str>, they: Option<&str>| {
+    let looked = |what: &str, thing: bool, who: bool| {
         let mut fresh = Fresh::default();
         fresh.saw(&crate::describe::New {
-            thing: thing.map(str::to_owned),
-            who: who.map(str::to_owned),
-            they: they.map(str::to_owned),
+            what: what.into(),
+            thing,
+            who,
             at_us: 1,
             within_us: 1,
         });
@@ -10727,33 +10727,28 @@ async fn what_it_saw_or_waited_for_is_new_and_its_own_doing_is_not() {
         ..nobody()
     };
     for (what, fresh, view, asked) in [
-        (
-            "a cup came",
-            looked(Some("a cup"), None, None),
-            awake(),
-            true,
-        ),
+        ("a cup came", looked("a cup", true, false), awake(), true),
         (
             "a cup came in a busy room",
-            looked(Some("a cup"), None, None),
+            looked("a cup", true, false),
             busy(),
             true,
         ),
         (
             "somebody came in at the back",
-            looked(None, Some("somebody at the door"), None),
+            looked("somebody at the door", false, true),
             awake(),
             true,
         ),
         (
             "somebody walks by in a busy room",
-            looked(None, Some("somebody at the door"), None),
+            looked("somebody at the door", false, true),
             busy(),
             false,
         ),
         (
             "somebody sits another way",
-            looked(None, None, Some("they lean back")),
+            looked("they lean back", false, false),
             awake(),
             false,
         ),
