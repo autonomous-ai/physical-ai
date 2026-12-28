@@ -799,7 +799,10 @@ impl Ear {
                     if let Some(at) = self.over.iter().position(|over| over.line == line) {
                         // In their order: the first is told as the oldest that waits (`hearing/heard`).
                         let line = self.over.remove(at);
-                        let coming = self.again.over(line, sound);
+                        // Something like its name was heard in it, and the better reading is under way. That is said, called or not: whose
+                        // line it is would else be judged by the very words that are in doubt ("Hey Lamp" read as "Taylor", the lamp, 28 Dec).
+                        let begun = !ahead.is_empty() && !self.judges().is_empty();
+                        let coming = self.again.over(line, sound, begun);
                         if coming.sound.is_empty() {
                             self.say_line(&coming.line);
                             if !ahead.is_empty() && self.again.keeps(&coming.line.line) {

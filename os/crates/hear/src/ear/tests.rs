@@ -981,11 +981,19 @@ fn a_line_called_in_its_pause_has_its_better_words_there() {
 }
 
 /// Something like the lamp's name, far under the bar: the better reading begins at the pause and is told to nobody while
-/// nothing calls the line. Called once it is over, its better words are there without another reading.
+/// nothing calls the line. As the line is over it is said that one comes, and it does, for whoever judges whose line it is. With
+/// nobody there who judges, only a call brings it. It is read once.
 #[test]
 fn a_weak_hearing_of_the_name_begins_the_better_reading_and_calls_nothing() {
-    let mut room = Room::new("weak");
+    for judged in [false, true] {
+        weakly_named(judged);
+    }
+}
+
+fn weakly_named(judged: bool) {
+    let mut room = Room::new(if judged { "weak-judged" } else { "weak" });
     let bus = Bus::new(&room.root).unwrap();
+    let _judge = judged.then(|| bus.subscribe(HearingLine::TOPIC, "call").unwrap());
     let mut names = bus
         .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
         .unwrap();
@@ -1004,10 +1012,13 @@ fn a_weak_hearing_of_the_name_begins_the_better_reading_and_calls_nothing() {
         assert!(line.again.is_none(), "nobody called it");
     }
     room.hears(1_000, false);
-    let first = room.over();
-    assert_eq!((first.line.as_str(), first.again), (line.as_str(), None));
-    room.called(&line);
-    assert_eq!(room.over().again, Some(ReadAgain::Coming));
+    if !judged {
+        let first = room.over();
+        assert_eq!((first.line.as_str(), first.again), (line.as_str(), None));
+        room.called(&line);
+    }
+    let coming = room.over();
+    assert_eq!((coming.line, coming.again), (line, Some(ReadAgain::Coming)));
     assert_eq!(room.over().again, Some(ReadAgain::Better));
     assert!(room.asked.try_recv().is_err(), "read a second time");
 }
