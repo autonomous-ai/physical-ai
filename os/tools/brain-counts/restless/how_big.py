@@ -12,6 +12,8 @@ FILE: as for `restless.py`, with `body/joint_states` in it. It prints centimetre
   *Speed:* the fastest over 0.3 s. Seen from 1.5 m, 5 cm are 2 degrees, a thumb's width at arm's length.
 - **Who asked,** as `restless.py` has it, for each tenth of a second: the last begun of what was going on, or had ended less than a second before. A move is his who has most of its
   way. *Nobody told:* nothing on the bus says why. A hand that moves the lamp is among those, and so is its slow drift.
+- **The nod can be missing** (Peter-actor, 28 December): the head's own goal stands still by the count, whatever plays, and the act is told as whole. It breathes else, so it says for how
+  long its goal stood still for 10 s or more. In that time the moves were smaller than they were meant.
 
 **Bars, written before any run.** My first guess at a calm colleague, for an hour, of what nobody asked for; somebody who sat beside it has the last word.
 - 5 cm or more: at most 12 times · 15 cm or more: at most 2 times · faster than 30 cm a second: at most 4 times · all together at most 3 m"""
@@ -30,7 +32,7 @@ def load(path):
 
 restless, idle = load(HERE / "restless.py"), load(OS / "tools/living-score/idle.py")
 JOINTS = "body/joint_states"
-FRONT_M, SPEED_S, AFTER_S = 0.08, 0.3, 1.0
+FRONT_M, SPEED_S, AFTER_S, HELD_S = 0.08, 0.3, 1.0, 10
 SEEN_CM, BIG_CM, QUICK = 5, 15, 30
 BARS = {"seen": 12, "big": 2, "quick": 4, "metres": 3}
 UNTOLD = "nobody told"
@@ -81,6 +83,25 @@ def joints(found):
     return out
 
 
+def held(found):
+    """The seconds in which the goal of the head's nod stood still for `HELD_S` or more, and the longest such time. None where the goals aren't told."""
+    since, last, goal, out = None, None, None, []
+    for at, topic, body in found:
+        if topic != JOINTS:
+            continue
+        now = dict(zip(body.get("name") or [], body.get("commanded") or [])).get("head_pitch")
+        if now is None:
+            continue
+        if goal is None or round((now - goal) * idle.COUNTS_A_RADIAN) or at - last > 1000 * idle.GAP_S:
+            out.append((last - since) / 1000 if goal is not None else 0)
+            since, goal = at, now
+        last = at
+    if goal is None:
+        return None
+    out = [one for one in [*out, (last - since) / 1000] if one >= HELD_S]
+    return sum(out), max(out, default=0)
+
+
 def askers(shown, start, length):
     """Who had it move at each tenth of a second, and by what name."""
     who = [(UNTOLD, "")] * length
@@ -127,7 +148,7 @@ def called(name, known):
     return name if name.rsplit(".", 1)[-1] in known else name.split(".")[0] + ", one of somebody's own"
 
 
-def show(moves, seconds, breath, known):
+def show(moves, seconds, breath, still, known):
     hours = seconds / 3600
     print(f"joints for {seconds / 60:.1f} min\n\n| who asked | moves an hour | size, the middle | 9 of 10 under | fastest, the middle | 9 of 10 under | metres an hour | s an hour |\n|---|---:|---:|---:|---:|---:|---:|---:|")
     whose = collections.defaultdict(list)
@@ -143,6 +164,7 @@ def show(moves, seconds, breath, known):
     says = {"seen": f"{SEEN_CM} cm or more", "big": f"{BIG_CM} cm or more", "quick": f"faster than {QUICK} cm/s", "metres": "metres"}
     print("\n- **Unasked, an hour:** " + " · ".join(f"{says[kind]} {n / hours:.0f} (bar {BARS[kind]}{'' if n / hours <= BARS[kind] else ', missed'})" for kind, n in has.items()))
     print(f"- **The breath between them:** {share(breath, .5):.1f} cm within 6 s in the middle, 9 of 10 under {share(breath, .9):.1f}. *No move is counted for it.*")
+    print("- **The nod:** " + ("the joints' goals aren't in this record" if still is None else f"its goal stood still for {still[0] / 60:.1f} of {seconds / 60:.1f} min, the longest {still[1]:.0f} s"))
     names = collections.defaultdict(list)
     for one in unasked:
         names[called(one[2], known), one[1]].append(one)
@@ -176,7 +198,9 @@ def test():
         assert abs(one[3] - math.dist(place, other)) < 0.5 and abs(one[4] - arc) < 0.5 and abs(one[5] - arc / took) < 1.5, one
     assert breath and max(breath) < 0.01
     assert not measure([body(n * 80, 8 * math.sin(n / 10)) for n in range(750)])[0], "a small sway is no move"
-    show(moves, seconds, breath, {"look_up"})
+    goal = lambda n, at: (n * 80, JOINTS, {"name": ["head_pitch"], "commanded": [at / idle.COUNTS_A_RADIAN]})
+    assert held([goal(n, 5 * math.sin(n / 10) if n < 250 else 3) for n in range(500)]) == (19.92, 19.92) and held([body(0, 0)]) is None
+    show(moves, seconds, breath, (0, 0), {"look_up"})
 
 
 def main():
@@ -200,7 +224,7 @@ def main():
     moves, seconds, breath = measure(found)
     if not seconds:
         sys.exit("no body/joint_states in that time")
-    show(moves, seconds, breath, restless.ours())
+    show(moves, seconds, breath, held(found), restless.ours())
 
 
 if __name__ == "__main__":
