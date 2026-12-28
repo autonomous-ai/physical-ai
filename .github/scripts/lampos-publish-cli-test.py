@@ -151,7 +151,7 @@ class CliTests(unittest.TestCase):
         # Migrated lamps still clean up logs under /var/lib/lamp-journal: no
         # file of the image but the hardware parts' own (#12862, R16b).
         self.assertEqual({(f["variant"], f["path"]) for f in manifest["image"]}, self.parts())
-        self.assertEqual(manifest["min_updater"], 20)
+        self.assertEqual(manifest["min_updater"], 21)
         self.assertTrue(any(call[1] == "check" for call in self.fake.updater_calls))
 
     def test_explicit_journal_image_in_offline_manifest(self):

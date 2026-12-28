@@ -1744,3 +1744,136 @@ fn image_reopen_after_publication_preserves_identical_replacements() {
         }));
     }
 }
+
+fn question_lamp() -> Lamp {
+    let mut lamp = product_lamp();
+    let old = "pai-voice.service";
+    // The old service is still running and its file need not change.
+    lamp.systemd.units.insert(
+        old.into(),
+        Running {
+            active: "active".into(),
+            sub: "running".into(),
+            pid: 17,
+            ..Running::default()
+        },
+    );
+    let parts = [
+        "hear", "speak", "sound", "mind", "act", "world", "name", "selftest",
+    ];
+    let files: Vec<_> = parts.iter().map(|p| format!("pai-{p}")).collect();
+    let units:Vec<_>=files.iter().map(|name|{
+        let part=name.trim_start_matches("pai-");
+        (format!("{name}.service"),format!("[Service]\nUser=pai\nGroup=pai\nExecStart=/opt/pai/{part}/current/{name}\nRestart=on-failure\n[Install]\nWantedBy=pai.target\n"))
+    }).collect();
+    let mut binaries: Vec<_> = files
+        .iter()
+        .map(|file| (file.as_str(), file.as_str()))
+        .collect();
+    binaries.push(("pai-eyes", "eyes 1"));
+    binaries.push(("pai-skills", "skills 1"));
+    let units: Vec<_> = units
+        .iter()
+        .map(|(name, text)| (name.as_str(), text.clone()))
+        .collect();
+    publish(&mut lamp, manifest::UPDATER, &binaries, &units);
+    fs::write(lamp.root.join("voice-fixture"), "").unwrap();
+    fs::write(lamp.root.join("question-fixture"), "").unwrap();
+    lamp
+}
+
+#[test]
+fn private_question_then_first_starts_before_acceptance() {
+    let mut lamp = question_lamp();
+    let outcome = lamp.round();
+    assert_eq!(outcome, Outcome::Switched(2), "{:?}", lamp.said);
+    let calls = lamp.calls.borrow();
+    let question = calls.iter().position(|c| c == "question 2").unwrap();
+    let reload = calls.iter().position(|c| c == "reload").unwrap();
+    assert!(question < reload);
+    for part in ["hear", "speak", "sound", "act", "world", "mind", "name"] {
+        assert!(
+            calls
+                .iter()
+                .any(|c| *c == format!("restart pai-{part}.service")),
+            "{calls:?}"
+        );
+    }
+}
+
+#[test]
+fn private_question_fails_before_writing_or_starting() {
+    let mut lamp = question_lamp();
+    fs::rename(
+        lamp.root.join("question-fixture"),
+        lamp.root.join("no-answer"),
+    )
+    .unwrap();
+    let outcome = lamp.round();
+    assert!(
+        matches!(&outcome,Outcome::NotQuiet(why) if why=="no private answer"),
+        "{outcome:?}"
+    );
+    assert!(
+        !lamp
+            .root
+            .join("etc/systemd/system/pai-hear.service")
+            .exists()
+    );
+    assert!(!lamp.calls.borrow().iter().any(|c| c == "reload"));
+}
+
+#[test]
+fn private_question_refused_start_or_no_readiness_restores_the_previous_voice() {
+    for ready in [true, false] {
+        let mut lamp = question_lamp();
+        if ready {
+            lamp.systemd
+                .refused_restarts
+                .push("pai-hear.service".into());
+        } else {
+            fs::write(lamp.root.join("missing-ready"), "").unwrap();
+        }
+        let outcome = lamp.round();
+        assert!(
+            matches!(outcome, Outcome::RolledBack { after: Ok(()), .. }),
+            "{outcome:?} {:?}",
+            lamp.said
+        );
+        assert!(
+            lamp.calls
+                .borrow()
+                .iter()
+                .any(|c| c == "start pai-voice.service")
+        );
+        assert!(
+            !lamp
+                .root
+                .join("etc/systemd/system/pai-hear.service")
+                .exists()
+        );
+    }
+}
+
+#[test]
+fn private_question_power_cut_during_first_start_restores_the_previous_voice() {
+    let mut lamp = question_lamp();
+    lamp.systemd.at_call = Some(Box::new(|call| call == "restart pai-speak.service"));
+    let cut = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| lamp.round()));
+    assert!(cut.is_err());
+    assert!(lamp.exists("/var/lib/lampos-update/journal.json"));
+    lamp.systemd.at_call = None;
+    let outcome = lamp.round();
+    assert!(
+        matches!(outcome, Outcome::RolledBack { after: Ok(()), .. }),
+        "{outcome:?}"
+    );
+    assert!(
+        lamp.calls
+            .borrow()
+            .iter()
+            .any(|c| c == "start pai-voice.service")
+    );
+    assert!(!lamp.exists("/etc/systemd/system/pai-speak.service"));
+    assert!(!lamp.exists("/var/lib/lampos-update/journal.json"));
+}

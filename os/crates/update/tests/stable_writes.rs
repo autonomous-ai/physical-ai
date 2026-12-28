@@ -92,6 +92,15 @@ const STABLE: &str = "tests/fixtures/21233";
 /// Each 21233 text must be there once, so the rest of the file is held to its
 /// shipped bytes.
 const CHANGED: &[(&str, &str, &str)] = &[
+    // Level 21 takes the old voice off under /opt/pai, which only the move's
+    // drop-in opened until now.
+    (
+        "product/lamp-update.service",
+        "ReadWritePaths=/opt/lampOS /etc/systemd/system",
+        "# /opt/pai: the old voice is taken off under it (level 21). No round switches this unit, so this line is\n\
+         # only an image's made from here on; a moved lamp has the move's drop-in.\n\
+         ReadWritePaths=/opt/lampOS -/opt/pai /etc/systemd/system",
+    ),
     // #10152: pai-eyes asks its camera helper on the bus's private call
     // camera/reauthorize, so it names no helper socket; the helper is
     // pai-eyes-camera-helper.service (pinned below, `added_digest`).

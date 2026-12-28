@@ -18,7 +18,10 @@ use serde::{Deserialize, Serialize};
 /// 20 (#12862): the hardware parts' image files
 /// ([`manifest::PARTS_UPDATER`]); an updater at 19 or older refuses their
 /// paths, so it climbs first.
-pub const LEVEL: u64 = 20;
+/// 21: the updater that asks the new voice a private question before it
+/// switches, and takes the old voice off only after a later boot
+/// ([`manifest::NO_OLD_VOICE_UPDATER`]).
+pub const LEVEL: u64 = 21;
 /// The level whose updaters know authenticated rollout: the least a staged
 /// release may ask ([`check_policy`]). Kept apart from [`LEVEL`], so an
 /// updater at 20 still reads a release that asks 17.

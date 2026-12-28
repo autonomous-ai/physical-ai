@@ -182,6 +182,9 @@ struct FakeEars {
 }
 
 impl Ears for FakeEars {
+    fn answering(&mut self, _: u64, former: bool) -> bool {
+        former || !self.root.join("missing-ready").exists()
+    }
     fn listen(&mut self, wait: Duration) -> Vec<Heard> {
         let from = self.now.get();
         let to = from + wait.as_millis() as u64;
@@ -222,6 +225,23 @@ impl Ears for FakeEars {
                 },
                 age_ms: 200,
             });
+        }
+        if self.root.join("voice-fixture").exists() {
+            items.push(HealthItem {
+                name: "voice".into(),
+                level: Level::Ok,
+                message: String::new(),
+                age_ms: 0,
+            });
+            items.push(HealthItem {
+                name: "call".into(),
+                level: Level::Ok,
+                message: String::new(),
+                age_ms: 0,
+            });
+            for item in &mut items {
+                item.age_ms = 0;
+            }
         }
         items.sort_by_key(|item| std::cmp::Reverse(item.level.rank()));
         let level = items.first().map_or(Level::Ok, |item| item.level);
@@ -401,6 +421,24 @@ impl FakeSystemd {
 }
 
 impl Systemd for FakeSystemd {
+    fn private_voice(
+        &mut self,
+        parts: &BTreeMap<&str, PathBuf>,
+        sequence: u64,
+        quiet: &mut dyn FnMut() -> bool,
+    ) -> Result<(), String> {
+        self.calls.borrow_mut().push(format!("question {sequence}"));
+        if !quiet() {
+            return Err("the lamp is talking".into());
+        }
+        assert_eq!(parts.len(), 8);
+        assert!(parts.values().all(|p| p.is_dir()));
+        if self.root.join("question-fixture").is_file() {
+            Ok(())
+        } else {
+            Err("no private answer".into())
+        }
+    }
     fn setup_unit_properties(&mut self, _name: &str) -> Option<String> {
         if self.remove_setup_marker_on_query {
             fs::remove_file(self.root.join("var/lib/lampos-setup/done")).unwrap();
@@ -4405,13 +4443,13 @@ fn a_level_17_to_19_lamp_climbs_to_the_renamed_builds_updater_first() {
         let old = lamp.own_build();
         let parts = parts_files(&lamp);
         let build = product_build_with_updater(&mut lamp, 2, "lamp-update 2");
-        assert_eq!(build.min_updater, Some(20));
+        assert_eq!(build.min_updater, Some(21));
         let new = sha("lamp-update 2");
         assert_eq!(
             lamp.round(),
             Outcome::Climbs {
                 sequence: 2,
-                needed: 20,
+                needed: 21,
                 from: old,
                 to: new
             },

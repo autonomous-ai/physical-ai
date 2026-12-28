@@ -412,6 +412,10 @@ pub struct Journal {
     /// written before.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stand_in_back: bool,
+    /// A checked voice switch. True when the prior voice was a single
+    /// service which the new services can stop by Conflicts=.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub former_voice: Option<bool>,
     /// Why the build was being put back, when a put-back for a fault of the
     /// build (a part not well, a failed watch) could not put every file back
     /// and left the journal (#6266). Its recovery refuses the build for this
@@ -1110,6 +1114,7 @@ mod tests {
             exit_notes: vec!["/etc/systemd/system/lamp-tasks.service.d/exit-note.conf".into()],
             aside: Vec::new(),
             stand_in_back: false,
+            former_voice: None,
             refusing: None,
             startup: None,
         };
@@ -1295,6 +1300,7 @@ mod tests {
             exit_notes: Vec::new(),
             aside: Vec::new(),
             stand_in_back: false,
+            former_voice: None,
             refusing: None,
             startup: None,
         };
