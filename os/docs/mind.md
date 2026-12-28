@@ -259,7 +259,8 @@ and again before speaking. A release ends the obligation.
 When the judge settles a line for someone else, `call/verdict.said_to` carries its answer ([0.425](contract/0.425.md)). An answer at a pause belongs to the final words only if that pause still applies. A call, stop or wait has no such field.
 
 1. The line comes on either door. A newer line of whoever is answered stops an older answer at once (somebody else's is
-   answered behind it, [0.506](contract/0.506.md)),
+   answered behind it, [0.506](contract/0.506.md); where nobody can tell whose it is and nobody has heard a word of the answer, the
+   judge is asked at the line's pause whether its words are the rest of the older line, `goes_on.md`, and nobody waits for that),
    also while its model gives nothing. One whose words were already heard reads the rest of its model's round, at most 3 s
    (`PROMISED_WITHIN`), and asks the acts it called, since its words promised them. It says
    nothing more and asks no second round. A newer line that takes it back leaves those acts unasked:
