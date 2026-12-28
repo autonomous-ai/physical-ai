@@ -65,6 +65,24 @@ def timers(draw):
 PROMPT = (500, 4000, None)
 
 
+def timer_moved(draw):
+    """Move one timer once its words have been requested, four seconds before its first deadline."""
+    name = draw.choice(("tea", "rice", "eggs"))
+    old, new = f"Old {name} timer.", f"Your {name} timer is done."
+    events = [(4, "arrive"), (7, "sit"), (14, f"say Hey Lamp, thirty seconds for the {name}."),
+              (40, f"say Hey Lamp, twenty more seconds for the {name}."), (76, "end")]
+    turns = [
+        {"when": "thirty seconds for", "first_ms": 200, "say": "Okay.",
+         "calls": [{"name": "set_timer", "arguments": {"text": name, "seconds": 30}}]},
+        {"when": "twenty more seconds", "first_ms": 200, "say": "Okay.",
+         "calls": [{"name": "change_timer", "arguments": {"id": 1, "more_seconds": 20}}]},
+        # Different drafts: a stale first draft spoken at the new time is also wrong.
+        {"when": DUE_ALONE, "first_ms": 500, "say": old},
+        {"when": DUE_ALONE, "first_ms": 500, "say": new},
+        {"again": True, "first_ms": 200, "say": "[quiet]"}]
+    return events, turns, [{"timer": name, "old": old, "new": new}]
+
+
 def timers_prompt(number):
     """Twelve timers and one more, each due by itself, six seconds apart: how long after its time does the lamp begin, with a model that is quick, slow
     or never there? The one more is called off in the last seconds before its time."""
@@ -1430,7 +1448,7 @@ def one_gone(number):
                                         {"again": True, "first_ms": 300, "every_ms": 5, "say": calm + " nothing"}]
 
 
-KINDS = {"airs": airs, "world-gap": world_gap, "one-gone": one_gone, "room": room, "skill-lines": skill_lines, "promises": promises, "timers-whole": timers_whole, "timers-prompt": timers_prompt, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+KINDS = {"airs": airs, "world-gap": world_gap, "one-gone": one_gone, "room": room, "skill-lines": skill_lines, "promises": promises, "timers-whole": timers_whole, "timers-prompt": timers_prompt, "timer-moved": timer_moved, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "company": company, "stops": stops, "beside": beside, "unnamed": unnamed, "touches": touches, "slides": slides, "returns": returns, "skills": skills, "moments": moments}
 
 

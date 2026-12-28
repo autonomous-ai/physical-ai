@@ -55,7 +55,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
 SCENES += ("reminder-asked", "asked-while-writing", "light-at-its-lowest")
-SCENES += ("made-asleep", "made-timers-whole", "made-timers-prompt")
+SCENES += ("made-asleep", "made-timers-whole", "made-timers-prompt", "made-timer-moved")
 SCENES += ("yours-later", "made-promises")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("see-says", "see-unwatched")
@@ -6339,6 +6339,45 @@ def scene_made_timers(messages, report, args, requests):
 
 
 TOLD_ON_THE_SECOND_US = 300_000
+
+
+def scene_made_timer_moved(messages, report, args, requests):
+    """Two different drafts of one timer. Only its new deadline may be heard."""
+    cases = the_cases(report, args)
+    if not report.check(len(cases) == 1, "one-case", f"{len(cases)} cases"):
+        return
+    case = cases[0]
+    seen = [(m, i) for m in on(messages, "schedule/next") for i in m.payload.get("items", [])
+            if i.get("text") == case["timer"] and i.get("kind") == "timer"]
+    times = {}
+    for m, item in seen:
+        times.setdefault(item["due_unix_ms"], m)
+    if not report.check(len(times) == 2 and {item["id"] for _, item in seen} == {1}, "moved-once",
+                        f"one timer, {len(times)} deadlines"):
+        return
+    first, second = times
+    changed = times[second]
+    old = changed.at_us + (first - changed.unix_ms) * 1000
+    report.check(second - first == 20_000 and 0 < old - changed.at_us <= 5_000_000,
+                 "last-seconds", f"moved by {(second-first)/1000:g} s with {(old-changed.at_us)/1e6:.3f} s left")
+    drafts = [r.get("scene_us") for r in requests or [] if "is due now" in request_text(r)]
+    report.check(len(drafts) == 2 and all(drafts) and drafts[0] + 500_000 < changed.at_us < drafts[1] < old + 20_000_000,
+                 "worded-twice", f"requests relative to move (s) {[round((t-changed.at_us)/1e6, 3) for t in drafts if t]}")
+    due = [m.at_us - i["late_by_ms"] * 1000 for m in on(messages, "schedule/due")
+           if (i := m.payload.get("oldest") or {}).get("id") == 1]
+    report.check(bool(due) and all(abs(t - old - 20_000_000) <= 200_000 for t in due),
+                 "new-due-only", f"first due after old time {(min(due)-old)/1e6 if due else None} s")
+    states = on(messages, "voice/state")
+    quiet = [m for m in states if old - 500_000 <= m.at_us < old + 19_800_000]
+    report.check(bool(quiet) and not any(m.payload.get("state") == "speaking" for m in quiet),
+                 "old-silent", f"{len(quiet)} voice states around and after the old deadline")
+    lines = [m for m in lines_of_its_own(messages) if m.at_us >= old - 500_000 or case["old"] in m.payload["text"]]
+    report.check(len(lines) == 1 and lines[0].payload["text"] == case["new"] and not lines[0].payload.get("cut"),
+                 "fresh-once", f"words {[m.payload['text'] for m in lines]}")
+    start = words_began(messages, lines[0]) if lines else None
+    delay = start - due[0] if start and due else None
+    report.check(delay is not None and 0 <= delay <= TOLD_ON_THE_SECOND_US, "on-time",
+                 f"first sound {delay / 1000 if delay is not None else None} ms after new deadline")
 
 
 def scene_made_timers_prompt(messages, report, args, requests):
