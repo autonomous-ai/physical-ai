@@ -474,8 +474,6 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // comment is no longer in the bundle: light-out is one of the five.)
         // Pin both bundles so another edit, even in a comment, still fails.
         // #11312: faq's knowledge names Ask Grok under Linked accounts.
-        // #12018 (Brain v3) adds two core skills, company-lean (with its move)
-        // and company-look, which the choice starts for Mood's want.
         // The PM's 11:49 on #11876 (Brain v3): with `PAI_SKILLS_ASK` gone,
         // welcome-back's SKILL.md and the comments of welcome-back,
         // watch-you-leave and smoky-air's skill.toml say the choice weighs
@@ -505,12 +503,17 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Contract 0.328: `mail` is new, also to themselves (`me`), and `calendar` puts things in.
         // Contract 0.320: prepare-unplug says what is asked as it folds (`asks_then`), and its own
         // question after the fold (`ask_off`) is gone: `pai-mind` asks, and brings the yes.
+        // #13006: company-lean and company-look are out, nothing asked for them.
         // #12992: the FAQ describes voice shutdown, night limits, saved pictures and the current skills.
+        // #13006: the droop can be switched off. The unplug skill waits for proof before asking.
         // #13006: the FAQ explains button release, what survives forgetting a conversation, recordings and how long
         // written entries and pictures are kept.
+        // #13006: a failed fold warns people to keep their hands clear in prepare-unplug.
+        // #13006: bedtime-morning holds the light at two fifths of the day's.
+        // #13038: the body owns the guarded fold. No installable files for it remain in the bundle.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "8cf1b025e8f56b0094679b7e10196fe56f7c4acb70649aaab69b6cef5a86fe18",
+            "4d2bb64bbc027678268aa1ff28d31f38a024c5b16477fb88864fc2a4d4f150ae",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -548,9 +551,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Contract 0.341 lets an agent page declare its own local [schedule], and 0.358 any skill on its chosen days.
         // Contract 0.383: each linked service by its one name.
         // Contract 0.328: a skill done by its page may have `"write"` in an account.
+        // Contract 0.523 takes out `[startle]` and its grant: only that skill used them.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "3b99dd832a80b740955efdd88f4e8dec7239ac61ae11118477f181503eaaba73",
+            "3305594792d021abfc50f2245dd13ee9ccf0de6481f4df8536984ec93c97ee4d",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).

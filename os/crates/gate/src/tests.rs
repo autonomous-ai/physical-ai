@@ -809,7 +809,12 @@ fn a_computer_never_lifts_a_persons_mute() {
     ] {
         let both = by_ask(&persons, &computer(true));
         assert!(both.says(false).control && both.says(false).muted_by.is_some());
-        assert_eq!(both.mute(), persons.mute());
+        // Beside a sleep it keeps the lamp from hearing its name.
+        let stands = match persons.mute() {
+            Mute::PutToSleep => Mute::PutToSleepAndMuted,
+            mute => mute,
+        };
+        assert_eq!(both.mute(), stands);
         let left = by_ask(&both, &computer(false));
         assert_eq!(
             (left.mute(), left.says(false).control),
@@ -832,6 +837,7 @@ fn a_computer_never_lifts_a_persons_mute() {
     );
     assert_eq!(by_ask(&held, &computer(false)).mute(), Mute::Open);
     let both = by_ask(&held, &gate_mute(true, true, GateMuteBy::Head));
+    assert_eq!(both.mute(), Mute::PutToSleepAndMuted);
     assert_eq!(by_ask(&both, &computer(false)).mute(), Mute::PutToSleep);
     let plain = by_ask(&none, &gate_mute(true, false, GateMuteBy::Button));
     let sleep = by_ask(&plain, &gate_mute(true, true, GateMuteBy::Head));
@@ -1138,4 +1144,72 @@ fn a_tap_on_a_sleeping_lamp_ends_the_alarm_that_sounds() {
     assert_eq!((stop.by, stop.said_us), (StopBy::Touch, Some(3 * S)));
     gate.voice(VoiceState::of(Voice::Speaking), 9 * S);
     assert!(gate.controls(&pressed(2, true), 9 * S).is_some());
+}
+
+/// Put to sleep, by a word or a hand, it may be listened to for its name alone, and its name wakes it (the PM, 28 Dec:
+/// "Call my name and I'll wake up", called seven times, and it slept on). Muted or with the slide closed nothing is
+/// listened for, whatever is heard.
+#[test]
+fn its_name_wakes_a_lamp_put_to_sleep_and_never_a_muted_one() {
+    let name = |score: f32, ago_ms: u32| pai_msgs::NameHeard {
+        hearing: 0,
+        score,
+        ago_ms,
+        rising: false,
+    };
+    const S: u64 = 1_000_000;
+    for (mute, closed) in [
+        (Mute::PutToSleep, false),
+        (Mute::PutToSleep, true),
+        (Mute::Muted, false),
+        (Mute::Open, false),
+    ] {
+        let mut gate = Gate::new();
+        gate.controls(&controls(Some(switch(Some(closed))), false), 10 * S);
+        gate.muted(mute);
+        let _ = gate.may_say(10 * S);
+        gate.controls(&controls(Some(switch(Some(closed))), false), 20 * S);
+        let senses = gate.senses(20 * S);
+        senses.check().unwrap();
+        let hears = (mute, closed) == (Mute::PutToSleep, false);
+        assert_eq!(senses.name, hears, "{mute:?} {closed}");
+        assert!(!senses.open || mute == Mute::Open);
+        assert_eq!(gate.woken_by(&name(0.95, 300), 20 * S, 20 * S), hears);
+        // Not as sure as a call, or called before it slept.
+        assert!(!gate.woken_by(&name(0.89, 300), 20 * S, 20 * S));
+        assert!(!gate.woken_by(&name(0.95, 11_000), 20 * S, 20 * S));
+    }
+}
+
+/// Its name ends the sleep. Where a paired computer has muted the lamp too, nothing is listened for, whichever came first.
+#[test]
+fn a_name_ends_the_sleep_alone() {
+    let asleep = mute::Record {
+        muted: true,
+        sleep: true,
+        muted_by: Some("sleep".into()),
+        by: "said".into(),
+        ..mute::Record::open()
+    };
+    assert!(asleep.says(false).hears_name && !asleep.says(true).hears_name);
+    asleep.says(false).check().unwrap();
+    let woken = asleep.woken(7).unwrap();
+    assert_eq!((woken.mute(), woken.by.as_str()), (Mute::Open, "name"));
+    let both = mute::Record {
+        control: true,
+        ..asleep
+    };
+    assert_eq!(both.mute(), Mute::PutToSleepAndMuted);
+    both.says(false).check().unwrap();
+    let mut gate = Gate::new();
+    gate.controls(&controls(Some(switch(Some(false))), false), 10);
+    gate.muted(both.mute());
+    let senses = gate.senses(10);
+    assert!(!senses.open && !senses.name, "{senses:?}");
+    // What was set still rings, as in any sleep.
+    assert_eq!(gate.may_say(10).unwrap().may, pai_msgs::MaySay::Set);
+    for other in [mute::Record::open(), both] {
+        assert!(other.woken(8).is_none());
+        assert!(!other.says(false).hears_name);
+    }
 }

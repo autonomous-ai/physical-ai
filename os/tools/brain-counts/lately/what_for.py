@@ -52,12 +52,12 @@ def lately(did, new):
     return said(LATELY, r"const DEEDS: &str = ").replace("\\n", "\n") + "".join(rows)
 
 
-def ask(body):
+def ask(body, within=60):
     request = urllib.request.Request(
         os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
         {"Content-Type": "application/json", "User-Agent": "lately-count",
          "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
-    with urllib.request.urlopen(request, timeout=60) as reply:
+    with urllib.request.urlopen(request, timeout=within) as reply:
         answer = json.load(reply)
     usage = answer.get("usage") or {}
     known = (usage.get("prompt_tokens_details") or {}).get("cached_tokens") or usage.get("prompt_cache_hit_tokens") or 0

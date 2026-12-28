@@ -5,7 +5,7 @@
 use crate::channels::{CLIENT_TYPE, UNDECLARED, never_offered};
 
 /// The lamp's topics that programs are offered, in order.
-pub const OFFERED: [&str; 169] = [
+pub const OFFERED: [&str; 168] = [
     "account/state",
     "act/now",
     "act/progress",
@@ -105,7 +105,6 @@ pub const OFFERED: [&str; 169] = [
     "mic1/audio",
     "mic2/audio",
     "mic2/over_voice",
-    "mic2/sleep_audio",
     "mind/decision",
     "name/heard",
     "output/caps",
@@ -292,7 +291,7 @@ pub const NOT_OFFERED: [&str; 17] = [
 /// what to read instead. While the bus has none, the bridge lists it still, so that a program that
 /// asks for it goes on without it and is told in one sentence. sdk/reference/gen.py reads this list
 /// to keep the names in the libraries.
-pub const GONE: [(&str, &str, &str); 26] = [
+pub const GONE: [(&str, &str, &str); 27] = [
     (
         "addon/ask",
         "pai_msgs/AddonAsk",
@@ -352,6 +351,11 @@ pub const GONE: [(&str, &str, &str); 26] = [
         "goals/state",
         "pai_msgs/Goals",
         "read quiet_hours (true or false) in world/state; focus windows and the nudge limit are gone",
+    ),
+    (
+        "mic2/sleep_audio",
+        "pai_msgs/Audio",
+        "it is the robot's own, for hearing its name while it sleeps; read name/heard, which tells when it was called",
     ),
     (
         "mood/nudge",

@@ -13,7 +13,7 @@ use crate::{
     somebody::{Asked, Asker, Of},
     stream::{Service, Stream},
     talk::Talk,
-    turn::{BLOCK, BLOCK_US, LEAD, Step, Turn},
+    turn::{BLOCK, BLOCK_US, LEAD, PAUSE_US, Step, Turn},
     whole::Whole,
     word::OverVoice,
 };
@@ -21,7 +21,7 @@ use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
 use pai_msgs::{
     Audio, CallPause, CallVerdict, Diagnostic, Finished, GateSenses, HeardBy, HearingHeard,
     HearingLine, HearingTurn, HearingWord, Level, MicrophoneSound, NameHeard, OpenLine, OpenedBy,
-    RoomSound, SetupLanguage, SpeakerPlayed, StopHeard, WhoseVoice, WorldState,
+    RoomSound, SetupLanguage, SpeakerPlayed, StopHeard, VoiceOf, WhoseVoice, WorldState,
 };
 use std::{
     collections::VecDeque,
@@ -98,7 +98,7 @@ enum Heard {
     /// How sure the ears are that a person speaks in it, up to its pause since then.
     Sure(u64, u8),
     /// Whose voice it is.
-    Voice(Of, u64, Option<u64>),
+    Voice(Of, u64, WhoseVoice),
     /// What stands in the sound a stop word was heard in, and why it couldn't be read.
     Word(HearingWord, Option<String>),
 }
@@ -107,6 +107,45 @@ enum Heard {
 struct Reading {
     line: String,
     task: AbortHandle,
+}
+
+/// Asleep, the lamp hears its name and nothing else. So a sentence that goes on as it wakes is no line: nobody reads the
+/// rest of it, and nobody answers half of it ("Hey Lamp, don't turn the light off", without what it is that they don't want).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Woke {
+    /// Awake, and a sentence has begun since that is one.
+    No,
+    /// Its first sound is still to come.
+    Now,
+    /// Hears since, and there was no pause yet.
+    Since(u64),
+    /// Hears since, somebody was in the middle of a sentence then, and is still.
+    MidSentence(u64),
+}
+
+impl Woke {
+    /// The next step, at `at_us`; whether it is of a sentence that began in its sleep.
+    fn hears(&mut self, at_us: u64, step: &Step) -> bool {
+        if *self == Self::Now {
+            *self = Self::Since(at_us);
+        }
+        match (*self, step) {
+            (Self::Since(since_us), Step::Began { spoke_us, .. }) => {
+                let on = *spoke_us < since_us + PAUSE_US;
+                *self = if on {
+                    Self::MidSentence(since_us)
+                } else {
+                    Self::No
+                };
+                on
+            }
+            (Self::MidSentence(_), Step::Ended { .. }) => {
+                *self = Self::No;
+                true
+            }
+            (woke, _) => matches!(woke, Self::MidSentence(_)),
+        }
+    }
 }
 
 struct Ear {
@@ -154,6 +193,8 @@ struct Ear {
     /// Who asks whose voice it is, and of which line that has been asked.
     whose: Asker,
     whose_asked: bool,
+    /// Of lines told already, whose voice they are as it is known since: goes with the next line that is said.
+    known_since: Vec<VoiceOf>,
     /// The calls in the open line whose words haven't been cut out, oldest first.
     calls: Vec<called_beside::Called>,
     /// The pause of the open line at which it was known that no word is in it, and the one of which the judge said last that
@@ -174,6 +215,8 @@ struct Ear {
     turn_said: Instant,
     /// Until when it has heard the microphone.
     heard_us: u64,
+    /// The lamp slept and has just woken: what is being said already began while it did.
+    woke: Woke,
     /// Who says up to where it has listened; none beside the old voice, which hears for the lamp.
     listens: Option<Publisher>,
     listened_said: Instant,
@@ -248,9 +291,25 @@ impl Ear {
         {
             line.words_before_name = address.words_before_name_in(words);
         }
+        line.voices = std::mem::take(&mut self.known_since);
         self.care.mark(&mut line);
         if let Err(error) = self.says.publish_json(monotonic_us(), &line) {
             log(&format!("{}: {error}", self.topics.line));
+        }
+    }
+
+    /// Whose voice a line, or a piece of one, is by all that has been heard: told with it, or if it has been told, with the
+    /// next one.
+    fn known_better(&mut self, known: VoiceOf) {
+        if let Some((line, since_us)) = known.of.rsplit_once('/') {
+            if self.lines.open() == Some(line)
+                && let Ok(since_us) = since_us.parse()
+            {
+                self.voices.known_better(since_us, known.voice);
+            }
+        } else if !self.lines.voice(&known.of, known.voice) {
+            self.known_since.retain(|before| before.of != known.of);
+            self.known_since.push(known);
         }
     }
 
@@ -356,6 +415,9 @@ impl Ear {
         }
         let step = self.turn.hear(at_us, block, own);
         let read = self.is_read(at_us, block);
+        if self.woke.hears(at_us, &step) {
+            return;
+        }
         if self.sound.is_some() && step != Step::Resumed {
             self.give(Sound::Heard(read.to_vec()));
         }
@@ -464,8 +526,11 @@ impl Ear {
     /// Whose voice the open line is said in, asked once, when so much of it has been spoken. Not of one the lamp sounded in: what
     /// it left is in the sound, too.
     fn asks_whose(&mut self, least: usize) {
-        let sound = self.turn.spoken();
-        if self.whose_asked || sound.len() < least {
+        if self.whose_asked {
+            return;
+        }
+        let sound = self.turn.spoken(WhoseVoice::ASKED_SAMPLES);
+        if sound.len() < least {
             return;
         }
         if let Some(line) = self.lines.open() {
@@ -475,7 +540,7 @@ impl Ear {
                     line: line.to_owned(),
                     of: Of::Line,
                     since_us: 0,
-                    sound: sound[..sound.len().min(WhoseVoice::ASKED_SAMPLES)].to_vec(),
+                    sound,
                 });
             }
         }
@@ -626,13 +691,17 @@ impl Ear {
                     }
                 }
                 Heard::Sure(since_us, sure) => self.lines.sure(&line, since_us, sure),
-                Heard::Voice(Of::Line, _, voice) => {
-                    if let Some(voice) = voice {
-                        self.lines.voice(&line, voice);
+                Heard::Voice(of, since_us, whose) => {
+                    for known in whose.changed {
+                        self.known_better(known);
                     }
-                }
-                Heard::Voice(of, since_us, voice) => {
-                    if self.lines.open() == Some(line.as_str()) {
+                    let voice = whose.voice;
+                    if of == Of::Line {
+                        // Like nobody's, it is told as before.
+                        if voice.is_some() {
+                            self.known_better(VoiceOf { of: line, voice });
+                        }
+                    } else if self.lines.open() == Some(line.as_str()) {
                         self.voices.told(of, since_us, voice);
                     }
                 }
@@ -792,6 +861,7 @@ impl Ear {
 
     /// The senses shut: no sound is kept, and none goes out any more.
     fn shut(&mut self) {
+        self.woke = Woke::No;
         self.over();
         self.somebody.forget();
         self.whose.forget();
@@ -885,8 +955,8 @@ pub fn serve(
     };
     let whose = {
         let tells = tells.clone();
-        Asker::of_whose(bus, LAST_WORDS, move |line, of, since_us, voice| {
-            let _ = tells.send((line, Heard::Voice(of, since_us, voice)));
+        Asker::of_whose(bus, LAST_WORDS, move |line, of, since_us, whose| {
+            let _ = tells.send((line, Heard::Voice(of, since_us, whose)));
         })?
     };
     let says_word =
@@ -895,6 +965,7 @@ pub fn serve(
         .then(|| bus.publisher_declared(HearingHeard::TOPIC, &HearingHeard::declaration(), NAME))
         .transpose()?;
     let mut ear = Ear {
+        woke: Woke::No,
         runtime: runtime.clone(),
         language: services.live.language.clone(),
         services,
@@ -923,6 +994,7 @@ pub fn serve(
         somebody,
         whose,
         whose_asked: false,
+        known_since: Vec::new(),
         calls: Vec::new(),
         no_word_us: None,
         middle_us: None,
@@ -945,6 +1017,8 @@ pub fn serve(
     log(&format!("started, listening to {}", topics.microphone));
     // Shut until the gate says open, and again when it hasn't said so for as long as its word is good.
     let mut open_until: Option<Instant> = None;
+    // Put to sleep, by the gate's last word before it opened.
+    let mut slept = false;
     let mut open = false;
     let mut follows: Option<(String, u64)> = None;
     let mut reported: Option<Instant> = None;
@@ -957,6 +1031,9 @@ pub fn serve(
             if let Ok(says) = message.parse::<GateSenses>() {
                 let until = Instant::now() + GateSenses::LASTS;
                 open_until = (says.open && !message.expired).then_some(until);
+                if !says.open {
+                    slept = says.name;
+                }
             }
         }
         while let Some(message) = language.recv(Duration::ZERO)? {
@@ -980,6 +1057,9 @@ pub fn serve(
             log(if open { "senses open" } else { "senses shut" });
             follows = None;
             if open {
+                if std::mem::take(&mut slept) {
+                    ear.woke = Woke::Now;
+                }
                 ear.ready();
             } else {
                 ear.shut();

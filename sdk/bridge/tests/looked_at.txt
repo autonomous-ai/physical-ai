@@ -14,7 +14,7 @@ hearing/turn: line state since_us request words
 light/mark: claim kind blink
 light/mark_drawn: source clock_id at_us
 light/request: claim light pattern fade_ms pixels drawn id cause
-light/show: person person_at_ms request taken_at_us chosen
+light/show: person person_at_ms request taken_at_us chosen more_at_ms
 mind/decision: id cause cause_id also acts models said says quiet withheld over about taken_up
 relay/near: read_us chat speech listening
 speaker/played: of from to start_us end_us level coming ended
@@ -131,7 +131,7 @@ light/sign: what since_us looks of
 gate/mute/reply: muted kept
 gate/mute/request: muted reason muted_by by
 gate/muted: muted reason muted_by control hears_name
-gate/senses: open why
+gate/senses: open why name
 humans/bodies/tracked: stamp bodies model
 humans/doing: drank_s_ago ate_s_ago break_s_ago last confidence seen
 humans/doing_more: tired_s_ago tired_seen drank_seen ate_seen desk_work_s_ago desk_work desk_s celebrate_seen yawn_seen yawn_s_ago stretch_seen stretch_s_ago
@@ -147,7 +147,7 @@ memory/forget_calls: started_us duration_us result
 memory/forgot: person
 memory/forgot_one: forgot
 memory/pages: run pages forgot at_us
-memory/rules: person quiet quiet_mornings rules hello news keep_light_on
+memory/rules: person quiet quiet_mornings rules hello news keep_light_on no_start
 mind/moment/reply: taken said why say
 mind/moment/request: impulses opening deadline_ms talk
 name/heard: hearing score ago_ms rising

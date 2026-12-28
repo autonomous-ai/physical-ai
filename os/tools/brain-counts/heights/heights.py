@@ -6,7 +6,8 @@
 
 LOOK_READ_URL, LOOK_READ_KEY and TALK, the talk's own model. The request is the talk's own, from `two-skills/asks.json`; all in it is invented.
 `old` is as it was: `set_pose` with normal, lower and sit. `new` has `sit`, `crouch` and `stand_tall` as acts the lamp stays as: `act` names them, and the list of its moves doesn't (`acts.rs`, `marks.rs`).
-One written into its words, "[sit] Okay.", did nothing: as on the lamp it is told so, in the lamp's words, and asked once more. `written` counts those.
+One written as a mark, "[sit] Okay.", is that call, as the lamp takes it (`Marks::height`); `marked` counts those. Any other call written into its words
+did nothing: as on the lamp it is told so, in the lamp's words, and asked once more. `written` counts those.
 Both have each act's own line, from its file.
 
 - `height`  sixteen ways to ask for one, twice, at the height the lamp then has
@@ -98,8 +99,6 @@ def request(new):
 def told_so(said, tools):
     """What the lamp says to the model after a call that it only wrote, and None for none."""
     names = {tool["function"]["name"] for tool in tools}
-    if "set_pose" not in names:
-        names |= HEIGHT
     words = said.get("content") or ""
     written = [found for found in re.finditer(r"\[([a-z0-9_]+)[^\]]*\]", words) if found[1] in names]
     if said.get("tool_calls") or not written:
@@ -126,8 +125,8 @@ def ask(page, tools, words, spent, more=()):
     return told["choices"][0]["message"]
 
 
-def moved(said):
-    """All it does with its body: by a function, or by a mark in its words where that is a move."""
+def moved(said, heights):
+    """All it does with its body: by a function, or by a mark in its words. A height is one only where it is offered (`heights`)."""
     did = []
     for call in said.get("tool_calls") or []:
         its = call["function"]
@@ -141,7 +140,7 @@ def moved(said):
         else:
             did.append(its["name"] + "()")
     names = lines()
-    return did + [mark for mark in re.findall(r"\[([a-z0-9_]+)\]", said.get("content") or "") if mark in names and mark not in HEIGHT]
+    return did + [mark for mark in re.findall(r"\[([a-z0-9_]+)\]", said.get("content") or "") if mark in names and (heights or mark not in HEIGHT)]
 
 
 def good(kind, want, did):
@@ -167,7 +166,7 @@ def main():
         print("\n".join(sorted("- " + line for line in old - new) + sorted("+ " + line for line in new - old)))
         print("act:", act_says(), f"\n{len(jobs) * 2} calls")
         return
-    wrote = {form: 0 for form in forms}
+    wrote, marked = ({form: 0 for form in forms} for _ in range(2))
     out, count, spent = open(args.out, "w") if args.out else None, {}, []
     for kind, words, want, height in jobs:
         for form, (page, tools) in forms.items():
@@ -179,7 +178,8 @@ def main():
                 wrote[form] += again is not None
                 if again:
                     said = ask(page_now, tools, words, spent, again)
-                did = moved(said)
+                did = moved(said, form == "new")
+                marked[form] += form == "new" and not said.get("tool_calls") and bool(HEIGHT & set(did))
                 right = good(kind, want, did)
             except OSError as error:
                 said, did, right = {"content": f"no answer: {type(error).__name__}"}, [], False
@@ -192,7 +192,7 @@ def main():
     for (kind, form), (right, of) in sorted(count.items()):
         print(f"{kind} {form}: {right} of {of}")
     for form, times in wrote.items():
-        print(f"written {form}: {times}")
+        print(f"written {form}: {times}, marked: {marked[form]}")
     if spent:
         took = sorted(one[2] for one in spent)
         print(f"{len(spent)} calls, tokens in {sum(one[0] for one in spent)}, out {sum(one[1] for one in spent)}; {took[len(took) // 2]:.1f} s in the middle, {took[-1]:.1f} the longest")

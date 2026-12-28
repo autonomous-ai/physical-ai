@@ -151,6 +151,8 @@ pub struct Asks {
     /// The light last said with what the lamp feels breathing in it: whose, as it was asked for, and as it was said.
     breathes: Option<(String, Light, Light)>,
     pub counts: Counts,
+    /// As [`crate::calls::Calls::more_at_ms`] has it.
+    pub more_at_ms: Option<u64>,
 }
 
 impl Asks {
@@ -214,6 +216,7 @@ impl Asks {
             said: None,
             breathes: None,
             counts: Counts::default(),
+            more_at_ms: None,
         })
     }
 
@@ -223,14 +226,8 @@ impl Asks {
     /// One the ring never shows lapses with its first claim.
     pub fn light_for(&mut self, lit: Lit, now_us: u64) {
         let goes_out = lit.until == Some(Until::Someone) && !lit.light.on;
-        // For no one: for whoever is there, with nobody there, it would stand until they come and go again; for while
-        // nobody is there, with somebody there or nobody known, it would be over in the first look.
         let someone = self.here.map(|(here, _)| here.someone);
-        let late = match lit.until {
-            None => false,
-            Some(Until::Someone) => someone != Some(false),
-            Some(Until::Nobody) => someone == Some(false),
-        };
+        let late = (lit.until).is_some_and(|until| until.for_no_one(someone).is_some());
         let request = LightRequest {
             claim: Claim {
                 source: lit.source,
@@ -327,6 +324,7 @@ impl Asks {
         Above {
             lives_by: self.lives_by(now_us),
             light: self.requests.over_theirs(now_us).cloned(),
+            someone: self.here.map(|(here, _)| here.someone),
         }
     }
 
@@ -566,6 +564,7 @@ impl Asks {
             request,
             taken_at_us,
             chosen: (self.breathes.as_ref()).map(|(_, chosen, _)| chosen.clone()),
+            more_at_ms: self.more_at_ms,
         };
         if self.said.as_ref().is_some_and(|(said, at)| {
             *said == show && now_us.saturating_sub(*at) < LightShow::EVERY_MS * 1_000
@@ -1608,11 +1607,15 @@ mod tests {
             kind: pai_msgs::PatternKind::Breathe,
             period_ms: 9_960,
             low,
+            beat_ms: None,
+            high_us: None,
         };
         let candle = LightPattern {
             kind: pai_msgs::PatternKind::Candle,
             period_ms: 1_500,
             low: 1,
+            beat_ms: None,
+            high_us: None,
         };
         // Who asked, for what, how it moves, whether a person said it, whether the feeling glows, and what is shown.
         for (source, asked, moves, said_us, glows, shown, felt) in [

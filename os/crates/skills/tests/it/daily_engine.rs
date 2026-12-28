@@ -95,7 +95,7 @@ fn core_bedtime_manifest_is_enabled_and_has_no_model_function() {
         }
     );
     let limits = skill.limits.as_ref().unwrap();
-    assert_eq!(limits.light_channel_max, Some(24));
+    assert_eq!(limits.light_channel_max, Some(12));
     assert_eq!(limits.volume_raw_max, Some(35));
     assert!(!limits.during.contains(21 * 60 - 1));
     assert!(limits.during.contains(21 * 60));

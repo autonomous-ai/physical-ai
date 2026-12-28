@@ -832,11 +832,12 @@ type Read = (Duration, u16);
 type Reads = [Read; 5];
 
 /// What is left of a joint's `load` once what its own motion costs it is taken off: something else than
-/// the move. `turns`: it pays for turning, too; the head's pitch on its way down is turned by its weight.
+/// the move. `helps`: what its weight does of the turning: the head's pitch on its way down is turned by it, and its motor pays
+/// for what goes faster than that.
 ///
 /// By how the joint really moved, never by what it was asked: a hand that slows it leaves more over, not
 /// less. And only toward its `goal`: turned away from it, it is a hand that turns it.
-fn left_over(load: u16, goal: u16, reads: &Reads, starting: f32, turns: bool) -> u16 {
+fn left_over(load: u16, goal: u16, reads: &Reads, starting: f32, helps: u16) -> u16 {
     let [now, _, then, _, before] = *reads;
     // A step that came late turned it farther, not faster.
     let speed = |(at, new): Read, (from, old): Read| {
@@ -850,7 +851,7 @@ fn left_over(load: u16, goal: u16, reads: &Reads, starting: f32, turns: bool) ->
     let toward = |new, old| (way * speed(new, old)).max(0.0);
     let (is, was) = (toward(now, then), toward(then, before));
     let faster = (is - was) / now.0.saturating_sub(then.0).max(TICK).as_secs_f32();
-    let turning = if turns { is * TURNING_COST } else { 0.0 };
+    let turning = (is * TURNING_COST - f32::from(helps)).max(0.0);
     load.saturating_sub((turning + faster.max(0.0) * starting) as u16)
 }
 
@@ -13882,13 +13883,19 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let mut is = samples[joint.index()];
             report.peak_load[index] = report.peak_load[index].max(is.load);
             // From here on a load is judged, and only what its own turning doesn't explain can be a hand. The pitch
-            // lifts the head's weight on the way up; on the way down the weight does its work.
+            // lifts the head's weight on the way up; on the way down the weight does its work, as much of it as the
+            // motor carries at rest. Quicker than that the motor drives it: 292 at 850 counts a second with nobody near, 28 Dec.
             let read = (read_at, is.position);
             let [one, two, three, four, _] = turned_from[index].unwrap_or([read; 5]);
             let reads = [read, one, two, three, four];
             turned_from[index] = Some(reads);
-            let turns = index != 0 || written[index] < is.position;
-            is.load = left_over(is.load, written[index], &reads, STARTING_COST[index], turns);
+            let helps = match (index != 0 || written[index] < is.position, rest_load[index]) {
+                (true, _) => 0,
+                // Nobody has seen it stand yet: it may be all weight.
+                (false, (0, 0)) => u16::MAX,
+                (false, (weighs, _)) => weighs,
+            };
+            is.load = left_over(is.load, written[index], &reads, STARTING_COST[index], helps);
             if !held[index] {
                 held_still[index] = (is.position, 0);
                 stopped_short[index] = None;
