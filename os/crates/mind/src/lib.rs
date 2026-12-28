@@ -3552,6 +3552,13 @@ impl Mind {
         let mut awaited = Vec::new();
         // Those of them that are done as they are taken, a setting or a timer, each with its ask's id.
         let mut at_once = Vec::new();
+        // A gesture may be requested beside the page check, or in a later
+        // round of this answer. Both use the page's saved choice.
+        for call in calls {
+            if let Some(without) = call.args[acts::LOOKS]["without_marks"].as_array() {
+                answer.marks.without(without);
+            }
+        }
         let mut ask_them = Vec::new();
         let mut runs = Vec::new();
         let mut wishes_now = None;
@@ -3562,6 +3569,14 @@ impl Mind {
             answer.asking = at;
             if call.name == acts::STOP {
                 results.push(stopped.clone());
+                continue;
+            }
+            if call.name == acts::ACT
+                && call.args["name"]
+                    .as_str()
+                    .is_some_and(|name| answer.marks.withheld(name))
+            {
+                results.push(acts::not_taken("turned_off"));
                 continue;
             }
             // "What's on your left?" asks a turn and a picture at once: the picture is of where the
@@ -5445,16 +5460,13 @@ impl Mind {
         answer: &mut Answer,
     ) {
         let mut note = std::mem::replace(&mut result["next"], see::UNSEEN.into());
-        // This answer alone uses the owner's choice. Even a gesture written in spite
-        // of the note must not reach the body, or change the next answer's library.
-        if let Some(without) = call.args[acts::LOOKS]["without_marks"].as_array() {
-            answer.marks.without(without);
-            if let Some(words) = note.as_str() {
-                note = format!(
-                    "{words} They turned off the gestures for this. Give feedback in words alone."
-                )
-                .into();
-            }
+        if call.args[acts::LOOKS]["without_marks"].is_array()
+            && let Some(words) = note.as_str()
+        {
+            note = format!(
+                "{words} They turned off the gestures for this. Give feedback in words alone."
+            )
+            .into();
         }
         result["picture"] = serde_json::json!({"ok": false, "why": rules::why::SUPERSEDED});
         let senses = self.senses.clone();
