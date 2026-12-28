@@ -6,7 +6,7 @@ use super::called_beside::{CALLER, RADIO, WithRadio};
 use super::*;
 
 /// Somebody talks, and neither reader makes a word of it: 13 of 24 Vietnamese lines were so to the English one (hear-m2, 28 Dec).
-pub const UNREAD: u8 = 11;
+pub const UNREAD: u8 = 21;
 
 /// 30 s of sound given at once were read after 24 s (hear-m2 on #13038, 28 Dec).
 const LIVE_IN_A_SECOND: f64 = 30.0 / 24.0;
@@ -99,7 +99,10 @@ fn live(
     }
 }
 
-/// Printed, for a look at all of it: `cargo test -p pai-hear --lib in_a_room -- --ignored --nocapture`.
+/// Printed, for a look at all of it: `cargo test -p pai-hear --lib in_a_room -- --ignored --nocapture`. On 28 December: with all that
+/// was said before given to the live reader, 3.5 s after 2 s of talk, 6.6 after 5, 16.6 after 15, and never after 30; with it read as one
+/// recording 1.3 to 2.4 s, also where half of it can't be read, or the name can't. **Where none of the talk before the call can be read it is
+/// never asked, either way:** that somebody spoke before the name the ear knows by words alone.
 #[test]
 #[ignore = "a minute long, and it judges nothing"]
 fn how_long_until_somebody_among_others_is_known() {
