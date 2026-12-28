@@ -37,7 +37,6 @@
 | `gate/muted` | kept | `pai-gate` |
 | `robot/pause` | – | `pai-keeper` |
 | `robot/selftest` | – | `pai-selftest` |
-| `voice/care` | – | – |
 | `voice/state` | – | `pai-speak` |
 | `world/state` | kept | `pai-world` |
 
