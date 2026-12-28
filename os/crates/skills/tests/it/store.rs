@@ -474,6 +474,55 @@ read = { service = "google_calendar", what = "events", day = "today" }
     );
 }
 
+/// Somebody asked their lamp for a mail reading of their own, and it was given the name the Store's had too. Taking the
+/// newer Morning agenda isn't a word about theirs: it stays on.
+#[test]
+fn a_mail_reading_of_their_own_stays_on_beside_the_new_morning() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let skills = skills(root);
+    let state = skills.with_extension("state");
+    let calendar = root.join("src/morning-agenda");
+    fs::create_dir_all(&calendar).unwrap();
+    fs::write(
+        calendar.join("SKILL.md"),
+        "---\nname: morning-agenda\ndescription: Your calendar.\nwhen: As your day begins.\n---\n",
+    )
+    .unwrap();
+    fs::write(
+        calendar.join("skill.toml"),
+        r#"kind = "installable"
+version = "1.1.0"
+needs = ["eyes", "voice"]
+[permissions]
+speak = true
+services = { google_calendar = "read" }
+[[do]]
+read = { service = "google_calendar", what = "events", day = "today" }
+"#,
+    )
+    .unwrap();
+    let theirs = root.join("src/morning-mail");
+    copy(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/legacy/morning-mail"),
+        &theirs,
+    );
+    let text = fs::read_to_string(theirs.join("skill.toml")).unwrap();
+    let three = text.replace("count = 5", "count = 3");
+    assert_ne!(three, text);
+    fs::write(theirs.join("skill.toml"), three).unwrap();
+    for from in [calendar, theirs, skills_root().join("morning-agenda")] {
+        package::install(&skills, Some(&state), &from).unwrap();
+    }
+    let mut engine = pai_skills::Engine::new(pai_skills::load_all(&skills).0);
+    engine.keep_off_in(&state).unwrap();
+    assert!(engine.run_now("morning-agenda", 1_000_000).is_ok());
+    assert!(
+        engine.run_now("morning-mail", 1_000_000).is_ok(),
+        "their own mail reading was turned off by the update"
+    );
+}
+
 #[test]
 fn a_package_signed_with_the_store_key_installs_and_is_listed() {
     let dir = tempfile::tempdir().unwrap();
