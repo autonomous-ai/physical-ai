@@ -14,7 +14,7 @@
 //! `docs/verification/attention-20261208-10/own-speech/`).
 //!
 //! - **What:** Silero VAD v6, its 16 kHz ONNX at opset 15 ([`MODEL_FILE`],
-//!   pinned by [`MODEL_SHA256`]), its network computed in plain Rust from
+//!   pinned by [`pai_silero::MODEL_SHA256`]), its network computed in plain Rust from
 //!   the file's own numbers ([`silero`]; tract parses the file, nothing
 //!   more) on this process's own thread: one probability per 512 samples
 //!   (32 ms), each window with the 64 samples before it as context and the
