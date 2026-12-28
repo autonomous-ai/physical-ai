@@ -1259,6 +1259,9 @@ impl Subscriber {
             return None;
         }
         self.nothing_in = None;
+        // The folder's time can be there before the name it tells of: listing the folder waits out a
+        // rename under way, so that what is read next is what that time tells of.
+        let _ = std::fs::read_dir(&self.directory).map(|mut names| names.next());
         // A file that cannot be read is no reason to fail a wait: `latest`
         // says what is wrong with it when asked.
         match wire::kept(&self.latest, &self.topic) {
