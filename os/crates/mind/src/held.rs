@@ -911,12 +911,13 @@ impl Held {
         }
     }
 
-    /// Whether what `call` asks for was done since `since_us`, for whatever line: they said it again.
+    /// Whether what `call` asks for was done for a line said after `since_us`: they said it again. What was done for the same line
+    /// is another part of it: of two reminders for five o'clock the first was set, and a stop came before the second.
     pub(crate) fn done_since(&self, call: &Call, since_us: u64) -> bool {
         (self.did.lock()).is_ok_and(|did| {
             let mut since = did
                 .iter()
-                .filter(|deed| deed.at_us > since_us && deed.result["ok"] == true);
+                .filter(|deed| deed.said_us > since_us && deed.result["ok"] == true);
             since.any(|deed| crate::taken_back::is_the_same(&deed.call, call))
         })
     }
