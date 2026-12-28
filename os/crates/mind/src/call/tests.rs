@@ -3402,6 +3402,35 @@ fn a_first_reading_of_the_name_is_no_stop() {
     }
 }
 
+/// "Hey Lamp" beside a lamp that moves, and what the sound of "Hey" was is still asked as the line is settled: nothing is held for
+/// it any more. Where the sound wasn't the name, the answer is waited for. A stop by that answer counts in both.
+#[test]
+fn a_name_in_a_settled_line_is_waited_for_no_more() {
+    let (heard_us, name_us) = (100 * S + 250 * MS, 100 * S + 450 * MS);
+    for (word_us, known) in [(heard_us, true), (name_us + 40 * MS, false)] {
+        for late in [Answer::NobodyKnows, Answer::Asks(CallKind::Stop)] {
+            let mut call = over_a_move();
+            stop_heard(&mut call, None, word_us);
+            call.heard(0.97, name_us, 0);
+            take(&mut call, name_us + 100 * MS);
+            assert!(call.word_read(&around(word_us, Some("Hey Lamp")), 102 * S));
+            call.listened(103 * S);
+            assert_eq!(call.settled_us(), word_us - 1, "its line is still open");
+            words(&mut call, "l-1", "Hey Lamp, what time is it?", 104 * S);
+            let settled = call.take(104 * S).iter().any(|verdict| verdict.settled);
+            assert!(settled);
+            let up_to_us = if known { word_us } else { word_us - 1 };
+            assert_eq!(call.settled_us(), up_to_us, "{late:?}");
+            // The answer that comes late, or never.
+            call.word_judged(word_us, late, 108 * S);
+            let stops =
+                (take(&mut call, 108 * S).iter()).any(|one| one.kind == Some(CallKind::Stop));
+            assert_eq!(stops, late != Answer::NobodyKnows);
+            assert_eq!(call.settled_us(), word_us);
+        }
+    }
+}
+
 /// The quicker reader has it seconds before the better one. A stop or a "wait" by its words counts at once, and what the better one
 /// makes of it says nothing more. Anything else by its words says nothing, and the better one decides as ever. Judged by that
 /// already, a first reading that is answered late begins nothing.
