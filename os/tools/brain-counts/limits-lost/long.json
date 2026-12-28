@@ -1,0 +1,295 @@
+[
+ {
+  "function": {
+   "description": "Stop what you are saying and doing, all of it, when the person asks you to stop or to be quiet, however they say it. What you were saying is not gone on with. It is not for one thing that has a function of its own, such as a timer, and not for somebody who only speaks of stopping. If they asked for nothing more, write only [quiet] once it is done. If they did, answer that.",
+   "name": "stop",
+   "parameters": {
+    "properties": {},
+    "type": "object"
+   }
+  },
+  "type": "function"
+ },
+ {
+  "function": {
+   "description": "Forget one thing for good, only when the person clearly asks you to: \"forget about the party\", \"forget what I told you about Anna\". Never for \"never mind\", \"forget it\" or \"I forgot\". Everything you kept with all of the words goes. What you still keep that comes closest is given back as closest: where one of those says the thing they meant, forget it too, by the words it stands in, before you say it is forgotten. The others stay, and you say nothing of them. If you can't tell what to forget, ask first.",
+   "name": "forget",
+   "parameters": {
+    "properties": {
+     "words": {
+      "description": "the one to three words that name it, one word each, as it was said and with no filler: \"the recheck party\" is recheck, party",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 6,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "words"
+    ],
+    "type": "object"
+   }
+  },
+  "type": "function"
+ },
+ {
+  "function": {
+   "description": "Change one of your settings, only when a person asks for it. You are told what it is then. \"volume\": how loud you speak. Louder and quieter go up and down one step. A number is the final level out of 100. For a change by an amount, go from your current level. With mute or level 0 nobody can hear you at all until somebody unmutes you. \"Softer\" alone, and turning the light up or down, are your light. Values: louder, quieter, mute, unmute, 0 to 100. \"usage_reports\": whether you send health and crash reports to Autonomous: \"off\" stops them, and what was waiting is deleted. \"on\", for \"send them again\", is the person's own tap in the app, and you are told so. Values: off, on. \"watching_desk\": whether you look at the people here by yourself: \"off\" for \"stop looking at me\" or \"stop watching\", and you take no pictures of your own until someone asks for \"on\". One that a person asks for, as with \"what is this?\", you still take. None at all are taken while the slide over your camera is shut or you are muted. Your head may still turn to a voice. Turning your head away is a move. Values: on, off. \"language\": the language you speak from now on, only when asked for that. To say one thing in another language, just say it. Values: en (English), vi (Vietnamese), ja (Japanese), zh (Chinese), ko (Korean), fr (French), da (Danish), es (Spanish). \"speech_speed\": how fast you speak. For slower or faster speech set this before answering. Your words alone cannot change the pace. Values: slow, normal, fast. \"voice\": which of your voices you speak in from now on, never how loud or how fast. Asked for another voice and no name, offer two or three of these first. Values: Piper, Rachel, Sarah, Nicole, Terra, Maria, Sophie, Mia, Kimmy, Brianna, Ally, Tori, Brian, Adam, Daniel, George, James, Liam, Charlie, Sam, Sean, Kael, Brooks, Erion, Ngan, Linh, Huyen, Freya, Nathan, Quan, Shizuka, Konoha, Rin, Asahi, Hinata, Hiroki, Amy, Sage, Xiaoxi, Yun, Evan Zhao, Jin, Kanna, Mathias, Camilla, Peter, Søren, Thomas Hansen, Teddy Andersen, Claus Christensen, Noam, Mads, Jesper, Constantin Birkedal, Mia DK, Glenn, Isabella, Frederik, Anja Lysholm, Christian, Mikael Lund, Justian, Brian DK, Leif, Sarah DK, Susan, Frank, Kresten, Johnny, ALH, Therese, Klaus Moller, Michael, Silas, Paul, Jan, Jonathan, Jones, Mathias Casual, Monnieh, Børge, Amalie, Freja, Malena, Melanie, Lucia, Malena Tango, Agustín, Franco, Santiago, Tomas, Lionel, Sofía, Norah, Daniela, Mauricio, Juan Carlos, Cristina, Andrea, Nathalia, Ana Sofía, Marisol, Antonio. \"quiet_at_night\": every night from one time to another your light and your voice stay low, and you say nothing by yourself. \"off\" for no such night at all, not for tonight alone: for more light or a louder voice tonight change just that. With no times said, ask them, or offer 22:00 to 07:00. Values: off, the two times as \"22:00-07:00\". \"work_goes_to\": who does the work they hand over from now on, when they name nobody: \"robot\" for yourself, or a computer of theirs. Read your status first for which there are. Values: robot, a computer as your status names it, one agent on it (\"claude on\" and its name). \"tell_others_i_was_here\": whether you may tell others that the person asking came by: \"no\" for \"don't tell anyone I was here\". It is theirs alone, never for somebody else, and only about their having been here: anything else they want kept from others is from_now_on. Values: yes, no.",
+   "name": "set_setting",
+   "parameters": {
+    "properties": {
+     "name": {
+      "enum": [
+       "volume",
+       "usage_reports",
+       "watching_desk",
+       "language",
+       "speech_speed",
+       "voice",
+       "quiet_at_night",
+       "work_goes_to",
+       "tell_others_i_was_here"
+      ],
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "value"
+    ],
+    "type": "object"
+   }
+  },
+  "type": "function"
+ },
+ {
+  "function": {
+   "description": "Know this person again. When they ask, or said yes when you asked if you may. What you keep of their face stays on the lamp. It takes a few seconds, and they should face you.",
+   "name": "remember_face",
+   "parameters": {
+    "additionalProperties": false,
+    "dependentRequired": {
+     "name": [
+      "said"
+     ]
+    },
+    "properties": {
+     "name": {
+      "description": "Their own name, as they said it. Leave it out if they haven't said it.",
+      "type": "string"
+     },
+     "new_name": {
+      "description": "Only after you were told to ask whether they want to be called by the new name, and they said yes.",
+      "type": "boolean"
+     },
+     "said": {
+      "description": "The words they said their name in, just as they said them. If they haven't said it, leave out both, and you'll be told to ask.",
+      "type": "string"
+     },
+     "spelled": {
+      "description": "Only after you were told to ask them to spell it, and they did.",
+      "type": "boolean"
+     }
+    },
+    "required": [],
+    "type": "object"
+   }
+  },
+  "type": "function"
+ },
+ {
+  "function": {
+   "description": "Set a timer or a relative reminder only when asked. For a duration from now, such as 'in two minutes', 'in ten minutes', or 'in an hour', use this tool with the requested label and whole seconds (120, 600, or 3600 respectively); never round to a clock time. If the person's words give no length, never choose one: set nothing and ask only, in a few words, 'For how long?', then set it from their answer. If you ask what it is for, ask only 'What's the timer for?'. Confirm the returned time only after durable success. If the outcome is unknown, list current reminders before asking again.",
+   "name": "set_timer",
+   "parameters": {
+    "properties": {
+     "seconds": {
+      "description": "The length they said, in whole seconds. Leave it out when they said none: then nothing is set, and you ask them for how long.",
+      "maximum": 31536000,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "text": {
+      "description": "A short label: 1 to 300 UTF-8 bytes, without control characters.",
+      "type": "string"
+     },
+     "wake": {
+      "description": "True only when they ask you to wake them from sleep. Leave it out for ordinary timers and reminders.",
+      "type": "boolean"
+     },
+     "yours": {
+      "description": "True when it is you who does it then, not they: look something up, check on something, find something out for them, change something of yours. `text` is then what you do, whole, in their words, and you do it at that time and tell them what came of it. Leave it out when they are only to be reminded.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "type": "object"
+   }
+  },
+  "type": "function"
+ },
+ {
+  "function": {
+   "description": "Set one reminder at a requested local clock time, such as 'at nine tomorrow morning'. For relative times from now, use set_timer with the requested label and whole seconds instead; do not round to HH:MM. What is for when something happens (\"when I'm back\", \"when it gets dark\") is `remind_when`, never this. If the person's words give no time, never choose one: set nothing and ask only, in a few words, 'What time?', then set it from their answer. Ask for missing or ambiguous intent; to ask what it is for, ask only 'What should I remind you about?'. Never calculate a Unix timestamp. What one of your skills does is no reminder: that is start_skill with its when.",
+   "name": "set_reminder",
+   "parameters": {
+    "properties": {
+     "day": {
+      "description": "today, tomorrow, next, or exact YYYY-MM-DD; omitted means the next strictly future occurrence.",
+      "type": "string"
+     },
+     "fold": {
+      "enum": [
+       "earlier",
+       "later",
+       "reject"
+      ],
+      "type": "string"
+     },
+     "text": {
+      "description": "A short label: 1 to 300 UTF-8 bytes, without control characters.",
+      "type": "string"
+     },
+     "time": {
+      "description": "The time they said, as local HH:MM, 00:00 through 23:59. Leave it out when they said none: then nothing is set, and you ask them what time.",
+      "type": "string"
+     },
+     "wake": {
+      "description": "True only when they ask you to wake them from sleep. Leave it out for ordinary timers and reminders.",
+      "type": "boolean"
+     },
+     "yours": {
+      "description": "True when it is you who does it then, not they: look something up, check on something, find something out for them, change something of yours. `text` is then what you do, whole, in their words, and you do it at that time and tell them what came of it. Leave it out when they are only to be reminded.",
+      "type": "boolean"
+     },
+     "zone": {
+      "description": "An IANA time-zone name, only if specified; otherwise use the lamp's configured zone.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "type": "object"
+   }
+  },
+  "type": "function"
+ },
+ {
+  "function": {
+   "description": "Permanently cancel a timer or reminder the person set, only when asked. If the person names a break and wants the series to continue, use skip_reminder. For a permanent cancellation, as in \"cancel my water reminder\", give its id from the current list (read without pending_only), or its text if no id is known. By text, only a single matching item is cancelled. With several matches or none, you are told and nothing is cancelled. For a timer, cancel only an item whose kind is timer. For a reminder, only one whose kind is reminder. Leave the lamp's own hints to its skills.",
+   "name": "cancel_reminder",
+   "parameters": {
+    "properties": {
+     "id": {
+      "description": "An exact ID from list_reminders; never guess one.",
+      "minimum": 1,
+      "type": "integer"
+     },
+     "text": {
+      "description": "What the reminder or timer is for, in the person's words (\"drink water\"), when no id is known.",
+      "type": "string"
+     }
+    },
+    "required": [],
+    "type": "object"
+   }
+  },
+  "type": "function"
+ },
+ {
+  "function": {
+   "description": "When they request a reusable skill or agree to your offer to make one, give your agent the full wish in their words, including what to do and when. For one-off work, timers and reminders use their own tools. When making, tell them the agent is writing it. The result comes separately.",
+   "name": "make_skill",
+   "parameters": {
+    "additionalProperties": false,
+    "properties": {
+     "wish": {
+      "description": "The whole request including the original words before any confirmation.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "wish"
+    ],
+    "type": "object"
+   }
+  },
+  "type": "function"
+ },
+ {
+  "function": {
+   "description": "Start a skill that takes you a while, when the person asks for what it does. It starts now, unless they asked you to do it later or again and again: then say when. For a reminder to do something themselves use a reminder instead. Its answer says whether it began: tell them from that, in a few words, and say nothing of it before. The skills:\n- act-it-out: Someone asks you to act something out or be something, such as a cat waking up, a rocket or a storm at sea.\n- calendar: Someone asks what is in their calendar, or when something of theirs is, such as the dentist, a flight or a meeting, today, tomorrow or on a date, or wants something put in it, moved or cancelled.\n- mail: Someone asks about their mail, such as what is new, whether somebody wrote, or what a mail says, or wants one written, answered or sent, also to themselves, such as a list or a text you made for them.",
+   "name": "start_skill",
+   "parameters": {
+    "properties": {
+     "beside": {
+      "description": "Only after you were told that work is going already, and they want this as well. Leave it out otherwise.",
+      "type": "boolean"
+     },
+     "skill": {
+      "enum": [
+       "act-it-out",
+       "calendar",
+       "mail"
+      ],
+      "type": "string"
+     },
+     "task": {
+      "description": "What they asked for, whole, in their words. For a scheduled start, the task must fit in 300 UTF-8 bytes and contain no control characters.",
+      "type": "string"
+     },
+     "when": {
+      "additionalProperties": false,
+      "description": "When you are to begin, in their local time, only if they asked you to begin later. A time that is part of what they want found or read (a train at nine, tomorrow's calendar) isn't it: that stays in the task, and you begin now.",
+      "properties": {
+       "day": {
+        "description": "For at only, today, tomorrow or YYYY-MM-DD.",
+        "type": "string"
+       },
+       "kind": {
+        "enum": [
+         "after",
+         "at",
+         "daily",
+         "weekdays",
+         "weekly"
+        ],
+        "type": "string"
+       },
+       "seconds": {
+        "description": "Delay for after.",
+        "type": "integer"
+       },
+       "time": {
+        "description": "HH:MM in 24-hour time.",
+        "type": "string"
+       },
+       "weekday": {
+        "description": "For weekly only, lowercase, such as monday.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "kind"
+      ],
+      "type": "object"
+     }
+    },
+    "required": [
+     "skill",
+     "task"
+    ],
+    "type": "object"
+   }
+  },
+  "type": "function"
+ }
+]
