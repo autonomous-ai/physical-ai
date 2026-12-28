@@ -140,6 +140,7 @@ and each one holds 3 s:
 | `request` | the request shown over it while its `claim` holds. A call carries the colour and level to draw |
 | `taken_at_us` | when that request was last taken. A new time is a renewal. It always goes with `request` |
 | `chosen` | the light as the lamp chose it by itself, while `request` has what it feels breathing in it (contract 0.459) |
+| `more_at_ms` | when somebody last asked for the most light there is: a limit on the light whose window that word fell in lets it go until the window is over (contract 0.510) |
 
 **Whose a light is decides its name.** The ring keeps one light for each name (`claim.source`), and the rank
 decides between names. So what one asks never takes the place of another's:
@@ -268,7 +269,7 @@ claim}`, and answers its asker with what comes back
   `nobody`: it stays until they have left the place and the eyes have seen it empty (`here.seen_empty`). Asleep at the
   desk or in bed, in the dark, with the camera shut or the world silent it stays, so none grows bright on them. A person's stop leaves
   it too. While it shows, a step, a level or a colour they ask for goes from it and not from their own light under it.
-  One asked for when it is for no one never shows (`dropped`): `someone` with somebody there, `nobody` with nobody. It counts nothing itself: whether a light is for them, and when, is
+  One asked for when it is for no one is refused, with the reason: `someone` with somebody there or nobody known, `nobody` with nobody. It counts nothing itself: whether a light is for them, and when, is
   the thinking's.
 - **An agent's is its work's own** (`claim.source` `agent:<task>`), so it never takes the place of one a
   person asked for. `pai-act` takes it back here (`op: "withdraw"`) when the agent does, by its id, and

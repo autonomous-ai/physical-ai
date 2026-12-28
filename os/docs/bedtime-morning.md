@@ -1,11 +1,14 @@
 # Bedtime and Morning (#1672)
 
 **Current product (#10573).** The core skill applies the local 21:00–06:00
-ceilings of 24 per light channel and 35 raw volume. It has no face or voice
+ceilings of 12 per light channel (40 % of the day's 30) and 35 raw volume. It has no face or voice
 subscriptions, no triggers, and no action steps. A face arriving in the
 evening or morning cannot start a glow or hum from this skill. Welcome back
 handles its usual greeting independently. Mood says
 when the lamp sleeps and wakes ([One sleep rule](alive.md#one-sleep-rule)).
+
+**Their newest word wins** (contract 0.510). Asked for the most light there is inside the window, the lamp lets the limit on the
+light go until the window is over. The one on the volume stays, and the next evening both are back.
 
 The earlier presentation rules below document historical behavior and
 the generic routine tests.
@@ -104,7 +107,7 @@ excluding its end.
 
 | Part | Eligibility | Authored result |
 |---|---|---|
-| Night ceilings | 21:00–06:00, independently of presentation or presence | Maximum ordinary ring channel value 24 and raw mixer volume 35. These are device values, not measured brightness or loudness. |
+| Night ceilings | 21:00–06:00, independently of presentation or presence | Maximum ordinary ring channel value 12 and raw mixer volume 35. These are device values, not measured brightness or loudness. |
 | Evening | 21:00–23:00; a nearby person for 30 seconds | One step warmer and one step dimmer than the person's own light as the ring shows it (`light/state`): the light breathes from their level down one step and back, 10 s a breath, for 20 s, then is given back. Always a level under their light, never over, in their colour when it is already warm. At level 1, off or not known, nothing is shown and the journal says why. |
 | Morning | 06:00–11:00; a nearby person for three seconds and nothing heard on `voice/heard` since 06:00 | Ask Say for a hum. The lamp's wake is Expression's, at the first face (Night sleep, #940). |
 
