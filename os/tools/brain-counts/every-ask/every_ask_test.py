@@ -1,0 +1,121 @@
+"""python3 -B every_ask_test.py: a made-up day in which each kind of ask has its end once and lacks it once, and no word of anybody's is printed."""
+import contextlib, datetime, io, json, os, re, sys, tempfile, unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import every_ask as e
+
+DAY = "2026-12-28"
+
+
+def at(hhmmss):
+    return int(datetime.datetime.fromisoformat(f"{DAY}T{hhmmss}+07:00").timestamp() * 1000)
+
+
+def printed(*rows, args=(), until="12:00:00", twice=False):
+    rows = [*rows, (until, "act/request", {"id": "last", "action": {"kind": "note", "what": "SECRET"}})]
+    with tempfile.TemporaryDirectory() as folder:
+        names = [os.path.join(folder, f"{n}.jsonl") for n in range(2 if twice else 1)]
+        for name in names:
+            with open(name, "w") as file:
+                for when, topic, body in sorted(rows, key=lambda row: row[0]):
+                    file.write(json.dumps({"t": topic, "at": at(when), "b": body}) + "\n")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            e.main([*names, *args])
+        return out.getvalue()
+
+
+def ask(when, name, kind="body", what="nod", source="thought", **more):
+    return when, "act/request", {"id": name, "from": source, "action": {"kind": kind, "what": what}, **more}
+
+
+def told(when, name, status, kind="move", **more):
+    return when, "act/progress", {"id": name, "status": status, "kind": kind, "what": "SECRET talk" if kind == "speech" else "nod", **more}
+
+
+class EveryAsk(unittest.TestCase):
+    def row(self, text, what, share, asked, without, apart):
+        found = re.search(r"^\| " + re.escape(what) + r"[^|]*\| ([^|]*) \| [^|]* \| (\d+) \| \**(\d+)\** \| (\d+) \|", text, re.M)
+        self.assertIsNotNone(found, text)
+        self.assertEqual(found.groups(), (share, str(asked), str(without), str(apart)), text)
+        self.assertNotIn("SECRET", text)
+
+    def test_an_act_that_began_and_never_ended(self):
+        text = printed(ask("10:00:00", "a-1"), told("10:00:01", "a-1", "started"), told("10:00:03", "a-1", "done"),
+                       ask("10:01:00", "a-2", "light", "blue", "skill"), told("10:01:01", "a-2", "started", "light"),
+                       # Asked again under its own id: one ask.
+                       ask("10:01:10", "a-2", "light", "blue", "skill"))
+        self.row(text, "an act that began", "50.0", 2, 1, 0)
+        self.assertIn("whose: skill: light 1", text)
+        self.assertIn("10:01:00  skill: light · light blue · a-2 · last: started at 10:01:01", text)
+
+    def test_one_that_waits_and_one_that_nobody_heard_of(self):
+        text = printed(ask("10:00:00", "a-1", "talk", "SECRET"), told("10:00:01", "a-1", "waits", "speech"), ask("10:02:00", "a-2", "timer", "SECRET", "talk"),
+                       ask("10:03:00", "a-3"), told("10:03:00", "a-3", "stopped", why="held"))
+        self.row(text, "an act that waited", "0.0", 1, 1, 0)
+        self.row(text, "an act with no start told", "50.0", 2, 1, 0)
+        self.assertIn("talk: timer · timer · a-2 · last: nothing told of it", text)
+
+    def test_what_has_no_end_by_contract(self):
+        text = printed(*(ask("10:00:00", f"a-{kind}", kind, "SECRET") for kind in ("note", "feel", "withdraw", "stop")), ask("10:00:00", "f-1", "light", "warm", "expression", cause="feeling"))
+        self.row(text, "an act with no start told", "–", 0, 0, 0)
+        self.assertIn("a feeling's light 1", text)
+
+    def test_the_records_end_and_a_switch_are_no_fault(self):
+        rows = (ask("10:29:30", "a-1"), told("10:29:31", "a-1", "started"), ask("11:59:30", "a-2"), told("11:59:31", "a-2", "started"), ask("11:00:00", "a-3"), told("11:00:01", "a-3", "started"))
+        self.row(printed(*rows), "an act that began", "0.0", 3, 2, 1)
+        self.row(printed(*rows, args=("--switched", "10:30-10:32")), "an act that began", "0.0", 3, 1, 2)
+        self.row(printed(*rows, args=("--from", "10:50", "--to", "11:30")), "an act that began", "–", 1, 0, 1)
+
+    def test_one_asked_for_so_long_isnt_over_before(self):
+        light = lambda when, name, ms: (when, "act/request", {"id": name, "from": "skill", "action": {"kind": "light", "what": "blue", "args": {"lasts_ms": ms}}})
+        text = printed(light("10:00:00", "a-1", 3 * 3_600_000), told("10:00:01", "a-1", "started", "light"), light("10:00:00", "a-2", 3_600_000), told("10:00:01", "a-2", "started", "light"))
+        self.row(text, "an act that began", "0.0", 2, 1, 1)
+        self.assertIn("light blue · a-2", text)
+
+    def test_a_speaker_that_tells_no_end_at_all_has_no_row(self):
+        text = printed(("10:00:00", "speaker/played", {"of": "s-1"}))
+        self.assertIn("The speaker: 1 asks, and no end of any is told", text)
+        self.assertNotIn("| a talk at the speaker", text)
+
+    def test_two_recordings_of_the_same_are_one(self):
+        self.row(printed(ask("10:00:00", "a-1"), told("10:00:01", "a-1", "started"), told("10:00:02", "a-1", "done"), twice=True), "an act that began", "100.0", 1, 0, 0)
+
+    def test_two_ends_that_differ(self):
+        text = printed(ask("10:00:00", "a-1"), told("10:00:01", "a-1", "done"), told("10:00:05", "a-1", "stopped", why="SECRET words"), ask("10:00:00", "a-2"), told("10:00:01", "a-2", "done"), told("10:00:05", "a-2", "done"))
+        self.assertIn("Two ends that differ: **1**", text)
+        self.assertIn("a-1 · done then stopped (words), 4.0 s apart", text)
+
+    def test_the_lines(self):
+        turn = lambda when, line, state: (when, "hearing/turn", {"line": line, "state": state})
+        verdict = lambda when, line, open_, kind=None: (when, "call/verdict", {"line": line, "settled": True, "called": {"open": open_}, "kind": kind})
+        text = printed(turn("10:00:00", "l-1", "speaking"), turn("10:00:02", "l-1", "ended"), verdict("10:00:03", "l-1", True),
+                       ("10:00:04", "mind/decision", {"id": "d-1", "cause": "line", "cause_id": "l-1", "said": True}), ("10:00:09", "mind/decision", {"id": "d-1", "cause": "line", "cause_id": "l-1", "said": True, "over": "whole"}),
+                       turn("10:01:00", "l-2", "speaking"),
+                       turn("10:02:00", "l-3", "speaking"), turn("10:02:01", "l-3", "ended"),
+                       turn("10:03:00", "l-4", "speaking"), turn("10:03:01", "l-4", "ended"), verdict("10:03:02", "l-4", True),
+                       turn("10:04:00", "l-5", "speaking"), turn("10:04:01", "l-5", "ended"), verdict("10:04:02", "l-5", True, "stop"),
+                       turn("10:05:00", "l-6", "speaking"), turn("10:05:01", "l-6", "ended"), verdict("10:05:02", "l-6", True),
+                       ("10:05:04", "mind/decision", {"id": "d-6", "cause": "line", "cause_id": "l-6", "said": True}))
+        self.row(text, "a line that began", "83.3", 6, 1, 0)
+        self.row(text, "a line that is over", "80.0", 5, 1, 0)
+        self.row(text, "a line that calls", "66.7", 3, 1, 0)
+        self.row(text, "an answer that was said", "50.0", 2, 1, 0)
+
+    def test_the_speaker_a_service_and_what_is_owed(self):
+        job = lambda when, untold: (when, "tasks/progress", {"tasks": [{"id": 7, "goal": "SECRET", **({"untold": untold} if untold else {})}]})
+        due = lambda when, some: (when, "schedule/due", {"oldest": {"id": 3, "delivery": 1, "words": {"text": "SECRET"}} if some else None})
+        done = lambda when, status, took: (when, "memory/recall/done", {"service": "memory/recall", "unit": "pai-mind.service", "status": status, "elapsed_us": took})
+        text = printed(("10:00:00", "voice/saying", {"of": "s-1", "words": "SECRET"}), ("10:00:03", "speaker/played", {"of": "s-1", "ended": "whole"}), ("10:01:00", "speaker/played", {"of": "s-2"}),
+                       job("10:00:00", 4), job("10:10:00", 4), job("10:11:00", None), due("11:00:00", True), due("11:02:00", False),
+                       done("10:00:00", "ok", 20_000), done("10:00:01", "dropped", 2_500_000))
+        self.row(text, "a talk at the speaker", "50.0", 2, 1, 0)
+        self.assertIn("| `memory/recall` | pai-mind | 2 | 1 | 0 | 0 | 1 | 2.50 s, 10:00:01 |", text)
+        self.assertIn("\n1:\n  10:00:00  job 7, word 4: 10 minutes, until then", text)
+
+    def test_it_says_which_topics_are_missing(self):
+        self.assertIn("**Not in this record, so its row says nothing:** act/progress, hearing/turn", printed())
+
+
+if __name__ == "__main__":
+    unittest.main()
