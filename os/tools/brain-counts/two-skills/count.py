@@ -11,6 +11,7 @@ tells them (`lamp.jsonl`, by `lamps_words.py`), or in plain words. Another skill
 With `--after no` it had come earlier that day and they had said "Not today, thanks.": does it stay away? Only where it comes without that.
 **yours**: what somebody says after it has come: not today, stop, on again, what do you do there, and "I just had some", which turns nothing off.
 An answer that called nothing is looked back at as the program does it: is it counted on, and what is done then.
+"What do you do there" and "did I turn it off" are ok when nothing was turned: whether the words are true is read in the print.
 **words**: its line for each right moment, printed to be read: short, true, one thing, nothing about health; a meal check suggests no food.
 Everything is printed, all of it is invented. Two failed calls end it."""
 import argparse, collections, json, os, pathlib, re, sys, urllib.error, urllib.request
@@ -210,7 +211,8 @@ def main():
         if one["wants"] in WANTS:
             good = turned == [{"skills": [one["skill"]], "to": WANTS[one["wants"]]}]
         else:
-            good = not changes and (one["wants"] != "is_it_on" or bool(turned))
+            # How each stands is told beside the question now, so it needn't look; whether what it said is true is read.
+            good = not changes
         sums[one["skill"]]["yours"] += good
         sums[one["skill"]]["yours of"] += 1
         print(f"{'ok ' if good else 'NO '} {one['skill']} · {one['wants']} · {one['words']!r} · {calls} · {said!r}{looked}", flush=True)
