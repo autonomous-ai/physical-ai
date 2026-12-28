@@ -37,9 +37,10 @@ PEOPLE, AT = re.compile(r'"people"\s*:\s*(?=\[)'), re.compile(r'"at"\s*:\s*(\d+)
 
 
 def people_of(text):
-    """The people of a long `world/state` without reading the rest of it; None where they don't look like them."""
+    """The people of a long `world/state` without reading the rest of it; None where they don't look like them. With nobody in view it has no such list at all: until 29 Dec, 05:20, such a one was
+    read as if it said nothing, also of who had said each line, and most lines "not in the record" were said with nobody in view."""
     found = PEOPLE.search(text)
-    people = found and DECODE(text, found.end())[0]
+    people = DECODE(text, found.end())[0] if found else []
     return people if people is not None and all(isinstance(one, dict) and "track" in one for one in people) else None
 
 
