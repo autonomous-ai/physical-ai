@@ -59,9 +59,8 @@ def detail(line, lines, rows, soft):
             "+".join(decisions) or "?", answered)
 
 
-def detector(path):
-    """The same detector timestamps as hear/after/moving.py, never microphone samples."""
-    points = []
+def name_reports(path):
+    """Read detector reports without any microphone samples."""
     with read_stream(packed(path / "name_heard.jsonl") if path.is_dir() else path) as stream:
         for text in stream:
             row = json.loads(text)
@@ -72,12 +71,16 @@ def detector(path):
                 continue
             header = row["header"]
             b = json.loads(base64.b64decode(row["payload_b64"]))
-            at = header["at_unix_ms"] + (b["hearing"] - header["at_us"]) / 1000
-            points.append((at, b["score"]))
-    return points
+            yield header, b
 
 
-def trace(case, points=None):
+def detector(path):
+    """The same detector timestamps as hear/after/moving.py."""
+    return [(h["at_unix_ms"] + (b["hearing"] - h["at_us"]) / 1000, b["score"])
+            for h, b in name_reports(path)]
+
+
+def playback(case):
     play, = case["said"]
     start, end = play["from"], play["to"]
     if not start or end <= start:
@@ -99,6 +102,11 @@ def trace(case, points=None):
             old.add(line)
         elif topic == "hearing/line" and line not in old and (at < end + 6000 or line in lines):
             lines[line].append(b)
+    return start, rows, lines, scores, heard
+
+
+def trace(case, points=None):
+    start, rows, lines, scores, heard = playback(case)
     if points is not None:
         heard = [round(score, 2) for at, score in points if start - 300 <= at <= start + 2600]
     parts = [detail(k, seq, rows, case["id"].startswith("soft15-")) for k, seq in lines.items()]
