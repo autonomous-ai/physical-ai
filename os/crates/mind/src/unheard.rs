@@ -8,8 +8,12 @@
 //! same day).
 //!
 //! Nobody waits for it. A yes before the talk's first word goes first: the act is asked, the answer begun meanwhile is
-//! let go, and the talk is told what was done ([`Mind::unheard_first`]). A yes that comes later puts the lamp to sleep once
-//! that answer is over, whatever it said. With no answer to the question nothing is done, as before.
+//! let go, and the talk is told what was done ([`Mind::unheard_first`]). A yes that comes later breaks that answer off: 13 of 34
+//! such answers asked them something and fell asleep, or never said how to wake it. The line is answered again, told what was
+//! done ([`Mind::good_night_late`]). With no answer to the question nothing is done, as before.
+//!
+//! Only a wish the talk would keep from now on waits for the answer: nobody hears that. "While they're on that call I don't
+//! listen" would stand when the lamp is awake again. With a no, or none in time, it is kept.
 //!
 //! The wish is on record before the first word is out ([`crate::aloud::ToSleep`]): what they say meanwhile, "no, stay
 //! awake", counts as after any wish to sleep.
@@ -70,6 +74,10 @@ fn ask(they: &str) -> Ask {
     .of(WHAT, A_WORD)
 }
 
+/// What the talk is told to say, once that is done.
+pub(crate) const GOOD_NIGHT: &str = "Tell them in one short sentence, in their language, that you sleep now and hear only your name, and that \
+    saying it wakes you. Ask them nothing.";
+
 const WHAT: &str = "whether they want not to be heard";
 
 /// Whether an ask is that question.
@@ -105,7 +113,7 @@ impl Mind {
     /// Asks whether `line` wants the lamp not to hear them: `asked` already of the same words, or asked now. None for a
     /// program's note, words in need, and a mind with nobody to ask.
     pub(crate) fn unheard_asked(&self, asked: Option<Asking>, line: &Line) -> Option<Asking> {
-        if line.is_note() || line.care || !line.worded() {
+        if line.is_note() || line.care || !line.worded() || self.says_good_night(&line.line) {
             return None;
         }
         let words = line.said().theirs().words();
@@ -132,6 +140,25 @@ impl Mind {
         })
     }
 
+    /// Sees to a yes that comes once the answer of `turn` to `line` has begun.
+    fn watch_for_late_yes(
+        &self,
+        turn: u64,
+        line: Line,
+        mut told: watch::Receiver<Option<Option<bool>>>,
+    ) {
+        let Some(mind) = self.me.upgrade() else {
+            return;
+        };
+        tokio::spawn(async move {
+            let wants = (told.wait_for(Option::is_some).await)
+                .is_ok_and(|wants| wants.flatten() == Some(true));
+            if wants {
+                mind.good_night_late(turn, line).await;
+            }
+        });
+    }
+
     /// Before anything is said to `line`, in `turn`: the mind's own call where a yes comes before the talk's first word.
     /// Its answer, `begun` or asked for now, is let go then. Whoever is first decides: the talk is made to wait for nothing.
     pub(crate) async fn unheard_first(
@@ -144,6 +171,11 @@ impl Mind {
         let offered = |tool: &serde_json::Value| tool["function"]["name"] == acts::GO_TO_SLEEP;
         if !first.first.ask.tools.iter().any(offered) {
             return None;
+        }
+        // Its answer had begun before the yes, and is let go: this one says it.
+        if self.good_night_begins(&line.line) {
+            *begun = None;
+            return Some(Self::unheard_call(line));
         }
         let mut asking = self.unheard_asked(first.unheard.take(), line)?;
         let mut pieces = begun
@@ -176,7 +208,9 @@ impl Mind {
             && to_sleep.as_ref().is_none_or(|sleep| sleep.unwanted())
         {
             let (call, ask) = (Self::unheard_call(line), format!("{}-unheard", answer.id));
+            let told = asking.told();
             *to_sleep = Some(crate::aloud::ToSleep::if_wanted(line, call, ask, asking));
+            self.watch_for_late_yes(turn, line.clone(), told);
         }
         None
     }

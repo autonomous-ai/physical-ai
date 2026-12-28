@@ -20234,7 +20234,11 @@ async fn a_yes_after_the_first_word_still_shuts_its_ears() {
         ("no", true, false),
         ("yes", false, true),
     ] {
-        let turns = vec![Turn::says(&["Okay. Ears shut."]), Turn::says(&["Mm-hm?"])];
+        let mut turns = vec![Turn::says(&["Okay. Ears shut."])];
+        if answer == "yes" {
+            turns.push(Turn::says(&["I sleep now. Say my name, and I'm awake."]));
+        }
+        turns.push(Turn::says(&["Mm-hm?"]));
         let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
         let reply = shuts.then(|| json!({})).ok_or("not_there".to_owned());
         (stage.replies.lock().unwrap()).insert(acts::GATE_MUTE.name, reply);
@@ -20261,6 +20265,141 @@ async fn a_yes_after_the_first_word_still_shuts_its_ears() {
         // A gate that refuses leaves it awake, and that is told.
         assert_eq!(told.contains("still awake"), !shuts, "{told}");
     }
+}
+
+/// A yes that comes once the answer has begun: that is broken off or over, and the talk answers the line again, told that the
+/// lamp sleeps, and to say how to wake it. What the first one would have kept from now on is let go with it, and a speaker it
+/// had muted sounds as before; "quieter" stays. A judge that says no, or nothing, or can't be reached, loses them nothing.
+#[tokio::test]
+async fn a_late_yes_says_good_night_and_leaves_nothing_behind() {
+    use crate::model::End;
+    let wish = json!({"text": "I am not to listen while they are on that call."});
+    let volume = |value: &str| json!({"name": "volume", "value": value});
+    // What the talk calls first, what the volume was and is then, the judge, and what is asked of the lamp in the end.
+    for (what, first, now, judge, asked) in [
+        (
+            "a wish",
+            ("from_now_on", wish.clone()),
+            55,
+            "yes",
+            vec!["gate/mute"],
+        ),
+        (
+            "a wish, and no",
+            ("from_now_on", wish.clone()),
+            55,
+            "no",
+            vec!["memory/remember"],
+        ),
+        (
+            "a wish, and silence",
+            ("from_now_on", wish.clone()),
+            55,
+            "",
+            vec!["memory/remember"],
+        ),
+        (
+            "a wish, and nobody there",
+            ("from_now_on", wish),
+            55,
+            "failed",
+            vec!["memory/remember"],
+        ),
+        (
+            "muted",
+            ("set_setting", volume("mute")),
+            0,
+            "yes",
+            vec!["mute", "55", "gate/mute"],
+        ),
+        (
+            "quieter",
+            ("set_setting", volume("quieter")),
+            40,
+            "yes",
+            vec!["quieter", "gate/mute"],
+        ),
+        (
+            "muted, and no",
+            ("set_setting", volume("mute")),
+            0,
+            "no",
+            vec!["mute"],
+        ),
+    ] {
+        let mut turns = vec![Turn::says(&["Okay. Ears shut."]).calling(first.0, first.1)];
+        let good_night = "I sleep now. Say my name, and I'm awake.";
+        if judge == "yes" {
+            turns.push(Turn::says(&[good_night]));
+        }
+        let changed =
+            json!({"name": "volume", "value": now, "thing": "your volume", "was": 55, "now": now});
+        let stage = Stage {
+            settings: vec![volume_down()],
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        }
+        .answering(ACT_CALL, Ok(json!({"ok": true, "result": changed})))
+        .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None)
+        .answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 3})))
+        .answering(acts::GATE_MUTE, Ok(json!({})));
+        let (stage, room) = (Arc::new(stage), Arc::new(Room::default()));
+        let mind = Mind::new(
+            Scripted::new(turns),
+            room,
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let word = match judge {
+            "" => Turn::says(&[]).ending(End::Hang),
+            "failed" => Turn::says(&[]).ending(End::Failed),
+            word => Turn::says(&[word]).every(Duration::from_millis(400)),
+        };
+        mind.thinks_first_with(Scripted::new(vec![word.unheard()]));
+        let line = said_ago("h-1.2-3", "don't listen while I'm on this call", 1);
+        mind.hear_aloud(line).await;
+        mind.sleep_seen_to().await;
+        let done: Vec<String> = (stage.asked().iter())
+            .map(
+                |(service, _, ask)| match ask["action"]["args"]["value"].as_str() {
+                    Some(value) => value.to_owned(),
+                    None => (*service).to_owned(),
+                },
+            )
+            .collect();
+        assert_eq!(done, asked, "{what}");
+        let said = stage.said.lock().unwrap().clone();
+        let last = said.last().unwrap().1.clone();
+        assert_eq!(
+            last.contains("Say my name"),
+            judge == "yes",
+            "{what}: {said:?}"
+        );
+        assert_eq!(said.len(), if judge == "yes" { 2 } else { 1 }, "{what}");
+    }
+}
+
+/// The talk calls the sleep itself while the question is still out: its answer says it, a yes behind that breaks nothing off,
+/// and the lamp sleeps once.
+#[tokio::test]
+async fn a_late_yes_leaves_an_answer_that_sleeps_by_itself() {
+    let turns = vec![
+        Turn::says(&["I sleep now. Say my name, and I'm awake."])
+            .calling(acts::GO_TO_SLEEP, json!({})),
+        Turn::says(&["nothing"]).undone(),
+    ];
+    let (mind, _, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+    (stage.replies.lock().unwrap()).insert(acts::GATE_MUTE.name, Ok(json!({})));
+    let late = Turn::says(&["yes"]).every(Duration::from_millis(400));
+    mind.thinks_first_with(Scripted::new(vec![late.unheard()]));
+    mind.hear_aloud(said_ago("h-1.2-3", "go to sleep and don't listen", 1))
+        .await;
+    mind.sleep_seen_to().await;
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    let said = stage.said.lock().unwrap().clone();
+    assert_eq!(said.len(), 1, "{said:?}");
+    let asked: Vec<_> = stage.asked().iter().map(|ask| ask.0).collect();
+    assert_eq!(asked, ["gate/mute"]);
 }
 
 /// The talk is held back by nothing: with a question that never ends, its answer is as quick as without one, and so is the
@@ -20301,7 +20440,7 @@ async fn nothing_is_looked_back_at_once_the_mind_shuts_its_ears() {
     ] {
         let mut turns =
             vec![Turn::says(&["Okay. Ears shut."]).every(Duration::from_millis(talk_ms))];
-        if word == "yes" && talk_ms > 0 {
+        if word == "yes" {
             turns.push(Turn::says(&["I'll only hear my name now."]));
         }
         turns.extend([mute(), Turn::says(&["nothing"]).undone()]);

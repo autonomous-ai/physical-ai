@@ -427,6 +427,9 @@ pub(crate) struct ToSleep {
     wanted: Option<(crate::unheard::Asking, crate::model::Call, u64)>,
     /// The mind's own call ([`crate::unheard`]), or one it makes with a yes.
     own: bool,
+    /// The answer that began before that yes says nothing of it: it is broken off, and the good night is still to come. The
+    /// lamp sleeps after that.
+    to_say: bool,
 }
 
 impl ToSleep {
@@ -443,6 +446,7 @@ impl ToSleep {
             watched: false,
             wanted: None,
             own: call == crate::unheard::call_of(line),
+            to_say: false,
         }
     }
 
@@ -456,6 +460,7 @@ impl ToSleep {
         let sleep = Self::asked(&line.line, &call.id, ask);
         Self {
             wanted: Some((asking, call, line.said_us())),
+            to_say: true,
             ..sleep
         }
     }
@@ -1272,6 +1277,122 @@ impl Mind {
         self.sleeps_by_itself(line)
     }
 
+    /// The sleep that is the mind's own for `line`, whose good night is still to come.
+    fn to_say<T>(&self, line: &str, then: impl FnOnce(&mut Option<ToSleep>) -> T) -> Option<T> {
+        let mut to_sleep = self.to_sleep.lock().ok()?;
+        let its = |sleep: &ToSleep| sleep.own && sleep.to_say && sleep.line == line;
+        to_sleep
+            .as_ref()
+            .is_some_and(its)
+            .then(|| then(&mut to_sleep))
+    }
+
+    /// Whether `line` is answered once more, for the good night alone: it is known then that they want not to be heard.
+    pub(crate) fn says_good_night(&self, line: &str) -> bool {
+        self.to_say(line, |sleep| {
+            sleep.as_ref().is_some_and(|one| one.wanted.is_none())
+        }) == Some(true)
+    }
+
+    /// Whether a wish the answer to `line` would keep is let go, as that answer is: known once the question is over. The good
+    /// night's own answer keeps what else they asked for ("and speak Vietnamese from now on").
+    pub(crate) async fn lets_go_of_wishes(&self, line: &str) -> bool {
+        let told = self.to_say(line, |sleep| {
+            Some((sleep.as_ref()?.wanted.as_ref()?).0.told())
+        });
+        if let Some(mut told) = told.flatten() {
+            let _ = told.wait_for(Option::is_some).await;
+        }
+        let yes = |sleep: &ToSleep| {
+            let wanted = sleep.wanted.as_ref();
+            wanted.is_none_or(|(asking, ..)| asking.over() == Some(true))
+        };
+        self.to_say(line, |sleep| sleep.as_ref().is_some_and(yes)) == Some(true)
+    }
+
+    /// The mind makes the call itself in the answer that says it: this sleep is in that call's hands.
+    pub(crate) fn good_night_begins(&self, line: &str) -> bool {
+        self.says_good_night(line) && self.to_say(line, Option::take).flatten().is_some()
+    }
+
+    /// `line` turned out to want not to be heard once its answer, that of `turn`, had begun. What of that is still to be said
+    /// is let go, at once, as for a newer line; the talk answers the line again, told what is done, and then the lamp sleeps.
+    /// Before that a speaker that answer had muted sounds as it did: they asked not to be heard, and not for a lamp without a
+    /// voice. Where somebody has said something since, that is answered and nothing here: the lamp sleeps after it.
+    pub(crate) async fn good_night_late(&self, turn: u64, line: Line) {
+        let id = line.line.clone();
+        // Not where the talk has called it itself: that answer says it, and goes on.
+        let broken_off = self.to_say(&id, |_| ()).is_some()
+            && (self.newest)
+                .compare_exchange(turn, turn + 1, Ordering::SeqCst, Ordering::SeqCst)
+                .is_ok();
+        if broken_off {
+            eprintln!("pai-mind: line {id}: not to be heard, known after the talk's first word");
+            self.to_say(&id, |sleep| {
+                if let Some(sleep) = sleep.as_mut() {
+                    self.is_wanted(sleep);
+                }
+            });
+            self.turned.notify_waiters();
+            let _turn = self.aloud_turn.lock().await;
+            self.sounds_again(&id).await;
+            if self.newest.load(Ordering::SeqCst) == turn + 1 && self.says_good_night(&id) {
+                let mut lines = self.waiting_with(&id, false);
+                if lines.iter().all(|one| one.line != id) {
+                    lines.push(line);
+                }
+                self.answer_aloud(lines).await;
+            }
+        }
+        // Said or not, the lamp waits for it no longer.
+        self.to_say(&id, |sleep| {
+            if let Some(sleep) = sleep.as_mut() {
+                sleep.to_say = false;
+            }
+        });
+        self.sleep_soon();
+    }
+
+    /// Puts the volume back where the answer to `line` had made the lamp silent. "Quieter" stays: that they asked for.
+    async fn sounds_again(&self, line: &str) {
+        use pai_msgs::{Change, State};
+        let mut was = None;
+        for deed in self.held.deeds_for(&[line.to_owned()]) {
+            if deed.call.name != crate::acts::SET_SETTING
+                || deed.call.args["name"] != pai_msgs::VOLUME
+            {
+                continue;
+            }
+            let mut changes = Change::of_reply(&deed.result);
+            changes.extend(Change::of_reply(&deed.result["result"]));
+            for change in changes {
+                if let (State::Number(before), State::Number(now)) = (change.was, change.now) {
+                    was = (now == 0).then(|| was.unwrap_or(before));
+                }
+            }
+        }
+        let Some(was) = was.filter(|was| *was > 0) else {
+            return;
+        };
+        let call = crate::model::Call {
+            id: format!("{line}-sounds"),
+            name: crate::acts::SET_SETTING.to_owned(),
+            args: serde_json::json!({"name": pai_msgs::VOLUME, "value": was.to_string()}),
+        };
+        let (actors, cause) = (Arc::clone(&self.actors), line.to_owned());
+        let (ask, asked) = (call.id.clone(), call.clone());
+        let result = tokio::task::spawn_blocking(move || {
+            crate::acts::act(actors.as_ref(), &actors.settings(), &asked, &ask, &cause).1
+        });
+        let result = result.await.unwrap_or(serde_json::Value::Null);
+        eprintln!(
+            "pai-mind: line {line}: its answer had muted the speaker, put back to {was}: {}",
+            result["ok"]
+        );
+        let now_us = clock::now_us();
+        (self.held).did(line, now_us, vec![(call.id.clone(), call, result)]);
+    }
+
     /// With a yes to whether they want it ([`ToSleep::wanted`]) it is a call like any other: what the next lines are told of
     /// it goes by that.
     fn is_wanted(&self, sleep: &mut ToSleep) {
@@ -1380,6 +1501,7 @@ impl Mind {
                 let sleep = sleep.as_mut()?;
                 self.is_wanted(sleep);
                 let asking = sleep.wanted.is_some()
+                    || sleep.to_say
                     || (sleep.still.as_ref()).is_some_and(|still| still.over().is_none());
                 Some((sleep.line.clone(), asking))
             });

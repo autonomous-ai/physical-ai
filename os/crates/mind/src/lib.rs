@@ -3822,6 +3822,9 @@ impl Mind {
                     "woken_by": "your name, a hand kept on your head, your button, or a tap on your head if they then speak to you",
                     "how_long": "until somebody wakes you, also when they named a time",
                 });
+                if call.id == unheard::call_of(cause) {
+                    sleeps["next"] = unheard::GOOD_NIGHT.into();
+                }
                 // Said only where there is one: told so every time, it could promise an alarm nobody set.
                 let world = self.world().await;
                 let ahead = world.as_ref().and_then(timers::of);
@@ -3933,6 +3936,11 @@ impl Mind {
                 && let Some(told) = self.photo_yes(call, turn, answer).await
             {
                 results.push(told);
+                continue;
+            }
+            // Not to be heard is no wish for later: the mind sees to it now ([`unheard`]). Where nobody can tell, it is kept.
+            if acts::is_a_wish(&call.name) && self.lets_go_of_wishes(&line.line).await {
+                results.push(acts::not_taken(rules::why::SUPERSEDED));
                 continue;
             }
             // One they were asked about is kept with their yes ([`asked_for`]).
