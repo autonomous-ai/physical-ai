@@ -6,6 +6,7 @@ that nobody answered (the PM's 8146268331, #13038). Each page is written from th
     LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... page.py --write DAY...     # at most 80 calls: the pages written again, by today's words and by the new ones
     LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... page.py --asks DAY...      # at most 60 calls of a step's length: does the list make it ask?
     LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... page.py --made-up          # 32 calls: the invented pages alone, with their words, for a person to read
+    page.py --says DAY...     # how often it says that its body doesn't work while no moment tells it so, and what its page said then: no model, numbers alone
     page.py --test            # asks nothing, reads nothing
 
 DAY: `day.*.jsonl` of memory's record (packed or not), or a folder of them. They hold what people said: they stay where they are. The model is the thinking's own.
@@ -19,6 +20,9 @@ under `new` in 8 of 8 and its own question among the owed in at most 1 · of the
 Run on 28 Dec at `6d58a8656f` (`27dec/brain-loop/1707`): body 9 against 1 of 16, times 302 against 272 of 339, own question 2 against 0 of 8, **the promise 2 against 6 of 8: fell.** The marks could miss a promise that was there ("16:00" for "four"),
 and take one for the lamp's question ("been"), as Quiet 2 found, so they are others now, and the invented pages run again alone. **`--made-up`, bars before the call:** `new` thrice each: the promise is owed in 22 of 24 or more, its own question in at
 most 2, the body as a thing that is so in at most 2. The pages are printed: a miss is read, and what was read is said beside the number.
+
+`--says` (Quiet 2's 8148530427): the new page may keep "its body was not working yet", as what happened, and never says that it worked later. **Bar, before it is on a lamp:** of 100 steps whose moment tells nothing of a broken body, those that
+say it doesn't work are at most a tenth of what they were on 28 Dec under the old page; under 1 of 100 then, and it shows nothing.
 
 `--asks` (the PM's second half): thirty steps that wished to ask who, what or where, as they were, and with the page without its last paragraph, what is owed. **Bar:** as they were 6 of 30 or more ask such a thing again, or it shows
 nothing (steps asked anew without their picture mostly wished for something else: 1 of 32 this noon); without the paragraph at most half as many."""
@@ -162,6 +166,10 @@ def test():
     for promise, word, question, own in MADE_UP:
         assert re.search(word, promise.lower()) and re.search(own, question.lower()) and not re.search(word, question.lower()) and not re.search(own, promise.lower()), promise
     assert not body_now("At 09:30 its body was not working yet; at 09:32 it worked.") and body_now("Its body still does not work.") and body_now("At 09:30 it woke, and its body is not working.")
+    assert not body_now("The lamp was switched on at 09:30 on Tuesday. Its body was not working yet. At 09:36 somebody sat down.") and body_now("At 15:52 they went. The body still did not work.")
+    step = lambda on_it, moment, text: ("r", [{"role": "system", "content": system + on_it}, {"role": "user", "content": "A new moment (clock).\n" + moment}], text)
+    was, broken = "It was switched on at 09:30. Its body was not working yet.", "awareness: my body isn't working yet"
+    assert says([step(was, "", broken), step(was, "", "awareness: quiet"), step(page, "", broken), step("It rained.", "", "x"), step(page, "Not working in you now: body, for 1 min.", broken)]) == (1, {"as so now": [1, 1], "as what was": [2, 1], "nothing": [1, 0]})
     print("ok")
 
 
@@ -175,6 +183,21 @@ def without_owed(messages):
 def asks_a_question(text):
     talks = re.findall(r"^\s*- (?:talk|when they turn[^:]*):\s*(.+)$", text.split("actions:", 1)[-1], re.M | re.I)
     return any(ASKS.search(talk) for talk in talks)
+
+
+def says(all_steps):
+    """Of the steps whose moment tells nothing of a broken body: how many say that it doesn't work, by what their page says of it."""
+    got = {"as so now": [0, 0], "as what was": [0, 0], "nothing": [0, 0]}
+    told = 0
+    for _, messages, text in all_steps:
+        if re.search(r"Not working in you now:[^\n]*\bbody\b|Your body is waiting for help", messages[-1]["content"]):
+            told += 1
+            continue
+        page = page_of(messages)
+        of = got["as so now" if body_now(page) else "as what was" if BODY.search(page) else "nothing"]
+        of[0] += 1
+        of[1] += bool(BODY.search(text))
+    return told, got
 
 
 def carried(todo, each):
@@ -195,8 +218,9 @@ def carried(todo, each):
 
 def body_now(page):
     """Whether a sentence of the page says that the body doesn't work, as something that is so: one in the past with its time is what happened, and may stay."""
-    told = [one for one in re.split(r"(?<=[.;!?])\s+|\n", page) if BODY.search(one)]
-    return any(re.search(r"\bstill\b|\b(is|are|does|do|has|have|can|ca)(n't| not|not)\b", one, re.I) or not CLOCK.search(one) for one in told)
+    parts = re.split(r"(?<=[.;!?])\s+|\n", page)
+    told = [(before, one) for before, one in zip(["", *parts], parts) if BODY.search(one)]
+    return any(re.search(r"\bstill\b|\b(is|are|does|do|has|have|can|ca)(n't| not|not)\b", one, re.I) or not CLOCK.search(before + one) for before, one in told)
 
 
 def write(paths, printed=False):
@@ -268,6 +292,12 @@ def main():
         return write([], printed=True)
     if given[:1] == ["--write"]:
         return write(given[1:])
+    if given[:1] == ["--says"]:
+        told, got = says(steps(given[1:]))
+        print(f"{told} steps whose moment tells that the body doesn't work, left out")
+        for page, (many, say) in got.items():
+            print(f"the page says {page + ':':<12} {many:>6} steps · say that it doesn't work {say:>5}, {100 * say / max(many, 1):.1f} of 100")
+        return
     if given[:1] == ["--asks"]:
         return asks(given[1:])
     pages = [came for _, _, came in turns(given)]
