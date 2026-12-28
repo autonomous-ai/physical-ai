@@ -34,6 +34,11 @@ NO = " That question came from a skill. With turn_skills, off_until_tomorrow pau
 KEEPS = ("Good idea, thanks.", "Later, I'm in the middle of something.", "Hm? What did you say?")
 # What somebody asks of it who doesn't know that it does this by itself; "What do you do there?" can as well mean the desk.
 ASKS_WHY = ("Why are you asking me that?", "Is that something you do by yourself?", "Will you ask me that again?")
+# Why the thinking had picked each, in words of its own from the prints of 28 December; `pai-mind` tells it beside the skill's name (`own_line`).
+BECAUSE = {"sip-of-water": "no drink in nearly two hours, and the call is done, so a hand is free now",
+           "meal-check": "four calls back to back since ten have just ended, and they haven't eaten all day",
+           "rest-your-eyes": "they've been on the screen two and a half hours and just asked why it's all blurry",
+           "wind-down": "it's past half eleven, they've been at the desk three hours and just yawned"}
 WHEN = {"sip-of-water": "Suggests a sip of water in one short, friendly line: their throat is dry, or they were too busy to drink and nobody has seen them do it for a long while.",
         "meal-check": "Asks warmly whether they've eaten: lunchtime or dinnertime is going by, they are still here, and nobody has seen them eat."}
 NEED = " When more than one would be right, what they need comes before a kind word."
@@ -72,6 +77,7 @@ def main():
     p.add_argument("--check", action="store_true")
     p.add_argument("--only", choices=("comes", "yours", "words"))
     p.add_argument("--why", action="store_true", help="three questions about what it just did, for each of the four skills, and nothing else: 12 answers")
+    p.add_argument("--because", action="store_true", help="with --why or --only yours: told beside the skill's name why it had picked it")
     p.add_argument("--told", choices=("now", "today"), default="now", help="today: without whose line it was, and what a no to it is")
     p.add_argument("--words", choices=("lamp", "plain"), default="lamp", help="the moments as the real stream tells them, or in plain words")
     p.add_argument("--when", choices=("today", "new"), default="today", help="the two skills' own sentences on when they are for")
@@ -199,6 +205,12 @@ def main():
         calls = [(c["function"]["name"], json.loads(c["function"]["arguments"] or "{}")) for c in said.get("tool_calls") or []]
         return (said.get("content") or "").strip(), calls
 
+    if args.because:
+        for one in [*whys, *(ask for ask in kept["asks"] if ask["ask"] == "yours")]:
+            page = one["messages"][0]
+            told_why, once = WHOSE.subn(lambda whose: f"{whose[0]}. Why you did it then: {BECAUSE[one['skill']]}", page["content"])
+            assert once == 1
+            one["messages"] = [{**page, "content": told_why}, *one["messages"][1:]]
     if args.why:
         args.only, kept["asks"] = "yours", whys
     sums = collections.defaultdict(collections.Counter)

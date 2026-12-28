@@ -33839,7 +33839,8 @@ async fn whose_line_it_was_stands_at_the_line() {
         let model = Scripted::new(vec![Turn::says(&["What kind?"]), Turn::says(&["Okay."])]);
         let kept = Arc::new(Kept::default());
         let mind = Mind::new(model.clone(), said.clone(), kept, Stage::none());
-        let args = source.map_or(json!({}), |source| json!({ "source": source }));
+        let why = "they drank nothing for two hours,\nand the call is over";
+        let args = source.map_or(json!({}), |source| json!({ "source": source, "why": why }));
         let talk = json!({"id": "s-7-1", "what": "Suggest a sip.", "args": args});
         let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
         let by = std::time::Instant::now() + Duration::from_secs(5);
@@ -33852,6 +33853,9 @@ async fn whose_line_it_was_stands_at_the_line() {
         let told = model.asked().last().unwrap().system.clone();
         assert_eq!(told.contains(NAMED), named, "{source:?}: {told}");
         assert_eq!(told.contains(A_NO), named, "{source:?}");
+        // And why it did, for whoever asks.
+        const WHY: &str = "(one of your skills: sip-of-water). Why you did it then: they drank nothing for two hours, and the call is over\n";
+        assert_eq!(told.contains(WHY), named, "{source:?}: {told}");
     }
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();

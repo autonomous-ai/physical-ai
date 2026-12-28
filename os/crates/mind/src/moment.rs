@@ -383,7 +383,8 @@ impl Mind {
     pub fn talk_of(&self, talk: &pai_msgs::MindTalk) -> Talk {
         let source = (talk.args.get(pai_msgs::ActRequest::SOURCE)).and_then(Value::as_str);
         if let Some(skill) = source.and_then(|source| source.strip_prefix(crate::held::A_SKILLS)) {
-            (self.held).is_a_skills(&talk.id, skill, crate::clock::now_us());
+            let why = (talk.args.get(pai_msgs::MindTalk::WHY)).and_then(Value::as_str);
+            (self.held).is_a_skills(&talk.id, skill, why, crate::clock::now_us());
         }
         Talk {
             id: talk.id.clone(),

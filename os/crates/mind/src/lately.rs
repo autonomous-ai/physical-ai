@@ -651,7 +651,13 @@ fn own_line(line: &Own, told: &Told<'_>, mind: Option<&Mind>) -> String {
         };
         // Told apart from its own words: "stop that" is said of what a skill does, and by its name it is turned off.
         return match mind.and_then(|mind| mind.held.skill_of(&line.of)) {
-            Some(skill) => format!("{said} (one of your skills: {skill})"),
+            Some(skill) => {
+                let why = mind.and_then(|mind| mind.held.why_it_did(&line.of));
+                let why = why.map_or(String::new(), |why| {
+                    format!(". Why you did it then: {}", in_a_row(&why))
+                });
+                format!("{said} (one of your skills: {skill}){why}")
+            }
             None => said,
         };
     }

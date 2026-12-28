@@ -538,13 +538,23 @@ impl ThoughtBack {
 /// A call, what came of it, and the kept things it told, by memory's number.
 type Told = (Call, Value, Vec<(u64, String)>);
 
+/// What a skill has the lamp say: the talk or the decision, whose it is, since when, and why the thinking picked it
+/// then, in its own words. Told for the wording alone, "why are you asking me that?" got "I just wanted to check on you".
+#[derive(Clone)]
+struct ASkills {
+    id: String,
+    skill: String,
+    why: Option<String>,
+    at_us: u64,
+}
+
 /// The last answer, and the last lines answered.
 #[derive(Default)]
 pub struct Held {
     /// The lines whose answers took a picture, each with when it was said.
     pictured: Mutex<VecDeque<(String, u64)>>,
-    /// The talks and the decisions on them that are a skill's line, whose, and since when.
-    skills: Mutex<VecDeque<(String, String, u64)>>,
+    /// The talks and the decisions on them that are a skill's line.
+    skills: Mutex<VecDeque<ASkills>>,
     /// What the last answers set, changed or ended, the newest last: as many as lines are told ([`crate::OWN_MOST`]).
     did: Mutex<VecDeque<Deed>>,
     /// What the answer to the newest line that asked its memory thought back to.
@@ -842,10 +852,19 @@ impl Held {
         }
     }
 
-    /// The talk `id` is what `skill` has the lamp say.
-    pub(crate) fn is_a_skills(&self, id: &str, skill: &str, now_us: u64) {
+    /// The talk `id` is what `skill` has the lamp say, picked because of `why`.
+    pub(crate) fn is_a_skills(&self, id: &str, skill: &str, why: Option<&str>, now_us: u64) {
+        self.keep_a_skills(ASkills {
+            id: id.to_owned(),
+            skill: skill.to_owned(),
+            why: why.map(|why| why.trim().to_owned()),
+            at_us: now_us,
+        });
+    }
+
+    fn keep_a_skills(&self, one: ASkills) {
         if let Ok(mut skills) = self.skills.lock() {
-            skills.push_back((id.to_owned(), skill.to_owned(), now_us));
+            skills.push_back(one);
             while skills.len() > crate::LINES_KEPT {
                 skills.pop_front();
             }
@@ -854,12 +873,16 @@ impl Held {
 
     /// The decision `id` words the talk `talk`: its lines are the skill's whose that is.
     pub(crate) fn words_for(&self, id: &str, talk: &str) {
-        let of = self.skills.lock().ok().and_then(|skills| {
-            let (_, skill, at_us) = skills.iter().rfind(|(of, ..)| of == talk)?;
-            Some((skill.clone(), *at_us))
-        });
-        if let Some((skill, at_us)) = of {
-            self.is_a_skills(id, &skill, at_us);
+        let of = self
+            .skills
+            .lock()
+            .ok()
+            .and_then(|skills| skills.iter().rfind(|one| one.id == talk).cloned());
+        if let Some(of) = of {
+            self.keep_a_skills(ASkills {
+                id: id.to_owned(),
+                ..of
+            });
         }
     }
 
@@ -869,13 +892,21 @@ impl Held {
         if let Some(skill) = of.iter().find_map(|one| one.strip_prefix(A_SKILLS)) {
             return Some(skill.to_owned());
         }
+        Some(self.a_skills(of)?.skill)
+    }
+
+    /// Why the thinking had a skill say the line `of` these, where it said why.
+    pub(crate) fn why_it_did(&self, of: &[String]) -> Option<String> {
+        self.a_skills(of)?.why.filter(|why| !why.is_empty())
+    }
+
+    fn a_skills(&self, of: &[String]) -> Option<ASkills> {
         let skills = self.skills.lock().ok()?;
         let said_for = |id: &str| {
             let mut asks = of.iter().filter_map(|ask| ask.strip_prefix(id));
             asks.any(|rest| rest.starts_with("-s"))
         };
-        let (_, skill, _) = skills.iter().rfind(|(id, ..)| said_for(id))?;
-        Some(skill.clone())
+        skills.iter().rfind(|one| said_for(&one.id)).cloned()
     }
 
     /// Whether words of the lamp's for one of the lines `of` were said from a picture.
@@ -1035,7 +1066,7 @@ impl Held {
             pictured.retain(|(_, said_us)| *said_us > forgot_us);
         }
         if let Ok(mut skills) = self.skills.lock() {
-            skills.retain(|(.., at_us)| *at_us > forgot_us);
+            skills.retain(|one| one.at_us > forgot_us);
         }
         if let Ok(mut asked) = self.asked.lock() {
             asked.retain(|asked| asked.at_us > forgot_us);
