@@ -3270,7 +3270,7 @@ fn a_line_said_turned_to_the_lamp_is_told_once_and_any_other_is_not() {
         "read again"
     );
     assert!(line(&mut run, "l-4", true, false, T0 + 10 * S).is_empty());
-    let said_at = |run: &Replay| run.world.grown.spoke_at;
+    let said_at = |run: &Replay| run.world.grown.said.last_us();
     assert_eq!(said_at(&run), Some(T0 + 10 * S));
     let better = json!({"line": "l-1", "final": true, "called": {"open": false},
         "start_us": T0, "words": "better", "again": "better"});
@@ -5252,7 +5252,7 @@ fn a_laugh_is_told_once_and_shows_in_the_picture_for_a_minute() {
 fn how_long_since_anyone_spoke_is_told_however_long_the_quiet() {
     let mut run = Replay::new();
     let line = |at: u64, words: Value| {
-        json!({"line": "l-1", "final": true, "called": {"by": "none"},
+        json!({"line": format!("l-{at}"), "final": true, "called": {"by": "none"},
                "start_us": at - S, "words": words})
     };
     run.feed(Input::HearingLine, "voice", T0, line(T0, Value::Null));
@@ -5277,6 +5277,101 @@ fn how_long_since_anyone_spoke_is_told_however_long_the_quiet() {
     let later = T0 + 1_810 * S;
     run.feed(Input::HearingLine, "voice", later, line(later, Value::Null));
     assert_eq!(ago(&mut run, later), Some(1_809_000));
+}
+
+/// The lamp's own motors, read as "Okay.": the judge is told by the ears that nobody spoke, and says so. Then nobody has spoken
+/// just now, and whoever spoke before did so last. In an office day the world took 1,056 such lines for somebody (#13080, 29 Dec).
+#[test]
+fn a_line_that_nobody_said_is_nobody_speaking() {
+    let line = |id: &str, at: u64| {
+        json!({"line": id, "final": true, "called": {"open": false, "why": null}, "who": null,
+               "start_us": at - S, "words": "Okay."})
+    };
+    let verdict = |id: &str, at: u64, open: bool, said_to: Option<&str>| {
+        let why = open.then_some("for_me");
+        let mut verdict = json!({"line": id, "called": {"open": open, "why": why}, "score": null, "waited_ms": 900,
+            "at_us": at, "kind": null, "settled": true});
+        if let Some(to) = said_to {
+            verdict["said_to"] = to.into();
+        }
+        verdict
+    };
+    let told = |run: &mut Replay, at: u64| {
+        let ago = run.world.view(at, false).heard.unwrap().spoke_ms_ago;
+        let state = run.world.snapshot(at, false);
+        (ago, state.someone_talking, state.voices_recent)
+    };
+    for (open, said_to, spoke) in [
+        (false, Some("nobody"), false),
+        (false, Some("own"), false),
+        (false, Some("person"), true),
+        (false, None, true),
+        // Whoever is taken as speaking to the lamp has spoken.
+        (true, None, true),
+    ] {
+        let mut run = Replay::new();
+        run.feed(Input::HearingLine, "voice", T0, line("l-1", T0));
+        run.feed(
+            Input::Verdict,
+            "mind",
+            T0 + S,
+            verdict("l-1", T0 + S, false, Some("person")),
+        );
+        let at = T0 + 100 * S;
+        run.feed(Input::HearingLine, "voice", at, line("l-2", at));
+        // Until it is judged it is somebody's.
+        assert_eq!(told(&mut run, at + S / 2), (Some(500), true, 1));
+        run.feed(
+            Input::Verdict,
+            "mind",
+            at + S,
+            verdict("l-2", at + S, open, said_to),
+        );
+        let now = at + S;
+        let as_if = if spoke {
+            (Some(1_000), true, 1)
+        } else {
+            (Some(101_000), false, 0)
+        };
+        assert_eq!(told(&mut run, now), as_if, "{said_to:?} {open}");
+    }
+}
+
+/// A line that is over is read a second time, and has better words, or its first ones: whoever said it spoke as it was over, and
+/// not as they were read. Before, each such reading made somebody talk anew in a silent room (Arena on #13080, 29 Dec).
+#[test]
+fn a_second_reading_is_nobody_talking() {
+    for first in [json!("Okay."), Value::Null] {
+        let mut run = Replay::new();
+        let line = |words: &Value, again: Option<&str>| {
+            let mut line = json!({"line": "l-1", "final": true, "called": {"open": false, "why": null}, "who": null,
+                "start_us": T0 - S, "words": words});
+            if let Some(again) = again {
+                line["again"] = again.into();
+            }
+            line
+        };
+        run.feed(
+            Input::HearingLine,
+            "voice",
+            T0,
+            line(&first, Some("coming")),
+        );
+        run.feed(
+            Input::HearingLine,
+            "voice",
+            T0 + S,
+            line(&json!("Hey you."), Some("better")),
+        );
+        let ago = |run: &mut Replay, at: u64| run.world.view(at, false).heard.unwrap().spoke_ms_ago;
+        assert_eq!(ago(&mut run, T0 + S), Some(1_000), "{first}");
+        let state = |run: &mut Replay, at: u64| {
+            let state = run.world.snapshot(at, false);
+            (state.someone_talking, state.voices_recent)
+        };
+        assert_eq!(state(&mut run, T0 + 21 * S / 10), (false, 1), "{first}");
+        assert_eq!(state(&mut run, T0 + 601 * S / 10), (false, 0), "{first}");
+    }
 }
 
 /// What changed in the last half minute, in one line, each kind once with its age; the lamp's own
