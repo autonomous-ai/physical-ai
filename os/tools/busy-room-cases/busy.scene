@@ -1,0 +1,307 @@
+5.0 arrive
+7.5 look away
+9.5 look back
+11.4 leave
+11.7 look back
+11.8 face new
+12.0 arrive left
+18.4 leave
+18.7 look back
+18.8 face new
+19.0 arrive right
+21.5 look away
+25.4 leave
+25.7 look back
+25.8 face new
+26.0 arrive
+32.4 leave
+32.7 look back
+32.8 face new
+33.0 arrive left
+35.5 look away
+37.5 look back
+39.4 leave
+39.7 look back
+39.8 face new
+40.0 arrive right
+46.4 leave
+46.7 look back
+46.8 face new
+47.0 arrive
+49.5 look away
+53.4 leave
+53.7 look back
+53.8 face new
+54.0 arrive left
+60.4 leave
+60.7 look back
+60.8 face new
+61.0 arrive right
+63.5 look away
+65.5 look back
+67.4 leave
+67.7 look back
+67.8 face new
+68.0 arrive
+69.0 look away
+70.0 say yes I am still at the office
+72.1 look back
+74.4 leave
+74.7 look back
+74.8 face new
+75.0 arrive left
+77.5 look away
+81.4 leave
+81.7 look back
+81.8 face new
+82.0 arrive right
+88.4 leave
+88.7 look back
+88.8 face new
+89.0 arrive
+91.5 look away
+93.5 look back
+95.4 leave
+95.7 look back
+95.8 face new
+96.0 arrive left
+100.0 say Hey Lamp, what time is it?
+102.4 leave
+102.7 look back
+102.8 face new
+103.0 arrive right
+105.5 look away
+109.4 leave
+109.7 look back
+109.8 face new
+110.0 arrive
+116.4 leave
+116.7 look back
+116.8 face new
+117.0 arrive left
+119.5 look away
+121.5 look back
+123.4 leave
+123.7 look back
+123.8 face new
+124.0 arrive right
+129.0 look away
+130.0 say no the train was late again this morning
+130.4 leave
+130.8 face new
+131.0 arrive
+132.1 look back
+133.5 look away
+137.4 leave
+137.7 look back
+137.8 face new
+138.0 arrive left
+144.4 leave
+144.7 look back
+144.8 face new
+145.0 arrive right
+147.5 look away
+149.5 look back
+151.4 leave
+151.7 look back
+151.8 face new
+152.0 arrive
+158.4 leave
+158.7 look back
+158.8 face new
+159.0 arrive left
+160.0 say Hey Lamp, tell me something about owls?
+161.5 look away
+164.0 say how big are they?
+165.4 leave
+165.7 look back
+165.8 face new
+166.0 arrive right
+172.4 leave
+172.7 look back
+172.8 face new
+173.0 arrive
+175.5 look away
+177.5 look back
+179.4 leave
+179.7 look back
+179.8 face new
+180.0 arrive left
+186.4 leave
+186.7 look back
+186.8 face new
+187.0 arrive right
+189.0 look away
+190.0 say I will send you the papers after lunch
+192.1 look back
+193.4 leave
+193.7 look back
+193.8 face new
+194.0 arrive
+200.4 leave
+200.7 look back
+200.8 face new
+201.0 arrive left
+203.5 look away
+205.5 look back
+207.4 leave
+207.7 look back
+207.8 face new
+208.0 arrive right
+214.4 leave
+214.7 look back
+214.8 face new
+215.0 arrive
+217.5 look away
+220.0 say Hey Lamp, what rhymes with chair?
+221.4 leave
+221.7 look back
+221.8 face new
+222.0 arrive left
+228.4 leave
+228.7 look back
+228.8 face new
+229.0 arrive right
+231.5 look away
+233.5 look back
+235.4 leave
+235.7 look back
+235.8 face new
+236.0 arrive
+242.4 leave
+242.7 look back
+242.8 face new
+243.0 arrive left
+245.5 look away
+249.0 look away
+249.4 leave
+249.8 face new
+250.0 arrive right
+250.0 say she said the kitchen will be done by March
+252.1 look back
+256.4 leave
+256.7 look back
+256.8 face new
+257.0 arrive
+259.5 look away
+261.5 look back
+263.4 leave
+263.7 look back
+263.8 face new
+264.0 arrive left
+270.4 leave
+270.7 look back
+270.8 face new
+271.0 arrive right
+273.5 look away
+277.4 leave
+277.7 look back
+277.8 face new
+278.0 arrive
+284.4 leave
+284.7 look back
+284.8 face new
+285.0 arrive left
+287.5 look away
+289.5 look back
+291.4 leave
+291.7 look back
+291.8 face new
+292.0 arrive right
+298.4 leave
+298.7 look back
+298.8 face new
+299.0 arrive
+301.5 look away
+305.4 leave
+305.7 look back
+305.8 face new
+306.0 arrive left
+309.0 look away
+310.0 say can you ask him about the tickets
+312.1 look back
+312.4 leave
+312.7 look back
+312.8 face new
+313.0 arrive right
+315.5 look away
+317.5 look back
+319.4 leave
+319.7 look back
+319.8 face new
+320.0 arrive
+326.4 leave
+326.7 look back
+326.8 face new
+327.0 arrive left
+329.5 look away
+333.4 leave
+333.7 look back
+333.8 face new
+334.0 arrive right
+340.0 say Hey Lamp, why is the sky blue?
+340.4 leave
+340.7 look back
+340.8 face new
+341.0 arrive
+343.5 look away
+344.0 say and at night?
+345.5 look back
+347.4 leave
+347.7 look back
+347.8 face new
+348.0 arrive left
+354.4 leave
+354.7 look back
+354.8 face new
+355.0 arrive right
+357.5 look away
+361.4 leave
+361.7 look back
+361.8 face new
+362.0 arrive
+368.4 leave
+368.7 look back
+368.8 face new
+369.0 arrive left
+369.0 look away
+370.0 say right and then we take the second road on the left
+372.1 look back
+373.5 look back
+375.4 leave
+375.7 look back
+375.8 face new
+376.0 arrive right
+382.4 leave
+382.7 look back
+382.8 face new
+383.0 arrive
+385.5 look away
+389.4 leave
+389.7 look back
+389.8 face new
+390.0 arrive left
+396.4 leave
+396.7 look back
+396.8 face new
+397.0 arrive right
+399.5 look away
+400.0 say Hey Lamp, how long do I boil an egg?
+401.5 look back
+403.4 leave
+403.7 look back
+403.8 face new
+404.0 arrive
+410.4 leave
+410.7 look back
+410.8 face new
+411.0 arrive left
+413.5 look away
+417.4 leave
+417.7 look back
+417.8 face new
+418.0 arrive right
+424.4 leave
+424.7 look back
+424.8 face new
+425 end
