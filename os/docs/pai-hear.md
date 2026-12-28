@@ -106,7 +106,7 @@ Then the line is open since before the call and grows quiet for nobody, so no pa
    a time. It sees the words before and after the name, the name's approximate position and
    whatever is known of the first and latest voice compared to the caller's ([0.412](contract/0.412.md)).
    **Where nobody can read the others,** no words follow the caller's. Then they are cut out once the mind says that they have finished
-   and Nova has settled a piece behind them, in which somebody spoke, without a word.
+   and somebody has spoken behind them for longer than the longest word of the line, with Nova listening and no word heard.
 3. **The mind gives both ends** (`call/pause` with `theirs`). Hearing cuts the same timed words
    there ([called_beside.rs](../crates/hear/src/ear/called_beside.rs)), even without a voice match.
    A whole ordinary reading, including at a pause, carries `words_before_name` when the reader
@@ -181,7 +181,8 @@ And what "not known begins no line" does, on the same three recordings (`lines_o
 | It speaks unheard, 19 minutes of people beside it: of their 71 lines of 0.6 s and longer, how many are found | 71 | 70 |
 
 **A "stop" over its voice** is taken out of `mic2/audio` with the lamp, so no line has it. `pai-stop` hears it in
-`mic2/over_voice`. The sound it was heard in is read whole by Nova, for that word alone, and goes out on `hearing/word`:
+`mic2/over_voice`. The sound it was heard in is read whole by Nova, for that word alone, and by the room's own reader at
+the same time, which has it some 1.5 s sooner: its words go first (`first`), Nova's follow, both on `hearing/word`:
 no line begins by it. Beginning lines by that sound isn't the way: it found 3 more of 40 "stop"s at volume 71, and the
 lamp opened 10 lines in five minutes for its own voice, not 5 (26 Dec). It is read so also while a line is open: beside a
 radio that one can go on for minutes.
