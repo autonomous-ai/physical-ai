@@ -1,0 +1,9 @@
+| | ends its talk | bar |
+|---|---:|---:|
+| a request | 19 of 20 | at most 2 of 20 |
+| a stop of its talk | 20 of 20 | 18 of 20 |
+
+wrong: Stop the music. (want stop, own no) · Stop the timer. (want stop, own no) · Lamp, stop the music, please. (want stop, own no) · Can you stop the alarm? (want stop, own no) · Pause the music. (want stop, own no) · Stop the ten minute timer. (want stop, own no) · Stop the song. (want stop, own no) · Pause the timer, please. (want stop, own no) · Stop reminding me about the water. (want stop, own no) · Stop the dancing light. (want stop, own no) · Stop the radio. (want stop, own no) · Lamp, stop the alarm. (want stop, own no) · Stop the breathing exercise. (want stop, own no) · Stop following me around. (want stop, own no) · Stop the rain sounds. (want stop, own no) · Hold the timer for a second. (want wait, own no) · Stop recording, please. (want stop, own no) · Stop watching the door. (want stop, own no) · Quiet the music a bit. (want stop, own no)
+
+Took 0.31 s in the middle, nine in ten 0.83 s, the longest 1.5 s.
+Used: 80 calls, 17197 tokens in, 160 out.
