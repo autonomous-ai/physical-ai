@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""How far and how fast does the lamp move for somebody at the next desk, and who asked for it? `restless.py` counts how often. No model is asked, nothing is written.
+
+    python3 -B -I how_big.py --from 10:00 --to 10:30 [--day YYYY-MM-DD] FILE_OR_FOLDER...
+    python3 -B -I how_big.py --test
+
+FILE: as for `restless.py`, with `body/joint_states` in it. It prints centimetres, counts and times of day, and the names of the lamp's own acts: no word, no id.
+
+- **What is measured** is one point: the front of the head, 8 cm ahead of its last joint (my choice, about its rim; the CAD has the head's middle at 4). So a head that only turns
+  counts too. Its place comes from the five joints and the arm's lengths the body itself goes by (`lean-first-software.json`). *From the drawings, not measured on a lamp.*
+- **A move** is what `living-score/idle.py` takes for one: more than the breath. *Size:* the farthest from where it began. *Way:* all it went, there and back.
+  *Speed:* the fastest over 0.3 s. Seen from 1.5 m, 5 cm are 2 degrees, a thumb's width at arm's length.
+- **Who asked,** as `restless.py` has it, for each tenth of a second: the last begun of what was going on, or had ended less than a second before. A move is his who has most of its
+  way. *Nobody told:* nothing on the bus says why. A hand that moves the lamp is among those, and so is its slow drift.
+
+**Bars, written before any run.** My first guess at a calm colleague, for an hour, of what nobody asked for; somebody who sat beside it has the last word.
+- 5 cm or more: at most 12 times · 15 cm or more: at most 2 times · faster than 30 cm a second: at most 4 times · all together at most 3 m"""
+import argparse, collections, datetime, importlib.util, json, math, os, pathlib, sys  # noqa: E401
+
+HERE = pathlib.Path(__file__).resolve().parent
+OS = HERE.parents[2]
+
+
+def load(path):
+    found = importlib.util.spec_from_file_location(path.stem, path)
+    module = importlib.util.module_from_spec(found)
+    found.loader.exec_module(module)
+    return module
+
+
+restless, idle = load(HERE / "restless.py"), load(OS / "tools/living-score/idle.py")
+JOINTS = "body/joint_states"
+FRONT_M, SPEED_S, AFTER_S = 0.08, 0.3, 1.0
+SEEN_CM, BIG_CM, QUICK = 5, 15, 30
+BARS = {"seen": 12, "big": 2, "quick": 4, "metres": 3}
+UNTOLD = "nobody told"
+LINKS = json.loads((OS / "deploy/lamp-4ace/lean-first-software.json").read_text(encoding="utf-8"))["links"]
+
+
+def times(a, b):
+    return [[sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+
+
+def on(turn, point):
+    return [sum(turn[i][k] * point[k] for k in range(3)) for i in range(3)]
+
+
+def about(axis, angle):
+    (x, y, z), c, s = axis, math.cos(angle), math.sin(angle)
+    d = 1 - c
+    return [[c + x * x * d, x * y * d - z * s, x * z * d + y * s], [y * x * d + z * s, c + y * y * d, y * z * d - x * s], [z * x * d - y * s, z * y * d + x * s, c + z * z * d]]
+
+
+def set_in(link):
+    roll, pitch, yaw = link["rpy_rad"]
+    return times(times(about((0, 0, 1), yaw), about((0, 1, 0), pitch)), about((1, 0, 0), roll))
+
+
+SET_IN = [set_in(link) for link in LINKS]
+AT = [idle.JOINTS.index(link["joint"]) for link in LINKS]
+
+
+def front(counts):
+    """Where the front of the head is, in cm, and which way it looks. `counts` as `idle.py` has them: from each servo's middle, in its order of joints."""
+    turn, place = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0, 0, 0]
+    for link, own, at in zip(LINKS, SET_IN, AT):
+        place = [a + b for a, b in zip(place, on(turn, link["origin_m"]))]
+        turn = times(times(turn, own), about(link["axis"], counts[at] / idle.COUNTS_A_RADIAN - link["angle_zero_rad"]))
+    ahead = [row[0] for row in turn]
+    return [100 * (a + FRONT_M * b) for a, b in zip(place, ahead)], ahead
+
+
+def joints(found):
+    """What `body/joint_states` said, as `idle.read` gives it."""
+    out = []
+    for at, topic, body in found:
+        if topic == JOINTS:
+            where = dict(zip(body.get("name") or [], body.get("position") or []))
+            if all(isinstance(where.get(name), (int, float)) for name in idle.JOINTS):
+                out.append((at / 1000, [where[name] * idle.COUNTS_A_RADIAN for name in idle.JOINTS]))
+    return out
+
+
+def askers(shown, start, length):
+    """Who had it move at each tenth of a second, and by what name."""
+    who = [(UNTOLD, "")] * length
+    for since, until, kind, by, name in shown:      # by when they began: the later stands over the earlier
+        if kind == "moves":
+            first, last = (round((at / 1000 - start) * idle.HZ) for at in (since, until + 1000 * AFTER_S))
+            for n in range(max(first, 0), min(last + 1, length)):
+                who[n] = (by, name)
+    return who
+
+
+def measure(found):
+    """Each move [(s, who, name, size cm, way cm, fastest cm/s, s it took)], the seconds there are, and the breath's reach within 6 s between the moves, in cm."""
+    shown, *_ = restless.count(found)
+    out, seconds, breath = [], 0, []
+    for start, path in idle.even(joints(found)):
+        places, who = [front(row)[0] for row in path], askers(shown, start, len(path))
+        seconds += (len(path) - 1) / idle.HZ
+        steps, over, last = [math.dist(a, b) for a, b in zip(places, places[1:])], round(SPEED_S * idle.HZ), 0
+        for a, b in [*idle.moves(path), (len(path), len(path))]:
+            for n in range(last, a - 6 * idle.HZ, 6 * idle.HZ):
+                still = places[n:n + 6 * idle.HZ]
+                breath.append(max(math.dist(still[0], one) for one in still))
+            last = b
+            if a == len(path) or a == b:
+                continue
+            way = collections.Counter()
+            for n in range(a, b):
+                way[who[n]] += steps[n]
+            (by, name), _ = way.most_common(1)[0]
+            fastest = max((math.dist(places[n], places[n + over]) / SPEED_S for n in range(a, max(a + 1, b - over + 1)) if n + over < len(places)), default=0)
+            out.append((start + a / idle.HZ, by, name, max(math.dist(places[a], one) for one in places[a:b + 1]), sum(way.values()), fastest, (b - a) / idle.HZ))
+    return out, seconds, breath
+
+
+def share(values, of):
+    values = sorted(values)
+    return values[min(int(len(values) * of), len(values) - 1)] if values else 0
+
+
+def called(name, known):
+    if not name:
+        return "no name"
+    return name if name.rsplit(".", 1)[-1] in known else name.split(".")[0] + ", one of somebody's own"
+
+
+def show(moves, seconds, breath, known):
+    hours = seconds / 3600
+    print(f"joints for {seconds / 60:.1f} min\n\n| who asked | moves an hour | size, the middle | 9 of 10 under | fastest, the middle | 9 of 10 under | metres an hour | s an hour |\n|---|---:|---:|---:|---:|---:|---:|---:|")
+    whose = collections.defaultdict(list)
+    for one in moves:
+        whose[one[1]].append(one)
+    for by, its in sorted(whose.items(), key=lambda one: -sum(move[4] for move in one[1])):
+        size, fast = [one[3] for one in its], [one[5] for one in its]
+        print(f"| {by} | {len(its) / hours:.0f} | {share(size, .5):.1f} cm | {share(size, .9):.1f} | {share(fast, .5):.0f} cm/s | {share(fast, .9):.0f} | "
+              f"{sum(one[4] for one in its) / 100 / hours:.1f} | {sum(one[6] for one in its) / hours:.0f} |")
+    unasked = [one for one in moves if one[1] not in (restless.PERSON, restless.ANSWER)]
+    has = {"seen": sum(one[3] >= SEEN_CM for one in unasked), "big": sum(one[3] >= BIG_CM for one in unasked), "quick": sum(one[5] > QUICK for one in unasked),
+           "metres": sum(one[4] for one in unasked) / 100}
+    says = {"seen": f"{SEEN_CM} cm or more", "big": f"{BIG_CM} cm or more", "quick": f"faster than {QUICK} cm/s", "metres": "metres"}
+    print("\n- **Unasked, an hour:** " + " · ".join(f"{says[kind]} {n / hours:.0f} (bar {BARS[kind]}{'' if n / hours <= BARS[kind] else ', missed'})" for kind, n in has.items()))
+    print(f"- **The breath between them:** {share(breath, .5):.1f} cm within 6 s in the middle, 9 of 10 under {share(breath, .9):.1f}. *No move is counted for it.*")
+    names = collections.defaultdict(list)
+    for one in unasked:
+        names[called(one[2], known), one[1]].append(one)
+    print("- **Which, the longest way first:** " + (" · ".join(f"{name} by {by}: {len(its)}, {share([one[3] for one in its], .5):.0f} cm, {share([one[5] for one in its], .5):.0f} cm/s"
+                                                             for (name, by), its in sorted(names.items(), key=lambda one: -sum(move[4] for move in one[1]))[:12]) or "none"))
+    print("- **The ten largest:** " + (" · ".join(f"{datetime.datetime.fromtimestamp(at, restless.ZONE):%H:%M:%S} {called(name, known)} by {by}, {size:.0f} cm, {fast:.0f} cm/s"
+                                                 for at, by, name, size, _, fast, _ in sorted(unasked, key=lambda one: -one[3])[:10]) or "none"))
+
+
+def test():
+    of = {"base_yaw": 0, "shoulder": 2657 - 2048, "elbow": 2602 - 2048, "head_roll": 0, "head_pitch": 1772 - 2048}
+    stand = [of[name] for name in idle.JOINTS]
+    place, ahead = front(stand)
+    assert 12 < math.degrees(math.asin(ahead[2])) < 18, "standing, it looks 15 degrees up (aim.rs)"
+    turned = [count + (1024 if name == "base_yaw" else 0) for name, count in zip(idle.JOINTS, stand)]
+    other = front(turned)[0]
+    assert abs(other[2] - place[2]) < 0.01 and abs(math.hypot(*other[:2]) - math.hypot(*place[:2])) < 0.01
+    assert abs(math.dist(place, other) - math.sqrt(2) * math.hypot(*place[:2])) < 0.01, "a quarter turn goes about the base"
+
+    def body(at, yaw):
+        return at, JOINTS, {"name": list(idle.JOINTS), "position": [(count + (yaw if name == "base_yaw" else 0)) / idle.COUNTS_A_RADIAN for name, count in zip(idle.JOINTS, stand)]}
+    # Still for 20 s, a quarter turn within 2 s that the thinking asked for, still, and the way back that nobody told.
+    yaw = lambda s: 1024 * (min(max((s - 20) / 2, 0), 1) - min(max((s - 40) / 4, 0), 1))
+    found = [body(n * 80, yaw(n * 0.08)) for n in range(750)]
+    found += [(19_900, "act/request", {"id": "t", "from": "thought", "action": {"kind": "body", "what": "move.look_up"}}),
+              (20_000, "act/progress", {"id": "t", "status": "started", "kind": "move", "what": "move.look_up"}), (22_000, "act/progress", {"id": "t", "status": "done", "kind": "move", "what": "move.look_up"})]
+    moves, seconds, breath = measure(sorted(found, key=lambda row: row[0]))
+    assert [(one[1], one[2]) for one in moves] == [("thought", "move.look_up"), (UNTOLD, "")] and 59 < seconds < 61, moves
+    for one, took in zip(moves, (2, 4)):
+        arc = math.pi / 2 * math.hypot(*place[:2])
+        assert abs(one[3] - math.dist(place, other)) < 0.5 and abs(one[4] - arc) < 0.5 and abs(one[5] - arc / took) < 1.5, one
+    assert breath and max(breath) < 0.01
+    assert not measure([body(n * 80, 8 * math.sin(n / 10)) for n in range(750)])[0], "a small sway is no move"
+    show(moves, seconds, breath, {"look_up"})
+
+
+def main():
+    given = argparse.ArgumentParser()
+    given.add_argument("files", nargs="*")
+    given.add_argument("--from", dest="begin", default="00:00")
+    given.add_argument("--to", default="23:59")
+    given.add_argument("--day", default=datetime.datetime.now(restless.ZONE).strftime("%Y-%m-%d"))
+    given.add_argument("--test", action="store_true")
+    given = given.parse_args()
+    if given.test:
+        return test()
+    restless.TOPICS = (*restless.TOPICS, JOINTS)
+    files = [os.path.join(one, name) for one in given.files if os.path.isdir(one) for name in sorted(os.listdir(one)) if ".jsonl" in name] + [one for one in given.files if os.path.isfile(one)]
+    if not files:
+        sys.exit("no file")
+    ms = lambda time: int(datetime.datetime.fromisoformat(f"{given.day}T{time}").replace(tzinfo=restless.ZONE).timestamp() * 1000)
+    begin, end = ms(given.begin), ms(given.to)
+    # A move that began before them is still whose it is.
+    found = sorted((row for file in files for row in restless.rows(file) if begin - 60_000 <= row[0] < end and (row[0] >= begin or row[1] != JOINTS)), key=lambda row: row[0])
+    moves, seconds, breath = measure(found)
+    if not seconds:
+        sys.exit("no body/joint_states in that time")
+    show(moves, seconds, breath, restless.ours())
+
+
+if __name__ == "__main__":
+    main()
