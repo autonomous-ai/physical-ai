@@ -25,7 +25,7 @@ jobs:
           CARGO_INCREMENTAL: '0'
           CARGO_PROFILE_TEST_DEBUG: '0'
         run: |
-          cargo test --locked -p pai-msgs -p pai-memory -p pai-mind --lib --no-fail-fast > out.txt 2>&1 || true
+          cargo test --locked -p pai-mind --lib --no-fail-fast -- remembered:: noises wish > out.txt 2>&1 || true
           grep -aE "^test result|FAILED$|^error" out.txt | sort -u
           grep -a -A14 "panicked at" out.txt || true
           ! grep -aqE "FAILED|^error" out.txt
