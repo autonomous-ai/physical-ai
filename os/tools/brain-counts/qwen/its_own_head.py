@@ -10,7 +10,8 @@ Of the thoughts begun by the clock with no line heard, by how many pictures went
 - *a little*: by 0.01 to 0.05. Its breath is there too
 - *still*: under 0.01. What changed then was in the room, or the light
 **Bar, before the run:** if its own head is the cause of 6 of 10 or more of those with eight pictures or more, a mend is worth it: a picture that changed because the head turned shows no movement in the room.
-**Read, 29 Dec 02:04,** the hour alone of 28 December: 320 of 440, so 73 of 100, and 103 more with "a little"; with ten 2.4 s in the middle, with one or two 2.0. Another 759 had ten as a line was heard or something happened."""
+**Read, 29 Dec 02:04,** the hour alone of 28 December: 320 of 440, so 73 of 100, and 103 more with "a little"; with ten 2.4 s in the middle, with one or two 2.0. Another 759 had ten as a line was heard or something happened.
+**Read, 05:10,** forty minutes alone on `5a6dec2bbd`, the calm build: its head had turned in 14 of 141, and "a little", its breath, in 126 more; still in 1."""
 import bisect
 import collections
 import gzip
