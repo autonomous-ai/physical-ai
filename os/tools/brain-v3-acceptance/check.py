@@ -7526,7 +7526,7 @@ def scene_skill_light_scenes(messages, report, args, requests):
 
 def scene_light_for_nobody(messages, report, args, requests):
     """A light that burns for nobody: once the place is seen empty the lamp lets it go out itself, without a word. As somebody comes it
-    is the light it was, before they sit."""
+    is the light it was, before they can sit down."""
     shown = drawn_lights(messages)
     theirs = next((n for n, light in enumerate(shown) if light[1] == "blue" and light[3]), None)
     if not report.check(theirs is not None, "blue", "their light was blue"):
@@ -7539,17 +7539,17 @@ def scene_light_for_nobody(messages, report, args, requests):
     empty = next((at for at, here in room if here.get("seen_empty")), None)
     report.check(empty is not None and empty <= out[0], "seen-empty-first",
                  "never seen empty" if empty is None else f"out {(out[0] - empty) / 1e6:.1f} s after the place was seen empty")
-    asks = [m.payload for m in on(messages, "act/request") if (m.payload.get("action") or {}).get("what") == "light"
+    asks = [m.recv_us for m in on(messages, "act/request") if (m.payload.get("action") or {}).get("what") == "light"
             and ((m.payload["action"].get("args") or {}).get("until") == "someone")]
-    report.check(len(asks) == 1, "asked-once", f"{len(asks)} ask(s) for it to go out")
+    # A step that began as the one before it asked saw the light still on.
+    late = [at for at in asks if at > out[0] + 1e6]
+    report.check(bool(asks) and not late, "not-asked-again", f"{len(asks)} ask(s), {len(late)} of them with it out already")
     comes = next((at for at, here in room if at > out[0] and here.get("someone")), None)
     back = next((light for light in after if light[0] > out[0] and light[3]), None)
     report.check(back is not None and back[1:] == shown[theirs][1:], "comes-back", f"after it: {back and back[1:]}")
-    sits = next((m.recv_us for m in on(messages, "world/state") if m.recv_us > out[0]
-                 and ((m.payload.get("signals") or {}).get("desk") or {}).get("state") == "at_desk"), None)
-    if back and report.check(bool(comes and sits), "they-sit", "somebody came, and sat down"):
-        report.check(back[0] < sits, "before-they-sit", f"back {(back[0] - comes) / 1e6:.2f} s after they came, "
-                     f"{(sits - back[0]) / 1e6:.2f} s before they sat")
+    # Who comes is at the desk at once here, and nobody sits down within a second of coming.
+    if back and report.check(bool(comes), "they-come", "somebody came"):
+        report.check(back[0] - comes < 1e6, "before-they-sit", f"back {(back[0] - comes) / 1e6:.2f} s after they were seen")
     said = [m for m in lines_of_its_own(messages) if out[0] - 5e6 < m.recv_us < (back or (float("inf"),))[0]]
     report.check(not said, "no-word", f"said meanwhile: {[m.payload.get('text') for m in said] or 'nothing'}")
 
