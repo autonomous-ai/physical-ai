@@ -48,6 +48,25 @@ macro_rules! embedded {
     };
 }
 
+/// The units Software V3 no longer carries, and the folders that go with
+/// them. A round takes these off a lamp once its new build no longer carries
+/// them (round/retire.rs).
+pub const RETIRED: &[(&str, &[&str])] = &[
+    ("pai-addons.service", &["/opt/pai/addons"]),
+    (
+        "pai-policy.service",
+        &["/opt/pai/policy", "/var/lib/pai-policy"],
+    ),
+    ("pai-choice.service", &["/opt/pai/choice"]),
+    ("pai-mood.service", &["/opt/pai/mood"]),
+    ("pai-call.service", &["/opt/pai/call"]),
+    ("pai-records.timer", &[]),
+    ("pai-records.service", &["/opt/pai/records"]),
+    ("pai-voice.service", &["/opt/pai/voice"]),
+    ("pai-actions.service", &["/opt/pai/actions"]),
+    ("pai-peek.service", &["/opt/pai/peek"]),
+];
+
 /// Every unit of the product, by name, as `deploy/product/` has it at the
 /// commit this program was built from.
 pub const PRODUCT: &[(&str, &str)] = &[

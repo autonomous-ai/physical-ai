@@ -9,11 +9,12 @@ use std::{fs, io, path::Path, time::Duration};
 /// Opens `/opt/pai` to the updater where neither its own unit nor the move's
 /// drop-in does. Written at the first step, so it holds by the later boot.
 const DROP_IN: &str = "lamp-update.service.d/91-old-voice.conf";
-const GRANT: &str =
-    "[Service]\nReadWritePaths=-/opt/pai -/var/lib/pai-gate -/var/lib/pai/voice/mute\n";
+const GRANT: &str = "[Service]\nReadWritePaths=-/opt/pai -/var/lib/pai-gate -/var/lib/pai/voice/mute -/var/lib/pai-policy\n";
 /// A delete the person asked for and the account hasn't had yet.
 const FORGET: &str = "/var/lib/pai/voice/history-forget.json";
-const PROGRAM: &str = "/opt/pai/voice";
+
+/// A unit of the former build that the new one no longer carries.
+pub(super) type Former = (&'static str, &'static [&'static str]);
 
 pub(super) fn carries(manifest: &Manifest, unit: &str) -> bool {
     manifest.units.iter().any(|u| u.unit == unit)
@@ -27,13 +28,43 @@ pub(super) fn gone(done: io::Result<()>) -> io::Result<()> {
 }
 
 impl super::Run<'_, '_> {
-    /// Where the old voice's links are: those its own unit asks for.
-    pub(super) fn old_voice_links(&self) -> Vec<String> {
-        let unit = format!("{}/{}", crate::added::UNITS, question::FORMER);
-        fs::read_to_string(self.config.on(&unit))
+    /// Where a unit's links are: those its own file asks for.
+    fn links_of(&self, unit: &str) -> Vec<String> {
+        let path = format!("{}/{unit}", crate::added::UNITS);
+        fs::read_to_string(self.config.on(&path))
             .ok()
-            .and_then(|text| crate::added::wants(question::FORMER, &text).ok())
+            .and_then(|text| crate::added::wants(unit, &text).ok())
             .unwrap_or_default()
+    }
+
+    pub(super) fn old_voice_links(&self) -> Vec<String> {
+        self.links_of(question::FORMER)
+    }
+
+    /// What is on the lamp, was the product's, and `manifest` no longer
+    /// carries. A unit no build ever brought is not among them.
+    fn former_units(&self, manifest: &Manifest) -> Vec<Former> {
+        crate::install::RETIRED
+            .iter()
+            .filter(|(unit, _)| {
+                let path = format!("{}/{unit}", crate::added::UNITS);
+                !carries(manifest, unit) && self.config.on(&path).is_file()
+            })
+            .copied()
+            .collect()
+    }
+
+    /// The links the former units have now, each with its unit.
+    pub(super) fn former_links(&self, manifest: &Manifest) -> Vec<(String, String)> {
+        let mut links = Vec::new();
+        for (unit, _) in self.former_units(manifest) {
+            for link in self.links_of(unit) {
+                if self.config.on(&link).symlink_metadata().is_ok() {
+                    links.push((unit.to_owned(), link));
+                }
+            }
+        }
+        links
     }
 
     pub(super) fn open_to_updater(&self) -> io::Result<()> {
@@ -47,8 +78,10 @@ impl super::Run<'_, '_> {
     /// What the switch to the new voice owes, saved with the switch itself.
     /// Nothing on the lamp changes here: the switch can still be put back.
     pub(super) fn old_voice_owed(&mut self, state: &mut State, manifest: &Manifest) {
-        let unit = format!("{}/{}", crate::added::UNITS, question::FORMER);
-        if !self.config.on(&unit).exists() {
+        let voice = format!("{}/{}", crate::added::UNITS, question::FORMER);
+        let voice = self.config.on(&voice).exists();
+        let none = self.former_units(manifest).is_empty();
+        if !voice && none {
             return;
         }
         if !question::needed(manifest) {
@@ -60,7 +93,7 @@ impl super::Run<'_, '_> {
             return;
         }
         // The new voice answered this very switch, or nothing is switched off.
-        if self.former_voice.is_none() {
+        if none || (voice && self.former_voice.is_none()) {
             return;
         }
         let Some(boot) = crate::own::boot_id(&self.config.root) else {
@@ -76,15 +109,10 @@ impl super::Run<'_, '_> {
     /// The first step, once the switch is kept: no more links, every file
     /// stays. Can be run again, as a later round does.
     pub(super) fn old_voice_off(&mut self, state: &State) {
-        if state.old_voice.is_none() {
+        let (Some(_), Some(manifest)) = (&state.old_voice, self.seen.clone()) else {
             return;
-        }
-        let links: Vec<_> = self
-            .old_voice_links()
-            .iter()
-            .map(|link| self.config.on(link))
-            .filter(|link| link.symlink_metadata().is_ok())
-            .collect();
+        };
+        let links = self.former_links(&manifest);
         if links.is_empty() {
             return;
         }
@@ -102,10 +130,21 @@ impl super::Run<'_, '_> {
             self.say("the old voice stays: the new voice's units are not all here");
             return;
         }
+        // Stopped first: nothing here yields to the new build by itself, and
+        // a cut between leaves the links, so it is tried again. The voice
+        // has yielded already.
+        for (unit, _) in &links {
+            if unit != question::FORMER
+                && let Err(why) = self.world.systemd.stop(unit)
+            {
+                self.say(&format!("the old voice stays: {why}"));
+                return;
+            }
+        }
         let off = self.open_to_updater().and_then(|()| {
             links
                 .iter()
-                .try_for_each(|link| gone(fs::remove_file(link)))
+                .try_for_each(|(_, link)| gone(fs::remove_file(self.config.on(link))))
         });
         if let Err(error) = off {
             self.say(&format!("the old voice stays: {error}"));
@@ -137,7 +176,7 @@ impl super::Run<'_, '_> {
             self.say(&format!("the old voice's files stay: {why}"));
             return;
         }
-        if let Err(error) = self.remove_old_voice() {
+        if let Err(error) = self.remove_old_voice(&manifest) {
             self.say(&format!("the old voice is not wholly removed: {error}"));
             return;
         }
@@ -194,21 +233,23 @@ impl super::Run<'_, '_> {
         Ok(())
     }
 
-    /// Every step can be run again; the unit file, which says work is owed,
+    /// Every step can be run again; a unit's file, which says work is owed,
     /// goes last.
-    fn remove_old_voice(&mut self) -> Result<(), String> {
-        let unit = format!("{}/{}", crate::added::UNITS, question::FORMER);
-        if self.config.on(&unit).exists() {
-            self.world.systemd.stop(question::FORMER)?;
-        }
+    fn remove_old_voice(&mut self, manifest: &Manifest) -> Result<(), String> {
         let file = |path: &Path| gone(fs::remove_file(path)).map_err(|e| e.to_string());
         let tree = |path: &Path| gone(fs::remove_dir_all(path)).map_err(|e| e.to_string());
-        for link in self.old_voice_links() {
-            file(&self.config.on(&link))?;
+        for (unit, folders) in self.former_units(manifest) {
+            self.world.systemd.stop(unit)?;
+            let path = format!("{}/{unit}", crate::added::UNITS);
+            for link in self.links_of(unit) {
+                file(&self.config.on(&link))?;
+            }
+            tree(&self.config.on(&format!("{path}.d")))?;
+            for folder in folders {
+                tree(&self.config.on(folder))?;
+            }
+            file(&self.config.on(&path))?;
         }
-        tree(&self.config.on(&format!("{unit}.d")))?;
-        tree(&self.config.on(PROGRAM))?;
-        file(&self.config.on(&unit))?;
         self.world.systemd.reload()
     }
 }

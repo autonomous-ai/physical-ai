@@ -161,25 +161,34 @@ impl super::Run<'_, '_> {
         super::retire::gone(fs::remove_file(self.yield_drop_in()))
             .map_err(|error| format!("the old voice cannot be let start: {error}"))?;
         self.carry_mute(true)?;
-        // Its links went after the switch was kept.
-        if matches!(self.records.way_back(), Ok(Some(_))) {
-            for link in self.old_voice_links() {
-                let path = self.config.on(&link);
-                if path.symlink_metadata().is_ok() {
-                    continue;
-                }
-                path.parent()
-                    .map_or(Ok(()), fs::create_dir_all)
-                    .and_then(|()| {
-                        std::os::unix::fs::symlink(
-                            format!("{}/{}", crate::added::UNITS, question::FORMER),
-                            &path,
-                        )
-                    })
-                    .map_err(|error| format!("{link} cannot be made: {error}"))?;
+        // The links went after the switch was kept.
+        let links = self
+            .records
+            .way_back()
+            .ok()
+            .flatten()
+            .map(|way| way.links)
+            .unwrap_or_default();
+        for (unit, link) in &links {
+            let path = self.config.on(link);
+            if path.symlink_metadata().is_ok() {
+                continue;
+            }
+            path.parent()
+                .map_or(Ok(()), fs::create_dir_all)
+                .and_then(|()| {
+                    std::os::unix::fs::symlink(format!("{}/{unit}", crate::added::UNITS), &path)
+                })
+                .map_err(|error| format!("{link} cannot be made: {error}"))?;
+        }
+        self.world.systemd.reload()?;
+        // Those stopped at the switch; the voice is started by the put-back.
+        for (unit, _) in &links {
+            if unit != question::FORMER {
+                self.world.systemd.restart(unit)?;
             }
         }
-        self.world.systemd.reload()
+        Ok(())
     }
 
     /// As the switch is kept: the journal, before it goes, with what the
@@ -220,6 +229,7 @@ impl super::Run<'_, '_> {
                 models_before: before.models_before.clone(),
                 settings: before.settings.clone(),
                 programs,
+                links: self.former_links(manifest),
             })
             .map_err(|error| format!("the way back cannot be kept: {error}"))
     }

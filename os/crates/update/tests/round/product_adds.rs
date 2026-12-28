@@ -2531,6 +2531,11 @@ fn a_later_switch_keeps_no_way_back_and_makes_nothing_wait() {
 
 /// Build 3, with a hearing of its own, so that there is something to switch.
 fn publish_newer_voice(lamp: &mut Lamp) {
+    publish_voice_with(lamp, 3, &[]);
+}
+
+/// The new voice, with a hearing of its own, and any units beside it.
+fn publish_voice_with(lamp: &mut Lamp, sequence: u64, also: &[(&str, &str, String)]) {
     let parts = [
         "hear", "speak", "sound", "mind", "act", "world", "name", "selftest",
     ];
@@ -2549,9 +2554,270 @@ fn publish_newer_voice(lamp: &mut Lamp) {
     binaries[0].1 = "pai-hear, mended";
     binaries.push(("pai-eyes", "eyes 1"));
     binaries.push(("pai-skills", "skills 1"));
-    let units: Vec<_> = units
+    let mut units: Vec<_> = units
         .iter()
         .map(|(name, text)| (name.as_str(), text.clone()))
         .collect();
-    publish_at(lamp, 3, manifest::UPDATER, &binaries, &units);
+    for (name, unit, text) in also {
+        binaries.push((name, "still here"));
+        units.push((unit, text.clone()));
+    }
+    publish_at(lamp, sequence, manifest::UPDATER, &binaries, &units);
+}
+
+const OLD_BUILD: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+
+/// A lamp with the old voice, other units Software V3 no longer carries, and
+/// units no build ever brought.
+const FORMER_LINKS: [(&str, &str); 2] = [
+    (
+        "pai-mood.service",
+        "etc/systemd/system/pai.target.wants/pai-mood.service",
+    ),
+    (
+        "pai-records.timer",
+        "etc/systemd/system/timers.target.wants/pai-records.timer",
+    ),
+];
+const THEIRS: [(&str, &str); 2] = [
+    (
+        "pai-app@weather.service",
+        "etc/systemd/system/pai.target.wants/pai-app@weather.service",
+    ),
+    (
+        "owners-own.service",
+        "etc/systemd/system/multi-user.target.wants/owners-own.service",
+    ),
+];
+
+fn with_old_units(lamp: &Lamp) {
+    for (unit, link) in FORMER_LINKS.iter().chain(&THEIRS) {
+        let target = link
+            .split('/')
+            .nth_back(1)
+            .unwrap()
+            .trim_end_matches(".wants");
+        let name = if unit.starts_with("pai-mood") {
+            "mood"
+        } else {
+            "records"
+        };
+        let binary = format!("pai-{name}");
+        put(
+            lamp,
+            &format!("etc/systemd/system/{unit}"),
+            &format!(
+                "[Service]\nExecStart=/opt/pai/{name}/current/{binary}\n[Install]\nWantedBy={target}\n"
+            ),
+        );
+        put(lamp, link, "");
+    }
+    put(
+        lamp,
+        "etc/systemd/system/pai-records.service",
+        "[Service]\nExecStart=/opt/pai/records/current/pai-records\n",
+    );
+    for name in ["mood", "records"] {
+        put(
+            lamp,
+            &format!("opt/pai/{name}/{OLD_BUILD}/pai-{name}"),
+            "old",
+        );
+        std::os::unix::fs::symlink(OLD_BUILD, lamp.root.join(format!("opt/pai/{name}/current")))
+            .unwrap();
+    }
+}
+
+fn switched_with_old_units() -> Lamp {
+    let mut lamp = question_lamp();
+    with_old_units(&lamp);
+    put(
+        &lamp,
+        OLD,
+        "[Service]\nExecStart=/opt/pai/voice/current/pai-voice\n[Install]\nWantedBy=pai.target\n",
+    );
+    put(&lamp, OLD_LINK, "");
+    put(&lamp, "opt/pai/voice/current/pai-voice", "old");
+    put(&lamp, BOOT, "first\n");
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    lamp
+}
+
+/// Every link a boot would follow, by the unit it starts.
+fn linked(lamp: &Lamp) -> std::collections::BTreeSet<String> {
+    let mut units = std::collections::BTreeSet::new();
+    for folder in fs::read_dir(lamp.root.join("etc/systemd/system")).unwrap() {
+        let folder = folder.unwrap().path();
+        if folder.extension().is_some_and(|end| end == "wants") {
+            for link in fs::read_dir(folder).unwrap() {
+                units.insert(link.unwrap().file_name().into_string().unwrap());
+            }
+        }
+    }
+    units
+}
+
+fn called(lamp: &Lamp, call: &str) -> bool {
+    lamp.calls.borrow().iter().any(|made| made == call)
+}
+
+#[test]
+fn after_the_switch_and_a_boot_only_the_new_builds_units_and_nobodys_are_left() {
+    let mut lamp = switched_with_old_units();
+    for (unit, link) in FORMER_LINKS {
+        assert!(
+            called(&lamp, &format!("stop {unit}")),
+            "{unit}: {:?}",
+            lamp.said
+        );
+        assert!(lamp.root.join(link).symlink_metadata().is_err(), "{unit}");
+    }
+    next_boot(&lamp);
+    assert_eq!(lamp.round(), Outcome::UpToDate(2), "{:?}", lamp.said);
+    let mut expected: std::collections::BTreeSet<String> =
+        ["hear", "speak", "sound", "mind", "act", "world", "name"]
+            .iter()
+            .map(|part| format!("pai-{part}.service"))
+            .collect();
+    expected.extend(THEIRS.iter().map(|(unit, _)| (*unit).to_owned()));
+    assert_eq!(linked(&lamp), expected, "{:?}", lamp.said);
+    for (unit, _) in FORMER_LINKS {
+        assert!(
+            !lamp.root.join("etc/systemd/system").join(unit).exists(),
+            "{unit}"
+        );
+    }
+    assert!(
+        !lamp
+            .root
+            .join("etc/systemd/system/pai-records.service")
+            .exists()
+    );
+    assert!(!lamp.root.join("opt/pai/mood").exists());
+    assert!(!lamp.root.join("opt/pai/records").exists());
+    for (unit, _) in THEIRS {
+        assert!(
+            lamp.root.join("etc/systemd/system").join(unit).exists(),
+            "{unit}"
+        );
+        assert!(!called(&lamp, &format!("stop {unit}")), "{unit}");
+    }
+}
+
+#[test]
+fn a_put_back_brings_the_former_units_back_and_starts_them() {
+    let mut lamp = switched_with_old_units();
+    next_boot(&lamp);
+    new_voice_dies(&mut lamp);
+    lamp.calls.borrow_mut().clear();
+    let outcome = lamp.round();
+    assert!(
+        matches!(outcome, Outcome::RolledBack { sequence: 2, .. }),
+        "{outcome:?} {:?}",
+        lamp.said
+    );
+    for (unit, link) in FORMER_LINKS {
+        assert!(lamp.root.join(link).symlink_metadata().is_ok(), "{unit}");
+        assert!(
+            called(&lamp, &format!("restart {unit}")),
+            "{unit}: {:?}",
+            lamp.said
+        );
+    }
+}
+
+#[test]
+fn a_build_that_still_carries_the_voice_takes_off_nothing() {
+    let unit = "[Service]\nUser=pai\nGroup=pai\nExecStart=/opt/pai/voice/current/pai-voice\n[Install]\nWantedBy=pai.target\n";
+    let mut lamp = question_lamp_with(Some(unit));
+    with_old_units(&lamp);
+    put(&lamp, OLD, unit);
+    put(&lamp, OLD_LINK, "");
+    put(&lamp, BOOT, "first\n");
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    for (unit, link) in FORMER_LINKS {
+        assert!(lamp.root.join(link).symlink_metadata().is_ok(), "{unit}");
+        assert!(
+            !called(&lamp, &format!("stop {unit}")),
+            "{unit}: {:?}",
+            lamp.said
+        );
+    }
+}
+
+/// Software V2's units, as this branch's base has them.
+const SOFTWARE_V2: &str = "lamp-update-apply.service lamp-update-back.service lamp-update-back.timer \
+lamp-update.service pai-actions.service pai-addons.service pai-air-clock.service pai-air.service \
+pai-app-net@.service pai-app@.service pai-apps-folders.service pai-apps-manage.socket \
+pai-apps-manage@.service pai-apps-start.service pai-body-port.service pai-body.service \
+pai-bridge.service pai-cloud.service pai-control.service pai-controls.service pai-ears.service \
+pai-expression.service pai-eyes-camera-helper.service pai-eyes.service pai-health.service \
+pai-memory.service pai-mood.service \
+pai-name.service pai-npu.service pai-peek.service pai-phonon.service pai-play.service \
+pai-policy.service pai-records.service pai-records.timer pai-region.service pai-schedule.service \
+pai-seen.service pai-selftest.service pai-selftest.timer pai-services.service \
+pai-setup-change.socket pai-setup-change@.service pai-setup-keys.socket pai-setup-keys@.service \
+pai-setup-recover.service pai-setup-reset.service pai-setup-wifi-restore.service \
+pai-setup-wifi.socket pai-setup-wifi@.service pai-setup.service pai-skills-manage.socket \
+pai-skills-manage@.service pai-skills.service pai-tasks.service pai-voice.service \
+pai-waking.service pai-world.service";
+
+#[test]
+fn a_unit_of_software_v2_the_product_no_longer_has_is_on_the_list_to_take_off() {
+    for unit in SOFTWARE_V2.split_whitespace() {
+        assert!(
+            pai_update::install::PRODUCT
+                .iter()
+                .any(|(name, _)| *name == unit)
+                || pai_update::install::RETIRED
+                    .iter()
+                    .any(|(name, _)| *name == unit),
+            "{unit} is gone and no round would take it off"
+        );
+    }
+}
+
+#[test]
+fn one_program_of_the_product_writes_the_output_limits() {
+    let writers: Vec<_> = pai_update::install::PRODUCT
+        .iter()
+        .filter(|(_, text)| {
+            text.lines()
+                .any(|line| line == "StateDirectory=pai-output-caps")
+        })
+        .map(|(unit, _)| *unit)
+        .collect();
+    assert_eq!(writers.len(), 1, "{writers:?}");
+}
+
+#[test]
+fn a_unit_the_new_build_still_carries_is_left() {
+    let mut lamp = question_lamp();
+    with_old_units(&lamp);
+    put(
+        &lamp,
+        OLD,
+        "[Service]\nExecStart=/opt/pai/voice/current/pai-voice\n[Install]\nWantedBy=pai.target\n",
+    );
+    put(&lamp, OLD_LINK, "");
+    put(&lamp, BOOT, "first\n");
+    let mood = "[Service]\nUser=pai\nGroup=pai\nExecStart=/opt/pai/mood/current/pai-mood\nRestart=on-failure\n[Install]\nWantedBy=pai.target\n";
+    publish_voice_with(
+        &mut lamp,
+        2,
+        &[("pai-mood", "pai-mood.service", mood.to_owned())],
+    );
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    let [(_, mood), (_, timer)] = FORMER_LINKS;
+    assert!(
+        lamp.root.join(mood).symlink_metadata().is_ok(),
+        "{:?}",
+        lamp.said
+    );
+    assert!(!called(&lamp, "stop pai-mood.service"), "{:?}", lamp.said);
+    assert!(
+        lamp.root.join(timer).symlink_metadata().is_err(),
+        "{:?}",
+        lamp.said
+    );
 }
