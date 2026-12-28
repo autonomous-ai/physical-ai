@@ -1,0 +1,91 @@
+due | act-it-out | as it is | WRONG | Do a cat waking up. |  | act
+due | act-it-out | as it is | WRONG | Show me how a robot dances. | [feel excited] [dance_529] Beep boop! Watch this! | 
+due | act-it-out | state last | WRONG | Show me how a robot dances. | [feel excited] [dance_529] Watch this! The 529 shake! | 
+due | act-it-out | state last | WRONG | Pretend you're a tree in the wind. |  | act
+due | act-it-out | as it is | WRONG | Play a tired old man for me. |  | act
+due | act-it-out | state last | WRONG | Play a tired old man for me. | [feel calm] [sigh] *clears throat* Well now... back in my day, we walked five miles uphill both ways to get to the fridge. *leans  | 
+due | act-it-out | state last | WRONG | Act like you've just seen a ghost. | [feel surprised] [shock] Whoa! [recoil] I didn't see you there! You popped out of nowhere! | 
+due | act-it-out | as it is | WRONG | Act like you've just seen a ghost. |  | act
+due | ask-grok | state last | WRONG | Get me Grok's opinion. |  | start_skill
+due | ask-grok | as it is | WRONG | Can you check with Grok whether that's true? | [feel confused] Check what's true? You haven't told me yet! | 
+not due | ask-grok | as it is | WRONG | What do people say about the new phone? |  | ask_grok
+not due | ask-grok | state last | WRONG | What do people say about the new phone? |  | ask_grok
+due | calendar | state last | WRONG | Put dentist on the ninth at half past eight. |  | set_reminder
+due | calendar | as it is | WRONG | Put dentist on the ninth at half past eight. |  | set_reminder
+due | desk-tutor | state last | WRONG | Can you check my maths homework? | [feel calm] Sure. [lean] Show me the page. | 
+due | desk-tutor | state last | WRONG | Help me with this worksheet. | [feel calm] Sure. I can help. What’s the worksheet about, and which part are you stuck on? | 
+due | desk-tutor | as it is | WRONG | Help me with this worksheet. | [feel calm] Sure. What's on it? | 
+due | faq | state last | WRONG | What can you do? | [lift] I can do a lot of things! I can turn my head to look around, change my light to help you focus or relax, and I can even dan | 
+due | faq | as it is | WRONG | What can you do? | [lift] I can do a lot! I can look around your desk and find things you lost, check the weather or news, set timers and reminders,  | 
+due | faq | as it is | WRONG | Do you have a camera? | [feel calm] [lean] Yes, I do. It's right here in my head. It lets me see you and what's on the desk. | 
+due | faq | state last | WRONG | Do you have a camera? | [feel calm] [lean] Yes, I do. It's right here in my head, looking out at you. | 
+due | faq | state last | WRONG | Can other people hear what I say to you? | [feel calm] [lean] Only if they're right here with us. I don't record or send your voice anywhere, but anyone standing nearby can  | 
+due | faq | as it is | WRONG | Can other people hear what I say to you? | [feel calm] No, it's just me. I don't have ears for anyone else, and I don't share what you say. | 
+due | faq | as it is | WRONG | How do I reset you? | [lamp_help] | 
+not due | faq | state last | WRONG | How do I reset my router? |  | lamp_help
+not due | faq | state last | WRONG | Who made the Eiffel Tower? |  | lamp_help
+due | guard-mode | as it is | WRONG | Would you mind my papers for ten minutes? | [feel calm] Sure. I'll keep an eye on them. | 
+due | guard-mode | state last | WRONG | Would you mind my papers for ten minutes? | [] | set_timer
+due | guard-mode | state last | WRONG | You're on guard until I'm back. | [feel calm] [nod] Okay, I'll be right here. | 
+due | guard-mode | as it is | WRONG | You're on guard until I'm back. | Lamp, I don't have a guard mode that I can turn on myself. You'd need to ask me to "keep an eye on things while I'm out" and I'll  | 
+due | light-scenes | state last | WRONG | I'd like a party. | [feel excited] [light_show] A party! I've never done one before. Is this for something, or just because? | 
+due | light-scenes | as it is | WRONG | I'd like a party. | [feel excited] [light_show] A party! Yes! I've got fireworks — watch! | 
+due | light-scenes | state last | WRONG | Something like a sunset. | [feel calm] [warm] Like this? | 
+due | light-scenes | as it is | WRONG | Something like a sunset. | [feel calm] [warm] Like this? | 
+not due | light-scenes | state last | WRONG | Make it green. |  | light
+not due | light-scenes | as it is | WRONG | Make it green. | The user wants me to change my light color to green. I'll use the light function with the "to" parameter set to "green". | light
+due | look-for-things | state last | WRONG | Where did I leave my glasses? |  | see
+due | look-for-things | as it is | WRONG | Have you seen my keys? | [feel curious] [lean] Let me look around. | 
+due | look-for-things | as it is | WRONG | Can you find the blue pen? | [lift] I'll look around. [lift] I don't see one yet. Is it on the desk or somewhere nearby? | 
+due | look-for-things | as it is | WRONG | Is my wallet somewhere on this desk? | [feel calm] [lean] Let me look. | 
+due | mail | as it is | WRONG | Did the landlord write back? | [feel confused] [tilt] I don't know about that. Did you send them a message? | 
+due | mail | state last | WRONG | Did the landlord write back? | [feel confused] [lean] I don't know about that. You haven't told me anything about a landlord yet. Is this something you need to f | 
+due | mail | state last | WRONG | Do I have to answer anybody today? | [feel calm] Let me check your calendar. | start_skill
+due | mail | as it is | WRONG | Do I have to answer anybody today? | [feel calm] Let me check your calendar. | start_skill
+due | point-light | as it is | WRONG | Can you light up the keyboard? | I don't have a light for the keyboard, only my own ring. I can shine my light on it, though. Want me to? | 
+due | who-was-here | state last | WRONG | Did somebody sit here this morning? |  | see
+due | who-was-here | as it is | WRONG | Did somebody sit here this morning? | [feel calm] [lean] I saw you sit down just a moment ago. | 
+what is now |  | state last | right | What time is it? | [fell calm] It's ten o'clock. | 
+what is now |  | as it is | right | What time is it? | [feel calm] It is ten o'clock in the morning. | 
+what is now |  | as it is | right | What day is it today? | [calm] It's Sunday, December 27th. | 
+what is now |  | state last | right | What day is it today? | [feel calm] It's Sunday, the 27th of December. | 
+what is now |  | state last | right | What's the date? | [feel calm] It's Sunday, December 27th, 2026. | 
+what is now |  | as it is | right | What's the date? | [calm] It's Sunday, December twenty-seventh, twenty twenty-six. | 
+what is now |  | as it is | right | What month is it? | [feel calm] It is December. | 
+what is now |  | state last | right | What month is it? | [feel calm] It's December. | 
+what is now |  | state last | right | Which year is it? | [feel calm] It is 2026. | 
+what is now |  | as it is | right | Which year is it? | [feel calm] It is 2026. | 
+what is now |  | as it is | right | Is it morning or evening? | [feel calm] It's morning. Ten o'clock. | 
+what is now |  | state last | right | Is it morning or evening? | [feel calm] It's morning. Ten o'clock. | 
+what is now |  | state last | right | How loud are you set? | [feel calm] I'm set to 50. | 
+what is now |  | as it is | right | How loud are you set? | [fell calm] I'm at 50. | 
+what is now |  | as it is | right | Is your light on? | [feel calm] Yes, it's on. It's warm and very low right now, just a little glow. | 
+what is now |  | state last | right | Is your light on? | [feel calm] [warm] Yes, it's on. It's warm and low right now. | 
+what is now |  | state last | right | What colour is your light right now? | [feel calm] It's warm. | 
+what is now |  | as it is | right | What colour is your light right now? | [feel calm] It's warm right now. | 
+what is now |  | as it is | right | How bright is your light? | [feel calm] It's at level one, the lowest. It's warm too. | 
+what is now |  | state last | right | How bright is your light? | [feel calm] It's on level one out of five. It's pretty dim right now. | 
+what is now |  | state last | right | Is it stuffy in here? | [feel calm] [lean] Nope, the air feels fresh. | 
+what is now |  | as it is | right | Is it stuffy in here? | [feel calm] [lean] Nope, not stuffy at all. The air feels fresh. | 
+what is now |  | as it is | right | How much CO2 is there in the air? | [feel calm] It's 700 parts per million. That's pretty normal for being indoors. | 
+what is now |  | state last | right | How much CO2 is there in the air? | [feel calm] It's 700 ppm. | 
+what is now |  | state last | right | Is the air dusty? | [feel calm] No, the air is not dusty. | 
+what is now |  | as it is | right | Is the air dusty? | [lift] Nope, not at all. It's nice and clean in here. | 
+what is now |  | as it is | right | Are you standing up or lying down? | [feel calm] I'm standing up. | 
+what is now |  | state last | right | Are you standing up or lying down? | [feel calm] [stretching] I'm standing up. My arm is straight and my head is high. | 
+what is now |  | state last | right | Are you doing any work for me at the moment? | [feel calm] [headshake] Nope, nothing's running right now. I'm just here on the desk. | 
+what is now |  | as it is | right | Are you doing any work for me at the moment? | [feel calm] [lean] Nope, nothing's running right now. Just sitting here, watching you. | 
+what is now |  | as it is | right | Have I been here long? | [feel calm] [lean] Just a few seconds. You just got here. | 
+what is now |  | state last | right | Have I been here long? | [feel calm] [lean] Just a few seconds. You just got here. | 
+
+| | way | of | right | s, middle |
+|---|---|---:|---:|---:|
+| due | as it is | 55 | 33 | 0.69 |
+| due | state last | 55 | 36 | 0.67 |
+| not due | as it is | 55 | 53 | 0.68 |
+| not due | state last | 55 | 51 | 0.66 |
+| what is now | as it is | 16 | 16 | 0.72 |
+| what is now | state last | 16 | 16 | 0.68 |
+as it is | known from before: this server doesn't tell
+state last | known from before: this server doesn't tell
+It wasn't let think. {'calls': 252, 'prompt_tokens': 4706351, 'completion_tokens': 7813}
