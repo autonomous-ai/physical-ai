@@ -7830,6 +7830,69 @@ fn nobody_in_view_is_said_only_when_it_is_known() {
     assert_eq!(told(&last_two([-2.0, -0.4]), 4_000, 100).0, nobody);
 }
 
+/// Rooms 16, #13080: somebody out of view talks, and of two who listen one leads until the last second is read. Its words came
+/// before that, so its entry named them, and names nobody once all of it is read.
+#[test]
+fn a_listener_named_too_early_is_named_no_more() {
+    let fits = [
+        [-1.164, -0.956],
+        [-0.820, -0.508],
+        [-0.864, 0.628],
+        [-0.234, 0.907],
+        [-0.249, -1.671],
+    ];
+    let bo = "p-fedcba9876543210";
+    let told = |words_ms: u64| {
+        let mut run = Replay::new();
+        run.presence(T0 - 3 * S, true, 0);
+        run.world.known_faces(vec![crate::known::KnownFace {
+            face: "f2".into(),
+            person: bo.into(),
+        }]);
+        let line = json!({"line": "l-1", "final": true, "called": {"open": false}, "start_us": T0,
+            "opened": "person", "words": "So that was it.", "sound": {"for_ms": 5_000}});
+        let mut words = Some(5_000 + words_ms);
+        let mut first = None;
+        let said = |run: &mut Replay, at: u64| {
+            let list = run.world.view(at, false).happened.clone().unwrap();
+            list.check().unwrap();
+            let entry = list.entries[0].clone();
+            let heard = entry.heard.unwrap();
+            assert_eq!(heard.face.is_some(), entry.face.is_some());
+            assert_eq!(heard.face.is_some(), heard.who.is_some());
+            (heard.face, heard.person)
+        };
+        for at_ms in (0..=9_000).step_by(200) {
+            if let Some(ms) = words.take_if(|ms| *ms <= at_ms) {
+                run.feed(Input::HearingLine, "hear", T0 + ms * MS, line.clone());
+                first = Some(said(&mut run, T0 + ms * MS));
+            }
+            // The second that ended a second ago is the newest one read.
+            let read = (at_ms / 1_000).checked_sub(2).map(|second| second.min(4));
+            let faces = ["f1", "f2"].iter().enumerate().map(|(n, id)| {
+                let mut face = face_json(id, 0.3 - 0.01 * n as f32, true, Some("unknown"));
+                if let Some(second) = read {
+                    face["speaking"]["lips"] = json!({"fit": fits[second as usize][n],
+                        "end_us": T0 + (second + 1) * S});
+                }
+                face
+            });
+            let faces: Vec<Value> = faces.collect();
+            run.feed(
+                Input::Faces,
+                "eyes",
+                T0 + at_ms * MS,
+                json!({ "faces": faces }),
+            );
+        }
+        assert_eq!(run.counts.unreadable, 0);
+        (first.unwrap(), said(&mut run, T0 + 9_000 * MS))
+    };
+    let hers = (Some("f2".to_owned()), Some(bo.to_owned()));
+    assert_eq!(told(100), (hers, (None, None)));
+    assert_eq!(told(1_300), ((None, None), (None, None)));
+}
+
 /// The one lost is back beside whoever stood in their place: two people, each with a number of their own.
 #[test]
 fn two_faces_in_one_look_never_have_one_number() {
