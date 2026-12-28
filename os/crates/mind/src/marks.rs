@@ -309,6 +309,8 @@ pub struct Marks {
     acts: Arc<ActLibrary>,
     /// The functions it was offered, by name.
     functions: Vec<String>,
+    /// What each of them can be given, by the function's name and the field's.
+    given: Vec<(String, String)>,
     /// In a care turn a mark names only a feeling or a light, never an act by name.
     care: bool,
     /// A `<`, `*`, `[` or `(` and what came after it, not yet closed; or a word that may yet be a function's name.
@@ -345,6 +347,10 @@ impl Marks {
                 continue;
             }
             self.functions.push(name.to_owned());
+            let fields = function["parameters"]["properties"].as_object();
+            for field in fields.into_iter().flatten().map(|(field, _)| field) {
+                self.given.push((name.to_owned(), field.clone()));
+            }
             // A setting is sometimes written by its own name, e.g. "[volume louder]".
             // Take those names from the same offer the model saw.
             if name == pai_msgs::SET_SETTING
@@ -447,8 +453,8 @@ impl Marks {
         self.functions.iter().any(|known| known == name)
     }
 
-    /// Whether what is open is a call written with round brackets: `name(…`, or `(name` and what it is given, `word=…` or
-    /// `word: …`. None while it may still become one.
+    /// Whether what is open is a call written with round brackets: `name(…`, or `(name` and something that function can be
+    /// given, `seconds=…` or `seconds: …`. "(see also: the red one)" is an aside. None while it may still become one.
     fn in_round(&self) -> Option<bool> {
         let aside = self.open.strip_prefix('(');
         let text = aside.unwrap_or(&self.open);
@@ -465,8 +471,10 @@ impl Marks {
         }
         let given = rest.trim_start();
         let after = given.trim_start_matches(in_a_name);
+        let word = &given[..given.len() - after.len()];
+        let takes = |(function, field): &(String, String)| function == name && field == word;
         let next = after.chars().next();
-        next.map(|c| matches!(c, '=' | ':') && after.len() < given.len())
+        next.map(|c| matches!(c, '=' | ':') && self.given.iter().any(takes))
     }
 
     /// Whether a sentence begins here.
@@ -957,9 +965,15 @@ mod tests {
     fn a_call_in_round_brackets_is_never_said_and_an_aside_is() {
         let read = |text: &str, step: usize| {
             let mut marks = Marks::of(todays(), false);
-            let tools = ["set_timer", "see", "remember", "stop", "light"];
+            let tools = [
+                ("set_timer", "seconds"),
+                ("see", "what"),
+                ("remember", "text"),
+                ("stop", "what"),
+                ("light", "to"),
+            ];
             marks.offered(
-                &tools.map(|name| json!({"type": "function", "function": {"name": name}})),
+                &tools.map(|(name, field)| json!({"type": "function", "function": {"name": name, "parameters": {"properties": {field: {}}}}})),
             );
             let letters: Vec<char> = text.chars().collect();
             let mut bits: Vec<Bit> = Vec::new();
@@ -998,6 +1012,23 @@ mod tests {
             ("The seesaw (stop) lights", "The seesaw (stop) lights", 0),
             ("(see [nod] here) (s", "(see <nod> here) (s", 0),
             ("I'll stop", "I'll stop", 0),
+            // Two words and a colon are an aside too (Builder 4, 8152750570), and what comes after it is said.
+            (
+                "Both. (see also: the red one) It's late.",
+                "Both. (see also: the red one) It's late.",
+                0,
+            ),
+            (
+                "(remember this: it's Tuesday) Hi.",
+                "(remember this: it's Tuesday) Hi.",
+                0,
+            ),
+            (
+                "(stop me: I talk too much) So.",
+                "(stop me: I talk too much) So.",
+                0,
+            ),
+            ("(remember text: \"tea\") Okay.", "Okay.", 1),
         ] {
             for step in [1, 3, 100] {
                 assert_eq!(
