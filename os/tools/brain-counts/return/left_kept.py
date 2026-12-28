@@ -88,7 +88,11 @@ def main(argv):
     pairs += [(lines[0][0], said, answered, "answered") for (lines, _), (said, answered, _) in zip(eight, how_left.TAKEN)]
     pairs += [(*lines[0], lines[1][0], "none") for lines, _ in left_out.COMING] + [(*one, "later") for one in LATER]
     held = {}
-    for name in ("left_there.md", "left_there_later.md"):
+    # `names`: the question alone, twice, as `pai-learn` asks it (contract 0.527). Bar for both rounds: 22 of 24, later 7 of 8.
+    names = argv[:1] == ["names"]
+    for name in ("left_there_later.md",) * 2 if names else ("left_there.md", "left_there_later.md"):
+        if names:
+            held.clear()
         for heard, said, then, want in pairs:
             got = word(name, f'They said: "{heard}"\nThe lamp said: "{said}"\nThey said next: "{then}"')
             right = not got.startswith("left") if want == "later" else got.startswith(want)
@@ -96,6 +100,9 @@ def main(argv):
             if not right:
                 print(f"{name}: {want}, and it says {got[:30]!r}: {said!r} {then!r}", flush=True)
         print(f"{name}: {sum(held[name, False])} of 24 (22), later {sum(held[name, True])} of 8 (7)", flush=True)
+    if names:
+        print(f"{used[0]} calls, {used[1]} tokens in, {used[2]} out")
+        return
 
     def again(row, says):
         (lines, _), *_ = row
