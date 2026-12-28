@@ -192,6 +192,12 @@ impl Lamp {
     }
 }
 
+/// Of a message told once. On the lamp the speaker tells every 20 ms what it played, and each counts for 200 ms: one that stood
+/// for a whole answer was too old on a busy machine before the judge had read it, and the lamp hadn't been speaking then.
+fn told_whole(declared: pai_bus::Declaration) -> pai_bus::Declaration {
+    declared.lasting(Duration::from_secs(10))
+}
+
 impl Drop for Lamp {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
@@ -837,7 +843,11 @@ async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
     let mut hearing = says(HearingHeard::TOPIC, &HearingHeard::declaration(), "hear");
     let mut read = says(HearingWord::TOPIC, &HearingWord::declaration(), "hear");
     let mut saying = says(VoiceSaying::TOPIC, &VoiceSaying::declaration(), "speak");
-    let mut played = says(SpeakerPlayed::TOPIC, &SpeakerPlayed::declaration(), "sound");
+    let mut played = says(
+        SpeakerPlayed::TOPIC,
+        &told_whole(SpeakerPlayed::declaration()),
+        "sound",
+    );
     let story_us = monotonic_us();
     let piece = json!({"of": "say-1", "at": 0, "words": "and then the little fox", "from": 0, "to": 48_000});
     saying.publish_json(story_us, &piece).unwrap();
@@ -908,9 +918,17 @@ async fn its_voice_that_began_behind_the_last_sound_of_a_line_is_asked_about() {
         let says = |topic: &str, of: &pai_bus::Declaration, who: &str| {
             bus.publisher_declared(topic, of, who).unwrap()
         };
-        let mut turns = says(HearingTurn::TOPIC, &HearingTurn::declaration(), "hear");
+        let mut turns = says(
+            HearingTurn::TOPIC,
+            &told_whole(HearingTurn::declaration()),
+            "hear",
+        );
         let mut saying = says(VoiceSaying::TOPIC, &VoiceSaying::declaration(), "speak");
-        let mut played = says(SpeakerPlayed::TOPIC, &SpeakerPlayed::declaration(), "sound");
+        let mut played = says(
+            SpeakerPlayed::TOPIC,
+            &told_whole(SpeakerPlayed::declaration()),
+            "sound",
+        );
         let start_us = monotonic_us() - 2_500_000;
         let turn = |state: &str, since_us: u64| json!({"line": "l-1", "state": state, "since_us": since_us});
         turns
@@ -969,9 +987,17 @@ async fn its_voice_that_went_on_behind_the_last_sound_is_asked_about_whole() {
         let says = |topic: &str, of: &pai_bus::Declaration, who: &str| {
             bus.publisher_declared(topic, of, who).unwrap()
         };
-        let mut turns = says(HearingTurn::TOPIC, &HearingTurn::declaration(), "hear");
+        let mut turns = says(
+            HearingTurn::TOPIC,
+            &told_whole(HearingTurn::declaration()),
+            "hear",
+        );
         let mut saying = says(VoiceSaying::TOPIC, &VoiceSaying::declaration(), "speak");
-        let mut played = says(SpeakerPlayed::TOPIC, &SpeakerPlayed::declaration(), "sound");
+        let mut played = says(
+            SpeakerPlayed::TOPIC,
+            &told_whole(SpeakerPlayed::declaration()),
+            "sound",
+        );
         let start_us = monotonic_us() - 2_500_000;
         let turn = |state: &str, since_us: u64| json!({"line": "l-1", "state": state, "since_us": since_us});
         turns
