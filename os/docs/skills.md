@@ -2704,7 +2704,6 @@ says so.
 
 | Skill | Kind | Why |
 |---|---|---|
-| Prepare-to-unplug (`prepare-unplug`) | core | What every lamp does. It costs nothing until its moment (#1667) |
 | Light out when you leave (#1677) | core | The light goes out while nobody is there. The lamp picks it by its `when` sentence, from the facts of the moment; no trigger, hours or most of its own. Installed disabled until its lamp check ([presence.md](presence.md)) |
 | Not feeling well (#1681) | core | A failed part shown as a creature a little unwell: one sleepy droop and two pale, slow breaths. The lamp picks it by its `when` sentence, from the facts of the moment; no trigger, hours or most of its own |
 | Smoky air (#1684) | core | **Held until measured.** The air at the desk suddenly smoky (PM2.5 up 100 µg/m³ within 3 minutes, to 150 or more, held 30 s): one exact line, a small lift and an amber breath, at once and again until somebody has heard it, once a spell, at any hour. Dusty air (#1684), its sibling, is available separately. Neither is a smoke alarm, which only the docs say (here and [air.md](air.md)): their lines, their `SKILL.md` descriptions and what the model is told to answer never say fire, alarm or smoke alarm; Smoky air's line begins "The air reads like smoke". Neither declares a `[stop]`, so a passing "stop" cannot snooze the smoke line (#1837's P3). Smoky air is installed disabled (`install::PRODUCT_SKILLS_OFF`) until the four real traces (kettle steam, toast, a candle blown out, a match) are recorded on a lamp with an air sensor and its numbers are decided from the replays; its cases are written by a script, and those four are placeholders, to be replaced by the real recording (#1684). Its thresholds are provisional until then. For a trial, see [air.md](air.md), "Smoky air and Dusty air on a trial lamp" |
@@ -11143,25 +11142,13 @@ package's signature and the Store's install are built ("From the Skills
 Store"); the catalogue, review and the Store's server: before anything is
 published.
 
-## Core skill: prepare to unplug (#1674)
+## Preparing to unplug
 
-`skills/prepare-unplug` is tool-only (`prepare_to_unplug`) with `kind = "core"`.
-It declares body, speech, its five completion/latch topic reads and the core
-grant `core = ["prepare_unplug"]`. These grants
-are checked both while loading and at the dedicated runtime boundaries, using
-the existing captured-grant lifetime for admitted runs (see [unplug.md](unplug.md)).
-The operation is the grant's, not the name's: the loader, runtime admission and bus request
-boundary refuse a skill without it before folding can be requested. Its only step is
-`body = { prepare_unplug = true }`; triggers, extra steps, choice and flag are
-refused so a readiness statement cannot run as an ordinary early `say`. The
-initial response is explicitly not readiness. A bounded background run waits
-for body, Expression and actual ring receipts; Voice guards the separate
-completion statement. Installed with the product, hidden while `PAI_UNPLUG` is
-off; the product sets it on since #5747. Its second reserved tool, `stay_plugged_in` ("never mind"), is added to
-`tools.json` by the program whenever the skill is loaded and refused while no
-latch is in force; no skill may
-declare that name, and its grants are this skill's (it also reads
-`body/unplug_cancel`). See [the lifecycle, timing and physical proof](unplug.md).
+The body owns the [guarded fold](unplug.md). The talk can still call
+`prepare_to_unplug` and `stay_plugged_in` through the tool runner.
+Neither command needs an installed skill. The body must confirm the fold
+and both Expression and Ring must confirm the same request before the
+lamp can offer to turn off.
 
 ## Core skill: how to use the lamp (`faq`, #5790)
 

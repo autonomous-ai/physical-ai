@@ -1449,14 +1449,8 @@ pub struct UnplugLines {
 }
 
 impl UnplugLines {
-    /// The words pai-skills said before they were the skill's, said for
-    /// one release by a skill granted `prepare_unplug` whose file has no
-    /// `[unplug]` (the first builder's P2 on #2632): a lamp can keep an
-    /// older `skill.toml` past a newer pai-skills, by an updater from
-    /// before the skills bundle, a lamp's own `--dir` (lamp-4ace's), or a
-    /// file changed on the lamp, which a round keeps (#1913). The next
-    /// release removes them, and such a file is then refused. Their English
-    /// is the voice's, which says them in the owner's language (#5777's P3).
+    /// The body's fold uses these words even on a lamp with no installed skills.
+    /// Keep them in step with the exact lines in the owner's language.
     pub fn built_in() -> Self {
         Self {
             folding: Self::built_in_folding(),
@@ -1473,7 +1467,7 @@ impl UnplugLines {
     }
 
     fn built_in_folding() -> String {
-        "Please leave me plugged in while I fold my arm.".into()
+        crate::lines::UNPLUG_FOLDING.into()
     }
 
     fn built_in_not_off() -> String {
@@ -2972,7 +2966,6 @@ impl Skill {
         Ok(args)
     }
 
-    /// The core unplug skill is not advertised until all parts are enabled.
     /// An add-on's proposals, as its folder writes them, not yet numbered.
     pub fn proposals(&self) -> Vec<&pai_msgs::AddonProposal> {
         self.steps
@@ -2984,6 +2977,7 @@ impl Skill {
             .collect()
     }
 
+    /// The guarded fold uses the body's own tool slot.
     pub fn prepares_unplug(&self) -> bool {
         self.steps
             .iter()
@@ -6883,6 +6877,7 @@ fn retired(folder: &Path) -> bool {
         "music-sway",
         "night-sleep",
         "onboarding",
+        "prepare-unplug",
         "reminders",
         "rest-your-eyes",
         "seen-celebrate",
@@ -14425,7 +14420,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 36);
+        assert_eq!(all.len(), 35);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14465,7 +14460,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 36);
+        assert_eq!(skills.len(), 35);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus
