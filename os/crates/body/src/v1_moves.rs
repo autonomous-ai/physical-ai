@@ -132,6 +132,9 @@ mod tests {
     /// the size and pace they have there (the product owner, 26 Dec): not what `body/move` plays by the name.
     const AS_DRAWN: [&str; 4] = ["nod", "headshake", "confused", "laugh"];
 
+    /// The names whose acts are drawn anew and play no recording (28 Dec, #13078). `body/move` still plays them by name.
+    const DRAWN_ANEW: [&str; 2] = ["listening", "acknowledge"];
+
     /// Drawn harder on the shoulder's motor than it may give for long, each in a jerk of a step or two (28 Dec, #13006):
     /// whether they are drawn anew is the product owner's to say.
     const HARD: [&str; 8] = [
@@ -182,7 +185,7 @@ mod tests {
 
     /// Each file holds, frame by frame, what the lamp plays by its name (but [`AS_DRAWN`]), and none is of
     /// another name.
-    /// Each has an act that plays it and says in one line of its own what it shows.
+    /// Each but the [`DRAWN_ANEW`] has an act that plays it and says in one line of its own what it shows.
     #[test]
     fn each_recording_is_a_file_of_what_the_lamp_plays_by_its_name() {
         let mut lines = std::collections::BTreeSet::new();
@@ -194,7 +197,7 @@ mod tests {
             assert_ne!(as_played, AS_DRAWN.contains(&name), "{name}");
             // The act has the name of what it shows, which need not be its recording's (`sway`).
             let plays = format!("robot.play({name:?}");
-            let (called, act) = std::fs::read_dir(recordings().join("../acts"))
+            let act = std::fs::read_dir(recordings().join("../acts"))
                 .unwrap()
                 .map(|file| file.unwrap().path())
                 .filter(|path| path.extension().is_some_and(|end| end == "py"))
@@ -202,8 +205,9 @@ mod tests {
                     let called = path.file_stem().unwrap().to_str().unwrap().to_owned();
                     (called, std::fs::read_to_string(path).unwrap())
                 })
-                .find(|(_, act)| act.contains(&plays))
-                .unwrap_or_else(|| panic!("{name}: no act plays it"));
+                .find(|(_, act)| act.contains(&plays));
+            assert_ne!(act.is_some(), DRAWN_ANEW.contains(&name), "{name}");
+            let Some((called, act)) = act else { continue };
             // Its sound, if it has one, stands above it (`VOICE`, contract 0.221).
             let begins = format!("async def {called}(robot");
             assert!(act.lines().any(|line| line.starts_with(&begins)), "{name}");
