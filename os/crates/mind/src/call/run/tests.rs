@@ -274,10 +274,12 @@ async fn where_the_talks_model_gives_no_answer_the_judges_own_is_asked_in_its_wo
 
 /// Only the judge sees the ambiguous transcript. The same spelling can address
 /// someone across the table. A greeting can also start an ordinary request.
+/// Whether the word is the name is asked beside to whom it was said, and a yes to it calls nothing.
 #[tokio::test]
 async fn the_judge_tells_a_name_call_from_a_request_and_from_a_real_person() {
     let model = Scripted::new(vec![
         Turn::says(&["person"]),
+        Turn::says(&["yes"]),
         Turn::says(&["lamp"]),
         Turn::says(&["yes"]),
         Turn::says(&["lamp"]),
@@ -288,9 +290,11 @@ async fn the_judge_tells_a_name_call_from_a_request_and_from_a_real_person() {
     lamp.room();
     let other = "Hey Lynn, can you pass me that?";
     lamp.says("l-1", other);
-    assert!(!lamp.settled("l-1").await.called.open);
-    assert_eq!(model.asked().len(), 1);
+    let settled = lamp.settled("l-1").await;
+    assert!(!settled.called.open && !settled.name_confirmed);
+    assert_eq!(model.asked().len(), 2);
     assert!(model.asked()[0].words.contains(other));
+    assert!(model.asked()[1].words.ends_with("greeting: \"Lynn\""));
     assert!(talker.asked().is_empty());
     for (id, words, why, confirmed, wanted) in [
         ("l-2", "Hey Lynn", CalledWhy::ForMe, true, "Hey Lamp"),
