@@ -550,6 +550,7 @@ mod tests {
             kind,
             period_ms,
             low,
+            beat_ms: None,
         }
     }
 
@@ -1057,6 +1058,7 @@ mod tests {
         let shut = GateSenses {
             open: false,
             why: Some("slide".into()),
+            name: false,
         };
         gate.publish_json(4, &shut).unwrap();
         assert_eq!(shows(&mut ring), Some((Some(SignWhat::Slide), None)));

@@ -1558,6 +1558,8 @@ EXAMPLES_OF_TYPES: dict[str, object] = {
     # A quieter step stops at a level that can still be heard. Pace has three possible values.
     "SpeakerVolume": {"at_floor": True, "volume": 10, "muted": False},
     "SetupVoice": {"speed": "slow", "voice": "Brian"},
+    # A skill's group as the app shows it, and its place in the whole list, which counts from 1.
+    "SkillSection": {"group": "Your day", "order": 2},
     # A failed save and a completed change are two different outcomes.
     "SkillsTurnReply": {
         "skills": {"sip-of-water": "off"},

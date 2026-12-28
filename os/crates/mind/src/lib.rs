@@ -956,6 +956,10 @@ pub trait Senses: Send + Sync + 'static {
     fn thinking_found(&self, _id: &str) -> Option<Value> {
         None
     }
+    /// Whether a joint of the lamp's turns now (`body/posture`): None while nobody says so.
+    fn body_moves(&self) -> Option<bool> {
+        None
+    }
     /// The area a person set in the app for where the lamp stands (`setup/place`): none by default,
     /// or once they cleared it.
     fn area(&self) -> Option<String> {
@@ -2376,6 +2380,7 @@ impl Mind {
             heeded: false,
             chose_quiet: false,
             lookup_started: false,
+            says_it_looks: None,
             handed_on: false,
             names_it: false,
             pictures: Default::default(),
@@ -2415,11 +2420,6 @@ impl Mind {
             self.held.whole(&answer.id);
             let at = answer.sent_chars;
             self.ask_marked(&mut answer, at, false);
-            if answer.said
-                && let Some(mark) = &answer.feeling
-            {
-                self.ask_feeling(&answer.id, &answer.cause_id, mark);
-            }
         }
         // Timing and how it ended, for the journal: never the words.
         eprintln!(
@@ -2443,6 +2443,12 @@ impl Mind {
             && let Ok(mut which) = self.which.lock()
         {
             *which = Some(asked);
+        }
+        if ended == ended::WHOLE
+            && answer.acts.is_empty()
+            && answer.says_it_looks == Some(answer.text.trim_end().len())
+        {
+            self.said_only_that_it_looks(&line.line);
         }
         // Said by the mind's own asks, it is said only once the voice has: words nobody heard are no
         // answer, and memory doesn't keep them as one.
@@ -2802,9 +2808,11 @@ impl Mind {
             {
                 let mut bits = answer.marks.push(say);
                 bits.extend(answer.marks.finish());
+                let first = answer.text.trim().is_empty();
                 if !self.send_bits(answer, bits).await {
                     return quiet::CUT;
                 }
+                answer.says_it_looks = first.then(|| answer.text.trim_end().len());
             }
             self.whole_so_far(answer, told).await;
             let before = answer.acts.len();
@@ -2915,13 +2923,15 @@ impl Mind {
             }));
             for (call, result) in calls.iter().zip(&results) {
                 let brought = result["ok"] == true;
-                answer.pictured |= brought && call.name == see::NAME;
+                answer.pictured |=
+                    brought && call.name == see::NAME || result["picture"]["ok"] == true;
                 answer.ask_first |= brought
                     && [see::NAME, remembered::RECALL, work::READ].contains(&call.name.as_str())
                     || !result[acts::CLOSEST].is_null();
             }
             let mut pictures = std::mem::take(&mut answer.pictures);
             for (call, result) in calls.iter().zip(results) {
+                let result = outcomes::in_words(&result);
                 let content = match pictures.remove(&call.id) {
                     Some(jpeg) => see::content(&result, &jpeg),
                     None => result.to_string().into(),
@@ -3225,8 +3235,8 @@ impl Mind {
         true
     }
 
-    /// The last feeling of a spoken line stays with it. Small adds no move
-    /// of its own: the voice already has the gesture at its word.
+    /// A feeling with no word to go with, asked at once: a calm before the first word, of which the voice is told
+    /// nothing, or one after the last. Small adds no move of its own: the voice already has the gesture at its word.
     fn ask_feeling(&self, id: &str, cause: &str, mark: &marks::Marked) {
         if let Some(request) = mark.request(format!("{id}-feel"), cause, None) {
             self.actors.request(&request);
@@ -3245,15 +3255,41 @@ impl Mind {
         let mut made = None;
         if let Some((mark, act)) = marks::at_word(&mut waiting, acts, worded, &mut answer.held) {
             made = act;
-            let heard = mark.heard(answer.feels + 1, at, answer.feels == 0);
-            answer.feeling = Some(mark);
+            // Its mark has one name for the voice and for `pai-act`, and no other answer has it.
+            let heard = (mark.heard(answer.feels + 1, at, answer.feels == 0)).map(|heard| {
+                let id = format!("{}-{}", answer.id, heard.id);
+                pai_msgs::WordMark { id, ..heard }
+            });
+            // One that goes on is told to the voice again, and is no new feeling.
+            let new = answer.feeling.as_ref() != Some(&mark);
+            let first = answer.feeling.is_none();
+            let asked = if worded { new } else { first };
             if worded
                 && answer.said
                 && let Some(heard) = heard
-                && let Some(Ok(mut out)) = answer.marks_out.as_ref().map(|out| out.lock())
             {
+                // It goes with its words, as a move does (contract 0.96, 0.517), or at once where nobody says them.
+                let out = answer.marks_out.as_ref();
+                let when = out.map(|_| pai_msgs::ActPhrase {
+                    of: answer.cause_id.clone(),
+                    mark: heard.id.clone(),
+                });
+                let request = new
+                    .then(|| mark.request(heard.id.clone(), &answer.cause_id, when))
+                    .flatten();
                 answer.feels += 1;
-                out.push((heard, None));
+                if let Some(Ok(mut out)) = out.map(|out| out.lock()) {
+                    out.push((heard, request.clone()));
+                }
+                if let Some(request) = request {
+                    self.actors.request(&request);
+                }
+            } else if answer.said && asked {
+                self.ask_feeling(&answer.id, &answer.cause_id, &mark);
+            }
+            // After the last word nothing is said in it: what the words were said with goes on, and ends by itself.
+            if worded || first {
+                answer.feeling = Some(mark);
             }
         }
         for mark in waiting {
@@ -3646,7 +3682,7 @@ impl Mind {
             if call.name == acts::GO_TO_SLEEP {
                 // Only an answer said here is known to be over.
                 if !self.speaking_aloud() {
-                    results.push(acts::not_taken("not_there"));
+                    results.push(acts::not_aloud());
                     continue;
                 }
                 if let Ok(mut to_sleep) = self.to_sleep.lock() {
@@ -3654,8 +3690,8 @@ impl Mind {
                 }
                 let mut sleeps = serde_json::json!({
                     "ok": true,
-                    "state": "you sleep once your answer is said, and then hear and see nothing",
-                    "woken_by": "a tap on your head, or your button",
+                    "state": "you sleep once your answer is said, and then see nothing, and hear nothing but your name",
+                    "woken_by": "your name, a tap on your head, or your button",
                 });
                 // Said only where there is one: told so every time, it could promise an alarm nobody set.
                 let world = self.world().await;
@@ -3930,16 +3966,18 @@ impl Mind {
                     }
                     // An act its actor took ends with an outcome under the ask's id; one refused
                     // has none, and neither has a read (`list_reminders`): it is told at once.
-                    if act.is_some() && result["ok"] == true && has_outcome(&calls[at]) {
+                    let taken = result["ok"] == true || outcomes::is_open(&result);
+                    if act.is_some() && taken && has_outcome(&calls[at]) {
                         // With nothing heard yet, the end of a motion, or of a skill whose note
                         // is there to be worded, is not waited for: silence.
                         let goes_on = acts::goes_on(&calls[at].name) || !result["next"].is_null();
                         if !goes_on {
                             at_once.push((results.len(), answer.ask_id(at)));
                         }
+                        // Only a run that was taken is sure to end. One nobody answered for may have been refused.
                         if let Some((_, _, _, writer)) = ask_them
                             .last()
-                            .filter(|(index, ..)| *index == results.len())
+                            .filter(|(index, ..)| *index == results.len() && result["ok"] == true)
                         {
                             runs.push((results.len(), answer.ask_id(at), writer.clone()));
                         } else {
@@ -3996,6 +4034,10 @@ impl Mind {
                         }
                     }
                     answer.acts.extend(act);
+                    if acts::has_a_look(&calls[at]) && result["ok"] == true {
+                        self.look_for_it((turn, line), &calls[at], &mut result, answer)
+                            .await;
+                    }
                     results.push(result);
                 }
                 Err(_) => results.push(serde_json::json!({"ok": false, "why": "failed"})),
@@ -4009,6 +4051,7 @@ impl Mind {
             return results;
         }
         let changed = (awaited.iter()).any(|act| acts::changes_the_view(&calls[act.0].name));
+        let open = (results.iter().map(outcomes::is_open)).collect::<Vec<_>>();
         // A newer line (including “never mind”) needs the spoken turn to reach the
         // skill. Let it through even while the body is still proving the fold.
         let folding = !ask_them.is_empty();
@@ -4025,6 +4068,12 @@ impl Mind {
                     }
                 } => {}
             }
+        }
+        // Kept as not done above, for want of an answer: it was done, or goes on.
+        for (at, _) in
+            (open.iter().enumerate()).filter(|(at, open)| **open && results[*at]["ok"] == true)
+        {
+            self.held.done(cause, &calls[at].id);
         }
         if folding && self.newest.load(Ordering::SeqCst) != turn {
             answer.asks_first = None;
@@ -5425,6 +5474,114 @@ impl Mind {
         told
     }
 
+    /// The picture of a skill that looks ([`acts::LOOKS`]), once its run was taken and the head has come to rest where
+    /// that put it. `result` has it from here on, and without one says so in place of the skill's note. Once they have
+    /// taken it back, or hear this answer no more, nothing of them is looked at, and no picture goes to a model.
+    async fn look_for_it(
+        &self,
+        (turn, line): (u64, &Line),
+        call: &Call,
+        result: &mut Value,
+        answer: &mut Answer,
+    ) {
+        let note = std::mem::replace(&mut result["next"], see::UNSEEN.into());
+        result["picture"] = serde_json::json!({"ok": false, "why": rules::why::SUPERSEDED});
+        let senses = self.senses.clone();
+        let rests = tokio::task::spawn_blocking(move || {
+            let began = std::time::Instant::now();
+            while began.elapsed() < see::ARRIVED {
+                match senses.body_moves() {
+                    // Nobody says how it stands: the picture tells whether the head moved.
+                    None => return None,
+                    // Before a pose can have begun, what moved was its glance at who called, and a
+                    // head that is still again has not gone down yet.
+                    Some(false) if began.elapsed() >= see::BEGINS => return Some(true),
+                    Some(_) => {}
+                }
+                std::thread::sleep(see::FRAME);
+            }
+            Some(false)
+        });
+        let there = tokio::select! {
+            there = rests => there.unwrap_or_default(),
+            () = self.nobody_waits(turn, answer) => return,
+        };
+        // Both can be so at once, and then either is taken.
+        if self.taken_back(turn) || answer.out.is_closed() {
+            return;
+        }
+        answer.view_us = clock::now_us();
+        let picture = self.see(line, call, there, answer).await;
+        if self.taken_back(turn) || answer.out.is_closed() {
+            answer.pictures.remove(&call.id);
+            return;
+        }
+        if picture["ok"] == true {
+            result["next"] = note;
+        }
+        if picture["ok"] == true
+            && let Some(first) = call.args[acts::LOOKS]["first"].as_str()
+        {
+            match self.check_first(first, call, (turn, answer)).await {
+                Some(found) => result["found"] = found.into(),
+                None => result["next"] = see::UNCHECKED.into(),
+            }
+        }
+        result["picture"] = picture;
+    }
+
+    /// Until they have taken back what they asked in `turn`, or hear its answer no more.
+    async fn nobody_waits(&self, turn: u64, answer: &Answer) {
+        loop {
+            let turned = self.turned.notified();
+            if self.taken_back(turn) {
+                return;
+            }
+            tokio::select! {
+                () = turned => {}
+                () = answer.out.closed() => return,
+            }
+        }
+    }
+
+    /// What `question` finds in the picture `call` brought, before a word of it is said.
+    async fn check_first(
+        &self,
+        question: &str,
+        call: &Call,
+        (turn, answer): (u64, &Answer),
+    ) -> Option<String> {
+        let picture = see::alone(answer.pictures.get(&call.id)?);
+        let ask = Ask {
+            messages: vec![
+                serde_json::json!({"role": "system", "content": question}),
+                serde_json::json!({"role": "user", "content": [picture]}),
+            ],
+            ..Ask::default()
+        }
+        .of("a picture checked before its words", see::A_CHECK);
+        let mut pieces = self.model.ask(ask);
+        let whole = async {
+            let mut text = String::new();
+            while let Some(piece) = pieces.recv().await {
+                match piece {
+                    Piece::Text(more) => text.push_str(&more),
+                    Piece::Done => return see::found(&text),
+                    _ => return None,
+                }
+            }
+            None
+        };
+        let found = tokio::select! {
+            found = tokio::time::timeout(see::CHECKED, whole) => found.ok().flatten(),
+            () = self.nobody_waits(turn, answer) => return None,
+        };
+        if found.is_none() {
+            eprintln!("pai-mind: a picture was to be checked before its words, and no answer came");
+        }
+        found
+    }
+
     /// The speaker of this line must still be the sole listener when the eyes reply.
     /// A read has no decision entry. Neither a name nor a person id comes from the model.
     async fn visit_sharing(&self, answer: &Answer) -> Value {
@@ -5677,6 +5834,8 @@ struct Answer {
     places: Vec<String>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.
     text: String,
+    /// Where in `text` a look's own "let me look" ends ([`search::say_of`]), with which this answer began.
+    says_it_looks: Option<usize>,
     /// Visible words reached the door: the person heard what the answer was doing.
     heard: bool,
     /// Superseded once its words were heard: it reads the model's round to its end and asks the
@@ -5689,7 +5848,7 @@ struct Answer {
     marks: marks::Marks,
     /// The marks whose phrase has not come yet.
     waiting: Vec<marks::Marked>,
-    /// One feeling for the whole line. Its movement depends on what the line already asked.
+    /// The feeling it is in by now.
     feeling: Option<marks::Marked>,
     /// The feeling the lamp holds: by the world as this line came, then by this answer's own marks.
     held: Option<pai_msgs::FeltKind>,

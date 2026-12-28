@@ -262,7 +262,7 @@ viết, không bao giờ bằng từ ngữ; chữ trong dấu sao ở giữa câ
 thì chỉ mất dấu sao (`I *love* that`). Mỗi dấu thành một
 `act/request` gửi `pai-act` (`from: talk`) trước lời của nó, với `when` chỉ cụm từ, và giọng nói nhận chỗ
 cụm từ bắt đầu (`marks` trên các đoạn của lời nói, nhiều nhất 32). Động tác chạy khi giọng nói bắt đầu cụm từ đó
-(`voice/phrase`). Dấu mang đúng tên của yêu cầu động tác (`ANSWER-m1`), nên hai câu trả lời cho cùng một câu nói không bao giờ trùng tên, và khi lời bị cắt thì những cái còn chờ bị bỏ. Khi không có lời nào, hoặc ở cửa chat,
+(`voice/phrase`). Dấu mang đúng tên của yêu cầu động tác (`ANSWER-m1`), nên hai câu trả lời cho cùng một câu nói không bao giờ trùng tên, và khi lời bị cắt thì những cái còn chờ bị bỏ. Cảm xúc cũng đi theo cách đó, bằng chính dấu cho giọng nói biết phải nói những lời ấy thế nào (`ANSWER-f1`, hợp đồng [0.517](../contract/0.517.md)): cảm xúc vẫn tiếp tục thì chỉ được yêu cầu một lần, và cảm xúc đứng sau từ cuối cùng chỉ được tính khi câu nói chưa có cảm xúc nào. Khi không có lời nào, hoặc ở cửa chat,
 nơi bên gọi không báo cụm từ nào bắt đầu, nó chạy ngay. Trong một khoảnh khắc hay một `talk`, các
 dấu đi cùng lời trên `voice/say`, và động tác được yêu cầu theo cụm từ của nó khi giọng nói đã nhận lời,
 nên lời bị giọng nói từ chối thì không có động tác nào chạy. Các hành động nằm trong quyết định. Động tác do người yêu
@@ -480,6 +480,10 @@ bắt đầu việc tra, và mang theo câu người đó nghe trong lúc chờ 
 `pai-mind` xin `pai-act` một lượt nói, như với lời nhắc đến giờ (`asked_by`, id `found-…`). Không tìm thấy gì cũng được nói ra, và cả lý do khi
 không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc việc tra bị lỗi.
 
+- **Ngay sau "để mình xem":** khi câu ấy của lời gọi là tất cả những gì câu trả lời nói, điều tìm được không chờ câu ấy
+  nói xong. Lượt nói được xin ngay khi lời đã viết xong, `pai-act` cho nó chỗ ngắt kế tiếp, và giọng nói tạo âm thanh cho
+  nó trong lúc câu kia còn đang vang. Câu trả lời có lời riêng của mô hình thì được nghe hết trước, vì đó có thể là câu
+  trả lời. Trước đây giữa hai câu có một giây im lặng (đèn thật, 27/12, 11 trên 11).
 - **Được hỏi lại trong lúc đang tra**, bởi cùng một người và với cùng truy vấn, thì vẫn là một lần tra: không tìm lần
   thứ hai, và điều tìm được chỉ kể một lần, như câu trả lời cho câu mới hơn của họ. Câu hỏi của người khác, truy vấn
   khác, câu hỏi sau khi bảo dừng, và câu hỏi trong lúc hoặc sau khi nghe câu trả lời đều là một lần tra riêng.
@@ -499,7 +503,8 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
 - **Ngày nằm trong câu tra:** công cụ tìm kiếm không biết hôm nay là ngày nào, và mô hình được cho biết
   điều đó. Khi hỏi "bây giờ" mà không có ngày, nó trả về các trang của tháng 10 và tháng 11.
 - **Chờ người đã hỏi:** khi người quen đã hỏi đang ở ngoài tầm nhìn và có người khác ở đó, hoặc không có ai: người đi
-  lấy cà phê được kể khi họ trở lại trong tầm nhìn, bằng lời được viết lúc đó.
+  lấy cà phê được kể khi họ trở lại trong tầm nhìn, bằng lời được viết lúc đó. Nếu họ đi giữa hai câu của lời
+  kể, phần còn lại được kể khi họ trở lại, và không ai khác nghe thấy.
   Trong phòng riêng thì kể cho người đang có mặt. Người vừa đứng dậy còn được tính là có mặt trong 20 giây (`here.someone`):
   trong lúc đó điều tìm được vẫn được kể. Các câu khác được cho biết có điều đang chờ một người đã rời đi, không cho biết là điều gì.
 - **Có người nói trong lúc đó:** câu ấy được trả lời trước, và được cho biết lamp đang tra gì. Lời của câu

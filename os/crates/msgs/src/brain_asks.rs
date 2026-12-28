@@ -597,6 +597,59 @@ pub struct DrawnMove {
     pub as_it_is: bool,
 }
 
+impl DrawnMove {
+    /// How far a joint has to come back, as a share of its whole way, to have turned.
+    const TURNS_BACK: f32 = 0.25;
+
+    /// How long one there-and-back of the move is, by the joint that goes the furthest in all. None for a move that doesn't go
+    /// there and back at least twice: a sinking or a bow has no beat.
+    pub fn beat_ms(&self) -> Option<u32> {
+        let way = |joint: usize| -> u32 {
+            let steps = self.frames.windows(2);
+            steps
+                .map(|two| u32::from(two[1][joint].abs_diff(two[0][joint])))
+                .sum()
+        };
+        let joint = (0..5).max_by_key(|joint| way(*joint))?;
+        let goes = || {
+            let at = self.frames.iter().map(|frame| f32::from(frame[joint]));
+            at.enumerate()
+        };
+        let (_, first) = goes().next()?;
+        let whole = goes().fold((first, first), |(low, high), (_, at)| {
+            (low.min(at), high.max(at))
+        });
+        let back = (whole.1 - whole.0) * Self::TURNS_BACK;
+        // Where it turned: the furthest it had been, once it has come back from there.
+        let (mut high, mut low, mut turns) = ((0, first), (0, first), Vec::new());
+        let mut rises = None;
+        for (n, at) in goes() {
+            if at > high.1 {
+                high = (n, at);
+            }
+            if at < low.1 {
+                low = (n, at);
+            }
+            if rises != Some(false) && high.1 - at > back {
+                turns.push(high.0);
+                (rises, low) = (Some(false), (n, at));
+            } else if rises != Some(true) && at - low.1 > back {
+                turns.push(low.0);
+                (rises, high) = (Some(true), (n, at));
+            }
+        }
+        let mut spans: Vec<usize> = turns.windows(3).map(|three| three[2] - three[0]).collect();
+        // Twice there and back has four turns at the least.
+        if spans.len() < 2 {
+            return None;
+        }
+        spans.sort_unstable();
+        u32::try_from(spans[spans.len() / 2])
+            .ok()
+            .map(|steps| steps * u32::from(self.step_ms))
+    }
+}
+
 /// How a [`DrawnMove`] goes from one frame to the next.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -833,12 +886,33 @@ pub enum SkillRestReason {
     Unnoticed,
 }
 
+/// Presentation only. The position is across the whole list, even if only
+/// some skills are installed. A section never grants access or changes a switch.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillSection {
+    pub group: String,
+    pub order: std::num::NonZeroU16,
+}
+
+impl SkillSection {
+    pub fn valid(&self) -> bool {
+        one_line(&self.group, 80)
+    }
+
+    /// Ordered pages first. A stable sort keeps the previous order for other pages.
+    pub fn position(section: Option<&Self>) -> u32 {
+        section.map_or(u32::MAX, |s| u32::from(s.order.get()))
+    }
+}
+
 /// One skill in the stream's list: its name, what it does, the steps a
 /// `skills/run` may name in `args.on` (none for a skill of one), and what
 /// else it takes in `args` (contract 0.118).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SkillListed {
     pub skill: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section: Option<SkillSection>,
     /// One line of at most [`SkillsBriefReply::BRIEF_MOST`] bytes.
     pub does: String,
     /// When it is for, for whoever picks its moment (contract 0.326): its author's own line, else what
@@ -963,6 +1037,13 @@ impl SkillListed {
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_skill(&self.skill)?;
+        if self
+            .section
+            .as_ref()
+            .is_some_and(|section| !section.valid())
+        {
+            return invalid("a skill group is one line of up to 80 bytes".into());
+        }
         if let Some(rest) = &self.rest {
             if rest.until_us == 0 || self.turned == Some(crate::SkillTurn::Off) {
                 return invalid("a resting skill needs a deadline and cannot be off".into());

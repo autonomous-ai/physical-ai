@@ -7,7 +7,7 @@
 use crate::for_me::{To, first_word_of, quoted};
 use crate::model::{A_WORD, Ask, Piece};
 use crate::moment::quiet;
-use crate::{Mind, ago, clock, lately};
+use crate::{Mind, ago, clock};
 use pai_msgs::WorldHappened;
 use serde::Deserialize;
 use serde_json::Value;
@@ -86,18 +86,14 @@ fn told(world: &Value, to: impl Fn(&str) -> Option<To>, forgot_us: u64) -> Optio
         let said_to = entry.r#ref.as_deref().and_then(&to);
         // A "stop" or a "wait" is said to it too, though it opens no talk.
         let to_it = matches!(said_to, Some(To::Lamp | To::Stop | To::Wait));
-        if entry.at_us <= forgot_us
-            || to_it
-            || lately::said_to_it(entry, heard, &list) == Some(true)
-        {
+        if entry.at_us <= forgot_us || to_it || list.to_the_lamp(entry) == Some(true) {
             break;
         }
         let words = heard.words.as_deref().filter(|_| !heard.care);
         let whom = whom(said_to);
         // Until the judge has spoken, nobody says it wasn't to the lamp. It has once the model took it for somebody else's,
         // though it is seen first whether they answer it.
-        let judged = said_to.is_some_and(To::for_others)
-            || lately::said_to_it(entry, heard, &list).is_some();
+        let judged = said_to.is_some_and(To::for_others) || list.to_the_lamp(entry).is_some();
         if let (Some(words), Some(whom), true) = (words, whom, judged) {
             lines.push((entry.at_us, whom, words.to_owned()));
         }
@@ -318,8 +314,12 @@ mod tests {
         if let Some(open) = open {
             heard["called"] = json!({"open": open});
         }
-        json!({"kind": "heard", "at_us": at_s * S, "since_us": at_s * S, "n": at_s, "ref": line,
-            "heard": heard})
+        let mut entry = json!({"kind": "heard", "at_us": at_s * S, "since_us": at_s * S, "n": at_s, "ref": line,
+            "heard": heard});
+        if let Some(open) = open {
+            entry["to_the_lamp"] = json!(open);
+        }
+        entry
     }
 
     fn of(entries: Vec<Value>, forgot_s: u64) -> Option<String> {
@@ -369,6 +369,10 @@ mod tests {
         // "Stop" was to the lamp: what was said before it is no talk it comes into.
         let mut stopped = talk();
         stopped.push(heard(99, "l-6", "Stop.", Some(false)));
+        stopped.last_mut().unwrap()["to_the_lamp"] = json!(true);
+        assert_eq!(of(stopped.clone(), 0), None);
+        // Nor when the mind has forgotten whom it was said to: the world keeps it.
+        stopped.last_mut().unwrap()["ref"] = json!("l-7");
         assert_eq!(of(stopped, 0), None);
     }
 }

@@ -1,4 +1,6 @@
 ---
+group: Your wellbeing
+position: 11
 name: rest-your-eyes
 description: After someone has been at the desk for a long while, the lamp gives a small curious tilt and softens its light a shade while it tilts, a cue to look away from the screen, with one short line suggesting a rest for the eyes.
 when: Suggests in one short line to rest the eyes, for somebody who has looked at a screen for a long while, or whose eyes are tired.
