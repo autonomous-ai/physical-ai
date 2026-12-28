@@ -544,6 +544,44 @@ mod tests {
         }
     }
 
+    /// Music is a voice to the older detector alone, and a voice that has ended rings on in the room for Silero alone. Neither by itself
+    /// begins a line or keeps it open.
+    #[test]
+    fn a_line_begins_and_goes_on_where_both_hear_somebody() {
+        let music = Said {
+            older: true,
+            ..Said::default()
+        };
+        let rings = Said {
+            begins: true,
+            ..Said::default()
+        };
+        let mut room = Heard::new(Some(1.0));
+        let mut of = |blocks: usize, said: Said| {
+            let mut steps = Vec::new();
+            for _ in 0..blocks {
+                steps.push(room.turn.said(room.at * BLOCK_US, &[1; BLOCK], said));
+                room.at += 1;
+            }
+            steps
+        };
+        let began = |steps: &[Step]| steps.iter().any(|step| matches!(step, Step::Began { .. }));
+        assert!(!began(&of(200, music)), "music");
+        assert!(!began(&of(200, Said::default())));
+        assert!(!began(&of(200, rings)), "what rings on");
+        assert!(!began(&of(200, Said::default())));
+        // Not in the same moment: Silero says so a little later.
+        let mut both = of(BEGINS as usize, music);
+        both.extend(of(BEGINS as usize, rings));
+        assert!(began(&both), "both");
+        of(50, Said::by_all(true));
+        let ended = |steps: &[Step]| steps.iter().any(|step| matches!(step, Step::Ended { .. }));
+        assert!(
+            ended(&of(200, music)),
+            "they have finished, and music goes on"
+        );
+    }
+
     #[test]
     fn a_line_begins_with_the_sound_before_it_and_a_knock_begins_none() {
         let mut heard = Heard::new(None);
