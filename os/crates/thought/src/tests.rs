@@ -7636,6 +7636,52 @@ async fn the_lamp_is_told_it_spoke_last() {
     assert_eq!(told(40_000_000, Fresh::default()).await, None);
 }
 
+/// What it says is told once it is over. Until then its last words are the ones it is saying, and nobody owes them an answer: in the
+/// middle of a story the page said "You spoke last, 40 s ago, and nobody has answered yet" (#13080, 29 Dec).
+#[tokio::test]
+async fn while_it_speaks_it_didnt_speak_last_some_time_ago() {
+    use crate::stream::Said;
+    let model = Scripted::new((0..4).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let mut told = async |now_us: u64, speaks: bool, said: Option<u64>| {
+        let doing = json!([{"who": "voice", "what": "speaking", "since_us": 20_000_000}]);
+        let world = json!({"self": {"doing": if speaks { doing } else { json!([]) }}});
+        let view = View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        };
+        let said = said.map(|at_us| Said {
+            answers: None,
+            at_us,
+            text: "Once there was a boat.".into(),
+            cut: false,
+            heard: None,
+            ask: None,
+            own: true,
+            due: false,
+        });
+        let fresh = Fresh {
+            said: said.into_iter().collect(),
+            ..Fresh::default()
+        };
+        stream.poll(now_us, &view, fresh);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let words = model.asked().last().unwrap().words.clone();
+        let line = words
+            .lines()
+            .find(|line| line.contains("nobody has answered"));
+        line.map(str::to_owned)
+    };
+    assert!(told(10_000_000, false, Some(4_000_000)).await.is_some());
+    assert_eq!(told(40_000_000, true, None).await, None);
+    let last = told(52_000_000, false, Some(50_000_000)).await;
+    assert_eq!(
+        last.as_deref(),
+        Some("You spoke last, 2 s ago, and nobody has answered yet.")
+    );
+}
+
 /// It asked something, and the radio went on: words were heard, and nobody has answered. A line `pai-call` hasn't
 /// judged may be the answer, and one said to the lamp is.
 #[tokio::test]
