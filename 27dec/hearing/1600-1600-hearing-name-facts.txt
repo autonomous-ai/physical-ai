@@ -1,0 +1,35 @@
+read: {'call/verdict': 6516, 'hearing/line': 14337, 'act/progress': 9076, 'name/heard': 865, 'mind/decision': 320, 'speaker/played': 1989, 'ears/level': 19}; calls played by our Mac 0
+## 08:15 to the last: 36 sure names
+
+| | names | in the better words | for somebody else | called, and answered aloud | called, no answer aloud | no verdict | into its own voice | somebody faced it |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| read | 12 | 10 | 1 | 10 | 1 | 0 | 0 | 0 of 0 |
+| not read | 17 | 0 | 9 | 7 | 0 | 1 | 0 | 0 of 0 |
+| no words | 7 | 0 | 0 | 0 | 0 | 7 | 0 | 0 of 0 |
+
+| how it was settled | read | not read | no words |
+|---|---:|---:|---:|
+| called by for_me | 0 | 1 | 0 |
+| called by name | 11 | 6 | 0 |
+| for person | 1 | 6 | 0 |
+| for phone | 0 | 3 | 0 |
+| no line | 0 | 0 | 7 |
+| not judged | 0 | 1 | 0 |
+
+| a quarter under / the middle / a quarter over (how many) | read | not read | how well it parts them |
+|---|---:|---:|---:|
+| loud | - | - | - |
+| over_talk | - | - | - |
+| into | 443 / 515 / 1275 (12) | 972 / 2925 / 7773 (17) | 25 |
+| usual | 2 / 2 / 7 (5) | 3 / 4 / 5 (4) | 55 |
+| others | 0 / 1 / 1 (5) | 1 / 1 / 1 (4) | 30 |
+| alone | 0 / 0 / 0 (12) | 0 / 0 / 0 (17) | 50 |
+
+those without the name in the words that were called:
+  10:16:00  called by for_me, answered   into 972.2 alone 0.0   055cbc0a250222-line-60
+  11:51:13  called by name, answered   into 592.9 alone 0.0   17bbd417f0d86-line-551
+  12:04:53  called by name, answered   into 1212.4 alone 0.0   3908ec75b67ea3-line-22
+  14:42:30  called by name, answered   into -318.1 alone 0.0   2bf53447b83b1-line-234
+  15:05:42  called by name, answered   into 2561.4 alone 0.0   2bf53447b83b1-line-426
+  15:13:32  called by name, answered   into 6252.8 usual 4.0 others 1.0 alone 0.0   b727fee113acf8-line-55
+  15:31:24  called by name, answered   into 7871.3 usual 3.0 others 1.0 alone 0.0   727fee113acf8-line-237
