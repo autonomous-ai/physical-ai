@@ -1577,6 +1577,13 @@ impl HearingLine {
         {
             return invalid("person_sure is 0 to 100, of a final line or a pause".into());
         }
+        let sound = self.sound.map(|sound| (sound.voice, sound.sure));
+        let told = self.voices.iter().map(|known| (known.voice, known.sure));
+        if (sound.into_iter().chain(told))
+            .any(|(voice, sure)| sure.is_some_and(|sure| sure > 100 || voice.is_none()))
+        {
+            return invalid("how sure a voice's number is, 0 to 100, goes with a number".into());
+        }
         if self.harm && !self.care {
             return invalid("words of harm belong to a care turn".into());
         }
