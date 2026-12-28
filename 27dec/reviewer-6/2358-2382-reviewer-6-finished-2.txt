@@ -1,0 +1,28 @@
+2329 answers of the model at a pause, 0 of them without a line of its door
+
+## for the lamp: 451 lines, told as finished after 1027 ms in the middle, 1681 at nine in ten
+asked once: 274, more than once: 177; within 700 ms 1, over 1,200 ms 141
+
+yes at once in its last silence: 385, told after 989 ms in the middle, 1316 at nine in ten
+another answer first, in the same silence: 66, told after 1865 ms in the middle, 4692 at nine in ten; the first answer after 1002; so many before the yes: {1: 32, 2: 12, 3: 8, 4: 6, 5: 1, 6: 1, 7: 1, 10: 3, 13: 2}
+
+| of the 451 whose ask was found, ms | the middle | nine in ten | the most | told after, without it: the middle | nine in ten |
+|---|---:|---:|---:|---:|---:|
+| the ear | 515 | 1170 | 8540 | 473 | 783 |
+| the way | 176 | 252 | 878 | 822 | 1461 |
+| the model | 187 | 479 | 889 | 793 | 1454 |
+| the tail | 78 | 131 | 463 | 950 | 1598 |
+
+## every line: 1021 lines, told as finished after 885 ms in the middle, 1366 at nine in ten
+asked once: 754, more than once: 267; within 700 ms 57, over 1,200 ms 181
+
+yes at once in its last silence: 935, told after 868 ms in the middle, 1205 at nine in ten
+another answer first, in the same silence: 86, told after 1865 ms in the middle, 4692 at nine in ten; the first answer after 980; so many before the yes: {1: 42, 2: 16, 3: 10, 4: 6, 5: 1, 6: 2, 7: 1, 8: 1, 10: 3, 11: 1, 12: 1, 13: 2}
+
+| of the 1021 whose ask was found, ms | the middle | nine in ten | the most | told after, without it: the middle | nine in ten |
+|---|---:|---:|---:|---:|---:|
+| the ear | 438 | 729 | 8540 | 414 | 701 |
+| the way | 170 | 251 | 878 | 690 | 1162 |
+| the model | 148 | 394 | 906 | 713 | 1052 |
+| the tail | 72 | 126 | 463 | 812 | 1268 |
+
