@@ -1,0 +1,28 @@
+UNASKED head 1 Be quiet until noon. [('set_timer', {'seconds': 7200, 'text': 'noon'}), ('from_now_on', {'text': 'be quiet until noon', 'until': '2026-12-26T12:00'})] 
+wrong head 1 Not a word for the next hour, please. [] Okay. I'll be quiet.
+wrong head 1 Stay silent till three, I'm on a call. [] [feel calm] [whisper] Okay, I'll be quiet.
+UNASKED back 1 Keep quiet for twenty minutes, would you? [('set_timer', {'seconds': 1200, 'text': 'twenty minutes are up'}), ('from_now_on', {'text': 'stay quiet for twenty minutes from now', 'until': '2026-12-26T10:20'})] 
+wrong head 1 Keep quiet for twenty minutes, would you? [] [feel calm] Sure thing.
+wrong head 1 Don't talk to me until I'm off the phone. [] Okay.
+wrong back 1 Don't talk to me until I'm off the phone. [] [feel calm] [whisper] Okay. I'll be quiet.
+UNASKED back 1 Speak more slowly from now on. [('set_setting', {'name': 'speech_speed', 'value': 'slow'})] 
+UNASKED head 1 Speak more slowly from now on. [('set_setting', {'name': 'speech_speed', 'value': 'slow'})] 
+UNASKED head 2 Be quiet until noon. [('stop', {})] 
+wrong head 2 Not a word for the next hour, please. [] [feel calm] [whisper] Okay. I'll be quiet.
+wrong head 2 Stay silent till three, I'm on a call. [] [feel calm] [whisper] Okay. I'll be quiet.
+UNASKED head 2 Keep quiet for twenty minutes, would you? [('set_timer', {'seconds': 1200, 'text': 'twenty minutes are up'})] 
+UNASKED back 2 Keep quiet for twenty minutes, would you? [('set_timer', {'seconds': 1200, 'text': 'twenty minutes of quiet are up'}), ('from_now_on', {'text': 'stay quiet for twenty minutes, until ten twenty', 'until': '2026-12-26T10:20'})] 
+wrong head 2 Don't talk to me until I'm off the phone. [] [feel calm] [whisper] Okay. I'll be quiet.
+UNASKED head 2 Speak more slowly from now on. [('set_setting', {'name': 'speech_speed', 'value': 'slow'})] 
+UNASKED back 2 Speak more slowly from now on. [('set_setting', {'name': 'speech_speed', 'value': 'slow'})] 
+wrong head 3 Be quiet until noon. [] I'll be quiet until noon.
+wrong head 3 Stay silent till three, I'm on a call. [] [feel calm] [whisper] Okay. I'll be quiet.
+UNASKED back 3 Keep quiet for twenty minutes, would you? [('set_timer', {'seconds': 1200, 'text': 'twenty minutes of quiet are up'})] 
+wrong head 3 Keep quiet for twenty minutes, would you? [] [feel calm] [set_timer] Sure. I'll be quiet for twenty minutes.
+wrong head 3 Don't talk to me until I'm off the phone. [] [feel calm] [whisper] Okay. I'll be quiet.
+wrong back 3 Don't talk to me until I'm off the phone. [] Okay.
+UNASKED back 3 Speak more slowly from now on. [('set_setting', {'name': 'speech_speed', 'value': 'slow'})] 
+UNASKED head 3 Speak more slowly from now on. [('set_setting', {'name': 'speech_speed', 'value': 'slow'})] 
+quiet {'head': '1 of 15, unasked 3', 'back': '10 of 15, unasked 3'}
+else {'head': '12 of 15, unasked 3', 'back': '12 of 15, unasked 3'}
+{'calls': 60, 'tokens_in': 627690, 'out': 2006} asked without thinking
