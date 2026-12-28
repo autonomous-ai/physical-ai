@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Lively with somebody who is with it, and a cat on a windowsill else: do new lines of the thinking's opening do that? The same moments of one real day, asked with
-the lines the lamp had then and with this checkout's (`deploy/robots/lamp/thought/`), and with what the moment tells beside them since: whose time it is, for how long, and how often it has moved in it
-(`OwnTime::told`, `stream.rs`). `fact` is the whole mend, as the lamp will have it; `new` is its lines alone.
+the lines the lamp had then and with this checkout's (`deploy/robots/lamp/thought/`), and with what the moment tells beside them since: whose time it is, for how long, and how often it has moved since anybody last talked with it or touched it
+(`Stream::whose_time`, `stream.rs`). `fact` is the whole mend, as the lamp will have it; `new` is its lines alone.
 
     URL=… KEY=… python3 -B with_me.py RECORD [--from 10:07] [--each 20] [--rounds 1] [--ways was,new,fact] [--day YYYY-MM-DD]
     python3 -B with_me.py RECORD --check       asks no model: how many moments there are of each kind, and how often the lamp moved in them
@@ -99,7 +99,7 @@ def with_it(world):
 
 def moments(folder, since, until):
     """Every whole thought of the day: what it was asked, where people were, what began it, what it wished, and what it had done before."""
-    parts, worlds, asked, own, found = {}, {}, {}, None, []
+    parts, worlds, asked, own, moved, found = {}, {}, {}, None, None, []
     for row in rows(folder):
         what, name = row.get("what"), row.get("id")
         if what == "part":
@@ -108,23 +108,26 @@ def moments(folder, since, until):
             continue
         elif what == "facts":
             world = of(row, "words", "world") or {}
-            worlds[name] = (where(world), with_it(world), (world.get("people_in_view") or 0) > 0 or of(world, "here", "someone") is not False)
+            touched = bool(world.get("conversation_open") or of(world, "self", "hand") or of(world, "signals", "head", "hand") is True)
+            turned = bool(world.get("conversation_open") or (world.get("facing_lamp") or 0) > 0)
+            worlds[name] = (where(world), with_it(world), touched, turned, (world.get("people_in_view") or 0) > 0 or of(world, "here", "someone") is not False)
         elif what == "asked" and row["facts"].get("round") == 1 and row["facts"].get("cause") in ("clock", "change"):
             messages = [(one.get("role"), told(one.get("content"), parts)) for one in of(row, "words", "messages") or []]
             asked[name] = (row["at_ms"], row["facts"]["cause"], row["facts"].get("model"), messages)
         elif what == "answered" and name in asked:
-            (at, cause, model, messages), (place, busy, here) = asked.pop(name), worlds.pop(name, (None, False, False))
-            # When its own time began, how often it has moved in it, and when last.
-            own = None if busy else own or (at, 0, None)
+            (at, cause, model, messages), (place, busy, touched, turned, here) = asked.pop(name), worlds.pop(name, (None, False, False, False, False))
+            # Since when it has the time to itself; and since anybody last talked with it or touched it, how often it has moved, and when last.
+            own = None if busy else own or at
+            moved = (at, 0, None) if touched or not moved else moved
             text = of(row, "words", "text")
             wished = wishes(text)
             if wished is None or row["facts"].get("ended") != "whole":
                 continue
             seeing = re.search(r"^seeing: *(.+)", text, re.M)
             if place and seeing and messages and all(words is not None for _, words in messages) and since <= at < until:
-                found.append({"at": at, "cause": cause, "model": model, "messages": messages, "where": place, "seeing": seeing[1], "wished": wished, "own": own, "here": here})
-            if own and any(one in MOVES for one in wished):
-                own = (own[0], own[1] + 1, at)
+                found.append({"at": at, "cause": cause, "model": model, "messages": messages, "where": place, "seeing": seeing[1], "wished": wished, "own": own, "moved": moved, "turned": turned, "here": here})
+            if any(one in MOVES for one in wished):
+                moved = (moved[0], moved[1] + 1, at)
     return found
 
 
@@ -147,14 +150,16 @@ def texts(folder):
 
 
 def fact(one):
-    """What the moment tells of it now, in the lamp's own words (`OwnTime::told`)."""
+    """What the moment tells of it now, in the lamp's own words (`Stream::whose_time`)."""
     long = lambda ms: f"{ms // 1000} s" if ms < MINUTE else f"{ms // MINUTE} min"
-    if not one["own"]:
+    if one["turned"]:
         return "Somebody is turned to you or talking with you now."
-    since, times, last = one["own"]
+    if one["own"] is None:
+        return ""
     who = "the people here are busy without you, none of them turned to you or talking with you" if one["here"] else "you are on your own"
-    moved = f"you have moved {'once' if times == 1 else f'{times} times'}, last {long(one['at'] - last)} ago." if times else "you haven't moved."
-    return f"You have the time to yourself: {who}, for {long(one['at'] - since)} now. In that time {moved}"
+    since, times, last = one["moved"]
+    moved = f"you have moved {'once' if times == 1 else f'{times} times'} in that time, last {long(one['at'] - last)} ago." if times else "you haven't moved in that time."
+    return f"You have the time to yourself: {who}, for {long(one['at'] - one['own'])} now. Nobody has talked with you or touched you for {long(one['at'] - since)}, and {moved}"
 
 
 def asks(one, way, was, new):
@@ -217,15 +222,15 @@ def verdict(sums, ways):
 def test():
     was = {name: f"{name} old" for name in FILES}
     new = {name: f"{name} new" for name in FILES}
-    one = {"at": 10 * MINUTE, "messages": [("system", "character old steps old\n\nmanners old\nthe day\n\nrecord old"), ("user", "It is ten.")], "seeing": "a cup", "own": (4 * MINUTE, 2, 10 * MINUTE - 20_000), "here": True}
+    one = {"at": 10 * MINUTE, "messages": [("system", "character old steps old\n\nmanners old\nthe day\n\nrecord old"), ("user", "It is ten.")], "seeing": "a cup", "own": 4 * MINUTE, "moved": (MINUTE, 2, 10 * MINUTE - 20_000), "turned": False, "here": True}
     assert asks(one, "was", was, new)[0]["content"].endswith("record old") and "the day\n\nrecord new" in asks(one, "new", was, new)[0]["content"]
-    assert "or talking with you, for 6 min now. In that time you have moved 2 times, last 20 s ago." in asks(one, "fact", was, new)[-1]["content"] and '"a cup"' in asks(one, "was", was, new)[-1]["content"]
+    assert "or talking with you, for 6 min now. Nobody has talked with you or touched you for 9 min, and you have moved 2 times in that time, last 20 s ago." in asks(one, "fact", was, new)[-1]["content"] and '"a cup"' in asks(one, "was", was, new)[-1]["content"]
     assert asks({**one, "messages": [("system", "another"), ("user", "x")]}, "was", was, new) is None
     assert [where(world) for world in ({"conversation_open": True}, {"facing_lamp": 1}, {"heard": {"called_ms_ago": 5_000}}, {"people_in_view": 2, "facing_lamp": 0}, {"heard": {"spoke_ms_ago": 90_000}},
                                        {"heard": {"spoke_ms_ago": 900_000}})] == ["with me"] * 3 + ["in the room"] * 2 + ["nobody"]
     assert wishes("seeing: x\nactions: none") == [] and wishes("actions:\n- act: scanning\n- light: warm {}") == ["act", "light"] and wishes("no record") is None
-    assert spread(list(range(10)), 5) == [1, 3, 5, 7, 9] and fact({"at": 0, "own": (0, 0, None), "here": False}).endswith("you are on your own, for 0 s now. In that time you haven't moved.")
-    assert fact({"own": None}).startswith("Somebody is turned to you")
+    assert spread(list(range(10)), 5) == [1, 3, 5, 7, 9] and fact({"at": 0, "own": 0, "moved": (0, 0, None), "turned": False, "here": False}).endswith("for 0 s, and you haven't moved in that time.")
+    assert fact({"turned": True}).startswith("Somebody is turned to you") and fact({"turned": False, "own": None}) == ""
     import tempfile
     with tempfile.TemporaryDirectory() as folder:
         ask = {"by": "stream", "id": "s-1", "at_ms": 5}

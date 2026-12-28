@@ -7339,11 +7339,11 @@ async fn each_moment_carries_how_long_in_words() {
     );
 }
 
-/// Each moment says whether anybody is with it, and with nobody, since when and how often it has moved since: people who are busy
-/// with each other are here and not with it. A face turned to it or a talk ends that time, and the next begins anew (28 Dec).
+/// Each moment says whose time it is: people who are busy with each other are here and not with it. Beside its own time stands how
+/// often it has moved since anybody last talked with it or touched it, which a glance doesn't set back (28 Dec).
 #[tokio::test]
-async fn a_moment_says_whose_time_it_is_and_how_often_it_moved_in_it() {
-    let model = Scripted::new(vec![Turn::says(&[RECORD]); 24]);
+async fn a_moment_says_whose_time_it_is_and_how_often_it_has_moved() {
+    let model = Scripted::new(vec![Turn::says(&[RECORD]); 32]);
     let mut stream = Stream::new(model.clone(), "opening".into());
     let busy = awake();
     let alone = View {
@@ -7358,28 +7358,43 @@ async fn a_moment_says_whose_time_it_is_and_how_often_it_moved_in_it() {
         conversation_open: true,
         ..awake()
     };
+    // Who asked for something may have gone out: they are owed it still.
+    let owed = View {
+        owes: vec![crate::stream::Owed {
+            words: "how long the bus takes".into(),
+            since_us: 1,
+            from: crate::stream::OwedFrom::Web,
+            what: Vec::new(),
+            care: false,
+        }],
+        ..alone.clone()
+    };
     let moved = |at_us: u64| Fresh {
         moved: vec![at_us],
         ..Fresh::default()
     };
     const S: u64 = 1_000_000;
-    let to_itself = "You have the time to yourself: the people here are busy without you, none of them turned to you or talking with you";
+    let among = "You have the time to yourself: the people here are busy without you, none of them turned to you or talking with you";
+    let with = "Somebody is turned to you or talking with you now.";
     for (at_s, view, fresh, told) in [
-        (10, &busy, Fresh::default(), format!("{to_itself}, for 0 s now. In that time you haven't moved.")),
-        (30, &busy, moved(25 * S), format!("{to_itself}, for 20 s now. In that time you have moved once, last 5 s ago.")),
-        (70, &busy, moved(68 * S), format!("{to_itself}, for 1 min now. In that time you have moved 2 times, last 2 s ago.")),
-        (80, &faced, moved(79 * S), "Somebody is turned to you or talking with you now.".into()),
-        (90, &talk, Fresh::default(), "Somebody is turned to you or talking with you now.".into()),
-        (100, &alone, Fresh::default(), "You have the time to yourself: you are on your own, for 0 s now. In that time you haven't moved.".into()),
-        // They come back in without a word to it: it is one time.
-        (130, &busy, Fresh::default(), format!("{to_itself}, for 30 s now. In that time you haven't moved.")),
+        (10, &busy, Fresh::default(), Some(format!("{among}, for 0 s now. Nobody has talked with you or touched you for 0 s, and you haven't moved in that time."))),
+        (30, &busy, moved(25 * S), Some(format!("{among}, for 20 s now. Nobody has talked with you or touched you for 20 s, and you have moved once in that time, last 5 s ago."))),
+        (70, &faced, moved(68 * S), Some(with.into())),
+        // The glance ended its own time, and not the count.
+        (80, &busy, Fresh::default(), Some(format!("{among}, for 0 s now. Nobody has talked with you or touched you for 1 min, and you have moved 2 times in that time, last 12 s ago."))),
+        (90, &talk, moved(89 * S), Some(with.into())),
+        (100, &alone, Fresh::default(), Some("You have the time to yourself: you are on your own, for 0 s now. Nobody has talked with you or touched you for 10 s, and you haven't moved in that time.".into())),
+        (130, &owed, Fresh::default(), None),
     ] {
         stream.poll(at_s * S, view, fresh);
         // The step under way began before; the next has this moment.
         until_said(&mut stream, at_s * S, view).await;
         until_said(&mut stream, at_s * S, view).await;
         let words = model.asked().last().unwrap().words.clone();
-        assert!(words.contains(&format!("{told}\n")), "{at_s}: {words}");
+        match told {
+            Some(told) => assert!(words.contains(&format!("{told}\n")), "{at_s}: {words}"),
+            None => assert!(!words.contains(with) && !words.contains("time to yourself"), "{at_s}: {words}"),
+        }
     }
 }
 

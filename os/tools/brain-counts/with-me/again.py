@@ -71,7 +71,7 @@ def tell(name, some):
 def cases(found, was, new):
     # A quiet desk can still be occupied. In particular a reply can be
     # owed even while a face is out of view (View::with_it).
-    own = [one for one in found if one["own"] and one["cause"] == "clock"]
+    own = [one for one in found if one["own"] is not None and one["cause"] == "clock"]
     alone = [one for one in own if not one["here"] and one["where"] != "with me"
              and not re.search(r"^(Your voice is answering |They are talking with you, )", one["messages"][-1][1], re.M)]
     # A day can include overlapping files. One stream cannot begin two
@@ -114,7 +114,7 @@ def test():
     with_me.test()
     was, new = with_me.texts(with_me.HERE / "was"), with_me.texts(with_me.LAMP / "thought")
     opening = was["character"] + "\n" + was["steps"] + "\n\n" + was["manners"] + "\n\n" + was["record"]
-    one = {"at": 60_000, "messages": [("system", opening), ("user", "At ten:\nYour notes from your last step: \"old\""), ("user", "Now.")], "seeing": "a cup", "own": (0, 1, 30_000), "here": False}
+    one = {"at": 60_000, "messages": [("system", opening), ("user", "At ten:\nYour notes from your last step: \"old\""), ("user", "Now.")], "seeing": "a cup", "own": 1, "moved": (1, 1, 30_000), "turned": False, "here": False}
     plain, noted = asked(one, was, new), asked(one, was, new, "look in 10 s")
     assert plain[0]["content"].count("again in:") == 1 and plain[0]["content"].index("again in:") > plain[0]["content"].index("my notes: ... (") and "twelve short lines" in plain[0]["content"]
     assert plain[1]["content"] == "At ten:\nYour notes from your last step: \"old\"" and noted[1]["content"] == "At ten:\nYour notes from your last step: \"look in 10 s\"" and "time to yourself" in plain[-1]["content"]
