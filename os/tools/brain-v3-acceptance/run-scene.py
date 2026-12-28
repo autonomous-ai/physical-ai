@@ -558,7 +558,7 @@ SCENES = {
     "thought-reply": dict(file="thought-reply.scene", at="10:00", speed=1,
                           run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY)),
     "thought-no-room": dict(file="thought-no-room.scene", at="10:00", speed=1,
-                            run=("--brain", "--mind-script", os.path.join(SCENE_FILES, "thought-no-room.model.json"),
+                            run=(*LOOP, "--lamp-speaks", "--mind-script", os.path.join(SCENE_FILES, "thought-no-room.model.json"),
                                  "--thought-script", os.path.join(SCENE_FILES, "thought-no-room.thought.json"))),
     "thought-gave-way": dict(file="thought-gave-way.scene", at="10:00", speed=1, run=THOUGHT_GAVE_WAY),
     "thought-waited": dict(file="thought-waited.scene", at="10:00", speed=1, run=THOUGHT_WAITED),
