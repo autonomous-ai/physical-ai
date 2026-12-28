@@ -783,34 +783,27 @@ fn face_gone(world: &Value) -> bool {
     }
 }
 
-/// When anybody was last with it. What it saw or felt stands apart from what it only took as said to it: among people at
-/// work it took two of their lines for its own, and by those alone somebody had been with it 2 min ago, and not for an hour.
+/// What was said here since it last saw or felt anybody, which is told right before with its time. Among people at work it
+/// took two of their lines for its own, and by those alone somebody had been with it 2 min ago, and not for an hour.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LastWith {
-    /// When it last saw a face or felt a hand.
-    pub seen_us: Option<u64>,
-    /// When something was last said that it took as said to it, after that.
+    /// When something was last said that it took as said to it.
     pub said_us: Option<u64>,
-    /// Whether people have talked since it last saw or felt anybody, to each other or on the phone.
+    /// Whether people have talked to each other or on the phone.
     pub others: bool,
 }
 
 impl LastWith {
     fn words(&self, now_us: u64) -> String {
-        let long = |since_us: u64| for_how_long(now_us.saturating_sub(since_us));
-        let seen = (self.seen_us)
-            .map(|at| format!("You last saw or felt anybody with you {} ago.", long(at)));
         let said = (self.said_us).map(|at| {
-            format!(
-                "What you took as said to you {} ago came from nobody you saw.",
-                long(at)
-            )
+            let ago = for_how_long(now_us.saturating_sub(at));
+            format!("What you took as said to you {ago} ago came from nobody you saw.")
         });
         let others = (self.others).then(|| {
-            "People have talked here meanwhile, to each other or on the phone, not to you."
+            "People have talked here since then, to each other or on the phone, not to you."
                 .to_owned()
         });
-        let told: Vec<String> = seen.into_iter().chain(said).chain(others).collect();
+        let told: Vec<String> = said.into_iter().chain(others).collect();
         match told.is_empty() {
             true => String::new(),
             false => told.join(" ") + "\n",
@@ -850,7 +843,6 @@ impl LastWith {
         };
         let list = serde_json::from_value(world["happened"].clone()).ok();
         Some(Self {
-            seen_us,
             said_us,
             others: list.is_some_and(others),
         })

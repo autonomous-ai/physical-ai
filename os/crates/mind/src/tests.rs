@@ -14175,13 +14175,12 @@ fn with_nobody_with_it_the_talk_is_told_since_when_and_that_the_others_talk_to_e
             "judged": {"open": false}, "said_to": to})
     };
     let away = json!({"someone": false, "since_us": 1, "last_sign_us": 960 * S});
-    let seen = "You last saw or felt anybody with you 1 h 24 min ago.";
-    let said = " What you took as said to you 2 min ago came from nobody you saw.";
-    let others = " People have talked here meanwhile, to each other or on the phone, not to you.";
+    let said = "What you took as said to you 2 min ago came from nobody you saw.";
+    let others = "People have talked here since then, to each other or on the phone, not to you.";
     let theirs = json!([heard(1, 5_991, "l-1"), judged(2, "l-1", "person")]);
     for (said_us, entries, also) in [
         (json!(null), theirs.clone(), others.to_owned()),
-        (json!(5_870 * S), theirs.clone(), format!("{said}{others}")),
+        (json!(5_870 * S), theirs.clone(), format!("{said} {others}")),
         (json!(5_870 * S), json!([]), said.to_owned()),
         // Said before it last saw them, it is no news of them.
         (json!(900 * S), json!([]), String::new()),
@@ -14204,14 +14203,20 @@ fn with_nobody_with_it_the_talk_is_told_since_when_and_that_the_others_talk_to_e
         ),
     ] {
         let told = now_note(&world(away.clone(), said_us, entries.clone()));
+        let before = "Someone last spoke here 9 s ago. Someone last touched you 1 h ago.";
+        let line = if also.is_empty() {
+            also
+        } else {
+            format!("\n{also}")
+        };
         assert!(
-            told.ends_with(&format!("\n{seen}{also}")),
+            told.ends_with(&format!("{before}{line}")),
             "{entries}: {told}"
         );
     }
     // Somebody it heard or felt just now may still be there: no last sign is told.
     let near = json!({"someone": true, "since_us": 1});
-    assert!(!now_note(&world(near, json!(5_995 * S), theirs)).contains("You last saw or felt"));
+    assert!(!now_note(&world(near, json!(5_995 * S), theirs)).contains("What you took as said"));
     // It began to look in an empty room: no last sign, and nobody there all the same.
     let mut began = world(
         json!({"someone": false, "since_us": 1}),
@@ -14222,7 +14227,7 @@ fn with_nobody_with_it_the_talk_is_told_since_when_and_that_the_others_talk_to_e
     let told = now_note(&began);
     assert!(
         told.contains("You have seen no face since you began to watch, 3 min ago.")
-            && told.ends_with(others.trim_start()),
+            && told.ends_with(others),
         "{told}"
     );
 }
