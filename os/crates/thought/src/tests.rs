@@ -4954,6 +4954,47 @@ async fn what_happens_in_the_room_ends_the_question_asked_before_it() {
     assert_eq!(model.asked().len(), 3, "{:?}", model.asked());
 }
 
+/// Whether it can make out sounds comes and goes, and no skill begins by it. It is told, and neither asks nor ends a question: in an
+/// office it had ended 1,311 of the 3,430 that were let go in a day, more than anything else (28 Dec).
+#[tokio::test]
+async fn whether_it_can_make_out_sounds_asks_nothing_and_ends_nothing() {
+    const S: u64 = 1_000_000;
+    let ears = |cannot: Option<&str>| {
+        let world = json!({"people": [{"track": "t1"}], "signals": {"listening": {"since_us": 50 * S, "cannot": cannot}}});
+        View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        }
+    };
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let (model, mut stream) = Picks::stream(&["sip-of-water: they are dry"], &[water]);
+    // The question is out as they close, and its pick stands.
+    let _ = stream.poll(60 * S, &ears(None), Fresh::default());
+    let picks = picked(&mut stream, 61 * S, &ears(Some("shut")), Fresh::default()).await;
+    assert_eq!((picks.len(), model.asked().len()), (1, 1), "{picks:?}");
+    for (at_s, cannot) in [
+        (62, Some("starting")),
+        (63, None),
+        (64, Some("busy")),
+        (65, None),
+    ] {
+        picked(&mut stream, at_s * S, &ears(cannot), Fresh::default()).await;
+        assert_eq!(model.asked().len(), 1, "{cannot:?}");
+    }
+    // With the next one it is told.
+    let line = judged(66 * S, "I'm thirsty.");
+    picked(&mut stream, 66 * S, &ears(Some("shut")), line).await;
+    let asked = model.asked();
+    let told = pai_mind::now::Now::of(&ears(Some("shut")).world).words(66 * S);
+    assert!(asked.len() == 2 && !told.is_empty(), "{asked:?}");
+    assert!(
+        told.lines().all(|line| asked[1].contains(line)),
+        "{told}\n{}",
+        asked[1]
+    );
+}
+
 /// One thing that happens asks once. In an office it was asked every second and a half, 2,882 times in 141 minutes, a third of
 /// them with nothing new, and half were let go before their answer (28 Dec): somebody who comes was a change, and once more when a step had
 /// taken it; a sentence was one as it was heard and once more as it was known whom it was for; its own words were one, and so was an

@@ -3659,7 +3659,8 @@ impl Stream {
     /// sit and for how long they were seen at work, measured anew with each look: which work it is
     /// counts. That somebody is speaking or has paused is none: the line is, once it is whole. Told as one, it was
     /// asked anew 23 times a minute while people talked, and four in five were let go before a word had come
-    /// (the test lamp, 27 Dec). Nor is the lamp's own glow over the person's light, as they haven't touched it.
+    /// (the test lamp, 27 Dec). Nor is the lamp's own glow over the person's light, as they haven't touched it, nor whether it can make
+    /// out sounds just now: that came and went with the room, no skill begins by it, and it ended 1,311 questions in a day (28 Dec).
     /// Dark or light before its eyes counts from the next whole minute on, since a film turns it
     /// every few seconds. With nobody there each minute counts while a light burns for nobody, and once
     /// it is out time alone changes nothing.
@@ -3715,10 +3716,8 @@ impl Stream {
             ..view.now.clone()
         };
         format!(
-            "{people:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{}{}{}{}{}",
+            "{people:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{}{}{}{}{}",
             self.met.1,
-            // Why it can't make out sounds; for how long is no change.
-            view.now.listening.and_then(|now| now.cannot),
             self.looked_up,
             nobody.then_some(now_us),
             view.due,
