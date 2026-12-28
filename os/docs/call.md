@@ -201,7 +201,7 @@ by a model, with the words as backup, and `pai-call` decides.
   didn't sound like a stop, `stop` is no answer.
   "Hey Lamp" itself sets the stop model off (4 of
   8 calls on a test lamp on 24 December), so a stop word heard up
-  to 0.5 s before the name's start is the name itself: it is said to be none
+  to 0.5 s before the name's start is the name itself, whatever the first quick reading of its sound says: it is said to be none
   as soon as the name is heard, before the words. One heard after that start is
   a stop, as in a quick "Hey Lamp, stop". As a line with a stop word heard
   in it ends, the journal says how many words it came with and whether the
