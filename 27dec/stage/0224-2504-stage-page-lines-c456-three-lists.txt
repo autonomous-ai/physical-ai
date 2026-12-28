@@ -1,0 +1,3 @@
+usage: page_lines.py [-h] [--from SINCE] [--to TO] [--at AT] [--test]
+                     [bus] [record]
+page_lines.py: error: unrecognized arguments: PATH PATH
