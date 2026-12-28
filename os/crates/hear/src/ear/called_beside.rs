@@ -146,7 +146,9 @@ impl Ear {
             || address.is_some_and(|a| a.words_before_name())
             || !self.opened_by_a_call()
         {
-            self.hears_whole(self.calls[0].began_us);
+            // From its "Hey" on.
+            let call_us = (heard.first_us(sent_us)).saturating_sub(NameHeard::SAID_BEFORE_US);
+            self.hears_whole(self.calls[0].began_us, Some(call_us));
         } else if first
             && self.lines.open_by() == Some(pai_msgs::HeardBy::Parakeet)
             && let Some(service) = self.services.talk.clone()
@@ -193,7 +195,7 @@ impl Ear {
         if !self.called
             && let Some(name_us) = self.calls.first().map(|call| call.began_us)
         {
-            self.hears_whole(name_us);
+            self.hears_whole(name_us, None);
         }
     }
 
@@ -208,11 +210,13 @@ impl Ear {
         };
     }
 
-    /// Read the full line. Only the sample for comparing voices starts near the name.
-    fn hears_whole(&mut self, name_us: u64) {
+    /// Read the full line. Only the sample for comparing voices starts near the name. `call_us`: since when they call, if that is just now.
+    fn hears_whole(&mut self, name_us: u64, call_us: Option<u64>) {
         (self.called, self.asked_whose) = (true, None);
         self.asks_of(name_us);
+        let call = call_us.map(|at_us| at_us.saturating_sub(self.began_us) * 16 / 1_000);
         self.give(Sound::Beside {
+            call: call.and_then(|call| usize::try_from(call).ok()),
             service: (self.services.talk.as_ref())
                 .unwrap_or(&self.services.live)
                 .clone(),
@@ -389,11 +393,11 @@ impl Ear {
                 if let Some(turn) = self.lines.beside(false, monotonic_us()) {
                     self.say_turn(&turn);
                 }
-                self.hears_whole(next_us);
+                self.hears_whole(next_us, None);
             }
         } else if first {
             // Only the prefix was cut: still theirs alone, from its beginning on.
-            self.hears_whole(self.began_us);
+            self.hears_whole(self.began_us, None);
         }
     }
 

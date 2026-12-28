@@ -42,8 +42,10 @@ pub enum Sound {
     },
     /// They went on.
     Speaks,
-    /// The lamp was called while somebody else talks: each word of the line is told with its time.
+    /// The lamp was called while somebody else talks: each word of the line is told with its time. `call`: where in its sound that call
+    /// began, when it was just now.
     Beside {
+        call: Option<usize>,
         service: Service,
     },
     /// The line is over, its last speech at `spoke` seconds of its sound.
@@ -283,9 +285,9 @@ pub async fn read(
                         since_name = Some(SinceName::new(service, from));
                         true
                     }
-                    Some(Sound::Beside { service }) => {
+                    Some(Sound::Beside { call, service }) => {
                         following = false;
-                        since_name = Some(SinceName::beside(service, whole.clone(), sound.clone()));
+                        since_name = Some(SinceName::beside(service, whole.clone(), sound.clone(), call));
                         true
                     }
                     Some(Sound::Called) => {

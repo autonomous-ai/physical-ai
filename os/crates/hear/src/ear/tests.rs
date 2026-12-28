@@ -289,6 +289,8 @@ async fn reading(listener: TcpListener, asked: mpsc::UnboundedSender<(usize, Str
                 let answer = match (language.as_str(), so_far(speech, true)) {
                     ("vi", _) => answer("mấy giờ rồi", 0.9),
                     (_, Some(said)) => read_whole(&said),
+                    // Of talk that it can't write it has no word either.
+                    (_, None) if speech.contains(&in_a_room::UNREAD) => answer("", 0.5),
                     (_, None) => answer(words, 0.5),
                 };
                 let _ = socket.write_all(answer.as_bytes()).await;
