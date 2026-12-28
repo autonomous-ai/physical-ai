@@ -560,6 +560,7 @@ fn after_a_touch_in_its_sleep_only_words_to_the_lamp_wake_it() {
             since_us: 100 * S,
             request: None,
             words,
+            began_after: false,
         };
         if rings {
             call.voice(Voice::Speaking, 99 * S + 500 * MS);
