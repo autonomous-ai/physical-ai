@@ -1869,8 +1869,16 @@ struct Summarising {
 /// What the skill question was last asked with: the facts that count for it, and the news it had heard of.
 type Asked = Option<(String, std::collections::BTreeSet<String>)>;
 
+/// The temperature a step is asked at ([`Stream::thinking_with`]). At the 0.3 of a reply to a person the same scene gave nearly the
+/// same thought: 62 new ones in 100 steps, and 98 at this, every record whole and as much of what is there (our Qwen, 29 Dec,
+/// #13080; `os/tools/brain-counts/qwen/a_new_thought.py`). A question with a yes or a no keeps the reply's.
+pub const THOUGHT_TEMPERATURE: f64 = 1.0;
+
 /// The stream's state between polls.
 pub struct Stream {
+    /// Asked each step: the same model, at a thought's temperature ([`Self::thinking_with`]).
+    thinks: Arc<dyn Model>,
+    /// Asked all else: whether what it waits for has happened, where a thing is, a page of what was.
     model: Arc<dyn Model>,
     conversation: Conversation,
     running: Option<Running>,
@@ -2193,6 +2201,7 @@ impl Stream {
     pub fn new(model: Arc<dyn Model>, opening: String) -> Self {
         Self {
             picks: Arc::clone(&model),
+            thinks: Arc::clone(&model),
             model,
             conversation: Conversation::new(opening),
             running: None,
@@ -3831,6 +3840,12 @@ impl Stream {
         }
     }
 
+    /// With `model` asked each step, and none of the questions beside it.
+    pub fn thinking_with(mut self, model: Arc<dyn Model>) -> Self {
+        self.thinks = model;
+        self
+    }
+
     /// With `model` asked whether a skill fits the moment.
     pub fn picking_with(mut self, model: Arc<dyn Model>) -> Self {
         self.picks = model;
@@ -4839,7 +4854,7 @@ impl Stream {
             visits: pai_msgs::WorldVisit::without_a_word(&view.world),
             forgot_us,
             about,
-            call: Call::start(&self.model, ask, STEP_WITHIN),
+            call: Call::start(&self.thinks, ask, STEP_WITHIN),
         });
     }
 

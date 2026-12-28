@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Lively with somebody who is with it, and a cat on a windowsill else: do new lines of the thinking's opening do that? The same moments of one real day, asked with
 the lines the lamp had then and with this checkout's (`deploy/robots/lamp/thought/`), and with what the moment tells beside them since: whose time it is, for how long, and how often it has moved in it
-(`Stream::whose_time`, `stream.rs`). **Until 21:00 on 28 Dec `fact` told nearly every moment nothing of its own time, or that somebody was turned to it,** as an entry for a hand was taken for one: what was read of it till then is of the lines alone. `fact` is the whole mend, as the lamp will have it; `new` is its lines alone. `still` is `fact` told of a lamp that has sat still for long: every moment of this day is of one that had just moved, so with the others alone nobody knows whether it ever stirs. `soon` is the same three minutes after its last move. Both are asked only of its own time.
+(`Stream::whose_time`, `stream.rs`). **Until 21:00 on 28 Dec `fact` told nearly every moment nothing of its own time, or that somebody was turned to it,** as an entry for a hand was taken for one: what was read of it till then is of the lines alone. `fact` is the whole mend, as the lamp will have it; `new` is its lines alone. `still` is `fact` told of a lamp that has sat still for long: every moment of this day is of one that had just moved, so with the others alone nobody knows whether it ever stirs. `soon` is the same three minutes after its last move. `warm` is `fact` at a thought's temperature (`THOUGHT_TEMPERATURE`, 29 Dec). Both are asked only of its own time.
 
     URL=… KEY=… python3 -B with_me.py RECORD [--from 10:07] [--each 20] [--rounds 1] [--ways was,new,fact,soon,still] [--day YYYY-MM-DD]
     python3 -B with_me.py RECORD --check       asks no model: how many moments there are of each kind, and how often the lamp moved in them
@@ -34,7 +34,7 @@ import argparse, collections, datetime, glob, json, os, pathlib, re, sys, time, 
 HERE = pathlib.Path(__file__).resolve().parent
 LAMP = HERE.parents[2] / "deploy/robots/lamp"
 FILES = ("character", "steps", "manners", "record")
-KINDS, WAYS = ("with me", "in the room", "nobody"), ("was", "new", "fact", "soon", "still")
+KINDS, WAYS = ("with me", "in the room", "nobody"), ("was", "new", "fact", "warm", "soon", "still")
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 MOVES, MINUTE = ("act", "look"), 60_000
 # Told of a lamp that moved last so many minutes ago; and in how many of 68 moments it may stir, at least and at most.
@@ -185,17 +185,17 @@ def asks(one, way, was, new):
         messages.append({"role": role, "content": words})
     if way in STIRS and one["own"]:
         one = {**one, "own": (one["at"] - 40 * MINUTE, 1, one["at"] - STIRS[way][0] * MINUTE)}
-    if way == "fact" or way in STIRS:
+    if way in ("fact", "warm") or way in STIRS:
         messages[-1]["content"] += "\n" + fact(one)
     messages[-1]["content"] += f"\nThe picture can't be sent with this one. What you see in it now, in your own words: \"{one['seeing']}\"."
     return messages if messages[0]["role"] == "system" else None
 
 
-def call(messages, model):
+def call(messages, model, temperature=0.3):
     """Asked as the stream asks (`pai-mind`'s `route.rs`): no reasoning of its own, at 0.3."""
     line = next(line.split() for line in (LAMP / "models").read_text(encoding="utf-8").splitlines() if line.startswith("pai-thought "))
     base = (os.environ.get("URL") or line[2]).rstrip("/").removesuffix("/chat/completions")
-    body = {"model": os.environ.get("MODEL") or model or line[1], "stream": False, "reasoning_effort": "none", "temperature": 0.3, "max_tokens": 800, "messages": messages}
+    body = {"model": os.environ.get("MODEL") or model or line[1], "stream": False, "reasoning_effort": "none", "temperature": temperature, "max_tokens": 800, "messages": messages}
     request = urllib.request.Request(base + "/chat/completions", json.dumps(body).encode(),
                                      {"Authorization": "Bearer " + os.environ["KEY"], "Content-Type": "application/json", "User-Agent": "lamp-count/1"})
     with urllib.request.urlopen(request, timeout=60) as response:
@@ -314,7 +314,7 @@ def main():
                 if way in STIRS and not one["own"]:
                     continue
                 try:
-                    wished = wishes(call(asks(one, way, was, new), one["model"]))
+                    wished = wishes(call(asks(one, way, was, new), one["model"], 1.0 if way == "warm" else 0.3))
                     late = 0
                 except (urllib.error.URLError, TimeoutError, ValueError, KeyError) as why:
                     late += 1
@@ -328,10 +328,11 @@ def main():
                     sums[way, "no record"] += 1
                     continue
                 add(way, one, wished)
+                sums[way, "no such kind"] += any(kind not in ("act", "look", "light", "talk", "when they turn to me", "task", "note", "web_search") for kind in wished)
                 clock = datetime.datetime.fromtimestamp(one["at"] / 1000, ZONE).strftime("%H:%M:%S")
                 print(f"{clock} {one['where']} · {one['cause']} · {way} · {', '.join(wished) or 'nothing'} (the lamp: {', '.join(one['wished']) or 'nothing'})", flush=True)
     table(sums, ways)
-    print("Answers that were no whole record: " + ", ".join(f"{way} {sums[way, 'no record']}" for way in ways))
+    print("Answers that were no whole record: " + ", ".join(f"{way} {sums[way, 'no record']}" for way in ways) + " · with an action of no kind there is: " + ", ".join(f"{way} {sums[way, 'no such kind']}" for way in ways))
     return verdict(sums, ways)
 
 
