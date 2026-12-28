@@ -2658,7 +2658,8 @@ eyes can't tell, and say nothing.
   small or too turned for a print is told as nobody's.
 - **Not `follows`:** no name hangs on it, no line waits for it, and the hold
   above never carries over it. It is for who counts people.
-- **In memory only,** one sum a person and at most 16 (`PRINTED_IDS_KEPT`),
+- **In memory only,** one sum a person and at most 16 (`PRINTED_IDS_KEPT`): for one
+  more, whoever was seen longest ago goes, never who sits there while others pass,
   never written, said or compared with the people kept. They go when the
   camera closes, and all of them when somebody asks to be forgotten.
 

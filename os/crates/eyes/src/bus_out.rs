@@ -140,6 +140,8 @@ struct Here {
     print: Vec<f32>,
     /// How many those are.
     times: usize,
+    /// The last look they were in.
+    seen_us: u64,
     /// Those of [`Ids::prints`] who were in one look with them, by their newest ids: other people,
     /// however alike.
     beside: Vec<u32>,
@@ -303,6 +305,7 @@ impl Ids {
                 id,
                 print: one_long(print),
                 times: 1,
+                seen_us: self.looked_us,
                 beside: Vec::new(),
             },
             Some(at) => {
@@ -366,8 +369,12 @@ impl Ids {
         if let Some(was) = first {
             self.again.push((id, was));
         }
+        // Room is made by whoever was seen longest ago, and not by who came first: that is whoever sits
+        // there all day, and a busy room made them a stranger each time they turned away.
         if self.prints.len() >= who::PRINTED_IDS_KEPT
-            && let Some(gone) = self.prints.pop_front()
+            && let Some((at, _)) =
+                (self.prints.iter().enumerate()).min_by_key(|(_, kept)| kept.seen_us)
+            && let Some(gone) = self.prints.remove(at)
         {
             here.beside.retain(|beside| *beside != gone.id);
             for other in &mut self.prints {
@@ -387,7 +394,10 @@ impl Ids {
 
     /// Whoever of those kept are in the last look together are different people from now on.
     fn together(&mut self) {
-        let (last, prints) = (&self.last, &mut self.prints);
+        let (last, prints, looked_us) = (&self.last, &mut self.prints, self.looked_us);
+        for here in prints.iter_mut().filter(|here| last.contains(&here.id)) {
+            here.seen_us = looked_us;
+        }
         let in_look: Vec<u32> = (prints.iter().map(|here| here.id))
             .filter(|id| last.contains(id))
             .collect();
@@ -1905,6 +1915,41 @@ mod tests {
             ids.printed(3 + u32::try_from(n).unwrap(), &print_of(3 + n as usize));
         }
         assert_eq!(ids.prints.len(), who::PRINTED_IDS_KEPT);
+    }
+
+    /// Six people around the lamp on 28 Dec, and 177 faces in fifty minutes: whoever sits there is known
+    /// again as they turn back, however many passed behind them meanwhile.
+    #[test]
+    fn who_sits_there_is_known_again_however_many_passed_behind() {
+        let (chair, behind) = ([0.1, 0.2, 0.3, 0.6], [0.6, 0.2, 0.7, 0.35]);
+        let mut ids = Ids::default();
+        ids.of(&[chair], 0);
+        ids.printed(1, &print_of(1));
+        let mut at = 0;
+        for n in 0..who::PRINTED_IDS_KEPT {
+            // Each passes through, and is out of view before the next.
+            for look in 0..3 {
+                at += 700_000;
+                match look {
+                    0 => {
+                        ids.of(&[chair, behind], at);
+                        let id = ids.last[1];
+                        ids.printed(id, &print_of(2 + n));
+                    }
+                    _ => {
+                        ids.of(&[chair], at);
+                    }
+                }
+            }
+        }
+        assert_eq!(ids.last, [1], "they sat there all along");
+        // They turn away for longer than an id is kept, and back.
+        ids.of(&[], at + 3_000_000);
+        ids.of(&[chair], at + 6_000_000);
+        let back = ids.last[0];
+        assert_ne!(back, 1);
+        ids.printed(back, &print_of(1));
+        assert_eq!(ids.was(back), Some(1));
     }
 
     /// #4885: two lost faces near the new one, a gap past the 1.5 s an id
