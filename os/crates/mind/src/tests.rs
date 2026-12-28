@@ -274,6 +274,9 @@ struct Stage {
     voice_takes: Duration,
     /// Those of its says that are for a sleeping lamp too.
     said_asleep: Mutex<Vec<String>>,
+    /// The gate takes this long to shut the ears, and whether it has.
+    gate_takes: Duration,
+    ears_shut: std::sync::atomic::AtomicBool,
     /// The goals stopped as taken too late.
     unsaid: Mutex<Vec<String>>,
     /// The voice takes words past the ask's own deadline (one that broke its rule).
@@ -373,6 +376,10 @@ impl acts::Actors for Stage {
             .lock()
             .unwrap()
             .push((service.name, call_id.to_owned(), body.clone()));
+        if service == acts::GATE_MUTE {
+            std::thread::sleep(self.gate_takes);
+            self.ears_shut.store(true, Ordering::SeqCst);
+        }
         if self.not_again && service == SKILLS_RUN && call_id.ends_with("-again") {
             return Ok(json!({"accepted": false, "why": "under_way"}));
         }
@@ -502,6 +509,10 @@ impl acts::Actors for Stage {
         answers: &str,
         tells: &[String],
     ) -> Result<(), String> {
+        // Before that the sleep would end it.
+        if !self.ears_shut.load(Ordering::SeqCst) {
+            return Err("shut".to_owned());
+        }
         self.said_asleep.lock().unwrap().push(call_id.to_owned());
         self.say_piece(call_id, cause, piece, answers, tells)
     }
@@ -21042,6 +21053,7 @@ async fn the_ears_shut_with_the_good_night_and_nothing_else_they_asked_is_lost()
         };
         let stage = Stage {
             says_end: Some(Went::Did),
+            gate_takes: Duration::from_millis(300),
             ..Stage::default()
         }
         .answering(acts::MEMORY_REMEMBER, kept)

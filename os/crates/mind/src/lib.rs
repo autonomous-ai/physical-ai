@@ -1251,6 +1251,8 @@ pub struct Mind {
     no_moment: AtomicBool,
     /// One of those at a time.
     aloud_turn: tokio::sync::Mutex<()>,
+    /// Held while a sleep somebody asked for is seen to, until the gate has answered.
+    falls_asleep: tokio::sync::Mutex<()>,
     /// The lines with no answer heard yet.
     waiting: std::sync::Mutex<Vec<aloud::Waiting>>,
     /// The talks begun beside the question whether their line was said to the lamp ([`begun`]).
@@ -1932,6 +1934,7 @@ impl Mind {
             aloud: AtomicU64::new(0),
             no_moment: AtomicBool::new(false),
             aloud_turn: tokio::sync::Mutex::default(),
+            falls_asleep: tokio::sync::Mutex::default(),
             waiting: std::sync::Mutex::default(),
             begun: std::sync::Mutex::default(),
             behind: behind::Behind::default(),

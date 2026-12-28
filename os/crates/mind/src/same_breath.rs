@@ -118,7 +118,7 @@ impl Mind {
         let mut decision = answer.begun();
         decision.said = !words.trim().is_empty()
             && self
-                .say_asleep((&decision.id, &line.line), words.trim().to_owned())
+                .say_asleep(&decision.id, &line, words.trim().to_owned())
                 .await;
         if decision.said || !decision.acts.is_empty() {
             self.told(

@@ -27,6 +27,8 @@ use tokio::sync::{mpsc, oneshot};
 
 /// How often `robot/online` is said again.
 const ONLINE_EVERY: Duration = Duration::from_secs(1);
+/// The gate says what the lamp may say on each change and twice a second (contract 0.367): after this it stays as it was.
+const GATE_TELLS_WITHIN: Duration = Duration::from_millis(1_500);
 /// How often a wait for a part's end looks whether a newer line came.
 pub(crate) const LOOK_EVERY: Duration = Duration::from_millis(100);
 
@@ -1523,6 +1525,7 @@ impl Mind {
     /// muted it since. Where nobody can tell what they meant, what they asked for stands. The next line is told why it is
     /// still awake.
     async fn sleeps(&self) {
+        let _falls = self.falls_asleep.lock().await;
         let sleep = loop {
             let line = (self.to_sleep.lock().ok()).and_then(|mut sleep| {
                 // Nobody asked for it after all.
@@ -2064,13 +2067,20 @@ impl Mind {
 
     /// Says `words` as the answer `id` to `line`, once the sleep they asked for in it is seen to: on the sleeping lamp, or
     /// on one that was woken since. Whether they were heard whole.
-    pub(crate) async fn say_asleep(&self, (id, line): (&str, &str), words: String) -> bool {
+    pub(crate) async fn say_asleep(&self, id: &str, line: &Line, words: String) -> bool {
+        let (line, start_us) = (line.line.as_str(), line.start_us);
         let to_come = || {
             (self.to_sleep.lock())
                 .is_ok_and(|sleep| sleep.as_ref().is_some_and(|one| one.line == line))
         };
         while to_come() {
             tokio::time::sleep(LOOK_EVERY).await;
+        }
+        // Asked a moment before the gate has shut the ears, it would end with all that was asked before that.
+        drop(self.falls_asleep.lock().await);
+        let by = Instant::now() + GATE_TELLS_WITHIN;
+        while self.senses.shut_us() <= start_us && Instant::now() < by {
+            tokio::time::sleep(LOOK_EVERY / 4).await;
         }
         let _turn = self.aloud_turn.lock().await;
         let talk = Talk {

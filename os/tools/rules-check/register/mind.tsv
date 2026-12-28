@@ -2,6 +2,7 @@ mind/a_no.rs WORDS	plumbing	The four words the model may answer the question of 
 mind/acts.rs FACE_LIMIT	plumbing	pai-act's wait for the eyes to learn a face, and the answer's way back
 mind/acts.rs Never ask when that is.	plumbing	what the function takes: an occasion and no time, so a time asked for has no place in it
 mind/acts.rs \"forget what I told you about Anna\", never \"never mind\" or \"forget it\".	plumbing	what the function is for: words that only end a topic name nothing to forget; it stood there before
+mind/aloud.rs GATE_TELLS_WITHIN	plumbing	the gate says what the lamp may say on a change and twice a second (0.367): what is said on a sleeping lamp waits for that word, or it would end with the sleep
 mind/aloud.rs LOOK_EVERY	plumbing	how often a wait for the words' own outcome looks whether a newer line came
 mind/aloud.rs MOST_SAY_BYTES	plumbing	the most bytes one `voice/say` takes, the voice's own limit; a longer answer goes in parts
 mind/aloud.rs ONLINE_EVERY	plumbing	how often the wait for the internet to be back looks, as robot/online itself is said once a second; what ends the wait is that word, not a time
