@@ -146,10 +146,11 @@ PY
 rec() {
   local kv key
   touch "$REC"
-  for kv in "$@"; do
-    key=${kv%%=*}
-    grep -v "^$key=" "$REC" > "$REC.new"; echo "$kv" >> "$REC.new"; mv "$REC.new" "$REC"
-  done
+  { flock -w 5 8 2>/dev/null || true          # one writer at a time: a note from the bench (bench/color.sh) while a run writes
+    for kv in "$@"; do
+      key=${kv%%=*}
+      grep -v "^$key=" "$REC" > "$REC.new"; echo "$kv" >> "$REC.new"; mv "$REC.new" "$REC"
+    done; } 8<"$DIR"
   chmod 0644 "$REC"
 }
 fail() { rec "RESULT_${MODE^^}=FAIL: $*" "RESULT_${MODE^^}_AT=$(date '+%F %T %z')"; status "FAIL $MODE: $*"; speak factory_failed; exit 1; }
@@ -202,7 +203,9 @@ if [[ -n ${END0:-} && $end0 != "$END0" ]]; then
 fi
 
 if [[ $MODE == note ]]; then
-  shift 2; rec "$@"; say "noted: $*"; exit 0
+  shift 2; rec "$@"
+  for kv in "$@"; do [[ $kv != LAMP_COLOR=* ]] || rec "LAMP_COLOR_SAID=$(date '+%F %T %z')"; done
+  say "noted: $*"; exit 0
 fi
 
 # Until this run ends, its result is "interrupted" (review #12331 A2): a rerun
@@ -229,10 +232,14 @@ rec "LAMP_ID=$ID" "HOSTNAME=$(hostname)" \
     "BUILD=$(jq -r .installed.sequence /var/lib/lampos-update/state.json)" \
     "BUILD_COMMIT=$(jq -r .installed.commit /var/lib/lampos-update/state.json)" \
     "STEPS_SHA=$(sha256sum "$HOME_DIR/steps.sh" | cut -c1-64)"
-# The lamp's colour, given by the lead each run (kyle-aus, 23 Dec; default charcoal): kept in the
-# record, so the Device Tests API has it with every run (the payload is the whole record).
-LAMP_COLOR=$(printf %s "${LAMP_COLOR:-charcoal}" | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-')
-rec "LAMP_COLOR=${LAMP_COLOR:-charcoal}"
+# The lamp's colour, as the lead says it (kyle-aus, 23 Dec), in the record, so the Device Tests API has it with every run. No
+# default since 28 Dec (lamp-color.sh): without one, or while the lead is being asked, what was said before stays.
+LAMP_COLOR=$(printf %s "${LAMP_COLOR:-}" | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-')
+case $LAMP_COLOR in
+  ""|ask) c=$(sed -n 's/^LAMP_COLOR=//p' "$REC")
+    [[ -n $(sed -n 's/^LAMP_COLOR_SAID=//p' "$REC") || ( -n $c && $c != charcoal ) ]] || rec "LAMP_COLOR=not said yet" ;;
+  *) rec "LAMP_COLOR=$LAMP_COLOR" "LAMP_COLOR_SAID=$(date '+%F %T %z')" ;;
+esac
 # Which kit runs (24 Dec: an older copy still passed lamps, and nothing said so). The pass-mode reset asks for it, and for
 # the PASS below to be this kit's. A self-test's is kept apart, as it gives no unset PASS.
 KIT=$(printf %s "${KIT:-}" | tr -cd '0-9a-z+')

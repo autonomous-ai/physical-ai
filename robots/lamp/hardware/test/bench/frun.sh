@@ -1,4 +1,4 @@
-# usage: bash frun.sh ID IP — the unset run on a lamp on the network; LAMP_COLOR=dune names the lamp's colour (default charcoal); BODY_V2=yes stresses lamp body v2's stands;
+# usage: bash frun.sh ID IP — the unset run on a lamp on the network; LAMP_COLOR=dune is the lamp's colour, as the lead says it (none given: ../tools/lamp-color.sh, no default); BODY_V2=yes stresses lamp body v2's stands;
 # the stress is 25 min (BODY_V2=yes: 5 min cycling, then 20 min holding the lower stand); SERVO_STRESS_MIN sets another (under 25 the run ends PARTLY TESTED);
 # STEPS=/path/steps.sh takes another steps.sh (lampOS/deploy/factory/steps.sh of the lamp's build), the name kept. Without it a lamp with lampOS's old names gets
 # the one in ~/.factory-lamp/kit, and one with the renamed lampOS (../tools/lamp-names.sh) the one of the build it has (../tools/steps-for.sh).
@@ -8,7 +8,6 @@
 # board). A name repeats, so a board of the same name this Mac has records of is said and recorded, and only another board than the one started for stops the run.
 D=$(cd "$(dirname "$0")" && pwd)  # this bench folder
 [ -n "$FRUN_AFTER_REBOOT" ] || { bash "$D/../tools/kit-newest.sh"; case $? in 3) exec bash "$0" "$@" ;; 0) ;; *) echo "nothing started"; exit 1 ;; esac; }   # the newest kit on GitHub, always; not in the middle of a run
-LC=$(printf %s "${LAMP_COLOR:-charcoal}" | tr "[:upper:] " "[:lower:]-" | tr -cd "a-z0-9-"); LC=${LC:-charcoal}  # the lamp colour (the lead, each run)
 ID=$1; T=$D/../tools; K=~/.factory-lamp/kit; O="-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR"; H=orangepi@$2
 # Prompts made by an older kit do not ask for the privacy slide, and the inputs fail when nobody moves it: the missing ones are made.
 [ -f $K/prompts/factory_inputs_touch_all.wav ] && [ -f $K/prompts/factory_restart.wav ] || MISSING=yes bash $T/make-prompts.sh $K/prompts >/dev/null; [ -f $K/prompts/factory_inputs_touch_all.wav ] || { echo "the spoken prompts could not be made in $K/prompts (../tools/make-prompts.sh); nothing copied"; exit 1; }
@@ -25,6 +24,7 @@ e=$(sed -n 's/^end0 \([0-9a-f:]\{17\}\)$/\1/p' <<<"$e"); [ -n "$e" ] || echo "WA
 [ "$e" = "${END0:-$e}" ] || { echo "the lamp-$ID at $2 is another board: its end0 is ${e:-not readable}, this run is for $END0; nothing copied"; exit 1; }
 END0=$e; OTHERS=; [ -z "$END0" ] || OTHERS=$(python3 $T/results.py boards "$ID" "$END0")
 [ -z "$OTHERS" ] || echo "WARN lamp-$ID is the name of another board too (end0 $OTHERS in this Mac's records); this one is $END0"
+LC=$(bash $T/lamp-color.sh "$ID" "$END0") || exit 1   # never guessed: it says what to ask the lead
 bash "$D/api-key.sh" $ID $2   # the lamp sends its result itself at the end of the run
 sshpass -p orangepi scp -q $O ${STEPS:-$K/steps.sh} $T/factory-run.sh $T/lamp-names.sh $T/lamp-updates.sh $T/lamp-guard.sh $T/factory-voice.py $T/head-nudge.py $T/input-check.py $T/ring-check.py $T/measure.py $T/servo-calibrate.py $T/servo-stress.py $T/device-tests.sh $H:/tmp/fkit/ && sshpass -p orangepi scp -q $O $K/prompts/*.wav $H:/tmp/fkit/prompts/ && sshpass -p orangepi scp -q -r $O $T/hatv2 $H:/tmp/fkit/ && \
 { [ -z "$B" ] || sshpass -p orangepi scp -q $O "$B" $T/body-v2/install.sh $T/body-v2/lamp-body.commit $H:/tmp/fkit/body-v2/; } && \

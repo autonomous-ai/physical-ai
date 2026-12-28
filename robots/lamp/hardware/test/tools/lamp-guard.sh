@@ -21,7 +21,7 @@
 #   - the privacy slide closed or read backwards, by the board that is there now, not the one in the record: the customer's lamp
 #     would not hear, or would hear with privacy on.
 # ship   for a lamp that goes to a customer on the lead's word (SHIP_VERDICT, noted after the last run), also what no word of
-#        his covers: the CPU stress and the inputs passed, on HAT v2 also the fan and the board setup, all in the last run and on
+#        his covers: the lamp's colour said, the CPU stress and the inputs passed, on HAT v2 also the fan and the board setup, all in the last run and on
 #        this board (MAC_END0); a slide that can be read; the stable feed (lamp_feed); a HAT v2 on 21233 or later; by the old
 #        names a v2 arm with the kit's own body v2 on. A PASS that is not this kit's needs his word as a run without one does.
 # pass   and the whole record: PASS by a kit that says which one it is (KIT, frun.sh), and no self-test that failed since. On the
@@ -280,6 +280,9 @@ lead_since() {
 record() {
   local r v at kit mac now
   # An internal lamp never goes to a customer, whatever it passed and whoever asks (the hardware lead, 25 Dec, lamp-a024).
+  # The colour goes to the database with the lamp: the lead's word for it, never an older kit's default (28 Dec, lamp-color.sh).
+  v=$(get LAMP_COLOR); case ${v:-none} in
+    none|"not said"*|ask|charcoal) [ -n "$(get LAMP_COLOR_SAID)" ] || ship "nobody has said this lamp's colour (the record: ${v:-none}): ask the lead, then bench/color.sh ID IP COLOUR" ;; esac
   v=$(get INTERNAL_USE); [ -z "$v" ] || ship "marked in its record as an internal lamp, it never ships (${v:0:120})"
   r=$(get RESULT_UNSET); at=$(get RESULT_UNSET_AT); kit=$(get KIT)
   # The kit that gave the PASS, not one named by another run: an older copy of the kit says nothing of itself.

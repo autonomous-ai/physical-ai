@@ -1,7 +1,6 @@
 # usage: bash frun50.sh ID IP -- factory run for an accel-capped (50) lamp; drop-in written first (systemd reads it with the run's own first reload, once
 # the lamp's body is held off: a reload here could start it, with hands in the arm). On the renamed lampOS (../tools/lamp-names.sh) the drop-in is pai-body's and
 # the steps are the lamp's own build's (../tools/steps-for.sh), at 50.
-LC=$(printf %s "${LAMP_COLOR:-charcoal}" | tr "[:upper:] " "[:lower:]-" | tr -cd "a-z0-9-"); LC=${LC:-charcoal}  # the lamp colour (the lead, each run)
 D=$(cd "$(dirname "$0")" && pwd)  # this bench folder
 bash "$D/../tools/kit-newest.sh"; case $? in 3) exec bash "$0" "$@" ;; 0) ;; *) echo "nothing started"; exit 1 ;; esac   # the newest kit on GitHub, always
 ID=$1; T=$D/../tools; K=~/.factory-lamp/kit; S=$D
@@ -21,6 +20,7 @@ e=$(sed -n 's/^end0 \([0-9a-f:]\{17\}\)$/\1/p' <<<"$e"); [ -n "$e" ] || echo "WA
 [ "$e" = "${END0:-$e}" ] || { echo "the lamp-$ID at $2 is another board: its end0 is ${e:-not readable}, this run is for $END0; nothing copied"; exit 1; }
 END0=$e; OTHERS=; [ -z "$END0" ] || OTHERS=$(python3 $T/results.py boards "$ID" "$END0")
 [ -z "$OTHERS" ] || echo "WARN lamp-$ID is the name of another board too (end0 $OTHERS in this Mac's records); this one is $END0"
+LC=$(bash $T/lamp-color.sh "$ID" "$END0") || exit 1   # never guessed: it says what to ask the lead
 bash "$D/api-key.sh" $ID $2   # the lamp sends its result itself at the end of the run
 sshpass -p orangepi scp -q $O $S50 $T/factory-run.sh $T/lamp-names.sh $T/lamp-updates.sh $T/lamp-guard.sh $T/factory-voice.py $T/head-nudge.py $T/input-check.py $T/ring-check.py $T/measure.py $T/servo-calibrate.py $T/servo-stress.py $T/device-tests.sh $H:/tmp/fkit/ && sshpass -p orangepi scp -q $O $K/prompts/*.wav $H:/tmp/fkit/prompts/ && sshpass -p orangepi scp -q -r $O $T/hatv2 $H:/tmp/fkit/ && \
 sshpass -p orangepi ssh $O $H "$G"'; P(){ echo orangepi | sudo -S -p "" "$@"; }; hostname
