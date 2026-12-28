@@ -457,6 +457,10 @@ pub trait Actors: Send + Sync + 'static {
     fn outcome(&self, _ask: &str, _until: Instant) -> Option<RobotOutcome> {
         None
     }
+    /// The publisher instance of the skills process that can finish a run.
+    fn skills_writer(&self) -> Option<String> {
+        None
+    }
     /// Whether the act asked under `ask` was told to have begun: never by default.
     fn has_begun(&self, _ask: &str) -> bool {
         false
@@ -948,7 +952,13 @@ pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
             let given = if found.made { json!({}) } else { call.args };
             let mut args = json!({"skill": found.skill, "args": given});
             if let Some(whether) = &found.asks_then {
-                args[ASKS_THEN] = json!({"function": call.name, "whether": whether});
+                // A person can withdraw the request while the skill is still
+                // working. This can only carry a no, never grant consent.
+                if args["args"]["cancel"] == true {
+                    args["args"] = json!({pai_msgs::SkillsRunRequest::SAID_YES: false});
+                } else {
+                    args[ASKS_THEN] = json!({"function": call.name, "whether": whether});
+                }
             }
             Call {
                 args,
@@ -2316,6 +2326,15 @@ impl Actors for BusActors {
 
     fn outcome(&self, ask: &str, until: Instant) -> Option<RobotOutcome> {
         self.outcomes.wait(ask, until)
+    }
+
+    fn skills_writer(&self) -> Option<String> {
+        self.bus
+            .publishers(pai_msgs::SkillsChanged::TOPIC)
+            .ok()?
+            .into_iter()
+            .find(|writer| writer.name == "skills")
+            .map(|writer| writer.boot)
     }
 
     fn has_begun(&self, ask: &str) -> bool {

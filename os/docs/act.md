@@ -20,10 +20,14 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   one changes and each second, as a mind hears only what is said while it listens.
   - **Where:** the build's (`os/acts`) are carried in `pai-act`, which lays them out in `/run/pai-acts` as it
     starts. An act added on the lamp goes in `/var/lib/pai-acts/acts`: no build, no restart. One of the same name
-    there counts before the build's.
-  - **The dances** are the acts whose names begin with `dance_` or `music_`: the app's Try page is done by one played to
-    its end ([cloud.md](cloud.md)). Each lights the lamp warm and low while it plays. `dance_long` is three in a row, for
-    when a person asks for a long one.
+    there takes precedence for an available act.
+  - **Later.** [The build's list](../acts/later.json) names the dances awaiting review for use on a real lamp.
+    Their files stay in place. The lamp leaves those names out of `act/library` and declines a direct request
+    with `unknown_act`, even for a local copy. To return a cleared dance, remove its entry and rebuild.
+  - **The dances.** When someone asks for a dance, the talk chooses from the available `dance_` and `music_`
+    acts. These include `dance_529`, `dance_long` (three dances in a row) and all eight music dances.
+    A dance played to its end completes the app's Try page ([cloud.md](cloud.md)). The dance acts replaced
+    the separate dance skill.
   - **Drawn as one:** `pai_act.flow` gives an act its body and its light on one clock: shapes that flow into each other with no
     corner, the joints following the hips one after the other, a sway with the head against it, a dip on the beat, and paints for
     the 32 pixels. What it draws is within what every lamp takes, one without a reach map too.

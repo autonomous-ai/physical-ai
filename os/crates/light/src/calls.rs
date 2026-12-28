@@ -14,8 +14,8 @@ use pai_bus::{
 };
 use pai_ipc::settled::Outcome;
 use pai_msgs::{
-    Actor, Change, Effect, Light, LightPattern, LightRequest, Priority, RobotOutcome, Went,
-    is_code, is_id,
+    Actor, Change, Effect, Light, LightPattern, LightRequest, OutputCaps, Priority, RobotOutcome,
+    Went, is_code, is_id,
 };
 use std::{
     io,
@@ -34,6 +34,12 @@ const ACT: &str = "pai-act";
 /// How long the ring has to show a light before its asker is told it could not
 /// be confirmed.
 pub const CONFIRM_WAIT: Duration = Duration::from_millis(600);
+
+fn wall_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_millis() as u64)
+}
 
 /// The light by name, as the ring took it.
 const STATE: &str = Light::TOPICS[1];
@@ -89,6 +95,8 @@ pub struct Above {
     pub lives_by: Option<Light>,
     /// Whichever light that is no sign of the lamp's own.
     pub light: Option<Light>,
+    /// Whether somebody is there. None while the world doesn't say.
+    pub someone: Option<bool>,
 }
 
 pub struct Calls {
@@ -110,6 +118,8 @@ pub struct Calls {
     /// The number of the next act whose ask carried no id.
     next: u64,
     pub answered: u64,
+    /// When a person last asked for the most light there is, as [`LightShow::more_at_ms`].
+    pub more_at_ms: Option<u64>,
 }
 
 impl Calls {
@@ -144,6 +154,7 @@ impl Calls {
             back: None,
             next: 0,
             answered: 0,
+            more_at_ms: None,
         })
     }
 
@@ -192,6 +203,7 @@ impl Calls {
         let Above {
             lives_by,
             light: over,
+            someone,
         } = above;
         while let Ok(Some(said)) = self.state.recv(Duration::ZERO) {
             self.newest = Some(said);
@@ -242,10 +254,28 @@ impl Calls {
         let from = lives_by.filter(|_| shown.is_some() && jobs::goes_from_what_shows(args));
         let base = from.or(shown);
         let was = base.as_ref().map(|base| as_it_shows(base, over.as_ref()));
-        let job = jobs::job(args, base, covered);
+        let more = !request.body["said_us"].is_null() && jobs::wants_most(args, base.as_ref());
+        let mut job = jobs::job(args, base, covered);
+        if more {
+            let now_ms = wall_ms();
+            self.more_at_ms = Some(now_ms);
+            if self.held_down(now_ms) {
+                let line = jobs::NO_LIMIT_NOW.to_owned();
+                job = match job {
+                    Job::Ask { light, .. } => Job::Ask { light, said: line },
+                    Job::Over(_) => Job::Over(Outcome::Done(line)),
+                };
+            }
+        }
         if let (Job::Ask { light, .. }, Some(asked)) = (&job, jobs::asked(args))
             && asked.ends()
         {
+            // For no one: it would be over as it began, and its asker told that it was done.
+            if let Some(why) = asked.until.and_then(|until| until.for_no_one(someone)) {
+                let failed = Outcome::Failed(why.into());
+                self.answer(request, &failed, None, now_us, now_us);
+                return false;
+            }
             self.begin(request, light.clone(), &asked, now_us);
             return false;
         }
@@ -276,6 +306,16 @@ impl Calls {
                 false
             }
         }
+    }
+
+    /// Whether something limits the light now (`output/caps`), as the night does.
+    fn held_down(&self, now_ms: u64) -> bool {
+        let caps = self.bus.latest(OutputCaps::TOPIC).ok().flatten();
+        let caps = caps.and_then(|caps| caps.parse::<OutputCaps>().ok());
+        caps.is_some_and(|caps| {
+            (caps.entries.iter())
+                .any(|cap| cap.active_at(now_ms) && cap.light_channel_max.is_some())
+        })
     }
 
     /// Hand on a light that ends by itself, and answer at once: its one end is told as it is over.

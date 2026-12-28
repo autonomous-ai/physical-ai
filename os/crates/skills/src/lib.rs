@@ -1413,6 +1413,9 @@ pub fn ended_unsaid(outcome: &str) -> bool {
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct UnplugLines {
+    /// Said while the body folds, before it has proved anything.
+    #[serde(default = "UnplugLines::built_in_folding")]
+    pub folding: String,
     /// Said as written, once the fold and the asleep look are confirmed.
     pub ready: String,
     /// Said as written (#5777) when the fold isn't confirmed.
@@ -1431,7 +1434,7 @@ pub struct UnplugLines {
     /// before it says the built-in words.
     #[serde(default = "UnplugLines::built_in_not_off")]
     pub not_off: String,
-    /// With a turn-off socket, what the person is asked as it folds (contract
+    /// With a turn-off socket, what the person is asked after it folds (contract
     /// 0.320), as it goes on from "You asked somebody": the talk asks it in
     /// its own words. A file from before it has the built-in one.
     #[serde(default = "UnplugLines::built_in_asks_then")]
@@ -1459,6 +1462,7 @@ impl UnplugLines {
     /// is the voice's, which says them in the owner's language (#5777's P3).
     pub fn built_in() -> Self {
         Self {
+            folding: Self::built_in_folding(),
             ready: crate::lines::UNPLUG_READY.into(),
             failed: crate::lines::UNPLUG_FAILED.into(),
             stay: crate::lines::UNPLUG_STAY.into(),
@@ -1469,6 +1473,10 @@ impl UnplugLines {
             ask_off: None,
             updating: Self::built_in_updating(),
         }
+    }
+
+    fn built_in_folding() -> String {
+        "Please leave me plugged in while I fold my arm.".into()
     }
 
     fn built_in_not_off() -> String {
@@ -1487,6 +1495,7 @@ impl UnplugLines {
     /// bytes, with no control characters.
     fn checked(self) -> Result<Self, String> {
         for (name, line) in [
+            ("folding", &self.folding),
             ("ready", &self.ready),
             ("failed", &self.failed),
             ("stay", &self.stay),

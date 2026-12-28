@@ -86,6 +86,7 @@ impl Told {
             start_us: self.start_us,
             words: self.words.clone(),
             until_us: None,
+            voices: Vec::new(),
             person_sure: None,
             sound: None,
             opened: Some(self.opened),
@@ -420,12 +421,14 @@ impl Lines {
         }
     }
 
-    /// `line` is said in this voice.
-    pub fn voice(&mut self, line: &str, voice: u64) {
+    /// `line` is said in this voice, or it is like nobody's. False for one that has been told already.
+    pub fn voice(&mut self, line: &str, voice: Option<u64>) -> bool {
         let mut told = self.open.iter_mut().chain(&mut self.ended);
-        if let Some(told) = told.find(|told| told.line == line) {
-            told.voice = Some(voice);
-        }
+        let Some(told) = told.find(|told| told.line == line) else {
+            return false;
+        };
+        told.voice = voice;
+        true
     }
 
     /// Another reader than the one that began it has read `line`.

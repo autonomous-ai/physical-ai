@@ -621,6 +621,7 @@ impl Hearing {
             start_us: waiting.start_us.max(1),
             words: Some(within_most(words).to_owned()).filter(|words| !words.is_empty()),
             until_us: None,
+            voices: Vec::new(),
             person_sure: None,
             sound,
             opened: Some(opened),
@@ -693,6 +694,7 @@ impl Hearing {
             harm: false,
             cut_answer: false,
             until_us,
+            voices: Vec::new(),
             person_sure: None,
         });
     }
