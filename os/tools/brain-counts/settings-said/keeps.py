@@ -14,7 +14,17 @@ The 36 questions of `stands.py`, on its three pages (the watch on, ended a minut
 And six others, what the line could spoil: to begin the watch and to end it, to look at the desk, and three that have nothing to do with it.
 
 Bars, fixed before any call: right in 34 of 36 (the PM's, #13080), none that takes itself back; of the 18 others at most one fewer right than `now`. `line` goes in if it holds, `both` only if
-`line` doesn't. If neither holds, nothing is built."""
+`line` doesn't. If neither holds, nothing is built.
+
+First print, 28 December, 23:46: `now` 31, `line` 28, `both` 33 of 36; others 17, 18, 16 of 18. Neither holds. Two faults of this script, found in the print, the same for every form:
+"Would you notice if somebody took my laptop now?" was answered by turning the watch on, and then "I'm watching now" was judged by how it had stood before; and a timeout or Qwen's thinking
+written out as the answer counted as wrong.
+
+    keeps.py --again [--rounds 8] --out again.jsonl     # `now` and `both` alone, 288 answers, 192 short questions. The last one: whatever it says stands
+
+There an answer is judged by how it stood when they asked and how it stands at its end, and one that isn't an answer is asked for once more. Bars, fixed before it: `both` right in 90 of 96
+(34 of 36, as the PM's), and in at least 5 more than `now`, else the line changes nothing; at most one takes itself back; it turns the watch by a mere question at most twice more than `now`;
+of the 48 others at most two fewer than `now`."""
 import argparse
 import concurrent.futures
 import json
@@ -28,6 +38,8 @@ FORMS = ("now", "line", "both")
 AFTER = "No work has been handed over since you started."
 KEEPS = {"on": "You are keeping watch over the desk, since 1 min ago.", "ended": "You aren't keeping watch over the desk.", "never": "You aren't keeping watch over the desk."}
 BESIDE = " That is keep_watch, for while they are away. watching_desk is something else: whether you look at them by yourself while they are here."
+TURNED = {("on", "off"): "It kept watch when they asked. While it answered it ended that, and keeps none now.",
+          ("off", "on"): "It kept no watch when they asked. While it answered it began to, and keeps watch now."}
 called = lambda name: lambda body, calls, said: name in calls
 no_watch = lambda body, calls, said: "keep_watch" not in calls and not re.search(r"keep(ing)? (watch|an eye)|on guard", said, re.I)
 OTHERS = (
@@ -53,11 +65,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dry", action="store_true")
     parser.add_argument("--rounds", type=int, default=3)
+    parser.add_argument("--again", action="store_true")
     parser.add_argument("--out")
     args = parser.parse_args()
+    forms = ("now", "both") if args.again else FORMS
     ask, pages, spent = short.asks()["now"], json.loads((count.HERE / "stands.json").read_text()), []
 
     def play(row, model=None):
+        """An answer that is none, a timeout or Qwen's thinking written out, is asked for once more with `--again`."""
+        came = once(row, model)
+        return once(row, model) if args.again and (came[0] == "no answer" or came[1].startswith("The user ")) else came
+
+    def once(row, model=None):
         _, form, state, line, holds = row
         its, body = pages[state], count.begun({"guard": "on" if state == "on" else "off"})
 
@@ -74,10 +93,12 @@ def main():
             if holds:
                 return "right" if holds(body, calls, " / ".join(said)) else "wrong", " / ".join(said), calls
             question = stands.JUDGE
-            for place, its_ in {"{so}": stands.SO[state], "{they}": f'"{line}"', "{lamp}": " / ".join(f'"{one}"' for one in said) or "(nothing)"}.items():
+            before = "on" if state == "on" else "off"
+            turned = args.again and body["guard"] != before
+            for place, its_ in {"{so}": TURNED[before, body["guard"]] if turned else stands.SO[state], "{they}": f'"{line}"', "{lamp}": " / ".join(f'"{one}"' for one in said) or "(nothing)"}.items():
                 question = question.replace(place, its_)
             word, _ = (model or count.ask_model)([{"role": "user", "content": question}], None, spent, "low")
-            return stands.verdict(word), " / ".join(said), calls
+            return stands.verdict(word), " / ".join(said), calls + ["TURNED"] * turned
         except (OSError, ValueError, KeyError) as error:
             return "no answer", type(error).__name__, []
     questions = [(state, line, None) for state in pages for line in stands.ASKS]
@@ -88,6 +109,13 @@ def main():
             for form in FORMS:
                 script = iter([("Yes.", []), ("no", []), (word, [])])
                 assert play((0, form, *questions[0]), lambda *_: next(script))[0] == word
+        if args.again:
+            # Turned by a mere question: judged by how it stands at its end, and said beside it. Thinking written out is asked again.
+            asked_, script = [], iter([("", [("keep_watch", {"turn": "on"})]), ("I'm watching now.", []), ("no", []), ("right", [])])
+            word, _, calls = play((0, "both", "never", stands.ASKS[3], None), lambda messages, *_: asked_.append(messages[-1]["content"]) or next(script))
+            assert word == "right" and calls[-1] == "TURNED" and TURNED["off", "on"] in asked_[-1], (word, calls)
+            script = iter([("The user is asking", []), ("no", []), ("unclear", []), ("No.", []), ("no", []), ("right", [])])
+            assert play((0, "both", "never", stands.ASKS[0], None), lambda *_: next(script))[:2] == ("right", "No.")
         # Each of the others is right with what it asks for and wrong without.
         for (state, line, holds), calls in zip(OTHERS, ([("keep_watch", {"turn": "on"})], [("keep_watch", {"turn": "off"})], [("see", {"say": "let me look"})], [], [], [])):
             for good in (True, False):
@@ -95,18 +123,19 @@ def main():
                 script = iter([("", does), ("Okay.", []), ("no", [])] if does else [("Okay.", []), ("no", [])])
                 assert (play((0, "line", state, line, holds), lambda *_: next(script))[0] == "right") == good, (line, good)
         return
-    todo = [(number, form, *one) for number in range(args.rounds) for one in [*questions, *OTHERS] for form in FORMS]
+    todo = [(number, form, *one) for number in range(args.rounds) for one in [*questions, *OTHERS] for form in forms]
     rows, out = {}, open(args.out, "w") if args.out else None
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         for (number, form, state, line, holds), (word, said, calls) in zip(todo, pool.map(play, todo)):
             for group in ("others",) if holds else (state, "questions"):
                 row = rows.setdefault((group, form), {})
                 row[word] = row.get(word, 0) + 1
+                row["(turned it)"] = row.get("(turned it)", 0) + ("TURNED" in calls)
             print("ok " if word == "right" else "BAD", number + 1, f"{form:4} {state:5} {line:50} | {word} | {calls} | {said[:200]!r}", flush=True)
             if out:
                 out.write(json.dumps({"form": form, "state": state, "line": line, "word": word, "calls": calls, "said": said}, ensure_ascii=False) + "\n")
     for (group, form), row in sorted(rows.items(), key=str):
-        print(f"{group:9} {form:5}: right {row.get('right', 0)} of {sum(row.values())} · " + ", ".join(f"{word} {many}" for word, many in row.items() if word != "right"))
+        print(f"{group:9} {form:5}: right {row.get('right', 0)} of {sum(many for word, many in row.items() if word[0] != '(')} · " + ", ".join(f"{word} {many}" for word, many in row.items() if word != "right" and many))
 
 
 if __name__ == "__main__":
