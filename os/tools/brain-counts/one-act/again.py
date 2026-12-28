@@ -3,6 +3,7 @@
 
     again.py DAY...                 # what the lamp's own record says; asks no model, prints counts alone, no words
     LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... again.py --ask seen DAY...     # or `--ask blind`: at most 80 calls each, one at a time, by the thinking's own model
+    again.py --until MS ...         # goes before the rest: nothing from that moment on is read (`at_ms`, Unix milliseconds), as where somebody else spoke in the room
     again.py --test                 # asks nothing, reads nothing
 
 DAY: `day.*.jsonl` of memory's record (packed or not), or a folder of them. They hold what people said: they stay where they are, and nothing of them is printed.
@@ -36,6 +37,9 @@ RUNS = re.compile(r"^What you are doing now: (.*)$", re.M)
 SINCE = "What has happened since, oldest first:\n"
 
 
+UNTIL_MS = float("inf")
+
+
 def rows(paths):
     files = [file for path in map(pathlib.Path, paths) for file in (sorted(path.glob("day.*.jsonl*")) if path.is_dir() else [path])]
     for file in files:
@@ -50,9 +54,11 @@ def rows(paths):
             data = text
         for line in data.splitlines():
             try:
-                yield json.loads(line)
+                row = json.loads(line)
             except ValueError:
                 continue
+            if row.get("at_ms", 0) < UNTIL_MS:
+                yield row
 
 
 def wishes(text):
@@ -128,15 +134,16 @@ def ask(messages):
 
 
 def test():
+    global UNTIL_MS
     import tempfile
     moment = "A new moment (clock).\nIt is ten.\n"
     given = [("r-1", moment, "- act: scanning"), ("r-2", moment + SINCE + "  - 1 s ago, you said: \"Hm.\"\nYou keep this.\nNothing new since your last step (0 s ago).\n", "- act: scanning"),
              ("r-3", moment + "What you are doing now: scanning (body, for 2 s).\n", "- act: scanning\n- look: left"), ("r-4", moment + SINCE + "  - 1 s ago, your act: act scanning (did)\n", "none"),
              ("r-6", moment, "- act: bob"), ("r-7", moment, "- act: bob (asked)")]
     lines = [{"what": "part", "is": "a", "text": "opening"}]
-    for name, text, acts in given:
-        lines.append({"id": name, "what": "asked", "by": "thought", "at_us": 1, "facts": {"round": 1}, "words": {"messages": [{"role": "system", "content": {"part": "a"}}, {"role": "user", "content": text}]}})
-        lines.append({"id": name, "what": "answered", "by": "thought", "at_us": 2, "facts": {"round": 1, "ended": "whole"}, "words": {"text": "seeing: x\nactions:\n" + acts}})
+    for n, (name, text, acts) in enumerate(given, 1):
+        lines.append({"id": name, "what": "asked", "by": "thought", "at_us": 1, "at_ms": n, "facts": {"round": 1}, "words": {"messages": [{"role": "system", "content": {"part": "a"}}, {"role": "user", "content": text}]}})
+        lines.append({"id": name, "what": "answered", "by": "thought", "at_us": 2, "at_ms": n, "facts": {"round": 1, "ended": "whole"}, "words": {"text": "seeing: x\nactions:\n" + acts}})
     with tempfile.TemporaryDirectory() as folder:
         whole = "\n".join(map(json.dumps, lines)).encode() + b"\n"
         for name, data in (("day.1.jsonl", whole), ("day.2.jsonl", gzip.compress(whole[:300]) + gzip.compress(whole[300:]))):
@@ -150,6 +157,9 @@ def test():
             assert in_form("ends", seen, "scanning")[-1]["content"].endswith("scanning (body, for 2 s).\nIt goes on by itself to its end.\n")
             assert "scanning" not in in_form("unnamed", seen, "scanning")[-1]["content"]
             assert with_line(second, "scanning")[-1]["content"].endswith('you said: "Hm."\n  - 0 s ago, your act: act scanning (asked, not over yet)\nYou keep this.\n')
+            UNTIL_MS = 3
+            assert len(list(pairs([file]))) == 1, "nothing from the third step on"
+            UNTIL_MS = float("inf")
     print("ok")
 
 
@@ -157,6 +167,9 @@ def main():
     if "--test" in sys.argv:
         return test()
     paths, which = sys.argv[1:], None
+    if paths[:1] == ["--until"]:
+        global UNTIL_MS
+        UNTIL_MS, paths = int(paths[1]), paths[2:]
     if paths[:1] == ["--ask"]:
         which, paths = paths[1], paths[2:]
     found = list(pairs(paths))
