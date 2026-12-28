@@ -18,7 +18,7 @@ import argparse, base64, collections, datetime, gzip, json, re, sys  # noqa: E40
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 FACES, STATE = "humans/faces/tracked", "world/state"
-NEAR, KEPT = 0.1, 16
+NEAR, KEPT, TURNED = 0.1, 16, 0.52  # radians, some 30°
 TOPIC = re.compile(r'"(?:t|topic)"\s*:\s*"([^"]+)"')
 
 
@@ -71,7 +71,7 @@ def count(rows):
                 face.last = at
                 face.near += 1
                 face.tall = max(face.tall, one["ymax"] - one["ymin"])
-                face.turned_to += one.get("yaw") is not None and abs(one["yaw"]) <= 30
+                face.turned_to += one.get("yaw") is not None and abs(one["yaw"]) <= TURNED
                 if one.get("follows") and not face.said:
                     face.said = "follows"
             for new, was in (body.get("again") or {}).items():
@@ -129,7 +129,7 @@ def test():
         return at, FACES, {"faces": [{"id": name, "ymin": 0.1, "ymax": 0.1 + tall, "confidence": 0.9, "yaw": yaw, **extra} for name, tall, yaw, extra in faces], **more}
     rows = [look(0, ("f1", 0.2, 0, {}), ("f9", 0.05, 0, {})), look(3000, ("f1", 0.2, 0, {})),
             (3100, STATE, {"people": [{"track": "f1", "ids": ["f1"]}]}),
-            look(4000, ("f2", 0.2, 60, {"follows": "f1"})), look(9000, ("f3", 0.2, 0, {})),
+            look(4000, ("f2", 0.2, 1.0, {"follows": "f1"})), look(9000, ("f3", 0.2, 0, {})),
             look(20000, ("f4", 0.2, 0, {}), again={"f4": "f1"}), look(23000, ("f4", 0.2, 0, {}), again={"f4": "f1"}),
             (23100, STATE, {"people": [{"track": "f1", "ids": ["f1", "f4"]}, {"track": "f3", "ids": ["f3"]}]}), (0, None, None)]
     ids, order, most, bad, looks = count(rows)
