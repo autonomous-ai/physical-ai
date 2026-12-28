@@ -1,0 +1,15 @@
+232 records with the lamp's own sound in them
+
+| what our Mac played | into | played | a line begins | into one open already | no line at all | begins after, middle / nine in ten |
+|---|---|---:|---:|---:|---:|---:|
+| under 1 s | its voice | 1 | 0 | 0 | 1 | - |
+| under 1 s | silence | 4 | 0 | 4 | 0 | - |
+| 1 to 2 s | its voice | 11 | 9 | 1 | 1 | 945 / 1949 ms |
+| 1 to 2 s | silence | 150 | 65 | 83 | 2 | 116 / 1015 ms |
+| 2 s and more | its voice | 304 | 281 | 3 | 20 | 1601 / 2563 ms |
+| 2 s and more | silence | 3598 | 3216 | 377 | 5 | 1413 / 2093 ms |
+
+it sounded 12289 times, 31766 s in all; a line was open already as it began 561 times
+lines that began in its sound: 996; in the ten seconds before and behind it, without the line it answers, one begins 3.5 times a minute, so 1851.0 would be expected if nobody minded its talking
+heard in its sound: something like its name 513 times, surely 63, of these with no line 48; something like a stop 366
+of those with no line, what began between 1.5 and 4 s after the name: none within 4 s 42, called by for_me 3, not called 2, not settled 1
