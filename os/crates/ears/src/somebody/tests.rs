@@ -180,6 +180,33 @@ fn another_line_is_heard_whole() {
 }
 
 #[test]
+fn a_kept_score_never_outlives_a_shut_microphone() {
+    let frontend = Frontend::new();
+    let line = noise(200_000, 3_000);
+    let whole = lately_heard(&mut Lately::default(), &frontend, &line).0;
+    let mut kept = Kept::default();
+    let heard = |kept: &mut Kept| {
+        lately_heard(&mut kept.lately, &frontend, &line[..160_000]);
+        lately_heard(&mut kept.lately, &frontend, &line).0
+    };
+    // The same opening: only what is new.
+    kept.opening(Some((1, 1)));
+    assert!(heard(&mut kept) < whole);
+    // Shut, seen shut: dropped at once, with no call.
+    kept.opening(None);
+    assert_eq!(kept.lately.read, 0);
+    // Shut and open again between two looks: another fence, or another epoch.
+    for next in [(2, 1), (2, 2)] {
+        kept.opening(Some((1, 1)));
+        heard(&mut kept);
+        assert_ne!(kept.lately.read, 0);
+        kept.opening(Some(next));
+        assert_eq!(kept.lately.read, 0);
+        assert_eq!(lately_heard(&mut kept.lately, &frontend, &line).0, whole);
+    }
+}
+
+#[test]
 fn a_model_that_fails_gives_no_answer() {
     let failed = surest(&Frontend::new(), &[0; 16_000], |_| Err("x".into()));
     assert!(failed.is_err());
@@ -216,8 +243,9 @@ fn asked(model: Option<&Model>, open: bool, sound: Option<&[u8]>) -> Option<f32>
     let wait = Duration::from_secs(5);
     let answer = thread::scope(|threads| {
         threads.spawn(|| {
-            let lately = &mut Lately::default();
-            serve_one(&mut server, &Frontend::new(), model, lately, || open, wait).unwrap();
+            let kept = &mut Kept::default();
+            let opening = || open.then_some((1, 1));
+            serve_one(&mut server, &Frontend::new(), model, kept, opening, wait).unwrap();
         });
         client.call_attached("1", &serde_json::json!({}), sound, 0, wait)
     });

@@ -37,7 +37,8 @@ surest of the patches that stay where they are as it grows and a SHA-256 of the
 sound they heard (never the sound), and hears the rest and the last patch. The
 answer is the same, to the bit, as hearing the line whole. A line that begins
 otherwise, or whose gain above has changed (a quiet line between 32 and 64 RMS),
-is heard whole again. The microphones shutting drops what is kept.
+is heard whole again. The microphones shutting drops what is kept, within a second
+and with no call, and nothing kept in one opening is gone on from in another.
 
 It is answered only while the microphones are open. It needs no yes to room
 sounds (the PM on #12964, 26 Dec): what it is given is a line the hearing had
