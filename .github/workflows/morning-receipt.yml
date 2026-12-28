@@ -1,0 +1,46 @@
+name: Timer receipt on the virtual lamp
+on:
+  push:
+    branches: [devsh/receipt]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  calls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    env:
+      BUILD: "52297082996"
+      SOURCE: "9a63ca3727d1b66dd8fcdad86363ce57e990e154"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the prebuilt simulator
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" |
+            jq -e --arg sha "$SOURCE" --arg repo "$GITHUB_REPOSITORY" '
+              .head_sha == $sha and .head_repository.full_name == $repo and
+              .path == ".github/workflows/lampos-brain-v3-scenes.yml"'
+          echo "Virtual lamp from $SOURCE, run $BUILD"
+      - uses: actions/download-artifact@v4
+        with:
+          name: brain-v3-virtual-lamp
+          path: ${{ runner.temp }}
+          run-id: ${{ env.BUILD }}
+          github-token: ${{ github.token }}
+      - name: Check what reaches the model from the scheduler
+        working-directory: os
+        run: |
+          mkdir -p target/release
+          tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C target/release
+          if ldd target/release/pai-sim | grep "libasound.*not found"; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends libasound2t64
+          fi
+          set -o pipefail
+          python3 -BI tools/morning-receipt.py | tee "$GITHUB_STEP_SUMMARY"
