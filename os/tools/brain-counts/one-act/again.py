@@ -3,6 +3,7 @@
 
     again.py DAY...                 # what the lamp's own record says; asks no model, prints counts alone, no words
     LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... again.py --ask seen DAY...     # or `--ask blind`: at most 80 calls each, one at a time, by the thinking's own model
+    again.py --still DAY...         # how often it wishes for an act at all where nothing is new since the step before; asks no model
     again.py --until MS ...         # goes before the rest: nothing from that moment on is read (`at_ms`, Unix milliseconds), as where somebody else spoke in the room
     again.py --test                 # asks nothing, reads nothing
 
@@ -100,6 +101,29 @@ def pairs(paths):
         last = (run, number, wished)
 
 
+NOTHING_NEW = re.compile(r"^Nothing (new|heard or happened) since your last step", re.M)
+
+
+def still(paths):
+    """The PM's question (#13038 8135955905): one step alone is hardly ever wrong, and there are 28 of them a minute."""
+    count, acts, took_s, last, since = collections.Counter(), collections.Counter(), collections.Counter(), None, []
+    for run, number, at_us, messages, wished in steps(paths):
+        new = "something new" if not NOTHING_NEW.search(messages[-1]["content"]) else "nothing new"
+        count[new, "steps"] += 1
+        count[new, "acts"] += bool(wished)
+        # A step's time is that to the next; a longer gap is a pause of the lamp's.
+        if last and (run, number) == (last[0], last[1] + 1) and 0 < at_us - last[2] < 10_000_000:
+            took_s[last[3]] += (at_us - last[2]) / 1e6
+        if new == "nothing new" and wished:
+            acts.update({wished[0][1]: 1})
+        last = (run, number, at_us, new)
+    for new in ("nothing new", "something new"):
+        many, some, minutes = count[new, "steps"], count[new, "acts"], took_s[new] / 60
+        rate = f"{100 * some / many:.0f} of 100 steps, {some / minutes:.1f} a minute" if many and minutes else "-"
+        print(f"{new:14} {many:5} steps in {minutes:.1f} min · wish for an act {some:4} ({rate})")
+    print("where nothing is new, most often: " + (", ".join(f"{what} {times}" for what, times in acts.most_common(8)) or "-"))
+
+
 def with_line(messages, what):
     line = f"  - 0 s ago, your act: act {what} (asked, not over yet)\n"
     text = re.sub(r"^Nothing new since your last step \(.*\)\.\n", "", messages[-1]["content"], flags=re.M)
@@ -172,6 +196,8 @@ def main():
         UNTIL_MS, paths = int(paths[1]), paths[2:]
     if paths[:1] == ["--ask"]:
         which, paths = paths[1], paths[2:]
+    if paths[:1] == ["--still"]:
+        return still(paths[1:])
     found = list(pairs(paths))
     count = collections.Counter((told, "again" if again else "another" if wished else "none") for _, told, _, wished, again in found)
     print(f"steps right after one that asked for an act: {len(found)}")
