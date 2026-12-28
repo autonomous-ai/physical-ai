@@ -760,7 +760,7 @@ pub(crate) fn skill_note(
 /// Whether it keeps watch over the desk now, always told where a skill can. The watch also ends by itself, so what was asked
 /// doesn't say it. Told only that `watching_desk` is on, which is its own looking, the lamp said "yes, I'm still watching"
 /// and took it back, a minute after the watch had ended (the real lamp, 28 Dec, #13038). With this and what the two are, 91 of
-/// 96 such questions were answered as it is, without it 82 (`settings-said/keeps.py --again`, 29 Dec).
+/// 96 such questions were answered as it is, without it 82 (`settings-said/keeps.py --again` and `--place`, 29 Dec).
 pub(crate) fn watch_note(watch: Option<&pai_msgs::SkillWatch>, now_us: u64) -> String {
     let Some(watch) = watch else {
         return String::new();

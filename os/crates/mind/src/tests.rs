@@ -29215,6 +29215,9 @@ async fn a_begun_talk_is_asked_anew_once_its_voice_a_pause_or_a_job_is_otherwise
         ] {
             assert!(system.contains(fact), "{fact}: {system}");
         }
+        // What is new with every line stands behind what isn't.
+        let at = |fact: &str| system.find(fact).unwrap();
+        assert!(at("You are keeping watch over the desk") > at("just drank"));
         change(&told, &handed);
         hear(&mind, line).await;
         assert_eq!(model.asked().len(), asks, "{what}");

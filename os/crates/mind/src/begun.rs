@@ -1193,7 +1193,6 @@ impl Mind {
         }
         // A program's note can't change one.
         if !line.is_note() {
-            system.push_str(&acts::watch_note(read.watch.as_ref(), now_us));
             system.push_str(&set_note(&self.senses.set_now()));
             let here = read.pause_clock.as_ref().filter(|_| clock_set);
             system.push_str(&acts::skill_note(
@@ -1206,6 +1205,8 @@ impl Mind {
                 system.push('\n');
                 system.push_str(&read.speech);
             }
+            // Behind that long list, which stays the same from line to line, while since when it watches is new with each.
+            system.push_str(&acts::watch_note(read.watch.as_ref(), now_us));
         }
         let open = world.and_then(sign_in::of);
         if let Some(told) = open.and_then(|open| sign_in::told(&open, clock::now_us())) {
