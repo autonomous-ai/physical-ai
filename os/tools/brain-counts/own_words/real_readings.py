@@ -2,7 +2,8 @@
 """What `told_to_stop` (`pai-mind`'s for_me.rs) says of real readings: sounds like "stop" over the lamp's own voice, as the two readers wrote them.
 
     python3 -B real_readings.py --put READ.jsonl PLAN.json RECORDINGS MOMENTS.json    no model: puts beside each what the lamp was saying, and what its ears had noticed
-    URL=… KEY=… MODEL=… python3 -B real_readings.py MOMENTS.json
+    python3 -B real_readings.py --lists OUT.json LIST…    the same from played lists, with what the lamp's readers wrote on the day (`hearing/word`)
+    URL=… KEY=… MODEL=… python3 -B real_readings.py MOMENTS.json    each verdict goes into MOMENTS.json.judged, beside it
     python3 -B real_readings.py --try
 
 READ.jsonl and PLAN.json are of `stop_word_read` (147 pieces, 29 Dec): `real`, a "stop" was played there; `own`, the lamp's voice alone with nobody in the room. The invented lines of
@@ -66,28 +67,63 @@ def put(read, plan, recordings, out):
         if run not in folders:
             left[run] += len(some)
             continue
-        folder, pieces = folders[run], {}
-        for _, body in said(f"{folder}/voice_saying.jsonl"):
-            if not body.get("private_read"):
-                pieces[body["of"], body["at"]] = body
-        played = sorted((body for _, body in said(f"{folder}/speaker_played.jsonl") if body.get("of") and body.get("to", 0) > body.get("from", 0) and body["end_us"] > body["start_us"]),
-                        key=lambda body: body["start_us"])
-        starts = [body["start_us"] for body in played]
-        hits = {header["at_unix_ms"]: body.get("word_us") or header["at_us"] - 6_000 for header, body in said(f"{folder}/stop_heard.jsonl")}
-        lines = {}
-        for _, body in said(f"{folder}/hearing_turn.jsonl"):
-            line = lines.setdefault(body["line"], [body["since_us"], None])
-            if body["state"] == "ended":
-                line[1] = body["since_us"]
+        its = talk(folders[run])
+        hits = {header["at_unix_ms"]: body.get("word_us") or header["at_us"] - 6_000 for header, body in said(f"{folders[run]}/stop_heard.jsonl")}
         for one in some:
             word_us = hits.get(one["at"])
             if word_us is None:
                 left["no hit"] += 1
                 continue
-            began, ended = word_us - BEFORE_US, word_us + BEHIND_US
-            near = played[max(0, bisect.bisect(starts, began) - 100):bisect.bisect(starts, ended)]
-            moments.append(dict(kind=one["kind"], saying=saying(pieces.values(), near, began, ended), words=words[one["file"]],
-                                noticed=any(a <= ended and (b is None or b >= began) for a, b in lines.values())))
+            moments.append(dict(kind=one["kind"], words=words[one["file"]], **around(its, word_us)))
+    keep(moments, out, left)
+
+
+def lists(out, *folders):
+    """`own`: no line was played from 4 s before the hit to 1.5 s behind it. `real`: one with a stop or a wait in it was. Any other line there: left out."""
+    moments, left = [], collections.Counter()
+    for folder in folders:
+        its, read = talk(f"{folder}/lamp"), collections.defaultdict(dict)
+        for _, body in said(f"{folder}/lamp/hearing_word.jsonl"):
+            read[body["word_us"]]["quick" if body.get("first") else "better"] = body.get("words") or ""
+        path = f"{folder}/cases.jsonl"
+        with open(path) if os.path.exists(path) else gzip.open(path + ".gz", "rt") as cases:
+            for case in map(json.loads, cases):
+                for event in case["events"]:
+                    word_us = event["t"] == "stop/heard" and event["b"].get("word_us")
+                    if not word_us or word_us not in read:
+                        left["no reading"] += bool(word_us)
+                        continue
+                    near = [line["words"] for line in case["said"] if line["from"] - 1_500 <= event["at"] <= line["to"] + 4_000]
+                    if near and not any(WORD.search(words) for words in near):
+                        left["another line played"] += 1
+                        continue
+                    moments.append(dict(kind="real" if near else "own", words=read.pop(word_us), of=os.path.basename(folder), **around(its, word_us)))
+    keep(moments, out, left)
+
+
+def talk(folder):
+    """What it said, when that was played, and each line its ears opened."""
+    pieces, lines = {}, {}
+    for _, body in said(f"{folder}/voice_saying.jsonl"):
+        if not body.get("private_read"):
+            pieces[body["of"], body["at"]] = body
+    played = [body for _, body in said(f"{folder}/speaker_played.jsonl") if body.get("of") and body.get("to", 0) > body.get("from", 0) and body["end_us"] > body["start_us"]]
+    played.sort(key=lambda body: body["start_us"])
+    for _, body in said(f"{folder}/hearing_turn.jsonl"):
+        line = lines.setdefault(body["line"], [body["since_us"], None])
+        if body["state"] == "ended":
+            line[1] = body["since_us"]
+    return list(pieces.values()), played, [body["start_us"] for body in played], list(lines.values())
+
+
+def around(its, word_us):
+    pieces, played, starts, lines = its
+    began, ended = word_us - BEFORE_US, word_us + BEHIND_US
+    near = played[max(0, bisect.bisect(starts, began) - 100):bisect.bisect(starts, ended)]
+    return dict(saying=saying(pieces, near, began, ended), noticed=any(a <= ended and (b is None or b >= began) for a, b in lines))
+
+
+def keep(moments, out, left):
     with open(os.open(out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as file:
         json.dump(moments, file)
     count = collections.Counter((one["kind"], bool(one["saying"]), one["noticed"]) for one in moments)
@@ -128,7 +164,7 @@ def main(path):
     import stop_or_own as first
     text = {name: (first.MIND / f"{name}.md").read_text() for name in ("stop_word", "own_word")}
     rows, lates, began = [], 0, time.monotonic()
-    moments = json.load(open(path))
+    moments, judged_all = json.load(open(path)), []
     print(f"{sum(not one['saying'] for one in moments)} of {len(moments)} left out: its voice was silent there, and that's the question of a line.")
     for moment in moments:
         if not moment["saying"]:
@@ -144,7 +180,10 @@ def main(path):
                 sys.exit("Ended: two in a row had no answer, no result.")
             continue
         lates = 0
+        judged_all.append(dict(moment, judged=by))
         rows.append((moment["kind"], any(WORD.search(words) for words in moment["words"].values()), *by))
+    with open(os.open(f"{path}.judged", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as file:
+        json.dump(judged_all, file)
     tell(rows)
     print(f"Used: {first.USED['calls']} calls, {first.USED['in']} tokens in, {first.USED['out']} out, {time.monotonic() - began:.0f} s.")
 
@@ -170,4 +209,4 @@ def tried():
 
 
 if __name__ == "__main__":
-    tried() if sys.argv[1:] == ["--try"] else put(*sys.argv[2:]) if sys.argv[1] == "--put" else main(sys.argv[1])
+    tried() if sys.argv[1:] == ["--try"] else put(*sys.argv[2:]) if sys.argv[1] == "--put" else lists(*sys.argv[2:]) if sys.argv[1] == "--lists" else main(sys.argv[1])
