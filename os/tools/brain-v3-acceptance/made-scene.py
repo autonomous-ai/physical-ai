@@ -1420,6 +1420,8 @@ AMONG_PEOPLE = {
 }
 # How long others talk on behind a call: a line with the name stood open for 20 s in the middle, and one in four for 120, the longest the ear lets one be.
 TALK_ON_S = (8, 16, 30, 60, 112)
+# As tall as somebody is who is at the lamp for the world, in hundredths of the picture.
+KNOWN_TALL = 14
 # In 2 of the 18 lines parted that afternoon the ear could tell the other voice at all (`27dec/hearing/1708-called-among.txt`).
 TOLD_APART = 2 / 18
 SHORT = {1: ("yeah", "right", "really", "maybe", "nice", "sure", "exactly", "Monday"), 2: ("oh no", "of course", "me too", "how much", "good point", "the blue one"),
@@ -1520,6 +1522,11 @@ def afternoon(draw):
             events += [(since, f"guest {guest} arrives {middle} {tall}"), (until, f"guest {guest} leaves"), (until + 0.01, f"guest {guest} new")]
             if not first:
                 again.append(f"guest{guest}-{numbers[guest]}")
+                # By their print the eyes know most who are near for the one they had before, once they have read it: 538 of 595 that day (World, 28 Dec). When
+                # it is read, and how often of who is across the room, nobody has counted: two to six tenths of a second here, as later ones would mostly be gone by then, and never.
+                known = since + draw.uniform(0.2, 0.6)
+                if tall >= KNOWN_TALL and known < until and draw.random() < 538 / 595:
+                    events.append((known, f"guest {guest} again"))
             numbers[guest] += 1
             first, since = False, until + draw.uniform(0.3, 2.5)
         free[guest] = since + 4
