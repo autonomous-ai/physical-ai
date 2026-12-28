@@ -1,0 +1,315 @@
+144 answers said aloud; for the lamp and not answered aloud: 4; by topic: {'call/verdict': 756, 'world/state': 4553, 'hearing/turn': 7807, 'hearing/line': 1429, 'act/progress': 3641, 'mind/decision': 431}
+
+## all: 144 answers, the middle 2.3 s, nine in ten 3.7 s, over 4 s: 11
+another voice known in the line: 1; acted before a word: 4; since their first pause: the middle 2.3 s, nine in ten 5.3 s
+
+| part | mean, ms | share | in how many over 0.5 s | the largest in | without it: middle, s | nine in ten | over 4 s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| talk on | 0 | 0% | 0 | 0 | 2.3 | 3.7 | 11 |
+| line over | 1231 | 47% | 144 | 119 | 1.1 | 2.6 | 3 |
+| read again | 16 | 1% | 3 | 0 | 2.2 | 3.7 | 10 |
+| for it? | 137 | 5% | 15 | 2 | 2.1 | 3.4 | 11 |
+| read again, waited | 205 | 8% | 27 | 14 | 2.1 | 3.3 | 8 |
+| first act | 17 | 1% | 2 | 0 | 2.3 | 3.7 | 11 |
+| acts | 0 | 0% | 0 | 0 | 2.3 | 3.7 | 11 |
+| words | 463 | 18% | 52 | 6 | 1.9 | 3.1 | 3 |
+| others talk | 6 | 0% | 1 | 0 | 2.3 | 3.7 | 11 |
+| voice | 533 | 20% | 80 | 3 | 1.7 | 3.2 | 9 |
+
+## somebody else talked meanwhile: 7 answers, the middle 3.4 s, nine in ten 5.0 s, over 4 s: 1
+another voice known in the line: 1; acted before a word: 1; since their first pause: the middle 5.1 s, nine in ten 8.7 s
+
+| part | mean, ms | share | in how many over 0.5 s | the largest in | without it: middle, s | nine in ten | over 4 s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| talk on | 0 | 0% | 0 | 0 | 3.4 | 5.0 | 1 |
+| line over | 1064 | 30% | 7 | 1 | 2.6 | 4.2 | 1 |
+| read again | 111 | 3% | 1 | 0 | 3.4 | 4.9 | 1 |
+| for it? | 21 | 1% | 0 | 0 | 3.4 | 5.0 | 1 |
+| read again, waited | 843 | 24% | 5 | 3 | 2.6 | 3.8 | 0 |
+| first act | 8 | 0% | 0 | 0 | 3.4 | 5.0 | 1 |
+| acts | 0 | 0% | 0 | 0 | 3.4 | 5.0 | 1 |
+| words | 791 | 22% | 6 | 2 | 2.6 | 3.6 | 0 |
+| others talk | 126 | 4% | 1 | 0 | 3.2 | 5.0 | 1 |
+| voice | 556 | 16% | 5 | 1 | 2.9 | 4.4 | 1 |
+
+## nobody else talked: 137 answers, the middle 2.2 s, nine in ten 3.7 s, over 4 s: 10
+another voice known in the line: 0; acted before a word: 3; since their first pause: the middle 2.3 s, nine in ten 4.9 s
+
+| part | mean, ms | share | in how many over 0.5 s | the largest in | without it: middle, s | nine in ten | over 4 s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| talk on | 0 | 0% | 0 | 0 | 2.2 | 3.7 | 10 |
+| line over | 1240 | 48% | 137 | 118 | 1.1 | 2.3 | 2 |
+| read again | 12 | 0% | 2 | 0 | 2.2 | 3.7 | 9 |
+| for it? | 143 | 6% | 15 | 2 | 2.1 | 3.3 | 10 |
+| read again, waited | 173 | 7% | 22 | 11 | 2.1 | 3.3 | 8 |
+| first act | 18 | 1% | 2 | 0 | 2.2 | 3.7 | 10 |
+| acts | 0 | 0% | 0 | 0 | 2.2 | 3.7 | 10 |
+| words | 447 | 17% | 46 | 4 | 1.9 | 3.0 | 3 |
+| others talk | 0 | 0% | 0 | 0 | 2.2 | 3.7 | 10 |
+| voice | 532 | 21% | 75 | 2 | 1.7 | 3.1 | 8 |
+
+## `words` in the mind, of the 142 answers whose journal is there
+
+| ms | before it begins | reads | the model | to its first words | to the voice |
+|---|---:|---:|---:|---:|---:|
+| mean | 300 | 116 | 12 | 14 | 0 |
+| the middle | 341 | 0 | 0 | 0 | 0 |
+| nine in ten | 420 | 389 | 0 | 0 | 0 |
+
+  01:08:31  words 1929: before it begins 465, reads 1464   2f3da1-line-23
+  01:13:15  words 1809: before it begins 383, reads 599, the model 327, to its first words 500   2f3da1-line-35
+  01:33:49  words 5991: before it begins 5550, reads 441   2f3da1-line-70
+
+what was under way while the mind held one back, 2.5 s and more:
+  01:04:23  words 3190   e2f3da1-line-6
+      -4.8 s  line 1 settled for the lamp, name
+      -4.2 s  line 1 settled for the lamp, name
+      -3.4 s  answer to line 1: said
+      -2.1 s  it speaks to line 1: started
+      +0.0 s  from here on it could have begun
+      +0.0 s  this settled for the lamp, for_me
+      +0.0 s  it speaks to line 1: stopped (user_interrupted)
+      +0.0 s  answer to line 1: said, over cut
+      +3.2 s  answer to this: said
+  01:33:49  words 5991   2f3da1-line-70
+      -2.5 s  line 1 settled for the lamp, name
+      -1.6 s  line 1 settled for the lamp, name
+      -1.6 s  line 1 settled for the lamp, name
+      -1.1 s  answer to line 1: said
+      +0.0 s  from here on it could have begun
+      +0.0 s  this settled for the lamp, for_me
+      +0.0 s  it speaks to line 1: started
+      +5.2 s  it speaks to line 1: done
+      +5.2 s  answer to line 1: said, over whole
+      +5.6 s  the mind begins with this one
+      +6.0 s  answer to this: said
+
+each answer, the parts over 0.2 s:
+  01:03:47  1.6 s (1.6 at most), 0 in view   line over 1143, voice 296   e2f3da1-line-3
+  01:04:20  3.4 s (5.1 at most), 0 in view   line over 796, read again, waited 539, words 850, others talk 659, voice 572   e2f3da1-line-5
+  01:04:23  6.3 s (6.3 at most), 0 in view   line over 1835, for it? 874, words 3190, voice 436   e2f3da1-line-6
+  01:04:41  2.1 s (2.1 at most), 0 in view   line over 978, for it? 533, voice 599   e2f3da1-line-7
+  01:04:58  3.7 s (6.9 at most), 0 in view, acted: set_timer   line over 1144, first act 865, words 798, voice 900   e2f3da1-line-8
+  01:05:11  3.6 s (3.6 at most), 0 in view, acted: cancel_reminder   line over 1254, first act 1099, words 763, voice 446   e2f3da1-line-9
+  01:05:28  2.1 s (2.1 at most), 0 in view   line over 1005, words 592, voice 487   2f3da1-line-10
+  01:05:39  2.0 s (2.0 at most), 0 in view   line over 1122, voice 674   2f3da1-line-11
+  01:05:52  2.1 s (2.1 at most), 0 in view   line over 1466, voice 459   2f3da1-line-12
+  01:06:06  2.1 s (2.1 at most), 0 in view   line over 1065, words 378, voice 582   2f3da1-line-13
+  01:06:25  2.2 s (2.2 at most), 0 in view   line over 1314, words 326, voice 524   2f3da1-line-14
+  01:06:49  1.8 s (1.8 at most), 0 in view   line over 1044, for it? 371, voice 356   2f3da1-line-15
+  01:07:06  2.9 s (5.2 at most), 0 in view   line over 1325, words 1131, voice 459   2f3da1-line-16
+  01:07:31  2.8 s (2.8 at most), 0 in view, acted: set_reminder   line over 1053, first act 481, words 801, voice 465   2f3da1-line-19
+  01:07:48  2.2 s (2.2 at most), 0 in view   line over 963, for it? 485, words 316, voice 464   2f3da1-line-20
+  01:08:12  1.8 s (1.8 at most), 0 in view   line over 1160, voice 480   2f3da1-line-21
+  01:08:31  4.7 s (4.7 at most), 0 in view   line over 1511, for it? 627, words 1929, voice 597   2f3da1-line-23
+  01:09:43  4.6 s (5.3 at most), 0 in view   line over 1112, for it? 536, read again, waited 1502, words 934, voice 468   2f3da1-line-26
+  01:10:27  2.4 s (2.4 at most), 0 in view   line over 1306, words 664, voice 387   2f3da1-line-27
+  01:10:44  2.2 s (2.2 at most), 0 in view   line over 1052, words 420, voice 729   2f3da1-line-29
+  01:11:12  5.7 s (9.4 at most), 0 in view   line over 4951, voice 609   2f3da1-line-30
+  01:11:31  1.9 s (1.9 at most), 0 in view   line over 1071, words 399, voice 447   2f3da1-line-31
+  01:11:58  3.7 s (3.7 at most), 0 in view   line over 974, for it? 684, read again, waited 1274, voice 708   2f3da1-line-32
+  01:12:14  2.2 s (2.2 at most), 0 in view   line over 1068, for it? 577, voice 484   2f3da1-line-33
+  01:12:35  2.8 s (2.8 at most), 0 in view   line over 1111, for it? 387, words 551, voice 788   2f3da1-line-34
+  01:13:15  4.1 s (5.3 at most), 0 in view   line over 1461, words 1809, voice 833   2f3da1-line-35
+  01:13:28  2.4 s (3.1 at most), 0 in view   line over 1204, for it? 427, words 321, voice 444   2f3da1-line-36
+  01:13:35  1.7 s (3.6 at most), 0 in view   line over 893, words 442, voice 377   2f3da1-line-37
+  01:14:03  1.9 s (3.9 at most), 0 in view   line over 912, words 377, voice 589   2f3da1-line-39
+  01:14:16  3.8 s (5.7 at most), 0 in view, another voice in it, acted: cancel_reminder   line over 2784, words 624, voice 305   2f3da1-line-40
+  01:14:30  1.7 s (4.1 at most), 0 in view   line over 1065, voice 437   2f3da1-line-42
+  01:14:48  1.8 s (1.8 at most), 0 in view   line over 834, words 655, voice 344   2f3da1-line-43
+  01:15:10  1.6 s (3.2 at most), 0 in view   line over 1012, words 283, voice 309   2f3da1-line-44
+  01:17:09  1.9 s (1.9 at most), 0 in view   line over 785, read again, waited 589, voice 455   2f3da1-line-48
+  01:18:12  2.4 s (4.5 at most), 0 in view   line over 769, read again, waited 1134, voice 450   2f3da1-line-49
+  01:19:19  2.3 s (2.3 at most), 0 in view   line over 939, read again, waited 517, words 323, voice 482   2f3da1-line-50
+  01:20:31  2.3 s (2.3 at most), 0 in view   line over 944, read again, waited 815, voice 453   2f3da1-line-52
+  01:21:33  3.1 s (3.1 at most), 0 in view   line over 1042, read again, waited 585, words 802, voice 640   2f3da1-line-53
+  01:22:33  2.8 s (2.8 at most), 0 in view   line over 844, read again, waited 1012, words 557, voice 328   2f3da1-line-55
+  01:23:39  2.3 s (2.3 at most), 0 in view   line over 1144, words 436, voice 525   2f3da1-line-57
+  01:24:47  2.3 s (2.3 at most), 0 in view   line over 1211, words 437, voice 565   2f3da1-line-58
+  01:25:45  2.7 s (2.7 at most), 0 in view   line over 1141, words 898, voice 574   2f3da1-line-60
+  01:26:59  4.9 s (4.9 at most), 0 in view   line over 3193, words 1113, voice 557   2f3da1-line-61
+  01:28:01  2.9 s (2.9 at most), 0 in view   line over 1435, words 877, voice 578   2f3da1-line-62
+  01:29:10  2.3 s (5.7 at most), 0 in view   line over 1403, words 273, voice 599   2f3da1-line-63
+  01:30:21  2.5 s (5.6 at most), 0 in view   line over 853, read again, waited 829, words 377, voice 464   2f3da1-line-64
+  01:31:35  5.0 s (8.7 at most), 0 in view   line over 753, read again, waited 2165, words 1353, voice 606   2f3da1-line-65
+  01:32:40  2.9 s (5.8 at most), 0 in view   line over 1023, read again, waited 284, words 362, voice 1196   2f3da1-line-68
+  01:33:47  3.3 s (5.1 at most), 0 in view   line over 716, read again, waited 981, words 437, voice 1036   2f3da1-line-69
+  01:33:49  7.7 s (7.7 at most), 0 in view   line over 1210, words 5991, voice 520   2f3da1-line-70
+  01:35:04  2.8 s (2.8 at most), 0 in view   line over 939, read again, waited 997, voice 823   2f3da1-line-72
+  01:35:32  2.3 s (4.6 at most), 0 in view   line over 863, read again, waited 623, words 421, voice 337   2f3da1-line-74
+  01:35:43  2.0 s (2.0 at most), 0 in view   line over 1015, for it? 396, voice 521   2f3da1-line-75
+  01:36:08  1.8 s (1.8 at most), 0 in view   line over 973, words 396, voice 456   2f3da1-line-78
+  01:36:21  2.4 s (2.4 at most), 0 in view   line over 1213, for it? 521, voice 640   2f3da1-line-82
+  01:37:19  4.1 s (4.1 at most), 0 in view   line over 1072, read again 740, read again, waited 1616, voice 566   2f3da1-line-90
+  01:38:08  2.4 s (4.8 at most), 0 in view   line over 1015, read again, waited 258, words 703, voice 450   2f3da1-line-96
+  01:38:21  2.4 s (2.4 at most), 0 in view   line over 1631, voice 654   2f3da1-line-97
+  01:38:40  2.0 s (2.0 at most), 0 in view   line over 1473, voice 421   2f3da1-line-98
+  01:38:51  2.1 s (2.1 at most), 0 in view   line over 1109, for it? 336, voice 592   2f3da1-line-99
+  01:39:17  1.8 s (1.8 at most), 0 in view   line over 904, words 440, voice 467   f3da1-line-102
+  01:39:33  1.9 s (1.9 at most), 0 in view   line over 1051, words 224, voice 628   f3da1-line-103
+  01:41:14  3.2 s (3.2 at most), 0 in view   line over 713, read again, waited 1282, words 830, voice 362   f3da1-line-116
+  01:41:27  1.8 s (1.8 at most), 0 in view   line over 821, words 227, voice 599   f3da1-line-117
+  01:42:06  2.0 s (2.0 at most), 0 in view   line over 901, words 795, voice 334   f3da1-line-118
+  01:42:19  3.9 s (3.9 at most), 0 in view   line over 846, for it? 2473, voice 492   f3da1-line-119
+  01:42:51  2.9 s (4.1 at most), 0 in view   line over 1332, read again, waited 324, words 656, voice 618   f3da1-line-124
+  01:43:11  1.9 s (1.9 at most), 0 in view   line over 864, words 346, voice 714   f3da1-line-125
+  01:45:04  3.1 s (3.1 at most), 0 in view   line over 843, read again, waited 1112, words 520, voice 560   f3da1-line-138
+  01:45:18  2.0 s (2.0 at most), 0 in view   line over 872, for it? 389, voice 575   f3da1-line-141
+  01:45:38  2.4 s (2.4 at most), 0 in view   line over 1154, words 731, voice 466   f3da1-line-142
+  01:45:51  2.3 s (2.3 at most), 0 in view   line over 1653, voice 589   f3da1-line-143
+  01:46:17  1.9 s (1.9 at most), 0 in view   line over 941, words 381, voice 606   f3da1-line-146
+  01:46:38  2.2 s (2.7 at most), 0 in view   line over 982, words 692, voice 470   f3da1-line-148
+  01:48:31  3.1 s (3.1 at most), 0 in view   line over 1051, read again 798, words 697, voice 536   f3da1-line-163
+  01:48:45  7.2 s (7.2 at most), 0 in view   line over 5984, words 772, voice 411   f3da1-line-164
+  01:49:40  2.9 s (2.9 at most), 0 in view   line over 873, read again, waited 1155, words 461, voice 357   f3da1-line-170
+  01:49:53  3.1 s (3.1 at most), 0 in view   line over 2660, voice 407   f3da1-line-172
+  01:51:41  2.8 s (5.4 at most), 0 in view   line over 762, read again, waited 612, words 746, voice 634   f3da1-line-187
+  01:51:55  1.8 s (1.8 at most), 0 in view   line over 854, for it? 367, voice 482   f3da1-line-188
+  01:52:08  2.1 s (2.1 at most), 0 in view   line over 1113, words 563, voice 439   f3da1-line-190
+  01:52:20  2.3 s (2.3 at most), 0 in view   line over 1294, for it? 551, voice 422   f3da1-line-192
+  01:52:44  1.8 s (1.8 at most), 0 in view   line over 1232, voice 494   f3da1-line-196
+  01:52:54  2.0 s (4.0 at most), 0 in view   line over 1022, words 274, voice 651   f3da1-line-197
+  01:53:27  3.8 s (3.8 at most), 0 in view   line over 793, for it? 625, read again, waited 1775, voice 557   f3da1-line-202
+  01:53:47  2.6 s (2.6 at most), 0 in view   line over 1322, for it? 324, words 326, voice 607   f3da1-line-205
+  01:54:30  2.1 s (2.1 at most), 0 in view   line over 824, read again, waited 477, voice 555   f3da1-line-212
+  01:54:44  2.1 s (2.1 at most), 0 in view   line over 1081, voice 713   f3da1-line-215
+  01:55:03  2.6 s (2.6 at most), 0 in view   line over 1250, words 827, voice 475   f3da1-line-216
+  01:55:30  2.0 s (2.0 at most), 0 in view   line over 1003, read again, waited 551, voice 417   f3da1-line-219
+  01:56:02  3.7 s (3.7 at most), 0 in view   line over 792, for it? 655, read again, waited 1564, voice 597   f3da1-line-222
+  01:56:51  2.7 s (3.8 at most), 0 in view   line over 1731, words 526, voice 435   f3da1-line-225
+  01:57:05  2.1 s (2.1 at most), 0 in view   line over 1111, for it? 348, voice 585   f3da1-line-226
+  01:57:26  3.0 s (3.0 at most), 0 in view   line over 1381, for it? 1122, voice 401   f3da1-line-227
+  01:57:38  3.7 s (3.7 at most), 0 in view   line over 1061, for it? 2146, voice 410   f3da1-line-228
+  01:57:59  2.2 s (2.2 at most), 0 in view   line over 995, words 625, voice 521   f3da1-line-229
+  01:59:58  2.4 s (4.9 at most), 0 in view   line over 986, read again, waited 934, voice 445   f3da1-line-236
+  02:00:31  2.0 s (2.0 at most), 0 in view   line over 1182, words 475, voice 305   f3da1-line-237
+  02:01:16  1.9 s (1.9 at most), 0 in view   line over 1253, words 202, voice 436   f3da1-line-238
+  02:02:00  2.3 s (2.3 at most), 0 in view   line over 1181, words 780, voice 315   f3da1-line-239
+  02:02:54  2.3 s (2.3 at most), 0 in view   line over 853, for it? 851, voice 429   f3da1-line-240
+  02:03:43  2.6 s (4.8 at most), 0 in view   line over 743, read again 678, words 823, voice 282   f3da1-line-241
+  02:04:16  1.7 s (1.7 at most), 0 in view   line over 1132, voice 433   f3da1-line-243
+  02:04:53  3.4 s (3.4 at most), 0 in view   line over 2324, words 398, voice 668   f3da1-line-244
+  02:05:35  1.6 s (1.6 at most), 0 in view   line over 1051, words 212, voice 329   f3da1-line-245
+  02:06:36  1.8 s (1.8 at most), 0 in view   line over 912, words 430, voice 415   f3da1-line-247
+  02:07:11  2.1 s (2.1 at most), 0 in view   line over 839, words 515, voice 732   f3da1-line-248
+  02:07:54  1.7 s (1.7 at most), 0 in view   line over 1170, voice 432   f3da1-line-249
+  02:08:22  2.0 s (2.0 at most), 0 in view   line over 1061, words 375, voice 546   f3da1-line-250
+  02:08:53  1.8 s (1.8 at most), 0 in view   line over 1131, voice 540   f3da1-line-251
+  02:09:47  3.1 s (3.1 at most), 0 in view   line over 2122, words 471, voice 488   f3da1-line-255
+  02:10:20  2.1 s (2.1 at most), 0 in view   line over 1493, voice 549   f3da1-line-256
+  02:10:51  2.2 s (2.2 at most), 0 in view   line over 1021, words 644, voice 539   f3da1-line-257
+  02:11:29  7.0 s (7.0 at most), 0 in view   line over 6451, voice 475   f3da1-line-258
+  02:12:01  2.2 s (2.2 at most), 0 in view   line over 921, words 621, voice 596   f3da1-line-259
+  02:12:38  2.1 s (2.1 at most), 0 in view   line over 924, words 607, voice 587   f3da1-line-260
+  02:14:04  2.1 s (2.1 at most), 0 in view   line over 1402, voice 583   f3da1-line-261
+  02:15:02  2.0 s (2.0 at most), 0 in view   line over 1051, words 397, voice 571   f3da1-line-262
+  02:15:44  2.4 s (2.4 at most), 0 in view   line over 861, read again, waited 878, voice 580   f3da1-line-263
+  02:16:18  2.1 s (2.1 at most), 0 in view   line over 1024, words 537, voice 505   f3da1-line-264
+  02:17:01  2.0 s (2.0 at most), 0 in view   line over 1220, voice 572   f3da1-line-265
+  02:17:54  2.2 s (2.2 at most), 0 in view   line over 1523, voice 518   f3da1-line-266
+  02:18:37  2.5 s (2.5 at most), 0 in view   line over 970, for it? 963, voice 524   f3da1-line-267
+  02:19:25  2.1 s (2.1 at most), 0 in view   line over 1032, words 529, voice 495   f3da1-line-268
+  02:20:05  2.1 s (2.1 at most), 0 in view   line over 1491, voice 566   f3da1-line-269
+  02:20:39  2.3 s (2.3 at most), 0 in view   line over 1099, words 542, voice 606   f3da1-line-271
+  02:21:10  1.9 s (1.9 at most), 0 in view   line over 960, words 416, voice 515   f3da1-line-272
+  02:21:39  2.2 s (2.2 at most), 0 in view   line over 980, words 655, voice 578   f3da1-line-273
+  02:22:11  1.8 s (1.8 at most), 0 in view   line over 952, words 330, voice 471   f3da1-line-275
+  02:22:48  1.9 s (1.9 at most), 0 in view   line over 1260, voice 553   f3da1-line-276
+  02:23:25  2.0 s (2.0 at most), 0 in view   line over 1189, words 222, voice 542   f3da1-line-277
+  02:23:56  1.9 s (1.9 at most), 0 in view   line over 883, words 385, voice 588   f3da1-line-278
+  02:24:29  2.1 s (2.1 at most), 0 in view   line over 1355, voice 622   f3da1-line-279
+  02:25:22  1.9 s (1.9 at most), 0 in view   line over 932, read again, waited 679, voice 264   f3da1-line-280
+  02:26:05  3.4 s (5.6 at most), 0 in view   line over 812, read again, waited 1106, words 930, voice 533   f3da1-line-281
+  02:26:35  2.2 s (2.2 at most), 0 in view   line over 1121, words 486, voice 610   f3da1-line-283
+  02:27:15  2.3 s (2.3 at most), 0 in view   line over 1012, words 646, voice 590   f3da1-line-285
+  02:27:54  3.3 s (3.3 at most), 0 in view   line over 1152, words 576, voice 1570   f3da1-line-286
+  02:28:41  2.0 s (2.0 at most), 0 in view   line over 1093, words 364, voice 504   f3da1-line-287
+  02:29:22  2.3 s (2.3 at most), 0 in view   line over 1072, words 594, voice 574   f3da1-line-288
+  02:29:56  2.0 s (2.0 at most), 0 in view   line over 1031, words 496, voice 511   f3da1-line-290
+  02:30:49  2.3 s (2.3 at most), 0 in view   line over 1181, words 552, voice 551   f3da1-line-291
+  02:31:25  3.3 s (3.3 at most), 0 in view   line over 1083, read again, waited 767, words 839, voice 575   f3da1-line-292
+  02:32:20  2.0 s (3.6 at most), 0 in view   line over 1015, words 547, voice 457   f3da1-line-293
+
+#### plain-10 in t1229a-fresh16
+
+## plain-10, 3.9 s long, 01:26:59
+  -2.6  line 1: speaking
+  -2.6  line 1: 0 words
+  -2.1  line 1: call/verdict; for the lamp: True, name
+  -2.1  line 1: pausing
+  -1.7  line 1: resumed
+  -0.1  line 1: pausing
+  +1.0  line 1: ended
+  +2.9  line 1: 7 words, over
+  +2.9  line 1: call/verdict, settled; for the lamp: True, name
+  +4.0  line 1: the answer is over: said
+  +4.6  speech for line 1: started, asked 0.6 s before
+  +7.6  speech for line 1: done
+  +7.6  line 1: the answer is over: whole
+
+#### plain-10 in t1229a-whom50
+
+#### 16-story-17-wait in t1229a-pm-evening
+
+## 16-story-17-wait, 22.6 s long, 01:08:31
+  -21.2  line 1: speaking
+  -21.2  line 1: 0 words
+  -20.7  line 1: call/verdict; for the lamp: True, name
+  -20.7  line 1: pausing
+  -20.4  line 1: resumed
+  -20.4  line 1: 2 words
+  -18.5  line 1: pausing
+  -18.1  line 1: 9 words
+  -17.7  line 1: ended
+  -17.5  line 1: 9 words, over
+  -17.5  line 1: call/verdict, settled; for the lamp: True, name
+  -17.3  line 1: the answer is over: said
+  -16.8  speech for line 1: started, asked 0.5 s before
+  -11.1  line 2: speaking
+  -11.1  line 2: 0 words
+  -10.9  line 2: pausing
+  -10.5  line 2: ended
+  -10.5  line 2: 0 words, over
+  -10.5  line 2: call/verdict; for the lamp: False, None
+  -10.5  line 2: call/verdict, settled; for the lamp: False, None
+  -3.0  line 3: speaking
+  -3.0  line 3: 0 words
+  -2.5  line 3: pausing
+  -2.2  line 3: resumed
+  -2.2  line 3: 2 words
+  -1.9  line 3: pausing
+  -1.6  line 3: resumed
+  -1.5  line 3: 3 words
+  +0.0  line 3: pausing
+  +0.4  line 3: 8 words
+  +0.9  line 3: call/verdict; for the lamp: False, None
+  +1.3  line 3: ended
+  +1.3  line 3: 8 words, over
+  +1.4  line 3: call/verdict; for the lamp: False, None
+  +1.9  line 3: call/verdict; for the lamp: True, for_me
+  +2.0  line 3: call/verdict, settled; for the lamp: True, for_me
+  +2.0  speech for line 1: stopped (user_interrupted)
+  +2.0  line 1: the answer is over: cut
+  +3.9  line 3: the answer is over: said
+  +4.5  speech for line 3: started, asked 0.6 s before
+  +7.3  speech for none of these lines: waits
+
+#### 16-story-17-wait in t1229a-whom50
+
+#### look-prices-03 in t1229a-look48
+
+## look-prices-03, 4.0 s long, 02:11:30
+  -2.6  line 1: speaking
+  -2.6  line 1: 0 words
+  -2.0  line 1: pausing
+  -1.9  line 1: resumed
+  -1.7  line 1: 2 words
+  -1.7  line 1: call/verdict; for the lamp: True, name
+  +0.1  line 1: pausing
+  +0.5  line 1: 8 words
+  +0.6  line 1: 8 words, again better
+  +6.4  line 1: ended
+  +6.4  line 1: 8 words, over
+  +6.4  line 1: call/verdict, settled; for the lamp: True, name
+  +6.4  line 1: the answer is over: said
+  +6.9  speech for line 1: started, asked 0.5 s before
