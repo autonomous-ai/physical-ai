@@ -1408,9 +1408,13 @@ SHARES = (0, 0.1, 0.25, 0.5, 0.75, 0.9, 1)
 AMONG_PEOPLE = {
     "a line's words": (1, 1, 2, 3, 8, 17, 30),
     "quiet until the next, s": (0.1, 0.2, 0.5, 1.8, 4.9, 10.5, 20),
-    "one face number lasts, s": (0.2, 0.2, 0.2, 0.7, 2.6, 7.1, 30),
+    # Of every face, also those from across the room: the whole day, 10:07 to 18:17, 2,875 of them (`2055-2307-echo-afternoon-shape.txt`). Until then how
+    # tall they are was guessed here, 12 to 34 hundredths of the picture, and nearly everybody was near.
+    "one face number lasts, s": (0.2, 0.2, 0.2, 1.0, 3.6, 11.4, 40),
+    "a face is so tall": (4, 4.8, 5.6, 8.3, 12.5, 19.2, 40),
     # 210 came where nobody had just been, in 91 min; behind each came 288 / 498 more in the same place.
-    "faces a minute": 210 / 91,
+    # And 1,079 of the 2,875 were a tenth of the picture and more, as those 498 were.
+    "faces a minute": 210 / 91 * 2875 / 1079,
     "and again": 288 / 498,
     "sounds with no word a minute": 1.4,
 }
@@ -1457,7 +1461,7 @@ def afternoon(draw):
 
     def shows(guest, since, until):
         """That face is there, under the number the eyes give it now."""
-        middle, tall = draw.randint(15, 85), draw.randint(12, 34)
+        middle, tall = draw.randint(15, 85), draw.randint(14, 34)
         events.extend([(since, f"guest {guest} arrives {middle} {tall}"), (until, f"guest {guest} leaves"), (until + 0.01, f"guest {guest} new")])
         numbers[guest] += 1
 
@@ -1497,7 +1501,7 @@ def afternoon(draw):
             events.append((now, f"sound {at(over)}"))
             sounds += 1
         else:
-            events.append((now, f"guest {draw.choice((6, 7))} speaks {at(over)} {chat(draw, words)}"))
+            events.append((now, f"guest {draw.choice((1, 2))} speaks {at(over)} {chat(draw, words)}"))
             asides += 1
         now = over + as_it_was(draw, "quiet until the next, s")
     if hows:
@@ -1508,9 +1512,9 @@ def afternoon(draw):
             shows(9, since - 1, until + 3)
     now, guest = 10.0, 1
     while (now := now + draw.expovariate(AMONG_PEOPLE["faces a minute"] / 60)) < end - 40:
-        guest, first = guest % 5 + 1, True
+        guest, first = guest % 7 + 1, True
         since = max(now, free[guest])
-        middle, tall = draw.randint(15, 85), draw.randint(12, 34)
+        middle, tall = draw.randint(15, 85), round(as_it_was(draw, "a face is so tall"))
         while first or draw.random() < AMONG_PEOPLE["and again"]:
             until = since + as_it_was(draw, "one face number lasts, s")
             events += [(since, f"guest {guest} arrives {middle} {tall}"), (until, f"guest {guest} leaves"), (until + 0.01, f"guest {guest} new")]
