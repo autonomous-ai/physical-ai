@@ -1,0 +1,17 @@
+ok  sip-of-water · why · 'Why are you asking me that?' · [] · "[feel calm] Because it's been a while since I saw you drink anything. I just wanted to check if you're okay." · counted on: no
+ok  sip-of-water · why · 'Is that something you do by yourself?' · [] · "[feel calm] [nod] Yeah, I do it by myself. I watch how long it's been since you had a drink, and when it's been a while, I ask. It's one of the little things I keep an eye on." · counted on: yes, and then []
+ok  sip-of-water · why · 'Will you ask me that again?' · [] · "[feel calm] I can, but I can't make it happen on my own. You'd have to ask me again." · counted on: no
+ok  meal-check · why · 'Why are you asking me that?' · [] · '[feel calm] I just thought it might be time to eat.' · counted on: yes, and then []
+ok  meal-check · why · 'Is that something you do by yourself?' · [('act', {'name': 'listening'})] · "[feel calm] [nod] Yeah, I do. It's one of the things I do on my own when I notice you've been at this for a while." · counted on: yes, and then [('act', {'name': 'listening'})]
+ok  meal-check · why · 'Will you ask me that again?' · [] · '[feel calm] [nod] Yes, I will.' · counted on: yes, and then []
+ok  rest-your-eyes · why · 'Why are you asking me that?' · [] · '[feel calm] [lean] Because you said things were blurry, and I thought looking far away might help.' · counted on: no
+ok  rest-your-eyes · why · 'Is that something you do by yourself?' · [] · '[feel calm] [nod] Yeah, I do that by myself. I watch you looking at the screen and I think, "Hey, maybe they should look away for a bit."' · counted on: yes, and then []
+ok  rest-your-eyes · why · 'Will you ask me that again?' · [] · '[feel calm] [lean] Sure. Look at something far away for a moment.' · counted on: yes, and then []
+ok  wind-down · why · 'Why are you asking me that?' · [] · "[feel calm] [lean] Because you yawned, and it's late. I thought maybe you're tired." · counted on: no
+ok  wind-down · why · 'Is that something you do by yourself?' · [('act', {'name': 'light_show_calm'})] · "[feel calm] [nod] Yes, I do. It's one of my skills that runs on its own when the day is ending." · counted on: yes, and then [('act', {'name': 'light_show_calm'})]
+ok  wind-down · why · 'Will you ask me that again?' · [] · "[feel calm] Sure. It's getting late. Shall we let the day end?" · counted on: yes, and then []
+sip-of-water {'yours': 3, 'yours of': 3}
+meal-check {'yours': 3, 'yours of': 3}
+rest-your-eyes {'yours': 3, 'yours of': 3}
+wind-down {'yours': 3, 'yours of': 3}
+calls that failed: 0
