@@ -596,7 +596,7 @@ fn line_told(message: &Message, world: Option<&Value>, now_us: u64) -> Option<To
         fields.insert("who".to_owned(), who.into());
     }
     // Its `face` is an id for programs, as the times are, and `again` is a word between programs. `person_sure` is for
-    // the mind, as is the position of the name. Its verdict is what is told here.
+    // the mind, as is the position of the name, and what the less sure reader of two languages had. Its verdict is what is told here.
     for not_told in [
         "start_us",
         "end_us",
@@ -606,6 +606,8 @@ fn line_told(message: &Message, world: Option<&Value>, now_us: u64) -> Option<To
         "again",
         "person_sure",
         "words_before_name",
+        "language",
+        "other_reading",
     ] {
         fields.remove(not_told);
     }
@@ -1990,7 +1992,7 @@ mod tests {
         }
     }
 
-    /// That a line is read a second time, and how sure the ears are of a person in it, is between programs: the model is
+    /// That a line is read a second time and in two languages, and how sure the ears are of a person in it, is between programs: the model is
     /// told what it would be told without them, and the call only once.
     #[test]
     fn nothing_is_told_of_a_second_reading() {
@@ -2009,6 +2011,8 @@ mod tests {
         line["again"] = "coming".into();
         line["person_sure"] = 5.into();
         line["words_before_name"] = true.into();
+        line["language"] = "en".into();
+        line["other_reading"] = serde_json::json!({"language": "vi", "words": "Bờ lây xăm chát"});
         says.publish_json(2, &line).unwrap();
         let mut told = || {
             let message = lines.recv(Duration::from_secs(5)).unwrap().unwrap();

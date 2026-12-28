@@ -787,6 +787,42 @@ fn a_line_has_its_words_and_says_why_exactly_when_called() {
     declared("hearing/line", HearingLine::declaration());
 }
 
+/// In a home with two languages a line says in which one its words were read, and what the other reader made of it (0.540).
+#[test]
+fn a_line_read_in_two_languages_says_which_and_what_the_other_made_of_it() {
+    let open = |value: Value| serde_json::from_value::<HearingLine>(value).unwrap();
+    let line = json!({"line": "l-7", "final": true, "called": {"open": false}, "start_us": 5,
+        "words": "mấy giờ rồi", "again": "better", "language": "vi",
+        "other_reading": {"language": "en", "words": "Hey Lamp"}});
+    let read = open(line.clone());
+    assert_eq!(read.check(), Ok(()));
+    assert_eq!(serde_json::to_value(&read).unwrap(), line);
+    // At a pause, where the other reader found no word.
+    let mut alone = line.clone();
+    alone["other_reading"] = Value::Null;
+    (alone["final"], alone["until_us"]) = (json!(false), json!(9));
+    assert_eq!(open(alone).check(), Ok(()));
+    // Whatever clears the words clears both.
+    let mut cleared = line.clone();
+    (cleared["words"], cleared["again"]) = (Value::Null, json!("none"));
+    assert!(open(cleared.clone()).check().is_err());
+    cleared["language"] = Value::Null;
+    assert!(open(cleared.clone()).check().is_err());
+    cleared["other_reading"] = Value::Null;
+    assert_eq!(open(cleared).check(), Ok(()));
+    for (key, value) in [
+        ("language", json!("xx")),
+        ("language", json!("en")),
+        ("language", Value::Null),
+        ("other_reading", json!({"language": "xx", "words": "a"})),
+        ("other_reading", json!({"language": "en", "words": " "})),
+    ] {
+        let mut bad = line.clone();
+        bad[key] = value;
+        assert!(open(bad.clone()).check().is_err(), "{bad}");
+    }
+}
+
 /// At a pause an open line's words say until when they are, and the answer names that pause.
 #[test]
 fn a_pause_is_asked_on_the_open_line_and_answered_on_a_topic_of_its_own() {
