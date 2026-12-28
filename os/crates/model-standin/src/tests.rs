@@ -618,6 +618,15 @@ fn a_turn_may_ask_for_what_the_model_was_told_first() {
     };
     assert!(turn.fits(&last("You are a lamp, and these are your skills: none.")));
     assert!(!turn.fits(&last("You are a lamp. Answer with the record.")));
+    // Told in two messages, the second counts as well; what somebody says with the same words doesn't.
+    for (role, fits) in [("system", true), ("user", false)] {
+        let two = Last::of(&json!({"messages": [
+            {"role": "system", "content": "You are a lamp."},
+            {"role": role, "content": "These are your skills: none."},
+            {"role": "user", "content": "Now: he drank."},
+        ]}));
+        assert_eq!(turn.fits(&two), fits, "{role}");
+    }
 }
 
 /// The script a virtual lamp with no voice key answers from: its timer is one the schedule takes, a refused call is not
