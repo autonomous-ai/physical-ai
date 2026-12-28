@@ -948,12 +948,12 @@ fn deed_in_words(
         true => format!("as they asked (\"{}\")", quoted(&deed.words)),
         false => "as somebody asked".to_owned(),
     };
-    // With its end told, nobody has to guess any more ([`crate::outcomes::not_known`]).
+    // With its end told, or as work that the list has, nobody has to guess any more ([`crate::outcomes::not_known`]).
     let mut result = deed.result.clone();
     let lost = end.is_some_and(|end| RobotOutcome::is_not_known(end.outcome, end.why.as_deref()));
     if lost {
         result["ok"] = "maybe".into();
-    } else if end.is_some() && crate::outcomes::is_open(&result) {
+    } else if (end.is_some() || stands.is_some()) && crate::outcomes::is_open(&result) {
         crate::outcomes::settles(&mut result);
     }
     let result = &result;
@@ -1342,6 +1342,17 @@ mod tests {
                 json!({"ok": false, "state": "failed", "why": "away"}),
                 None,
                 "not done (away)",
+            ),
+            // Nobody answered for it, and the list of work has it by now: how it stands there is so.
+            (
+                json!({"ok": false, "state": "failed", "why": "no_answer"}),
+                Some("under way"),
+                "under way",
+            ),
+            (
+                json!({"ok": false, "state": "failed", "why": "no_answer"}),
+                None,
+                "not done (no_answer)",
             ),
             (json!({}), None, "not done"),
         ] {
