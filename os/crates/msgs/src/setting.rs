@@ -276,7 +276,12 @@ impl Setting {
             words.push("0 to 100".to_owned());
         }
         if self.name == QUIET_AT_NIGHT {
-            words.push("the two times as \"22:00-07:00\"".to_owned());
+            // "Half past ten to half past six" was kept as 22:30-18:30, 3 times of 6 (28 Dec).
+            words.push(
+                "the two times as \"22:00-07:00\": when they go to sleep and when they get up, a quarter to six is 05:45 unless \
+                 they sleep by day"
+                    .to_owned(),
+            );
         }
         if self.name == WORK_GOES_TO {
             words.push("a computer as your status names it".to_owned());

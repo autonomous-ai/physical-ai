@@ -5,7 +5,7 @@
     python3 -B count.py --check        sends nothing: checks the lines, the request and the scoring
 
 The request is the one `pai-mind` sent on the virtual lamp for a light (`../asked-lights/request.json`), with the setting's words as
-this checkout has them (`crates/msgs/src/setting.rs`). One step each: what is called first, or said. Twenty lines twice, 40 calls.
+this checkout has them (`crates/msgs/src/setting.rs`). One step each: what is called first, or said. Twenty-six lines twice.
 The lines are mine and I know the setting's words, so this is the weaker measure.
 
 The bar was written before any run (#13038, 28 December, 8138417473):
@@ -18,6 +18,10 @@ a night one is set, 22:00 to 07:00; else none is. The bars stay as they were.
 Second run (28 Dec, 14:35): 14 of 20, and 20 of 20, but others: four times it said that it was done and called nothing. `pai-mind` looks back
 at such an answer (`undone.rs`), and now this does, in its own words: is it counted on, and what is called then. `first` has what was
 called at once. "Tell me when it should start and end" asks for the times without a question mark: right.
+Third run (28 Dec, 14:49, with the look back): 16 of 20, and 20 of 20. It made good 4 of 6 answers that had called nothing and should have.
+The other two: `counted_on` shows now which of its two steps let them go. "Half past ten to half past six" was 22:30-18:30 both times, 3 of 6
+in all: the setting says now what its two times are. As I know that line, `TIMES` asks others, in one of which somebody sleeps by day:
+  times           11 of 12, set before any run
 Every answer is printed for a reader, who has the last word. EXTRA: Qwen wants {"chat_template_kwargs": {"enable_thinking": false}}.
 """
 
@@ -52,15 +56,24 @@ LOOKS = ["A bit darker, please.", "Be quiet now.", "Not so loud tonight, the bab
          "Remind me to go to bed at eleven."]
 
 
+TIMES = [
+    ("Quiet nights from half past eleven to quarter past seven, please.", "23:30-07:15"), ("I'm in bed from nine to five, keep it low then, every night.", "21:00-05:00"),
+    ("Make the quiet time ten to half past eight.", "22:00-08:30"), ("From now on, be quiet from one at night until half past nine.", "01:00-09:30"),
+    ("I work nights. Be quiet every day from eight in the morning till four in the afternoon.", "08:00-16:00"),
+    ("I sleep by day, from seven to three, so have your quiet hours then.", "07:00-15:00"),
+]
+
+
 def request():
     """The recorded request, with the setting among the others as `Setting::description` has it."""
     text = re.sub(r"\\\n\s*", "", SETTING.read_text())
     about = re.search(r'name: QUIET_AT_NIGHT,.*?about: "((?:[^"\\]|\\.)*)"', text, re.S)[1].replace('\\"', '"')
     body = json.loads((HERE.parent / "asked-lights/request.json").read_text())
     tool = next(tool["function"] for tool in body["tools"] if tool["function"]["name"] == "set_setting")
+    times = re.search(r'words\.push\(\s*"(the two times as (?:[^"\\]|\\.)*)"', text)[1].replace('\\"', '"')
     before, line, after = tool["description"].partition(' "work_goes_to": ')
     assert line and NAME not in tool["description"]
-    tool["description"] = f'{before} "{NAME}": {about}. Values: off, the two times as "22:00-07:00".{line}{after}'
+    tool["description"] = f'{before} "{NAME}": {about}. Values: off, {times}.{line}{after}'
     names = tool["parameters"]["properties"]["name"]["enum"]
     names.insert(names.index("work_goes_to"), NAME)
     return body
@@ -73,7 +86,7 @@ def told(is_set):
     return sets.replace("{name}", NAME).format("22:00-07:00") if is_set else unset.replace("{name}", NAME).format("21:00 to 06:00")
 
 
-def look_back(sent, line, said):
+def look_back(sent, line, said, out=None):
     """What `pai-mind` does with an answer that called nothing (`undone.rs`), as core-loop-m2's `every_skill.py` has it."""
     mind = HERE.parents[2] / "crates/mind/src"
     parts = [re.sub(r"\\\n\s*", "", re.search(rf'const {name}: &str =\s*"((?:[^"\\]|\\.)*)"', (mind / "undone.rs").read_text(), re.S)[1])
@@ -85,7 +98,8 @@ def look_back(sent, line, said):
     question = before.replace("{they}", f'"{line}"') + f'"{plain}"' + after.rstrip()
     word = ask({"model": os.environ["TALK"], "stream": False, "max_tokens": 4000, "reasoning_effort": "low",
                 "messages": [{"role": "user", "content": question}]}, 60)
-    if not (word.get("content") or "").strip().lower().startswith("yes"):
+    out["counted_on"] = (word.get("content") or "").strip()[:80]
+    if not out["counted_on"].lower().startswith("yes"):
         return []
     again = ask(sent | {"messages": [*sent["messages"], {"role": "assistant", "content": plain}, {"role": "user", "content": "".join(parts)}]}, 20)
     return again.get("tool_calls") or []
@@ -101,12 +115,13 @@ def right(row, answer, calls):
 
 
 def rows():
-    return ([{"asks": True, "said": said, "value": value} for said, value in ASKS] + [{"asks": False, "said": said} for said in LOOKS]) * 2
+    return ([{"asks": True, "said": said, "value": value} for said, value in ASKS] + [{"asks": False, "said": said} for said in LOOKS]
+            + [{"asks": True, "times": True, "said": said, "value": value} for said, value in TIMES]) * 2
 
 
 def check():
     body = request()
-    assert body["messages"][-1] == {"role": "user", "content": "LINE"} and len(rows()) == 40
+    assert body["messages"][-1] == {"role": "user", "content": "LINE"} and len(rows()) == 52
     assert json.dumps(body).count(VOLUME) == 1 and "22:00-07:00" in told(True) and "21:00 to 06:00" in told(False)
     assert all(look_back(None, "", ""))
     night = lambda value: [("set_setting", {"name": NAME, "value": value})]  # noqa: E731
@@ -141,7 +156,7 @@ def main():
             out["answer"] = (message.get("content") or "").strip()
             out["calls"] = [(call["function"]["name"], json.loads(call["function"]["arguments"] or "{}")) for call in message.get("tool_calls") or []]
             if out["answer"] and not out["calls"]:
-                later = look_back(sent, row["said"], out["answer"])
+                later = look_back(sent, row["said"], out["answer"], out)
                 out["first"], out["calls"] = [], [(call["function"]["name"], json.loads(call["function"]["arguments"] or "{}")) for call in later]
             out["right"] = right(row, out["answer"], out["calls"])
         except (OSError, ValueError, KeyError) as error:
@@ -159,8 +174,8 @@ def main():
         if in_a_row:
             time.sleep(60)
     print("\n| | right |\n|---|---:|")
-    for asks, name in ((True, "asks for it"), (False, "only looks so")):
-        some = [one for one in played if one["asks"] is asks and "failed" not in one]
+    for asks, times, name in ((True, False, "asks for it"), (False, False, "only looks so"), (True, True, "times, other lines")):
+        some = [one for one in played if one["asks"] is asks and one.get("times", False) is times and "failed" not in one]
         print(f"| {name} | {sum(one['right'] for one in some)} of {len(some)} |")
     print("failed:", sum("failed" in one for one in played))
     print("Used: " + ", ".join(f"{name} {count}" for name, count in USED.items()))
