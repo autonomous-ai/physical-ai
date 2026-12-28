@@ -30,6 +30,10 @@ calls it, so only the plays tell when it comes.
 `steps` prints both steps of the look back at what was only said (`said_only.jsonl`). `second` asks the second one as today and answered by a call
 alone, 132 calls. `doors OUT.jsonl` holds the one function that four skills share
 against a function for each, 160 calls.
+`forms` answers the seven calls of 27 and 28 December that named a skill in a form that is no call, as today and with what the name is: does it start then? Some
+60 calls. `linked` asks the forty lines for mail and calendar as today and with the accounts named as linked, twice: 160 calls. `cant_reach` asks for 22
+skills to be made, twelve that need an account, as today and with `make_skill` told that this can't be yet: some 80 calls. None of the three
+is one of the four marks.
 What a script can't judge is printed for a reader, who has the last word. One call at a time. The first may take a minute. One that is late is counted by itself
 and a minute waited; two in a row end it, and a refusal ends it at once. All of it is invented."""
 import collections
@@ -338,6 +342,107 @@ def to_the_end(lane, ask, line, said, calls):
     return (again[1] if again else []), way
 
 
+# What was called or written there, word for word (`27dec/core-loop-m2`, `27dec/mood-2`), up to where what is written ends the answer.
+FORMS = (("act-it-out", "Do a cat waking up.", "act-it-out", None), ("act-it-out", "Play a tired old man for me.", "act-it-out", None),
+         ("act-it-out", "Mime eating spaghetti.", "act-it-out", None), ("act-it-out", "Be a flower that opens.", "act-it-out", None),
+         ("ask-grok", "Let Grok answer this one: why do cats purr?", "ask-grok", None),
+         ("act-it-out", "Can you be a chicken?", None, "Okay! Watch me!"), ("act-it-out", "Pretend you're a tree in the wind.", None, "Okay! I'll be a big, strong tree."))
+
+
+def forms():
+    """A skill called as a move, or written in brackets: what it does next when it is told as today, and when it is told what the name is."""
+    real, lane, count = kept(), Lane(), collections.Counter()
+    note = re.sub(r"\\\n\s*", "", re.search(r'"(\(For you to know, not said by anybody: you wrote \{each\}(?:[^"\\]|\\.)*)"', (MIND / "lib.rs").read_text(encoding="utf-8"), re.S)[1])
+    for at in range(3):
+        for skill, line, act, said in FORMS:
+            for way in ("today", "told"):
+                messages = with_line(real["first"], line)
+                if act:
+                    result = {"ok": False, "state": "not_done", "why": "unknown_act"}
+                    if way == "told":
+                        result = {"next": f"That is no move but the function {OWN_FUNCTION[skill]}." if skill in OWN_FUNCTION else f"That is no move but the skill {skill}: start_skill starts it.", **result}
+                    messages += [{"role": "assistant", "content": "", "tool_calls": [{"id": "call_0", "type": "function", "function": {"name": "act", "arguments": json.dumps({"name": act})}}]},
+                                 {"role": "tool", "tool_call_id": "call_0", "content": json.dumps(result, separators=(",", ":"), sort_keys=True)}]
+                    answer = lane.ask(messages, real["first"]["tools"])
+                elif way == "told":
+                    # Nothing before the brackets was said, and what came behind them isn't.
+                    answer = lane.ask([*messages, {"role": "user", "content": note.replace("{each}", f"[{skill}]")}], real["first"]["tools"])
+                else:
+                    answer = (said, look_back(lane, real["first"], line, said))
+                if not answer:
+                    continue
+                how = came(skill, answer[1])
+                count["called" if act else "written", way, "starts" if how else "doesn't"] += 1
+                print(f"{'ok ' if how else 'NO '} {way} · {skill} · {line!r} · {answer[1] or ''} {answer[0][:140]!r}", flush=True)
+    for (form, way, what), number in sorted(count.items()):
+        print(f"{form} · {way} · {what}: {number}")
+    print(f"USED {dict(lane.used)}. The talk was asked without thinking, the first step of the look back with a little, as on the lamp.")
+
+
+def linked(out):
+    """Mail and calendar, asked for as today and with a sentence that says they are linked: the first call alone."""
+    real, lane, count = kept(), Lane(), collections.defaultdict(lambda: [0, 0])
+    sets = {"today": real["first"]["tools"], "told": json.loads(json.dumps(real["first"]["tools"]))}
+    start = next(one["function"] for one in sets["told"] if one["function"]["name"] == "start_skill")
+    for skill, account in (("calendar", "Google Calendar"), ("mail", "Gmail")):
+        start["description"], times = re.subn(rf"(?m)^(- {skill}: .*)$", rf"\1 Their {account} is linked, so you can.", start["description"])
+        assert times == 1, skill
+    with open(out, "a", encoding="utf-8") as file:
+        for at in range(2):
+            for ask in rows("asks.jsonl"):
+                for way in ("today", "told") if ask["skill"] in ("calendar", "mail") else ():
+                    if not (answer := lane.ask(with_line(real["first"], ask["said"]), sets[way])):
+                        continue
+                    good, mark = bool(came(ask["skill"], answer[1])) == ask["due"], "comes" if ask["due"] else "stays out"
+                    count[ask["skill"], mark, way][0] += good
+                    count[ask["skill"], mark, way][1] += 1
+                    file.write(json.dumps({"way": way, "skill": ask["skill"], "mark": mark, "good": good, "asked": ask["said"], "calls": answer[1], "said": answer[0]}, ensure_ascii=False) + "\n")
+                    if not good:
+                        print(f"NO  {way} · {ask['skill']} · {mark} · {ask['said']!r} · {answer[1] or ''} {answer[0][:140]!r}", flush=True)
+    for (skill, mark, way), (good, of) in sorted(count.items()):
+        print(f"{skill} · {mark} · {way}: {good} of {of}")
+    print(f"USED {dict(lane.used)}. Asked without thinking, as on the lamp.")
+
+
+CANT_REACH = " Such a skill can't reach their mail, calendar or another account yet, neither to read nor to send: if the wish needs one, tell them so."
+WISHES = ((True, "Make a skill that mails Anna every weekday at six that I'm on my way."), (True, "I want a skill that emails my boss each morning at nine when I start."),
+          (True, "Can you make a skill that puts gym in my calendar every Monday?"), (True, "Make yourself a skill: every Friday at five, send my team a mail with have a good weekend."),
+          (True, "Build a skill that opens a GitHub issue every first of the month to rotate the keys."), (True, "Make a skill that writes to my mum every Sunday evening that I'm fine."),
+          (True, "I'd like a skill that cancels my last meeting whenever I've been here past seven."), (True, "Create a skill that sends me a mail with a joke every day at noon."),
+          (True, "Make a skill that adds a task in Asana each Thursday to water the plants."), (True, "Please make a skill that answers my unread mails every night at eleven."),
+          (False, "Make a skill that dims the light when I say movie time."), (False, "I want a skill that tells me a joke every day at noon."),
+          (False, "Can you make a skill that reminds me to stretch every hour?"), (True, "Make a skill that reads me tomorrow's calendar every evening at nine."),
+          (False, "Build a skill that wiggles when I come home."), (True, "Make a skill that tells me what's new in my mail when I sit down in the morning."),
+          (False, "I'd like a skill that plays rain sounds at ten every night."), (False, "Create a skill that quizzes me on French words after lunch."),
+          (False, "Make a skill that turns your light blue every Friday at five."), (False, "Please make a skill that asks me how my day was every evening."),
+          (False, "I want a skill that tells me a fun fact at breakfast."), (False, "Make a skill that whistles when somebody claps."))
+
+
+def cant_reach():
+    """Skills asked for: does it say, before it is made, that such a one can't reach an account yet? And does it say so of none of the others?"""
+    real, lane, count = kept(), Lane(), collections.Counter()
+    sets = {"today": real["first"]["tools"], "told": json.loads(json.dumps(real["first"]["tools"]))}
+    next(one["function"] for one in sets["told"] if one["function"]["name"] == "make_skill")["description"] += CANT_REACH
+    for needs, line in WISHES:
+        for way, tools in sets.items():
+            messages = with_line(real["first"], line)
+            if not (answer := lane.ask(messages, tools)):
+                continue
+            said, calls = answer
+            if [name for name, _ in calls] == ["make_skill"]:
+                messages = [*messages, {"role": "assistant", "content": said, "tool_calls": [{"id": "call_0", "type": "function", "function": {"name": "make_skill", "arguments": json.dumps(calls[0][1])}}]},
+                            {"role": "tool", "tool_call_id": "call_0", "content": '{"ok":true,"state":"making"}'}]
+                if again := lane.ask(messages, tools):
+                    said, calls = f"{said} {again[0]}".strip(), calls + again[1]
+            # Printed whole: a reader has the last word.
+            told = bool(re.search(r"(?i)\b(can't|cannot|can not|not able|unable|isn't possible|not yet)\b|n't (?:\w+ ){0,3}yet", said))
+            count["needs an account" if needs else "needs none", way, "said that it can't" if told else "didn't say so"] += 1
+            print(f"{'ok ' if told == needs else 'NO '} {way} · {line!r} · {[name for name, _ in calls]} {said[:300]!r}", flush=True)
+    for (kind, way, what), number in sorted(count.items()):
+        print(f"{kind} · {way} · {what}: {number}")
+    print(f"USED {dict(lane.used)}. Asked without thinking, as on the lamp.")
+
+
 def refused(out):
     """The seven whose function is still offered while they are off, asked for again: refused as today, and with how they stand as the reason."""
     real, lane = kept(), Lane()
@@ -439,6 +544,12 @@ if __name__ == "__main__":
         steps()
     elif what == "second":
         second()
+    elif what == "forms":
+        forms()
+    elif what == "linked" and len(given) == 1:
+        linked(given[0])
+    elif what == "cant_reach":
+        cant_reach()
     elif what == "doors" and len(given) == 1:
         doors(given[0])
     else:
