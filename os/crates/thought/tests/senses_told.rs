@@ -693,9 +693,9 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
         ], checked!(HearingTurn)),
         // Heard whole.
         sense(Input::HearingLine, [
-            HearingLine { face: Some("7".into()), faced: true, opened: Some(OpenedBy::Person), sound: Some(HeardSound { for_ms: 900, over_room_db: Some(12), heard_by: Some(HeardBy::Nova), early: true, voice: Some(1), finished: None, named: false }),
+            HearingLine { face: Some("7".into()), faced: true, opened: Some(OpenedBy::Person), sound: Some(HeardSound { for_ms: 900, over_room_db: Some(12), heard_by: Some(HeardBy::Nova), early: true, voice: Some(1), finished: None, named: false, sure: None }),
                 person_sure: Some(90), who: Some(0), ..line(at_us, "l-1", Some("is my tea ready")) },
-            HearingLine { face: Some("8".into()), faced: false, opened: Some(OpenedBy::Touch), sound: Some(HeardSound { for_ms: 2_900, over_room_db: Some(3), heard_by: Some(HeardBy::Parakeet), early: false, voice: Some(2), finished: None, named: false }),
+            HearingLine { face: Some("8".into()), faced: false, opened: Some(OpenedBy::Touch), sound: Some(HeardSound { for_ms: 2_900, over_room_db: Some(3), heard_by: Some(HeardBy::Parakeet), early: false, voice: Some(2), finished: None, named: false, sure: None }),
                 person_sure: Some(20), who: Some(1), start_us: ago(5_000), called: Called { open: false, why: None }, ..line(at_us, "l-2", Some("what a day")) },
         ], checked!(HearingLine)).together(&["called"]).once(),
         // Words of need, and a second reading.
@@ -728,13 +728,13 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
         ], checked!(HearingLine)).once(),
         // How it sounded as they stopped.
         sense(Input::HearingLine, [
-            HearingLine { r#final: false, until_us: Some(ago(300)), sound: Some(HeardSound { for_ms: 900, over_room_db: None, heard_by: None, early: false, voice: None, finished: Some(12), named: false }), ..line(at_us, "l-1", Some("is my tea")) },
-            HearingLine { r#final: false, until_us: Some(ago(300)), sound: Some(HeardSound { for_ms: 900, over_room_db: None, heard_by: None, early: false, voice: None, finished: Some(96), named: false }), ..line(at_us, "l-1", Some("is my tea")) },
+            HearingLine { r#final: false, until_us: Some(ago(300)), sound: Some(HeardSound { for_ms: 900, over_room_db: None, heard_by: None, early: false, voice: None, finished: Some(12), named: false, sure: None }), ..line(at_us, "l-1", Some("is my tea")) },
+            HearingLine { r#final: false, until_us: Some(ago(300)), sound: Some(HeardSound { for_ms: 900, over_room_db: None, heard_by: None, early: false, voice: None, finished: Some(96), named: false, sure: None }), ..line(at_us, "l-1", Some("is my tea")) },
         ], checked!(HearingLine)).once(),
         // The name read by itself.
         sense(Input::HearingLine, [
-            HearingLine { sound: Some(HeardSound { for_ms: 900, over_room_db: None, heard_by: None, early: false, voice: None, finished: None, named: true }), ..line(at_us, "l-1", Some("is my tea ready")) },
-            HearingLine { sound: Some(HeardSound { for_ms: 900, over_room_db: None, heard_by: None, early: false, voice: None, finished: None, named: false }), ..line(at_us, "l-1", Some("is my tea ready")) },
+            HearingLine { sound: Some(HeardSound { for_ms: 900, over_room_db: None, heard_by: None, early: false, voice: None, finished: None, named: true, sure: None }), ..line(at_us, "l-1", Some("is my tea ready")) },
+            HearingLine { sound: Some(HeardSound { for_ms: 900, over_room_db: None, heard_by: None, early: false, voice: None, finished: None, named: false, sure: None }), ..line(at_us, "l-1", Some("is my tea ready")) },
         ], checked!(HearingLine)).once(),
         sense(Input::HearingLine, [
             HearingLine { r#final: false, ..line(at_us, "l-1", Some("is my tea")) },

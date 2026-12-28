@@ -2096,7 +2096,7 @@ impl World {
             let list = &mut self.grown.happened;
             let work = self.grown.work.as_deref().unwrap_or_default();
             let has_work = (work.iter()).any(|work| list.line_of(work) == Some(&known.of));
-            list.voice_is(&known.of, known.voice, has_work);
+            list.voice_is(known, has_work);
         }
     }
 

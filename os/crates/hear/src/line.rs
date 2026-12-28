@@ -52,6 +52,8 @@ struct Told {
     person_sure: Option<u8>,
     /// Whose voice it is, by its passing number.
     voice: Option<u64>,
+    /// How sure that is.
+    sure: Option<u8>,
     /// The loudest 100 ms of it over the room's own quiet.
     over_room_db: Option<u8>,
     opened: OpenedBy,
@@ -153,6 +155,7 @@ impl Told {
             voice: self.voice,
             finished: None,
             named: self.named,
+            sure: self.sure,
         }
     }
 
@@ -244,6 +247,7 @@ impl Lines {
             named: false,
             person_sure: None,
             voice: None,
+            sure: None,
             over_room_db: None,
             opened,
         };
@@ -514,12 +518,12 @@ impl Lines {
     }
 
     /// `line` is said in this voice, or it is like nobody's. False for one that has been told already.
-    pub fn voice(&mut self, line: &str, voice: Option<u64>) -> bool {
+    pub fn voice(&mut self, line: &str, voice: Option<u64>, sure: Option<u8>) -> bool {
         let mut told = self.open.iter_mut().chain(&mut self.ended);
         let Some(told) = told.find(|told| told.line == line) else {
             return false;
         };
-        told.voice = voice;
+        (told.voice, told.sure) = (voice, sure);
         true
     }
 

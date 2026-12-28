@@ -47,7 +47,7 @@ acts on those; only the comparison reads them.
 | `line`, `final`, `start_us`, `words`, `words_unknown`, `until_us` | `pai-hear` | `pai-voice` |
 | `person_sure` | `pai-hear`, from `pai-ears` | nobody |
 | `sound.for_ms`, `sound.heard_by`, `sound.early` | `pai-hear` | `pai-voice` |
-| `sound.voice`, whose voice it was | `pai-hear`, from `pai-same-voice` | `pai-voice` |
+| `sound.voice`, whose voice it was, and `sound.sure`, how sure that is ([0.548](contract/0.548.md)) | `pai-hear`, from `pai-same-voice` | `pai-voice` |
 | `sound.finished`, how sure Smart Turn is by their voice alone that they had finished, at a pause (contract 0.546) | `pai-hear` | nobody |
 | `sound.named`, that the piece up to something like the lamp's name, read by itself, calls it (contract 0.547) | `pai-hear` | nobody |
 | `sound.over_room_db` | `pai-hear`, from `ears/level`: the loudest 100 ms of the line over the room's own quiet, by when they sounded, so a single short word has it too. Absent where the lamp itself spoke | `pai-voice` copies it |
@@ -301,8 +301,9 @@ told apart by this.
 `pai-same-voice` (`voices/whose`, [contract 0.332](contract/0.332.md)), once for each line. That program makes a print of the
 voice and says which of those heard lately it is, by a passing number, never who somebody is. The number goes with the line's
 `sound`, at a pause and at its end, and no words wait for it. With the second line of a voice it is known whose the first one was,
-and `voices` on the next line says so ([contract 0.512](contract/0.512.md)). A line with less than 1.2 s of speech has none, and neither has one the
-lamp itself sounded in. So the judge is told "voice A" and "voice B" where nobody was seen speaking.
+and `voices` on the next line says so ([contract 0.512](contract/0.512.md)). A line with less than 1.2 s of speech, and at
+least 0.5 s, has the number only of a voice that is known already; where that comes
+after its pause has been told, it goes with the next line and changes nothing of this one. A shorter one has none, and neither has one the lamp itself sounded in. So the judge is told "voice A" and "voice B" where nobody was seen speaking.
 
 **A paired computer opens a line** (`hearing/open`, [contract 0.316](contract/0.316.md)): whoever speaks next speaks to
 the lamp, without its name. `pai-hear` hears as always and says that line with `opened: computer`; `pai-control`, which

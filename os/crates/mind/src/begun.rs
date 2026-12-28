@@ -992,7 +992,7 @@ impl Mind {
                 let by = crate::owed::Speaks {
                     person,
                     face,
-                    voice: line.voice.filter(|_| line.face.is_none()),
+                    voice: line.known_by_voice(),
                 };
                 let whose = crate::owed::answerer(&work, by, world, private)?;
                 // The last word of work that ended has a number of its own.
@@ -1145,7 +1145,7 @@ impl Mind {
                         crate::owed::Speaks {
                             person: person.as_deref(),
                             face,
-                            voice: line.voice.filter(|_| line.face.is_none()),
+                            voice: line.known_by_voice(),
                         },
                         world,
                         self.senses.private_room(),

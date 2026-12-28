@@ -124,6 +124,8 @@ pub struct EarlierLine {
     pub early: bool,
     /// As [`Line::voice`].
     pub voice: Option<u64>,
+    /// As [`Line::sure`].
+    pub sure: Option<u8>,
 }
 
 /// What a line was said over, and when it ended ([`Line::was`]), as its settled `call/verdict` says.
@@ -188,6 +190,8 @@ pub struct Line {
     /// Whose voice it was among those heard lately, a passing number ([`pai_msgs::HeardSound::voice`]):
     /// told of only beside another line ([`whose::Same`]).
     pub voice: Option<u64>,
+    /// How sure that number is ([`pai_msgs::HeardSound::sure`]): a yes goes by it only where it is known.
+    pub sure: Option<u8>,
 }
 
 impl Line {
@@ -243,6 +247,8 @@ impl Line {
             was,
             early,
             voice,
+            // It counts where the number does, and is known with it.
+            sure: _,
         } = self;
         // When it ended is told to nobody.
         let over = |was: &Option<LineWas>| (was.clone()).map(|was| (was.over, was.stop_sound));
@@ -5680,10 +5686,11 @@ impl Mind {
         Some(kept.by.clone())
     }
 
-    /// The number of the voice that said `line`, where no face was seen saying it. Blocking.
+    /// The number of the voice that said `line`, where no face was seen saying it and it is known. Blocking.
     pub(crate) fn voice_said(&self, line: &str) -> Option<u64> {
         let heard = self.senses.heard_line(line)?;
-        heard.sound.filter(|_| heard.face.is_none())?.voice
+        let sound = heard.sound.filter(|_| heard.face.is_none())?;
+        pai_msgs::HeardSound::surely(sound.voice, sound.sure)
     }
 
     /// `line` as the voice told it; none once it is let go of, by a forget or a new start.
