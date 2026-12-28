@@ -12383,6 +12383,14 @@ impl Engine {
         Ok(run)
     }
 
+    /// Whether the function `name` turns skills (a `[stop]`): [`Self::tool_with_requested_audio`] has then done and
+    /// kept it by the time it returns, where of any other call it only says what is to be made.
+    pub fn turns_skills(&self, name: &str) -> bool {
+        self.skills
+            .iter()
+            .any(|skill| skill.stop.as_ref().is_some_and(|stop| stop.tool == name))
+    }
+
     /// The runtime's explicit opt-in; the private spoken context is still
     /// required by the offer authority before the result can leave Skills.
     /// Nothing is marked: once the run really starts (past the program's
