@@ -1,0 +1,82 @@
+# before: 5a6dec2bbd, its lists behind the hour alone, 04:48 to 05:38
+| pictures with it | thoughts | the whole answer, ms, in the middle | nine in ten | within 2 s |
+|---|---:|---:|---:|---:|
+| all | 1155 | 2279 | 3024 | 147 of 1155 (13 of 100) |
+| 0 | 13 | 1422 | 1776 | 13 of 13 (100 of 100) |
+| 2 | 13 | 1974 | 2624 | 7 of 13 (54 of 100) |
+| 3 | 2 | 2013 | 2013 | 1 of 2 (50 of 100) |
+| 5 | 1 | 3358 | 3358 | 0 of 1 (0 of 100) |
+| 8 | 73 | 2296 | 2881 | 10 of 73 (14 of 100) |
+| 9 | 742 | 2309 | 3014 | 71 of 742 (10 of 100) |
+| 10 | 311 | 2249 | 3091 | 45 of 311 (14 of 100) |
+
+| the world has | it says somebody is there |
+|---|---:|
+| somebody there | 967 of 969 (100 of 100) |
+| nobody there | 6 of 186 (3 of 100) |
+| a face was in view a minute or more ago, or never | 6 of 186 (3 of 100) |
+| an older picture too, and its words before: nobody named | 0 of 114 (0 of 100) |
+| an older picture too, and its words before: somebody | 5 of 7 (71 of 100) |
+| its own words before: nobody named | 1 of 179 (1 of 100) |
+| its own words before: somebody | 5 of 7 (71 of 100) |
+| the newest alone, and its words before: nobody named | 1 of 65 (2 of 100) |
+| with it went: an older picture too | 5 of 121 (4 of 100) |
+| with it went: the newest alone | 1 of 65 (2 of 100) |
+
+| its thoughts | the same as one in the last 10 min | as the one right before | as five or more | word for word |
+|---|---:|---:|---:|---:|
+| all | 512 of 1148 (45 of 100) | 116 of 1148 (10 of 100) | 161 of 1148 (14 of 100) | 200 of 1148 (17 of 100) |
+| it only thinks, so 1.0 since 7757a014c1 | 145 of 256 (57 of 100) | 27 of 256 (11 of 100) | 43 of 256 (17 of 100) | 55 of 256 (21 of 100) |
+| begun by the clock | 464 of 1023 (45 of 100) | 109 of 1023 (11 of 100) | 153 of 1023 (15 of 100) | 185 of 1023 (18 of 100) |
+| nothing else new | 95 of 195 (49 of 100) | 17 of 195 (9 of 100) | 21 of 195 (11 of 100) | 27 of 195 (14 of 100) |
+| its note says something else, or nothing | 457 of 1045 (44 of 100) | 98 of 1045 (9 of 100) | 151 of 1045 (14 of 100) | 177 of 1045 (17 of 100) |
+| begun by something that happened | 48 of 125 (38 of 100) | 7 of 125 (6 of 100) | 8 of 125 (6 of 100) | 15 of 125 (12 of 100) |
+| something new | 417 of 953 (44 of 100) | 99 of 953 (10 of 100) | 140 of 953 (15 of 100) | 173 of 953 (18 of 100) |
+| its note says the same already | 55 of 103 (53 of 100) | 18 of 103 (17 of 100) | 10 of 103 (10 of 100) | 23 of 103 (22 of 100) |
+| it is asked what it wants, so 0.3 | 367 of 892 (41 of 100) | 89 of 892 (10 of 100) | 118 of 892 (13 of 100) | 145 of 892 (16 of 100) |
+
+# the warm one: c3f5b7c908, its evening, settings24, asleep24, eight fresh calls, 05:42 to 06:42
+| pictures with it | thoughts | the whole answer, ms, in the middle | nine in ten | within 2 s |
+|---|---:|---:|---:|---:|
+| all | 1202 | 2293 | 3060 | 174 of 1202 (14 of 100) |
+| 0 | 85 | 1333 | 1924 | 80 of 85 (94 of 100) |
+| 1 | 6 | 2330 | 4317 | 2 of 6 (33 of 100) |
+| 2 | 116 | 2067 | 2712 | 48 of 116 (41 of 100) |
+| 3 | 1 | 3006 | 3006 | 0 of 1 (0 of 100) |
+| 4 | 3 | 1996 | 2120 | 2 of 3 (67 of 100) |
+| 5 | 1 | 2220 | 2220 | 0 of 1 (0 of 100) |
+| 6 | 2 | 2074 | 2074 | 0 of 2 (0 of 100) |
+| 7 | 4 | 2122 | 2362 | 0 of 4 (0 of 100) |
+| 8 | 82 | 2522 | 3151 | 8 of 82 (10 of 100) |
+| 9 | 755 | 2379 | 3131 | 29 of 755 (4 of 100) |
+| 10 | 147 | 2381 | 3110 | 5 of 147 (3 of 100) |
+
+| the world has | it says somebody is there |
+|---|---:|
+| somebody there | 976 of 1021 (96 of 100) |
+| nobody there | 30 of 181 (17 of 100) |
+| a face was in view 10 to 60 s ago | 4 of 4 (100 of 100) |
+| a face was in view a minute or more ago, or never | 22 of 173 (13 of 100) |
+| a face was in view under 10 s ago | 4 of 4 (100 of 100) |
+| an older picture too, and its words before: nobody named | 1 of 66 (2 of 100) |
+| an older picture too, and its words before: somebody | 3 of 5 (60 of 100) |
+| its own words before: nobody named | 13 of 154 (8 of 100) |
+| its own words before: none | 0 of 2 (0 of 100) |
+| its own words before: somebody | 17 of 25 (68 of 100) |
+| the newest alone, and its words before: nobody named | 12 of 88 (14 of 100) |
+| the newest alone, and its words before: none | 0 of 2 (0 of 100) |
+| the newest alone, and its words before: somebody | 14 of 20 (70 of 100) |
+| with it went: an older picture too | 4 of 71 (6 of 100) |
+| with it went: the newest alone | 26 of 110 (24 of 100) |
+
+| its thoughts | the same as one in the last 10 min | as the one right before | as five or more | word for word |
+|---|---:|---:|---:|---:|
+| all | 274 of 1194 (23 of 100) | 48 of 1194 (4 of 100) | 21 of 1194 (2 of 100) | 69 of 1194 (6 of 100) |
+| it is asked what it wants, so 0.3 | 238 of 900 (26 of 100) | 45 of 900 (5 of 100) | 19 of 900 (2 of 100) | 68 of 900 (8 of 100) |
+| begun by the clock | 235 of 1042 (23 of 100) | 43 of 1042 (4 of 100) | 21 of 1042 (2 of 100) | 57 of 1042 (5 of 100) |
+| something new | 177 of 787 (22 of 100) | 31 of 787 (4 of 100) | 11 of 787 (1 of 100) | 45 of 787 (6 of 100) |
+| its note says something else, or nothing | 249 of 1105 (23 of 100) | 38 of 1105 (3 of 100) | 20 of 1105 (2 of 100) | 60 of 1105 (5 of 100) |
+| nothing else new | 97 of 407 (24 of 100) | 17 of 407 (4 of 100) | 10 of 407 (2 of 100) | 24 of 407 (6 of 100) |
+| begun by something that happened | 39 of 152 (26 of 100) | 5 of 152 (3 of 100) | 0 of 152 (0 of 100) | 12 of 152 (8 of 100) |
+| its note says the same already | 25 of 89 (28 of 100) | 10 of 89 (11 of 100) | 1 of 89 (1 of 100) | 9 of 89 (10 of 100) |
+| it only thinks, so 1.0 since 7757a014c1 | 36 of 294 (12 of 100) | 3 of 294 (1 of 100) | 2 of 294 (1 of 100) | 1 of 294 (0 of 100) |
