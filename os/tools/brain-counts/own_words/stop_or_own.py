@@ -81,7 +81,7 @@ def too_long(*_):
 
 def ask(system, user):
     body = {"model": os.environ["MODEL"], "reasoning_effort": "none", "temperature": 0, "max_tokens": MOST_OUT,
-            "messages": [{"role": "system", "content": system.rstrip()}, {"role": "user", "content": user}]}
+            "messages": [*([{"role": "system", "content": system.rstrip()}] if system else []), {"role": "user", "content": user}]}
     request = urllib.request.Request(
         os.environ["URL"], json.dumps(body).encode(),
         {"Content-Type": "application/json", "User-Agent": "stop-or-own-count", "Authorization": f"Bearer {os.environ['KEY']}"})

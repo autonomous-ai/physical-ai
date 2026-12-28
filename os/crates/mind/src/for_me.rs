@@ -48,7 +48,7 @@ const OWN_WORDS: &str = include_str!("own_words.md");
 const STOP_WORD: &str = include_str!("stop_word.md");
 const OWN_WORD: &str = include_str!("own_word.md");
 const LEFT_OVER: &str = include_str!("left_over.md");
-const STOP_WHAT: &str = include_str!("stop_what.md");
+const STOPS_THAT: &str = include_str!("stops_that.md");
 /// Whether they answer what the lamp asked ([`answers_it`]).
 pub const ANSWERS: &str = include_str!("answers.md");
 /// The question at a pause.
@@ -874,38 +874,47 @@ pub async fn told_to_stop(
     Ok((!its_own).then_some(want))
 }
 
-/// Whether whoever had the lamp fall silent by `words` wants anything more of it than that. Two small questions side by side:
-/// whether anything is left that they want, and whether what is to stop is something else than its talk. In one, "Stop the timer."
-/// left nothing in 17 of 20 (#13080, 29 Dec).
-pub async fn wants_more(model: &dyn Model, words: &str) -> Result<bool, NoAnswer> {
-    let small = |system: &str, what: &'static str, asks: &str| {
-        let told = format!("They said: {}\n{asks}", quoted(words));
-        one_word(
-            model,
-            Ask::line(system.trim_end(), &told, Vec::new()).of(what, A_WORD),
-        )
-    };
-    let (left, stops) = tokio::join!(
-        small(
-            LEFT_OVER,
-            "whether they want more than quiet",
-            "Is anything left that they want of the lamp?"
-        ),
-        small(
-            STOP_WHAT,
-            "what is to stop",
-            "What is to stop or to hold on?"
-        ),
+/// Whether whoever had the lamp fall silent by `words` wants anything more of it than that: something else too, or one of the
+/// `things` they asked for earlier to stop as well. Of each by itself, side by side: for "Stop the timer." nothing was left in 17 of
+/// 20, and what else there was to stop the model couldn't say untold (#13080, 29 Dec).
+pub async fn wants_more(
+    model: &dyn Model,
+    words: &str,
+    things: &[String],
+) -> Result<bool, NoAnswer> {
+    let told = format!(
+        "They said: {}\nIs anything left that they want of the lamp?",
+        quoted(words)
     );
-    let says = |word: &Result<String, NoAnswer>, yes: &str| {
-        word.as_ref()
-            .is_ok_and(|word| word.eq_ignore_ascii_case(yes))
-    };
-    if says(&left, "more") || says(&stops, "other") {
-        return Ok(true);
+    let left = Ask::line(LEFT_OVER.trim_end(), &told, Vec::new());
+    let left = model.ask(left.of("whether they want more than quiet", A_WORD));
+    let asked: Vec<_> = (things.iter())
+        .map(|thing| model.ask(stops_that(words, thing)))
+        .collect();
+    for one in asked {
+        // With no answer it isn't what they meant.
+        if (first_word_of(one).await).is_ok_and(|word| word.eq_ignore_ascii_case("yes")) {
+            return Ok(true);
+        }
     }
-    // One that says no needs the other's no.
-    left.and(stops).map(|_| false)
+    match first_word_of(left).await?.to_ascii_lowercase().as_str() {
+        "more" => Ok(true),
+        "nothing" => Ok(false),
+        _ => Err(NoAnswer(NoAnswer::ANOTHER_WORD.into())),
+    }
+}
+
+/// Whether they mean `thing`, which stands, by `words`.
+fn stops_that(words: &str, thing: &str) -> Ask {
+    // Each place is filled once: words that look like one stay words.
+    let (before, after) = (STOPS_THAT.trim_end().split_once("{words}")).unwrap_or((STOPS_THAT, ""));
+    let (between, after) = after.split_once("{thing}").unwrap_or((after, ""));
+    let text = format!("{before}{}{between}{thing}{after}", quoted(words));
+    Ask {
+        messages: vec![serde_json::json!({"role": "user", "content": text})],
+        ..Ask::default()
+    }
+    .of("whether they mean what stands", A_WORD)
 }
 
 /// Whether the line answers what the lamp asked: asked by itself, and only while nobody has. Among six to choose from the talk's

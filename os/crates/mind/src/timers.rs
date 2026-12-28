@@ -236,6 +236,16 @@ pub(crate) fn by_words(ahead: &ScheduleNext, to: To<'_>) -> Vec<String> {
         .collect()
 }
 
+/// Each still to come, whoever set it, also one without a name: to ask which of them is meant, and never to tell anybody.
+pub(crate) fn each(ahead: &ScheduleNext) -> Vec<String> {
+    (ahead.items.iter())
+        .map(|item| match item.text.trim() {
+            "" => kind(item).to_owned(),
+            text => format!("{} {}", kind(item), json!(text)),
+        })
+        .collect()
+}
+
 fn kind(item: &ScheduledItem) -> &'static str {
     match item.kind {
         ScheduledKind::Timer => "a timer",

@@ -1168,7 +1168,7 @@ def aims_the_focus(messages, report, speed=1.0):
 # The small questions the mind asks beside a talk, of the same model: each quotes their words, so a count of the talks isn't a
 # count of what holds their line. The virtual lamp answers them itself (`SMALL_QUESTIONS`, crates/sim/src/brain.rs).
 SMALL_QUESTIONS = ("waits_new", "waits_over", "waits_still", "may_be_hurt", "same_again", "guest", "guest-wait", "counts_on",
-                   "rest", "rest_first", "rest_later", "same_job", "still_on", "own_words", "own_word", "stop_word", "left_over", "stop_what",
+                   "rest", "rest_first", "rest_later", "same_job", "still_on", "own_words", "own_word", "stop_word", "left_over", "stops_that",
                    "turn-belongs", "turn-now", "turn-still", "asked_for", "a_no", "is_for", "harm", "answers",
                    "taken_back", "unheard")
 

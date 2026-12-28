@@ -235,8 +235,8 @@ by a model, with the words as backup, and `pai-call` decides.
 
 **More than a stop, in no line.** "Stop the timer" over a story ends the story by its sound. Where the ears had no line open, what they
 want is told as a line of its own, after that stop, and judged and answered as any other ([0.550](contract/0.550.md)). First it is
-asked two things: whether anything is left that they want, now that the lamp is silent (`left_over.md`), and whether what is to stop is its
-talk or something else (`stop_what.md`). "Be quiet, I'm on the phone" is no such line.
+asked two things: whether anything is left that they want, now that the lamp is silent (`left_over.md`), and of each timer,
+reminder and job that stands whether they mean that one (`stops_that.md`). "Be quiet, I'm on the phone" is no such line.
 
 **The lamp's own voice** can set the model off when a story has "stop" or
 "wait" in it. Nothing here tells that apart: it is for `pai-stop` to measure.

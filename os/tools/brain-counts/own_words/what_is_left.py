@@ -9,7 +9,9 @@ than that list when they only want quiet: 70 of 136 stops of the counts before w
 - **asked first:** `left_over.md`, by their words alone. Only "more" goes on to that question.
 Only what the short list lets through is asked at all, as in the program. `blind_four.py` was written by somebody who had seen no question and no line.
 **Bars, by the blind lines asked first, set before the run:** who only wants quiet is answered at most 2 of 40; who wants more is answered 36 of 40 or more.
-Some 320 calls of one word, one after the other, two minutes. Two late in a row, or a refusal, end it. Every line is invented."""
+Some 320 calls of one word, one after the other, two minutes. Two late in a row, or a refusal, end it. Every line is invented.
+
+**It came to** (29 Dec, 02:22, blind, asked first): 0 of 40 and 35 of 40; of 20 plain "stop the timer" 3."""
 import json
 import re
 import time

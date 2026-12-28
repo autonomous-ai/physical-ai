@@ -564,9 +564,9 @@ const SMALL_QUESTIONS: [(&str, &str, &str); 26] = [
         "nothing",
     ),
     (
-        include_str!("../../mind/src/stop_what.md"),
-        "What is to stop or to hold on",
-        "talk",
+        include_str!("../../mind/src/stops_that.md"),
+        "Is that what they want stopped, held or cancelled",
+        "no",
     ),
     (
         include_str!("../../mind/src/turn-belongs.md"),

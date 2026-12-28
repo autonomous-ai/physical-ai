@@ -420,6 +420,19 @@ fn heard_in_the_room(bus: &Bus, line: &HearingLine, now_us: u64) -> Option<Heard
     Heard::of(line, now_us, &room_now(bus)?)
 }
 
+/// The timers, reminders and jobs that stand, each in its words.
+fn what_stands(bus: &Bus) -> Vec<String> {
+    let world = bus.latest(WorldState::TOPIC).ok().flatten();
+    let world = world.filter(|message| !message.expired);
+    let Some(world) = world.and_then(|message| message.json().ok()) else {
+        return Vec::new();
+    };
+    let ahead = crate::timers::of(&world).map(|ahead| crate::timers::each(&ahead));
+    let work = crate::work::of(&world);
+    let work = work.map(|work| crate::work::by_words(&work, crate::timers::To::Room));
+    [ahead, work].into_iter().flatten().flatten().collect()
+}
+
 /// Whether the gate says now that its senses are open: shut or unheard, nothing comes in.
 fn senses_open(bus: &Bus) -> bool {
     let gate = bus.latest(GateSenses::TOPIC).ok().flatten();
@@ -810,12 +823,13 @@ impl Asking {
 
     /// Asks whether whoever said `line`, for which the lamp has fallen silent, wants more of it than that. With no answer it stays
     /// silent.
-    fn ask_what_is_left(&self, line: HearingLine, questions: &Questions) {
+    fn ask_what_is_left(&self, bus: &Bus, line: HearingLine, questions: &Questions) {
+        let things = what_stands(bus);
         let (model, told) = (Arc::clone(&self.model), questions.told.clone());
         self.runtime.spawn(async move {
             let began = Instant::now();
             let words = line.words.as_deref().unwrap_or_default();
-            let more = for_me::wants_more(&*model, words).await;
+            let more = for_me::wants_more(&*model, words, &things).await;
             eprintln!(
                 "pai-call: {}: they want more than quiet: {} (asked, {} ms)",
                 line.line,
@@ -1439,7 +1453,7 @@ pub fn serve(
                     let wish = wish.map(|at| wishes.remove(at).1);
                     let wish = wish.filter(|_| matches!(answer, Answer::Asks(_)));
                     if let (Some(line), Some(asking)) = (wish, asking) {
-                        asking.ask_what_is_left(line, &questions);
+                        asking.ask_what_is_left(bus, line, &questions);
                     }
                     call.word_judged(word_us, answer, clock_now());
                 }
@@ -1491,7 +1505,7 @@ pub fn serve(
                         .and_then(|saying| more_than_a_stop(&word, saying));
                     if stopped {
                         if let (Some(line), Some(asking)) = (wish, asking) {
-                            asking.ask_what_is_left(line, &questions);
+                            asking.ask_what_is_left(bus, line, &questions);
                         }
                     } else {
                         wishes.extend(wish.map(|line| (word.word_us, line)));

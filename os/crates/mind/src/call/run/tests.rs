@@ -119,17 +119,29 @@ impl Lamp {
         self.room_after(None);
     }
 
+    /// The same, with a timer running.
+    fn room_with_a_timer(&mut self) {
+        let mut world = Self::world_now();
+        world["self"] = json!({"timers": {"items": [{"id": 12, "kind": "timer", "text": "pasta", "set_unix_ms": 0,
+            "due_unix_ms": 9_000, "due_local": "2026-12-25T10:04"}], "more": 0}});
+        self.world.publish_json(monotonic_us(), &world).unwrap();
+    }
+
     fn room_after(&mut self, history: Option<serde_json::Value>) {
-        let mut world = json!({
-            "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0, "someone_talking": false,
-            "talking_to": "unknown", "voices_recent": 0, "conversation_open": false,
-            "window_left_ms": 0, "tasks_running": 0, "privacy": "open", "muted": false,
-            "quiet_hours": false, "room": "quiet", "at_ms": 1, "seq": 1, "people": [],
-        });
+        let mut world = Self::world_now();
         if let Some(history) = history {
             world["happened"] = history;
         }
         self.world.publish_json(monotonic_us(), &world).unwrap();
+    }
+
+    fn world_now() -> serde_json::Value {
+        json!({
+            "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0, "someone_talking": false,
+            "talking_to": "unknown", "voices_recent": 0, "conversation_open": false,
+            "window_left_ms": 0, "tasks_running": 0, "privacy": "open", "muted": false,
+            "quiet_hours": false, "room": "quiet", "at_ms": 1, "seq": 1, "people": [],
+        })
     }
 
     fn says(&mut self, line: &str, words: &str) {
@@ -882,7 +894,7 @@ async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
 
 /// "Stop the timer" over its story, in no line of the ears': the story ends, and what they want is told as the line it is, asked
 /// about as any other and answered. So it is where the quicker reader had the stop already. A stop alone, one that was none, and
-/// one in a line that is open leave no such line. Nor does one after which they want no more than quiet, one with a sentence of
+/// one in a line that is open leave no such line. With a timer running it is asked of that too, and then "yes" alone makes one. Nor does one after which they want no more than quiet, one with a sentence of
 /// its own in the sound whose words aren't all known, and one that the gate has shut its senses for.
 #[tokio::test]
 async fn what_is_more_than_a_stop_in_no_line_is_told_as_a_line() {
@@ -892,7 +904,7 @@ async fn what_is_more_than_a_stop_in_no_line_is_told_as_a_line() {
             "wish",
             false,
             more,
-            &["stop", "no", "more", "talk"][..],
+            &["stop", "no", "more"][..],
             false,
             true,
         ),
@@ -900,7 +912,7 @@ async fn what_is_more_than_a_stop_in_no_line_is_told_as_a_line() {
             "wish-first",
             true,
             more,
-            &["stop", "no", "more", "talk"],
+            &["stop", "no", "more"],
             false,
             true,
         ),
@@ -908,27 +920,20 @@ async fn what_is_more_than_a_stop_in_no_line_is_told_as_a_line() {
             "quiet",
             false,
             more,
-            &["stop", "no", "nothing", "talk"],
+            &["stop", "no", "nothing"],
             false,
             false,
         ),
         (
-            "other",
+            "timer",
             false,
             more,
-            &["stop", "no", "nothing", "other"],
+            &["stop", "no", "nothing", "yes"],
             false,
             true,
         ),
         ("gap", false, more, &["stop", "no"], false, false),
-        (
-            "shut",
-            false,
-            more,
-            &["stop", "no", "more", "talk"],
-            false,
-            false,
-        ),
+        ("shut", false, more, &["stop", "no", "more"], false, false),
         (
             "bare",
             false,
@@ -989,7 +994,11 @@ async fn what_is_more_than_a_stop_in_no_line_is_told_as_a_line() {
             tokio::time::sleep(Duration::from_millis(300)).await;
             around["first"] = false.into();
         }
-        lamp.room();
+        if name == "timer" {
+            lamp.room_with_a_timer();
+        } else {
+            lamp.room();
+        }
         let mut gate = publisher(GateSenses::TOPIC, &GateSenses::declaration(), "gate");
         let (open, why) = if name == "shut" {
             (false, Some("muted"))

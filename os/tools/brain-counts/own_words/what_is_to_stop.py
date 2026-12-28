@@ -9,8 +9,12 @@ and `stop_what.md`. "more" or "other" is a wish. Whom it was said to is asked th
 20 wishes so, 9 of 20 without that).
 `blind_five.py` was written by somebody who had seen no question and no line, after both questions stood. **Bars, by these alone, set before the run,** answered
 aloud: who only wants quiet at most 2 of 40; who names something else to stop, and who wants something more, 36 of 40 or more each.
-Some 800 calls of one word, one after the other, five minutes. Two late in a row, or a refusal, end it. Every line is invented."""
+Some 800 calls of one word, one after the other, five minutes. Two late in a row, or a refusal, end it. Every line is invented.
+
+**It came to** (29 Dec, 02:34, blind): 11 of 40, 17 of 40, 36 of 40. "What is to stop?" says "other" of 21 who only want quiet and of 7 who name another
+thing: it doesn't know what else there is. So it isn't asked, and `what_stands.py` tells what stands."""
 import json
+import pathlib
 import re
 import time
 import urllib.error
@@ -58,7 +62,8 @@ KINDS = (("only quiet, blind", five.ONLY_QUIET), ("something else to stop, blind
 
 
 def main():
-    whom, left, what = ((first.MIND / f"{name}.md").read_text() for name in ("for_me", "left_over", "stop_what"))
+    whom, left = ((first.MIND / f"{name}.md").read_text() for name in ("for_me", "left_over"))
+    what = pathlib.Path(__file__).with_name("stop_what.md").read_text()
     rows, took, lates = [], [], 0
     for kind, lines in KINDS:
         for words in lines:
