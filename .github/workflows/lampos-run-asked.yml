@@ -1,18 +1,18 @@
-name: lampOS run, three crates tested
+name: lampOS run, sip of water
 on:
   push:
     branches: ['moves/run-asked*']
 permissions:
   contents: read
 jobs:
-  asks:
+  tests:
     runs-on: ubuntu-22.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: 29601326acb040ead223d2e69cc5d898f8b53944
+          ref: 6a9e3628249cc3d96c2354e88f88c15de0c0527b
       - name: system packages and Rust
         run: |
           sudo timeout -k 10 180 apt-get update >/dev/null
@@ -25,7 +25,35 @@ jobs:
           CARGO_INCREMENTAL: '0'
           CARGO_PROFILE_TEST_DEBUG: '0'
         run: |
-          cargo test --locked -p pai-msgs -p pai-memory -p pai-mind --lib --no-fail-fast > out.txt 2>&1 || true
+          cargo test --locked -p pai-skills --no-fail-fast > out.txt 2>&1 || true
           grep -aE "^test result|FAILED$|^error" out.txt | sort -u
           grep -a -A14 "panicked at" out.txt || true
           ! grep -aqE "FAILED|^error" out.txt
+  asks:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: 6a9e3628249cc3d96c2354e88f88c15de0c0527b
+      - name: system packages and Rust
+        run: |
+          sudo timeout -k 10 180 apt-get update >/dev/null
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends pkg-config clang libclang-dev libasound2-dev >/dev/null
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: the moments
+        working-directory: os
+        env:
+          CARGO_INCREMENTAL: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+        run: |
+          (cd tools/brain-counts/two-skills && python3 -B lamps_words.py --after-drank) > moments.json
+          cargo run -q --locked -p pai-thought --example moment_asked -- moments.json > drank.jsonl
+          wc -l drank.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drank
+          path: os/drank.jsonl
+          retention-days: 7
