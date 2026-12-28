@@ -1,5 +1,5 @@
-# After the look, the book is off to the left: the same, and the pose again
-# turned toward the left, a quarter of the picture across.
+# The look found the book off to the left (`look.md`), or they asked for that side: the same, and the pose
+# again turned toward the left, a quarter of the picture across.
 [[call_tool]]
 name = "point_light"
 at = "0s"

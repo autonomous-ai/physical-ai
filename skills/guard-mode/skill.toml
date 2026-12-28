@@ -17,8 +17,8 @@ tool = "keep_watch"
 
 [choice]
 name = "turn"
-about = "on: the person at the lamp asked you out loud to keep an eye on things while they're out; off: they asked you to stop, or said they're back"
-one_of = ["on", "off"]
+about = "on: they want their things, their desk or the place watched while they are away, or to be told if anyone comes; off: they are back, thank you for watching, or say that you can stop; how_it_stands: they ask if you are watching. It changes nothing"
+one_of = ["on", "off", "how_it_stands"]
 
 # What it may read and use, and nothing more: who is at the lamp (counts and
 # times), the faces' sizes and places, what was heard (it turns on only just
@@ -38,11 +38,8 @@ speak = true
 
 [watch]
 every = "10m"                           # at most one text in ten minutes
-asked_within = "30s"                    # on only when someone spoke at the lamp this lately: asked out loud, never by a text...
-# ...and asked for it in words: the newest thing heard has one of these
-# among its whole words, so the model's call after talk of something else is
-# refused (the peer read on #1807).
-if_heard = ["keep an eye", "keep watch", "watch my desk", "watch the desk", "guard", "look after my desk", "while i'm out", "while i am out", "while i'm away", "while i am away"]
+# On only by a call that answers what somebody said aloud at the lamp, in any
+# words and any language, never by a text: pai-skills sees to that by the line.
 most = "12h"                            # it ends by itself twelve hours after it was asked, with one text: "I'm off guard"
 mark = { colour = "blue", level = 1 }   # the faint mark while it is on, so nobody is watched without a sign; while the ring shows something else over it, it counts nothing
 
@@ -56,6 +53,13 @@ already_on = "You're already keeping an eye on things. Say so in one short line.
 on_again = "Say in one short line that you're keeping an eye on things again."
 off = "Say in one short line that you've stopped keeping an eye on things."
 was_off = "You weren't keeping an eye on things. Say so in one short line."
+# Asked whether it is watching: as it is, and nothing of who came.
+not_watching = "You're not keeping watch just now. Say so in one short line."
+watching = "You're keeping watch, for whoever turned it on. Say so in one short line."
+waiting = "You're keeping watch, for whoever turned it on, and who comes counts once the desk has been empty. Say so in one short line."
+unshown = "Keeping watch is on, but your blue mark doesn't show just now, and without it you count nobody. Say so in one short line."
+unseeing = "Keeping watch is on, but you can't see the room just now, so nobody counts until you can. Say so in one short line."
+now_paused = "Keeping watch is paused, as a light somebody chose is over your mark: it goes on when it is asked for aloud. Say so in one short line."
 not_asked = "I keep an eye on things only when someone asks me out loud, at the lamp."
 no_mark = "I can't show that I'm keeping an eye on things just now, so I won't do it."
 closed = "The privacy switch is closed, so I can't see: I won't keep an eye on things."

@@ -5,7 +5,8 @@
 //!
 //! - **Written from the stream's notes,** which `pai-act` hands over one at a time on the private
 //!   service `memory/note`: each adds one line to today's page, `- HH:MM what`, at the lamp's local
-//!   time, or to the page of the person it is about. Nothing else of a step comes here.
+//!   time, or to the page of the person it is about. The same again right after it stays that one
+//!   line, `- HH:MM to HH:MM, N times: what`. Nothing else of a step comes here.
 //! - **Read for the opening** through the private service `memory/page`
 //!   (`pai_msgs::memory_page`), whose one caller is `pai-thought`: yesterday's
 //!   page, today's, the place's, its own, or one person's.
@@ -345,7 +346,11 @@ impl Pages {
 
     /// Add `text` to today's page as one line, `- HH:MM text`, at
     /// `at_unix_ms` where the lamp stands. The page starts with its day as a
-    /// heading. Empty text adds nothing. True if a line was added.
+    /// heading. What the page's last line says already is told there, with from when to when and
+    /// how often ([`timed`]): a thought that comes every other second in an empty room says the
+    /// same each time, and line by line it pushed the morning out of what the talk is told of the
+    /// day (#13038). No time is lost, so something that happened twice stands there as twice.
+    /// Empty text adds nothing. True if the page has it.
     pub fn note(&self, at_unix_ms: u64, text: &str) -> io::Result<bool> {
         let Some(text) = one_line(&self.without_name(text)) else {
             return Ok(false);
@@ -355,8 +360,14 @@ impl Pages {
             return Ok(false);
         }
         self.prune(at_unix_ms)?;
+        // Held to the end: a forget in between never has its lines written back.
+        let _people = self
+            .people
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let day = self.day_name(at_unix_ms);
         let minute = self.local.minute_of_day(at_unix_ms);
+        let now = format!("{:02}:{:02}", minute / 60, minute % 60);
         let file = self.day_file(&day);
         let new = match fs::symlink_metadata(&file) {
             Ok(metadata) if !metadata.is_file() => {
@@ -365,8 +376,20 @@ impl Pages {
                     "a day's page is not a regular file",
                 ));
             }
-            Ok(metadata) if metadata.len() >= MOST_DAY_BYTES => return Ok(false),
-            Ok(_) => false,
+            Ok(metadata) => {
+                // One that power loss left in the middle of a letter is only added to.
+                let page = String::from_utf8(fs::read(&file)?).unwrap_or_default();
+                if let Some((before, since, times)) = last_says(&page, &text) {
+                    let line = timed(since, &now, times.saturating_add(1), &text);
+                    replace(&file, format!("{before}{line}").as_bytes())?;
+                    self.changed(|n| n.today += 1);
+                    return Ok(true);
+                }
+                if metadata.len() >= MOST_DAY_BYTES {
+                    return Ok(false);
+                }
+                false
+            }
             Err(error) if error.kind() == io::ErrorKind::NotFound => true,
             Err(error) => return Err(error),
         };
@@ -380,7 +403,7 @@ impl Pages {
         if new {
             line.push_str(&format!("# {day}\n\n"));
         }
-        line.push_str(&format!("- {:02}:{:02} {text}\n", minute / 60, minute % 60));
+        line.push_str(&timed(&now, &now, 1, &text));
         // One write: a reader sees the line whole or not at all.
         out.write_all(line.as_bytes())?;
         out.sync_data()?;
@@ -1255,6 +1278,33 @@ fn is_day_name(name: &str) -> bool {
             4 | 7 => *b == b'-',
             _ => b.is_ascii_digit(),
         })
+}
+
+/// A line of a day's page: `text` at `since`, or `times` times from then to `until`.
+fn timed(since: &str, until: &str, times: u64, text: &str) -> String {
+    match times {
+        1 => format!("- {since} {text}\n"),
+        _ if since == until => format!("- {since}, {times} times: {text}\n"),
+        _ => format!("- {since} to {until}, {times} times: {text}\n"),
+    }
+}
+
+/// When the last line of a day's `page` says `text`, as [`timed`] writes it: the page before that
+/// line, since when it says so, and how often it did.
+fn last_says<'a>(page: &'a str, text: &str) -> Option<(&'a str, &'a str, u64)> {
+    let start = page.strip_suffix('\n')?.rfind('\n').map_or(0, |at| at + 1);
+    let (before, line) = page.split_at(start);
+    let (since, rest) = line.strip_prefix("- ")?.split_at_checked("HH:MM".len())?;
+    let times = match rest.strip_suffix(&format!(" times: {text}\n")) {
+        Some(when) => when.rsplit_once(", ")?.1.parse().ok()?,
+        None => 1,
+    };
+    let until = rest
+        .strip_prefix(" to ")
+        .and_then(|rest| rest.get(.."HH:MM".len()))
+        .filter(|_| times > 1)
+        .unwrap_or(since);
+    (timed(since, until, times, text) == line).then_some((before, since, times))
 }
 
 /// A page as written: nothing for a page not there; a page that is not a

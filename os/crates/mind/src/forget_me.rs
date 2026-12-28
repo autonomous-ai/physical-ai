@@ -27,11 +27,7 @@ pub const WHETHER: &str = "whether to forget everything you know about them, for
 pub fn tool() -> Value {
     json!({"type": "function", "function": {
         "name": FORGET_ME,
-        "description": "Forget everything you know about the person who asks, for good: only when they \
-            ask for all of it (\"forget everything about me\", \"delete all you know of me\"). For one \
-            thing there is forget, and for their face alone forget_face. Call it at once when they ask: \
-            nothing goes yet, you are told what would, and you ask them. Once they say yes to that, \
-            it is done for you.",
+        "description": "Forget all you know of the asker, only when they ask for all of it. Call it at once: nothing goes before they say yes.",
         "parameters": {"type": "object", "properties": {}},
     }})
 }

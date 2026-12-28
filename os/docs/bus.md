@@ -263,6 +263,17 @@ ahead (to find out whether anything was waiting) is no longer in the socket,
 so it asks `holds()` first, and it still calls `recv` at least every 200 ms,
 since the topic's file and its publishers are looked at only there.
 
+Such a look asks two folders for their own time and opens nothing while they
+are still (one `lstat` each, 28 Dec). The kept value and the declaration are put into
+the topic's folder by a rename, so with the folder as it was when a look found
+nothing new there is nothing to read. A publisher seen alive in `pubs/` is a
+source for the rest of its lease, and takes its entry away as it leaves, which
+changes that folder. An entry too old that is still there (it says what was
+dropped) can be given a new time in its place, so it is looked at each time.
+What a look finds, and when, is as before. Until then each of a program's
+topics had its files opened and read five times a second, also where nobody had
+spoken for hours: nearly half of what `pai-world` did (Echo's measurement).
+
 A subscriber also learns what no message can say:
 
 | What | When | How it is told |

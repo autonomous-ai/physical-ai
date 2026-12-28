@@ -832,6 +832,10 @@ jobs:
         if: matrix.part == 7 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-light-scenes --root "$HOME/.p" --no-build
         continue-on-error: true
+      - name: "point the light, whole: its look finds the book to the left and it turns there once"
+        if: matrix.part == 7 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-point-light --root "$HOME/.p" --no-build
+        continue-on-error: true
       - name: "words of self-harm that no voice marked"
         if: matrix.part == 7 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py words-of-harm --root "$HOME/.p" --no-build

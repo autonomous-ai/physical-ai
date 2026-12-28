@@ -7583,7 +7583,7 @@ executive và của các dịch vụ vẫn ở thư mục riêng của chúng.
 Mục `skills` của tệp cho biết, theo từng công cụ, tên kỹ năng mà nó chạy (khi có):
 `looks` của tệp nêu các hàm mà kỹ năng của chúng có bước nhìn (hợp đồng 0.499): `pai-mind` trả lời lượt gọi như vậy bằng một
 bức ảnh, chụp khi đầu đã yên ở nơi kỹ năng đặt nó, và nếu không có ảnh thì cho mô hình biết là không thấy gì, thay cho lời
-dặn của kỹ năng. Kỹ năng có tệp `look.md` thì bức ảnh được hỏi câu hỏi trong đó trước, không ai nghe thấy, và phần nói chỉ
+dặn của kỹ năng. Kỹ năng có tệp `look.md` (`{asked}` trong đó là lời họ đã nói, còn `again` trong câu trả lời thì chạy kỹ năng thêm một lần, như khi point light xoay sang bên) thì bức ảnh được hỏi câu hỏi trong đó trước, không ai nghe thấy, và phần nói chỉ
 được cho biết một câu kết quả; Desk tutor kiểm tra trang giấy như vậy, từng dòng một, trước khi nói lời nào về nó. `pai-mind` đưa các hàm này cho mô hình của nó và nhờ chạy kỹ năng theo tên đó qua
 `skills/run` ([mind_vi.md](mind_vi.md)).
 
@@ -8596,6 +8596,8 @@ người đó quay lại sau `room/stood_up`, và thấy vươn vai không còn 
 Vì vậy Đứng dậy và Vươn vai giữ lời nhắc sau một lần thật sự đứng dậy, kể cả
 khi quay lại trong khoảng trống 2 phút của trigger, và không còn giữ sau một
 lần vươn vai tại bàn. Ca: `quiet-after-a-stand-up` của Vươn vai.
+
+**Từ 28/12 Uống ngụm nước không còn `[stop.done]`:** lời "tôi vừa uống nước" được kể cho dòng suy nghĩ như mọi điều đã nói trong ngày, không còn lúc nghỉ 30 phút. Phần dưới tả cơ chế, mà kỹ năng của riêng ai đó vẫn dùng được.
 
 **"Tôi vừa uống nước"** (c6972988862 của người xây dựng đầu tiên: "'I just
 had water' snoozes the water nudge for 30 minutes through

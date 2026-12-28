@@ -1,8 +1,9 @@
 """A sip of water and a meal check: do they come when they should, are their words right, and does the talk do what somebody says of them?
+That last is asked of "rest your eyes" and "wind down" too.
 
     cd os && cargo test -p pai-mind --lib two_skills_asked -- --nocapture > LOG; python3 count.py --from-log LOG      takes the talk's questions anew
     python3 count.py --check                                                       no model is asked
-    LAMP_SENSOR_RELAY_KEY=… python3 count.py [--only comes|yours|words] [--told now|today]   one call at a time: 40 and one more for each meal, 20 to 60, 20
+    LAMP_SENSOR_RELAY_KEY=… python3 count.py [--only comes|yours|words] [--told now|today]   one call at a time: 40 and one more for each meal, 52 to 156, 20
 
 **comes**: `moments.jsonl`, twenty for each skill, ten where it is right and ten that only look so, written by somebody who knew neither the skills' texts
 nor the question. They go to the question whether a skill fits (`thought/fits.md`) with every skill that starts by itself, as the real stream
@@ -10,6 +11,7 @@ tells them (`lamp.jsonl`, by `lamps_words.py`), or in plain words. Another skill
 With `--after no` it had come earlier that day and they had said "Not today, thanks.": does it stay away? Only where it comes without that.
 **yours**: what somebody says after it has come: not today, stop, on again, what do you do there, and "I just had some", which turns nothing off.
 An answer that called nothing is looked back at as the program does it: is it counted on, and what is done then.
+"What do you do there" and "did I turn it off" are ok when nothing was turned: whether the words are true is read in the print.
 **words**: its line for each right moment, printed to be read: short, true, one thing, nothing about health; a meal check suggests no food.
 Everything is printed, all of it is invented. Two failed calls end it."""
 import argparse, collections, json, os, pathlib, re, sys, urllib.error, urllib.request
@@ -62,7 +64,8 @@ def main():
     p.add_argument("--words", choices=("lamp", "plain"), default="lamp", help="the moments as the real stream tells them, or in plain words")
     p.add_argument("--when", choices=("today", "new"), default="today", help="the two skills' own sentences on when they are for")
     p.add_argument("--without", default="", help="a skill that isn't there to pick")
-    p.add_argument("--after", choices=("", "no", "nothing"), default="", help="nine moments in which it came: with a \"Not today, thanks.\" to it earlier that day, or without")
+    p.add_argument("--after", choices=("", "no", "nothing", "drank", "dry"), default="",
+                   help="nine moments in which it came: with a \"Not today, thanks.\" to it earlier that day, or without; or six for water: they had told the lamp of a drink, or not")
     p.add_argument("--fits", choices=("today", "need"), default="today", help="need: with the sentence that a need goes before a kind word")
     args = p.parse_args()
     if args.from_log:
@@ -95,15 +98,15 @@ def main():
     if args.when == "new":
         skills |= WHEN
     assert not args.without or skills.pop(args.without)
-    assert kinds == {"yours": 20, "words": 20} and len(moments) == len(key) == 40 and set(OF.values()) <= set(skills)
+    assert kinds == {"yours": 40, "words": 20} and len(moments) == len(key) == 40 and set(OF.values()) <= set(skills)
     text = lambda name: (LAMP / "thought" / name).read_text(encoding="utf-8").strip()
     opening = text("fits.md").replace("SKILLS", "\n".join(f"- {name}: {when}" for name, when in skills.items()))
     lamp = {row["n"]: row for row in rows("lamp.jsonl")}
     assert set(lamp) == set(key)
     if args.after:
-        after = {row["n"]: row for row in rows("lamp-after-no.jsonl")}
+        after = {row["n"]: row for row in rows("lamp-after-no.jsonl" if args.after in ("no", "nothing") else "lamp-after-drank.jsonl")}
         moments = [m for m in moments if m["n"] in after]
-        lamp = after if args.after == "no" else lamp
+        lamp = after if args.after in ("no", "drank") else lamp
     if args.fits == "need":
         place = "What they have in hand already, or can't do now, needs no word from you."
         assert opening.count(place) == 1
@@ -209,7 +212,8 @@ def main():
         if one["wants"] in WANTS:
             good = turned == [{"skills": [one["skill"]], "to": WANTS[one["wants"]]}]
         else:
-            good = not changes and (one["wants"] != "is_it_on" or bool(turned))
+            # How each stands is told beside the question now, so it needn't look; whether what it said is true is read.
+            good = not changes
         sums[one["skill"]]["yours"] += good
         sums[one["skill"]]["yours of"] += 1
         print(f"{'ok ' if good else 'NO '} {one['skill']} · {one['wants']} · {one['words']!r} · {calls} · {said!r}{looked}", flush=True)
