@@ -742,8 +742,10 @@ pub struct Fresh {
     /// What its second look found new in a place, and when that picture was taken
     /// ([`crate::describe::New`]): told while there is room, never a change and no news from the room.
     pub looked: Vec<(u64, String)>,
-    /// Something is new that it may want to do something about ([`crate::weigh::is_new`]), beside what it looked up or saw.
+    /// Something is new that it may want to do something about ([`crate::weigh::is_new`]), beside what it looked up.
     pub new: bool,
+    /// Somebody came into its picture or went out of it ([`Self::saw`]).
+    pub passed: bool,
     /// The talks of its own that weren't said as others were talking, by their asks ([`Stream::kept_for_room`]).
     pub no_room: Vec<String>,
     /// Somebody turned to the lamp, as the world tells it (`facing`): a turn that held, not a face that
@@ -760,6 +762,15 @@ pub struct Fresh {
 }
 
 impl Fresh {
+    /// Takes what its second look found different. A thing that came, is gone or is otherwise than before may be a reason to do something,
+    /// and so may who came into the picture or went, until the room is busy: then a thing that changed with them is none of its own, as whoever
+    /// goes lays something bare each time. How somebody sits now, who was there already, is told as well and is none.
+    pub fn saw(&mut self, new: &crate::describe::New) {
+        self.new |= new.thing && !new.who;
+        self.passed |= new.who;
+        self.looked.push((new.at_us, new.told()));
+    }
+
     /// Takes `pai-call`'s word on a line: a call at once, a "not called" only once it is settled.
     /// An early one is no no: the stream itself may still take that line as for the lamp. That a line's second
     /// reading was had (contract 0.265) is nothing new about it, unless the better words say that it was for somebody else after all:
@@ -5143,15 +5154,24 @@ impl Stream {
             }
             own
         });
-        // A line for it, what it looked up, what its eyes tell as different there, a routine that is due now, what somebody was seen to
-        // do, and a voice where nobody is. That nobody is there says no more than that nobody is at the lamp: it was so for two thirds of a day in an office, in a
-        // room full of voices (Quiet on #13038, 28 Dec). In a talk that goes on a sentence is nothing new.
+        // A line for it, what it looked up, a routine that is due now, what somebody was seen to
+        // do, and a voice where nobody is. That nobody is there says no more than that nobody is at the lamp.
+        // In a talk that goes on a sentence is nothing new.
         let called = fresh.called.iter().any(|(_, called)| called.open);
         let due = view.due.iter().any(|due| !self.due_before.contains(due));
-        let seen = !fresh.looked.is_empty() || !fresh.found.is_empty();
-        let nobody = (self.alone || view.nobody_here) && view.world["room"] != "busy";
+        // And who comes into its picture or goes: a cat looks up at them in a quiet room, and not at each who walks by in a full office, where
+        // the room was busy in every one of 31 an hour (28 Dec, #13080). Whoever comes to the lamp has `arrived` in a busy one too.
+        let busy = view.world["room"] == "busy";
+        let nobody = (self.alone || view.nobody_here) && !busy;
         let deed = self.deeds.came(&view.now, &view.world);
-        if fresh.new || called || due || seen || deed || fresh.worded && nobody {
+        if fresh.new
+            || called
+            || due
+            || !fresh.found.is_empty()
+            || deed
+            || fresh.worded && nobody
+            || fresh.passed && !busy
+        {
             self.weigh.comes();
         }
         self.due_before.clone_from(&view.due);

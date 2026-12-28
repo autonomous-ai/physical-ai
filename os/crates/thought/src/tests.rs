@@ -11029,9 +11029,16 @@ async fn what_it_saw_or_waited_for_is_new_and_its_own_doing_is_not() {
         nobody_here: true,
         ..awake()
     };
-    let saw = Fresh {
-        looked: vec![(1, "you looked where the cup is: different there now".into())],
-        ..Fresh::default()
+    let looked = |what: &str, thing: bool, who: bool| {
+        let mut fresh = Fresh::default();
+        fresh.saw(&crate::describe::New {
+            what: what.into(),
+            thing,
+            who,
+            at_us: 1,
+            within_us: 1,
+        });
+        fresh
     };
     let moved = Fresh {
         did: vec![crate::stream::Did {
@@ -11050,19 +11057,43 @@ async fn what_it_saw_or_waited_for_is_new_and_its_own_doing_is_not() {
         stirred: true,
         ..Fresh::default()
     };
-    let busy = View {
+    let busy = || View {
         world: json!({"room": "busy"}),
         ..nobody()
     };
     for (what, fresh, view, asked) in [
-        ("saw", saw, awake(), true),
+        ("a cup came", looked("a cup", true, false), awake(), true),
+        (
+            "a cup came in a busy room",
+            looked("a cup", true, false),
+            busy(),
+            true,
+        ),
+        (
+            "somebody came in at the back",
+            looked("somebody at the door", false, true),
+            awake(),
+            true,
+        ),
+        (
+            "somebody walks by in a busy room",
+            looked("somebody at the door", false, true),
+            busy(),
+            false,
+        ),
+        (
+            "somebody sits another way",
+            looked("they lean back", false, false),
+            awake(),
+            false,
+        ),
         ("due", Fresh::default(), due, true),
         ("its own doing", moved, awake(), false),
         ("a voice where nobody is", says(), nobody(), true),
         (
             "the same in a talk that goes on, with nobody at the lamp",
             says(),
-            busy,
+            busy(),
             false,
         ),
         (
