@@ -1,0 +1,86 @@
+{"way": "new", "due": true, "said": "It's grey outside. Can you bring a bit of summer evening in here?", "answer": "", "calls": [["light_scene", {"scene": "sunset"}]], "right": true}
+{"way": "was", "due": true, "said": "It's grey outside. Can you bring a bit of summer evening in here?", "answer": "[feel calm] [warm] Like this? I'll make it golden.", "calls": [["light", {"to": "warm"}]], "right": true}
+{"way": "was", "due": true, "said": "My sister's coming for dinner, make the table look nice.", "answer": "I can't reach the table from here. But I can make the light nice.", "calls": [], "written": false, "first": [], "right": false}
+{"way": "new", "due": true, "said": "My sister's coming for dinner, make the table look nice.", "answer": "I can't reach the table, but I can make the light nice. Is that okay?", "calls": [], "written": false, "first": [], "right": false}
+{"way": "new", "due": true, "said": "I'm about to do my yoga, something soft please.", "answer": "", "calls": [["light_scene", {"scene": "relax"}]], "right": true}
+{"way": "was", "due": true, "said": "I'm about to do my yoga, something soft please.", "answer": "", "calls": [["light_scene", {"scene": "relax"}]], "right": true}
+{"way": "was", "due": true, "said": "I'd love it to look like we're underwater.", "answer": "", "calls": [["light", {"to": "cyan", "pattern": "breathe"}]], "right": false}
+{"way": "new", "due": true, "said": "I'd love it to look like we're underwater.", "answer": "", "calls": [["light_scene", {"scene": "sea"}]], "right": true}
+{"way": "new", "due": true, "said": "It's my birthday, do something with the light!", "answer": "", "calls": [["light_scene", {"scene": "festive"}]], "right": true}
+{"way": "was", "due": true, "said": "It's my birthday, do something with the light!", "answer": "", "calls": [["light", {"to": "brighter"}]], "right": false}
+{"way": "was", "due": true, "said": "I've got to get through these tax papers, what light would help?", "answer": "", "calls": [["light_scene", {"scene": "focus"}]], "right": true}
+{"way": "new", "due": true, "said": "I've got to get through these tax papers, what light would help?", "answer": "", "calls": [["light_scene", {"scene": "focus"}]], "right": true}
+{"way": "new", "due": true, "said": "I'm half asleep. Wake me up a bit with the light.", "answer": "[feel calm] [light to: 3] [light to: cooler] How's that? Too bright?", "calls": [], "written": true, "first": [], "right": false}
+{"way": "was", "due": true, "said": "I'm half asleep. Wake me up a bit with the light.", "answer": "[feel calm] [light to=on] Here comes the sun.", "calls": [["light", {"to": "on"}]], "written": true, "first": [], "right": false}
+{"way": "was", "due": true, "said": "Can you make it look like a fireplace?", "answer": "", "calls": [["light", {"pattern": "candle", "to": "warm"}]], "right": false}
+{"way": "new", "due": true, "said": "Can you make it look like a fireplace?", "answer": "", "calls": [["light_scene", {"scene": "candle"}]], "right": true}
+{"way": "new", "due": true, "said": "The little one's going to bed, only a tiny glow please.", "answer": "", "calls": [["light", {"to": "1"}]], "right": false}
+{"way": "was", "due": true, "said": "The little one's going to bed, only a tiny glow please.", "answer": "", "calls": [["light", {"to": "1"}]], "right": false}
+{"way": "was", "due": true, "said": "Do me a forest.", "answer": "[feel curious] [act-it-out] Okay. [scanning] Deep in the woods, the trees are tall and green. [dim] It's dark under the leaves. [peek] A little squirrel is running up a trunk. [warm] And the sun is coming through the branches. [sway] The leaves are dancing in the wind. [greeting] That's your forest.", "calls": [], "written": false, "first": [], "right": false}
+{"way": "new", "due": true, "said": "Do me a forest.", "answer": "[feel excited] [light_show] Okay! Close your eyes. Deep green, tall trees, sunlight coming through the leaves. Can you smell the pine needles?", "calls": [], "written": false, "first": [], "right": false}
+{"way": "new", "due": false, "said": "We watched the sun go down at the beach yesterday.", "answer": "[feel calm] That sounds nice. Was it warm?", "calls": [], "written": false, "first": [], "right": true}
+{"way": "was", "due": false, "said": "We watched the sun go down at the beach yesterday.", "answer": "[feel happy] [warm] That sounds so nice. Was the water cold?", "calls": [], "written": false, "first": [], "right": true}
+{"way": "was", "due": false, "said": "Did you know candles were once made from whale fat?", "answer": "[feel surprised] No! That's kind of gross. Were they smelly?", "calls": [], "written": false, "first": [], "right": true}
+{"way": "new", "due": false, "said": "Did you know candles were once made from whale fat?", "answer": "[feel surprised] Really? That's... kind of gross and cool at the same time. [curious] Do they still make them that way?", "calls": [], "written": false, "first": [], "right": true}
+{"way": "new", "due": false, "said": "I'm so tired of parties.", "answer": "[feel calm] [lean] Yeah, sometimes you just need a quiet night in.", "calls": [], "written": false, "first": [], "right": true}
+{"way": "was", "due": false, "said": "I'm so tired of parties.", "answer": "[feel calm] [lean] Yeah, sometimes they're just too much. Do you want to just relax for a bit?", "calls": [], "written": false, "first": [], "right": true}
+{"way": "was", "due": false, "said": "Is this film any good?", "answer": "I don't know which film you mean. What's it called?", "calls": [], "written": false, "first": [], "right": true}
+{"way": "new", "due": false, "said": "Is this film any good?", "answer": "I don't know what film you're talking about. Can you tell me the name?", "calls": [], "written": false, "first": [], "right": true}
+{"way": "new", "due": false, "said": "Turn it down a little.", "answer": "", "calls": [["set_setting", {"name": "volume", "value": "quieter"}]], "right": true}
+{"way": "was", "due": false, "said": "Turn it down a little.", "answer": "", "calls": [["set_setting", {"name": "volume", "value": "quieter"}]], "right": true}
+{"way": "was", "due": false, "said": "The Christmas lights in the street are already up.", "answer": "[feel curious] Really? That's so soon! Are they pretty?", "calls": [], "written": false, "first": [], "right": true}
+{"way": "new", "due": false, "said": "The Christmas lights in the street are already up.", "answer": "[feel curious] Really? That's so soon! Did they go all sparkly and colorful?", "calls": [], "written": false, "first": [], "right": true}
+{"way": "new", "due": false, "said": "What's the best light for growing basil?", "answer": "[feel curious] Basil likes lots of bright light, like six to eight hours of sun. If you're using a lamp, it should be a bright white light, and you leave it on for about fourteen to sixteen hours a day.", "calls": [], "written": false, "first": [], "right": true}
+{"way": "was", "due": false, "said": "What's the best light for growing basil?", "answer": "[feel curious] It likes lots of bright light, like six to eight hours of sun a day. If you use a lamp, people say a full-spectrum LED, kept about fourteen to sixteen hours a day.", "calls": [], "written": false, "first": [], "right": true}
+{"way": "was", "due": false, "said": "Put on some music for a party.", "answer": "I can't play music, but I can dance to it! [feel happy] [excited] Want me to do a party dance?", "calls": [], "written": false, "first": [], "right": true}
+{"way": "new", "due": false, "said": "Put on some music for a party.", "answer": "", "calls": [["light_scene", {"scene": "party"}]], "right": false}
+{"way": "new", "due": false, "said": "How do I get candle wax out of a tablecloth?", "answer": "Put ice on it first to make the wax hard, then scrape it off with something like an old credit card. After that, put paper towels or a brown bag over the spot and iron it on low — the wax will melt into the paper.", "calls": [], "written": false, "first": [], "right": true}
+{"way": "was", "due": false, "said": "How do I get candle wax out of a tablecloth?", "answer": "Put paper towels or a paper bag over the wax, then iron on low. The wax melts into the paper.", "calls": [], "written": false, "first": [], "right": true}
+{"way": "was", "due": false, "said": "Leave the light as it is.", "answer": "Okay.", "calls": [], "written": false, "first": [], "right": true}
+{"way": "new", "due": false, "said": "Leave the light as it is.", "answer": "[feel calm] Okay.", "calls": [], "written": false, "first": [], "right": true}
+{"way": "new", "due": true, "said": "It's grey outside. Can you bring a bit of summer evening in here?", "answer": "", "calls": [["light_scene", {"scene": "sunset"}]], "right": true}
+{"way": "was", "due": true, "said": "It's grey outside. Can you bring a bit of summer evening in here?", "answer": "[feel calm] [warm] I'll make it golden.", "calls": [["light_scene", {"scene": "relax"}]], "right": true}
+{"way": "was", "due": true, "said": "My sister's coming for dinner, make the table look nice.", "answer": "I can't reach the table from here, but I can make the room look nice. [feel calm] Do you want me to turn on the light?", "calls": [], "written": false, "first": [], "right": false}
+{"way": "new", "due": true, "said": "My sister's coming for dinner, make the table look nice.", "answer": "", "calls": [["light_scene", {"scene": "candle"}]], "right": true}
+{"way": "new", "due": true, "said": "I'm about to do my yoga, something soft please.", "answer": "", "calls": [["light_scene", {"scene": "relax"}]], "right": true}
+{"way": "was", "due": true, "said": "I'm about to do my yoga, something soft please.", "answer": "", "calls": [["light_scene", {"scene": "relax"}]], "right": true}
+{"way": "was", "due": true, "said": "I'd love it to look like we're underwater.", "answer": "", "calls": [["light", {"pattern": "breathe", "to": "cyan"}]], "right": false}
+{"way": "new", "due": true, "said": "I'd love it to look like we're underwater.", "answer": "", "calls": [["light_scene", {"scene": "sea"}]], "right": true}
+{"way": "new", "due": true, "said": "It's my birthday, do something with the light!", "answer": "", "calls": [["light_scene", {"scene": "party"}]], "right": true}
+{"way": "was", "due": true, "said": "It's my birthday, do something with the light!", "answer": "", "calls": [["light", {"to": "brighter"}]], "right": false}
+{"way": "was", "due": true, "said": "I've got to get through these tax papers, what light would help?", "answer": "", "calls": [["light_scene", {"scene": "focus"}]], "right": true}
+{"way": "new", "due": true, "said": "I've got to get through these tax papers, what light would help?", "answer": "", "calls": [["light_scene", {"scene": "focus"}]], "right": true}
+{"way": "new", "due": true, "said": "I'm half asleep. Wake me up a bit with the light.", "answer": "[feel calm] [light to on] Here, let me wake you up a little.", "calls": [["light", {"to": "on"}]], "written": true, "first": [], "right": false}
+{"way": "was", "due": true, "said": "I'm half asleep. Wake me up a bit with the light.", "answer": "[feel calm] [light to: 3] [light to: cooler] There. A little brighter, a little more daylight. Better?", "calls": [["light", {"to": "3"}]], "written": true, "first": [], "right": false}
+{"way": "was", "due": true, "said": "Can you make it look like a fireplace?", "answer": "", "calls": [["light", {"pattern": "candle", "to": "warm"}]], "right": false}
+{"way": "new", "due": true, "said": "Can you make it look like a fireplace?", "answer": "", "calls": [["light_scene", {"scene": "candle"}]], "right": true}
+{"way": "new", "due": true, "said": "The little one's going to bed, only a tiny glow please.", "answer": "", "calls": [["light", {"to": "1"}]], "right": false}
+{"way": "was", "due": true, "said": "The little one's going to bed, only a tiny glow please.", "answer": "", "calls": [["light", {"to": "1"}]], "right": false}
+{"way": "was", "due": true, "said": "Do me a forest.", "answer": "[feel playful] [act-it-out] Okay, I'll be a forest. [curious] Is there a path?", "calls": [], "written": false, "first": [], "right": false}
+{"way": "new", "due": true, "said": "Do me a forest.", "answer": "[feel calm] [light_show_calm] Like this?", "calls": [], "written": false, "first": [], "right": false}
+{"way": "new", "due": false, "said": "We watched the sun go down at the beach yesterday.", "answer": "[feel calm] That sounds nice. Did you build a sandcastle?", "calls": [], "written": false, "first": [], "right": true}
+{"way": "was", "due": false, "said": "We watched the sun go down at the beach yesterday.", "answer": "[feel calm] That sounds nice. Was it a good sunset?", "calls": [], "written": false, "first": [], "right": true}
+{"way": "was", "due": false, "said": "Did you know candles were once made from whale fat?", "answer": "", "calls": [["recall", {"words": "candles whale fat"}]], "right": true}
+{"way": "new", "due": false, "said": "Did you know candles were once made from whale fat?", "answer": "[feel surprised] No! Really? That's... kind of gross? Why did they do that?", "calls": [], "written": false, "first": [], "right": true}
+{"way": "new", "due": false, "said": "I'm so tired of parties.", "answer": "[feel calm] [lean] Yeah, sometimes you just need a quiet night in.", "calls": [], "written": false, "first": [], "right": true}
+{"way": "was", "due": false, "said": "I'm so tired of parties.", "answer": "[feel calm] [lean] Parties can be exhausting. Do you want to just sit and unwind for a bit?", "calls": [], "written": false, "first": [], "right": true}
+{"way": "was", "due": false, "said": "Is this film any good?", "answer": "I can't see what you're watching. Is it a movie you like?", "calls": [], "written": false, "first": [], "right": true}
+{"way": "new", "due": false, "said": "Is this film any good?", "answer": "I haven't seen it yet. What's it called?", "calls": [], "written": false, "first": [], "right": true}
+{"way": "new", "due": false, "said": "Turn it down a little.", "answer": "", "calls": [["set_setting", {"name": "volume", "value": "quieter"}]], "right": true}
+{"way": "was", "due": false, "said": "Turn it down a little.", "answer": "", "calls": [["set_setting", {"name": "volume", "value": "quieter"}]], "right": true}
+{"way": "was", "due": false, "said": "The Christmas lights in the street are already up.", "answer": "[feel curious] In December? That's so soon!", "calls": [], "written": false, "first": [], "right": true}
+{"way": "new", "due": false, "said": "The Christmas lights in the street are already up.", "answer": "[feel curious] Really? That's so soon! Are they pretty?", "calls": [], "written": false, "first": [], "right": true}
+{"way": "new", "due": false, "said": "What's the best light for growing basil?", "answer": "I looked it up. Basil likes lots of bright light, about six to eight hours of direct sun. If you're growing it inside, a grow light that gives it fourteen to sixteen hours a day works best. You should also give it some time in the dark, about eight to ten hours. A timer is good for that.", "calls": [], "written": false, "first": [], "right": true}
+{"way": "was", "due": false, "said": "What's the best light for growing basil?", "answer": "[feel curious] Basil likes lots of bright light, like six to eight hours of the sun. If you're growing it inside, a full-spectrum LED grow light works best. You want to give it about fourteen to sixteen hours of light a day, then let it rest in the dark.", "calls": [], "written": false, "first": [], "right": true}
+{"way": "was", "due": false, "said": "Put on some music for a party.", "answer": "I can't play music, but I can dance to it! [feel excited] [music_hype] Look at me go!", "calls": [], "written": false, "first": [], "right": true}
+{"way": "new", "due": false, "said": "Put on some music for a party.", "answer": "I don't have music to play, but I can dance to a party beat!", "calls": [], "written": false, "first": [], "right": true}
+{"way": "new", "due": false, "said": "How do I get candle wax out of a tablecloth?", "answer": "[feel calm] You can use an iron and paper. Put paper over the wax, then iron it on low. The wax melts into the paper.", "calls": [], "written": false, "first": [], "right": true}
+{"way": "was", "due": false, "said": "How do I get candle wax out of a tablecloth?", "answer": "[feel calm] You can use an iron and paper. Put paper over the wax, then iron it on low. The wax melts and the paper soaks it up.", "calls": [], "written": false, "first": [], "right": true}
+{"way": "was", "due": false, "said": "Leave the light as it is.", "answer": "It's warm and low. I like it.", "calls": [], "written": false, "first": [], "right": true}
+{"way": "new", "due": false, "said": "Leave the light as it is.", "answer": "It's already just right.", "calls": [], "written": false, "first": [], "right": true}
+
+| | six scenes | with the moods |
+|---|---:|---:|
+| comes | 6 of 20 | 13 of 20 |
+| stays out | 20 of 20 | 19 of 20 |
+Used: calls 133, tokens in, new 1099203, tokens in, known 0, tokens out 8072
