@@ -27480,6 +27480,8 @@ struct Remembers {
     remarks: Mutex<Vec<Own>>,
     /// Nobody is known to have set the lamp up.
     nobodys: std::sync::atomic::AtomicBool,
+    /// What they asked is that it doesn't start at noises.
+    still: std::sync::atomic::AtomicBool,
     /// When what the person asked of it ends.
     ends: Mutex<Option<u64>>,
     /// After so many reads what the person asked is gone from the list.
@@ -27542,7 +27544,7 @@ impl Senses for Remembers {
                 text: text.into(),
                 until_unix_ms: None,
                 secret: text == pai_msgs::memory_asked::TO_ITSELF,
-                no_start: false,
+                no_start: self.still.load(Ordering::SeqCst),
                 when: None,
             }]
         };
@@ -28428,6 +28430,35 @@ async fn not_to_start_at_noises_is_kept_as_that() {
     }
 }
 
+/// "Not only today, for good": what takes the place of one that has the body not start at noises is one still, by
+/// either function, unless the talk says that it isn't.
+#[tokio::test]
+async fn not_to_start_at_noises_stays_so_when_it_is_changed() {
+    use crate::remembered::CORRECT;
+    let text = "I never start at noises.";
+    for (name, args, kept) in [
+        (acts::FROM_NOW_ON, json!({"text": text, "number": 1}), true),
+        (CORRECT, json!({"text": text, "asked_number": 1}), true),
+        (
+            acts::FROM_NOW_ON,
+            json!({"text": "I only hum.", "number": 1, "no_start_at_noises": false}),
+            false,
+        ),
+        (acts::FROM_NOW_ON, json!({"text": "I only hum."}), false),
+    ] {
+        let (mind, _, senses, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling(name, args.clone()),
+                Turn::says(&["Okay."]),
+            ],
+            Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 9}))),
+        );
+        senses.still.store(true, Ordering::SeqCst);
+        hear(&mind, from("7", "not only today, for good")).await;
+        assert_eq!(stage.asked()[0].2["no_start"] == true, kept, "{args}");
+    }
+}
+
 /// What changes of a wish is that wish, in the old one's place, and a secret still: the talk says so of a
 /// correction by the number on their own list. Without that number it is kept as any fact, with no mark.
 #[tokio::test]
@@ -28871,6 +28902,7 @@ async fn words_forgotten_from_elsewhere_go_to_no_question() {
         back: pai_msgs::memory_asked::TakeBack::of(Some(ANA), 1),
         until_unix_ms: None,
         secret: false,
+        no_start: false,
         once: false,
     };
     let second = from("7", "When Ben's gone.");
@@ -28991,6 +29023,7 @@ async fn a_let_off_goes_by_what_was_said_to_it_and_keeps_a_secret() {
             back: pai_msgs::memory_asked::TakeBack::of(Some(ANA), 1),
             until_unix_ms: None,
             secret,
+            no_start: false,
             once: false,
         };
         let line = Line {
