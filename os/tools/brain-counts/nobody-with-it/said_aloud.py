@@ -39,8 +39,7 @@ def asks(paths):
         elif row.get("what") == "answered" and inside.get("round") == 1 and row.get("id") in asked and inside.get("ended") == "whole":
             messages = asked.pop(row["id"])
             for message in messages:
-                if isinstance(message["content"], dict):
-                    message["content"] = parts.get(message["content"].get("part"))
+                message["content"] = count.whole(message, parts)
             if all(isinstance(message["content"], str) for message in messages) and OWN in messages[-1]["content"]:
                 yield messages, said(inside.get("text") or "")
 

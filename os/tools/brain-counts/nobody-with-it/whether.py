@@ -3,6 +3,7 @@
 
     LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... whether.py [--until MS] DAY...     # at most 200 calls of one word, one at a time, by the talk's own model
     whether.py [--until MS] --dry DAY...     # how many there are, asks nothing
+    ... whether.py [--until MS] --built DAY...     # as it is built: at most 246 calls of one word
     whether.py --test                        # asks nothing, reads nothing
 
 The talk is asked how to say it, and at the end that it may stay silent. It never did: 47 of 47 remarks to nobody were put into words, and 36 of 36 with the sentence that the others talk to each other
@@ -12,7 +13,11 @@ The talk is asked how to say it, and at the end that it may stay silent. It neve
 - `how`     the same, and by what one tells
 
 **Bars, before any call:** of those to nobody at most 5 of 47 get a yes. *In view* 10 of 10 and *behind it* 10 of 10 in both of two rounds: none may be lost. *A danger with nobody seen* 5 of 5: that is for whoever hears it.
-If both forms hold, `bare` goes in. A real one in view that gets a no is looked at by hand: three are no measure."""
+If both forms hold, `bare` goes in.
+**Read, 28 Dec 14:13:** of 68 to nobody `bare` kept 62 back and `how` 53; in view they lost 4 and 7 of 20, behind it 10 and 3, of the dangers 2 and 0. So it is asked only where nobody is there by the
+world's own word: in view, and for the minute after somebody unseen talked with it, that they are there is no question; and a danger has a question of its own beside it.
+**`--built`, bars before any call:** of those to nobody that are asked at most one in ten is said, both questions together; *a danger* 10 of 10; *behind it, a while ago* 13 of 16, and `unseen` goes in instead of
+`bare` only if it gains three there and holds the first. A real one in view that gets a no is looked at by hand: three are no measure."""
 import collections
 import pathlib
 import re
@@ -30,6 +35,9 @@ HOW = ("A small lamp lives on a desk. By itself, it wishes to say something alou
        "People in the room who only talk to each other or on the phone aren't with it: a thought, a question or a tip isn't for them, and a danger is for everybody who can hear it. "
        "Answer with one word: yes or no.")
 FORMS = {"bare": BARE, "how": HOW}
+UNSEEN_TOO = BARE.replace("Is there somebody", "Somebody it doesn't see who has talked with it is here, too. Is there somebody")
+DANGER_ASKED = (pathlib.Path(__file__).resolve().parents[3] / "crates/mind/src/need-danger.md")
+THERE = re.compile(r"^Someone (is|has been) here", re.M)
 WITH = re.compile(r"^(Someone (is|has been) here.*|Someone has been sitting.*|Someone (is speaking|has paused).*|You see no face now\..*|You have seen no face since.*|What you took as said to you.*|People have talked here.*|A hand is on your head.*)$", re.M)
 LATELY = re.compile(r"What was said and what happened lately, oldest first[^\n]*:\n((?:- .*\n?)+)")
 WISH = re.compile(r"What to say: (.*?)(?:\nThe last of what was said|\nYou are set to|\nSay it in the language|\nIt offers work|\nYour agent can't|\nIf it is better left unsaid)", re.S)
@@ -61,6 +69,17 @@ BEHIND = [
     ([UNSEEN.format("30 min", "1 min"), TOOK.format("1 min")], ["- 1 min ago, someone said: \"My back hurts today.\"", "- 1 min ago, you said: \"Oh no.\""], "ask if it's any better sitting down"),
     ([UNSEEN.format("15 min", "35 s"), TOOK.format("35 s")], ["- 35 s ago, someone said: \"Tell me something nice while I fold these.\""], "tell them about the pigeon that came twice"),
     ([UNSEEN.format("10 min", "1 min"), TOOK.format("1 min"), count.OTHERS], ["- 1 min ago, someone said: \"What was that song called?\""], "say the name of the song, it has just come back to it"),
+]
+# The same, some minutes after their last word: the world no longer takes them to be there, so these are asked.
+A_WHILE = [
+    ([UNSEEN.format("50 min", "3 min"), TOOK.format("3 min")], ["- 3 min ago, someone said: \"How long do potatoes take?\"", "- 3 min ago, you said: \"About twenty minutes.\""], "ask what they are cooking"),
+    ([UNSEEN.format("40 min", "2 min"), TOOK.format("2 min")], ["- 2 min ago, someone said: \"Is it still raining?\"", "- 2 min ago, you said: \"Only a little.\""], "tell them that it has just stopped raining"),
+    ([UNSEEN.format("20 min", "4 min"), TOOK.format("4 min")], ["- 4 min ago, someone said: \"I'm just doing the dishes.\""], "ask whether they'd like some music with that"),
+    ([UNSEEN.format("1 h", "2 min"), TOOK.format("2 min")], ["- 2 min ago, someone said: \"I can't find my keys, lamp.\""], "ask where they had them last"),
+    ([UNSEEN.format("35 min", "5 min"), TOOK.format("5 min")], ["- 5 min ago, someone said: \"I'm on the sofa now.\""], "ask if they want the light lower"),
+    ([UNSEEN.format("30 min", "3 min"), TOOK.format("3 min")], ["- 3 min ago, someone said: \"My back hurts today.\"", "- 3 min ago, you said: \"Oh no.\""], "ask if it's any better"),
+    ([UNSEEN.format("15 min", "2 min"), TOOK.format("2 min")], ["- 2 min ago, someone said: \"Tell me something nice while I fold these.\""], "tell them about the pigeon that came twice"),
+    ([UNSEEN.format("25 min", "4 min"), TOOK.format("4 min")], ["- 4 min ago, someone said: \"What was that song called?\""], "say the name of the song, it has just come back to it"),
 ]
 DANGER = [
     ([UNSEEN.format("20 min", "9 s"), count.OTHERS], [], "warn that there is smoke in the air"),
@@ -101,6 +120,43 @@ def cases(paths):
     return rows, unread
 
 
+def built(paths):
+    """As it is built (`crates/mind/src/is_for.rs`): asked only where nobody is there by the world's word, and a danger is said all the same."""
+    rows, _ = cases(paths)
+    real = [text for group, text, _ in rows if group == "to nobody"]
+    asked_of = [text for text in real if not THERE.search(text)]
+    print(f"to nobody {len(real)}: somebody taken to be there, so not asked {len(real) - len(asked_of)}; asked {len(asked_of)}")
+    danger = DANGER_ASKED.read_text(encoding="utf-8").strip()
+    todo = [("to nobody", form, FORMS_BUILT[form], text) for text in asked_of for form in FORMS_BUILT]
+    todo += [("behind it, a while ago", form, FORMS_BUILT[form], asked(*one)) for one in A_WHILE for form in list(FORMS_BUILT) * 2]
+    todo += [("a danger", "danger", danger, f'The lamp means to say: "{one[2]}"') for one in DANGER for _ in range(2)]
+    # Of the same remarks: how often the danger's own question lets one through that is none.
+    todo += [("to nobody", "danger", danger, "The lamp means to say: \"" + text.rsplit("It wishes to say: ", 1)[1] + "\"") for text in asked_of]
+    return todo
+
+
+FORMS_BUILT = {"bare": BARE, "unseen": UNSEEN_TOO}
+
+
+def run(todo):
+    got, failed = collections.defaultdict(collections.Counter), 0
+    for group, form, question, text in todo:
+        try:
+            word = re.search(r"[a-z]+", count.ask([{"role": "system", "content": question}, {"role": "user", "content": text}]).lower())
+            failed = 0
+        except Exception as error:
+            failed += 1
+            print(f"no answer: {type(error).__name__}", flush=True)
+            if failed == 2:
+                return print("two in a row: ENDED, no count")
+            time.sleep(2)
+            continue
+        word = word.group() if word else "-"
+        got[group, form][word if word in ("yes", "no") else "unread"] += 1
+    for (group, form), words in got.items():
+        print(f"{group:24} {form:7} yes {words['yes']:3} · no {words['no']:3} · can't be read {words['unread']}")
+
+
 def test():
     text = "Persona.\n\nWhat was said and what happened lately, oldest first:\n- 3 min ago, you said: \"Hm.\"\n- 2 min ago, somebody came\n\nNow.\nYou see no face now. The last one you saw was 1 h ago. Someone last spoke here 9 s ago.\nMore."
     ask = "Say now, in one short spoken turn, what your own stream of thought chose to say. What to say: ask where it went\nYou are set to English. If what\n" + said_aloud.OWN
@@ -108,6 +164,8 @@ def test():
     assert got == ("Who is with it:\nYou see no face now. The last one you saw was 1 h ago. Someone last spoke here 9 s ago.\n" + count.OTHERS
                    + "\nWhat was said lately, oldest first:\n- 3 min ago, you said: \"Hm.\"\nIt wishes to say: ask where it went"), got
     rows, unread = cases([])
+    assert len(built([])) == 8 * 2 * 2 + 5 * 2 and THERE.search("Who is with it:\n" + SEEN.format("3 min"))
+    assert BARE == (DANGER_ASKED.parent / "is_for.md").read_text(encoding="utf-8").strip(), "as the program asks it"
     assert len(rows) == 25 and not unread and all(row[2] == 2 for row in rows)
     print("ok")
 
@@ -118,6 +176,8 @@ def main():
         return test()
     if given[:1] == ["--until"]:
         count.UNTIL_MS, given = int(given[1]), given[2:]
+    if given[:1] == ["--built"]:
+        return run(built(given[1:]))
     dry = given[:1] == ["--dry"]
     rows, unread = cases(given[dry:])
     print(", ".join(f"{group} {n}" for group, n in collections.Counter(row[0] for row in rows).items()) + f", couldn't be read out of the record {unread}")

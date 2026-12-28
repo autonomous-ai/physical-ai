@@ -58,6 +58,15 @@ def rows(paths):
                 yield row
 
 
+def whole(message, parts):
+    """The words of one kept message: as they are, a part by its name, or a list of both."""
+    content = message["content"]
+    if isinstance(content, list):
+        some = [one if isinstance(one, str) else one.get("text") or parts.get(one.get("part")) or "" for one in content if isinstance(one, (str, dict))]
+        return "\n".join(some)
+    return parts.get(content.get("part")) if isinstance(content, dict) else content
+
+
 def kinds(text):
     after = text.split("actions:", 1)[1] if "actions:" in text else ""
     return {kind.strip().lower() for kind in re.findall(r"^\s*-\s*([a-z_ ]+):", after, re.M | re.I)}
@@ -75,8 +84,7 @@ def steps(paths):
         elif row.get("what") == "answered" and inside.get("round") == 1 and row.get("id") in asked and inside.get("ended") == "whole" and inside.get("text"):
             messages = asked.pop(row["id"])
             for message in messages:
-                if isinstance(message["content"], dict):
-                    message["content"] = parts.get(message["content"].get("part"))
+                message["content"] = whole(message, parts)
             if all(message["content"] for message in messages) and messages[-1]["content"].startswith("A new moment"):
                 yield row["id"].rpartition("-")[2], messages, kinds(inside["text"])
 
