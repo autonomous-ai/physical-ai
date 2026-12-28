@@ -557,7 +557,7 @@ def test_a_medium_feelings_move_is_seen_and_fits_every_lamp(name, args):
     assert farthest * 360 / 4096 >= seen
 
 
-@pytest.mark.parametrize(("name", "share"), [("sit", 30), ("lower", 60), ("stand_tall", 100)])
+@pytest.mark.parametrize(("name", "share"), [("sit", 30), ("crouch", 60), ("stand_tall", 100)])
 def test_a_height_is_the_bodys_stand_and_the_act_ends_once_it_is_there(name, share):
     with Script(LAMP, act=name) as script:
         stand = script.hear()
