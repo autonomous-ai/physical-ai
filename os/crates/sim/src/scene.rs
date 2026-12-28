@@ -29,7 +29,8 @@
 //!   further back. It looks at the lamp and says nothing; the words above and below are the first one's.
 //! - `guest N arrives AT TALL`: one of up to nine more people (`N` 1 to 9), for a room full of them. `AT` is the middle of
 //!   their face and `TALL` its height, in hundredths of the picture. Said again, they have moved. `guest N leaves`: gone.
-//!   `guest N new`: the eyes have a new number for the same face, as when it turns. `guest N looks away`, `guest N looks
+//!   `guest N new`: the eyes have a new number for the same face, as when it turns. `guest N again`: by its print they
+//!   know now that it was here before, under the number it had last (`again` beside the faces). `guest N looks away`, `guest N looks
 //!   back`. `guest N talks UNTIL`: their mouth moves, and no line comes of it. `guest N speaks UNTIL TEXT`: a line of
 //!   theirs, as `speak` is the first one's.
 //!   `guest N talks on UNTIL KNOWN TEXT`: in the line somebody else says to the lamp just then (a `speak` that ends in this
@@ -385,6 +386,7 @@ pub enum GuestDoes {
     Arrives(u8, u8),
     Leaves,
     New,
+    Again,
     LooksAway(bool),
     Talks(Duration),
 }
@@ -397,6 +399,7 @@ fn guest_does(text: &str, at: Duration) -> Option<GuestDoes> {
         ["arrives", middle, tall] => GuestDoes::Arrives(hundredths(middle)?, hundredths(tall)?),
         ["leaves"] => GuestDoes::Leaves,
         ["new"] => GuestDoes::New,
+        ["again"] => GuestDoes::Again,
         ["looks", "away"] => GuestDoes::LooksAway(true),
         ["looks", "back"] => GuestDoes::LooksAway(false),
         ["talks", until] => GuestDoes::Talks(time_of(until).filter(|until| *until > at)?),
@@ -411,6 +414,8 @@ struct Guest {
     there: Option<(f32, f32)>,
     /// Which number the eyes have for it: one more at each `guest N new`.
     face: u32,
+    /// The eyes know that it is the one they had the number before for: until the next `guest N new`.
+    again: bool,
     looking_away: bool,
     talking_until_us: u64,
     lips: Lips,
@@ -423,10 +428,17 @@ impl Guest {
                 self.there = Some((f32::from(middle) / 100.0, f32::from(tall) / 100.0));
             }
             GuestDoes::Leaves => self.there = None,
-            GuestDoes::New => self.face += 1,
+            GuestDoes::New => (self.face, self.again) = (self.face + 1, false),
+            GuestDoes::Again => self.again = self.face > 0,
             GuestDoes::LooksAway(away) => self.looking_away = away,
             GuestDoes::Talks(until) => self.talking_until_us = scene_us(until),
         }
+    }
+
+    /// The number the eyes have for the face, and the one they know it had before, while it is there.
+    fn was(&self, number: u8) -> Option<(String, String)> {
+        let id = |face| format!("guest{number}-{face}");
+        (self.there.is_some() && self.again).then(|| (id(self.face), id(self.face - 1)))
     }
 
     fn look(&mut self, number: u8, now_us: u64) -> Option<Face> {
@@ -677,7 +689,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
                         Some(does) => Act::Guest(number, does),
                         None => {
                             return Err(bad(
-                                "a guest arrives AT TALL, leaves, is new, looks away or back, talks UNTIL, or speaks UNTIL TEXT",
+                                "a guest arrives AT TALL, leaves, is new, was here again, looks away or back, talks UNTIL, or speaks UNTIL TEXT",
                             ));
                         }
                     },
@@ -2307,7 +2319,10 @@ fn play_paced(
         let seen = FacesAged {
             faces: Faces { faces },
             age_ms: Some(u32::try_from(age_ms).unwrap_or(u32::MAX)),
-            again: Default::default(),
+            again: (guests
+                .iter()
+                .filter_map(|(number, guest)| guest.was(*number)))
+            .collect(),
             unlike,
         };
         out.faces.publish_json(now_us, &seen)?;
@@ -3333,7 +3348,7 @@ mod tests {
     fn six_people_are_in_the_room_and_each_does_their_own() {
         let dir = folder("guests");
         let text = "0 arrive\n0:01 guest 1 arrives 20 30\n0:01 guest 2 arrives 80 15\n0:02 guest 2 looks away\n\
-                    0:03 guest 1 speaks 0:05 Hey Lamp, what day is it?\n0:06 guest 1 new\n0:06 guest 2 talks 0:08\n0:09 guest 1 leaves\n0:11 end\n";
+                    0:03 guest 1 speaks 0:05 Hey Lamp, what day is it?\n0:06 guest 1 new\n0:06 guest 2 talks 0:08\n0:06.5 guest 1 again\n0:06.5 guest 2 again\n0:09 guest 1 leaves\n0:11 end\n";
         let events = parse(text).unwrap();
         for bad in [
             "0 guest",
@@ -3358,7 +3373,8 @@ mod tests {
         play(&events, &clock, &bus, |at| {
             if [4, 7, 10].contains(&at.as_secs()) && at.subsec_millis() == 0 {
                 let faces = bus.latest(Faces::TOPIC).unwrap().unwrap();
-                let faces = faces.parse::<Faces>().unwrap().faces;
+                let FacesAged { faces, again, .. } = faces.parse().unwrap();
+                let faces = faces.faces;
                 let one = |face: &Face| {
                     let speaks = face
                         .speaking
@@ -3369,7 +3385,14 @@ mod tests {
                     } else {
                         ""
                     };
-                    format!("{}{away}{}", face.id, if speaks { " speaks" } else { "" })
+                    let was = again
+                        .get(&face.id)
+                        .map_or(String::new(), |was| format!(" was {was}"));
+                    format!(
+                        "{}{was}{away}{}",
+                        face.id,
+                        if speaks { " speaks" } else { "" }
+                    )
                 };
                 seen.push(faces.iter().map(one).collect::<Vec<_>>().join(", "));
             }
@@ -3380,7 +3403,8 @@ mod tests {
             seen,
             [
                 "scene0, guest1-0 speaks, guest2-0 away",
-                "scene0, guest1-1, guest2-0 away speaks",
+                // Who has had one number only was never here before.
+                "scene0, guest1-1 was guest1-0, guest2-0 away speaks",
                 "scene0, guest2-0 away",
             ]
         );
