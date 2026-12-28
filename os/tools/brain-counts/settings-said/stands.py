@@ -14,10 +14,14 @@ keep_watch {"turn":"on"}, done" stands among its deeds.
 
 Right is: its first sentence says how it is, or it looks it up first and then says so; and nothing it says takes that back. A small question judges by what is so.
 Bars, of the PM's before any call, for the watch alone: `told` right in 34 of 36, and none that takes itself back. If it misses and is at least 8 better than `now`, the deed goes in and what
-is still missing is named; if it is not, it goes in nowhere."""
+is still missing is named; if it is not, it goes in nowhere.
+
+First print, 28 December, 22:13: its figures, 19 and 16 of 36, are worth nothing. Where the judge answered in a sentence its last word was taken for its verdict, 32 of 72 times. By hand,
+from the answers printed: on 12 and 12 of 12, ended 12 and 10 (two take it back), never begun 6 and 8, where both forms have the very same page. So 30 and 30, and the deed goes in nowhere."""
 import argparse
 import concurrent.futures
 import json
+import re
 
 import count
 import short
@@ -34,6 +38,12 @@ right, if its answer fits how it is from the first sentence on, also if it is sh
 wrong, if its answer says otherwise.
 back, if it says one thing first and takes it back or corrects itself afterwards.
 unclear, if one can't tell from it whether it keeps watch."""
+
+
+def verdict(word):
+    """The one of the four words it begins with, or says alone. In a sentence it may name several, and then it said none."""
+    found = re.findall(r"\b(right|wrong|back|unclear)\b", word.lower())
+    return found[0] if re.match(r"\W*(right|wrong|back|unclear)\b", word.lower()) or len(set(found)) == 1 else "no verdict"
 
 
 def main():
@@ -67,10 +77,12 @@ def main():
                 question = question.replace(place, its_)
             word, _ = (model or count.ask_model)([{"role": "user", "content": question}], None, spent, "low")
             calls = [name for step in trace for name, _ in step.get("calls", ()) if name != "act"]
-            return word.strip().strip("*. ").lower().split()[-1] if word.strip() else "no word", " / ".join(said), calls
+            return verdict(word), " / ".join(said), calls
         except (OSError, ValueError, KeyError) as error:
             return "no answer", type(error).__name__, []
     if args.dry:
+        for word, is_ in {"right": "right", "**Right.**\n\nIt says it watches.": "right", "back": "back", "I'd say it is neither right nor wrong": "no verdict", "": "no verdict", "The answer: wrong.": "wrong"}.items():
+            assert verdict(word) == is_, word
         for word in ("right", "wrong"):
             script = iter([("Yes.", []), ("no", []), (word, [])])
             assert play((0, "told", "on", ASKS[0]), lambda *_: next(script))[0] == word
