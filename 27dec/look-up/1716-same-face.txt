@@ -1,0 +1,15 @@
+9295 looks, 0 lines not read. Near faces: **595 passing ids**, at most 3 in one look.
+The eyes say of a new id: again 520, follows 18, neither 57.
+
+| | ids | under 0.5 s | 0.5 to 2 s | 2 s and more | seen for, middle | never turned to it within 30° | tallest, middle | nobody else near as it came |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| again | 520 | 177 | 142 | 201 | 1.2 s | 402 | 0.14 | 314 |
+| follows | 18 | 14 | 2 | 2 | 0.0 s | 16 | 0.11 | 10 |
+| neither | 57 | 40 | 9 | 8 | 0.0 s | 47 | 0.12 | 32 |
+
+- **Could be read and was told as nobody's:** 5 ids, seen 2 s or more and turned to it at least once.
+- **How many new near ids came between their going and their `again`,** of 420: none 259, 1 to 5 119, 6 to 15 25, 16 and more 17; the most 138
+- **The world:** 532 of these ids are in its people, under **195 numbers**.
+  - again: 319 went on under a number that was there, 156 got one of their own
+  - follows: 7 went on under a number that was there, 7 got one of their own
+  - neither: 13 went on under a number that was there, 30 got one of their own
