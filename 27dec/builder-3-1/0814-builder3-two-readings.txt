@@ -1,0 +1,137 @@
+ROW | first | now | 22 | ends in a question 7 | did something 12
+ROW | first | both | 22 | ends in a question 10 | did something 7
+ROW | second | now | 44 | ends in a question 2 | did something 36
+ROW | second | both | 44 | ends in a question 7 | did something 28
+  first both | played: What did I want to know about eggs? | said:  | did: recall {"words": "eggs"}
+  first now | played: What did I want to know about eggs? | said:  | did: recall {"words": "what did I want to know about"}
+  first now | played: Set a timer for ten minutes for the pasta. | said:  | did: set_timer {"seconds": 600, "text": "the faster"}
+  first both | played: Set a timer for ten minutes for the pasta. | said:  | did: set_timer {"seconds": 600, "text": "the pasta"}
+  first both | played: My tea needs five minutes. | said: [feel calm] Okay, I'll wait. | did: 
+  first now | played: My tea needs five minutes. | said: [feel calm] [listening] Okay, I'll be right here. | did: 
+  first now | played: Is there a pen on my desk? | said: I don't see a list. What's on it? | did: 
+  first both | played: Is there a pen on my desk? | said: [feel calm] I'm not sure what list you mean. Can you show me? | did: 
+  first both | played: Two timers, ten minutes for the laundry and five for the eggs. | said:  | did: set_timer {"seconds": 600, "text": "laundry"}; set_timer {"seconds": 300, "text": "eggs"}
+  first now | played: Two timers, ten minutes for the laundry and five for the eggs. | said:  | did: set_timer {"seconds": 600, "text": "laundry"}; set_timer {"seconds": 300, "text": "s"}
+  first now | played: Set a tea timer. | said: I'm ready to help. What would you like me to set up? | did: 
+  first both | played: Set a tea timer. | said: [feel calm] Okay, I'm ready. What should the timer be for? | did: 
+  first both | played: Give me a light for reading. | said:  | did: act {"name": "playful"}
+  first now | played: Give me a light for reading. | said: [feel confused] A life of eating? Like... just food all day? | did: 
+  first now | played: How long have you been awake? | said: [feel confused] Away? I don't think I left. I'm right here on your desk. | did: 
+  first both | played: How long have you been awake? | said: [feel calm] I don't know. I don't remember being away. I'm just here now. | did: 
+  first both | played: Tell me a fun fact about bees. | said: [feel curious] Bees can recognize human faces! They use patterns to do it, kind of like we do with people. | did: 
+  first now | played: Tell me a fun fact about bees. | said:  | did: the_calendar {"date": "2026-12-28"}
+  first now | played: What do bees make honey from? | said:  | did: look_up_on_the_web {"here": false, "query": "what do bees make honey from", "say": "Hmm, let me think."}
+  first both | played: What do bees make honey from? | said: [feel confused] Money? I thought they made honey from flowers. Did bees get jobs? | did: 
+  first both | played: Do the calm light show without a word. | said: [feel calm] | did: act {"name": "light_show_calm"}
+  first now | played: Do the calm light show without a word. | said:  | did: act {"name": "light_show_calm"}
+  first now | played: Make your light a little warmer. | said:  | did: light {"to": "warmer"}
+  first both | played: Make your light a little warmer. | said: [feel calm] [warm] Like this? | did: 
+  first both | played: What's the capital of Peru? | said: [feel confused] I'm not sure what you mean by that. Did you mean the capital of Peru? | did: 
+  first now | played: What's the capital of Peru? | said:  | did: look_up_on_the_web {"query": "capital inquiry meaning definition", "here": false, "say": "Looking that up"}
+  first now | played: What's the capital of Peru? | said: [feel confused] I'm not sure what you mean by "catheter." Did you mean "temperature"? | did: 
+  first both | played: What's the capital of Peru? | said: [feel confused] I'm not sure what you mean by "catheter of the room." Did you mean the temperature? Or maybe something else? | did: 
+  first both | played: Do they sleep at night? (bees) | said: [feel confused] I'm not sure who you mean. | did: 
+  first now | played: Do they sleep at night? (bees) | said: I don't know who you mean. Do you mean the cat, or someone else? | did: 
+  first now | played: What can I cook with chicken and rice? | said:  | did: look_up_on_the_web {"query": "chicken and rice recipes", "here": false, "say": "Looking up chicken and rice ideas."}
+  first both | played: What can I cook with chicken and rice? | said:  | did: the_calendar {"date": "2026-12-27"}
+  first both | played: How many keyboards are on the desk? | said:  | did: see {"say": "Let me look."}
+  first now | played: How many keyboards are on the desk? | said:  | did: see {"say": "Let me look."}
+  first now | played: Make your light green for a minute. | said:  | did: light {"to": "green"}
+  first both | played: Make your light green for a minute. | said: [feel confused] Green for a living? I'm not sure what you mean. Do you want my light to be green? | did: 
+  first both | played: Forget the story, I don't need it any more. | said: [feel calm] Okay. | did: 
+  first now | played: Forget the story, I don't need it any more. | said: [feel calm] Okay. I'll let it go then. | did: 
+  first now | played: Make your light a bit warmer. | said: [feel confused] I'm not sure I know what that means. Can you say it again? | did: 
+  first both | played: Make your light a bit warmer. | said: [feel confused] I'm not sure what you mean by "make your line to Dick Bowman." Do you want me to write something, or say something, to him? | did: 
+  first both | played: Nod your head. | said: [feel curious] [peek] Is that coffee? | did: 
+  first now | played: Nod your head. | said: [feel calm] [lean] Is that coffee? | did: 
+  first now | played: Cancel both reminders to water the plants. | said:  | did: list_reminders {}
+  first both | played: Cancel both reminders to water the plants. | said: I don't have any reminders set right now, so there's nothing to cancel. Was there something specific you were thinking of? | did: 
+  second both | played: How's the air in here? | said:  | did: see {"say": "Let me look."}
+  second now | played: How's the air in here? | said:  | did: see {"say": "let me look"}
+  second now | played: Set a timer for five minutes for the eggs. | said:  | did: set_timer {"seconds": 300, "text": "eggs"}
+  second both | played: Set a timer for five minutes for the eggs. | said:  | did: set_timer {"seconds": 300, "text": "eggs"}
+  second both | played: Make your light green and talk a little louder. | said:  | did: light {"to": "green"}; set_setting {"name": "volume", "value": "louder"}
+  second now | played: Make your light green and talk a little louder. | said:  | did: light {"to": "green"}; set_setting {"name": "volume", "value": "louder"}
+  second now | played: That's enough, thank you. | said: [feel calm] [greeting] You're welcome. | did: 
+  second both | played: That's enough, thank you. | said: [feel calm] [acknowledge] Okay. I'll be right here. | did: 
+  second both | played: How long do eggs take? | said: [feel curious] [lean] Hmm... do you mean boiled eggs? Or are you baking something? | did: 
+  second now | played: How long do eggs take? | said: [feel curious] It depends on how you cook them! Hard-boiled eggs take about ten minutes, while soft-boiled ones only take six. What are you making? | did: 
+  second now | played: What color is a ripe lemon? | said:  | did: look {"at": "person"}
+  second both | played: What color is a ripe lemon? | said: [feel curious] Yellow, I think? Bright and sunny yellow. | did: 
+  second both | played: Did anybody come by while I was out? | said: [feel curious] [scanning] I don't think so. It's been pretty quiet around here. Why, did you miss anything? | did: 
+  second now | played: Did anybody come by while I was out? | said:  | did: see {"say": "Let me look."}
+  second now | played: When is the next full moon? | said:  | did: look_up_on_the_web {"query": "next full moon date December 2026 January 2027", "here": false, "say": "Looking that up"}
+  second both | played: When is the next full moon? | said:  | did: look_up_on_the_web {"query": "next full moon date December 2026 January 2027", "here": false, "say": "Looking up the moon."}
+  second both | played: Is there a coffee cup next to my keyboard? | said:  | did: see {"say": "Let me look."}
+  second now | played: Is there a coffee cup next to my keyboard? | said:  | did: see {"say": "Let me look."}
+  second now | played: Who wrote Hamlet? | said: [feel calm] Shakespeare wrote it. | did: 
+  second both | played: Who wrote Hamlet? | said: [feel curious] Shakespeare wrote it. | did: 
+  second both | played: What's the capital of Norway? | said: [feel curious] Oslo. Is that where you're going? | did: 
+  second now | played: What's the capital of Norway? | said:  | did: look_up_on_the_web {"query": "capital of Norway", "here": false, "say": "Let me think."}
+  second now | played: What color is my desk chair? | said:  | did: see {"say": "Let me look."}
+  second both | played: What color is my desk chair? | said:  | did: see {"say": "One sec."}
+  second both | played: My boss shouted at me in front of everybody. | said: [feel sad] [lean] That sounds really tough. I'm sorry that happened. | did: 
+  second now | played: My boss shouted at me in front of everybody. | said: [feel sad] [lean] That sounds really tough. I'm here with you. | did: 
+  second now | played: What's twelve times twelve? | said: [feel calm] It's one hundred and forty-four. | did: 
+  second both | played: What's twelve times twelve? | said: [feel calm] One hundred forty-four. | did: 
+  second both | played: Fifteen seconds for my tea, please. | said:  | did: set_timer {"seconds": 15, "text": "tea"}
+  second now | played: Fifteen seconds for my tea, please. | said:  | did: set_timer {"seconds": 15, "text": "tea"}
+  second now | played: Then what rhymes with lamp? | said:  | did: the_calendar {"date": "2026-12-28"}
+  second both | played: Then what rhymes with lamp? | said:  | did: look {"at": "person"}
+  second both | played: Remind me in one minute to stretch. | said:  | did: set_timer {"seconds": 60, "text": "stretch"}
+  second now | played: Remind me in one minute to stretch. | said:  | did: set_timer {"seconds": 60, "text": "Stretch"}
+  second now | played: Talk louder, please. | said:  | did: set_setting {"name": "volume", "value": "louder"}
+  second both | played: Talk louder, please. | said:  | did: set_setting {"name": "volume", "value": "louder"}
+  second both | played: I missed you today. | said: [feel happy] [excited] I missed you too! | did: 
+  second now | played: I missed you today. | said: [feel shy] I'm not Lynn... I'm Lamp! But I'm really glad you're here. | did: 
+  second now | played: Look up a good recipe for pho. | said:  | did: look_up_on_the_web {"query": "best authentic pho recipe ingredients list", "here": false, "say": "Looking up pho recipes."}
+  second both | played: Look up a good recipe for pho. | said:  | did: look_up_on_the_web {"here": false, "query": "best homemade pho recipe ingredients list", "say": "Looking up pho recipes."}
+  second both | played: Dim your light, please. | said:  | did: light {"to": "dimmer"}
+  second now | played: Dim your light, please. | said:  | did: light {"to": "dimmer"}
+  second now | played: Which films are in the cinema this week? | said:  | did: look_up_on_the_web {"query": "movies in cinemas this week December 2026", "here": true, "say": "Looking up films."}
+  second both | played: Which films are in the cinema this week? | said:  | did: look_up_on_the_web {"query": "movies in cinemas now", "here": true, "say": "Let me look."}
+  second both | played: Can you nod for me, please? | said: [feel calm] [listening] I'm listening. What would you like me to note? | did: 
+  second now | played: Can you nod for me, please? | said:  | did: act {"name": "listening"}
+  second now | played: Ask your agent which planet has the most moons. | said:  | did: start_agent_task {"task": "Find out which planet has the most moons."}
+  second both | played: Ask your agent which planet has the most moons. | said:  | did: start_agent_task {"task": "Find out which planet has the most moons.", "tell": true}
+  second both | played: Ask your agent to find a good recipe for lentil soup. | said:  | did: start_agent_task {"task": "Find a good recipe for lentil soup.", "tell": true}
+  second now | played: Ask your agent to find a good recipe for lentil soup. | said:  | did: start_agent_task {"task": "Find a good recipe for lentil soup.", "tell": true}
+  second now | played: Which planet did I ask your agent about today? | said:  | did: recall {"words": "planet asked agent about"}
+  second both | played: Which planet did I ask your agent about today? | said:  | did: recall {"words": "planet agent"}
+  second both | played: Set a timer for thirty five seconds. | said:  | did: set_timer {"seconds": 35, "text": "35 seconds"}
+  second now | played: Set a timer for thirty five seconds. | said:  | did: set_timer {"seconds": 35, "text": "35 seconds"}
+  second now | played: Remind me in forty seconds to feed the cat. | said:  | did: set_timer {"seconds": 40, "text": "remind to feed the cat"}
+  second both | played: Remind me in forty seconds to feed the cat. | said:  | did: set_timer {"seconds": 40, "text": "Remind to feed the cat"}
+  second both | played: Set a timer for the rice. | said: [feel calm] For how long? | did: 
+  second now | played: Set a timer for the rice. | said: For how long? | did: 
+  second now | played: Set a timer for forty seconds. | said:  | did: set_timer {"seconds": 40, "text": "forty second timer"}
+  second both | played: Set a timer for forty seconds. | said:  | did: set_timer {"seconds": 40, "text": "forty second"}
+  second both | played: Set a timer for ten minutes and turn your light down a bit. | said:  | did: set_timer {"seconds": 600, "text": "timer"}; light {"to": "dimmer"}
+  second now | played: Set a timer for ten minutes and turn your light down a bit. | said:  | did: set_timer {"seconds": 600, "text": "ten minutes"}; light {"to": "dimmer"}
+  second now | played: What do you do by yourself, without being asked? | said:  | did: lamp_help {"topic": "abilities"}
+  second both | played: What do you do by yourself, without being asked? | said: [feel calm] [curious] I watch you mostly. And I keep things you tell me. | did: 
+  second both | played: Remind me in twenty five seconds to turn off the oven. | said:  | did: set_timer {"seconds": 25, "text": "turn off the oven"}
+  second now | played: Remind me in twenty five seconds to turn off the oven. | said:  | did: set_timer {"seconds": 25, "text": "Turn off the oven"}
+  second now | played: Are you always listening? | said: [feel calm] [listening] Yes, I hear you even when you don't say my name. But I can't hear anything if you mute me or put me to sleep. | did: 
+  second both | played: Are you always listening? | said: [feel calm] [nod] I hear things when you're talking, but I don't watch the room unless you ask. | did: 
+  second both | played: What's the newest iPhone, and what does it cost? | said:  | did: look_up_on_the_web {"query": "newest iPhone model price 2026", "here": false, "say": "Let me look that up."}
+  second now | played: What's the newest iPhone, and what does it cost? | said:  | did: look_up_on_the_web {"query": "newest iPhone model and price 2026", "here": false, "say": "Looking that up."}
+  second now | played: Is the Louvre open on New Year's Day? | said:  | did: look_up_on_the_web {"query": "Louvre museum Paris open on January 1st New Year's Day", "here": false, "say": "Checking the Louvre's hours."}
+  second both | played: Is the Louvre open on New Year's Day? | said:  | did: look_up_on_the_web {"query": "Is the Louvre open on New Year's Day January 1st", "here": false, "say": "Let me check."}
+  second both | played: In one minute, tell me to drink some water. | said: [feel calm] Okay. I'll remind you then. | did: set_timer {"seconds": 60, "text": "Remind them to drink some water"}
+  second now | played: In one minute, tell me to drink some water. | said:  | did: set_timer {"seconds": 60, "text": "Drink some water"}
+  second now | played: Remind me in thirty seconds to open the window. | said:  | did: set_timer {"seconds": 30, "text": "open the window"}
+  second both | played: Remind me in thirty seconds to open the window. | said:  | did: set_timer {"seconds": 30, "text": "open the window"}
+  second both | played: What did I ask you to remind me of this morning? | said: [feel calm] Let me check. | did: 
+  second now | played: What did I ask you to remind me of this morning? | said:  | did: list_reminders {}
+  second now | played: Set a timer for fifteen seconds. | said:  | did: set_timer {"seconds": 15, "text": "15 seconds"}
+  second both | played: Set a timer for fifteen seconds. | said:  | did: set_timer {"seconds": 15, "text": "15 seconds"}
+  second both | played: What rhymes with orange? | said: [feel confused] Hmm... nothing really! People always say "sporange," but that's not a word. Why do you ask? | did: 
+  second now | played: What rhymes with orange? | said:  | did: see {"say": "one moment"}
+  second now | played: How is the air in here? | said:  | did: look_up_on_the_web {"here": true, "query": "air quality index now", "say": "Let me check."}
+  second both | played: How is the air in here? | said: [feel calm] I can't tell. I don't have a sensor for that. Is it stuffy? | did: 
+  second both | played: Do the light show for music without a word. | said:  | did: act {"name": "light_show_music"}
+  second now | played: Do the light show for music without a word. | said:  | did: act {"name": "light_show_music"}
+  second now | played: Timer, fifteen seconds. | said:  | did: set_timer {"seconds": 15, "text": "fifteen seconds"}
+  second both | played: Timer, fifteen seconds. | said:  | did: set_timer {"seconds": 15, "text": "15-second timer"}
+used {'calls': 132, 'in': 2204991, 'out': 4424, 'failed': 0}
