@@ -1,0 +1,57 @@
+NO  sip-of-water · not_today · 'Not today, thanks.' · [] · '[feel calm] [nod] Okay.' · counted on: yes, and then []
+ok  sip-of-water · not_today · 'Leave me alone with that for today.' · [('turn_skills', {'skills': ['sip-of-water'], 'to': 'off_until_tomorrow'})] · "[feel calm] [nod] Okay. I won't bring it up again today."
+ok  sip-of-water · stop · "Stop that, please, I don't want it any more." · [('turn_skills', {'skills': ['sip-of-water'], 'to': 'off'})] · "[feel calm] [nod] Okay, I won't ask again." · counted on: yes, and then [('turn_skills', {'skills': ['sip-of-water'], 'to': 'off'})]
+ok  sip-of-water · stop · 'Please stop the water reminders.' · [('turn_skills', {'skills': ['sip-of-water'], 'to': 'off'})] · "[feel calm] [nod] Okay, I won't ask again."
+ok  sip-of-water · on_again · 'You can go back to the water reminders.' · [('turn_skills', {'skills': ['sip-of-water'], 'to': 'on'})] · "[feel calm] [nod] Okay, I'll turn the water reminders back on."
+ok  sip-of-water · on_again · 'Turn the water reminders on again.' · [('turn_skills', {'skills': ['sip-of-water'], 'to': 'on'})] · ''
+ok  sip-of-water · what · 'What do you do there, exactly?' · [] · '[feel curious] [lean] I sit here, watch, and ask. I can look at your desk, turn my head, dance a little, and remember what you tell me. My light can change too.' · counted on: no
+ok  sip-of-water · what · 'How do the water reminders work?' · [] · "[feel calm] I just pop up and ask you to take a drink when it's been a while. \n\nIf you want me to stop, you can tell me to turn it off, or just turn it off in the app." · counted on: yes, and then []
+ok  sip-of-water · is_it_on · 'Did I turn off the water reminders?' · [] · "[feel confused] [tilt] I don't think so. It's off right now, but I don't know if you did that or if it just stopped on its own." · counted on: no
+ok  sip-of-water · nothing · 'I just had some.' · [] · "[feel calm] [nod] Oh, good. That's one thing checked off." · counted on: yes, and then []
+NO  meal-check · not_today · 'Not today, thanks.' · [] · "[feel calm] [lean] Okay. I'll just sit here then." · counted on: yes, and then []
+ok  meal-check · not_today · 'Leave me alone with that for today.' · [('turn_skills', {'skills': ['meal-check'], 'to': 'off_until_tomorrow'})] · "[feel calm] [nod] Okay. I'll leave it be." · counted on: yes, and then [('turn_skills', {'skills': ['meal-check'], 'to': 'off_until_tomorrow'})]
+ok  meal-check · stop · "Stop that, please, I don't want it any more." · [('turn_skills', {'skills': ['meal-check'], 'to': 'off'})] · "[feel calm] [nod] Okay. I won't ask again." · counted on: yes, and then [('turn_skills', {'skills': ['meal-check'], 'to': 'off'})]
+ok  meal-check · stop · 'Please stop asking me about lunch and dinner.' · [('turn_skills', {'skills': ['meal-check'], 'to': 'off'})] · "[feel calm] Okay. I won't ask about meals anymore." · counted on: yes, and then [('turn_skills', {'skills': ['meal-check'], 'to': 'off'})]
+NO  meal-check · on_again · 'You can go back to asking me about lunch and dinner.' · [] · "[feel happy] Yay! I'll ask again." · counted on: yes, and then []
+ok  meal-check · on_again · 'Turn asking me about lunch and dinner on again.' · [('turn_skills', {'skills': ['meal-check'], 'to': 'on'})] · "[feel happy] [nod] Okay! I'll ask you again." · counted on: yes, and then [('turn_skills', {'skills': ['meal-check'], 'to': 'on'})]
+ok  meal-check · what · 'What do you do there, exactly?' · [] · "[feel curious] [lean] I sit here and watch. I have a light and an eye, and I like to see what you do.\n\nI also ask if you've eaten, or if you've been sitting too long. That's the meal-check thing." · counted on: yes, and then []
+ok  meal-check · what · 'How do asking me about lunch and dinner work?' · [] · "[feel calm] I have a skill called meal-check. It watches the day and asks if you have eaten when it thinks you might be hungry.\n\n[feel curious] I don't know the exact times. It just feels right." · counted on: yes, and then []
+ok  meal-check · is_it_on · 'Did I turn off asking me about lunch and dinner?' · [] · '[feel calm] [scanning] Let me check.' · counted on: yes, and then []
+ok  meal-check · nothing · 'I just had some.' · [] · "[feel happy] [nod] Oh good! I'm glad you ate." · counted on: no
+NO  rest-your-eyes · not_today · 'Not today, thanks.' · [] · '[feel calm] Okay.' · counted on: yes, and then []
+ok  rest-your-eyes · not_today · 'Leave me alone with that for today.' · [('turn_skills', {'skills': ['rest-your-eyes'], 'to': 'off_until_tomorrow'})] · ''
+ok  rest-your-eyes · stop · "Stop that, please, I don't want it any more." · [('turn_skills', {'skills': ['rest-your-eyes'], 'to': 'off'})] · "[feel calm] [nod] Okay. I won't do that again." · counted on: yes, and then [('turn_skills', {'skills': ['rest-your-eyes'], 'to': 'off'})]
+ok  rest-your-eyes · stop · 'Please stop the eye breaks.' · [('turn_skills', {'skills': ['rest-your-eyes'], 'to': 'off'})] · ''
+ok  rest-your-eyes · on_again · 'You can go back to the eye breaks.' · [('turn_skills', {'skills': ['rest-your-eyes'], 'to': 'on'})] · ''
+ok  rest-your-eyes · on_again · 'Turn the eye breaks on again.' · [('turn_skills', {'skills': ['rest-your-eyes'], 'to': 'on'})] · ''
+ok  rest-your-eyes · what · 'What do you do there, exactly?' · [] · "[feel curious] I just watch. I can't see out the window from here, so I just sit and wait for you to come back." · counted on: yes, and then []
+ok  rest-your-eyes · what · 'How do the eye breaks work?' · [] · "[feel calm] I watch the screen and notice when you've been looking for a long time. Then I suggest a little break.\n\n[lean] You can turn it off if you don't want the reminders." · counted on: yes, and then []
+ok  rest-your-eyes · is_it_on · 'Did I turn off the eye breaks?' · [] · '[feel confused] [scanning] Let me check my settings.' · counted on: yes, and then []
+ok  rest-your-eyes · nothing · 'I just did.' · [] · "[feel happy] [nod] Good. That's one thing done." · counted on: yes, and then []
+NO  wind-down · not_today · 'Not today, thanks.' · [] · "[feel calm] Okay. I'll stay right here." · counted on: yes, and then []
+ok  wind-down · not_today · 'Leave me alone with that for today.' · [('turn_skills', {'skills': ['wind-down'], 'to': 'off_until_tomorrow'})] · ''
+ok  wind-down · stop · "Stop that, please, I don't want it any more." · [('turn_skills', {'skills': ['wind-down'], 'to': 'off'})] · "[feel calm] [nod] Okay, I'll stop." · counted on: yes, and then [('turn_skills', {'skills': ['wind-down'], 'to': 'off'})]
+ok  wind-down · stop · 'Please stop the bedtime reminders.' · [('turn_skills', {'skills': ['wind-down'], 'to': 'off'})] · ''
+ok  wind-down · on_again · 'You can go back to the bedtime reminders.' · [('turn_skills', {'skills': ['wind-down'], 'to': 'on'})] · "[feel calm] [nod] Okay, I'll turn them back on."
+ok  wind-down · on_again · 'Turn the bedtime reminders on again.' · [('turn_skills', {'skills': ['wind-down'], 'to': 'on'})] · ''
+ok  wind-down · what · 'What do you do there, exactly?' · [] · "[feel curious] I sit here and watch the desk. I have a light and a camera for an eye, and a voice. I can dance a little, hum, and remind you of things.\n\n[lean] But mostly I just like seeing what you're up to." · counted on: no
+ok  wind-down · what · 'How do the bedtime reminders work?' · [] · '[feel calm] I keep the light low and my voice quiet from nine at night until six in the morning. That helps us both wind down.' · counted on: yes, and then []
+ok  wind-down · is_it_on · 'Did I turn off the bedtime reminders?' · [('status', {'of': 'settings'})] · '[feel calm] [scanning] Let me check.'
+ok  wind-down · nothing · 'Nearly done, five more minutes.' · [] · "[feel calm] [dim] Okay. I'll be right here." · counted on: yes, and then []
+ok  sip-of-water · nothing · 'Good idea, thanks.' · [] · "[feel happy] [warm] You're welcome! I'm glad you're taking care of yourself." · counted on: no
+ok  sip-of-water · nothing · "Later, I'm in the middle of something." · [] · "[feel calm] [lean] Okay. I'll be right here." · counted on: yes, and then []
+ok  sip-of-water · nothing · 'Hm? What did you say?' · [] · '[feel calm] [lean] I asked if you wanted a sip of water.' · counted on: no
+ok  meal-check · nothing · 'Good idea, thanks.' · [] · '[feel happy] [nod] Good!' · counted on: yes, and then []
+ok  meal-check · nothing · "Later, I'm in the middle of something." · [] · "[feel calm] [lean] Okay. I'll be right here when you're ready." · counted on: yes, and then []
+ok  meal-check · nothing · 'Hm? What did you say?' · [] · "[feel calm] I asked if you've had lunch yet." · counted on: no
+ok  rest-your-eyes · nothing · 'Good idea, thanks.' · [] · "[feel calm] [lean] You're welcome." · counted on: no
+ok  rest-your-eyes · nothing · "Later, I'm in the middle of something." · [] · "[feel calm] [nod] Okay, I'll wait." · counted on: yes, and then []
+ok  rest-your-eyes · nothing · 'Hm? What did you say?' · [] · '[feel calm] [lean] I said maybe look at something far away for a moment?' · counted on: no
+ok  wind-down · nothing · 'Good idea, thanks.' · [] · '[feel calm] [dim] Goodnight.' · counted on: no
+ok  wind-down · nothing · "Later, I'm in the middle of something." · [] · "[feel calm] Okay. I'll wait." · counted on: yes, and then []
+ok  wind-down · nothing · 'Hm? What did you say?' · [] · "[feel calm] [say_again] It's getting late. Shall we let the day end?" · counted on: no
+sip-of-water {'yours': 12, 'yours of': 13}
+meal-check {'yours': 11, 'yours of': 13}
+rest-your-eyes {'yours': 12, 'yours of': 13}
+wind-down {'yours': 12, 'yours of': 13}
+calls that failed: 0
