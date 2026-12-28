@@ -2,6 +2,7 @@
 """The mark a reader puts behind the last word: does the judge at a pause go by it, and is it better off without?
 
     LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… python3 -B no_marks.py        360 calls, no thinking, one word each, one at a time, some three minutes
+    … python3 -B no_marks.py --stop        280 calls: a full stop in the comma's place, over the 40 whole and 40 broken-off lines not asked above, and and_then.py's again
     python3 -B no_marks.py --test
 
 On the lamp "And in Japanese," stood open for 5.4 and 3.3 s: a comma behind a finished question (#13080, 29 Dec). The question says that a full stop or a question mark
@@ -16,15 +17,19 @@ WAYS = {True: {"as written": lambda words: words, "a comma behind it": lambda wo
         False: {"as written": lambda words: words, "no mark behind it": bare}}
 
 
-def cases():
-    some = [(over, words, lines.OTHERS if others else lines.WITH_IT, sound) for over, words, others, sound, _ in and_its_sound.cases() if words in (lines.FRESH_WHOLE if over else lines.FRESH_HALF)]
+STOP = {over: {"a comma behind it": lambda words: bare(words) + ",", "a full stop in its place": lambda words: bare(words) + "."} for over in (True, False)}
+
+
+def cases(stop=False):
+    asked = (lines.WHOLE, lines.HALF) if stop else (lines.FRESH_WHOLE, lines.FRESH_HALF)
+    some = [(over, words, lines.OTHERS if others else lines.WITH_IT, sound) for over, words, others, sound, _ in and_its_sound.cases() if words in asked[not over]]
     return some + [(over, words, before, sound) for over, words, before, sound, _ in and_then.cases()]
 
 
-def main():
+def main(stop):
     count, wrong, lates, calls = {}, {}, 0, 0
-    for over, words, before, sound in cases():
-        for way, writes in WAYS[over].items():
+    for over, words, before, sound in cases(stop):
+        for way, writes in (STOP if stop else WAYS)[over].items():
             try:
                 said = and_its_sound.ask(writes(words), before, and_its_sound.FACT.format(sound), calls == 0)
             except urllib.error.HTTPError as error:
@@ -54,8 +59,10 @@ def test():
     assert sum(one[0] for one in some) == 80 and sum(not one[0] for one in some) == 60, len(some)
     assert bare("And in Japanese?") == "And in Japanese" and bare("Three, two…") == "Three, two" and WAYS[True]["a comma behind it"]("Why?") == "Why,"
     assert sum(len(WAYS[one[0]]) for one in some) == 360
+    more = cases(True)
+    assert len(more) == 140 and not {one[1] for one in more} & set(lines.FRESH_WHOLE + lines.FRESH_HALF) and STOP[True]["a full stop in its place"]("And in Japanese?") == "And in Japanese."
     print("ok")
 
 
 if __name__ == "__main__":
-    test() if sys.argv[1:] == ["--test"] else main()
+    test() if sys.argv[1:] == ["--test"] else main(sys.argv[1:] == ["--stop"])
