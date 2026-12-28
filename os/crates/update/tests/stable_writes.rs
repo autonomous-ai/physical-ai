@@ -508,9 +508,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #12992: the FAQ describes voice shutdown, night limits, saved pictures and the current skills.
         // #13006: the FAQ explains button release, what survives forgetting a conversation, recordings and how long
         // written entries and pictures are kept.
+        // #13006: the startle says that a person may turn it off (contract 0.502).
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "3249320e48b83795f91dcfb29d45595aab7ec0025766cd8000ed7e5d7d9b0743",
+            "afcb233baac2d680f54ebfae31a2f7ed3cc2c98c35cc8b76fd84a2d8123ad41e",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
