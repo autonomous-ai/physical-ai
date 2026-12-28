@@ -1,0 +1,19 @@
+308 lines, 308 of pai-speak, 308 of a sentence it asked for, 308 read
+308 sentences asked for, 308 came: first sound after 450 ms in the middle, late (from 900 ms) 6
+the others, middle: connected 0, answered 449, first sound 0
+  late by `connected`: 1, of it 998 to 998 ms, middle 998
+  late by `answered`: 5, of it 966 to 1113 ms, middle 1056
+  on a kept connection: late 5 of 306
+  on a new connection: late 1 of 2
+  asked for within 1 s of another: late 2 of 209
+  after 1 to 15 s with none: late 0 of 24
+  after 15 s or more with none: late 4 of 74
+  up to 15 letters: late 2 of 36
+  more than 15 letters: late 4 of 272
+what `answered` took more than its middle, in seconds: 0.1: 6, 0.2: 10, 0.3: 6, 0.4: 1, 0.5: 2, 0.6: 3
+  while it stood, another sentence was asked at the same door and answered: 4 of 5
+  sent within 0.05 s of another late one: 0; within 10 s of one: 0 of 5
+  up to 15 letters: all of it here within 20 ms of its first sound: the late 0 of 1, the others 3 of 34
+  16 to 40: all of it here within 20 ms of its first sound: the late 0 of 4, the others 11 of 160
+  up to 15 letters: all of it is here 137 ms after its first sound, nine of ten within 280 ms, of 36
+  more than 15 letters: all of it is here 358 ms after its first sound, nine of ten within 980 ms, of 272
