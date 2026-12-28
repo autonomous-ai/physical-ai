@@ -19,9 +19,6 @@ use std::{
 };
 use tokio::{runtime::Handle, task::JoinHandle};
 
-/// The most bytes a piece has: a little over the two seconds that a score is made of.
-const MOST: usize = 2 * 16_000 * 3;
-
 pub struct Witness {
     asks: Server,
     says: Publisher,
@@ -116,7 +113,7 @@ impl Witness {
 
     fn takes(&mut self, mut request: Request, may_hear: bool, runtime: &Handle) {
         let asked = serde_json::from_value::<HearingItsName>(request.body.clone());
-        let sound = request.attachment(MOST);
+        let sound = request.attachment(pai_bus::attach::MOST_BYTES);
         let answer = match (may_hear, asked, sound) {
             (false, ..) => Err("shut".to_owned()),
             (true, Ok(HearingItsName { hearing }), Ok(Some(sound)))
