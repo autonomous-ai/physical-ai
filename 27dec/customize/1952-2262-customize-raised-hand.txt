@@ -1,0 +1,10 @@
+looks 61873
+near 19467
+gaps or restarts 602
+continuous starts 14735
+fit six 12340
+raised 0
+computer tracking messages 0
+unreadable 0
+six in 1.5 s among continuous starts 83.7%
+opportunity bar missed
