@@ -765,12 +765,14 @@ impl Ear {
     }
 
     fn tells(&mut self) {
-        if !self.services.asleep.awaits_a_verdict() {
-            for told in self.behind.drain(..) {
-                let _ = self.tells.send(told);
-            }
-        }
-        while let Ok((line, told)) = self.told.try_recv() {
+        // Before whatever has come since: a line's sound finds it only once its words are told.
+        let waited = if self.services.asleep.awaits_a_verdict() {
+            Vec::new()
+        } else {
+            std::mem::take(&mut self.behind)
+        };
+        let mut waited = waited.into_iter();
+        while let Some((line, told)) = waited.next().or_else(|| self.told.try_recv().ok()) {
             // What comes of a line behind its end keeps its place.
             if self.behind.iter().any(|(of, _)| *of == line) {
                 self.behind.push((line, told));
