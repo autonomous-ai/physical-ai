@@ -674,11 +674,19 @@ impl Ear {
                     self.lines.read_by(&line, HeardBy::Nova);
                     self.first(&line, read);
                 }
-                Heard::Sound(sound, ahead) => {
+                Heard::Sound(sound, mut ahead) => {
                     self.readings.retain(|reading| reading.line != line);
                     if let Some(at) = self.over.iter().position(|over| over.line == line) {
                         // In their order: the first is told as the oldest that waits (`hearing/heard`).
                         let line = self.over.remove(at);
+                        if self.again.comes(&line.line)
+                            && let Some(words) = self.is_read_ahead(&mut ahead)
+                        {
+                            self.counts.again += 1;
+                            let line = self.again.read_before(line, words);
+                            self.say_line(&line);
+                            continue;
+                        }
                         let coming = self.again.over(line, sound);
                         if coming.sound.is_empty() {
                             self.say_line(&coming.line);
@@ -836,6 +844,18 @@ impl Ear {
         }
         let again = &self.again;
         self.ahead.retain(|(line, _)| again.keeps(line));
+    }
+
+    /// The words of the reading that began at a line's last pause, if they are here already. Any other end of it stays there.
+    fn is_read_ahead(&self, ahead: &mut Ahead) -> Option<String> {
+        let read = ahead.try_join_next()?.ok()?;
+        if let Read::Words(words) = &read.0
+            && let Some(words) = crate::line::kept(words)
+        {
+            return Some(words);
+        }
+        ahead.spawn_on(std::future::ready(read), &self.runtime);
+        None
     }
 
     /// Says that a line is being read again, and has it read whole, unless that began `ahead`, at its last pause.
