@@ -71,6 +71,12 @@ def judge(heard, said):
 
 
 def lost(heard, said):
+    """[`gone_of`] as a table shows it."""
+    gone, more = gone_of(heard, said)
+    return " ".join(gone) or "none", more
+
+
+def gone_of(heard, said):
     """The played words that aren't there, and how many others are; without the name and what stands in its place."""
     want, got = plain(said), plain(heard)
     if CALL.match(re.sub(r"\[\[.*?\]\]", " ", said)):
@@ -81,7 +87,7 @@ def lost(heard, said):
         if what != "equal":
             gone += want[a:b]
             more += d - c
-    return " ".join(gone) or "none", more
+    return gone, more
 
 
 def extra(heard, said):
@@ -141,7 +147,7 @@ def kind(said, words, quiet_ms, over_voice, case):
 
 def behind(events, told, mine):
     """What stood at the last pause of its only line and what at the end, if nobody spoke between the two (`hearing/turn`) and the quick reader
-    had both. "unseen" where the turns aren't in the record."""
+    had both. "unseen" where the turns aren't in the record, "unsure" where they and the length of the speech disagree."""
     has = [e for e in told if e["b"].get("words")]
     pauses = [e for e in has if e["b"].get("until_us") and not e["b"].get("final")]
     ends = [e for e in has if e["b"].get("final")]
@@ -152,6 +158,10 @@ def behind(events, told, mine):
         return "unseen"
     if any(pauses[-1]["at"] < e["at"] <= ends[-1]["at"] and e["b"].get("state") in ("speaking", "resumed", "goes_on") for e in turns):
         return None
+    # The turns say that nobody spoke, and the line has more speech in it than at its pause: one of the two is wrong, so nothing is known.
+    long = [(e["b"].get("sound") or {}).get("for_ms") for e in (pauses[-1], ends[-1])]
+    if None in long or long[0] != long[1]:
+        return "unsure"
     return pauses[-1]["b"]["words"], ends[-1]["b"]["words"]
 
 
@@ -260,12 +270,14 @@ def main(arguments):
     for (what, who), many in sorted(turns.items()):
         print(f"| {what} | {who} | {many} |")
     pairs = [(p, *p["behind"]) for p in plays if isinstance(p["behind"], tuple)]
-    print(f"\nthe quick reader's lines that nobody went on with after the pause: {len(pairs)}, and {sum(p['behind'] == 'unseen' for p in plays)} whose turns aren't in the record")
+    print(f"\nthe quick reader's lines that nobody went on with after the pause: {len(pairs)}, and {sum(p['behind'] == 'unseen' for p in plays)} whose turns aren't in the record, "
+          f"{sum(p['behind'] == 'unsure' for p in plays)} where the turns and the length of the speech disagree")
     changed = [(p, a, b) for p, a, b in pairs if plain(a) != plain(b)]
     print(f"changed by what came behind: {len(changed)}")
     for p, a, b in changed:
-        (gone, _), (left, more) = lost(a, p["said"]), lost(b, p["said"])
-        brought = [word for word in gone.split() if word not in left.split()] if gone != "none" else []
+        (gone, _), (left, more) = gone_of(a, p["said"]), gone_of(b, p["said"])
+        # Each as often as it was said: one "stop" of two that comes back is one.
+        brought = list((collections.Counter(gone) - collections.Counter(left)).elements())
         print(f"| {p['list']} {p['id']} | {'really said, and only behind it: ' + ' '.join(brought) if brought else 'nothing that was said'} | words nobody said in the end: {more} |")
     calls = [p for p in plays if CALL.match(p["said"])]
     print(f"\nof {len(calls)} calls by name: judged a stop or a wait {sum(p['as_stop'] for p in calls)}, answered aloud {sum(p['answered'] for p in calls)}, that answer broken off {sum(p['cut'] for p in calls)}")

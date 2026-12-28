@@ -46,10 +46,13 @@ class Words(unittest.TestCase):
 
     def test_a_real_word_behind_the_pause_is_seen(self):
         said = lambda n, words: {"from": n, "to": n + 2_000, "words": words, "voice": "Moira"}
+        line = lambda at, line_, words, long=900, **more: {"at": at, "t": "hearing/line", "b": {"line": line_, "words": words, "sound": {"heard_by": "parakeet", "for_ms": long}, **more}}
         turn = lambda at, line_, state: {"at": at, "t": "hearing/turn", "b": {"line": line_, "state": state}}
         cases = [{"id": "real", "said": [said(100_000, "I will bring it. Okay.")], "events": [turn(100_100, "a", "speaking"), line(102_300, "a", "I will bring it.", until_us=1), line(103_000, "a", "I will bring it. Okay.", final=True)]},
                  {"id": "noise", "said": [said(200_000, "I saw him.")], "events": [turn(200_100, "b", "speaking"), line(202_300, "b", "I saw him.", until_us=1), line(203_000, "b", "I saw him. Yeah.", final=True)]},
                  {"id": "went on", "said": [said(300_000, "I saw him there.")], "events": [turn(300_100, "c", "speaking"), line(301_300, "c", "I saw him.", until_us=1), turn(301_500, "c", "resumed"), line(303_000, "c", "I saw him there.", final=True)]},
+                 {"id": "twice", "said": [said(500_000, "Stop it, stop, stop.")], "events": [turn(500_100, "e", "speaking"), line(502_300, "e", "It.", until_us=1), line(503_000, "e", "Stop it.", final=True)]},
+                 {"id": "grew", "said": [said(600_000, "I will bring it. Okay.")], "events": [turn(600_100, "f", "speaking"), line(602_300, "f", "I will bring it.", 2_000, until_us=1), line(603_000, "f", "I will bring it. Okay.", 2_380, final=True)]},
                  {"id": "no turns", "said": [said(400_000, "I saw him.")], "events": [line(402_300, "d", "I saw him.", until_us=1), line(403_000, "d", "I saw him.", final=True)]}]
         with tempfile.TemporaryDirectory() as folder:
             with open(folder + "/cases.jsonl", "w") as out:
@@ -58,8 +61,9 @@ class Words(unittest.TestCase):
             with redirect_stdout(told):
                 w.main([folder])
         text = told.getvalue()
-        self.assertIn("after the pause: 2, and 1 whose turns aren't in the record\nchanged by what came behind: 2", text)
+        self.assertIn("after the pause: 3, and 1 whose turns aren't in the record, 1 where the turns and the length of the speech disagree\nchanged by what came behind: 3", text)
         self.assertRegex(text, r"real \| really said, and only behind it: ok \| words nobody said in the end: 0")
+        self.assertRegex(text, r"twice \| really said, and only behind it: stop \|")
         self.assertRegex(text, r"noise \| nothing that was said \| words nobody said in the end: 1")
 
     def test_what_was_too_many(self):
@@ -76,6 +80,7 @@ class Words(unittest.TestCase):
     def test_what_was_lost(self):
         self.assertEqual(w.lost("Hey ma'am, how warm is it in Hannah now?", "Hey Lamp, how warm is it in Hanoi?"), ("hanoi", 2))
         self.assertEqual(w.lost("", "Turn it off."), ("turn it off", 0))
+        self.assertEqual((w.gone_of("I have.", "I have none."), w.gone_of("I have none.", "I have none.")), ((["none"], 0), ([], 0)))
         self.assertIn("nine in ten by 0.30", w.middle([100, 300]))
 
     def test_a_list(self):
