@@ -259,10 +259,6 @@ so the bundle omits Posture and the four seen reactions. Sit back still
 uses the local leaning-in signal. Earlier installations retain their files.
 Night sleep (#940) is still installed, and Expression refuses its rest: `pai-thought`
 says when the lamp sleeps ([alive.md](alive.md#one-sleep-rule)).
-Startle (#2822) is the startle's move, Expression's glance at a sudden
-sound: Expression reads its `[startle]` when it starts and plays it as its
-reflex ([expression.md](expression.md#the-startle-a-glance-at-a-sudden-sound));
-pai-skills only checks it, and the catalogue no longer carries it.
 Not feeling well (#1681) came with the product after its lamp check, row 8
 on lamp-52e6 with the lead (20 Oct 11:35): one slow droop for a failed
 part, and the light back after; it adds no function. Prepare-to-unplug is

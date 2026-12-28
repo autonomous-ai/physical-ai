@@ -463,8 +463,7 @@ fn every_skill_folder_says_its_kind_and_version() {
             "room-humidity",
             "room-temperature",
             "sit-back",
-            "smoky-air",
-            "startle"
+            "smoky-air"
         ]
     );
     assert_eq!(
@@ -10036,8 +10035,8 @@ fn a_person_turns_any_skill_off_and_on_and_hears_how_it_stands() {
     use pai_msgs::{SkillTurn, SkillsTurnReply, SkillsTurnRequest};
     let dir = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
-    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
-    let part = load(&shipped.join("startle")).unwrap();
+    let own = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/skills/of-itself");
+    let part = load(&own).unwrap();
     let mut engine = Engine::new(vec![load(&stoppable(dir.path())).unwrap(), part]);
     engine.keep_off_in(state.path()).unwrap();
     let ask = |skills: &[&str], to: Option<SkillTurn>| SkillsTurnRequest {
@@ -10072,7 +10071,7 @@ fn a_person_turns_any_skill_off_and_on_and_hears_how_it_stands() {
 
     // One that is part of the lamp itself, or that isn't there: nothing named beside it is turned either.
     for (other, why) in [
-        ("startle", SkillsTurnReply::PART_OF_THE_ROBOT),
+        ("of-itself", SkillsTurnReply::PART_OF_THE_ROBOT),
         ("nobodys", SkillsTurnReply::NO_SKILL),
     ] {
         let both = ask(&["sip", other], Some(SkillTurn::Off));
@@ -12265,7 +12264,6 @@ fn a_skill_only_a_persons_word_starts_is_never_picked() {
             "point-light",
             "pose",
             "smoky-air",
-            "startle",
             "who-was-here"
         ]
     );
@@ -13588,52 +13586,6 @@ fn unplug_operation_is_the_core_grant_not_the_skill_name() {
     }
 }
 
-/// The startle (#2822): its move is its own `[startle]`, only with the
-/// `startle` grant, held to Expression's check, and it is Expression's
-/// reflex, so the skill has no trigger, tool or steps of its own.
-#[test]
-fn the_startle_is_its_granted_skills_move_and_nothing_else() {
-    let dir = tempfile::tempdir().unwrap();
-    let skill = load(&repo_skill_with(
-        dir.path(),
-        "startle",
-        "version",
-        "version",
-    ))
-    .unwrap();
-    assert!(skill.tool.is_none());
-    for (case, from, to, why) in [
-        (
-            "no-grant",
-            "core = [\"startle\"]",
-            "",
-            "[startle] belongs only",
-        ),
-        ("no-move", "\n[startle]\n", "\n[unknown]\n", "skill.toml"),
-        (
-            "moves-the-body",
-            "shoulder = 0.0",
-            "shoulder = 0.1",
-            "head clip",
-        ),
-        (
-            "an-ask",
-            "\n[startle]\n",
-            "\n[ask]\npolicy = \"nudge\"\n\n[startle]\n",
-            "Expression's reflex",
-        ),
-    ] {
-        let error = load(&repo_skill_with(
-            &dir.path().join(case),
-            "startle",
-            from,
-            to,
-        ))
-        .unwrap_err();
-        assert!(error.contains(why), "{case}: {error}");
-    }
-}
-
 /// #940's first move: prepare-unplug's words are its own `[unplug]`, only
 /// with the `prepare_unplug` grant, and each line words as a say's are. A
 /// file from before `[unplug]` says the built-in words, for one release,
@@ -13747,7 +13699,6 @@ fn a_history_from_before_its_words_says_the_built_in_ones_for_one_release() {
 fn an_installable_or_addon_declaring_a_core_grant_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     for (kind, grant) in [
-        ("installable", "startle"),
         ("addon", "prepare_unplug"),
         ("installable", "prepare_unplug"),
         ("installable", "own_move"),

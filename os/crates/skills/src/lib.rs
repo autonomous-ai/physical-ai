@@ -354,10 +354,6 @@ struct SkillFile {
     /// What the room's presence was over the last hours, for the model
     /// (#1685, "was anyone here while I was out?").
     history: Option<HistoryFile>,
-    /// The startle's move (#2822): Expression reads it from the installed
-    /// file and plays it as its reflex; here it is checked by Expression's
-    /// own check, and the skill is never run.
-    startle: Option<pai_expression::startle::Startle>,
     /// Local hours when the skill never starts itself.
     quiet: Option<QuietFile>,
     /// The most runs it starts itself a local day (#1685's nudges).
@@ -2038,10 +2034,8 @@ pub struct Permissions {
 /// Mood's lean and look for company): the choice alone starts it, by name on
 /// `skills/run`, so it has no trigger and no tool, and it only moves; and
 /// `prepare_unplug`, the composite unplug operation (`body = {
-/// prepare_unplug = true }`), its reads and the reserved never-mind tool;
-/// and `startle`, the glance at a sudden sound (#2822): its `[startle]` is
-/// the move Expression plays as a reflex, and the skill has nothing else.
-pub const CORE_GRANTS: [&str; 3] = ["own_move", "prepare_unplug", "startle"];
+/// prepare_unplug = true }`), its reads and the reserved never-mind tool.
+pub const CORE_GRANTS: [&str; 2] = ["own_move", "prepare_unplug"];
 
 /// An add-on's say grant, the one value of `[permissions] say`: its words
 /// reach the voice quoted and untrusted, never as an instruction.
@@ -4802,28 +4796,6 @@ fn manifest(
                 );
             }
         }
-    } else if file.permissions.grants("startle") {
-        // The startle (#2822) is Expression's reflex: its move is this
-        // file's `[startle]`, and pai-skills never runs it.
-        match &file.startle {
-            Some(startle) => {
-                startle.checked().map_err(|error| error.0)?;
-            }
-            None => return Err("a skill granted core = [\"startle\"] needs [startle]".into()),
-        }
-        if !triggers.is_empty()
-            || file.tool.is_some()
-            || !file.steps.is_empty()
-            || file.ask.is_some()
-            || !file.conditions.is_empty()
-        {
-            return Err(
-                "a skill granted core = [\"startle\"] is Expression's reflex: no trigger, tool, [ask], [[while]] or [[do]]"
-                    .into(),
-            );
-        }
-    } else if file.startle.is_some() {
-        return Err("[startle] belongs only to a skill granted core = [\"startle\"]".into());
     } else if file.permissions.grants("own_move") {
         // The lamp's own small move (Brain v3): the choice let it through
         // and starts it by name on `skills/run`, so nothing here may start
@@ -6889,6 +6861,7 @@ fn retired(folder: &Path) -> bool {
         "seen-tired",
         "sip-of-water",
         "stand-up",
+        "startle",
         "stretch-break",
         "stuffy-air",
         "task-news",
@@ -14424,7 +14397,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 35);
+        assert_eq!(all.len(), 34);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14464,7 +14437,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 35);
+        assert_eq!(skills.len(), 34);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus

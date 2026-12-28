@@ -2241,7 +2241,7 @@ fn a_held_lamp_looks_where_its_holder_asks_and_comes_back_when_let_go() {
 }
 
 /// A bang while an app holds the body: a startle comes as offsets from
-/// Expression (`skills/startle`), and a held head stays exactly where the
+/// Expression (`startle.toml`), and a held head stays exactly where the
 /// app put it. As big as the skill's 0.07 and 0.03 rad, but down and with
 /// some turn: this standing head is already as far up as it may go, and
 /// the same ask has to move it when nobody holds it.
