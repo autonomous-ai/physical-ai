@@ -522,6 +522,8 @@ struct Beside<'a> {
     asking: bool,
     /// All it has said of late, for what the room's list doesn't have yet.
     own: &'a Saying,
+    /// [`Call::read_and_ended_us`] of the line.
+    read_and_ended_us: (Option<u64>, Option<u64>),
     /// Its words are its better reading's.
     better: bool,
 }
@@ -544,8 +546,16 @@ impl Asking {
         let heard = Heard::of(line, now_us, &world)?;
         let better = beside.better;
         let so_far = (beside.own).so_far(world.happened.as_ref(), now_us, line.start_us);
+        let (from_us, spoke_us) = said_from(line, now_us);
+        let (read_us, ended_us) = beside.read_and_ended_us;
         let heard = Heard {
             sounds: beside.sounds,
+            until_its_end: (beside.own).until_its_end(
+                from_us,
+                spoke_us,
+                read_us,
+                ended_us.unwrap_or(now_us),
+            ),
             saying: beside.saying,
             asking: beside.asking,
             waits: for_me::waits(line, now_us, &world, so_far.as_deref()),
@@ -1188,6 +1198,7 @@ pub fn serve(
                                 saying: own.between(from_us, until_us),
                                 asking: own.asks_between(from_us, until_us),
                                 own: &own,
+                                read_and_ended_us: call.read_and_ended_us(&line.line),
                                 better: true,
                             };
                             let talk = aloud::line_of(line.clone(), &yes);
@@ -1524,6 +1535,7 @@ pub fn serve(
                         saying,
                         asking: own.asks_between(from_us, to_us),
                         own: &own,
+                        read_and_ended_us: call.read_and_ended_us(&line.line),
                         better: false,
                     };
                     let Some(room) =
@@ -1597,6 +1609,7 @@ pub fn serve(
                 .zip(call.if_for_me(&id, now_us))
                 .and_then(|(line, yes)| aloud::line_of(line.clone(), &yes));
             let (sounds, better) = (call.sounds(&id), call.goes_by_better(&id));
+            let read_and_ended_us = call.read_and_ended_us(&id);
             let asked = asking.zip(line).filter(|(asking, line)| {
                 let (from_us, until_us) = said_from(line, now_us);
                 let beside = Beside {
@@ -1604,6 +1617,7 @@ pub fn serve(
                     saying: own.between(from_us, until_us),
                     asking: own.asks_between(from_us, until_us),
                     own: &own,
+                    read_and_ended_us,
                     better,
                 };
                 asking

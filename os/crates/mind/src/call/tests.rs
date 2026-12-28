@@ -2125,6 +2125,25 @@ fn at_a_pause(call: &mut Call, line: &str, words: &str, until_us: u64) {
     call.words(&heard, until_us + 200 * MS);
 }
 
+/// Of an open line it is kept when its first words came, and not of one that had none before it was over.
+#[test]
+fn when_the_first_words_of_a_line_came_is_kept() {
+    let mut call = Call::new();
+    for line in ["l-1", "l-2"] {
+        begun(&mut call, line, 100 * S);
+    }
+    at_a_pause(&mut call, "l-1", "Good night.", 101 * S);
+    at_a_pause(&mut call, "l-1", "Good night, Lamp.", 102 * S);
+    let first = Some(101 * S + 200 * MS);
+    assert_eq!(call.read_and_ended_us("l-1"), (first, None));
+    for line in ["l-1", "l-2"] {
+        call.turn(line, TurnState::Ended, 103 * S);
+        words(&mut call, line, "Good night, Lamp.", 104 * S);
+    }
+    assert_eq!(call.read_and_ended_us("l-1"), (first, Some(103 * S)));
+    assert_eq!(call.read_and_ended_us("l-2"), (None, Some(103 * S)));
+}
+
 /// `line`, still open and growing, with its words so far.
 fn so_far(call: &mut Call, line: &str, words: &str, now_us: u64) {
     let heard = HearingLine {

@@ -313,6 +313,8 @@ struct Line {
     over_a_move: bool,
     /// When it ended, once said.
     ended_us: Option<u64>,
+    /// When its first words came, while it was still open.
+    read_us: Option<u64>,
     /// Last speech, which can precede the report of a split beside a radio.
     spoke_until_us: Option<u64>,
     /// What the model said of it, once asked.
@@ -495,6 +497,7 @@ impl Call {
             over_words: self.spoke_at(since_us) || asked.is_some_and(|heard| heard.of_words),
             over_a_move: self.acts(since_us) || asked.is_some_and(|heard| !heard.of_words),
             ended_us: None,
+            read_us: None,
             spoke_until_us: None,
             answer: None,
             said_to: None,
@@ -1387,6 +1390,10 @@ impl Call {
     ) {
         if !heard.r#final {
             self.paused(heard);
+            let line = self.lines.iter_mut().find(|line| line.id == heard.line);
+            if let Some(line) = line.filter(|_| heard.words.is_some()) {
+                line.read_us.get_or_insert(now_us);
+            }
             return;
         }
         // A line whose start was never read (it was over between two looks, or
@@ -1620,6 +1627,12 @@ impl Call {
     /// Whether `line` waits for better words that were there at its last pause.
     pub fn knew_better(&self, line: &str) -> bool {
         (self.lines.iter()).any(|known| known.id == line && known.better_known)
+    }
+
+    /// When the first words of `line` came, if they did while it was still open, and when it ended, if it has.
+    pub fn read_and_ended_us(&self, line: &str) -> (Option<u64>, Option<u64>) {
+        let known = self.lines.iter().find(|known| known.id == line);
+        known.map_or((None, None), |known| (known.read_us, known.ended_us))
     }
 
     /// Whether what `line` was is still open.
