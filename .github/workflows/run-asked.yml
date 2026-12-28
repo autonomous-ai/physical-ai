@@ -1,4 +1,4 @@
-name: lampOS play, when the feeling ends
+name: lampOS play, the feeling by its own start
 on:
   push:
     branches: ['mirror/run-asked*']
@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: c3f5b7c9083dc2eff35a3e46ddac4dccbddfde97
+          ref: 941bcaf46beed72de23385ad59dc3d41f0679c1e
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
