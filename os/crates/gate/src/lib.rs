@@ -144,7 +144,8 @@ enum OpenedAsleep {
     Hand,
     /// Until the ear has listened past this moment, the hearing's end by `pai-name`'s stamp, and nobody spoke; then no longer
     /// than their one line.
-    Name { over_us: u64 },
+    /// `sure`: as sure as a call has to be. Only then is a line without any word a call.
+    Name { over_us: u64, sure: bool },
 }
 
 impl Gate {
@@ -388,11 +389,12 @@ impl Gate {
             ajar.line = Some(turn.line.clone());
         } else if turn.words == Some(false) && ajar.line.as_ref() == Some(&turn.line) {
             let by_its_name = ajar.by != OpenedAsleep::Hand;
+            let sure = matches!(ajar.by, OpenedAsleep::Name { sure: true, .. });
             // "Lamp?" and no more: surely heard, and no reader made a word of it. They may go on; once it is over, it was a call.
             if by_its_name && turn.state != TurnState::Ended {
                 return;
             }
-            self.spoken_awake |= by_its_name;
+            self.spoken_awake |= sure;
             ajar.line = None;
             self.name_alone_shuts();
         }
@@ -404,7 +406,7 @@ impl Gate {
         let new = !self.ear_there(now_us);
         self.ear_us = Some(now_us);
         let nobody = |ajar: &mut Ajar| {
-            let OpenedAsleep::Name { over_us } = ajar.by else {
+            let OpenedAsleep::Name { over_us, .. } = ajar.by else {
                 return false;
             };
             let none_begun = ajar.line.is_none() && said.line.is_none();
@@ -526,7 +528,7 @@ impl Gate {
         }
     }
 
-    /// Its name, `heard` at `sent_us` as surely as a call has to be: put to sleep and with its slide open, the lamp pricks up its ears.
+    /// Its name, `heard` at `sent_us`, at least nearly: put to sleep and with its slide open, the lamp pricks up its ears.
     /// Whether somebody called it is told by what they said, as awake. Not while it is still being said:
     /// open ears are given another sound than sleeping ones, and `pai-name` would hear the name cut in two.
     ///
@@ -539,15 +541,20 @@ impl Gate {
             return false;
         }
         // Open ears send what they hear out to be read, to a server: a lamp that somebody sent to sleep does that for its name alone.
-        if heard.score < NameHeard::ITS_NAME {
+        // One nearly heard as well, as only what is written of it wakes the lamp then: of 75 calls 11 were no surer (#13038, 28 Dec).
+        if heard.score < NameHeard::NEARLY {
             return false;
         }
+        let sure = heard.score >= NameHeard::ITS_NAME;
         if !self.ear_there(now_us) {
-            return true;
+            return sure;
         }
         if !heard.rising {
             self.ajar = Some(Ajar {
-                by: OpenedAsleep::Name { over_us: sent_us },
+                by: OpenedAsleep::Name {
+                    over_us: sent_us,
+                    sure,
+                },
                 line: None,
             });
         }
