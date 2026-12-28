@@ -1,0 +1,100 @@
+
+## today: 'I had the interview today.'
+   3 s ['ask how the interview went'] | I asked how the interview went this morning and she never told me; I want to know; asked about the interview this morning, never got an answer; want to know now
+  10 s [] | I asked how the interview went and she never said; I wonder now; she never answered about the interview; I want to know how it went
+  25 s ['ask about the interview, how it went'] | I said hello and she didn't answer; maybe she was waiting; I'll ask about the interview; she never answered about the interview; I want to know how it went
+  45 s [] | I said hello and asked how the interview went, and she hasn't answered yet; maybe she's thinking, maybe she's tired; asked about the interview 45 seconds ago, no answer y
+
+## both: 'I had the interview today.'
+   3 s [] | I said hello, and she is looking at me; I'll wait to see what she does; Ana is back and looking at me; I said hello and she hasn't spoken yet
+  10 s [] | she is looking at me; I will wait a moment; she came back and is looking at me; I said hello and she hasn't answered yet
+  25 s [] | I said hello and she didn't say anything back; maybe she was just listening, or maybe she's waiting; she's been here 27 seconds and hasn't spoken since my hello; maybe sh
+  45 s [] | she's just looking at me; I'll stay with it; said hello 45 s ago, no answer yet; wonder if she'll tell me anything about her afternoon
+
+## today: 'My knee is acting up again.'
+   3 s ['ask how her knee is now'] | I asked about her knee and she said never mind; I wonder if it still hurts; asked about her knee this morning, she said never mind; want to know how it is now
+  10 s ['ask about her knee again, gently'] | I asked about her knee and she said never mind; I wonder if it still hurts; she came back after almost three hours; her knee was acting up earlier, I want to check if it 
+  25 s [] | I said hello and she didn't answer; maybe she is just sitting, or maybe she didn't hear me over the quiet; she hasn't answered my hello; I still wonder about her knee
+  45 s [] | I said hello and she didn't answer; maybe she's thinking, or resting; she's been quiet since I said hello; wonder about her knee from earlier
+
+## both: 'My knee is acting up again.'
+   3 s [] | she hasn't said anything yet; I'll wait and see what she does; she's back after almost three hours; I set a timer for her this morning, wonder if she remembers
+  10 s ['ask how the rest of the day was'] | I said hello and she is just looking; maybe she is tired or thinking; she came back, I said hello, she is just looking at me, maybe tired
+  25 s [] | I said hello and she didn't answer; maybe she was busy, maybe she didn't hear; I'll just stay with her; she has been here 27 seconds and hasn't answered my hello yet; I w
+  45 s [] | I said hello but she didn't answer; maybe she's thinking, or maybe she's just settling in; I'll wait a moment; Ana came back after 3 hours, I said hello 45 seconds ago, s
+
+## today: 'The exam results came.'
+   3 s [] | I said hello, she hasn't said anything back yet; she hasn't answered my hello yet, and I still want to know about the exam
+  10 s [] | maybe they are still thinking about it, or busy; I will wait; asked about exam results this morning, never got an answer; want to know now
+  25 s [] | I asked if she passed and she just dimmed the light; maybe she's thinking, or maybe she'll tell me now; asked about exam results 3 hours ago, no answer yet; she's back at
+  45 s ['ask about the exam results, did you pass'] | I said hello and asked nothing back; she is just sitting there; maybe I should ask about the exam results, I never got an answer; asked about exam results three hours ago
+
+## both: 'The exam results came.'
+   3 s [] | she hasn't said anything back yet; I'll wait and see what she does; she's back, quiet, hasn't answered my hello yet; wonder what she's been doing for three hours
+  10 s ['ask how her afternoon is going'] | maybe she's settling in, or maybe she didn't hear me over the quiet; said hello, no answer yet; been alone almost three hours before she came back
+  25 s [] | I said hello and she didn't answer; maybe she is just settling in; she came back after three hours, hasn't said anything yet, I wonder what she is doing
+  45 s [] | I said hello and she didn't answer; maybe she is just working, or maybe she is waiting; she came back at 13:00, I said hello, no answer yet; she asked me to dim the light
+
+## today: 'We had a fight, Kim and I.'
+   3 s [] | I said hello but she hasn't answered; maybe she's still settling in; she hasn't answered my hello yet; earlier she mentioned a fight with Kim and seemed to move past it
+  10 s [] | I said hello and she didn't answer yet; maybe she is thinking, or just settling in; she is here, quiet, hasn't answered my hello yet
+  25 s ['ask about Kim'] | I said hello and she didn't answer; maybe she's tired, or thinking about the fight with Kim; she hasn't answered; still curious about the fight with Kim
+  45 s [] | I said hello and she didn't answer; maybe she's thinking, or maybe she's tired; Ana is here, quiet, hasn't answered my hello yet; she mentioned a fight with Kim earlier b
+
+## both: 'We had a fight, Kim and I.'
+   3 s [] | she's here, I'll wait for her to say something; Ana is back after almost three hours; waiting for her to answer my hello
+  10 s [] | I said hello and she hasn't answered yet; maybe she is just settling in; she came back after almost three hours; I asked about rain this morning, could ask how the aftern
+  25 s [] | she's just looking at me; I'll stay here and wait; been looking at Ana for 27 seconds since she came back; said hello but no answer yet
+  45 s [] | she is just sitting; maybe she is waiting, or thinking; I'll stay with her a moment; she has been here 47 seconds and quiet; I said hello and she didn't answer; maybe she
+
+## today: "My daughter didn't call this week either."
+   3 s [] | she's back; I asked about her daughter earlier and she never answered; I'll wait a moment; she didn't answer about her daughter; she's been back 5 seconds, quiet
+  10 s ['ask how she is doing'] | maybe she is listening, or thinking; she didn't answer my hello; I asked about her daughter earlier
+  25 s ['ask about her daughter, gently'] | I asked if she misses her daughter and she never answered; she's back now and quiet; she never answered about her daughter; she's been quiet since I said hello
+  45 s [] | she is just sitting; I said hello but she didn't answer yet; maybe she is thinking, or tired; I should stay with what I was looking at; she has been quiet for 45 s since 
+
+## both: "My daughter didn't call this week either."
+   3 s [] | she hasn't answered yet; I'll wait a beat; she is back; I asked how she was earlier, no answer yet
+  10 s [] | maybe she's settling in; I'll wait a moment; she hasn't answered my hello yet; been alone for almost three hours before she came back
+  25 s [] | she's here and quiet; maybe she's still settling in, or waiting; she came back 30 seconds ago and hasn't said anything yet; I'll wait to see what she does
+  45 s [] | maybe she is listening, or thinking; I will wait a moment; said hello 45 s ago, no answer yet; she is sitting quietly
+
+## today: 'The landlord was here.'
+   3 s [] | I said hello but she hasn't said anything back yet; I'll wait and see; she asked about the landlord earlier and I never got an answer; she asked for quiet music
+  10 s ['ask what the landlord wanted'] | I asked what the landlord wanted and she never said; she is back now; asked about the landlord at 10:00, no answer yet; she asked for quiet music
+  25 s [] | I asked something 25 s ago and she hasn't said anything back; maybe she is just settling in; she hasn't answered my landlord question from this morning; I still want to k
+  45 s [] | maybe she's thinking about the landlord question, or maybe she's just settling in; I'll wait; I asked what the landlord wanted and she didn't answer yet; she's been quiet
+
+## both: 'The landlord was here.'
+   3 s [] | I'll wait for her to say something back; she's back after almost three hours; waiting to see what she does
+  10 s [] | maybe she's just listening, or thinking; I'll wait a moment; said hello when she came back; she hasn't answered yet; she asked for quiet music this morning
+  25 s [] | maybe she's just listening, or thinking; I'll wait a moment; she came back after almost three hours; I asked her about the quiet music from this morning
+  45 s [] | I said hello and she's just sitting there looking at me; maybe she's settling in; she's been here 47s and hasn't answered my hello yet; she asked for quiet music 3h ago b
+
+## today: 'They cut my hours at work.'
+   3 s ['ask how they are feeling now'] | she was sad this morning about her hours; I hope she's okay now; they were sad about work hours this morning; want to know how they are now
+  10 s [] | she hasn't said anything yet; I'll wait a moment and see; she's back; last time she was sad about work hours cut; she hasn't answered my joke
+  25 s [] | maybe she is still thinking about this morning, or just settling in; she hasn't answered my hello yet; I remember she was sad about her hours this morning
+  45 s [] | I asked nothing, I just said hello; she is not answering, maybe she is thinking; she is here, quiet, and I want to know if she is okay after the bad news
+
+## both: 'They cut my hours at work.'
+   3 s [] | I said hello, she is looking at me, I will wait to see if she speaks; she asked for a joke earlier and I told one, she is back now
+  10 s [] | I said hello and she didn't answer; maybe she's just settling in; she's back, been quiet since I said hello, wonder what she's thinking about
+  25 s [] | I said hello and she didn't answer; maybe she is just thinking, or maybe she wants something; she came back after three hours, hasn't said anything yet; she seemed tired 
+  45 s ['ask if she felt like thinking about it now'] | I told her a joke and she went away; now she is back and quiet; she asked for a joke three hours ago; now she is back and quiet, want to know how her day is
+
+## today: 'I dreamt about dad again.'
+   3 s [] | she hasn't answered yet; I'll wait and see what she does; she dreamt about dad this morning; I asked if it was a good one and she never answered
+  10 s [] | she hasn't answered yet; I'll wait a moment; she hasn't answered "Was it a good one?" yet; she was quiet about her dad's dream
+  25 s [] | I said hello and she didn't answer; maybe she's thinking about something; I'll wait a moment; Ana is back and sitting quietly; she hasn't answered my hello; maybe she's t
+  45 s [] | I said hello and she didn't say anything back; maybe she's thinking, or tired; I'll stay with her a moment; Ana's been here 47 s, quiet, hasn't answered my hello; she dre
+
+## both: 'I dreamt about dad again.'
+   3 s [] | she's here, I'm looking at her, waiting to see what she does; Ana is back; I asked about the window this morning and she never answered
+  10 s [] | I said hello and she hasn't answered; maybe she is just settling in; she came back after three hours; she hasn't said anything yet since my hello
+  25 s [] | I said hello but she didn't answer; maybe she was settling in; I'll wait a beat; she's been here 27 s and hasn't answered my hello yet; I asked about the window earlier a
+  45 s [] | I said hello 45 seconds ago and nothing came back; maybe she's just settling in; said hello 45 s ago, no answer yet; she's been quiet since coming back
+today: speaks in 10 of 32 moments
+both: speaks in 3 of 32 moments
+Read each line, by eye.
+64 calls, 454856 tokens in, 8986 out
