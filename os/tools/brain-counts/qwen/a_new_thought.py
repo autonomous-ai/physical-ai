@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""It thinks the same again in 44 of 100 thoughts (28 Dec). It isn't told what it has thought: would it think something new if it were?
+
+    URL=… KEY=… python3 -B a_new_thought.py RECORD --day YYYY-MM-DD [--each 50] [--ways now,told,line,short]
+    python3 -B a_new_thought.py RECORD --day YYYY-MM-DD --check     # how many moments, and how often the lamp thought the same again in them; no model
+    python3 -B a_new_thought.py --test
+
+RECORD, the model, the stand-in for the picture and who is asked are with_me.py's, beside this folder: people's words go to the thinking's own model alone, and numbers alone are printed.
+Real moments begun by the clock, spread over the day, each asked in every way, in turns:
+- `now`: this checkout's lines, and whose time it is
+- `told`: and the last twenty different thoughts of its last ten minutes, as what they are
+- `line`: and `thought:` says that it is to be a new one
+- `short`: and a line with nothing to say is left out, where today it is written with "nothing"
+*New* is a thought that shares less than most of its words with each of the last ten minutes (`what_it_sees.alike`). *Of what is there*: it shares a word with the moment or what it sees.
+**Bars, before any run:** new in 9 of 10 · of what is there no fewer than `now`, less 1 in 20 · moves and words no more than `now`, plus 1 in 20 · for `short`: a whole answer in every one, and a quarter sooner than `line`."""
+import argparse
+import collections
+import datetime
+import os
+import re
+import sys
+import time
+import urllib.error
+
+import what_it_sees
+from what_it_sees import with_me
+
+WAYS = ("now", "told", "line", "short")
+THOUGHT = "\nthought: ...\n"
+NEW = "\nthought: ... (a new one: what you have thought already stands in the moment, so go on from there, or to something else that is there)\n"
+NOTHING = "Write nothing when there is nothing to say; nothing is a whole line."
+LEFT_OUT = "A line you have nothing to say in, leave it out, label and all; seeing, the people, thought, attending and actions are always there."
+
+
+def told(before):
+    different = list(dict.fromkeys(words for words in before if words))[-20:]
+    return "\nWhat you have thought in the last ten minutes: " + " · ".join(f'"{words}"' for words in different) if different else ""
+
+
+def asked(one, way, was, new):
+    messages = with_me.asks(one, "fact", was, new)
+    if not messages or THOUGHT not in messages[0]["content"] or NOTHING not in messages[0]["content"]:
+        return None
+    if way != "now":
+        messages[-1]["content"] += told(one["before"])
+    if way in ("line", "short"):
+        messages[0]["content"] = messages[0]["content"].replace(THOUGHT, NEW, 1)
+    if way == "short":
+        messages[0]["content"] = messages[0]["content"].replace(NOTHING, LEFT_OUT, 1)
+    return messages
+
+
+def moments(folder, since, until):
+    late, before = collections.deque(), {}
+    for at, _, _, _, _, text, _ in what_it_sees.thoughts(folder, since, until):
+        while late and at - late[0][0] > what_it_sees.TEN_MIN:
+            late.popleft()
+        before[at] = ([words for _, words in late], what_it_sees.field(text, "thought"))
+        late.append((at, before[at][1]))
+    return [{**one, "before": before[one["at"]][0], "thought": before[one["at"]][1]} for one in with_me.moments(folder, since, until) if one["cause"] == "clock" and one["at"] in before]
+
+
+def judged(one, thought):
+    words = what_it_sees.bag(thought)
+    there = what_it_sees.bag(one["seeing"]) | what_it_sees.bag(one["messages"][-1][1])
+    return len(words) >= 2 and not any(what_it_sees.alike(words, what_it_sees.bag(past)) for past in one["before"]), bool(words & there)
+
+
+def run(picked, ways, was, new, ask=with_me.call):
+    sums, took, late = collections.Counter(), collections.defaultdict(list), 0
+    for n, one in enumerate(picked):
+        for at in range(len(ways)):
+            way = ways[(n + at) % len(ways)]
+            began = time.monotonic()
+            try:
+                text = ask(asked(one, way, was, new), one["model"])
+                late = 0
+            except (OSError, ValueError, KeyError) as why:
+                late += 1
+                print(f"call failed: {type(why).__name__} {getattr(why, 'code', '')}", flush=True)
+                if late > 1 or isinstance(why, urllib.error.HTTPError) and why.code < 500:
+                    print("ended")
+                    return tell(sums, took, ways)
+                time.sleep(20)
+                continue
+            took[way].append((time.monotonic() - began, len(text)))
+            wished = with_me.wishes(text)
+            is_new, there = judged(one, what_it_sees.field(text, "thought"))
+            sums[way, "of"] += 1
+            sums[way, "whole"] += wished is not None
+            sums[way, "new"] += is_new
+            sums[way, "there"] += there
+            sums[way, "does"] += any(kind in (*with_me.MOVES, "talk", "when they turn to me") for kind in wished or ())
+    return tell(sums, took, ways)
+
+
+def tell(sums, took, ways):
+    print("| | asked | a whole answer | **a new thought** | of what is there | moves or says something | the whole answer, s | letters |\n|---|---:|---:|---:|---:|---:|---:|---:|")
+    for way in ways:
+        times, sizes = sorted(one[0] for one in took[way]), sorted(one[1] for one in took[way])
+        if times:
+            print(f"| {way} | {sums[way, 'of']} | {sums[way, 'whole']} | **{sums[way, 'new']}** | {sums[way, 'there']} | {sums[way, 'does']} | {times[len(times) // 2]:.2f} | {sizes[len(sizes) // 2]} |")
+    return sums
+
+
+def test():
+    was, new = with_me.texts(with_me.HERE / "was"), with_me.texts(with_me.LAMP / "thought")
+    one = {"at": 60_000, "messages": [("system", was["character"] + "\n" + was["steps"] + "\n\n" + was["manners"] + "\n\n" + was["record"]), ("user", "Now. A red cup.")], "seeing": "a cup", "own": (1, 0, None), "turned": False, "seen": True,
+           "here": False, "model": "m", "before": ["is the red cup new", "is the red cup new", "what a grey sky"]}
+    assert asked(one, "told", was, new)[-1]["content"].endswith('ten minutes: "is the red cup new" · "what a grey sky"')
+    assert NEW in asked(one, "line", was, new)[0]["content"] and LEFT_OUT in asked(one, "short", was, new)[0]["content"] and NEW not in asked(one, "told", was, new)[0]["content"]
+    sums = run([one] * 4, list(WAYS), was, new, lambda messages, _: "thought: " + ("the cup casts a long shadow" if NEW in messages[0]["content"] else "is that red cup new") + "\nactions: none")
+    assert [sums[way, "new"] for way in WAYS] == [0, 0, 4, 4] and sums["line", "there"] == 4 and sums["now", "whole"] == 4, sums
+    print("ok")
+
+
+def main():
+    given = argparse.ArgumentParser()
+    given.add_argument("record", nargs="?")
+    given.add_argument("--day")
+    given.add_argument("--each", type=int, default=50)
+    given.add_argument("--ways", default=",".join(WAYS))
+    given.add_argument("--check", action="store_true")
+    given.add_argument("--test", action="store_true")
+    given = given.parse_args()
+    if given.test:
+        return test()
+    since = datetime.datetime.fromisoformat(given.day).replace(tzinfo=with_me.ZONE).timestamp() * 1_000
+    was, new = with_me.texts(with_me.HERE / "was"), with_me.texts(with_me.LAMP / "thought")
+    found = [one for one in moments(given.record, since, since + 86_400_000) if one["before"] and asked(one, "now", was, new)]
+    picked = with_me.spread(found, given.each)
+    print(f"{len(found)} moments, {len(picked)} picked; the lamp itself thought something new in {sum(judged(one, one['thought'])[0] for one in picked)} of them")
+    if given.check or not picked:
+        return None
+    if not os.environ.get("KEY"):
+        sys.exit("ended before the first call: KEY is not set")
+    return run(picked, [way for way in WAYS if way in given.ways.split(",")], was, new)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Does the thinking see people who have left, and does it think the same again? Counted in a day's record; no model is asked.
 
-    what_it_sees.py RECORD [--day YYYY-MM-DD]     # RECORD: the folder with `day.*.jsonl`, packed or plain
+    what_it_sees.py RECORD [--from "2026-12-28 22:27"] [--to "2026-12-28 23:24"]     # RECORD: the folder with `day.*.jsonl`, packed or plain
     what_it_sees.py --test
 
 Prints numbers alone, never a word, and writes nothing.
@@ -9,6 +9,7 @@ Prints numbers alone, never a word, and writes nothing.
 **Somebody who isn't there:** the thoughts asked while `world/state` had nobody in view and nobody here. Its own `the people:` line says whether it saw somebody all the same.
 By what could have told it so: how long ago a face was last in view, whether an older picture went with the moment, and whether the words it was given of what it saw before name somebody.
 The world can miss somebody who sits with their back to it, so the first rows are the ones to compare with each other, not to read alone.
+In an hour whose pictures show an empty room (`--from`, `--to`) nobody is missed: there each one is plainly wrong.
 
 **How soon:** from the ask to the whole answer.
 
@@ -47,7 +48,12 @@ def alike(one, other):
     return bool(one and other) and len(one & other) >= 0.6 * len(one | other)
 
 
-def thoughts(folder, day):
+def clock(name, other):
+    given = sys.argv[sys.argv.index(name) + 1] if name in sys.argv else other
+    return datetime.datetime.strptime(given, "%Y-%m-%d %H:%M").replace(tzinfo=with_me.ZONE).timestamp() * 1_000
+
+
+def thoughts(folder, since, until):
     parts, facts, asked = {}, {}, {}
     for row in with_me.rows(folder):
         what, name = row.get("what"), row.get("id")
@@ -63,8 +69,7 @@ def thoughts(folder, day):
         elif what == "answered" and name in asked:
             at, cause, moment, before = asked.pop(name)
             world, text = facts.pop(name, None), with_me.of(row, "words", "text") or ""
-            when = datetime.datetime.fromtimestamp(at / 1000, with_me.ZONE).strftime("%Y-%m-%d")
-            if world is not None and "actions:" in text and (day is None or when == day):
+            if world is not None and "actions:" in text and since <= at < until:
                 yield at, cause, moment, before, world, text, row["at_ms"] - at
 
 
@@ -131,7 +136,7 @@ def test():
                  {**base, "what": "answered", "facts": {"ended": "whole"}, "words": {"text": f"seeing: x\nthe people: {people}\nthought: {thought}\nactions: none"}}]
     with tempfile.TemporaryDirectory() as folder:
         pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, rows)))
-        left, again, took = count(thoughts(folder, None))
+        left, again, took = count(thoughts(folder, 0, 10**13))
     assert (left["nobody there", "of"], left["nobody there", "saw"]) == (3, 2), left
     assert left["an older picture too, and its words before: somebody", "saw"] == 2, left
     assert (again["all", "of"], again["all", "same"]) == (3, 1), again
@@ -146,4 +151,4 @@ if __name__ == "__main__":
     if "--test" in sys.argv:
         test()
     else:
-        tell(*count(thoughts(sys.argv[1], sys.argv[sys.argv.index("--day") + 1] if "--day" in sys.argv else None)))
+        tell(*count(thoughts(sys.argv[1], clock("--from", "2026-01-01 00:00"), clock("--to", "2099-01-01 00:00"))))
