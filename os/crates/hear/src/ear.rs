@@ -101,6 +101,8 @@ enum Heard {
     First(Told),
     /// Whether the lamp's name is written in the piece up to it, of which hearing.
     ItsName(u64, bool),
+    /// Read by itself, the piece up to something like the lamp's name calls it.
+    Named,
     /// The line's sound, after its first words.
     Sound(Vec<i16>, Ahead),
     Again(Read, Option<OfTwo>, Option<String>),
@@ -837,6 +839,7 @@ impl Ear {
                 other => other,
             };
             match told {
+                Heard::Named => self.lines.named(&line),
                 Heard::ItsName(hearing, written) => {
                     self.services.asleep.its_name_read(hearing, written);
                 }
@@ -1194,19 +1197,59 @@ impl Ear {
 
     /// The piece up to the lamp's name is read by itself, beside the line that begins with it: the two readings lose different names.
     fn reads_its_name(&mut self, slept: &Slept) {
-        let (hearing, tells) = (slept.hearing, self.tells.clone());
-        let (_, service) = self.reader();
+        let hearing = slept.hearing;
         let its = |(name, sent_us): &(NameHeard, u64)| name.first_us(*sent_us) == hearing;
         let surest_us = (self.services.asleep.name.filter(its))
             .map_or(hearing, |(name, sent_us)| name.began_us(sent_us));
-        let mut sound = slept.up_to_the_name(surest_us).to_vec();
+        self.services.asleep.reads_its_name(hearing);
+        self.reads_by_itself(slept.up_to_the_name(surest_us).to_vec(), move |words| {
+            let written = words.is_some_and(pai_msgs::address::has_name);
+            Some((String::new(), Heard::ItsName(hearing, written)))
+        });
+    }
+
+    /// The same awake, in the open line, where the sound alone is no call. Asked of the room's own reader only: that one was counted, and
+    /// hears the room anyhow. An ordinary "the lamp" in the piece is no call.
+    fn reads_a_name(&mut self, heard: NameHeard, sent_us: u64) {
+        let told = heard.rising || heard.score >= NameHeard::ITS_NAME;
+        if told || self.services.by != HeardBy::Parakeet || self.services.asleep.stays_here() {
+            return;
+        }
+        let Some(line) = self.lines.open().map(str::to_owned) else {
+            return;
+        };
+        let first_us = heard.first_us(sent_us);
+        if first_us + NameHeard::SAID_BEFORE_US < self.began_us {
+            return;
+        }
+        let at = |at_us: u64| {
+            usize::try_from(at_us.saturating_sub(self.began_us) * 16 / 1_000).unwrap_or(usize::MAX)
+        };
+        let sound = self.turn.sound();
+        let to = at(heard.began_us(sent_us) + Slept::NAME_ENDS_US).min(sound.len());
+        let from = at(first_us.saturating_sub(NameHeard::BEFORE_US)).min(to);
+        self.reads_by_itself(sound[from..to].to_vec(), move |words| {
+            use pai_msgs::address::{has_name, needs_judge};
+            words
+                .is_some_and(|words| has_name(words) && !needs_judge(words))
+                .then_some((line, Heard::Named))
+        });
+    }
+
+    /// A short piece of sound is read alone, by who hears the room, and told as `tell` has it.
+    fn reads_by_itself(
+        &self,
+        mut sound: Vec<i16>,
+        tell: impl FnOnce(Option<&str>) -> Option<(String, Heard)> + Send + 'static,
+    ) {
         // A reader makes the last word of what is cut off behind it: it has the quiet that a line has before it.
         sound.resize(sound.len() + LEAD * BLOCK, 0);
-        self.services.asleep.reads_its_name(hearing);
+        let (tells, (_, service)) = (self.tells.clone(), self.reader());
         self.runtime.spawn(async move {
             let words = reading::read_at_once(&service, &sound).await;
-            let written = words.is_some_and(|words| pai_msgs::address::has_name(&words));
-            let _ = tells.send((String::new(), Heard::ItsName(hearing, written)));
+            if let Some(told) = tell(words.as_deref()) {
+                let _ = tells.send(told);
+            }
         });
     }
 
@@ -1506,6 +1549,7 @@ pub fn serve(
             {
                 ear.services.asleep.heard(heard, message.header.at_us);
                 ear.begins_better();
+                ear.reads_a_name(heard, message.header.at_us);
                 if heard.score >= NameHeard::ITS_NAME {
                     ear.named_us = Some(heard.first_us(message.header.at_us));
                     ear.named(heard, message.header.at_us);

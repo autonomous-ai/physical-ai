@@ -502,3 +502,43 @@ fn asleep_a_name_that_nobody_can_write_is_told_as_no_word_at_all() {
     assert!(line.words.is_none() && !line.words_unknown, "{line:?}");
     room.turn_is(TurnState::Ended, Some(false));
 }
+
+/// Awake, something sounds a little like the lamp's name, and in the whole line nobody writes it. The piece up to it, read by itself, has a
+/// call, and the line says so. It says nothing where the piece has other words, and where the sound was sure, which calls by itself.
+#[test]
+fn awake_a_name_that_only_the_piece_has_goes_with_the_line() {
+    for (name, first, score, named) in [
+        ("piece-name", ITS_NAME, 0.6, true),
+        ("piece-none", called_beside::CALLER, 0.6, false),
+        ("piece-sure", ITS_NAME, 0.95, false),
+    ] {
+        let (mut room, _says) = asleep(name);
+        room.senses(true);
+        let begins_us = room.clock.unwrap();
+        room.voice = first;
+        room.hears(900, true);
+        room.voice = called_beside::RADIO;
+        room.hears(600, true);
+        let bus = Bus::new(&room.root).unwrap();
+        let mut names = bus
+            .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+            .unwrap();
+        let now_us = room.clock.unwrap();
+        let heard = NameHeard {
+            hearing: begins_us + 500_000,
+            score,
+            ago_ms: u32::try_from((now_us - begins_us - 700_000) / 1_000).unwrap(),
+            rising: false,
+        };
+        // The ear has heard so far, as it has by then in a room.
+        thread::sleep(Duration::from_millis(300));
+        names.publish_json(now_us, &heard).unwrap();
+        thread::sleep(Duration::from_millis(300));
+        room.hears(600, true);
+        let line = room.over_in_quiet();
+        assert_eq!(line.check(), Ok(()));
+        let words = line.words.expect("they spoke");
+        assert!(!pai_msgs::address::has_name(&words), "{name}: {words}");
+        assert_eq!(line.sound.unwrap().named, named, "{name}");
+    }
+}

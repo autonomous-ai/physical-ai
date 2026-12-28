@@ -49,6 +49,7 @@ acts on those; only the comparison reads them.
 | `sound.for_ms`, `sound.heard_by`, `sound.early` | `pai-hear` | `pai-voice` |
 | `sound.voice`, whose voice it was | `pai-hear`, from `pai-same-voice` | `pai-voice` |
 | `sound.finished`, how sure Smart Turn is by their voice alone that they had finished, at a pause (contract 0.546) | `pai-hear` | nobody |
+| `sound.named`, that the piece up to something like the lamp's name, read by itself, calls it (contract 0.547) | `pai-hear` | nobody |
 | `sound.over_room_db` | `pai-hear`, from `ears/level`: the loudest 100 ms of the line over the room's own quiet, by when they sounded, so a single short word has it too. Absent where the lamp itself spoke | `pai-voice` copies it |
 | `called` | `pai-mind`, on `call/verdict`. `pai-hear` always says "not called" | `pai-voice` |
 | `who`, `face`, `faced` | `pai-world`, which has the faces and their times | `pai-voice` joins them |
@@ -100,6 +101,9 @@ settled "for the lamp" that is no stop, the line is read again as any. **And no 
 it,** written by that reader in the line, or in the piece up to the name read by itself (`Slept::up_to_the_name`, `Asleep::may_tell`): neither the judge, who asks a model, nor the memory gets what people say near
 a sleeping lamp. Such a line is over without its words, and its turn says that it had some, unlike a "Lamp?" that no reader could write. If it ends while one before it, that had the name, is still being judged ("Hey
 Lamp.", a breath, "what time is it?"), its end waits for that verdict: for the lamp, and it is told whole; for others, and no word of it is.
+
+**Awake** the same piece is read at a sound that isn't sure enough to call, and a call in it goes with the line (`sound.named`,
+[0.547](contract/0.547.md)).
 
 ## Called beside a radio, or while others talk
 
