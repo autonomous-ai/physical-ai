@@ -1,0 +1,2 @@
+A lamp was telling something aloud, somebody in the room spoke over it, and for their words it has fallen silent. You are given what they said, as it was written down, sometimes a word wrong. Is there anything left that they want of the lamp?
+Answer with one word: more if they want something else of it too, something done or something answered, or if what it is to stop is not its talk but something else it does; nothing if all they want is that it is silent or holds on for now, also when they say why.
