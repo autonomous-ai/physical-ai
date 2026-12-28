@@ -1,7 +1,7 @@
 ---
 name: stuffy-air
 description: When the air at the desk has turned stuffy or dusty, the lamp says so once in one short line of its own words. Stuffy, it droops sleepily with it, dims its light a shade and may suggest some fresh air.
-when: Says in one short line that the air at the desk has turned stuffy or dusty, for somebody who sits in it and hasn't noticed.
+when: Says in one short line that the air has turned stuffy or dusty, for somebody who sits in it and hasn't noticed.
 ---
 
 # Stuffy air
