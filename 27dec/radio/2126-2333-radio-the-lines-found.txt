@@ -1,0 +1,17 @@
+d-line-202 | pace (not in the record) | Hey Lamp, speak a little slower. | Okay. Slower it is.  | actions set_setting speech_speed.slow
+d-line-203 | voice (not in the record) | Hey Lamp, speak normally again. | Back to normal.  | actions set_setting speech_speed.normal
+d-line-221 | looking (NOT CHANGED) | Hello. Keep an eye on my posture. | Okay — I've got an eye on your posture. I'll give you a nudge if you start leaning in too far.  | skills turn_skills, body move nod
+d-line-224 | pace (not in the record) | Hey, Lamp. Talk a little faster. | Okay — faster now.  | actions set_setting speech_speed.fast
+5-line-384 | pace (not in the record) | Hey Lamp, speak a little slower. | Okay. Slower now.  | actions set_setting speech_speed.slow
+5-line-385 | voice (not in the record) | Hey Lamp, speak normally again. | Okay, back to normal.  | actions set_setting speech_speed.normal
+5-line-399 | reports (not in the record) | Hey, Lamp. Send reports again. | Reports are on again — I'll send them.  I can't turn them on myself — that one's your tap in the app. Under settings, there's a switch for reports. Flip it and they'll start again. | 
+5-line-403 | looking (NOT CHANGED) | Hey Lamp. Keep an eye on my posture. | Okay, I'm on it — I'll give you a little nudge when you lean in too close.  | skills turn_skills
+5-line-406 | pace (not in the record) | Didn't quite follow. Hey, Lamp. Talk a little faster. | Okay, faster.  | actions set_setting speech_speed.fast
+5-line-407 | pace (not in the record) | Hey, Lamp. That's good. Back to your normal speed. | Back to normal speed.  | actions set_setting speech_speed.normal
+5-line-408 | pace (not in the record) | I'll speak at my Back to normal speed. | Back to normal speed.  | 
+1-line-780 | pace (not in the record) | Oh, sure. Hey, Lan. Speaking a little softer now. | Okay, slower it is. Is this better?  | body move tilt, voice set_setting volume.quieter
+1-line-811 | reports (not in the record) | Hey, Lamp. Send reports again. | Okay, reports back on.  Hm — it says I'm already looking again. So I'm watching your desk, and the reports are back on. Hm, the watching part didn't start — it says it can't run right now. But the rep | actions set_setting watching_desk.on, skills run guard-mode
+1-line-819 | looking (NOT CHANGED) | Hey Lamp. Keep an eye on my posture. | Okay, posture's back on. I'll give you a little nudge when you start to slump.  | skills turn_skills, body move delight
+1-line-820 | looking (NOT CHANGED) | Hey, Lamp. Start with the posture thing. | Okay, posture's on. I'll give you a little nudge when you start to slump.  It's already on — I turned it back on a minute ago. So I'm watching your posture. | skills turn_skills
+1-line-824 | pace (not in the record) | Hey, Lamp. That's good. Back to your normal speed. | Okay, normal speed again.  | actions set_setting speech_speed.normal
+1-line-828 | volume (NOT CHANGED) | Hey, Lamp. | Okay, back to full volume. There you go.  Yeah? I'm here.  | voice set_setting volume.100
