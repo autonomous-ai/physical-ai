@@ -415,6 +415,12 @@ SCENES = {
     "forget-everything": dict(file="forget-everything.scene", at="10:00", speed=1, record=True,
                               run=LOOP + ("--mind-script", FORGET_ALL_MIND, "--thought-script", SEAM_NOBODY_THOUGHT)),
     # It asks before it folds up to turn itself off (contract 0.320). Nobody is there to turn it off, so it says that it couldn't.
+    # The owner's word on the skills (27 Dec): two of them whole, with the model that picks them scripted.
+    "skill-light-scenes": dict(file="skill-light-scenes.scene", at="10:00", speed=1,
+                               run=LOOP + ("--mind-script", os.path.join(SCENE_FILES, "skill-light-scenes.model.json"), "--thought-script", SEAM_NOBODY_THOUGHT)),
+    "skill-light-out": dict(file="skill-light-out.scene", at="10:00", speed=1, puts_on=("light-out",),
+                            run=LOOP + ("--mind-script", os.path.join(SCENE_FILES, "skill-light-out.model.json"),
+                                        "--thought-script", os.path.join(SCENE_FILES, "skill-light-out.thought.json"))),
     "unplug-asks": dict(file="unplug-asks.scene", at="10:00", speed=1, env={"PAI_UNPLUG": "on", "PAI_UNPLUG_OFF_SOCKET": "/nowhere/change.sock"},
                         run=LOOP + ("--mind-script", UNPLUG_MIND, "--thought-script", SEAM_NOBODY_THOUGHT)),
     # What it remembers is recalled, put right by its number, and forgotten (contract 0.239).
@@ -552,7 +558,7 @@ SCENES = {
                                run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
-STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("made-world-gap", "made-returns", "made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes", "forget-everything", "unplug-asks"))
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("skill-light-out", "made-world-gap", "made-returns", "made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes", "forget-everything", "unplug-asks"))
 # A Unix socket's name holds 103 bytes on a Mac, its folder's with it. The longest a lamp makes is where `pai-act` takes
 # the answer of its longest-named service. Past that a part can't ask, and may say little of it: "do the work yourself"
 # ended `unavailable` (26 Dec), and `pai-thought` got no picture and said "0 given" (24 Dec).
@@ -819,6 +825,10 @@ def run(arguments):
     for skill in (skills,) if isinstance(skills, str) else skills:
         # Put on as from the store, before the lamp's own are.
         shutil.copytree(os.path.join(SCENE_FILES, "skills", skill), os.path.join(folder, "skills", skill))
+    for skill in spec.get("puts_on", ()):
+        # One of the repository's own that no lamp has from the product, as if its owner had put it on.
+        shutil.copytree(os.path.join(os.path.dirname(OS), "skills", skill), os.path.join(folder, "skills", skill),
+                        ignore=shutil.ignore_patterns("tests"))
     environment = child_environment(release_dir) | spec.get("env", {})
     recording = os.path.join(folder, "rec.jsonl")
     pids = Pids(folder)

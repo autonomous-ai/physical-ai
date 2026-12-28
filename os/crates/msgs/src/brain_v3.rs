@@ -1306,7 +1306,8 @@ pub struct HearingLine {
 
 /// The second reading of a final line (contract 0.265). Each [`ReadAgain::Coming`] has one of the others after it, on
 /// the same line said once more, so a reader waits for a message and not for a time. An open line that was called has it
-/// at a pause too, once it is read and while they still pause: [`ReadAgain::Better`], with the same `until_us` (0.361).
+/// at a pause too, once it is read and while they still pause: [`ReadAgain::Better`], with the same `until_us` (0.361). So has one that the
+/// better reader hears from the start, called or not, where in one piece it has other words than in the pieces (0.516).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReadAgain {

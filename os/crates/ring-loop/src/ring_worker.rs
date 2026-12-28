@@ -941,7 +941,6 @@ fn service(
             face.chosen(light.chosen());
             face.fade(light.fade(), at);
             face.pixels(light.pixels());
-            face.person_level(light.now().level);
             face.dims_words(light.dims_words());
         }
         // An update's look (#7516), over the resting face only: never over
@@ -1655,6 +1654,7 @@ mod drawn_tests {
                 request: Some(asked.clone()),
                 taken_at_us: Some(monotonic_us()),
                 chosen: None,
+                more_at_ms: None,
             };
             let bus = Bus::new(&root).unwrap();
             let declared = pai_msgs::LightShow::declaration();

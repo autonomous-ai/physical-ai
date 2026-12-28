@@ -385,8 +385,11 @@ pub(crate) fn goes_on(mind: &Arc<Mind>, runtime: &tokio::runtime::Handle, read: 
 
 /// Whether the voice reads `heard` a second time before it is answered (the speech split): any line
 /// of the first reader's, one the stream took as for the lamp too, and one of the other's with no
-/// words.
+/// words. Not one that speech to text failed on: `pai-hear` has given it up and tells nothing more of it.
 fn is_read_again(heard: &HearingLine) -> bool {
+    if heard.words_unknown {
+        return false;
+    }
     // The line says so itself, where its writer does: how it went is handed on once, also when that is
     // known already.
     if heard.again.is_some() {

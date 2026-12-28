@@ -12,6 +12,13 @@ restart. It starts no work without `--enable` and a fresh trusted confirmation.
 The lamp's existing Voice, Actions, deployment and account configuration are
 unchanged by this crate.
 
+## When the agent needs your reply
+
+An agent the lamp starts on your computer can ask a question through the lamp.
+If it asks which folder to use, tell the lamp. Your answer goes back to the same
+agent once. You can also stop the job. A prompt that needs a click or a key on
+the computer still waits there. See [the handover](contract/0.485.md).
+
 ## Instructions for an installed robot (#10751)
 
 Hermes and OpenClaw read the installed `/etc/pai/ROBOT.md` text in the
@@ -10747,6 +10754,15 @@ while it has asked something), `line_us`, `cause`, `person`, `goal` and
   is in `tasks/read` (`{store_id, id}`; `pai-mind` alone), by the same rules,
   with `cut` when the agent wrote more than the 16 KiB kept of an answer. The
   talk reads it before it tells a long result, and when somebody asks for all of it.
+- **A step in progress** stays with the tracker. When asked how far a job has got,
+  the talk uses the result's own permission check. It asks `tasks/read` with
+  `{store_id, id, step_for}`, naming the job's audience ([0.514](contract/0.514.md)). This returns the working agent's
+  last line (up to 160 characters) and when the tracker saw that line. A poll
+  with no line cannot make it newer. The talk quotes it as untrusted data.
+  The ordinary read, shared topics and unsolicited announcements carry no step.
+- **When it ended** comes from `tasks/status.settled` while the entry is present.
+  The store, task and outcome must match. This dates the observed end. The time
+  a person asked for a job cannot date its end.
 - **`why`** (contract 0.261) is the dispatch's `code` for work that failed
   before its agent had it, which has no `note`: `folder_missing`,
   `busy`. What is refused at `prepare` never becomes work: its code goes to whoever asked.
