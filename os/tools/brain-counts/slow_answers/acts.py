@@ -50,6 +50,8 @@ def parts(first, rounds):
     """What acting before the first word cost: (the calls written to their end, done, thought again), or none if words came with them."""
     if first is None or len(rounds) < 2 or None in rounds[0] or rounds[0][2] > first:
         return None
+    if rounds[1][0] is None or rounds[1][0] > first:
+        return None  # Its words were those of the first round, only said after its calls: nothing was thought again for them.
     _, begun, done = rounds[0]
     again = rounds[1][0]
     return done - begun, max(again - done, 0), max(first - again, 0)

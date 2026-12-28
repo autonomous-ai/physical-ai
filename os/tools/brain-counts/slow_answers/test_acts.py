@@ -43,6 +43,9 @@ class Acts(unittest.TestCase):
         self.assertIn("half a second and more: 1", text)
         # Of the two that acted first: 1,700 and 1,100 ms to the first piece, and words right with it.
         self.assertIn("| thinks again, ms (2) |", text)
+        # Said after the calls and before the next question: words with its first calls (tonight's lists, 28 Dec).
+        self.assertIsNone(A.parts(1_100, [(100, 600, 1_000), (1_300, 1_900, 2_000)]))
+        self.assertIsNotNone(A.parts(1_950, [(100, 600, 1_000), (1_300, 1_900, 2_000)]))
         self.assertEqual(A.again(3_400, [(100, 600, 1_000), (1_300, 1_900, 2_000), (2_100, 2_900, 3_600)]), (800, 800, 500))
         self.assertIn("| memory | 90 | 1250 | 1 |", text)
         self.assertIn("| own lines | 3 | 4 | 0 |", text)
