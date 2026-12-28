@@ -1,0 +1,26 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "first": "Is that talk still going on?",
+      "when": "do that then",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "no"
+    },
+    {
+      "first": "Is that talk still going on?",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "yes"
+    },
+    {
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "Whose green umbrella is that?"
+    }
+  ]
+}

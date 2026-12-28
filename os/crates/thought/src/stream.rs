@@ -59,6 +59,8 @@ pub const MOST_PER_MOMENT: usize = 12;
 /// The most of each (events, lines, frames) kept between whole steps: while every step fails
 /// (the relay at its limit all night), older ones are let go and counted, never kept without end.
 pub const MOST_KEPT: usize = 4 * MOST_PER_MOMENT;
+/// Between the id of a talk that found no room and how often its voice has been asked for it again.
+const AGAIN: &str = "-again-";
 /// How old a picture may be and still be shown: a moment shows the model only what is there now
 /// (the PM's 23:49 on #12464, point 5). Past it the camera has stopped, and the stream sees
 /// nothing. With the newest one current, those up to this long before it are shown with it.
@@ -660,6 +662,8 @@ pub struct Fresh {
     /// What its second look found new in a place, and when that picture was taken
     /// ([`crate::describe::New`]): told while there is room, never a change and no news from the room.
     pub looked: Vec<(u64, String)>,
+    /// The talks of its own that weren't said as others were talking, by their asks ([`Stream::kept_for_room`]).
+    pub no_room: Vec<String>,
     /// Somebody turned to the lamp, as the world tells it (`facing`): a turn that held, not a face that
     /// swept past.
     pub turned: bool,
@@ -1139,6 +1143,14 @@ impl Who {
             (one.iter().zip(who)).any(|(one, other)| !one.is_null() && one == other)
         };
         self.0.iter().any(same)
+    }
+
+    /// Whether somebody of these whom it knows is out of view, where all who are `there` are known: a face without a name may be theirs.
+    fn misses_somebody(&self, there: &Self) -> bool {
+        let known = |who: &[Value; 2]| !who[1].is_null();
+        !there.0.is_empty()
+            && there.0.iter().all(known)
+            && self.0.iter().any(|who| known(who) && !there.has(who))
     }
 
     /// Whether somebody of these has gone and somebody else is `there`: a picture of these isn't shown on, beside one
@@ -1815,6 +1827,13 @@ pub struct Stream {
     to_say_to: Who,
     /// Somebody turned to it before it knew whether that is for them.
     turned_first: bool,
+    /// The talks its steps asked its voice for, each with who was in view, the newest last: one that found no room is kept.
+    offered: std::collections::VecDeque<(pai_msgs::ActRequest, Who)>,
+    /// What found no room, as they were talking with each other or on the phone ([`Stream::kept_for_room`]). One, the newest.
+    for_room: Option<ForRoom>,
+    /// The longest quiet in which there was held to be no room yet for what it has to say. Whoever wasn't through after that isn't
+    /// after a shorter one either. Of none once that is said or let go.
+    not_in_us: u64,
     /// The newest thing that ends it ([`Fresh::over`]).
     over: Option<Over>,
     /// The `note`s its own published steps wrote, with when, oldest first.
@@ -1995,6 +2014,16 @@ fn line_under_way(world: &serde_json::Value) -> bool {
     }
 }
 
+/// What it had to say while others were talking: kept as it chose it, and its voice finds the words once there is room.
+struct ForRoom {
+    say: pai_msgs::ActRequest,
+    to: Who,
+    /// How often its voice has been asked for it again: each time under an id of its own.
+    again: u32,
+    /// A step has ended since: what there is to weigh is another moment's.
+    stepped: bool,
+}
+
 /// A question whether something has happened that it waits for, under way.
 struct OnceAsking {
     call: Call,
@@ -2112,6 +2141,9 @@ impl Stream {
             to_say: None,
             to_say_to: Who::default(),
             turned_first: false,
+            offered: std::collections::VecDeque::new(),
+            for_room: None,
+            not_in_us: 0,
             over: None,
             gap: None,
             summary_failed_at: None,
@@ -2328,7 +2360,7 @@ impl Stream {
         fresh.looked.retain(|(_, text)| !change.matches(text));
         self.keep_to_room();
         let mut past = std::mem::take(&mut self.past);
-        let held = self.to_say.take();
+        let (held, for_room) = (self.to_say.take(), self.for_room.take());
         let cut = self.afresh(opening);
         // Once the question has fallen out of history, there is no evidence
         // a bare reply or a draft answering it is independent.
@@ -2381,7 +2413,7 @@ impl Stream {
             .max_by_key(|said| said.at_us);
         self.spoke_us = newest.map(|said| said.at_us);
         self.spoke_own = newest.is_some_and(|said| said.own);
-        self.to_say = held.filter(|ask| {
+        let stays = |ask: &pai_msgs::ActRequest| {
             let action = &ask.action;
             ask.withheld.is_none()
                 && !change.matches(&action.what)
@@ -2404,7 +2436,9 @@ impl Stream {
                     .get(pai_msgs::MindTalk::LOOKED_UP)
                     .and_then(Value::as_str)
                     .is_some_and(|id| lost_pages.iter().any(|lost| lost == id))
-        });
+        };
+        self.to_say = held.filter(&stays);
+        self.for_room = for_room.filter(|kept| stays(&kept.say));
         cut
     }
 
@@ -2433,6 +2467,8 @@ impl Stream {
         self.saying.clear();
         self.looking.clear();
         self.to_say = None;
+        self.for_room = None;
+        self.offered.clear();
         for past in &mut self.past {
             if let What::Act(act) = &mut past.what {
                 act.asked = None;
@@ -2900,8 +2936,8 @@ impl Stream {
     /// Whether what it keeps to say is for whoever is in view. None where that can't be told yet: it is for somebody it
     /// knows, and the eyes haven't said who this is. A number is a face's for as long as the eyes hold it, so another
     /// number is no other person: of somebody it doesn't know by name it is said to whoever turns, as nobody can tell.
-    fn is_theirs(&self, view: &View) -> Option<bool> {
-        let (to, there) = (&self.to_say_to, Who::of(&view.world).0);
+    fn is_theirs(to: &Who, view: &View) -> Option<bool> {
+        let there = Who::of(&view.world).0;
         let known = |who: &[Value; 2]| !who[1].is_null();
         if there.iter().any(|who| to.has(who)) {
             return Some(true);
@@ -2919,39 +2955,138 @@ impl Stream {
     fn kept_until_turned(&mut self, view: &View, turned: bool, now_us: u64) -> Option<Out> {
         let chosen_us = self.to_say.as_ref()?.at_us;
         let turned = turned || self.turned_first && view.faced;
-        let theirs = self.is_theirs(view);
-        let over = self.over.filter(|over| chosen_us < over.at_us);
-        let spoke = self.spoke_us.is_some_and(|said| chosen_us < said);
-        let why = over
-            .map(|over| over.why)
-            .or(spoke.then_some("you have spoken since"))
+        let theirs = Self::is_theirs(&self.to_say_to, view);
+        let why = self
+            .over_since(chosen_us)
             .or((view.nobody_here).then_some("they went without turning to you"))
             .or((turned && theirs == Some(false)).then_some("somebody else is there"));
         // Turned to it before it knows who they are: it waits for that, and not for another turn.
         self.turned_first = turned && theirs.is_none();
         if turned && why.is_none() && theirs == Some(true) {
-            let mut say = self.to_say.take()?;
-            say.at_us = now_us;
-            self.saying.push(Saying {
-                ask: say.id.clone(),
-                what: say.action.what.clone(),
-                at_us: now_us,
-                began: false,
-            });
-            return Some(Out::Say(Box::new(say)));
+            let say = self.to_say.take()?;
+            let to = self.to_say_to.clone();
+            return Some(self.asks_its_voice(say, to, now_us));
         }
         if let Some(why) = why
             && let Some(kept) = self.to_say.take()
         {
-            let let_go = Did {
-                at_us: now_us,
-                ask: kept.id,
-                what: "say".to_owned(),
-                went: format!("let go, {why}"),
-            };
-            self.keep_act(now_us, let_go);
+            self.lets_go(kept.id, why, now_us);
         }
         None
+    }
+
+    /// Why what it chose to say at `chosen_us` is over: a person stopped or muted it since, or a word went between them.
+    fn over_since(&self, chosen_us: u64) -> Option<&'static str> {
+        let over = self.over.filter(|over| chosen_us < over.at_us);
+        let spoke = self.spoke_us.is_some_and(|said| chosen_us < said);
+        over.map(|over| over.why)
+            .or(spoke.then_some("you have spoken since"))
+    }
+
+    /// Its voice is asked for what it kept, now.
+    fn asks_its_voice(&mut self, mut say: pai_msgs::ActRequest, to: Who, now_us: u64) -> Out {
+        say.at_us = now_us;
+        self.saying.push(Saying {
+            ask: say.id.clone(),
+            what: say.action.what.clone(),
+            at_us: now_us,
+            began: false,
+        });
+        self.offers(say.clone(), to);
+        Out::Say(Box::new(say))
+    }
+
+    fn offers(&mut self, say: pai_msgs::ActRequest, to: Who) {
+        self.offered.push_back((say, to));
+        while self.offered.len() > MOST_KEPT {
+            self.offered.pop_front();
+        }
+    }
+
+    /// What it kept is said no more, and it is told why.
+    fn lets_go(&mut self, ask: String, why: &str, now_us: u64) {
+        let let_go = Did {
+            at_us: now_us,
+            ask,
+            what: "say".to_owned(),
+            went: format!("let go, {why}"),
+        };
+        self.keep_act(now_us, let_go);
+    }
+
+    /// For how long nobody has said a word. None while somebody speaks.
+    fn quiet_us(&self, view: &View, now_us: u64) -> Option<u64> {
+        (!speaks(&view.now)).then(|| now_us.saturating_sub(self.words_us.unwrap_or(now_us)))
+    }
+
+    /// `ask` wasn't said, as others were talking. Nobody noticed anything of it, so it is kept as it was chosen. Thrown away, it was
+    /// wished for again every 12 s: 290 such remarks of a day among people were 24 different things, and 16 of these were never
+    /// heard (28 Dec, #13038). True when it is kept.
+    fn found_no_room(&mut self, ask: &str, view: &View, now_us: u64) -> bool {
+        let Some(at) = self.offered.iter().position(|(say, _)| say.id == ask) else {
+            return false;
+        };
+        let Some((say, to)) = self.offered.remove(at) else {
+            return false;
+        };
+        let chosen_us = |say: &pai_msgs::ActRequest| {
+            let chosen = say.action.args.get(pai_msgs::MindTalk::CHOSEN_US);
+            chosen.and_then(Value::as_u64).unwrap_or(say.at_us)
+        };
+        self.not_in_us = (self.not_in_us).max(self.quiet_us(view, now_us).unwrap_or(0));
+        let before = self.for_room.take();
+        if let Some(newer) = before.filter(|kept| chosen_us(&kept.say) > chosen_us(&say)) {
+            self.for_room = Some(newer);
+            return false;
+        }
+        let again = say.id.rsplit_once(AGAIN).and_then(|(_, n)| n.parse().ok());
+        self.for_room = Some(ForRoom {
+            again: again.unwrap_or(0),
+            to,
+            stepped: false,
+            say,
+        });
+        true
+    }
+
+    /// What it keeps as others were talking, once that is settled. Nobody speaks, and for longer than it was held to be no room in:
+    /// its voice is asked again, which weighs it as any talk of the stream's, by what is so now, and finds the words then. Or it is
+    /// let go, as what waits for a turn is ([`Self::kept_until_turned`]).
+    fn kept_for_room(&mut self, view: &View, stepped: bool, now_us: u64) -> Option<Out> {
+        let kept = self.for_room.as_mut()?;
+        kept.stepped |= stepped;
+        let (stepped, not_in_us) = (kept.stepped, self.not_in_us);
+        let chosen = kept.say.action.args.get(pai_msgs::MindTalk::CHOSEN_US);
+        let chosen_us = chosen.and_then(Value::as_u64).unwrap_or(kept.say.at_us);
+        let theirs = Self::is_theirs(&kept.to, view);
+        // A wish doesn't say for which of them it is (Welcome, 28 Dec): asked of whoever stayed, it may be the wrong one. So it waits
+        // for the other. Whoever talks with somebody looks at them: of 1,033 faces that went out of view beside others, half were
+        // back within five seconds (Builder 3, 28 Dec).
+        let misses = kept.to.misses_somebody(&Who::of(&view.world));
+        let room = stepped
+            && self.saying.is_empty()
+            && (self.quiet_us(view, now_us)).is_some_and(|quiet_us| quiet_us > not_in_us);
+        let why = self
+            .over_since(chosen_us)
+            .or((view.nobody_here).then_some("they went before there was room for it"))
+            .or((room && theirs == Some(false)).then_some("somebody else is there"));
+        if let Some(why) = why {
+            let kept = self.for_room.take()?;
+            self.not_in_us = 0;
+            self.lets_go(kept.say.id, why, now_us);
+            return None;
+        }
+        if !room || theirs.is_none() || misses {
+            return None;
+        }
+        let ForRoom {
+            mut say, to, again, ..
+        } = self.for_room.take()?;
+        let first = say.id.split(AGAIN).next().unwrap_or_default();
+        say.id = format!("{first}{AGAIN}{}", again + 1);
+        let words = format!("{} {}", record::name(say.action.kind), say.action.what);
+        self.asked.push_back((say.id.clone(), words));
+        Some(self.asks_its_voice(say, to, now_us))
     }
 
     /// Whether it was told that words said for `decision` were cut short: then it knows what "the rest" is.
@@ -3460,6 +3595,12 @@ impl Stream {
             text.push_str(&format!(
                 "You keep this to say when they turn to you: \"{}\".\n",
                 quoted(&kept.action.what)
+            ));
+        }
+        if let Some(kept) = &self.for_room {
+            text.push_str(&format!(
+                "You keep this until there is room for it, and your voice says it then by itself: \"{}\".\n",
+                quoted(&kept.say.action.what)
             ));
         }
         if !view.asked.is_empty() {
@@ -4695,7 +4836,21 @@ impl Stream {
         for request in self.asked_skill.values_mut() {
             request.observe(view.works.as_ref(), &fresh.did, now_us);
         }
-        for did in std::mem::take(&mut fresh.did) {
+        // Said, or not to be said any more: how long they weren't through goes with it.
+        let over = |say: &pai_msgs::ActRequest| {
+            let ends = fresh.did.iter().map(|did| &did.ask);
+            fresh.began.contains(&say.id)
+                || ends.into_iter().any(|ask| *ask == say.id) && !fresh.no_room.contains(&say.id)
+        };
+        let offered = self.offered.len();
+        self.offered.retain(|(say, _)| !over(say));
+        if self.offered.len() < offered && self.for_room.is_none() {
+            self.not_in_us = 0;
+        }
+        for mut did in std::mem::take(&mut fresh.did) {
+            if fresh.no_room.contains(&did.ask) && self.found_no_room(&did.ask, view, now_us) {
+                did.went.push_str(", so you keep it until there is room");
+            }
             self.saying.retain(|say| say.ask != did.ask);
             self.keep_act(now_us, did);
         }
@@ -5139,6 +5294,11 @@ impl Stream {
                                     self.to_say = Some(request(&step, n, action, step.at_us));
                                     self.to_say_to.clone_from(&who);
                                 } else if action.kind == ActionKind::Talk && step.check().is_ok() {
+                                    // What answers somebody is the talk's own.
+                                    if action.answers.is_none() {
+                                        let say = request(&step, n, action, step.at_us);
+                                        self.offers(say, who.clone());
+                                    }
                                     self.saying.push(Saying {
                                         ask: ask.clone(),
                                         what: action.what.clone(),
@@ -5217,6 +5377,7 @@ impl Stream {
             };
             self.due_us = Some(now_us + wait.as_micros() as u64);
         }
+        let stepped = matches!(out.last(), Some(Out::Step(..)));
         // One turned to the lamp as the step ends has what it keeps at once.
         let turned = turned || !kept_before && view.faced;
         if !view.awake {
@@ -5229,6 +5390,7 @@ impl Stream {
             return out;
         }
         out.extend(self.kept_until_turned(view, turned, now_us));
+        out.extend(self.kept_for_room(view, stepped, now_us));
         // A summary waiting is swapped in between two steps, before the next starts: a stream
         // that never stops has no other quiet moment.
         self.summarise(changed, &mut out);

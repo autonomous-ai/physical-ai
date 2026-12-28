@@ -270,6 +270,22 @@ c8066931281). While `act/now` isn't heard nothing is told of it. Its own words t
 (`You keep this to say when they turn to you: "say hello".`) until the world tells that somebody turned to the lamp: then
 its voice is asked, with the time it was chosen. Once the world says that nobody is here (a turned back, with no face to see, is no leaving) it is let go. So it is once a word went between them after the step that chose it began, or a person stopped or muted the lamp (`Fresh::over`). The stream is told why. Sleep and a
 forget let it go too. The step's moves don't wait with it. One is kept, the newest.
+
+**What it keeps until there is room for it** (`Stream::kept_for_room`, #13038, 28 December). A talk of its own goes to its voice at
+once, as ever, and `pai-mind` weighs it: what can't wait, a danger, is said. One that wasn't said as they were talking with each other,
+or on the phone, isn't thrown away: nobody noticed anything of it. It was, and so it was wished for again every 12 s: of a day among
+people 290 such remarks were 24 different things, 40 of them one thing in seven minutes, and 16 of the 24 were never heard.
+- **It is told so:** the end says `not said: they are talking with each other, so you keep it until there is room`, and each moment
+  `You keep this until there is room for it, and your voice says it then by itself: "ask whose umbrella that is".`
+- **Its voice is asked again** once nobody speaks, a step has ended since, nothing else of its own is under way, and it has been quiet
+  for longer than it was whenever there was held to be no room: whoever wasn't through after 14 s of quiet isn't after a shorter one.
+  Only the gist is kept. With the time it was chosen the mind weighs it by what is so then, finds the words then, and leaves it unsaid
+  if it no longer fits. The ask has an id of its own, `<step>-<n>-again-<how often>`.
+- **It is let go** as what waits for a turn is: a person stopped, muted or spoke to the lamp, the lamp said something, they went,
+  or somebody else is there. So at a forget. One is kept, the newest.
+- **It waits for all of them:** a wish doesn't say for which of those in view it was. While one it knows is out of view, and all who are
+  there are known, it isn't said to whoever stayed. Whoever talks with somebody looks at them, so they are often back in a moment. Of
+  strangers nobody can tell, as a face's number changes.
 The picture itself keeps `here` without its `since_us` and leaves `turn` and `doing` out: a
 monotonic time means nothing to the model. So it doesn't greet someone who has been there all
 along, nor ask again for what it is already doing (the PM's 17:34 plan on #12464, B1 and C1; the
