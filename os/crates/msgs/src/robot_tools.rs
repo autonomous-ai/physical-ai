@@ -108,8 +108,9 @@ pub const ROBOT_TOOLS: [RobotTool; 21] = [
                 "Change your own light, when somebody asks for it. Without seconds it holds until \
                 you put your light out yourself, as you do when nobody is there; what they want of it for then, \
                 however they say it, is from_now_on. seconds only when they say for how long, and then it goes back to what it was: \"your \
-                light on for ten minutes\" is on with seconds 600, and no timer. For \"a moment\", 5. pattern, \
-                with seconds, is how it moves, beside to: \"be a candle\" is to warm, pattern candle. A colour by \
+                light on for ten minutes\" is on with seconds 600, and no timer. For \"a moment\", 5. pattern \
+                is how it moves, beside to: \"be a candle\" is to warm, pattern candle; without seconds it stays for \
+                as long as they are here. A colour by \
                 its name: warm is a warm white, and white and warm are colours, not brightness (\"make it warm\" \
                 is warm, \"make it white\" is white). brighter and dimmer are one step, for more light, or for a \
                 light too bright, harsh or not soft enough; 1 to 5 goes straight to that level: \"as bright as you \

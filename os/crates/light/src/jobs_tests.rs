@@ -308,7 +308,6 @@ fn what_the_light_cannot_do_is_refused() {
         json!({"to": 6}),
         json!({"to": "blue", "seconds": 0}),
         json!({"to": "blue", "seconds": "ten"}),
-        json!({"to": "blue", "pattern": "breathe"}),
         json!({"to": "blue", "seconds": 5, "pattern": "blink"}),
         json!({"to": "off", "seconds": 5, "until": "morning"}),
         json!({"to": "off", "seconds": 5, "until": true}),
@@ -343,6 +342,7 @@ fn the_one_tool_offers_what_the_light_takes() {
             seconds: None,
             pattern: None,
             until: None,
+            look: None,
         };
         assert_eq!(asked(&json!({ "to": to })), Some(stays));
     }
@@ -392,7 +392,15 @@ fn a_light_for_a_while_says_how_long_and_moves_only_where_it_is_seen() {
         (None, Some(Until::Someone), "until somebody comes"),
         (None, Some(Until::Nobody), "until nobody is there"),
     ] {
-        let said = for_a_while_line(&warm, seconds, until);
+        let asked = Asked {
+            to: "warm".into(),
+            whole: None,
+            seconds,
+            pattern: None,
+            until,
+            look: None,
+        };
+        let said = for_a_while_line(&warm, &asked);
         let ends = format!(", {time}, and then as it was.");
         assert!(said.ends_with(&ends), "{said}");
     }
@@ -434,4 +442,40 @@ fn the_one_tool_tells_a_colour_a_step_and_the_voice_apart() {
     ] {
         assert!(tool.description.contains(fact), "{fact}");
     }
+}
+
+/// "Candlelight, please" names no time: it stays for as long as they do, and one with a time ends then.
+#[test]
+fn a_light_that_moves_stays_for_as_long_as_they_do() {
+    let until = |args| asked(&args).map(|asked| (asked.seconds, asked.until));
+    let candle = json!({"to": "warm", "pattern": "candle"});
+    assert_eq!(until(candle), Some((None, Some(Until::Nobody))));
+    let timed = json!({"to": "warm", "pattern": "candle", "seconds": 60});
+    assert_eq!(until(timed), Some((Some(60), None)));
+    assert_eq!(until(json!({"to": "warm"})), Some((None, None)));
+}
+
+/// "Something like a sunset" names a scene: with no time it stays for as long as they do, in the light nearest to it, and
+/// it is told by its name. It moves by itself, so it takes no pattern beside it.
+#[test]
+fn a_scene_asked_for_by_its_name_stays_for_as_long_as_they_do() {
+    for name in Light::LOOKS {
+        let one = asked(&json!({"to": name})).unwrap();
+        assert!(one.look.is_some() && one.ends(), "{name}");
+        assert_eq!((one.seconds, one.until), (None, Some(Until::Nobody)));
+        let timed = asked(&json!({"to": name, "seconds": 60})).unwrap();
+        assert_eq!((timed.seconds, timed.until), (Some(60), None));
+        let moved = json!({"to": name, "seconds": 60, "pattern": "breathe"});
+        assert_eq!(asked(&moved), None, "{name}");
+    }
+    let sunset = json!({"to": "sunset"});
+    let Job::Ask { light: near, .. } = job(&sunset, Some(light(false, "blue", 1)), false) else {
+        panic!("refused");
+    };
+    assert_eq!(near, light(true, "orange", 3));
+    let said = for_a_while_line(&near, &asked(&sunset).unwrap());
+    assert_eq!(
+        said,
+        "My light will be a sunset, at level 3 of 5, until nobody is there, and then as it was."
+    );
 }
