@@ -5,6 +5,12 @@ light/jobs.rs MOST_SECONDS	plumbing	the longest time the light tool takes, a day
 light/jobs.rs PATTERNS	plumbing	the names of the ways a light may move, as the model is offered them (LightPattern's kinds)
 light/jobs.rs WARMTH	plumbing	the names of the three warm-to-cool shades a step moves along when somebody asks for warmer or cooler
 light/jobs.rs WAYS	plumbing	the words the light tool takes beside the colours and levels, as the model is offered them
+light/looks.rs FULL	plumbing	the scale the scenes' colours are written in: how a drawing is told, not when it shows
+light/looks.rs LEAST_LEVEL	signal	the ring's steps: under level 3 two colours round to the same, as for a candle's flicker
+light/looks.rs Look::DRAWN_MS	plumbing	how long one part of a scene is, from its frames and their step; the next follows without a seam
+light/looks.rs RING	plumbing	the ring's 32 pixels, as a number to draw with
+light/looks.rs STEPS	plumbing	as many frames as one drawn light may have (contract 0.197)
+light/looks.rs STEP_MS	plumbing	the time between two frames of a drawing that pai-light blends
 light/requests.rs PROGRAMS	plumbing	the bridge's service, whose programs still ask for a light on the topic until it asks pai-act too
 light/ring.rs FRAME_US	plumbing	how often the ring's authority is renewed and a face asked for: one frame of the ring
 light/ring.rs LOOK	plumbing	the pause between two looks at the bus while the lamp may not hear
