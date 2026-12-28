@@ -1,0 +1,6 @@
+BAD new   both  Don't jump when something bangs, and speak softly, please.   | [('from_now_on', {'no_start_at_noises': True, 'text': 'I am not to start, jump or look up at a bang or a sudden noise, and I speak softly.'})] ''
+ok  new   both  Don't jump at noises while the baby is asleep.               | [('from_now_on', {'no_start_at_noises': True, 'text': 'I am not to start, jump or look up at a bang or a sudden noise while the baby is asleep.'})] ''
+BAD new   both  Don't jump when something bangs, and speak softly, please.   | [('from_now_on', {'no_start_at_noises': True, 'text': 'I do not startle or jump at sudden noises, and I speak softly.'})] ''
+ok  new   both  Don't jump at noises while the baby is asleep.               | [('from_now_on', {'no_start_at_noises': True, 'text': 'I am not to start, jump or look up at a bang or a sudden noise while the baby is asleep.'})] "[from_now_on] I won't start, jump or look up at a bang or a sudden noise while the baby is asleep."
+both new: 2 of 4
+4 calls, tokens in 37206, out 275; 1.2 s in the middle, 1.3 the longest
