@@ -1,4 +1,4 @@
-name: lampOS run, the asks printed
+name: lampOS run, the reference made
 on:
   push:
     branches: ['mirror/run-asked*']
@@ -12,24 +12,23 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: 10d06ca888c82a601e7f65ed21cb657667fdda9a
+          ref: 385960bef7050d1d20a8d03ca0b67ead2a23ebe1
       - name: system packages and Rust
         run: |
           sudo timeout -k 10 180 apt-get update >/dev/null
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends pkg-config clang libclang-dev libasound2-dev >/dev/null
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - name: the asks
-        working-directory: os
-        env:
-          CARGO_INCREMENTAL: '0'
-          CARGO_PROFILE_TEST_DEBUG: '0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: the pages
         run: |
-          set -o pipefail
-          cargo test -q --locked -p pai-mind --lib about_itself_asked -- --nocapture > asked.log
-          grep -cE 'ITSELF ' asked.log
+          python -B sdk/reference/gen.py
+          git diff > pages.patch
+          git diff --stat
       - uses: actions/upload-artifact@v4
         with:
-          name: asked
-          path: os/asked.log
+          name: pages
+          path: pages.patch
           retention-days: 7
