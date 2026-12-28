@@ -1,0 +1,52 @@
+
+13883 questions, 10:03 to 17:55
+
+| skill | on offer | answered whole | named | clock of the first ones |
+|---|---:|---:|---:|---|
+| not-feeling-well | 13883 | 3857 | 3 | 10:47 12:09 12:50 |
+| sip-of-water | 13841 | 3850 | 0 |  |
+| stuffy-air | 13841 | 3850 | 59 | 13:55 13:56 14:02 14:03 14:05 14:08 14:09 14:33 |
+| wind-down | 13841 | 3850 | 0 |  |
+| morning-mail | 13841 | 3850 | 0 |  |
+| stand-up | 13841 | 3850 | 0 |  |
+| quiet-focus | 13841 | 3850 | 0 |  |
+| rest-your-eyes | 13841 | 3850 | 0 |  |
+| tomorrows-plan | 13841 | 3850 | 0 |  |
+| meal-check | 13841 | 3850 | 0 |  |
+| morning-agenda | 13841 | 3850 | 0 |  |
+| light-out | 13841 | 3850 | 15 | 10:41 11:10 11:39 11:50 13:02 13:33 13:58 14:20 |
+| posture | 9920 | 1695 | 2 | 16:17 17:03 |
+| sit-back | 3963 | 2162 | 0 |  |
+| comfort-break | 3935 | 2159 | 0 |  |
+| dusty-air | 3935 | 2159 | 24 | 10:04 10:05 10:09 10:48 10:49 10:49 10:49 10:55 |
+| stretch-break | 3935 | 2159 | 0 |  |
+| blue-pebble | 42 | 7 | 0 |  |
+
+Named something that was never on offer: 0, 0 words.
+
+**The fact `CO₂: (?:very )?stuffy`** was told in 12615 of them. By the hour:
+
+| hour | told | `stuffy-air` on offer | of these answered whole | "none" | itself | another | let go |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 11 | 744 | 744 | 455 | 448 | 0 | 7 | 289 |
+| 12 | 1206 | 1190 | 627 | 624 | 0 | 3 | 563 |
+| 13 | 836 | 829 | 429 | 422 | 2 | 5 | 400 |
+| 14 | 882 | 882 | 431 | 416 | 7 | 8 | 451 |
+| 15 | 1278 | 1271 | 562 | 539 | 23 | 0 | 709 |
+| 16 | 4911 | 4911 | 311 | 303 | 7 | 1 | 4600 |
+| 17 | 2758 | 2758 | 343 | 322 | 20 | 1 | 2415 |
+| all | 12615 | 12585 | 3158 | 3074 | 59 | 25 | 9427 |
+
+How those ended: moment_over 9413 · whole 3158 · failed 10 · no answer in the record 4
+**By what I wrote beforehand:** the asking is in the way.
+
+**What became of 72 picks**
+
+| skill | kind | picked | its run ended | what the run asked for | first, last |
+|---|---|---:|---|---|---|
+| stuffy-air | dusty | 25 | stopped others_are_talking 13 · stopped their_turn 4 · stopped held 4 · stopped on_a_call 2 · stopped model_failed 1 · done 1 | nothing | 14:02, 18:16 |
+| dusty-air |  | 21 | stopped others_are_talking 12 · stopped their_turn 5 · done 3 · stopped user_interrupted 1 | nothing | 10:04, 13:22 |
+| stuffy-air | stuffy | 14 | stopped others_are_talking 12 · done 1 · stopped held 1 | nothing | 13:55, 18:16 |
+| light-out |  | 9 | done 9 | nothing | 10:41, 14:47 |
+| not-feeling-well |  | 2 | done 2 | nothing | 10:48, 12:50 |
+| posture | leaning_in | 1 | stopped others_are_talking 1 | nothing | 17:03, 17:03 |
