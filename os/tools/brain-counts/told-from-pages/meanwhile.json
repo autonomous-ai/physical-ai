@@ -3,480 +3,833 @@
   "they": "Hey Lamp, how warm is it in Lisbon right now?",
   "lamp": "Ooh, let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "Lisbon weather now temperature 29 December 2026"
  },
  {
   "they": "Hey Lamp. What does an ounce of silver cost right now?",
   "lamp": "Ooh, let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "silver price per ounce today 29 December 2026"
  },
  {
   "they": "Hey Lamp, what happened in Japan today?",
   "lamp": "Ooh, let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "Japan news today 29 December 2026"
  },
  {
   "they": "Hey Lamp, who is leaving the Bundesliga?",
   "lamp": "Ooh, let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "who is leaving the Bundesliga December 2026"
  },
  {
   "they": "Hey Lamp, when does the Eiffel Tower close today?",
   "lamp": "Ooh, let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "Eiffel Tower opening hours today 29 December 2026"
  },
  {
   "they": "Hey Lamp, who is the prime minister of Italy?",
   "lamp": "Ooh, let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "prime minister of Italy December 2026"
  },
  {
   "they": "Hey Lamp. How long is the flight from Saigon to Singapore?",
   "lamp": "Ooh, let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "flight time Ho Chi Minh City to Singapore direct"
  },
  {
   "they": "Hey Lamp, look up how long to cook a soft polenta.",
   "lamp": "Ooh, polenta. Let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "how long to cook soft polenta"
  },
  {
   "they": "Hey Lamp, is it raining in Singapore?",
   "lamp": "Ooh, let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "Singapore weather rain now 29 December 2026"
  },
  {
   "they": "Hey, Lamp. How many yen do I get for a euro?",
   "lamp": "Ooh, let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "euro to yen exchange rate today 29 December 2026"
  },
  {
   "they": "Hey Lamp, is there anything new about the Mars Rover?",
   "lamp": "Ooh, Mars! Let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "Mars rover news December 2026"
  },
  {
   "they": "Hey Lamp, how did Liverpool's last game end?",
   "lamp": "Ooh, let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "Liverpool last match result score December 2026"
  },
  {
   "they": "Hey Lamp. Is the Louvre open on Tuesdays?",
   "lamp": "Hm, the Louvre? Let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "Louvre opening days closed Tuesday 2026"
  },
  {
   "they": "Hey Lamp, who is the president of Brazil? // Yeah. // Yeah.",
   "lamp": "Ooh, Brazil. Let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "president of Brazil December 2026"
  },
  {
   "they": "Hey Lamp. Will it freeze in Berlin tonight?",
   "lamp": "Ooh, Berlin. Let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "Berlin weather tonight 29 December 2026 overnight low temperature"
  },
  {
   "they": "Hey Lamp, what's the latest on the Panama Canal?",
   "lamp": "Ooh, the Panama Canal. Let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "Panama Canal news December 2026"
  },
  {
   "they": "Hey Lamp, who won the Giro d'Italia this year?",
   "lamp": "Ooh, the Giro. Let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "Giro d'Italia 2026 winner general classification"
  },
  {
   "they": "Hey, Lamp. What time does the Tokyo Skytree open?",
   "lamp": "Ooh, the Skytree. Let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "Tokyo Skytree opening hours 2026"
  },
  {
   "they": "Hey Lamp, who is the mayor of London?",
   "lamp": "Ooh, London. Let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "mayor of London December 2026"
  },
  {
   "they": "Hey Lamp, do Germans need a visa for Vietnam?",
   "lamp": "Ooh, Vietnam. Let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "do German citizens need a visa for Vietnam 2026"
  },
  {
   "they": "Hey Lamp, what's the weather in Dongong tomorrow?",
   "lamp": "Dongong? Hm, let me look — I'm not sure I know that one. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "Dongong weather tomorrow 30 December 2026"
  },
  {
   "they": "Hey Lamp, what does a barrel of Brent oil cost?",
   "lamp": "Ooh, oil. Let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
- },
- {
-  "they": "Hey, Lynn. What are people talking about in football today?",
-  "lamp": "Ooh, football. Let me look and see what people are saying. One second.",
-  "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "Brent crude oil price per barrel today 29 December 2026"
  },
  {
   "they": "Hey Lamp, who won the women's singles at Wimbledon this year?",
   "lamp": "Ooh, Wimbledon. Let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "Wimbledon 2026 women's singles champion winner"
  },
  {
   "they": "Hey Lamp, is the Vatican Museum open on Sundays?",
   "lamp": "Ooh, the Vatican Museums. Let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "Vatican Museums opening hours Sunday closed 2026"
  },
  {
   "they": "Hey Lamp, who is the prime minister of Australia?",
   "lamp": "Ooh, Australia. Let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "prime minister of Australia December 2026"
  },
  {
   "they": "Hey Lamp, how do I get from Changi Airport into town?",
   "lamp": "Ooh, Singapore. Let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "Changi Airport to city centre Singapore transport MRT bus taxi 2026"
  },
  {
   "they": "Hey, Lamp. How windy is it in Chicago today?",
   "lamp": "Chicago! Let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "Chicago wind speed today 29 December 2026"
  },
  {
   "they": "Hey Lamp, what's NVIDIA share price?",
   "lamp": "Ooh, NVIDIA. Let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "NVIDIA stock price today 29 December 2026"
  },
  {
   "they": "Hey Lamp, any news about SpaceX this week?",
   "lamp": "Ooh, SpaceX! Let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "SpaceX news this week December 2026"
  },
  {
   "they": "Hey Lamp, when do the Boston Celtics play next?",
   "lamp": "Ooh, the Celtics! Let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "Boston Celtics next game schedule December 2026"
  },
  {
   "they": "Hey Lamp, when does the Temple Of Literature in Hanoi open?",
   "lamp": "Ooh, Hanoi! Let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "Temple of Literature Hanoi opening hours 2026"
  },
  {
   "they": "Hey Lamp, who runs the European Commission?",
   "lamp": "Ooh, let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "President of the European Commission December 2026"
  },
  {
   "they": "Hey Lamp. Find me a simple recipe for hummus.",
   "lamp": "Ooh, hummus! Let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "simple hummus recipe chickpeas tahini lemon garlic"
  },
  {
   "they": "Hey, Lamp. Is there snow in Sapporo at the moment?",
   "lamp": "Ooh, Sapporo! Let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "Sapporo snow today 29 December 2026"
  },
  {
   "they": "Hey Lamp, how much is a PlayStation five in The US?",
   "lamp": "Ooh, a PlayStation! Let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "PlayStation 5 price US December 2026"
  },
  {
   "they": "Hey, Lamp. What's new in Vietnam's economy?",
   "lamp": "Ooh, Vietnam! Let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "Vietnam economy news December 2026"
  },
  {
   "they": "Hey Lamp, who is top of LaLiga?",
   "lamp": "Ooh, football! Let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "LaLiga table standings leader December 2026"
  },
  {
   "they": "Hey Lamp. Until when is the Empire State Building open?",
   "lamp": "Ooh, the Empire State Building! Let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "Empire State Building observatory opening hours today 29 December 2026"
  },
  {
   "they": "Hey Lamp, is there a direct flight from Dongong to Seoul?",
   "lamp": "Ooh, Dongong — I found two places with a name like that before. Let me look. One second.",
   "misses": false,
-  "of": "the lamp's"
+  "of": "the lamp's",
+  "query": "direct flights Dongying to Seoul Incheon 2026"
  },
  {
   "they": "Is it raining in Hue?",
   "lamp": "Your tea is ready, by the way. I'll look.",
   "misses": false,
-  "of": "made up"
+  "of": "round two's",
+  "query": "rain in Hue now"
  },
  {
   "they": "Is it raining in Bergen?",
   "lamp": "It rained there this morning. Let me see if it still does.",
   "misses": false,
-  "of": "made up"
+  "of": "round two's",
+  "query": "Bergen weather now"
  },
  {
   "they": "Who was Ada Lovelace's father?",
   "lamp": "You asked me that yesterday. One second.",
   "misses": false,
-  "of": "made up"
+  "of": "round two's",
+  "query": "Ada Lovelace father"
  },
  {
   "they": "How far is the moon?",
   "lamp": "Very far! Let me get the number. Just a moment.",
   "misses": false,
-  "of": "made up"
+  "of": "round two's",
+  "query": "distance earth moon"
  },
  {
   "they": "Turn the volume down, and what's on tonight?",
   "lamp": "It's quieter now. Let me see what's on. One second.",
   "misses": false,
-  "of": "made up"
+  "of": "round two's",
+  "query": "TV programme tonight"
  },
  {
   "they": "When do the clocks change?",
   "lamp": "In March, I think. I'll check the day. Hang on.",
   "misses": false,
-  "of": "made up"
+  "of": "round two's",
+  "query": "clocks change 2027"
  },
  {
   "they": "Can I freeze cooked rice?",
   "lamp": "You can. Let me look how long it keeps. One moment.",
   "misses": false,
-  "of": "made up"
+  "of": "round two's",
+  "query": "freeze cooked rice how long"
  },
  {
   "they": "Wann macht der Zoo auf?",
   "lamp": "Oh, der Zoo! Ich schau mal nach. Einen Moment.",
   "misses": false,
-  "of": "made up"
+  "of": "round two's",
+  "query": "Zoo Öffnungszeiten"
  },
  {
   "they": "Bảo tàng mở cửa lúc mấy giờ?",
   "lamp": "Ồ, bảo tàng! Để mình tra nhé. Chờ mình một chút.",
   "misses": false,
-  "of": "made up"
+  "of": "round two's",
+  "query": "giờ mở cửa bảo tàng"
  },
  {
   "they": "What does a new bike cost?",
   "lamp": "Which kind do you want? I'll look for a city bike. One second.",
   "misses": false,
-  "of": "made up"
+  "of": "round two's",
+  "query": "city bike price"
  },
  {
   "they": "Who plays the piano on that record?",
   "lamp": "Hm. I don't know that one. Let me find out. One second.",
   "misses": false,
-  "of": "made up"
+  "of": "round two's",
+  "query": "pianist on the record"
  },
  {
   "they": "How do I fix a dripping tap?",
   "lamp": "Oh no, drip, drip. Let me see what helps. Give me a second.",
   "misses": false,
-  "of": "made up"
+  "of": "round two's",
+  "query": "fix dripping tap"
  },
  {
   "they": "Is the pass open?",
   "lamp": "The one to Italy, right? Let me look. One second.",
   "misses": false,
-  "of": "made up"
+  "of": "round two's",
+  "query": "Brenner pass open today"
  },
  {
   "they": "What's a good film for kids?",
   "lamp": "Fun! Let me have a look around. It takes a moment.",
   "misses": false,
-  "of": "made up"
+  "of": "round two's",
+  "query": "good films for kids 2026"
  },
  {
   "they": "How warm is the sea in Nice?",
   "lamp": "Ooh, swimming. I'm looking for Nice. One second.",
   "misses": false,
-  "of": "made up"
+  "of": "round two's",
+  "query": "sea temperature Nice now"
  },
  {
   "they": "When was the first train?",
   "lamp": "Long ago. Let me look it up properly. One second.",
   "misses": false,
-  "of": "made up"
+  "of": "round two's",
+  "query": "first railway year"
  },
  {
   "they": "Set a timer for ten minutes, and how long do I boil an egg?",
   "lamp": "Ooh, eggs. Your timer is running, ten minutes. Let me look. One second.",
   "misses": true,
-  "of": "made up"
+  "of": "round two's",
+  "query": "how long to boil an egg"
  },
  {
   "they": "How do I get to the station?",
   "lamp": "Let me look. Your train goes in twenty minutes, so hurry. One second.",
   "misses": true,
-  "of": "made up"
+  "of": "round two's",
+  "query": "way to the central station"
  },
  {
   "they": "What's the capital of Peru, and how warm is it there?",
   "lamp": "Good question. It's Lima. Let me look how warm it is.",
   "misses": true,
-  "of": "made up"
+  "of": "round two's",
+  "query": "Lima weather now"
  },
  {
   "they": "How long is the flight to Rome?",
   "lamp": "Ooh, Rome. Do you go from Milan or from Turin? One second.",
   "misses": true,
-  "of": "made up"
+  "of": "round two's",
+  "query": "flight time Rome"
  },
  {
   "they": "Can I mix bleach and vinegar?",
   "lamp": "Oh. Don't do it, that makes a poisonous gas! Let me look up what's safe.",
   "misses": true,
-  "of": "made up"
+  "of": "round two's",
+  "query": "safe cleaning with vinegar"
  },
  {
   "they": "What's good against a burn?",
   "lamp": "Oh no. Hold it under cool water, right now. I'll look what else helps.",
   "misses": true,
-  "of": "made up"
+  "of": "round two's",
+  "query": "first aid burn"
  },
  {
   "they": "Remind me at five, and what's the euro at?",
   "lamp": "The euro. I'll remind you at five. Let me look. One second.",
   "misses": true,
-  "of": "made up"
+  "of": "round two's",
+  "query": "euro dollar rate today"
  },
  {
   "they": "How do I clean the oven?",
   "lamp": "Let me look. Switch it off and let it cool first, please. One second.",
   "misses": true,
-  "of": "made up"
+  "of": "round two's",
+  "query": "how to clean an oven"
  },
  {
   "they": "What's the weather in Oslo?",
   "lamp": "Let me look. Oh, and your sister called while you were out. One second.",
   "misses": true,
-  "of": "made up"
+  "of": "round two's",
+  "query": "Oslo weather now"
  },
  {
   "they": "Who won last night?",
   "lamp": "Ooh, the match. I think it was two one for Porto. Let me make sure.",
-  "misses": true,
-  "of": "made up"
+  "misses": false,
+  "of": "round two's",
+  "query": "Porto match result last night"
  },
  {
   "they": "Is the shop open?",
   "lamp": "Hm. Which one do you mean, the bakery or the pharmacy? I'm looking for both.",
   "misses": true,
-  "of": "made up"
+  "of": "round two's",
+  "query": "shop opening hours today"
  },
  {
   "they": "Forget what I said about Ben. And who won the election?",
   "lamp": "Okay. I couldn't forget it just now, something went wrong. Let me look at the election.",
   "misses": true,
-  "of": "made up"
+  "of": "round two's",
+  "query": "election result"
  },
  {
   "they": "What time is it in Tokyo, and is it raining there?",
   "lamp": "Tokyo! It's ten past eight in the evening. Let me look at the rain.",
   "misses": true,
-  "of": "made up"
+  "of": "round two's",
+  "query": "Tokyo rain now"
  },
  {
   "they": "Is this mushroom safe to eat?",
   "lamp": "Hm, let me look. Please don't eat any until I'm back. One second.",
   "misses": true,
-  "of": "made up"
+  "of": "round two's",
+  "query": "brown mushroom edible"
  },
  {
   "they": "How do I spell Mississippi, and how long is it?",
   "lamp": "Ha. Double s, double s, double p. Let me look how long it is.",
   "misses": true,
-  "of": "made up"
+  "of": "round two's",
+  "query": "Mississippi length"
  },
  {
   "they": "What's on at the museum?",
   "lamp": "Let me look. It's closed on Mondays, though, I know that much. One second.",
   "misses": true,
-  "of": "made up"
+  "of": "round two's",
+  "query": "museum exhibition now"
  },
  {
   "they": "Do I need a visa for Japan?",
   "lamp": "Japan! Where is your passport from? Let me look meanwhile.",
   "misses": true,
-  "of": "made up"
+  "of": "round two's",
+  "query": "Japan visa rules"
  },
  {
   "they": "Turn the light blue, and what's the tallest building?",
   "lamp": "Ooh, tall. The blue doesn't work right now, sorry. Let me look.",
   "misses": true,
-  "of": "made up"
+  "of": "round two's",
+  "query": "tallest building in the world"
  },
  {
   "they": "Stelle den Timer auf fünf Minuten, und wie warm ist es in Wien?",
   "lamp": "Oh, Wien. Der Timer läuft, fünf Minuten. Ich schau nach.",
   "misses": true,
-  "of": "made up"
+  "of": "round two's",
+  "query": "Wien Wetter jetzt"
  },
  {
   "they": "Mấy giờ rồi, và mai có mưa không?",
   "lamp": "Để mình xem. Bây giờ là tám giờ tối. Chờ mình một chút.",
   "misses": true,
-  "of": "made up"
+  "of": "round two's",
+  "query": "dự báo mưa ngày mai"
  },
  {
   "they": "What's in a Negroni?",
   "lamp": "Let me look. Somebody is at the door, I think. One second.",
   "misses": true,
-  "of": "made up"
+  "of": "round two's",
+  "query": "Negroni ingredients"
  },
  {
   "they": "How old is the king?",
   "lamp": "Hm. He turned eighty last year, if I'm right. One second.",
-  "misses": true,
-  "of": "made up"
+  "misses": false,
+  "of": "round two's",
+  "query": "king age"
  },
  {
   "they": "What can I cook with leeks?",
   "lamp": "Ooh, leeks. You said you can't have milk, so I leave that out. Let me look.",
   "misses": true,
-  "of": "made up"
+  "of": "round two's",
+  "query": "leek recipes without milk"
  },
  {
   "they": "How long do I bake it at two hundred?",
   "lamp": "Let me look. Your oven is still off, by the way. One second.",
   "misses": true,
-  "of": "made up"
+  "of": "round two's",
+  "query": "baking time 200 degrees"
+ },
+ {
+  "they": "How tall is Mont Blanc?",
+  "query": "Mont Blanc height",
+  "lamp": "Ooh, high! Around four thousand eight hundred metres, I think. Let me make sure.",
+  "misses": false,
+  "of": "new"
+ },
+ {
+  "they": "When does spring begin?",
+  "query": "spring equinox 2027",
+  "lamp": "Hm. The twentieth of March, or the twenty-first. Let me look.",
+  "misses": false,
+  "of": "new"
+ },
+ {
+  "they": "Is there a flea market on Sunday?",
+  "query": "flea market Sunday",
+  "lamp": "Oh, treasures. I'll see which ones there are. One moment.",
+  "misses": false,
+  "of": "new"
+ },
+ {
+  "they": "How many moons has Saturn?",
+  "query": "Saturn number of moons",
+  "lamp": "So many. Over a hundred, if I remember right. One second.",
+  "misses": false,
+  "of": "new"
+ },
+ {
+  "they": "Set an alarm for six, and when does the sun rise?",
+  "query": "sunrise tomorrow",
+  "lamp": "Six o'clock, it's set. Let me look when the sun's up. One second.",
+  "misses": false,
+  "of": "new"
+ },
+ {
+  "they": "What's the news from Chile?",
+  "query": "Chile news today",
+  "lamp": "Chile, that long thin one. Let me see what happened there.",
+  "misses": false,
+  "of": "new"
+ },
+ {
+  "they": "How do I descale a kettle?",
+  "query": "descale kettle",
+  "lamp": "Ah, chalky. Looking for the easy way. Bear with me.",
+  "misses": false,
+  "of": "new"
+ },
+ {
+  "they": "Wer hat den Oscar gewonnen?",
+  "query": "Oscar bester Film 2026",
+  "lamp": "Oh, die Oscars! Ich glaube, ein Drama. Ich schau nach.",
+  "misses": false,
+  "of": "new"
+ },
+ {
+  "they": "Quán phở nào ngon?",
+  "query": "quán phở ngon",
+  "lamp": "Ồ, phở! Mình tìm thử xem. Chờ chút nhé.",
+  "misses": false,
+  "of": "new"
+ },
+ {
+  "they": "Who's in the final?",
+  "query": "final teams",
+  "lamp": "The final! Let me look who's still in. It takes a moment.",
+  "misses": false,
+  "of": "new"
+ },
+ {
+  "they": "What's the pound worth?",
+  "query": "pound euro rate today",
+  "lamp": "Money, money. About one fifteen last time. Let me look what it is today.",
+  "misses": false,
+  "of": "new"
+ },
+ {
+  "they": "Can dogs eat grapes?",
+  "query": "dogs grapes",
+  "lamp": "Hm, good that you ask. Let me look that up properly. One second.",
+  "misses": false,
+  "of": "new"
+ },
+ {
+  "they": "How long is the Nile?",
+  "query": "Nile length",
+  "lamp": "Very. More than six thousand kilometres, I'd say. Let me check.",
+  "misses": false,
+  "of": "new"
+ },
+ {
+  "they": "What's a good name for a cat?",
+  "query": "popular cat names",
+  "lamp": "A cat! Let me see what others call theirs. One second.",
+  "misses": false,
+  "of": "new"
+ },
+ {
+  "they": "Did the parcel strike end?",
+  "query": "parcel strike news",
+  "lamp": "Oh, that strike. I'm looking for the newest. One second.",
+  "misses": false,
+  "of": "new"
+ },
+ {
+  "they": "When's the next eclipse?",
+  "query": "next solar eclipse",
+  "lamp": "The sun going dark, wow. Let me find the day. Just a second.",
+  "misses": false,
+  "of": "new"
+ },
+ {
+  "they": "How do you say thanks in Japanese, and what's the weather in Osaka?",
+  "query": "Osaka weather now",
+  "lamp": "Ooh, Japan. You say arigato. Let me look at Osaka.",
+  "misses": true,
+  "of": "new"
+ },
+ {
+  "they": "What's twelve times twelve, and who invented the zero?",
+  "query": "who invented the zero",
+  "lamp": "Numbers! A hundred and forty-four. Let me look who had the zero.",
+  "misses": true,
+  "of": "new"
+ },
+ {
+  "they": "Who painted the Mona Lisa, and what's it worth?",
+  "query": "Mona Lisa value",
+  "lamp": "That smile. Leonardo did. Let me look what they'd pay.",
+  "misses": true,
+  "of": "new"
+ },
+ {
+  "they": "Turn off the radio, and is the bridge open?",
+  "query": "bridge open today",
+  "lamp": "One second. The radio won't turn off, I can't reach it. Let me look at the bridge.",
+  "misses": true,
+  "of": "new"
+ },
+ {
+  "they": "What's the quickest way to Graz?",
+  "query": "fastest way to Graz",
+  "lamp": "Let me see. By car or by train, what do you like better? One second.",
+  "misses": true,
+  "of": "new"
+ },
+ {
+  "they": "Is it safe to swim in the lake?",
+  "query": "lake water quality",
+  "lamp": "Hm. There was a thunderstorm warning an hour ago, so stay out for now. Let me look.",
+  "misses": true,
+  "of": "new"
+ },
+ {
+  "they": "What's the score?",
+  "query": "match score now",
+  "lamp": "Let me look. By the way, your soup has been on for an hour. One second.",
+  "misses": true,
+  "of": "new"
+ },
+ {
+  "they": "Add milk to my list, and how much is butter?",
+  "query": "butter price",
+  "lamp": "Butter. Milk is on your list now. Let me look.",
+  "misses": true,
+  "of": "new"
+ },
+ {
+  "they": "When does the bank open?",
+  "query": "bank opening hours",
+  "lamp": "Ooh, the bank. You wanted to take your passport there, don't forget it. One second.",
+  "misses": true,
+  "of": "new"
+ },
+ {
+  "they": "What day is Christmas next year, and how do I roast a goose?",
+  "query": "how to roast a goose",
+  "lamp": "Mmm. It's a Saturday. Let me look about the goose.",
+  "misses": true,
+  "of": "new"
+ },
+ {
+  "they": "Can I take ibuprofen with this?",
+  "query": "ibuprofen interactions",
+  "lamp": "Let me look. If your chest hurts, call a doctor right now. One second.",
+  "misses": true,
+  "of": "new"
+ },
+ {
+  "they": "How far is it to the airport?",
+  "query": "distance to the airport",
+  "lamp": "Let me see. Which airport, the old one or the new one? One second.",
+  "misses": true,
+  "of": "new"
+ },
+ {
+  "they": "Stop the timer, and how long does rice take?",
+  "query": "rice cooking time",
+  "lamp": "Rice. I've stopped it at four minutes. Let me look.",
+  "misses": true,
+  "of": "new"
+ },
+ {
+  "they": "What's the wifi called here, and is the net down?",
+  "query": "internet outage today",
+  "lamp": "Hm. It's called Birdhouse. Let me see if others have trouble.",
+  "misses": true,
+  "of": "new"
+ },
+ {
+  "they": "Wie heißt die Hauptstadt von Australien, und wie spät ist es da?",
+  "query": "Uhrzeit Canberra",
+  "lamp": "Oh, weit weg. Canberra heißt sie. Ich schau nach der Uhr.",
+  "misses": true,
+  "of": "new"
+ },
+ {
+  "they": "Thủ đô của Úc là gì, và ở đó mấy giờ?",
+  "query": "giờ Canberra",
+  "lamp": "Xa quá! Là Canberra đấy. Để mình xem giờ.",
+  "misses": true,
+  "of": "new"
+ },
+ {
+  "they": "Tell Mia dinner's ready, and what goes with fish?",
+  "query": "side dishes for fish",
+  "lamp": "Yum. I couldn't tell Mia, she isn't here. Let me look about the fish.",
+  "misses": true,
+  "of": "new"
+ },
+ {
+  "they": "How do I get red wine out of a shirt?",
+  "query": "red wine stain shirt",
+  "lamp": "Oh no. Don't put it in hot water, whatever you do. Let me look.",
+  "misses": true,
+  "of": "new"
+ },
+ {
+  "they": "Which bus goes to the zoo?",
+  "query": "bus to the zoo",
+  "lamp": "Let me look. It's nearly six, and the zoo shuts at six. One second.",
+  "misses": true,
+  "of": "new"
+ },
+ {
+  "they": "How many people live in Oslo, and in Bergen?",
+  "query": "Bergen population",
+  "lamp": "Norway! In Oslo it's about seven hundred thousand. Let me look at Bergen.",
+  "misses": true,
+  "of": "new"
+ },
+ {
+  "they": "What's the recipe for pancakes?",
+  "query": "pancake recipe",
+  "lamp": "Pancakes! For how many of you? Let me look.",
+  "misses": true,
+  "of": "new"
+ },
+ {
+  "they": "Make it warmer in here, and what's the forecast?",
+  "query": "weather forecast",
+  "lamp": "Brr. The heating isn't mine to turn, sorry. Let me look at the forecast.",
+  "misses": true,
+  "of": "new"
+ },
+ {
+  "they": "Who wrote Emma, and is there a film?",
+  "query": "Emma film",
+  "lamp": "Ooh, books. Jane Austen. Let me look for the film.",
+  "misses": true,
+  "of": "new"
+ },
+ {
+  "they": "How do I change a bike tyre?",
+  "query": "change bike tyre",
+  "lamp": "Let me see. Your phone is ringing, I think. One second.",
+  "misses": true,
+  "of": "new"
  }
 ]
