@@ -702,7 +702,7 @@ fn a_model_of_another_size_or_digest_is_refused() {
     let error = Vad::load(&small).err().unwrap().to_string();
     assert!(error.contains("unexpected size"), "{error}");
     let same_size = dir.join("same.onnx");
-    std::fs::write(&same_size, vec![0u8; MODEL_BYTES as usize]).unwrap();
+    std::fs::write(&same_size, vec![0u8; pai_silero::MODEL_BYTES as usize]).unwrap();
     let error = Vad::load(&same_size).err().unwrap().to_string();
     assert!(error.contains("pinned SHA256"), "{error}");
     assert!(Vad::load(&dir.join("none.onnx")).is_err());
@@ -1071,4 +1071,19 @@ fn the_camera_closing_empties_the_reads_ring_and_keeps_it_empty_until_it_opens()
     shared.looked(later_us);
     take_blocks(&mut feed, &mut mfcc, &shared, t0_us, 200..250, later_us);
     assert_eq!(ring(), (0, None));
+}
+
+/// Whoever asks is told since when the eyes listen without a break, and nothing of before it.
+#[test]
+fn it_says_since_when_it_listens() {
+    let own = Shared::default();
+    assert_eq!(own.heard_since(5), (Heard::NotListening, 0));
+    for (from, until) in [(100, 132), (132, 164)] {
+        own.with(|spans| spans.listened(from, until));
+    }
+    assert_eq!(own.heard_since(150), (Heard::Nobody, 100));
+    own.with(|spans| Smoother::default().broke(164, spans));
+    assert_eq!(own.heard_since(170), (Heard::NotListening, 0));
+    own.with(|spans| spans.listened(900, 932));
+    assert_eq!(own.heard_since(920), (Heard::Nobody, 900));
 }

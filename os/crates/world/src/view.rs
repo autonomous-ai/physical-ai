@@ -290,7 +290,7 @@ pub(crate) struct Grown {
     turn: Option<(u64, WorldTurn)>,
     /// Whether someone was at the lamp, by the newest presence, and since
     /// when it has said so.
-    here: Option<WorldHere>,
+    pub(crate) here: Option<WorldHere>,
     /// While `here` says someone: since when nothing has shown them.
     unseen_since: Option<u64>,
     /// The eyes had stopped looking for longer than a stay is held, and have shown nobody since.
@@ -344,7 +344,7 @@ pub(crate) struct Grown {
     /// When a short sudden sound was last heard.
     sudden_at: Option<u64>,
     /// When a person's words were last heard (`hearing/line`), said to the lamp or not.
-    spoke_at: Option<u64>,
+    said: crate::said::Said,
     /// The latest change the eyes or touch attributed to somebody, even between two views.
     stirred_at: Option<u64>,
     /// The same without what was only heard: a radio talks and laughs too.
@@ -376,11 +376,6 @@ pub(crate) struct Grown {
 }
 
 impl Grown {
-    /// A person's words heard at `at_us`.
-    pub(crate) fn spoke(&mut self, at_us: u64) {
-        self.spoke_at = self.spoke_at.max(Some(at_us));
-    }
-
     /// What changed in the last [`NEWS_US`], oldest first, in one line.
     fn news(&self, now_us: u64) -> Option<String> {
         let told: Vec<String> = self
@@ -678,6 +673,15 @@ impl Grown {
         }
     }
 
+    /// The stay that is held began with something that wasn't so: it is as it was before, `here`, and nobody has left.
+    pub(crate) fn nobody_came(&mut self, here: WorldHere) {
+        self.left_us = self.here.take().and_then(|here| here.nobody_since_us);
+        self.unseen_since = None;
+        // Whoever comes next is told of, however soon.
+        self.arrived_at = None;
+        self.here = Some(here);
+    }
+
     /// The faces in view, nearest first, each with how its lips fit the sound.
     pub(crate) fn mouths(&self) -> Vec<Mouth> {
         let faces = self.faces.iter().flat_map(|(_, faces)| faces);
@@ -817,7 +821,7 @@ impl Grown {
         while self.tracks.len() > TRACKS_KEPT
             && let Some(gone) = (0..self.tracks.len())
                 .filter(|&at| !in_look(&self.tracks[at].id))
-                .min_by_key(|&at| self.last_of(at))
+                .min_by_key(|&at| (self.last_of(at), self.tracks[at].seen))
         {
             self.tracks.remove(gone);
         }
@@ -1985,12 +1989,10 @@ impl World {
     /// `hearing/line`, once it is over: news when someone was turned to the
     /// lamp as it was said, as the line itself says (`faced`, contract 0.141).
     pub fn hearing_line(&mut self, line: &LineSeen, at_us: u64) {
+        (self.grown.said).told(&line.line, line.worded, line.r#final, at_us);
         // Its second reading, or the voice telling it again: nobody spoke then.
         if self.grown.happened.was_heard(&line.line) {
             return;
-        }
-        if line.worded {
-            self.grown.spoke(at_us);
         }
         if line.r#final && line.faced && pai_msgs::is_id(&line.line) {
             self.grown
@@ -2041,7 +2043,7 @@ impl World {
         signals.listening = self.grown.ears.at(now_us);
         signals.stirred_us = self.grown.seen_to_stir;
         signals.gone = self.grown.gone(self.same_body.now(), now_us);
-        let last = self.grown.stirred_at.max(self.grown.spoke_at);
+        let last = self.grown.stirred_at.max(self.grown.said.last_us());
         signals.rang = signals
             .rang
             .filter(|rang| rang.at_us >= begun_us && last.is_none_or(|at| at < rang.at_us));
@@ -2087,7 +2089,7 @@ impl World {
             let list = &mut self.grown.happened;
             let work = self.grown.work.as_deref().unwrap_or_default();
             let has_work = (work.iter()).any(|work| list.line_of(work) == Some(&known.of));
-            list.voice_is(&known.of, known.voice, has_work);
+            list.voice_is(known, has_work);
         }
     }
 
@@ -2141,11 +2143,11 @@ impl World {
             if let Some((_, judged_us)) = to_it
                 && self.said_unseen(&line)
             {
-                late = late.max(Some(*judged_us));
+                late = late.max(Some((*judged_us, line.clone())));
             }
         }
-        if let Some(judged_us) = late {
-            self.somebody_heard(judged_us, at_us);
+        if let Some((judged_us, line)) = late {
+            self.somebody_heard(&line, judged_us, at_us);
         }
     }
 
@@ -2169,8 +2171,15 @@ impl World {
 
     /// `call/verdict`: whether a line was for the lamp, once it is settled.
     pub fn verdict(&mut self, verdict: &pai_msgs::CallVerdict, at_us: u64) {
-        // One said again for the line's second reading: another line may have been judged since.
+        for said in [&mut self.heard, &mut self.line_heard, &mut self.grown.said] {
+            said.judged(verdict);
+        }
+        // One said again for the line's second reading: another line may have been judged since. By its better words it can say
+        // something else than it did.
         if verdict.again.is_some() {
+            if self.grown.happened.corrected(verdict) {
+                self.taken_back(verdict, at_us);
+            }
             return;
         }
         self.called(verdict, at_us);
@@ -2478,7 +2487,7 @@ impl World {
                 .laughed_at
                 .filter(|at| fresh(*at, WorldHeard::LAUGH_KEPT_MS * 1_000))
                 .map(ago),
-            spoke_ms_ago: grown.spoke_at.map(ago),
+            spoke_ms_ago: grown.said.last_us().map(ago),
             called_ms_ago: grown.called_at.map(ago),
             music_playing_s: music.map(|music| now_us.saturating_sub(music.since) / 1_000_000),
             music_stopped_ms_ago: grown.music_stopped_at.filter(|_| sound_known).map(ago),

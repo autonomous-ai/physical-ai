@@ -637,7 +637,7 @@ struct Wording<'a> {
     /// Its rows of the day's record.
     telling: crate::record::Telling,
     /// Who it tells what was looked up, when it does: it may look again for them.
-    again: Option<crate::looked::AskedFor>,
+    again: Option<crate::looked::Again>,
     /// Only written now, and kept for the turn that tells it ([`Mind::word_ahead`]).
     ahead: bool,
     /// The feeling the lamp holds as it is asked.
@@ -711,14 +711,14 @@ impl Mind {
         there.is_some() && there == asked.person
     }
 
-    /// Has the model write, told what it would be told in its turn, what tells the look whose asks begin
-    /// with `begins`. Nothing is said: the turn finds the words there ([`Self::found_wording`]). Whether
+    /// Has the model write, told what it would be told in its turn, what tells the look, or what is still to fall due, whose
+    /// asks begin with `begins`. Nothing is said: the turn finds the words there ([`Self::found_wording`], [`crate::owed`]). Whether
     /// they are being written, or none came of it.
     pub(crate) async fn word_ahead(&self, begins: &str) -> bool {
         let talk = Talk {
             looked_up: None,
             asked: None,
-            id: format!("{begins}ahead"),
+            id: crate::owed::ahead_of(begins),
             what: crate::looked::WHAT.to_owned(),
             answers: None,
             with: String::new(),
@@ -777,7 +777,14 @@ impl Mind {
                 Owed::Absent
             };
             (Some(call), None)
-        } else if self.tells_owed(&talk.id) || talk.id.starts_with(pai_msgs::ArmSeat::NOTICE) {
+        } else if ahead && self.words_coming(&talk.id) {
+            let recent = self.last_lines(&[]).await;
+            let coming = self.coming_wording(&talk.id, &recent).await;
+            (Some(coming.unwrap_or(Owed::Absent)), Some(recent))
+        } else if self.tells_owed(&talk.id)
+            || Self::asks_about_a_wish(&talk.id)
+            || talk.id.starts_with(pai_msgs::ArmSeat::NOTICE)
+        {
             self.owed_as_it_is().await;
             let recent = self.last_lines(&[]).await;
             let owed = self.owed_wording(&talk.id, &recent).await;
@@ -831,7 +838,7 @@ impl Mind {
             ..Taken::default()
         };
         // What was looked up, stopped or forgotten since, or with nobody there: told to nobody.
-        if gone && ahead {
+        if ahead && (gone || matches!(owed, Some(Owed::Absent))) {
             return decide(false, Some(quiet::UNSAID));
         }
         if gone || matches!(owed, Some(Owed::Absent)) {
@@ -1022,7 +1029,8 @@ impl Mind {
             had,
             found,
         ) = tokio::join!(
-            self.time(),
+            // Written for its time, it is told that time: "at nine" would be asked at one minute to nine.
+            self.time(if ahead { self.comes_at(&talk.id) } else { None }),
             own,
             self.remembered_and(
                 person.clone(),
@@ -1457,7 +1465,8 @@ impl Mind {
             }
             None => {
                 if ids.iter().any(|id| self.tells_found(id)) {
-                    self.found_late(&ids, again, ahead, async move {
+                    let asked = again.map(|again| again.asked);
+                    self.found_late(&ids, asked, ahead, async move {
                         let mut rest = Vec::new();
                         let whole = rest_of(
                             &mut pieces,
@@ -1539,7 +1548,7 @@ impl Mind {
                 Words::Again => Ok(Some(quiet::ASKED_BEFORE)),
                 Words::Unknown => Ok(Some(quiet::MODEL)),
                 // It isn't what it said already: a warning waits for no other question.
-                Words::New | Words::Another if open.danger => Err(Warning),
+                Words::New | Words::Another if open.danger || open.worry => Err(Warning),
                 Words::New | Words::Another => Ok(None),
             }
         };
@@ -1728,11 +1737,16 @@ impl Mind {
                 }),
             );
             decision.acts.extend(acts);
-            self.look_again(&ids, again, &calls, "");
+            self.look_again(&ids, again.map(|again| again.asked), &calls, "");
             return self.quiet(reply, kept, decision).await;
         }
         let within = by.saturating_duration_since(Instant::now());
         let mut sent = words.clone();
+        if self.wish_is_settled(&ids) {
+            self.let_go(&ids);
+            let decision = decide(false, Some(quiet::UNSAID));
+            return self.quiet(reply, nothing, decision).await;
+        }
         if matches!(to, SaidFor::Due { .. }) {
             self.owed_words(&ids, id, &sent, whole);
             // With a call, what it wrote isn't all it did: it is asked again.
@@ -1860,7 +1874,7 @@ impl Mind {
             whole = false;
         }
         if !rest_waits {
-            self.look_again(&ids, again, &calls, &sent);
+            self.keeps_its_word(&ids, again, &calls, &sent, &system);
         }
         let mut decision = decide(true, None);
         decision.acts.extend(acts);

@@ -3053,7 +3053,7 @@ again.
 What the release lists today (`models-2026-10-16`, unpacked): the voice's
 57.5 MB (turn-end model 32.4, ONNX Runtime 25.1, from a 10.3 MB `.tgz`),
 the eyes' 38.9 MB (0.2 and 38.7) and the name's 3.0 MB (1.1, 1.3 and 0.6):
-99.5 MB in all. `models-2026-11-04` adds the same-voice check's CAM++
+99.5 MB in all. `models-2026-11-04` (since 29 December `models-2026-12-29`, another file) adds the same-voice check's CAM++
 beside the voice, 29.6 MB, for 129.1 MB. With two builds kept, only a model that changed costs a
 second copy. If every model changed at once, that would be 129.1 MB beside
 the old ones, plus the archive while it is unpacked, plus
@@ -5278,7 +5278,7 @@ try's `reason` also carries them after the step, as `;name=value`
 | `at` | where in lamp-update's source the refusal's text was written: `crates/update/src/<file>.rs:<line>`, with the report's build one line of one commit. Matched against every string literal of lamp-update's own source by `build.rs` (`src/site.rs`): the literal whose words are all in the text, a cause that begins the words wrapped around it before them, then the longest. A literal that only reads such words (systemd's, another program's: looked for, compared, a pattern) is never one, so words lamp-update only quotes name the line that wrapped them; every line that writes it alike is said, `+` between, so the one that wrote it is always among them. Left out when no literal matches. Never the text |
 | `unit` | the first of the product's own units the journal's reason names, if any |
 | `run` | the entry of `/run` that a `runtime_path` stop is about, if it names one |
-| `before` | why the last move was put back, by the same names as `detail`: only with a `migration-reversed.json` that keeps a failure and was not the person's own return. A return keeps its failure only when putting the move back failed too; otherwise this is left out, and `journal` may say why instead |
+| `before` | why the last move was put back, by the same names as `detail`: only with a `migration-reversed.json` that keeps a failure and was not the person's own return. A move that fails before the new OS starts writes why into its job's record first, before anything moves back, so the return it leaves keeps it; so does a return whose putting back failed too. A return made by an updater from before this, or from a record that could not take it, keeps none: then this is left out, and `journal` may say why instead |
 | `before_at` | the line that wrote the failure `before` names, found the same way as `at`, in this build's source: a record kept by an older updater may name a line that has moved since |
 | `record` | with `detail=migration_blocked`, the record that blocks: the first there of `kept` (`migration-kept.json`), `self` (`self.json`, an updater switch pending) and `reversed` (`migration-reversed.json`), in the order the try reads them, then `held` (`migration-held.json`) |
 | `phase` | with `record=reversed`, the job's step it was put back from: `programs`, `parking` (both before the fence: tried again after 6 h), `stopping`, `graph`, `settings`, `switch`, `started`, or `unknown` for a record that can't be read |

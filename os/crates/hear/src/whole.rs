@@ -5,14 +5,21 @@ use crate::{
     address::Address,
     ear::log,
     net,
+    reading::LAST_WORDS,
     stream::Service,
-    words::{Alternative, Word},
+    words::{Alternative, Sure, Word},
 };
 use futures_util::stream;
+use pai_msgs::OtherReading;
 use reqwest::{Body, header::HeaderValue};
 use std::{
+    future::Future,
     io,
-    sync::{Arc, OnceLock},
+    pin::pin,
+    sync::{
+        Arc, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -113,12 +120,31 @@ fn body(bytes: Vec<u8>, took: Arc<Took>) -> Body {
     ))
 }
 
+/// In which of two languages a line was read, and what the other reading had of the same sound.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OfTwo {
+    pub language: String,
+    pub other: Option<OtherReading>,
+}
+
+/// What one reading had.
+struct One {
+    language: String,
+    words: String,
+    each: Vec<Word>,
+    sure: Option<f64>,
+}
+
 /// The connection, kept between lines.
 #[derive(Clone)]
 pub struct Whole {
     pub(crate) address: Address,
     client: reqwest::Client,
     service: Service,
+    /// Nobody has spoken to the sleeping lamp yet: no sound goes to the better reader from any of its clones.
+    stays_here: Arc<AtomicBool>,
+    /// A second language spoken in this home: each line is read in both, and the surer reading is the line.
+    also: Option<String>,
 }
 
 impl Whole {
@@ -138,21 +164,87 @@ impl Whole {
             address: Address::default(),
             client,
             service: service.clone(),
+            also: None,
+            stays_here: Arc::default(),
         })
     }
 
-    /// The words of `sound`, 16 kHz mono: none when it was read and there were none in it. The nearer
-    /// server, while there is one, has as long for them as a connection has to open; then the relay's
-    /// own address is asked.
-    pub async fn read(&self, sound: &[i16]) -> io::Result<Option<String>> {
-        let (words, each) = self.heard(sound).await?;
-        self.address.timed(&each);
-        Ok((!words.is_empty()).then(|| self.address.write(&words, &each)))
+    /// Whether sound is kept from the better reader for now. Asked at the one place where it would go there.
+    pub fn stays_here(&self, stays: bool) {
+        self.stays_here.store(stays, Ordering::Relaxed);
     }
 
-    /// The same as they stand, and each with its time in `sound`; none from a service that says no times.
+    /// The same, for a home in which `also` is spoken too.
+    pub fn and_in(mut self, also: Option<&str>) -> Self {
+        self.also = also
+            .filter(|also| *also != self.service.language)
+            .map(str::to_owned);
+        self
+    }
+
+    /// The first language, and the second where there is one.
+    pub fn languages(&self) -> (&str, Option<&str>) {
+        (&self.service.language, self.also.as_deref())
+    }
+
+    /// The words of `sound`, 16 kHz mono: none when it was read and there were none in it.
+    pub async fn read(&self, sound: &[i16]) -> io::Result<Option<(String, Option<OfTwo>)>> {
+        let first = self.read_in(&self.service, sound);
+        let Some(also) = &self.also else {
+            return Ok(first.await?.map(|one| (self.written(&one), None)));
+        };
+        let service = Service {
+            language: also.clone(),
+            ..self.service.clone()
+        };
+        // A reader told one language writes whatever it hears down as that, and how sure it is says only that something is wrong. The
+        // two against each other say which it was: no number stands between them (hear-m2 on #13038, 28 Dec).
+        let (first, second) = both(first, self.read_in(&service, sound)).await;
+        let (one, other) = match (first, second) {
+            (Ok(Some(first)), Ok(Some(second))) => {
+                let surer = first.sure.zip(second.sure);
+                if surer.is_some_and(|(first, second)| second > first) {
+                    (second, Some(first))
+                } else {
+                    (first, Some(second))
+                }
+            }
+            (Ok(Some(one)), Ok(None)) | (Ok(None), Ok(Some(one))) => (one, None),
+            // Nothing was compared, so nobody says which language it is.
+            (Ok(Some(one)), Err(_)) | (Err(_), Ok(Some(one))) => {
+                return Ok(Some((self.written(&one), None)));
+            }
+            (Ok(None), Ok(None)) => return Ok(None),
+            // The one that found none can't say so for the other.
+            (Err(error), _) | (_, Err(error)) => return Err(error),
+        };
+        let words = self.written(&one);
+        let other = other.and_then(|other| {
+            Some(OtherReading {
+                words: crate::line::kept(&other.words)?,
+                language: other.language,
+            })
+        });
+        let language = one.language;
+        Ok(Some((words, Some(OfTwo { language, other }))))
+    }
+
+    /// Its words, with the lamp's name where the sound has it.
+    fn written(&self, one: &One) -> String {
+        self.address.timed(&one.each);
+        self.address.write(&one.words, &one.each)
+    }
+
+    /// The words as they stand, in the first language, and each with its time in `sound`; none from a service that says no times.
     pub async fn heard(&self, sound: &[i16]) -> io::Result<(String, Vec<Word>)> {
-        if let Some((there, nearer)) = self.service.nearer() {
+        let one = self.read_in(&self.service, sound).await?;
+        Ok(one.map_or_else(Default::default, |one| (one.words, one.each)))
+    }
+
+    /// The nearer server, while there is one, has as long for them as a connection has to open; then the relay's
+    /// own address is asked.
+    async fn read_in(&self, service: &Service, sound: &[i16]) -> io::Result<Option<One>> {
+        if let Some((there, nearer)) = service.nearer() {
             let why = match tokio::time::timeout(CONNECT, self.read_at(&there, sound)).await {
                 Ok(Ok(words)) => return Ok(words),
                 Ok(Err(error)) => error.to_string(),
@@ -160,10 +252,10 @@ impl Whole {
             };
             nearer.failed(&why);
         }
-        self.read_at(&self.service, sound).await
+        self.read_at(service, sound).await
     }
 
-    async fn read_at(&self, service: &Service, sound: &[i16]) -> io::Result<(String, Vec<Word>)> {
+    async fn read_at(&self, service: &Service, sound: &[i16]) -> io::Result<Option<One>> {
         let mut attempt = Attempt {
             took: Arc::new(Took::new()),
             lasts: Duration::from_micros(sound.len() as u64 * 1_000 / 16),
@@ -182,8 +274,11 @@ impl Whole {
         service: &Service,
         sound: &[i16],
         took: &Arc<Took>,
-    ) -> io::Result<(String, Vec<Word>)> {
+    ) -> io::Result<Option<One>> {
         let failed = |why: &str| io::Error::other(format!("speech to text, a whole line: {why}"));
+        if self.stays_here.load(Ordering::Relaxed) {
+            return Err(failed("asleep, only the room's own reader hears"));
+        }
         let sound = wav(sound)?;
         let asked = (self.client.post(url(service)?))
             .header("authorization", signed(service)?)
@@ -213,7 +308,40 @@ impl Whole {
                 .take(),
         )
         .map_err(|_| failed("no answer it can read"))?;
-        Ok(best.line())
+        let sure = best.sure().map(Sure::mean);
+        let (words, each) = best.line();
+        Ok((!words.is_empty()).then(|| One {
+            language: service.language.clone(),
+            words,
+            each,
+            sure,
+        }))
+    }
+}
+
+/// What `first` and `second` had. Once one of them has words, the other gets as long as a reader gets for its last words: whoever
+/// called waits for the better words, and not for one that hangs. With none, there is nothing yet that anybody could go on with.
+async fn both<T>(
+    first: impl Future<Output = io::Result<Option<T>>>,
+    second: impl Future<Output = io::Result<Option<T>>>,
+) -> (io::Result<Option<T>>, io::Result<Option<T>>) {
+    let words = |had: &io::Result<Option<T>>| had.as_ref().is_ok_and(Option::is_some);
+    async fn rest<T>(read: bool, other: impl Future<Output = io::Result<T>>) -> io::Result<T> {
+        if !read {
+            return other.await;
+        }
+        let late = |_| io::Error::other("speech to text: the other language didn't come in time");
+        tokio::time::timeout(LAST_WORDS, other)
+            .await
+            .map_err(late)?
+    }
+    let (mut first, mut second) = (pin!(first), pin!(second));
+    tokio::select! {
+        had = &mut first => {
+            let other = rest(words(&had), second).await;
+            (had, other)
+        }
+        had = &mut second => (rest(words(&had), first).await, had),
     }
 }
 
@@ -309,7 +437,139 @@ mod tests {
 
     async fn read(status: &str, body: &str) -> io::Result<Option<String>> {
         let (service, _sent) = service(answer(status, body)).await;
-        Whole::new(&service).unwrap().read(&[5; 10]).await
+        let read = Whole::new(&service).unwrap().read(&[5; 10]).await;
+        read.map(|read| read.map(|(words, _)| words))
+    }
+
+    /// A home with two languages: `answers` by the language asked, each a status and what that reader has with how sure it is.
+    async fn in_two(
+        answers: [(&'static str, &'static str, &'static str, f64); 2],
+    ) -> io::Result<Option<(String, Option<OfTwo>)>> {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}/listen", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let (mut got, mut piece) = (Vec::new(), [0; 4_096]);
+                while !got.ends_with(&[5, 0].repeat(10)) {
+                    let read = socket.read(&mut piece).await.unwrap();
+                    got.extend_from_slice(&piece[..read]);
+                }
+                let asked = String::from_utf8_lossy(&got).into_owned();
+                let of = |one: &&(&str, &str, &str, f64)| {
+                    asked.contains(&format!("&language={}&", one.0))
+                };
+                let (_, status, words, sure) = answers.iter().find(of).unwrap();
+                let each: Vec<_> = (words.split_whitespace())
+                    .map(|word| serde_json::json!({"word": word, "start": 0.1, "end": 0.2, "confidence": sure}))
+                    .collect();
+                let best = serde_json::json!({"transcript": words, "words": each});
+                let body = serde_json::json!({"results": {"channels": [{"alternatives": [best]}]}});
+                socket
+                    .write_all(answer(status, &body.to_string()).as_bytes())
+                    .await
+                    .unwrap();
+            }
+        });
+        let (mut asks, _) = service(String::new()).await;
+        asks.address = address;
+        Whole::new(&asks)
+            .unwrap()
+            .and_in(Some("vi"))
+            .read(&[5; 10])
+            .await
+    }
+
+    /// Beside words the other is waited for as long as for last words, whichever hangs; beside none, or one that broke, to its end.
+    #[tokio::test]
+    async fn a_reading_that_hangs_holds_back_none_that_came() {
+        // None for one that broke, 0 for one that found no word.
+        async fn after(ms: u64, read: Option<u8>) -> io::Result<Option<u8>> {
+            tokio::time::sleep(Duration::from_millis(ms)).await;
+            let read = read.ok_or_else(|| io::Error::other("broke"))?;
+            Ok((read != 0).then_some(read))
+        }
+        let case = |first: (u64, Option<u8>), second: (u64, Option<u8>), had, waited_ms| async move {
+            let since = Instant::now();
+            let (one, two) = both(after(first.0, first.1), after(second.0, second.1)).await;
+            let of = |read: io::Result<Option<u8>>| read.ok().map(Option::unwrap_or_default);
+            assert_eq!((of(one), of(two)), had);
+            let waited = since.elapsed().as_millis();
+            assert!(
+                (waited_ms..waited_ms + 500).contains(&waited),
+                "{waited} ms, not {waited_ms}"
+            );
+        };
+        tokio::join!(
+            case((100, Some(1)), (600, Some(2)), (Some(1), Some(2)), 600),
+            case((100, Some(1)), (9_000, Some(2)), (Some(1), None), 1_100),
+            case((9_000, Some(1)), (100, Some(2)), (None, Some(2)), 1_100),
+            case((100, None), (2_000, Some(2)), (None, Some(2)), 2_000),
+            case((100, Some(0)), (2_000, Some(2)), (Some(0), Some(2)), 2_000),
+            case((2_000, Some(1)), (100, Some(0)), (Some(1), Some(0)), 2_000),
+        );
+    }
+
+    /// In a home with two languages both readers have the line, and the surer one's words are the line's. At a tie it is the
+    /// lamp's own language. One that broke off or has no word leaves it to the other, and where only one could say that there is none,
+    /// nobody knows.
+    #[tokio::test]
+    async fn the_surer_of_two_languages_is_the_line() {
+        const OK: &str = "200 OK";
+        const BUSY: &str = "503 Busy";
+        let other = |language: &str, words: &str| {
+            Some(OtherReading {
+                language: language.into(),
+                words: words.into(),
+            })
+        };
+        for (en, vi, line) in [
+            (
+                (OK, "Hey Lamp, may you roy", 0.6),
+                (OK, "Mấy giờ rồi?", 0.97),
+                Some(("Mấy giờ rồi?", "vi", other("en", "Hey Lamp, may you roy"))),
+            ),
+            (
+                (OK, "Set a timer.", 1.0),
+                (OK, "Xét ơ thai mơ.", 1.0),
+                Some(("Set a timer.", "en", other("vi", "Xét ơ thai mơ."))),
+            ),
+            (
+                (OK, "", 0.0),
+                (OK, "Tắt đèn đi.", 0.4),
+                Some(("Tắt đèn đi.", "vi", None)),
+            ),
+            (
+                (OK, "Stop.", 0.5),
+                (BUSY, "", 0.0),
+                Some(("Stop.", "en", None)),
+            ),
+            (
+                (BUSY, "", 0.0),
+                (OK, "Dừng lại.", 0.5),
+                Some(("Dừng lại.", "vi", None)),
+            ),
+            ((OK, "", 0.0), (OK, "", 0.0), None),
+        ] {
+            let read = in_two([("en", en.0, en.1, en.2), ("vi", vi.0, vi.1, vi.2)])
+                .await
+                .unwrap();
+            let compared = en.0 == OK && vi.0 == OK;
+            let line = line.map(|(words, language, other)| {
+                let language = language.to_owned();
+                (
+                    words.to_owned(),
+                    compared.then_some(OfTwo { language, other }),
+                )
+            });
+            assert_eq!(read, line);
+        }
+        for (en, vi) in [((OK, ""), (BUSY, "")), ((BUSY, ""), (OK, ""))] {
+            assert!(
+                in_two([("en", en.0, en.1, 0.0), ("vi", vi.0, vi.1, 0.0)])
+                    .await
+                    .is_err()
+            );
+        }
     }
 
     #[tokio::test]
@@ -318,7 +578,7 @@ mod tests {
         let (service, sent) = service(answer("200 OK", body)).await;
         let whole = Whole::new(&service).unwrap();
         let words = whole.read(&[5; 10]).await.unwrap();
-        assert_eq!(words.as_deref(), Some("Hey Lamp."));
+        assert_eq!(words, Some(("Hey Lamp.".to_owned(), None)));
         let sent = sent.await.unwrap();
         let text = String::from_utf8_lossy(&sent);
         let first = "POST /listen?model=nova-3-general&language=en&smart_format=true&keyterm=Hey%20Lamp HTTP/1.1";
@@ -362,7 +622,7 @@ mod tests {
         });
         let whole = Whole::new(&service).unwrap();
         let read = whole.read(&[5; 48_000]).await;
-        assert_eq!(read.unwrap().as_deref(), Some("a"));
+        assert_eq!(read.unwrap().unwrap().0, "a");
         let journal = JOURNAL.with(RefCell::take);
         let [line] = &journal[..] else {
             panic!("{journal:?}");
@@ -429,7 +689,7 @@ mod tests {
             };
             own.near.told(pai_ipc::near::Service::Listening, &now);
             let read = Whole::new(&own).unwrap().read(&[5; 10]).await;
-            assert_eq!(read.unwrap().as_deref(), Some(words), "{status}");
+            assert_eq!(read.unwrap().unwrap().0, words, "{status}");
             assert_eq!(own.nearer().is_some(), words == "there", "{status}");
             let asked = String::from_utf8_lossy(&asked.await.unwrap()).into_owned();
             assert!(asked.starts_with("POST /listen?model="), "{asked}");

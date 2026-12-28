@@ -24,6 +24,8 @@ const CANT_WAIT: &str = include_str!("guest-wait.md");
 /// tell how somebody is or what they said. "Can't it wait?" alone took a secret for as urgent as a fire, 22 of
 /// 24 times; the two together were right in 80 of 80 (Bench M2 (b) on #12992, 26 Dec).
 const IN_DANGER: &str = include_str!("need-danger.md");
+/// What the two of [`Mind::is_danger`] are called.
+pub(crate) const A_DANGER: &str = "whether it is a danger";
 const ABOUT_SOMEBODY: &str = include_str!("need-somebody.md");
 
 /// Whom a line was said to, as the question is told it. None of what no person said.
@@ -104,6 +106,13 @@ fn told(world: &Value, to: impl Fn(&str) -> Option<To>, forgot_us: u64) -> Optio
     }
     lines.reverse();
     (!lines.is_empty()).then_some(Talk(lines))
+}
+
+/// Whether both are so. The first that isn't ends it: a warning with its yes doesn't wait for another answer (Rooms 16 on
+/// #13038, 28 Dec).
+async fn both(one: impl Future<Output = bool>, other: impl Future<Output = bool>) -> bool {
+    let so = |it: bool| it.then_some(()).ok_or(());
+    tokio::try_join!(async { so(one.await) }, async { so(other.await) }).is_ok()
 }
 
 impl Mind {
@@ -264,11 +273,13 @@ impl Mind {
         guest
     }
 
-    /// Somebody may be hurt, as another question has it. Whether that goes over whatever others say to each other: not if
-    /// it can wait, as the `wish` has it and the finished `words` where they are others. Then it is said at their next
-    /// pause. That other question is asked of what people said too, and somebody's sore back made a warning of "Who is
-    /// that?": six of fifteen remarks went into the middle of a talk (28 Dec, the first day among people). Without an
-    /// answer by `until` it is a warning.
+    /// Somebody may be hurt, as another question has it. Whether that goes over whatever others say to each other: not if it
+    /// can wait, as the `wish` has it and the finished `words` where they are others, and the words tell of no danger by
+    /// themselves either. Then it is said at their next pause. That other question is asked of what people said too, and
+    /// somebody's sore back made a warning of "Who is that?": six of fifteen remarks went into the middle of a talk (28 Dec, the
+    /// first day among people). Whether it can wait is asked of it too, and a danger that somebody had just named could, 3 times
+    /// of 20: with the words alone beside it, none of 60 remarks was a warning, and 19 of those 20 were (28 Dec, #13038).
+    /// Without an answer by `until` it is a warning.
     pub(crate) async fn talks_over(
         &self,
         guest: impl Future<Output = Guest>,
@@ -276,16 +287,46 @@ impl Mind {
         words: &str,
         until: Instant,
     ) -> bool {
-        let guest = async {
+        let can_wait = async {
             let guest = guest.await;
-            if guest.can_wait && wish != Some(words) {
-                self.check_draft(guest, words, until).await
-            } else {
-                guest
+            if !guest.can_wait {
+                return false;
             }
+            let draft = async {
+                match wish == Some(words) {
+                    true => true,
+                    false => self.check_draft(guest, words, until).await.can_wait,
+                }
+            };
+            let means = format!("The lamp means to say: {}", quoted(words));
+            let danger = Self::guest_word(self.guest_ask(IN_DANGER, means), until);
+            both(draft, async { danger.await.as_deref() == Some("no") }).await
         };
-        let known = tokio::time::timeout_at(until.into(), guest).await;
-        !known.is_ok_and(|guest| guest.can_wait)
+        !tokio::time::timeout_at(until.into(), can_wait)
+            .await
+            .unwrap_or(false)
+    }
+
+    /// Somebody may be hurt, as another question has it, by what was `said` and what the lamp wishes to say. Whether that is such
+    /// a danger that it is said once more to whoever left it open: it can't wait, or the `wish` tells of one by itself. "Is everything
+    /// all right?" is none. That question alone called 5 of 40 small worries one; with these beside it 2 were, and 19 of 20 dangers
+    /// (28 Dec, #13038). Without an answer by `until` it is a danger.
+    pub(crate) async fn is_danger(&self, said: &str, wish: &str, until: Instant) -> bool {
+        let means = format!("The lamp means to say: {}", quoted(wish));
+        let wait = format!("Said:\n{said}\n{means}");
+        let danger = !both(
+            self.is_no_danger(CANT_WAIT, wait, until),
+            self.is_no_danger(IN_DANGER, means, until),
+        )
+        .await;
+        eprintln!("pai-mind: somebody may be hurt, and it is a danger: {danger}");
+        danger
+    }
+
+    async fn is_no_danger(&self, question: &str, asked: String, until: Instant) -> bool {
+        let ask = Ask::line(question.trim_end(), &asked, Vec::new()).of(A_DANGER, A_WORD);
+        let word = Self::guest_word(self.model.ask(ask), until).await;
+        word.as_deref() == Some("no")
     }
 
     /// The other way round: they can't wait. Over what others say goes only what may hurt somebody as well, by the finished

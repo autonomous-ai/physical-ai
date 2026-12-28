@@ -29,6 +29,7 @@ The hard stops: what the lamp must not do now, whatever any model wants. It can 
 | `gate/hold` | kept | `pai-gate` |
 | `gate/may_say` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
+| `hearing/heard` | kept | `pai-hear` |
 | `hearing/turn` | kept | `pai-hear` |
 | `name/heard` | – | `pai-name` |
 | `stop/heard` | event | `pai-stop` |
@@ -39,7 +40,7 @@ The hard stops: what the lamp must not do now, whatever any model wants. It can 
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world` |
+| `act/request` | event | `pai-act`, `pai-body`, `pai-controls`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `gate/hold` | kept | `pai-act`, `pai-body`, `pai-bridge`, `pai-gate`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-world` |
 | `gate/may_say` | kept | `pai-act`, `pai-gate`, `pai-mind`, `pai-speak` |
@@ -61,7 +62,7 @@ No fixed bus service or action called.
 - **On a lamp:** `os/deploy/product/pai-gate.service`
 - **Tests:** beside the code and in `os/crates/gate/tests/full_log.rs`, `os/crates/gate/tests/program.rs`, `os/crates/gate/tests/who_tells_the_slide.rs`
 - From `os/` run `cargo test --locked -p pai-gate --lib`.
-- **Scenes that check a topic it writes:** `act-dance-wait`, `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `asleep-called-off`, `first-hold-new-wish`, `first-joke`, `first-two-talking`, `go-on-after-wait`, `idle-shift`, `light-at-its-lowest`, `living-heard`, `news-on-the-phone`, `night-rest`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `see-unwatched`, `sleeps-and-rings`, `slide-sleeps`, `thought-feeling-acts`, `thought-hello-waits`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-no-room`, `thought-tools`, `thought-waited`, `thought-welcome`, `told-to-sleep`
+- **Scenes that check a topic it writes:** `act-dance-wait`, `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `asleep-called-off`, `first-hold-new-wish`, `first-joke`, `first-two-talking`, `go-on-after-wait`, `held-at-the-last`, `idle-shift`, `light-at-its-lowest`, `living-heard`, `news-on-the-phone`, `night-rest`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `see-unwatched`, `sleeps-and-rings`, `slide-sleeps`, `thought-feeling-acts`, `thought-hello-waits`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-no-room`, `thought-tools`, `thought-waited`, `thought-welcome`, `told-to-sleep`
 
 <!-- /facts -->
 

@@ -22,6 +22,17 @@ use serde_json::{Value, json};
 /// Whether they count on what the answer said, filled with their words and its own.
 const COUNTS_ON: &str = include_str!("counts_on.md");
 
+/// Whether an answer that tells what was looked up ends with it saying that it looks once more, filled the same way. Whoever asked for a
+/// look counts on one whatever comes: by [`COUNTS_ON`] that was a yes to 81 of 123 answers that promised nothing.
+/// By this, to none of 165, 42 of them made up to be hard, and all 48 promises are kept (29 Dec, #13080,
+/// `tools/brain-counts/told-from-pages`).
+const SAYS_IT_LOOKS: &str = include_str!("says_it_looks.md");
+/// What is done by then, and what the look back is for. Without the question before it the same model looked on after 71 of those 165.
+/// `{often}`: how often it has looked, as it may say so of the next find too.
+const ONE_LOOK: &str = "You have looked {often}, and these words are what you told them of it. With them you called nothing, so no other \
+look has begun. If you said that you look once more now, do it now, by its function, without a word. If you only told, asked or \
+offered something, answer: nothing.";
+
 /// What the lamp has done with a line so far, where it called nothing and where it did: facts alone.
 const NOTHING: &str =
     "What you have done with this so far: nothing. Your words have set, changed and ended nothing:";
@@ -60,14 +71,63 @@ pub(crate) fn shown(own: Option<&str>, called: bool) -> Vec<Value> {
     .collect()
 }
 
+/// How a look back ended, for the journal: what it called of the `tools` it was offered, by the name it goes by, `runs_as`, or
+/// why it has no answer. Nobody else hears of it: five times in 345 answers a promise was followed by nothing, and no record
+/// said why (28 Dec, #13038). A name that is none of the tools' is the model's own writing, and could be any words.
+pub(crate) fn told(
+    ended: &Result<Vec<Call>, &'static str>,
+    tools: &[Value],
+    runs_as: impl Fn(&Call) -> String,
+) -> String {
+    let calls = match ended {
+        Err(why) => return (*why).to_owned(),
+        Ok(calls) if calls.is_empty() => return "nothing left to do".to_owned(),
+        Ok(calls) => calls,
+    };
+    let offered = |call: &Call| {
+        tools.iter().any(|tool| {
+            tool["function"]["name"] == call.name.as_str() || tool["name"] == call.name.as_str()
+        })
+    };
+    let name = |call: &Call| match runs_as(call) {
+        _ if !offered(call) => "no function".to_owned(),
+        name if may_follow(&name) => name,
+        name => format!("{name} (left out)"),
+    };
+    let names: Vec<String> = calls.iter().map(name).collect();
+    format!("called {}", names.join(", "))
+}
+
 /// The question whether they who said `they` count on it, having heard `lamp`, that the lamp did or does something.
 pub(crate) fn counts_on(they: &str, lamp: &str) -> Ask {
+    filled(COUNTS_ON, they, lamp)
+}
+
+/// The question whether the lamp, asked `they`, says in `lamp`, which tells what it found, that it looks once more.
+pub(crate) fn says_it_looks(they: &str, lamp: &str) -> Ask {
+    filled(SAYS_IT_LOOKS, they, lamp)
+}
+
+/// What it is shown behind a yes to that: the words it `said`, that it has looked `times` by then, and that no other look has begun.
+pub(crate) fn looked(times: usize, said: &str) -> [Value; 2] {
+    let often = match times {
+        0 | 1 => "once".to_owned(),
+        2 => "twice".to_owned(),
+        more => format!("{more} times"),
+    };
+    [
+        json!({"role": "assistant", "content": said.trim()}),
+        json!({"role": "user", "content": ONE_LOOK.replacen("{often}", &often, 1)}),
+    ]
+}
+
+fn filled(question: &str, they: &str, lamp: &str) -> Ask {
     let quoted = |words: &str| {
         let words = words.trim().replace('"', "'").replace(['\n', '\r'], " ");
         format!("\"{words}\"")
     };
     // Each place is filled once: words that look like one stay words.
-    let (before, after) = COUNTS_ON.split_once("{lamp}").unwrap_or((COUNTS_ON, ""));
+    let (before, after) = question.split_once("{lamp}").unwrap_or((question, ""));
     let text = before.replacen("{they}", &quoted(they), 1) + &quoted(lamp) + after.trim_end();
     Ask {
         messages: vec![json!({"role": "user", "content": text})],
@@ -77,7 +137,16 @@ pub(crate) fn counts_on(they: &str, lamp: &str) -> Ask {
 
 /// Whether an ask is that question.
 pub fn is_counts_on(ask: &Ask) -> bool {
-    let end = COUNTS_ON.rsplit("{lamp}").next().unwrap_or_default();
+    ends_as(ask, COUNTS_ON)
+}
+
+/// Whether an ask is the question whether it says that it looks once more.
+pub fn is_says_it_looks(ask: &Ask) -> bool {
+    ends_as(ask, SAYS_IT_LOOKS)
+}
+
+fn ends_as(ask: &Ask, question: &str) -> bool {
+    let end = question.rsplit("{lamp}").next().unwrap_or_default();
     let last = ask
         .messages
         .last()
@@ -87,11 +156,12 @@ pub fn is_counts_on(ask: &Ask) -> bool {
 
 /// Whether an ask is a look back.
 pub fn is_shown(ask: &Ask) -> bool {
+    let ends = ONE_LOOK.rsplit("{often}").next().unwrap_or(ONE_LOOK);
     let last = ask
         .messages
         .last()
         .and_then(|last| last["content"].as_str());
-    last.is_some_and(|last| last.ends_with(LOOK))
+    last.is_some_and(|last| last.ends_with(LOOK) || last.ends_with(ends))
 }
 
 /// Whether a look back may call a function: any but a stop, which is found as the line comes, and an act. An act is the
@@ -158,6 +228,36 @@ mod tests {
     }
 
     #[test]
+    fn the_journal_says_how_a_look_ended_and_no_word_of_anybody() {
+        let tools: Vec<Value> = ["light", "set_reminder", "act", "annas_birthday"]
+            .map(|name| json!({"type": "function", "function": {"name": name}}))
+            .into();
+        let runs_as = |call: &Call| match call.name.as_str() {
+            "annas_birthday" => "run_skill".to_owned(),
+            name => name.to_owned(),
+        };
+        let says = |names: &[&str]| {
+            let calls = names
+                .iter()
+                .map(|name| call(name, json!({"text": "a secret"})));
+            told(&Ok(calls.collect()), &tools, runs_as)
+        };
+        assert_eq!(told(&Err("not in time"), &tools, runs_as), "not in time");
+        assert_eq!(says(&[]), "nothing left to do");
+        assert_eq!(
+            says(&["light", "set_reminder"]),
+            "called light, set_reminder"
+        );
+        // What is thrown away right after is no deed.
+        assert_eq!(says(&["act"]), "called act (left out)");
+        // Neither a made skill's name nor one that the model has made up.
+        assert_eq!(
+            says(&["annas_birthday", "tell_ana_it_is_over"]),
+            "called run_skill, no function"
+        );
+    }
+
+    #[test]
     fn whatever_its_words_promised_may_follow_them_but_a_stop_and_a_gesture() {
         for name in [
             "light",
@@ -200,6 +300,30 @@ mod tests {
         assert!(text.contains("The lamp answered: \"Shall I?\"\n"));
         assert!(text.ends_with("yes or no.") && !text.contains("{they}"));
         assert!(is_counts_on(&ask) && !is_shown(&ask));
+    }
+
+    #[test]
+    fn whether_it_says_that_it_looks_once_more_is_asked_of_its_words() {
+        let ask = says_it_looks(
+            "is it {lamp} raining?",
+            " Two \"pages\".\nLet me try again. ",
+        );
+        let text = ask.messages[0]["content"].as_str().unwrap();
+        assert!(text.contains("They asked: \"is it {lamp} raining?\"\nThe lamp says: \"Two 'pages'. Let me try again.\"\n"), "{text}");
+        assert!(text.ends_with("Answer with one word: yes or no."));
+        assert!(is_says_it_looks(&ask) && !is_counts_on(&ask) && !is_shown(&ask));
+        for (times, often) in [(1, "once"), (2, "twice"), (3, "3 times")] {
+            let fact = &looked(times, "x")[1]["content"];
+            let begins = format!("You have looked {often}, and these words are");
+            assert!(fact.as_str().unwrap().starts_with(&begins), "{fact}");
+        }
+        let [own, fact] = looked(1, " Let me try again. ");
+        assert_eq!(own["content"], "Let me try again.");
+        let shown = Ask {
+            messages: vec![own, fact],
+            ..Ask::default()
+        };
+        assert!(is_shown(&shown) && !is_says_it_looks(&shown));
     }
 
     #[test]

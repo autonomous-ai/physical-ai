@@ -645,6 +645,8 @@ fn final_line(line: &str, words: &str, start_us: u64) -> HearingLine {
         cut_answer: false,
         words_unknown: false,
         again: None,
+        language: None,
+        other_reading: None,
     }
 }
 
@@ -902,6 +904,8 @@ fn a_stop_belongs_to_the_line_first_said_with_its_words() {
             cut_answer: false,
             words_unknown: false,
             again: None,
+            language: None,
+            other_reading: None,
         };
         call.words(&line, 100 * S + after_ms * MS);
         (said(&mut call, 100 * S + after_ms * MS), call.to_ask())
@@ -986,6 +990,64 @@ fn a_near_hearing_calls_a_line_that_nearly_opens_with_the_call() {
     call.heard(0.85, 103 * S, 0);
     words(&mut call, "l-1", "Hey, Lap, what time is it?", 104 * S);
     assert_eq!(why(&mut call, 104 * S), Some(CalledWhy::Name));
+}
+
+/// In a home with two languages the surer reading can be the one that never writes the lamp's name. In the other it may be the lamp's, or
+/// made of what the surer one read rightly, somebody else's: with its sound it calls, and without only the judge can.
+#[test]
+fn a_name_in_the_other_languages_reading_calls_with_its_sound() {
+    for (score, words, other, called) in [
+        (
+            Some(0.85),
+            "Mấy giờ rồi?",
+            Some("Hey Lamp, may you roy"),
+            true,
+        ),
+        (
+            Some(0.85),
+            "Này Lâm, mấy giờ rồi?",
+            Some("Hey Lam, may you roy"),
+            true,
+        ),
+        (
+            None,
+            "Này Lâm, mấy giờ rồi?",
+            Some("Hey Lam, may you roy"),
+            false,
+        ),
+        (None, "Mấy giờ rồi?", Some("Hey Lamp, may you roy"), false),
+        (
+            Some(0.85),
+            "Mấy giờ rồi?",
+            Some("Hey man, may you roy"),
+            false,
+        ),
+        (
+            Some(0.85),
+            "Mấy giờ rồi?",
+            Some("The lamp may you roy"),
+            false,
+        ),
+        (Some(0.85), "Mấy giờ rồi?", None, false),
+    ] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        if let Some(score) = score {
+            call.heard(score, 100 * S + 300 * MS, 0);
+        }
+        let line = HearingLine {
+            language: Some("vi".into()),
+            other_reading: other.map(|words| pai_msgs::OtherReading {
+                language: "en".into(),
+                words: words.into(),
+            }),
+            ..final_line("l-1", words, 101 * S)
+        };
+        line.check().unwrap();
+        call.words(&line, 102 * S);
+        let name = called.then_some(CalledWhy::Name);
+        assert_eq!(why(&mut call, 102 * S), name, "{score:?} {words} {other:?}");
+    }
 }
 
 #[test]
@@ -1748,6 +1810,8 @@ fn a_typed_line_is_called_at_once() {
             cut_answer: false,
             words_unknown: false,
             again: None,
+            language: None,
+            other_reading: None,
         };
         assert_eq!(line.check(), Ok(()));
         call.words(&line, 100 * S);
@@ -2061,6 +2125,25 @@ fn at_a_pause(call: &mut Call, line: &str, words: &str, until_us: u64) {
     call.words(&heard, until_us + 200 * MS);
 }
 
+/// Of an open line it is kept when its first words came, and not of one that had none before it was over.
+#[test]
+fn when_the_first_words_of_a_line_came_is_kept() {
+    let mut call = Call::new();
+    for line in ["l-1", "l-2"] {
+        begun(&mut call, line, 100 * S);
+    }
+    at_a_pause(&mut call, "l-1", "Good night.", 101 * S);
+    at_a_pause(&mut call, "l-1", "Good night, Lamp.", 102 * S);
+    let first = Some(101 * S + 200 * MS);
+    assert_eq!(call.read_and_ended_us("l-1"), (first, None));
+    for line in ["l-1", "l-2"] {
+        call.turn(line, TurnState::Ended, 103 * S);
+        words(&mut call, line, "Good night, Lamp.", 104 * S);
+    }
+    assert_eq!(call.read_and_ended_us("l-1"), (first, Some(103 * S)));
+    assert_eq!(call.read_and_ended_us("l-2"), (None, Some(103 * S)));
+}
+
 /// `line`, still open and growing, with its words so far.
 fn so_far(call: &mut Call, line: &str, words: &str, now_us: u64) {
     let heard = HearingLine {
@@ -2277,6 +2360,9 @@ fn speaker_evidence_is_part_of_a_pause_verdict() {
             heard_by: None,
             early: false,
             voice,
+            finished: None,
+            named: false,
+            sure: None,
         }),
         person_sure: sure,
         face: face.map(str::to_owned),
@@ -2439,6 +2525,9 @@ fn that_they_have_finished_holds_for_the_words_it_was_said_of() {
             heard_by: Some(HeardBy::Nova),
             early: false,
             voice: Some(voice),
+            finished: None,
+            named: false,
+            sure: None,
         });
         HearingLine {
             r#final: false,
@@ -3210,6 +3299,7 @@ fn around(word_us: u64, words: Option<&str>) -> HearingWord {
         until_us: word_us,
         words: words.map(str::to_owned),
         words_unknown: false,
+        first: false,
     }
 }
 
@@ -3228,6 +3318,9 @@ fn better_words_at_a_pause_are_begun_on_once() {
             heard_by: Some(HeardBy::Nova),
             early: false,
             voice,
+            finished: None,
+            named: false,
+            sure: None,
         }),
         ..final_line("l-1", words, 100 * S)
     };
@@ -3283,6 +3376,133 @@ fn over_a_story(line: bool, heard_us: u64) -> Call {
     }
     assert!(stop_heard(&mut call, None, heard_us));
     call
+}
+
+/// "Hey Lamp" beside a lamp that moves: the stop model hears one in "Hey", and the quicker reader's words are taken for a "wait".
+/// It was the name, so that says nothing: the call stands, and the better reading decides. A stop word after the name is one.
+#[test]
+fn a_first_reading_of_the_name_is_no_stop() {
+    let (heard_us, name_us) = (100 * S + 250 * MS, 100 * S + 450 * MS);
+    for (word_us, counts) in [(heard_us, false), (name_us + 40 * MS, true)] {
+        for kind in [CallKind::Stop, CallKind::Pause] {
+            let mut call = over_a_move();
+            stop_heard(&mut call, None, word_us);
+            call.heard(0.97, name_us, 0);
+            take(&mut call, name_us + 100 * MS);
+            let first = HearingWord {
+                first: true,
+                ..around(word_us, Some("Hey"))
+            };
+            assert!(call.first_read(&first));
+            call.first_judged(word_us, Answer::Asks(kind), word_us + 700 * MS);
+            let told = take(&mut call, word_us + 700 * MS);
+            let told = told.iter().any(|verdict| verdict.kind == Some(kind));
+            assert_eq!(told, counts, "{kind:?} at {word_us}");
+            // The better one is asked about as ever, where nothing is known yet.
+            let better = around(word_us, Some("Hey Lamp"));
+            assert_eq!(call.word_read(&better, word_us + 2 * S), !counts);
+        }
+    }
+}
+
+/// "Hey Lamp" beside a lamp that moves, and what the sound of "Hey" was is still asked as the line is settled: nothing is held for
+/// it any more. Where the sound wasn't the name, the answer is waited for. A stop by that answer counts in both.
+#[test]
+fn a_name_in_a_settled_line_is_waited_for_no_more() {
+    let (heard_us, name_us) = (100 * S + 250 * MS, 100 * S + 450 * MS);
+    for (word_us, known) in [(heard_us, true), (name_us + 40 * MS, false)] {
+        for late in [Answer::NobodyKnows, Answer::Asks(CallKind::Stop)] {
+            let mut call = over_a_move();
+            stop_heard(&mut call, None, word_us);
+            call.heard(0.97, name_us, 0);
+            take(&mut call, name_us + 100 * MS);
+            assert!(call.word_read(&around(word_us, Some("Hey Lamp")), 102 * S));
+            call.listened(103 * S);
+            assert_eq!(call.settled_us(), word_us - 1, "its line is still open");
+            words(&mut call, "l-1", "Hey Lamp, what time is it?", 104 * S);
+            let settled = call.take(104 * S).iter().any(|verdict| verdict.settled);
+            assert!(settled);
+            let up_to_us = if known { word_us } else { word_us - 1 };
+            assert_eq!(call.settled_us(), up_to_us, "{late:?}");
+            // The answer that comes late, or never.
+            call.word_judged(word_us, late, 108 * S);
+            let stops =
+                (take(&mut call, 108 * S).iter()).any(|one| one.kind == Some(CallKind::Stop));
+            assert_eq!(stops, late != Answer::NobodyKnows);
+            assert_eq!(call.settled_us(), word_us);
+        }
+    }
+}
+
+/// The quicker reader has it seconds before the better one. A stop or a "wait" by its words counts at once, and what the better one
+/// makes of it says nothing more. Anything else by its words says nothing, and the better one decides as ever. Judged by that
+/// already, a first reading that is answered late begins nothing.
+#[test]
+fn a_stop_by_the_first_reading_counts_at_once_and_nothing_else_by_it_does() {
+    let heard_us = 100 * S + 300 * MS;
+    let (first_us, better_us) = (heard_us + 600 * MS, heard_us + 2 * S);
+    let kinds = |call: &mut Call, now_us: u64| -> Vec<_> {
+        take(call, now_us).iter().map(|one| one.kind).collect()
+    };
+    let first = HearingWord {
+        first: true,
+        ..around(heard_us, Some("the fox stop"))
+    };
+    let better = around(heard_us, Some("the fox's top"));
+    for line in [true, false] {
+        for kind in [CallKind::Stop, CallKind::Pause] {
+            let mut call = over_a_story(line, heard_us);
+            assert!(call.first_read(&first));
+            assert_eq!(call.settled_us(), heard_us - 1, "not known yet");
+            call.first_judged(heard_us, Answer::Asks(kind), first_us);
+            assert_eq!(kinds(&mut call, first_us), [Some(kind)]);
+            assert_eq!(call.settled_us(), heard_us);
+            assert!(!call.word_read(&better, better_us), "nobody is asked again");
+            assert_eq!(kinds(&mut call, better_us), []);
+        }
+        for by_first in [Answer::NotForIt, Answer::ForTheLamp, Answer::NobodyKnows] {
+            let mut call = over_a_story(line, heard_us);
+            assert!(call.first_read(&first));
+            call.first_judged(heard_us, by_first, first_us);
+            assert_eq!(kinds(&mut call, first_us), []);
+            assert_eq!(call.settled_us(), heard_us - 1, "the better one follows");
+            assert!(call.word_read(&better, better_us));
+            call.word_judged(heard_us, Answer::Asks(CallKind::Stop), better_us);
+            assert_eq!(kinds(&mut call, better_us), [Some(CallKind::Stop)]);
+        }
+        let mut call = over_a_story(line, heard_us);
+        assert!(call.first_read(&first) && call.word_read(&better, better_us));
+        call.word_judged(heard_us, Answer::NotForIt, better_us);
+        call.first_judged(heard_us, Answer::Asks(CallKind::Stop), better_us + 1);
+        assert_eq!(kinds(&mut call, better_us + 1), []);
+    }
+}
+
+/// "Stop. Stop!": both are known by their first readings before the better one of either is there. Each is said once, and nobody is asked
+/// about them again.
+#[test]
+fn two_stops_known_by_their_first_readings_are_each_said_once() {
+    let (one, two) = (100 * S, 100 * S + 700 * MS);
+    let mut call = over_a_story(false, one);
+    let first = |word_us: u64| HearingWord {
+        first: true,
+        ..around(word_us, Some("stop"))
+    };
+    let mut said = 0;
+    for word_us in [one, two] {
+        if word_us == two {
+            stop_heard(&mut call, None, two);
+        }
+        assert!(call.first_read(&first(word_us)));
+        call.first_judged(word_us, Answer::Asks(CallKind::Stop), word_us + 600 * MS);
+        said += take(&mut call, word_us + 600 * MS).len();
+    }
+    for word_us in [one, two] {
+        assert!(!call.word_read(&around(word_us, Some("stop")), word_us + 2 * S));
+    }
+    said += take(&mut call, 103 * S).len();
+    assert_eq!((said, call.settled_us()), (2, two));
+    assert!(call.known_first_us.is_empty(), "nothing is kept");
 }
 
 /// A word is settled by what stands in its own sound: a stop, a "wait" or neither, also while a radio's line goes on for
@@ -3690,6 +3910,9 @@ fn a_stop_at_a_pause_cannot_answer_for_another_speaker() {
                     heard_by: None,
                     early: false,
                     voice: Some(61),
+                    finished: None,
+                    named: false,
+                    sure: None,
                 });
             }
             if matches!(change, "noise" | "both" | "failed") {
@@ -4072,6 +4295,9 @@ fn a_name_after_the_last_sound_waits_for_the_callers_line() {
             heard_by: Some(HeardBy::Nova),
             early: false,
             voice: None,
+            finished: None,
+            named: false,
+            sure: None,
         });
         if empty {
             radio.words = None;

@@ -133,7 +133,10 @@ fn opening(files: &[PathBuf]) -> Result<String, String> {
 /// `opening` with the day's parts memory gives now (piece 13), said in the journal by which
 /// parts it holds, never their words.
 fn opening_with_day(bus: &Bus, opening: &str) -> (String, pai_thought::day::Day) {
-    let day = pai_thought::day::ask(bus, SOURCE, &mut |line| eprintln!("pai-thought: {line}"));
+    let within = pai_thought::day::WAIT;
+    let day = pai_thought::day::ask(bus, SOURCE, within, &mut |line| {
+        eprintln!("pai-thought: {line}");
+    });
     told_day(&day);
     (
         pai_thought::day::with_day(opening, day.told().as_deref()),
@@ -465,6 +468,13 @@ fn why_not_said(code: &str) -> Option<&'static str> {
 fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fresh) {
     let told = pai_mind::looked::was_told(outcome);
     fresh.ended.push((outcome.ask.clone(), told));
+    // What an act of its own is drawn with ends too, and is no second move.
+    let moved = outcome.who == Actor::Body
+        && outcome.what != "move.drawn"
+        && matches!(outcome.outcome, Went::Did | Went::Cut);
+    if moved && !fresh.did.iter().any(|did| did.ask == outcome.ask) {
+        fresh.moved.push(now_us);
+    }
     // What was said is told by its words (`voice/line`), cut short or not.
     if outcome.who == Actor::Voice && matches!(outcome.outcome, Went::Did | Went::Cut) {
         return;
@@ -512,6 +522,18 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
         if (outcome.why.as_deref()).is_some_and(|why| [OTHERS_TALK, ON_A_CALL].contains(&why)) {
             fresh.no_room.push(outcome.ask.clone());
         }
+    }
+    // A skill's run of which nothing was begun, for the same reason: it is kept too ([`Stream::skill_for_room`]).
+    let its_run = own && (outcome.who, outcome.outcome) == (Actor::Skills, Went::Dropped);
+    if let Some(why) = (outcome.why.as_deref().filter(|_| its_run))
+        .filter(|why| {
+            use pai_mind::moment::quiet::{ON_A_CALL, OTHERS_TALK};
+            [OTHERS_TALK, ON_A_CALL].contains(why)
+        })
+        .and_then(why_not_said)
+    {
+        went = why.to_owned();
+        fresh.no_room.push(outcome.ask.clone());
     }
     // What a skill keeps for them alone. Its code read as over and done: with them alone again, none of 24
     // picked it once more, 10 of 16 told so, and none of 8 with the other one still there (Qwen, 27 Dec).
@@ -600,7 +622,7 @@ fn line_told(message: &Message, world: Option<&Value>, now_us: u64) -> Option<To
         fields.insert("who".to_owned(), who.into());
     }
     // Its `face` is an id for programs, as the times are, and `again` is a word between programs. `person_sure` is for
-    // the mind, as is the position of the name. Its verdict is what is told here.
+    // the mind, as is the position of the name, and what the less sure reader of two languages had. Its verdict is what is told here.
     for not_told in [
         "start_us",
         "end_us",
@@ -610,6 +632,8 @@ fn line_told(message: &Message, world: Option<&Value>, now_us: u64) -> Option<To
         "again",
         "person_sure",
         "words_before_name",
+        "language",
+        "other_reading",
     ] {
         fields.remove(not_told);
     }
@@ -719,9 +743,19 @@ fn fresh_latest(bus: &Bus, topic: &str) -> Option<Value> {
 }
 
 type ReadingPages = (
-    pai_thought::day::PagesMark,
+    Option<pai_thought::day::PagesMark>,
     tokio::task::JoinHandle<pai_thought::day::Day>,
 );
+
+/// Asks memory for the day's pages beside the loop, each for as long as `within`.
+fn read_pages(bus: &Bus, within: Duration) -> tokio::task::JoinHandle<pai_thought::day::Day> {
+    let on = bus.clone();
+    tokio::task::spawn_blocking(move || {
+        pai_thought::day::ask(&on, SOURCE, within, &mut |line| {
+            eprintln!("pai-thought: {line}");
+        })
+    })
+}
 
 /// The periodic mark can be the only evidence of a forget. It applies even
 /// without a picture journal. Drop the handle before collecting any result,
@@ -999,6 +1033,8 @@ fn run(args: Args) -> Result<(), String> {
     let mut learned = pai_thought::people::Learned::new(&asks);
     let mut ready_for_jobs = false;
     let mut asking: Option<ReadingPages> = None;
+    // A forget took the pages out, and the ask for the new ones is under way.
+    let mut pages_out = false;
     let mut last_forget: Option<String> = None;
     // Already applied private revisions, never their subjects. A burst can
     // overtake its own page count or its notice on the other subscription.
@@ -1108,6 +1144,10 @@ fn run(args: Args) -> Result<(), String> {
             .marked(&run)
             .showing(args.pictures)
             .fetching_larger();
+        if let Some(chat) = &chat {
+            let warmer = chat.clone().at_temperature(stream::THOUGHT_TEMPERATURE);
+            stream = stream.thinking_with(Arc::new(warmer));
+        }
         if let Some(picks) = &picks {
             stream = stream.picking_with(Arc::clone(picks));
         }
@@ -1167,11 +1207,21 @@ fn run(args: Args) -> Result<(), String> {
                         continue;
                     }
                     fresh.turned |= event.kind == WorldEventKind::Facing;
+                    fresh.new |= pai_thought::weigh::is_new(event.kind);
                     if event.kind == WorldEventKind::Muted {
                         fresh.is_over(event.at_us, "they muted you");
                     }
                     if event.kind.is_of_a_line() {
                         fresh.once.push(event_told(&event, no_start));
+                    }
+                    if event.kind.starts_a_step_alone() {
+                        fresh.stirred = true;
+                        fresh.stirred_id = event.r#ref.clone().or(fresh.stirred_id);
+                    }
+                    if event.kind.is_of_a_face()
+                        && let Some(track) = &event.r#ref
+                    {
+                        (fresh.of_faces).push((event_told(&event, no_start), track.clone()));
                     }
                     if !event.kind.starts_a_step() {
                         fresh.own.push(event_told(&event, no_start));
@@ -1213,7 +1263,11 @@ fn run(args: Args) -> Result<(), String> {
                     }
                     Takes::Nothing => continue,
                 }
-                fresh.worded |= heard.is_some();
+                if heard.is_some() {
+                    fresh.worded = true;
+                    fresh.stirred = true;
+                    fresh.stirred_id = Some(id.clone());
+                }
                 fresh.heard.extend(heard);
                 fresh.lines.push(told);
                 fresh.care |= care;
@@ -1283,7 +1337,9 @@ fn run(args: Args) -> Result<(), String> {
                 if let Ok(now) = message.parse::<TaskSignIn>()
                     && now.check().is_ok()
                 {
-                    fresh.own.extend(sign_in_told(&sign_in, &now));
+                    let told = sign_in_told(&sign_in, &now);
+                    fresh.stirred |= told.is_some();
+                    fresh.own.extend(told);
                     sign_in = now;
                 }
             }
@@ -1370,10 +1426,9 @@ fn run(args: Args) -> Result<(), String> {
                 } else {
                     eprintln!("pai-thought: memory forgot: the conversation starts afresh");
                 }
-                // Set aside the unverified queue before reading clean pages,
-                // which may take up to a second. What comes during that ask
-                // came after the forget, and is told (it was let go too, 4 in 25 runs on Mac 2:
-                // Hearing c7980080532, Reviewer 4's P3 on #12525).
+                // Set aside the unverified queue. What comes after this came after the forget, and is
+                // told (it was let go too, 4 in 25 runs on Mac 2: Hearing c7980080532, Reviewer 4's
+                // P3 on #12525).
                 while !take(&mut events).is_empty() {}
                 loop {
                     let queued = take(&mut lines);
@@ -1386,15 +1441,13 @@ fn run(args: Args) -> Result<(), String> {
                 }
                 lines_heard.forget();
                 while !take(&mut said).is_empty() {}
-                // For a known change the ordinary background page reader below
-                // will fill in the new opening. Drop pending work before any I/O.
-                let (opening, day) = if scope.is_some() {
-                    (base_opening.clone(), pai_thought::day::Day {
-                        today: newest_day.today,
-                        ..Default::default()
-                    })
-                } else {
-                    opening_with_day(&asks, &base_opening)
+                // The old pages go at once, and the new ones are read beside the loop. Memory is still
+                // busy forgetting: asked here, it held this loop up to 1.6 s, and whatever somebody
+                // said meanwhile (#13080, 15 of 30 forgets). Until they are there nothing begins.
+                let opening = base_opening.clone();
+                let day = pai_thought::day::Day {
+                    today: newest_day.today,
+                    ..Default::default()
                 };
                 told_now = pai_thought::day::Told::new(&day);
                 pages_had = pai_thought::day::Follow::new();
@@ -1405,6 +1458,9 @@ fn run(args: Args) -> Result<(), String> {
                 if let Some((_, old)) = asking.take() {
                     old.abort();
                 }
+                let mark = memory_pages.map(pai_thought::day::pages_mark);
+                asking = Some((mark, read_pages(&asks, pai_thought::day::WAIT_FORGETTING)));
+                pages_out = true;
                 let cut = if let Some(change) = scope {
                     let gone = lookups.forget_about(change);
                     stream.forget_about(opening, change, &mut fresh, now, &gone)
@@ -1452,19 +1508,20 @@ fn run(args: Args) -> Result<(), String> {
                 && needs_pages(&pages_had, pages, ready_for_jobs, asked_ends)
             {
                 ready_for_jobs = false;
-                let on = asks.clone();
-                let ask = tokio::task::spawn_blocking(move || {
-                    pai_thought::day::ask(&on, SOURCE, &mut |line| eprintln!("pai-thought: {line}"))
-                });
-                asking = Some((pai_thought::day::pages_mark(pages), ask));
+                let mark = pai_thought::day::pages_mark(pages);
+                asking = Some((Some(mark), read_pages(&asks, pai_thought::day::WAIT)));
             }
             if asking.as_ref().is_some_and(|(_, ask)| ask.is_finished()) {
                 let (mark, finished) = asking.take().expect("an ask was under way");
+                pages_out = false;
                 if let Ok(mut day) = finished.await {
                     day.today = newest_day.today;
                     if day.answered {
-                        ready_for_jobs = true;
-                        pages_had.has(mark);
+                        // Asked before memory said how many pages it has, they are asked for once more then.
+                        if let Some(mark) = mark {
+                            ready_for_jobs = true;
+                            pages_had.has(mark);
+                        }
                         newest_day.clone_from(&day);
                         routines.clone_from(&day.routines);
                     }
@@ -1599,7 +1656,9 @@ fn run(args: Args) -> Result<(), String> {
                 let kept = match describer.taken() {
                     Some(Ended::Written { at_ms, text, new }) => {
                         // Told in the next step, and never a change that starts one: the lamp's own look brought it.
-                        fresh.looked.extend(new.map(|new| (new.at_us, new.told())));
+                        if let Some(new) = new {
+                            fresh.saw(&new);
+                        }
                         seen.add(at_ms, mood, &text).map(drop)
                     }
                     Some(Ended::Same { of_ms, at_ms }) => seen.still(of_ms, at_ms),
@@ -1619,6 +1678,8 @@ fn run(args: Args) -> Result<(), String> {
             }
             let wall = view.wall_ms;
             let asked = newest_day.asked_beside(&view.world);
+            // Let go of without an answer, there is nothing to wait for.
+            view.pages_out = pages_out && asking.is_some();
             view.asked = pai_thought::day::holds(&asked, zone.as_ref(), wall);
             let once = newest_day.once();
             view.once = pai_thought::once::waiting(once, &view.world, zone.as_ref(), wall);
@@ -1872,7 +1933,7 @@ mod tests {
         let read = tokio::spawn(async { pai_thought::day::Day::default() });
         tokio::task::yield_now().await;
         assert!(read.is_finished());
-        asking = Some((("same".into(), 1, 1, 1), read));
+        asking = Some((Some(("same".into(), 1, 1, 1)), read));
         assert!(!room_after_mark(
             &mut last,
             "22",
@@ -1994,7 +2055,7 @@ mod tests {
         }
     }
 
-    /// That a line is read a second time, and how sure the ears are of a person in it, is between programs: the model is
+    /// That a line is read a second time and in two languages, and how sure the ears are of a person in it, is between programs: the model is
     /// told what it would be told without them, and the call only once.
     #[test]
     fn nothing_is_told_of_a_second_reading() {
@@ -2013,6 +2074,8 @@ mod tests {
         line["again"] = "coming".into();
         line["person_sure"] = 5.into();
         line["words_before_name"] = true.into();
+        line["language"] = "en".into();
+        line["other_reading"] = serde_json::json!({"language": "vi", "words": "Bờ lây xăm chát"});
         says.publish_json(2, &line).unwrap();
         let mut told = || {
             let message = lines.recv(Duration::from_secs(5)).unwrap().unwrap();
@@ -2355,6 +2418,20 @@ mod tests {
             outcome.check().unwrap();
             outcome
         };
+        // A gesture ends twice, as itself and as what it is drawn with, in either order: it moved once. What never began is no move.
+        let ends = [
+            ended("run-9-0", "body", "act.curious", "did", None),
+            ended("act-1-d", "body", "move.drawn", "did", None),
+            ended("run-9-1", "body", "move.nod", "dropped", Some("busy")),
+            ended("run-9-2", "light", "light.blue", "did", None),
+        ];
+        for order in [[0, 1, 2, 3], [1, 0, 3, 2]] {
+            let mut fresh = Fresh::default();
+            for n in order {
+                outcome_told(&ends[n], "run", 9, &mut fresh);
+            }
+            assert_eq!(fresh.moved, [9]);
+        }
         let mut fresh = Fresh::default();
         for outcome in [
             ended("run-4-0", "body", "move.nod", "did", None),
@@ -2457,6 +2534,25 @@ mod tests {
             // Whatever it is told as, nobody heard it: what was asked for once waits on. Said to them already, it is done.
             let over = why == "already_said";
             assert_eq!(fresh.ended.pop().unwrap(), ("run-5-3".into(), over));
+        }
+        // A skill's run of which nothing was begun, for the talk of others, is kept as well. One that was cut had been noticed.
+        for (went, why, kept) in [
+            ("dropped", "others_are_talking", true),
+            ("dropped", "on_a_call", true),
+            ("dropped", "their_turn", false),
+            ("cut", "others_are_talking", false),
+        ] {
+            let mut run = ended("run-5-fits-0", "skills", went, went, Some(why));
+            run.what = "stuffy-air".into();
+            outcome_told(&run, "run", 9, &mut fresh);
+            assert_eq!(
+                std::mem::take(&mut fresh.no_room).len(),
+                usize::from(kept),
+                "{went} {why}"
+            );
+            let told = fresh.did.pop().unwrap().went;
+            assert_eq!(told.starts_with("not said: "), kept, "{told}");
+            fresh.ended.pop();
         }
         // Nor is one cut before its end, unless a person stopped it. Words are told by themselves, so it is no act.
         for (why, heard, over) in [

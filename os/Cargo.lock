@@ -3014,6 +3014,7 @@ dependencies = [
  "pai-env",
  "pai-ipc",
  "pai-msgs",
+ "pai-world",
  "serde",
  "serde_json",
  "signal-hook",
@@ -3249,6 +3250,7 @@ dependencies = [
  "pai-local-time",
  "pai-msgs",
  "pai-robot-file",
+ "pai-silero",
  "pai-turn-end",
  "pai-turn-owner",
  "rustix",
@@ -3307,6 +3309,7 @@ dependencies = [
  "pai-env",
  "pai-ipc",
  "pai-msgs",
+ "pai-silero",
  "pai-turn-end-wire",
  "reqwest",
  "rustls",
@@ -3333,6 +3336,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "tempfile",
 ]
 
 [[package]]
@@ -3540,6 +3544,7 @@ dependencies = [
  "pai-msgs",
  "serde_json",
  "sha2",
+ "tempfile",
  "tract-onnx",
 ]
 
@@ -3838,6 +3843,14 @@ dependencies = [
  "tokio",
  "tower",
  "webpki-roots 1.0.9",
+]
+
+[[package]]
+name = "pai-silero"
+version = "0.1.0"
+dependencies = [
+ "sha2",
+ "tract-onnx",
 ]
 
 [[package]]

@@ -1368,9 +1368,10 @@ The line and setter stay out of the list shown to the model.
   heard as a line, had set the same reminder a second time (27 Dec).
 - With no line id, there is no evidence of a retry. An agent's own work
   keeps its existing request id prefix.
-- A different duration on the same line can set another timer. The first
-  page still supplies `still_running` for matching labels. To change the
-  end of an existing timer, use `change_timer`.
+- A different duration on the same line can set another timer: they want
+  both, and nothing is told of it. Set from another line, it is told with
+  those of the same label on the first page (`still_running`, `tell_them`).
+  To change the end of an existing timer, use `change_timer`.
 
 The Schedule service tests in `crates/schedule/tests/it/tools.rs` cover
 a second egg, a delayed retry, a timer beyond the first page and requests
@@ -1775,9 +1776,22 @@ all pending reminders have sounded, it names the oldest still owed words.
 `pai-mind` (`crates/mind/src/owed.rs`) checks the exact id and delivery and reads the words from
 `schedule/call` (`get`) and asks `pai-act` for a turn to talk, as for any
 remark; a person asked for it, so it ranks as theirs. The mind words it and
-the voice says it, as any talk. When the model has no words for it, or keeps quiet, the next
-ask is said in plain ones ("You have a reminder." or "Your timer is done.",
-and the person's text), from a clip the voice rendered while its speech
+the voice says it, as any talk.
+
+**It is worded before its time and told at it.** Up to ten seconds before (as long as a model may take to begin, and its few
+words), the mind has the model write what it will say, asked as it would be asked then and told the time it is for. Nothing is said and no turn is asked for
+until `schedule/due` names it: then the words are there, and the model isn't asked again. They are for that item, that time and
+who is in the room. Called off or changed, it takes its words with it. When somebody else has come in, they are written anew. Each time
+words are let go so, the journal has one line that says why ("the words written ahead are let go: …"), never what they were.
+So they are when it only rang, as they were on the phone, or when its turn comes later than they were early: then the model
+is told how long ago it was.
+Muted, on the phone or with no voice service none are asked for. On the virtual lamp the words of a quick model began 0.66 s
+after the time before that, and with a slow one it was the plain ones after 3.05 s. Now they begin within 0.07 s, whether it
+is quick, slow or never there (`made-timers-prompt`, 36 of 36, 28 Dec).
+
+When the model has no words by then, or keeps quiet, it is said in the person's own: "Close the window." While the internet is
+away, or when the voice couldn't make those, it is said in the plain ones ("You have a reminder." or "Your timer is done.",
+and the person's text), whose beginning is a clip the voice rendered while its speech
 service answered ([offline.md](offline.md#timers-and-reminders-with-no-link)).
 
 `schedule/due` names the oldest spoken item alone, so with more than one due the mind reads the others from
@@ -1786,7 +1800,8 @@ itself: when the next one is the oldest, the model is asked whether the words al
 (and is given what else they were to tell, so that "the pasta" isn't taken for "the pasta sauce"),
 and it is said again only when they didn't. A line said meanwhile is told of all that are due.
 
-The mind sends `ack` once it was heard to its end, or the person stopped it.
+The mind sends `ack` once it was heard to its end, or the person stopped it. It goes by the voice's own word for that end and
+not by the schedule's next beat, so what is due behind it is named at once.
 Cut or never begun, it is still due and is asked again. Begun and cut, the
 model is told so with the very words that were heard, and its quiet then means that they
 have had it. Words nobody heard any of are said at the next ask as they were written. A newer

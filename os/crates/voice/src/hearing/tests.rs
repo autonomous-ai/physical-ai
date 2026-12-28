@@ -702,6 +702,9 @@ fn a_line_not_for_the_lamp_is_one_line_with_its_words_and_sound() {
             heard_by: None,
             early: false,
             voice: None,
+            finished: None,
+            named: false,
+            sure: None,
         })
     );
 }
@@ -1688,6 +1691,8 @@ fn when_a_line_began_is_known_by_its_id() {
         cut_answer: false,
         words_unknown: false,
         again: None,
+        language: None,
+        other_reading: None,
     };
     let id = format!("began{}-line-1", std::process::id());
     assert_eq!(began(&id), None);

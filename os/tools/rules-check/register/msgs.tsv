@@ -11,6 +11,8 @@ msgs/arbitration.rs LightPattern::CIRCLE_DEFAULT_MS	signal	the pace of the point
 msgs/arbitration.rs LightRequest::NAMES	plumbing	the lamp's own three names at the ring, which no program may take
 msgs/bodies.rs Body::SHOULDERS_APART	signal	moved from pai-eyes' bodies.rs, so that the eyes and the world have one bar for a sure body; measured on 2,086 recorded looks (#11135)
 msgs/bodies.rs Body::SHOULDER_SURE	signal	the same
+msgs/body_stop.rs PORT_STEPS	plumbing	the names of the steps that make the servo port ready, for the crash report; decides nothing
+msgs/body_stop.rs STOPS	plumbing	the fixed names of why the body stopped, so that no text of its own leaves the lamp; decides nothing
 msgs/brain_act.rs ActAskReply::PARTS	plumbing	the names of set-up's own units, which may ask to have something said and nothing else
 msgs/brain_act.rs ActAskReply::TURNS	plumbing	the contract's codes for what became of an ask
 msgs/brain_act.rs ActNow::EVERY	plumbing	how often the topic is said
@@ -43,12 +45,14 @@ msgs/brain_v3.rs CallOpen::EVERY	plumbing	how often it is said again with nothin
 msgs/brain_v3.rs CallOpen::LASTS	plumbing	three periods: with a mind that is gone nothing is known to be open
 msgs/brain_v3.rs CallPause::EVERY	plumbing	how often it is said again that the question is being asked
 msgs/brain_v3.rs CallPause::LASTS	plumbing	three periods: a mind that hangs says it no more
+msgs/brain_v3.rs HeardSound::SURE	safety	from here on a voice's number may stand for somebody's yes: with 99 of 100 1 to 7 of 100 were another's at people's meetings, below it 20 to 50 (29 Dec, docs/same-voice.md); below it, or with nobody knowing, they are asked again
 msgs/brain_v3.rs HearingHeard::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs HearingHeard::LASTS	plumbing	how long a message is good for once its writer is gone; whether it is gone is the bus's own sign of life
 msgs/brain_v3.rs StopSettled::EVERY	plumbing	how often it is said again with nothing new, so that one lost message holds nobody
 msgs/brain_v3.rs StopSettled::LASTS	plumbing	three periods: a mind that is gone lets nothing go on
 msgs/brain_v3.rs WhoseVoice::ASKED_SAMPLES	signal	how much of a line's start a voice print is made of: 1.8 s told voices apart no worse than 3 s on lamp-4ace's recordings, and is there before the line is over
-msgs/brain_v3.rs WhoseVoice::LEAST_SAMPLES	signal	under 1.5 s the model takes one voice for two too often (7.7% on lamp-4ace), so no print is made: the line goes without a number
+msgs/brain_v3.rs WhoseVoice::LEAST_SAMPLES	signal	under 1.5 s the model takes one voice for two too often (7.7% on lamp-4ace), so a shorter line begins no voice and changes none
+msgs/brain_v3.rs WhoseVoice::LIKE_SAMPLES	signal	under half a second of speech a print is as like another's voice as its own in a loud room (28 Dec, people's meetings, docs/same-voice.md), so none is made
 msgs/brain_world.rs GateHold::EVERY	plumbing	How often a hold is said again, so that a reader that starts late has it; as before, now with its name.
 msgs/brain_world.rs GateHold::LASTS	safety	How long a hold counts after it was last said, so that a gate that dies holds nothing for ever; as before, now with its name.
 msgs/brain_world.rs GateSenses::EVERY	plumbing	How often the gate's word is said again: three times within the 1.5 s it is good for, the pace the voice's own permission had.

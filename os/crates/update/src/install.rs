@@ -4544,7 +4544,7 @@ mod tests {
     /// (#10152) and pai-npu's `npu/app` (#11189).
     #[test]
     fn the_private_calls_writers_are_the_product_units_as_their_users() {
-        let calls: [(&str, &[pai_bus::Writer]); 6] = [
+        let calls: [(&str, &[pai_bus::Writer]); 8] = [
             (
                 "camera/reauthorize callers",
                 pai_msgs::CameraReauthorize::CALLERS,
@@ -4557,6 +4557,11 @@ mod tests {
             ("npu/app server", pai_msgs::NPU_SERVER),
             ("ears/somebody server", pai_msgs::Somebody::SERVER),
             ("hearing/open callers", pai_msgs::HearingOpen::CALLERS),
+            (
+                "hearing/its_name callers",
+                pai_msgs::HearingItsName::CALLERS,
+            ),
+            ("hearing/its_name server", pai_msgs::HearingItsName::SERVER),
         ];
         for (what, writers) in calls {
             assert!(!writers.is_empty(), "{what}");

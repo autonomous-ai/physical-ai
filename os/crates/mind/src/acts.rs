@@ -772,6 +772,8 @@ pub struct Listed {
     told_by: Vec<(String, Vec<String>)>,
     wholes: Vec<Whole>,
     pub(crate) states: Vec<SkillState>,
+    /// `pai-skills` has answered. Else all of this is empty as it isn't known, and says nothing of what is off.
+    pub(crate) known: bool,
 }
 
 /// A skill with parts that have a switch each.
@@ -923,6 +925,7 @@ impl Listed {
             serde_json::from_value(reply["skills"].clone()).unwrap_or_default();
         Self {
             paged: crate::tasks::paged(reply),
+            known: reply["skills"].is_array(),
             states: listed
                 .iter()
                 .filter_map(|row| {
@@ -1014,7 +1017,7 @@ pub fn turn_skills(skills: &[(String, String)], by_itself: &[(String, String)]) 
                 "skills": {"type": "array", "items": {"type": "string", "enum": names},
                     "description": "all that fit"},
                 "to": {"type": "string", "enum": pai_msgs::SkillTurn::WORDS,
-                    "description": "left out to see how it stands"},
+                    "description": "off_until_tomorrow for \"not today\"; left out to see how it stands"},
             }, "required": ["skills"]}),
         )
     })

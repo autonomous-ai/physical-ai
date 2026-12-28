@@ -951,12 +951,16 @@ impl Held {
 
     /// Whether what `call` asks for was done for a line said after `since_us`: they said it again. What was done for the same line
     /// is another part of it: of two reminders for five o'clock the first was set, and a stop came before the second.
+    /// Unless it is the very same to the word: the talk calls a thing twice in one answer now and then, and it is done.
     pub(crate) fn done_since(&self, call: &Call, since_us: u64) -> bool {
         (self.did.lock()).is_ok_and(|did| {
             let mut since = did
                 .iter()
-                .filter(|deed| deed.said_us > since_us && deed.result["ok"] == true);
-            since.any(|deed| crate::taken_back::is_the_same(&deed.call, call))
+                .filter(|deed| deed.at_us > since_us && deed.result["ok"] == true);
+            since.any(|deed| match deed.said_us > since_us {
+                true => crate::taken_back::is_the_same(&deed.call, call),
+                false => deed.call.name == call.name && deed.call.args == call.args,
+            })
         })
     }
 
@@ -2102,6 +2106,7 @@ mod tests {
             start_us: 1,
             early: false,
             voice: None,
+            sure: None,
         }
     }
 

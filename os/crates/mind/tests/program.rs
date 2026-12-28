@@ -207,7 +207,8 @@ fn on_the_desks_clock_the_mind_reads_the_desks_moment_and_decides_on_it() {
 
     // The desk's moment reached the model: the mind took the scene's world view as this boot's.
     let asked = standin.asked();
-    let system = asked[0].body["messages"][0]["content"].as_str().unwrap();
+    // Behind what is the same from line to line, and with it the functions.
+    let system = asked[0].body["messages"][1]["content"].as_str().unwrap();
     assert!(system.contains(r#""conversation_open":true"#), "{system}");
     assert!(
         asked[0].scene_us.is_some(),

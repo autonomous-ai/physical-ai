@@ -88,9 +88,19 @@ fn what_was_set_breaks_into_news_and_ends_a_remark() {
     }
 }
 
+/// "Let me look. One second.": what was found comes at the break, and the mind takes the bridge back. The find is said whole,
+/// and nothing comes behind it.
+#[test]
+fn a_bridge_taken_back_in_its_break_says_nothing_behind_what_came() {
+    for due in [8, 55, 94] {
+        play(due, false, false, Says::Bridge);
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Says {
     Answer,
+    Bridge,
     News,
     Remark,
     Warning,
@@ -107,8 +117,9 @@ fn play(due: u64, stop: bool, unbroken: bool, says: Says) {
     let mut player = Player::default();
     let text = "Once upon a winter morning the owl woke. It snowed. Then it rained. Then came spring. The end.";
     let mut story = answer("story");
-    story.line.as_mut().unwrap().answers = (says == Says::Answer).then(|| "l-1".into());
-    story.answers_nobody = says != Says::Answer;
+    story.line.as_mut().unwrap().answers =
+        matches!(says, Says::Answer | Says::Bridge).then(|| "l-1".into());
+    story.answers_nobody = !matches!(says, Says::Answer | Says::Bridge);
     story.own = matches!(says, Says::Remark | Says::Warning);
     story.warns = says == Says::Warning;
     story.between = says == Says::News;
@@ -147,6 +158,9 @@ fn play(due: u64, stop: bool, unbroken: bool, says: Says) {
             call.sound(n, &[99; 2401]);
             call.sounded(n);
         }
+        if says == Says::Bridge && first.is_some_and(|started| tick == started + 2) {
+            assert!(desk.cancel("story"));
+        }
         if stop && first.is_some_and(|started| tick == started + 2) {
             desk.stop(&GateStop {
                 id: "stop".into(),
@@ -181,7 +195,8 @@ fn play(due: u64, stop: bool, unbroken: bool, says: Says) {
             match event {
                 Tell::Begun { ask, .. } => order.push(ask.id),
                 Tell::Over(end) => {
-                    let cut = stop || says == Says::Remark && end.ask.id == "story";
+                    let there = matches!(says, Says::Remark | Says::Bridge);
+                    let cut = stop || there && end.ask.id == "story";
                     assert_eq!(
                         end.outcome,
                         if cut { Went::Cut } else { Went::Did },
@@ -206,11 +221,18 @@ fn play(due: u64, stop: bool, unbroken: bool, says: Says) {
         );
         return;
     }
-    if says == Says::Remark {
-        assert_eq!(ends, ["story", "timer"]);
+    if matches!(says, Says::Remark | Says::Bridge) {
+        // The end of one taken back is told once what sounds in its break is over.
+        let taken_back = says == Says::Bridge;
+        let in_order = if taken_back {
+            ["timer", "story"]
+        } else {
+            ["story", "timer"]
+        };
+        assert_eq!(ends, in_order);
         let at = heard.iter().position(|v| *v == 99).unwrap();
         assert!(breaks.contains(&at) && heard[..at] == expected[..at]);
-        assert!(heard[at..].iter().all(|sample| *sample == 99));
+        assert!(heard[at..] == [99; 2401]);
         return;
     }
     assert_eq!(ends, ["timer", "story"]);

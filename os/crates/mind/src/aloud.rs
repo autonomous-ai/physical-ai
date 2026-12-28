@@ -5,6 +5,7 @@
 //! (`for_me`) comes after its words, when the voice has let its turn go: the voice opens one
 //! for its talk, and nothing else differs.
 
+use crate::for_me::noise_likelier;
 use crate::moment::LineEnd;
 use crate::{
     BEGINS_WITHIN, Decision, Heard, Line, Mind, SPOKEN_CHARS, WordMarks, clock, new_id, quiet,
@@ -27,7 +28,7 @@ use tokio::sync::{mpsc, oneshot};
 /// How often `robot/online` is said again.
 const ONLINE_EVERY: Duration = Duration::from_secs(1);
 /// How often a wait for a part's end looks whether a newer line came.
-const LOOK_EVERY: Duration = Duration::from_millis(100);
+pub(crate) const LOOK_EVERY: Duration = Duration::from_millis(100);
 
 /// The line `verdict` says the lamp is to answer: settled as said to it. A stop or a pause asks for
 /// no answer.
@@ -73,6 +74,7 @@ fn line_with(heard: HearingLine, why: Option<CalledWhy>, was: Option<LineWas>) -
         start_us: heard.start_us,
         early: heard.sound.is_some_and(|sound| sound.early),
         voice: heard.sound.and_then(|sound| sound.voice),
+        sure: heard.sound.and_then(|sound| sound.sure),
         face: heard.face,
         cut: None,
         earlier: Vec::new(),
@@ -337,6 +339,7 @@ pub(crate) fn take_notes(
             was: None,
             early: false,
             voice: None,
+            sure: None,
         };
         let mind = Arc::clone(&mind);
         runtime.spawn(async move { mind.hear_aloud(line).await });
@@ -366,21 +369,27 @@ pub(crate) fn how_it_went(heard: &HearingLine) -> Option<MindHearRequest> {
     })
 }
 
-/// The second reading `read` of a line is over: the line that waited for it goes on.
-pub(crate) fn goes_on(mind: &Arc<Mind>, runtime: &tokio::runtime::Handle, read: MindHearRequest) {
+/// The second reading `read` of a line is over: the line that waited for it goes on. Whether it is let go by that.
+pub(crate) fn goes_on(
+    mind: &Arc<Mind>,
+    runtime: &tokio::runtime::Handle,
+    read: MindHearRequest,
+) -> bool {
     let read = mind.read_again(read);
+    let let_go = matches!(read, Some(Reread::NoLine(..)));
     let mind = Arc::clone(mind);
     runtime.spawn(async move {
         match read {
             Some(Reread::Answered(line)) => drop(mind.hear_aloud(line).await),
             Some(Reread::Forgotten(line)) => mind.has_no_answer(&line.line, line.why).await,
-            Some(Reread::NoLine(line)) => {
-                mind.had_no_words(&line);
+            Some(Reread::NoLine(line, why)) => {
+                mind.is_no_line(&line, why);
                 mind.nothing_to_say(&line).await;
             }
             None => {}
         }
     });
+    let_go
 }
 
 /// Whether the voice reads `heard` a second time before it is answered (the speech split): any line
@@ -512,8 +521,8 @@ enum Reread {
     Answered(Line),
     /// A forget came since.
     Forgotten(Line),
-    /// There were no words in it.
-    NoLine(String),
+    /// There were no words in it, or none for the lamp: by its code ([`no_line`]).
+    NoLine(String, &'static str),
 }
 
 /// Lines whose second reading is still to come, and the newest readings that came before their line.
@@ -525,7 +534,9 @@ pub(crate) struct Readings {
 
 /// `line` with the words its second reading brought. With none brought it keeps its first ones, but
 /// for a line only the stream took as for the lamp, by its words, when that reading found that there
-/// were none in its sound, or none for the lamp: it is no line, as by a first reading ([`line_of`]); one of a care turn is
+/// were none in its sound, or none for the lamp: it is no line, as by a first reading ([`line_of`]), unless the ears have a person
+/// in it likelier than a noise. Then somebody spoke whom nobody could read, in another language say, and it goes on as a line
+/// with no words: the first reader's were made of what it couldn't read. One of a care turn is
 /// answered all the same. Its better words are judged as the first ones were ([`Mind::care_of`]), so
 /// the lamp's own line heard back is nobody's call for help. The same words in
 /// another spelling change nothing, so the talk begun for the line is its answer still.
@@ -538,7 +549,15 @@ pub(crate) fn read_better(mind: &Mind, mut line: Line, read: MindHearRequest) ->
     // Its better words were for somebody else, or there were none. Words in need are answered whoever they were said to.
     let in_need = line.care || care && !read.words.trim().is_empty();
     if read.none_heard && line.why == Some(CalledWhy::ForMe) && !in_need {
-        return None;
+        // Better words that were for somebody else are no unread ones.
+        let sure = (mind.senses.heard_line(&line.line))
+            .filter(|_| read.words.trim().is_empty())
+            .and_then(|heard| heard.person_sure);
+        if sure.is_none() || noise_likelier(sure).is_some() {
+            return None;
+        }
+        line.words.clear();
+        return Some(line);
     }
     line.care |= care;
     if !read.words.trim().is_empty() {
@@ -550,6 +569,14 @@ pub(crate) fn read_better(mind: &Mind, mut line: Line, read: MindHearRequest) ->
         }
     }
     Some(line)
+}
+
+/// Why the second reading `read` leaves no line for the lamp, where it does ([`read_better`]).
+fn no_line(read: &MindHearRequest) -> &'static str {
+    match read.words.trim().is_empty() {
+        true => quiet::NO_WORDS,
+        false => quiet::TO_OTHERS,
+    }
 }
 
 /// Whether `one` and `other` differ in case and marks alone. A mark parts two words ("1.5" is not
@@ -884,10 +911,10 @@ impl Mind {
             .position(|read| read.line == line.line);
         if let Some(read) = early.and_then(|at| readings.early.remove(at)) {
             drop(readings);
-            let id = line.line.clone();
+            let (id, why) = (line.line.clone(), no_line(&read));
             let better = read_better(self, line, read);
             if better.is_none() {
-                self.had_no_words(&id);
+                self.is_no_line(&id, why);
             }
             return better;
         }
@@ -899,12 +926,12 @@ impl Mind {
         None
     }
 
-    /// `line`, which only the stream took as for the lamp, had no words in it: the talk begun for it
-    /// is not said.
-    fn had_no_words(&self, line: &str) {
-        eprintln!("pai-mind: line {line}: no words in it when read again: not answered");
-        self.drop_begun(line, "no_words");
-        self.decides_nothing(line, quiet::NO_WORDS);
+    /// `line`, which only the stream took as for the lamp, is none of its by its second reading, as `why` says: the
+    /// talk begun for it is not said.
+    fn is_no_line(&self, line: &str, why: &'static str) {
+        eprintln!("pai-mind: line {line}: {why} when read again: not answered");
+        self.drop_begun(line, why);
+        self.decides_nothing(line, why);
     }
 
     /// How many lines wait for their second reading, and how many readings for their line.
@@ -933,8 +960,8 @@ impl Mind {
         drop(readings);
         Some(match one.at_us > self.senses.forgot_us() {
             true => {
-                let id = read.line.clone();
-                read_better(self, one.line, read).map_or(Reread::NoLine(id), Reread::Answered)
+                let (id, why) = (read.line.clone(), no_line(&read));
+                read_better(self, one.line, read).map_or(Reread::NoLine(id, why), Reread::Answered)
             }
             false => Reread::Forgotten(one.line),
         })
@@ -1209,6 +1236,7 @@ impl Mind {
                 was: None,
                 early: false,
                 voice: None,
+                sure: None,
             };
             mind.hear_aloud(note).await;
         });
@@ -1833,6 +1861,7 @@ impl Mind {
                 break tokio::select! {
                     went = &mut over => Ends::Went(went),
                     () = self.ended(on) => Ends::Off,
+                    () = self.is_crossed(talk.answers) => Ends::Crossed,
                 };
             }
         };
@@ -1841,6 +1870,12 @@ impl Mind {
         }
         let went = match went {
             Ends::Went(Some(went)) => Some(went),
+            // Nobody cut it, and nothing of it is owed: it has done what it was said for.
+            Ends::Crossed => {
+                left.words.close();
+                self.take_back(&first).await;
+                return Part::Over(Said::Whole);
+            }
             Ends::Went(None) | Ends::Off => {
                 // No more of it is written here, and the voice may still have words to say.
                 left.words.close();
@@ -2331,6 +2366,8 @@ enum Ends {
     Went(Option<(Went, Option<u32>)>),
     /// A newer line, or a stop.
     Off,
+    /// What it only bridged is being told ([`Mind::is_crossed`]).
+    Crossed,
 }
 
 /// How the ask `ask` went, by the world view's `self`: its last acts, or those that never began.

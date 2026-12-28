@@ -34,6 +34,7 @@ one picture for one ask, is.
 |---|---|---|
 | `body/joint_states` | – | `pai-body` |
 | `gate/senses` | kept | `pai-gate` |
+| `hearing/turn` | kept | `pai-hear` |
 | `humans/bodies/tracked` | – | `pai-eyes` |
 | `humans/hands/wanted` | – | `pai-control` |
 | `mic2/audio` | – | `pai-sound` |

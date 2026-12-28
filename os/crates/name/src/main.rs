@@ -3,6 +3,7 @@
 use pai_bus::{Bus, Notice, Publisher};
 use pai_msgs::{Audio, Diagnostic, Level, NameHeard};
 use pai_name::{
+    asleep::Asleep,
     follows::{Follows, Source},
     hear::Hearer,
     own,
@@ -219,6 +220,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
     // comes at a time, so it waits on the one that came last.
     let mut asleep = bus.subscribe_typed(Audio::SLEEP_TOPIC, NAME, Audio::TYPE)?;
     let mut sleeps = false;
+    let mut slept = Asleep::new(&bus, NAME, log)?;
     let mut voice = own::Voice::on(&bus, NAME, own::its_name)?;
     let mut heard: Publisher =
         bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), NAME)?;
@@ -270,6 +272,9 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         let message = match other.recv(Duration::ZERO)? {
             Some(message) => {
                 sleeps = !sleeps;
+                if !sleeps {
+                    slept.opens();
+                }
                 Some(message)
             }
             None => last.recv(wait)?,
@@ -324,6 +329,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                     );
                     let lost = follows == Follows::Lost;
                     if follows != Follows::On {
+                        slept.forget();
                         counted.lost += u64::from(lost);
                         hearer.forget();
                         telling.cut(made, &mut news);
@@ -337,6 +343,10 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                         .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
                         .collect();
                     loudness.add(&block);
+                    // Awake the ear hears it all for itself.
+                    if sleeps {
+                        slept.hears(&block, message.header.at_us);
+                    }
                     let began = Instant::now();
                     match hearer.hear(&block) {
                         Ok(quiet::Heard { scores }) => {
@@ -386,6 +396,9 @@ fn run(arguments: &Arguments) -> io::Result<()> {
             let own = its_own(&name);
             if !own {
                 let _ = heard.publish_json(at_us(now), &name);
+                if sleeps {
+                    slept.heard(&name, at_us(now));
+                }
             }
             if name.rising {
                 continue;

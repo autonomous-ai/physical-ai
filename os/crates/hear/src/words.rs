@@ -14,6 +14,20 @@ pub struct Word {
     pub to: f64,
 }
 
+/// How sure a reader is of so many words, one by one from 0 to 1 and added up.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Sure {
+    sum: f64,
+    words: usize,
+}
+
+impl Sure {
+    /// The mean over them.
+    pub fn mean(self) -> f64 {
+        self.sum / self.words.max(1) as f64
+    }
+}
+
 /// One result, in seconds from the stream's first sound.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Heard {
@@ -21,6 +35,7 @@ pub struct Heard {
     pub words: String,
     /// The same one by one, from a service that says when each was said.
     pub each: Vec<Word>,
+    pub sure: Option<Sure>,
     pub r#final: bool,
     /// The answer to a `Finalize`: every word asked for is here.
     pub asked_for: bool,
@@ -40,9 +55,20 @@ struct Said {
     punctuated_word: Option<String>,
     start: Option<f64>,
     end: Option<f64>,
+    confidence: Option<f64>,
 }
 
 impl Alternative {
+    /// How sure the reader is of its words. None from one that doesn't say, and with no words.
+    pub(crate) fn sure(&self) -> Option<Sure> {
+        let sure: Option<Vec<f64>> = self.words.iter().map(|said| said.confidence).collect();
+        let sure = sure.filter(|sure| !sure.is_empty())?;
+        Some(Sure {
+            sum: sure.iter().sum(),
+            words: sure.len(),
+        })
+    }
+
     pub(crate) fn line(self) -> (String, Vec<Word>) {
         let mut each = Vec::new();
         for said in self.words {
@@ -104,10 +130,12 @@ pub fn heard(message: &str) -> Option<Heard> {
         return None;
     }
     let best = results.channel?.alternatives.into_iter().next()?;
+    let sure = best.sure();
     let (words, each) = best.line();
     Some(Heard {
         words,
         each,
+        sure,
         r#final: results.is_final,
         asked_for: results.from_finalize,
         from: results.start,
@@ -129,6 +157,9 @@ pub struct Words {
     /// How far any result went, one that may still change and an empty one too, and whether one of them ever had a word.
     listened: f64,
     had_one: bool,
+    /// How sure its reader is of the settled words, and whether it didn't say so of any.
+    sure: Sure,
+    unsaid: bool,
 }
 
 impl Words {
@@ -155,9 +186,21 @@ impl Words {
             self.settled.push(' ');
         }
         self.settled.push_str(&heard.words);
+        match heard.sure {
+            Some(sure) => {
+                self.sure.sum += sure.sum;
+                self.sure.words += sure.words;
+            }
+            None => self.unsaid = true,
+        }
         self.each.extend(heard.each);
         self.each_settled = self.each.len();
         true
+    }
+
+    /// How far any result went, in seconds: what was said until then and has no word here is speech it could make nothing of.
+    pub fn listened(&self) -> f64 {
+        self.listened
     }
 
     /// All words so far one by one, those too that may still change. None from a service that doesn't say when each was said.
@@ -168,6 +211,11 @@ impl Words {
     /// The words that won't change any more; none when there are none.
     pub fn settled(&self) -> Option<&str> {
         (!self.settled.is_empty()).then_some(self.settled.as_str())
+    }
+
+    /// How sure its reader is of them, the mean over them. None when it doesn't say, and with no words.
+    pub fn sure(&self) -> Option<f64> {
+        (!self.unsaid && self.sure.words > 0).then(|| self.sure.mean())
     }
 
     /// The settled words and those that may still change: what there is when the stream breaks.

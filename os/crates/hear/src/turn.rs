@@ -8,9 +8,9 @@
 //! the mind says of a pause ([`Turn::judged`]) comes before all of these, also that it is asking: for as long as it says so
 //! the line waits for the answer (contract 0.377). A mind that says nothing at all holds a pause no longer than the sound
 //! does that is least sure, 1.5 s.
+use crate::speech::{Said, Speech};
 use pai_msgs::{CallPause, Finished};
 use pai_turn_end_wire::{Classifier, Submit, Token};
-use sonora_agc2::vad_wrapper::VoiceActivityDetectorWrapper;
 use std::collections::VecDeque;
 
 /// Samples in a block: 10 ms at 16 kHz.
@@ -21,9 +21,6 @@ pub const BLOCK_US: u64 = 10_000;
 pub(crate) const LEAD: usize = 30;
 /// Speech blocks that begin a line.
 const BEGINS: u32 = 6;
-/// A block scored this is speech; scored [`SURE`], surely so.
-const SPEECH: f32 = 0.35;
-const SURE: f32 = 0.80;
 
 /// Quiet blocks after which Smart Turn is asked.
 const ASKED_AT: u16 = 20;
@@ -45,27 +42,12 @@ const ASKS_FOR: u16 = (CallPause::LASTS.as_micros() as u64 / BLOCK_US) as u16;
 /// The longest line kept, in samples: two minutes. Sound that never pauses goes on as the next line.
 const LONGEST: usize = 12_000 * BLOCK;
 
-/// Whether somebody speaks in the last 300 ms, by their scores. A soft syllable or a gap between two doesn't begin the
-/// count again.
-fn speaks(scores: impl DoubleEndedIterator<Item = f32> + Clone) -> bool {
-    let speech = scores.clone().filter(|score| *score >= SPEECH).count();
-    let sure = scores.rev().take_while(|score| *score >= SURE).count();
-    speech.max(sure) as u32 >= BEGINS
-}
-
-fn detector() -> VoiceActivityDetectorWrapper {
-    VoiceActivityDetectorWrapper::new(sonora_simd::detect_backend(), 16_000)
-}
-
-fn score(vad: &mut VoiceActivityDetectorWrapper, block: &[i16; BLOCK]) -> f32 {
-    // The detector takes samples at their 16-bit size, not from -1 to 1.
-    let score = vad.analyze(&block.map(f32::from));
-    // A test's tone is no speech to the detector: there loud is.
-    if cfg!(test) {
-        f32::from(u8::from(block[0] != 0))
-    } else {
-        score
-    }
+/// Whether somebody begins to speak in the last 300 ms: each of the two has heard enough of them, not both in the same moment. A soft
+/// syllable or a gap between two doesn't begin the count again.
+fn speaks(said: impl Iterator<Item = Said> + Clone) -> bool {
+    let older = said.clone().filter(|said| said.older).count() as u32;
+    let begins = said.filter(|said| said.begins).count() as u32;
+    older.min(begins) >= BEGINS
 }
 
 /// What a block of sound changed.
@@ -140,9 +122,9 @@ struct Open {
 
 /// One microphone's turns.
 pub struct Turn {
-    vad: VoiceActivityDetectorWrapper,
+    speech: Speech,
     judge: Box<dyn Classifier>,
-    before: VecDeque<(u64, [i16; BLOCK], f32)>,
+    before: VecDeque<(u64, [i16; BLOCK], Said)>,
     open: Option<Open>,
     /// How much of the newest line's sound had come by its last speech.
     spoke: usize,
@@ -151,9 +133,9 @@ pub struct Turn {
 }
 
 impl Turn {
-    pub fn new(judge: Box<dyn Classifier>) -> Self {
+    pub fn new(judge: Box<dyn Classifier>, speech: Speech) -> Self {
         Self {
-            vad: detector(),
+            speech,
             judge,
             before: VecDeque::with_capacity(LEAD),
             open: None,
@@ -182,19 +164,32 @@ impl Turn {
         }
     }
 
-    /// What is speech of the open line's sound, `most` samples of it at most. A line that a noise began, or that stays open
+    /// What was spoken of the open line's sound, `most` samples of it at most: its speech, with what lies in between where nobody
+    /// paused. A soft syllable or a breath scores as no speech, and is the voice's as well: of somebody across a room more than half
+    /// of a line was cut out as such, and too little was left to know them by. A line that a noise began, or that stays open
     /// while somebody thinks, holds seconds in which nobody speaks: those are the room's, and of nobody's voice.
     pub fn spoken(&self, most: usize) -> Vec<i16> {
         let Some(open) = &self.open else {
             return Vec::new();
         };
-        let blocks = open.sound.chunks_exact(BLOCK).zip(&open.speaks);
-        let speech = blocks.filter_map(|(block, speaks)| speaks.then_some(block));
-        speech
-            .take(most.div_ceil(BLOCK))
-            .flatten()
-            .copied()
-            .collect()
+        let (mut spoken, mut between) = (Vec::new(), Vec::new());
+        for (block, speaks) in open.sound.chunks_exact(BLOCK).zip(&open.speaks) {
+            if spoken.len() >= most {
+                break;
+            }
+            between.extend_from_slice(block);
+            if *speaks {
+                let paused = between.len() > usize::from(ASKED_AT) * BLOCK;
+                if paused || spoken.is_empty() {
+                    between.clear();
+                    spoken.extend_from_slice(block);
+                } else {
+                    spoken.append(&mut between);
+                }
+            }
+        }
+        spoken.truncate(most.div_ceil(BLOCK).saturating_mul(BLOCK));
+        spoken
     }
 
     /// Whether anybody spoke in the open line before `at_us`.
@@ -203,6 +198,28 @@ impl Turn {
             let before = (at_us.saturating_sub(open.from_us) / BLOCK_US) as usize;
             open.speaks.iter().take(before).any(|speaks| *speaks)
         })
+    }
+
+    /// For how long somebody spoke in the open line between the two. Only speech that would hold a line counts: of things put down on
+    /// the desk, however many, there is never as much together.
+    pub fn spoken_us(&self, from_us: u64, to_us: u64) -> u64 {
+        let Some(open) = &self.open else {
+            return 0;
+        };
+        let block = |at_us: u64| (at_us.saturating_sub(open.from_us) / BLOCK_US) as usize;
+        let to = block(to_us).min(open.speaks.len());
+        let since = &open.speaks[block(from_us).min(to)..to];
+        let mut holds = vec![false; since.len()];
+        for (at, together) in since.windows(LEAD.min(since.len()).max(1)).enumerate() {
+            if together.iter().filter(|speaks| **speaks).count() as u32 >= BEGINS {
+                holds[at..at + together.len()].fill(true);
+            }
+        }
+        let speech = since
+            .iter()
+            .zip(holds)
+            .filter(|(speaks, holds)| **speaks && *holds);
+        speech.count() as u64 * BLOCK_US
     }
 
     /// Since when the open line's sound is kept.
@@ -220,10 +237,10 @@ impl Turn {
     /// isn't known whose it is, it isn't known that anybody spoke: that begins no line either, but one that is open
     /// goes on by it, as whoever speaks in it may still do so.
     pub fn hear(&mut self, at_us: u64, block: &[i16; BLOCK], own: Option<bool>) -> Step {
-        let score = score(&mut self.vad, block);
+        let said = self.speech.of(block);
         let nobodys = own == Some(true) || own.is_none() && self.open.is_none();
-        let score = if nobodys { 0.0 } else { score };
-        self.scored(at_us, block, score)
+        let said = if nobodys { Said::default() } else { said };
+        self.said(at_us, block, said)
     }
 
     /// Before the block heard from `at_us` on: the lamp itself sounded until `lamp_us`, in a line that a voice goes on with
@@ -260,6 +277,18 @@ impl Turn {
                 // It has said something of this pause already.
                 (Finished::Asked, said) => said,
             };
+        }
+    }
+
+    /// How sure the ear is, by the sound alone, that they had finished at the pause since `until_us`, in hundredths. None while
+    /// it is still asked, and where it can't say.
+    pub fn sounded_finished(&self, until_us: u64) -> Option<u8> {
+        let open = self.open.as_ref()?;
+        match open.judged {
+            Judged::Heard(done) if open.quiet > 0 && open.spoke_us == until_us => {
+                Some((done.clamp(0.0, 1.0) * 100.0).round() as u8)
+            }
+            _ => None,
         }
     }
 
@@ -312,32 +341,32 @@ impl Turn {
     pub fn forget(&mut self) -> Option<u64> {
         self.judge.cancel();
         self.before.clear();
-        self.vad = detector();
+        self.speech.forget();
         self.open.take().map(|open| open.spoke_us)
     }
 
-    fn scored(&mut self, at_us: u64, block: &[i16; BLOCK], score: f32) -> Step {
+    fn said(&mut self, at_us: u64, block: &[i16; BLOCK], said: Said) -> Step {
         if self.open.is_some() {
-            self.goes(at_us, block, score)
+            self.goes(at_us, block, said.goes_on)
         } else {
-            self.waits(at_us, block, score)
+            self.waits(at_us, block, said)
         }
     }
 
-    fn waits(&mut self, at_us: u64, block: &[i16; BLOCK], score: f32) -> Step {
+    fn waits(&mut self, at_us: u64, block: &[i16; BLOCK], said: Said) -> Step {
         if self.before.len() == LEAD {
             self.before.pop_front();
         }
-        self.before.push_back((at_us, *block, score));
-        let scores = self.before.iter().map(|(_, _, score)| *score);
-        if !speaks(scores.clone()) {
+        self.before.push_back((at_us, *block, said));
+        let said = self.before.iter().map(|(_, _, said)| *said);
+        if !speaks(said.clone()) {
             return Step::Quiet;
         }
-        let speaks: Vec<bool> = scores.map(|score| score >= SPEECH).collect();
+        let speaks: Vec<bool> = said.map(|said| said.older).collect();
         let speech = speaks.iter().filter(|speaks| **speaks).count();
         self.utterance += 1;
         let began_us = self.before.front().map_or(at_us, |(at_us, ..)| *at_us);
-        let first = self.before.iter().find(|(_, _, score)| *score >= SPEECH);
+        let first = self.before.iter().find(|(_, _, said)| said.older);
         let first_us = first.map_or(at_us, |(at_us, ..)| *at_us);
         let sound: Vec<i16> = (self.before.drain(..))
             .flat_map(|(_, block, _)| block)
@@ -361,19 +390,19 @@ impl Turn {
         }
     }
 
-    fn goes(&mut self, at_us: u64, block: &[i16; BLOCK], score: f32) -> Step {
+    fn goes(&mut self, at_us: u64, block: &[i16; BLOCK], speaks: bool) -> Step {
         let Some(open) = self.open.as_mut() else {
             return Step::Quiet;
         };
         open.sound.extend_from_slice(block);
-        open.speaks.push(score >= SPEECH);
+        open.speaks.push(speaks);
         while let Some(outcome) = self.judge.poll() {
             if open.judged == Judged::Asked(outcome.token) {
                 open.judged = (outcome.result)
                     .map_or(Judged::Cannot, |verdict| Judged::Heard(verdict.probability));
             }
         }
-        if score >= SPEECH {
+        if speaks {
             let paused = std::mem::take(&mut open.paused);
             open.speech = open.speech.saturating_add(1);
             open.quiet = 0;
@@ -495,7 +524,7 @@ mod tests {
             let judge = Judge::default();
             judge.0.lock().unwrap().done = done;
             Self {
-                turn: Turn::new(Box::new(judge.clone())),
+                turn: Turn::new(Box::new(judge.clone()), Speech::older()),
                 judge,
                 at: 0,
             }
@@ -505,7 +534,9 @@ mod tests {
         fn hears(&mut self, blocks: usize, score: f32) -> Vec<(usize, Step)> {
             let mut steps = Vec::new();
             for block in 1..=blocks {
-                let step = self.turn.scored(self.at * BLOCK_US, &[1; BLOCK], score);
+                let step =
+                    self.turn
+                        .said(self.at * BLOCK_US, &[1; BLOCK], Said::by_all(score >= 0.35));
                 self.at += 1;
                 if !matches!(step, Step::Quiet | Step::Goes) {
                     steps.push((block, step));
@@ -523,6 +554,44 @@ mod tests {
             };
             *at
         }
+    }
+
+    /// Music is a voice to the older detector alone, and a voice that has ended rings on in the room for Silero alone. Neither by itself
+    /// begins a line or keeps it open.
+    #[test]
+    fn a_line_begins_and_goes_on_where_both_hear_somebody() {
+        let music = Said {
+            older: true,
+            ..Said::default()
+        };
+        let rings = Said {
+            begins: true,
+            ..Said::default()
+        };
+        let mut room = Heard::new(Some(1.0));
+        let mut of = |blocks: usize, said: Said| {
+            let mut steps = Vec::new();
+            for _ in 0..blocks {
+                steps.push(room.turn.said(room.at * BLOCK_US, &[1; BLOCK], said));
+                room.at += 1;
+            }
+            steps
+        };
+        let began = |steps: &[Step]| steps.iter().any(|step| matches!(step, Step::Began { .. }));
+        assert!(!began(&of(200, music)), "music");
+        assert!(!began(&of(200, Said::default())));
+        assert!(!began(&of(200, rings)), "what rings on");
+        assert!(!began(&of(200, Said::default())));
+        // Not in the same moment: Silero says so a little later.
+        let mut both = of(BEGINS as usize, music);
+        both.extend(of(BEGINS as usize, rings));
+        assert!(began(&both), "both");
+        of(50, Said::by_all(true));
+        let ended = |steps: &[Step]| steps.iter().any(|step| matches!(step, Step::Ended { .. }));
+        assert!(
+            ended(&of(200, music)),
+            "they have finished, and music goes on"
+        );
     }
 
     #[test]
@@ -580,6 +649,29 @@ mod tests {
         assert_eq!(heard.turn.another(500 * BLOCK_US), None, "no line is open");
     }
 
+    /// Things put down on the desk behind somebody's last word are nobody who speaks on, however many: they are too little together to
+    /// begin a line, and so for a line of its own (Arena on #13038, 28 Dec).
+    #[test]
+    fn knocks_are_nobody_who_speaks() {
+        for (gap, spoke) in [(24, 6), (25, 0), (40, 0)] {
+            let mut heard = Heard::new(None);
+            heard.hears(100, 0.9);
+            heard.hears(20, 0.0);
+            let mut alone = Heard::new(None);
+            for heard in [&mut heard, &mut alone] {
+                heard.hears(3, 0.9);
+                heard.hears(gap, 0.0);
+                heard.hears(3, 0.9);
+            }
+            let spoken = |from: u64, to: u64| {
+                heard.turn.spoken_us(from * BLOCK_US, to * BLOCK_US) / BLOCK_US
+            };
+            assert_eq!(spoken(110, 400), spoke, "{gap}");
+            assert_eq!(alone.turn.open(), spoke > 0, "{gap}");
+            assert_eq!((spoken(0, 100), spoken(300, 400)), (100, 0));
+        }
+    }
+
     /// A knock begins the line, the mind holds it open, and the voice comes three seconds later.
     #[test]
     fn what_was_spoken_is_speech_alone() {
@@ -594,6 +686,21 @@ mod tests {
         assert_eq!(heard.turn.spoken(usize::MAX).len(), 60 * BLOCK);
         assert_eq!(heard.turn.spoken(20 * BLOCK).len(), 20 * BLOCK);
         assert!(heard.turn.sound().len() > 360 * BLOCK);
+    }
+
+    /// Somebody across the room: of each syllable only the loud part scores as speech. What lies between is theirs, a pause isn't.
+    #[test]
+    fn what_lies_between_two_syllables_is_the_voices_too() {
+        let mut heard = Heard::new(None);
+        for _ in 0..4 {
+            heard.hears(6, 0.9);
+            heard.hears(19, 0.0);
+        }
+        assert_eq!(heard.turn.spoken(usize::MAX).len(), (3 * 25 + 6) * BLOCK);
+        heard.hears(1, 0.0);
+        heard.hears(6, 0.9);
+        assert_eq!(heard.turn.spoken(usize::MAX).len(), (3 * 25 + 12) * BLOCK);
+        assert_eq!(heard.turn.spoken(10 * BLOCK).len(), 10 * BLOCK);
     }
 
     /// Heard late, in the pause after it. With nobody before it or after it, there are no two lines.
@@ -727,6 +834,23 @@ mod tests {
             ]
         );
         assert_eq!(heard.judge.0.lock().unwrap().asks, 2);
+    }
+
+    #[test]
+    fn how_they_sounded_is_told_of_the_pause_they_are_in_alone() {
+        for (done, told) in [(Some(0.954), Some(95)), (Some(0.0), Some(0)), (None, None)] {
+            let mut heard = Heard::new(done);
+            heard.hears(100, 0.9);
+            let until_us = heard.at * BLOCK_US;
+            heard.hears(19, 0.0);
+            assert_eq!(heard.turn.sounded_finished(until_us), None, "not asked yet");
+            heard.hears(3, 0.0);
+            assert_eq!(heard.turn.sounded_finished(until_us), told);
+            assert_eq!(heard.turn.sounded_finished(until_us - BLOCK_US), None);
+            // They go on: what it sounded like is nothing of this any more.
+            heard.hears(10, 0.9);
+            assert_eq!(heard.turn.sounded_finished(until_us), None);
+        }
     }
 
     #[test]

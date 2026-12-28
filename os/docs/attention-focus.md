@@ -29,11 +29,24 @@ mind chose what it attends to is counted once, as its word changes: counted at
 each repeat, an old choice would look newer than someone who has just come.
 With no `pai-world` it sees nobody, and the head follows nobody.
 
+## Among people who are busy with each other
+
+`world/state` says `room: busy` after several lines in a minute that weren't for the lamp, and ends it by itself. While it
+does, and no conversation is open, each sentence, each mouth that moves and each new face is theirs. Then only three are
+attended to: who calls, who is turned to the lamp, and who has come to it where nobody was. For anybody else there is no
+focus, so no turn is asked and the head follows nobody, a back or a body near it neither. They are there all the same: `body/gaze_command`
+has whoever would be attended to with `let_go`, so that a look the lamp is asked for, as it speaks to one of them, finds them. Who sat down meanwhile is no news once it gets quiet. On 28 December, among people in an office, the head had turned 505
+times in two hours, and in 219 of 1,135 changes of its focus it went to and fro. *What it costs:* somebody in such a room who talks to it
+without its name and without turning to it is attended to only once their line is settled as for the lamp, as that opens
+a conversation; and somebody close whose
+face the picture cuts off is looked up at only once they call.
+
 ## The order
 
 The focus goes to the face with the best reason, in this order:
 
 1. **`called`**: the one who called the lamp by its name. On the first verdict of a line called by the name, read on pai-attention's own clock (the line's `start_us` is the voice's, and the faces are kept only as last seen), the
+   face whose mouth was seen to say that line, though it's shut by the time the line is judged; else the
    face in view whose mouth is speaking, else the one looking at the lamp,
    else the largest. The call holds while a conversation is open, or for 15 s
    after it (as a call carries in the voice), while that face is in view.
@@ -86,9 +99,15 @@ has a new one until the eyes know who it is, a look or more later, and then the 
 view.** The lamp makes no move of its own over its own words (#11876, finding
 1: the motor's sound cut its answers), and it stays with the one it talks to,
 as the eyes' own aim did (#1810). So someone who talks over the answer takes
-the head once the words end, or at once by calling the lamp. If the focused
+the head once the words end, or at once by calling the lamp.
+**A sound taken for a line, while nobody's mouth is seen to move, turns it to no larger face**: it stays with whom it is with, if they look at it.
+**One look alone is no turn**: who is turned to the lamp still is until a second look says otherwise, and the same the other way round; two looks that
+can't tell are of one who doesn't, as of somebody turned right away the marks can't be read. By day 7 of 100 looks at somebody who looks at it say that they don't, with both beside it saying that they do, and for each
+the head went over to whoever sat beside them. Who calls it is picked by the newest look, as they look up while they call.
+The kinds of its row are played through `pai-world` itself in `tests/kinds.rs`, with eyes as good or as poor as one likes. If the focused
 face's reason lapses meanwhile, `why` stays the last it had. A focused face
-out of view for 1 s gives the focus up as ever. The name's first sign makes
+out of view for 1 s gives the focus up as ever, and within that second one that a look missed is still
+near, as it was. The name's first sign makes
 no glance while the lamp speaks: a near miss would swing the head over its
 words, and a real call still comes by the line's call. A line begun over
 its words turns nobody either; one still open as they end does. A face held only by a

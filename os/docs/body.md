@@ -4247,6 +4247,33 @@ exit of 2026-10-14). A field renamed in `BodyReport` fails
 `a_joint_flapping_between_67_and_71_stops_on_heat`, which reads a real report
 back and requires every line by name.
 
+### Why it stopped: its stop note
+
+A run that does not end as asked says why in one name of a fixed list
+(`pai_msgs::body_stop::STOPS`; `src/stop_name.rs` names a run's end), and
+where: the line of source that decided it, for a refusal at start the
+`refuse!` line in `body.rs` that refused, for a port step the line its step
+began at, for a part it could not set up the line that asked for it. Its
+journal's last line says both, for example
+`pai-body: stopped: first_read_timeout at crates/body/src/body.rs:6248`, and
+it keeps them in its stop note, `/run/pai-body/stop-note.json`
+(`pai_ipc::stop_note`), which the unit's `exit-note` takes into the crash
+report as `stop` ([cloud.md](cloud.md), "Health and crash reports"). Never
+the refusal's text. It still exits 1: restarts and the start limit are as
+before. A body stop after it ran (load, heat, the bus …) says its kind and
+no line. A panic says nothing here yet.
+The names:
+
+| Names | Why |
+| --- | --- |
+| `preflight`, `pre_open_lock`, `tty_open`, `tty_identity`, `tty_exclusive`, `prior_termios`, `configure_termios`, `discard_waiting_input` | the servo port could not be made ready, by the step it stopped at (`preparation_error.operation`) |
+| `port_cleanup` | the run ended as asked, but the port was not given back cleanly |
+| `first_read_timeout`, `first_read_not_sent`, `first_read_port_closed`, `first_read_read_error`, `first_read_write_error`, `first_read_unexpected_bytes`, `first_read_noise`, `first_read_trailing_bytes`, `first_read_malformed`, `first_read_unrequested_id`, `first_read_duplicate_reply`, `first_read_servo_fault`, `first_read_parameter_count`, `first_read_missing_replies`, `first_read_out_of_range`, `first_read_register_width`, `first_read_request`, `first_read_test_miss`, `first_read_other` | a read of the servos at start failed (`would not start: first read: …`), by what the wire did: no reply in time, the request not sent, the port closed, the system's read or write error, bytes before a request, noise, bytes after the last reply, a malformed status, a servo not asked, a reply twice, a servo's fault flags, a reply of the wrong length, replies missing, a position past the encoder, a register of the wrong width, a request that could not be built, a read missed on purpose by `--miss-from`, or none of these |
+| `refused_pitch_window`, `refused_stand_pitch`, `refused_own_limits`, `refused_arm_not_folded`, `refused_arm_outside_window`, `refused_fold_short`, `refused_fold_stopped`, `refused_wake_stopped`, `refused_across_seam`, `refused_beyond_wake`, `refused_off_home`, `refused_moved_at_torque`, `refused_moved_at_rest`, `refused_unplug`, `refused_other` | it would not start, or not go on, for another reason of its own (`Stop::Refused`), each read off its text; a test holds every fixed refusal text in `body.rs` to a name |
+| `stopped_load`, `stopped_tracking`, `stopped_status`, `stopped_drift`, `stopped_temperature`, `stopped_bus`, `stopped_window`, `stopped_bad_read`, `stopped_bad_temperature`, `stopped_overload` | it ran, then stopped itself, by the kind of its `Stop` ([When it stops](#when-it-stops)) |
+| `unplug`, `inspection_config`, `mood_socket`, `lease_socket`, `stop_signal`, `limits`, `gaze_socket`, `gaze`, `standing`, `output` | `pai-body failed: …`: a part of its own it sets up before the body runs could not be, or its result could not be said after |
+| `other` | none of these |
+
 ## On the bus
 
 With `PAI_BUS=on` in its unit the body publishes on the lamp's bus
@@ -4565,8 +4592,22 @@ the lamp stands in, never where it stalled. On lamp-06c1 (#3691) glad held
 the head 110 counts up for 1.6 s, it stalled 27 counts short under its own
 weight, and held on the mood pose alone it stayed up through the gesture's
 return; the rest then kept that pose for 2.5 minutes. A stall a hand
-carried in a gesture is held as with no gesture. Torque is never written
-off for that. A joint that stops again within
+carried in a gesture is held as with no gesture, until that gesture is over.
+
+A hold made at rest says how far the pose goes, not that the joint may not
+move: a gesture that plays later is laid over the held place, in place of the
+pose asked, within the same bounds and paces, and after it the joint is held
+there again without being pushed at its end once more
+(`a_head_held_at_rest_still_nods_and_is_held_there_again`). If the gesture
+itself presses at the end and is told to stop, that hold ends as above, with
+the gesture, and the goal eases back to the one made at rest. The reach map is
+asked of these goals as of any gesture's. On a standing lamp on 28 December
+2026 whose head stood 19 counts short of its goal at 1,652 and had been told
+to stop there, the head's goal did not change by one count in 25 minutes and
+some 15 acts, each told as `over`. It was friction and no stop: held, it was
+at 1,748 and 1,773 too, and in moves the same head went to 1,609.
+
+Torque is never written off for any of these holds. A joint that stops again within
 6 counts of where it last stopped is held again but not counted in `stalls` and not
 logged; a joint that has moved freely away, unloaded, for a second forgets
 that place, so a later stall there is counted. On lamp-4ace on 2026-10-15 a standing shoulder

@@ -83,6 +83,25 @@ impl Scene {
         self.readings.faces(&faces, at);
     }
 
+    /// Whose each face is, by the world.
+    pub fn numbers(&mut self, whose: &[(&str, &str)], at: u64) {
+        let people = (whose.iter())
+            .map(|(id, track)| serde_json::json!({ "track": track, "ids": [id], "person": "p-1" }));
+        let world = serde_json::json!({ "people": people.collect::<Vec<_>>() });
+        self.readings
+            .numbers(serde_json::from_value(world).unwrap(), at);
+    }
+
+    /// The same, and who of them is within reach.
+    pub fn people(&mut self, people: &[(&str, &str, bool)], at: u64) {
+        let people = (people.iter()).map(
+            |(id, track, near)| serde_json::json!({ "track": track, "ids": [id], "near": near }),
+        );
+        let world = serde_json::json!({ "people": people.collect::<Vec<_>>() });
+        self.readings
+            .numbers(serde_json::from_value(world).unwrap(), at);
+    }
+
     /// The leases, presence and sleep renewed at `at`, as `serve` hears
     /// them each step.
     pub fn renew(&mut self, at: u64) {

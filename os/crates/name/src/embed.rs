@@ -767,6 +767,25 @@ mod tests {
         assert_eq!(shared.counts().0, same.counts().0 + 3);
     }
 
+    /// A slot is cleared as the next frame takes its place: however long the
+    /// grids run, it holds no more than one frame and one row a layer for
+    /// each.
+    #[test]
+    fn the_kept_slots_stay_bounded() {
+        let frames = frames(5 * FRAMES_KEPT);
+        let other: Vec<_> = frames
+            .iter()
+            .map(|frame| frame.iter().map(|x| x + 0.5).collect())
+            .collect();
+        let (shared, nets) = two_grids(&frames, &other);
+        for (_, frames, made) in &shared.kept {
+            assert!(frames.len() <= nets.len(), "{} frames", frames.len());
+            for rows in made {
+                assert!(rows.len() <= nets.len(), "{} rows", rows.len());
+            }
+        }
+    }
+
     /// After a start again nothing of before is taken, and the counts go on.
     #[test]
     fn nothing_of_before_a_start_is_taken() {

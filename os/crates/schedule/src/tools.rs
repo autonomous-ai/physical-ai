@@ -546,7 +546,10 @@ impl<'a> Tools<'a> {
                 text,
                 replaces: None,
                 ..
-            } => same_words_set(&before, text),
+            } => {
+                let line = self.line.map(|line| of_line(store_id, line));
+                same_words_set(&before, text, line.as_deref())
+            }
             _ => Vec::new(),
         };
         let request = match call {
@@ -1226,7 +1229,15 @@ fn set_request(
         when => ("reminder", json!(when)),
     };
     let key = json!([kind, store, line, caller.setter, words(text), when, wake]);
-    format!("{:x}", Sha256::digest(key.to_string()))
+    let this = format!("{:x}", Sha256::digest(key.to_string()));
+    format!("{}{}", of_line(store, line), &this[..48])
+}
+
+/// How the ids of all that one line sets begin.
+fn of_line(store: &str, line: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let line = format!("{:x}", Sha256::digest(json!([store, line]).to_string()));
+    format!("{}-", &line[..12])
 }
 
 impl Tools<'_> {
@@ -1331,19 +1342,27 @@ pub fn same_words_run(text: &str, before: &[Value], timer: bool) -> String {
 }
 
 /// The items in a `list_set` page with the same words as `text`, set and
-/// not yet due, as `{id, kind, text, rings_at}`; none from a reply without items.
-fn same_words_set(page: &Value, text: &str) -> Vec<Value> {
+/// not yet due, as `{id, kind, text, rings_at}`; none from a reply without items. Not what the same `line` set: whoever
+/// says "ten minutes, and one for twenty" wants both. When one rings isn't told while the time of day isn't known.
+fn same_words_set(page: &Value, text: &str, line: Option<&str>) -> Vec<Value> {
+    let its = |item: &Value| {
+        let id = item["request_id"].as_str();
+        line.zip(id).is_some_and(|(line, id)| id.starts_with(line))
+    };
+    let clock = page["wall_trusted"] != false;
     page["items"]
         .as_array()
         .into_iter()
         .flatten()
         .filter(|item| {
-            item["state"] != "pending" && item["text"].as_str().is_some_and(|t| same_words(t, text))
+            item["state"] != "pending"
+                && item["text"].as_str().is_some_and(|t| same_words(t, text))
+                && !its(item)
         })
         .filter_map(|item| {
             Some(
                 json!({"id":item["id"].as_u64()?,"kind":item["kind"].as_str()?,"text":item["text"].as_str()?,
-                "rings_at":item["local"].as_str().and_then(clock_of)}),
+                "rings_at":item["local"].as_str().filter(|_| clock).and_then(clock_of)}),
             )
         })
         .collect()

@@ -31,8 +31,9 @@
 //! - `holds`: and holds each of these too (any case).
 //! - `ends`: and whose last message's text ends with these (any case, any
 //!   space at its end left out).
-//! - `first`: and whose first message, what the model is told before anything, holds these words (any
-//!   case), so a program that asks its model two kinds of question gets each its own answer.
+//! - `first`: and whose first message, what the model is told before anything, in one system message or
+//!   more, holds these words (any case), so a program that asks its model two kinds of question gets
+//!   each its own answer.
 //! - `role`: and whose last message is from this role (`user`, `tool`, ...).
 //! - `again`: the turn fits every time. Otherwise it is used once, so a
 //!   script reads as the conversation in order.
@@ -260,7 +261,8 @@ pub struct Asked {
 struct Last {
     role: String,
     text: String,
-    /// The request's first message.
+    /// The request's first message, with each system message that follows it: what the model is told comes in
+    /// two, where it stays the same and where it moves.
     first: String,
 }
 
@@ -277,10 +279,15 @@ impl Last {
             .and_then(|message| message["role"].as_str())
             .unwrap_or("")
             .to_owned();
+        let told = messages.into_iter().flatten().enumerate();
+        let first: Vec<String> = told
+            .take_while(|(at, message)| *at == 0 || message["role"] == "system")
+            .map(|(_, message)| Self::text(Some(message)))
+            .collect();
         Self {
             role,
             text: Self::text(last),
-            first: Self::text(messages.and_then(|all| all.first())),
+            first: first.join("\n"),
         }
     }
 

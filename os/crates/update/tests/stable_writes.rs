@@ -92,6 +92,18 @@ const STABLE: &str = "tests/fixtures/21233";
 /// Each 21233 text must be there once, so the rest of the file is held to its
 /// shipped bytes.
 const CHANGED: &[(&str, &str, &str)] = &[
+    // #13050: exit-note also takes the unit's own stop note, of which it
+    // reads only the kind and file:line.
+    (
+        "exit-note.conf",
+        "# sandbox, so it can write /run/pai-exits; it reads only systemd's $SERVICE_RESULT, $EXIT_CODE\n\
+         # and $EXIT_STATUS and `systemctl show`'s restarts and times, never a journal. A success writes\n\
+         # nothing, and the note never fails a stop.\n",
+        "# sandbox, so it can write /run/pai-exits; it reads only systemd's $SERVICE_RESULT, $EXIT_CODE\n\
+         # and $EXIT_STATUS, `systemctl show`'s restarts and times, and of the unit's own stop note only its\n\
+         # kind and file:line, never a message or the journal. A success writes nothing, and the note never\n\
+         # fails a stop.\n",
+    ),
     // #10152: pai-eyes asks its camera helper on the bus's private call
     // camera/reauthorize, so it names no helper socket; the helper is
     // pai-eyes-camera-helper.service (pinned below, `added_digest`).
@@ -398,7 +410,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
         }
         // Whose voice said a line, a child of the old voice's until now.
         "product/pai-same-voice.service" => {
-            Some("c8b56afd4bd8006cd03753adce6e7f59af8913ca9f8f0f337ad61ddbeb77953f")
+            Some("187684e9f9d3e5396cf94d39f6eb46ab5043e904a2cf0770ff9ab56c5e3c53cd")
         }
         _ => None,
     }

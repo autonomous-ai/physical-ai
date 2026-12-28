@@ -2641,6 +2641,12 @@ two are one person's by `SAME_PERSON` (0.363). `humans/faces/tracked` then has
 id is kept. The id it names was told before: a face found in one look alone is
 printed and never told, so the last one that was stands for them (`Here::told`).
 
+**What came of comparing them** stands in the journal once a near face has gone, one line each: "f12 is gone: near for 8200 ms,
+prints 3, held against 5, most alike 0.33, told nothing" (`Ids::gone`). How long it was near enough for a print, how many were
+read, against how many people out of view, how alike the most alike of them was at best (0.363 and more is the same person), and
+whether the eyes told "here before", "somebody else" or nothing: as the bus was told it, so 0.363 and more with "told nothing" is
+somebody who was gone by the next look. A passing id and numbers, never whose face it is or was like.
+
 **Somebody else, by all their prints** (#13006, contract [0.504](contract/0.504.md)).
 One print often fails, and the eyes read a face again every few seconds. Each
 of those now goes into the one sum kept of that person, unless it is plainly
@@ -3743,7 +3749,7 @@ name, face or picture (`crate::doing_now`). Apart from `room/activity`
 (below), read from the face's box alone, and from pai-seen's
 `humans/doing`, labelled off the lamp. The topic stays on the lamp
 (`pai_msgs::STAYS_ON_THE_LAMP`), no skill reads it (`NEVER_READ`), and
-nothing on the lamp reads it yet.
+`pai-world` alone reads it, for `world/doing`.
 
 - **Which pictures:** while at least one face is in the look and the
   owner's seen-activity yes holds on `consent/state` (the eyes' one
@@ -3780,8 +3786,8 @@ nothing on the lamp reads it yet.
   numbers.
 - **The read (`doing_now::Window`):** each embedding made of length one; the
   last 4 kept (`KEPT`: 20 s at one each 5 s), their mean made of length one
-  again; the linear head (`doing_now/head.rs`, made by lamp-vision-evals
-  `tools/activity/head_rs.py` from `train_head2.py`'s JSON, its SHA-256 in
+  again; the linear head (`doing_now/head.rs`, made by
+  `models/training/activity/head_rs.py` from `fit.py`'s JSON, its SHA-256 in
   the file's header and `head::SOURCE` in the journal's start line), then
   a softmax over the seven; the largest share
   named at 0.35 or more (`NAMED_FROM`, set from the measure below), else
@@ -3821,7 +3827,19 @@ nothing on the lamp reads it yet.
   minute how many reads there were, how many pai-npu answered and how long
   one took, never what one named, and once each time the yes comes or goes.
 
-**Offline:** each item read as the lamp reads it, the mean of 4 frames'
+**The head since 25 December** (#12964, models/activity/SOURCE.md): the one
+measured below named one of the six for most people who did none of them, 139
+of 182 it had never seen. It was fitted on, from where it stood, with 3,392
+people doing none and 2,602 doing one. On 690 photos and clips neither had
+seen (float, on a Mac): 563 right against 468; none 136 of 182 against 43; the
+six 427 of 508 against 425; and of the times it names one it is wrong 81 of
+508 against 210 of 635. The one thing the lamp does with it is to hold its own
+words while somebody is on a call, from a share of 0.5 on (`pai-mind`'s
+`SURE_ENOUGH`): on 677 of them that held them for 82 of 87 calls against 79,
+and for 6 of 590 others against 24. Not read again with it: the three measures below, the
+int16 embedding, a lamp.
+
+**Offline, the head before it:** each item read as the lamp reads it, the mean of 4 frames'
 embeddings (a still's one frame), each frame cut as the eyes cut it
 (lamp-vision-evals `tools/activity/face_crop.py`, `embed_face.py`), named
 at 0.35. Three measures:
@@ -4399,7 +4417,7 @@ and it is never said.
   guards a hung pai-npu). Each minute the journal says `gaze, last
   minute: N crops meshed by the NPU, M not answered (R over its budget); P
   patches read by the gaze model, Q not answered, W not cut while it doesn't
-  answer; L offers too late, D patches past the deadline, S faces too small;
+  answer; L offers too late, D patches past the deadline, S faces too small, T pictures too soft for the irises;
   a gaze p50 A p95 B ms; NPU failed: …`. A linear map, fitted on MPIIFaceGaze, gives the fused gaze's
   angle from the ray to the camera, and another the mesh's alone; the eyes'
   reader (`gaze::Blend`) says 0.4 of the fused angle and 0.6 of the mesh's
@@ -4425,6 +4443,16 @@ and it is never said.
 
   Nine people who look and nine who don't, sharp photos in good light, the same photo at several sizes: not a dim room, a head
   on the move or the edge of the lamp's wide lens. More faces read are more asks of pai-npu, within `gaze_mesh`'s own budget.
+- **A soft picture** (28 Dec 2026, #13038). Where the picture is soft or the person moves, the mesh keeps the head right and
+  puts the irises anywhere, and the map then says "elsewhere" of nearly everybody: among people by day the eyes were on the
+  lamp in 22 of 32 looks with a large face straight to it, and in 20 of 87 with a smaller one. So the crop is asked whether
+  the irises show at all (`gaze::iris_blur`: how wide the edge between iris and white is, by the steepest step of brightness
+  against all of it, as a share of the iris). From half an iris on (`SOFT_FROM`), and with no answer of the gaze model, the
+  head alone may say that they look at it, by the same 16 degrees (`head_angle_deg`). "Looks at it" of the eyes always
+  stands, and so does all they say where no edge is found at all, as with lids that are shut. Known looks put soft and in motion (`os/tools/brain-counts/looks/soft_looks.py`, 15 people): looking into the
+  camera read right in 85 of 119 (before 48), elsewhere in 66 of 77 (75); sharp ones as before. *Not* the detector's
+  `facing` in its place: that allows 60 degrees, and with it 104 and 15 were right. The journal's minute says how many
+  pictures were too soft.
 - **The vote.** Each passing id keeps its gaze angles, each at its own
   look's time (`gaze::Votes`, in memory, forgotten with the id), and each
   look says the median's call over the second before it: `true` at 16
@@ -4949,14 +4977,18 @@ with none read under this passing id, and once the camera closed.
   (`own_speech`). Silero VAD v6 (`models/speech/SOURCE.md`, pinned by size
   and SHA-256, at `/opt/pai/eyes/models/silero_vad_16k_op15.onnx` or
   `PAI_EYES_SPEECH_OWN_MODEL`), computed here from the file's own numbers
-  (`own_speech::silero`; tract only parses the file), runs on a thread of
+  (`pai_silero::network`; tract only parses the file), runs on a thread of
   its own on `mic2/audio`, the voice's echo-cancelled 16 kHz in 20 ms blocks, one
   probability per 32 ms window with its state carried. A span opens after 2
   windows in a row at 0.98 or over (64 ms of speech Silero is sure of),
   from 96 ms before the first; a
   pause with no window at 0.05 or over is inside it while it is under
   0.64 s; it ends with its last such window. **The line is these spans
-  alone**: no other program tells the eyes that somebody speaks. No span starts before reading began again after a break (the
+  alone** for whether a face reads `speaking`: no other program tells the eyes that. For *which seconds Light-ASD reads* the ear's
+  open line counts as well (`hearing/turn`, `ears_line`), where the eyes listened and heard nobody: while it says that somebody
+  speaks, from where that line began, and a second after. Not while the lamp itself speaks, as then they don't listen, and a line that goes on behind its voice is read from where they listen again. The spans are sure of near, clear voices only, and on 28 December the lips of a face turned to the lamp were read
+  in 92 of 102 lines 12 dB and more over the room, and in 22 of 48 softer ones. `pai-world` holds the reads against the ear's own
+  lines. No span starts before reading began again after a break (the
   lamp's own speech, a mute, a hole, a restart): its 96 ms pre-roll never
   reaches into what was not read. Each block is timed by the voice's
   sequence from the smallest publish delay of the last 5 s; a block lost, a
@@ -5027,7 +5059,7 @@ with none read under this passing id, and once the camera closed.
   alone) the gate stays open and the running-mean veto lets 329 and 328 of
   332 alone silent seconds through on the two runs, about 99% (about 90%
   with the second round's spans). Host tests
-  (`own_speech::tests`, `own_speech::silero::tests`; with the model, which
+  (`own_speech::tests`, `pai_silero::network::tests`; with the model, which
   is not in git, the network against ONNX Runtime and against tract to
   1e-5). On lamp-6baf it was the line of #10098's
   switched-on set in both live runs, through the lamp's microphone with
@@ -5141,7 +5173,7 @@ with none read under this passing id, and once the camera closed.
       from) for about 0.68 M multiply-adds. The 15 Dec port of
       the same graph, a frame at a time, read about 2.7 MB of weights a
       window and saved only 11% on those cores (Cortex-A55), so the weights'
-      trips from memory look to be the cost there. `own_speech::silero`
+      trips from memory look to be the cost there. `pai_silero::network`
       computes the pinned file's 84-node graph itself, from its own
       initializers (the pin by size and SHA-256 as before; a file whose
       nodes' operations are not the pinned graph's, `silero::GRAPH`, is
@@ -5192,7 +5224,7 @@ with none read under this passing id, and once the camera closed.
         eyes' own A/B with the face clip and a voice
         (`data/silero-fast-20261217/run.sh`) is still owed and comes here
         before the merge.
-      Host tests (`own_speech::silero::tests`, in CI: the network against
+      Host tests (`pai_silero::network::tests`, in CI: the network against
       the graph written out node by node in f64 with made-up weights and
       the real window's basis, window after window with the state carried,
       to 1e-5; the FFT's magnitudes against the basis's; a basis not the
@@ -5273,12 +5305,13 @@ with none read under this passing id, and once the camera closed.
     a line's end, no line) not among them.
   - **Only for a line (`asd::Cropper::lazy`, always; #10784).** With SPAN,
     every frame of a near face comes to the crop thread, but only the
-    seconds SPAN's veto and CARRY read are ever read: those that end after
+    seconds SPAN's veto, CARRY and who said a line go by are ever read: those that end after
     the line began (`asd::Verdicts::running_mean` and `evidence` take reads
     from the line's start). So each frame carries the line it is in as the
     eyes know it when it comes (`asd::Job::line`: the start of the span
-    covering it, `own_speech::Shared::span_at`, the same span the looks'
-    SPAN reads). Its box is settled as before, 5 frames later; then, while
+    covering it, `own_speech::Shared::heard_since`, the same span the looks'
+    SPAN reads; with none, the start of the ear's open line, `ears_line`,
+    for `pai-world`'s who said it). Its box is settled as before, 5 frames later; then, while
     no line wants it, the frame waits as the camera made it and is let go
     undecoded once it is 1.5 s older than the newest frame come to the crop
     thread (`asd::LAZY_HOLD_US`); with no frame coming (a camera stall), the

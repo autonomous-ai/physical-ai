@@ -11,8 +11,8 @@ use pai_gate::Gate;
 use pai_msgs::{
     ActRequest, CallOpen, CallVerdict, ControlsState, Diagnostic, GateAskStopReply,
     GateAskStopRequest, GateHold, GateMaySay, GateMuteBy, GateMuteReply, GateMuteRequest,
-    GateSenses, GateStop, HearingTurn, Level, NameHeard, StopHeard, StopSettled, TouchEvent,
-    VoiceMute, VoiceState,
+    GateSenses, GateStop, HearingHeard, HearingTurn, Level, NameHeard, StopHeard, StopSettled,
+    TouchEvent, VoiceMute, VoiceState,
 };
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -192,6 +192,8 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
     // that one has begun.
     let mut ears = bus.subscribe_from(CallOpen::TOPIC, NAME, CallOpen::TYPE, CallOpen::WRITERS)?;
     let mut turns = bus.subscribe_typed(HearingTurn::TOPIC, NAME, HearingTurn::TYPE)?;
+    // How far the ear has listened: past a sound like its name nobody spoke, or nobody listens at all.
+    let mut listened = bus.subscribe_typed(HearingHeard::TOPIC, NAME, HearingHeard::TYPE)?;
     // A hand on its head while it speaks means stop.
     let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, NAME, TouchEvent::TYPE)?;
     // It opens the senses of a sleeping lamp, so from `pai-name` alone.
@@ -340,6 +342,18 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
                 _ => false,
             }
         });
+        // After the lines: one that has begun is known before the ear is past it.
+        any |= take(&mut listened, &mut counts, |message| {
+            match message.parse::<HearingHeard>() {
+                Ok(said) if said.check().is_ok() => {
+                    if !message.expired {
+                        gate.listened(&said, clock_now());
+                    }
+                    true
+                }
+                _ => false,
+            }
+        });
         any |= take(&mut ears, &mut counts, |message| {
             match message.parse::<CallOpen>() {
                 Ok(said) if said.check().is_ok() => {
@@ -364,13 +378,18 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
             }
         });
         any |= take(&mut verdicts, &mut counts, |message| {
-            match message.parse::<CallVerdict>() {
-                Ok(verdict) if verdict.check().is_ok() => {
+            let verdict =
+                (message.parse::<CallVerdict>().ok()).filter(|verdict| verdict.check().is_ok());
+            if message.gap > 0 || message.publisher_restarted {
+                gate.missed_a_verdict(verdict.as_ref());
+            }
+            match verdict {
+                Some(verdict) => {
                     let now = clock_now();
                     say_stop(gate.verdict(&verdict, now), now);
                     true
                 }
-                _ => false,
+                None => false,
             }
         });
         if gate.spoken_awake() {
@@ -382,7 +401,7 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
             };
             let next = standing.now().after(&lift, wall_ms());
             let kept = state.as_deref().map(|dir| standing.take(dir, next));
-            eprintln!("pai-gate: spoken to after a touch in its sleep: awake, kept {kept:?}");
+            eprintln!("pai-gate: spoken to in its sleep: awake, kept {kept:?}");
             gate.muted(standing.now().mute());
             muting = standing.now().clone();
         }

@@ -12,7 +12,7 @@
 //! would look newer than whoever came after it.
 use crate::Attention;
 use pai_msgs::{
-    Actor, CallKind, MindState, SaidBy, ThoughtAttends, TurnState, WorldSignals, WorldView,
+    Actor, CallKind, MindState, Room, SaidBy, ThoughtAttends, TurnState, WorldSignals, WorldView,
 };
 
 /// How sure `pai-name` is, in percent, when the head turns to a name still being said. The light
@@ -47,6 +47,7 @@ impl WorldIn {
     /// own clock. True if the eyes have looked again, at nobody too.
     pub fn feed(&mut self, attention: &mut Attention, view: &WorldView, now_us: u64) -> bool {
         attention.conversation(view.state.conversation_open);
+        attention.room_busy(view.state.room == Room::Busy);
         attention.here(view.here.map(|here| here.someone));
         attention.lamp_speaks(view.lamp.as_ref().is_some_and(|lamp| {
             lamp.doing
@@ -569,6 +570,21 @@ mod tests {
         }
     }
 
+    /// The world's word that the room is busy is what leaves people alone.
+    #[test]
+    fn a_busy_room_is_taken_from_the_world() {
+        for room in ["quiet", "busy"] {
+            let (mut world, mut attention) = (WorldIn::default(), Attention::new());
+            let mut view = picture(json!({}));
+            view.state.room = serde_json::from_value(json!(room)).unwrap();
+            let face = json!({ "faces": [{ "id": "a", "xmin": 0.2, "ymin": 0.3, "xmax": 0.4, "ymax": 0.6,
+                "confidence": 0.9, "speaking": { "state": "yes", "score": 0.05 } }] });
+            attention.faces(&serde_json::from_value(face).unwrap(), T0);
+            world.feed(&mut attention, &view, T0);
+            assert_eq!(attention.focus(T0).why.is_some(), room == "quiet");
+        }
+    }
+
     /// Who said a line that called is told by its own entry, late or early: nobody in view, and who was turned to is let
     /// go of; somebody else, and it is theirs; them after all, and they are turned to again. Another line of the same
     /// talk takes nothing from who called, and where nobody can tell the guess stays.
@@ -747,7 +763,9 @@ mod tests {
             at += S / 2;
             let ids = [far.as_str()];
             let (asked, track) = asks(true, &[stays, (ids[0], &ids, 0.9, at)], at);
-            assert_eq!((asked, track.as_deref()), (false, Some("f2")), "{far}");
+            // Whom it was with is gone once a second has passed without them (`GONE_US`).
+            let with = if far == "far0" { "f1" } else { "f2" };
+            assert_eq!((asked, track.as_deref()), (false, Some(with)), "{far}");
         }
         let third = ("f5", &["f5"][..], 0.5, at + S);
         let (asked, track) = asks(true, &[stays, third], at + S);
@@ -760,5 +778,34 @@ mod tests {
             at + 2 * S,
         );
         assert_eq!((asked, track.as_deref()), (false, Some("f5")));
+    }
+
+    /// Somebody near reads, and one look misses their face: they are there all the same, for the second in which nobody is gone. The
+    /// world tells of those in its newest look alone, and they were let go of and taken up again (#13080, 29 Dec).
+    #[test]
+    fn whom_one_look_missed_is_still_near() {
+        let (mut attention, mut world) = (Attention::new(), WorldIn::default());
+        // Beside them, somebody across the room.
+        let mut told = |there: bool, now_us: u64| {
+            let who: &[(&str, f64, bool)] = &[("far", 0.8, false), ("f1", 0.3, true)];
+            let who = &who[..1 + usize::from(there)];
+            let faces: Vec<_> = (who.iter())
+                .map(|(id, x, _)| {
+                    json!({ "id": id, "xmin": x, "ymin": 0.3, "xmax": x + 0.1, "ymax": 0.5, "confidence": 0.9 })
+                })
+                .collect();
+            let people = who.iter().map(|(id, _, near)| {
+                json!({ "track": id, "ids": [id], "known": false, "near": near, "facing": false, "speaking": false, "here_s": 5 })
+            });
+            let mut view = picture(json!({ "faces": { "at_us": now_us, "faces": faces } }));
+            view.people = serde_json::from_value(people.collect()).unwrap();
+            world.feed(&mut attention, &view, now_us);
+            attention.focus(now_us).track
+        };
+        assert_eq!(told(true, T0).as_deref(), Some("f1"));
+        assert_eq!(told(false, T0 + S / 4).as_deref(), Some("f1"));
+        assert_eq!(told(true, T0 + S / 2).as_deref(), Some("f1"));
+        assert_eq!(told(false, T0 + S).as_deref(), Some("f1"));
+        assert_eq!(told(false, T0 + 2 * S), None, "gone");
     }
 }

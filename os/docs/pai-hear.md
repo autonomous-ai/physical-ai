@@ -26,7 +26,7 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 | `stop/heard` | `pai-stop` | a "stop" or "wait" over something of the lamp's: its sound is read by itself ([contract 0.356](contract/0.356.md)) |
 | `mic2/over_voice` | `pai-sound` | what is said over the lamp's voice (below), and the sound such a word was heard in |
 | `relay/near` | `pai-cloud` | where the relay has a nearer server for speech to text (contract 0.309, below) |
-| `setup/language` | `pai-setup` | the language the owner chose: every line from the next on is heard in it, with no new start. None chosen, or English: what the settings file names (`stt_language`), or English |
+| `setup/language` | `pai-setup` | the language the owner chose: every line from the next on is heard in it, with no new start. None chosen, or English: what the settings file names (`stt_language`), or English. A second one spoken in the home stands in the settings file for now (`stt_also`): a line that is read whole is then read in both side by side, and the surer reading, by the mean over its own words, is the line; at a tie the first. The other goes along as `other_reading` for whoever judges it, and words of self-harm count in either. A line nobody calls is read once, as ever |
 
 ## What it says
 
@@ -47,7 +47,9 @@ acts on those; only the comparison reads them.
 | `line`, `final`, `start_us`, `words`, `words_unknown`, `until_us` | `pai-hear` | `pai-voice` |
 | `person_sure` | `pai-hear`, from `pai-ears` | nobody |
 | `sound.for_ms`, `sound.heard_by`, `sound.early` | `pai-hear` | `pai-voice` |
-| `sound.voice`, whose voice it was | `pai-hear`, from `pai-same-voice` | `pai-voice` |
+| `sound.voice`, whose voice it was, and `sound.sure`, how sure that is ([0.548](contract/0.548.md)) | `pai-hear`, from `pai-same-voice` | `pai-voice` |
+| `sound.finished`, how sure Smart Turn is by their voice alone that they had finished, at a pause (contract 0.546) | `pai-hear` | nobody |
+| `sound.named`, that the piece up to something like the lamp's name, read by itself, calls it (contract 0.547) | `pai-hear` | nobody |
 | `sound.over_room_db` | `pai-hear`, from `ears/level`: the loudest 100 ms of the line over the room's own quiet, by when they sounded, so a single short word has it too. Absent where the lamp itself spoke | `pai-voice` copies it |
 | `called` | `pai-mind`, on `call/verdict`. `pai-hear` always says "not called" | `pai-voice` |
 | `who`, `face`, `faced` | `pai-world`, which has the faces and their times | `pai-voice` joins them |
@@ -57,7 +59,11 @@ acts on those; only the comparison reads them.
 
 ## How a line goes
 
-1. **It begins** when the speech detector hears speech, and takes the 300 ms before that along.
+1. **It begins** when the echo canceller's own speech detector hears somebody and Silero VAD doesn't rule it out within the same 300 ms,
+   and takes those 300 ms along. It **goes on** while both hear speech. The first takes nearly every piece of music for a voice. Silero,
+   which `pai-eyes` reads too (`crates/silero`, `models/speech/SOURCE.md`), hears a voice 0.2 s longer than it lasts, as long as it rings on
+   in the room, and is never sure of a short word that comes out of the quiet. Without Silero's file the first one decides alone.
+   Counted: `tools/brain-counts/when-speech-begins`.
 2. **Speech to text** gets the sound as it comes. The room's lines go to Parakeet, a talk's lines to Nova, from their
    first sound, on a connection kept open while the talk is (the product owner's split; `world/state`'s
    `conversation_open` as the line begins). A room's line that is called is read again whole by Nova (contract 0.265).
@@ -88,6 +94,21 @@ doesn't tell its last words, is a live reading that failed, as in 6. Each time i
 been asked again. Only the relay's own address gives way to it, never one the settings pin elsewhere. How a program
 reads `relay/near` and leaves a server that failed is one piece for all three that use it (`pai_ipc::near`).
 
+## Asleep
+
+Its name, surely heard, opens a sleeping lamp's ears (`gate/senses`, `like_its_name`, [0.543](contract/0.543.md)). What was said until then
+comes from `pai-name` (`hearing/its_name`, [asleep.rs](../crates/hear/src/asleep.rs)) and is heard first; the microphone's sound waits for
+it, for 1 s at most. So "Hey Lamp" alone is a line, too. **Until a line was for the lamp, only the room's own reader hears it,** which is a
+server of ours and not on the lamp; so nothing less than a sure name opens the ears. The lock against the better reader is
+in the one place where a line goes out to be read whole (`Whole::stays_here`), and no connection to the better reader is chosen. After a
+settled "for the lamp" that is no stop, the line is read again as any. **And no word of a line is told to anybody unless its name was in
+it,** written by that reader in the line, or in the piece up to the name read by itself (`Slept::up_to_the_name`, `Asleep::may_tell`): neither the judge, who asks a model, nor the memory gets what people say near
+a sleeping lamp. Such a line is over without its words, and its turn says that it had some, unlike a "Lamp?" that no reader could write. If it ends while one before it, that had the name, is still being judged ("Hey
+Lamp.", a breath, "what time is it?"), its end waits for that verdict: for the lamp, and it is told whole; for others, and no word of it is.
+
+**Awake** the same piece is read at a sound that isn't sure enough to call, and a call in it goes with the line (`sound.named`,
+[0.547](contract/0.547.md)).
+
 ## Called beside a radio, or while others talk
 
 Then the line is open since before the call and grows quiet for nobody, so no pause ends what the caller says (contract
@@ -98,13 +119,16 @@ Then the line is open since before the call and grows quiet for nobody, so no pa
    or the voice beside a previous caller is still going. The age of the line
    says nothing about who called. Nova hears the whole line with the time of each word
    ([since_name.rs](../crates/hear/src/since_name.rs)).
-   *What was said until then is read as one recording, and what comes from then on live,* from the end of that
-   recording, with its last word if the end may have cut it in two. A live reader works through sound given to it at once hardly faster than it was spoken, so in a line that is
+   *What was said until then is read as one recording, and what comes from then on live.* Asked as the name is said, the two meet
+   just before its "Hey" and run at the same time, so that the call is heard in one piece and only somebody else's word can be cut. Asked
+   later, they meet at the end of that recording, with its last word if the end may have cut it in two. A live reader works through sound given to it at once hardly faster than it was spoken, so in a line that is
    half a minute old it would begin half a minute behind. **If that reading breaks off,** the next time the mind says that
    others follow begins it again.
 2. **The mind is asked whose words they are** (`hearing/line` with `since_name`), one question at
    a time. It sees the words before and after the name, the name's approximate position and
    whatever is known of the first and latest voice compared to the caller's ([0.412](contract/0.412.md)).
+   **Where nobody can read the others,** no words follow the caller's. Then they are cut out once the mind says that they have finished
+   and somebody has spoken behind them for longer than the longest word of the line, with Nova listening and no word heard.
 3. **The mind gives both ends** (`call/pause` with `theirs`). Hearing cuts the same timed words
    there ([called_beside.rs](../crates/hear/src/ear/called_beside.rs)), even without a voice match.
    A whole ordinary reading, including at a pause, carries `words_before_name` when the reader
@@ -116,11 +140,14 @@ Then the line is open since before the call and grows quiet for nobody, so no pa
 
 **A "middle" about words that the line won't have.** The lines of a talk are heard twice at the same time: in pieces, asked at each
 pause, for whoever needs words there, and in one piece, asked once at the end, whose words are the line's if they went on after a
-pause. A noise can have a word in the pieces and none in one piece. Then the judge may say "in the middle" again and again of
+pause. Where nobody speaks again after a pause, the words are those of that pause: what a reader that says no times has behind it, it made of a
+noise. A noise can have a word in the pieces and none in one piece. Then the judge may say "in the middle" again and again of
 words that will be gone (13 times in 7 s on the lamp, 27 Dec, and an answer stood still for it). So after its "no" the line is
 held no longer once the reading in one piece has listened up to their last speech and never had a word, not even one that went
 again: how it sounded decides, as where there are no words. A reader that isn't there yet says nothing of it, and the line is held
 as before. So is a line that is called, also if the call is known only after that: its words are the whole reading's. A room's lines are heard once, so there it is as it was.
+`hearing/turn` says `words: false` of such a line in that very pause, so that nobody else waits for it either: an answer that was
+ready had stood still for one for up to 7.6 s (28 Dec). When it goes on, that isn't known again, and a call takes it back.
 
 **Whose voice it is takes a moment to say,** and they speak on meanwhile. So a comparison goes to the mind with the words it was
 made in (`name_in_line.after_words`, [contract 0.495](contract/0.495.md)), and the mind tells its model that nobody knows yet whose voice the words after those
@@ -177,7 +204,8 @@ And what "not known begins no line" does, on the same three recordings (`lines_o
 | It speaks unheard, 19 minutes of people beside it: of their 71 lines of 0.6 s and longer, how many are found | 71 | 70 |
 
 **A "stop" over its voice** is taken out of `mic2/audio` with the lamp, so no line has it. `pai-stop` hears it in
-`mic2/over_voice`. The sound it was heard in is read whole by Nova, for that word alone, and goes out on `hearing/word`:
+`mic2/over_voice`. The sound it was heard in is read whole by Nova, for that word alone, and by the room's own reader at
+the same time, which has it some 1.5 s sooner: its words go first (`first`), Nova's follow, both on `hearing/word`:
 no line begins by it. Beginning lines by that sound isn't the way: it found 3 more of 40 "stop"s at volume 71, and the
 lamp opened 10 lines in five minutes for its own voice, not 5 (26 Dec). It is read so also while a line is open: beside a
 radio that one can go on for minutes.
@@ -198,6 +226,12 @@ read.
   head, 14 dB softer more than half and still one in a hundred (Whisper, 18 lines, each microphone's own quiet under them).
 
 ## The second reading, and how the mind gets it
+
+**Both ways at once, and whoever has the words first.** From the moment that something calls a line of the room, the better reader hears it live
+too, from its first sound on, and goes on listening when they do. At each pause it is asked, and the line so far goes out whole in one
+request as well. Whose words come first are the better ones of that pause; the other's are let go. Live, it had more lines right than whole (94 and
+84 of 149) and writes the lamp's name by itself. But begun once they had called, it is behind for a while: made to wait for it, the lamp answered
+no sooner, and later where it broke off (hear-m2, 28 Dec). So nobody waits for it any more, and nothing hangs on it.
 
 Today the voice brings the better words on `mind/hear`, with `again` or `none_heard`, and the mind waits for them
 (0.153, 0.232). `pai-hear` says them on `hearing/line`, where the first ones were:
@@ -268,8 +302,9 @@ told apart by this.
 `pai-same-voice` (`voices/whose`, [contract 0.332](contract/0.332.md)), once for each line. That program makes a print of the
 voice and says which of those heard lately it is, by a passing number, never who somebody is. The number goes with the line's
 `sound`, at a pause and at its end, and no words wait for it. With the second line of a voice it is known whose the first one was,
-and `voices` on the next line says so ([contract 0.512](contract/0.512.md)). A line with less than 1.2 s of speech has none, and neither has one the
-lamp itself sounded in. So the judge is told "voice A" and "voice B" where nobody was seen speaking.
+and `voices` on the next line says so ([contract 0.512](contract/0.512.md)). A line with less than 1.2 s of speech, and at
+least 0.5 s, has the number only of a voice that is known already; where that comes
+after its pause has been told, it goes with the next line and changes nothing of this one. A shorter one has none, and neither has one the lamp itself sounded in. So the judge is told "voice A" and "voice B" where nobody was seen speaking.
 
 **A paired computer opens a line** (`hearing/open`, [contract 0.316](contract/0.316.md)): whoever speaks next speaks to
 the lamp, without its name. `pai-hear` hears as always and says that line with `opened: computer`; `pai-control`, which
@@ -286,7 +321,7 @@ what the system had already taken of that one request may still go out.
 
 | Part | From |
 |---|---|
-| The speech detector | `sonora-agc2`, the version `pai-voice` pins |
+| The speech detectors | `sonora-agc2`, the version `pai-voice` pins, and `crates/silero` |
 | Smart Turn, in its own process | `pai-turn-end-wire`, `pai-turn-end` |
 | Deepgram's and Parakeet's stream, and the one-request reading | `voice/src/second_provider/net/stt.rs`, `stt_upload.rs`, without their switches |
 | Whose voice it was | `pai-same-voice` |

@@ -53,6 +53,8 @@ pub struct Ask {
     pub what: &'static str,
     /// The most tokens its answer can be, thinking included ([`Self::of`]). None: whoever asks gives it up by the clock.
     pub most: Option<u32>,
+    /// How much of its system message, in bytes from the front, is the same at the next line too. 0: nobody says.
+    pub stays: usize,
 }
 
 /// The most tokens of an answer that is a word, with what may stand behind it.
@@ -548,6 +550,9 @@ impl ChatModel {
     /// 14 of 42, and side by side with `/no_think` there in 0 and 2.
     fn in_its_names(&self, ask: &Ask) -> (Vec<Value>, Vec<Value>) {
         let (mut messages, mut tools) = (ask.messages.clone(), ask.tools.clone());
+        if self.lamps_own {
+            cut_where_it_moves(&mut messages, ask.stays);
+        }
         for (ours, theirs) in &self.manner.names {
             let offered = |tool: &Value| tool["function"]["name"] == ours.as_str();
             if tools.iter().any(offered) {
@@ -1068,6 +1073,22 @@ impl Words {
     }
 }
 
+/// The system message in two, where it `stays` the same and where it moves from line to line. A service puts the functions
+/// behind the first, and a model reads anew all that stands after the first change: so with one message the functions,
+/// most of what the talk is told, were read anew for every line (28 Dec: 19 of a hundred tokens known from before).
+fn cut_where_it_moves(messages: &mut Vec<Value>, stays: usize) {
+    let told = messages.first().and_then(|first| first["content"].as_str());
+    let Some((same, moves)) = told.and_then(|told| told.split_at_checked(stays)) else {
+        return;
+    };
+    let moves = moves.trim_start();
+    if same.is_empty() || moves.is_empty() {
+        return;
+    }
+    let both = [same, moves].map(|part| json!({"role": "system", "content": part}));
+    messages.splice(..1, both);
+}
+
 /// An ask by the size of its parts, for the journal: never a word of it. The first message is what the
 /// model is told; the others are what was said, and what its calls gave.
 fn sized(ask: &Ask) -> String {
@@ -1585,22 +1606,26 @@ impl Model for Scripted {
         // And whether they count on its words: they do.
         let undone = crate::undone::is_shown(&ask);
         let counted = crate::undone::is_counts_on(&ask);
+        // And whether it says, telling what it found, that it looks once more: it doesn't.
+        let looks_on = crate::undone::is_says_it_looks(&ask);
         // And what they told it of a skill: nothing. Nor do they want not to be heard.
         let of_a_skill = crate::a_no::is_asked(&ask);
         let unheard = crate::unheard::is_asked(&ask);
+        // And whether it is a danger, once somebody may be hurt: it is.
+        let a_danger = ask.what == crate::guest::A_DANGER;
         let next_is = (self.turns.lock()).is_ok_and(|turns| {
             let its = |turn: &Turn| if unheard { turn.unheard } else { turn.undone };
             turns.front().is_some_and(its)
         });
-        if (undone || counted || of_a_skill || unheard) && !next_is {
+        if (undone || counted || looks_on || of_a_skill || unheard || a_danger) && !next_is {
             let (tx, rx) = mpsc::channel(2);
-            if counted {
+            if counted || a_danger {
                 let _ = tx.try_send(Piece::Text("yes".into()));
             }
             if of_a_skill {
                 let _ = tx.try_send(Piece::Text("nothing".into()));
             }
-            if unheard {
+            if unheard || looks_on {
                 let _ = tx.try_send(Piece::Text("no".into()));
             }
             let _ = tx.try_send(Piece::Done);

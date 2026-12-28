@@ -6743,7 +6743,7 @@ Topics no group above takes.
 | [`hearing/heard`](#topic-hearing-heard) | `pai_msgs/HearingHeard` | latest | at least every 100 ms; each good for 1 s | not seen on the lamp read | Up to which moment `pai-hear` has decided about what it hears (0.338): `until_us`, on `mic2/audio`'s clock, and `line` (`id`, `start_us`), the open one, if one is. |
 | [`hearing/line`](#topic-hearing-line) | `pai_msgs/HearingLine` | event | as it happens | not seen on the lamp read | A heard line, every one while the lamp is awake, said to it or not: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `face` (t… |
 | [`hearing/turn`](#topic-hearing-turn) | `pai_msgs/HearingTurn` | latest | each good for 500 ms | not seen on the lamp read | Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`, and `goes_on`: a voice that was speaking before somebody asked and speaks on, a radio say), `since_us`, and `re`… |
-| [`hearing/word`](#topic-hearing-word) | `pai_msgs/HearingWord` | event | as it happens | not seen on the lamp read | What stands in the sound a stop word was heard in (0.356): `word_us`, `from_us`, `until_us`, `words`, `words_unknown`. |
+| [`hearing/word`](#topic-hearing-word) | `pai_msgs/HearingWord` | event | as it happens | not seen on the lamp read | What stands in the sound a stop word was heard in (0.356): `word_us`, `from_us`, `until_us`, `words`, `words_unknown`, and `first` where the better reading follows. |
 | [`mind/decision`](#topic-mind-decision) | `pai_msgs/MindDecision` | event | as it happens | not seen on the lamp read | What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`act`… |
 | [`mind/hear/reply`](#topic-mind-hear-reply) | `pai_msgs/MindHearReply` | event | as it happens | not seen on the lamp read | `accepted`, or not with `why` |
 | [`mind/hear/request`](#topic-mind-hear-request) | `pai_msgs/MindHearRequest` | event | as it happens | not seen on the lamp read | The ask `mind/hear` (stem `pai_msgs/MindHear`), from `pai-voice` to `pai-mind`: a note the lamp or one of its programs wrote for the talker to word, on no `hearing/line` as nobody said it: `line` (… |
@@ -7659,7 +7659,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/HearingLine` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-A heard line, every one while the lamp is awake, said to it or not: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `face` (the eyes' own id of that person's face; without `who` once they have left the picture, contract 0.354), `start_us`; `words` (1 to 4,000 bytes, the person's alone: the lamp's own heard back are taken out; absent when none were heard or a mute came over it; on a line not final yet, what speech to text has settled of it so far, 0.158); `until_us` (0.249, only on a line not final yet that has words): at a pause, `words` are all that whoever began it had said by then, and they have said nothing since; `words_unknown` (0.165, only when true, on a final line with no `words`): speech to text failed on it, so what was said is not known, and it is not read again; and on the final one only, `faced` (true when someone was turned to the lamp as it was said, whoever it was, 0.141) and `sound` (`for_ms`, first speech to last; `over_room_db`, its loudest 100 ms over the room's quiet, 0 to 120, absent when the ears said no level; `heard_by`, `nova` or `parakeet`, the model that heard it from its start under the speech split, absent otherwise; `early: true` when its words are those speech to text had while the line was being said, as its reading of the whole line came back empty, 0.133; `voice`, a passing number for whose voice it was among those heard lately, absent when nobody can say, 0.215); `voices` (0.512, a list of `of` and `voice`): of lines told before this one, whose voice they are as it is known now. It stays on the lamp (`STAYS_ON_THE_LAMP`), and no skill reads it (`NEVER_READ`) `care` (0.121, only when true): its words say a person might harm themselves, so no reader keeps them or a note of them; `opened` (0.114, absent from a writer before it): who opened the line, `person`, `touch`, `computer` or `typed`. Since contract 0.114 the final one goes out as soon as the words are whole, before anything judges the line, and every line gets one, with no words when none will come; its `called` says only the name heard, a touch or `typed`: whether the line was for the lamp is `call/verdict`'s. `since_name` (0.331, only when true, with `until_us`): it is no pause, but somebody was speaking already as the lamp's name was said; `words` are what was heard from the name on, whoever said it, and `CallPause` answers which are the caller's. `another_voice` (0.331, only when true, with `since_name`): by the sound somebody else speaks by then than who called
+A heard line, every one while the lamp is awake, said to it or not: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `face` (the eyes' own id of that person's face; without `who` once they have left the picture, contract 0.354), `start_us`; `words` (1 to 4,000 bytes, the person's alone: the lamp's own heard back are taken out; absent when none were heard or a mute came over it; on a line not final yet, what speech to text has settled of it so far, 0.158); `until_us` (0.249, only on a line not final yet that has words): at a pause, `words` are all that whoever began it had said by then, and they have said nothing since; `words_unknown` (0.165, only when true, on a final line with no `words`): speech to text failed on it, so what was said is not known, and it is not read again; and on the final one only, `faced` (true when someone was turned to the lamp as it was said, whoever it was, 0.141) and `sound` (`for_ms`, first speech to last; `finished`, 0 to 100, at a pause alone: how sure the ear is by their voice that they had finished, contract 0.546; `named`, only when true: the piece up to something like the lamp's name, read by itself, calls it, contract 0.547; `over_room_db`, its loudest 100 ms over the room's quiet, 0 to 120, absent when the ears said no level; `heard_by`, `nova` or `parakeet`, the model that heard it from its start under the speech split, absent otherwise; `early: true` when its words are those speech to text had while the line was being said, as its reading of the whole line came back empty, 0.133; `voice`, a passing number for whose voice it was among those heard lately, absent when nobody can say, 0.215); `voices` (0.512, a list of `of` and `voice`): of lines told before this one, whose voice they are as it is known now. It stays on the lamp (`STAYS_ON_THE_LAMP`), and no skill reads it (`NEVER_READ`) `care` (0.121, only when true): its words say a person might harm themselves, so no reader keeps them or a note of them; `opened` (0.114, absent from a writer before it): who opened the line, `person`, `touch`, `computer` or `typed`. Since contract 0.114 the final one goes out as soon as the words are whole, before anything judges the line, and every line gets one, with no words when none will come; its `called` says only the name heard, a touch or `typed`: whether the line was for the lamp is `call/verdict`'s. `since_name` (0.331, only when true, with `until_us`): it is no pause, but somebody was speaking already as the lamp's name was said; `words` are what was heard from the name on, whoever said it, and `CallPause` answers which are the caller's. `another_voice` (0.331, only when true, with `since_name`): by the sound somebody else speaks by then than who called. `language` (0.540, only with `words`, in a home that speaks two languages): the one these words were read in, the surer of the two, at a pause too. `other_reading` (0.540, only with `language`: its own `language` and `words`): what the other reader made of the same sound. It is for who judges the line; no memory and no list has it, and it goes when `words` go
 
 Fields of `HearingLine` (`crates/msgs/src/brain_v3.rs`):
 
@@ -7689,6 +7689,8 @@ Fields of `HearingLine` (`crates/msgs/src/brain_v3.rs`):
 | `cut_answer` | boolean (may be absent) | — | Of a sound with no words (contract 0.153): it ended the mind's answer part way, and the voice holds a turn open for what the mind says now. |
 | `words_unknown` | boolean (may be absent) | — | Speech to text failed on it, so what was said is not known (contract 0.165): a final line with no `words`, which is not one with none in it. |
 | `again` | one of `coming`, `better`, `none`, `not_read` (may be absent) | — | Whether its words are being read a second time, and how that went (contract 0.265). |
+| `language` | string (may be absent) | — | In which language `words` were read, where two were asked: one of `crate::SetupLanguage::CODES`. |
+| `other_reading` | object, see [`OtherReading`](#type-otherreading) (may be absent) | — | What the other of the two had of the same sound, for whoever judges the line: it can have the lamp's name where `words` doesn't. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -7727,12 +7729,16 @@ Example values (made up from the type, not from a lamp):
     "over_room_db": 1,
     "heard_by": "nova",
     "early": true,
-    "voice": 1
+    "voice": 1,
+    "finished": 1,
+    "named": true,
+    "sure": 1
   },
   "voices": [
     {
       "of": "example",
-      "voice": 1
+      "voice": 1,
+      "sure": 1
     }
   ],
   "person_sure": 1,
@@ -7741,7 +7747,12 @@ Example values (made up from the type, not from a lamp):
   "harm": true,
   "cut_answer": true,
   "words_unknown": true,
-  "again": "coming"
+  "again": "coming",
+  "language": "example",
+  "other_reading": {
+    "language": "example",
+    "words": "example"
+  }
 }
 ```
 
@@ -7783,7 +7794,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/HearingWord` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-What stands in the sound a stop word was heard in (0.356): `word_us`, `from_us`, `until_us`, `words`, `words_unknown`. For `pai-mind`, to settle that word; no line, and it never leaves the lamp
+What stands in the sound a stop word was heard in (0.356): `word_us`, `from_us`, `until_us`, `words`, `words_unknown`, and `first` where the better reading follows. For `pai-mind`, to settle that word; no line, and it never leaves the lamp
 
 Fields of `HearingWord` (`crates/msgs/src/brain_v3.rs`):
 
@@ -7794,6 +7805,7 @@ Fields of `HearingWord` (`crates/msgs/src/brain_v3.rs`):
 | `until_us` | integer | µs | — |
 | `words` | string (may be absent) | — | Absent when there were none in it. |
 | `words_unknown` | boolean (may be absent) | — | It couldn't be read: what the word was isn't known. |
+| `first` | boolean (may be absent) | — | By the quicker reader, and the better one's follows: told only where it has words. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -7803,7 +7815,8 @@ Example values (made up from the type, not from a lamp):
   "from_us": 1,
   "until_us": 1,
   "words": "example",
-  "words_unknown": true
+  "words_unknown": true,
+  "first": true
 }
 ```
 
@@ -9229,6 +9242,9 @@ How a line sounded, as numbers: never the sound.
 | `heard_by` | one of `nova`, `parakeet` (may be absent) | — | Under the speech split (`stt_model: "split"`), which model heard the line from its start; absent otherwise. |
 | `early` | boolean (may be absent) | — | Its words are those speech to text had while the line was being said: its reading of the whole line came back empty, so some may be wrong or missing (contract 0.133). |
 | `voice` | integer (may be absent) | µs | Whose voice it was, among those heard lately (contract 0.215): the same number for each line of one voice. |
+| `finished` | integer (may be absent) | — | How sure the ear is, by the melody of their voice alone and not by the words, that they had finished as they stopped, in hundredths (contract 0.546). |
+| `named` | boolean (may be absent) | — | The room's own reader, given the piece up to where something sounded a little like the lamp's name and no more, wrote a call by it (contract 0.547). |
+| `sure` | integer (may be absent) | — | How sure `voice` is, as `WhoseVoice::sure` (contract 0.548). |
 
 <a id="type-impulse"></a>
 
@@ -9470,6 +9486,17 @@ The line that is open as `HearingHeard` is said.
 |---|---|---|---|
 | `id` | string | — | — |
 | `start_us` | integer | µs | When it began, as `hearing/line` says it. |
+
+<a id="type-otherreading"></a>
+
+### `OtherReading`
+
+The reading of a line in the other of two languages (`HearingLine::other_reading`).
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `language` | string | — | — |
+| `words` | string | — | — |
 
 <a id="type-outcome"></a>
 
@@ -10197,6 +10224,7 @@ Whose voice something heard before is, as it is known now (contract 0.512).
 |---|---|---|---|
 | `of` | string | — | A line's id. |
 | `voice` | integer (may be absent) | — | As `HeardSound::voice`. |
+| `sure` | integer (may be absent) | — | As `HeardSound::sure`: of a number that came too late for its own line. |
 
 <a id="type-voiceplayout"></a>
 

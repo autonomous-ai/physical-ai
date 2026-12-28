@@ -536,6 +536,9 @@ impl Hearing {
                 heard_by: None,
                 early: false,
                 voice: None,
+                finished: None,
+                named: false,
+                sure: None,
             }),
         });
     }
@@ -633,6 +636,8 @@ impl Hearing {
             cut_answer,
             words_unknown: words.is_empty() && take_unknown(waiting.request),
             again: None,
+            language: None,
+            other_reading: None,
         });
     }
 
@@ -691,6 +696,8 @@ impl Hearing {
             care: words.as_deref().is_some_and(crate::care_line::said_harm),
             words_unknown: false,
             again: None,
+            language: None,
+            other_reading: None,
             words,
             sound: None,
             opened: None,

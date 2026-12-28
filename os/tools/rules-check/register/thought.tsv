@@ -1,4 +1,5 @@
 thought/curious.rs Remarks::KEPT	plumbing	How many of its remarks are kept to find the earlier one by its id: memory. One older than that is named by the voice's ask
+thought/day.rs WAIT_FORGETTING	plumbing	how long one question to pai-memory may take right after a forget, asked beside the loop: longer than it answers nobody then; when it runs out the thinking goes on without the pages
 thought/describe.rs MOST_PLACES	plumbing	Room: of how many places a small picture is kept in memory to compare with, the newest. One of a place let go is described alone, as at the first look.
 thought/describe.rs SAME_PLACE	signal	How far the lamp's own move may shift a still thing between two pictures for them to be of one place: which older picture is shown beside the new one. The model says whether anything changed.
 thought/glimpse.rs NEWEST	signal	the size of the newest picture the model is shown, so it can say where a thing is; it decides nothing
@@ -13,6 +14,7 @@ thought/once.rs You don't see them now.	plumbing	a fact of the moment, not an or
 thought/record.rs OWN	plumbing	the body's five words that are no act of the library: how it stands (stand, fold, shift) and its head's two small turns (glance, turn away). They go to the body, every other name to pai-act, which says whether the lamp has it
 thought/record.rs WHEN_THEY_TURN	plumbing	the label the opening gives a talk that waits until somebody turns to the lamp, and its short form: the form of the model's own answer, nothing a person says
 thought/stream.rs SAID_ROOM	plumbing	the prompt's size limit for the moments it chose to keep, in characters
+thought/stream.rs THOUGHT_TEMPERATURE	signal	how freely the model words a step: a setting of the model, counted at 0.3, 0.7 and 1.0 (#13080). It decides nothing; what it thinks and does stays the model's
 thought/stream.rs Write what was in at most 150 words:	plumbing	The page's length, so that it fits the request. As before: only its name and its days changed.
 thought/stream.rs whole_minute::MINUTE	plumbing	The unit in which how long somebody has sat, and how long ago something was, is told to the question whether a skill fits, so the facts change with the minute and not at each look. Nothing is decided by it.
 thought/taken.rs MOST	plumbing	Room in the question: the most of the skills done that are told, the newest. It decides nothing about whether one is picked.
