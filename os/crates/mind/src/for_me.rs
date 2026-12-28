@@ -44,8 +44,9 @@ const OR_NOBODY: [(&str, &str); 2] = [
 pub const CALLER_WORDS: &str = include_str!("caller_words.md");
 /// Whether what it heard over its own voice was that voice ([`own_words`]).
 const OWN_WORDS: &str = include_str!("own_words.md");
-/// Whether a sound like "stop" over its own voice was somebody telling it to ([`told_to_stop`]).
+/// Whether a sound like "stop" over its own voice was a stop or a "wait", and whether it was that voice ([`told_to_stop`]).
 const STOP_WORD: &str = include_str!("stop_word.md");
+const OWN_WORD: &str = include_str!("own_word.md");
 /// Whether they answer what the lamp asked ([`answers_it`]).
 pub const ANSWERS: &str = include_str!("answers.md");
 /// The question at a pause.
@@ -574,6 +575,11 @@ pub(crate) fn quoted(words: &str) -> String {
 
 /// What the model is told of the line and the room.
 pub fn told(heard: &Heard) -> String {
+    told_with(heard, heard.stop_while_speaking())
+}
+
+/// The same; `or_own` where its own voice is one of the answers.
+fn told_with(heard: &Heard, or_own: bool) -> String {
     let mut voices = Voices::default();
     let mut text = match heard.view {
         View::Shut => "Your camera is shut, so you can't see who is here.\n".to_owned(),
@@ -623,7 +629,7 @@ pub fn told(heard: &Heard) -> String {
              something, put something right, or tell you when to go on. Your name said by itself can \
              sound like that too, and then it is lamp. ",
         );
-        if heard.stop_while_speaking() {
+        if or_own {
             text.push_str(
                 "Your microphone hears you too: words out of what you yourself were saying just then \
                  are your own, also with one written wrong, and then answer own. ",
@@ -728,7 +734,11 @@ pub fn ask_of(heard: &Heard) -> Ask {
 
 /// The same, with the question in the words of `question`.
 fn asked_in(question: &str, heard: &Heard) -> Ask {
-    let (question, text) = (question.trim_end(), told(heard));
+    asked_with(question, heard, told(heard))
+}
+
+fn asked_with(question: &str, heard: &Heard, text: String) -> Ask {
+    let question = question.trim_end();
     let Some(nobody) = noise_likelier(heard.person_sure) else {
         return Ask::line(question, &text, Vec::new()).of("who a line is for", A_WORD);
     };
@@ -760,7 +770,10 @@ pub async fn ask(model: &dyn Model, heard: &Heard) -> Result<To, NoAnswer> {
 
 /// The same, in the words of `question`.
 pub async fn ask_in(question: &str, model: &dyn Model, heard: &Heard) -> Result<To, NoAnswer> {
-    let word = one_word(model, asked_in(question, heard)).await?;
+    answer(one_word(model, asked_in(question, heard)).await?, heard)
+}
+
+fn answer(word: String, heard: &Heard) -> Result<To, NoAnswer> {
     To::of(&word)
         .filter(|to| match to {
             To::Own => heard.stop_while_speaking(),
@@ -818,27 +831,47 @@ pub async fn own_words(model: &dyn Model, heard: &Heard) -> bool {
     .is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
 }
 
-/// Whether somebody told the lamp to stop or to wait, by the `words` in the sound that was like it, heard as the lamp was
-/// `saying` something. That alone, and not whom it was said to: "Lamp, stop." was said to the lamp, and that is no stop yet. Of
-/// 32 real ones 14 were lost so (our Qwen on #13080, 28 Dec).
+/// Whether somebody told the lamp to stop or to wait, by the words in a sound like that, `heard` as the lamp was `saying`
+/// something. Three small questions side by side: was it said to the lamp, was it a stop or a "wait", and is what differs from
+/// the lamp's words its own, written wrong. It is one only if all three say so. Whom alone lost 32 of 64 real ones ("Lamp, stop."
+/// was said to the lamp, and that is no stop yet), what alone took 25 of 64 of its own sounds for one (#13080, 29 Dec).
 pub async fn told_to_stop(
     model: &dyn Model,
-    words: &str,
+    heard: &Heard,
     saying: &str,
 ) -> Result<Option<CallKind>, NoAnswer> {
     let told = format!(
-        "You were saying: {}\nYour microphone heard: {}\nDid somebody tell you to stop or to wait?",
+        "You were saying: {}\nYour microphone heard: {}\n{}\n",
         quoted(saying),
-        quoted(words)
+        quoted(&heard.words),
+        crate::differs::told(saying, &heard.words)
     );
-    let ask = Ask::line(STOP_WORD.trim_end(), &told, Vec::new());
-    let word = one_word(model, ask.of("what a stop word was", A_WORD)).await?;
-    match word.to_ascii_lowercase().as_str() {
-        "stop" => Ok(Some(CallKind::Stop)),
-        "wait" => Ok(Some(CallKind::Pause)),
-        "no" => Ok(None),
-        _ => Err(NoAnswer(NoAnswer::ANOTHER_WORD.into())),
-    }
+    let small = |system: &str, what: &'static str, question: &str| {
+        let ask = Ask::line(system.trim_end(), &format!("{told}{question}"), Vec::new());
+        one_word(model, ask.of(what, A_WORD))
+    };
+    let (whom, stop, own) = tokio::join!(
+        one_word(model, asked_with(QUESTION, heard, told_with(heard, false))),
+        small(
+            STOP_WORD,
+            "what a stop word was",
+            "Did somebody tell you to stop or to wait?"
+        ),
+        small(
+            OWN_WORD,
+            "whether a stop word was its own",
+            "Is all of it your own voice?"
+        ),
+    );
+    let stop = match stop?.to_ascii_lowercase().as_str() {
+        "stop" => CallKind::Stop,
+        "wait" => CallKind::Pause,
+        "no" => return Ok(None),
+        _ => return Err(NoAnswer(NoAnswer::ANOTHER_WORD.into())),
+    };
+    let whom = answer(whom?, heard)?;
+    let to_it = whom.for_lamp() || whom.asks().is_some();
+    Ok((to_it && !own?.eq_ignore_ascii_case("yes")).then_some(stop))
 }
 
 /// Whether the line answers what the lamp asked: asked by itself, and only while nobody has. Among six to choose from the talk's
@@ -1942,18 +1975,41 @@ mod tests {
         assert!(quiet.asked().is_empty(), "it wasn't speaking");
     }
 
-    /// Whether somebody told it to stop is a question of its own: "lamp" is no answer to it, and no more a stop.
+    /// A stop over its own voice is said to it, is a stop, and is no word of its own written wrong: all three.
     #[tokio::test]
-    async fn a_stop_word_over_its_voice_is_a_stop_a_wait_or_neither() {
+    async fn a_stop_word_over_its_voice_is_one_only_if_all_three_say_so() {
+        let heard = Heard {
+            words: "the little fox. Stop.".into(),
+            sounds: Sounds {
+                stop: true,
+                ..Sounds::default()
+            },
+            saying: Some("and then the little fox".into()),
+            ..logo()
+        };
+        let other = || Err(NoAnswer("another word".into()));
         for (says, is) in [
-            ("Stop.", Ok(Some(CallKind::Stop))),
-            ("wait", Ok(Some(CallKind::Pause))),
-            ("no", Ok(None)),
-            ("lamp", Err(NoAnswer("another word".into()))),
+            (["lamp", "Stop.", "no"], Ok(Some(CallKind::Stop))),
+            (["stop", "stop", "no"], Ok(Some(CallKind::Stop))),
+            (["lamp", "wait", "no"], Ok(Some(CallKind::Pause))),
+            (["lamp", "no", "no"], Ok(None)),
+            (["lamp", "stop", "yes"], Ok(None)),
+            (["person", "stop", "no"], Ok(None)),
+            (["lamp", "lamp", "no"], other()),
+            (["maybe", "stop", "no"], other()),
         ] {
-            let model = Scripted::new(vec![Turn::says(&[says])]);
-            let said = told_to_stop(&*model, "the little fox. Stop.", "and then the little fox");
-            assert_eq!(said.await, is, "{says}");
+            let model = Scripted::new(says.map(|word| Turn::says(&[word])).to_vec());
+            let said = told_to_stop(&*model, &heard, "and then the little fox").await;
+            assert_eq!(said, is, "{says:?}");
+            let asked = model.asked();
+            assert!(
+                !asked[0].words.contains("answer own"),
+                "a question of its own"
+            );
+            for small in &asked[1..] {
+                let differs = "What differs: \"stop\", where you said nothing else.";
+                assert!(small.words.contains(differs), "{}", small.words);
+            }
         }
     }
 

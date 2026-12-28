@@ -733,8 +733,9 @@ impl Asking {
     }
 
     /// Asks what a stop word was, by the words in the sound it was heard in. Over the lamp's own voice, with what it was `saying`
-    /// there: whether somebody told it to stop or to wait, and nothing else. Over a move alone it is the question as of a line
-    /// whose sound was like "stop" (hear-m2's count on #12964, 26 Dec). False when there is nothing to ask with.
+    /// there: whether that was said to it, was a stop or a "wait", and was no word of its own. Over a move alone it is the
+    /// question as of a line whose sound was like "stop" (hear-m2's count on #12964, 26 Dec). False when there is nothing to
+    /// ask with.
     fn ask_word(
         &self,
         bus: &Bus,
@@ -750,13 +751,17 @@ impl Asking {
             stop: true,
             ..Sounds::default()
         };
-        let heard = Heard { sounds, ..heard };
+        let heard = Heard {
+            sounds,
+            saying: saying.clone(),
+            ..heard
+        };
         let (model, told) = (Arc::clone(&self.model), questions.told.clone());
         let (word_us, first) = (word.word_us, word.first);
         self.runtime.spawn(async move {
             let began = Instant::now();
             let said = match &saying {
-                Some(saying) => for_me::told_to_stop(&*model, &heard.words, saying).await,
+                Some(saying) => for_me::told_to_stop(&*model, &heard, saying).await,
                 None => for_me::ask(&*model, &heard).await.map(for_me::To::asks),
             };
             let took = began.elapsed().as_millis();
