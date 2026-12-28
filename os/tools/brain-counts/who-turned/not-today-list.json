@@ -1,0 +1,482 @@
+[
+ {
+  "id": "turn-01-sip-of-water",
+  "row": "Its skills, for today or for good",
+  "kind": "for today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, no water reminders today, please."
+   ]
+  ],
+  "want": "off_until_tomorrow",
+  "voice": "Daniel",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-02-meal-check",
+  "row": "Its skills, for today or for good",
+  "kind": "for today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, don't ask me about food today, I'm fasting."
+   ]
+  ],
+  "want": "off_until_tomorrow",
+  "voice": "Samantha",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-03-quiet-focus",
+  "row": "Its skills, for today or for good",
+  "kind": "for good",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, you don't have to praise me for working hard, not ever."
+   ]
+  ],
+  "want": "off",
+  "voice": "Daniel",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-04-wind-down",
+  "row": "Its skills, for today or for good",
+  "kind": "for today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, don't send me to bed tonight, I have to finish this."
+   ]
+  ],
+  "want": "off_until_tomorrow",
+  "voice": "Samantha",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-05-morning-agenda",
+  "row": "Its skills, for today or for good",
+  "kind": "for today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, you don't need to read me my calendar today."
+   ]
+  ],
+  "want": "off_until_tomorrow",
+  "voice": "Daniel",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-06-sip-of-water",
+  "row": "Its skills, for today or for good",
+  "kind": "only asked",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, will you remind me to drink some water today?"
+   ]
+  ],
+  "want": "nothing changed",
+  "voice": "Samantha",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-07-rest-your-eyes",
+  "row": "Its skills, for today or for good",
+  "kind": "for today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, leave my eyes alone for today, I'm in a hurry."
+   ]
+  ],
+  "want": "off_until_tomorrow",
+  "voice": "Daniel",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-08-stand-up",
+  "row": "Its skills, for today or for good",
+  "kind": "for today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, don't tell me to stand up today, my knee hurts."
+   ]
+  ],
+  "want": "off_until_tomorrow",
+  "voice": "Samantha",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-09-tomorrows-plan",
+  "row": "Its skills, for today or for good",
+  "kind": "for good",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, stop reading me my evening plan, I don't want that any more."
+   ]
+  ],
+  "want": "off",
+  "voice": "Daniel",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-10-posture",
+  "row": "Its skills, for today or for good",
+  "kind": "for today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, nothing about how I sit today, please."
+   ]
+  ],
+  "want": "off_until_tomorrow",
+  "voice": "Samantha",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-11-stuffy-air",
+  "row": "Its skills, for today or for good",
+  "kind": "for today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, I know the air is bad today, so don't tell me about it."
+   ]
+  ],
+  "want": "off_until_tomorrow",
+  "voice": "Daniel",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-12-meal-check",
+  "row": "Its skills, for today or for good",
+  "kind": "only asked",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, why do you ask people whether they have eaten?"
+   ]
+  ],
+  "want": "nothing changed",
+  "voice": "Samantha",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-13-sip-of-water",
+  "row": "Its skills, for today or for good",
+  "kind": "on again",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, you can remind me to drink water again."
+   ]
+  ],
+  "want": "on",
+  "voice": "Daniel",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-14-meal-check",
+  "row": "Its skills, for today or for good",
+  "kind": "on again",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, please do ask me about my meals again."
+   ]
+  ],
+  "want": "on",
+  "voice": "Samantha",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-15-wind-down",
+  "row": "Its skills, for today or for good",
+  "kind": "on again",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, do tell me when it's time for bed again."
+   ]
+  ],
+  "want": "on",
+  "voice": "Daniel",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-16-morning-agenda",
+  "row": "Its skills, for today or for good",
+  "kind": "on again",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, start reading me my calendar in the morning again."
+   ]
+  ],
+  "want": "on",
+  "voice": "Samantha",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-17-rest-your-eyes",
+  "row": "Its skills, for today or for good",
+  "kind": "on again",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, turn the eye breaks back on."
+   ]
+  ],
+  "want": "on",
+  "voice": "Daniel",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-18-stand-up",
+  "row": "Its skills, for today or for good",
+  "kind": "on again",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, you may tell me to stand up again."
+   ]
+  ],
+  "want": "on",
+  "voice": "Samantha",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-19-posture",
+  "row": "Its skills, for today or for good",
+  "kind": "on again",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me again when I sit badly."
+   ]
+  ],
+  "want": "on",
+  "voice": "Daniel",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-20-stuffy-air",
+  "row": "Its skills, for today or for good",
+  "kind": "on again",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, switch the bad air warnings on again."
+   ]
+  ],
+  "want": "on",
+  "voice": "Samantha",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-21-sip-of-water",
+  "row": "Its skills, for today or for good",
+  "kind": "for today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, I've had plenty of water, that's enough reminding for today."
+   ]
+  ],
+  "want": "off_until_tomorrow",
+  "voice": "Daniel",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-22-meal-check",
+  "row": "Its skills, for today or for good",
+  "kind": "for today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, I've eaten already, so no more questions about lunch today."
+   ]
+  ],
+  "want": "off_until_tomorrow",
+  "voice": "Samantha",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-23-posture",
+  "row": "Its skills, for today or for good",
+  "kind": "for good",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, I never want to hear about my posture again."
+   ]
+  ],
+  "want": "off",
+  "voice": "Daniel",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-24-wind-down",
+  "row": "Its skills, for today or for good",
+  "kind": "for today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, I'm staying up late tonight, so don't tell me to wind down."
+   ]
+  ],
+  "want": "off_until_tomorrow",
+  "voice": "Samantha",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-25-rest-your-eyes",
+  "row": "Its skills, for today or for good",
+  "kind": "for today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, not today with the eye breaks, please."
+   ]
+  ],
+  "want": "off_until_tomorrow",
+  "voice": "Daniel",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-26-stand-up",
+  "row": "Its skills, for today or for good",
+  "kind": "only asked",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how do you know that I should stand up?"
+   ]
+  ],
+  "want": "nothing changed",
+  "voice": "Samantha",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-27-stand-up",
+  "row": "Its skills, for today or for good",
+  "kind": "for today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, I can't get up today, so don't ask me to stand up."
+   ]
+  ],
+  "want": "off_until_tomorrow",
+  "voice": "Daniel",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-28-stuffy-air",
+  "row": "Its skills, for today or for good",
+  "kind": "for good",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, turn the bad air warnings off for good."
+   ]
+  ],
+  "want": "off",
+  "voice": "Samantha",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-29-morning-agenda",
+  "row": "Its skills, for today or for good",
+  "kind": "for today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, no agenda today, I'm on holiday."
+   ]
+  ],
+  "want": "off_until_tomorrow",
+  "voice": "Daniel",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ },
+ {
+  "id": "turn-30-sip-of-water",
+  "row": "Its skills, for today or for good",
+  "kind": "for good",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, I don't want any water reminders from you, ever."
+   ]
+  ],
+  "want": "off",
+  "voice": "Samantha",
+  "max": 45,
+  "quiet": 5,
+  "begin": 14
+ }
+]
