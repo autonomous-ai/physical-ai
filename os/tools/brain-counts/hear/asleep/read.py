@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 HERE=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,HERE+'/../hint/tools'); import stt_arm_deepgram as arm
 KF=os.environ['RELAY_ENV']; P={'parakeet':'/api/v1/ai/v1/ws/parakeet/audio/transcriptions','nova':'/api/v1/ai/v1/ws/audio/transcriptions'}
 Q=[(k,x) for k,x in arm.QUERY if k not in('language','keyterm')]+[('language','en'),('keyterm','Lamp'),('keyterm','Hey Lamp')]; D=sys.argv[1]+'/'; NAME=re.compile(r"\b(lamp|lamb|lam|lamps)\b",re.I); PEOPLE=os.environ.get('PEOPLE','')
-def read(f,who):
+def read(f,who,Q=Q):
     b=arm.read_key(KF,'LAMP_SENSOR_RELAY_BASE').rstrip('/').replace('https://','wss://',1); H={'Authorization':'Token '+arm.read_key(KF,'LAMP_SENSOR_RELAY_KEY')}
     w=wave.open(f); pcm=w.readframes(w.getnframes()); s=arm.Socket(b+P[who]+'?'+urllib.parse.urlencode(Q,quote_via=urllib.parse.quote),H); s.sock.setsockopt(6,1,1); fin=[]; done=threading.Event(); end=[0]
     def rd():
