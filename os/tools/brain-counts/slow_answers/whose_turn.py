@@ -34,8 +34,12 @@ def lines(told):
             line["states"].append((at, body["state"]))
         elif topic == "call/pause" and body.get("to_others") is not None:
             line["others"].append((at, body["to_others"]))
-        elif topic == "hearing/line" and body.get("voice") is not None:
-            line["voice"] = body["voice"]
+        elif topic == "hearing/line":
+            if (body.get("sound") or {}).get("voice") is not None:
+                line["voice"] = body["sound"]["voice"]
+            # A later line puts right whose an older one was.
+            for one in body.get("voices", []):
+                known[one["of"]]["voice"] = one.get("voice")
         elif topic == "call/verdict":
             if body.get("seems_for_it") and line["seems"] is None:
                 line["seems"] = at
@@ -124,17 +128,20 @@ def test():
         (0, "call/verdict", {"line": "x", "at_us": 0, "called": {"open": False}}),
         (1_000, "hearing/turn", {"line": "a", "state": "speaking"}),
         (3_000, "hearing/turn", {"line": "a", "state": "ended"}),
-        (3_000, "hearing/line", {"line": "a", "final": True, "start_us": 1_000 * us, "sound": {"for_ms": 1_500}}),
+        (3_000, "hearing/line", {"line": "a", "final": True, "start_us": 1_000 * us, "sound": {"for_ms": 1_500, "voice": 1}}),
         (3_100, "call/verdict", {"line": "a", "at_us": 3_100 * us, "settled": True, "called": {"open": True}}),
         (3_100, "mind/decision", {"id": "d", "cause": "line", "cause_id": "a"}),
         (3_500, "hearing/turn", {"line": "b", "state": "speaking"}),
         (11_000, "hearing/turn", {"line": "b", "state": "ended"}),
+        (11_020, "hearing/line", {"line": "b", "final": True, "start_us": 3_500 * us, "sound": {"for_ms": 7_400, "voice": 1}}),
         (11_050, "call/verdict", {"line": "b", "at_us": 11_050 * us, "settled": True, "called": {"open": False}}),
         (11_400, "act/progress", {"kind": "speech", "status": "started", "cause": "d", "at_us": 11_400 * us, "took_ms": 7_400}),
         (12_000, "hearing/turn", {"line": "c", "state": "speaking"}),
+        (13_000, "hearing/line", {"line": "c", "start_us": 12_000 * us, "voices": [{"of": "b", "voice": 2}]}),
     ]
     count = tell(told)
     assert count["held"] == 1 and count["held, by a line not for it that nobody was asked about"] == 1 and count["lines"] == 1, count
+    assert count["held, by a line not for it, with another number than the asker"] == 1, count
     print("ok")
 
 
