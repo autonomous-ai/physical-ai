@@ -749,16 +749,17 @@ fn the_worlds_word_for_a_new_face_is_waited_for() {
 }
 
 /// Somebody leaves at 2 s and another sits down at 5 s, whom the world takes for the first by the time alone. At 11 s it knows better:
-/// all begins anew, alone or beside somebody (World on #13038, 28 Dec). Known again by their print they get an earlier number, and
-/// for them it goes on.
+/// all begins anew, alone or beside somebody, whether they are new or were there earlier that day (World on #13038, 28 Dec). Whoever
+/// had their own number and is known again after that goes on.
 #[test]
 fn a_number_the_world_takes_back_was_somebody_else() {
     let sat = [("f2", 0.7), ("f3", 0.1)];
     for (faces, says, does) in [
         (&sat[..1], "f2", Step::Wiped(Why::OtherFace)),
         (&sat[..], "f2", Step::Wiped(Why::OtherFace)),
+        (&sat[..1], "earlier", Step::Wiped(Why::OtherFace)),
+        (&sat[..], "earlier", Step::Wiped(Why::OtherFace)),
         (&sat[..1], "a", Step::Open),
-        (&sat[..1], "earlier", Step::Open),
     ] {
         let mut scene = Scene::owner_at(0);
         let mut keep = Keep::default();
@@ -775,5 +776,8 @@ fn a_number_the_world_takes_back_was_somebody_else() {
         assert_eq!(step(6 * S, "a"), Step::Open);
         assert_eq!(step(11 * S, says), does, "{faces:?} {says}");
         assert_eq!(step(12 * S, says), Step::Open);
+        if says == "f2" {
+            assert_eq!(step(20 * S, "earlier"), Step::Open, "known again");
+        }
     }
 }

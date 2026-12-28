@@ -19,7 +19,8 @@ it keeps anything, 120 s from the closing.)
 
 First run (28 Dec, 09:55 to 18:20, with the sitting staying the first one's until it began anew): by the id 445 of 582 anew, by the number 175 of 463, and 1
 of 288 that went on had been beside the one it was. All three bars held.
-Second run, as the program has it: 160 of 465 anew, 1 of 305. How many were a guess that the world took back neither run counted.
+Second run, as the program has it: 160 of 465 anew, 1 of 305. Third: 2 of the 305 were a guess that the world took back and told as themselves; those it knew
+from earlier that day it didn't count yet.
 
 Bars, before any run:
 - today's rule begins anew at half of its openings or more, else this is not the cause
@@ -138,8 +139,8 @@ class ByNumber:
                 self.did["begins anew: the world has no number for it"] += 1
                 self.begin(None)
         self.since = self.opened = None
-        if self.whose and self.face and self.whose != self.face and whose.get(self.face) == self.face:
-            # The world tells them as themselves now: it had only guessed.
+        if self.whose and self.face and self.whose != self.face and whose.get(self.face, self.whose) != self.whose:
+            # The world gives them another now: it had only guessed.
             self.took_back["after it went on for them" if self.by_number else "at another time"] += 1
             self.begin(None)
         if len(ids) == 1 and whose.get(ids[0], self.whose) != self.whose:
@@ -231,6 +232,9 @@ def test():
         at = 1_000_000 + n * 1000
         rows += [(at, PRESENCE, {"someone": bool(seen), "nobody_s": 0 if seen else 3}), (at + 1, FACES, {"faces": seen}), (at + 2, WORLD, whose)]
     assert dict(replay(rows)[0]["by the world's number"].took_back) == {"after it went on for them": 1}, "it was only a guess"
+    earlier = ([face("f2", 0.8)], {"f2": "ben"})
+    rows = [(at, topic, earlier[1] if topic == WORLD and body == {"f2": "f2"} else body) for at, topic, body in rows]
+    assert dict(replay(rows)[0]["by the world's number"].took_back) == {"after it went on for them": 1}, "nor was it, known from earlier"
     beside = ([face("f1"), face("f3", 0.8)], {"f1": "a", "f3": "b"})
     taken = ([face("f3", 0.8)], {"f3": "a"})
     assert play([a, beside, away, taken])[2] == 1, "the one beside them, under their number"

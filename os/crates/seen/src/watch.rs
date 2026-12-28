@@ -99,13 +99,13 @@ impl OnTrack {
     }
 
     /// Whether the world has taken the `number` back from the face `id`. Whoever comes just after somebody left has that one's
-    /// number by the time alone, until their print says otherwise: then the world tells them as themselves, by their face's own
-    /// passing id. Known again as somebody from before they get an earlier one, and that is no taking back.
+    /// number by the time alone, until their print says otherwise: then they have another, their face's own passing id or the one
+    /// they had earlier that day. Whoever had their own until then, and is known again, goes on.
     pub fn taken_back(&self, id: Option<&str>, number: Option<&str>) -> bool {
         let (Some(id), Some(number)) = (id, number) else {
             return false;
         };
-        number != id && self.number(id) == Some(id)
+        number != id && self.number(id).is_some_and(|now| now != number)
     }
 
     /// Whether whoever has the `number` is in view.
