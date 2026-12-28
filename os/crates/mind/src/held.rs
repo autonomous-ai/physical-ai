@@ -1675,6 +1675,22 @@ pub enum Cut {
 }
 
 impl Cut {
+    /// Whether `later` is the same answer cut at the same place or further on: a call over the lamp's words cuts them only
+    /// once it is known to be one, and what they answered is what they had heard by then.
+    pub(crate) fn goes_on_as(&self, later: &Self) -> bool {
+        match (self, later) {
+            (
+                Self::Off { began, goes_on, .. },
+                Self::Off {
+                    began: later,
+                    goes_on: still,
+                    ..
+                },
+            ) => (began, goes_on) == (later, still),
+            _ => self == later,
+        }
+    }
+
     /// What the model is told of it beside a line said as the lamp was at `line`.
     pub fn told(&self, line: Option<&LineWas>) -> String {
         match self {

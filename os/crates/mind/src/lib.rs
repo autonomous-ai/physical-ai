@@ -151,6 +151,17 @@ pub struct CutHeard {
     pub unheard: bool,
 }
 
+/// Whether an answer told of `cut` isn't one to a line that comes with `now`. The same answer, cut further on, is no other
+/// news: it sounded on until their words were known to be for the lamp, and they answer what they had heard of it by then.
+fn cut_otherwise(cut: &Option<CutHeard>, now: &Option<CutHeard>) -> bool {
+    match (cut, now) {
+        (Some(cut), Some(now)) => {
+            (&cut.line, cut.unheard) != (&now.line, now.unheard) || cut.heard > now.heard
+        }
+        (cut, now) => cut != now,
+    }
+}
+
 /// A line as the handler takes it: heard and settled as said to the lamp ([`aloud`]), or the chat
 /// door's one user message.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -245,7 +256,7 @@ impl Line {
             (!aloud::same_words(words, &other.words), "other_words"),
             (!self.called_as(other), "called_otherwise"),
             (*earlier != other.earlier, "an_older_line"),
-            (*cut != other.cut, "the_last_answer"),
+            (cut_otherwise(cut, &other.cut), "the_last_answer"),
             (over(was) != over(&other.was), "said_over"),
             ((who, face) != (&other.who, &other.face), "a_face"),
             (*early != other.early, "words_as_first_heard"),
@@ -1111,6 +1122,11 @@ pub trait Senses: Send + Sync + 'static {
     /// while it sounds, or where the voice doesn't say. How many of its characters were heard is none when nobody heard
     /// any of it.
     fn silent(&self) -> Option<(String, Option<u32>)> {
+        None
+    }
+    /// The line whose answer sounds now, and how many of its characters were heard so far (`voice/now`'s `heard`): none by
+    /// default, while nobody heard any of it, or where the voice doesn't say.
+    fn sounding(&self) -> Option<(String, u32)> {
         None
     }
     /// Whether the voice has the answer to `line`, and it isn't over: no longer than the voice says so.

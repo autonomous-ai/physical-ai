@@ -75,6 +75,16 @@ pub struct Rest {
 }
 
 impl Rest {
+    /// Whether `later` is the rest of the same answer, cut at the same place or further on, and there is one still.
+    fn goes_on_as(&self, later: &Self) -> bool {
+        let there = Self {
+            heard: later.heard.clone(),
+            unheard: later.unheard.clone(),
+            ..self.clone()
+        };
+        there == *later && later.heard.starts_with(&self.heard)
+    }
+
     /// What the talk is told of it in place of its words: how far they heard it, and what comes of the rest, `then`.
     fn without_its_words(&self, then: &str) -> String {
         // A program's note was said to nobody's words.
@@ -344,11 +354,13 @@ impl Mind {
     }
 
     /// The question of the rest for `line` and what is kept now: `asked` already, or asked now. The same words about the same
-    /// rests are asked of once.
+    /// rests are asked of once, also where one was said on a little before its cut.
     pub(crate) fn rest_asked(&self, asked: Option<Asking>, line: &Line) -> Option<Asking> {
         let rests = self.held.rests();
         let same = asked.filter(|asked| {
-            asked.rests == rests
+            let same = |(asked, now): (&Rest, &Rest)| asked.goes_on_as(now);
+            asked.rests.len() == rests.len()
+                && asked.rests.iter().zip(&rests).all(same)
                 && crate::aloud::same_words(&asked.words, &line.said().theirs().words())
         });
         same.or_else(|| self.ask_rest(line, rests))
@@ -381,6 +393,9 @@ impl Mind {
         };
         *begun = Some(crate::begun::after(came, pieces));
         let (rest, wants) = wanted?;
+        // As it was cut in the end.
+        let mut kept = self.held.rests().into_iter();
+        let rest = (kept.find(|kept| kept.decision == rest.decision)).unwrap_or(rest);
         let waits = self.waits_for_them_to_go(&rest);
         if wants == Wants::Rest && !waits {
             return Some(rest);

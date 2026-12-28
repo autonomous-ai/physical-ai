@@ -105,6 +105,28 @@ struct Left {
     follows: Option<crate::rest::Rest>,
 }
 
+impl Left {
+    /// Whether an answer told this is one to `now` too: all is the same, but the answer that was cut may have gone on
+    /// a little before its cut ([`Cut::goes_on_as`]).
+    fn holds_for(&self, now: &Self) -> bool {
+        let Self {
+            cut,
+            held,
+            open,
+            which,
+            questions,
+            answered,
+            follows,
+        } = self;
+        let held = match (held, &now.held) {
+            (Some(held), Some(now)) => held.goes_on_as(now),
+            (held, now) => held == now,
+        };
+        held && (cut, open, which) == (&now.cut, &now.open, &now.which)
+            && (questions, answered, follows) == (&now.questions, &now.answered, &now.follows)
+    }
+}
+
 /// What the line is told of the last answer: a "wait", or else the lines whose answer nobody heard, or else any other
 /// cut.
 fn either(cut: Option<Cut>, open: Vec<held::StillOpen>) -> (Option<Cut>, Vec<held::StillOpen>) {
@@ -455,8 +477,8 @@ impl Mind {
     async fn begun(&self, line: Line) -> Begun {
         let (at, forgot_us) = (Instant::now(), self.senses.forgot_us());
         let calls = self.held.calls();
-        // The answer before may stand still under these very words. Its end tells how much of it was heard, and comes
-        // only once they are known to be for the lamp.
+        // The answer before may stand still under these very words, or sound on. Its end tells how much of it was heard,
+        // and comes only once they are known to be for the lamp.
         let stands = self.stands(&line.line);
         let line = (self.with_the_waiting(line, stands.as_ref())).for_talk(self);
         let mut read = self.read_for(&line).await;
@@ -602,7 +624,7 @@ impl Mind {
             Some("called_otherwise")
         } else if let Some(what) = as_heard_now.told_otherwise(line) {
             Some(what)
-        } else if begun.left != left || !nothing_new(&begun.own, &own) {
+        } else if !begun.left.holds_for(&left) || !nothing_new(&begun.own, &own) {
             Some("something_said")
         } else if begun.care != care {
             Some("the_care_line")
@@ -880,7 +902,7 @@ impl Mind {
         let act = act.filter(|cut| open.is_empty() && for_this(cut, line));
         Left {
             which: self.asked_which(line),
-            questions: self.open_questions(line, stands.and_then(|stands| stands.said.as_ref())),
+            questions: self.open_questions(line, stands),
             cut: cut.is_some_and(|cut| self.spoken.is_last(&cut)),
             held: held.or(act),
             answered: None,
@@ -902,20 +924,23 @@ impl Mind {
 
     /// What somebody was asked before `line` and hasn't answered, as [`Self::asked_which`]: the one it can
     /// answer first, which is the last of those that are theirs to answer. None of a question nobody heard
-    /// or that is over, and none to words that may mean harm, which wait for nothing. `said`: what was heard of an
-    /// answer whose end the voice hasn't told yet.
-    fn open_questions(&self, line: &Line, said: Option<&Own>) -> Vec<Asked> {
+    /// or that is over, and none to words that may mean harm, which wait for nothing. `stands`: where an answer is
+    /// whose end the voice hasn't told yet.
+    fn open_questions(&self, line: &Line, stands: Option<&Stands>) -> Vec<Asked> {
         // Words that didn't come may be the answer: they can be said again.
         if line.is_note() || !line.worded() || line.care {
             return Vec::new();
         }
         let (mut own, now_us) = (self.senses.own_lines(), clock::now_us());
-        own.extend(said.cloned());
+        own.extend(stands.and_then(|stands| stands.said.clone()));
         let forgot_us = self.senses.forgot_us();
+        // Where the answer before is by now is only looked at: it may go on, and its question be heard whole.
         let mut open = self
             .asked_first
             .lock()
-            .map(|mut open| {
+            .map(|mut kept| {
+                let mut looked_at = stands.map(|_| kept.clone());
+                let open = looked_at.as_mut().unwrap_or(&mut kept);
                 // Keep the receipt with this occurrence, including when the reply
                 // is about something else and the question stays open.
                 open.retain_mut(|asked| {

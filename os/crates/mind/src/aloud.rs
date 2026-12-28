@@ -594,7 +594,7 @@ pub(crate) struct OnItsWay {
 }
 
 /// What the end of the answer before would tell the next line, were it to come now: the voice stands still in it, as
-/// somebody speaks. Only looked at: they may be speaking to somebody else, and then it goes on.
+/// somebody speaks, or says it. Only looked at: they may be speaking to somebody else, and then it goes on.
 pub(crate) struct Stands {
     cut: CutHeard,
     /// Its lines, which wait again when nobody heard any of it.
@@ -751,11 +751,13 @@ impl Mind {
         }
     }
 
-    /// Where the voice stands still in the answer before, while somebody speaks. None while it sounds, once it is
-    /// over, or where the voice doesn't say; nor of an answer to `line` itself, the one they are saying.
+    /// Where the voice is in the answer before: where it stands still, as somebody speaks, or how far it has come as it
+    /// sounds. None once it is over, or where the voice doesn't say; nor of an answer to `line` itself, the one they are
+    /// saying.
     pub(crate) fn stands(&self, line: &str) -> Option<Stands> {
         let theirs = line;
-        let (line, at) = self.senses.silent()?;
+        let sounding = || self.senses.sounding().map(|(line, at)| (line, Some(at)));
+        let (line, at) = self.senses.silent().or_else(sounding)?;
         let on_its_way = self.on_its_way.lock().ok()?;
         let mut way = on_its_way.iter();
         let way = way.find(|way| way.line == line && line != theirs)?;

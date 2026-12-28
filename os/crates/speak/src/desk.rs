@@ -788,6 +788,15 @@ impl Desk {
         (saying.ask.answers() && self.quiet(saying)).then(heard)
     }
 
+    /// How many of the characters of the answer to that line were heard so far, whether it stands still or sounds (contract
+    /// 0.NEW): a call over it cuts it a little later, and the answer to that call is begun before. None while nobody heard
+    /// any of it.
+    pub fn heard(&self) -> Option<u32> {
+        let saying = self.asks.iter().find(|saying| saying.answers_somebody())?;
+        let begun = saying.begun.filter(|_| saying.ask.answers());
+        begun.map(|_| saying.words.characters_heard())
+    }
+
     /// The ask that sounds.
     pub fn sounds(&self) -> Option<&str> {
         self.asks.first().map(|saying| saying.ask.id.as_str())

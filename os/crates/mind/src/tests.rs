@@ -17940,6 +17940,8 @@ struct Room {
     owed: std::sync::atomic::AtomicBool,
     /// The answer to that line stands still, and so much of it was heard.
     silent: Mutex<Option<Option<u32>>>,
+    /// It sounds, and so much of it was heard.
+    sounding: Mutex<Option<u32>>,
     /// What the voice has told of its own lines.
     told: Mutex<Vec<Own>>,
     /// The lines the ears brought, and whom the newest was said to.
@@ -18026,6 +18028,9 @@ impl Senses for Room {
     }
     fn silent(&self) -> Option<(String, Option<u32>)> {
         self.answering_now().zip(*self.silent.lock().unwrap())
+    }
+    fn sounding(&self) -> Option<(String, u32)> {
+        self.answering_now().zip(*self.sounding.lock().unwrap())
     }
     fn asked_beside(&self, _line: &str) -> bool {
         self.beside.load(Ordering::SeqCst)
@@ -27003,17 +27008,22 @@ async fn the_voice_ends(
 
 /// Somebody says the next thing while the lamp still answers the last: the voice stands still, and tells how far they
 /// heard it only once their line is settled. The talk begun at the pause is told that already, so it is the answer: six
-/// of 110 were thrown away for it (the test lamp, 26 Dec, #12992). Where the end is another one it is asked anew.
+/// of 110 were thrown away for it (the test lamp, 26 Dec, #12992). Said over the sounding lamp it is cut only at the
+/// verdict, a little further on than the early talk was told: that is the answer too (27 of 29 were lost for it, 28 Dec,
+/// #13006). Where the end is another one it is asked anew.
 #[tokio::test]
 async fn a_talk_begun_over_an_answer_is_told_where_that_stands() {
     let words = "Once there was a ship. It sailed all night.";
-    for (begun, heard, end, asks) in [
-        (true, 18, (Went::Cut, 18), 2),
-        (true, 0, (Went::Cut, 0), 2),
-        (false, 0, (Went::Dropped, 0), 2),
-        // It went on beside a line of somebody else's meanwhile.
-        (true, 18, (Went::Cut, 26), 3),
-        (true, 18, (Went::Did, 35), 3),
+    for (begun, sounds, heard, end, asks) in [
+        (true, false, 18, (Went::Cut, 18), 2),
+        (true, false, 0, (Went::Cut, 0), 2),
+        (false, false, 0, (Went::Dropped, 0), 2),
+        // It went on until their words were known to be for the lamp.
+        (true, false, 18, (Went::Cut, 26), 2),
+        (true, true, 18, (Went::Cut, 26), 2),
+        // They heard all of it in the end.
+        (true, false, 18, (Went::Did, 35), 3),
+        (true, true, 18, (Went::Did, 35), 3),
     ] {
         let turns = vec![
             Turn::says(&[words]),
@@ -27029,7 +27039,11 @@ async fn a_talk_begun_over_an_answer_is_told_where_that_stands() {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
         *room.answering.lock().unwrap() = Some("h-1.2-3".to_owned());
-        *room.silent.lock().unwrap() = Some(begun.then_some(heard));
+        if sounds {
+            *room.sounding.lock().unwrap() = Some(heard);
+        } else {
+            *room.silent.lock().unwrap() = Some(begun.then_some(heard));
+        }
         let next = said_ago("h-1.2-4", "is it long?", 1);
         mind.begin(next.clone(), &tokio::runtime::Handle::current());
         asked_times(&model, 2).await;
@@ -27044,8 +27058,65 @@ async fn a_talk_begun_over_an_answer_is_told_where_that_stands() {
         .expect("it ends");
         assert!(yes.is_some());
         answered.await.unwrap();
-        assert_eq!(model.asked().len(), asks, "{begun} {heard} {end:?}");
+        assert_eq!(
+            model.asked().len(),
+            asks,
+            "{begun} {sounds} {heard} {end:?}"
+        );
     }
+}
+
+/// A line over the lamp's question, begun while only half of it was heard: the early look leaves the question as it is.
+/// Said to somebody else, the lamp asks on, and a yes to the whole question counts.
+#[tokio::test]
+async fn an_early_look_at_a_half_heard_question_leaves_it_whole() {
+    let turns = vec![Turn::says(&["Shall I turn off?"]), Turn::says(&["Mm."])];
+    let (mind, model, room, stage, _) = in_a_room(Room::default(), None, turns);
+    let answered = tokio::spawn({
+        let (mind, off) = (mind.clone(), said_ago("h-1.2-3", "turn yourself off", 2));
+        async move { mind.hear_aloud(off).await }
+    });
+    while mind.on_its_way.lock().unwrap().is_none() {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let off = Asked {
+        of: For::Call {
+            call: Call {
+                id: "c-1".into(),
+                name: acts::FORGET_ME.into(),
+                args: json!({}),
+            },
+            on_no: None,
+        },
+        whether: "whether to turn yourself off".into(),
+        will: None,
+        whose: crate::asked_first::Whose::Anybody,
+        while_last: false,
+        line: "h-1.2-3".into(),
+        at_us: crate::clock::now_us(),
+        skill_files: None,
+        first_us: crate::clock::now_us(),
+        said: true,
+        partial: false,
+        question: "Shall I turn off?".into(),
+    };
+    mind.asked_first.lock().unwrap().push(off.clone());
+    *room.answering.lock().unwrap() = Some("h-1.2-3".to_owned());
+    *room.sounding.lock().unwrap() = Some(6);
+    let salt = said_ago("h-1.2-4", "can you pass me the salt?", 1);
+    mind.begin(salt, &tokio::runtime::Handle::current());
+    asked_times(&model, 2).await;
+    mind.drop_begun("h-1.2-4", "not_called");
+    assert_eq!(*mind.asked_first.lock().unwrap(), [off]);
+    the_voice_ends(
+        &stage,
+        &room,
+        "Shall I turn off?",
+        "h-1.2-3",
+        (Went::Did, 14),
+    )
+    .await;
+    answered.await.unwrap();
 }
 
 /// They spoke to somebody else, and the answer went on to its end: that it stood still meanwhile leaves nothing behind.

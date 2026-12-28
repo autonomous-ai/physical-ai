@@ -1492,7 +1492,8 @@ fn it_answers_a_line_from_when_that_is_known_to_be_for_it() {
 }
 
 /// While somebody speaks the answer stands still, and where that is, is what its end tells once they are known to speak to
-/// the lamp (contract 0.405). Spoken to somebody else, it goes on, and stands nowhere.
+/// the lamp (contract 0.405). Spoken to somebody else, it goes on, and stands nowhere. How far it has come is known all
+/// the while (contract 0.NEW).
 #[test]
 fn where_an_answer_stands_is_what_its_end_tells() {
     for before in [0, 40] {
@@ -1503,10 +1504,14 @@ fn where_an_answer_stands_is_what_its_end_tells() {
             room.desk.ask(minds("a"), whole).unwrap();
             room.steps(before);
             assert_eq!(room.desk.silent(), None, "it sounds");
+            let so_far = room.desk.heard();
+            assert_eq!(so_far.is_some_and(|heard| heard > 0), before > 0);
             room.desk.talks(of_line("l-2", TurnState::Speaking, None));
             room.steps(30);
             let stands = room.desk.silent().expect("it stands still");
             assert_eq!(stands.is_some_and(|heard| heard > 0), before > 0);
+            assert_eq!(room.desk.heard(), stands);
+            assert!(so_far <= stands);
             assert_eq!(room.desk.answers(), Some(("l-1", false)));
             room.steps(30);
             assert_eq!(room.desk.silent(), Some(stands));

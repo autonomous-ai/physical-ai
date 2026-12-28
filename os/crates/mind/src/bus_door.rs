@@ -1335,6 +1335,11 @@ impl Senses for BusSenses {
         let now = now.find(|now| now.silent && now.check().is_ok())?;
         Some((now.answers?, now.heard))
     }
+    fn sounding(&self) -> Option<(String, u32)> {
+        let now = self.voice_now()?;
+        let sounds = !now.silent && now.check().is_ok();
+        now.answers.zip(now.heard).filter(|_| sounds)
+    }
     fn voice_has(&self, line: &str) -> bool {
         let now = self.voice_now();
         now.is_some_and(|now| !now.owed && now.answers.as_deref() == Some(line))

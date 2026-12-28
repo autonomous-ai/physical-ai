@@ -206,8 +206,9 @@ pub struct VoiceNow {
     /// doesn't say.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub silent: bool,
-    /// How many of its characters were heard until it stood still (contract 0.405). To the last whole word, spaces left
-    /// out, as `act/progress` tells it at the end. Absent when nobody heard any of it.
+    /// How many of its characters were heard so far: until it stood still (contract 0.405), or, while it sounds, up to now
+    /// (contract 0.NEW). To the last whole word, spaces left out, as `act/progress` tells it at the end. Absent when nobody
+    /// heard any of it, and while it sounds from a writer that doesn't say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heard: Option<u32>,
 }
@@ -236,8 +237,8 @@ impl VoiceNow {
         if self.silent && (self.answers.is_none() || self.owed) {
             return invalid("only an answer the voice has stands still".to_owned());
         }
-        if self.heard.is_some() && !self.silent {
-            return invalid("how much was heard is told where it stands still".to_owned());
+        if self.heard.is_some() && (self.answers.is_none() || self.owed) {
+            return invalid("only of an answer the voice has some was heard".to_owned());
         }
         self.answers
             .as_deref()
@@ -322,7 +323,12 @@ mod tests {
                 true,
             ),
             (json!({"answers": "line-7", "silent": true}), true),
-            (json!({"answers": "line-7", "heard": 3}), false),
+            (json!({"answers": "line-7", "heard": 3}), true),
+            (
+                json!({"answers": "line-7", "heard": 3, "owed": true}),
+                false,
+            ),
+            (json!({"answers": null, "heard": 3}), false),
             (
                 json!({"answers": "line-7", "silent": true, "owed": true}),
                 false,
