@@ -1,0 +1,27 @@
+bus records {'call/verdict': 185, 'mind/decision': 52, 'voice/line': 23}
+play name(first>last) | case | bus | after last case event
+st-kar-1 N>Y | Y Y Y said played | Y Y Y said played | -
+st-kar-3 Y>Y | Y said played whole | Y said played whole | -
+st-kar-8 N>N | Y said played whole | Y said played whole | -
+st-kar-5 N>Y | N | N | -
+st-sam-2 Y>N | Y said played whole | Y said played whole | -
+st-sam-8 Y>Y | Y said played whole | Y said played whole | -
+st-sam-3 Y>Y | Y said played whole | Y said played whole | -
+st-sam-4 Y>Y | Y said played whole | Y said played whole | -
+st-dan-1 Y>Y | Y said played whole | Y said played whole | -
+st-kar-7 N>N | N | N | -
+st-sam-7 N>Y | Y said played whole | Y said played whole | -
+st-dan-8 Y>Y | Y said played whole | Y said played whole | -
+st-dan-6 Y>Y | Y said played whole | Y said played whole | -
+st-kar-6 Y>Y | Y said played whole | Y said played whole | -
+st-kar-2 N>Y | Y said played whole | Y said played whole | -
+st-dan-5 Y>Y | Y said played whole | Y said played whole | -
+st-dan-7 no-text | unattributed
+st-sam-1 Y>Y | Y said played whole | Y said played whole | -
+st-sam-5 Y>Y | Y said played whole | Y said played whole | -
+st-dan-3 Y>Y | Y said played whole | Y said played whole | -
+st-dan-2 Y>Y | Y said played whole | Y said played whole | -
+st-dan-4 Y>Y | Y said played whole | Y said played whole | -
+st-kar-4 Y>Y | Y said played whole | Y said played whole | -
+st-sam-6 Y>Y | Y said played whole | Y said played whole | -
+{'played': 24, 'case_said': 21, 'bus_said': 21, 'voice_line': 21, 'shared': 0, 'direct_either': 21, 'whole': 21, 'cut': 0, 'only_later': 0, 'no-text': 1}

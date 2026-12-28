@@ -1,0 +1,8 @@
+## the PM's evening on 5a6dec2bbd; the journal moved back by run.json's offset_ms (381), else no pause fits
+50 pauses
+
+| by whom it was read | pauses | until it asks: middle, nine in ten | the pause: middle, nine in ten | the reader: middle, nine in ten | the way: middle, nine in ten |
+|---|---:|---:|---:|---:|---:|
+| all | 50 | 517, 604 | 208, 210 | 302, 384 | 8, 12 |
+| nova | 44 | 521, 604 | 209, 210 | 303, 384 | 8, 12 |
+| parakeet | 6 | 387, 443 | 208, 210 | 171, 226 | 9, 22 |
