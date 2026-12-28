@@ -3474,6 +3474,7 @@ dependencies = [
  "pai-care",
  "pai-env",
  "pai-expression",
+ "pai-gate",
  "pai-ipc",
  "pai-light",
  "pai-local-time",

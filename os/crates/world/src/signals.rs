@@ -301,7 +301,7 @@ impl Signals {
         let valid = senses.check().is_ok();
         let fresh = at_us.saturating_sub(self.camera_at) <= us(GateSenses::LASTS);
         let was_open = fresh && self.now.camera;
-        self.now.camera = valid && senses.open;
+        self.now.camera = valid && senses.may_see();
         let why = match (valid && !senses.open, senses.why.as_deref()) {
             (true, Some("slide")) => Some(EyesShutBy::Slide),
             (true, Some("muted")) => Some(EyesShutBy::Mute),

@@ -1281,6 +1281,14 @@ impl GateSenses {
         self.open && self.why.as_deref() != Some(Self::TOUCHED)
     }
 
+    /// Whether it sleeps because somebody sent it to sleep, also while a hand has opened its ears.
+    pub fn asleep(&self) -> bool {
+        matches!(
+            self.why.as_deref(),
+            Some(Self::PUT_TO_SLEEP | Self::TOUCHED)
+        )
+    }
+
     pub fn check(&self) -> Result<(), Invalid> {
         match &self.why {
             Some(why) => check_code("why", why),

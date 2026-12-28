@@ -1963,15 +1963,15 @@ impl World {
 
     /// The camera is open, or shut: the ids of the faces it saw are nobody's once it opens again.
     pub fn camera(&mut self, senses: &pai_msgs::GateSenses, at_us: u64) {
-        if !self.signals.gate_open(at_us) || !senses.open || senses.check().is_err() {
+        if !self.signals.gate_open(at_us) || !senses.may_see() || senses.check().is_err() {
             (self.grown.gate_since, self.grown.ready_since) = (None, None);
             self.hearing_stopped();
         }
-        if senses.open && senses.check().is_ok() {
+        if senses.may_see() && senses.check().is_ok() {
             self.grown.gate_since.get_or_insert(at_us);
         }
         self.signals.camera(senses, at_us);
-        if !senses.open {
+        if !senses.may_see() {
             self.mouths.forget(at_us);
             self.grown.camera_shut_us = at_us;
         }

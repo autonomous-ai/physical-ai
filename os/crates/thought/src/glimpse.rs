@@ -204,12 +204,11 @@ impl Permit {
         let senses = senses.filter(|senses| senses.check().is_ok());
         let until = now + pai_msgs::GateSenses::LASTS.saturating_sub(waited);
         self.until = (senses.as_ref())
-            .is_some_and(|senses| senses.open)
+            .is_some_and(pai_msgs::GateSenses::may_see)
             .then_some(until);
-        let asleep = |senses: &pai_msgs::GateSenses| {
-            !senses.open && senses.why.as_deref() == Some(pai_msgs::GateSenses::PUT_TO_SLEEP)
-        };
-        self.sent_to_sleep = senses.as_ref().is_some_and(asleep).then_some(until);
+        self.sent_to_sleep = (senses.as_ref())
+            .is_some_and(pai_msgs::GateSenses::asleep)
+            .then_some(until);
     }
 
     /// Whether it sleeps because somebody told it to: not for the slide or a mute.

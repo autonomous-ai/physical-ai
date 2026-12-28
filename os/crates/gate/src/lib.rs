@@ -217,15 +217,15 @@ impl Gate {
     /// Whether `verdict`, for good, says that somebody spoke to the lamp since it was told to wait, or
     /// that the "wait" was none.
     fn spoken_to(&mut self, verdict: &CallVerdict) {
-        // A line after a touch in its sleep: for the lamp, it wakes. A "stop" is for what sounds.
-        if let Some(ajar) = &mut self.ajar
+        // A line after a touch in its sleep: for the lamp, it wakes. A "stop" is for what sounds. By the settled word alone:
+        // the first is said as the line begins, before anybody knows whether it has words at all.
+        if verdict.settled
+            && let Some(ajar) = &mut self.ajar
             && ajar.line.as_ref() == Some(&verdict.line)
         {
             let stops = matches!(verdict.kind, Some(CallKind::Stop | CallKind::Pause));
             self.spoken_awake |= verdict.called.open && !stops;
-            if self.spoken_awake || verdict.settled {
-                ajar.line = None;
-            }
+            ajar.line = None;
         }
         let waits = verdict.kind == Some(CallKind::Pause);
         self.told_to_wait.take_if(|told| {

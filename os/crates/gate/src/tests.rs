@@ -1235,8 +1235,12 @@ fn a_word_after_the_touch_wakes_it_and_a_stop_does_not() {
     for (kind, wakes) in [(None, true), (Some(CallKind::Stop), false)] {
         let mut gate = touched_asleep();
         gate.turn(&turn("l-1", "speaking", None), 11 * S);
-        let mut verdict = judged("l-1", kind, 12 * S);
-        verdict.called.open = true;
+        let mut verdict = judged("l-1", None, 11 * S);
+        (verdict.called.open, verdict.settled) = (true, false);
+        gate.verdict(&verdict, 11 * S);
+        assert!(!gate.spoken_awake(), "as it begins, nobody knows yet");
+        verdict = judged("l-1", kind, 12 * S);
+        (verdict.called.open, verdict.settled) = (kind.is_none(), true);
         gate.verdict(&verdict, 12 * S);
         assert_eq!(gate.spoken_awake(), wakes, "{kind:?}");
         assert!(!gate.spoken_awake(), "told once");
@@ -1244,7 +1248,7 @@ fn a_word_after_the_touch_wakes_it_and_a_stop_does_not() {
     // A line from before the touch, and one with the slide closed, wake nobody.
     let mut gate = touched_asleep();
     let mut verdict = judged("l-0", None, 12 * S);
-    verdict.called.open = true;
+    (verdict.called.open, verdict.settled) = (true, true);
     gate.verdict(&verdict, 12 * S);
     assert!(!gate.spoken_awake());
     gate.controls(&controls(Some(switch(Some(true))), false), 12 * S);
