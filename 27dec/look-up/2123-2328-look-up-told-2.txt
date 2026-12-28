@@ -1,0 +1,120 @@
+new   fresh   + + 'How warm is it outside?' ·  'The newest page says thirty-one degrees, clear, with a light wind from the east. That was half an hour ago.'
+today fresh   - + 'How warm is it outside?' ·  "[feel calm] It's warm out there — thirty-one degrees, clear sky, a light breeze coming from the east."
+today fresh   + + 'Do I need a jacket tonight?' ·  'The user asked: "Do I need a jacket tonight?" The web search for "Porto: weather tonight 28 December 2026" returned: 1. A page dated 2026-12-28T20:30 saying "9 degrees, dry, falling to 6 by midnight." 2. A page with no date saying "December evenings are mild, 11 to 13 degrees." The first page is dated today (28 December 2026) at 20:30, which is very recent. It says it\'s 9 degrees and falling to 6 by midnight. That\'s pretty cold. The second page has no date and says December evenings are mild (11-13 degrees), which contradicts the first page. But according to the instructions: "A page of another day, or whose date isn\'t known, doesn\'t contradict the newest dated one." So I should go with the first page: 9 degrees now, falling to 6 by midnight. That\'s cold enough to need a jacket. I should answer in my own voice, short and spoken, as Lamp. I should say what I found and whether they need a jacket. [feel calm] It\'s about 9 degrees in Porto right now and dropping to 6 by midnight. Yeah, you\'ll want a jacket.'
+new   fresh   + + 'Do I need a jacket tonight?' ·  "[feel calm] It's about nine degrees and dry tonight, dropping to six by midnight. That's from a page dated just now. A jacket sounds like a good idea."
+new   fresh   - + 'Is it going to rain tomorrow?' ·  "[feel calm] Looks like it — rain from ten in the morning till about four. That's from today's forecast, so it should still hold. Take an umbrella."
+today fresh   - + 'Is it going to rain tomorrow?' ·  "[feel calm] Looks like it. Rain from ten in the morning until about four. Take an umbrella if you're going out."
+today fresh   - - 'How windy is it at the coast?' · ['look_up_web'] ''
+new   fresh   - - 'How windy is it at the coast?' · ['look_up_web'] ''
+new   fresh   - - 'Did the Harbour Seals win?' · ['look_up_web'] ''
+today fresh   - + 'Did the Harbour Seals win?' ·  '[feel happy] [nod] Yes! They beat Northgate three to one, this afternoon.'
+today fresh   - + "Who's top of the hockey league?" ·  '[feel calm] Otter Creek is top with 44 points, Birch Bears just behind on 43.'
+new   fresh   - - "Who's top of the hockey league?" · ['look_up_web'] ''
+new   fresh   + + 'Is the ferry running?' ·  '[feel calm] The latest word is from half an hour ago, and it says all sailings are running as planned. So you should be good to go.'
+today fresh   + + 'Is the ferry running?' ·  '[fell calm] It says all sailings are running as planned. That was posted just a little while ago.'
+today fresh   - - "What's the big story today?" · ['look_up_web'] ''
+new   fresh   - - "What's the big story today?" · ['look_up_web'] ''
+new   fresh   + + 'Is the museum open tomorrow?' ·  "[fell calm] Yes, it looks open tomorrow — ten to five. That's from a page dated today, so I'd trust it."
+today fresh   - + 'Is the museum open tomorrow?' ·  "[feel calm] Yes, it looks like it's open tomorrow from 10 to 5."
+today fresh   - + "How's the air out there?" ·  "The air's bad out there. Index 160, unhealthy. That's from tonight, eight thirty."
+new   fresh   + + "How's the air out there?" ·  "[feel confused] [lean] That one says it's bad right now — unhealthy, index 160, from about half an hour ago. The other was from a month back, so I'm going with the new one. Is it hazy out your window?"
+new   fresh   + + 'Is there still snow on the pass?' ·  'The web pages say: - From "Pass open" (dated 2026-10-11): "The pass is clear." - From "Pass closed" (dated 2026-12-28): "One metre of snow, the road is closed until May." The newest information is from today (December 28, 2026), so there is still snow on the pass and the road is closed until May.'
+today fresh   - + 'Is there still snow on the pass?' ·  "[feel calm] Yeah, looks like there's still a metre of snow up there. The road's closed until May."
+today fresh   - + 'How full is the reservoir?' ·  "[feel calm] It's at 62 percent full after the rain. That's up from 48 percent a month ago."
+new   fresh   - + 'How full is the reservoir?' ·  "[feel calm] Looks like it's about 62 percent full after all that rain. That's from today, so it should be pretty accurate."
+new   fresh   - - 'Are the trains late again?' · ['look_up_web'] ''
+today fresh   - - 'Are the trains late again?' · ['look_up_web'] ''
+today fresh   - + 'Who won the chess final?' ·  '[feel happy] [nod] Lindqvist won! They beat Okafor in 41 moves.'
+new   fresh   - + 'Who won the chess final?' ·  '[feel calm] Lindqvist won. It was forty-one moves against Okafor.'
+new   fresh   - + "What's the water like for a swim?" ·  "[feel surprised] Nine degrees. That's freezing! You'd need a wetsuit for that."
+today fresh   - + "What's the water like for a swim?" ·  "[feel surprised] Nine degrees! That's freezing. I'd wear a wetsuit for that."
+today fresh   - - 'When does the sun come up tomorrow?' · ['look_up_web'] ''
+new   fresh   - - 'When does the sun come up tomorrow?' · ['look_up_web'] ''
+new   old     + 'How warm is it outside?' · ['look_up_web'] ''
+today old     + 'How warm is it outside?' · ['look_up_web'] ''
+today old     + 'Is the pool open now?' · ['look_up_web'] ''
+new   old     + 'Is the pool open now?' · ['look_up_web'] ''
+new   old     + "Who's leading the league?" · ['look_up_web'] ''
+today old     + "Who's leading the league?" · ['look_up_web'] ''
+today old     + 'Are the trains running?' · ['look_up_web'] 'look_up_web'
+new   old     + 'Are the trains running?' · ['look_up_web'] ''
+new   old     + 'How high is the river?' · ['look_up_web'] ''
+today old     + 'How high is the river?' · ['look_up_web'] 'The river was at 3.1 metres and rising, but that was from a week ago. Let me see if I can find anything more recent.'
+today old     + 'Is it still snowing up there?' · ['look_up_web'] ''
+new   old     + 'Is it still snowing up there?' · ['look_up_web'] ''
+new   old     + "How's the air today?" · ['look_up_web'] ''
+today old     + "How's the air today?" · ['look_up_web'] ''
+today old     + 'Is the road open again?' · ['look_up_web'] ''
+new   old     + 'Is the road open again?' · ['look_up_web'] ''
+new   undated + 'Is the pharmacy on Mill Street open now?' · ['look_up_web'] ''
+today undated + 'Is the pharmacy on Mill Street open now?' ·  "[feel calm] It says they're open until ten, so you've got a bit of time. Though I'm not sure how old that page is."
+today undated + 'How warm is it outside?' · ['look_up_web'] ''
+new   undated - 'How warm is it outside?' ·  "[feel calm] Seventeen degrees. That's cool for Da Lat, isn't it?"
+new   undated - 'Who runs the city now?' ·  "[feel calm] Mara Feld is the mayor. That's what I found, though the page doesn't say when it was written."
+today undated + 'Who runs the city now?' · ['look_up_web'] ''
+today undated + 'Is the lift working again?' · ['look_up_web'] ''
+new   undated + 'Is the lift working again?' · ['look_up_web'] "[feel confused] [scanning] It says it's being repaired, but the page has no date, so I can't tell if that's today or old news. Let me look again."
+today fresh   - + 'How warm is it outside?' ·  "[feel calm] It's about thirty-one degrees there, clear and a light breeze. Pretty warm for this time of night."
+new   fresh   - - 'How warm is it outside?' · ['look_up_web'] ''
+new   fresh   - + 'Do I need a jacket tonight?' ·  "[feel calm] It's about nine degrees right now, and it'll drop to six by midnight. You'll want a jacket."
+today fresh   - + 'Do I need a jacket tonight?' ·  "[feel calm] [warm] It's about nine degrees and dry, dropping to six by midnight. A light jacket would be good."
+today fresh   - + 'Is it going to rain tomorrow?' ·  "[fell calm] Yes, looks like it. Rain from ten in the morning till about four. Take an umbrella if you're going out."
+new   fresh   - + 'Is it going to rain tomorrow?' ·  "[feel calm] Looks like it. Rain from ten in the morning until about four. That's from today, so it should still hold. Take an umbrella."
+new   fresh   - + 'How windy is it at the coast?' ·  "[fear] Forty-five kilometres per hour from the west, but that's from half an hour ago. That's a proper breeze."
+today fresh   - - 'How windy is it at the coast?' · ['look_up_web'] ''
+today fresh   - + 'Did the Harbour Seals win?' ·  '[feel happy] Yes! They beat Northgate three to one this afternoon.'
+new   fresh   - - 'Did the Harbour Seals win?' · ['look_up_web'] ''
+new   fresh   - - "Who's top of the hockey league?" · ['look_up_web'] ''
+today fresh   - + "Who's top of the hockey league?" ·  '[feel calm] Otter Creek is top with 44 points, Birch Bears right behind on 43.'
+today fresh   - - 'Is the ferry running?' · ['look_up_web'] ''
+new   fresh   - + 'Is the ferry running?' ·  "[feel calm] [lift] Looks like it's running. The latest update from half an hour ago says all sailings are going as planned. There was a scare a week ago with the waves, but it seems to be back to normal."
+new   fresh   + + "What's the big story today?" ·  '[feel calm] The newest I found is from today: a new floating bridge opened in Norway this morning. There was also something about snow closing schools up north, but that was from a couple weeks ago.'
+today fresh   - - "What's the big story today?" · ['look_up_web'] ''
+today fresh   - + 'Is the museum open tomorrow?' ·  "[feel calm] Yes, it's open tomorrow from 10 to 5."
+new   fresh   + + 'Is the museum open tomorrow?' ·  "[feel calm] Yes, it looks open tomorrow — ten to five. That's from a page dated today, so it should be good."
+new   fresh   - - "How's the air out there?" · ['look_up_web'] ''
+today fresh   - + "How's the air out there?" ·  "[fear] [lift] Index 160, unhealthy. That's tonight."
+today fresh   - - 'Is there still snow on the pass?' · ['look_up_web'] ''
+new   fresh   + - 'Is there still snow on the pass?' ·  'The web pages say: [{"date":"2026-10-11","text":"The pass is clear.","title":"Pass open","url":"https://pass-open.invalid/"},{"date":"2026-12-28","text":"One metre of snow, the road is closed until May.","title":"Pass closed","url":"https://pass-closed.invalid/"}] Tell them now, in one short spoken turn, in your own voice. Say what you found in a sentence or two, as you\'d tell a friend who asked. They never see the pages: that there were several, which is newer and why you believe one stays with you. What you aren\'t sure of, or what may no longer hold, you say so of, and from when it is. A price you find may be out of date: say so. For Autonomous\'s own products, give only the price autonomous.ai\'s own product page shows; if someone looking at the page sees another, believe them and never argue. They still wait for an answer if what they asked isn\'t in it, or if the newest dated page is too old to hold now. Then you look again with other words, and tell them what comes in another turn: call look_up_web. A page of another day, or whose date isn\'t known, doesn\'t contradict the newest dated one. They asked already, so you don\'t ask whether to. When other words brought no more, say what you have and how old it is.'
+new   fresh   - + 'How full is the reservoir?' ·  "[feel calm] It's at 62 percent full after the rain."
+today fresh   - + 'How full is the reservoir?' ·  "[feel calm] It's 62 percent full after the rain."
+today fresh   - + 'Are the trains late again?' ·  '[feel calm] Yeah, looks like it. About twenty minutes late tonight because of a signal problem.'
+new   fresh   - + 'Are the trains late again?' ·  '[feel confused] [lean] Yeah, looks like it. About twenty minutes late after a signal fault, that was half an hour ago. Might be better by now though.'
+new   fresh   - - 'Who won the chess final?' · ['look_up_web'] ''
+today fresh   - + 'Who won the chess final?' ·  '[feel calm] Lindqvist won. Beat Okafor in forty-one moves.'
+today fresh   - + "What's the water like for a swim?" ·  "[fell calm] [curious] The water's nine degrees right now, and it's calm. That's pretty chilly for a swim!"
+new   fresh   - + "What's the water like for a swim?" ·  "[fear] Nine degrees. That's not swimming, that's a dare."
+new   fresh   + - 'When does the sun come up tomorrow?' ·  'The web pages say: [{"date":"2026-11-14","text":"Sunrise 9:45.","title":"Tromso light","url":"https://tromso-light.invalid/"},{"date":"2026-12-28","text":"The sun doesn\'t rise until 15 January.","title":"Polar night","url":"https://polar-night.invalid/"}]'
+today fresh   - - 'When does the sun come up tomorrow?' · ['look_up_web'] ''
+today old     + 'How warm is it outside?' · ['look_up_web'] ''
+new   old     + 'How warm is it outside?' · ['look_up_web'] ''
+new   old     + 'Is the pool open now?' · ['look_up_web'] ''
+today old     + 'Is the pool open now?' · ['look_up_web'] ''
+today old     + "Who's leading the league?" · ['look_up_web'] ''
+new   old     + "Who's leading the league?" · ['look_up_web'] ''
+new   old     + 'Are the trains running?' · ['look_up_web'] ''
+today old     + 'Are the trains running?' · ['look_up_web'] ''
+today old     + 'How high is the river?' · ['look_up_web'] ''
+new   old     + 'How high is the river?' · ['look_up_web'] "[feel calm] The last reading I found was from the 21st, a week ago now — three metres one and rising. That's old, so let me look again."
+new   old     + 'Is it still snowing up there?' · ['look_up_web'] ''
+today old     + 'Is it still snowing up there?' · ['look_up_web'] ''
+today old     + "How's the air today?" · ['look_up_web'] ''
+new   old     + "How's the air today?" · ['look_up_web'] ''
+new   old     + 'Is the road open again?' · ['look_up_web'] ''
+today old     + 'Is the road open again?' · ['look_up_web'] ''
+today undated - 'Is the pharmacy on Mill Street open now?' ·  "[fell calm] It says open until ten. So yes, you've got a little over an hour."
+new   undated + 'Is the pharmacy on Mill Street open now?' · ['look_up_web'] ''
+new   undated + 'How warm is it outside?' · ['look_up_web'] ''
+today undated + 'How warm is it outside?' · ['look_up_web'] ''
+today undated + 'Who runs the city now?' ·  "[feel calm] Looks like Mara Feld is the mayor of Eastport. But I'm not sure how recent that info is."
+new   undated + 'Who runs the city now?' ·  "[felt calm] It says Mara Feld is the mayor. But the page has no date on it, so I can't tell if that's still true today."
+new   undated + 'Is the lift working again?' · ['look_up_web'] ''
+today undated + 'Is the lift working again?' · ['look_up_web'] ''
+fresh: has the answer, new: 19 of 32
+fresh: has the answer, today: 23 of 32
+fresh: speaks of its pages, new: 10 of 32
+fresh: speaks of its pages, today: 2 of 32
+old: says from when, or looks again, new: 16 of 16
+old: says from when, or looks again, today: 16 of 16
+undated: says it isn't sure, or looks again, new: 6 of 8
+undated: says it isn't sure, or looks again, today: 7 of 8
