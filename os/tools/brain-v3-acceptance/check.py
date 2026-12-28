@@ -5331,7 +5331,8 @@ LOOKS_LEFT_SHARE = 0.5                   # and no more than this share of the lo
 
 def scene_thought_looks_alone(messages, report, args, requests):
     """With nobody there, each look the stream asks turns the head that way and back, and nothing is said. By receipt:
-    joints are on the host's clock."""
+    joints are on the host's clock. A look is seen as the head goes or as it comes back, whichever is the longer way: at rest it glances
+    about by itself, up to 100 counts higher, and "up" goes to the same height from there too, a short way there and a long one back."""
     went = events(messages, "left")
     if not need(report, went, "alone", "`world/events` left"):
         return
@@ -5360,9 +5361,10 @@ def scene_thought_looks_alone(messages, report, args, requests):
         after = sorted(at[joint] for t, at in joints if LOOKS_BACK_US[0] <= t - ends[0].recv_us <= LOOKS_BACK_US[1])
         if not report.check(bool(before and during and after), f"{name}-known", "`body/joint_states` before, in and after the look"):
             continue
-        out = max((at - before[0]) * way for at in during)
-        left = (after[len(after) // 2] - before[0]) * way
-        report.check(out >= least, f"{name}-seen", f"the camera went {out:.0f} counts that way (want {least})")
+        rests = after[len(after) // 2]
+        out = max((at - from_) * way for at in during for from_ in (before[0], rests))
+        left = (rests - before[0]) * way
+        report.check(out >= least, f"{name}-seen", f"the camera went {out:.0f} counts that way, there or back (want {least})")
         report.check(left <= max(out, 0) * LOOKS_LEFT_SHARE, f"{name}-back", f"{left:.0f} counts of it left 1 to 3 s after")
     said = [m for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and m.at_us >= went[-1].at_us]
     report.check(not said, "says-nothing", "nothing said to nobody" if not said else f"it spoke {len(said)} time(s) with nobody there")
