@@ -1495,7 +1495,7 @@ mod simulated_tests {
             ask: "body-1-1".into(),
             cause: None,
             who: Actor::Body,
-            what: "move.company-lean".into(),
+            what: "move.lean_in".into(),
             outcome: pai_msgs::Went::Did,
             effect: None,
             changes: Vec::new(),

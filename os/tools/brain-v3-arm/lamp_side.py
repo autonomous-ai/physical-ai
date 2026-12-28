@@ -9,11 +9,15 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 
 TRIAL = Path("/opt/pai-brain-trial")
 STATE = Path("/run/pai-home-trial")
 MARK = Path("/run/pai-b-arm")
-MASK = Path("/run/systemd/system.control/pai-body.service")
+CONTROL = Path("/run/systemd/system.control")
+BODY = "pai-body.service"
+BODY_WAIT = 225  # Same stop, retry and start budget as the home switch.
+PROC = Path("/proc")
 BACKUP = Path("/var/backups/pai-brain-v3/before.tar")
 PARTS = Path("/opt/pai")
 VOICE = Path("/var/lib/pai/voice/mute/record.json")
@@ -180,20 +184,19 @@ def receive(expected, size):
         dest.rename(slot)
 
 
-def body_off():
-    require(prop(MASK.name, "LoadState") == "masked" and prop(MASK.name, "ActiveState") in ("inactive", "failed") and prop(MASK.name, "MainPID") == "0",
-            "Cannot confirm the arm is off. Stop here.")
-
-
-def hold_body():
-    MASK.parent.mkdir(exist_ok=True)
-    if not MASK.is_symlink():
-        require(not MASK.exists(), "The arm has a different override.")
-        MASK.symlink_to("/dev/null")
-    require(os.readlink(MASK) == "/dev/null", "The arm has a different override.")
-    subprocess.run(["systemctl", "daemon-reload"], check=True)
-    subprocess.run(["systemctl", "stop", MASK.name], check=True)
-    body_off()
+def body_on(trial=False):
+    # An active unit alone can still be running the previous build.
+    parts = TRIAL / "shown/opt" if trial else PARTS
+    for part in (("body", "act") if trial else ("body",)):
+        program = "pai-" + part
+        unit = program + ".service"
+        label = "arm" if unit == BODY else "act"
+        require(prop(unit, "LoadState") == "loaded" and prop(unit, "ActiveState") == "active",
+                f"Keep clear. The arm may move. Cannot confirm the {label} service is active.")
+        pid = prop(unit, "MainPID")
+        require(pid.isdecimal() and int(pid) > 0, f"The {label} service has no running process.")
+        require((PROC / pid / "exe").samefile(parts / part / "current" / program),
+                f"The {label} service is running a different version.")
 
 
 def switch(action):
@@ -202,21 +205,25 @@ def switch(action):
     if result.returncode:
         if action == "back":
             raise SystemExit("Could not confirm a complete return. Check the messages above before restarting.")
-        raise SystemExit("The switch did not fully succeed. Use back or restart the lamp, then check.")
+        if not (MARK / "found").exists():
+            raise SystemExit("The switch stopped before changing trial units. Check the lamp before continuing.")
+        raise SystemExit("The switch did not fully succeed. Use back, then check.")
     for line in result.stdout.splitlines():
         if line.startswith("mute: "):
             print(line.replace("as B found it", "unchanged").replace("B found it", "at the start:"))
-    body_off()
 
 
 def installed():
     require(subprocess.run(["systemctl", "is-active", "--quiet", "pai.target"]).returncode == 0,
             "The trial is off, but the installed lamp is not active.")
     print("The installed software is running. No trial is on.")
+    body_on()
+    print("The arm service is running.")
 
 
 UPDATES = ("lamp-update-back.timer", "lamp-update-back.service", "lamp-update.service")
 WORKER = "pai-home-switch.service"
+LOGS = Path("/run/pai-home-switch")
 
 
 def prop(unit, name):
@@ -229,11 +236,30 @@ def updates_off():
                 f"{unit} is not held off. Use back before another trial.")
 
 
+def reload_for_updates():
+    # Reload can start pai.target, including a motor that stopped during the
+    # updater pause. Keep it down across the reload and any cleanup reload.
+    mask = CONTROL / BODY
+    state = prop(BODY, "ActiveState")
+    for elapsed in range(BODY_WAIT):
+        if state not in ("activating", "deactivating", "reloading", "refreshing"):
+            break
+        if not elapsed:
+            print("The arm is still starting, stay clear." if state == "activating" else
+                  "Waiting for the arm to settle, stay clear.", file=sys.stderr, flush=True)
+        time.sleep(1)
+        state = prop(BODY, "ActiveState")
+    if state in ("inactive", "failed") and not os.path.lexists(mask):
+        CONTROL.mkdir(exist_ok=True)
+        mask.symlink_to("/dev/null")
+    subprocess.run(["systemctl", "daemon-reload"], check=True)
+
+
 def pause_updates(info):
-    MASK.parent.mkdir(exist_ok=True)
+    CONTROL.mkdir(exist_ok=True)
     made, resume = [], []
     for unit in UPDATES:
-        path = MASK.parent / unit
+        path = CONTROL / unit
         if path.is_symlink():
             require(os.readlink(path) == "/dev/null", f"{unit} has a different override.")
         else:
@@ -253,18 +279,18 @@ def pause_updates(info):
     if "lamp-update-back.timer" in resume:
         subprocess.run(["systemctl", "stop", "lamp-update-back.timer"], check=True)
     for name in made:
-        (MASK.parent / name).symlink_to("/dev/null")
-    hold_body()  # one reload, with all four masks in place
+        (CONTROL / name).symlink_to("/dev/null")
+    reload_for_updates()
     subprocess.run(["systemctl", "stop", *UPDATES], check=True)
     updates_off()
 
 
 def resume_updates(info):
     for name in info["made"]:
-        path = MASK.parent / name
+        path = CONTROL / name
         if path.is_symlink() and os.readlink(path) == "/dev/null":
             path.unlink()
-    subprocess.run(["systemctl", "daemon-reload"], check=True)
+    reload_for_updates()
     if info["resume"]:
         subprocess.run(["systemctl", "start", *info["resume"]], check=True)
     STATE.unlink()
@@ -275,34 +301,49 @@ def apply(action):
     if action == "on":
         info = json.loads((TRIAL / "home/build.json").read_bytes())
         try:
+            body_on()
             pause_updates(info)
+            body_on()
             switch("on")
             updates_off()
+            body_on(trial=True)
         except (Exception, SystemExit):
             # Before the switch touched a unit, put the updater back even on a failed precondition.
             if STATE.exists() and not (MARK / "found").exists():
                 resume_updates(info)
             raise
-        print("Brain v3 is on. Use check once the lamp has settled.")
+        print("Brain v3 is on. The arm service is running. Use check once the lamp has settled.")
     else:
         info = json.loads(STATE.read_bytes())
-        hold_body()
-        if (MARK / "found").exists():
-            switch("back")
-        resume_updates(info)
+        try:
+            if (MARK / "found").exists():
+                switch("back")
+        finally:
+            # Once the trial units are gone, a stopped motor must not leave
+            # the updater paused even if the installed build reports a fault.
+            if not (MARK / "found").exists():
+                resume_updates(info)
         installed()
 
 
 def supervised(action):
     # The switch and its diagnostics belong to systemd, not the SSH session.
-    logs = Path("/run/pai-home-switch")
-    logs.mkdir(mode=0o700, exist_ok=True)
-    log = logs / "result"
-    result = subprocess.run(["systemd-run", "--quiet", "--wait", "--collect", "--unit=" + WORKER,
-                             "-p", "StandardOutput=truncate:" + str(log), "-p", "StandardError=inherit",
-                             "/usr/bin/python3", "-IB", TRIAL / "home/lamp_side.py", "apply", action])
-    if log.exists():
-        print(log.read_text(), end="")
+    LOGS.mkdir(mode=0o700, exist_ok=True)
+    log = LOGS / "result"
+    # The worker owns a file, never the SSH pipe. Show the warning while it
+    # waits, even if the connection goes away before the switch finishes.
+    command = ["systemd-run", "--quiet", "--wait", "--collect", "--unit=" + WORKER,
+               "-p", "StandardOutput=truncate:" + str(log), "-p", "StandardError=inherit",
+               "/usr/bin/python3", "-IB", TRIAL / "home/lamp_side.py", "apply", action]
+    with log.open("w+", errors="replace") as stream, subprocess.Popen(command) as result:
+        while True:
+            try:
+                result.wait(timeout=0.25)
+            except subprocess.TimeoutExpired:
+                print(stream.read(), end="", flush=True)
+            else:
+                print(stream.read(), end="", flush=True)
+                break
     require(not result.returncode, "Switch did not complete. Use check to see what is running.")
 
 
@@ -313,6 +354,7 @@ def run(action, *args):
     if action in ("inventory", "on"):
         require(not STATE.exists() and not MARK.exists(), "A trial already started. Use back first.")
         same_mute()
+        body_on()
         if action == "inventory":
             print(json.dumps(inventory(json.loads(args[0]))))
             return
@@ -329,10 +371,10 @@ def run(action, *args):
         info = json.loads(STATE.read_bytes())
         print(f"Brain v3: {info['branch']} {info['sha'][:10]} from {info['date']}", flush=True)
         require(live, "The switch was interrupted. Use back or restart.")
-        body_off()
         updates_off()
         switch("check")
-        print(f"The build is running. Arm off. First backup: {BACKUP}")
+        body_on(trial=True)
+        print(f"The build is running. The arm service is running. First backup: {BACKUP}")
     elif action == "back":
         supervised("back")
 

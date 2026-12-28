@@ -220,6 +220,10 @@ pub struct LightPattern {
     pub kind: PatternKind,
     pub period_ms: u32,
     pub low: u8,
+    /// A breath that beats as often as this, for the act the head makes meanwhile (`act/now`'s `beat`): in place of its own
+    /// beats, and all the while.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beat_ms: Option<u32>,
 }
 
 impl LightPattern {
@@ -227,6 +231,9 @@ impl LightPattern {
     /// 6 s when a skill names none (the first builder on #940).
     pub const BREATHE_MS: std::ops::RangeInclusive<u32> = 4_000..=12_000;
     pub const BREATHE_DEFAULT_MS: u32 = 6_000;
+    /// How often a breath may beat with an act: at most twice a second, so always under the three flashes that trouble some
+    /// people's eyes.
+    pub const BEAT_MS: std::ops::RangeInclusive<u32> = 500..=4_000;
     /// A candle's wander: 1 s at the quickest (the reviewer on #1494: at
     /// 0.5 s the swing came twice a second).
     pub const CANDLE_MS: std::ops::RangeInclusive<u32> = 1_000..=4_000;
@@ -269,6 +276,15 @@ impl LightPattern {
             PatternKind::Pulse => Self::PULSE_MS,
             PatternKind::Circle => Self::CIRCLE_MS,
         };
+        if (self.beat_ms)
+            .is_some_and(|beat| self.kind != PatternKind::Breathe || !Self::BEAT_MS.contains(&beat))
+        {
+            return Err(Invalid(format!(
+                "a breath alone beats, every {} to {} ms",
+                Self::BEAT_MS.start(),
+                Self::BEAT_MS.end()
+            )));
+        }
         if !bounds.contains(&self.period_ms) {
             return Err(Invalid(format!(
                 "a {:?} pattern takes {} to {} ms",
@@ -866,6 +882,7 @@ mod tests {
             kind: PatternKind::Breathe,
             period_ms: LightPattern::BREATHE_DEFAULT_MS,
             low: 1,
+            beat_ms: None,
         };
         let request = LightRequest {
             claim: claim(Priority::Skill, 10_000_000),
@@ -906,6 +923,7 @@ mod tests {
                 kind,
                 period_ms: ms,
                 low: 1,
+                beat_ms: None,
             };
             assert!(wrong(pattern, true), "{kind:?} {ms}");
         }
@@ -924,6 +942,7 @@ mod tests {
                 kind,
                 period_ms: LightPattern::default_ms(kind),
                 low: 2,
+                beat_ms: None,
             };
             assert!(pattern.check(3).is_ok(), "{kind:?}'s default");
         }
@@ -932,6 +951,7 @@ mod tests {
             kind: PatternKind::Candle,
             period_ms: LightPattern::CANDLE_DEFAULT_MS,
             low: 1,
+            beat_ms: None,
         };
         assert!(candle.check(2).is_err());
         assert!(candle.check(3).is_ok());
@@ -939,6 +959,7 @@ mod tests {
             kind: PatternKind::Pulse,
             period_ms: LightPattern::PULSE_DEFAULT_MS,
             low: 1,
+            beat_ms: None,
         };
         assert!(pulse.check(1).is_err(), "unseen at level 1");
         assert!(pulse.check(2).is_ok());

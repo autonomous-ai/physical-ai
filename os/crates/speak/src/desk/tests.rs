@@ -1437,6 +1437,27 @@ fn early(line: &str) -> CallVerdict {
     }
 }
 
+#[test]
+fn a_skills_own_line_can_answer_while_the_mind_is_still_thinking() {
+    let mut room = Room::new();
+    room.desk
+        .talks(of_line("l-1", TurnState::Ended, Some(true)));
+    room.desk.judged(&verdict("l-1", true));
+    assert_eq!(room.desk.answers(), Some(("l-1", true)));
+    let mut words = waits("say-1");
+    words.whose = ActFor::Person;
+    words.cause = Some("run-1".into());
+    words.line = Some(
+        serde_json::from_value(json!({
+            "text":"Please leave me plugged in.", "by":"skill", "app":"prepare-unplug",
+            "source":"exact", "answers":"l-1"
+        }))
+        .unwrap(),
+    );
+    room.desk.ask(words, line("say-1")).unwrap();
+    assert_eq!(room.steps(4), ["say-1: begun"]);
+}
+
 /// From the end of a line that called the lamp until the first sound of its answer it thinks, without a gap, also
 /// while the words are read, judged and made into sound.
 #[test]
@@ -2093,6 +2114,26 @@ fn a_wake_up_call_says_its_words_once_somebody_speaks() {
             room.told.last().unwrap().starts_with("set: Did"),
             "{case:?}"
         );
+    }
+}
+
+/// Whoever sits up without a word is awake: seen to stir since the ring began, its words come once the telling that sounds is over. What was
+/// seen before that tells nothing.
+#[test]
+fn a_wake_up_call_says_its_words_once_somebody_stirs() {
+    for (since_it_began, soon) in [(true, true), (false, false)] {
+        let mut room = Room::new();
+        let before_us = room.now;
+        assert!(!room.desk.rings_on());
+        room.desk.ask(set(Ring::WakeUp), line("t")).unwrap();
+        room.steps(300);
+        assert!(room.desk.rings_on());
+        let at_us = if since_it_began { room.now } else { before_us };
+        room.desk.stirred(at_us);
+        assert_eq!(room.desk.rings_on(), !soon);
+        assert_eq!(room.steps(2_500), ["set: begun", "set: Did - - 8"]);
+        let rang_s = rang_for(&room) as f64 / 24_000.0;
+        assert_eq!(rang_s < 14.0, soon, "{rang_s}");
     }
 }
 

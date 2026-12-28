@@ -344,7 +344,9 @@ only lose their stars (`I *love* that`). Each
 becomes an `act/request` to `pai-act` (`from: talk`) sent before its words, with `when` naming the
 phrase, and the voice gets where the phrase begins (`marks` on the talk's pieces, at most 32). The move
 goes as the voice begins that phrase (`voice/phrase`). A mark has the name of its move's ask
-(`ANSWER-m1`), so two answers to one line never share one, and a cut drops those still waiting. With no
+(`ANSWER-m1`), so two answers to one line never share one, and a cut drops those still waiting. A feeling goes the same
+way, by the mark that tells the voice how to say its words (`ANSWER-f1`, contract [0.517](contract/0.517.md)): one that
+goes on is asked once, and one after the last word only where the line had none. With no
 words at all, or on the chat door, whose caller says no phrase begun, it goes at once. In a moment or a
 talk the marks go with the words on `voice/say`, and the moves are asked with their phrases once the
 voice has taken the words, so none goes for words the voice refused. The acts are in the decision. A
@@ -662,6 +664,13 @@ The address and the model are the stream's own line in the robot's door (`--mode
 is the mind's (`--key-file`). `pai-mind` runs as `pai`, so an owner's `/etc/pai/models` has to be readable by that user (mode 0644):
 with one that only root can read there is nobody to ask, and `pai-mind` says so in its journal as it starts. With either missing the question has no answer, and only the name and a tap call the lamp.
 A line of self-harm is asked about like any other: the stream hears it from the same model already, and nothing of it is kept.
+
+**A line is settled by its first whole words, and its better reading, which comes after them, has no say in that.** That was asked on
+28 December, after "Hey Lamp" became "Hey, Elaine" in the better words and the lamp answered. Counted over 3,446 played calls to the
+lamp and 51 to somebody else, 830 of them with better words: the lamp's name was in the first words and not in the better ones in 61
+calls that were rightly taken ("Hey, ma'am. What day is it?") and in one that was not. And of 141 calls that were lost, 132 had been
+read by the better reader from the start. The better reader is better at the sentence, and worse at the lamp's own name
+(`os/tools/brain-counts/hear/weigh.py` on `hear-m2/counts-42-calls`).
 
 ### The talk begins beside it
 

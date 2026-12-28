@@ -119,6 +119,7 @@ impl Pending {
             untold: None,
             asks: None,
             then: None,
+            ended_boot_ms: None,
             for_person: None,
             tell: false,
             stop_requested: false,

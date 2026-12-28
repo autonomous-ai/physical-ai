@@ -606,9 +606,19 @@ fn a_second_call_can_finish_before_the_first_is_cut_out() {
     with.name(new, false);
     with.speaks(RADIO, 500);
     assert_eq!(with.reads(&first), Finished::Yes);
-    let one = with.told(|line| line.r#final && line.line != first.line);
+    // What the first call asked for and the question about the second come by two ways, in either order. The question is
+    // asked once until it is answered, so it is kept if it is the first of them.
+    let (mut one, mut next) = (None, None);
+    while one.is_none() || next.is_none() {
+        let line = with.told(|line| line.line != first.line && (line.r#final || line.since_name));
+        if line.r#final {
+            one.get_or_insert(line);
+        } else {
+            next = Some(line);
+        }
+    }
+    let (one, mut next) = (one.unwrap(), next.unwrap());
     assert_eq!(count(&one), "call 6");
-    let mut next = with.asked();
     // Not told as the radio: somebody waits there for an answer.
     assert_ne!(with.turn_of(&next.line).state, TurnState::GoesOn);
     loop {

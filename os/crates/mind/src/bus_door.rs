@@ -1675,6 +1675,15 @@ impl Senses for BusSenses {
         Ok(seen)
     }
 
+    fn body_moves(&self) -> Option<bool> {
+        let said = self.bus.latest(pai_msgs::BodyPosture::TOPIC).ok()??;
+        let said = said
+            .parse::<pai_msgs::BodyPosture>()
+            .ok()
+            .filter(|_| !said.expired)?;
+        Some(said.moving)
+    }
+
     fn area(&self) -> Option<String> {
         let set = self.kept::<pai_msgs::SetupPlace>(pai_msgs::SetupPlace::TOPIC);
         set.filter(|set| set.check().is_ok())?.name

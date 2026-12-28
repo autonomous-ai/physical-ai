@@ -2477,6 +2477,18 @@ impl ImpulseSide {
         // One run a skill: a second ask while one is under way (a restart
         // of the asker, a renewal gap) starts nothing.
         if self.running.contains_key(skill) || runs.busy.contains(skill) {
+            // A person can take back a fold before the first run has its
+            // proof. Do not replace that run: it sees its own cancellation.
+            if body["args"][SkillsRunRequest::SAID_YES] == false
+                && asked_for(body, ActFor::Own) == ActFor::Person
+                && runner.unplug.borrow().contains_key(skill)
+            {
+                let mut sockets = runner.sockets_for(skill);
+                sockets.may.said_yes = Some(false);
+                let (_, went) = prepare_unplug(skill, &sockets, &runner.bus);
+                self.tell_run_end(Asked::of(body, body["impulse"].as_str()), &went);
+                return json!({"accepted": true});
+            }
             // Said as a run not made always was: the skill's events show it.
             publish(
                 out,
@@ -2712,6 +2724,11 @@ impl ImpulseSide {
         let Some(asked) = self.running.remove(skill) else {
             return false;
         };
+        self.tell_run_end(asked, went);
+        true
+    }
+
+    fn tell_run_end(&mut self, asked: Asked, went: &RunWent) {
         let (outcome, why, by) = went.ended();
         let what = if went.spoken.is_some() {
             RobotOutcome::SAY
@@ -2737,7 +2754,6 @@ impl ImpulseSide {
             Ok(told) => self.tell_outcome(at_us, &told),
             Err(error) => eprintln!("pai-skills: a run's end not told: {error}"),
         }
-        true
     }
 }
 
@@ -5489,8 +5505,25 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
     let off_socket = unplug::off_socket();
     let asks_them = off_socket.is_some() && sockets.may.said_yes.is_none();
     let began = clock::now_us();
-    let (request, since) = match unplug::begin(bus, &sockets.may.permissions, began) {
-        Ok(request) => request,
+    let answering = sockets.may.said_yes == Some(true);
+    if !answering && !unplug::body_here(bus) {
+        // A missing body can neither accept nor release a kept request. Never
+        // clear an older one here: a real arm might already be half folded.
+        return unplug_failure(skill, sockets, "no live body", "body_unavailable");
+    }
+    let fold = if answering {
+        unplug::pending(bus, &sockets.may.permissions)
+    } else {
+        unplug::begin(bus, &sockets.may.permissions, began).map(Some)
+    };
+    let (request, since) = match fold {
+        Ok(Some(request)) => request,
+        Ok(None) => {
+            return (
+                "No fold is in progress.".into(),
+                RunWent::not_made("not_folded"),
+            );
+        }
         Err(error) => {
             return (
                 format!("unplug preparation could not start: {error}"),
@@ -5498,23 +5531,42 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
             );
         }
     };
-    // Only for a request this process made: a repeated call keeps its timer.
-    if since == began {
+    // The first run owns the wait line and the warning. A reply must never
+    // start a fold, wait for a later proof or borrow one from a cancelled fold.
+    let started = !answering && since == began;
+    if asks_them {
+        // Observe the body from the start, even while the first line is sounding.
+        // Both belong to this run. A warning follows the line, never overlaps it.
+        let proof = if started {
+            std::thread::scope(|scope| {
+                let proof = scope.spawn(|| folded(bus, &request, since));
+                let _ = say_unplug_folding(skill, sockets);
+                let seen = proof
+                    .join()
+                    .map_err(|_| "fold observation stopped".to_owned())
+                    .and_then(|seen| seen);
+                // A cancellation or lost proof while speaking must still win.
+                match seen {
+                    Ok(Fold::Proven) => folded(bus, &request, since),
+                    other => other,
+                }
+            })
+        } else {
+            folded(bus, &request, since)
+        };
+        match proof {
+            Ok(Fold::Proven) => {}
+            Ok(Fold::TakenBack) => return taken_back(&request),
+            Err(why) if started => {
+                return unplug_failure(skill, sockets, &why, "not_confirmed");
+            }
+            Err(why) => return unconfirmed(&why),
+        }
+    }
+    if started {
         let (sockets, bus, request) = (sockets.clone(), bus.clone(), request.clone());
         let minutes = unplug::STAY_MIN;
         std::thread::spawn(move || {
-            // Nobody waits for the fold of a run that is over: seen to here.
-            if asks_them {
-                match folded(&bus, &request, since, began) {
-                    Ok(Fold::Proven) => {}
-                    Ok(Fold::TakenBack) => return,
-                    Err(why) => {
-                        let said = say_unplug_failure(&sockets.may.skill, &sockets);
-                        eprintln!("pai-skills: unplug preparation failed: {why}; {said}");
-                        return;
-                    }
-                }
-            }
             if let Some(outcome) =
                 stay_after(&sockets, &bus, &request, Duration::from_secs(minutes * 60))
             {
@@ -5524,27 +5576,19 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
     }
     if asks_them {
         return (
-            format!("unplug: folding for {request}; they are asked whether to turn off"),
+            format!("unplug: fold proven for {request}"),
             RunWent::default(),
         );
     }
     // A product lamp turns off at the fold (#5763's P1): a running lamp, its
     // storage still written, never says it may be unplugged. They said yes.
     if let Some(socket) = off_socket {
-        return match folded(bus, &request, since, began) {
-            Ok(Fold::Proven) => turn_off(sockets, bus, &request, since, Path::new(&socket)),
-            Ok(Fold::TakenBack) => taken_back(&request),
-            Err(why) => {
-                // The run that began the fold says so itself.
-                let said = match since == began {
-                    true => say_unplug_failure(skill, sockets),
-                    false => "said where it began".to_owned(),
-                };
-                (
-                    format!("unplug preparation failed: {why}; {said}"),
-                    RunWent::over(Went::Failed, "not_confirmed", None),
-                )
-            }
+        return match unplug::read(bus, &request, since, clock::now_us()) {
+            Ok(Progress::Ready) => turn_off(sockets, bus, &request, since, Path::new(&socket)),
+            Ok(Progress::TakenBack) => taken_back(&request),
+            Ok(Progress::Failed(why)) => unconfirmed(&why),
+            Ok(Progress::Waiting) => unconfirmed("no current proof for this answer"),
+            Err(error) => unconfirmed(&error.to_string()),
         };
     }
     let failure = loop {
@@ -5566,16 +5610,20 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
             Err(error) => break format!("completion evidence could not be read: {error}"),
             Ok(Progress::Waiting) => {}
         }
-        if clock::now_us().saturating_sub(began) >= unplug::WAIT_US {
+        if clock::now_us().saturating_sub(since) >= unplug::WAIT_US {
             break "the body and asleep presentation were not confirmed in time".into();
         }
         clock::sleep(POLL);
     };
     // The latch is deliberately not undone by a failure or a cancelled say.
     // Resuming automatically could raise the arm after the person heard a reply.
-    let outcome = say_unplug_failure(skill, sockets);
+    unplug_failure(skill, sockets, &failure, "not_confirmed")
+}
+
+/// The original fold owns the one spoken warning.
+fn unconfirmed(why: &str) -> (String, RunWent) {
     (
-        format!("unplug preparation failed: {failure}; {outcome}"),
+        format!("unplug preparation failed: {why}; said where it began"),
         RunWent::over(Went::Failed, "not_confirmed", None),
     )
 }
@@ -5596,7 +5644,7 @@ fn taken_back(request: &str) -> (String, RunWent) {
 }
 
 /// Waits until the fold `request` asks for is proven or not wanted any more, or why it isn't proven.
-fn folded(bus: &Bus, request: &str, since: u64, began: u64) -> Result<Fold, String> {
+fn folded(bus: &Bus, request: &str, since: u64) -> Result<Fold, String> {
     use pai_skills::unplug::{self, Progress};
     loop {
         match unplug::read(bus, request, since, clock::now_us()) {
@@ -5604,10 +5652,10 @@ fn folded(bus: &Bus, request: &str, since: u64, began: u64) -> Result<Fold, Stri
             Ok(Progress::TakenBack) => return Ok(Fold::TakenBack),
             Ok(Progress::Failed(why)) => return Err(why),
             Err(error) => return Err(format!("completion evidence could not be read: {error}")),
+            Ok(Progress::Waiting) if !unplug::body_here(bus) => {
+                return Err("the body stopped reporting".into());
+            }
             Ok(Progress::Waiting) => {}
-        }
-        if clock::now_us().saturating_sub(began) >= unplug::WAIT_US {
-            return Err("the body and asleep presentation were not confirmed in time".into());
         }
         clock::sleep(POLL);
     }
@@ -5908,20 +5956,51 @@ fn exact(line: &str, priority: u8) -> serde_json::Value {
     json!({"text": line, "exact": true, "priority": priority})
 }
 
-fn say_unplug_failure(skill: &str, sockets: &Sockets) -> String {
+fn say_unplug_folding(skill: &str, sockets: &Sockets) -> Step {
+    say_unplug_line(skill, sockets, "folding", |lines| &lines.folding)
+}
+
+/// Only a completed say tells the talk that the warning has already been given.
+fn unplug_failure(skill: &str, sockets: &Sockets, failure: &str, why: &str) -> (String, RunWent) {
+    let warning = say_unplug_failure(skill, sockets);
+    let reason = if warning.undone.is_none() {
+        format!("{why}_warned")
+    } else {
+        why.to_owned()
+    };
+    (
+        format!("unplug preparation failed: {failure}; {}", warning.words),
+        RunWent::over(Went::Failed, &reason, None),
+    )
+}
+
+fn say_unplug_failure(skill: &str, sockets: &Sockets) -> Step {
+    say_unplug_line(skill, sockets, "unplug preparation failed", |lines| {
+        &lines.failed
+    })
+}
+
+fn say_unplug_line(
+    skill: &str,
+    sockets: &Sockets,
+    what: &str,
+    line: fn(&pai_skills::UnplugLines) -> &str,
+) -> Step {
+    let refused = |why: String| Step::undone(why, "say".into(), Went::Dropped, "refused");
     if let Some(why) = sockets.may.refuses(&Call::Say(String::new())) {
-        return why;
+        return refused(why);
     }
     let Some(lines) = &sockets.may.unplug else {
-        return "nothing said: the skill says no [unplug] words".into();
+        return refused("nothing said: the skill says no [unplug] words".into());
     };
-    say(
+    say_with(
         &sockets.mouth(),
-        "unplug preparation failed",
+        what,
         skill,
-        exact(&lines.failed, 5),
+        exact(line(lines), 5),
         &[],
         || {},
+        None,
     )
 }
 
@@ -6553,9 +6632,74 @@ fn perform(
             }
             said.words.extend(begun.words);
             said.went = begun.went;
-            said.went.begun |= was_begun;
-            let undone = undone.into_inner();
-            let first_went = undone.clone();
+            let mut undone = undone.into_inner();
+            // A warning is called again until somebody heard it. A line of it that begins only then brings with it
+            // all that goes with the first, and is the run's own line from there on.
+            let mut heeded = None;
+            if let Some((again, over)) = again.zip(over) {
+                let first_went = undone.clone();
+                let mut said_later = None;
+                let moves: Vec<Call> = (first.iter())
+                    .filter(|call| matches!(call, Call::Move(_)))
+                    .cloned()
+                    .collect();
+                let call = || {
+                    let mut lifts = || {
+                        let (makes, tells) = match was_begun {
+                            true => (&moves, &mut RunSaid::default()),
+                            false => (&first, &mut said),
+                        };
+                        act(
+                            makes,
+                            sockets,
+                            bus,
+                            &mut changed,
+                            &mut played,
+                            &mut glow,
+                            tells,
+                        );
+                        if !std::mem::replace(&mut was_begun, true) {
+                            let _ = made.send(());
+                        }
+                    };
+                    let step = say_with(
+                        &sockets.mouth(),
+                        what,
+                        skill,
+                        again.clone(),
+                        rest_permits,
+                        &mut lifts,
+                        // Nobody waits to take this one's place.
+                        None,
+                    );
+                    if step.undone.is_none() {
+                        said_later = Some(step.words.clone());
+                    }
+                    step
+                };
+                let breath = calls.iter().find_map(|call| match call {
+                    Call::Light {
+                        pattern: Some(pattern),
+                        ..
+                    } => Some(pattern.period_ms),
+                    _ => None,
+                });
+                let breath = breath.unwrap_or(pai_msgs::LightPattern::BREATHE_DEFAULT_MS);
+                heeded = Some(until_heeded(
+                    bus,
+                    began_us,
+                    Duration::from_millis(breath.into()),
+                    &over,
+                    first_went,
+                    call,
+                ));
+                if let Some(words) = said_later {
+                    outcome = words;
+                    undone = None;
+                }
+            }
+            // Said to its end, it had begun, whether that was heard or not.
+            said.went.begun |= was_begun || undone.is_none();
             if says {
                 said.went.spoken = Some(undone.is_none());
             }
@@ -6567,51 +6711,18 @@ fn perform(
                     undone,
                 });
             }
-            if let Some((again, over)) = again.zip(over) {
-                let call = || {
-                    let mut lifts = || {
-                        act(
-                            &first
-                                .iter()
-                                .filter(|call| matches!(call, Call::Move(_)))
-                                .cloned()
-                                .collect::<Vec<_>>(),
-                            sockets,
-                            bus,
-                            &mut changed,
-                            &mut played,
-                            &mut glow,
-                            &mut RunSaid::default(),
-                        );
-                    };
-                    say_with(
-                        &sockets.mouth(),
-                        what,
-                        skill,
-                        again.clone(),
-                        rest_permits,
-                        &mut lifts,
-                        // Nobody waits to take this one's place.
-                        None,
-                    )
-                };
-                let breath = calls.iter().find_map(|call| match call {
-                    Call::Light {
-                        pattern: Some(pattern),
-                        ..
-                    } => Some(pattern.period_ms),
-                    _ => None,
-                });
-                let breath = breath.unwrap_or(pai_msgs::LightPattern::BREATHE_DEFAULT_MS);
-                let why = until_heeded(
-                    bus,
-                    began_us,
-                    Duration::from_millis(breath.into()),
-                    &over,
-                    first_went,
-                    call,
-                );
-                said.words.push(why.to_owned());
+            said.words.extend(heeded.map(str::to_owned));
+            // What goes with the line, or after it, is made as it begins. Never heard to begin, none of it was
+            // made, and the run says so: else the lamp is told it moved when it stood still.
+            if !was_begun {
+                for call in first.iter().chain(&after) {
+                    said.went.undone.push(Undone {
+                        what: act_name(call),
+                        outcome: Went::Dropped,
+                        why: "line_not_begun".into(),
+                        by: None,
+                    });
+                }
             }
             // Nothing after a say never begun, as nothing with it.
             if was_begun && stops.came() {
@@ -11177,8 +11288,9 @@ mod tests {
         assert_eq!(
             unplug_lines(),
             pai_skills::UnplugLines {
+                folding: "Please leave me plugged in while I fold my arm.".into(),
                 ready: "My arm is folded. You can unplug me now.".into(),
-                failed: "I could not confirm a safe folded position. Please do not unplug yet."
+                failed: "I couldn't fold my arm. Please keep your hands clear. My arm could drop if I lose power."
                     .into(),
                 stay: "Okay, I'll stay.".into(),
                 timeout: "I'm still plugged in, so I'm getting back up.".into(),
@@ -11259,7 +11371,9 @@ mod tests {
             let error = say_unplug_ready("prepare-unplug", &sockets, &bus, "r", 1).unwrap_err();
             assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
             if !permission.speak {
-                assert!(say_unplug_failure("prepare-unplug", &sockets).contains("refused"));
+                let warning = say_unplug_failure("prepare-unplug", &sockets);
+                assert!(warning.words.contains("refused"));
+                assert!(warning.undone.is_some());
             }
             assert_eq!(
                 listener.accept().unwrap_err().kind(),
@@ -11543,7 +11657,7 @@ mod tests {
         assert!(cancels(&bus).is_some());
     }
 
-    /// "Please do not unplug yet" is said in the owner's language, as it is by then. Only a line said word for word is
+    /// The warning about supporting the head is said in the owner's language, as it is by then. Only a line said word for word is
     /// one of the table's: a note is for a model to word, and it may hold the same sentence.
     #[test]
     fn a_line_said_word_for_word_is_asked_in_the_owners_language() {
@@ -11566,11 +11680,20 @@ mod tests {
         };
         let not_yet = pai_skills::lines::UNPLUG_FAILED;
         assert_eq!(asked(exact(not_yet, 5)), not_yet, "no language is set");
-        for (language, begins) in [("en", "I could not"), ("da", "Jeg"), ("vi", "Mình")] {
+        for (language, hands_clear) in [
+            ("en", "keep your hands clear"),
+            ("ja", "手を近づけないで"),
+            ("zh", "请把手移开"),
+            ("ko", "손을 가까이 대지 마세요"),
+            ("fr", "Gardez vos mains à distance"),
+            ("es", "mantén las manos alejadas"),
+            ("da", "Hold hænderne væk"),
+            ("vi", "để tay tránh xa"),
+        ] {
             kept.publish_json(1, &json!({ "language": language }))
                 .unwrap();
             let said = asked(exact(not_yet, 5));
-            assert!(said.starts_with(begins), "{language}: {said}");
+            assert!(said.contains(hands_clear), "{language}: {said}");
             assert_eq!(asked(json!({"text": not_yet})), not_yet);
             assert_eq!(
                 asked(json!({"text": "Two new mails.", "exact": true})),
@@ -11608,7 +11731,7 @@ mod tests {
         say_unplug_failure("prepare-unplug", &sockets);
         let asked = serving.join().unwrap();
         assert!(
-            asked.contains("Bạn đừng rút điện vội nhé.") && !asked.contains(not_yet),
+            asked.contains("để tay tránh xa") && !asked.contains(not_yet),
             "{asked}"
         );
     }
@@ -12392,6 +12515,164 @@ mod tests {
                 (undone[0].what.as_str(), undone[0].outcome),
                 ("act.nod", Went::Dropped)
             );
+        }
+    }
+
+    /// The line was said, and nobody told of its beginning: the move and the light that go with it were never made,
+    /// and the next time the skill comes to mind it isn't told that they were (27 Dec: "movement completed" of a
+    /// lamp that stood still, 50 of 50).
+    #[test]
+    fn what_goes_with_a_line_never_heard_to_begin_is_told_as_not_made() {
+        let dir = tempfile::Builder::new()
+            .prefix("sr")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let mut sockets = nowhere(
+            dir.path(),
+            Permissions {
+                body: true,
+                light: true,
+                speak: true,
+                ..Permissions::default()
+            },
+        );
+        let voice = UnixListener::bind(&sockets.say).unwrap();
+        std::thread::spawn(move || {
+            let (mut stream, _) = voice.accept().unwrap();
+            let mut ask = String::new();
+            BufReader::new(stream.try_clone().unwrap())
+                .read_line(&mut ask)
+                .unwrap();
+            writeln!(stream, "{}", json!({"outcome": "spoken"})).unwrap();
+        });
+        let _act = ActStandIn::on(&bus).speaks_at(&sockets.say);
+        sockets.acts = Some(pai_skills::acts::Acts::on(&bus));
+        let calls = [
+            Call::Say("I am getting sleepy.".into()),
+            Call::Gesture("nod".into()),
+            Call::Dim {
+                steps: 1,
+                until_ends: false,
+            },
+        ];
+        let (made, _told) = mpsc::channel();
+        let ran = perform(
+            "wind-down",
+            (&calls, &[], &[]),
+            &sockets,
+            &bus,
+            None,
+            (&Glows::on(&bus), false, None),
+            (made, None),
+        );
+        let mut teller = pai_skills::did::Teller::default();
+        teller.begin("wind-down", false, &calls, None);
+        let dids = teller.ended("wind-down", &ran.joined(), 1);
+        let parts = pai_skills::did::parts(&dids, &ran.went);
+        for part in [
+            (pai_msgs::DidWhat::Spoke, Went::Did),
+            (pai_msgs::DidWhat::Moved, Went::Dropped),
+            (pai_msgs::DidWhat::Lit, Went::Dropped),
+        ] {
+            assert!(parts.contains(&part), "{part:?} of {parts:?}");
+        }
+        let undone: Vec<&str> = (ran.went.undone.iter())
+            .map(|step| step.what.as_str())
+            .collect();
+        assert_eq!(undone, ["act.nod", "light"]);
+        // The line was said: the run as a whole did what it came for.
+        assert_eq!(ran.went.ended().0, Went::Did);
+    }
+
+    /// A warning's first call never began, and its second was heard: what goes with the line was made then, and the
+    /// run tells it so, the line, the move and the light (Reviewer 1, 27 Dec). One called in vain made none of it.
+    #[test]
+    fn a_warning_first_heard_at_its_second_call_made_what_goes_with_it() {
+        for heard in [true, false] {
+            let dir = tempfile::Builder::new()
+                .prefix("sr")
+                .tempdir_in("/tmp")
+                .unwrap();
+            let bus = Bus::new(dir.path().join("bus")).unwrap();
+            let mut sockets = nowhere(
+                dir.path(),
+                Permissions {
+                    body: true,
+                    light: true,
+                    speak: true,
+                    ..Permissions::default()
+                },
+            );
+            let voice = UnixListener::bind(&sockets.say).unwrap();
+            let (clear, over) = mpsc::channel();
+            std::thread::spawn(move || {
+                for call in 0..2 {
+                    let (mut stream, _) = voice.accept().unwrap();
+                    let mut ask = String::new();
+                    BufReader::new(stream.try_clone().unwrap())
+                        .read_line(&mut ask)
+                        .unwrap();
+                    // The air clears as the second ends: nobody calls a third time.
+                    if call == 1 {
+                        clear.send(()).unwrap();
+                    }
+                    if call == 1 && heard {
+                        writeln!(stream, "{}", json!({"event": "begun"})).unwrap();
+                        writeln!(stream, "{}", json!({"outcome": "spoken"})).unwrap();
+                    } else {
+                        writeln!(stream, "{}", json!({"outcome": "expired"})).unwrap();
+                    }
+                }
+            });
+            let _act = ActStandIn::on(&bus).speaks_at(&sockets.say);
+            sockets.acts = Some(pai_skills::acts::Acts::on(&bus));
+            let calls = [
+                Call::Say("The air reads like smoke.".into()),
+                Call::Gesture("nod".into()),
+                Call::Light {
+                    colour: "warm".into(),
+                    level: Some(2),
+                    lasting: None,
+                    keep: false,
+                    until_ends: false,
+                    no_brighter: false,
+                    pattern: Some(pai_msgs::LightPattern {
+                        kind: pai_msgs::PatternKind::Breathe,
+                        period_ms: 1_000,
+                        low: 40,
+                        beat_ms: None,
+                    }),
+                },
+            ];
+            let (made, told) = mpsc::channel();
+            let ran = perform(
+                "smoky-air",
+                (&calls, &[], &[]),
+                &sockets,
+                &bus,
+                None,
+                (&Glows::on(&bus), false, None),
+                (made, Some(over)),
+            );
+            let joined = ran.joined();
+            let mut teller = pai_skills::did::Teller::default();
+            teller.begin("smoky-air", false, &calls, None);
+            let dids = teller.ended("smoky-air", &joined, 1);
+            let parts = pai_skills::did::parts(&dids, &ran.went);
+            let went = if heard { Went::Did } else { Went::Dropped };
+            for what in [pai_msgs::DidWhat::Moved, pai_msgs::DidWhat::Lit] {
+                assert!(
+                    parts.contains(&(what, went)),
+                    "{heard}: {parts:?}: {joined}"
+                );
+            }
+            assert_eq!(
+                parts.contains(&(pai_msgs::DidWhat::Spoke, Went::Did)),
+                heard
+            );
+            assert_eq!(ran.went.begun, heard, "{joined}");
+            assert_eq!(told.try_recv().is_ok(), heard, "made is told once it is");
         }
     }
 
@@ -14964,6 +15245,11 @@ mod tests {
             row.does
         );
         assert!(row.does.contains("Only the skill can confirm readiness."));
+        assert!(row.does.contains("Cutting power can drop your arm."));
+        assert!(
+            row.does
+                .contains("ask whether they can disconnect your power")
+        );
         let tools = pai_skills::tools_file(engine.skills());
         let full = tools["tools"][0]["description"].as_str().unwrap();
         assert!(full.contains("the initial answer is not permission to unplug"));
@@ -15086,7 +15372,7 @@ mod tests {
             mail.clone(),
             back,
             load("skills/posture"),
-            load("skills/company-lean"),
+            load("skills/light-scenes"),
         ]));
         let of = |name: &str| listed.iter().find(|one| one.skill == name).unwrap();
         assert_eq!(of("morning-mail").when, when);
@@ -15103,15 +15389,13 @@ mod tests {
         // One of the lamp's own that says when it is for is picked by it, and one that doesn't is the
         // thinking's own small act.
         assert!(of("posture").when.is_some());
-        assert_eq!(of("company-lean").when, None);
-        // What each does by itself is said in the words of `does`, or with its triggers for a file that says its
-        // moment nowhere else.
+        assert_eq!(of("light-scenes").when, None);
+        // What each does by itself is said in the words of `does`, or as its moment.
         assert_eq!(
             of("morning-mail").by_itself.as_ref(),
             Some(&of("morning-mail").does)
         );
         assert_eq!(of("back-at-desk").by_itself, of("back-at-desk").when);
-        assert!(of("company-lean").by_itself.is_some());
     }
 
     /// Whatever the lamp does unasked says so, whoever starts it; what waits for a person's word doesn't.

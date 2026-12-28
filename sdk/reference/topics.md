@@ -5882,29 +5882,18 @@ Example values (made up from the type, not from a lamp):
 
 ```json
 {
-  "store_id": "example",
-  "since_us": 1,
+  "store_id": "00000000000000000000000000000000",
   "tasks": [
     {
       "id": 1,
-      "status": "started",
-      "stop_requested": true,
-      "waits_for": "person",
-      "blocked_by": 1,
-      "ask": "example",
-      "line_us": 1,
-      "cause": "example",
-      "skill": "example",
-      "person": "example",
-      "on": "example",
-      "goal": "example",
-      "note": "example",
-      "why": "example",
-      "untold": 1,
-      "asks": 1,
-      "tell": true,
-      "then": "summary",
-      "for_person": "example"
+      "line_us": 1000,
+      "status": "done",
+      "ended_boot_ms": 3400
+    },
+    {
+      "id": 2,
+      "line_us": 4000000,
+      "status": "started"
     }
   ]
 }
@@ -6863,7 +6852,11 @@ Example values (made up from the type, not from a lamp):
       "asked_by": "example",
       "cause": "example",
       "what": "example",
-      "since_us": 1
+      "since_us": 1,
+      "beat": {
+        "every_ms": 1,
+        "since_us": 1
+      }
     },
     "waiting": [
       {
@@ -6873,7 +6866,11 @@ Example values (made up from the type, not from a lamp):
         "asked_by": "example",
         "cause": "example",
         "what": "example",
-        "since_us": 1
+        "since_us": 1,
+        "beat": {
+          "every_ms": 1,
+          "since_us": 1
+        }
       }
     ]
   },
@@ -6885,7 +6882,11 @@ Example values (made up from the type, not from a lamp):
       "asked_by": "example",
       "cause": "example",
       "what": "example",
-      "since_us": 1
+      "since_us": 1,
+      "beat": {
+        "every_ms": 1,
+        "since_us": 1
+      }
     },
     "waiting": [
       {
@@ -6895,7 +6896,11 @@ Example values (made up from the type, not from a lamp):
         "asked_by": "example",
         "cause": "example",
         "what": "example",
-        "since_us": 1
+        "since_us": 1,
+        "beat": {
+          "every_ms": 1,
+          "since_us": 1
+        }
       }
     ]
   },
@@ -6907,7 +6912,11 @@ Example values (made up from the type, not from a lamp):
       "asked_by": "example",
       "cause": "example",
       "what": "example",
-      "since_us": 1
+      "since_us": 1,
+      "beat": {
+        "every_ms": 1,
+        "since_us": 1
+      }
     },
     "waiting": [
       {
@@ -6917,7 +6926,11 @@ Example values (made up from the type, not from a lamp):
         "asked_by": "example",
         "cause": "example",
         "what": "example",
-        "since_us": 1
+        "since_us": 1,
+        "beat": {
+          "every_ms": 1,
+          "since_us": 1
+        }
       }
     ]
   },
@@ -6928,7 +6941,11 @@ Example values (made up from the type, not from a lamp):
     "asked_by": "example",
     "cause": "example",
     "what": "example",
-    "since_us": 1
+    "since_us": 1,
+    "beat": {
+      "every_ms": 1,
+      "since_us": 1
+    }
   }
 }
 ```
@@ -7021,7 +7038,7 @@ Fields of `ActRequest` (`crates/msgs/src/brain_thought.rs`):
 | `asked_by` | string (may be absent) | — | The line in which a person asked for this act, or the touch or the app's ask that did. |
 | `from` | string, see [`ActFrom`](#type-actfrom) | — | — |
 | `action` | object, see [`StepAction`](#type-stepaction) | — | The act, as a step's record gives it. |
-| `when` | one of `Phrase`, `Moment` (may be absent) | — | When it goes: as the voice begins a phrase (`voice/phrase`), for a move or a light the talker marks in its words, or at a moment, for an act. |
+| `when` | one of `Phrase`, `Moment` (may be absent) | — | When it goes: as the voice begins a phrase (`voice/phrase`), for a move, a light or a feeling the talker marks in its words, or at a moment, for an act. |
 | `withheld` | one of `care`, `forgot`, `sign_in`, `between_us`, `private_read` (may be absent) | — | The step that asks it was told of words the record may not have (0.124, 0.162), so the act may say them again: no record keeps its words. |
 | `forgot_us` | integer (may be absent) | µs | `ThoughtStep::forgot_us` of the step that asks it. |
 | `drawn` | one of `Move`, `Light` (may be absent) | — | A move a skill drew, whole, as `body/move` takes it: `action.what` then only names it. |
@@ -7616,7 +7633,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/HearingLine` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-A heard line, every one while the lamp is awake, said to it or not: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `face` (the eyes' own id of that person's face; without `who` once they have left the picture, contract 0.354), `start_us`; `words` (1 to 4,000 bytes, the person's alone: the lamp's own heard back are taken out; absent when none were heard or a mute came over it; on a line not final yet, what speech to text has settled of it so far, 0.158); `until_us` (0.249, only on a line not final yet that has words): at a pause, `words` are all that whoever began it had said by then, and they have said nothing since; `words_unknown` (0.165, only when true, on a final line with no `words`): speech to text failed on it, so what was said is not known, and it is not read again; and on the final one only, `faced` (true when someone was turned to the lamp as it was said, whoever it was, 0.141) and `sound` (`for_ms`, first speech to last; `over_room_db`, its loudest 100 ms over the room's quiet, 0 to 120, absent when the ears said no level; `heard_by`, `nova` or `parakeet`, the model that heard it from its start under the speech split, absent otherwise; `early: true` when its words are those speech to text had while the line was being said, as its reading of the whole line came back empty, 0.133; `voice`, a passing number for whose voice it was among those heard lately, absent when nobody can say, 0.215). It stays on the lamp (`STAYS_ON_THE_LAMP`), and no skill reads it (`NEVER_READ`) `care` (0.121, only when true): its words say a person might harm themselves, so no reader keeps them or a note of them; `opened` (0.114, absent from a writer before it): who opened the line, `person`, `touch`, `computer` or `typed`. Since contract 0.114 the final one goes out as soon as the words are whole, before anything judges the line, and every line gets one, with no words when none will come; its `called` says only the name heard, a touch or `typed`: whether the line was for the lamp is `call/verdict`'s. `since_name` (0.331, only when true, with `until_us`): it is no pause, but somebody was speaking already as the lamp's name was said; `words` are what was heard from the name on, whoever said it, and `CallPause` answers which are the caller's. `another_voice` (0.331, only when true, with `since_name`): by the sound somebody else speaks by then than who called
+A heard line, every one while the lamp is awake, said to it or not: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `face` (the eyes' own id of that person's face; without `who` once they have left the picture, contract 0.354), `start_us`; `words` (1 to 4,000 bytes, the person's alone: the lamp's own heard back are taken out; absent when none were heard or a mute came over it; on a line not final yet, what speech to text has settled of it so far, 0.158); `until_us` (0.249, only on a line not final yet that has words): at a pause, `words` are all that whoever began it had said by then, and they have said nothing since; `words_unknown` (0.165, only when true, on a final line with no `words`): speech to text failed on it, so what was said is not known, and it is not read again; and on the final one only, `faced` (true when someone was turned to the lamp as it was said, whoever it was, 0.141) and `sound` (`for_ms`, first speech to last; `over_room_db`, its loudest 100 ms over the room's quiet, 0 to 120, absent when the ears said no level; `heard_by`, `nova` or `parakeet`, the model that heard it from its start under the speech split, absent otherwise; `early: true` when its words are those speech to text had while the line was being said, as its reading of the whole line came back empty, 0.133; `voice`, a passing number for whose voice it was among those heard lately, absent when nobody can say, 0.215); `voices` (0.512, a list of `of` and `voice`): of lines told before this one, whose voice they are as it is known now. It stays on the lamp (`STAYS_ON_THE_LAMP`), and no skill reads it (`NEVER_READ`) `care` (0.121, only when true): its words say a person might harm themselves, so no reader keeps them or a note of them; `opened` (0.114, absent from a writer before it): who opened the line, `person`, `touch`, `computer` or `typed`. Since contract 0.114 the final one goes out as soon as the words are whole, before anything judges the line, and every line gets one, with no words when none will come; its `called` says only the name heard, a touch or `typed`: whether the line was for the lamp is `call/verdict`'s. `since_name` (0.331, only when true, with `until_us`): it is no pause, but somebody was speaking already as the lamp's name was said; `words` are what was heard from the name on, whoever said it, and `CallPause` answers which are the caller's. `another_voice` (0.331, only when true, with `since_name`): by the sound somebody else speaks by then than who called
 
 Fields of `HearingLine` (`crates/msgs/src/brain_v3.rs`):
 
@@ -7638,6 +7655,7 @@ Fields of `HearingLine` (`crates/msgs/src/brain_v3.rs`):
 | `since_name` | boolean (may be absent) | — | With `until_us`, but at no pause: whose words are they beside other speech? |
 | `another_voice` | boolean (may be absent) | — | With `since_name`: by its sound the voice that speaks there is another than the one that called the lamp (`voices/whose`). |
 | `sound` | object, see [`HeardSound`](#type-heardsound) (may be absent) | — | How it sounded: with the final line, and at a pause (`until_us`), so far (contract 0.332). |
+| `voices` | list of object, see [`VoiceOf`](#type-voiceof) (may be absent) | — | Of lines said before this one, whose voice they are by all that has been heard since, where their own `sound.voice` said otherwise (contract 0.512). |
 | `person_sure` | integer (may be absent) | — | How sure the ears are that a person speaks in it, in hundredths, by its sound alone (contract 0.306): the lamp's motors sound like speech to who hears a line begin, and not to them. |
 | `opened` | one of `person`, `touch`, `computer`, `typed` (may be absent) | — | Who opened the line: a fact, not a judgment (contract 0.114). |
 | `care` | boolean (may be absent) | — | It belongs to a care turn (contract 0.121): its words say a person might harm themselves, or ask who they can call soon after such words. |
@@ -7685,6 +7703,12 @@ Example values (made up from the type, not from a lamp):
     "early": true,
     "voice": 1
   },
+  "voices": [
+    {
+      "of": "example",
+      "voice": 1
+    }
+  ],
   "person_sure": 1,
   "opened": "person",
   "care": true,
@@ -8551,6 +8575,7 @@ One act that holds a device, or waits for it.
 | `cause` | string (may be absent) | — | — |
 | `what` | string (may be absent) | — | The move's or the skill's name. |
 | `since_us` | integer | µs | Since when, on the lamp's one clock: its turn's start, or, while it waits, when it was asked. |
+| `beat` | object, see [`ActBeat`](#type-actbeat) (may be absent) | — | How long one there-and-back is of the move that the body plays for it now, and since when. |
 
 <a id="type-actqueue"></a>
 
@@ -9174,7 +9199,7 @@ How a line sounded, as numbers: never the sound.
 | `over_room_db` | integer (may be absent) | dB | The loudest 100 ms of it over the room's own quiet, in whole dB (`ears/level`); absent when the ears said no level through it. |
 | `heard_by` | one of `nova`, `parakeet` (may be absent) | — | Under the speech split (`stt_model: "split"`), which model heard the line from its start; absent otherwise. |
 | `early` | boolean (may be absent) | — | Its words are those speech to text had while the line was being said: its reading of the whole line came back empty, so some may be wrong or missing (contract 0.133). |
-| `voice` | integer (may be absent) | µs | Whose voice it was, among those heard lately (contract 0.215): the number of the likest of them, or a new one for a voice plainly another than all. |
+| `voice` | integer (may be absent) | µs | Whose voice it was, among those heard lately (contract 0.215): the same number for each line of one voice. |
 
 <a id="type-impulse"></a>
 
@@ -9255,6 +9280,7 @@ A light's movement: its kind, its time (a breath's, a candle's wander, the pulse
 | `kind` | one of `breathe`, `candle`, `pulse`, `circle` | — | — |
 | `period_ms` | integer | ms | — |
 | `low` | integer | — | — |
+| `beat_ms` | integer (may be absent) | ms | A breath that beats as often as this, for the act the head makes meanwhile (`act/now`'s `beat`): in place of its own beats, and all the while. |
 
 <a id="type-lightrequest"></a>
 
@@ -9890,6 +9916,7 @@ One piece of work a person or the lamp's own thinking started.
 |---|---|---|---|
 | `id` | integer | — | Its number, which its acts on the robot carry as `task`. |
 | `status` | one of `started`, `done`, `failed`, `unsure`, `stopped` | — | — |
+| `ended_boot_ms` | integer (may be absent) | ms | When the task store first observed this end in this boot, by `task_boot_ms`. |
 | `stop_requested` | boolean (may be absent) | — | The person asked to stop this live job. |
 | `waits_for` | one of `person`, `turn` (may be absent) | — | — |
 | `blocked_by` | integer (may be absent) | — | While waiting for a turn, the number of the job whose open question occupies its place at the agent. |
@@ -10127,6 +10154,17 @@ Which lamp-update is running: its `level`, the one a release's `min_updater` is 
 | `level` | integer | — | — |
 | `sha12` | string (may be absent) | — | — |
 
+<a id="type-voiceof"></a>
+
+### `VoiceOf`
+
+Whose voice something heard before is, as it is known now (contract 0.512).
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `of` | string | — | A line's id. |
+| `voice` | integer (may be absent) | — | As `HeardSound::voice`. |
+
 <a id="type-voiceplayout"></a>
 
 ### `VoicePlayout`
@@ -10239,6 +10277,17 @@ A call of a turn that did what it was for or did not: the skill ran, the memory 
 |---|---|---|---|
 | `kind` | one of `stt`, `llm`, `tts`, `tool`, `app`, `memory`, `task` | — | — |
 | `proved` | boolean | — | — |
+
+<a id="type-actbeat"></a>
+
+### `ActBeat`
+
+The beat of a move (`crate::DrawnMove::beat_ms`), so that what goes with it can go in time.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `every_ms` | integer | ms | — |
+| `since_us` | integer | µs | Since when the body plays the move, on the lamp's one clock. |
 
 <a id="type-agentstate"></a>
 

@@ -295,7 +295,8 @@ the light answers first (`crates/expression/src/notice.rs`).
   the standing colour (a `pulse`, 4 s, at level 2 at the least) as the work begins to wait and the lamp isn't talking.
   Somebody who comes, or turns to the lamp, gets the arc in the place of the plain lift, with the same rests between two,
   until the question is answered. Nothing shows between these, over a light they put out, in an empty room or under a hold on
-  the lamp's own light. A guest sees it too: it says that something waits, and never what.
+  the lamp's own light. A guest sees it too: it says that something waits, and never what. It asks with the `cause`
+  `waits_for_them`, so whoever asks what that light was hears that, and not that the lamp noticed them.
 - **Work that failed** has no sign of its own. The talk tells it, and marks what it feels with those words; the ring has
   that feeling to the last one ([mood.md](mood.md)).
 - **One place draws them.** While the lamp listens and thinks the voice draws no face of its own: the

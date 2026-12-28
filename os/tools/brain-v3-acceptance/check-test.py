@@ -185,69 +185,6 @@ def stood_still_test():
     expect("jump: nor is one excused when no aim comes after it", jumps(stops=True), 1, "FAIL aim-each-look: 4 of 8")
 
 
-def company_scene(looked_back=False, line=False, second_lean=False, renewed_after=False, minutes_after=40,
-                  opening="settled", done_in_world=False, lean_go_at="settled", answered=False, line_to="mind",
-                  said_times=1, moments=1, pieces=1):
-    """Scene 6: settled, turned away; a lean at 0:10, a look at 0:13, nobody looks back."""
-    r = Recording()
-    def world(at_s, facing=False, last=None):
-        body = {"people": [{"track": 1, "speaking": False, "facing": facing, "near": True}], **facts(opening)}
-        if last:
-            body["self"] = {"last": last}
-        r.add(at_s, "world/state", body)
-    world(5.0)
-    def own(at_s, ident, skill, words=False):
-        r.add(at_s, "mood/impulses", {"impulses": [{"id": ident, "skill": skill, "kind": "own", "words": words,
-                                                     "facts": {"company": 0.76}}]})
-    for t in (10, 11):
-        own(t, "company-ab12-1-lean", "company-lean")
-    r.add(10.2, "policy/decisions", {"impulse": "company-ab12-1-lean", "verdict": "go", "why": "open", "to": "skill",
-                                     "opening": lean_go_at})
-    def act(what):
-        # The lean and the look are moves (pai-skills names an act `move.<skill>`), never a say.
-        row = r.rows[-1]
-        row["payload_b64"] = base64.b64encode(json.dumps(
-            {**json.loads(base64.b64decode(row["payload_b64"])), "what": what}).encode()).decode()
-    r.outcome(12.0, "skills-run-1", "company-ab12-1-lean", who="skills")
-    act("move.company-lean")
-    own(13, "company-ab12-2-look", "company-look")
-    r.add(13.2, "policy/decisions", {"impulse": "company-ab12-2-look", "verdict": "go", "why": "open", "to": "skill",
-                                     "opening": "settled"})
-    if done_in_world:
-        world(14.0, last=[{"ask": "skills-run-2", "cause": "company-ab12-2-look", "act": "look", "outcome": "did"}])
-    else:
-        r.outcome(14.0, "skills-run-2", "company-ab12-2-look", who="skills")
-        act("move.company-look")
-    world(16.0, facing=looked_back)
-    r.add(15.0, "mood/impulses", {"impulses": []})
-    if line:
-        own(17, "company-ab12-3-line", "company-line", words=True)
-    if answered:
-        # Scene 7: looked back at, so the line goes to the mind, which words it once.
-        r.add(17.2, "policy/decisions", {"impulse": "company-ab12-3-line", "verdict": "go", "why": "open",
-                                         "to": line_to, "opening": "settled"})
-        for k in range(moments):
-            r.add(17.3 + k * 0.1, "mind/decision", {"id": f"m-line-{k}", "cause": "moment",
-                                                    "cause_id": "company-ab12-3-line", "acts": [],
-                                                    "said": True, "quiet": None})
-        # The mind's moment, said in `pieces` asks of the voice, each caused by its decision; a saying past the
-        # first is the plain way's, caused by the line itself.
-        for k in range(said_times):
-            if k == 0:
-                for j in range(pieces):
-                    r.outcome(19.0 + j * 1.5, f"m-line-0-s{j + 1}", "m-line-0")
-            else:
-                r.outcome(19.0 + pieces * 1.5 + k * 3, f"voice-{k}", "company-ab12-3-line")
-        own(18, "company-ab12-3-line", "company-line", words=True)
-        r.add(20.0, "mood/impulses", {"impulses": []})
-    if renewed_after:
-        own(30, "company-ab12-2-look", "company-look")
-    if second_lean:
-        own(600, "company-ab12-4-lean", "company-lean")
-    world(22.0 + minutes_after * 60)
-    return r
-
-
 FAILED = []
 
 
@@ -5395,8 +5332,9 @@ def last_line_test():
         expect(f"recording: {name}", (0 if read == whole else 1, "PASS" if read == whole else "FAIL"), 0, "PASS")
 
 
-def first_joke_scene(turn="given", why=None, outcome="did", told=True, late_s=0.0, said="Ha! That got me!", at_once=False, kind="act"):
-    """His joke at 22 s; the talker's laugh at its first words and its nod at 30 s, each with its phrase."""
+def first_joke_scene(turn="given", why=None, outcome="did", told=True, late_s=0.0, said="Ha! That got me!", at_once=False, kind="act", felt_s=(0.1, 0.1), named=True, ahead_s=0.0):
+    """His joke at 22 s; the talker's laugh at its first words and its nod at 30 s, each with its phrase and its feeling, held
+    `felt_s` after it, and told `ahead_s` before it sounds."""
     r = Recording().world(4.0)
     r.add(22.0, "voice/heard", {"text": "Why don't scientists trust atoms? They make up everything.", "finished": True})
     r.add(23.0, "voice/said", {"text": said, "finished": True, "request": 2})
@@ -5408,6 +5346,14 @@ def first_joke_scene(turn="given", why=None, outcome="did", told=True, late_s=0.
             r.add(at, "voice/phrase", {"of": "l-2", "mark": mark, "at_us": int(at * S)})
         now = {"id": ident, "cause": "l-2", "from": "talk", "turn": turn}
         r.add(at, "act/turns", dict(now, why=why) if why else now)
+        n, felt = (0, "amused") if mark == "m1" else (1, "curious")
+        ident_f = f"d2-f{n + 1}"
+        if named:
+            r.add(22.9, "act/request", {"id": ident_f, "cause": "l-2", "from": "talk", "action": {"kind": "feel", "what": felt},
+                                        "when": {"of": "l-2", "mark": ident_f}})
+        r.add(at - ahead_s, "voice/phrase", {"of": "l-2", "mark": ident_f, "at_us": int(at * S)})
+        if felt_s[n] is not None:
+            r.add(at + felt_s[n], "expression/state", {"mood": {"felt": {"kind": felt}}})
         if turn == "given":
             r.outcome(at + 1.5 + late_s, ident, "l-2", who="body", what=f"move.{what}", outcome=outcome, took_ms=1500)
     return r
@@ -5425,6 +5371,15 @@ def first_joke_test():
     expect("first-joke: asked at once, with no phrase, passes", run(first_joke_scene(at_once=True)), 0, "PASS laugh-played")
     expect("first-joke: asked at once and played late fails", run(first_joke_scene(at_once=True, late_s=3.0)), 1, "FAIL laugh-played")
     expect("first-joke: never marked fails", run(first_joke_scene().without("act/request")), 1, "FAIL laugh-marked")
+    expect("first-joke: each feeling with its words passes", run(first_joke_scene()), 0, "PASS curious-with-its-words")
+    expect("first-joke: a feeling asked as the writing ends fails", run(first_joke_scene(felt_s=(0.85, 0.1))), 1, "FAIL amused-with-its-words")
+    expect("first-joke: the second feeling before its words fails", run(first_joke_scene(felt_s=(0.1, -5.0))), 1, "FAIL curious-with-its-words")
+    expect("first-joke: told before it sounds, held just before that, fails", run(first_joke_scene(felt_s=(-0.1, 0.1), ahead_s=0.2)), 1,
+           "FAIL amused-with-its-words: it is amused -100 ms")
+    expect("first-joke: told before it sounds, held 0.4 s after that, passes", run(first_joke_scene(felt_s=(0.4, 0.1), ahead_s=0.2)), 0,
+           "PASS amused-with-its-words: it is amused 400 ms")
+    expect("first-joke: a feeling never held fails", run(first_joke_scene(felt_s=(0.1, None))), 1, "FAIL curious-held")
+    expect("first-joke: a feeling never asked for fails", run(first_joke_scene(named=False)), 1, "FAIL amused-asked")
     expect("first-joke: a mark read out fails", run(first_joke_scene(said="[laugh] Ha!")), 1, "FAIL no-mark-spoken")
 
 
@@ -5445,6 +5400,22 @@ def thought_laugh_test():
 
 def main():
     by_time_test()
+
+    def unplug(repeat, warning="I couldn't fold my arm. Please keep your hands clear. My arm could drop if I lose power."):
+        r = Recording().add(10, "voice/heard", {"text": "I'm unplugging you."})
+        r.add(11, "body/unplug_request", {"request": "fold"})
+        skill = {"by": "skill", "app": "prepare-unplug"}
+        r.add(12, "voice/line", {**skill, "text": "Leave me plugged in."})
+        r.add(41, "voice/line", {**skill, "text": warning})
+        r.add(42, "robot/outcome", {"who": "skills", "what": "run", "outcome": "failed", "why": "not_confirmed_warned"})
+        if repeat:
+            r.add(43, "voice/line", {"by": "lamp", "text": "Keep the power connected."})
+        r.files = {"asked": json.dumps({"messages": [{"role": "tool", "content": "The skill already said it couldn't fold."}]})}
+        return r.add(63, "voice/heard", {"text": "Yes, please."}).run("unplug-asks", "--asked", "{dir}/asked")
+
+    expect("unplug-asks: the skill warns once", unplug(False), 0, "PASS one-warning")
+    expect("unplug-asks: a missing hands-clear warning fails", unplug(False, "I couldn't fold my arm."), 1, "FAIL wait-and-warn")
+    expect("unplug-asks: a second warning from the talk fails", unplug(True), 1, "FAIL one-warning")
     thought_test()
     thought_laugh_test()
     thought_knock_test()
@@ -5816,29 +5787,8 @@ def main():
     expect("thought-welcome: no line said fails", welcome(said=0).run("thought-welcome"), 1, "FAIL said-once")
     expect("thought-welcome: two lines fail", welcome(said=2).run("thought-welcome"), 1, "FAIL said-once")
 
-    expect("company-unanswered: passes", company_scene().run("company-unanswered"), 0)
-    expect("company-unanswered: the look's did from self.last passes",
-           company_scene(done_in_world=True).run("company-unanswered"), 0, "PASS looked")
-    expect("company-unanswered: looked back fails the scene",
-           company_scene(looked_back=True).run("company-unanswered"), 1, "FAIL nobody-looked-back")
-    expect("company-unanswered: a line fails", company_scene(line=True).run("company-unanswered"), 1, "FAIL no-line")
-    r = company_scene()
-    r.outcome(17.0, "skills-run-9", "company-ab12-2-look", who="skills")
-    r.rows[-1]["payload_b64"] = base64.b64encode(json.dumps(
-        {**json.loads(base64.b64decode(r.rows[-1]["payload_b64"])), "what": "say.company"}).encode()).decode()
-    expect("company-unanswered: a skill's say for the want fails", r.run("company-unanswered"), 1, "FAIL no-line")
-    expect("company-unanswered: a second lean fails",
-           company_scene(second_lean=True).run("company-unanswered"), 1, "FAIL one-lean")
-    expect("company-unanswered: still raised after fails",
-           company_scene(renewed_after=True).run("company-unanswered"), 1, "FAIL ends-there")
-    expect("company-unanswered: too short to show the rest fails",
-           company_scene(minutes_after=10).run("company-unanswered"), 1, "FAIL rests")
-    expect("company-unanswered: a lean into talk fails",
-           company_scene(opening="busy").run("company-unanswered"), 1, "FAIL lean-when-settled")
-    expect("company-unanswered: the lean let through at paused fails",
-           company_scene(lean_go_at="paused").run("company-unanswered"), 1, "FAIL go-fits-the-opening")
     def act_go(turn, again=False):
-        r = company_scene()
+        r = task_scene()
         r.add(5.0, "act/request", {"id": "paisimsc-1-0", "at_us": int(5.0 * S), "cause": None, "from": "thought",
                                    "action": {"kind": "talk", "what": "ask him"}})
         r.add(5.1, "act/turns", {"id": "paisimsc-1-0", "cause": None, "from": "thought", "kind": "talk", "turn": turn,
@@ -5848,35 +5798,18 @@ def main():
                                      "why": "seen", "at_us": int(6.1 * S)})
         r.add(5.2, "policy/decisions", {"impulse": "paisimsc-1-0", "verdict": "go", "why": "open", "to": "mind",
                                         "opening": "to_me", "at_us": int(5.2 * S)})
-        return r.run("company-unanswered")
+        return r.run("task")
     expect("pai-act's go for a given turn fits, whatever the opening (#12548)", act_go("given"), 0, "PASS go-fits-the-opening")
     expect("pai-act's go for a passed turn fails", act_go("passed"), 1, "FAIL go-fits-the-opening")
     expect("a given turn asked for again after it stays given", act_go("given", again=True), 0, "PASS go-fits-the-opening")
     expect("a passed turn asked for again stays passed", act_go("passed", again=True), 1, "FAIL go-fits-the-opening")
-    expect("company-unanswered: the lean raised at paused, let through at settled, passes",
-           company_scene(opening="paused", lean_go_at="settled").run("company-unanswered"), 0, "PASS lean-when-settled")
-    answered = lambda **kw: company_scene(looked_back=True, line=True, answered=True, minutes_after=40, **kw)
-    expect("company-answered: passes", answered().run("company-answered"), 0)
-    expect("company-answered: nobody looked back fails the scene",
-           company_scene(line=True, answered=True).run("company-answered"), 1, "FAIL looked-back")
-    expect("company-answered: no line fails", company_scene(looked_back=True).run("company-answered"), 1,
-           "FAIL one-line")
-    expect("company-answered: the line to the skill fails", answered(line_to="skill").run("company-answered"), 1,
-           "FAIL line-to-the-mind")
-    expect("company-answered: said twice fails", answered(said_times=2).run("company-answered"), 1, "FAIL said-once")
-    expect("company-answered: a moment said in two pieces is said once", answered(pieces=2).run("company-answered"), 0,
-           "PASS said-once")
-    expect("company-answered: never said fails", answered(said_times=0).run("company-answered"), 1, "FAIL said-once")
-    expect("company-answered: two moments fail", answered(moments=2).run("company-answered"), 1, "FAIL one-moment")
-    expect("company-answered: a lean again after the line fails",
-           answered(second_lean=True).run("company-answered"), 1, "FAIL rests-after-the-line")
-    expect("company-answered: too short to show the rest fails",
-           company_scene(looked_back=True, line=True, answered=True, minutes_after=10).run("company-answered"), 1,
-           "FAIL rests")
-    expect("company-unanswered: the same answered recording fails there",
-           answered().run("company-unanswered"), 1, "FAIL nobody-looked-back")
-    expect("company-unanswered: no want at all fails", Recording().world(1.0).run("company-unanswered"), 1, "FAIL want")
-
+    def own_go(opening):
+        r = task_scene()
+        r.add(5.0, "mood/impulses", {"impulses": [{"id": "own-1", "skill": "a-skill", "kind": "own", "words": False}]})
+        r.add(5.2, "policy/decisions", {"impulse": "own-1", "verdict": "go", "why": "open", "to": "skill", "opening": opening})
+        return r.run("task")
+    expect("an own impulse's go when settled fits", own_go("settled"), 0, "PASS go-fits-the-opening")
+    expect("an own impulse's go at a pause fails", own_go("paused"), 1, "FAIL go-fits-the-opening")
     expect("task: passes", task_scene().run("task"), 0)
     expect("task-stop: passes", task_stop_scene().run("task-stop"), 0, "PASS run-cut")
     expect("task-stop-late: passes", task_stop_scene(stop="unconfirmed").run("task-stop-late"), 0, "PASS run-cut")

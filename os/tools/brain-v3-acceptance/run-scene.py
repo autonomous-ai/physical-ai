@@ -237,8 +237,6 @@ SCENES = {
                                 run=("--brain", "--mind-script", LIGHT_AT_ITS_LOWEST)),
     "asked-while-writing": dict(file="asked-while-writing.scene", at="10:00", speed=1,
                                 run=LOOP + ("--mind-script", ASKED_WHILE_WRITING)),
-    "company-unanswered": dict(file="company-unanswered.scene", at="10:00", speed=10, run=LOOP),
-    "company-answered": dict(file="company-answered.scene", at="10:00", speed=10, run=LOOP),
     "task": dict(file="task.scene", at="10:00", speed=1,
                  run=("--brain", "--tasks", "--mind-script", TASK_MODEL)),
     "task-write": dict(file="task-write.scene", at="10:00", speed=1,
@@ -474,6 +472,8 @@ SCENES = {
     # A note's whole path (piece 13): memory beside the lamp (`--full`), yesterday's page put in its folder first.
     "thought-note": dict(file="thought-note.scene", at="10:00", speed=1,
                          run=LOOP + ("--thought-script", THOUGHT_NOTE), pages=True),
+    "thought-pale": dict(file="thought-pale.scene", at="10:00", speed=1,
+                         run=LOOP + ("--thought-script", os.path.join(SCENE_FILES, "thought-pale.thought.json"))),
     # A skill that fits somebody who came back, picked by the stream; `--kit` for the skills.
     "thought-welcome": dict(file="thought-welcome.scene", at="10:00", speed=1,
                             run=LOOP + ("--thought-script", THOUGHT_WELCOME,

@@ -12,8 +12,8 @@ pub(crate) enum Same {
     Seen(bool),
     /// By the number the ears gave each voice (contract 0.215).
     Heard(bool),
-    /// A line under a second and a half has no such number, and neither has one said over the lamp's own
-    /// voice.
+    /// A line with little speech has no such number, and neither has one like nobody's heard yet, or one said over the lamp's
+    /// own voice.
     Unknown,
 }
 
@@ -23,7 +23,8 @@ impl Same {
         if let Some(same) = Sayer::seen(earlier.face.as_deref(), world).is(&now, world) {
             return Self::Seen(same);
         }
-        match (earlier.voice, line.voice) {
+        let earlier = known_voice(&earlier.line, earlier.voice, world);
+        match (earlier, known_voice(&line.line, line.voice, world)) {
             (Some(one), Some(two)) => Self::Heard(one == two),
             _ => Self::Unknown,
         }
@@ -42,6 +43,18 @@ impl Same {
             Self::Heard(false) => "another voice than the one speaking to you now",
             Self::Unknown => "someone",
         }
+    }
+}
+
+/// Whose voice said `line`, as it is known by now: that may be told better than with the line (`told`), once more of theirs
+/// was heard (contract 0.512).
+fn known_voice(line: &str, told: Option<u64>, world: Option<&Value>) -> Option<u64> {
+    let entries = world.and_then(|world| world["happened"]["entries"].as_array());
+    let heard = entries.into_iter().flatten().rev();
+    let mut its = heard.filter(|entry| entry["ref"] == line && entry["heard"].is_object());
+    match its.next().map(|entry| &entry["heard"]["sound"]) {
+        Some(sound) if sound.is_object() => sound["voice"].as_u64(),
+        _ => told,
     }
 }
 

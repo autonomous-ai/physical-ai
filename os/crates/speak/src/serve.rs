@@ -19,7 +19,7 @@ use pai_msgs::{
     ActHeldAsk, ActProgress, ActRequest, ActSort, Actor, Audio, CallPause, CallVerdict, Diagnostic,
     GateHold, GateMaySay, GateStop, HearingTurn, Level, MindDecision, PhrasesEnd, Ring,
     RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, TurnState, VoiceNow, VoicePhrase,
-    VoiceSaying, VoiceState, Went,
+    VoiceSaying, VoiceState, Went, WorldState,
 };
 use serde_json::json;
 use std::{
@@ -56,6 +56,7 @@ pub struct Doors {
     hold: Subscriber,
     may_say: Subscriber,
     turns: Subscriber,
+    world: Subscriber,
     verdicts: Subscriber,
     pauses: Subscriber,
     decisions: Subscriber,
@@ -108,6 +109,7 @@ impl Doors {
                 GateMaySay::WRITERS,
             )?,
             turns: bus.subscribe_typed(HearingTurn::TOPIC, NAME, HearingTurn::TYPE)?,
+            world: bus.subscribe_typed(WorldState::TOPIC, NAME, WorldState::TYPE)?,
             verdicts: from(
                 bus,
                 anybody,
@@ -799,6 +801,14 @@ impl Serve {
         let lapsed = self.turn_until.take_if(|by| *by <= now_us).is_some();
         if lapsed || self.doors.turns.notices().contains(&Notice::SourceGone) {
             self.desk.talks(None);
+        }
+        // Looked at while something rings alone: whoever sits up without a word is awake too.
+        let world = waiting(&mut self.doors.world).last();
+        if self.desk.rings_on()
+            && let Some(world) = world.and_then(|told| told.parse::<serde_json::Value>().ok())
+            && let Some(at_us) = world["signals"]["stirred_us"].as_u64()
+        {
+            self.desk.stirred(at_us);
         }
         // Read before the pauses and gone by after them: what the mind says of a line on `call/pause` before its verdict is
         // here by then, and isn't missed between the two.
