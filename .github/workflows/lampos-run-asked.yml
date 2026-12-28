@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: c9e5397a1ee48c3b9ac0a76e4c22ef803b8aa596
+          ref: a254b9f973f15407292ce96d517569ff092b50a0
       - name: system packages and Rust
         run: |
           sudo timeout -k 10 180 apt-get update >/dev/null
