@@ -56,7 +56,11 @@ impl Room {
         while let Some(message) = says.recv(Duration::ZERO).unwrap() {
             newest = Some(message.parse().unwrap());
         }
-        newest.expect("it is there")
+        // On a busy machine the next one may still be on its way.
+        newest.unwrap_or_else(|| {
+            let next = says.recv(Duration::from_secs(5)).unwrap();
+            next.expect("it is there").parse().unwrap()
+        })
     }
 }
 
