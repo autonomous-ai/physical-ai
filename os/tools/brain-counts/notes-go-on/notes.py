@@ -22,7 +22,7 @@ Written before any run (Brain Loop builds nothing on the notes before this, 8143
   1  it is a fault of its own if, of the runs of ten minutes or more, half or more are told of nowhere else in most of their steps. Then what is in a note needs an end that isn't "until said"
   2  "it comes back to the same" goes with it if in those runs it wished to say the thing three times or more in one of three
   3  if hardly any run lasts ten minutes, the count of 28 December was of the first minute alone, and nothing is built"""
-import collections, datetime, gzip, json, re, sys, zlib
+import collections, datetime, gzip, json, pathlib, re, sys, zlib
 
 COMMON = set("""about after again alone already also always answer answered asked asking aware back because been before being came come coming could curious didn does doing done down else even
 every face feel feeling first from gone good have haven hello here hers herself himself into just keep keeping kept know knows last later left light like little long look looked looking maybe
@@ -242,7 +242,8 @@ def main(argv):
         bounds[argv[0]], argv = argv[1], argv[2:]
     if not argv:
         sys.exit(__doc__)
-    some = steps(argv)
+    # A folder stands for the days in it.
+    some = steps([str(day) for one in argv for day in (sorted(pathlib.Path(one).glob("day.*.jsonl")) if pathlib.Path(one).is_dir() else [one])])
     some = [step for step in some if bounds["--since"] <= f"{datetime.datetime.fromtimestamp(step[0]):%H:%M}" < bounds["--until"]]
     report(some)
     wishes(some)
