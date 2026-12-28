@@ -479,10 +479,11 @@ impl Room {
         let turns = bus.subscribe(topics.turn, "test").unwrap();
         let ear = {
             let (bus, stop, handle) = (bus.clone(), stop.clone(), runtime.handle().clone());
-            let turn = Turn::new(match name {
+            let judge: Box<dyn Classifier> = match name {
                 HARDLY => Box::<Hardly>::default(),
                 _ => Box::new(NoJudge),
-            });
+            };
+            let turn = Turn::new(judge, crate::speech::Speech::older());
             thread::spawn(move || {
                 serve(&bus, topics, "run".into(), services, turn, &handle, &stop).unwrap();
             })

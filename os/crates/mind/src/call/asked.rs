@@ -115,8 +115,14 @@ pub(super) fn opening_of(words: &str, heard: &pai_msgs::HearingLine) -> Opening 
     let own = opening_at(words, heard.words_before_name);
     let other = heard.other_reading.as_ref();
     let nearly = other.is_some_and(|other| opening(&other.words).nearly);
+    // The name can be lost in the whole line and written in the piece up to it, read by itself (contract 0.547). Where the line has the name
+    // too, its own words say what it was.
+    let by_itself = heard.sound.is_some_and(|sound| sound.named)
+        && !heard.words_before_name
+        && !pai_msgs::address::has_name(words);
     Opening {
         nearly: own.nearly || nearly,
+        names: own.names || by_itself,
         ..own
     }
 }

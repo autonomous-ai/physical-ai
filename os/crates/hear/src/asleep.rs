@@ -27,7 +27,7 @@ impl Slept {
     /// How far the piece that is read for the name alone goes behind where the name was surest: the rest of the name, and no more. Not from
     /// its first sign: of "Hello? Hey, Lamp" that is often the "Hello?". So it was counted: "Lamp" is written in it or in the whole line for
     /// 130 of 143 calls, and for none of 31 sounds of a television (hear-m2 on #13080, 29 Dec).
-    const NAME_ENDS_US: u64 = 150_000;
+    pub const NAME_ENDS_US: u64 = 150_000;
 
     /// What was said up to the name, surest at `name_us`.
     pub fn up_to_the_name(&self, name_us: u64) -> &[i16] {

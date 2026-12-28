@@ -49,6 +49,7 @@ acts on those; only the comparison reads them.
 | `sound.for_ms`, `sound.heard_by`, `sound.early` | `pai-hear` | `pai-voice` |
 | `sound.voice`, whose voice it was | `pai-hear`, from `pai-same-voice` | `pai-voice` |
 | `sound.finished`, how sure Smart Turn is by their voice alone that they had finished, at a pause (contract 0.546) | `pai-hear` | nobody |
+| `sound.named`, that the piece up to something like the lamp's name, read by itself, calls it (contract 0.547) | `pai-hear` | nobody |
 | `sound.over_room_db` | `pai-hear`, from `ears/level`: the loudest 100 ms of the line over the room's own quiet, by when they sounded, so a single short word has it too. Absent where the lamp itself spoke | `pai-voice` copies it |
 | `called` | `pai-mind`, on `call/verdict`. `pai-hear` always says "not called" | `pai-voice` |
 | `who`, `face`, `faced` | `pai-world`, which has the faces and their times | `pai-voice` joins them |
@@ -58,7 +59,11 @@ acts on those; only the comparison reads them.
 
 ## How a line goes
 
-1. **It begins** when the speech detector hears speech, and takes the 300 ms before that along.
+1. **It begins** when the echo canceller's own speech detector hears somebody and Silero VAD doesn't rule it out within the same 300 ms,
+   and takes those 300 ms along. It **goes on** while both hear speech. The first takes nearly every piece of music for a voice. Silero,
+   which `pai-eyes` reads too (`crates/silero`, `models/speech/SOURCE.md`), hears a voice 0.2 s longer than it lasts, as long as it rings on
+   in the room, and is never sure of a short word that comes out of the quiet. Without Silero's file the first one decides alone.
+   Counted: `tools/brain-counts/when-speech-begins`.
 2. **Speech to text** gets the sound as it comes. The room's lines go to Parakeet, a talk's lines to Nova, from their
    first sound, on a connection kept open while the talk is (the product owner's split; `world/state`'s
    `conversation_open` as the line begins). A room's line that is called is read again whole by Nova (contract 0.265).
@@ -100,6 +105,9 @@ settled "for the lamp" that is no stop, the line is read again as any. **And no 
 it,** written by that reader in the line, or in the piece up to the name read by itself (`Slept::up_to_the_name`, `Asleep::may_tell`): neither the judge, who asks a model, nor the memory gets what people say near
 a sleeping lamp. Such a line is over without its words, and its turn says that it had some, unlike a "Lamp?" that no reader could write. If it ends while one before it, that had the name, is still being judged ("Hey
 Lamp.", a breath, "what time is it?"), its end waits for that verdict: for the lamp, and it is told whole; for others, and no word of it is.
+
+**Awake** the same piece is read at a sound that isn't sure enough to call, and a call in it goes with the line (`sound.named`,
+[0.547](contract/0.547.md)).
 
 ## Called beside a radio, or while others talk
 
@@ -311,7 +319,7 @@ what the system had already taken of that one request may still go out.
 
 | Part | From |
 |---|---|
-| The speech detector | `sonora-agc2`, the version `pai-voice` pins |
+| The speech detectors | `sonora-agc2`, the version `pai-voice` pins, and `crates/silero` |
 | Smart Turn, in its own process | `pai-turn-end-wire`, `pai-turn-end` |
 | Deepgram's and Parakeet's stream, and the one-request reading | `voice/src/second_provider/net/stt.rs`, `stt_upload.rs`, without their switches |
 | Whose voice it was | `pai-same-voice` |
