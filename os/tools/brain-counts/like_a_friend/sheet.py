@@ -2,6 +2,7 @@
 """Does it answer like a good friend: small talk, a sad moment, a joke, a long talk? What was said and what the lamp answered, side by side, to be read by hand.
 
     python3 -B sheet.py FOLDER... > sheet.txt      played `friend24.json` or `long40.json`: cases.jsonl and bus.jsonl or lamp/voice_line.jsonl in each, packed or not
+    python3 -B sheet.py --kinds evening_kinds.json FOLDER... > sheet.txt      the PM's evening: the kinds of its lines; "left out" isn't shown
     python3 -B sheet.py --count sheet.txt          what the marks add up to
 
 The lines are made up, so sheet and answers may be shown; a line of somebody in the room never gets into it: only what was played, and what the lamp said between
@@ -53,14 +54,21 @@ def main(args):
         for kind, some in marks.items():
             print(f"{kind}: {some['y']} of {sum(some.values())}  " + " ".join(f"{mark}:{many}" for mark, many in some.items() if mark != "y"))
         return
+    kinds = {}
+    if args[0] == "--kinds":
+        kinds, args = json.load(open(args[1])), args[2:]
     for folder in args:
         lines = sorted((at, body.get("text", "")) for at, body in told(folder, "voice/line"))
         cases = list(rows(folder, "cases.jsonl"))
         for case, after in zip(cases, cases[1:] + [None]):
+            kind = kinds.get(case["id"]) or case.get("kind") or "none told"
+            if kind == "left out":
+                continue
             begins = case["said"][0]["from"]
             ends = after["said"][0]["from"] if after else case["z"]
             words = " ".join(" ".join(text for at, text in lines if begins < at < ends).split())
-            print(" | ".join([case["id"], case.get("kind") or "none told", case["said"][0]["words"], words.replace("|", "/") or "(nothing)", ""]))
+            asked = " // ".join(one["words"] for one in case["said"])
+            print(" | ".join([case["id"], kind, asked, words.replace("|", "/") or "(nothing)", ""]))
 
 
 if __name__ == "__main__":
