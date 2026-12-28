@@ -174,10 +174,16 @@ def main():
     asks.add_argument("--to", dest="ends", help="the same")
     asks.add_argument("runs", nargs="+")
     args = asks.parse_args()
-    every = {one["line"]: one for one in answers([row for run in args.runs for row in rows(run)], *journal(args.journal))}
+    told = [row for run in args.runs for row in rows(run)]
+    every = {one["line"]: one for one in answers(told, *journal(args.journal))}
     every = sorted(every.values(), key=lambda one: one["at"])
     if not every:
-        sys.exit("no line was answered aloud in it")
+        had = collections.Counter(topic for _, topic, _ in told)
+        finals = [body for _, topic, body in told if topic == "hearing/line" and body.get("final")]
+        print(f"no line was answered aloud in it. Read: {dict(had)}; final lines {len(finals)}, with their length {sum(bool(one.get('sound')) for one in finals)}; "
+              f"settled for the lamp {sum(topic == 'call/verdict' and bool(body.get('settled')) and body['called']['open'] for _, topic, body in told)}; "
+              f"speech begun {sum(topic == 'act/progress' and body.get('kind') == 'speech' and body.get('status') == 'started' for _, topic, body in told)}")
+        return
 
     def at(text):
         """A time of day alone is that of the last day in it."""
