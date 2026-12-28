@@ -1,0 +1,9 @@
+messages: consent/state 30270
+not in the record: diagnostics, humans/doing, humans/doing_seen, humans/doing_now, room/activity
+the owner's yes: {'allowed': True, 'by': 'voice'} 30270
+its gate, by time: nothing
+what it sends: nothing
+bursts: nothing · last failures: nothing
+humans/doing said 0 times · newly seen: nothing
+the lamp's own eyes, reads: nothing
+at the desk, by the eyes: nothing
