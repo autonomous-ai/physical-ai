@@ -641,7 +641,7 @@ impl RingLight {
                     light: light.clone(),
                     pattern,
                     // An act's beat runs on the head's time, also under the face of a voice that speaks.
-                    since_us: pattern.beat_ms.map(|_| now_us),
+                    since_us: pattern.in_the_beat_since(now_us),
                 });
             }
             let light = shown.map(|request| &request.light);
@@ -1664,6 +1664,7 @@ mod tests {
                 period_ms,
                 low: 1,
                 beat_ms: None,
+                high_us: None,
             });
             asked
         };
@@ -1703,6 +1704,14 @@ mod tests {
         looked(&mut ring, &mut at);
         ring.drew(at, true);
         assert_eq!(ring.pattern().unwrap().1, since, "and goes on at rest");
+        // And where it says when the head is high, half a beat before each such moment it is at its lowest.
+        let high_us = at + 5_000_000;
+        with_an_act.pattern.as_mut().unwrap().high_us = Some(high_us);
+        glows.publish_json(4, &with_an_act).unwrap();
+        looked(&mut ring, &mut at);
+        let since = ring.pattern().unwrap().1;
+        assert_eq!((high_us - since) % 1_200_000, 600_000);
+        assert!(since <= at && at - since < 1_200_000, "{since} {at}");
         // Given back: steady again.
         glows
             .publish_json(4, &with("skill:calm", 0, PatternKind::Breathe, 6_000))
@@ -2019,6 +2028,7 @@ mod tests {
             period_ms: 10_000,
             low: 2,
             beat_ms: None,
+            high_us: None,
         });
         glows.publish_json(2, &evening).unwrap();
         // Until the ring has taken the request off the bus, on the clock it

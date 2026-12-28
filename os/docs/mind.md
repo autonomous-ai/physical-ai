@@ -753,6 +753,10 @@ the search is over, `pai-mind` asks `pai-act` for a turn to speak, as for a remi
 (`asked_by`, id `found-…`). That nothing was found is told
 too, and so is why nothing came: it took too long, too many look-ups were under way, or the search failed.
 
+- **Right behind "let me look":** when those words of the call's are all the answer says, what came doesn't wait for
+  their end. Its turn is asked for as soon as it is worded, `pai-act` grants it the next break, and the voice makes its
+  sound while they are still heard. An answer with words of the model's own is heard to its end first, as those may be
+  the answer. Before, a silent second lay between the two (the lamp, 27 Dec, 11 of 11).
 - **Asked for once more meanwhile**, by the same person and with the same query, it is one look: no second search, and
   what comes is told once, as the answer to their newer line. Another person's question, another query, one after a stop,
   and one asked while they hear the answer or after it are each a look of their own.
@@ -772,7 +776,8 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
 - **The day is in the query:** the search doesn't know what day it is, and the model is told so. Asked for
   "right now" with no date, it gave pages of October and November.
 - **Waits for who asked:** while the known person who asked is out of view and somebody else is there, or nobody is: who
-  fetches a coffee is told as they are back in view, in words made then. In a private
+  fetches a coffee is told as they are back in view, in words made then. Gone between two sentences of it, they are told
+  the rest then, and nobody else hears it. In a private
   room it is told to whoever is there. Who just got up is still counted as there for 20 s (`here.someone`): in that time it is still told. Other lines are told that something waits for somebody who has gone, never what, and not that it comes soon.
 - **Said meanwhile:** another line for the lamp is answered first, and is told what is being looked up. Its words only
   to whoever asked, unless the room is private.

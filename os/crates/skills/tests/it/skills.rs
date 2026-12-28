@@ -460,7 +460,6 @@ fn every_skill_folder_says_its_kind_and_version() {
             "point-light",
             "pose",
             "posture",
-            "prepare-unplug",
             "room-humidity",
             "room-temperature",
             "sit-back",
@@ -1312,16 +1311,15 @@ fn the_tools_file_is_in_name_order_whatever_order_the_skills_come_in() {
     let dir = tempfile::tempdir().unwrap();
     let skills = dir.path().join("skills");
     copy(&a_core_skill(), &skills.join("curtsy"));
-    for name in ["pose", "prepare-unplug"] {
-        copy(&skills_root().join(name), &skills.join(name));
-    }
+    copy(&skills_root().join("pose"), &skills.join("pose"));
     skill_with(
         &skills,
         "a-wave",
         "tool = \"wave\"\n[permissions]\nbody = true\nspeak = true\n[[do]]\nsay = \"Say you will.\"\n",
     );
-    let (loaded, errors) = load_all(&skills);
+    let (mut loaded, errors) = load_all(&skills);
     assert!(errors.is_empty(), "{errors:?}");
+    pai_skills::unplug::bind_body(&mut loaded, true);
     assert_eq!(loaded.len(), 4);
     let mut reversed = loaded.clone();
     reversed.reverse();
@@ -2882,7 +2880,8 @@ fn a_light_files_pattern_is_loaded_and_held_to_its_bounds() {
                 kind: PatternKind::Breathe,
                 period_ms: LightPattern::BREATHE_DEFAULT_MS,
                 low: 1,
-                beat_ms: None
+                beat_ms: None,
+                high_us: None,
             }),
             keep: false,
             until_ends: false,
@@ -4194,8 +4193,9 @@ fn an_installable_skill_goes_on_and_off_a_running_lamp_with_nothing_restarted() 
         listed,
         [
             ["NAME", "KIND", "VERSION"],
-            ["curtsy", "core", "1.0.0"],
-            ["desk-tutor", "installable", "1.0.0"]
+            // The desk page has a section. The older curtsy card follows it.
+            ["desk-tutor", "installable", "1.0.0"],
+            ["curtsy", "core", "1.0.0"]
         ]
     );
     // A core skill stays, and says why.
@@ -5630,7 +5630,8 @@ fn a_breath_until_it_ends_is_asked_of_the_ring_and_given_back_when_the_trigger_e
             kind: PatternKind::Breathe,
             period_ms: 10_000,
             low: 1,
-            beat_ms: None
+            beat_ms: None,
+            high_us: None,
         })
     );
     assert!(asked.check().is_ok(), "{asked:?}");
@@ -9802,7 +9803,7 @@ fn the_tools_files_core_names_a_core_skills_stop_and_stay_plugged_in() {
     assert_eq!(installable.kind, SkillKind::Installable);
     let meal = load(&skills_root().join("meal-check")).unwrap();
     let sip = load(&skills_root().join("sip-of-water")).unwrap();
-    let unplug = load(&skills_root().join("prepare-unplug")).unwrap();
+    let unplug = pai_skills::unplug::body_fold();
     let sit = load(&skills_root().join("sit-back")).unwrap();
     let tools = tools_file(&[installable, meal, sip, sit, unplug]);
     assert_eq!(
@@ -9818,7 +9819,7 @@ fn the_tools_files_core_names_a_core_skills_stop_and_stay_plugged_in() {
 /// first, and still keeps out a quoted or example sentence.
 #[test]
 fn the_unplug_line_names_the_present_tense_and_the_call_before_words() {
-    let unplug = load(&skills_root().join("prepare-unplug")).unwrap();
+    let unplug = pai_skills::unplug::body_fold();
     let tools = tools_file(&[unplug]);
     let line = tools["tools"][0]["description"].as_str().unwrap();
     assert_eq!(tools["tools"][0]["name"], "prepare_to_unplug", "{tools}");
@@ -12263,7 +12264,6 @@ fn a_skill_only_a_persons_word_starts_is_never_picked() {
             "move",
             "point-light",
             "pose",
-            "prepare-unplug",
             "smoky-air",
             "startle",
             "who-was-here"
@@ -13514,7 +13514,7 @@ fn exact_say_and_routine_cue_share_one_speech_slot() {
 #[test]
 fn unplug_is_only_an_explicit_single_step_and_admission_is_never_readiness() {
     let dir = tempfile::tempdir().unwrap();
-    let valid = include_str!("../../../../../skills/prepare-unplug/skill.toml");
+    let valid = include_str!("../fixtures/prepare-unplug/skill.toml");
     let skill = load(&skill_with(dir.path(), "prepare-unplug", valid)).unwrap();
     assert!(skill.triggers.is_empty());
     // "Never mind" is declared with the skill, latch or not (#2069 P3 1),
@@ -13560,7 +13560,7 @@ fn unplug_is_only_an_explicit_single_step_and_admission_is_never_readiness() {
 #[test]
 fn unplug_operation_is_the_core_grant_not_the_skill_name() {
     let dir = tempfile::tempdir().unwrap();
-    let valid = include_str!("../../../../../skills/prepare-unplug/skill.toml");
+    let valid = include_str!("../fixtures/prepare-unplug/skill.toml");
     let ungranted = valid.replace("core = [\"prepare_unplug\"]\n", "");
     assert_ne!(ungranted, valid);
     for name in ["desk-rest", "prepare-unplug"] {
@@ -13641,7 +13641,7 @@ fn the_startle_is_its_granted_skills_move_and_nothing_else() {
 #[test]
 fn unplug_words_are_the_granted_skills_own() {
     let dir = tempfile::tempdir().unwrap();
-    let valid = include_str!("../../../../../skills/prepare-unplug/skill.toml");
+    let valid = include_str!("../fixtures/prepare-unplug/skill.toml");
     let skill = load(&skill_with(dir.path(), "prepare-unplug", valid)).unwrap();
     assert_eq!(
         skill.unplug.as_ref().unwrap().ready,
@@ -13783,7 +13783,7 @@ fn no_skill_may_take_the_reserved_never_mind_tool() {
 #[test]
 fn unplug_requires_core_kind_and_each_declared_permission() {
     let dir = tempfile::tempdir().unwrap();
-    let valid = include_str!("../../../../../skills/prepare-unplug/skill.toml");
+    let valid = include_str!("../fixtures/prepare-unplug/skill.toml");
     let root = dir.path().join("source");
     for kind in ["installable", ""] {
         let text = if kind.is_empty() {
@@ -13825,15 +13825,16 @@ fn unplug_requires_core_kind_and_each_declared_permission() {
 }
 
 #[test]
-fn unplug_core_is_installed_but_hidden_and_uncallable_with_switch_off() {
+fn unplug_stays_hidden_and_uncallable_after_upgrade_with_switch_off() {
     use pai_body::unplug::Request;
     let dir = tempfile::Builder::new()
         .prefix("uo")
         .tempdir_in("/tmp")
         .unwrap();
     let skills = dir.path().join("skills");
+    // A previous release's folder cannot put the tool back with the switch off.
     copy(
-        &skills_root().join("prepare-unplug"),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/prepare-unplug"),
         &skills.join("prepare-unplug"),
     );
     // An ordinary core tool leaves a catalog file; an empty catalog is
@@ -13905,10 +13906,7 @@ fn unplug_tool_returns_before_folding_and_says_ready_only_after_render_receipt()
     use serde_json::{Value, json};
     let dir = tempfile::tempdir().unwrap();
     let skills = dir.path().join("skills");
-    copy(
-        &skills_root().join("prepare-unplug"),
-        &skills.join("prepare-unplug"),
-    );
+    std::fs::create_dir_all(&skills).unwrap();
     let root = dir.path().join("bus");
     let bus = Bus::new(&root).unwrap();
     let tools = dir.path().join("tools");
@@ -14069,10 +14067,7 @@ fn unplug_with_turn_off(
         .tempdir_in("/tmp")
         .unwrap();
     let skills = dir.path().join("skills");
-    copy(
-        &skills_root().join("prepare-unplug"),
-        &skills.join("prepare-unplug"),
-    );
+    std::fs::create_dir_all(&skills).unwrap();
     let root = dir.path().join("bus");
     let bus = Bus::new(&root).unwrap();
     let tools = dir.path().join("tools");
@@ -15395,7 +15390,7 @@ fn the_when_lines_map_exactly_the_tools_that_have_one() {
     // A comfort break ships off and `load_all` leaves it out; the water
     // skill is on, so its `[stop]` function is told.
     copy(&a_core_skill(), &skills.join("curtsy"));
-    for name in ["faq", "pose", "prepare-unplug", "sip-of-water"] {
+    for name in ["faq", "pose", "sip-of-water"] {
         copy(&skills_root().join(name), &skills.join(name));
     }
     skill_with(
@@ -15403,8 +15398,9 @@ fn the_when_lines_map_exactly_the_tools_that_have_one() {
         "a-wave",
         "tool = \"wave\"\n[permissions]\nbody = true\nspeak = true\n[[do]]\nsay = \"Say you will.\"\n",
     );
-    let (loaded, errors) = load_all(&skills);
+    let (mut loaded, errors) = load_all(&skills);
     assert!(errors.is_empty(), "{errors:?}");
+    pai_skills::unplug::bind_body(&mut loaded, true);
     let on = tools_file_with_requested_audio(&loaded, false);
     let when = on["when"].as_object().unwrap();
     let names: Vec<&str> = when.keys().map(String::as_str).collect();
@@ -15575,6 +15571,7 @@ fn the_unwell_droop_is_silent_and_never_brightens_the_persons_light() {
                 period_ms: 10_000,
                 low: 1,
                 beat_ms: None,
+                high_us: None,
             })
         );
     }

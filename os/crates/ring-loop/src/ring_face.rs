@@ -2020,6 +2020,7 @@ mod tests {
                 period_ms,
                 low,
                 beat_ms: None,
+                high_us: None,
             },
             0,
         )));
@@ -2041,6 +2042,7 @@ mod tests {
                     period_ms,
                     low: 1,
                     beat_ms: Some(every_ms),
+                    high_us: None,
                 };
                 pattern.check(3).unwrap();
                 face.pattern(Some((pattern, 0)));
@@ -2082,6 +2084,7 @@ mod tests {
                 period_ms: 5_200,
                 low: 1,
                 beat_ms: every_ms,
+                high_us: None,
             };
             face.pattern(Some((pattern, 0)));
             play(&mut face, Mood::Speaking, 128, 0, 700).split_off(200)
@@ -2135,6 +2138,7 @@ mod tests {
                         period_ms: 5_200,
                         low: 1,
                         beat_ms,
+                        high_us: None,
                     };
                     let begins = 200 + moment * 6;
                     face.pattern(Some((pattern(None), 0)));
@@ -2179,6 +2183,7 @@ mod tests {
                         period_ms: 5_200,
                         low: 1,
                         beat_ms,
+                        high_us: None,
                     };
                     face.pattern(Some((pattern(None), 0)));
                     play(&mut face, Mood::Resting, 0, 0, 200);
@@ -2231,6 +2236,7 @@ mod tests {
                     period_ms: 10_000,
                     low: 1,
                     beat_ms,
+                    high_us: None,
                 };
                 face.pattern(Some((pattern, 0)));
                 play(&mut face, Mood::Resting, 0, 0, 650)
@@ -3201,6 +3207,7 @@ mod tests {
             period_ms: 5_000,
             low: 1,
             beat_ms: None,
+            high_us: None,
         };
         face.pixels(None);
         face.light(Lit::of(true, "warm", 2).unwrap());
@@ -3514,6 +3521,7 @@ mod tests {
             period_ms: 5_200,
             low: 1,
             beat_ms: None,
+            high_us: None,
         };
         face.pattern(Some((pattern, 1_000_000)));
         face.feels(Some(kind.dials()));
@@ -3748,6 +3756,7 @@ mod tests {
                 period_ms: 5_000,
                 low: 1,
                 beat_ms: None,
+                high_us: None,
             };
             face.light(Lit::of(true, "warm", 2).unwrap());
             face.pattern(Some((pattern, 2_000_000)));
@@ -3795,6 +3804,7 @@ mod tests {
                     period_ms: 5_200,
                     low: 1,
                     beat_ms: None,
+                    high_us: None,
                 };
                 face.pattern(Some((pattern, 1_000_000)));
                 face.feels(Some(kind.dials()));

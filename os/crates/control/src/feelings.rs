@@ -188,6 +188,7 @@ impl Feeling {
                     period_ms,
                     low,
                     beat_ms: None,
+                    high_us: None,
                 }),
             ),
             None => (low, None),

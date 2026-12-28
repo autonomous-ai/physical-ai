@@ -801,6 +801,7 @@ fn handover_a_new_list_can_reuse_the_number_of_a_withdrawn_wish() {
         back: TakeBack::of(None, id),
         text: text.into(),
         secret: false,
+        no_start: false,
         once: false,
         until_unix_ms: None,
     };
