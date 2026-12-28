@@ -1865,3 +1865,51 @@ fn a_line_turns_nobody_while_the_lamp_speaks_nor_after_its_names_first_sign() {
     attention.line_heard("l2", at + 20 * MS);
     assert_eq!(asked(&mut attention, at + 20 * MS), None);
 }
+
+/// Its name, said with a mouth that is seen to move, by the smaller of two who look at it. By the time the line is judged the mouth is
+/// shut: who said it is known, and isn't guessed anew by who sits nearer (#13080, 29 Dec).
+#[test]
+fn who_was_seen_to_say_the_line_is_the_caller_when_it_is_judged() {
+    let mut attention = Attention::new();
+    let small = || looking(face("a", 0.2, 0.2));
+    let large = || looking(face("b", 0.7, 0.4));
+    look(&mut attention, 0, vec![small(), large()]);
+    assert_eq!(focus(&mut attention, 0), on("b", Why::Facing));
+    look(&mut attention, 250_000, vec![speaking(small()), large()]);
+    attention.line_heard("l-1", 250_000);
+    assert_eq!(focus(&mut attention, 250_000), on("a", Why::Heard));
+    look(&mut attention, 1_500_000, vec![small(), large()]);
+    attention.line_called("l-1", 1_500_000);
+    attention.line_settled("l-1");
+    assert_eq!(focus(&mut attention, 1_500_000), on("a", Why::Called));
+}
+
+/// A sound taken for a line, and nobody's mouth moves: it stays with whom it is with, though a larger face looks at it too. A mouth
+/// that moves still says who it is, and a call by its name still goes to the larger one.
+#[test]
+fn a_sound_is_no_reason_to_turn_to_a_larger_face() {
+    let small = || looking(face("a", 0.2, 0.2));
+    let large = || looking(face("b", 0.7, 0.4));
+    let with_a = || {
+        let mut attention = Attention::new();
+        look(&mut attention, 0, vec![small()]);
+        assert_eq!(focus(&mut attention, 0), on("a", Why::Facing));
+        look(&mut attention, 250_000, vec![small(), large()]);
+        assert_eq!(focus(&mut attention, 250_000), on("a", Why::Facing));
+        attention
+    };
+    let mut attention = with_a();
+    attention.line_heard("l-1", 300_000);
+    assert_eq!(focus(&mut attention, 300_000), on("a", Why::Heard));
+    attention.line_settled("l-1");
+    assert_eq!(focus(&mut attention, 400_000), on("a", Why::Facing));
+
+    let mut attention = with_a();
+    look(&mut attention, 500_000, vec![small(), speaking(large())]);
+    attention.line_heard("l-1", 500_000);
+    assert_eq!(focus(&mut attention, 500_000), on("b", Why::Heard));
+
+    let mut attention = with_a();
+    attention.line_called("l-1", 500_000);
+    assert_eq!(focus(&mut attention, 500_000), on("b", Why::Called));
+}

@@ -46,6 +46,7 @@ face the picture cuts off is looked up at only once they call.
 The focus goes to the face with the best reason, in this order:
 
 1. **`called`**: the one who called the lamp by its name. On the first verdict of a line called by the name, read on pai-attention's own clock (the line's `start_us` is the voice's, and the faces are kept only as last seen), the
+   face whose mouth was seen to say that line, though it's shut by the time the line is judged; else the
    face in view whose mouth is speaking, else the one looking at the lamp,
    else the largest. The call holds while a conversation is open, or for 15 s
    after it (as a call carries in the voice), while that face is in view.
@@ -98,9 +99,12 @@ has a new one until the eyes know who it is, a look or more later, and then the 
 view.** The lamp makes no move of its own over its own words (#11876, finding
 1: the motor's sound cut its answers), and it stays with the one it talks to,
 as the eyes' own aim did (#1810). So someone who talks over the answer takes
-the head once the words end, or at once by calling the lamp. If the focused
+the head once the words end, or at once by calling the lamp.
+**A sound taken for a line, while nobody's mouth is seen to move, turns it to no larger face**: it stays with whom it is with, if they look at it.
+The kinds of its row are played through `pai-world` itself in `tests/kinds.rs`, with eyes as good or as poor as one likes. If the focused
 face's reason lapses meanwhile, `why` stays the last it had. A focused face
-out of view for 1 s gives the focus up as ever. The name's first sign makes
+out of view for 1 s gives the focus up as ever, and within that second one that a look missed is still
+near, as it was. The name's first sign makes
 no glance while the lamp speaks: a near miss would swing the head over its
 words, and a real call still comes by the line's call. A line begun over
 its words turns nobody either; one still open as they end does. A face held only by a

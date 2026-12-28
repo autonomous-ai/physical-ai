@@ -462,8 +462,17 @@ impl Attention {
                 person.ids.iter().map(move |id| (id.clone(), whose.clone()))
             })
             .collect();
+        // Whom one look missed is where they were, for as long as they count as in view.
+        let missed = |track: &String| {
+            let seen = self.seen.get(track);
+            seen.is_some_and(|seen| now_us.saturating_sub(seen.last_us) < GONE_US)
+                && !people.iter().any(|person| person.track == *track)
+        };
+        let still: Vec<String> =
+            (self.near.iter().filter(|track| missed(track)).cloned()).collect();
         self.near = (people.iter().filter(|person| person.near))
             .map(|person| person.track.clone())
+            .chain(still)
             .collect();
         // Somebody new at the desk beside somebody who sits there. A face far off is nobody who came:
         // an office has hundreds of them in half an hour, each with an id of its own.
@@ -684,6 +693,12 @@ impl Attention {
             self.lines_called.pop_front();
         }
         self.name_heard(now_us);
+        // Whose mouth was seen to say it is known, and by now it's shut: the one who called isn't guessed anew.
+        let said_it = (self.speaker.as_ref()).filter(|who| who.line == line && who.by_mouth);
+        if let Some(track) = said_it.map(|who| who.track.clone()) {
+            self.called = Some((track, now_us));
+            self.called_unseen = None;
+        }
     }
 
     /// A line called before this part began: not answered now, nor when it is
@@ -825,7 +840,19 @@ impl Attention {
             return;
         }
         let elsewhere = self.elsewhere(now_us);
-        let picked = self.caller(now_us).and_then(|track| {
+        // Nobody's mouth is seen to move, and whom it is with looks at it: a sound is no reason to turn from them to a larger face.
+        // A call by its name is: whoever is with it needn't call.
+        let with = self.held.as_ref().map(|held| &held.track).filter(|track| {
+            let seen = self.seen.get(*track);
+            seen.is_some_and(|seen| seen.facing && seen.near(now_us))
+        });
+        let caller = self.caller(now_us);
+        let by_mouth = |track: &String| self.seen.get(track).is_some_and(|seen| seen.speaking);
+        let picked = match with {
+            Some(with) if !caller.as_ref().is_some_and(by_mouth) => Some(with.clone()),
+            _ => caller,
+        };
+        let picked = picked.and_then(|track| {
             let seen = self.seen.get(&track)?;
             (seen.speaking || (seen.facing && !elsewhere)).then_some(Speaker {
                 by_mouth: seen.speaking,
