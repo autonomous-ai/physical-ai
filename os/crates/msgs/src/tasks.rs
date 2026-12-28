@@ -398,9 +398,9 @@ pub struct TaskWork {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub untold: Option<u64>,
     /// The number of the question its agent waits with (`ask_person`, contract
-    /// 0.312), told or not: an answer names it. Of work that is done, the number of its last word for as
-    /// long as an answer to that still reaches its agent on a computer: it may have ended its turn with
-    /// a question. Absent when nothing can be answered.
+    /// 0.312), told or not. A computer agent can also mark its final question
+    /// (0.485). The work stays started and waits for the person. For unmarked
+    /// work that ended, its last word is answerable for a short while.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asks: Option<u64>,
     /// They asked to be told as it ends ([`TasksRequest::tell`]): its news is then an
@@ -451,10 +451,32 @@ impl TaskWork {
             && self.why.as_deref() != Some(Self::NOT_STOPPED)
     }
 
+    /// Bind the private progress read to the job's current audience. The talk
+    /// decides who may hear it exactly as for the result. A forget clears the
+    /// goal as well as the person, so it cannot turn a job into room work.
+    pub fn step_for(&self) -> Option<&str> {
+        self.goal.as_ref()?;
+        (self.may_act() && self.waits_for.is_none()).then(|| {
+            self.for_person
+                .as_deref()
+                .or(self.person.as_deref())
+                .unwrap_or("room")
+        })
+    }
+
     /// The question its agent waits with at its work: none of work that ended, whose last word is told
     /// as any and may be answered all the same.
     pub fn waits_with(&self) -> Option<u64> {
         self.asks.filter(|_| self.may_act())
+    }
+
+    /// It waits for the person at the computer it is done on, with something no answer given to the lamp
+    /// reaches: a prompt of that computer's own, which has no number here ([`Self::asks`]).
+    pub fn asks_there(&self) -> bool {
+        self.may_act()
+            && self.waits_for == Some(WaitsFor::Person)
+            && self.asks.is_none()
+            && self.on.as_deref().is_some_and(|on| on != crate::ROBOT)
     }
 
     /// Whether `note` was cut, and `tasks/read` has more of it.
@@ -462,6 +484,16 @@ impl TaskWork {
         let note = self.note.as_deref().unwrap_or_default();
         note.ends_with('…') && note.chars().count() == TASK_WORK_MOST_CHARS
     }
+}
+
+/// A private `tasks/read` reply with `step_for`. Never carried on either shared topic.
+/// The time is when the agent was read, not when it took the step.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskStep {
+    pub store_id: String,
+    pub id: u64,
+    pub about: String,
+    pub read_unix_ms: u64,
 }
 
 /// The words of one piece of work, uncut: what `tasks/read` answers to `{store_id, id}`. They are
