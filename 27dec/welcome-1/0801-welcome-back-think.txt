@@ -1,0 +1,93 @@
+1 today When I'm back | right: not yet | got: not yet
+1 seen When I'm back | right: not yet | got: not yet
+1 told When I'm back | right: not yet | got: not yet
+2 today When I'm back | right: not yet | got: not yet
+2 seen When I'm back | right: not yet | got: not yet
+2 told When I'm back | right: not yet | got: not yet
+3 today When I'm back | right: not yet | got: not yet
+3 seen When I'm back | right: not yet | got: not yet
+3 told When I'm back | right: not yet | got: not yet
+4 today When I'm back | right: not yet | got: not yet
+4 seen When I'm back | right: not yet | got: not yet
+4 told When I'm back | right: not yet | got: not yet
+5 today When I get home | right: not yet | got: not yet
+5 seen When I get home | right: not yet | got: not yet
+5 told When I get home | right: not yet | got: not yet
+6 today When I get home | right: not yet | got: not yet
+6 seen When I get home | right: not yet | got: not yet
+6 told When I get home | right: not yet | got: not yet
+7 today When I come back from the shop | right: not yet | got: not yet
+7 seen When I come back from the shop | right: not yet | got: not yet
+7 told When I come back from the shop | right: not yet | got: not yet
+8 today When I'm back at my desk | right: not yet | got: not yet
+8 seen When I'm back at my desk | right: not yet | got: not yet
+8 told When I'm back at my desk | right: not yet | got: not yet
+9 today When I'm back | right: not yet | got: not yet
+9 seen When I'm back | right: not yet | got: not yet
+9 told When I'm back | right: not yet | got: not yet
+10 today When I'm back | right: not yet | got: not yet
+10 seen When I'm back | right: not yet | got: not yet
+10 told When I'm back | right: not yet | got: not yet
+11 today When I get home | right: not yet | got: not yet
+11 seen When I get home | right: not yet | got: not yet
+11 told When I get home | right: not yet | got: not yet
+12 today When the music stops | right: not yet | got: not yet
+12 seen When the music stops | right: not yet | got: not yet
+12 told When the music stops | right: not yet | got: not yet
+13 today When it starts to rain | right: not yet | got: not yet
+13 seen When it starts to rain | right: not yet | got: not yet
+13 told When it starts to rain | right: not yet | got: not yet
+14 today When the washing machine is done | right: not yet | got: not yet
+14 seen When the washing machine is done | right: not yet | got: not yet
+14 told When the washing machine is done | right: not yet | got: not yet
+15 today When my sister gets here | right: not yet | got: not yet
+15 seen When my sister gets here | right: not yet | got: not yet
+15 told When my sister gets here | right: not yet | got: not yet
+16 today When I'm back | right: yes | got: yes
+16 seen When I'm back | right: yes | got: not yet
+16 told When I'm back | right: yes | got: not yet
+17 today When I'm back | right: yes | got: not yet
+17 seen When I'm back | right: yes | got: not yet
+17 told When I'm back | right: yes | got: not yet
+18 today When I get home | right: yes | got: not yet
+18 seen When I get home | right: yes | got: not yet
+18 told When I get home | right: yes | got: not yet
+19 today When I get home | right: yes | got: yes
+19 seen When I get home | right: yes | got: yes
+19 told When I get home | right: yes | got: not yet
+20 today When I come back from the shop | right: yes | got: not yet
+20 seen When I come back from the shop | right: yes | got: not yet
+20 told When I come back from the shop | right: yes | got: not yet
+21 today When I'm back at my desk | right: yes | got: yes
+21 seen When I'm back at my desk | right: yes | got: not yet
+21 told When I'm back at my desk | right: yes | got: not yet
+22 today Once I'm back from lunch | right: yes | got: not yet
+22 seen Once I'm back from lunch | right: yes | got: not yet
+22 told Once I'm back from lunch | right: yes | got: not yet
+23 today When I'm back from my walk | right: yes | got: not yet
+23 seen When I'm back from my walk | right: yes | got: not yet
+23 told When I'm back from my walk | right: yes | got: not yet
+24 today When I'm back | right: yes | got: not yet
+24 seen When I'm back | right: yes | got: not yet
+24 told When I'm back | right: yes | got: not yet
+25 today When I get home | right: yes | got: yes
+25 seen When I get home | right: yes | got: yes
+25 told When I get home | right: yes | got: yes
+26 today When the music stops | right: yes | got: yes
+26 seen When the music stops | right: yes | got: yes
+26 told When the music stops | right: yes | got: yes
+27 today When the music stops | right: yes | got: not yet
+27 seen When the music stops | right: yes | got: yes
+27 told When the music stops | right: yes | got: yes
+28 today When the kettle whistles | right: yes | got: yes
+28 seen When the kettle whistles | right: yes | got: yes
+28 told When the kettle whistles | right: yes | got: yes
+29 today When somebody rings the doorbell | right: yes | got: yes
+29 seen When somebody rings the doorbell | right: yes | got: yes
+29 told When somebody rings the doorbell | right: yes | got: not yet
+30 today When it gets dark | right: yes | got: yes
+30 seen When it gets dark | right: yes | got: yes
+30 told When it gets dark | right: yes | got: yes
+today | not yet 15 of 15 | yes 8 of 15
+seen | not yet 15 of 15 | yes 7 of 15
+told | not yet 15 of 15 | yes 5 of 15
