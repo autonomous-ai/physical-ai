@@ -426,8 +426,9 @@ pub struct Call {
     speech_began_us: Option<u64>,
     /// When its body last moved or a skill last ran.
     acted_us: Option<u64>,
-    /// The newest word that the first reading of its sound settled: the better one that follows says nothing of it.
-    known_first_us: Option<u64>,
+    /// The words that the first reading of their sound settled, until the better one is there, which says nothing of them. One can be said
+    /// again before that ("Stop. Stop!").
+    known_first_us: Vec<u64>,
     /// The last stop or pause a model heard before its line had begun.
     before_a_line: Option<BeforeALine>,
     /// The newest word heard over a move while the lamp said nothing, which may be let go before its sound is read.
@@ -1157,6 +1158,8 @@ impl Call {
     /// until now, so nobody can say that it was none. It was a stop. Not one in the line `open`, which the
     /// one that began again has.
     pub fn nobody_listens(&mut self, open: Option<&str>, now_us: u64) {
+        // Their better readings are gone with it.
+        self.known_first_us.clear();
         // No sound of a word will be read either: what its line told stands.
         self.listened_us = self.listened_us.max(now_us);
         let lost = |line: &Line| !line.heard && Some(line.id.as_str()) != open;
@@ -1215,7 +1218,8 @@ impl Call {
     pub fn word_read(&mut self, heard: &HearingWord, now_us: u64) -> bool {
         let word_us = heard.word_us;
         // By its first reading it was a stop or a "wait", and that was said.
-        if self.known_first_us == Some(word_us) {
+        if let Some(at) = self.known_first_us.iter().position(|us| *us == word_us) {
+            self.known_first_us.remove(at);
             return false;
         }
         self.before_a_line.take_if(|word| word.at_us == word_us);
@@ -1259,7 +1263,7 @@ impl Call {
     pub fn first_judged(&mut self, word_us: u64, answer: Answer, now_us: u64) {
         let waits = self.words.iter().any(|word| word.at_us == word_us);
         if waits && matches!(answer, Answer::Asks(CallKind::Stop | CallKind::Pause)) {
-            self.known_first_us = Some(word_us);
+            self.known_first_us.push(word_us);
             self.word_judged(word_us, answer, now_us);
         }
     }

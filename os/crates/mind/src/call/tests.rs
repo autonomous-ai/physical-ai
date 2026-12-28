@@ -3394,6 +3394,33 @@ fn a_stop_by_the_first_reading_counts_at_once_and_nothing_else_by_it_does() {
     }
 }
 
+/// "Stop. Stop!": both are known by their first readings before the better one of either is there. Each is said once, and nobody is asked
+/// about them again.
+#[test]
+fn two_stops_known_by_their_first_readings_are_each_said_once() {
+    let (one, two) = (100 * S, 100 * S + 700 * MS);
+    let mut call = over_a_story(false, one);
+    let first = |word_us: u64| HearingWord {
+        first: true,
+        ..around(word_us, Some("stop"))
+    };
+    let mut said = 0;
+    for word_us in [one, two] {
+        if word_us == two {
+            stop_heard(&mut call, None, two);
+        }
+        assert!(call.first_read(&first(word_us)));
+        call.first_judged(word_us, Answer::Asks(CallKind::Stop), word_us + 600 * MS);
+        said += take(&mut call, word_us + 600 * MS).len();
+    }
+    for word_us in [one, two] {
+        assert!(!call.word_read(&around(word_us, Some("stop")), word_us + 2 * S));
+    }
+    said += take(&mut call, 103 * S).len();
+    assert_eq!((said, call.settled_us()), (2, two));
+    assert!(call.known_first_us.is_empty(), "nothing is kept");
+}
+
 /// A word is settled by what stands in its own sound: a stop, a "wait" or neither, also while a radio's line goes on for
 /// however long, and when it was let go already. Said in no line, it names none.
 #[test]
