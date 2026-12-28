@@ -30,6 +30,9 @@ on:
     paths:
       - 'os/**'
       - '!os/docs/**/*.md'
+      # `gen.py --check` reads these two.
+      - 'os/docs/msgs.md'
+      - 'os/docs/bus.md'
       - '!os/README.md'
       # The virtual image has separate checks. Keep the simulator's embedded stand-ins.
       - '!os/tools/virtual-lamp/Dockerfile'
@@ -39,9 +42,11 @@ on:
       - 'skills/**'
       - 'models/**'
       - 'sdk/bridge/**'
-      # What `gen.py --check` below compares: the reference's pages and the JS library's catalog.
+      # What `gen.py --check` below compares: the reference's pages, the JS library's catalog and one tutorial.
       - 'sdk/reference/**'
-      - 'sdk/js/**'
+      - 'sdk/js/src/catalog.json'
+      - 'sdk/js/src/api.d.ts'
+      - 'sdk/guide/tutorials/cli/02-topics.md'
       - 'sdk/product/**'
       - 'sdk/apps/mirror/dist/**'
       - 'sdk/python/pyproject.toml'
@@ -65,6 +70,9 @@ on:
     paths:
       - 'os/**'
       - '!os/docs/**/*.md'
+      # `gen.py --check` reads this one; msgs.md, which it reads too, is one of the documents a
+      # pull request's list must not name (lampos-pr-crates-test.py), so it is run after the merge.
+      - 'os/docs/bus.md'
       - '!os/README.md'
       # The virtual image has separate checks. Keep the simulator's embedded stand-ins.
       - '!os/tools/virtual-lamp/Dockerfile'
@@ -74,9 +82,11 @@ on:
       - 'skills/**'
       - 'models/**'
       - 'sdk/bridge/**'
-      # What `gen.py --check` below compares: the reference's pages and the JS library's catalog.
+      # What `gen.py --check` below compares: the reference's pages, the JS library's catalog and one tutorial.
       - 'sdk/reference/**'
-      - 'sdk/js/**'
+      - 'sdk/js/src/catalog.json'
+      - 'sdk/js/src/api.d.ts'
+      - 'sdk/guide/tutorials/cli/02-topics.md'
       - 'sdk/product/**'
       - 'sdk/apps/mirror/dist/**'
       - 'sdk/python/pyproject.toml'
