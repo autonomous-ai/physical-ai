@@ -14152,6 +14152,55 @@ fn a_new_lamp_is_told_what_it_has_not_met_yet() {
     );
 }
 
+/// Nobody has been with it for long, and people in the room talk to each other: it is told both, with "someone last spoke
+/// here 9 s ago" alone it asked an empty chair three times in twenty minutes (an office, 28 Dec, #13038).
+#[test]
+fn with_nobody_with_it_the_talk_is_told_since_when_and_that_the_others_talk_to_each_other() {
+    const S: u64 = 1_000_000;
+    let world = |here: serde_json::Value, entries: serde_json::Value| {
+        json!({"at_ms": 6_000_000, "here": here, "seen": {"face_ms_ago": 5_040_000}, "heard": {"spoke_ms_ago": 9_000},
+            "happened": {"n": 9, "entries": entries}})
+    };
+    let heard = |n: u64, at_s: u64, line: &str| {
+        json!({"n": n, "kind": "heard", "at_us": at_s * S, "since_us": at_s * S, "ref": line,
+            "heard": {"words": "pass me that one", "faced": false}})
+    };
+    let judged = |n: u64, line: &str, to: &str| json!({"n": n, "kind": "judged", "at_us": 5_992 * S, "since_us": 5_992 * S, "ref": line, "judged": {"open": false}, "said_to": to});
+    let away = json!({"someone": false, "since_us": 1, "last_sign_us": 960 * S});
+    let since = "The last time you saw anybody, or anybody touched you or said something to you, was 1 h 24 min ago.";
+    let others =
+        " Those who have talked here since then talked to each other or on the phone, not to you.";
+    for (entries, also) in [
+        (
+            json!([heard(1, 5_991, "l-1"), judged(2, "l-1", "person")]),
+            true,
+        ),
+        (
+            json!([heard(1, 5_991, "l-1"), judged(2, "l-1", "phone")]),
+            true,
+        ),
+        // Nobody has said yet whom it was for, it was a radio, or it was before they left.
+        (json!([heard(1, 5_991, "l-1")]), false),
+        (
+            json!([heard(1, 5_991, "l-1"), judged(2, "l-1", "radio")]),
+            false,
+        ),
+        (
+            json!([heard(1, 900, "l-1"), judged(2, "l-1", "person")]),
+            false,
+        ),
+        (json!([]), false),
+    ] {
+        let told = now_note(&world(away.clone(), entries.clone()));
+        let line = format!("\n{since}{}", if also { others } else { "" });
+        assert!(told.ends_with(&line), "{entries}: {told}");
+        assert!(told.contains("Someone last spoke here 9 s ago."), "{told}");
+    }
+    // Somebody it heard or felt just now may still be there: no last sign is told.
+    let near = json!({"someone": true, "since_us": 1});
+    assert!(!now_note(&world(near, json!([]))).contains("The last time you saw anybody"));
+}
+
 /// With nobody seen here the talker is told when it last saw a face, and when someone last spoke or
 /// touched it, so it neither says they are back nor that nobody is there (the PM's screen test, 24
 /// Dec: "back in their chair", to an empty chair).

@@ -224,7 +224,10 @@ unknown move, your ask)`.
 same `world/state`, on the host's monotonic clock): `Someone has been here with you for 40 min.`
 (`here`, which `pai-world` holds 20 s so a turn away is no leaving; with `here.nobody_since_us` it goes on `; before that you saw nobody for 3 min.`, contract 0.271), and with nobody at the desk by the eyes (`signals.desk` is `away`: no near face for 20 s; while the eyes say nothing, with `here.someone` false), `You see no face now. The last one you saw was 12 min ago. Someone last spoke here 2 s ago.`
 (`seen.face_ms_ago`, `heard.spoke_ms_ago`, `touch.ms_ago`; the talker's words, `pai_mind::unseen`,
-contract 0.123): never that nobody is here, since someone out of its sight looks the same. While someone is at the desk and only their face is out of view
+contract 0.123): never that nobody is here, since someone out of its sight looks the same. Beside it, for how long there has been no sign
+that anybody was with it: `The last time you saw anybody, or anybody touched you or said something to you, was 1 h 24 min ago.` (`here.last_sign_us`), and once a line since then
+was judged to be for a person or the phone, `Those who have talked here since then talked to each other or on the phone, not to you.` (`happened`, `Now::last_with`).
+Without it, it was told that somebody had spoken 9 s ago and not to whom, and three times in twenty minutes it spoke into an office where nobody was with it (28 December, #13038). While someone is at the desk and only their face is out of view
 (they look down, or the head turned), nothing is said of the face: told so, the model took its coming back for theirs and
 greeted them, in 7 of 16 made talks against none. While somebody sits there, `Someone has been sitting at the desk for 50 min, for the first time today; before that nobody sat there for 14 h.` (`signals.desk`, contracts 0.170 and 0.314), each as far as it is known, and with the owner's yes to seen activity `You last saw them drink 40 min ago.` and `You have not seen them eat in the last 52 min.`; where `pai-seen` looks for it, also their last yawn, the work they were seen at and how they sat in the last minute (contract 0.317) Then `Someone is speaking, for 2 s.` (`turn`; or
 `has paused in the middle of speaking`, or `is speaking again after a pause`: never the state's own name, as "resumed" was taken

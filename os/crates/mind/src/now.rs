@@ -148,6 +148,9 @@ pub struct Now {
     /// With nobody at the desk, by the eyes: when it last saw a face, and when someone last spoke
     /// or touched it ([`crate::unseen`], contract 0.123).
     pub unseen: Option<String>,
+    /// With nobody at the desk: the last sign that anybody was with it, and whether people have talked here since, to each
+    /// other or on the phone (`here.last_sign_us`, `happened`).
+    pub last_with: Option<(u64, bool)>,
     /// Where the line someone is saying is, and since when. To whom isn't known until it is over.
     pub turn: Option<(pai_msgs::TurnState, u64)>,
     /// The lamp's acts under way: whose (body, light...), what, and since when.
@@ -292,6 +295,7 @@ impl Now {
             unwatched: world["here"]["unwatched"] == true,
             alone,
             unseen: face_gone(world).then(|| crate::unseen(world)).flatten(),
+            last_with: face_gone(world).then(|| last_with(world)).flatten(),
             turn,
             doing,
             posture,
@@ -453,6 +457,18 @@ impl Now {
         }
         if let Some(unseen) = &self.unseen {
             text.push_str(unseen);
+            text.push('\n');
+        }
+        // "Someone last spoke here 9 s ago" alone doesn't say that it was to somebody else, nor how long nobody had been with
+        // it: it asked an empty chair three times in twenty minutes (an office, 28 Dec, #13038).
+        if let Some((last_us, others)) = self.last_with {
+            text.push_str(&format!(
+                "The last time you saw anybody, or anybody touched you or said something to you, was {} ago.",
+                long(last_us)
+            ));
+            if others {
+                text.push_str(" Those who have talked here since then talked to each other or on the phone, not to you.");
+            }
             text.push('\n');
         }
         // The eyes are in the lamp's face: the picture's left is its own.
@@ -773,6 +789,27 @@ fn face_gone(world: &Value) -> bool {
         Some(state) => state == "away",
         None => world["here"]["someone"] == false,
     }
+}
+
+/// See [`Now::last_with`]. Nothing while somebody may still be there out of its view, as one who spoke to it just now.
+fn last_with(world: &Value) -> Option<(u64, bool)> {
+    use pai_msgs::SaidTo;
+    let last_us = world["here"]["last_sign_us"].as_u64()?;
+    let list: Option<pai_msgs::WorldHappened> =
+        serde_json::from_value(world["happened"].clone()).ok();
+    let since = |list: &pai_msgs::WorldHappened| {
+        let said_to = |entry: &pai_msgs::Happened| {
+            let of = entry.r#ref.as_ref()?;
+            let judged = list.entries.iter().rev();
+            let mut judged =
+                judged.filter(|one| one.judged.is_some() && one.r#ref.as_ref() == Some(of));
+            judged.next().map_or(entry.said_to, |one| one.said_to)
+        };
+        let lines = list.entries.iter();
+        let mut lines = lines.filter(|entry| entry.heard.is_some() && entry.at_us > last_us);
+        lines.any(|entry| matches!(said_to(entry), Some(SaidTo::Person | SaidTo::Phone)))
+    };
+    Some((last_us, list.as_ref().is_some_and(since)))
 }
 
 /// What is known of a sitting begun at `since`, after how long it has lasted: whether it is the first

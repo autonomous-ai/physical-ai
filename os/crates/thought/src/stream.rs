@@ -3533,6 +3533,7 @@ impl Stream {
             posture: None,
             sits: None,
             unseen: None,
+            last_with: None,
             doing: Vec::new(),
             waiting: Vec::new(),
             light: self.persons_light.clone(),
