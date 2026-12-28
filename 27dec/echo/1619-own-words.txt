@@ -1,0 +1,4 @@
+read: hearing/line 15000, voice/saying 362, speaker/played 4054, call/verdict 6852
+lines with words: 538; begun while the lamp sounded, or just after: 0; all their words are the lamp's own: 0, of them 0 of one word
+taken as said to it: 0 of 0
+dB over the room, middle: its own none, all other lines 7 (0 to 24, 538)
