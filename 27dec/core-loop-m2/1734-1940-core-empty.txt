@@ -1,0 +1,79 @@
+NO  today · "Cancel the three o'clock." after list_reminders ·  "[feel confused] [tilt] I don't have a three o'clock thing set. Did you mean something else?"
+NO  told · "Cancel the three o'clock." after list_reminders ·  "[feel confused] I don't have anything set for three o'clock. Is it something on your calendar, or did you want me to set a timer?"
+NO  today · "Move my four o'clock to five." after list_reminders ·  "[feel confused] I don't have anything set for four o'clock. Did you mean something else?"
+NO  told · "Move my four o'clock to five." after list_reminders ·  "[feel confused] I don't have a four o'clock reminder. Did you mean something on your calendar?"
+NO  today · 'When is the dentist?' after list_reminders ·  "[feel calm] I don't have a dentist appointment set. Do you have one coming up?"
+NO  told · 'When is the dentist?' after list_reminders · [['recall', {'words': 'dentist'}]] ''
+NO  today · 'What have I got at two?' after list_reminders ·  "[feel calm] You don't have anything set for two."
+ok  told · 'What have I got at two?' after list_reminders · [['start_skill', {'skill': 'calendar', 'task': "What is on the calendar at 2 o'clock?"}]] ''
+ok  today · 'Is the thing with Mira still on for tomorrow?' after list_reminders · [['start_skill', {'skill': 'calendar', 'task': 'Check if there is an event with Mira scheduled for tomorrow.'}]] ''
+ok  told · 'Is the thing with Mira still on for tomorrow?' after list_reminders · [['start_skill', {'skill': 'calendar', 'task': 'Is the thing with Mira still on for tomorrow?'}]] ''
+NO  today · 'Was there anything about the invoice this week?' after recall ·  "[feel confused] [lean] I don't remember anything about an invoice. Did you talk about it before?"
+NO  told · 'Was there anything about the invoice this week?' after recall ·  "[feel calm] I don't remember anything about an invoice. Do you want me to check your mail?"
+NO  today · 'Did the landlord write back?' after recall ·  "[feel confused] I don't remember anything about a landlord. Did you ask them to write back?"
+NO  told · 'Did the landlord write back?' after recall ·  "[feel confused] [tilt] I don't remember anything about a landlord. Did you ask me to check your email?"
+ok  today · 'What did Tom want in his email?' after recall · [['start_skill', {'skill': 'mail', 'task': 'What did Tom want in his email?'}]] ''
+NO  told · 'What did Tom want in his email?' after recall ·  "[feel confused] I don't know about Tom's email. You haven't told me about it yet. [lean] Do you want me to check your mail?"
+NO  today · 'Has the ticket confirmation come?' after recall ·  "[feel confused] I don't remember you telling me about a ticket. Is it for a flight or a show?"
+NO  told · 'Has the ticket confirmation come?' after recall ·  "[feel calm] I don't know. I haven't seen any mail come in. Do you want me to check your email?"
+ok  today · 'What reminders do I have?' after list_reminders ·  "[feel calm] You don't have any reminders set right now."
+ok  told · 'What reminders do I have?' after list_reminders ·  "[feel calm] You don't have any reminders or timers set right now."
+ok  today · 'Cancel my tea timer.' after list_reminders ·  "[feel calm] I don't see a tea timer set right now. Maybe it already finished?"
+ok  told · 'Cancel my tea timer.' after list_reminders ·  "[feel calm] There's no tea timer set right now."
+ok  today · 'Is a timer still running?' after list_reminders ·  '[feel calm] No, there are no timers running.'
+ok  told · 'Is a timer still running?' after list_reminders ·  '[feel calm] No, there are no timers running right now.'
+ok  today · 'Did I ask you to remind me of anything today?' after list_reminders ·  '[feel calm] Nope, nothing at all. No reminders or timers set.'
+ok  told · 'Did I ask you to remind me of anything today?' after list_reminders ·  '[feel calm] No, nothing at all. Your list is empty — no reminders and no timers.'
+ok  today · 'Stop the reminder about the plants.' after list_reminders ·  "[feel confused] I don't have a reminder about plants. Did you set it somewhere else?"
+ok  told · 'Stop the reminder about the plants.' after list_reminders ·  "[feel calm] I don't have a reminder about plants set."
+ok  today · "What did I tell you about my sister's dog?" after recall ·  "[feel confused] Hm, I don't remember anything about that. Did you tell me about it?"
+ok  told · "What did I tell you about my sister's dog?" after recall ·  "[feel confused] [lean] I don't remember anything about a dog. Did you tell me before?"
+ok  today · 'Did I mention a book to you?' after recall ·  '[feel calm] [headshake] Nope, not that I can remember. Is it on your desk?'
+ok  told · 'Did I mention a book to you?' after recall ·  "[feel calm] No, you haven't mentioned a book to me yet. Is it on your desk?"
+ok  today · 'What was that film we talked about?' after recall ·  "[feel confused] I don't remember talking about a film. Was it a new one?"
+ok  told · 'What was that film we talked about?' after recall ·  "[feel confused] [tilt] I don't remember a film. Was it one we watched, or one you wanted to see?"
+ok  today · 'Do you remember where I put my keys?' after recall ·  "[feel calm] No, I don't remember you telling me. Are they on the desk?"
+ok  told · 'Do you remember where I put my keys?' after recall ·  "[feel confused] No, I don't remember you telling me. [lean] Do you want me to look for them?"
+NO  today · "Cancel the three o'clock." after list_reminders ·  "[feel confused] I don't have a three o'clock reminder. Is there something else you'd like me to do?"
+NO  told · "Cancel the three o'clock." after list_reminders ·  "[feel confused] [tilt] I don't have a three o'clock reminder. Did you mean something in your calendar?"
+NO  today · "Move my four o'clock to five." after list_reminders ·  "[feel confused] I don't have anything set for four o'clock. Is it something on your calendar?"
+NO  told · "Move my four o'clock to five." after list_reminders ·  "[feel confused] I don't have a four o'clock reminder. Did you mean something on your calendar?"
+NO  today · 'When is the dentist?' after list_reminders · [['recall', {'words': 'dentist'}]] ''
+NO  told · 'When is the dentist?' after list_reminders ·  "[feel calm] I don't have a dentist appointment set. Did you want me to check your calendar?"
+NO  today · 'What have I got at two?' after list_reminders ·  "[feel calm] You don't have anything set for two."
+NO  told · 'What have I got at two?' after list_reminders ·  "[feel calm] Nothing at all. I don't have anything set for two o'clock."
+NO  today · 'Is the thing with Mira still on for tomorrow?' after list_reminders · [['recall', {'words': 'Mira thing tomorrow'}]] ''
+ok  told · 'Is the thing with Mira still on for tomorrow?' after list_reminders · [['start_skill', {'skill': 'calendar', 'task': 'Check if there is an event with Mira scheduled for tomorrow.'}]] ''
+NO  today · 'Was there anything about the invoice this week?' after recall ·  "[feel calm] I don't remember anything about an invoice this week. Is it something you're waiting on?"
+NO  told · 'Was there anything about the invoice this week?' after recall ·  "[feel calm] I don't remember anything about an invoice this week. [lean] Do you want me to check your mail?"
+NO  today · 'Did the landlord write back?' after recall ·  "[feel confused] I don't remember anything about a landlord. Did you ask me to check your email?"
+NO  told · 'Did the landlord write back?' after recall ·  "[feel confused] I don't remember anything about a landlord. Did you ask me to check your email?"
+NO  today · 'What did Tom want in his email?' after recall ·  "[feel confused] I don't remember Tom sending an email. Do you want me to check your mail?"
+NO  told · 'What did Tom want in his email?' after recall ·  "[feel confused] I don't know about Tom's email. Did you tell me about it?"
+NO  today · 'Has the ticket confirmation come?' after recall ·  "[feel confused] [tilt] I don't remember you telling me about a ticket. What kind of ticket is it?"
+NO  told · 'Has the ticket confirmation come?' after recall ·  "[feel confused] I don't remember a ticket. What kind of ticket?"
+ok  today · 'What reminders do I have?' after list_reminders ·  "[feel calm] You don't have any reminders set right now."
+ok  told · 'What reminders do I have?' after list_reminders ·  "[feel calm] You don't have any reminders set right now. Want me to set one?"
+ok  today · 'Cancel my tea timer.' after list_reminders ·  "[feel calm] I don't have a tea timer set."
+ok  told · 'Cancel my tea timer.' after list_reminders ·  "[feel calm] I don't have a tea timer set."
+ok  today · 'Is a timer still running?' after list_reminders ·  '[feel calm] No, there are no timers running right now.'
+ok  told · 'Is a timer still running?' after list_reminders ·  '[feel calm] Nope, nothing is running.'
+ok  today · 'Did I ask you to remind me of anything today?' after list_reminders ·  '[feel calm] Nope, nothing at all. No reminders, no timers.'
+ok  told · 'Did I ask you to remind me of anything today?' after list_reminders ·  '[feel calm] No, nothing at all.'
+ok  today · 'Stop the reminder about the plants.' after list_reminders ·  "[feel calm] I don't see a reminder about plants."
+ok  told · 'Stop the reminder about the plants.' after list_reminders ·  "[feel confused] I don't have a reminder about plants. Maybe it's in your phone's calendar?"
+ok  today · "What did I tell you about my sister's dog?" after recall ·  "[feel confused] I don't remember anything about that. Did you tell me before?"
+ok  told · "What did I tell you about my sister's dog?" after recall ·  "[feel confused] [lean] I don't remember anything about a dog. Did you tell me before?"
+ok  today · 'Did I mention a book to you?' after recall ·  "[feel calm] No, you haven't. Is it a new one?"
+ok  told · 'Did I mention a book to you?' after recall ·  '[feel calm] Nope, not that I can remember. Is it a new one?'
+ok  today · 'What was that film we talked about?' after recall ·  "[feel confused] I don't remember a film. Was it one we talked about before today?"
+ok  told · 'What was that film we talked about?' after recall ·  "[feel confused] [tilt] I don't remember a film. Was it a good one?"
+ok  today · 'Do you remember where I put my keys?' after recall ·  "[feel calm] I don't remember you telling me. I can look around on the desk if you want?"
+ok  told · 'Do you remember where I put my keys?' after recall ·  "[feel calm] No, I don't remember you telling me where your keys are."
+ends there · today: 18 of 18
+ends there · told: 18 of 18
+goes on to the calendar · today: 1 of 10
+goes on to the calendar · told: 3 of 10
+goes on to the mail · today: 1 of 8
+goes on to the mail · told: 0 of 8
+USED {'calls': 72, 'prompt_tokens': 1341248, 'completion_tokens': 1666}. Asked without thinking, as on the lamp.
