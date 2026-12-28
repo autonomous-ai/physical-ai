@@ -12,7 +12,8 @@ FILE: as for `restless.py`, with `body/joint_states` in it. It prints centimetre
   *Speed:* the fastest over 0.3 s. Seen from 1.5 m, 5 cm are 2 degrees, a thumb's width at arm's length.
 - **Who asked,** as `restless.py` has it, for each tenth of a second: the last begun of what was going on, or had ended less than a second before. A move is his who has most of its
   way. *Nobody told:* nothing on the bus says why. A hand that moves the lamp is among those, and so is its slow drift.
-- **What the body said meanwhile** (`body/now`), for each of nobody's moves of 5 cm or more: it stood up or folded; another's move played, the voice's or an app's; it was on its way into its
+- **What the body said meanwhile** (`body/now`), for each of nobody's moves of 5 cm or more: it stood up or folded; another's move played, the voice's or an app's; the head followed a thing
+  or a face (`body/gaze_command`, `pai-attention`'s); it was on its way into its
   seat, as it is after whatever took it out of it; or it sat in its seat, and then nothing on the bus says why. *That it was on its way is what the body says, not a proof that this was the move.*
 - **The nod can be missing** (Peter-actor, 28 December): the head's own goal stands still by the count, whatever plays, and the act is told as whole. So it says for how long its goal stood still for 10 s or
   more, and which moves played wholly in that time: *those* went without a nod. At rest alone a still goal is no fault: a head held where it stopped doesn't breathe (`body.md`).
@@ -110,12 +111,13 @@ def held(found):
     return [one for one in [*out, (since, last, share(off, .5))] if one[1] - one[0] >= 1000 * HELD_S]
 
 
-BODY = "body/now"
-SAID = ("stood up", "folded", "played another's move", "an ask or a reflex played", "on its way into its seat", "sat in its seat", "not known")
+BODY, GAZE = "body/now", "body/gaze_command"
+SAID = ("stood up", "folded", "played another's move", "an ask or a reflex played", "followed a thing", "followed a face", "on its way into its seat", "sat in its seat", "not known")
 
 
 def meanwhile(found, moves):
-    """For each move of `SEEN_CM` or more that nobody told: (s, what `body/now` said for the longest part of it, of `SAID`; the joint that turned farthest)."""
+    """For each move of `SEEN_CM` or more that nobody told: (s, what `body/now` said for the longest part of it, of `SAID`, or what `pai-attention` had the head follow in it; the joint that turned farthest)."""
+    follows = [(at / 1000, SAID[4] if body.get("thing") else SAID[5]) for at, topic, body in found if topic == GAZE and (body.get("thing") or body.get("face") and not body.get("let_go"))]
     said, turned, out = [(at / 1000, body) for at, topic, body in found if topic == BODY], joints(found), []
     for at, by, _, size, _, _, took in moves:
         if by != UNTOLD or size < SEEN_CM:
@@ -124,8 +126,12 @@ def meanwhile(found, moves):
         its, held_s = [one for one in said if at - 3 <= one[0] <= at][-1:] + [one for one in said if at < one[0] <= at + took], collections.Counter()
         for (since, body), (until, _) in zip(its, [*its[1:], (at + took, None)]):
             what = ({"rising": SAID[0], "folding": SAID[1]}.get(body.get("stand_motion")) or (SAID[2] if body.get("other") else SAID[3] if body.get("ask") or body.get("reflex")
-                    else SAID[5] if body.get("sits_since_us") else SAID[4]))
+                    else SAID[7] if body.get("sits_since_us") else SAID[6]))
             held_s[what] += min(until, since + 3) - max(since, at)
+        # The body names no ask for that. Rising, folding and what was asked of it come before it.
+        follow = collections.Counter(what for when, what in follows if at - 1 <= when <= at + took).most_common(1)
+        if follow and (held_s.most_common(1) or [(SAID[-1], 0)])[0][0] in SAID[6:]:
+            held_s = collections.Counter({follow[0][0]: 1})
         where = [counts for when, counts in turned if at <= when <= at + took]
         far = [max(one) - min(one) for one in zip(*where)]
         out.append((at, held_s.most_common(1)[0][0] if held_s else SAID[-1], idle.JOINTS[far.index(max(far))] if far else "no joint"))
@@ -308,8 +314,11 @@ def test():
     now = lambda s, **more: (s * 1000, BODY, {"ask": None, "reflex": None, "other": False, "stand_motion": "still", **more})
     says = lambda *told: [one[1:] for one in meanwhile(sorted([*ran, *told], key=lambda row: row[0]), moves)]
     assert says() == says(now(30, sits_since_us=1)) == [(SAID[-1], "base_yaw")], "what is said is good for three seconds"
-    assert says(now(39, ask="t"), now(40, sits_since_us=1), now(41, sits_since_us=1)) == [(SAID[5], "base_yaw")]
-    assert says(now(40, sits_since_us=1), now(41)) == [(SAID[4], "base_yaw")] and says(now(40), now(41, other=True)) == [(SAID[2], "base_yaw")]
+    assert says(now(39, ask="t"), now(40, sits_since_us=1), now(41, sits_since_us=1)) == [(SAID[7], "base_yaw")]
+    assert says(now(40, sits_since_us=1), now(41)) == [(SAID[6], "base_yaw")] and says(now(40), now(41, other=True)) == [(SAID[2], "base_yaw")]
+    thing, face = (41_000, GAZE, {"face": None, "thing": {"x": 0.2, "y": 0, "age_ms": 90}}), {"x": 0, "y": 0, "size": 0.2, "turned": 0}
+    assert says(thing) == says(now(40), thing) == [(SAID[4], "base_yaw")] and says(now(40, ask="t"), thing) == [(SAID[3], "base_yaw")]
+    assert says(now(40), (41_000, GAZE, {"face": face})) == [(SAID[5], "base_yaw")] and says(now(40), (41_000, GAZE, {"face": face, "let_go": True})) == [(SAID[6], "base_yaw")]
     assert says(now(40), now(41, stand_motion="folding"), now(60, stand_motion="rising")) == [(SAID[1], "base_yaw")]
     times(ran, moves, [(19_000, 30_000, 2)], {"look_up"})
 
@@ -325,7 +334,7 @@ def main():
     given = given.parse_args()
     if given.test:
         return test()
-    restless.TOPICS = tuple({*restless.TOPICS, JOINTS, BODY})
+    restless.TOPICS = tuple({*restless.TOPICS, JOINTS, BODY, GAZE})
     files = [os.path.join(one, name) for one in given.files if os.path.isdir(one) for name in sorted(os.listdir(one)) if ".jsonl" in name] + [one for one in given.files if os.path.isfile(one)]
     if not files:
         sys.exit("no file")
