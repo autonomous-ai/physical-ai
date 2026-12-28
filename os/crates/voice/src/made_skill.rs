@@ -11061,13 +11061,14 @@ pub fn already_have_line(name: &str) -> String {
     format!("{ALREADY_HAVE} {}. It's on.", spoken_name(name))
 }
 
-/// Whether a skill called `name` is on the lamp already: installed in
+/// Whether `name` is the lamp's own, or a skill called so is on the lamp already: installed in
 /// `installed`, pushed beside it, or kept here and put on. One kept here
 /// and not on is no skill on the lamp: a newer one of its name takes its
 /// place, as [`remember`] and [`forget_others`] keep it (Seventh's P2 on
 /// #5072).
 fn name_taken(keeping: &Keeping, installed: &Path, name: &str) -> bool {
-    installed.join(name).exists()
+    pai_services::own_name(name)
+        || installed.join(name).exists()
         || pushed(installed).join(name).exists()
         || index(&keeping.directory)
             .iter()
@@ -20397,6 +20398,8 @@ light = { colour = "green", level = 3, for = "20s" }
         let free = |name: &str, most| free_name(&keeping, installed, name, TOML, most);
         assert_eq!(free("evening-dim", 64).unwrap(), "evening-dim");
         assert_eq!(free("welcome-back", 64).unwrap(), "welcome-back-2");
+        // The smoke skill's name is the lamp's own.
+        assert_eq!(free("smoky-air", 64).unwrap(), "smoky-air-2");
         installed_skill(installed, "welcome-back-2", false, "kind = \"core\"\n");
         fs::create_dir_all(pushed(installed).join("welcome-back-3")).unwrap();
         assert_eq!(free("welcome-back", 64).unwrap(), "welcome-back-4");

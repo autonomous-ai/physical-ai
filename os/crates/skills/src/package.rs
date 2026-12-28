@@ -366,15 +366,16 @@ pub fn skill_name_ok(name: &str) -> bool {
     plain_name(name) && !name.contains('_')
 }
 
-/// Names no skill is ever put on as: a live voice ask's run
-/// (`pai_services::VOICE_ASK_SKILL`, Heron's P3 on #7509), whose token,
-/// service calls and say lines carry it; a real skill so named would share
-/// its counts and its say lines.
-pub const RESERVED_NAMES: [&str; 1] = [pai_services::VOICE_ASK_SKILL];
-
-/// Whether `name` is one of [`RESERVED_NAMES`].
+/// Whether `name` is the lamp's own (`pai_services::own_name`), which no skill is ever put on as: a live voice ask's run
+/// (Heron's P3 on #7509), whose token, service calls and say lines carry it, so a real skill so named would share its
+/// counts and its say lines; and the smoke skill's, which comes with the lamp.
 pub fn name_reserved(name: &str) -> bool {
-    RESERVED_NAMES.contains(&name)
+    pai_services::own_name(name)
+}
+
+/// What somebody is told who makes, packs or puts on a skill called `name`, the lamp's own ([`name_reserved`]).
+pub fn own_name_refused(name: &str) -> String {
+    format!("{name} is the lamp's own name, never a skill's: give this one another name")
 }
 
 /// One part of a path in a skill: letters, digits, `-`, `_` and `.`, not
@@ -2819,9 +2820,7 @@ fn put_in(
         ));
     }
     if name_reserved(&name) {
-        return Err(format!(
-            "not installed: {name:?} is the lamp's own name, never a skill's"
-        ));
+        return Err(format!("not installed: {}", own_name_refused(&name)));
     }
     let staged = hidden_place(skills, "install", &name);
     let made = (|| -> Result<String, String> {

@@ -193,7 +193,7 @@ pub const MIND_SKILL: &str = "mind";
 /// The skill name of the lamp's agent's answers
 /// (`pai_services::VOICE_ASK_SKILL`): a `quoted` line asked as it is the
 /// agent's answer ([`Words::Agent`]). No skill is ever put on so named
-/// (`pai_skills::package::RESERVED_NAMES`).
+/// (`pai_services::own_name`).
 pub const AGENT_SKILL: &str = "voice-ask";
 /// The lamp's agent's quoted answer, at most.
 pub const MOST_AGENT_BYTES: usize = 640;

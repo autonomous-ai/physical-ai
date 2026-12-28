@@ -950,6 +950,9 @@ pub fn held(card: &str, skills: &Path, pushed: &Path) -> Option<String> {
     if !pai_skills::package::skill_name_ok(name) {
         return None;
     }
+    if pai_skills::package::name_reserved(name) {
+        return Some(pai_skills::package::own_name_refused(name));
+    }
     let there = |folder: &Path| std::fs::symlink_metadata(folder.join(name)).is_ok();
     (there(skills) || there(pushed)).then(|| {
         format!(

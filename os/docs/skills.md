@@ -345,7 +345,9 @@ copied from a Mac carries a binary `._NAME` beside each file (lamp-4ace,
 **`SKILL.md`** begins with Agent Skills' front matter between two `---`
 lines. It has two required fields: `name:`, which is the folder's name, and
 `description:`. The rest is for the model and for people; `pai-skills` does
-not read it.
+not read it. `voice-ask` and `smoky-air` are the lamp's own names: a skill put on
+or packed under one is refused with that reason, and one made by voice gets the
+first free name (`smoky-air-2`).
 
 **`skill.toml`.** A key not listed here refuses the skill *(chosen: a typo
 must not leave a step silently undone)*.

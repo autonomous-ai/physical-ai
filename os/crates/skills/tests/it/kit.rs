@@ -380,6 +380,19 @@ fn the_kit_is_on_exactly_while_the_apps_connect_sdk_is_on() {
     assert_eq!(listed()["done"][0]["loads"], "needs air");
 }
 
+/// A developer's skill of the smoke skill's name is refused in words.
+#[test]
+fn a_kit_push_of_the_smoke_skills_name_is_refused_in_words() {
+    let lamp = lamp();
+    let (bytes, _) = super::package::smoke_named();
+    let sha = sha256_hex(&bytes);
+    fs::write(lamp.kit.join(format!("{sha}.tar")), &bytes).unwrap();
+    let refused = install(&lamp, &sha);
+    let why = refused["refused"].as_str().unwrap_or_default();
+    assert!(why.contains("the lamp's own name"), "{refused}");
+    assert_eq!(fs::read_dir(&lamp.dev).unwrap().count(), 0);
+}
+
 #[test]
 fn a_kit_push_never_takes_a_lamp_skills_or_a_computers_name_and_replaces_its_own() {
     let lamp = lamp();

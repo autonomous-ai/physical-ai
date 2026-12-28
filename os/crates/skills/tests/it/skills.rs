@@ -8776,6 +8776,7 @@ fn smoky(dir: &Path, name: &str, cooldown: &str) -> PathBuf {
         name,
         &format!(
             r#"
+kind = "core"
 needs = ["air", "voice"]
 [trigger]
 topic = "air/state"

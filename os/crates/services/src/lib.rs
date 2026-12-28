@@ -53,6 +53,13 @@ pub const SKILL_READS_ENVIRONMENT: &str = "PAI_SKILL_READS";
 /// program's run calls and the skills' write bounds): no skill folder is
 /// ever named so, and [`skill_writes::skill_name_ok`] takes it.
 pub const VOICE_ASK_SKILL: &str = "voice-ask";
+/// The skill that warns of smoke. It comes with the lamp, and so does its name.
+pub const SMOKE_SKILL: &str = "smoky-air";
+
+/// Whether `name` is the lamp's own, never that of a skill somebody makes or puts on.
+pub fn own_name(name: &str) -> bool {
+    [VOICE_ASK_SKILL, SMOKE_SKILL].contains(&name)
+}
 
 /// The switch for the lamp's agent's connectors (Hermes's MCP server
 /// `pai-services mcp`, [`mcp_server`]), read by pai-tasks, which adds
