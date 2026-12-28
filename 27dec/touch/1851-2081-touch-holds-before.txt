@@ -1,0 +1,48 @@
+10:07:02 to 18:16:35; lines that can't be read: 0; started anew: never; told by another clock: 20
+messages: gate/hold 29066, act/request 13201, act/progress 14405, gate/senses 58121, voice/state 28885
+
+A. stops: 4
+  said: 1, of these with nothing of speech, move or skill under way 0; from asked to taken: middle 0.04 s, nine in ten 0.04 s, longest 0.04 s
+  touch: 0, of these with nothing of speech, move or skill under way 0; from asked to taken: none
+  wait: 3, of these with nothing of speech, move or skill under way 0; from asked to taken: middle 0.03 s, nine in ten 0.04 s, longest 0.04 s
+  under way at a stop: 25
+    speech: 1 (no end 1); over after: none
+    move: 24 (no end 19, stopped 5); over after: middle 0.01 s, nine in ten 0.03 s, longest 0.03 s
+    skill: 0 (-); over after: none
+  and beside them, over within a minute and never told as begun, so not judged: 0
+  its voice sounded as the stop was taken 0 times; silent after: none
+  it stopped within 1 s: 5 of 25, bar 95%: MISSED
+  still going 3 s after it: 20, bar 0: MISSED
+    11:11:36 wait: move never told as over 
+    11:11:36 wait: move never told as over 
+    11:17:08 wait: move never told as over 
+    11:17:08 wait: move never told as over 
+    13:39:25 said: move never told as over 
+  begun of its own while it held: 1, bar 0: MISSED
+    13:39:25: light after 0.46 s, asked by expression
+  asked by a person while it held, and begun: 0 of 0 (too few for a verdict)
+  the first thing of its own after a stop: middle 19.79 s, nine in ten 30.69 s, longest 30.69 s; never again 0
+  the hand that stopped it put it to sleep: 0 of 0
+
+B. holds after a stop: 1; middle 2.95 s, nine in ten 2.95 s, longest 2.95 s
+  longer than 3.5 s, or with no end: 0, bar 0: held
+  holds for another reason: 0; ended as the gate said nothing for 3 s: 0
+
+C. maybe a stop: 11; it was one 1, it was none 10, no end in the recording 0
+  until it was known: middle 2.12 s, nine in ten 2.41 s, longest 2.58 s
+  known within 2 s: 5 of 11 (too few for a verdict)
+  known only after 10 s: 0, bar 0: held
+    17:57:19: 2.58 s, none
+    12:45:07: 2.41 s, none
+    18:11:16: 2.33 s, none
+    15:59:30: 2.16 s, none
+    14:16:11: 2.14 s, none
+  under way, and it was none: 15 (move 10, speech 5)
+  and went on to its own end: 11 of 15 (too few for a verdict)
+    2 move: stopped, outranked
+    2 speech: stopped, user_interrupted
+
+D. its senses, by the gate's own word
+  open: 5 times, 489.4 min in all
+  gate_stopping: 4 times, 0.1 min in all
+  unknown: 3 times, 0.0 min in all
