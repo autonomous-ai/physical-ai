@@ -17,7 +17,7 @@
       "again": true,
       "first_ms": 400,
       "every_ms": 20,
-      "say": "Welcome back."
+      "say": "Hello! You're back."
     }
   ]
 }
