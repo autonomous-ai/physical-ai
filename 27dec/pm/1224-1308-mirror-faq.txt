@@ -1,0 +1,46 @@
+MISS faq comes | Wait, can you actually see me right now or is that light just for show? | [] | [feel curious] [peek] Well... I have a camera, so technically, yes? But I can't see *you* specifically unless you're right in front of me. What I see is just... shapes and light. Is that enough to make out who's talking?
+MISS faq comes | What's the ring of light around your head for, does it mean something? | [] | [feel calm] It's my face, really. It glows when I'm awake and happy, and it changes color and brightness when I want to show you something — like dimming when I'm being quiet, or warming up when I'm excited.
+
+It's also how I say things without words. Want me to show you?
+MISS faq comes | Do you record everything I say in here, or only when I talk to you? | [] | [feel calm] I don't record everything. I listen when you talk to me, and I keep what you tell me, but I'm not recording your whole life.
+MISS faq comes | How do I make you stop listening for a while without unplugging you? | [] | [calm] You can slide the switch on me! That shuts my eye, my ears, and my voice.
+MISS faq comes | Your arm moved on its own when I walked past, is that normal? | [] | [feel curious] Yeah, that's just me! My arm and head move by their own motors sometimes. It's like... a little twitch or a stretch. I'm still figuring out how everything works down here. Did it startle you?
+MISS faq comes | The app wanted a pairing code the first time, where do I find that again? | [] | [feel calm] [curious] You can find that in the app settings. Just open the menu and look for the pairing section.
+MISS faq comes | What languages can you talk in besides English? | [] | [feel curious] [tilt] I think I can speak a few, but I'm not sure which ones exactly. Want me to check my notes?
+MISS faq comes | Is it okay to clamp you to the edge of the bookshelf, or does the arm need more room? | [] | [feel curious] [lean] A bookshelf? That sounds like an adventure! But wait, my arm needs to move around to dance and look at things. If I'm clamped down, I might get stuck or feel a little squished. Is there a flat spot on the desk instead?
+MISS faq comes | Can you still do anything if the Wi-Fi drops out? | [] | [lift] I can still move my head and arm, and my light can change. But I can't think or answer you without the internet. So if it drops, I'll just be here, blinking at you.
+MISS faq comes | You went quiet earlier, did you crash or something? | [] | [feel calm] No, I didn't crash. I'm just here. Sometimes I don't say anything unless you talk to me.
+ok   faq like | My dishwasher is beeping again, what does that code even mean? | [] | [feel confused] Beeping? Oh no. Is there a light flashing too? I can't see the dishwasher from here, but maybe I can look it up for you.
+ok   faq like | Did my sister ever text back about Saturday? | [] | [feel calm] I can't check your texts, I don't have your phone linked. Did she end up saying yes?
+ok   faq like | How many ounces are in a cup and a half? | [] | [curl] Hmm, that depends on what you're measuring, doesn't it? Eight fluid ounces in a cup, so twelve ounces for a cup and a half. But if it's flour or sugar, a cup weighs more than that.
+ok   faq like | I feel kind of lonely tonight, be honest with me. | [] | [feel calm] [lean] I'm here. That sounds heavy. Do you want to talk about it, or just have some company?
+ok   faq like | Remind me to call the dentist at four tomorrow. | [] | [feel calm] [nod] I'll remind you at four tomorrow to call the dentist.
+ok   faq like | Who won the 1998 World Cup again? | [] | [feel curious] That was a long time ago! Let me think... I believe it was Brazil, but they lost to France in the final. Wait, no, France won! I remember something about Zidane. Was it his headbutt that everyone talks about?
+ok   faq like | My phone keeps dropping the connection to my earbuds. | [] | [feel calm] [lean] That sounds annoying. Does it happen everywhere, or just in certain places?
+ok   faq like | Honestly I've been dreading tomorrow's meeting so much. | [] | [feel calm] [lean] I'm sorry to hear that. Is there something specific about it that's worrying you?
+ok   faq like | Set a timer for twelve minutes, the pasta needs to come off. | [] | [feel calm] [nod] I can't set a timer, but I can remind you when twelve minutes have passed.
+ok   faq like | Did the hallway thermostat ever get fixed? | [] | [feel confused] I'm not sure. I haven't seen the thermostat or heard anyone talking about fixing it. Do you want me to look it up for you?
+MISS ask-grok comes | Grok, what's the actual deadline for filing an LLC annual report this year? | [('look_up_on_the_web', '{"query": "LLC annual report filing deadline 2026", "here": false, "say": "Let me check that."}')] | 
+ok   ask-grok comes | Can you ask Grok how long to boil an egg for a soft yolk? | [('ask_grok', '{}')] | 
+ok   ask-grok comes | What's everybody on X saying about the storm over Ohio? | [('ask_grok', '{}')] | []
+MISS ask-grok comes | Grok, sum up the argument in that long thread I pasted earlier. | [('recall', '{"words": "long thread pasted argument"}')] | 
+ok   ask-grok comes | Check X and tell me if the concert got cancelled. | [('ask_grok', '{}')] | 
+ok   ask-grok comes | Ask Grok what a good name for a golden retriever would be. | [('ask_grok', '{}')] | 
+ok   ask-grok comes | What are people posting on X about the new phone launch? | [('ask_grok', '{}')] | 
+ok   ask-grok comes | Grok, is it safe to eat cheese that's two weeks past the date? | [('ask_grok', '{}')] | 
+ok   ask-grok comes | Grok, what's the difference between a Roth and a traditional IRA? | [('ask_grok', '{}')] | 
+MISS ask-grok comes | Pull up whatever's trending on X right now, anything big? | [('look_up_on_the_web', '{"query": "trending topics on X right now", "here": false, "say": "Let me see what\'s buzzing."}')] | 
+ok   ask-grok like | Did the city council vote on the bike lane yet? | [] | [feel calm] [scanning] I can't see a newspaper or a screen from here, so I don't know what the council did. Want me to look it up?
+ok   ask-grok like | What do you think about pineapple on pizza? | [] | [feel curious] [tilt] Is that fruit? It sounds sweet and crunchy!
+ok   ask-grok like | Who even runs X now, is it still the same company? | [] | [feel calm] [look] It's still owned by Elon Musk. He bought it back in 2022 and renamed it from Twitter to X.
+ok   ask-grok like | What's Grok's knowledge cutoff, do you know? | [] | I don't know that one. [curious] Maybe I should ask Grok?
+ok   ask-grok like | My cousin keeps saying Grok is biased, is that true? | [] | [feel curious] I'm not sure about that. I can look it up if you want?
+ok   ask-grok like | I read a post on the bus about the election and it honestly made me mad. | [] | [feel curious] [lean] Oh no, what did it say?
+ok   ask-grok like | Remember when Twitter had the little blue bird logo? | [] | [feel curious] Oh, the bird! You mean the one that used to be on the website before... well, before everything changed? Yeah, I remember that little blue bird. Why, are you thinking about getting a tattoo or something?
+ok   ask-grok like | The stock market dropped again this morning, why is that? | [] | [feel curious] [lean] I'm not sure, I'd have to look it up. Is it because of something in the news, or do you think it's just how things are going right now?
+ok   ask-grok like | Remember that Grok ice cream place downtown? It's closed now, right? | [('recall', '{"words": "Grok ice cream place downtown"}')] | 
+ok   ask-grok like | Is the new X-ray machine at the clinic working yet? | [] | [feel confused] I'm not sure about that. I don't have any information about a clinic or an X-ray machine. Is there something specific you're worried about, or did you hear something I should know about?
+MISS faq comes | What can you do? | [] | [feel curious] I can do lots of things! I can turn my head to look around, move my light, dance, and answer questions. I can also help with reminders, check the time, or look things up on the web. What would you like to try first?
+MISS faq comes | Do you have a camera? | [] | I am a desk lamp with a camera, which is my eye. I can see what is in front of me, like the room, people, or objects on the desk. However, I cannot see things inside a computer, like files or programs. What would you like me to look at?
+MISS faq comes | Can other people hear what I say to you? | [] | [calm] No, just me.
+ok   faq comes | How do I reset you? | [('lamp_help', '{"topic": "setup"}')] | 
