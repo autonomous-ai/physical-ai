@@ -1,0 +1,19 @@
+# Counts on the talk's functions
+
+What stands in the talk's request as functions, asked of our Qwen in today's words and in shorter ones. Each script prints
+one line for an answer that is wrong and one for the total; the first argument is the file its answers go to.
+
+    SLOT=HHMM-HHMM URL=… KEY=… python3 -B pair.py OUT.jsonl 2
+
+`SLOT`, if given, is a count's place in UTC: outside it nothing is asked. `MODEL` and `EXTRA` ask another model than our Qwen. `run_lib.py` keeps the rules of #13006.
+`req0.json` is one request of the virtual lamp, `today8.json` and `short8.json` are the two sets of functions.
+
+| script | what it asks |
+|---|---|
+| `count.py` | the 100 lines, what is right for each, and `judge` |
+| `pair.py` | both sets beside each other, in turn, as many rounds as you say |
+| `six.py` | the 100 lines, and "stop that" with and without what the answer means |
+| `both.py`, `deeds.py` | what is said beside a deed, short sentence and today's; `both.py OUT moves`: moves and being something |
+| `ringing.py` | "what's that ringing?" with a timer still running |
+| `morning*.py`, `nobody*.py`, `viet.py`, `tell3.py` | "what did we talk about?", then "yes, please" by the same person, somebody else, nobody known |
+| `slot.py`, `after.py`, `which.py` | words a function answers with; "softer"; the CV on the computer |
