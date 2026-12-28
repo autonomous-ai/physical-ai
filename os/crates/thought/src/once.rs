@@ -60,7 +60,8 @@ pub fn waiting<'a>(
                     let away = pai_mind::now::for_how_long(u64::from(away_s) * 1_000_000);
                     format!(" Since then you had not seen them for {away}, and see them again.")
                 }),
-                (None, _) => String::new(),
+                (None, Some(ms)) => unseen(&people, ms),
+                (None, None) => String::new(),
             };
             Some(Once {
                 back: TakeBack::of(one.person.as_deref(), id),
@@ -69,6 +70,25 @@ pub fn waiting<'a>(
             })
         })
         .collect()
+}
+
+/// The same of one it didn't see ask, `since_ms` ago: it knows nobody to look for, so whoever came into view since is all
+/// there is to go by. With nothing said of it, any voice in the room was them, back 11 s later (the hour of 28 Dec).
+fn unseen(people: &[WorldPerson], since_ms: u64) -> String {
+    let here_ms = |one: &WorldPerson| u64::from(one.here_s) * 1_000;
+    let came = people
+        .iter()
+        .map(here_ms)
+        .filter(|here| *here < since_ms)
+        .min();
+    let seen = match came {
+        Some(here_ms) => format!("Somebody came into view {}", ago(here_ms * 1_000)),
+        None if people.is_empty() => "You see nobody now".to_owned(),
+        None => "Nobody has come into view since".to_owned(),
+    };
+    format!(
+        " You didn't see who asked it, so a voice alone can't tell you that it is them. {seen}."
+    )
 }
 
 /// Has memory take `back` what somebody has heard now. Blocking.
@@ -196,12 +216,37 @@ mod tests {
             assert!(told[0].what.contains("call the bank"), "{}", told[0].what);
             assert_eq!(told[0].back, TakeBack::of(Some(ANA), 7));
         }
-        // One of the room's is nobody's to be away.
+    }
+
+    /// Nobody was seen asking, so there is nobody to be away. It is told who came into view since, and that a voice says
+    /// nothing of who it is: told nothing, a radio's or another lamp's next words were them, back.
+    #[test]
+    fn of_one_it_did_not_see_ask_it_is_told_who_came_into_view_since() {
         let room = One {
             person: None,
+            by: "somebody you couldn't tell".into(),
             ..bank()
         };
-        assert!(told(room, json!([]))[0].waits.ends_with("ago."));
+        for (people, seen) in [
+            (json!([]), "You see nobody now."),
+            (
+                json!([person(BEN, 55 * 60, None)]),
+                "Nobody has come into view since.",
+            ),
+            (
+                json!([person(BEN, 4, None)]),
+                "Somebody came into view 4 s ago.",
+            ),
+            (
+                json!([person(BEN, 55 * 60, None), person(ANA, 90, None)]),
+                "Somebody came into view 1 min ago.",
+            ),
+        ] {
+            let told = told(room.clone(), people);
+            let waits = &told[0].waits;
+            assert!(waits.contains("didn't see who asked it"), "{waits}");
+            assert!(waits.ends_with(seen), "{waits}");
+        }
     }
 
     #[test]

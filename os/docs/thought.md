@@ -100,6 +100,9 @@ however late, `pai-thought` has memory take it back if they were told it (`memor
 memory still has it. They were told it when it was heard to its end, a person stopped it, or they had heard it from the lamp
 already. Cut before that, or left unsaid, it is asked about again. So is a question that got no answer, once a step has one; and what
 the last step saw counts as a change too, as it may be what they wait for. So does music that begins or stops (contract 0.471). The day's record has the question with the cause `once`.
+Of one it saw ask it is told whether they were away since. Of one it did *not* see ask there is nobody to look for, so it is
+told who came into view since, and that a voice alone can't tell it that it is them (`once.rs`, `unseen`): told nothing, it
+took the next voice in the room for them, back (28 December). Counted by `tools/brain-counts/wishes/back.py`.
 
 **Asked again when a page changes** (contract 0.115), never on a clock. `pai-memory` says on
 `memory/pages` how often each page was written, on a change and each second. `pai-thought` reads
