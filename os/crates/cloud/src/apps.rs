@@ -317,6 +317,12 @@ impl Apps {
             row.insert("net".into(), json!(package.net));
         }
         row.insert("state".into(), json!(state_of(&marks, &unit)));
+        // Why it does nothing, where the lamp can't let it in.
+        let grants = (manifest.get("grants"))
+            .and_then(|grants| serde_json::from_value::<Vec<String>>(grants.clone()).ok());
+        if let Some(why) = grants.and_then(|grants| pai_skills::app_package::cant_run(&grants)) {
+            row.insert("cant_run".into(), json!(why));
+        }
         // Values and panel are pai-control's (`app_state`: `settings` are the
         // values now, `panel` the latest or null, `socket` whether the app is
         // connected); a pai-control that is not there, or off, leaves them
@@ -1301,6 +1307,25 @@ pub mod tests {
         assert_eq!(row["version"], "1.2.0");
         assert_eq!(row["from"], "store");
         assert!(row.get("pushed_by").is_none());
+    }
+
+    /// An app that wants to hear of each finished talk is let in nowhere, and whoever put it on reads why.
+    #[test]
+    fn an_app_the_lamp_cant_let_in_says_why_in_the_list() {
+        for (grants, told) in [
+            (json!(["turns", "speak"]), true),
+            (json!(["speak"]), false),
+            (json!("turns"), false),
+        ] {
+            let mut fake = Fake::default();
+            let mut app = Fake::app("lamp-doctor");
+            app.1["grants"] = grants.clone();
+            fake.apps.push(app);
+            let (apps, _) = apps(fake);
+            let row = &apps.list()["apps"][0];
+            assert_eq!(row["grants"], grants);
+            assert_eq!(row.get("cant_run").is_some(), told, "{row}");
+        }
     }
 
     #[test]
