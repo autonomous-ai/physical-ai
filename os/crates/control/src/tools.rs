@@ -11,6 +11,7 @@
 //! does, the act is `failed`, `away`.
 use crate::acts::{self, Acts, LOOK, SOURCE, new_id};
 use crate::protocol::{Error, ErrorCode};
+use crate::session::Given;
 use crate::task_yes::{self, NOT_IN_SKILL};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use pai_body::bus_out::JOINTS;
@@ -294,8 +295,15 @@ impl Tools {
     /// One call's `answer`: `{ok: true, result}`, or `{ok: false, why}` for one
     /// that did not come off, with a `result` where part of it did. It has its
     /// own place in the reply, whose `ok` only says that the door took the
-    /// call. An error is a call no agent may make, in words a model can go by.
-    pub fn call(&self, task: Option<u64>, name: &str, args: &Value) -> Result<Value, Error> {
+    /// call. An error is a call no agent may make, in words a model can go by. `given`: what is said once the
+    /// answer is with the agent.
+    pub fn call(
+        &self,
+        task: Option<u64>,
+        name: &str,
+        args: &Value,
+        given: &Given,
+    ) -> Result<Value, Error> {
         RobotTool::check(name, args, ToolCaller::Agent)
             .map_err(|why| Error::new(ErrorCode::BadRequest, why))?;
         // `pai-act` takes no agent's act without its work: a person's stop
@@ -342,8 +350,8 @@ impl Tools {
             "look" => self.look(&call, args),
             "status" => self.status(task, args["of"].as_str().unwrap_or_default()),
             "account" => self.account(task, args),
-            "account_change" => self.change_account(task, args),
-            "ask_person" => self.ask_person(task, args),
+            "account_change" => self.change_account(task, args, given),
+            "ask_person" => self.ask_person(task, args, given),
             "timer" => match timer {
                 Some((name, args)) => self.timer(task, name, args),
                 None => failed("away"),
@@ -547,7 +555,7 @@ impl Tools {
     /// One change in such an account, a mail or an event, for a skill that may write there. It is made
     /// ready, all of it is put to the person as the agent's question, and it is done once they said yes
     /// to it, as it still is then (contract 0.328). The agent is told their words and what came of it.
-    fn change_account(&self, task: u64, args: &Value) -> Value {
+    fn change_account(&self, task: u64, args: &Value, given: &Given) -> Value {
         let service = args["service"].as_str().unwrap_or_default();
         let line = match self.may_reach(task, service, true) {
             Ok((line, _)) => line,
@@ -577,20 +585,33 @@ impl Tools {
             Ok(ServicesChangeReply { why: Some(why), .. }) => return failed(&why),
             _ => return failed("away"),
         };
-        let answer = match self
+        let (question, answer) = match self
             .ask_change(json!({"id": task}), &would.read_back, &would.goes_to)
-            .and_then(|question| self.answer_to(&question))
+            .and_then(|question| Ok((self.answer_to(&question)?, question)))
         {
-            Ok(answer) => answer,
+            Ok((answer, question)) => (question, answer),
             Err(code) => return failed(&code),
         };
         let mut said = json!({"they_said": answer["words"], "yes": answer["yes"]});
         if answer["yes"] != true {
+            self.once_given(question, given);
             return json!({"ok": true, "result": said});
         }
         // A stop said since is the newer word.
         if self.is_over(task) {
             return failed("stopped");
+        }
+        // Theirs is a yes to one change. Used up before it is made, it can't make a second one, whatever
+        // becomes of this call; not used up, nothing is changed, and asked again it is still there. A call
+        // whose agent's tools ended waits on beside the one that asked again: one of the two makes the change.
+        match self.has_it(&question) {
+            Ok(()) => {}
+            Err(why) if why == "answered_already" => {
+                let mut not = failed("uncertain");
+                not["unsure"] = true.into();
+                return not;
+            }
+            Err(_) => return failed("away"),
         }
         let (mut not, unsure) = match ask(Some(would)) {
             Ok(ServicesChangeReply {
@@ -617,22 +638,33 @@ impl Tools {
 
     /// A question for whoever gave the work, and their answer: waited for as an act's end is, for as
     /// long as the question stands and the work goes on. `pai-tasks` has it asked, by `tasks/progress`.
-    fn ask_person(&self, task: u64, args: &Value) -> Value {
+    fn ask_person(&self, task: u64, args: &Value, given: &Given) -> Value {
         let question = args["question"].as_str().unwrap_or_default();
-        match self.answer_of(task, question, &[]) {
-            Ok(answer) => {
+        let question = self.begin_question(json!({"id": task, "question": question, "say": []}));
+        match question.and_then(|question| Ok((self.answer_to(&question)?, question))) {
+            Ok((answer, question)) => {
+                self.once_given(question, given);
                 json!({"ok": true, "result": {"they_said": answer["words"], "yes": answer["yes"]}})
             }
             Err(code) => failed(&code),
         }
     }
 
-    /// What the person says to `question`, of which they have to hear `say` as it stands: their words
-    /// and whether those were a yes, or the short code of why there is no answer.
-    fn answer_of(&self, task: u64, question: &str, say: &[String]) -> Result<Value, String> {
-        let question =
-            self.begin_question(json!({"id": task, "question": question, "say": say}))?;
-        self.answer_to(&question)
+    /// `pai-tasks` is told that the agent has the answer to `question` once it is there: until then the same
+    /// asked again gets it. An agent whose tools ended meanwhile is told to ask again word for word, and the
+    /// person had to say it twice.
+    fn once_given(&self, question: Question, given: &Given) {
+        let tools = self.clone();
+        given.then(move || {
+            if let Err(why) = tools.has_it(&question) {
+                eprintln!("pai-control: that the agent has its answer wasn't taken: {why}");
+            }
+        });
+    }
+
+    fn has_it(&self, question: &Question) -> Result<(), String> {
+        let it = json!({"id": question.task, "word": question.word, "finish": true});
+        ask_tasks(&self.asked, it).map(|_| ())
     }
 
     /// A script and an agent owe the same question, including every address.
@@ -1337,7 +1369,7 @@ pub(crate) mod tests {
     }
 
     fn answer(tools: &Tools, task: Option<u64>, name: &str, args: &Value) -> Value {
-        tools.call(task, name, args).unwrap()["answer"].take()
+        tools.call(task, name, args, &Given::default()).unwrap()["answer"].take()
     }
 
     pub(crate) fn given(_: &ActRequest) -> Value {
@@ -2088,6 +2120,7 @@ pub(crate) mod tests {
                 (1, Ok(json!({"id": 7, "word": 5, "waits": true}))),
                 (1, Err("busy".to_owned())),
                 (1, Ok(yes)),
+                (1, Ok(json!({"id": 7, "word": 5, "finished": true}))),
                 (0, Err("nobody_to_ask".to_owned())),
                 (0, Ok(json!({"id": 7, "word": 6}))),
                 (1, Err("no_answer".to_owned())),
@@ -2098,15 +2131,16 @@ pub(crate) mod tests {
             }
             asked
         });
+        let given = Given::default();
         let ask = || {
-            act.call(
-                Some(7),
-                "ask_person",
-                &json!({"question": "Shall I send it?"}),
-            )
+            let question = json!({"question": "Shall I send it?"});
+            let said = act.tools.call(Some(7), "ask_person", &question, &given);
+            said.unwrap()["answer"].take()
         };
         let said = json!({"they_said": "Yes, send it.", "yes": true});
         assert_eq!(ask(), json!({"ok": true, "result": said}));
+        // Only now that it is there.
+        given.is();
         assert_eq!(ask(), failed("nobody_to_ask"));
         assert_eq!(ask(), failed("no_answer"));
         let asked = tasks.join().unwrap();
@@ -2115,6 +2149,7 @@ pub(crate) mod tests {
             json!({"id": 7, "question": "Shall I send it?", "say": []})
         );
         assert_eq!(asked[1], json!({"id": 7, "word": 5}));
+        assert_eq!(asked[4], json!({"id": 7, "word": 5, "finish": true}));
         assert!(
             act.asked().is_empty(),
             "a question takes no turn of its own"
@@ -2167,13 +2202,25 @@ pub(crate) mod tests {
                 (2, ready.clone()),
                 (0, word.clone()),
                 (1, answer(true)),
+                (1, word.clone()),
                 (2, json!({"done": {"id": "m-1"}})),
                 // It may have gone.
                 (2, ready.clone()),
                 (0, word.clone()),
                 (1, answer(true)),
+                (1, word.clone()),
                 (2, json!({"why": "No answer came.", "unsure": true})),
                 (2, json!({"why": "It isn't linked."})),
+                // Their yes couldn't be used up: nothing is asked of the account.
+                (2, ready.clone()),
+                (0, word.clone()),
+                (1, answer(true)),
+                (1, Value::Null),
+                // Another call that waited for the same yes has used it.
+                (2, ready.clone()),
+                (0, word.clone()),
+                (1, answer(true)),
+                (1, json!("answered_already")),
                 // A stop that came with the yes.
                 (2, ready),
                 (0, word),
@@ -2181,10 +2228,15 @@ pub(crate) mod tests {
             ] {
                 let call = servers[of].recv(Duration::from_secs(5)).unwrap().unwrap();
                 asked.push((of, call.body.clone()));
-                if asked.len() == 15 {
+                if asked.len() == 25 {
                     tools.work(&stopped);
                 }
-                servers[of].reply(call, Ok(says)).unwrap();
+                let says = match says {
+                    Value::Null => Err("busy".to_owned()),
+                    Value::String(why) => Err(why),
+                    says => Ok(says),
+                };
+                servers[of].reply(call, says).unwrap();
             }
             asked
         });
@@ -2203,6 +2255,8 @@ pub(crate) mod tests {
         assert_eq!(told["unsure"], true);
         assert!(told.to_string().contains("No answer came."), "{told}");
         assert_eq!(send(7), failed("It isn't linked."));
+        assert_eq!(send(7), failed("away"));
+        assert_eq!(send(7)["unsure"], true);
         assert_eq!(send(7), failed("stopped"));
         let asked = others.join().unwrap();
         // The account that was judged is the one asked for, and what is done is what was agreed to.
@@ -2211,8 +2265,9 @@ pub(crate) mod tests {
         assert_eq!(asked[0].1, first);
         assert_eq!(asked[1].1["say"], json!(["ben@example.test"]));
         assert_eq!(asked[3].1, first);
+        assert_eq!(asked[6].1, json!({"id": 7, "word": 5, "finish": true}));
         assert_eq!(
-            asked[6].1,
+            asked[7].1,
             json!({"line": "l-9", "args": args, "agreed": would})
         );
     }
@@ -2253,7 +2308,11 @@ pub(crate) mod tests {
         assert_eq!(asked[0].task, Some(7));
         // What no form of it takes is said in words.
         let both = json!({"op": "set", "text": "tea", "seconds": 5, "time": "09:00"});
-        assert!(act.tools.call(Some(7), "timer", &both).is_err());
+        assert!(
+            act.tools
+                .call(Some(7), "timer", &both, &Given::default())
+                .is_err()
+        );
 
         // The list is a read, all its pages in one.
         let bus = Bus::new(&act.dir.0).unwrap();
@@ -2324,10 +2383,16 @@ pub(crate) mod tests {
             ("move", json!({"moves": [{"name": "nod", "task": 9}]})),
             ("fly", json!({})),
         ] {
-            let refused = act.tools.call(Some(7), name, &args).unwrap_err();
+            let refused = act
+                .tools
+                .call(Some(7), name, &args, &Given::default())
+                .unwrap_err();
             assert_eq!(refused.code, ErrorCode::BadRequest, "{name}: {refused:?}");
         }
-        let unnamed = act.tools.call(None, "stop", &json!({})).unwrap_err();
+        let unnamed = act
+            .tools
+            .call(None, "stop", &json!({}), &Given::default())
+            .unwrap_err();
         assert_eq!(unnamed.why, NO_TASK);
         assert!(act.asked().is_empty());
         // In its list, and not carried yet.

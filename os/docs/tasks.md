@@ -8218,7 +8218,10 @@ used only to say it.
   `tasks/asked` from `pai-control`, `tasks/answer_ask` from `pai-act`. On
   `tasks/progress` the work then waits for the person, with the question as its
   `note` and its number in `asks`, so it is told as above. The question waits
-  until the person answers or the work ends, stops or is forgotten.
+  until the person answers or the work ends, stops or is forgotten. Its answer
+  is kept for it until `pai-control` says that the agent has it (`finish` on
+  `tasks/asked`): the same question asked again before that gets the answer, and
+  the person isn't asked twice.
   When that question holds up a later job at the same agent,
   the waiting job carries `waits_for: turn` and `blocked_by` on
   `tasks/progress`. The latter is the number of the job with the open

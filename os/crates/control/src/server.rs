@@ -801,6 +801,7 @@ impl Shared {
                 let _ = outbox.send(Outgoing {
                     value: reply,
                     receipt,
+                    given: None,
                 });
             }
         });
@@ -868,6 +869,7 @@ impl Shared {
             let _ = outbox.send(Outgoing {
                 value: reply,
                 receipt,
+                given: None,
             });
         }
     }
@@ -884,7 +886,7 @@ impl Shared {
     ) {
         let shared = self.clone();
         tokio::task::spawn_blocking(move || {
-            let (client, op) = (later.client.clone(), later.op);
+            let (client, op, given) = (later.client.clone(), later.op, later.given.clone());
             let reply = later.reply();
             let now = shared.now_us();
             shared
@@ -896,6 +898,7 @@ impl Shared {
                 let _ = outbox.send(Outgoing {
                     value: reply,
                     receipt,
+                    given: Some(given),
                 });
             }
         });
@@ -2338,7 +2341,7 @@ async fn connection<S>(
                                     FRAME_TOO_BIG,
                                 ),
                             );
-                            let _ = Outgoing { value: refused, receipt }.send(&mut socket).await;
+                            let _ = Outgoing { value: refused, receipt, given: None }.send(&mut socket).await;
                             break;
                         }
                         // Older clients may still ask. No fact is ever forwarded.
@@ -2544,7 +2547,7 @@ async fn connection<S>(
                         let terminal = outcome.send.iter().rposition(|reply| reply.get("ok").is_some());
                         for (index, reply) in outcome.send.into_iter().enumerate() {
                             let receipt = if Some(index) == terminal { receipt.take() } else { None };
-                            gone |= Outgoing { value: reply, receipt }.send(&mut socket).await.is_err();
+                            gone |= Outgoing { value: reply, receipt, given: None }.send(&mut socket).await.is_err();
                         }
                         // After the reply has gone, never before it.
                         if cue {
@@ -2580,7 +2583,7 @@ async fn connection<S>(
                         }
                     }
                     event = inbox.recv() => {
-                        let Some(Outgoing { value: event, receipt }) = event else { break };
+                        let Some(Outgoing { value: event, receipt, given }) = event else { break };
                         // A picture or a sound started from the lamp's own
                         // network never goes to the same computer's connection
                         // from beyond it.
@@ -2651,7 +2654,7 @@ async fn connection<S>(
                         if !shared.task_news_may_go(id, &event) {
                             continue;
                         }
-                        if (Outgoing { value: event, receipt }).send(&mut socket).await.is_err() {
+                        if (Outgoing { value: event, receipt, given }).send(&mut socket).await.is_err() {
                             break;
                         }
                     }

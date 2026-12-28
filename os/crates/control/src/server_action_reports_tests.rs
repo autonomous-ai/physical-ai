@@ -506,6 +506,7 @@ async fn coarse_and_unknown_refusals_preserve_private_replies_over_the_socket() 
                     .action_reporter()
                     .begin(ActionCaller::Skill, "say"),
             ),
+            given: None,
         };
         fixture.quiet();
         outgoing.send(&mut writer).await.unwrap();
@@ -630,12 +631,16 @@ async fn queued_reply_and_pending_flush_cannot_report_success() {
             .shared
             .action_reporter()
             .begin(ActionCaller::Skill, "say");
+        let (given, (has_it, it_has)) =
+            (crate::session::Given::default(), std::sync::mpsc::channel());
+        given.then(move || has_it.send(()).unwrap());
         let (outbox, mut inbox) = mpsc::unbounded_channel();
         assert!(
             outbox
                 .send(Outgoing {
                     value,
                     receipt: Some(receipt),
+                    given: Some(given),
                 })
                 .is_ok()
         );
@@ -655,8 +660,11 @@ async fn queued_reply_and_pending_flush_cannot_report_success() {
             .is_pending()
         );
         fixture.quiet(); // start_send accepted the frame, but flush has not ended.
+        assert!(it_has.try_recv().is_err());
         flush.store(true, Ordering::Release);
         assert_eq!(sending.await.is_err(), fail);
+        // One that found nobody says nothing: the sender goes with it.
+        assert_eq!(it_has.recv_timeout(Duration::from_secs(5)).is_err(), fail);
         let outcome = if fail { ActionOutcome::Failed } else { outcome };
         let receipt = fixture.one(
             "say",
@@ -680,6 +688,7 @@ async fn cancelled_writer_reports_interrupted_once() {
                 .action_reporter()
                 .begin(ActionCaller::Skill, "say"),
         ),
+        given: None,
     };
     let mut writer = HeldWriter {
         flush: Arc::default(),
@@ -723,6 +732,7 @@ async fn action_receipt_host_latency() {
             let outgoing = Outgoing {
                 value: crate::protocol::ok(99, json!({})),
                 receipt,
+                given: None,
             };
             let before = Instant::now();
             outgoing.send(&mut writer).await.unwrap();
