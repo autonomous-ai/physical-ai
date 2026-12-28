@@ -1,0 +1,37 @@
+the first look, with how it sounded: whole middle 17 · whole done 102 · whole another 1 · broken off middle 57 · broken off done 3
+
+of those that were "middle" there:
+
+| | done | ask | stays open |
+|---|---:|---:|---:|
+| whole, the second look, today | 0 | 0 | 17 |
+| whole, the second look, afresh | 7 | 0 | 10 |
+| whole, the second look, afresh, and its sound | 9 | 0 | 8 |
+| whole, the fifth look, today | 0 | 0 | 17 |
+| whole, the fifth look, afresh | 9 | 0 | 8 |
+| whole, the fifth look, afresh, and its sound | 8 | 0 | 9 |
+| broken off, the second look, today | 0 | 0 | 57 |
+| broken off, the second look, afresh | 8 | 0 | 49 |
+| broken off, the second look, afresh, and its sound | 2 | 0 | 55 |
+| broken off, the fifth look, today | 0 | 1 | 56 |
+| broken off, the fifth look, afresh | 4 | 0 | 53 |
+| broken off, the fifth look, afresh, and its sound | 3 | 0 | 54 |
+
+| let go at one of the two looks | today | afresh | afresh, and its sound |
+|---|---:|---:|---:|
+| whole | 0 of 17 | 9 of 17 | 10 of 17 |
+| broken off | 1 of 57 | 8 of 57 | 3 of 57 |
+
+still open, whole, today: The second one, (8) · Hey Lamp, what was the name of the film we talked about yesterday, (38) · What would you cook if you had only eggs and an onion, (6) · My brother is coming on Friday and he's bringing the dog, (17) · Why did the Romans build their roads so straight, (17) · I don't know what to give my mother for her birthday, (92) · The left one, (30) · Do you think he meant it when he said that, (97) · I can't find my keys and I have to leave in five minutes, (32) · Do cats really always land on their feet, (13) · Where, (97) · A bit darker, (12) · And of owls, (28) · And second, (94) · Better at five, (29) · And in Europe, (90) · And rhubarb, (97)
+
+still open, whole, afresh, and its sound: The second one, (8) · Hey Lamp, what was the name of the film we talked about yesterday, (38) · My brother is coming on Friday and he's bringing the dog, (17) · Why did the Romans build their roads so straight, (17) · The left one, (30) · And of owls, (28) · And in Europe, (90)
+
+still open, whole, afresh: Hey Lamp, what was the name of the film we talked about yesterday, (38) · My brother is coming on Friday and he's bringing the dog, (17) · I don't know what to give my mother for her birthday, (92) · The left one, (30) · Where, (97) · And second, (94) · And in Europe, (90) · And rhubarb, (97)
+
+let go, broken off, afresh: Hey Lamp, add milk, bread and. (20) · The thing is, whenever I try to. (34) · Remind me on Thursday that I have to. (24) · Before you go to sleep I want you to. (8) · Turn the light to a kind of. (31) · Hey Lamp, send a message to my brother and tell him that. (15) · And who came. (12) · And also to. (3)
+
+let go, broken off, today: Remind me on Thursday that I have to. (24)
+
+let go, broken off, afresh, and its sound: Remind me on Thursday that I have to. (24) · Hey Lamp, send a message to my brother and tell him that. (15) · And who came. (12)
+
+624 calls, 0 asked twice
