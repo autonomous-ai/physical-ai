@@ -52,6 +52,13 @@ def thoughts(steps):
     return out, sorted(shares), wished
 
 
+def minutes_of(found, moves):
+    """[minutes with joints for half of them or more, still ones], wherever people were: `how_big.still_minutes` wants `world/state` for that, and a recording may lack it."""
+    whole = [row for row in found if row[1] != "world/state"]
+    whole += [(minute * restless.MINUTE, "world/state", "") for minute in {at // restless.MINUTE for at, topic, _ in found if topic == how_big.JOINTS}]
+    return how_big.still_minutes(whole, moves).get("", [0, 0])[:2]
+
+
 def tell(found):
     steps = [body for _, topic, body in found if topic == "thought/step"]
     times = [at for at, topic, _ in found if topic == "thought/step"]
@@ -59,6 +66,8 @@ def tell(found):
     if not steps or not seconds:
         sys.exit(f"{len(steps)} thoughts and {seconds:.0f} s of joints: nothing is shown")
     minutes = how_big.still_minutes(found, moves)
+    if not any(topic == "world/state" for _, topic, _ in found):
+        print("*No `world/state` in the recording: \"nobody\" in the next table is only what it says where nothing is known. That the room was empty has to come from its pictures.*\n")
     whence.tell(found)
     hours = max(times[-1] - times[0], 1) / 3_600_000
     out, shares, wished = thoughts(steps)
@@ -70,9 +79,10 @@ def tell(found):
     known = restless.ours()
     how_big.show(moves, seconds, breath, how_big.held(found), minutes, how_big.after(moves, [one[1] / 1000 for one in restless.count(found)[0] if one[2] == "moves"]), known)
     seen = sum(one[3] >= how_big.SEEN_CM for one in moves if one[1] not in (restless.PERSON, restless.ANSWER)) / (seconds / 3600)
-    calm = sum(one[1] for one in minutes.values()) / max(sum(one[0] for one in minutes.values()), 1)
+    its, still = minutes_of(found, moves)
+    calm = still / its if its else 0
     said = lambda ok: "held" if ok else "missed"
-    print(f"\n**The bars:** moves of 5 cm or more {seen:.0f} an hour, {said(MOVES[0] <= seen <= MOVES[1])} · new thoughts {100 * new:.0f} of 100, {said(new >= NEW)} · still minutes {100 * calm:.0f} of 100, {said(calm > STILL)}")
+    print(f"\n**The bars:** moves of 5 cm or more {seen:.0f} an hour, {said(MOVES[0] <= seen <= MOVES[1])} · new thoughts {100 * new:.0f} of 100, {said(new >= NEW)} · still minutes {still} of {its}, {said(calm > STILL) if its else 'not shown'}")
     return seen, new, calm
 
 
@@ -86,6 +96,7 @@ def test():
     found = [joint(n) for n in range(2_250)] + [(n * 500, "world/state", "nobody") for n in range(360)] + [(n * 3_000, "thought/step", of(f"thought {n}")) for n in range(60)]
     seen, new, calm = tell(sorted(found, key=lambda row: row[0]))
     assert 19 < seen < 21 and new == 1 and 0.6 < calm < 0.7, (seen, new, calm)
+    assert tell(sorted((row for row in found if row[1] != "world/state"), key=lambda row: row[0])) == (seen, new, calm), "the same without `world/state`"
     print("ok")
 
 
