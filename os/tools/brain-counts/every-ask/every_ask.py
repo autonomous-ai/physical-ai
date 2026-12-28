@@ -47,7 +47,7 @@ def taken(line):
 
 
 def read(names, begins, ends):
-    rows, spans, sounds, numbers = [], [], set(), collections.defaultdict(set)
+    rows, spans, sounds, numbers = [], [], set(), collections.defaultdict(dict)
     for name in names:
         if os.path.isdir(name):
             name = next(p for p in (os.path.join(name, "bus.jsonl"), os.path.join(name, "bus.jsonl.gz")) if os.path.exists(p))
@@ -72,7 +72,7 @@ def read(names, begins, ends):
                     continue
                 span = [min(span[0] or at, at), max(span[1] or at, at)]
                 if number:
-                    numbers[number[0]].add(number[1])
+                    numbers[number[0]][number[1]] = at
                 rows.append((at, topic, body))
         if span[0]:
             spans.append(tuple(span))
@@ -83,7 +83,7 @@ def read(names, begins, ends):
         if key is None or key not in seen:
             seen.add(key)
             once.append((at, topic, body))
-    return once, joined(spans), numbers
+    return once, sorted(spans), numbers
 
 
 def joined(spans):
@@ -142,7 +142,12 @@ def judged(rows, day, show):
     by = collections.defaultdict(list)
     for at, topic, body in rows:
         by[topic].append((at, body))
-    out = Table(show)
+    left, plays = {}, None
+    for at, one in by["body/now"]:
+        if plays and one.get("ask") != plays:
+            left.setdefault(plays, at)
+        plays = one.get("ask")
+    out, missed = Table(show), []
 
     def apart(asks, ended_at, name_of, told_on):
         """The asks without an end that are a fault, and how many can't be told. `name_of`: whose it is, what it is, and when it was
@@ -157,6 +162,7 @@ def judged(rows, day, show):
                 others += 1
             else:
                 faults.append((at, who, (day.seen_to(at) - at, more)))
+                missed.append((told_on, last_at or at, left.get(ask, (last_at or at) + FAIR_S)))
         return faults, others
 
     # 1. The acts.
@@ -176,12 +182,6 @@ def judged(rows, day, show):
         of.setdefault(one.get("id"), one)
     ended = {ask: [(at, one) for at, one in told if one.get("status") in ENDS] for ask, told in progress.items()}
     ended_at = {ask: ends[0][0] for ask, ends in ended.items() if ends}
-
-    left, plays = {}, None
-    for at, one in by["body/now"]:
-        if plays and one.get("ask") != plays:
-            left.setdefault(plays, at)
-        plays = one.get("ask")
 
     def moved_on(ask):
         """`pai-body` tells an end first, and only then says on `body/now` that something else plays."""
@@ -268,7 +268,13 @@ def judged(rows, day, show):
             first.setdefault(one["of"], at)
             if one.get("ended"):
                 done.setdefault(one["of"], at)
-    faults, others = apart(first, done, lambda ask: ("pai-sound", f"{short(ask)}", None), "speaker/played")
+    sounded = {one.get("of") for _, one in by["speaker/played"]}
+
+    def sound(ask):
+        end = (progress.get(ask) or [(0, {})])[-1][1].get("status") or "nothing"
+        return "pai-sound", f"{short(ask)} · {'it began there' if ask in sounded else 'nothing of it there at all'}, on act/progress: {end}", None
+
+    faults, others = apart(first, done, sound, "speaker/played")
     if done or not first:
         out.add("a talk at the speaker (`speaker/played`)", "100", len(first), faults, others)
     out.told()
@@ -283,24 +289,67 @@ def judged(rows, day, show):
     moves = [ask for ask, told in progress.items() if told[0][1].get("kind") == "move" and any(one.get("status") == "started" for _, one in told)]
     endless = [ask for ask in moves if ask not in ended_at]
     print(f"\nIs it the lamp or the recording? Moves begun with no end: {len(endless)} of {len(moves)}, of these the body was on to something else in "
-          f"{sum(ask in left for ask in endless)}. Moves done with no start: {len(bare)} of {len(whole)}. *About the same share of both would mean that the recording lost them.*")
+          f"{sum(ask in left for ask in endless)}. Moves done with no start: {len(bare)} of {len(whole)}.")
+    if bare:
+        took = sorted(whole[ask][0][1]["took_ms"] for ask in bare)
+        names = collections.Counter(code(whole[ask][0][1].get("what")) for ask in bare)
+        print("  those with no start: " + ", ".join(f"{name} {n}" for name, n in names.most_common(6)) + f"; from the ask to the end, the middle {took[len(took) // 2]} ms, "
+              f"the longest {took[-1]} ms; on `body/now` all the same: {sum(ask in left for ask in bare)}")
     print(f"\nAnswers first told as said, then that nobody heard them: {len(unheard)}" + "".join(f", {clock(at)}" for at in unheard[:show]))
     print("\nNo end by contract: " + (", ".join(f"{kind} {n}" for kind, n in without_by_contract.most_common()) or "none asked"))
     receipts(by)
     owed(by, day, show)
+    return missed
 
 
-def lost(rows, numbers):
+def holes_in(numbers):
+    """(topic, program, the message before, the one after, how many are missing between them)"""
+    out = []
+    for (topic, source, _), seen in numbers.items():
+        told = sorted(seen)
+        out += [(topic, source, seen[a], seen[b], b - a - 1) for a, b in zip(told, told[1:]) if b - a > 1]
+    return sorted(out, key=lambda hole: hole[2])
+
+
+def lost(numbers, missed, pieces):
     """The bus numbers what each program sends on a topic. A hole in the numbers is a message this recording hasn't got."""
     print("\n## What the recording itself lost, by the messages' own numbers\n")
     if not numbers:
         return print("Can't be told: this record has left the numbers out. The original of `pai-bus record` has them.")
-    of = collections.defaultdict(lambda: [0, 0])
+    holes = holes_in(numbers)
+    had, gone = collections.Counter(), collections.Counter()
     for (topic, _, _), seen in numbers.items():
-        of[topic][0] += len(seen)
-        of[topic][1] += max(seen) - min(seen) + 1 - len(seen)
-    for topic, (had, holes) in sorted(of.items()):
-        print(f"- `{topic}`: {holes} of {had + holes}")
+        had[topic] += len(seen)
+    for topic, _, _, _, many in holes:
+        gone[topic] += many
+    for topic in sorted(had):
+        print(f"- `{topic}`: {gone[topic]} of {had[topic] + gone[topic]}")
+
+    # Is each end that is missing in such a hole? The same stretches at another time say how often that is chance.
+    def in_a_hole(shift):
+        return collections.Counter(topic for topic, a, b in missed if any(hole[0] == topic and hole[2] <= b + shift and hole[3] >= a + shift for hole in holes))
+
+    print("\n**Of the ends that are missing, how many have a hole in their topic's numbers just there** (from the last word of it, until the body was on "
+          f"to something else or for {FAIR_S} s), and by chance:\n\n| topic | no end | in a hole | ten minutes earlier | ten minutes later |\n|---|---:|---:|---:|---:|")
+    here, before, after = in_a_hole(0), in_a_hole(-600), in_a_hole(600)
+    for topic, many in collections.Counter(topic for topic, _, _ in missed).most_common():
+        print(f"| `{topic}` | {many} | {here[topic]} | {before[topic]} | {after[topic]} |")
+
+    # Do all topics lose at the same moments, and is that where one piece of the recording ends and the next begins?
+    narrow, moments = [hole for hole in holes if hole[3] - hole[2] <= 10], []
+    for topic, _, a, b, many in narrow:
+        if moments and a <= moments[-1][1]:
+            moments[-1][1] = min(moments[-1][1], b)
+            moments[-1][2].add(topic)
+            moments[-1][3] += many
+        else:
+            moments.append([a, b, {topic}, many])
+    wide = [one for one in moments if len(one[2]) > 2]
+    seams = [(a[1], b[0]) for a, b in zip(pieces, pieces[1:]) if a[1] <= b[0]]
+    at_seam = [one for one in wide if any(a - 2 <= one[1] and b + 2 >= one[0] for a, b in seams)]
+    print(f"\nMoments at which three topics or more lost something: {len(wide)}, with {sum(one[3] for one in wide)} of the {sum(gone.values())} lost messages.")
+    print(f"Pieces of the recording: {len(pieces)}, with a break between two of them: {len(seams)}, the longest {max((b - a for a, b in seams), default=0):.1f} s. "
+          f"Of those moments at such a break: {len(at_seam)} of {len(wide)}.")
 
 
 def receipts(by):
@@ -365,15 +414,15 @@ def main(args):
     date = moment(rows[0][0]).strftime("%Y-%m-%d")
     on = lambda hhmm: datetime.datetime.fromisoformat(f"{date}T{hhmm}:00").replace(tzinfo=ZONE).timestamp()
     switched = sorted((on(a), on(b) + 60) for a, b in switched)
-    print(f"{date}, recorded: " + ", ".join(f"{clock(a)} to {clock(b)}" for a, b in spans))
+    print(f"{date}, recorded: " + ", ".join(f"{clock(a)} to {clock(b)}" for a, b in joined(spans)))
     there = collections.Counter(topic for _, topic, _ in rows)
     print("messages: " + ", ".join(f"{topic} {there[topic]}" for topic in TOPICS))
     missing = [topic for topic in TOPICS if not there[topic]]
     if missing:
         print("**Not in this record, so its row says nothing:** " + ", ".join(missing))
     print()
-    judged(rows, Day(spans, switched), show)
-    lost(rows, numbers)
+    faults = judged(rows, Day(joined(spans), switched), show)
+    lost(numbers, faults, spans)
 
 
 if __name__ == "__main__":

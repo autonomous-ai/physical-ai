@@ -106,6 +106,40 @@ class EveryAsk(unittest.TestCase):
         self.assertIn("- `act/progress`: 1 of 4", out.getvalue())
         self.row(out.getvalue(), "what a part began by itself", "50.0", 2, 1, 0)
 
+    def test_an_end_that_fell_between_two_pieces_and_one_that_never_came(self):
+        seqs, pieces, start = {}, ([], []), at("10:00:00")
+
+        def send(second, topic, source, body):
+            """Numbered as it is sent, whether or not anybody records it: from 600 to 602 nobody does."""
+            seqs[topic, source] = seqs.get((topic, source), 0) + 1
+            if not 600 <= second < 602:
+                head = {"topic": topic, "source": source, "boot": "b", "seq": seqs[topic, source], "at_unix_ms": start + int(second * 1000)}
+                pieces[second >= 602].append(json.dumps({"header": head, "payload_b64": base64.b64encode(json.dumps(body).encode()).decode()}))
+
+        def moves(name, begins, ends):
+            return [(begins, "act/progress", "body", {"id": name, "status": "started", "kind": "move", "what": "nod"})] + (
+                [(ends, "act/progress", "body", {"id": name, "status": "done", "kind": "move", "what": "nod", "took_ms": 900})] if ends else [])
+
+        rows = moves("a-lost", 598, 601) + moves("a-never", 900, None)
+        rows += [row for n in range(0, 1800, 3) if n not in (600, 900) for row in moves(f"b-{n}", n + 0.5, n + 1.5 if n != 600 else None)]
+        rows += [(n + 0.2, topic, topic, {}) for n in range(1800) for topic in ("schedule/due", "body/now", "voice/saying")]
+        for row in sorted(rows, key=lambda row: row[0]):
+            send(*row)
+        with tempfile.TemporaryDirectory() as folder:
+            names = [os.path.join(folder, f"{n}.jsonl") for n in (1, 2)]
+            for name, lines in zip(names, pieces):
+                with open(name, "w") as file:
+                    file.write("\n".join(lines))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                e.main(names)
+        text = out.getvalue()
+        self.assertIn("| `act/progress` | 2 | 1 | 0 | 0 |", text)
+        self.assertIn("- `act/progress`: 1 of", text)
+        self.assertIn("Moments at which three topics or more lost something: 1, with 7 of the 7 lost messages.", text)
+        self.assertIn("Pieces of the recording: 2, with a break between two of them: 1", text)
+        self.assertIn("Of those moments at such a break: 1 of 1.", text)
+
     def test_two_recordings_of_the_same_are_one(self):
         self.row(printed(ask("10:00:00", "a-1"), told("10:00:01", "a-1", "started"), told("10:00:02", "a-1", "done"), twice=True), "an act that began", "100.0", 1, 0, 0)
 
