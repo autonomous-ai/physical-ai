@@ -1,0 +1,8 @@
+| where people were | minutes | thoughts an hour | by the clock | moves an hour | of them by the clock | one in so many thoughts | the bar would be one in | if it rested, moves an hour |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| with it | 128 | 1290 | 943 | 27 | 22 | 48 | 107 | 5 |
+| in the room | 354 | 1433 | 1385 | 147 | 145 | 10 | 119 | 2 |
+| nobody | 4 | 1561 | 1561 | 211 | 211 | 7 | 130 | 0 |
+| to itself, both | 359 | 1434 | 1387 | 148 | 146 | 10 | 120 | 2 |
+
+from one move it wishes to the next: 10 s in the middle, 466 of 942 within 10 s
