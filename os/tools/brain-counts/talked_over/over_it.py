@@ -10,8 +10,8 @@ Topics: speaker/played, hearing/line, hearing/turn, name/heard, stop/heard, call
    into its voice   it was sounding from 0.2 s before to 0.3 s after its beginning
    into silence     no sound of the lamp's within 1.5 s: what the same loudspeaker gets when nothing is in the way
    and whether a line has begun within it (from 0.4 s before to 0.6 s after its end), and how long after its beginning.
-2. Of any record: how often a line begins while the lamp sounds, beside how often one begins in the 20 s around it, and what else was heard in its
-   sound without a line: a name, a stop. Lines that were open already as it began are counted apart: whoever talks on begins none."""
+2. Of any record: how often a line begins while the lamp sounds, beside how often one begins in the 20 s around it, the line just before it left out (its answer
+   is what sounds, so there is always one), and what else was heard in its sound without a line: a name, a stop. Lines that were open already as it began are counted apart: whoever talks on begins none."""
 import argparse, bisect, collections, datetime, gzip, importlib.util, json, os
 
 spec = importlib.util.spec_from_file_location("slow", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "slow_answers", "slow.py"))
@@ -89,7 +89,8 @@ def about(heard):
             free = right - left - sum(max(0, min(right, d) - max(left, c)) for c, d in heard["sound"])
             if free > 0 and not sounds(heard["sound"], left, right):
                 out["around_ms"] += free
-                out["around"] += count(begun, left, right)
+                # The line it answers isn't chance.
+                out["around"] += count(begun, left, right) - (right < a and count(begun, left, right) > 0)
         for at, score in heard["names"]:
             if a <= at <= b:
                 out["names"] += score >= 0.5
@@ -135,7 +136,7 @@ def main():
     minutes, around = total["ms"] / 60_000, total["around_ms"] / 60_000
     rate = total["around"] / around if around else 0
     print(f"\nit sounded {total['times']} times, {total['ms'] / 1000:.0f} s in all; a line was open already as it began {total['open']} times")
-    print(f"lines that began in its sound: {total['lines']}; in the ten seconds before and behind it one begins {rate:.1f} times a minute, so {rate * minutes:.1f} would be expected if nobody minded its talking")
+    print(f"lines that began in its sound: {total['lines']}; in the ten seconds before and behind it, without the line it answers, one begins {rate:.1f} times a minute, so {rate * minutes:.1f} would be expected if nobody minded its talking")
     print(f"heard in its sound: something like its name {total['names']} times, surely {total['sure']}, of these with no line {total['sure, no line']}; something like a stop {total['stops']}")
 
 
