@@ -8,7 +8,8 @@
 //! watched one took it for another feeling, it sits at that feeling, its energy too (Pipeline's
 //! readers on #12872, 24 Dec).
 //!
-//! Not here: `nod`, `acknowledge` and `headshake`, which answer; `idle`, which is no feeling; and v1's eight dances.
+//! Not here: `nod`, `acknowledge` and `headshake`, which answer; `listening`, which leans in to attend; `idle`,
+//! which is no feeling; and v1's eight dances.
 use pai_msgs::Dials;
 use std::sync::OnceLock;
 
@@ -23,7 +24,7 @@ fn apart(one: &Dials, other: &Dials) -> f32 {
 
 /// Each gesture by its name on `body/move`, with its warmth and its direction, and its energy where
 /// the films gave it one.
-const DRAWN: [(&str, Option<f32>, f32, f32); 16] = [
+const DRAWN: [(&str, Option<f32>, f32, f32); 15] = [
     ("confused", None, 0.0, 0.0),
     ("curious", None, 1.0, 1.0),
     // Read as amused, 6 of 7, and as playful by both readers once it stood beside `laugh`.
@@ -35,8 +36,6 @@ const DRAWN: [(&str, Option<f32>, f32, f32); 16] = [
     ("happy_wiggle", Some(1.0), 1.0, 1.0),
     // Read as amused, by both of the readers it was shown to as playful's.
     ("laugh", Some(0.7), 1.0, 0.0),
-    // Read as surprised, 5 of 7.
-    ("listening", None, 0.0, -1.0),
     // Read as happy, 6 of 7, and as a machine by all three who watched it later: what a joy makes when it has just made a `delight`.
     ("playful", Some(0.9), 1.0, 1.0),
     // Read as sleepy, 6 of 7: the head tips back, sinks and jerks up, as in nodding off.

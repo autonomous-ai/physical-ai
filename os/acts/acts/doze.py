@@ -16,7 +16,7 @@ async def doze(robot, size=1.0, speed=1.0):
             (4.1, awake), (4.8, awake), (7.0, lower), (8.4, lower), (9.8, {}),
         ],
         light=[
-            (0, glow("warm", 0.5)), (0.3, glow("warm", 0.03), 2.7), (3.55, glow("warm", 0.9), 0.3),
+            (0, glow("warm", 0.5)), (0.3, glow("warm", 0.03), 2.7), (3.55, glow("warm", 0.6), 0.3),
             (4.8, glow("warm", 0.02), 2.2), (8.4, glow("warm", 0.3), 1.4),
         ],
         beat=0.93 / speed,

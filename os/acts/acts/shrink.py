@@ -42,4 +42,4 @@ async def shrink(robot, size=1.0, speed=1.0):
         beat=1 / speed,
         size=size,
         follow=0.1,
-    ).play(robot, "white")
+    ).play(robot, "cyan")

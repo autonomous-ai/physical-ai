@@ -1,33 +1,43 @@
 # Mikhail Nilov, Pexels licence, 3.8–10.2 s, read by eye.
 # https://www.pexels.com/video/shocked-man-looking-at-the-screen-6962693/
-# He pulls away before the head tips, keeps his eyes on the screen, then slowly squares up.
+# He pulls away at once, keeps still with his eyes on the screen, then slowly squares up.
 import random
 
 from pai_act.flow import Flow, burst, glow
 
+# The jolt speeds up at once and keeps one pace, so it is as quick as the motors are: (share of its time, share of the way).
+EVEN = ((0.1, 0.03), (0.2, 0.125), (0.35, 0.3125), (0.5, 0.5), (0.65, 0.6875), (0.8, 0.875), (0.9, 0.97), (1, 1))
+
 
 async def recoil(robot, size=1.0, speed=1.0):
-    """Flinches straight back in surprise, hangs there watching, then eases forward again."""
+    """Hops up and back in surprise, its body thrown aside, freezes there staring, then comes back warily."""
     side = random.choice((-1, 1))
-    back = {"shoulder": -17, "elbow": 16, "nod": -8, "turn": 2 * side}
+    away = {"shoulder": 4, "elbow": 18, "nod": 11, "turn": 18 * side, "tilt": -4 * side}
 
-    # Pull both links back in the first 0.3 seconds. Let the chin tuck last.
+    jolt = 0.34 * speed * max(1, size)  # the same 0.34 s at any speed: the motors go no faster
+
+    def part(share):
+        """So much of the way there."""
+        return {joint: share * degrees for joint, degrees in away.items()}
+
+    # Up is the way that shows from in front, and the elbow alone takes the head up and back.
     await Flow(
         body=[
-            (0.15, {"shoulder": -4, "elbow": 4, "turn": 0.5 * side}),
-            (0.46, {"shoulder": -13, "elbow": 12, "nod": -5, "turn": 1.5 * side}),
-            (0.61, back),
-            (3.5, back),
-            (4.8, {"shoulder": -8, "elbow": 3, "nod": -7, "turn": side}),
-            (6.45, {}),
+            *((jolt * k, part(share)) for k, share in EVEN),
+            (jolt + 1.1, away),
+            (2.6, part(0.42)),
+            (2.85, part(0.72)),
+            (3.45, part(0.72)),
+            (5.2, {}),
         ],
         light=[
             (0, glow("warm", 0.4)),
-            (0.15, burst((0.78, 0.92, 1), 1.6, low=0.55, start=8 * side), 0.2),
-            (0.74, glow((0.45, 0.77, 1), 0.62), 0.8),
-            (3.5, glow("warm", 0.4), 2.9),
+            (0.04, burst("white", 0.8, low=0.7, start=16), 0.08),
+            (0.6, glow((0.7, 0.88, 1), 0.45), 0.4),
+            (2.62, glow("white", 0.62), 0.12),
+            (2.95, glow("warm", 0.4), 2),
         ],
-        beat=0.48 / speed,
+        beat=1 / speed,
         size=size,
-        follow=0.16,
+        follow=0,
     ).play(robot, "white")
