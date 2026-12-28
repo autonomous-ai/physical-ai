@@ -544,8 +544,15 @@ type Told = (Call, Value, Vec<(u64, String)>);
 struct ASkills {
     id: String,
     skill: String,
-    why: Option<String>,
+    why: Option<Why>,
     at_us: u64,
+}
+
+/// Why it was picked, and the newest forget the thinking knew of as it said so: what was let go since may be in it.
+#[derive(Clone)]
+pub(crate) struct Why {
+    pub words: String,
+    pub forgot_us: u64,
 }
 
 /// The last answer, and the last lines answered.
@@ -853,11 +860,11 @@ impl Held {
     }
 
     /// The talk `id` is what `skill` has the lamp say, picked because of `why`.
-    pub(crate) fn is_a_skills(&self, id: &str, skill: &str, why: Option<&str>, now_us: u64) {
+    pub(crate) fn is_a_skills(&self, id: &str, skill: &str, why: Option<Why>, now_us: u64) {
         self.keep_a_skills(ASkills {
             id: id.to_owned(),
             skill: skill.to_owned(),
-            why: why.map(|why| why.trim().to_owned()),
+            why,
             at_us: now_us,
         });
     }
@@ -897,7 +904,7 @@ impl Held {
 
     /// Why the thinking had a skill say the line `of` these, where it said why.
     pub(crate) fn why_it_did(&self, of: &[String]) -> Option<String> {
-        self.a_skills(of)?.why.filter(|why| !why.is_empty())
+        Some(self.a_skills(of)?.why?.words)
     }
 
     fn a_skills(&self, of: &[String]) -> Option<ASkills> {
@@ -1067,6 +1074,10 @@ impl Held {
         }
         if let Ok(mut skills) = self.skills.lock() {
             skills.retain(|one| one.at_us > forgot_us);
+            // Its line came after the forget, its reason was thought before it.
+            for one in skills.iter_mut() {
+                one.why.take_if(|why| why.forgot_us < forgot_us);
+            }
         }
         if let Ok(mut asked) = self.asked.lock() {
             asked.retain(|asked| asked.at_us > forgot_us);

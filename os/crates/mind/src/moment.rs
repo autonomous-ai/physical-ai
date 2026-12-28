@@ -383,7 +383,15 @@ impl Mind {
     pub fn talk_of(&self, talk: &pai_msgs::MindTalk) -> Talk {
         let source = (talk.args.get(pai_msgs::ActRequest::SOURCE)).and_then(Value::as_str);
         if let Some(skill) = source.and_then(|source| source.strip_prefix(crate::held::A_SKILLS)) {
+            // It is told beside the line to whoever speaks next. So none that may have the words of somebody in need, or
+            // what was forgotten since.
             let why = (talk.args.get(pai_msgs::MindTalk::WHY)).and_then(Value::as_str);
+            let why = (why.map(str::trim)).filter(|why| !why.is_empty() && talk.withheld.is_none());
+            let why = (why.map(|why| crate::held::Why {
+                words: why.to_owned(),
+                forgot_us: talk.forgot_us.unwrap_or_default(),
+            }))
+            .filter(|why| why.forgot_us >= self.senses.forgot_us());
             (self.held).is_a_skills(&talk.id, skill, why, crate::clock::now_us());
         }
         Talk {
