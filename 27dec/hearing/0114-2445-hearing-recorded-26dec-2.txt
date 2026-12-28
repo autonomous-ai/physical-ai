@@ -1,0 +1,246 @@
+Both ears, and Silero at two lower bars, over fifteen recordings of 26 Dec 2026 that kept the head's microphone (played lists on the lamp); recorded.py of ear-intel-2 (lines_of d279bcf1345b), on an Intel Mac
+
+| | lines opened | under 200 ms | open, minutes | for the lamp, found | others with words, found |
+|---|---:|---:|---:|---:|---:|
+| today's ear | 2266 | 455 | 84 | 1067 of 1100 | 440 of 523 |
+| both | 1710 | 120 | 73 | 1028 of 1100 | 341 of 523 |
+| both, Silero at .35 | 1795 | 164 | 74 | 1038 of 1100 | 349 of 523 |
+| both, Silero at .2 | 1880 | 226 | 75 | 1046 of 1100 | 360 of 523 |
+
+41 lost lines are told one by one below; in 23 of them the lamp's speaker had been silent for more than 0.3 s, in 1 most of the sound was the lamp's own.
+
+## 3f617bdbc9-loud-1547
+
+loud-1547: 40.5 min; lines with words then 128, for the lamp 106
+  older  opens  147,   25 of them under 200 ms, open   4.8 min | finds 105 of 106 for the lamp, 11 of 22 others
+  both   opens  119,    7 of them under 200 ms, open   4.4 min | finds 101 of 106 for the lamp, 4 of 22 others
+  at .35 opens  121,    8 of them under 200 ms, open   4.4 min | finds 101 of 106 for the lamp, 5 of 22 others
+  at .2  opens  126,   11 of them under 200 ms, open   4.4 min | finds 102 of 106 for the lamp, 6 of 22 others
+  over later with both, ms: middle 0, one in ten over 0, earliest -2210
+  over later with at .35, ms: middle 0, one in ten over 0, earliest -2210
+  over later with at .2, ms: middle 0, one in ten over 0, earliest -2210
+  lost: c8623d8dcdc874c7-line-29 at 406.4 s, 730 ms of speech, 1 words, -44 dBFS, before it -65 | Silero at most 0.16 | the lamp's own 0 of 37 | its speaker silent for 5.9 s
+  lost: c8623d8dcdc874c7-line-34 at 469.5 s, 190 ms of speech, 1 words, -54 dBFS, before it -74 | Silero at most 0.14 | the lamp's own 0 of 10 | its speaker silent for 6.0 s
+  lost: c8623d8dcdc874c7-line-42 at 602.3 s, 670 ms of speech, 3 words, -45 dBFS, before it -67 | Silero at most 0.35 | the lamp's own 0 of 35 | its speaker silent for 4.7 s
+  lost: c8623d8dcdc874c7-line-104 at 1814.3 s, 320 ms of speech, 1 words, -47 dBFS, before it -47 | Silero at most 0.18 | the lamp's own 0 of 17 | its speaker silent for 0.6 s
+
+
+## 3f617bdbc9-loud-1628
+
+loud-1628: 40.5 min; lines with words then 109, for the lamp 90
+  older  opens  153,   33 of them under 200 ms, open   5.1 min | finds 88 of 90 for the lamp, 14 of 19 others
+  both   opens  104,    5 of them under 200 ms, open   4.2 min | finds 84 of 90 for the lamp, 8 of 19 others
+  at .35 opens  110,    8 of them under 200 ms, open   4.3 min | finds 85 of 90 for the lamp, 10 of 19 others
+  at .2  opens  116,   12 of them under 200 ms, open   4.4 min | finds 86 of 90 for the lamp, 11 of 19 others
+  over later with both, ms: middle 0, one in ten over 0, earliest -4630
+  over later with at .35, ms: middle 0, one in ten over 0, earliest -4630
+  over later with at .2, ms: middle 0, one in ten over 0, earliest -2740
+  lost: c8623d8dcdc874c7-line-193 at 1056.0 s, 280 ms of speech, 2 words, -37 dBFS, before it -76 | Silero at most 0.31 | the lamp's own 0 of 15 | its speaker silent for 4.9 s
+  lost: c8623d8dcdc874c7-line-195 at 1080.1 s, 310 ms of speech, 2 words, -44 dBFS, before it -88 | Silero at most 0.23 | the lamp's own 0 of 16 | its speaker silent for 0.8 s
+  lost: c8623d8dcdc874c7-line-208 at 1274.0 s, 2330 ms of speech, 1 words, -35 dBFS, before it -28 | Silero at most 0.95 | the lamp's own 18 of 117 | its speaker sounds
+  lost: c8623d8dcdc874c7-line-228 at 1542.1 s, 330 ms of speech, 1 words, -72 dBFS, before it -87 | Silero at most 0.01 | the lamp's own 0 of 17 | its speaker sounds
+
+
+## 3f617bdbc9-loud-1710
+
+loud-1710: 40.5 min; lines with words then 119, for the lamp 72
+  older  opens  141,   24 of them under 200 ms, open   5.4 min | finds 72 of 72 for the lamp, 41 of 47 others
+  both   opens  113,    7 of them under 200 ms, open   4.9 min | finds 70 of 72 for the lamp, 34 of 47 others
+  at .35 opens  120,   11 of them under 200 ms, open   5.0 min | finds 70 of 72 for the lamp, 35 of 47 others
+  at .2  opens  123,   14 of them under 200 ms, open   5.0 min | finds 71 of 72 for the lamp, 35 of 47 others
+  over later with both, ms: middle 0, one in ten over 0, earliest -2490
+  over later with at .35, ms: middle 0, one in ten over 0, earliest -2490
+  over later with at .2, ms: middle 0, one in ten over 0, earliest -3050
+  lost: c8623d8dcdc874c7-line-325 at 1007.6 s, 390 ms of speech, 3 words, -40 dBFS, before it -42 | Silero at most 0.06 | the lamp's own 0 of 20 | its speaker silent for 6.2 s
+  lost: c8623d8dcdc874c7-line-329 at 1066.6 s, 100 ms of speech, 4 words, -63 dBFS, before it -88 | Silero at most 0.06 | the lamp's own 0 of 6 | its speaker silent for 2.3 s
+
+
+## 3f617bdbc9-loud-1751
+
+loud-1751: 24.5 min; lines with words then 59, for the lamp 22
+  older  opens   66,    1 of them under 200 ms, open   2.5 min | finds 22 of 22 for the lamp, 37 of 37 others
+  both   opens   64,    0 of them under 200 ms, open   2.4 min | finds 21 of 22 for the lamp, 37 of 37 others
+  at .35 opens   64,    0 of them under 200 ms, open   2.4 min | finds 21 of 22 for the lamp, 37 of 37 others
+  at .2  opens   66,    1 of them under 200 ms, open   2.5 min | finds 22 of 22 for the lamp, 37 of 37 others
+  over later with both, ms: middle 0, one in ten over 0, earliest -220
+  over later with at .35, ms: middle 0, one in ten over 0, earliest -220
+  over later with at .2, ms: middle 0, one in ten over 0, earliest -220
+  lost: c8623d8dcdc874c7-line-383 at 48.9 s, 520 ms of speech, 1 words, -39 dBFS, before it -55 | Silero at most 0.32 | the lamp's own 0 of 27 | its speaker silent for 4.3 s
+
+
+## 42d8364dea-loud-1834
+
+loud-1834: 34.0 min; lines with words then 106, for the lamp 85
+  older  opens  159,   35 of them under 200 ms, open   6.4 min | finds 84 of 85 for the lamp, 18 of 21 others
+  both   opens  110,    6 of them under 200 ms, open   5.2 min | finds 81 of 85 for the lamp, 7 of 21 others
+  at .35 opens  117,   10 of them under 200 ms, open   5.3 min | finds 83 of 85 for the lamp, 8 of 21 others
+  at .2  opens  121,   11 of them under 200 ms, open   5.4 min | finds 83 of 85 for the lamp, 8 of 21 others
+  over later with both, ms: middle 0, one in ten over 0, earliest -4320
+  over later with at .35, ms: middle 0, one in ten over 0, earliest -4320
+  over later with at .2, ms: middle 0, one in ten over 0, earliest -4320
+  lost: 66c090e8d84d047f-line-5 at 58.3 s, 90 ms of speech, 1 words, -14 dBFS, before it -35 | Silero at most 0.85 | the lamp's own 1 of 6 | its speaker sounds
+  lost: 66c090e8d84d047f-line-68 at 1084.5 s, 70 ms of speech, 1 words, -35 dBFS, before it -64 | Silero at most 0.04 | the lamp's own 0 of 5 | its speaker silent for 2.3 s
+  lost: 66c090e8d84d047f-line-91 at 1604.8 s, 1480 ms of speech, 1 words, -12 dBFS, before it -76 | Silero at most 0.99 | the lamp's own 13 of 75 | its speaker silent for 0.3 s
+
+
+## 42d8364dea-loud-1909
+
+loud-1909: 34.0 min; lines with words then 190, for the lamp 91
+  older  opens  234,   34 of them under 200 ms, open   8.5 min | finds 91 of 91 for the lamp, 94 of 99 others
+  both   opens  184,    6 of them under 200 ms, open   7.4 min | finds 87 of 91 for the lamp, 82 of 99 others
+  at .35 opens  192,   11 of them under 200 ms, open   7.5 min | finds 90 of 91 for the lamp, 82 of 99 others
+  at .2  opens  200,   15 of them under 200 ms, open   7.7 min | finds 90 of 91 for the lamp, 85 of 99 others
+  over later with both, ms: middle 0, one in ten over 0, earliest -8720
+  over later with at .35, ms: middle 0, one in ten over 0, earliest -8720
+  over later with at .2, ms: middle 0, one in ten over 0, earliest -8720
+  lost: 66c090e8d84d047f-line-125 at 154.8 s, 410 ms of speech, 1 words, -50 dBFS, before it -18 | Silero at most 0.46 | the lamp's own 0 of 22 | its speaker sounds
+  lost: 66c090e8d84d047f-line-175 at 708.5 s, 90 ms of speech, 1 words, -43 dBFS, before it -76 | Silero at most 0.57 | the lamp's own 0 of 5 | its speaker silent for 2.5 s
+  lost: 66c090e8d84d047f-line-205 at 952.8 s, 140 ms of speech, 2 words, -47 dBFS, before it -51 | Silero at most 0.10 | the lamp's own 0 of 8 | its speaker silent for 4.1 s
+  lost: 66c090e8d84d047f-line-273 at 1517.2 s, 820 ms of speech, 2 words, -45 dBFS, before it -76 | Silero at most 0.02 | the lamp's own 0 of 42 | its speaker silent for 6.5 s
+
+
+## 5f8db92b8c-loud-2015
+
+loud-2015: 17.7 min; lines with words then 54, for the lamp 38
+  older  opens   60,   21 of them under 200 ms, open   2.3 min | finds 34 of 38 for the lamp, 11 of 16 others
+  both   opens   44,   10 of them under 200 ms, open   2.1 min | finds 33 of 38 for the lamp, 8 of 16 others
+  at .35 opens   49,   15 of them under 200 ms, open   2.2 min | finds 34 of 38 for the lamp, 9 of 16 others
+  at .2  opens   50,   15 of them under 200 ms, open   2.2 min | finds 34 of 38 for the lamp, 9 of 16 others
+  over later with both, ms: middle 0, one in ten over 0, earliest -2600
+  over later with at .35, ms: middle 0, one in ten over 0, earliest -2600
+  over later with at .2, ms: middle 0, one in ten over 0, earliest -2600
+  lost: 6cf5bdda2031ded8-line-27 at 294.8 s, 220 ms of speech, 1 words, -24 dBFS, before it -86 | Silero at most 0.24 | the lamp's own 0 of 12 | its speaker silent for 0.9 s
+
+
+## 6804940004-loud-2101
+
+loud-2101: 45.0 min; lines with words then 136, for the lamp 126
+  older  opens  259,   32 of them under 200 ms, open   9.9 min | finds 125 of 126 for the lamp, 10 of 10 others
+  both   opens  197,   12 of them under 200 ms, open   7.9 min | finds 124 of 126 for the lamp, 10 of 10 others
+  at .35 opens  215,   18 of them under 200 ms, open   8.2 min | finds 124 of 126 for the lamp, 10 of 10 others
+  at .2  opens  228,   32 of them under 200 ms, open   8.4 min | finds 124 of 126 for the lamp, 10 of 10 others
+  over later with both, ms: middle 0, one in ten over 0, earliest -7620
+  over later with at .35, ms: middle 0, one in ten over 0, earliest -7620
+  over later with at .2, ms: middle 0, one in ten over 0, earliest -7620
+  lost: 5e70e3f637d4518b-line-135 at 2063.8 s, 100 ms of speech, 1 words, -36 dBFS, before it -28 | Silero at most 0.45 | the lamp's own 1 of 6 | its speaker sounds
+
+
+## 6804940004-loud-2147
+
+loud-2147: 34.0 min; lines with words then 45, for the lamp 38
+  older  opens   78,   32 of them under 200 ms, open   2.6 min | finds 38 of 38 for the lamp, 3 of 7 others
+  both   opens   48,    8 of them under 200 ms, open   2.2 min | finds 38 of 38 for the lamp, 2 of 7 others
+  at .35 opens   52,   11 of them under 200 ms, open   2.2 min | finds 38 of 38 for the lamp, 2 of 7 others
+  at .2  opens   55,   13 of them under 200 ms, open   2.3 min | finds 38 of 38 for the lamp, 2 of 7 others
+  over later with both, ms: middle 0, one in ten over 0, earliest -400
+  over later with at .35, ms: middle 0, one in ten over 0, earliest -400
+  over later with at .2, ms: middle 0, one in ten over 0, earliest -400
+
+
+## 9b5d050917-loud-2228
+
+loud-2228: 40.4 min; lines with words then 139, for the lamp 115
+  older  opens  257,   48 of them under 200 ms, open   9.2 min | finds 114 of 115 for the lamp, 24 of 24 others
+  both   opens  194,   15 of them under 200 ms, open   7.5 min | finds 113 of 115 for the lamp, 23 of 24 others
+  at .35 opens  205,   22 of them under 200 ms, open   7.7 min | finds 113 of 115 for the lamp, 23 of 24 others
+  at .2  opens  218,   34 of them under 200 ms, open   7.9 min | finds 114 of 115 for the lamp, 23 of 24 others
+  over later with both, ms: middle 0, one in ten over 0, earliest -8580
+  over later with at .35, ms: middle 0, one in ten over 0, earliest -5500
+  over later with at .2, ms: middle 0, one in ten over 0, earliest -5500
+  lost: 7dd5ff7dc0863f84-line-52 at 651.5 s, 2860 ms of speech, 1 words, -30 dBFS, before it -31 | Silero at most 0.45 | the lamp's own 7 of 144 | its speaker sounds
+
+
+## c8a7c0d60d-loud-1954
+
+loud-1954: 19.3 min; lines with words then 75, for the lamp 48
+  older  opens   80,   29 of them under 200 ms, open   3.1 min | finds 42 of 48 for the lamp, 17 of 27 others
+  both   opens   54,   11 of them under 200 ms, open   2.7 min | finds 38 of 48 for the lamp, 11 of 27 others
+  at .35 opens   58,   11 of them under 200 ms, open   2.7 min | finds 39 of 48 for the lamp, 12 of 27 others
+  at .2  opens   60,   12 of them under 200 ms, open   2.8 min | finds 39 of 48 for the lamp, 12 of 27 others
+  over later with both, ms: middle 0, one in ten over 0, earliest -11570
+  over later with at .35, ms: middle 0, one in ten over 0, earliest -2660
+  over later with at .2, ms: middle 0, one in ten over 0, earliest -2660
+  lost: a85368229519ee89-line-44 at 454.5 s, 120 ms of speech, 2 words, -23 dBFS, before it -76 | Silero at most 0.12 | the lamp's own 1 of 7 | its speaker sounds
+  lost: a85368229519ee89-line-61 at 818.7 s, 120 ms of speech, 1 words, -13 dBFS, before it -65 | Silero at most 0.29 | the lamp's own 1 of 7 | its speaker sounds
+  lost: a85368229519ee89-line-71 at 1081.7 s, 230 ms of speech, 1 words, -36 dBFS, before it -77 | Silero at most 0.39 | the lamp's own 0 of 13 | its speaker silent for 10.0 s
+  lost: a85368229519ee89-line-75 at 1124.4 s, 90 ms of speech, 1 words, -19 dBFS, before it -65 | Silero at most 0.37 | the lamp's own 1 of 6 | its speaker sounds
+
+
+## e8c26d8098-loud-1228
+
+loud-1228: 27.0 min; lines with words then 79, for the lamp 52
+  older  opens  140,   23 of them under 200 ms, open   6.4 min | finds 51 of 52 for the lamp, 23 of 27 others
+  both   opens  118,    9 of them under 200 ms, open   5.8 min | finds 50 of 52 for the lamp, 18 of 27 others
+  at .35 opens  120,   10 of them under 200 ms, open   5.8 min | finds 50 of 52 for the lamp, 18 of 27 others
+  at .2  opens  128,   14 of them under 200 ms, open   5.9 min | finds 50 of 52 for the lamp, 19 of 27 others
+  over later with both, ms: middle 0, one in ten over 0, earliest -440
+  over later with at .35, ms: middle 0, one in ten over 0, earliest -440
+  over later with at .2, ms: middle 0, one in ten over 0, earliest -440
+  lost: eeaa21fccb302426-line-53 at 866.6 s, 120 ms of speech, 2 words, -37 dBFS, before it -51 | Silero at most 0.16 | the lamp's own 0 of 7 | its speaker silent for 1.9 s
+
+
+## e8c26d8098-loud-1254
+
+loud-1254: 45.0 min; lines with words then 173, for the lamp 89
+  older  opens  228,   54 of them under 200 ms, open   8.6 min | finds 85 of 89 for the lamp, 75 of 84 others
+  both   opens  163,   11 of them under 200 ms, open   7.6 min | finds 79 of 89 for the lamp, 57 of 84 others
+  at .35 opens  167,   14 of them under 200 ms, open   7.6 min | finds 79 of 89 for the lamp, 58 of 84 others
+  at .2  opens  177,   20 of them under 200 ms, open   7.7 min | finds 81 of 89 for the lamp, 61 of 84 others
+  over later with both, ms: middle 0, one in ten over 0, earliest -7150
+  over later with at .35, ms: middle 0, one in ten over 0, earliest -7150
+  over later with at .2, ms: middle 0, one in ten over 0, earliest -7150
+  lost: eeaa21fccb302426-line-84 at 130.9 s, 1170 ms of speech, 1 words, -48 dBFS, before it -66 | Silero at most 0.07 | the lamp's own 0 of 60 | its speaker silent for 5.9 s
+  lost: eeaa21fccb302426-line-92 at 367.7 s, 60 ms of speech, 1 words, -50 dBFS, before it -54 | Silero at most 0.02 | the lamp's own 0 of 4 | its speaker silent for 1.4 s
+  lost: eeaa21fccb302426-line-114 at 829.5 s, 270 ms of speech, 1 words, -37 dBFS, before it -84 | Silero at most 0.34 | the lamp's own 0 of 15 | its speaker silent for 2.9 s
+  lost: eeaa21fccb302426-line-147 at 1396.0 s, 160 ms of speech, 2 words, -20 dBFS, before it -33 | Silero at most 0.39 | the lamp's own 0 of 9 | its speaker sounds
+  lost: eeaa21fccb302426-line-167 at 1674.2 s, 130 ms of speech, 1 words, -21 dBFS, before it -35 | Silero at most 0.43 | the lamp's own 0 of 8 | its speaker sounds
+  lost: eeaa21fccb302426-line-238 at 2354.8 s, 300 ms of speech, 1 words, -24 dBFS, before it -44 | Silero at most 0.76 | the lamp's own 9 of 16 | its speaker sounds
+  lost: eeaa21fccb302426-line-253 at 2668.5 s, 210 ms of speech, 8 words, -63 dBFS, before it -79 | Silero at most 0.04 | the lamp's own 0 of 12 | its speaker silent for 13.1 s
+
+
+## e8c26d8098-loud-1339
+
+loud-1339: 40.5 min; lines with words then 109, for the lamp 61
+  older  opens  121,   37 of them under 200 ms, open   4.4 min | finds 54 of 61 for the lamp, 40 of 48 others
+  both   opens   86,    6 of them under 200 ms, open   4.0 min | finds 51 of 61 for the lamp, 28 of 48 others
+  at .35 opens   89,    7 of them under 200 ms, open   4.0 min | finds 53 of 61 for the lamp, 28 of 48 others
+  at .2  opens   94,   13 of them under 200 ms, open   4.1 min | finds 54 of 61 for the lamp, 29 of 48 others
+  over later with both, ms: middle 0, one in ten over 0, earliest -1050
+  over later with at .35, ms: middle 0, one in ten over 0, earliest -1050
+  over later with at .2, ms: middle 0, one in ten over 0, earliest -1050
+  lost: eeaa21fccb302426-line-259 at 0.9 s, 70 ms of speech, 2 words, -35 dBFS, before it -76 | Silero at most 0.72 | the lamp's own 0 of 4 | its speaker silent for 5.0 s
+  lost: eeaa21fccb302426-line-262 at 65.6 s, 740 ms of speech, 5 words, -56 dBFS, before it -85 | Silero at most 0.39 | the lamp's own 0 of 38 | its speaker silent for 5.5 s
+  lost: eeaa21fccb302426-line-304 at 1055.8 s, 70 ms of speech, 1 words, -38 dBFS, before it -48 | Silero at most 0.50 | the lamp's own 0 of 4 | its speaker silent for 5.6 s
+  lost: eeaa21fccb302426-line-355 at 1755.0 s, 120 ms of speech, 1 words, -15 dBFS, before it -75 | Silero at most 0.89 | the lamp's own 0 of 7 | its speaker sounds
+
+
+## e8c26d8098-loud-1421
+
+loud-1421: 40.5 min; lines with words then 102, for the lamp 67
+  older  opens  143,   27 of them under 200 ms, open   5.3 min | finds 62 of 67 for the lamp, 22 of 35 others
+  both   opens  112,    7 of them under 200 ms, open   4.7 min | finds 58 of 67 for the lamp, 12 of 35 others
+  at .35 opens  116,    8 of them under 200 ms, open   4.7 min | finds 58 of 67 for the lamp, 12 of 35 others
+  at .2  opens  118,    9 of them under 200 ms, open   4.7 min | finds 58 of 67 for the lamp, 13 of 35 others
+  over later with both, ms: middle 0, one in ten over 0, earliest -50
+  over later with at .35, ms: middle 0, one in ten over 0, earliest -50
+  over later with at .2, ms: middle 0, one in ten over 0, earliest -50
+  lost: eeaa21fccb302426-line-382 at 75.9 s, 80 ms of speech, 1 words, -28 dBFS, before it -23 | Silero at most 0.39 | the lamp's own 1 of 5 | its speaker sounds
+  lost: eeaa21fccb302426-line-408 at 821.2 s, 110 ms of speech, 1 words, -5 dBFS, before it -58 | Silero at most 0.73 | the lamp's own 0 of 6 | its speaker sounds
+  lost: eeaa21fccb302426-line-412 at 1032.2 s, 100 ms of speech, 1 words, -10 dBFS, before it -15 | Silero at most 0.15 | the lamp's own 1 of 6 | its speaker sounds
+  lost: eeaa21fccb302426-line-457 at 1904.5 s, 220 ms of speech, 1 words, -39 dBFS, before it -16 | Silero at most 0.26 | the lamp's own 0 of 12 | its speaker sounds
+
+
+## e8c26d8098-loud-1502
+
+loud-1502: 40.5 min; lines with words then 124, for the lamp 90
+  older  opens  131,   28 of them under 200 ms, open   4.3 min | finds 82 of 90 for the lamp, 19 of 34 others
+  both   opens  100,    7 of them under 200 ms, open   3.8 min | finds 80 of 90 for the lamp, 7 of 34 others
+  at .35 opens  102,    9 of them under 200 ms, open   3.8 min | finds 79 of 90 for the lamp, 8 of 34 others
+  at .2  opens  106,   10 of them under 200 ms, open   3.8 min | finds 79 of 90 for the lamp, 12 of 34 others
+  over later with both, ms: middle 0, one in ten over 0, earliest -2190
+  over later with at .35, ms: middle 0, one in ten over 0, earliest -2190
+  over later with at .2, ms: middle 0, one in ten over 0, earliest -2190
+  lost: eeaa21fccb302426-line-537 at 696.0 s, 1250 ms of speech, 3 words, -75 dBFS, before it -78 | Silero at most 0.00 | the lamp's own 0 of 64 | its speaker silent for 3.3 s
+  lost: eeaa21fccb302426-line-540 at 745.4 s, 90 ms of speech, 2 words, -38 dBFS, before it -81 | Silero at most 0.05 | the lamp's own 0 of 6 | its speaker silent for 6.4 s
+  lost: eeaa21fccb302426-line-547 at 907.8 s, 100 ms of speech, 2 words, -16 dBFS, before it -83 | Silero at most 0.47 | the lamp's own 1 of 6 | its speaker sounds
+
