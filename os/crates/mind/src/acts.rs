@@ -1705,7 +1705,7 @@ pub(crate) fn act_with_reader(
             if when.is_none() && call.args[OLD_STILL] == true && !call.args[NO_START].is_boolean() {
                 let mut said = not_taken("no_start_is_missing");
                 said["next"] = format!(
-                    "it was that you don't start at noises. {FROM_NOW_ON} again with its number, and {NO_START} true \
+                    "it was about starting at noises: {FROM_NOW_ON} again with its number, and {NO_START} true \
                      if they still want that, false if it is something else now"
                 )
                 .into();
