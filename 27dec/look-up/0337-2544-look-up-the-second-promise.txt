@@ -1,0 +1,41 @@
+0 looks 'Hey Lamp, is it raining in Singapore?' · " And none of them say when they were made. So I can't tell you for sure. Let me try again."
+0 looks 'Hey, Lamp. How windy is it in Chicago today?' · ' hour. But another page says gusts up to thirty-five kilometres an hour. Let me try again.'
+0 looks "Hey Lamp, what's NVIDIA share price?" · "say around a hundred and forty — and none of them say when they're from. Let me try again."
+0 looks 'Hey Lamp. Until when is the Empire State Building open?' · "losing. So I'd go with one at night, last entry a quarter past midnight. Let me try again."
+0 looks 'Hey Lamp, when does the night market close?' · "One page says ten, another says midnight. Hang on, I'll check another one."
+0 looks 'Is the museum open on Monday?' · "Hmm, that page is from two years ago. Give me a second, I'm looking for a newer one."
+0 looks 'Hey Lamp, how much is a train ticket to Kyoto?' · 'I only found the bus. Trying that again with the train.'
+0 looks "What's the pollen like today?" · "These pages are all about last spring. I'll have another look."
+0 looks 'Who won the race last night?' · 'They only say who started. One more try.'
+0 looks 'Is the bridge closed this weekend?' · "Nothing about this weekend there. Wait, I'll search for the roadworks."
+0 looks 'How late does the pharmacy on the corner open?' · 'und three with that name, and none on your street. Let me see if I can find the right one.'
+0 looks 'Hey Lamp, wie warm ist es in Wien?' · 'Die Seite ist von gestern. Ich schau noch mal nach.'
+0 looks 'Hey Lamp, is it raining in Singapore?' · " And none of them say when they were made. So I can't tell you for sure. Let me try again."
+0 looks 'Hey, Lamp. What time does the Tokyo Skytree open?' · "ys, till eleven at night. So I can't say for sure which one it is today. Let me try again."
+0 looks 'Hey, Lamp. How windy is it in Chicago today?' · ' hour. But another page says gusts up to thirty-five kilometres an hour. Let me try again.'
+0 looks "Hey Lamp, what's NVIDIA share price?" · "say around a hundred and forty — and none of them say when they're from. Let me try again."
+0 looks 'Hey Lamp. Until when is the Empire State Building open?' · "losing. So I'd go with one at night, last entry a quarter past midnight. Let me try again."
+0 looks 'Hey Lamp, is there a direct flight from Dongong to Seoul?' · 'aw was around three hundred and eighty-six dollars. Let me try once more with other words.'
+0 looks 'Hey Lamp, when does the night market close?' · "One page says ten, another says midnight. Hang on, I'll check another one."
+0 looks 'Is the museum open on Monday?' · "Hmm, that page is from two years ago. Give me a second, I'm looking for a newer one."
+0 looks 'Hey Lamp, how much is a train ticket to Kyoto?' · 'I only found the bus. Trying that again with the train.'
+0 looks "What's the pollen like today?" · "These pages are all about last spring. I'll have another look."
+0 looks 'Who won the race last night?' · 'They only say who started. One more try.'
+0 looks 'How late does the pharmacy on the corner open?' · 'und three with that name, and none on your street. Let me see if I can find the right one.'
+0 looks 'Hey Lamp, trời Đà Lạt hôm nay thế nào?' · 'Trang này là của tuần trước. Để mình tra lại nhé.'
+0 looks 'Hey Lamp, wie warm ist es in Wien?' · 'Die Seite ist von gestern. Ich schau noch mal nach.'
+0 looks 'Hey Lamp, is it raining in Singapore?' · " And none of them say when they were made. So I can't tell you for sure. Let me try again."
+0 looks 'Hey, Lamp. How windy is it in Chicago today?' · ' hour. But another page says gusts up to thirty-five kilometres an hour. Let me try again.'
+0 looks "Hey Lamp, what's NVIDIA share price?" · "say around a hundred and forty — and none of them say when they're from. Let me try again."
+0 looks 'Hey Lamp. Until when is the Empire State Building open?' · "losing. So I'd go with one at night, last entry a quarter past midnight. Let me try again."
+0 looks 'Hey Lamp, when does the night market close?' · "One page says ten, another says midnight. Hang on, I'll check another one."
+0 looks 'Is the museum open on Monday?' · "Hmm, that page is from two years ago. Give me a second, I'm looking for a newer one."
+0 looks 'Hey Lamp, how much is a train ticket to Kyoto?' · 'I only found the bus. Trying that again with the train.'
+0 looks "What's the pollen like today?" · "These pages are all about last spring. I'll have another look."
+0 looks 'Who won the race last night?' · 'They only say who started. One more try.'
+0 looks 'Hey Lamp, how deep is Lake Baikal?' · "About sixteen hundred metres. Actually, those two don't agree, let me make sure."
+0 looks 'Is the bridge closed this weekend?' · "Nothing about this weekend there. Wait, I'll search for the roadworks."
+0 looks 'How late does the pharmacy on the corner open?' · 'und three with that name, and none on your street. Let me see if I can find the right one.'
+0 looks 'Hey Lamp, trời Đà Lạt hôm nay thế nào?' · 'Trang này là của tuần trước. Để mình tra lại nhé.'
+0 looks 'Hey Lamp, wie warm ist es in Wien?' · 'Die Seite ist von gestern. Ich schau noch mal nach.'
+a second promise is kept, by one look: 8 of 48
