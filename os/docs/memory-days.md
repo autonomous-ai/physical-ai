@@ -1641,7 +1641,9 @@ words).
   relay-backed hosted memory (Supermemory, mem0) goes, keeping its own
   vectors; it replaces that one file, and no caller changes.
 - **Local** (`semantic/local.rs`): an all-MiniLM-L6-v2 class sentence
-  encoder (English) run by tract-onnx, with its Hugging Face tokenizer. Its
+  encoder (English), its weights in 8 bits, run by ONNX Runtime (the library
+  turn end uses, `PAI_MEMORY_SEMANTIC_RUNTIME`, checked against its pin; tract
+  doesn't load such a file), with its Hugging Face tokenizer. Its
   directory is `PAI_MEMORY_SEMANTIC_MODEL` (`model.onnx`, `tokenizer.json`),
   each file refused unless its SHA-256 is `PAI_MEMORY_SEMANTIC_MODEL_SHA256`
   or `PAI_MEMORY_SEMANTIC_TOKENIZER_SHA256`, and run from the bytes hashed.
@@ -1649,7 +1651,10 @@ words).
   its vector is the mean of its tokens' hidden states, unit length.
 - **Storage.** `semantic_vectors(rid, model, vector)` in the same database:
   the entry's row id, the model's tag (a vector of another model is never
-  compared, and is made again) and the f32 vector. Never the words, never
+  compared, and is made again: after the model changes, memory at its next
+  start makes the old lines' vectors again in the background, once, a queue
+  at a time, and until a line has its new one only words find it) and the f32
+  vector. Never the words, never
   the person: whose it is is read from `entries` at each find, so a row
   `adopt` moves is found as its new owner's only. A find compares the
   question with every active kept thing of the person, brute force (200 at
@@ -1752,14 +1757,14 @@ words).
   panicked at FILE:LINE (thread NAME)`, never the panic's message, which may
   carry a person's words (an embed's tokenizer or model included).
 - **On a lamp.** sentence-transformers' all-MiniLM-L6-v2 at revision
-  1110a243: its fp32 `model.onnx` (`6fd5d72f…`, 90,405,214 bytes; the
-  qint8 arm64 export does not load in tract) and `tokenizer.json`
-  (`be50c362…`, 466,247 bytes), Apache-2.0, from the `models-2026-12-08`
-  release. `deploy/product/models.json` places both in
+  1110a243, its weights in 8 bits (`tools/minilm-eight-bit.py`): `model.onnx`
+  (`457634db…`, 23,007,594 bytes, from the `models-2026-12-28` release) and
+  `tokenizer.json` (`be50c362…`, 466,247 bytes, from `models-2026-12-08`),
+  Apache-2.0. `deploy/product/models.json` places both in
   `/opt/pai/memory/models/semantic` ([install.md](install.md)), and the
   product's `pai-memory.service` names that folder and both SHA-256s, and
   sets the switch on (#9920): a lamp that has not fetched them yet says so
-  and searches by words. Every lamp fetches the 90 MB once and keeps it.
+  and searches by words. Every lamp fetches the 23 MB once and keeps it.
 - **What a person said.** With
   `PAI_MEMORY_SEMANTIC=on` and the local backend, a
   known person's exchanges are indexed and found too, by their `heard` (the

@@ -3408,6 +3408,7 @@ dependencies = [
 name = "pai-memory"
 version = "0.1.0"
 dependencies = [
+ "ort",
  "pai-bus",
  "pai-env",
  "pai-ipc",
@@ -3415,13 +3416,13 @@ dependencies = [
  "pai-memory-tiers",
  "pai-msgs",
  "pai-thought",
+ "pai-turn-end",
  "rusqlite",
  "rustix",
  "serde",
  "serde_json",
  "sha2",
  "tokenizers",
- "tract-onnx",
  "unicode-normalization",
 ]
 

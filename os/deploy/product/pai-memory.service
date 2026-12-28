@@ -30,8 +30,10 @@ SupplementaryGroups=pai
 # model call is the voice's, with the same switch in pai-voice.service.
 Environment=PAI_MEMORY_TIERS=shadow
 Environment=PAI_MEMORY_SEMANTIC_MODEL=/opt/pai/memory/models/semantic
-Environment=PAI_MEMORY_SEMANTIC_MODEL_SHA256=6fd5d72fe4589f189f8ebc006442dbb529bb7ce38f8082112682524616046452
+Environment=PAI_MEMORY_SEMANTIC_MODEL_SHA256=457634dbafdbce3fba6cbd75e31a6f981b12484238715ca5c92bafed56b0fc70
 Environment=PAI_MEMORY_SEMANTIC_TOKENIZER_SHA256=be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037
+# ONNX Runtime runs that model (its weights are 8-bit): the library the hearing uses, checked against its pin.
+Environment=PAI_MEMORY_SEMANTIC_RUNTIME=/opt/pai/hear/current/libonnxruntime.so.1.30.0
 # Meaning search (#9388; docs/memory-days.md "Meaning search", each switch's row in docs/switches.md): a known person's
 # own kept things found by meaning too, by the on-lamp MiniLM model that PAI_MEMORY_SEMANTIC_MODEL and its two SHA-256s
 # name (#9776); without them, or with a file that doesn't match, it is said and memory serves on by words. Their own said

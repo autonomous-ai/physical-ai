@@ -3932,9 +3932,9 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   `models-2026-11-11`, placed in `/opt/pai/ears/models`, where the
   product's `pai-ears.service` names it. Memory's meaning search model,
   all-MiniLM-L6-v2 at revision 1110a243 (#9388, Apache-2.0,
-  [memory-days.md](memory-days.md)), its fp32 `model.onnx` (`6fd5d72f…`,
-  90,405,214 bytes) and `tokenizer.json` (`be50c362…`, 466,247 bytes), is in
-  `models-2026-12-08`, placed in `/opt/pai/memory/models/semantic`, which
+  [memory-days.md](memory-days.md)), its weights in 8 bits, `model.onnx` (`457634db…`, 23,007,594 bytes,
+  `models-2026-12-28`) and `tokenizer.json` (`be50c362…`, 466,247 bytes,
+  `models-2026-12-08`), is placed in `/opt/pai/memory/models/semantic`, which
   the product's `pai-memory.service` names with both SHA-256s; it is read
   with `PAI_MEMORY_SEMANTIC=on`, which the same unit sets (#9388's
   switch-on), and every lamp fetches it once. The eyes' attention pair (#9157,

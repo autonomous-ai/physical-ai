@@ -4592,8 +4592,9 @@ fn the_products_eyes_tell_who_stands_up_by_place_only() {
     assert!(eyes.contains("--recogniser"));
 }
 
-/// Meaning search's model (#9388): both files placed in one folder from
-/// `models-2026-12-08`, and the folder and both SHA-256s named once by the
+/// Meaning search's model (#9388): both files placed in one folder (the
+/// model in 8 bits from `models-2026-12-28`, its tokenizer from
+/// `models-2026-12-08`), ONNX Runtime named beside them, and the folder and both SHA-256s named once by the
 /// product's pai-memory unit, which reads them with the switch on
 /// (`the_product_finds_memory_by_meaning`); `PAI_MEMORY_SEMANTIC_BACKEND` is
 /// set in no product unit, so the local backend reads this model.
@@ -4604,7 +4605,7 @@ fn memorys_meaning_model_is_pinned_where_its_unit_names_it() {
     let dir = "/opt/pai/memory/models/semantic";
     let model = find(&format!("{dir}/model.onnx"));
     let tokenizer = find(&format!("{dir}/tokenizer.json"));
-    assert_eq!(model.bytes, 90_405_214);
+    assert_eq!(model.bytes, 23_007_594);
     assert_eq!(tokenizer.bytes, 466_247);
     let memory = install::PRODUCT
         .iter()
@@ -4621,6 +4622,10 @@ fn memorys_meaning_model_is_pinned_where_its_unit_names_it() {
         format!(
             "Environment=PAI_MEMORY_SEMANTIC_TOKENIZER_SHA256={}",
             tokenizer.sha256
+        ),
+        format!(
+            "Environment=PAI_MEMORY_SEMANTIC_RUNTIME={}",
+            find("/opt/pai/hear/current/libonnxruntime.so.1.30.0").path
         ),
     ] {
         assert_eq!(

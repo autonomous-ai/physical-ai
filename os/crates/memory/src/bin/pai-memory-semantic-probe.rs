@@ -1,7 +1,7 @@
 //! Times meaning search's local model (#9388) on the machine it runs on:
 //! the cold load, each line's embedding, the memory the model adds and its
 //! files' sizes. The model is found and checked as pai-memory finds it
-//! (`PAI_MEMORY_SEMANTIC_MODEL`, `_MODEL_SHA256`, `_TOKENIZER_SHA256`).
+//! (`PAI_MEMORY_SEMANTIC_MODEL`, `_MODEL_SHA256`, `_TOKENIZER_SHA256`, `_RUNTIME`).
 //! Prints numbers only, never a line's words. Development only.
 use pai_memory::semantic::{self, local};
 use std::{env, fs, path::Path, process::ExitCode, time::Instant};
@@ -9,7 +9,8 @@ use std::{env, fs, path::Path, process::ExitCode, time::Instant};
 const USAGE: &str = "usage: pai-memory-semantic-probe ENTRIES_FILE [QUERIES_FILE]\n\
 One line a kept thing (and a question), as the voice would send them. With the\n\
 model's directory and SHA-256s in PAI_MEMORY_SEMANTIC_MODEL,\n\
-PAI_MEMORY_SEMANTIC_MODEL_SHA256 and PAI_MEMORY_SEMANTIC_TOKENIZER_SHA256.";
+PAI_MEMORY_SEMANTIC_MODEL_SHA256 and PAI_MEMORY_SEMANTIC_TOKENIZER_SHA256,\n\
+and ONNX Runtime's library in PAI_MEMORY_SEMANTIC_RUNTIME.";
 
 /// This process's resident and peak memory in KiB, from Linux's
 /// /proc/self/status; none elsewhere.
@@ -65,6 +66,7 @@ fn run(args: &[String]) -> Result<(), String> {
         dir,
         &get(semantic::MODEL_SHA256)?,
         &get(semantic::TOKENIZER_SHA256)?,
+        Path::new(&get(semantic::RUNTIME)?),
     )?;
     let load = start.elapsed().as_secs_f64() * 1000.0;
     let width = model.embed("width")?.len();

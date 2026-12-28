@@ -35,6 +35,8 @@ pub const MODEL: &str = "PAI_MEMORY_SEMANTIC_MODEL";
 /// Their pinned SHA-256s, lower-case hex.
 pub const MODEL_SHA256: &str = "PAI_MEMORY_SEMANTIC_MODEL_SHA256";
 pub const TOKENIZER_SHA256: &str = "PAI_MEMORY_SEMANTIC_TOKENIZER_SHA256";
+/// ONNX Runtime's library, which runs the local model.
+pub const RUNTIME: &str = "PAI_MEMORY_SEMANTIC_RUNTIME";
 
 /// The most a `semantic` request answers.
 pub const MOST_FOUND: usize = 20;
@@ -123,16 +125,19 @@ pub fn from_env(
     }
     match get(BACKEND).as_deref() {
         None | Some("" | "local") => {
-            let (Some(dir), Some(model), Some(tokenizer)) =
-                (get(MODEL), get(MODEL_SHA256), get(TOKENIZER_SHA256))
-            else {
+            let (Some(dir), Some(model), Some(tokenizer), Some(runtime)) = (
+                get(MODEL),
+                get(MODEL_SHA256),
+                get(TOKENIZER_SHA256),
+                get(RUNTIME),
+            ) else {
                 return Err(format!(
-                    "the local backend needs {MODEL}, {MODEL_SHA256} and {TOKENIZER_SHA256}"
+                    "the local backend needs {MODEL}, {MODEL_SHA256}, {TOKENIZER_SHA256} and {RUNTIME}"
                 ));
             };
-            Ok(Some(Box::new(
-                local::Local::open(Path::new(&dir), &model, &tokenizer)?.with_exchanges(true),
-            )))
+            let local =
+                local::Local::open(Path::new(&dir), &model, &tokenizer, Path::new(&runtime))?;
+            Ok(Some(Box::new(local.with_exchanges(true))))
         }
         Some("cloud") => Ok(Some(Box::new(cloud::Cloud))),
         Some(_) => Err(format!("{BACKEND} is not local or cloud")),
@@ -1129,14 +1134,16 @@ mod tests {
     /// With a real model at `PAI_MEMORY_SEMANTIC_TEST_MODEL` (a directory
     /// of `model.onnx` and `tokenizer.json`, with their SHA-256s in
     /// `PAI_MEMORY_SEMANTIC_TEST_MODEL_SHA256` and
-    /// `PAI_MEMORY_SEMANTIC_TEST_TOKENIZER_SHA256`); skipped without one.
+    /// `PAI_MEMORY_SEMANTIC_TEST_TOKENIZER_SHA256`, and ONNX Runtime's
+    /// library in `PAI_MEMORY_SEMANTIC_TEST_RUNTIME`); skipped without one.
     #[test]
     fn the_real_model_finds_by_meaning_when_present() {
         let get = |key: &str| pai_env::var(key).ok();
-        let (Some(model), Some(model_sha), Some(tokenizer_sha)) = (
+        let (Some(model), Some(model_sha), Some(tokenizer_sha), Some(runtime)) = (
             get("PAI_MEMORY_SEMANTIC_TEST_MODEL"),
             get("PAI_MEMORY_SEMANTIC_TEST_MODEL_SHA256"),
             get("PAI_MEMORY_SEMANTIC_TEST_TOKENIZER_SHA256"),
+            get("PAI_MEMORY_SEMANTIC_TEST_RUNTIME"),
         ) else {
             eprintln!("skipped: no PAI_MEMORY_SEMANTIC_TEST_MODEL");
             return;
@@ -1144,7 +1151,13 @@ mod tests {
         let (mut store, dir) = open("model");
         store
             .enable_semantic(Box::new(
-                Local::open(Path::new(&model), &model_sha, &tokenizer_sha).unwrap(),
+                Local::open(
+                    Path::new(&model),
+                    &model_sha,
+                    &tokenizer_sha,
+                    Path::new(&runtime),
+                )
+                .unwrap(),
             ))
             .unwrap();
         let peanuts = store

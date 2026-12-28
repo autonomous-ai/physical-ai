@@ -1945,7 +1945,9 @@ trong unit pai-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   nhớ đám mây qua relay (Supermemory, mem0), tự giữ vector của nó; nó thay
   đúng một file đó, không nơi gọi nào phải đổi.
 - **Local** (`semantic/local.rs`): mô hình câu loại all-MiniLM-L6-v2 (tiếng
-  Anh) chạy bằng tract-onnx, với tokenizer Hugging Face của nó, trong thư mục
+  Anh), trọng số 8 bit, chạy bằng ONNX Runtime (thư viện mà turn end dùng,
+  `PAI_MEMORY_SEMANTIC_RUNTIME`, được kiểm theo bản ghim; tract không nạp được
+  file như vậy), với tokenizer Hugging Face của nó, trong thư mục
   `PAI_MEMORY_SEMANTIC_MODEL` (`model.onnx`, `tokenizer.json`). Mỗi file bị
   từ chối nếu SHA-256 khác `PAI_MEMORY_SEMANTIC_MODEL_SHA256` hay
   `PAI_MEMORY_SEMANTIC_TOKENIZER_SHA256`, và chạy từ chính các byte đã băm.
@@ -1953,7 +1955,10 @@ trong unit pai-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   vector của nó là trung bình trạng thái ẩn các token, độ dài một.
 - **Lưu.** Bảng `semantic_vectors(rid, model, vector)` trong cùng cơ sở dữ
   liệu: id dòng của mục, nhãn mô hình (vector của mô hình khác không bao giờ
-  được so, và được làm lại) và vector f32. Không giữ chữ, không giữ người:
+  được so, và được làm lại: sau khi đổi mô hình, lần khởi động kế tiếp memory
+  làm lại vector của các dòng cũ ở nền, một lần, từng đợt theo hàng đợi, và
+  cho tới khi một dòng có vector mới thì chỉ tìm được nó theo chữ) và vector
+  f32. Không giữ chữ, không giữ người:
   của ai được đọc từ `entries` mỗi lần tìm, nên một dòng `adopt` chuyển đi
   chỉ được tìm như của người chủ mới. Một lần tìm so câu hỏi với mọi điều
   đang giữ của người đó, vét cạn (tối đa 200 một người).
@@ -2052,14 +2057,14 @@ trong unit pai-memory (đèn chưa có model thì nói ra và tìm theo chữ).
   panicked at FILE:LINE (thread NAME)`, không bao giờ ghi thông điệp của panic,
   vì nó có thể mang lời của một người (kể cả từ tokenizer hay mô hình khi nhúng).
 - **Trên đèn.** all-MiniLM-L6-v2 của sentence-transformers ở bản 1110a243:
-  `model.onnx` fp32 (`6fd5d72f…`, 90.405.214 byte; bản xuất qint8 arm64
-  không nạp được trong tract) và `tokenizer.json` (`be50c362…`, 466.247
-  byte), Apache-2.0, từ release `models-2026-12-08`.
+  trọng số 8 bit (`tools/minilm-eight-bit.py`): `model.onnx` (`457634db…`,
+  23.007.594 byte, từ release `models-2026-12-28`) và `tokenizer.json`
+  (`be50c362…`, 466.247 byte, từ `models-2026-12-08`), Apache-2.0.
   `deploy/product/models.json` đặt cả hai vào
   `/opt/pai/memory/models/semantic` ([install.md](../install.md)), và
   `pai-memory.service` của sản phẩm ghi thư mục đó cùng hai SHA-256, và bật
   công tắc (#9920): đèn chưa tải về thì nói ra và tìm theo chữ. Mỗi đèn tải
-  90 MB một lần và giữ lại.
+  23 MB một lần và giữ lại.
 - **Điều một người đã nói.** Với
   `PAI_MEMORY_SEMANTIC=on` và backend local, các lượt
   trao đổi của một người quen cũng được lập chỉ mục và tìm thấy, theo `heard`

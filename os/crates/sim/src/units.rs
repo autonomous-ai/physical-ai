@@ -279,6 +279,7 @@ const OTHERWISE: &[(&str, &[&str], &str)] = &[
             "PAI_MEMORY_SEMANTIC_MODEL",
             "PAI_MEMORY_SEMANTIC_MODEL_SHA256",
             "PAI_MEMORY_SEMANTIC_TOKENIZER_SHA256",
+            "PAI_MEMORY_SEMANTIC_RUNTIME",
         ],
         "its model is on a lamp's disk: here it finds by words alone",
     ),
