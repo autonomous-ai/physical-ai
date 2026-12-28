@@ -9,6 +9,7 @@ import tempfile
 import unittest
 
 SCRIPT = Path(__file__).with_name("replay.py")
+OPTIONS = []
 
 
 def stream():
@@ -68,11 +69,14 @@ class Replay(unittest.TestCase):
                 path = Path(folder) / "bus.jsonl"
                 with (gzip.open if packed else open)(path, "wt") as output:
                     output.writelines(encode(*r, packed) for r in stream())
-                result = subprocess.check_output([sys.executable, "-I", SCRIPT, path], text=True)
+                result = subprocess.check_output([sys.executable, "-I", SCRIPT, *OPTIONS, path], text=True)
                 rows = [list(map(int, row.split())) for row in result.splitlines()[-4:]]
                 for phase, row in enumerate(rows):
                     self.assertEqual(row, [phase * 25, 40, 10, 19, 11, 10, 1, 2, 0, 0, 10, 1, 0])
 
 
 if __name__ == "__main__":
+    if "--binary" in sys.argv:
+        OPTIONS = sys.argv[1:]
+        del sys.argv[1:]
     unittest.main()

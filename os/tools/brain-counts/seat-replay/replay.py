@@ -3,6 +3,7 @@ import argparse
 import base64
 import datetime as dt
 import gzip
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -11,7 +12,6 @@ import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
-OS = HERE.parents[2]
 ZONE = dt.timezone(dt.timedelta(hours=7))
 TOPICS = (b"humans/faces/tracked", b"room/presence", b"world/state", b"room/stood_up", b"memory/forgot")
 
@@ -51,6 +51,8 @@ def messages(path, day, start, stop, stats):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", type=Path, help="use this local seat-replay executable without Cargo")
+    parser.add_argument("--sha256", help="verify the supplied executable before reading any records")
     parser.add_argument("--day", type=dt.date.fromisoformat)
     parser.add_argument("--from", dest="start", type=dt.time.fromisoformat, default=dt.time.min)
     parser.add_argument("--to", dest="stop", type=dt.time.fromisoformat, default=dt.time.max)
@@ -58,14 +60,25 @@ def main():
     args = parser.parse_args()
     if args.stop <= args.start:
         parser.error("use one day, with --from earlier than --to")
-    if not (HERE / "Cargo.lock").exists():
-        shutil.copyfile(OS / "Cargo.lock", HERE / "Cargo.lock")
-    manifest = str(HERE / "Cargo.toml")
+    if args.binary:
+        binary = args.binary.resolve()
+        if not binary.is_file() or not os.access(binary, os.X_OK):
+            parser.error("--binary must name an executable file")
+        if args.sha256 and hashlib.sha256(binary.read_bytes()).hexdigest() != args.sha256.lower():
+            parser.error("seat-replay checksum mismatch")
+        command = [str(binary)]
+        cwd = None
+    else:
+        if args.sha256:
+            parser.error("--sha256 requires --binary")
+        cwd = HERE.parents[2]
+        if not (HERE / "Cargo.lock").exists():
+            shutil.copyfile(cwd / "Cargo.lock", HERE / "Cargo.lock")
+        command = ["cargo", "run", "-j", "2", "--quiet", "--manifest-path", str(HERE / "Cargo.toml")]
     stats = {"malformed": 0}
     env = os.environ.copy()
     env.setdefault("CARGO_PROFILE_DEV_DEBUG", "0")
-    with subprocess.Popen(["cargo", "run", "-j", "2", "--quiet", "--manifest-path", manifest],
-                          env=env, cwd=OS, stdin=subprocess.PIPE) as proc:
+    with subprocess.Popen(command, env=env, cwd=cwd, stdin=subprocess.PIPE) as proc:
         try:
             for path in args.files:
                 proc.stdin.writelines(messages(path, args.day, args.start, args.stop, stats))

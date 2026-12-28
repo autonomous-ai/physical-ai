@@ -1,7 +1,14 @@
 # Count sitting restarts
 
-Run on the machine holding the record, from this directory in a full checkout.
-Use Python 3 and the lampOS Rust toolchain. The first build seeds an ignored
+Run on the machine holding the record. With a prebuilt executable, Python 3
+and the two scripts are enough. Use the same executable for both commands.
+
+```sh
+python3 -IB test_replay.py --binary "$BINARY" --sha256 "$SUM"
+python3 -IB replay.py --binary "$BINARY" --sha256 "$SUM" --day 2026-12-28 --from 09:55 --to 18:20 "$RECORD"
+```
+
+To build from source, run from this directory in a full checkout with Cargo. The first build seeds an ignored
 Cargo.lock from the OS lockfile. It compiles the checkout's pai-seen library.
 
 ```sh
