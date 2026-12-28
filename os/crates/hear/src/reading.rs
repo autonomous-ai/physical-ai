@@ -498,6 +498,10 @@ pub async fn read_at_once(service: &Service, sound: &[i16]) -> Option<String> {
         words.add(heard);
         rest.heard(&mut live, &words, to, asked_for);
     }
+    // Half of what was said can be another word than all of it.
+    if rest.is == Is::Missed {
+        return None;
+    }
     live.close();
     words.settled().map(str::to_owned)
 }
