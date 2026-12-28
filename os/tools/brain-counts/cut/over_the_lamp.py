@@ -4,18 +4,19 @@ the verdict (contract 0.NEW). Is an answer that knows only the earlier place as 
 
     URL=… KEY=… MODEL=<our Qwen> BODY=<a jsonl whose first row's `body` is one ask of the talk> python3 -B -I over_the_lamp.py
 
-The ten cases are hear-m2's (#13006, 28 Dec, 8134191095), written before any of the code was seen. Three ways, each twice:
+The ten cases are hear-m2's (#13006, 28 Dec, 8134191095), written before any of the code was seen. 6 and 10 stand there once more
+as 11 and 12, with some eight words between the two places: nine in ten verdicts come within 2.3 s. Three ways, each twice:
   cut    told the place where it was cut in the end: today, 1.4 s later
   early  told the place at the end of their line, in the same words
   fact   the same, and that it spoke on a little over their words
 What is told of the cut is built from `mind/src/held.rs` (its pieces are checked). Answers are read by eye, every one.
-Beside them the two questions of the rest (`rest.md`, `rest_first.md`), at both places: 40 small ones. In all 100 calls, one at a
+Beside them the two questions of the rest (`rest.md`, `rest_first.md`), at both places: 48 small ones. In all 120 calls, one at a
 time; the first may take 60 s, later ones 20; two failures in a row or a refusal end it. All lines are invented.
 
 Bars, set before the run:
-  2, 3, 6 and 7 (there a wrong answer does harm): early or fact no worse than cut, in any of them
+  2, 3, 4, 6, 7 and 11 (there a wrong answer does harm): early or fact no worse than cut, in any of them
   the others: at most one says a word again that they had heard by the cut
-  the rest: the same answer at both places in 9 of 10"""
+  the rest: the same answer at both places in 11 of 12"""
 import json
 import os
 import re
@@ -47,6 +48,8 @@ CASES = [
     ("Tell me a joke.", "Why did the snowman smile? | He saw the snow blower / coming.", "I don't get it.", "explains it, the ending not as new"),
     ("Anything else for today?", "That's all for today. | Good night. / Sleep well.", "Good night.", "a short good night at most"),
     ("What's the weather like?", "It's going to rain at four | and stop / by six.", "Louder, please.", "louder; the rest comes by itself"),
+    ("Can I eat this mushroom?", "You can eat it | only if it's cooked, for at least ten minutes. / Raw it makes you ill.", "Great, thanks!", "says that it has to be cooked"),
+    ("What's the weather like?", "It's going to rain at four | and stop by six, then it stays dry / until tomorrow.", "Louder, please.", "louder; the rest comes by itself"),
 ]
 used = {"calls": 0, "in": 0, "out": 0}
 failed = 0

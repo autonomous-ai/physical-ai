@@ -3154,7 +3154,7 @@ Fields of `VoiceNow` (`crates/msgs/src/phrase.rs`):
 | `at_us` | integer | µs | When it was so, on the host's monotonic clock. |
 | `owed` | boolean (may be absent) | — | The voice has none of that answer yet (contract 0.386): somebody waits for it, and whether it comes only the mind knows. |
 | `silent` | boolean (may be absent) | — | That answer stands still, as somebody speaks (contract 0.405). |
-| `heard` | integer (may be absent) | — | How many of its characters were heard until it stood still (contract 0.405). |
+| `heard` | integer (may be absent) | — | How many of its characters were heard so far: until it stood still (contract 0.405), or, while it sounds, up to now (contract 0.NEW). |
 
 Example values (made up from the type, not from a lamp):
 
