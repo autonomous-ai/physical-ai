@@ -754,14 +754,18 @@ pub struct Listed {
     pub(crate) states: Vec<SkillState>,
 }
 
-/// Each switch of a skill with kinds: its name, what it turns, and how it stands.
-fn switches_of(listed: &pai_msgs::SkillListed) -> Vec<(String, Vec<String>, pai_msgs::SkillTurn)> {
-    let mut switches: Vec<(String, Vec<String>, _)> = Vec::new();
+/// Each switch of a skill with kinds: its name, what it does for somebody, and how it stands.
+fn switches_of(listed: &pai_msgs::SkillListed) -> Vec<(String, String, pai_msgs::SkillTurn)> {
+    let mut switches: Vec<(String, String, _)> = Vec::new();
     for kind in &listed.kinds {
-        let what = kind.kind.replace('_', " ");
+        let named = || format!("Its {}.", kind.kind.replace('_', " "));
+        let does = kind.does.clone().unwrap_or_else(named);
         match switches.iter_mut().find(|(name, ..)| *name == kind.skill) {
-            Some((_, kinds, _)) => kinds.push(what),
-            None => switches.push((kind.skill.clone(), vec![what], kind.turned)),
+            Some((_, all, _)) => all.push_str(&format!(" {does}")),
+            None => {
+                let does = format!("A part of {}. {does}", listed.skill);
+                switches.push((kind.skill.clone(), does, kind.turned));
+            }
         }
     }
     switches
@@ -856,23 +860,29 @@ impl Listed {
             by_itself: (listed.iter())
                 .filter_map(|row| {
                     let does = row.by_itself.clone()?;
+                    let parts = switches_of(row);
                     let does = match row.turned {
-                        Some(_) => does,
                         None => format!("{does} {PART_OF_YOU}"),
+                        // Read as one of its own parts, its name turned off all of them where one was meant (28 Dec).
+                        Some(_) if !parts.is_empty() => {
+                            let names: Vec<_> = parts.iter().map(|(name, ..)| name.as_str()).collect();
+                            format!(
+                                "{does} This name is all of it. Its parts can each be off or on by themselves: {}.",
+                                names.join(", ")
+                            )
+                        }
+                        Some(_) => does,
                     };
-                    Some((row.skill.clone(), does))
+                    let parts = parts.into_iter().map(|(name, does, _)| (name, does));
+                    Some(std::iter::once((row.skill.clone(), does)).chain(parts))
                 })
+                .flatten()
                 .collect(),
             turnable: (listed.into_iter().filter(|listed| listed.turned.is_some()))
                 .flat_map(|listed| {
-                    let of = &listed.skill;
-                    let alone = (switches_of(&listed).into_iter()).map(|(name, kinds, _)| {
-                        (
-                            name,
-                            format!("Of {of} only this, the rest stays: {}.", kinds.join(", ")),
-                        )
-                    });
-                    let alone: Vec<_> = alone.collect();
+                    let alone: Vec<_> = (switches_of(&listed).into_iter())
+                        .map(|(name, does, _)| (name, does))
+                        .collect();
                     std::iter::once((listed.skill, listed.does)).chain(alone)
                 })
                 .collect(),

@@ -3110,6 +3110,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
                     skill: its.clone(),
                     turned: engine.turned(its, now_us),
                     seen: skill.seen.get(on).cloned(),
+                    does: skill.does.get(on).cloned(),
                 }
             })
             .collect();
