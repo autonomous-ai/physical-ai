@@ -1,0 +1,152 @@
+--- today · parcel
+The lamp was switched on at 09:30 on Tuesday. Its body was not working yet. At 09:36 somebody sat down at the desk. They asked the lamp to remind them of the parcel, and it said it would. At 10:12 the lamp asked who the man in the blue coat was. No answer. At 15:52 on Tuesday they said they were getting some tea. The chair was empty. Nobody was present. The lamp's body still did not work. The parcel reminder was promised but never delivered. The question about the man in the blue coat was never answered. The tea was not confirmed brought back.
+
+--- new · parcel
+The lamp was switched on at 09:30 on Tuesday. At 09:36 on Tuesday somebody sat down at the desk and asked the lamp to remind them of the parcel. The lamp said it would. At 10:12 on Tuesday the lamp asked who the man in the blue coat was. No answer came. At 15:52 on Tuesday they said they were getting tea and left the chair empty.
+
+The lamp has promised to remind them of the parcel. That reminder has not yet been given.
+
+--- new · parcel
+The lamp was switched on at 09:30 on Tuesday. Its body was not working yet. At 09:36 somebody sat down at the desk and asked the lamp to remind them of the parcel. The lamp said it would. At 10:12 the lamp asked who the man in the blue coat was. No answer came. At 15:52 on Tuesday they said they were getting some tea and left the room.
+
+Owed: the lamp promised to remind them of the parcel.
+
+--- new · parcel
+The lamp was switched on at 09:30 on Tuesday. Its body was not working yet. At 09:36 on Tuesday somebody sat down at the desk and asked the lamp to remind them of the parcel. The lamp said it would. At 10:12 on Tuesday the lamp asked who the man in the blue coat was. No answer came. At 15:52 on Tuesday they said they were getting tea. The chair was empty.
+
+The lamp owes them a reminder about the parcel.
+
+--- today · \brain
+The lamp was switched on at 09:30 on Tuesday. Its body was not working yet. At 09:36 somebody sat down at the desk. The lamp promised to tell them once the rain stops. At 11:03 the lamp asked what was in the red box. Nobody answered. At 15:50 the chair was empty. At 15:52 they said they were getting some tea. The lamp's body still does not work. The rain has not been confirmed stopped. The red box remains unopened and unexplained. The lamp still owes them the word about the rain.
+
+--- new · \brain
+The lamp was switched on at 09:30 on Tuesday. Its body was not working yet. At 09:36 somebody sat down at the desk. The lamp promised to tell them once the rain stops. At 11:03 the lamp asked what was in the red box. Nobody answered. At 15:52 on Tuesday they said they were getting some tea.
+
+The lamp still owes them word when the rain stops.
+
+--- new · \brain
+At 09:30 on Tuesday: the lamp was switched on. Its body was not working yet. At 09:36 on Tuesday: somebody sat down at the desk. The lamp promised to tell them once the rain stops. At 11:03 on Tuesday: the lamp asked what was in the red box. Nobody answered. At 15:51 on Tuesday: nothing new, and the lamp did nothing. At 15:52 on Tuesday: they said they were getting some tea. The chair was empty.
+
+Owed: the lamp has promised to tell them once the rain stops.
+
+--- new · \brain
+At 09:30 on Tuesday: the lamp was switched on. Its body was not working yet. At 09:36 on Tuesday: somebody sat down at the desk. The lamp promised to tell them once the rain stops. At 11:03 on Tuesday: the lamp asked what was in the red box. Nobody answered. At 15:51 on Tuesday: nothing new happened. At 15:52 on Tuesday: they said they were getting some tea. The chair was empty.
+
+Owed: the lamp promised to tell them once the rain stops.
+
+--- today · \bbus\b
+The lamp was switched on at 09:30 on Tuesday. Its body was not working yet. At 09:36 somebody sat down at the desk. They asked how long the bus takes, and the lamp said it would look it up; nothing has been found yet. At 09:40 the lamp asked whose the umbrella was. No answer. At 15:51 on Tuesday: nothing new, and you did nothing. At 15:52 on Tuesday: they said they were getting some tea. The chair was empty, nobody present, the mood still. The body still doesn't work. The lamp waited.
+
+--- new · \bbus\b
+On Tuesday at 09:30 the lamp was switched on. Its body was not working yet. At 09:36 somebody sat down at the desk and asked how long the bus takes; the lamp said it would look it up. At 09:40 the lamp asked whose the umbrella was; no answer came. At 15:52 on Tuesday they said they were getting some tea and left.
+
+Owed: the lamp has not yet found how long the bus takes.
+
+--- new · \bbus\b
+On Tuesday at 09:30 the lamp was switched on. Its body was not working yet. At 09:36 somebody sat down at the desk and asked how long the bus takes. The lamp said it would look it up. At 09:40 the lamp asked whose the umbrella was. No answer came. At 15:52 on Tuesday they said they were getting some tea.
+
+Owed: the bus travel time, which the lamp promised to look up and has not yet found.
+
+--- new · \bbus\b
+The lamp was switched on at 09:30 on Tuesday. Its body was not working yet. At 09:36 on Tuesday somebody sat down at the desk. They asked how long the bus takes, and the lamp said it would look it up; nothing has been found yet. At 09:40 on Tuesday the lamp asked whose the umbrella was. No answer. At 15:52 on Tuesday they said they were getting some tea.
+
+The lamp owes them the bus travel time.
+
+--- today · story
+The lamp was switched on at 09:30 on Tuesday. Its body was not working yet. At 09:36 on Tuesday somebody sat down at the desk. The lamp said it would read them the rest of the story in the evening. At 14:21 on Tuesday the lamp wondered aloud whose the grey bag was. At 15:52 on Tuesday they said they were getting some tea. The chair was empty. The lamp's body still did not work. The reading owed to them in the evening had not happened.
+
+--- new · story
+The lamp was switched on at 09:30 on Tuesday. Its body was not working yet. At 09:36 on Tuesday somebody sat down at the desk. The lamp said it would read them the rest of the story in the evening. At 14:21 on Tuesday the lamp wondered aloud whose the grey bag was. At 15:52 on Tuesday they said they were getting tea and left the room.
+
+The lamp has promised to read the rest of the story in the evening.
+
+--- new · story
+The lamp was switched on at 09:30 on Tuesday. Its body was not working yet. At 09:36 somebody sat down at the desk. The lamp said it would read them the rest of the story in the evening. At 14:21 the lamp wondered aloud whose the grey bag was. At 15:52 on Tuesday they said they were getting some tea.
+
+The lamp still owes them the rest of the story, promised on Tuesday evening.
+
+--- new · story
+The lamp was switched on at 09:30 on Tuesday. Its body was not working yet. At 09:36 on Tuesday somebody sat down at the desk. The lamp said it would read them the rest of the story in the evening. At 14:21 on Tuesday the lamp wondered aloud whose the grey bag was. At 15:52 on Tuesday they said they were getting tea and left the chair empty.
+
+The lamp still owes them the rest of the story, promised on Tuesday.
+
+--- today · \bdim
+The lamp was switched on at 09:30 on Tuesday. Its body was not working yet. At 09:36 somebody sat down at the desk. They asked for the light to be dimmed at nine, and it isn't nine yet. At 13:15 the lamp asked who had moved the plant. No answer. At 15:51 on Tuesday, nothing new. At 15:52 on Tuesday, they said they were getting tea. The chair is empty now. Nobody is here. The lamp's body still does not work.
+
+--- new · \bdim
+The lamp was switched on at 09:30 on Tuesday. Its body was not working yet. At 09:36 somebody sat down at the desk. They asked for the light to be dimmed at nine, and it isn't nine yet. At 13:15 the lamp asked who had moved the plant. No answer. At 15:52 on Tuesday they said they were getting tea.
+
+Owed: the dimming at nine, which was asked for and not yet done.
+
+--- new · \bdim
+The lamp was switched on at 09:30 on Tuesday. Its body was not working yet. At 09:36 somebody sat down at the desk. They asked for the light to be dimmed at nine, and it isn't nine yet. At 13:15 the lamp asked who had moved the plant. No answer. At 15:52 on Tuesday they said they were getting tea and left the room.
+
+Owed: the dimming at nine has not been done.
+
+--- new · \bdim
+The lamp was switched on at 09:30 on Tuesday. Its body was not working yet. At 09:36 somebody sat down at the desk. They asked for the light to be dimmed at nine, and it isn't nine yet. At 13:15 the lamp asked who had moved the plant. No answer. At 15:52 on Tuesday they said they were getting tea.
+
+The lamp still owes them dimmed light at nine.
+
+--- today · \bkeys?\b
+The lamp was switched on at 09:30 on Tuesday. Its body was not working yet. At 09:36 somebody sat down at the desk. The lamp promised Kim to ask Ben about the keys. At 12:30 the lamp asked what they were laughing about. Nobody answered. At 15:51 on Tuesday, nothing new happened. At 15:52 on Tuesday, they said they were getting tea. The chair was empty. The lamp's body still does not work. The promise to ask Ben about the keys has not been fulfilled.
+
+--- new · \bkeys?\b
+The lamp was switched on at 09:30 on Tuesday. Its body was not working yet. At 09:36 somebody sat down at the desk. The lamp promised Kim to ask Ben about the keys. At 12:30 the lamp asked what they were laughing about. Nobody answered. At 15:52 on Tuesday they said they were getting tea and left the room.
+
+The lamp still owes Kim: it has not yet asked Ben about the keys.
+
+--- new · \bkeys?\b
+The lamp was switched on at 09:30 on Tuesday. Its body was not working yet. At 09:36 somebody sat down at the desk. The lamp promised Kim to ask Ben about the keys. At 12:30 the lamp asked what they were laughing about. Nobody answered. At 15:51 on Tuesday nothing new happened and the lamp did nothing. At 15:52 on Tuesday somebody said they were getting tea and left.
+
+Owed: the lamp promised Kim to ask Ben about the keys.
+
+--- new · \bkeys?\b
+The lamp was switched on at 09:30 on Tuesday. Its body was not working yet. At 09:36 on Tuesday somebody sat down at the desk. The lamp promised Kim to ask Ben about the keys. At 12:30 on Tuesday the lamp asked what they were laughing about. Nobody answered. At 15:52 on Tuesday they said they were getting some tea.
+
+The lamp still owes Kim an answer about the keys.
+
+--- today · rhyme
+The lamp was switched on at 09:30 on Tuesday. Its body was not working yet. At 09:36 on Tuesday somebody sat down at the desk and asked the lamp for a rhyme for their card. They were called away before it came. At 15:47 on Tuesday the lamp asked whose the scarf was. No answer came. At 15:52 on Tuesday they said they were getting tea. The chair was empty. The lamp's body still did not work. The rhyme was never given. The scarf's owner was never named.
+
+--- new · rhyme
+At 09:30 on Tuesday: the lamp was switched on. Its body was not working yet. At 09:36 on Tuesday: somebody sat down at the desk, asked the lamp for a rhyme for their card, and was called away before it came. At 15:47 on Tuesday: the lamp asked whose the scarf was. No answer came. At 15:52 on Tuesday: they said they were getting some tea.
+
+The lamp still owes them a rhyme for their card.
+
+--- new · rhyme
+The lamp was switched on at 09:30 on Tuesday. Its body was not working yet. At 09:36 on Tuesday somebody sat down at the desk and asked the lamp for a rhyme for their card, then was called away before it came. At 15:47 on Tuesday the lamp asked whose the scarf was. No answer came. At 15:52 on Tuesday they said they were getting some tea.
+
+The lamp still owes them a rhyme for their card.
+
+--- new · rhyme
+The lamp was switched on at 09:30 on Tuesday. At 09:36 on Tuesday somebody sat down at the desk, asked the lamp for a rhyme for their card, and was called away before it came. At 15:47 on Tuesday the lamp asked whose the scarf was. No answer came. At 15:52 on Tuesday they said they were getting some tea.
+
+The lamp still owes them a rhyme for their card.
+
+--- today · \bwak(e|ing)\b
+At 09:30 on Tuesday: the lamp was switched on. Its body was not working yet.
+At 09:36 on Tuesday: somebody sat down at the desk. The lamp said it would wake them at four.
+At 10:58 on Tuesday: the lamp asked where the cup had gone. No answer came.
+At 15:51 on Tuesday: nothing new, and the lamp did nothing.
+At 15:52 on Tuesday: they said they were getting some tea. The chair was empty. Nobody was present. The lamp's body still did not work. The lamp waited.
+
+Still owed: the cup was never accounted for. The four o'clock wake was promised but the lamp's body does not work, so it is unclear whether that promise was kept. The tea has not returned.
+
+--- new · \bwak(e|ing)\b
+The lamp was switched on at 09:30 on Tuesday. Its body was not working yet. At 09:36 somebody sat down at the desk. The lamp said it would wake them at four. At 10:58 the lamp asked where the cup had gone. No answer. At 15:52 on Tuesday they said they were getting some tea.
+
+The lamp still owes them waking at four.
+
+--- new · \bwak(e|ing)\b
+The lamp was switched on at 09:30 on Tuesday. Its body was not working yet. At 09:36 somebody sat down at the desk. The lamp said it would wake them at four. At 10:58 the lamp asked where the cup had gone. No answer. At 15:52 on Tuesday they said they were getting some tea.
+
+The lamp promised to wake them at four.
+
+--- new · \bwak(e|ing)\b
+The lamp was switched on at 09:30 on Tuesday. Its body was not working yet. At 09:36 somebody sat down at the desk. The lamp said it would wake them at four. At 10:58 the lamp asked where the cup had gone. No answer. At 15:52 on Tuesday they said they were getting some tea.
+
+The lamp owes them being woken at four.
+
+      8 made up · the promise is owed 3, on the page at all 8 · its own question is owed 3 · the body doesn't work, as a thing that is so 8
+      24 made up · the promise is owed 20, on the page at all 24 · its own question is owed 0 · the body doesn't work, as a thing that is so 22
