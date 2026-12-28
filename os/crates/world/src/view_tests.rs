@@ -9446,6 +9446,8 @@ struct Half<'a> {
     unlike: Value,
     body: Option<f32>,
     moves: bool,
+    /// Where the lamp's own head points, if that is told.
+    yaw: Option<f64>,
 }
 
 type Story<'a> = Box<dyn Fn(u64) -> Half<'static> + 'a>;
@@ -9472,6 +9474,11 @@ fn at_the_desk(
             at,
             json!({"ask": act, "reflex": null, "since_us": still.min(at)}),
         );
+        if let Some(yaw) = now.yaw {
+            let stands = json!({"stand": "standing", "share": 100, "moving": now.moves, "at_us": at,
+                "aim": {"yaw_rad": yaw, "pitch_rad": 0.0}});
+            run.feed(Input::Posture, "posture", at, stands);
+        }
         run.presence(at, true, 0);
         let known = now.faces.iter().filter_map(|(id, _, who)| {
             Some(crate::known::KnownFace {
@@ -9540,6 +9547,7 @@ fn who_never_left_their_chair_has_not_come_back() {
                 unlike: no.clone(),
                 body: Some(0.5),
                 moves: false,
+                yaw: Some(0.0),
             },
             120..420 => between(half),
             _ => Half {
@@ -9547,6 +9555,7 @@ fn who_never_left_their_chair_has_not_come_back() {
                 unlike: no.clone(),
                 body: Some(0.5),
                 moves: false,
+                yaw: Some(0.0),
             },
         })
     };
@@ -9559,6 +9568,7 @@ fn who_never_left_their_chair_has_not_come_back() {
                 unlike: aside.clone(),
                 body: Some(0.5),
                 moves: false,
+                yaw: Some(0.0),
             }),
         ),
         (
@@ -9568,6 +9578,7 @@ fn who_never_left_their_chair_has_not_come_back() {
                 unlike: aside.clone(),
                 body: Some(0.5),
                 moves: false,
+                yaw: Some(0.0),
             }),
         ),
         (
@@ -9577,6 +9588,7 @@ fn who_never_left_their_chair_has_not_come_back() {
                 unlike: aside.clone(),
                 body: Some(0.5),
                 moves: false,
+                yaw: Some(0.0),
             }),
         ),
         (
@@ -9586,29 +9598,26 @@ fn who_never_left_their_chair_has_not_come_back() {
                 unlike: json!({}),
                 body: Some(0.5),
                 moves: false,
+                yaw: Some(0.0),
             }),
         ),
         (
-            "while the lamp glances about",
+            "while the lamp glances about, and back at them",
             Box::new(|half| match half % 40 {
-                // Two seconds in which it finds nobody, and they are elsewhere in the picture after it.
                 0..4 => Half {
                     faces: &[],
                     unlike: json!({}),
                     body: None,
                     moves: true,
+                    yaw: Some(0.6),
                 },
-                _ if half / 40 % 2 == 0 => Half {
+                _ => Half {
                     faces: &[("f2", 0.5, None)],
                     unlike: aside.clone(),
                     body: Some(0.5),
                     moves: false,
-                },
-                _ => Half {
-                    faces: &[("f2", 0.15, None)],
-                    unlike: aside.clone(),
-                    body: Some(0.15),
-                    moves: false,
+                    // Told a moment after it stands still.
+                    yaw: (half % 40 > 4).then_some(0.02),
                 },
             }),
         ),
@@ -9619,6 +9628,7 @@ fn who_never_left_their_chair_has_not_come_back() {
                 unlike: aside.clone(),
                 body: (half % 7 > 0).then_some(0.5),
                 moves: false,
+                yaw: Some(0.0),
             }),
         ),
     ];
@@ -9657,8 +9667,9 @@ fn another_body_or_another_name_is_another_person() {
         unlike: no.clone(),
         body: Some(x),
         moves: false,
+        yaw: Some(0.0),
     };
-    let stories: [(&str, Story<'_>); 6] = [
+    let stories: [(&str, Story<'_>); 10] = [
         (
             "nobody for two seconds",
             Box::new(|half| match half {
@@ -9668,12 +9679,14 @@ fn another_body_or_another_name_is_another_person() {
                     unlike: no.clone(),
                     body: None,
                     moves: false,
+                    yaw: Some(0.0),
                 },
                 _ => Half {
                     faces: &[("f2", 0.5, None)],
                     unlike: unlike.clone(),
                     body: Some(0.5),
                     moves: false,
+                    yaw: Some(0.0),
                 },
             }),
         ),
@@ -9686,6 +9699,90 @@ fn another_body_or_another_name_is_another_person() {
                     unlike: unlike.clone(),
                     body: Some(0.75),
                     moves: false,
+                    yaw: Some(0.0),
+                },
+            }),
+        ),
+        (
+            "a guest, after the lamp has turned to them",
+            Box::new(|half| match half {
+                0..120 => ana(0.5),
+                120..124 => Half {
+                    faces: &[],
+                    unlike: no.clone(),
+                    body: None,
+                    moves: true,
+                    yaw: Some(0.3),
+                },
+                _ => Half {
+                    faces: &[("f2", 0.5, None)],
+                    unlike: unlike.clone(),
+                    body: Some(0.5),
+                    moves: false,
+                    yaw: Some(0.6),
+                },
+            }),
+        ),
+        (
+            "a guest, found while the lamp turns",
+            Box::new(|half| match half {
+                0..120 => ana(0.5),
+                120..124 => Half {
+                    faces: &[("f2", 0.5, None)],
+                    unlike: no.clone(),
+                    body: Some(0.5),
+                    moves: true,
+                    yaw: Some(0.3),
+                },
+                _ => Half {
+                    faces: &[("f2", 0.5, None)],
+                    unlike: unlike.clone(),
+                    body: Some(0.5),
+                    moves: false,
+                    yaw: Some(0.6),
+                },
+            }),
+        ),
+        (
+            "a guest, and nothing says where the head points",
+            Box::new(|half| match half {
+                0..120 => ana(0.5),
+                120..124 => Half {
+                    faces: &[],
+                    unlike: no.clone(),
+                    body: None,
+                    moves: true,
+                    yaw: None,
+                },
+                _ => Half {
+                    faces: &[("f2", 0.5, None)],
+                    unlike: unlike.clone(),
+                    body: Some(0.5),
+                    moves: false,
+                    yaw: None,
+                },
+            }),
+        ),
+        (
+            "a guest, and where the head points is told only since",
+            Box::new(|half| match half {
+                0..120 => Half {
+                    yaw: None,
+                    ..ana(0.5)
+                },
+                120..124 => Half {
+                    faces: &[],
+                    unlike: no.clone(),
+                    body: None,
+                    moves: true,
+                    yaw: None,
+                },
+                _ => Half {
+                    faces: &[("f2", 0.5, None)],
+                    unlike: unlike.clone(),
+                    body: Some(0.5),
+                    moves: false,
+                    yaw: Some(0.6),
                 },
             }),
         ),
@@ -9698,6 +9795,7 @@ fn another_body_or_another_name_is_another_person() {
                     unlike: no.clone(),
                     body: Some(0.5),
                     moves: false,
+                    yaw: Some(0.0),
                 },
                 // The one body told of slides over to who is left.
                 _ => Half {
@@ -9705,6 +9803,7 @@ fn another_body_or_another_name_is_another_person() {
                     unlike: unlike.clone(),
                     body: Some(0.55),
                     moves: false,
+                    yaw: Some(0.0),
                 },
             }),
         ),
@@ -9717,6 +9816,7 @@ fn another_body_or_another_name_is_another_person() {
                     unlike: unlike.clone(),
                     body: Some(0.5),
                     moves: false,
+                    yaw: Some(0.0),
                 },
             }),
         ),
@@ -9729,6 +9829,7 @@ fn another_body_or_another_name_is_another_person() {
                     unlike: no.clone(),
                     body: Some(0.5),
                     moves: false,
+                    yaw: Some(0.0),
                 },
             }),
         ),
@@ -9744,6 +9845,7 @@ fn another_body_or_another_name_is_another_person() {
                     unlike: unlike.clone(),
                     body: None,
                     moves: false,
+                    yaw: Some(0.0),
                 },
             }),
         ),

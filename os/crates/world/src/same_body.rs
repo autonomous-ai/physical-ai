@@ -1,7 +1,7 @@
 //! The one body in view, for as long as it is seen without a break: whose face comes and goes on it is one person. A head that
 //! turns aside is lost to the eyes, comes back under another passing id, and by its print from the side can be nobody they know
 //! (contract 0.541).
-use pai_msgs::{Bodies, Body, Face};
+use pai_msgs::{Aim, Bodies, Body, BodyPosture, Face};
 
 /// Where the points of `body` are that say it is still the same one: both shoulders, and the middle of its head.
 #[derive(Clone, Copy, Debug)]
@@ -51,6 +51,15 @@ struct One {
     since_us: u64,
     seen_us: u64,
     stands: Stands,
+    /// Where the lamp's own head pointed then, if that was known.
+    aim: Option<Aim>,
+}
+
+/// How the lamp's own head is as it looks: when it moved last, and where it points since, once that is known.
+#[derive(Clone, Copy, Debug)]
+pub struct Head {
+    pub moved_us: u64,
+    pub aim: Option<Aim>,
 }
 
 impl SameBody {
@@ -63,24 +72,31 @@ impl SameBody {
         });
     }
 
-    /// A sure body is in view.
-    pub fn seen(&mut self, body: &Body, at_us: u64, moved_us: u64) {
-        self.looked(at_us, moved_us);
+    /// A sure body is in view. Once the lamp's own head has moved its place in the picture is no place in the room: it is the same
+    /// one only where it was, with the head pointing where it did.
+    pub fn seen(&mut self, body: &Body, at_us: u64, head: Head) {
+        self.looked(at_us, head.moved_us);
         let Some(stands) = Stands::of(body) else {
             return;
         };
-        match &mut self.now {
-            Some(one) if moved_us > one.seen_us || stands.is_where(&one.stands) => {
+        if let Some(one) = &mut self.now {
+            let still = head.moved_us <= one.seen_us || {
+                // Where it points is told a moment after it stands still.
+                let Some(is) = head.aim else { return };
+                (one.aim).is_some_and(|was| BodyPosture::same_aim(was, is))
+            };
+            if still && stands.is_where(&one.stands) {
                 (one.seen_us, one.stands) = (at_us, stands);
-            }
-            _ => {
-                self.now = Some(One {
-                    since_us: at_us,
-                    seen_us: at_us,
-                    stands,
-                });
+                one.aim = head.aim.or(one.aim);
+                return;
             }
         }
+        self.now = Some(One {
+            since_us: at_us,
+            seen_us: at_us,
+            stands,
+            aim: head.aim,
+        });
     }
 
     /// The body in view, by the time it was first seen.

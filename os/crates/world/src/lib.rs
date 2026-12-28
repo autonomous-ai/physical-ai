@@ -297,10 +297,19 @@ impl World {
         }
     }
 
+    /// How the lamp's own head is: when it moved last, and where it points since.
+    fn head(&self, at_us: u64) -> same_body::Head {
+        let moved_us = self.signals.moved_us(at_us);
+        let known = self.grown.posture_since(moved_us, at_us);
+        let aim = known.filter(|is| !is.moving).map(|is| is.aim);
+        same_body::Head { moved_us, aim }
+    }
+
     /// A sure body is in view. The eyes tell of one at most: with somebody there by their word, it is
     /// theirs.
     pub fn body_seen(&mut self, body: &pai_msgs::Body, at_us: u64) {
-        (self.same_body).seen(body, at_us, self.signals.moved_us(at_us));
+        let head = self.head(at_us);
+        self.same_body.seen(body, at_us, head);
         let sees_nobody = (self.seen_here).is_some_and(|(_, unseen_since)| unseen_since.is_some());
         if let Some(unseen) = self.unseen_here.as_mut().filter(|_| sees_nobody) {
             unseen.body(at_us);

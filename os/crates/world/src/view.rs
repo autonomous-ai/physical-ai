@@ -619,6 +619,13 @@ impl Grown {
         self.here.is_some_and(|here| here.someone)
     }
 
+    /// How the lamp stands, if that was told since `since_us` and still holds at `at_us`.
+    pub(crate) fn posture_since(&self, since_us: u64, at_us: u64) -> Option<BodyPosture> {
+        let (said_us, posture) = self.posture?;
+        let holds = at_us.saturating_sub(said_us) <= us(BodyPosture::LASTS);
+        (holds && said_us >= since_us).then_some(posture)
+    }
+
     /// They look at `at_us`.
     pub(crate) fn looks(&mut self, at_us: u64) {
         self.looks_since.get_or_insert(at_us);
