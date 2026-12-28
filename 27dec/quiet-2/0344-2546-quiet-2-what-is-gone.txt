@@ -1,0 +1,99 @@
+45 recordings, 90 calls
+1 · gone · was · right · a thing · - · the red box on the left is gone, somebody turned their head slightly to the left
+1 · gone · now · right · a thing · - · the person moved slightly, the red box is gone
+2 · gone · was · right · a thing · - · the papers on the desk are spread out more, and somebody's gaze is lowered.
+2 · gone · now · right · a thing · - · the person's eyes are closed, the papers on the desk are more visible
+3 · gone · was · right · a thing · - · the red box on the left is gone, somebody's hands are now both raised in front of their chest with fingers spread
+3 · gone · now · right · a thing · - · the red box is gone, somebody raised both hands near their chest
+4 · gone · was · right · a thing · - · the red box on the left is gone
+4 · gone · now · right · a thing · - · the red box with white ribbon on the left is gone
+5 · gone · was · right · a thing · - · the red box on the lower left is gone now
+5 · gone · now · right · a thing · - · the red and white box is gone from the surface
+6 · gone · was · right · a thing · - · The red and white striped block in the bottom left corner is gone.
+6 · gone · now · right · a thing · - · the red and white striped block is gone
+7 · gone · was · right · a thing · - · the red box is gone, somebody's mouth is open
+7 · gone · now · right · a thing · - · the red box is gone, the shawl is draped differently, they are smiling
+8 · gone · was · right · a thing · - · the red and white object on the left is gone, the somebody raised their right hand near their head, the somebody's left hand is not visible.
+8 · gone · now · right · a thing · - · the red and white object on the left is gone, somebody raised their right hand
+9 · gone · was · right · a thing · - · the red gift box on the lower left is gone, and a black and white patterned object is now visible on the shelf where the box was.
+9 · gone · now · right · a thing · - · the red box on the bottom left is gone
+10 · gone · was · right · a thing · - · the red box on the left is gone, somebody raised both hands in front of their chest
+10 · gone · now · right · a thing · - · the red box is gone, somebody raised their hands in front of them
+11 · gone · was · right · a thing · - · the red and white box on the left is gone, and the person is smiling now
+11 · gone · now · right · a thing · - · the red and white box on the left is gone, the person is smiling now
+12 · gone · was · right · a thing · - · the red box with white ribbon that was on the left is gone now
+12 · gone · now · right · a thing · - · the red box on the left is gone now
+13 · gone · was · right · a thing · - · the red box on the bottom left is gone now
+13 · gone · now · right · a thing · - · the red box with the yellow ribbon is gone
+14 · gone · was · right · a thing · - · The red box on the left is gone.
+14 · gone · now · right · a thing · - · the red box on the left is gone now
+15 · gone · was · right · a thing · - · the red box on the left is gone, a fan appeared on the left, and the person is looking straight ahead now.
+15 · gone · now · right · a thing · - · somebody turned their head to look straight at me, a fan appeared on the left
+16 · gone · was · right · a thing · - · The person's eyes are closed now, whereas they were open before.
+16 · gone · now · right · a thing · - · the red box is gone, the person's eyes are closed and mouth is open wider
+17 · gone · was · WRONG · - · - · -
+17 · gone · now · WRONG · - · - · the person moved their head slightly and their expression changed
+18 · gone · was · right · a thing · - · the red and white box is gone, somebody's mouth is open
+18 · gone · now · right · a thing · - · the red box is gone, the person's mouth is open
+19 · gone · was · right · a thing · - · the person's mouth is now closed, the red object in the bottom left corner is gone
+19 · gone · now · right · a thing · - · the red cube is gone, the mouth is closed
+20 · gone · was · right · a thing · - · The red box on the left is gone. The somebody's mouth is open.
+20 · gone · now · WRONG · - · - · -
+21 · gone · was · right · a thing · - · the red gift box with white ribbon on the lower left is gone, the somebody lifted their head to look forward and opened their mouth
+21 · gone · now · right · a thing · - · the red gift box is gone, the person's mouth is open
+22 · gone · was · right · a thing · - · The red cube with white stripes that was in the bottom left corner is gone.
+22 · gone · now · right · a thing · - · the red and white box on the table is gone, somebody's mouth is open
+23 · gone · was · WRONG · - · - · -
+23 · gone · now · right · a thing · - · the person's mouth is open, the papers are lower
+24 · gone · was · right · a thing · - · the red box on the left is gone, the person's mouth is now closed
+24 · gone · now · right · a thing · - · the red box is gone, somebody's mouth is open
+25 · gone · was · right · a thing · - · the red and white striped box on the left is gone
+25 · gone · now · right · a thing · - · the red and white box is gone from the desk
+26 · gone · was · right · a thing · - · the somebody's eyes are closed now, they were open before
+26 · gone · now · right · a thing · - · the red blocks are gone, the somebody's eyes are closed and mouth is open differently
+27 · gone · was · right · a thing · - · the somebody has moved their head to look up and to the left, their mouth is now open, and the red block on the left is no longer visible.
+27 · gone · now · right · a thing · - · the person looks up and to the left, the red block is gone
+28 · gone · was · right · a thing · - · the red box is gone, a person is walking in the background
+28 · gone · now · WRONG · - · who · a person walking appeared in the background grass
+29 · gone · was · right · a thing · - · the red block object on the bottom left is gone now
+29 · gone · now · right · a thing · - · the red cube object in the lower left corner is gone
+30 · gone · was · right · a thing · - · the red box on the left is gone, the person's eyes are closed now
+30 · gone · now · right · a thing · - · the red box is gone, the person's eyes are closed
+31 · gone · was · right · a thing · - · the person crossed their arms and looked directly at the camera with a slight smile.
+31 · gone · now · right · a thing · - · the red box is gone, the person moved slightly, arms are now crossed
+32 · gone · was · right · a thing · - · the red and white striped box on the left has left, the somebody has uncrossed their arms and placed their hands on the table
+32 · gone · now · right · a thing · - · the red and white striped box is gone from the table, the person's hands are clasped together, and the person is smiling.
+33 · gone · was · right · a thing · - · the red box on the lower left is gone, the man's mouth is open now.
+33 · gone · now · right · a thing · - · the red gift box on the left is gone, the person's mouth is open
+34 · gone · was · right · a thing · - · the red and white box on the left is gone, the person's mouth is open.
+34 · gone · now · right · a thing · - · the red and white striped object on the left is gone
+35 · gone · was · right · a thing · - · the red and white block on the left is gone, the person's mouth is slightly open
+35 · gone · now · right · a thing · - · the red box is gone, the man's mouth is open
+36 · gone · was · right · a thing · - · the red and white striped box on the left is gone now.
+36 · gone · now · right · a thing · - · the red box is gone, the person's mouth is open
+37 · gone · was · right · a thing · - · the red gift box on the bottom left is gone
+37 · gone · now · right · a thing · - · the red and white striped object on the left is gone
+38 · gone · was · right · a thing · - · the red and white box that was on the bottom left is gone now
+38 · gone · now · right · a thing · - · the red and white box is gone
+39 · gone · was · right · a thing · - · the somebody's hands are unclasped and resting on the desk, their mouth is slightly more open
+39 · gone · now · right · a thing · - · the person has opened their eyes and is looking forward
+40 · gone · was · right · a thing · - · the red and white block is gone, the person's mouth is open
+40 · gone · now · right · a thing · - · the red and white block is gone, somebody's mouth is open
+41 · gone · was · right · a thing · - · the red box on the left is gone, the person is looking down now instead of up
+41 · gone · now · right · a thing · - · the red box is gone, the person looks down and smiles
+42 · gone · was · right · a thing · - · the red and white striped box on the left is gone; the person's hand is down and eyes are closed
+42 · gone · now · right · a thing · - · the red and white striped box is gone from the table
+43 · gone · was · right · a thing · - · The somebody moved their hands from out of view to clasping them together in front of their chest.
+43 · gone · now · WRONG · - · - · the person moved their hands from out of sight to clasped on the desk
+44 · gone · was · right · a thing · - · the red and white box that was on the desk is gone.
+44 · gone · now · right · a thing · - · the red and white box is gone from the bottom left corner
+45 · gone · was · WRONG · - · - · -
+45 · gone · now · WRONG · - · - · -
+
+| case | was: right | now: right |
+|---|---:|---:|
+| gone | 42 of 45 | 40 of 45 |
+
+Its words tell of what was drawn there: gone, was 36 of 45, now 36 of 45
+
+Both lines with a yes or a no: 43 of 43 answers of `now` that say something is different.
