@@ -3,6 +3,7 @@
 
     URL=… KEY=… python3 -B a_new_thought.py RECORD --day YYYY-MM-DD [--each 50] [--ways now,told,line,short]
     python3 -B a_new_thought.py RECORD --day YYYY-MM-DD --check     # how many moments, and how often the lamp thought the same again in them; no model
+    URL=… KEY=… python3 -B a_new_thought.py RECORD --day YYYY-MM-DD --chain 25 [--ways now,line]     # step after step, each with what it has just thought itself
     python3 -B a_new_thought.py --test
 
 RECORD, the model, the stand-in for the picture and who is asked are with_me.py's, beside this folder: people's words go to the thinking's own model alone, and numbers alone are printed.
@@ -12,7 +13,10 @@ Real moments begun by the clock, spread over the day, each asked in every way, i
 - `line`: and `thought:` says that it is to be a new one
 - `short`: and a line with nothing to say is left out, where today it is written with "nothing"
 *New* is a thought that shares less than most of its words with each of the last ten minutes (`what_it_sees.alike`). *Of what is there*: it shares a word with the moment or what it sees.
-**Bars, before any run:** new in 9 of 10 · of what is there no fewer than `now`, less 1 in 20 · moves and words no more than `now`, plus 1 in 20 · for `short`: a whole answer in every one, and a quarter sooner than `line`."""
+**Bars, before any run:** new in 9 of 10 · of what is there no fewer than `now`, less 1 in 20 · moves and words no more than `now`, plus 1 in 20 · for `short`: a whole answer in every one, and a quarter sooner than `line`.
+
+**`--chain`:** the model writes again what it sees it wrote: sent its own records it had one thought for 855 steps (25 Dec, #12964), and no single moment shows that. So from four real moments, spread over the day,
+it goes on by itself: the moment stays as it is, and each step gets the notes and, but for `now`, the thoughts of the steps before it. **Bar: new in 9 of 10, and in no chain under 8 of 10.**"""
 import argparse
 import collections
 import datetime
@@ -103,6 +107,39 @@ def tell(sums, took, ways):
     return sums
 
 
+def chain(picked, ways, steps, was, new, ask=with_me.call):
+    """The same moment on and on, with its own notes and thoughts of before."""
+    print("| | chain | steps | a new thought | moves or says something |\n|---|---:|---:|---:|---:|")
+    out = collections.Counter()
+    for n, one in enumerate(picked):
+        for way in ways:
+            had, notes, news, does, of = [], None, 0, 0, 0
+            for _ in range(steps):
+                here = {**one, "before": had}
+                messages = asked(here, way, was, new)
+                if notes is not None:
+                    for message in messages[1:]:
+                        message["content"] = re.sub(r'Your notes from your last step: "[^"]*"', lambda _: f'Your notes from your last step: "{notes}"', message["content"])
+                try:
+                    text = ask(messages, one["model"])
+                except (OSError, ValueError, KeyError) as why:
+                    print(f"call failed: {type(why).__name__} {getattr(why, 'code', '')}: this chain ends", flush=True)
+                    if isinstance(why, urllib.error.HTTPError) and why.code < 500:
+                        return out
+                    break
+                thought = what_it_sees.field(text, "thought").replace('"', "'")
+                notes = what_it_sees.field(text, "my notes").replace('"', "'")
+                of += 1
+                news += judged(here, thought)[0]
+                does += any(kind in (*with_me.MOVES, "talk", "when they turn to me") for kind in with_me.wishes(text) or ())
+                had.append(thought)
+            out[way, "new"] += news
+            out[way, "of"] += of
+            print(f"| {way} | {n + 1} | {of} | {news} | {does} |", flush=True)
+    print(" · ".join(f"{way}: new in {out[way, 'new']} of {out[way, 'of']}" for way in ways))
+    return out
+
+
 def test():
     was, new = with_me.texts(with_me.HERE / "was"), with_me.texts(with_me.LAMP / "thought")
     one = {"at": 60_000, "messages": [("system", was["character"] + "\n" + was["steps"] + "\n\n" + was["manners"] + "\n\n" + was["record"]), ("user", "Now. A red cup.")], "seeing": "a cup", "own": (1, 0, None), "turned": False, "seen": True,
@@ -111,6 +148,9 @@ def test():
     assert NEW in asked(one, "line", was, new)[0]["content"] and LEFT_OUT in asked(one, "short", was, new)[0]["content"] and NEW not in asked(one, "told", was, new)[0]["content"]
     sums = run([one] * 4, list(WAYS), was, new, lambda messages, _: "thought: " + ("the cup casts a long shadow" if NEW in messages[0]["content"] else "is that red cup new") + "\nactions: none")
     assert [sums[way, "new"] for way in WAYS] == [0, 0, 4, 4] and sums["line", "there"] == 4 and sums["now", "whole"] == 4, sums
+    turns = iter(["the cup casts a long shadow", "why is the window open", "why is the window open"])
+    out = chain([{**one, "before": []}], ["line"], 3, was, new, lambda messages, _: f"thought: {next(turns)}\nmy notes: x\nactions: none")
+    assert (out["line", "new"], out["line", "of"]) == (2, 3), out
     print("ok")
 
 
@@ -120,6 +160,7 @@ def main():
     given.add_argument("--day")
     given.add_argument("--each", type=int, default=50)
     given.add_argument("--ways", default=",".join(WAYS))
+    given.add_argument("--chain", type=int, default=0)
     given.add_argument("--check", action="store_true")
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
@@ -134,6 +175,8 @@ def main():
         return None
     if not os.environ.get("KEY"):
         sys.exit("ended before the first call: KEY is not set")
+    if given.chain:
+        return chain(with_me.spread(found, 4), [way for way in WAYS if way in given.ways.split(",")], given.chain, was, new)
     return run(picked, [way for way in WAYS if way in given.ways.split(",")], was, new)
 
 
