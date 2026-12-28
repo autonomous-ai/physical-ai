@@ -1,0 +1,11 @@
+30 of 192
+60 of 192
+90 of 192
+120 of 192
+150 of 192
+180 of 192
+
+| | as_was | unwritten | silent |
+|---|---:|---:|---:|
+| call: kept | 0 of 0 | 35 of 48 | 40 of 48 |
+| no call: turned away | 0 of 0 | 37 of 48 | 36 of 48 |
