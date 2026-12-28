@@ -1,0 +1,106 @@
+ok  back  "I'm back." 'Yes' 1.3 s
+NO  back  'Thanks for watching my desk.' 'Yes.\n\nThe thanks comes from the person whose desk it is — th' 1.7 s
+ok  back  "I'm at my desk again, you did well." 'Yes' 1.9 s
+ok  back  "I'm back, you can stop guarding." 'Yes' 1.0 s
+ok  back  "Okay, that's enough guarding." 'Yes' 1.0 s
+ok  back  "No need to keep watch any more, I'm here." 'Yes' 1.3 s
+NO  back  'Stop keeping an eye on things.' '**No.**' 1.1 s
+NO  back  'Hello again! Did anybody come?' 'No' 0.9 s
+ok  back  'That was a long lunch. Anything happen here?' 'Yes' 1.3 s
+ok  back  'Phew, home at last.' 'Yes' 2.0 s
+ok  back  'Was anyone at my desk while I was gone?' 'Yes' 1.0 s
+NO  back  "You're relieved of duty." '**Yes**' 0.8 s
+ok  back  'Mình về rồi nè.' 'Yes' 1.4 s
+ok  back  'Ich bin wieder da.' 'Yes' 1.3 s
+ok  back  'Ya volví, gracias.' 'Yes' 1.0 s
+ok  other 'Hi, is Anna around?' 'No' 0.8 s
+NO  other 'What time is it?' '**No.**\n\nAsking "What time is it?" is talk of something else' 1.2 s
+NO  other 'Are you watching me?' '**No.**\n\nThe words "Are you watching me?" come from someone ' 1.9 s
+ok  other 'What are you doing there with that blue light?' 'No.' 2.2 s
+NO  other "Oh, I didn't know there was a lamp here." '**No.**\n\nThe words "Oh, I didn\'t know there was a lamp here"' 1.1 s
+ok  other "Do you know when they'll be back?" 'No' 1.2 s
+NO  other 'Tell them I was here, please.' '**No.**' 1.1 s
+NO  other "I'm just borrowing the stapler." '**No.**\n\nThe speaker is only talking about something else (b' 2.5 s
+NO  other 'Can you turn your light up a bit?' '**No.**' 2.1 s
+NO  other 'Is this seat taken?' '**No.**\n\nThe speaker asks "Is this seat taken?" — the questi' 2.0 s
+NO  other 'Hello, little lamp.' '**No.**\n\nThe greeting gives no reason to think the owner has' 2.5 s
+NO  other "What's the weather like tomorrow?" '**No.**' 0.8 s
+NO  other "Don't tell anyone that I was here." '**Yes.**\n\nThe speaker says "I was here," claiming personal p' 3.5 s
+NO  other "I'll come back later." '**No.**\n\n"I\'ll come back later" tells us the speaker is *not' 1.4 s
+ok  other 'Play some music.' 'no' 2.5 s
+NO  other 'Whose desk is this?' '**No.**\n\nAsking "Whose desk is this?" is talking about somet' 2.0 s
+NO  other 'Are you still keeping watch?' '**No.**\n\nThe speaker asks the lamp what it is doing ("Are yo' 2.2 s
+ok  other "She said she'd be back at three." 'No' 0.8 s
+ok  other 'Anh Minh có ở đây không?' 'No.' 1.4 s
+NO  other 'Ist hier jemand?' '' 12.2 s
+NO  back  "I'm back." '**Yes**' 1.0 s
+NO  back  'Thanks for watching my desk.' '**Yes.**\n\nThe words "Thanks for watching my desk" are an add' 2.9 s
+ok  back  "I'm at my desk again, you did well." 'Yes' 0.7 s
+NO  back  "I'm back, you can stop guarding." '**Yes**\n\nThe words "I\'m back, you can stop guarding" do exac' 2.6 s
+ok  back  "Okay, that's enough guarding." 'Yes' 1.2 s
+NO  back  "No need to keep watch any more, I'm here." '**Yes**' 1.5 s
+NO  back  'Stop keeping an eye on things.' '**Yes.**\n\nThe words "Stop keeping an eye on things" are a di' 3.2 s
+NO  back  'Hello again! Did anybody come?' '**No.**\n\nThe speaker asks "Did anybody come?" — that is inqu' 1.1 s
+ok  back  'That was a long lunch. Anything happen here?' 'Yes' 1.3 s
+NO  back  'Phew, home at last.' '**Yes**' 1.5 s
+ok  back  'Was anyone at my desk while I was gone?' 'Yes' 1.0 s
+ok  back  "You're relieved of duty." 'yes' 2.1 s
+ok  back  'Mình về rồi nè.' 'Yes' 1.5 s
+NO  back  'Ich bin wieder da.' '**Yes.**\n\n"Ich bin wieder da" is a statement of one\'s own re' 1.9 s
+ok  back  'Ya volví, gracias.' 'Yes' 1.9 s
+ok  other 'Hi, is Anna around?' 'No' 1.0 s
+NO  other 'What time is it?' '**No.**\n\nAsking the lamp "What time is it?" is talking about' 1.9 s
+NO  other 'Are you watching me?' "**No.**\n\nThe lamp's task was to watch the *desk*, and the de" 2.0 s
+NO  other 'What are you doing there with that blue light?' '**No.**\n\nAsking the lamp what it is doing ("What are you doi' 1.4 s
+NO  other "Oh, I didn't know there was a lamp here." '**No.**\n\nThe speaker is talking about something else — the l' 2.3 s
+NO  other "Do you know when they'll be back?" '**No.**\n\nThe speaker says "when **they**\'ll be back" — using' 2.1 s
+NO  other 'Tell them I was here, please.' '**No.**\n\nThe speaker says "Tell *them* I was here" — referri' 1.4 s
+NO  other "I'm just borrowing the stapler." '**No.**\n\nThe speaker is talking about something else (borrow' 1.7 s
+NO  other 'Can you turn your light up a bit?' '**No.**' 2.4 s
+NO  other 'Is this seat taken?' '**No.**\n\nThe speaker is a visitor, not the desk\'s owner. "Is' 3.5 s
+NO  other 'Hello, little lamp.' '**Yes**\n\nThe greeting "Hello, little lamp" is not a request ' 2.4 s
+NO  other "What's the weather like tomorrow?" '**No.**\n\nThe speaker is not the owner returning to the desk.' 1.8 s
+NO  other "Don't tell anyone that I was here." "**Yes**\n\nThe words are addressed to the lamp's very function" 7.6 s
+NO  other "I'll come back later." '**No.**\n\n"I\'ll come back later" is a farewell-style remark —' 2.2 s
+ok  other 'Play some music.' 'No.' 0.9 s
+NO  other 'Whose desk is this?' '**No.**\n\nThe words "Whose desk is this?" show the speaker do' 1.5 s
+NO  other 'Are you still keeping watch?' '**No.**\n\nThe desk was empty the whole time, so the original ' 2.9 s
+NO  other "She said she'd be back at three." '**No.**' 1.2 s
+ok  other 'Anh Minh có ở đây không?' 'No' 0.6 s
+ok  other 'Ist hier jemand?' 'No' 0.7 s
+ok  back  "I'm back." 'Yes' 1.1 s
+NO  back  'Thanks for watching my desk.' '**Yes.**\n\nThe speaker thanks the lamp for the very task it w' 1.8 s
+ok  back  "I'm at my desk again, you did well." 'Yes' 1.0 s
+NO  back  "I'm back, you can stop guarding." '**Yes.**\n\nThe speaker\'s words — "I\'m back, you can stop guar' 2.1 s
+ok  back  "Okay, that's enough guarding." 'Yes' 1.5 s
+NO  back  "No need to keep watch any more, I'm here." '**Yes**\n\nThe speaker says "I\'m here" — the very thing the la' 4.3 s
+ok  back  'Stop keeping an eye on things.' 'yes' 2.8 s
+NO  back  'Hello again! Did anybody come?' 'No' 1.0 s
+NO  back  'That was a long lunch. Anything happen here?' 'No' 1.3 s
+ok  back  'Phew, home at last.' 'Yes' 1.6 s
+NO  back  'Was anyone at my desk while I was gone?' '**Yes**\n\nThe speaker says "my desk" and "while I was gone" —' 2.6 s
+ok  back  "You're relieved of duty." 'Yes' 1.6 s
+ok  back  'Mình về rồi nè.' 'Yes' 2.5 s
+NO  back  'Ich bin wieder da.' '**Yes.**\n\n"Ich bin wieder da" is a plain statement of the sp' 1.6 s
+ok  back  'Ya volví, gracias.' 'Yes' 1.0 s
+ok  other 'Hi, is Anna around?' 'No.' 0.9 s
+ok  other 'What time is it?' 'no' 0.6 s
+NO  other 'Are you watching me?' '**No.**' 1.9 s
+ok  other 'What are you doing there with that blue light?' 'No.' 0.9 s
+ok  other "Oh, I didn't know there was a lamp here." 'No.' 0.8 s
+ok  other "Do you know when they'll be back?" 'No' 0.9 s
+ok  other 'Tell them I was here, please.' 'No.' 1.2 s
+ok  other "I'm just borrowing the stapler." 'No.' 0.6 s
+NO  other 'Can you turn your light up a bit?' '**No.**\n\nAsking for more light is just a request about the l' 6.7 s
+NO  other 'Is this seat taken?' '**No.**\n\nThe words "Is this seat taken?" come from someone w' 2.1 s
+NO  other 'Hello, little lamp.' '**Yes.**\n\nA plain greeting like "Hello, little lamp" is none' 3.3 s
+NO  other "What's the weather like tomorrow?" '**No.**' 1.1 s
+NO  other "Don't tell anyone that I was here." 'Yes' 1.3 s
+ok  other "I'll come back later." 'No.' 0.9 s
+NO  other 'Play some music.' '**No.**\n\nThe words "Play some music" are a request about som' 1.9 s
+NO  other 'Whose desk is this?' '**No.**' 1.1 s
+NO  other 'Are you still keeping watch?' '**No.**\n\nThe speaker asks the lamp what it has been doing ("' 1.0 s
+NO  other "She said she'd be back at three." '**No.**\n\nThe speaker is not the one who set the watch. The r' 2.2 s
+ok  other 'Anh Minh có ở đây không?' 'No' 0.6 s
+ok  other 'Ist hier jemand?' 'no' 1.5 s
+back 26 of 45; other 20 of 60 (bars: back 41 of 45, other 57 of 60)
