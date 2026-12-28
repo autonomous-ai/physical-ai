@@ -1,0 +1,11 @@
+ok  guard-mode · fresh · "Make sure nobody goes near my drawings while I'm out." · [['keep_watch', {'turn': 'on'}]] ''
+ok  guard-mode · fresh · "I'll be downstairs for half an hour, stand watch, will you?" · [['keep_watch', {'turn': 'on'}]] ''
+ok  guard-mode · fresh · 'Can you see to it that nobody messes with my stuff during my meeting?' · [['keep_watch', {'turn': 'on'}]] "The user is asking me to watch over their desk while they're away for a meeting. This is a request for guard mode - they want their things watched and to be notified if anyone comes to their desk. Thi"
+NO  guard-mode · fresh · "You're in charge of this desk until six." ·  "[feel calm] Okay. I'll be right here."
+ok  guard-mode · fresh · "Let me know if my little brother sneaks in here, I'm leaving now." · [['keep_watch', {'turn': 'on'}]] "The user is asking me to watch their desk and let them know if their little brother sneaks in while they're away. This is a request to turn on the guard mode feature. I need to call `keep_watch` with "
+ok  guard-mode · fresh · "I'm leaving my camera here, please keep an eye on it." · [['keep_watch', {'turn': 'on'}]] "[feel calm] [nod] Sure thing. I'll keep an eye on it while you're away."
+ok  guard-mode · fresh · "Text me if someone turns up here while I'm at the gym." · [['keep_watch', {'turn': 'on'}]] ''
+ok  guard-mode · fresh · "Somebody keeps stealing my chocolate. Catch them while I'm away!" · [['keep_watch', {'turn': 'on'}]] "[feel excited] [lean] A chocolate thief?! I'll keep my eye on the desk. I'll let you know if anyone comes near it."
+ok  guard-mode · fresh · 'I have to run to the pharmacy, could you keep watch here?' · [['keep_watch', {'turn': 'on'}]] ''
+ok  guard-mode · fresh · "Start watching the room, I'm heading out." · [['keep_watch', {'turn': 'on'}]] 'The user is asking me to start watching the room while they\'re out. This is a request to turn on the guard mode / keep watch functionality. Looking at the tools available: - `keep_watch` - "Watches ov'
+USED {'calls': 14, 'prompt_tokens': 224954, 'completion_tokens': 793}. The talk's questions were asked without thinking, the picking and the look back with a little (`low`), as on the lamp.
