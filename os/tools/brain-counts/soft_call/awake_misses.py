@@ -96,11 +96,14 @@ def playback(case):
             if b.get("ago_ms") is not None and start - 300 <= at - b["ago_ms"] <= start + 2600:
                 heard.append(float(b["score"]))
         line = b.get("line")
-        if not line or topic not in ("hearing/turn", "hearing/line"):
+        if not line or topic != "hearing/line":
             continue
+        # As in called.py, noise can open the turn before playback. Only
+        # words already present put this line in the previous conversation.
         if at <= start - 300:
-            old.add(line)
-        elif topic == "hearing/line" and line not in old and (at < end + 6000 or line in lines):
+            if b.get("words"):
+                old.add(line)
+        elif line not in old and (at < end + 6000 or line in lines):
             lines[line].append(b)
     return start, rows, lines, scores, heard
 

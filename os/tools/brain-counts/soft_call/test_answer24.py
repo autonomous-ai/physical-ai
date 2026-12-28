@@ -19,6 +19,20 @@ class TestAnswer24(unittest.TestCase):
         self.assertEqual(list(link("voice/line", dict(by="computer", answers="a"))), [])
         self.assertEqual(list(link("call/verdict", dict(line="a", settled=False))), [])
 
+    def test_turn_opened_before_play_but_first_words_during_it(self):
+        turn = event("hearing/turn", 100, line="a")
+        empty = event("hearing/line", 300, line="a", words="")
+        for prefix in ((turn,), (empty,), (turn, empty)):
+            with self.subTest(prefix=prefix):
+                name, result = evidence(play(*prefix, LINE), {"a": [(3500, "played")]}, set())
+                self.assertEqual(name, "Y>Y")
+                self.assertEqual(result["full"], [(3500, "played")])
+
+    def test_earlier_speech_cannot_supply_an_answer(self):
+        early = event("hearing/line", 300, line="a", words="already speaking")
+        self.assertEqual(evidence(play(early, LINE), {"a": [(3500, "played")]}, set()),
+                         ("no-text", {}))
+
     def test_ambiguity(self):
         other = event("hearing/line", line="b", words="another voice")
         self.assertEqual(evidence(play(LINE, other), {}, set()), ("split", {}))

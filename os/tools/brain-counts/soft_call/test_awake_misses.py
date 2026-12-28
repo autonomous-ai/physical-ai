@@ -39,6 +39,7 @@ class TestAwake(unittest.TestCase):
 
     def test_other_line_and_previous_turn(self):
         c = play(ANSWER, LINE, event("hearing/turn", 500, line="a"),
+                 event("hearing/line", 600, line="a", words="earlier speech"),
                  event("hearing/line", line="b", final=True, words_unknown=True),
                  event("mind/decision", cause_id="a", said=True, also=["b"]))
         self.assertEqual(trace(c)[2], [("unknown>unknown", "?", "also", False)])
