@@ -130,18 +130,24 @@ def tellings(found):
     for name, its in lines.items():
         for line in its:
             whose[line].add(DUE.match(name).groups())
-    # A line is one, with the pause between its ring and its words in it.
-    spans = lambda those: stretches([(min(piece[2] for piece in played[line]), max(piece[3] for piece in played[line])) for line in those])
-    timers = {name: spans(its) for name, its in lines.items()}
-    others = spans(line for line in played if line not in whose)
+    others = [[line] for line in played if line not in whose]
     out = []
     for key, at in sorted(due.items(), key=lambda one: one[1]):
         its = [name for _, name in sorted(told.get(key, []))]
         mine = lines[its[0]] if its else []
         first = (says.get(its[0]) or its)[0] if its else None
         heard = first_heard(played[first]) if first in played else None
-        over = lambda spans: max((end for start, end in spans if start <= at < end), default=None)
-        behind = over([span for name, its_spans in timers.items() if name not in its and not set(lines[name]) & set(mine) for span in its_spans])
+
+        def over(those):
+            """The end of the last that sounded of whatever was under way as this fell due, before this was heard: a story may go on behind it. A line is one, with the pause between its ring and its words."""
+            ends = []
+            for its_lines in those:
+                pieces = [played[line] for line in its_lines]
+                if any(start <= at < end for start, end in stretches([(min(piece[2] for piece in line), max(piece[3] for piece in line)) for line in pieces])):
+                    ends += [piece[3] for line in pieces for piece in line if heard is None or piece[2] < heard]
+            return max((end for end in ends if end > at), default=None)
+
+        behind = over([lines[name] for name in lines if name not in its and not set(lines[name]) & set(mine)])
         spoke, state = over(others), next((how for since, how in reversed(turns) if since <= at), None)
         waited = behind or spoke or at
         why = ("no telling of its own" if not its else "its sound isn't named here" if not mine else "its start isn't in the record" if heard is None
@@ -234,6 +240,11 @@ def test():
     assert tell(made([(10, 12.1)], others=[(9, 12)]))[ITS_OWN] == (1, None)
     for state, kind in (("speaking", THEIRS), ("pausing", THEIRS), ("resumed", THEIRS), ("ended", ALONE), ("goes_on", ALONE)):
         assert tell(sorted(made([(10, 13)]) + [(9000, "hearing/turn", {"state": state, "since_us": 9_000_000})], key=lambda row: row[0]))[kind][0] == 1, state
+    # A story under way stops for it at 12 and goes on behind it.
+    story = lambda start, end: (round(end * 1000), "speaker/played", {"of": "s-1", "from": round(start * RATE), "to": round(end * RATE), "start_us": round(start * 1e6), "end_us": round(end * 1e6), "level": 0.5})
+    out = tell(sorted(made([(10, 12.1)]) + [story(5, 12), story(15, 40)], key=lambda row: row[0]))
+    has(out, why=[None])
+    assert out[ITS_OWN] == (1, None)
     # A sound before the words counts if it was played, whole, and louder than nothing.
     has(tell(made(ten, ring=0)), rings=0)
     # A silent ring: it's heard with its words, 0.9 s late.
