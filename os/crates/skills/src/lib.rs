@@ -14297,7 +14297,10 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 39);
+        // Counted, not written down: a number here was wrong at each join of two heads that take a skill out.
+        let folders = fs::read_dir(&root).unwrap().flatten();
+        let folders = folders.filter(|entry| entry.path().join("skill.toml").exists());
+        assert_eq!(all.len(), folders.count());
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14335,9 +14338,9 @@ not a name!
         }
         let full = Parts::read(dir.path(), None);
         assert_ne!(partial, full);
-        let mut skills = all;
+        let mut skills = all.clone();
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 39);
+        assert_eq!(skills.len(), all.len());
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus
