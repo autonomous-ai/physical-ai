@@ -2974,12 +2974,11 @@ impl Mind {
                 return stopped;
             }
             if !heard.is_empty() && self.newest.load(Ordering::SeqCst) == turn {
-                for say in &heard {
-                    let mut bits = answer.marks.push(say);
-                    bits.extend(answer.marks.finish());
-                    if !self.send_bits(answer, bits).await {
-                        return quiet::CUT;
-                    }
+                // As one text: said one by one, the second began without a space.
+                let mut bits = answer.marks.push(&heard.join(" "));
+                bits.extend(answer.marks.finish());
+                if !self.send_bits(answer, bits).await {
+                    return quiet::CUT;
                 }
                 self.whole_so_far(answer, told).await;
             }
