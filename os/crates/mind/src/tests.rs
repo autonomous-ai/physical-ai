@@ -31042,7 +31042,7 @@ fn a_fold_only_opens_its_question_with_a_completed_run() {
         assert!(!asked_first::ask_them(&mut failed, "whether to turn off"));
         let next = failed["next"].as_str().unwrap();
         assert_eq!(next.contains("[quiet]"), why.ends_with("_warned"));
-        assert!(next.contains("hold"));
+        assert!(next.contains("hands clear") && next.contains("could drop"));
     }
 }
 
@@ -31078,7 +31078,10 @@ async fn a_fold_warning_reaches_the_talk_only_as_already_said_when_completed() {
         hear(&mind, from("7", "I'm unplugging you.")).await;
         let last = json!(model.asked()[1].messages.last().unwrap()).to_string();
         assert_eq!(last.contains("skill already said"), spoken, "{last}");
-        assert!(last.contains("hold"), "{last}");
+        assert!(
+            last.contains("hands clear") && last.contains("could drop"),
+            "{last}"
+        );
         assert!(mind.asked_first.lock().unwrap().is_empty());
     }
 }

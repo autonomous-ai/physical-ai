@@ -11258,7 +11258,7 @@ mod tests {
             pai_skills::UnplugLines {
                 folding: "Please leave me plugged in while I fold my arm.".into(),
                 ready: "My arm is folded. You can unplug me now.".into(),
-                failed: "I can't fold my arm right now. If you have to unplug me, hold my head while you do."
+                failed: "I couldn't fold my arm. Please keep your hands clear. My arm could drop if I lose power."
                     .into(),
                 stay: "Okay, I'll stay.".into(),
                 timeout: "I'm still plugged in, so I'm getting back up.".into(),
@@ -11648,11 +11648,20 @@ mod tests {
         };
         let not_yet = pai_skills::lines::UNPLUG_FAILED;
         assert_eq!(asked(exact(not_yet, 5)), not_yet, "no language is set");
-        for (language, begins) in [("en", "I can't fold"), ("da", "Jeg"), ("vi", "Mình")] {
+        for (language, hands_clear) in [
+            ("en", "keep your hands clear"),
+            ("ja", "手を近づけないで"),
+            ("zh", "请把手移开"),
+            ("ko", "손을 가까이 대지 마세요"),
+            ("fr", "Gardez vos mains à distance"),
+            ("es", "mantén las manos alejadas"),
+            ("da", "Hold hænderne væk"),
+            ("vi", "để tay tránh xa"),
+        ] {
             kept.publish_json(1, &json!({ "language": language }))
                 .unwrap();
             let said = asked(exact(not_yet, 5));
-            assert!(said.starts_with(begins), "{language}: {said}");
+            assert!(said.contains(hands_clear), "{language}: {said}");
             assert_eq!(asked(json!({"text": not_yet})), not_yet);
             assert_eq!(
                 asked(json!({"text": "Two new mails.", "exact": true})),
@@ -11690,7 +11699,7 @@ mod tests {
         say_unplug_failure("prepare-unplug", &sockets);
         let asked = serving.join().unwrap();
         assert!(
-            asked.contains("đỡ đầu mình") && !asked.contains(not_yet),
+            asked.contains("để tay tránh xa") && !asked.contains(not_yet),
             "{asked}"
         );
     }

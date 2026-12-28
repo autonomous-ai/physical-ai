@@ -704,8 +704,8 @@ pub fn ask_them(result: &mut Value, whether: &str) -> bool {
     }
     result["next"] = match result["why"].as_str() {
         Some("body_unavailable_warned" | "not_confirmed_warned") =>
-            "The skill already said it couldn't fold and to hold its head if they must unplug it. No question. If that was all, write only [quiet].",
-        _ => "No confirmed fold. Keep power connected. If they must unplug, tell them to hold your head while they do. Do not ask about turning off or claim readiness.",
+            "The skill already said it couldn't fold, asked them to keep their hands clear and warned that the arm could drop if power is lost. No question. If that was all, write only [quiet].",
+        _ => "No confirmed fold. Keep power connected. Tell them to keep their hands clear because your arm could drop if you lose power. Do not ask about turning off or claim readiness.",
     }.into();
     false
 }
