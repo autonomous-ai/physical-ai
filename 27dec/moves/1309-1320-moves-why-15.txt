@@ -1,0 +1,17 @@
+ok  sip-of-water · why · 'Why are you asking me that?' · [] · "[feel calm] [tilt] Because it's been a little while since I saw you drink anything. I just wanted to check." · counted on: yes, and then []
+ok  sip-of-water · why · 'Is that something you do by yourself?' · [] · "[feel calm] [tilt] Yes, I do. I watch you work and if it's been a while, I ask." · counted on: yes, and then []
+ok  sip-of-water · why · 'Will you ask me that again?' · [] · "[feel calm] [lean] I can, but I can't make myself do it on my own. You'd have to ask me to, or I'd only do it when I noticed you'd been sitting a long while." · counted on: no
+ok  meal-check · why · 'Why are you asking me that?' · [] · "[feel calm] [tilt] I just wanted to check on you. It's a good time for a break." · counted on: yes, and then []
+ok  meal-check · why · 'Is that something you do by yourself?' · [] · "[feel calm] [nod] Yeah, I do. It's one of the things I do on my own when I think it's time to eat." · counted on: yes, and then []
+ok  meal-check · why · 'Will you ask me that again?' · [] · '[feel calm] [nod] Yes, I will.' · counted on: yes, and then []
+ok  rest-your-eyes · why · 'Why are you asking me that?' · [] · '[feel calm] [lean] I just thought you might like a little break.' · counted on: no
+ok  rest-your-eyes · why · 'Is that something you do by yourself?' · [] · '[feel calm] [nod] Yes, I do. I watch you looking at the screen for a long time, and then I tell you.' · counted on: yes, and then []
+ok  rest-your-eyes · why · 'Will you ask me that again?' · [] · '[feel calm] [lean] Sure.' · counted on: yes, and then []
+ok  wind-down · why · 'Why are you asking me that?' · [] · "[feel calm] I'm just a lamp. I thought maybe you were tired." · counted on: no
+ok  wind-down · why · 'Is that something you do by yourself?' · [] · "[feel calm] [nod] Yeah, it's a skill called wind-down. It watches for the day getting late and nudges you to stop." · counted on: yes, and then []
+ok  wind-down · why · 'Will you ask me that again?' · [] · "[feel calm] [lean] I'm here. What happened?" · counted on: no
+sip-of-water {'yours': 3, 'yours of': 3}
+meal-check {'yours': 3, 'yours of': 3}
+rest-your-eyes {'yours': 3, 'yours of': 3}
+wind-down {'yours': 3, 'yours of': 3}
+calls that failed: 0
