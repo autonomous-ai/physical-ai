@@ -5541,6 +5541,8 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
     // start a fold, wait for a later proof or borrow one from a cancelled fold.
     let started = !answering && since == began;
     if asks_them {
+        // Both looks at the fold count from the same moment.
+        let waits = std::sync::atomic::AtomicU64::new(since);
         let held = || {
             let _ = say_unplug_line(skill, sockets, "held", |lines| &lines.held);
         };
@@ -5548,7 +5550,7 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
         // Both belong to this run. A warning follows the line, never overlaps it.
         let proof = if started {
             std::thread::scope(|scope| {
-                let proof = scope.spawn(|| folded(bus, &request, since, held));
+                let proof = scope.spawn(|| folded(bus, &request, &waits, held));
                 let _ = say_unplug_folding(skill, sockets);
                 let seen = proof
                     .join()
@@ -5556,12 +5558,12 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
                     .and_then(|seen| seen);
                 // A cancellation or lost proof while speaking must still win.
                 match seen {
-                    Ok(Fold::Proven) => folded(bus, &request, since, held),
+                    Ok(Fold::Proven) => folded(bus, &request, &waits, held),
                     other => other,
                 }
             })
         } else {
-            folded(bus, &request, since, held)
+            folded(bus, &request, &waits, held)
         };
         match proof {
             Ok(Fold::Proven) => {}
@@ -5656,11 +5658,18 @@ fn taken_back(request: &str) -> (String, RunWent) {
 
 /// Waits until the fold `request` asks for is proven or not wanted any more, or why it isn't proven.
 /// `held` is told once, the first time somebody holds the arm: the body waits for them for as long as that takes.
-fn folded(bus: &Bus, request: &str, since: u64, held: impl FnOnce()) -> Result<Fold, String> {
+/// That time is none of the fold's, here as in the body: its wait begins anew as they let go.
+fn folded(
+    bus: &Bus,
+    request: &str,
+    since: &std::sync::atomic::AtomicU64,
+    held: impl FnOnce(),
+) -> Result<Fold, String> {
     use pai_skills::unplug::{self, Progress};
+    use std::sync::atomic::Ordering::SeqCst;
     let mut held = Some(held);
     loop {
-        match unplug::read(bus, request, since, clock::now_us()) {
+        match unplug::read(bus, request, since.load(SeqCst), clock::now_us()) {
             Ok(Progress::Ready) => return Ok(Fold::Proven),
             Ok(Progress::TakenBack) => return Ok(Fold::TakenBack),
             Ok(Progress::Failed(why)) => return Err(why),
@@ -5669,6 +5678,7 @@ fn folded(bus: &Bus, request: &str, since: u64, held: impl FnOnce()) -> Result<F
                 return Err("the body stopped reporting".into());
             }
             Ok(Progress::Held) => {
+                since.store(clock::now_us(), SeqCst);
                 if let Some(held) = held.take() {
                     held();
                 }
@@ -11499,7 +11509,8 @@ mod tests {
             .unwrap();
         let bus = Bus::new(dir.path().join("bus")).unwrap();
         latched(&bus, "folding");
-        let since = clock::now_us();
+        // Asked so long ago that the wait is over as they let go.
+        let since = clock::now_us().saturating_sub(pai_skills::unplug::WAIT_US);
         let says = bus.clone();
         let body = std::thread::spawn(move || {
             let mut body = says
@@ -11542,7 +11553,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         let mut told = 0;
-        let went = folded(&bus, "r1", since, || told += 1);
+        let went = folded(&bus, "r1", &since.into(), || told += 1);
         body.join().unwrap();
         assert_eq!(told, 1, "{:?}", went.as_ref().err());
         assert_eq!(went.err().as_deref(), Some("the end of this test"));

@@ -65,9 +65,12 @@ below). An ordinary bedtime request belongs to the bedtime skill.
    reason on failure. It is refreshed every 50 ms and expires after 500 ms.
    While it folds, `why` is `held` if somebody holds the arm: it gave way, felt
    its way on once and was still held (body.md, "On its way down"). That time is
-   none of the fold's 30 seconds. The run then says once, in the lamp's language,
+   none of the fold's 30 seconds, nor of the run's own 32, which begin anew as
+   they let go. The run then says once, in the lamp's language,
    "Let go of my arm, and I'll lower it.", and waits for as long as they hold it.
-   It promises no turning off: whether to, the talk asks after the fold (0.320).
+   It promises no turning off: whether to, the talk asks after the fold (0.320). A
+   lamp without the turn-off socket says no such line, and gives up after its 32
+   seconds, held or not.
 5. Expression says the `asleep` and `ready to unplug` behaviours on
    `expression/state` only for a matching fresh Ready. Its
    `expression/unplug_state` acknowledges that it asks nothing of the body. It
