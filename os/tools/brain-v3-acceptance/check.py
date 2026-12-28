@@ -386,13 +386,15 @@ def world_in_call(request):
 
 def carries_stand(request, stand):
     """The world view in the call says `self.posture.stand` is `stand`: the word elsewhere
-    ("not standing", or a recalled line after the view) is no match."""
+    ("not standing", or a recalled line after the view) is no match. Since 27 Dec it stands there in words."""
+    if f"your body: {stand}" in request_text(request):
+        return True
     value = world_in_call(request)
     for key in ("self", "posture", "stand"):
         if not isinstance(value, dict):
             return False
         value = value.get(key)
-    return value == stand or f"your body: {stand}" in request_text(request).lower()
+    return value == stand
 
 
 # The checks every scene shares.
@@ -6909,6 +6911,12 @@ def scene_made_new_lamp(messages, report, args, requests):
 SKILL_SAID_WITHIN_US = 15_000_000
 
 
+def at_its_lowest(messages, asks):
+    """Whether one of these runs told that its light was left out as the lamp's own stood at the lowest level already: a shade dimmer would show nothing."""
+    return any(one.get("what") == "light" and one.get("why") == "at_its_lowest" for m in on(messages, "act/progress")
+               if m.payload.get("id") in asks for one in m.payload.get("undone") or [])
+
+
 def scene_made_skills(messages, report, args, requests):
     """Each skill the thinking picks by itself goes its whole way once: asked of `pai-act`, let through, run, worded by the talk from its own
     note and told why it was picked, and said. After that the question itself tells that it was done."""
@@ -6959,6 +6967,8 @@ def scene_made_skills(messages, report, args, requests):
                      for m in on(messages, "act/progress") if m.payload.get("id") in steps}.values())
         for part in case.get("parts", []):
             how = [status for what, status in ends if part in (what, what.split(".")[0])]
+            if part == "light" and not how and at_its_lowest(messages, run):
+                continue
             if how.count("done") != 1:
                 wrong.append(f"its {part} was made {how.count('done')} time(s): {how or 'not asked for'}")
         one_case(report, skill, wrong, f"{case['with']}: said once, {took or 0:.1f} s after his words, and the question tells it was done; {', '.join(f'{what} {status}' for what, status in ends) or 'no movement'}")
@@ -7031,7 +7041,7 @@ def scene_made_airs(messages, report, args, requests):
         for part, name in parts.items():
             verbs = ("move", "act") if part == "movement" else ("light",)
             found = [end for what, end in did if what.split(".")[0] in verbs and name in what]
-            wrong += [] if "did" in found else [f"its {part} ended {found or 'nowhere'}, of {did}"]
+            wrong += [] if "did" in found or part == "light" and at_its_lowest(messages, {m.payload.get("ask") for m in its}) else [f"its {part} ended {found or 'nowhere'}, of {did}"]
         how = "said at once and until he had heard it" if skill == "smoky-air" else f"said once, {took:.0f} s after the air turned"
         one_case(report, skill, wrong, f"{how}, with {' and '.join(parts) or 'no movement and no light'}")
     more = [m for m in said if id(m) not in own]
