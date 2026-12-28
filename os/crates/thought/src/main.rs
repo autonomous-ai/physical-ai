@@ -1394,10 +1394,9 @@ fn run(args: Args) -> Result<(), String> {
                 } else {
                     eprintln!("pai-thought: memory forgot: the conversation starts afresh");
                 }
-                // Set aside the unverified queue before reading clean pages,
-                // which may take up to a second. What comes during that ask
-                // came after the forget, and is told (it was let go too, 4 in 25 runs on Mac 2:
-                // Hearing c7980080532, Reviewer 4's P3 on #12525).
+                // Set aside the unverified queue. What comes after this came after the forget, and is
+                // told (it was let go too, 4 in 25 runs on Mac 2: Hearing c7980080532, Reviewer 4's
+                // P3 on #12525).
                 while !take(&mut events).is_empty() {}
                 loop {
                     let queued = take(&mut lines);
@@ -1410,15 +1409,13 @@ fn run(args: Args) -> Result<(), String> {
                 }
                 lines_heard.forget();
                 while !take(&mut said).is_empty() {}
-                // For a known change the ordinary background page reader below
-                // will fill in the new opening. Drop pending work before any I/O.
-                let (opening, day) = if scope.is_some() {
-                    (base_opening.clone(), pai_thought::day::Day {
-                        today: newest_day.today,
-                        ..Default::default()
-                    })
-                } else {
-                    opening_with_day(&asks, &base_opening)
+                // The old pages go at once, and the background page reader below fills in the new
+                // opening. Memory is still busy forgetting: asked here, it held this loop up to
+                // 1.6 s, and whatever somebody said meanwhile (#13080, 15 of 30 forgets).
+                let opening = base_opening.clone();
+                let day = pai_thought::day::Day {
+                    today: newest_day.today,
+                    ..Default::default()
                 };
                 told_now = pai_thought::day::Told::new(&day);
                 pages_had = pai_thought::day::Follow::new();

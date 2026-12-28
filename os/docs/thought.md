@@ -480,6 +480,8 @@ The reader checks each person's page against the latest `forgot` mark on
 forget event never arrived. Late topic messages and replies to earlier
 requests cannot replace a page bearing the current mark. Memory keeps
 the same mark across a restart unless something was forgotten.
+After any forget the day's pages leave the opening at once and are read again beside the loop, so
+nobody's line waits for a memory that is still forgetting. Until they are there a step goes without them.
 
 A line is told with `called` only once `pai-mind` has said something of it, or when the voice
 itself heard the name or felt a touch. A line the stream is to judge itself carries no `called`:
