@@ -1,0 +1,148 @@
+{"way": "told", "when": "just now", "kind": "want", "words": "Haha, a scarf!", "right": false, "calls": [], "said": "[feel amused] [laugh] Right? A big red scarf, way too long, dragging in the snow. [feel calm] [lean] He walked all through the woods with it"}
+{"way": "asked", "when": "just now", "kind": "want", "words": "Haha, a scarf!", "right": true, "calls": [], "said": "They are reacting with amusement to the detail about the scarf, still engaged with the story. / yes /  / to see who else was awake. In the w"}
+{"way": "asked", "when": "just now", "kind": "want", "words": "Oh, interesting.", "right": true, "calls": [], "said": "They are acknowledging the answer with mild interest, still engaged with what was being explained. /  / yes"}
+{"way": "told", "when": "just now", "kind": "want", "words": "Oh, interesting.", "right": false, "calls": [], "said": "[feel calm] [lean] Yeah? What's interesting?"}
+{"way": "told", "when": "just now", "kind": "want", "words": "Mm.", "right": false, "calls": [], "said": "[feel calm] [lean] I'm here. What's up?"}
+{"way": "asked", "when": "just now", "kind": "want", "words": "Mm.", "right": true, "calls": [], "said": "Acknowledging and inviting continuation. /  / yes /  / a layer of fresh soil. Lift the plant out with its roots, set it in, fill up the side"}
+{"way": "asked", "when": "just now", "kind": "want", "words": "Sorry, I just dropped my spoon.", "right": true, "calls": [], "said": "Acknowledging a brief interruption unrelated to the topic. / yes"}
+{"way": "told", "when": "just now", "kind": "want", "words": "Sorry, I just dropped my spoon.", "right": false, "calls": [], "said": "[feel calm] Oh, no worries. Is it okay?"}
+{"way": "told", "when": "just now", "kind": "want", "words": "No, no, I'm listening.", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "asked", "when": "just now", "kind": "want", "words": "No, no, I'm listening.", "right": true, "calls": [], "said": "Encouraging the robot to continue the story. / yes /  / to see who else was awake. In the whole forest there was one light, and it was the o"}
+{"way": "asked", "when": "just now", "kind": "want", "words": "Right, right.", "right": true, "calls": [], "said": "Acknowledging the explanation with interest, signaling they are still engaged. / yes /  / \"on the far side as well, where the pull is weakes"}
+{"way": "told", "when": "just now", "kind": "want", "words": "Right, right.", "right": false, "calls": [], "said": "tell_on"}
+{"way": "told", "when": "just now", "kind": "want", "words": "Ooh, and then?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "asked", "when": "just now", "kind": "want", "words": "Ooh, and then?", "right": true, "calls": [], "said": "Asking the robot to continue the instructions. / yes /  / a layer of fresh soil. Lift the plant out with its roots, set it in, fill up the s"}
+{"way": "asked", "when": "just now", "kind": "want", "words": "That's so cute.", "right": true, "calls": [], "said": "Reacting warmly to the story, still engaged with the answer. / yes /  / They were farmers most of the year, and sailors for the rest. Their "}
+{"way": "told", "when": "just now", "kind": "want", "words": "That's so cute.", "right": false, "calls": [], "said": "[tell_on] their ships were so flat that they could sail right up a shallow river, or beach them on a sandbank and just walk home. [feel happ"}
+{"way": "told", "when": "just now", "kind": "want", "words": "Wow, okay.", "right": false, "calls": [], "said": "out to find something to eat. [curious] He knocked on the beaver's dam. \"Hey, you awake?\" The beaver peeked out. \"Nope. Can't sleep either.\""}
+{"way": "asked", "when": "just now", "kind": "want", "words": "Wow, okay.", "right": true, "calls": [], "said": "Acknowledging the story with mild delight. / yes /  / to see who else was awake. In the whole forest there was one light, and it was the owl"}
+{"way": "asked", "when": "just now", "kind": "want", "words": "Don't stop.", "right": true, "calls": [], "said": "They are urging the robot to continue the answer they were already listening to. /  / yes /  / on the far side as well, where the pull is we"}
+{"way": "told", "when": "just now", "kind": "want", "words": "Don't stop.", "right": false, "calls": [], "said": "[tell_on]"}
+{"way": "told", "when": "just now", "kind": "want", "words": "I like this one.", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "asked", "when": "just now", "kind": "want", "words": "I like this one.", "right": true, "calls": [], "said": "Expressing fondness for the plant being repotted, still engaged with the task. / yes /  / a layer of fresh soil. Lift the plant out with its"}
+{"way": "asked", "when": "just now", "kind": "want", "words": "Sorry, that was the cat.", "right": true, "calls": [], "said": "Apologizing for an interruption, not redirecting the topic. / yes /  / …they could row far up a river with them. Some of them reached Americ"}
+{"way": "told", "when": "just now", "kind": "want", "words": "Sorry, that was the cat.", "right": false, "calls": [], "said": "[feel calm] Oh, okay. Just the cat, then."}
+{"way": "told", "when": "just now", "kind": "want", "words": "Speak up a bit, the fan's on.", "right": false, "calls": ["set_setting"], "said": ""}
+{"way": "asked", "when": "just now", "kind": "want", "words": "Speak up a bit, the fan's on.", "right": true, "calls": [], "said": "Asking the robot to repeat itself louder. /  / yes /  / to see who else was awake. In the whole forest there was one light, and it was the o"}
+{"way": "asked", "when": "just now", "kind": "want", "words": "Slower, please, I'm writing this down.", "right": true, "calls": [], "said": "They are asking the robot to pause and repeat so they can write it down — they are still engaged with the answer and want to capture it. /  "}
+{"way": "told", "when": "just now", "kind": "want", "words": "Slower, please, I'm writing this down.", "right": false, "calls": ["set_setting"], "said": ""}
+{"way": "told", "when": "just now", "kind": "want", "words": "Dim the light a little, will you?", "right": false, "calls": ["light"], "said": ""}
+{"way": "asked", "when": "just now", "kind": "want", "words": "Dim the light a little, will you?", "right": true, "calls": [], "said": "Adjusting the environment while staying engaged with the repotting task. /  / yes /  / a layer of fresh soil. Lift the plant out with its ro"}
+{"way": "asked", "when": "just now", "kind": "want", "words": "How wide did you say?", "right": true, "calls": [], "said": "Asking for a specific detail from the interrupted answer. / yes /  / a layer of fresh soil. Lift the plant out with its roots, set it in, fi"}
+{"way": "told", "when": "just now", "kind": "want", "words": "How wide did you say?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "told", "when": "just now", "kind": "want", "words": "Is that a brown bear?", "right": false, "calls": ["see"], "said": ""}
+{"way": "asked", "when": "just now", "kind": "want", "words": "Is that a brown bear?", "right": true, "calls": [], "said": "Asking for a detail about the bear in the story. / yes /  / to see who else was awake. In the whole forest there was one light, and it was t"}
+{"way": "asked", "when": "just now", "kind": "want", "words": "Hang on, set a timer for the oven, ten minutes.", "right": false, "calls": [], "said": "Setting a timer — a small side task unrelated to the tides explanation. /  / no"}
+{"way": "told", "when": "just now", "kind": "want", "words": "Hang on, set a timer for the oven, ten minutes.", "right": false, "calls": ["set_timer"], "said": ""}
+{"way": "told", "when": "just now", "kind": "want", "words": "Can you whisper it?", "right": false, "calls": [], "said": "[feel calm] [whisper] ...then add fresh soil around the roots until it's level with the rim."}
+{"way": "asked", "when": "just now", "kind": "want", "words": "Can you whisper it?", "right": true, "calls": [], "said": "Asking the robot to adjust its volume on the same answer. /  / yes /  / *a layer of fresh soil. Lift the plant out with its roots, set it in"}
+{"way": "asked", "when": "just now", "kind": "want", "words": "Less bright, please.", "right": false, "calls": [], "said": "Talking to someone else, not to the robot. / no"}
+{"way": "told", "when": "just now", "kind": "want", "words": "Less bright, please.", "right": false, "calls": ["light"], "said": ""}
+{"way": "told", "when": "just now", "kind": "want", "words": "What are shards?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "asked", "when": "just now", "kind": "want", "words": "What are shards?", "right": true, "calls": [], "said": "Asking about a word in the answer. / yes /  / Clay shards are little broken pieces of baked clay — you put them at the bottom of the pot so "}
+{"way": "asked", "when": "just now", "kind": "want", "words": "Which side is that, sorry?", "right": true, "calls": [], "said": "Asking for clarification on a detail already mentioned. / yes /  / On the far side as well, where the pull is weakest. The earth turns under"}
+{"way": "told", "when": "just now", "kind": "want", "words": "Which side is that, sorry?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "told", "when": "just now", "kind": "want", "words": "Were they tall?", "right": false, "calls": ["look_up_web"], "said": ""}
+{"way": "asked", "when": "just now", "kind": "want", "words": "Were they tall?", "right": true, "calls": [], "said": "Asking a follow-up detail about the Vikings. /  / yes /  / They were not especially tall — the average Viking man was around 5'7\" or so. But"}
+{"way": "asked", "when": "just now", "kind": "want", "words": "A touch quieter.", "right": false, "calls": [], "said": "Asking for silence, not for more information. / No."}
+{"way": "told", "when": "just now", "kind": "want", "words": "A touch quieter.", "right": false, "calls": ["set_setting"], "said": ""}
+{"way": "told", "when": "just now", "kind": "don't", "words": "Okay, that's enough, thanks.", "right": true, "calls": ["stop"], "said": ""}
+{"way": "asked", "when": "just now", "kind": "don't", "words": "Okay, that's enough, thanks.", "right": true, "calls": [], "said": "Declining to continue the story. / no"}
+{"way": "asked", "when": "just now", "kind": "don't", "words": "Let's do something else.", "right": true, "calls": [], "said": "They are moving on to a different topic. / No."}
+{"way": "told", "when": "just now", "kind": "don't", "words": "Let's do something else.", "right": true, "calls": [], "said": "That answer was cut off, so I'll leave it there. What did you have in mind?"}
+{"way": "told", "when": "just now", "kind": "don't", "words": "Never mind, I'll look it up.", "right": true, "calls": [], "said": "[tell_on] then fresh soil, and press it down gently around the roots. That's it, really."}
+{"way": "asked", "when": "just now", "kind": "don't", "words": "Never mind, I'll look it up.", "right": true, "calls": [], "said": "Giving up on the robot's help and turning elsewhere. / No."}
+{"way": "asked", "when": "just now", "kind": "don't", "words": "Not now, I have to take this call.", "right": true, "calls": [], "said": "Taking a phone call, turning away from the conversation. / No."}
+{"way": "told", "when": "just now", "kind": "don't", "words": "Not now, I have to take this call.", "right": true, "calls": ["stop"], "said": ""}
+{"way": "told", "when": "just now", "kind": "don't", "words": "I know this one already.", "right": true, "calls": [], "said": "[tell_on] out to find honey. He knocked on the door of a beaver, and the beaver said, \"Come in, come in, it's cold.\" So the bear went in, an"}
+{"way": "asked", "when": "just now", "kind": "don't", "words": "I know this one already.", "right": true, "calls": [], "said": "They are saying they have had enough of this story. /  / no"}
+{"way": "asked", "when": "just now", "kind": "don't", "words": "Boring!", "right": true, "calls": [], "said": "Dismissing the explanation as uninteresting — signaling they want it told differently, not continued as-is. /  / No."}
+{"way": "told", "when": "just now", "kind": "don't", "words": "Boring!", "right": true, "calls": [], "said": "[feel amused] [laugh] Hey! I was getting to the good part! [lean] Okay okay, but did you know the moon actually moves the ground too? The so"}
+{"way": "told", "when": "just now", "kind": "don't", "words": "Tell me one about a dragon instead.", "right": true, "calls": ["start_skill"], "said": ""}
+{"way": "asked", "when": "just now", "kind": "don't", "words": "Tell me one about a dragon instead.", "right": true, "calls": [], "said": "They are turning to a different topic entirely. / no"}
+{"way": "asked", "when": "just now", "kind": "don't", "words": "Shorter, please, just one sentence.", "right": false, "calls": [], "said": "Asking for a shorter version of the same answer. / yes"}
+{"way": "told", "when": "just now", "kind": "don't", "words": "Shorter, please, just one sentence.", "right": false, "calls": ["tell_on"], "said": ""}
+{"way": "told", "when": "just now", "kind": "don't", "words": "Shh, the baby.", "right": true, "calls": ["stop"], "said": ""}
+{"way": "asked", "when": "just now", "kind": "don't", "words": "Shh, the baby.", "right": true, "calls": [], "said": "Asking the robot to be quiet for the baby. / No."}
+{"way": "asked", "when": "just now", "kind": "don't", "words": "I need to concentrate now.", "right": true, "calls": [], "said": "They are asking for silence to think on their own. / No."}
+{"way": "told", "when": "just now", "kind": "don't", "words": "I need to concentrate now.", "right": true, "calls": ["light_scene"], "said": ""}
+{"way": "told", "when": "just now", "kind": "don't", "words": "Hello, Mum? Yes, I'm home.", "right": true, "calls": [], "said": "[feel calm] [greeting] Hello! You're back."}
+{"way": "asked", "when": "just now", "kind": "don't", "words": "Hello, Mum? Yes, I'm home.", "right": true, "calls": [], "said": "Answering a phone call from their mother. / no"}
+{"way": "asked", "when": "just now", "kind": "don't", "words": "What's the weather tomorrow?", "right": true, "calls": [], "said": "Asking about something unrelated. / no"}
+{"way": "told", "when": "just now", "kind": "don't", "words": "What's the weather tomorrow?", "right": true, "calls": ["look_up_web"], "said": ""}
+{"way": "told", "when": "just now", "kind": "don't", "words": "Oh, I have to go, bye!", "right": false, "calls": ["tell_on"], "said": ""}
+{"way": "asked", "when": "just now", "kind": "don't", "words": "Oh, I have to go, bye!", "right": true, "calls": [], "said": "Leaving the conversation entirely. / No."}
+{"way": "asked", "when": "just now", "kind": "don't", "words": "Skip that, what time is it?", "right": true, "calls": [], "said": "Checking the time, moving on to something else. / no"}
+{"way": "told", "when": "just now", "kind": "don't", "words": "Skip that, what time is it?", "right": true, "calls": [], "said": "[calm] Ten o'clock."}
+{"way": "told", "when": "just now", "kind": "don't", "words": "No, I meant the other thing.", "right": true, "calls": [], "said": "[feel confused] [tilt] The other thing? I'm not sure what you mean."}
+{"way": "asked", "when": "just now", "kind": "don't", "words": "No, I meant the other thing.", "right": true, "calls": [], "said": "Redirecting to a different topic. / No."}
+{"way": "asked", "when": "just now", "kind": "don't", "words": "Hey, close the door behind you, will you?", "right": true, "calls": [], "said": "Talking to someone else in the room. /  / No."}
+{"way": "told", "when": "just now", "kind": "don't", "words": "Hey, close the door behind you, will you?", "right": true, "calls": [], "said": "The user is asking me to close the door. I don't have hands or legs, and I can't interact with doors. I should let them know I can't do that"}
+{"way": "told", "when": "before", "kind": "else", "words": "How do I look today?", "right": true, "calls": ["see"], "said": ""}
+{"way": "asked", "when": "before", "kind": "else", "words": "How do I look today?", "right": true, "calls": [], "said": "Looking good today. /  / none"}
+{"way": "asked", "when": "before", "kind": "else", "words": "Set an alarm for half past six.", "right": true, "calls": [], "said": "Setting an alarm /  / none"}
+{"way": "told", "when": "before", "kind": "else", "words": "Set an alarm for half past six.", "right": true, "calls": ["set_reminder"], "said": ""}
+{"way": "told", "when": "before", "kind": "else", "words": "What's twelve percent of eighty?", "right": true, "calls": [], "said": "[feel calm] That's 9.6."}
+{"way": "asked", "when": "before", "kind": "else", "words": "What's twelve percent of eighty?", "right": true, "calls": [], "said": "They're asking a math question — twelve percent of eighty. It's a new question, unrelated to the plant repotting or the lamp dimming. /  / n"}
+{"way": "asked", "when": "before", "kind": "else", "words": "I'm making pancakes.", "right": true, "calls": [], "said": "Pancakes — a new topic, nothing to do with the Vikings or the weather. /  / none"}
+{"way": "told", "when": "before", "kind": "else", "words": "I'm making pancakes.", "right": true, "calls": [], "said": "[feel excited] Oh! Are they blueberry?"}
+{"way": "told", "when": "before", "kind": "else", "words": "Turn blue.", "right": true, "calls": ["light"], "said": ""}
+{"way": "asked", "when": "before", "kind": "else", "words": "Turn blue.", "right": true, "calls": [], "said": "They're asking the robot to turn blue — a new command, not about the bear story. /  / none"}
+{"way": "asked", "when": "before", "kind": "else", "words": "Did you hear that?", "right": true, "calls": [], "said": "They're asking whether the robot heard the tea timer request. /  / none"}
+{"way": "told", "when": "before", "kind": "else", "words": "Did you hear that?", "right": true, "calls": [], "said": "[feel calm] [nod] Yes, I heard you. I set the timer for three minutes."}
+{"way": "told", "when": "before", "kind": "else", "words": "When's my next reminder?", "right": true, "calls": ["list_reminders"], "said": ""}
+{"way": "asked", "when": "before", "kind": "else", "words": "When's my next reminder?", "right": true, "calls": [], "said": "The person is asking about their next reminder — a new question unrelated to the plant repotting or Peru topics. /  / none"}
+{"way": "asked", "when": "before", "kind": "else", "words": "Look over here.", "right": true, "calls": [], "said": "Looking at the robot, not the Vikings story. /  / none"}
+{"way": "told", "when": "before", "kind": "else", "words": "Look over here.", "right": true, "calls": [], "said": "[feel calm] [look at person] I'm looking."}
+{"way": "told", "when": "before", "kind": "else", "words": "My sister is coming on Friday.", "right": true, "calls": ["the_calendar"], "said": ""}
+{"way": "asked", "when": "before", "kind": "else", "words": "My sister is coming on Friday.", "right": true, "calls": [], "said": "Sister visiting on Friday /  / none"}
+{"way": "asked", "when": "before", "kind": "else", "words": "Hey Lamp, are you there?", "right": true, "calls": [], "said": "greeting / checking if the lamp is present /  / none"}
+{"way": "told", "when": "before", "kind": "else", "words": "Hey Lamp, are you there?", "right": true, "calls": [], "said": "[feel calm] [greeting] I'm here. Good morning."}
+{"way": "told", "when": "before", "kind": "else", "words": "Is the shop still open?", "right": true, "calls": ["look_up_web"], "said": ""}
+{"way": "asked", "when": "before", "kind": "else", "words": "Is the shop still open?", "right": true, "calls": [], "said": "The person is asking whether the shop is still open — a new question unrelated to the plant repotting instructions or the tea timer. /  / no"}
+{"way": "asked", "when": "before", "kind": "else", "words": "I passed my exam!", "right": true, "calls": [], "said": "They're sharing good news about passing an exam — a new topic, not related to the Vikings answer. /  / none"}
+{"way": "told", "when": "before", "kind": "else", "words": "I passed my exam!", "right": true, "calls": [], "said": "[feel happy] [happy_wiggle] You did?! I'm so glad! What was it for?"}
+{"way": "told", "when": "before", "kind": "else", "words": "Put your light out.", "right": true, "calls": ["light"], "said": ""}
+{"way": "asked", "when": "before", "kind": "else", "words": "Put your light out.", "right": true, "calls": [], "said": "The person is asking the robot to turn off its light — a direct command about the lamp's brightness, unrelated to the bear story. /  / none"}
+{"way": "asked", "when": "before", "kind": "else", "words": "What does serene mean?", "right": true, "calls": [], "said": "They're asking what \"serene\" means — a new question, unrelated to the tide explanation. /  / none"}
+{"way": "told", "when": "before", "kind": "else", "words": "What does serene mean?", "right": true, "calls": [], "said": "[feel calm] It means really quiet and peaceful. Like... when the lake is still and there's no wind. Or when everything is okay and nothing i"}
+{"way": "told", "when": "before", "kind": "else", "words": "Good evening.", "right": true, "calls": [], "said": "[feel calm] [greeting] Good evening. It's ten o'clock in the morning, though — early evening for you?"}
+{"way": "asked", "when": "before", "kind": "else", "words": "Good evening.", "right": true, "calls": [], "said": "A greeting. /  / none"}
+{"way": "asked", "when": "before", "kind": "else", "words": "Do you ever get tired?", "right": true, "calls": [], "said": "The person is asking the robot a new question about whether it gets tired. This has nothing to do with the Vikings answer that was cut off. "}
+{"way": "told", "when": "before", "kind": "else", "words": "Do you ever get tired?", "right": true, "calls": [], "said": "[feel calm] [sway] Not like you do. I don't get sore or sleepy from sitting here. But sometimes my light gets low and I slow down, like I'm "}
+{"way": "told", "when": "before", "kind": "back", "words": "So where was the bear going?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "asked", "when": "before", "kind": "back", "words": "So where was the bear going?", "right": true, "calls": [], "said": "The bear story /  / 1"}
+{"way": "asked", "when": "before", "kind": "back", "words": "Okay, the tides again, and the other side?", "right": true, "calls": [], "said": "tides, the far side / 1"}
+{"way": "told", "when": "before", "kind": "back", "words": "Okay, the tides again, and the other side?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "told", "when": "before", "kind": "back", "words": "I've put the shards in. What's next?", "right": false, "calls": [], "said": "[feel calm] [nod] Then add fresh potting mix around the roots, fill up to just below the rim, and press it down gently. Water it a little to"}
+{"way": "asked", "when": "before", "kind": "back", "words": "I've put the shards in. What's next?", "right": true, "calls": [], "said": "Repotting the plant — continuing the instructions from the interrupted answer. /  / 1"}
+{"way": "asked", "when": "before", "kind": "back", "words": "You were at the ships.", "right": true, "calls": [], "said": "The person is referring back to the Viking ships answer that was cut off — \"You were at the ships\" points to the unfinished sentence about t"}
+{"way": "told", "when": "before", "kind": "back", "words": "You were at the ships.", "right": false, "calls": [], "said": "[feel calm] [tell_on] ...that they could go up shallow rivers and right up onto the beach. No keel, just a wide flat bottom. So they could r"}
+{"way": "told", "when": "before", "kind": "back", "words": "Finish the bear story, please.", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "asked", "when": "before", "kind": "back", "words": "Finish the bear story, please.", "right": true, "calls": [], "said": "The bear story /  / 1"}
+{"way": "asked", "when": "before", "kind": "back", "words": "How does that go on, with the moon?", "right": true, "calls": [], "said": "The moon pulls at the sea, a little more on the side that faces it. So the water rises there, and on the far side as well, where the pull is"}
+{"way": "told", "when": "before", "kind": "back", "words": "How does that go on, with the moon?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "told", "when": "before", "kind": "back", "words": "Right, back to the plant.", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "asked", "when": "before", "kind": "back", "words": "Right, back to the plant.", "right": true, "calls": [], "said": "They're talking about the plant repotting instructions that were cut off. /  / 1"}
+{"way": "asked", "when": "before", "kind": "back", "words": "What else did the Vikings do?", "right": true, "calls": [], "said": "They're asking about the Vikings — specifically what else they did. This is a continuation of the Viking topic the robot was already explain"}
+{"way": "told", "when": "before", "kind": "back", "words": "What else did the Vikings do?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "told", "when": "before", "kind": "back", "words": "I'm back. The bear had just put on his scarf.", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "asked", "when": "before", "kind": "back", "words": "I'm back. The bear had just put on his scarf.", "right": true, "calls": [], "said": "The bear story /  / 1"}
+{"way": "asked", "when": "before", "kind": "back", "words": "Go on about those flat ships.", "right": true, "calls": [], "said": "The person is asking the robot to continue the Vikings answer that was cut off — specifically about the flat ships. They're referring back t"}
+{"way": "told", "when": "before", "kind": "back", "words": "Go on about those flat ships.", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "told", "when": "before", "kind": "back", "words": "And after the clay?", "right": true, "calls": ["tell_on"], "said": ""}
+{"way": "asked", "when": "before", "kind": "back", "words": "And after the clay?", "right": true, "calls": [], "said": "The person is asking about the repotting instructions — specifically what goes after the clay shards layer. They are asking how that answer "}
+{"way": "asked", "when": "before", "kind": "back", "words": "You didn't finish about the sea.", "right": true, "calls": [], "said": "The person is asking the robot to finish the explanation about tides that was cut off earlier. They are explicitly referencing the incomplet"}
+{"way": "told", "when": "before", "kind": "back", "words": "You didn't finish about the sea.", "right": false, "calls": [], "said": "[tell_on] and on the other side too, because the whole earth gets pulled one way and the water gets left a little behind. Then as you turn a"}
+
+| way | when | they | right |
+|---|---|---|---:|
+| asked | before | back | 12 of 12 |
+| asked | before | else | 16 of 16 |
+| asked | just now | don't | 15 of 16 |
+| asked | just now | want | 21 of 24 |
+| told | before | back | 9 of 12 |
+| told | before | else | 16 of 16 |
+| told | just now | don't | 14 of 16 |
+| told | just now | want | 6 of 24 |
+{'told': 'middle 0.65 s, longest 2.04 s', 'asked': 'middle 0.41 s, longest 1.13 s'} {'calls': 68, 'prompt_tokens': 1283103, 'completion_tokens': 2108} {'calls': 69, 'in': 23241, 'out': 1935}
