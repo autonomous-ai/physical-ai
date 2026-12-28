@@ -9,7 +9,7 @@
 Thirty invented moments, five of each kind, just as pai-thought asks them: its question whether one of its skills or its own acts is for
 now, with this checkout's skills. Two rounds are 60 calls. Two in a row without an answer end the count, a refusal at once.
 
-Bars (the PM on #13038, 28 Dec, 8140119930's neighbour, and mine, before any call), of 10 each:
+Bars (after the PM's words on #13038, 28 Dec, 12:22; set before any call), of 10 each:
 by day out 8, never before | evening, a little while: stays 9 | evening, for hours: out 7 | asked to stay on: stays 10 |
 out and dark, a sound: on again 7 | out and dark, for hours: left out 8
 """
