@@ -3806,6 +3806,27 @@ fn a_line_is_read_with_who_the_eyes_saw_saying_it() {
     assert_eq!((seen.who, seen.face.as_deref()), (Some(3), Some("f3")));
 }
 
+/// The world has the line as it was open and hasn't read its end yet: that doesn't take away the number it has now.
+#[test]
+fn only_a_line_that_is_over_is_told_better_whose_voice_it_was() {
+    let line: HearingLine = serde_json::from_value(json!({"line": "l-2", "final": true,
+        "called": {"open": false}, "start_us": 5, "words": "and mine",
+        "sound": {"for_ms": 900, "voice": 7}}))
+    .unwrap();
+    let voice = |world: serde_json::Value| {
+        let seen = line.clone().as_seen_in(&world);
+        seen.sound.unwrap().voice
+    };
+    let open = json!({"line": "l-2", "sound": {"for_ms": 500}});
+    assert_eq!(voice(json!({"signals": {"line": open.clone()}})), Some(7));
+    let over = |sound: serde_json::Value| {
+        json!({"signals": {"line": open.clone()}, "happened": {"entries": [
+            {"n": 1, "kind": "heard", "ref": "l-2", "heard": {"words": "and mine", "sound": sound}}]}})
+    };
+    assert_eq!(voice(over(json!({"for_ms": 900, "voice": 9}))), Some(9));
+    assert_eq!(voice(over(json!({"for_ms": 900}))), None);
+}
+
 #[test]
 fn said_to_is_optional_and_only_for_settled_lines_not_addressed_to_the_lamp() {
     let mut v =

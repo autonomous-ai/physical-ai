@@ -56,6 +56,7 @@ fn run(root: PathBuf, scene: Option<SceneClock>, draws: Option<u16>) -> std::io:
             asks.light_for(lit, now_us);
         }
         calls.taken_back(|source, of| asks.take_back(source, of));
+        asks.more_at_ms = calls.more_at_ms;
         // After it: a light just asked for by name is settled in this look.
         asks.look(now_us);
         // Dead, it takes this program along, which systemd starts again.

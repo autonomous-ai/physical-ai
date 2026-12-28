@@ -139,8 +139,28 @@ impl Store {
             return;
         };
         let work = (self.started.iter()).map(|(id, work)| work.told(*id));
-        let tasks: Vec<_> = work.collect();
+        let mut tasks: Vec<_> = work.collect();
         let now_us = clock.now().monotonic_us;
+        // As on the lamp, date the first observation of the end, once.
+        for job in &mut tasks {
+            if matches!(
+                job.status,
+                WorkStatus::Done | WorkStatus::Stopped | WorkStatus::Failed
+            ) {
+                job.ended_boot_ms = self
+                    .told
+                    .iter()
+                    .find(|last| last.id == job.id && last.status == job.status)
+                    .and_then(|last| last.ended_boot_ms)
+                    .or_else(|| {
+                        if clock.this_boot() == Some(crate::scene::BOOT_ID) {
+                            Some(now_us / 1000)
+                        } else {
+                            pai_msgs::task_boot_ms()
+                        }
+                    });
+            }
+        }
         let lately =
             (self.told_us).is_some_and(|at_us| now_us.saturating_sub(at_us) < TOLD_EVERY_US);
         if lately && tasks == self.told {
@@ -252,6 +272,7 @@ impl Work {
             asks: None,
             tell: self.tell,
             then: self.then,
+            ended_boot_ms: None,
             for_person: self.for_person.clone(),
             stop_requested: false,
         }
@@ -811,12 +832,19 @@ mod tests {
         assert!(own.line_us > 90);
         // One that ended is owed to whoever asked for it aloud, until they are told (0.261).
         let ended = begin(json!({"cause": "l-2"}));
-        assert_eq!(newest()[2].untold, None);
+        let started = newest();
+        assert_eq!(started[2].untold, None);
+        assert_eq!(started[2].ended_boot_ms, None);
         for (id, owed) in [(ended, Some(LAST_WORD)), (ended - 1, None)] {
             let mut store = store.lock().unwrap();
             assert!(store.started[&id].end(ENDED));
             store.tell_work();
-            assert_eq!(newest()[id as usize - 1].untold, owed);
+            let ended_work = newest();
+            assert_eq!(ended_work[id as usize - 1].untold, owed);
+            let first = ended_work[id as usize - 1].ended_boot_ms.unwrap();
+            store.told_us = None;
+            store.tell_work();
+            assert_eq!(newest()[id as usize - 1].ended_boot_ms, Some(first));
             store.started.get_mut(&(ended - 1)).unwrap().stands = Arc::default();
         }
         // Its agent's answer: its beginning there, and the whole of it read.
