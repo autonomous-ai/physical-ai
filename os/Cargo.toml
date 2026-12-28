@@ -35,3 +35,8 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(lamp_memory_probe)"] }
 
 [workspace.lints.clippy]
 all = "warn"
+
+# The sound classifier is computed in this crate (yamnet.rs): unoptimised, a
+# patch takes seconds and the tests that run the pinned model time out.
+[profile.dev.package.pai-ears]
+opt-level = 3

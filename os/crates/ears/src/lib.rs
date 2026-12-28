@@ -12,6 +12,7 @@ pub mod own_sound;
 pub mod pcm;
 pub mod privacy;
 pub mod somebody;
+mod yamnet;
 
 /// Samples a second.
 pub const RATE: u32 = 16_000;

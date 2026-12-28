@@ -23,6 +23,7 @@ use crate::{
     BLOCK, RATE, named,
     pcm::CaptureStamp,
     privacy::{Permit, PublicationGate},
+    yamnet,
 };
 use pai_msgs::{
     MusicStyle, OwnVoiceEvidence, SOUND_RAW_AGE_US, SoundClasses, SoundKind, SoundScores,
@@ -41,7 +42,8 @@ use std::{
     },
     time::Duration,
 };
-use tract_onnx::{model::ParseResult, prelude::*};
+use tract_onnx::pb::{TensorProto, tensor_proto::DataType};
+use tract_onnx::prelude::Framework;
 
 /// Whether the classifier starts, from the privacy route (`PAI_PRIVACY_CONTROLS`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,7 +115,7 @@ const DOOR_GROUP: [usize; 4] = [348, 351, 352, 353];
 /// The classes that are somebody speaking: Speech, Child speech, Conversation, Narration and
 /// Whispering.
 const VOICES: [usize; 5] = [0, 1, 2, 3, 12];
-const CLASSES: usize = 521;
+pub(crate) const CLASSES: usize = 521;
 /// The styles told, and AudioSet's classes for each: Classical music and
 /// Opera; Hip hop music; Jazz and Swing music; Rock music with its six kinds
 /// (Heavy metal to Psychedelic rock). The model has none for a waltz.
@@ -395,37 +397,38 @@ fn read_pinned(path: &Path, bytes: u64, sha256: &str) -> Result<Vec<u8>, String>
     Ok(contents)
 }
 
-/// The parser reads weights only from the verified bytes in memory, never by
-/// path again, so the files cannot change between the check and the load.
-struct PinnedData(Vec<u8>);
-
-const VIRTUAL_DIR: &str = "pinned";
-
-impl tract_onnx::data_resolver::ModelDataResolver for PinnedData {
-    fn read_bytes_from_path(
-        &self,
-        buf: &mut Vec<u8>,
-        p: &Path,
-        offset: usize,
-        length: Option<usize>,
-    ) -> TractResult<()> {
-        if p != Path::new(VIRTUAL_DIR).join(DATA_NAME) {
-            return Err(TractError::msg("the graph names other weights"));
-        }
-        let end = match length {
-            Some(length) => offset.checked_add(length),
-            None => Some(self.0.len()),
-        };
-        let Some(range) = end.filter(|end| offset <= *end && *end <= self.0.len()) else {
-            return Err(TractError::msg("external data range is out of bounds"));
-        };
-        buf.extend_from_slice(&self.0[offset..range]);
-        Ok(())
+/// A weight kept beside the graph, in `data`, the pinned external file.
+fn weight(tensor: &TensorProto, data: &[u8]) -> Result<(Vec<usize>, Vec<f32>), String> {
+    let kept = |key: &str| {
+        tensor
+            .external_data
+            .iter()
+            .find(|entry| entry.key == key)
+            .map(|entry| entry.value.as_str())
+    };
+    let number = |key: &str| kept(key).and_then(|value| value.parse::<usize>().ok());
+    if kept("location") != Some(DATA_NAME) || tensor.data_type != DataType::Float as i32 {
+        return Err(format!(
+            "{} is not a float kept in {DATA_NAME}",
+            tensor.name
+        ));
     }
+    let bytes = number("offset")
+        .zip(number("length"))
+        .and_then(|(offset, length)| data.get(offset..offset.checked_add(length)?))
+        .ok_or_else(|| format!("{} lies outside {DATA_NAME}", tensor.name))?;
+    let values = bytes
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|&four| f32::from_le_bytes(four))
+        .collect();
+    let shape = tensor.dims.iter().map(|&side| side as usize).collect();
+    Ok((shape, values))
 }
 
 pub struct Model {
-    plan: Arc<TypedRunnableModel>,
+    net: yamnet::Network,
 }
 
 impl Model {
@@ -434,46 +437,39 @@ impl Model {
     pub fn load(graph: &Path) -> Result<Self, String> {
         let graph_bytes = read_pinned(graph, GRAPH_BYTES, GRAPH_SHA256)?;
         let data = read_pinned(&graph.with_file_name(DATA_NAME), DATA_BYTES, DATA_SHA256)?;
-        let said = |error: TractError| format!("{}: {error}", graph.display());
-        let onnx = tract_onnx::Onnx {
-            provider: Arc::new(PinnedData(data)),
-            ..tract_onnx::onnx()
-        };
-        let proto = onnx
+        let said = |error: String| format!("{}: {error}", graph.display());
+        let proto = tract_onnx::onnx()
             .proto_model_for_read(&mut graph_bytes.as_slice())
-            .map_err(said)?;
-        let ParseResult {
-            model,
-            unresolved_inputs,
-            ..
-        } = onnx.parse(&proto, Some(VIRTUAL_DIR)).map_err(said)?;
-        if !unresolved_inputs.is_empty() {
-            return Err(format!("{}: unresolved inputs", graph.display()));
+            .map_err(|error| said(error.to_string()))?;
+        // The weights of each convolution and of the dense layer, in the
+        // graph's order: what `yamnet` computes with.
+        let graph_proto = proto.graph.as_ref().ok_or("the model has no graph")?;
+        let mut tensors = Vec::with_capacity(yamnet::TENSORS);
+        for node in &graph_proto.node {
+            if node.op_type != "Conv" && node.op_type != "Gemm" {
+                continue;
+            }
+            for name in node.input.iter().skip(1) {
+                let tensor = graph_proto
+                    .initializer
+                    .iter()
+                    .find(|tensor| &tensor.name == name)
+                    .ok_or_else(|| format!("the model has no weight {name}"))?;
+                tensors.push(weight(tensor, &data).map_err(said)?);
+            }
         }
-        let plan = model
-            .into_optimized()
-            .and_then(|model| model.into_runnable())
-            .map_err(said)?;
-        Ok(Self { plan })
+        Ok(Self {
+            net: yamnet::Network::new(tensors)?,
+        })
     }
 
     /// The 521 classes' logits for one patch's features.
-    fn logits(&self, features: &[f32]) -> Result<Vec<f32>, String> {
-        let input = Tensor::from_shape(&[1, 1, FRAMES, MELS], features)
-            .map_err(|error| error.to_string())?;
-        let output = self
-            .plan
-            .run(tvec!(input.into()))
-            .map_err(|error| error.to_string())?;
-        let view = output[0]
-            .to_plain_array_view::<f32>()
-            .map_err(|error| error.to_string())?;
-        if view.shape() != [1, CLASSES] || !view.iter().all(|x| x.is_finite()) {
+    pub fn logits(&self, features: &[f32]) -> Result<Vec<f32>, String> {
+        let logits = self.net.logits(features)?;
+        if !logits.iter().all(|x| x.is_finite()) {
             return Err("invalid classifier output".into());
         }
-        view.as_slice()
-            .map(<[f32]>::to_vec)
-            .ok_or_else(|| "classifier output is not contiguous".into())
+        Ok(logits)
     }
 
     /// How sure it is that somebody speaks in one patch: the surest of [`VOICES`].
