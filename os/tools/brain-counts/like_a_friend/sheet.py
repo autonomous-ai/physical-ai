@@ -52,7 +52,7 @@ def main(args):
         for case, after in zip(cases, cases[1:] + [None]):
             begins = case["said"][0]["from"]
             ends = after["said"][0]["from"] if after else case["z"]
-            words = " ".join(text.strip() for at, text in lines if begins < at < ends)
+            words = " ".join(" ".join(text for at, text in lines if begins < at < ends).split())
             print(" | ".join([case["id"], case.get("kind") or "none told", case["said"][0]["words"], words.replace("|", "/") or "(nothing)", ""]))
 
 
