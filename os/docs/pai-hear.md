@@ -117,6 +117,9 @@ held no longer once the reading in one piece has listened up to their last speec
 again: how it sounded decides, as where there are no words. A reader that isn't there yet says nothing of it, and the line is held
 as before. So is a line that is called, also if the call is known only after that: its words are the whole reading's. A room's lines are heard once, so there it is as it was.
 
+**The mind is asked once the name's own word is read.** Its sound is known before, and a reading that has come only to the word in
+front of it can't say at which word it was.
+
 **Whose voice it is takes a moment to say,** and they speak on meanwhile. So a comparison goes to the mind with the words it was
 made in (`name_in_line.after_words`, [contract 0.495](contract/0.495.md)), and the mind tells its model that nobody knows yet whose voice the words after those
 are in. Said of "the latest voice", it made a radio's or a guest's first word behind the caller's the caller's own. An answer about

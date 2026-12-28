@@ -585,6 +585,31 @@ fn words_of_self_harm_beside_a_radio_wait_for_nobody() {
     );
 }
 
+/// Read only up to the radio's last word before it, the name has no word yet. The mind isn't asked then, as it was told that
+/// the name was heard at a word of the radio's; it is once the name's own word is read.
+#[test]
+fn the_name_is_told_at_no_word_before_its_own_is_read() {
+    let mut with = WithRadio::new("beside-unread");
+    with.speaks(RADIO, 4_000);
+    with.speaks(CALLER, 400);
+    let said_us = with.room.clock.unwrap() - 100_000;
+    with.name(said_us, true);
+    // Nobody makes a sound now, and what there is has been read long since.
+    let quiet = Instant::now();
+    while quiet.elapsed() < Duration::from_millis(600) {
+        while let Some(message) = with.room.lines.recv(Duration::ZERO).unwrap() {
+            let line: HearingLine = message.parse().unwrap();
+            assert!(!line.since_name, "{:?} {:?}", line.words, line.name_in_line);
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    with.speaks(CALLER, 1_000);
+    let asked = with.asked();
+    let n = usize::from(asked.name_in_line.unwrap().word);
+    let words = asked.words.as_deref().unwrap();
+    assert_eq!(words.split(' ').nth(n), Some("call"), "{n}: {words}");
+}
+
 /// The radio does not pause. Both reports of a second call reach the ears while the mind is
 /// still locating the first. Only the audio left after the first answer can carry the next call.
 #[test]

@@ -211,11 +211,9 @@ impl Ear {
             return;
         }
         let at = self.voices.name_us as f64 / 1_000_000.0;
-        let index = words
-            .iter()
-            .position(|word| word.to >= at)
-            .unwrap_or(words.len() - 1);
-        let Ok(word) = u16::try_from(index) else {
+        // Read only up to a word before the name, it isn't known yet which word that is. More words come, or a pause does.
+        let index = words.iter().position(|word| word.to >= at);
+        let Some(Ok(word)) = index.map(u16::try_from) else {
             return;
         };
         let after = self.voices.now.and_then(|(since_us, voice)| {
