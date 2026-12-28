@@ -235,10 +235,13 @@ impl Mind {
             let answer = answer.await.ok().flatten()?;
             (!answer.trim().is_empty()).then(|| over(&answer, most))
         });
+        // Who they are stays known behind a word nobody can tell the voice of: else the next one's line would be taken for theirs.
+        let was = prior.as_ref().map(|one| (one.face.clone(), one.voice));
+        let (face, voice) = was.unwrap_or_default();
         open.push(Open {
             turn,
-            face: line.face.clone(),
-            voice: line.told_apart_by(),
+            face: line.face.clone().or(face),
+            voice: line.told_apart_by().or(voice),
             said,
             forgot_us,
             asking: asking.clone(),
