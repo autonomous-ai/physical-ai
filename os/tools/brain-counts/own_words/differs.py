@@ -7,8 +7,8 @@ def places(text):
     return [(one[0], one.start(), one.end()) for one in re.finditer(r"[a-z0-9]+(?:'[a-z0-9]+)*", text.lower().replace("’", "'"))]
 
 
-def differs(saying, heard):
-    """[(what it said there, what was heard, as it was written)], in order; only where something was heard."""
+def apart(saying, heard):
+    """[(what it said there, what was heard, from, to)], by the longest run of words the two share."""
     mine_all, was = places(saying), places(heard)
     said = [one[0] for one in mine_all]
     most = [[0] * (len(was) + 1) for _ in range(len(said) + 1)]
@@ -22,7 +22,7 @@ def differs(saying, heard):
             end = theirs[-1][2]
             while end < len(heard) and heard[end] in ".,!?":
                 end += 1
-            there.append((" ".join(mine), heard[theirs[0][1]:end]))
+            there.append((" ".join(mine), heard[theirs[0][1]:end], theirs[0][1], end))
         mine.clear()
         theirs.clear()
 
@@ -38,6 +38,18 @@ def differs(saying, heard):
             j += 1
     close()
     return there
+
+
+def differs(saying, heard):
+    """[(what it said there, what was heard, as it was written)], in order; only where something was heard. One shared word alone between two that differ
+    shows nothing, as most sentences have a "the": it belongs to what differs."""
+    joined = []
+    for said, was, begin, end in apart(saying, heard):
+        if joined and len(places(heard[joined[-1][3]:begin])) < 2:
+            before = joined.pop()
+            said, begin = " ".join(filter(None, (before[0], *(one[0] for one in places(heard[before[3]:begin])), said))), before[2]
+        joined.append((said, heard[begin:end], begin, end))
+    return [(said, was) for said, was, _, _ in joined]
 
 
 def remark(saying, heard):
@@ -57,4 +69,6 @@ if __name__ == "__main__":
     assert differs("the little fox", "little fox") == []
     assert differs("He waited", "Stop it.") == [("he waited", "Stop it.")]
     assert remark("Bread needs salt, water and", "Bread needs. Max, stop that. Water and") == "Max, stop that."
+    assert remark("the human ear has three tiny bones that", "Max, no! Stop chewing the shoe.") == "Max, no! Stop chewing the shoe."
+    assert remark("Bread needs salt, water and", "Bread stop salt, water wait") == "stop … wait"
     print("ok")

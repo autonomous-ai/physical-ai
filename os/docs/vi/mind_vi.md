@@ -452,8 +452,9 @@ và được cho biết hai từ ấy nghĩa là gì: người ta chỉ muốn �
 Với mọi câu khác nghe được lúc đèn đang nói, điều đó được hỏi riêng, cùng lúc với câu hỏi đầu (`own_words.md`): đèn đang nói gì,
 lời ấy có phải một câu hỏi không, kể cả khi chưa nói hết, micro nghe được gì. Chỉ câu được cho là
 nói với đèn mới chờ câu trả lời này, và nếu là "yes" thì câu ấy thành `own`.
-Âm giống "stop" chồng lên giọng của chính đèn mà không nằm trong câu nào thì được hỏi một câu khác, `stop_word.md`: cho biết lúc ấy đèn đang nói gì,
-có ai bảo đèn dừng hoặc chờ không? "Câu ấy nói với đèn" đúng với "Lamp, stop." nhưng không làm đèn dừng.
+Âm giống "stop" chồng lên giọng của chính đèn mà không nằm trong câu nào thì được hỏi ba câu riêng, cùng lúc. Họ muốn gì ở đèn (`stop_word.md`), và ai phải dừng (`whose_stop.md`: "Max, stop that." là Max)?
+Hai câu này chỉ thấy những lời không phải của đèn, tách ra bằng cách so hai văn bản. Và đó có phải giọng của chính đèn không (`own_word.md`)? Câu này được
+biết chỗ nào khác với lời đèn, và tai có nhận ra ai đang nói lúc ấy không. "Câu ấy nói với đèn" đúng với "Lamp, stop." nhưng không làm đèn dừng.
 Khi tai nhận thấy âm thanh có khả năng là tiếng động hơn là tiếng người nói
 (`person_sure`, [hợp đồng 0.306](../contract/0.306.md)), mô hình được biết khả năng đó và có thể trả lời `nobody`.
 Chẳng hạn, đèn từng nghe tiếng động cơ của mình thành lời. Khi tai nghiêng về tiếng người, hai khả năng ngang nhau

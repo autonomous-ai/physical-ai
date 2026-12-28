@@ -1,6 +1,8 @@
 //! What in the words the lamp's microphone heard differs from what the lamp was saying, by the longest run of words they share.
 //! It is a comparison of two texts and no judgment: whose word it is, the model says.
 
+use std::ops::Range;
+
 /// A word as it is compared, small, and where it stands in its text.
 struct Word {
     small: String,
@@ -34,8 +36,36 @@ fn words(text: &str) -> Vec<Word> {
     found
 }
 
-/// (What it said there, what was heard, as it was written), in order, and only where something was heard.
+/// (What it said there, what was heard, as it was written), in order, and only where something was heard. One shared word alone
+/// between two that differ shows nothing, as most sentences have a "the": it belongs to what differs.
 fn differs<'a>(saying: &str, heard: &'a str) -> Vec<(String, &'a str)> {
+    let mut joined: Vec<(String, Range<usize>)> = Vec::new();
+    for (mut said, mut at) in apart(saying, heard) {
+        let shared = joined
+            .last()
+            .map(|(_, last)| words(&heard[last.end..at.start]));
+        if let Some(shared) = shared.filter(|shared| shared.len() < 2)
+            && let Some((before, last)) = joined.pop()
+        {
+            let all = std::iter::once(before)
+                .chain(shared.into_iter().map(|word| word.small))
+                .chain([said]);
+            said = all
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ");
+            at.start = last.start;
+        }
+        joined.push((said, at));
+    }
+    joined
+        .into_iter()
+        .map(|(said, at)| (said, &heard[at]))
+        .collect()
+}
+
+/// (What it said there, where in the text what was heard stands), by the longest run of words the two share.
+fn apart(saying: &str, heard: &str) -> Vec<(String, Range<usize>)> {
     let (said, was) = (words(saying), words(heard));
     let mut most = vec![vec![0_usize; was.len() + 1]; said.len() + 1];
     for i in (0..said.len()).rev() {
@@ -59,7 +89,7 @@ fn differs<'a>(saying: &str, heard: &'a str) -> Vec<(String, &'a str)> {
             let to = was[j - 1].to;
             let marks =
                 heard[to..].len() - heard[to..].trim_start_matches(['.', ',', '!', '?']).len();
-            there.push((mine.join(" "), &heard[was[theirs].from..to + marks]));
+            there.push((mine.join(" "), was[theirs].from..to + marks));
         }
         if over {
             return there;
@@ -142,7 +172,8 @@ mod tests {
                 "Bread needs. Max, stop that. Water and",
                 Some("Max, stop that."),
             ),
-            ("Bread needs. Stop! Water, wait", Some("Stop! … wait")),
+            ("Bread needs. Stop! Water, wait", Some("Stop! Water, wait")),
+            ("Bread stop salt, water wait", Some("stop … wait")),
             ("Needs salt, water", None),
             ("", None),
         ] {
