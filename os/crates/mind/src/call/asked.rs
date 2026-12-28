@@ -96,7 +96,7 @@ pub fn ends_in_one(text: &str) -> Option<CallKind> {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Opening {
     /// With "hey", "hi" or "hello", and then nothing, or a word begun as the
-    /// name is ("Hey, Lap"): not "Hey man" nor "Hello Max".
+    /// name is ("Hey, Lap"): not "Hey man" nor "Hello Max". Or "Hey Lamp" stands further on ([`within`]).
     pub nearly: bool,
     /// With "Hey Lamp", "Hi Lamp" or "Hello Lamp".
     pub names: bool,
@@ -120,8 +120,11 @@ pub(super) fn opening_of(words: &str, heard: &pai_msgs::HearingLine) -> Opening 
     let by_itself = heard.sound.is_some_and(|sound| sound.named)
         && !heard.words_before_name
         && !pai_msgs::address::has_name(words);
+    // A reader makes a word of what beeps in front of it: "Yes. Hey Lamp, who am I?" (the test lamp, 29 Dec). Written as a call it is one with
+    // its sound there too, as it always was at a sure one.
+    let further_on = within(words, false).is_some();
     Opening {
-        nearly: own.nearly || nearly,
+        nearly: own.nearly || nearly || further_on,
         names: own.names || by_itself,
         ..own
     }
