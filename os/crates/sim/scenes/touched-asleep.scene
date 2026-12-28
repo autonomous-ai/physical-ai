@@ -1,6 +1,6 @@
 # Sent to sleep, a hand touches its head and somebody asks the time (contract 0.470): that line wakes it, and is answered. The word
-# that wakes it (`call/verdict`, settled) is the one its answer begins on, so the gate and the answer start together.
-# Run it with `pai-sim run DIR --brain --mind-script told-to-sleep.model.json`.
+# that wakes it (`call/verdict`, settled) is the one its answer begins on, so the gate and the answer start together: the model answers at once here.
+# Run it with `pai-sim run DIR --brain --mind-script touched-asleep.model.json`.
 0:05 arrive
 0:08 sit
 0:15 say Hey Lamp, go to sleep.

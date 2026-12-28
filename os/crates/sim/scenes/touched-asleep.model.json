@@ -1,0 +1,30 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "when": "go to sleep",
+      "calls": [
+        {
+          "name": "go_to_sleep",
+          "arguments": {}
+        }
+      ],
+      "first_ms": 0
+    },
+    {
+      "role": "tool",
+      "say": "Good night. Tap my head when you want me back.",
+      "first_ms": 0
+    },
+    {
+      "when": "what's the time",
+      "say": "Just after ten.",
+      "first_ms": 0
+    },
+    {
+      "again": true,
+      "say": "Okay.",
+      "first_ms": 0
+    }
+  ]
+}
