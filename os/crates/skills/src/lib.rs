@@ -39,7 +39,6 @@ pub mod acts;
 mod agent_file;
 pub mod app_package;
 pub mod app_views;
-pub mod became;
 pub mod catalog;
 pub mod clock;
 pub mod core_agent;
@@ -6827,12 +6826,12 @@ fn budget_group_in(folder: &Path) -> Option<String> {
 
 /// Whether `folder` is a former core skill's: an update writes the new set but leaves the old
 /// folders in place. Read as written, since the format may no longer take the file. An explicit
-/// installation of the same name has `kind = "installable"` and still runs. One that is a part of
-/// another now never does ([`became`]).
+/// installation of the same name has `kind = "installable"` and still runs.
 fn retired(folder: &Path) -> bool {
     const RETIRED: &[&str] = &[
         "comfort-break",
         "dance",
+        "dusty-air",
         "feelings",
         "head-pat",
         "head-pat-wiggle",
@@ -6843,6 +6842,8 @@ fn retired(folder: &Path) -> bool {
         "onboarding",
         "reminders",
         "rest-your-eyes",
+        "room-humidity",
+        "room-temperature",
         "seen-celebrate",
         "seen-drink",
         "seen-eat",
@@ -6857,9 +6858,6 @@ fn retired(folder: &Path) -> bool {
         "wind-down",
     ];
     let named = folder.file_name().and_then(|name| name.to_str());
-    if named.is_some_and(became::is_over) {
-        return true;
-    }
     named.is_some_and(|name| RETIRED.contains(&name))
         && manifest_in(folder)
             .is_some_and(|file| file.get("kind").and_then(toml::Value::as_str) == Some("core"))
@@ -8668,23 +8666,6 @@ impl Engine {
             BTreeSet::new()
         });
         journal::hide(self.seen_more.iter().map(String::as_str));
-        let carried = became::carried(&mut self.off);
-        if self.off != self.saved_off {
-            for name in &carried {
-                eprintln!("pai-skills: {name} is off, as what is a part of it now was");
-            }
-            // Not kept, it is carried again at the next start.
-            match self
-                .off_file
-                .as_ref()
-                .map(|file| keep_names(file, &self.off))
-            {
-                Some(Err(error)) => {
-                    eprintln!("pai-skills: the skills turned off not kept: {error}")
-                }
-                _ => self.saved_off.clone_from(&self.off),
-            }
-        }
         self.carry_posture_once(dir);
         Ok(self.off.iter().cloned().collect())
     }
@@ -14316,7 +14297,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 39);
+        assert_eq!(all.len(), 36);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();

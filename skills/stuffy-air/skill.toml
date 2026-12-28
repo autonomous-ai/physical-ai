@@ -5,6 +5,10 @@ needs = ["air", "body", "light", "voice"]
 kind = "installable"
 version = "1.2.0"
 
+# Dust was a skill of its own: whoever turned that off keeps it off (docs/skills.md, `[was]`).
+[was]
+dusty = "dusty-air"
+
 # What it may read and use, and nothing more.
 [permissions]
 speak = true

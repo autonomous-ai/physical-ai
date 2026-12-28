@@ -15288,42 +15288,6 @@ fn dust_waits_for_a_pick_and_is_said_once_when_picked() {
     assert_eq!(stuffy.calls.len(), 3, "{:?}", stuffy.calls);
 }
 
-/// A lamp that was set up before: what is a part of another skill now isn't loaded from its old folder, installed by hand or
-/// not, and whoever had turned it off has the other one off, until they turn that on.
-#[test]
-fn a_skill_that_became_part_of_another_keeps_its_switch() {
-    let (dir, state) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    copy(
-        &skills_root().join("stuffy-air"),
-        &dir.path().join("stuffy-air"),
-    );
-    for (was, kind) in [("dusty-air", "installable"), ("room-humidity", "core")] {
-        let old = dir.path().join(was);
-        fs::create_dir(&old).unwrap();
-        fs::write(old.join("skill.toml"), format!("kind = \"{kind}\"\n")).unwrap();
-    }
-    let (skills, errors) = pai_skills::load_all(dir.path());
-    assert!(errors.is_empty(), "{errors:?}");
-    let names: Vec<_> = skills.iter().map(|skill| skill.name.as_str()).collect();
-    assert_eq!(names, ["stuffy-air"]);
-    let file = state.path().join(pai_skills::OFF_FILE);
-    fs::write(&file, "dusty-air\nroom-humidity\n").unwrap();
-    let start = || {
-        let mut engine = Engine::new(skills.clone());
-        engine.keep_off_in(state.path()).unwrap();
-        engine
-    };
-    let mut engine = start();
-    assert_eq!(engine.turned("stuffy-air", 1), pai_msgs::SkillTurn::Off);
-    assert_eq!(fs::read_to_string(&file).unwrap(), "stuffy-air\n");
-    let on = pai_msgs::SkillsTurnRequest {
-        skills: vec!["stuffy-air".into()],
-        to: Some(pai_msgs::SkillTurn::On),
-    };
-    engine.turn(&on, 2).unwrap();
-    assert_eq!(start().turned("stuffy-air", 1), pai_msgs::SkillTurn::On);
-}
-
 /// A skill the lamp picks names its steps by itself, gives its light back with its words, and puts the light
 /// out for while nobody is there: nothing in it waits for a trigger to come true (#12992).
 #[test]
@@ -15352,7 +15316,7 @@ fn a_picked_skill_needs_no_trigger_for_its_steps_or_its_light() {
             .is_err()
     );
 
-    let dims = engine.run_now("stuffy-air", 1).unwrap();
+    let dims = engine.run_now_on("stuffy-air", Some("stuffy"), 1).unwrap();
     assert!(
         dims.calls.iter().any(|call| matches!(
             call,

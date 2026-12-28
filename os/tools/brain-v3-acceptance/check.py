@@ -7006,8 +7006,10 @@ def smoke_calls(report, case, zero, calls, ends):
     wrong += [f"{case['heard_s'] - before[-1]:.0f} s without a call before he had heard it"] if before and case["heard_s"] - before[-1] > SMOKE_AGAIN_S else []
     after = [s for s in at if s > case["heard_s"] + SMOKE_HEARD_S]
     wrong += [f"said {len(after)} more time(s) after his word"] if after else []
-    lifts = [m for m in ends if "curious" in str(m.payload.get("what")) and m.payload.get("outcome") == "did"]
-    report.check(len(lifts) >= len(at), "it-lifts-each-time", f"{len(lifts)} lift(s) of the head for {len(at)} call(s)")
+    # Each call has a lift of its own, which ends before the next one begins.
+    lifts = [(m.at_us - zero) / 1e6 for m in ends if "curious" in str(m.payload.get("what")) and m.payload.get("outcome") == "did"]
+    without = [s for s, till in zip(at, at[1:] + [at[-1] + SMOKE_AGAIN_S]) if not any(s <= lift < till for lift in lifts)]
+    report.check(not without, "it-lifts-each-time", f"{len(at) - len(without)} of {len(at)} calls with a lift of the head")
     return wrong
 
 
@@ -7039,6 +7041,8 @@ def scene_made_airs(messages, report, args, requests):
             picks = [m for m in here("act/request") if m.payload.get("from") == "thought" and act_kind(m) == "skill"]
             names = [(m.payload.get("action") or {}).get("what") for m in picks]
             wrong += [] if names == [skill] else [f"picked: {names}"]
+            kinds = [((m.payload.get("action") or {}).get("args") or {}).get("on") for m in picks]
+            wrong += [] if kinds == [case["kind"]] else [f"of the kind {kinds}"]
             wrong += [] if any(case["note"].lower() in t for r in requests or [] for t in texts(r, newest=True)) else ["the talk was never given its note"]
             parts = {part: "sleepy" if part == "movement" else "" for part in case["parts"]}
         did = [(str(m.payload.get("what")), m.payload.get("outcome")) for m in here("robot/outcome") if m.payload.get("who") in ("body", "light", "actions")]
@@ -7047,7 +7051,7 @@ def scene_made_airs(messages, report, args, requests):
             found = [end for what, end in did if what.split(".")[0] in verbs and name in what]
             wrong += [] if "did" in found else [f"its {part} ended {found or 'nowhere'}, of {did}"]
         how = "said at once and until he had heard it" if skill == "smoky-air" else f"said once, {took:.0f} s after the air turned"
-        one_case(report, skill, wrong, f"{how}, with {' and '.join(parts) or 'no movement and no light'}")
+        one_case(report, f"{skill}, {case['kind']}" if "kind" in case else skill, wrong, f"{how}, with {' and '.join(parts) or 'no movement and no light'}")
     more = [m for m in said if id(m) not in own]
     report.check(not more, "nothing-else", "no other skill said anything" if not more else f"{len(more)} more line(s) of a skill ({ns(more)})")
 
