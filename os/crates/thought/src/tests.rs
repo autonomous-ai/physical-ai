@@ -3611,6 +3611,43 @@ async fn a_skill_isnt_picked_again_while_its_run_goes_on_or_has_just_ended() {
     }
 }
 
+/// The page of the day is written while a skill runs: it is under way still, and isn't offered. Once
+/// `pai-skills` has begun anew, nobody will tell how it ended, and it may come again.
+#[tokio::test]
+async fn a_run_under_way_outlasts_the_page_of_the_day_but_no_new_start_of_the_skills() {
+    const S: u64 = 1_000_000;
+    let mut blue = skill("empty-room", "A blue light for the empty room.", &[], false);
+    blue.starts = vec![pai_msgs::SkillStart {
+        needs: vec![pai_msgs::SkillNeed::Gone { for_s: 90 }],
+        ..Default::default()
+    }];
+    let tea = skill("tea-time", "A word when the tea is ready.", &[], false);
+    let view = |air: &str| {
+        let world = json!({"here": {"someone": false, "since_us": 600 * S}, "air": {"feel": air}});
+        View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        }
+    };
+    let (model, mut stream) = Picks::stream(&["empty-room: they left."], &[blue, tea]);
+    stream.skills_run("run-1");
+    let offers = |model: &Picks| {
+        let asked = model.asked().pop().unwrap();
+        asked.matches("- empty-room: A blue light").count()
+    };
+    let first = picked(&mut stream, 700 * S, &view("fine"), Fresh::default()).await;
+    assert_eq!(first.len(), 1, "{:?}", model.asked());
+    stream.paged(702 * S);
+    // The same start, said each second, ends nothing.
+    stream.skills_run("run-1");
+    picked(&mut stream, 704 * S, &view("stuffy"), Fresh::default()).await;
+    assert_eq!((model.asked().len(), offers(&model)), (2, 0));
+    stream.skills_run("run-2");
+    picked(&mut stream, 706 * S, &view("fine"), Fresh::default()).await;
+    assert_eq!((model.asked().len(), offers(&model)), (3, 1));
+}
+
 /// Two skills due in one moment: the one that isn't picked is asked about right after, though nothing in the
 /// room changes any more. With none due beside it, or no wish for that one, the question rests.
 #[tokio::test]

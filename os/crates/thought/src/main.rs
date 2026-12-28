@@ -1475,6 +1475,9 @@ fn run(args: Args) -> Result<(), String> {
             }
             let heard = take(&mut skills_said).into_iter().rev();
             let heard = heard.filter_map(|said| said.parse::<SkillsChanged>().ok()).next();
+            if let Some(said) = &heard {
+                stream.skills_run(&said.run);
+            }
             if let Some(mark) = heard.map(|said| (said.run, said.n))
                 && skills_asking.is_none()
                 && skills_had.moved(&mark)

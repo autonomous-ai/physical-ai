@@ -1821,6 +1821,8 @@ pub struct Stream {
     picks: Arc<dyn Model>,
     /// The skills that are on, and what memory gives of the day, told beside them.
     skills: (Vec<crate::fits::Skill>, String),
+    /// The start of `pai-skills` last heard of ([`Self::skills_run`]).
+    skills_run: String,
     /// Last request for each page, separate from what the agent actually did.
     asked_skill: std::collections::HashMap<String, crate::fits::Request>,
     /// Whether one of them fits, being asked ([`Self::fits`]), with what it was told that the day's
@@ -2037,6 +2039,7 @@ impl Stream {
             attended: std::collections::VecDeque::new(),
             finding: None,
             skills: (Vec::new(), String::new()),
+            skills_run: String::new(),
             asked_skill: std::collections::HashMap::new(),
             fitting: None,
             fitted: (String::new(), 0),
@@ -3032,8 +3035,9 @@ impl Stream {
             .sum()
     }
 
-    /// Lets go of what happened by `until_us`, once the page of the day has it.
-    fn paged(&mut self, until_us: u64) {
+    /// Lets go of what happened by `until_us`, once the page of the day has it. A skill's run still under way
+    /// stays: let go, it was offered again while it ran, and its end found no pick to be told of.
+    pub(crate) fn paged(&mut self, until_us: u64) {
         // A line from before a fresh conversation is in this one's page now, told for as long as it
         // lasts: what was withheld for it stays withheld (Reviewer 4).
         if let Some(carried) = self.carried_us
@@ -3041,7 +3045,10 @@ impl Stream {
         {
             self.carried_us = None;
         }
-        self.past.retain(|past| past.came_us > until_us);
+        self.past.retain(|past| {
+            let under_way = matches!(&past.what, What::Act(act) if act.did.went == PICKED);
+            past.came_us > until_us || under_way
+        });
     }
 
     /// The newest line it had been told by `at_us`, by its `hearing/line` id: the one a step means that
@@ -3414,6 +3421,23 @@ impl Stream {
         }
         if self.skills.1 != page {
             page.clone_into(&mut self.skills.1);
+        }
+    }
+
+    /// `run` is this start of `pai-skills` (`skills/changed`). What it had under way before it began anew has no
+    /// end that anybody will tell.
+    pub fn skills_run(&mut self, run: &str) {
+        if self.skills_run == run {
+            return;
+        }
+        if !std::mem::replace(&mut self.skills_run, run.to_owned()).is_empty() {
+            for past in &mut self.past {
+                if let What::Act(act) = &mut past.what
+                    && act.did.went == PICKED
+                {
+                    act.did.went = "outcome unknown after a restart, your ask".to_owned();
+                }
+            }
         }
     }
 
