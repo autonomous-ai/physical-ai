@@ -1,0 +1,44 @@
+36 answers, 417 questions to a model; went on 500 ms or more after they came: 4
+
+  04:54:46  went on at 644 ms, its talk was there   ba3dd3f1e9171-line-816
+      ended at 54 ms: whether they have finished (980 bytes, first word after 234 ms, 1 tokens)
+      ended at 635 ms: whether they want not to be heard (728 bytes, first word after 834 ms, 37 tokens)
+
+  04:57:34  went on at 616 ms, its talk was there   ba3dd3f1e9171-line-828
+      ended at -21 ms: whether they have finished (980 bytes, first word after 280 ms, 1 tokens)
+      ended at 255 ms: whether they want not to be heard (739 bytes, first word after 514 ms, given up)
+      ended at 379 ms: whether it is the same ask (558 bytes, first word after 331 ms, 1 tokens)
+
+  05:00:27  went on at 727 ms, its talk was there   ba3dd3f1e9171-line-835
+      ended at 713 ms: whether it is the same ask (558 bytes, first word after 635 ms, 1 tokens)   <- it went on
+      ended at 769 ms: whether they want not to be heard (728 bytes, first word after 760 ms, 37 tokens)
+
+  05:00:33  went on at 665 ms, its talk came later   ba3dd3f1e9171-line-836
+      ended at 442 ms: what it waits for (699 bytes, first word after 386 ms, 1 tokens)
+      ended at 654 ms: whether they want not to be heard (685 bytes, first word after 646 ms, 23 tokens)
+
+the talk was there and waited: 3 of 4
+
+| what it waited for | answers | the longest, ms |
+|---|---:|---:|
+| its own first word, or a wait that isn't told | 3 | 665 |
+| whether it is the same ask | 1 | 727 |
+
+| each question, to its first word, ms | asked | the middle | nine in ten | the longest |
+|---|---:|---:|---:|---:|
+| the talk | 77 | 667 | 981 | 1259 |
+| who a line is for | 65 | 392 | 649 | 955 |
+| whether they have finished | 62 | 367 | 597 | 722 |
+| whether they want not to be heard | 51 | 689 | 1417 | 1997 |
+| no name | 36 | 1027 | 1663 | 2344 |
+| what it waits for | 36 | 310 | 596 | 637 |
+| whether what it waits for is over | 21 | 253 | 337 | 466 |
+| whether it was answered | 9 | 558 | 920 | 920 |
+| whose words they are | 7 | 695 | 1160 | 1160 |
+| whether a guest may | 4 | 501 | 553 | 553 |
+| a small one before its own words | 4 | 463 | 551 | 551 |
+| a moment's words | 4 | 543 | 861 | 861 |
+| whether they want the rest | 4 | 914 | 2208 | 2208 |
+| whether it is the same ask | 2 | 635 | 635 | 635 |
+| whether it did it | 2 | 484 | 484 | 484 |
+| whether words are its own | 1 | 278 | 278 | 278 |
