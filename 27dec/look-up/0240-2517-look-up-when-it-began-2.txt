@@ -1,0 +1,55 @@
+When the lamp BEGAN to be heard, by what its speaker played (level over 0.02), one column for each answer of its own (a decision of the mind), seconds after the last word of the question. Look-up's 48 on c456126940.
+
+| case | its first word | the answer with what it found begins | ends | more behind it |
+|---|---:|---:|---:|---|
+| look-weather-01 | 2.6 | 6.8 | 15.7 |  |
+| look-prices-01 | 1.8 | 5.8 | 27.9 |  |
+| look-news-01 | 1.9 | 6.7 | 26.5 |  |
+| look-sport-01 | 2.3 | 6.2 | 22.5 |  |
+| look-opening-hours-01 | 2.2 | 6.6 | 18.5 |  |
+| look-people-in-office-01 | 2.6 | 6.4 | 13.2 |  |
+| look-travel-01 | 1.6 | 5.6 | 13.9 |  |
+| look-recipes-01 | 3.3 | 8.7 | 25.1 |  |
+| look-weather-02 | 1.6 | 6.1 | 22.8 | 25.4 to 40.6 |
+| look-prices-02 | 1.7 | 5.5 | 18.7 |  |
+| look-news-02 | 2.1 | 7.3 | 23.2 |  |
+| look-sport-02 | 1.6 | 5.4 | 11.7 |  |
+| look-opening-hours-02 | 1.9 | 6.8 | 13.7 |  |
+| look-people-in-office-02 | 1.8 | 7.7 | 18.1 |  |
+| look-travel-02 | 3.0 | 5.5 | 15.8 |  |
+| look-recipes-02 | 2.0 | 5.8 | 15.7 |  |
+| look-weather-03 | 2.1 | 6.8 | 22.1 |  |
+| look-prices-03 | 7.0 | – | – |  |
+| look-news-03 | 2.1 | 7.9 | 21.2 |  |
+| look-sport-03 | 2.1 | 66.0 | 66.0 | 67.1 to 79.3 |
+| look-opening-hours-03 | 2.1 | 6.9 | 23.2 | 25.7 to 39.2 |
+| look-people-in-office-03 | 2.0 | 7.2 | 14.1 |  |
+| look-travel-03 | 2.4 | 7.7 | 17.5 |  |
+| look-recipes-03 | 1.9 | 4.9 | 21.3 |  |
+| look-weather-04 | 2.1 | 9.0 | 32.6 |  |
+| look-prices-04 | 2.0 | 6.8 | 26.7 |  |
+| look-news-04 | 2.5 | 8.5 | 30.9 |  |
+| look-sport-04 | 2.1 | 7.2 | 22.7 |  |
+| look-opening-hours-04 | 2.1 | 8.2 | 17.6 |  |
+| look-people-in-office-04 | 2.3 | 7.6 | 14.7 |  |
+| look-travel-04 | 1.9 | 7.1 | 12.1 |  |
+| look-recipes-04 | 2.1 | 4.0 | 15.6 |  |
+| look-weather-05 | 1.8 | 6.0 | 21.5 |  |
+| look-prices-05 | 1.9 | 7.0 | 19.8 |  |
+| look-news-05 | 2.0 | 7.3 | 15.1 |  |
+| look-sport-05 | 1.7 | 6.4 | 13.2 |  |
+| look-opening-hours-05 | 2.1 | 7.0 | 14.8 |  |
+| look-people-in-office-05 | 1.9 | 5.6 | 14.7 |  |
+| look-travel-05 | 3.5 | – | – |  |
+| look-recipes-05 | 2.1 | 7.1 | 22.7 |  |
+| look-weather-06 | 2.3 | 6.9 | 22.5 |  |
+| look-prices-06 | 3.2 | 8.6 | 30.8 |  |
+| look-news-06 | 2.0 | 7.1 | 23.9 |  |
+| look-sport-06 | 2.4 | 7.2 | 18.1 |  |
+| look-opening-hours-06 | 2.0 | 7.0 | 28.7 |  |
+| look-people-in-office-06 | 2.2 | 4.3 | 10.9 |  |
+| look-travel-06 | 3.2 | 8.6 | 26.7 | 31.5 to 48.6 |
+| look-recipes-06 | 2.1 | 4.1 | 18.5 |  |
+
+its first word: 48 of 48, middle 2.1 s, nine in ten 3.2 s
+the answer with what it found: 46 of 48, middle 6.9 s, nine in ten 8.6 s, the longest 66.0 s; within 8 s 39
