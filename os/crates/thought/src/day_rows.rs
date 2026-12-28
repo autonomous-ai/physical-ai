@@ -5,7 +5,7 @@
 //!
 //! The rows are people's words: they go to `pai-memory` alone ([`pai_ipc::day_record`]), never to the
 //! journal.
-use pai_ipc::day_record::{About, part};
+use pai_ipc::day_record::{About, part, world};
 use pai_mind::model::Ask;
 use pai_msgs::memory_record::Part;
 use serde_json::{Value, json};
@@ -25,8 +25,8 @@ pub(crate) struct Given<'a> {
 /// named by its hash.
 pub(crate) fn given(about: &About, at_us: u64, given: &Given, ask: &Ask) {
     if !given.world.is_null() {
-        let world = json!({"world": given.world});
-        about.row("facts", at_us, json!({}), world, Vec::new());
+        let (world, parts) = world(given.world.clone());
+        about.row("facts", at_us, json!({}), json!({"world": world}), parts);
     }
     let (messages, parts) = messages(ask);
     let facts = json!({

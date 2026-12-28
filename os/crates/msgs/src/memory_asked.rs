@@ -4,15 +4,18 @@
 //! is one of them, and being oneself again takes it back.
 //!
 //! The list is a fact about the person, for the model to go by. No program reads a sense out of
-//! an entry, and nothing is kept back or made because of one. Only whose ears it is for is told
-//! apart, and that the talk says as it is kept (`secret`).
+//! an entry. Two things are told apart, and the talk says them as it is kept: whose ears it is for
+//! (`secret`), and that the body isn't to start at a sudden noise (`no_start`), as it does that
+//! before any model could think of the wish.
 //!
-//! - **Kept:** `memory/remember` `{op: "asked", at_unix_ms, text, person?, until_unix_ms?, secret?}` gives `{ok, id}`.
+//! - **Kept:** `memory/remember` `{op: "asked", at_unix_ms, text, person?, until_unix_ms?, secret?, no_start?}` gives `{ok, id}`.
 //! - **In place of another:** with `takes`, an `asked_back` as below, that one goes in the same write.
 //!   Refused or failed, neither is changed. One that isn't there any more is refused as [`CHANGED_SINCE`].
 //! - **Between the two of them:** with `secret` the words are told in that person's own talk and on
 //!   the owner's own lines alone. Wherever somebody else could be told them, the room's list among
 //!   those, stands only that somebody asked it to keep something to itself ([`Asked::for_others`]).
+//! - **Not to start at noises:** while one with `no_start` holds, whoever asked it, `memory/rules` says so and the
+//!   body stays still at a bang.
 //! - **Once, when something happens:** with `when`, the occasion in their words ("When I'm back"), `text` is that and
 //!   what is to be said or asked then ("When I'm back: call the bank"). It is no wish for how the lamp is: the thinking
 //!   sees whether it has happened, the voice says it, and once it was heard `pai-mind` takes it back (contract 0.433).
@@ -67,6 +70,9 @@ pub struct Asked {
     /// takes its place.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub secret: bool,
+    /// Whether it is that the lamp isn't to start at a sudden noise ([`crate::Rules::no_start`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_start: bool,
     /// What has to happen first, for one that is to be done once, then: `text` begins with it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<String>,
@@ -80,6 +86,8 @@ pub const CHANGED_SINCE: &str = "changed_since";
 const UNTIL: &str = "[until ";
 /// What stands in front of a kept one that is between the lamp and whoever asked it.
 const BETWEEN_US: &str = "[between us] ";
+/// What stands in front of a kept one that has the lamp not start at noises.
+pub const NO_START: &str = "[no start] ";
 /// What stands in front of a kept one that is to be done once, when something happens, before how many bytes of its
 /// words say what.
 const ONCE: &str = "[once ";
@@ -111,6 +119,8 @@ impl Asked {
         }
         let secret = text.strip_prefix(BETWEEN_US);
         text = secret.unwrap_or(text);
+        let no_start = text.strip_prefix(NO_START);
+        text = no_start.unwrap_or(text);
         let mut when = None;
         if let Some((bytes, words)) = text
             .strip_prefix(ONCE)
@@ -134,6 +144,7 @@ impl Asked {
             text: text.strip_prefix(WORDS).unwrap_or(text).to_owned(),
             until_unix_ms,
             secret: secret.is_some(),
+            no_start: no_start.is_some(),
             when,
         }
     }
@@ -167,6 +178,9 @@ pub struct Keep {
     /// Whether it is about something of theirs that is to stay between the two of them.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub secret: bool,
+    /// Whether it is that the lamp isn't to start at a sudden noise.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_start: bool,
     /// What has to happen first, for one that is to be done once, then: `text` begins with it and a colon.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<String>,
@@ -192,6 +206,7 @@ impl Keep {
             person: person.map(str::to_owned),
             until_unix_ms: None,
             secret: false,
+            no_start: false,
             when: None,
             takes: None,
         })
@@ -222,6 +237,11 @@ impl Keep {
         Self { secret, ..self }
     }
 
+    /// The same, with the body still at a sudden noise for as long as it holds.
+    pub fn no_start(self, no_start: bool) -> Self {
+        Self { no_start, ..self }
+    }
+
     /// The same, ending at `unix_ms`.
     pub fn until(self, unix_ms: Option<u64>) -> Self {
         Self {
@@ -245,10 +265,11 @@ impl Keep {
             String::new()
         };
         let between = if self.secret { BETWEEN_US } else { "" };
+        let no_start = if self.no_start { NO_START } else { "" };
         let once = self.when.as_ref();
         let once = once.map(|when| format!("{ONCE}{}] ", when.len()));
         format!(
-            "{}{between}{}{words}{}",
+            "{}{between}{no_start}{}{words}{}",
             until.unwrap_or_default(),
             once.unwrap_or_default(),
             self.text
@@ -417,6 +438,27 @@ mod tests {
         }
     }
 
+    /// One that has it not start at noises says so beside its other marks, and to others too.
+    #[test]
+    fn one_that_keeps_the_body_still_is_read_back_as_one() {
+        for until in [None, Some(9_000)] {
+            for secret in [false, true] {
+                let keep = Keep::of(None, 7, "I don't start at noises.").unwrap();
+                let keep = keep.until(until).secret(secret).no_start(true);
+                assert!(keep.check().is_ok(), "{keep:?}");
+                let back = Asked::of_kept(1, &keep.kept());
+                assert_eq!(back.text, "I don't start at noises.");
+                assert_eq!(
+                    (back.until_unix_ms, back.secret, back.no_start),
+                    (until, secret, true)
+                );
+                assert!(Asked::for_others(1, &keep.kept()).no_start);
+            }
+        }
+        let said = Keep::of(None, 7, "[no start] at all").unwrap().kept();
+        assert!(!Asked::of_kept(1, &said).no_start, "their own words");
+    }
+
     /// One to be done once is read back with what it waits for, beside its other marks and whatever its words are; for
     /// others a secret one waits for nothing.
     #[test]
@@ -472,6 +514,7 @@ mod tests {
                     text: told.into(),
                     until_unix_ms: None,
                     secret: false,
+                    no_start: false,
                     when: None,
                 }
             );

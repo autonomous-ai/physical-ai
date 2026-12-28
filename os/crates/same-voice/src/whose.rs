@@ -214,8 +214,15 @@ mod tests {
         }
         let mut says = |open: bool| {
             let why = (!open).then(|| "muted".to_owned());
-            gate.publish_json(monotonic_us(), &GateSenses { open, why })
-                .unwrap();
+            gate.publish_json(
+                monotonic_us(),
+                &GateSenses {
+                    open,
+                    why,
+                    name: false,
+                },
+            )
+            .unwrap();
         };
         let mut hears = Client::new_private(&bus, service, of, "hear").unwrap();
         let mut count = 0;

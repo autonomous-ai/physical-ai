@@ -218,6 +218,9 @@ script's start would make it later still. With the head at another's move it is
 passed over as `busy`: a glance answers a sound now or not at all. It is
 for the lamp as it is (`as_it_is`): folded, or on its way down, the lamp stays
 so and the glance is `dropped`, `not_standing`.
+While somebody's wish that it doesn't start at noises holds (`no_start` on
+`memory/rules`, contract [0.502](contract/0.502.md)), neither the head nor the
+ring starts; the sound is still heard and told.
 pai-skills only checks the file (the
 `startle` core grant, [skills.md](skills.md)). A
 `SuddenSound` marked short (a knock, a clap, something dropped) asks for the

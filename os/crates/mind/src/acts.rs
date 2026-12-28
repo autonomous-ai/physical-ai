@@ -129,6 +129,8 @@ pub const FROM_NOW_ON: &str = "from_now_on";
 const UNTIL: &str = "until";
 /// Whether one of those is something of theirs that stays between the two of them.
 pub(crate) const BETWEEN_US: &str = "between_us";
+/// Whether one of those is that the body isn't to start at a sudden noise, which it does before anybody could think of a wish.
+pub(crate) const NO_START: &str = "no_start_at_noises";
 /// Of a [`CORRECT`]: the number of the wish that changes, on its own list. Memory's kept things have
 /// numbers of theirs, so one name for both said nothing of which was meant.
 pub(crate) const CHANGES_WISH: &str = "asked_number";
@@ -1242,6 +1244,10 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
                 BETWEEN_US: {"type": "boolean",
                     "description": "true when it is something of theirs that you are to keep \
                                     between the two of you: nobody else is told it then"},
+                NO_START: {"type": "boolean",
+                    "description": "true when it is that you are not to start, jump or look up at a bang or a \
+                                    sudden noise: your body does that by itself, before you can think, and \
+                                    only this keeps it still"},
                 "number": {"type": "integer",
                     "description": "the number, under \"What they asked of you\", of the one this \
                                     takes the place of; left out when it takes nobody's place"},
@@ -1789,7 +1795,8 @@ pub(crate) fn act_with_reader(
                     Some(when) => Keep::once(person, at_unix_ms, when, &text)?,
                     None => Keep::of(person, at_unix_ms, &text)?,
                 };
-                Ok(keep.until(until).secret(call.args[BETWEEN_US] == true))
+                let keep = keep.until(until).secret(call.args[BETWEEN_US] == true);
+                Ok(keep.no_start(call.args[NO_START] == true))
             };
             let keep = match line(words) {
                 Ok(keep) if keep.fits() => keep,

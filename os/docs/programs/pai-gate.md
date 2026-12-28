@@ -28,6 +28,7 @@ The hard stops: what the lamp must not do now, whatever any model wants. It can 
 | `gate/hold` | kept | `pai-gate` |
 | `gate/may_say` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
+| `name/heard` | – | `pai-name` |
 | `stop/heard` | event | `pai-stop` |
 | `stop/settled` | kept | `pai-mind` |
 | `voice/state` | – | `pai-speak` |

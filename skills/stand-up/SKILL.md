@@ -1,4 +1,6 @@
 ---
+group: Your wellbeing
+position: 9
 name: stand-up
 description: After someone has sat at the desk for a long while, the lamp turns to them and invites them in one short, friendly line to a break. It suggests standing up to move about, stretches so that they stretch too, or says it's a good moment to pause; never a word about posture.
 when: Invites them in one short, friendly line to a break: to stand up and move, to stretch, or just to pause, for somebody who has sat for a long while, is stiff, or keeps putting a break off.

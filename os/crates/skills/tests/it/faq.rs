@@ -643,7 +643,7 @@ fn the_agent_answer_names_no_linked_accounts_and_says_where_this_lamps_is_read()
 #[test]
 fn a_stale_manual_call_obeys_the_switch_but_unplug_stays_protected() {
     use pai_msgs::{SkillTurn, SkillsTurnRequest};
-    let unplug = load(&root().join("../skills/prepare-unplug")).unwrap();
+    let unplug = pai_skills::unplug::body_fold();
     let mut engine = Engine::new(vec![faq(), unplug]);
     let change = |skill: &str, to| SkillsTurnRequest {
         skills: vec![skill.into()],

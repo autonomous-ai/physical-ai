@@ -442,6 +442,7 @@ mod tests {
                 period_ms: 6_000,
                 low: 4,
                 beat_ms: None,
+                high_us: None,
             },
             0,
         )));

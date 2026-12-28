@@ -1,5 +1,7 @@
 # Make a lamp skill in an hour
 
+[Browse the lamp skills by group](GROUPS.md) or build your own below.
+
 An **act** is one expression, like a nod. A **skill** is a job the lamp
 knows when and how to do. It can use several acts or just the light.
 Here you'll build a team skill with a page, a plan and two tests. Asking
@@ -269,7 +271,6 @@ it's already watching. I'll compare the first calls with 4/10 and 10/10.”
 | --- | ---: | ---: | ---: | ---: | --- | --- |
 | [desk-tutor-marks](desk-tutor-marks/) | 3/10 | 8/10 | 0/2 | 3/5 | [Look-up](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8122695082) | — |
 | [morning-mail](morning-mail/) | 0/10 | 10/10 | 10/10 | 4/5 | [Results](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123721588) | — |
-| [prepare-unplug](prepare-unplug/) | 7/10 | 10/10 | 0/10 | 4/5 | [Rebrand](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123759779) | — |
 | [startle](startle/) | 0/20 | — | 40/40 | — | [Moves](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123641780) | — |
 | [act-it-out](act-it-out/) | 1/10 | 10/10 | 10/10 | 4/5 | [Moves](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123641780) | **Free** · Moves |
 | [meal-check](meal-check/) | 1/10 | 10/10 | — | 3/10 | [Quiet](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8122044716) | **Free** · Quiet |

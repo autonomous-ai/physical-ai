@@ -875,8 +875,8 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
                     HealthItem { name: "body".into(), level: Level::Error, message: "it is warm".into(), age_ms: 100 }] },
         ], checked!(Health)),
         sense(Input::Senses, [
-            GateSenses { open: true, why: None },
-            GateSenses { open: false, why: Some("slide".into()) },
+            GateSenses { open: true, why: None, name: false, },
+            GateSenses { open: false, why: Some("slide".into()), name: false, },
         ], checked!(GateSenses)).together(&["open", "why"]),
     ]
 }

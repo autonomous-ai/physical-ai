@@ -277,6 +277,7 @@ mod tests {
             period_ms: 4_000,
             low: 1,
             beat_ms: None,
+            high_us: None,
         };
         let (down, up) = brightest(&given(5, Some(breath)), Mood::Resting, 8);
         assert!(up > down, "a breath from {down} to {up}");

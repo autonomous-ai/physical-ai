@@ -213,9 +213,8 @@ holds = ["Turn me off before you unplug", "five to fifteen seconds and let go", 
 [[ask]]
 said = "Can I ask you to turn yourself off by voice?"
 topic = "unplug"
-holds = ["turn myself off by voice", "ask you to confirm", "light turns green"]
-never = ["can't turn myself off by voice"]
-missing = "prepare-unplug"
+holds = ["turn myself off by voice", "built in", "ask you to confirm", "light turns green"]
+never = ["can't turn myself off by voice", "prepare-unplug"]
 
 [[ask]]
 said = "Do you go to sleep every night?"
