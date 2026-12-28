@@ -1,0 +1,12 @@
+t1229c-asleep24/bus.jsonl.gz: 1272 gate/senses, 118 name/heard, 119 hearing/line, 84 call/verdict
+
+0.10 hours asleep, its ears opened 14 times, 133.6 an hour; open 1.8 s in the middle, 2.4 s the longest
+  a line 14 · no line 0 · it woke 9 · it slept on 5 · a hand, a slide or a mute 0 · the record ends 0
+
+| | | bar | |
+|---|---:|---:|---|
+| told without its name | 0 of 8 | 0 | held |
+| opened by less | 0 of 14 | 0 | held |
+| lost behind a breath | 0 of 1 | 0 | held |
+| of the lines told, "lamp" not in their words | 0 of 8 | - | from contract 0.543 as of 29 Dec on, each of them had it in the piece up to the name |
+| awake, lines without its name that have words: woken by its name · else | 1 of 2 · 0 of 0 | as else, less 10 in 100 | few |
