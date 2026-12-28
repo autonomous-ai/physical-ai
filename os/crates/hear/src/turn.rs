@@ -27,6 +27,8 @@ const SURE: f32 = 0.80;
 
 /// Quiet blocks after which Smart Turn is asked.
 const ASKED_AT: u16 = 20;
+/// The same: quiet for so long is a pause.
+pub(crate) const PAUSE_US: u64 = ASKED_AT as u64 * BLOCK_US;
 /// Speech blocks a line needs for it to be asked at all, and for its yes to end the line early.
 const ASKED_OF: u16 = 20;
 const EARLY_OF: u16 = 50;

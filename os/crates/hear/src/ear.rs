@@ -13,7 +13,7 @@ use crate::{
     somebody::{Asked, Asker, Of},
     stream::{Service, Stream},
     talk::Talk,
-    turn::{BLOCK, BLOCK_US, LEAD, Step, Turn},
+    turn::{BLOCK, BLOCK_US, LEAD, PAUSE_US, Step, Turn},
     whole::Whole,
     word::OverVoice,
 };
@@ -109,6 +109,41 @@ struct Reading {
     task: AbortHandle,
 }
 
+/// Asleep, the lamp hears its name and nothing else. So a sentence that goes on as it wakes is no line: nobody reads the
+/// rest of it, and nobody answers half of it ("Hey Lamp, don't turn the light off", without what it is that they don't want).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Woke {
+    /// Awake, and a sentence has begun since that is one.
+    No,
+    /// Its first sound is still to come.
+    Now,
+    /// Hears since, and there was no pause yet.
+    Since(u64),
+    /// Somebody was in the middle of a sentence, and is still.
+    MidSentence,
+}
+
+impl Woke {
+    /// The next step, at `at_us`; whether it is of a sentence that began in its sleep.
+    fn hears(&mut self, at_us: u64, step: &Step) -> bool {
+        if *self == Self::Now {
+            *self = Self::Since(at_us);
+        }
+        match (*self, step) {
+            (Self::Since(since_us), Step::Began { spoke_us, .. }) => {
+                let on = *spoke_us < since_us + PAUSE_US;
+                *self = if on { Self::MidSentence } else { Self::No };
+                on
+            }
+            (Self::MidSentence, Step::Ended { .. }) => {
+                *self = Self::No;
+                true
+            }
+            (woke, _) => woke == Self::MidSentence,
+        }
+    }
+}
+
 struct Ear {
     runtime: Handle,
     services: Services,
@@ -174,6 +209,8 @@ struct Ear {
     turn_said: Instant,
     /// Until when it has heard the microphone.
     heard_us: u64,
+    /// The lamp slept and has just woken: what is being said already began while it did.
+    woke: Woke,
     /// Who says up to where it has listened; none beside the old voice, which hears for the lamp.
     listens: Option<Publisher>,
     listened_said: Instant,
@@ -356,6 +393,9 @@ impl Ear {
         }
         let step = self.turn.hear(at_us, block, own);
         let read = self.is_read(at_us, block);
+        if self.woke.hears(at_us, &step) {
+            return;
+        }
         if self.sound.is_some() && step != Step::Resumed {
             self.give(Sound::Heard(read.to_vec()));
         }
@@ -792,6 +832,7 @@ impl Ear {
 
     /// The senses shut: no sound is kept, and none goes out any more.
     fn shut(&mut self) {
+        self.woke = Woke::No;
         self.over();
         self.somebody.forget();
         self.whose.forget();
@@ -895,6 +936,7 @@ pub fn serve(
         .then(|| bus.publisher_declared(HearingHeard::TOPIC, &HearingHeard::declaration(), NAME))
         .transpose()?;
     let mut ear = Ear {
+        woke: Woke::No,
         runtime: runtime.clone(),
         language: services.live.language.clone(),
         services,
@@ -945,6 +987,8 @@ pub fn serve(
     log(&format!("started, listening to {}", topics.microphone));
     // Shut until the gate says open, and again when it hasn't said so for as long as its word is good.
     let mut open_until: Option<Instant> = None;
+    // Put to sleep, by the gate's last word before it opened.
+    let mut slept = false;
     let mut open = false;
     let mut follows: Option<(String, u64)> = None;
     let mut reported: Option<Instant> = None;
@@ -957,6 +1001,9 @@ pub fn serve(
             if let Ok(says) = message.parse::<GateSenses>() {
                 let until = Instant::now() + GateSenses::LASTS;
                 open_until = (says.open && !message.expired).then_some(until);
+                if !says.open {
+                    slept = says.name;
+                }
             }
         }
         while let Some(message) = language.recv(Duration::ZERO)? {
@@ -980,6 +1027,9 @@ pub fn serve(
             log(if open { "senses open" } else { "senses shut" });
             follows = None;
             if open {
+                if std::mem::take(&mut slept) {
+                    ear.woke = Woke::Now;
+                }
                 ear.ready();
             } else {
                 ear.shut();
