@@ -723,7 +723,7 @@ pub struct Read {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// The lids, which the steady points leave out, where the canonical
@@ -740,7 +740,7 @@ mod tests {
     /// the crop's middle; each iris at its eye's middle moved by `iris`
     /// shares of the eye's width (across, down). Points the reader does not
     /// read are left at the middle.
-    fn mesh(yaw: f32, pitch: f32, iris: (f32, f32)) -> Vec<f32> {
+    pub(crate) fn mesh(yaw: f32, pitch: f32, iris: (f32, f32)) -> Vec<f32> {
         let (yaw, pitch) = (yaw.to_radians(), pitch.to_radians());
         // Forward (0, 0, -1) turned to (sin yaw cos pitch, sin pitch, -cos yaw cos pitch).
         let turn = |p: [f32; 3]| -> [f32; 3] {

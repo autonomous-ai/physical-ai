@@ -4429,7 +4429,7 @@ and it is never said.
   the irises show at all (`gaze::iris_blur`: how wide the edge between iris and white is, by the steepest step of brightness
   against all of it, as a share of the iris). From half an iris on (`SOFT_FROM`), and with no answer of the gaze model, the
   head alone may say that they look at it, by the same 16 degrees (`head_angle_deg`). "Looks at it" of the eyes always
-  stands. Known looks put soft and in motion (`os/tools/brain-counts/looks/soft_looks.py`, 15 people): looking into the
+  stands, and so does all they say where no edge is found at all, as with lids that are shut. Known looks put soft and in motion (`os/tools/brain-counts/looks/soft_looks.py`, 15 people): looking into the
   camera read right in 85 of 119 (before 48), elsewhere in 66 of 77 (75); sharp ones as before. *Not* the detector's
   `facing` in its place: that allows 60 degrees, and with it 104 and 15 were right. The journal's minute says how many
   pictures were too soft.

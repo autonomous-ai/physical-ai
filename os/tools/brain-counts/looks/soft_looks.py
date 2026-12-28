@@ -76,7 +76,7 @@ def main(replay, models, folder):
         if look["head_iris_deg"] is None:
             continue
         who, size, n = name.rsplit("@", 2)
-        eyes, soft = look["head_iris_deg"] <= LOOKING, look["iris_blur"] is None or look["iris_blur"] > SOFT_FROM
+        eyes, soft = look["head_iris_deg"] <= LOOKING, (look["iris_blur"] or 0) > SOFT_FROM
         got.append(("turn" in who, int(size), list(WORSE)[int(n)], eyes, eyes or soft and look["head_deg"] <= LOOKING))
     print("\n| | looks into the camera: before, now | elsewhere: before, now |\n|---|---:|---:|")
     for name, those in ((("sharp, dark, against the light"), [one for one in got if one[2] in LIGHT]),
