@@ -353,6 +353,12 @@ struct Line {
     heard: bool,
     /// It is over and no word was in it: a sound, not something said.
     wordless: bool,
+    /// Its words couldn't be read.
+    unread: bool,
+    /// Said while the lamp slept, its ears open by its name (`like_its_name`).
+    asleep: bool,
+    /// By `hearing/turn` it is over, and nobody said a word in it.
+    no_word: bool,
     settled: bool,
     /// It was said, early, that only the model can still call it, and the model is asked.
     waits: bool,
@@ -507,6 +513,9 @@ impl Call {
             called: None,
             heard: false,
             wordless: false,
+            unread: false,
+            asleep: false,
+            no_word: false,
             settled: false,
             waits: false,
             named: false,
@@ -1411,6 +1420,7 @@ impl Call {
         let pause = line.pause.take();
         let Some(words) = heard.words.as_deref() else {
             line.wordless = true;
+            line.unread = heard.words_unknown;
             // There was no word in it, so no stop either: after a click the answer never went on
             // (the test lamp, 25 Dec 19:06). Where that is not known, what the model heard stands.
             if line.unsure && !heard.words_unknown {
@@ -1788,6 +1798,23 @@ impl Call {
         self.woke_us = Some(at_us);
     }
 
+    /// It was put to sleep, and its ears are open by its name: whoever speaks now speaks to a sleeping lamp.
+    pub fn heard_asleep(&mut self) {
+        for index in 0..self.lines.len() {
+            if !self.lines[index].settled {
+                self.lines[index].asleep = true;
+                self.was_another_name(index);
+            }
+        }
+    }
+
+    /// `line` is over, and nobody said a word in it.
+    pub fn no_word(&mut self, line: &str) {
+        if let Some(line) = self.lines.iter_mut().find(|known| known.id == line) {
+            line.no_word = true;
+        }
+    }
+
     /// The main button, pressed and let go under its hold, as [`Self::tapped`]. The gate asks a stop for
     /// every press of it, so it is told by whether the lamp was speaking as it was pressed.
     pub fn pressed(&mut self, began_us: u64, released_us: u64, now_us: u64) -> bool {
@@ -2091,8 +2118,12 @@ impl Call {
 
     /// The sound alone can mean an address that the reader missed. A lamp
     /// mentioned in the sentence explains that sound too: ask whom they meant.
+    ///
+    /// Asleep the ears tell no word of a line in which its name isn't written, and say by its turn that it had some. Only one without any
+    /// is "Lamp?", which its sound calls by itself.
     fn is_named(&self, line: &Line) -> bool {
-        !line.opening.mention
+        let withheld = line.asleep && line.wordless && !line.unread && !line.no_word;
+        !(line.opening.mention || withheld)
             && (line.opening.names
                 || self.best_hearing(line).is_some_and(|(_, score)| {
                     score >= LEAST_SCORE || line.opening.nearly && score >= NEAR_SCORE
