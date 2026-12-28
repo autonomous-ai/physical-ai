@@ -1143,10 +1143,13 @@ fn visit_of(one: &Value) -> &str {
 
 /// Whether anybody speaks just now, somebody in the room or the lamp itself. Somebody who has paused in the middle of a line isn't through.
 fn speaks(now: &pai_mind::now::Now) -> bool {
-    let line = now
-        .turn
-        .is_some_and(|(state, _)| state != pai_msgs::TurnState::Ended);
-    line || its_voice_speaks(now)
+    somebody_speaks(now) || its_voice_speaks(now)
+}
+
+/// Whether somebody in the room does.
+fn somebody_speaks(now: &pai_mind::now::Now) -> bool {
+    now.turn
+        .is_some_and(|(state, _)| state != pai_msgs::TurnState::Ended)
 }
 
 /// Whether the lamp itself speaks just now.
@@ -2042,8 +2045,15 @@ pub struct Stream {
     /// When words were last heard in the room or said by the lamp, or the stream began: a long
     /// quiet is told in words.
     words_us: Option<u64>,
+    /// When the stream began to listen: a quiet in which nobody was heard began then.
+    listens_us: Option<u64>,
+    /// When each line was heard or being said ([`crate::voices`]), and when each that had words was whole.
+    voices: crate::voices::Voices,
+    worded: crate::voices::Voices,
     /// When the lamp's own words were last said: known also once the page of the day has them.
     spoke_us: Option<u64>,
+    /// When its voice was last out. A skill's line and a timer's are told as they begin, and may last for seven seconds more.
+    voice_us: Option<u64>,
     /// Whether those words were its own ([`Said::own`]).
     spoke_own: bool,
     /// The scheduled call that nobody has answered, as this look has it ([`Stream::unanswered`]): a sleeper hasn't been told.
@@ -2295,7 +2305,11 @@ impl Stream {
             larger: None,
             look_failed_us: None,
             words_us: None,
+            listens_us: None,
+            voices: Default::default(),
+            worded: Default::default(),
             spoke_us: None,
+            voice_us: None,
             spoke_own: false,
             unanswered_call: None,
             called_again_us: 0,
@@ -3855,7 +3869,9 @@ impl Stream {
             && self.no_answer_since(said)
             && !its_voice_speaks(&view.now)
         {
-            let when = ago(now_us.saturating_sub(said));
+            // From when it was silent again: some lines are told as they begin.
+            let until = self.voice_us.map_or(said, |out| out.max(said));
+            let when = ago(now_us.saturating_sub(until));
             let last = self.heard_us.is_none_or(|heard| heard < said);
             // Nobody owes an answer to a timer's line or to one a computer had it read out.
             let own = self.spoke_own || self.unanswered_call == Some(said);
@@ -5065,6 +5081,9 @@ impl Stream {
         let mut out = Vec::new();
         // The lamp's own lines are kept awake or not (it answers its name asleep too).
         let mut fresh = fresh;
+        if its_voice_speaks(&view.now) {
+            self.voice_us = Some(now_us);
+        }
         for mut said in std::mem::take(&mut fresh.said) {
             said.due &= !view.nobody_here;
             // Called once more, a sleeper hadn't had the call before.
@@ -5184,6 +5203,10 @@ impl Stream {
                 })
             }) {
                 self.said_to.retain(|(line, _)| line != id);
+                if to.is_none() {
+                    self.voices.is_somebodys(id);
+                    self.worded.is_somebodys(id);
+                }
             }
             if let Some(to) = to
                 && !self.said_to.iter().any(|(line, _)| line == id)
@@ -5334,27 +5357,38 @@ impl Stream {
             .extend(fresh.events.into_iter().map(|event| (now_us, event)));
         self.events
             .extend(fresh.own.into_iter().map(|event| (now_us, event)));
+        // A noise that was read as words is nobody speaking, once that is said: in an empty office a fan had made 774 lines in 37 min,
+        // and by each the quiet began anew, so what waits for a pause never found one (29 Dec, #13080).
+        let named = |n: usize| fresh.line_ids.get(n).map(String::as_str);
+        for n in 0..fresh.lines.len() {
+            self.voices.heard(named(n), now_us);
+        }
+        if fresh.worded {
+            for heard in &fresh.heard {
+                self.worded.heard(Some(&heard.line), now_us);
+            }
+            if fresh.heard.is_empty() {
+                self.worded.heard(None, now_us);
+            }
+        }
+        // A quiet begins when the last who spoke has stopped: counted from when a line began, or from the last one that was read,
+        // the page said "Someone is speaking, for 40 s" and right below "Nothing has been said for 10 s", 590 of 752 times in an
+        // afternoon among people (28 Dec).
+        if somebody_speaks(&view.now) {
+            let line = view.world["signals"]["turn"]["line"].as_str();
+            self.voices.heard(line, now_us);
+        }
+        self.voices.judged(&self.said_to);
+        self.worded.judged(&self.said_to);
+        self.heard_us = self.worded.last_us();
+        // Its own words count too.
+        let words = self.voices.last_us();
+        let began = *self.listens_us.get_or_insert(now_us);
+        self.words_us = words.max(self.spoke_us).max(self.voice_us).or(Some(began));
         for heard in fresh.heard {
             self.happens(now_us, heard.at_us, What::Heard(heard));
         }
         self.keep_to_room();
-        if !fresh.lines.is_empty() {
-            self.words_us = Some(now_us);
-        }
-        if fresh.worded {
-            self.heard_us = Some(now_us);
-        }
-        // Its own words count too.
-        if let Some(said) = self.spoke_us {
-            self.words_us = Some(self.words_us.map_or(said, |words| words.max(said)));
-        }
-        self.words_us.get_or_insert(now_us);
-        // A quiet begins when the last who spoke has stopped: counted from when a line began, or from the last one that was read,
-        // the page said "Someone is speaking, for 40 s" and right below "Nothing has been said for 10 s", 590 of 752 times in an
-        // afternoon among people (28 Dec).
-        if speaks(&view.now) {
-            self.words_us = Some(now_us);
-        }
         self.lines
             .extend(fresh.lines.into_iter().map(|line| (now_us, line)));
         self.line_ids.extend(fresh.line_ids);
