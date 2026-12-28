@@ -1142,9 +1142,14 @@ fn speaks(now: &pai_mind::now::Now) -> bool {
     let line = now
         .turn
         .is_some_and(|(state, _)| state != pai_msgs::TurnState::Ended);
+    line || its_voice_speaks(now)
+}
+
+/// Whether the lamp itself speaks just now.
+fn its_voice_speaks(now: &pai_mind::now::Now) -> bool {
     let its_own =
         |(who, what, ..): &(String, String, u64, bool)| who == "voice" && what == "speaking";
-    line || now.doing.iter().any(its_own)
+    now.doing.iter().any(its_own)
 }
 
 /// The minute a time is in, for comparison only.
@@ -3677,8 +3682,10 @@ impl Stream {
         // Its own words were the last said: a fact, so it can leave the others their turn. Told it,
         // the stream spoke again within 10 s of its answer in none of 120 talks, not 19, and asked
         // the same thing twice in none, not 12 (core-loop-m2 on #12464, 24 Dec).
+        // Not while it speaks: a line of it is told once it is over, so in the middle of a story this counted from the line before.
         if let Some(said) = self.spoke_us
             && self.no_answer_since(said)
+            && !its_voice_speaks(&view.now)
         {
             let when = ago(now_us.saturating_sub(said));
             let last = self.heard_us.is_none_or(|heard| heard < said);
