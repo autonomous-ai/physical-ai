@@ -1083,22 +1083,36 @@ pub struct HeardSound {
     /// missing (contract 0.133).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub early: bool,
-    /// Whose voice it was, among those heard lately (contract 0.215): the number of the likest
-    /// of them, or a new one for a voice plainly another than all. A passing number, never a name:
-    /// when that voice was first heard, in microseconds of the host's clock, so none is used again
-    /// after a mute, the camera shut or a restart. Two alike voices can have one number.
-    /// Absent when no print was made of it: too short a line, or one said over the lamp's own voice.
+    /// Whose voice it was, among those heard lately (contract 0.215): the same number for each line of one voice. A
+    /// passing number, never a name: when that voice was told apart first, in microseconds of the host's clock, so none is
+    /// used again after a mute, the camera shut or a restart. Two alike voices can have one number.
+    /// Absent when no print was made of it, for too short a line or one said over the lamp's own voice, and for a line
+    /// like nobody's heard lately. It may be known better later ([`HearingLine::voices`], contract 0.512).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<u64>,
 }
 
-/// What `voices/whose` answers (contract 0.332): `pai-hear` attaches the start of a line's own sound from the cleaned
-/// microphone (16 kHz, one channel, S16LE), and is told whose voice it is among those heard lately. The sound is kept
-/// nowhere, the print of the voice in that program's memory alone.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// What `voices/whose` answers (contract 0.332): `pai-hear` attaches the first speech in a line, from the cleaned microphone
+/// (16 kHz, one channel, S16LE), and is told whose voice it is among those heard lately. The sound is kept nowhere, the
+/// print of the voice in that program's memory alone.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WhoseVoice {
     /// As [`HeardSound::voice`]: a passing number, never who somebody is. Absent when no print could be made of it, as of a
-    /// line under 1.5 s.
+    /// line with less than 1.2 s of speech.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<u64>,
+    /// Of what was asked about before, by what the asker called it (`of` in the ask): whose voice that is by all that has been
+    /// heard since, where another number was told of it, or none (contract 0.512).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changed: Vec<VoiceOf>,
+}
+
+/// Whose voice something heard before is, as it is known now (contract 0.512).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VoiceOf {
+    /// A line's id.
+    pub of: String,
+    /// As [`HeardSound::voice`]. Absent when it is like nobody's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<u64>,
 }
@@ -1109,10 +1123,11 @@ impl WhoseVoice {
     pub const CALLERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-hear.service", "pai")];
     /// `pai-same-voice`: the only server whose answers are taken.
     pub const SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-same-voice.service", "pai")];
-    /// The least of a line that is judged, in samples: 1.5 s.
-    pub const LEAST_SAMPLES: usize = 24_000;
-    /// What is judged of a longer one: its first 1.8 s, the 0.3 s before its first speech with them. They told the voices
-    /// apart no worse than 3 s, and are there before the line is over (`docs/same-voice.md`).
+    /// The least speech in a line that is judged, in samples: 1.2 s. It was 1.5 s of sound, 0.3 s of them the quiet before
+    /// the first word.
+    pub const LEAST_SAMPLES: usize = 19_200;
+    /// What is judged of a longer one: the first 1.8 s of speech in it. They told the voices apart no worse than 3 s, and
+    /// are there before the line is over (`docs/same-voice.md`).
     pub const ASKED_SAMPLES: usize = 28_800;
 }
 
@@ -1192,9 +1207,13 @@ pub struct NameInLine {
     /// Whether the voice at the start differs from the caller's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before_other: Option<bool>,
-    /// Whether the latest voice differs from the caller's.
+    /// Whether the latest voice that was compared differs from the caller's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after_other: Option<bool>,
+    /// With `after_other`: which words it was compared in, from the first up to, not with, the second number. Of those after
+    /// them nobody has said yet whose voice they are in (0.495). Older senders don't say it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_words: Option<(u16, u16)>,
 }
 
 /// A heard line (`hearing/line`): every one heard while the lamp is awake,
@@ -1219,6 +1238,14 @@ pub struct HearingLine {
     /// their place is somebody else's then (contract 0.354). Absent from a writer before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<String>,
+    /// Whether the eyes saw who said it, as `pai-world` found it: with the line from there alone ([`Self::as_seen_in`]).
+    /// The hearing never says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_by: Option<crate::SpeakerSeen>,
+    /// With `nobody_in_view`: the numbers (`people[].face.n`) of the faces that were there while it was said, and didn't say it.
+    /// So whose voice it resembles is no proof that it was one of them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_by: Vec<u64>,
     /// Someone was turned to the lamp as it was said ([`crate::FacedLooks`]), said with the final
     /// line: a fact of the room, whoever it was and whoever the line was for (contract 0.141).
     /// Not typed: nobody was heard.
@@ -1260,6 +1287,10 @@ pub struct HearingLine {
     /// How it sounded: with the final line, and at a pause (`until_us`), so far (contract 0.332).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sound: Option<HeardSound>,
+    /// Of lines said before this one, whose voice they are by all that has been heard since, where their own `sound.voice` said
+    /// otherwise (contract 0.512). `world/state` tells them so from then on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub voices: Vec<VoiceOf>,
     /// How sure the ears are that a person speaks in it, in hundredths, by its sound alone (contract 0.306): the lamp's
     /// motors sound like speech to who hears a line begin, and not to them. A fact for who judges the line, never a bar.
     /// On a final line, and at a pause. Absent when they didn't say in time.
@@ -1294,7 +1325,8 @@ pub struct HearingLine {
 
 /// The second reading of a final line (contract 0.265). Each [`ReadAgain::Coming`] has one of the others after it, on
 /// the same line said once more, so a reader waits for a message and not for a time. An open line that was called has it
-/// at a pause too, once it is read and while they still pause: [`ReadAgain::Better`], with the same `until_us` (0.361).
+/// at a pause too, once it is read and while they still pause: [`ReadAgain::Better`], with the same `until_us` (0.361). So has one that the
+/// better reader hears from the start, called or not, where in one piece it has other words than in the pieces (0.516).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReadAgain {
@@ -1369,6 +1401,11 @@ impl HearingLine {
         words.chars().any(char::is_alphanumeric).then_some(words)
     }
 
+    /// Who said it, as far as the eyes saw: the one way to ask, as [`crate::HappenedLine::said_by`].
+    pub fn said_by(&self) -> crate::SaidBy<'_> {
+        crate::SaidBy::of(self.face.as_deref(), None, self.seen_by)
+    }
+
     /// The line with who the eyes saw saying it and whether somebody was turned to the lamp, as `world`,
     /// `world/state`'s JSON, has it: while it is open in `signals.line`, once it is over in `happened`
     /// (contract 0.324). The hearing knows neither. What the line says of it itself stands.
@@ -1389,7 +1426,15 @@ impl HearingLine {
         if let (None, Some(face)) = (&self.face, seen["face"].as_str()) {
             (self.face, self.who) = (Some(face.to_owned()), who);
         }
+        self.seen_by = serde::Deserialize::deserialize(&seen["seen_by"]).ok();
+        self.not_by = serde::Deserialize::deserialize(&seen["not_by"]).unwrap_or_default();
         self.faced |= self.r#final && seen["faced"] == true;
+        // Whose voice it was may be known better since it was over. While it was open it was known less.
+        let known = over.map(|over| &over["sound"]);
+        let known = known.filter(|known| known.is_object());
+        if let Some((sound, known)) = self.sound.as_mut().zip(known) {
+            sound.voice = known["voice"].as_u64();
+        }
         self
     }
 
@@ -1403,6 +1448,9 @@ impl HearingLine {
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("line", &self.line)?;
         self.called.check()?;
+        for told in &self.voices {
+            check_id("voices", &told.of)?;
+        }
         if let Some(face) = &self.face {
             check_code("face", face)?;
         }
@@ -1426,6 +1474,16 @@ impl HearingLine {
                     .is_none())
         {
             return invalid("name_in_line needs a word in the caller reading".into());
+        }
+        if let Some((from, to)) = self.name_in_line.and_then(|name| name.after_words) {
+            let words = self.words.as_deref().unwrap_or_default();
+            let many = words.split_whitespace().count();
+            let compared = self
+                .name_in_line
+                .is_some_and(|name| name.after_other.is_some());
+            if from >= to || usize::from(to) > many || !compared {
+                return invalid("after_words are words of the line that were compared".into());
+            }
         }
         if self.since_name && self.words_before_name {
             return invalid("words_before_name belongs to the whole line".into());
@@ -1539,6 +1597,11 @@ pub struct CallPause {
     /// 0.450): `pai-hear` then has the caller's words cut out of the line. Only with a `no`, and good after they spoke on too.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub others_follow: bool,
+    /// Of a line that is over: the older line whose answer is under way and stays (contract 0.506). This one is somebody
+    /// else's, or nobody can tell whose, and gets its answer behind that one, if it was for the lamp: `pai-speak` waits for no
+    /// verdict on it, and none ends that answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leaves: Option<String>,
     pub at_us: u64,
 }
 
@@ -1570,6 +1633,12 @@ impl CallPause {
         }
         if self.others_follow && self.finished != Finished::No {
             return invalid("where others follow, the line isn't over there".into());
+        }
+        if let Some(leaves) = &self.leaves {
+            check_id("leaves", leaves)?;
+            if *leaves == self.line || self.finished != Finished::NotKnown {
+                return invalid("a line that is over leaves another's answer alone".into());
+            }
         }
         Ok(())
     }

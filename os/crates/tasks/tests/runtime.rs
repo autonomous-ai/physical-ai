@@ -1741,7 +1741,12 @@ fn with_progress_a_value_from_the_start_each_task_read_at_once_then_on_schedule_
         .unwrap();
     *s.counts.about.lock().unwrap() = Some("Reading the brief".into());
     let prepared = s.prepare();
-    assert_eq!(s.trusted(s.confirmation(&prepared))["ok"], true);
+    let owner = "p-0123456789abcdef";
+    let mut confirm = s.confirmation(&prepared);
+    confirm["person"] = json!(owner);
+    confirm["cause"] = json!("l-start");
+    let reply = s.trusted(confirm);
+    assert_eq!(reply["ok"], true, "{reply}");
     s.wait(&prepared["id"], |v| {
         v["task"]["dispatch"]["state"] == "accepted"
     });
@@ -1801,6 +1806,22 @@ fn with_progress_a_value_from_the_start_each_task_read_at_once_then_on_schedule_
         s.ask(json!({"op":"get_progress","id":99}))["error"],
         "not_found"
     );
+    // The new tasks/read form lives only on the trusted route. A regular
+    // read by the talk still gets no progress text.
+    let private = json!({"op":"read","id":id,"store_id":changed.store_id,"step_for":owner});
+    let word = s.trusted(private.clone());
+    assert_eq!(word["about"], "Fixed it; all tests pass", "{word}");
+    assert_eq!(word["read_unix_ms"], task.read_unix_ms);
+    assert!(!json!(changed).to_string().contains("Fixed it"));
+    let nobody = s.ask(private.clone());
+    assert_ne!(nobody["ok"], true, "{nobody}");
+    let wrong = s.trusted(
+        json!({"op":"read","id":id,"store_id":changed.store_id,"step_for":"p-fedcba9876543210"}),
+    );
+    assert_eq!(wrong["error"], "no_step", "{wrong}");
+    let regular = s.trusted(json!({"op":"read","id":id,"store_id":changed.store_id}));
+    assert_eq!(regular["ok"], true, "{regular}");
+    assert!(regular.get("about").is_none());
     // The reads are counted in the diagnostics.
     let mut diagnostic = bus
         .subscribe_typed(Diagnostic::TOPIC, "tasks_test", Diagnostic::TYPE)
@@ -2151,33 +2172,38 @@ fn without_progress_nothing_is_listed_the_topic_is_untouched_and_the_report_is_a
 /// The coordinator's lamp run on #4342: a task told before a restart of
 /// the tasks part is told after it too, from the store, and leaves 30
 /// minutes after its telling, not 2 hours after it settled. Its last step
-/// is gone with the memory it was in.
+/// is gone with the memory it was in. One that waits for the person with a
+/// question isn't over, and stays: their stop finds it there.
 #[test]
 fn tasks_now_a_task_told_before_a_restart_stays_told_and_leaves_thirty_minutes_after() {
-    let mut s = Running::with(false, true);
-    *s.counts.about.lock().unwrap() = Some("Reading the brief".into());
-    let id = handed(&s);
-    let observation = read(&s, &id);
-    tell(&s, &id, observation);
-    assert_eq!(s.ask(json!({"op":"tasks_now"}))["tasks"][0]["told"], true);
-    s.stop();
-    s.start();
-    let again = s.ask(json!({"op":"tasks_now"}));
-    let task = &again["tasks"][0];
-    assert_eq!(
-        (&task["task"], &task["told"]),
-        (&id, &json!(true)),
-        "{again}"
-    );
-    assert_eq!(task["state"], "needs_input");
-    assert_eq!(task["last_step"], Value::Null);
-    // Thirty minutes after the telling, by the boot clock, across another
-    // restart: gone, well before the two hours.
-    s.stop();
-    s.clock.0.lock().unwrap().monotonic_ms += pai_tasks::now::TOLD_KEPT_MS;
-    s.start();
-    let gone = s.ask(json!({"op":"tasks_now"}));
-    assert_eq!(gone["tasks"], json!([]), "{gone}");
+    for (over, state) in [(true, "idle"), (false, "needs_input")] {
+        let mut s = Running::with(false, true);
+        s.counts.idle.store(over, Ordering::SeqCst);
+        *s.counts.about.lock().unwrap() = Some("Reading the brief".into());
+        let id = handed(&s);
+        let observation = read(&s, &id);
+        tell(&s, &id, observation);
+        assert_eq!(s.ask(json!({"op":"tasks_now"}))["tasks"][0]["told"], true);
+        s.stop();
+        s.start();
+        let again = s.ask(json!({"op":"tasks_now"}));
+        let task = &again["tasks"][0];
+        assert_eq!(
+            (&task["task"], &task["told"]),
+            (&id, &json!(true)),
+            "{again}"
+        );
+        assert_eq!(task["state"], state);
+        assert_eq!(task["last_step"], Value::Null);
+        // Thirty minutes after the telling, by the boot clock, across another
+        // restart: gone, well before the two hours.
+        s.stop();
+        s.clock.0.lock().unwrap().monotonic_ms += pai_tasks::now::TOLD_KEPT_MS;
+        s.start();
+        let later = s.ask(json!({"op":"tasks_now"}));
+        let kept = later["tasks"].as_array().unwrap().len();
+        assert_eq!(kept, usize::from(!over), "{later}");
+    }
 }
 
 /// Every file under `dir`, read whole, for words that must not be there.
@@ -5458,7 +5484,7 @@ fn a_forget_told_by_memory_reaches_the_work() {
     let id = held_task(&s, "Find a cake for the party");
     assert!(records_hold(&s, &id, "the party", 3_000));
     let mark = s.config.dir.join(pai_tasks::works::FORGOTTEN_FILE);
-    one.publish_json(pai_bus::monotonic_us(), &MemoryForgotOne {})
+    one.publish_json(pai_bus::monotonic_us(), &MemoryForgotOne::default())
         .unwrap();
     let until = std::time::Instant::now() + Duration::from_secs(3);
     while !mark.exists() && std::time::Instant::now() < until {

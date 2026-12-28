@@ -1,3 +1,5 @@
+You build on Brain v3: read `os/docs/brain-v3-start.md` first.
+
 # lampOS development rules
 
 **Before any code: read [the design rules](docs/design-rules.md).** No hard-coded rule to fix a fault; programs talk only over bus topics; architecture first, programs after.

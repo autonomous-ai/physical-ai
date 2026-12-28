@@ -9,5 +9,6 @@ output_limits = true
 
 [limits]
 during = { from = "21:00", to = "06:00" }
-light_channel_max = 24
+# 40 % of the day's 30 (`pai-light.service`).
+light_channel_max = 12
 volume_raw_max = 35

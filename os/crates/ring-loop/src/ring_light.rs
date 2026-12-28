@@ -795,6 +795,12 @@ impl RingLight {
         mind && self.requested.is_some() && self.pixels().is_some()
     }
 
+    /// The sign the light held now is, if it was asked for as one.
+    pub fn sign(&self) -> Option<crate::ring_sign::Sign> {
+        let (ask, _) = self.asking.as_ref().filter(|_| self.testing.is_none())?;
+        crate::ring_sign::Sign::asked(ask, self.requested.as_ref()?, &self.now)
+    }
+
     /// The light given to the face now: a test's, a request's that holds,
     /// or the person's.
     pub fn face(&self) -> &Light {
@@ -2219,6 +2225,7 @@ mod tests {
                 request: None,
                 taken_at_us: None,
                 chosen: None,
+                more_at_ms: None,
             };
             show.publish_json(1, &show_now).unwrap();
         };
@@ -2257,6 +2264,7 @@ mod tests {
             person_at_ms: Some(1_000),
             taken_at_us: request.as_ref().map(|_| 1),
             chosen: None,
+            more_at_ms: None,
             request,
         }
     }
@@ -2407,6 +2415,7 @@ mod tests {
                     request: None,
                     taken_at_us: None,
                     chosen: None,
+                    more_at_ms: None,
                 },
             )
             .unwrap();
@@ -2440,6 +2449,7 @@ mod tests {
                 request: Some(asked),
                 taken_at_us: Some(1),
                 chosen,
+                more_at_ms: None,
             };
             out.publish_json(1, &show).unwrap();
             ring.tick(STEP_US);

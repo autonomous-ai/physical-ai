@@ -42,6 +42,7 @@ What it draws (`crates/light/src/ring.rs`):
 | speaks | the speaking face, as loud as its voice sounds; not while its answer stands still because somebody speaks | `voice/state`, `voice/now`, `speaker/played` |
 | has its privacy slide closed | the red breath, or the look the person chose | `gate/senses`, `why: "slide"` |
 | was put to sleep | the person's light, else the asleep face. Their light keeps to the night's limit there too, also to one that begins or ends while it sleeps, and what they set it to meanwhile shows at once: "off" is dark | `gate/senses`, `why: "put_to_sleep"`; `output/caps`; `light/state` |
+| has started and isn't ready: it doesn't hear, understand or speak yet | the waking face, which `pai-light` leaves on the ring until it has had the ring once; a light that somebody asks for since the start (`light/command`) takes the ring all the same; a closed slide, a mute and sleep show at once, dark too: the waking face is asked to go | `world/state`'s `self.ready`, `gate/senses` |
 | is muted another way, or the gate says nothing | dark; on a lamp without a slide the asleep face | `gate/senses` |
 
 - **The gate's word lasts as long as it says** (`GateSenses::LASTS`). Without a
@@ -139,6 +140,7 @@ and each one holds 3 s:
 | `request` | the request shown over it while its `claim` holds. A call carries the colour and level to draw |
 | `taken_at_us` | when that request was last taken. A new time is a renewal. It always goes with `request` |
 | `chosen` | the light as the lamp chose it by itself, while `request` has what it feels breathing in it (contract 0.459) |
+| `more_at_ms` | when somebody last asked for the most light there is: a limit on the light whose window that word fell in lets it go until the window is over (contract 0.510) |
 
 **Whose a light is decides its name.** The ring keeps one light for each name (`claim.source`), and the rank
 decides between names. So what one asks never takes the place of another's:
@@ -162,6 +164,11 @@ at rest, so one the lamp turned down gets no brighter for a feeling, beside some
 a cold feeling, as at rest. It stays as it is where a person, their computer, a skill or an agent asked for it, where the person works by a light of level 3 or more (a feeling only lifts
 that once), and where it is out or moves by itself. A light marked in an answer's words stays too: nobody
 knows of it whether the person asked. The ring dims the lamp's words by the level that was chosen.
+
+**What the ring shows over the light** is on `light/sign` ([contract](contract/0.487.md)), from the thread that draws and after the ring
+took the frame: `what` (a call, the thinking point, its voice, no internet, the slide, asleep, an update, a hand, a held button),
+`since_us`, `looks` and the ask it came `of`. The reason comes from the place that chose the frame (`ring_worker.rs`'s
+`held_sign` and `face_sign`, `ring_sign.rs`, `RingLight::sign`, `ring.rs`'s `slide_sign` and `dim_sign`), never from a colour.
 
 ## How an ask ends
 
@@ -262,7 +269,7 @@ claim}`, and answers its asker with what comes back
   `nobody`: it stays until they have left the place and the eyes have seen it empty (`here.seen_empty`). Asleep at the
   desk or in bed, in the dark, with the camera shut or the world silent it stays, so none grows bright on them. A person's stop leaves
   it too. While it shows, a step, a level or a colour they ask for goes from it and not from their own light under it.
-  One asked for when it is for no one never shows (`dropped`): `someone` with somebody there, `nobody` with nobody. It counts nothing itself: whether a light is for them, and when, is
+  One asked for when it is for no one is refused, with the reason: `someone` with somebody there or nobody known, `nobody` with nobody. It counts nothing itself: whether a light is for them, and when, is
   the thinking's.
 - **An agent's is its work's own** (`claim.source` `agent:<task>`), so it never takes the place of one a
   person asked for. `pai-act` takes it back here (`op: "withdraw"`) when the agent does, by its id, and

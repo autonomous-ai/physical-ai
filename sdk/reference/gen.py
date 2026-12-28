@@ -479,7 +479,7 @@ class Rust:
                     continue
                 # Contract 0.430. leaving_the_lamp strips these from schedule/due
                 # before the bridge sends it. Keep them out of client types and examples.
-                if (name, fname) in {("ScheduleNotice", "words"), ("ScheduleDue", "told")}:
+                if (name, fname) in {("ScheduleNotice", "words"), ("ScheduleNotice", "rang"), ("ScheduleDue", "told")}:
                     continue
                 wire = serde_attr(fattrs, "rename") or field_renamed(fname, rule)
                 if any("flatten" in a for a in fattrs):
@@ -1547,6 +1547,14 @@ class Page:
 # values their own code checks (a light's level, a colour's name). Each is
 # read back as its type with the rest, so one gone wrong stops the run.
 EXAMPLES_OF_TYPES: dict[str, object] = {
+    # A running job cannot also have an observed end (TasksProgress::check).
+    "TasksProgress": {
+        "store_id": "0" * 32,
+        "tasks": [
+            {"id": 1, "line_us": 1000, "status": "done", "ended_boot_ms": 3400},
+            {"id": 2, "line_us": 4000000, "status": "started"},
+        ],
+    },
     # A quieter step stops at a level that can still be heard. Pace has three possible values.
     "SpeakerVolume": {"at_floor": True, "volume": 10, "muted": False},
     "SetupVoice": {"speed": "slow", "voice": "Brian"},
@@ -1579,6 +1587,7 @@ EXAMPLES_OF_TYPES: dict[str, object] = {
     },
     # Its values lie deeper in `skills/brief/reply` than an example is made (`example`'s depth).
     "SkillTakes": {"name": "pose", "about": "How tall to stand.", "one_of": ["normal", "sit"]},
+    "SkillStart": {"needs": [{"kind": "here", "for_s": 60, "away_s": 0}], "between_s": 3600},
 }
 
 # What a source says that the code no longer does: per topic, the words in
@@ -1774,7 +1783,7 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
     made = {
         "camera/jpeg": {"type": "foxglove.CompressedImage", "kind": "event", "rate": "up to 5 a second on a lamp: each new camera/image frame, at most 5 a second, as the camera made it (1280 by 960 on the product), while the camera is open, the kit is on, the lamp is not private and the ring shows the camera's mark (1.67 a second from the eyes' sight file before #10152)",
                         "meaning": "The eyes' newest frame as a JPEG, made by the bridge from the eyes' frame file (never put on the bus). `{timestamp:{sec,nsec}, frame_id:\"camera\", data:<base64 JPEG>, format:\"jpeg\"}`.",
-                        "who": ("the bridge, from `pai-eyes`' newest frame", "Mirror, Foxglove's Image panel, any client")},
+                        "who": ("the bridge, from `pai-eyes`' newest frame", "the viewer, Foxglove's Image panel, any client")},
         "think/slow/events": {"type": "json", "kind": "event", "rate": "as a job goes",
                               "meaning": "Events of a job handed to the lamp's agent with `think/slow`, made by the bridge (`sdk/bridge/src/slow.rs`).",
                               "who": ("the bridge's `think/slow`", "any client that asked")},

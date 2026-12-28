@@ -14,7 +14,7 @@ hearing/turn: line state since_us request words
 light/mark: claim kind blink
 light/mark_drawn: source clock_id at_us
 light/request: claim light pattern fade_ms pixels drawn id cause
-light/show: person person_at_ms request taken_at_us chosen
+light/show: person person_at_ms request taken_at_us chosen more_at_ms
 mind/decision: id cause cause_id also acts models said says quiet withheld over about taken_up
 relay/near: read_us chat speech listening
 speaker/played: of from to start_us end_us level coming ended
@@ -22,7 +22,8 @@ voice/activity: stamp session_id turn request speaking
 voice/decision: request kind tools task engine stage first_reply_ms host_request error
 voice/exchange: request calls words_ms cue_ms chat_first_ms first_answer_audio_ms sent reply
 voice/heard: text finished locale request
-voice/line: text by source app request cut scope ask own answers
+# The private_read flag is local. The bridge removes it even on a line with no words.
+voice/line: private_read text by source app request cut scope ask own answers
 voice/now: answers at_us owed silent heard
 voice/phrase: of mark at_us ended
 voice/playout: stamp session_id turn request start_us end_us level
@@ -126,6 +127,7 @@ eyes/near: size
 gate/ask_stop/reply: said
 gate/ask_stop/request: line said_us
 gate/may_say: may ends_before_us
+light/sign: what since_us looks of
 gate/mute/reply: muted kept
 gate/mute/request: muted reason muted_by by
 gate/muted: muted reason muted_by control hears_name
@@ -143,7 +145,7 @@ humans/posture: window_s bad_share region
 light/test:
 memory/forget_calls: started_us duration_us result
 memory/forgot: person
-memory/forgot_one:
+memory/forgot_one: forgot
 memory/pages: run pages forgot at_us
 memory/rules: person quiet quiet_mornings rules hello news keep_light_on
 mind/moment/reply: taken said why say

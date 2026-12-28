@@ -22,9 +22,15 @@ if op == "new":
     words = " ".join(args)
     token = re.search(r"JOB(\d+)", words)
     if "REFUSED" in words:
+        # A missing folder is a definite refusal before launch.
+        print(json.dumps({"ok": False, "error": "CWD_NOT_FOUND"}))
+        sys.exit(1)
+    if "UNCERTAIN" in words:
         print(json.dumps({"ok": False, "error": {"code": "SPAWN_FAILED", "message": "no"}})); sys.exit(1)
     works = float((re.search(r"WORKS([\d.]+)", words) or [0, "1"])[1])
     answer = "Done with %s." % (token[0] if token else "it")
+    if "MARKED_JOB" in words:
+        answer = "Which folder?\n" + re.findall(r"\[waiting:[0-9a-f]{8}\]", words)[-1]
     if "LONG" in words:
         answer = "\n".join("%d. Thing %d of %s." % (n, n, token[0]) for n in range(1, 81))
     job = {"id": str(uuid.uuid4()), "name": flag("--name"), "engine": args[1], "at": time.time(), "works": works,
@@ -46,6 +52,14 @@ if op == "wait":
                                      "next": []} for row in (over or rows)]}))
     sys.exit(0 if over else 124)
 known = [job for job in jobs() if job["id"] in args]
+if op == "reply" and known:
+    job = known[0]
+    words = args[-1]
+    mark = re.findall(r"\[waiting:[0-9a-f]{8}\]", words)[-1]
+    answer = "Which day?\n" + mark if words.startswith("Photos.") else "Filed. Want help with anything else?"
+    job.update(at=time.time(), answer=answer)
+    with open(job_file(job["id"]), "w") as file: json.dump(job, file)
+    said({"ok": True, "id": job["id"], "state": "working"})
 if op == "watch" and known:
     print(json.dumps({"event": "working", "id": known[0]["id"]}), flush=True)
     time.sleep(max(0, known[0]["at"] + known[0]["works"] - time.time()))

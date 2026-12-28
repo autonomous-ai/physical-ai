@@ -1861,6 +1861,31 @@ mod tests {
             vec![own, lamp.root.join("added")],
         ));
         lamp.until("the list", |lamp| lamp.act.library.has("dance_529"));
+        for name in [
+            "music_hiphop",
+            "music_groove",
+            "dance_long",
+            "excited",
+            "laugh",
+            "recoil",
+            "goodbye",
+        ] {
+            assert!(lamp.act.library.has(name), "{name}");
+        }
+        let later = include_str!("../../../acts/later.json");
+        let later: std::collections::BTreeMap<String, String> =
+            serde_json::from_str(later).unwrap();
+        for name in later.keys() {
+            assert!(!lamp.act.library.has(name), "{name}");
+            lamp.ask(name, "act", name);
+            lamp.until("refused", |lamp| !lamp.end_of(name).is_empty());
+            assert_eq!(
+                lamp.end_of(name),
+                [(Went::Dropped, Some("unknown_act".into()))],
+                "{name}"
+            );
+        }
+        assert_eq!(lamp.moves(), 0);
         lamp.ask("a1", "act", "dance_529");
         lamp.until("its first move", |lamp| lamp.moves() == 1);
         let first = lamp.moves.lock().unwrap()[0].clone();
@@ -2207,7 +2232,7 @@ mod tests {
                 continue;
             }
             // Whole, or as much of it as there was time for where this computer is slow.
-            let breath = pai_speak::own_sound::samples(OwnSound::Breath);
+            let breath = pai_speak::own_sound::samples(OwnSound::Breath, "a-1");
             let first_us = first_us.expect("no breath before the sleep");
             let time_us = (came + HEAD_SLEEP_US).saturating_sub(first_us + 40_000);
             let had = breath.len().min(time_us as usize * 24 / 1_000);

@@ -10,7 +10,8 @@
 //! the work, its state, how long, when last active, whether the line
 //! changed and how much, and cheap signs read from it without any model.
 //! The line itself stays here, in memory, and is handed over on the
-//! request socket (`get_progress`) only when the lamp is about to say it.
+//! request socket (`get_progress`) and on the talk's private `tasks/read`
+//! for whoever may hear the result. It never goes on shared topics.
 use crate::{
     engine::{Settled, WATCH_EARLY_FOR_MS, WATCH_EARLY_MS, WATCH_LATER_MS, Watched},
     harness::Listed,
@@ -263,6 +264,8 @@ struct Tracked {
     last_active_unix_ms: Option<u64>,
     read_unix_ms: u64,
     about: Option<String>,
+    // A later poll can confirm the agent's state without supplying a line.
+    about_read_ms: Option<u64>,
     changes: u32,
     changed: bool,
     new_share: f32,
@@ -538,6 +541,7 @@ impl Tracker {
                             working_s,
                             last_active_unix_ms,
                             read_unix_ms: wall_ms,
+                            about_read_ms: about.as_ref().map(|_| wall_ms),
                             about,
                             changes: 0,
                             changed: false,
@@ -556,6 +560,9 @@ impl Tracker {
                     }
                     // A line that went away (the agent stopped and is no
                     // longer listed) is not a change of what it says.
+                    if about.is_some() {
+                        tracked.about_read_ms = Some(wall_ms);
+                    }
                     if let Some(text) = about
                         && tracked.about.as_deref() != Some(text.as_str())
                     {
@@ -646,6 +653,35 @@ impl Tracker {
             state: tracked.state,
             last_active_unix_ms: tracked.last_active_unix_ms,
             about: tracked.about.as_deref(),
+        })
+    }
+
+    /// The last step on the private read path. Check the current job again,
+    /// since a queue, stop, end or forget can have intervened since the offer.
+    pub(crate) fn step(
+        &self,
+        now: &pai_msgs::TasksProgress,
+        store: &str,
+        id: u64,
+        person: &str,
+    ) -> Option<pai_msgs::TaskStep> {
+        if now.store_id != store
+            || !now
+                .tasks
+                .iter()
+                .any(|job| job.id == id && job.step_for() == Some(person))
+        {
+            return None;
+        }
+        let tracked = self.tasks.get(&id)?;
+        if tracked.state != AgentState::Working {
+            return None;
+        }
+        Some(pai_msgs::TaskStep {
+            store_id: now.store_id.clone(),
+            id,
+            about: crate::now::step(tracked.about.as_deref()?, crate::now::MOST_STEP_CHARS)?,
+            read_unix_ms: tracked.about_read_ms.filter(|ms| *ms != 0)?,
         })
     }
 
@@ -742,6 +778,84 @@ mod tests {
         );
         assert_eq!(new_share(Some("a b c d"), "a b e f"), 0.5);
         assert_eq!(new_share(Some("a b"), "  "), 0.0);
+    }
+
+    #[test]
+    fn a_dated_step_is_private_to_the_current_requester_and_job() {
+        let mut tracker = Tracker::started(RUN);
+        let watch = [watched(4, OFFICE, A, Some(30_000))];
+        tracker.watching(&watch);
+        let owner = "p-0123456789abcdef";
+        let mut now: pai_msgs::TasksProgress = serde_json::from_value(json!({
+            "store_id":OFFICE, "tasks":[{"id":4,"line_us":1,"status":"started","person":owner,"goal":"train fares"}]
+        }))
+        .unwrap();
+        now.check().unwrap();
+        let ms = 1_791_964_801_000;
+        let text = "Step 2 of 3, checking the return fare";
+        assert!(tracker.step(&now, OFFICE, 4, owner).is_none());
+        let _ = tracker.read(
+            OFFICE,
+            Ok(vec![listed(A, "working", Some(text))]),
+            &watch,
+            ms,
+            1,
+        );
+        assert_eq!(
+            tracker.step(&now, OFFICE, 4, owner).unwrap(),
+            pai_msgs::TaskStep {
+                store_id: OFFICE.into(),
+                id: 4,
+                about: text.into(),
+                read_unix_ms: ms
+            }
+        );
+        let _ = tracker.read(
+            OFFICE,
+            Ok(vec![listed(A, "working", None)]),
+            &watch,
+            ms + 1,
+            1,
+        );
+        assert_eq!(
+            tracker.step(&now, OFFICE, 4, owner).unwrap().read_unix_ms,
+            ms
+        );
+        let status = tracker.take(OFFICE).unwrap();
+        assert!(!json!([status, now]).to_string().contains(text));
+        assert!(tracker.step(&now, HOME, 4, owner).is_none());
+        assert!(tracker.step(&now, OFFICE, 5, owner).is_none());
+        assert!(
+            tracker
+                .step(&now, OFFICE, 4, "p-fedcba9876543210")
+                .is_none()
+        );
+        let private =
+            |now: &pai_msgs::TasksProgress| assert!(tracker.step(now, OFFICE, 4, owner).is_none());
+        now.tasks[0].person = None;
+        private(&now);
+        assert!(tracker.step(&now, OFFICE, 4, "room").is_some());
+        now.tasks[0].goal = None;
+        assert!(tracker.step(&now, OFFICE, 4, "room").is_none());
+        now.tasks[0].goal = Some("train fares".into());
+        now.tasks[0].person = Some(owner.into());
+        now.tasks[0].stop_requested = true;
+        private(&now);
+        now.tasks[0].stop_requested = false;
+        now.tasks[0].waits_for = Some(pai_msgs::WaitsFor::Turn);
+        private(&now);
+        now.tasks[0].waits_for = None;
+        now.tasks[0].status = pai_msgs::WorkStatus::Done;
+        private(&now);
+        now.tasks[0].status = pai_msgs::WorkStatus::Started;
+        let _ = tracker.read(
+            OFFICE,
+            Ok(vec![listed(A, "idle", Some(text))]),
+            &watch,
+            ms + 1,
+            1,
+        );
+        assert!(tracker.step(&now, OFFICE, 4, owner).is_none());
     }
 
     fn watched(task_id: u64, machine: &str, agent: &str, age: Option<u64>) -> Watched {

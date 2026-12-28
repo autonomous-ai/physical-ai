@@ -1,7 +1,7 @@
 ---
 name: prepare-unplug
-description: When told you are being unplugged or turned off, call prepare_to_unplug before saying anything else. It requests a guarded fold, and the initial answer is not permission to unplug. Tell them to wait. Only the skill can confirm readiness. This includes "I'm unplugging you now", "I'm going to unplug you", "I'll unplug you" and "turning you off". The skill checks the body and asleep presentation before reporting readiness. Where you can turn yourself off with it, you are told to ask them that. A bedtime, a pause or a quoted/example unplug sentence is not a request to unplug.
-when: When told you're being unplugged or turned off, call it before any words. Its first answer isn't permission to unplug; never claim readiness yourself. Not for bedtime, a pause or a quoted sentence.
+description: Cutting power can drop your arm. Only the skill can confirm readiness. If they ask whether they can disconnect your power or are about to do so, call prepare_to_unplug before saying anything else. Tell them to wait because the initial answer is not permission to unplug. Only a function call starts the fold. This protective fold is always on and cannot be disabled. It covers "I'm unplugging you now", "I'm going to unplug you", "I'll unplug you" and "turning you off". A bedtime, a light switch, another device or a quoted/example unplug sentence is different.
+when: If they ask if they can disconnect your power or intend to do so, call it before speaking. Cutting power can drop your arm. Only this skill can confirm readiness.
 ---
 
 # Prepare to unplug
@@ -10,10 +10,15 @@ This core skill runs only when asked. With `PAI_UNPLUG=on` on Skills, Body,
 Expression and Voice, it requests the body's existing guarded fold. It never writes
 servo goals, disables protections, or cuts power.
 
-The tool acknowledges preparation immediately. The body must prove that the
-folded joints are physically settled, and Expression must publish the asleep
-presentation, before a separate short voice confirmation is requested. Missing,
-stale, mismatched or failed evidence never authorizes that confirmation.
+The skill checks the body's live report before it asks for a fold. If the
+body is off, the lamp sends no fold request. If the body is off or the
+fold fails, the lamp warns the person in their language:
+
+> I couldn't fold my arm. Please keep your hands clear. My arm could drop if I lose power.
+
+During a fold the lamp asks the person to wait. The body must confirm that the joints have settled, and
+Expression and Ring must both confirm the asleep presentation for that
+same request. Only then can the lamp ask about turning off.
 
 Preparation inhibits movement, including name calls, gestures and the
 readiness speech itself, until reboot or a "never mind": the reserved
@@ -21,4 +26,8 @@ readiness speech itself, until reboot or a "never mind": the reserved
 unbroken minutes Ready (`pai_skills::unplug::STAY_MIN`). The skill says it will stay before the
 body, after its own checks, stands again. A failed or interrupted attempt does
 not resume motors. If the body cannot confirm the fold, keep power connected and have the
-operator inspect it. On a product lamp (`PAI_UNPLUG_OFF_SOCKET` set), it folds at once and the talk asks the person whether to turn off. With their yes, the confirmed fold turns the lamp off through setup's shutdown; with their no it stands up again. Without that socket it prepares the arm only and never shuts the operating system down.
+operator inspect it. On a product lamp (`PAI_UNPLUG_OFF_SOCKET` set), the
+talk asks whether to turn off after the fold is proven. A yes requires
+fresh proof again at shutdown. A no, including taking the request back
+during the fold, asks the body to stand if its own checks permit it.
+Without that socket it prepares the arm only and never shuts the operating system down.

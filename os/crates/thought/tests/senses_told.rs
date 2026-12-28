@@ -468,9 +468,11 @@ fn is_a_sense(input: Input) -> Result<(), &'static str> {
         Input::BodyNow | Input::Turns | Input::Progress | Input::GateHold | Input::Stop => {
             Err("what it does, or is held from")
         }
-        Input::OwnLight | Input::LightShow | Input::LightDrawn | Input::LightState => {
-            Err("its own light")
-        }
+        Input::OwnLight
+        | Input::LightShow
+        | Input::LightSign
+        | Input::LightDrawn
+        | Input::LightState => Err("its own light"),
         Input::Mood | Input::Focus => Err("what it feels, and whom it attends to"),
         Input::Tasks | Input::Work | Input::SignIn | Input::Due | Input::Next => {
             Err("what it was asked for")
@@ -515,6 +517,8 @@ fn line(at_us: u64, id: &str, words: Option<&str>) -> HearingLine {
         },
         who: None,
         face: None,
+        seen_by: None,
+        not_by: Vec::new(),
         faced: false,
         start_us: at_us - 1_000_000,
         words: words.map(Into::into),
@@ -524,6 +528,7 @@ fn line(at_us: u64, id: &str, words: Option<&str>) -> HearingLine {
         since_name: false,
         another_voice: false,
         sound: None,
+        voices: Vec::new(),
         person_sure: None,
         opened: None,
         care: false,

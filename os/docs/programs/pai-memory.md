@@ -1,4 +1,4 @@
-# `pai-memory`: what is known
+# `pai-memory`: stores and recalls what the lamp has learned
 
 ## What it owns
 
@@ -13,7 +13,7 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 ## What it never does
 
 - It does not decide what is worth noting. `pai-thought` writes the notes, and `pai-learn` makes the list.
-- It does not run the language model that sums up a day. `pai-voice` runs that at night, and `pai-tasks` tidies the pages; both hand the result back here.
+- It does not run the language model that sums up a day. `pai-learn` asks for the night's material and sends the result back here.
 - It does not recognise anyone. It asks `pai-eyes` who is at the lamp.
 - It does not keep reminders and timers. That is `pai-schedule`.
 
@@ -23,44 +23,48 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `hearing/line` | event | `pai-hear`, `pai-mind`, `pai-voice` |
-| `mind/thread` (not yet) | kept | not yet: `pai-mind` |
+| `hearing/line` | event | `pai-hear`, `pai-mind` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes
 
 | Topic | Kind | Read by |
 |---|---|---|
+| `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `memory/ahead` | kept | `pai-mind`, `pai-thought` |
-| `memory/forgot` | – | `pai-mind`, `pai-seen`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
+| `memory/forgot` | – | `pai-mind`, `pai-seen`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `memory/forgot_one` | – | `pai-mind`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `memory/pages` | kept | `pai-mind`, `pai-thought` |
+| `memory/people/<person>` | – | `pai-mind`, `pai-thought` |
+| `memory/rules` | – | – |
 | `memory/today` | kept | `pai-mind` |
 | `memory/week` | kept | `pai-mind`, `pai-thought` |
 
-## Asks
+## Services and actions
 
 | It answers | Asked by |
 |---|---|
 | `memory/forget` | `pai-cloud`, `pai-control`, `pai-mind`, `pai-thought` |
 | `memory/night` | `pai-learn` |
 | `memory/note` | `pai-act` |
-| `memory/page` | `pai-thought` |
+| `memory/page` | `pai-learn`, `pai-mind`, `pai-thought` |
 | `memory/person` | `pai-skills` |
-| `memory/recall` | `pai-control`, `pai-learn`, `pai-mind`, `pai-thought`; by the design, not seen in the code: `pai-voice` |
-| `memory/remember` | `pai-learn`, `pai-mind` |
+| `memory/recall` | `pai-control`, `pai-learn`, `pai-mind`, `pai-thought` |
+| `memory/record` | `pai-act`, `pai-mind`, `pai-thought` |
+| `memory/remember` | `pai-learn`, `pai-mind`, `pai-thought` |
 | `memory/routines` | `pai-tasks` |
 
 | It asks | Answered by |
 |---|---|
-| `eyes/who` (not yet) | `pai-eyes` |
+| `eyes/who` | `pai-eyes` |
+| `thought/forget` | `pai-thought` |
 
 ## Its code and tests
 
-- **Code:** `os/crates/memory`
+- Start in [`os/crates/memory/src/main.rs`](../../../os/crates/memory/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-memory.service`
 - **Tests:** beside the code and in `os/crates/memory/tests`
-- **Run them,** from `os/`: `cargo test --locked -p pai-memory`
+- From `os/` run `cargo test --locked -p pai-memory --lib server::`.
 - **Scenes that check a topic it writes:** `asked-from-then-on`, `come-back-told`, `forget-everything`, `seam-forget`
 
 <!-- /facts -->

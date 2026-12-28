@@ -1,11 +1,14 @@
 # Bedtime and Morning (#1672)
 
 **Current product (#10573).** The core skill applies the local 21:00–06:00
-ceilings of 24 per light channel and 35 raw volume. It has no face or voice
+ceilings of 12 per light channel (40 % of the day's 30) and 35 raw volume. It has no face or voice
 subscriptions, no triggers, and no action steps. A face arriving in the
 evening or morning cannot start a glow or hum from this skill. Welcome back
 handles its usual greeting independently. Mood says
 when the lamp sleeps and wakes ([One sleep rule](alive.md#one-sleep-rule)).
+
+**Their newest word wins** (contract 0.510). Asked for the most light there is inside the window, the lamp lets the limit on the
+light go until the window is over. The one on the volume stays, and the next evening both are back.
 
 The earlier presentation rules below document historical behavior and
 the generic routine tests.
@@ -104,7 +107,7 @@ excluding its end.
 
 | Part | Eligibility | Authored result |
 |---|---|---|
-| Night ceilings | 21:00–06:00, independently of presentation or presence | Maximum ordinary ring channel value 24 and raw mixer volume 35. These are device values, not measured brightness or loudness. |
+| Night ceilings | 21:00–06:00, independently of presentation or presence | Maximum ordinary ring channel value 12 and raw mixer volume 35. These are device values, not measured brightness or loudness. |
 | Evening | 21:00–23:00; a nearby person for 30 seconds | One step warmer and one step dimmer than the person's own light as the ring shows it (`light/state`): the light breathes from their level down one step and back, 10 s a breath, for 20 s, then is given back. Always a level under their light, never over, in their colour when it is already warm. At level 1, off or not known, nothing is shown and the journal says why. |
 | Morning | 06:00–11:00; a nearby person for three seconds and nothing heard on `voice/heard` since 06:00 | Ask Say for a hum. The lamp's wake is Expression's, at the first face (Night sleep, #940). |
 
@@ -480,6 +483,9 @@ planning state, not proof that Body moved or unfolded.
 
 ## Durable output ceilings
 
+Somebody who turns the skill off, by voice or in the app, for good or until tomorrow, ends both ceilings within about a
+second, though it is still night. Turned on again, they are back.
+
 The night volume cap is on the software volume Actions already owns:
 `Speaker` on `allwinnerhdmi`, the mixer `volume_up` and the app slider
 change. The C-Media card stays where the hardware team set it. Two caps in
@@ -490,18 +496,14 @@ second mixer.
 Limits are restrictions, independent of light request priorities. All
 active restrictions combine by minimum with the product ceiling. Volume
 entry lowers an already louder mixer, preserves a quieter choice, and
-never unmutes. All volume setters, including the app slider and unmute,
-honor the effective ceiling. Any remembered pre-mute level is clamped too,
+never unmutes. An unmute honors the effective ceiling. Somebody who asks for more than it, by voice or with the app
+slider, gets that for the rest of the night ([volume.md](volume.md)). Any remembered pre-mute level is clamped too,
 while the cap holds.
 Relaxing a restriction never writes back an old setting. Removing the last
 one (the night cap's lift at 06:00, by removal or expiry) gives the Speaker
-back the level the cap lowered at entry, but only while the mixer still
-reads what the cap wrote: any volume change in the night, the app slider,
-up, down, mute or unmute, stands, and a muted Speaker stays muted (#5753).
-A change the cap holds at its ceiling is not the person's level (#9048): a
-"louder" or the slider at the top is kept, and given back at the lift, as
-what the person asked (one step up, or the slider's share of the whole
-range), and an unmute back to the ceiling keeps nothing and still gives back
+back the level from before it. What somebody asks for in the night, by the app slider or by voice, louder or quieter, is for
+that night (#13006). A muted Speaker stays muted.
+The cap's own level is never kept as the person's (#9048): an unmute back to the ceiling keeps nothing and still gives back
 the level from before, also when the control read the ceiling back a point
 under or the cap was tightened while muted. Before this, such a change kept 35 as the person's
 volume, so the lamp stayed at 35 by day. A lamp muted in the night stays

@@ -1,6 +1,7 @@
 # Smoky air (#1684, the design approved by the first builder on 12:56): the
 # air at the desk suddenly smoky or very dusty. One exact line, a small lift
-# and a soft amber breath, once a spell. Written to pai-skills' schema
+# and a soft amber breath, at once, and again until somebody has heard it (#13006,
+# 27 Dec); once a spell. Written to pai-skills' schema
 # (docs/skills.md, "The schema, as pai-skills reads it"). Excluded from the product
 # (`install::NOT_PRODUCT_SKILLS`) until the four real
 # traces (kettle steam, toast, a candle blown out, a match) are recorded and
@@ -9,11 +10,10 @@ needs = ["air", "voice", "body", "light"]
 # Comes with the lamp once measured (docs/skills.md, "Core and installable
 # skills"): on a lamp whose sensor doesn't answer it does nothing.
 kind = "core"
-version = "1.0.0"
+version = "1.2.0"
 
 # What it may read and use, and nothing more: the air, one line, one lift and
-# one breath of light. No `voice/state`: it waits for a pause, which the say
-# service's own gates give (priority 8), not for the end of a talk.
+# one light. No `voice/state`: a warning waits for nobody who talks.
 [permissions]
 topics = ["air/state"]
 speak = true
@@ -43,4 +43,4 @@ policy = "warning"
 [[do]]
 body = { gesture = "curious" }          # a small lift as the words begin: orient, then speak
 light = { colour = "warm", level = 2, pattern = { kind = "breathe", period = "6s" } }   # warm is the lamp's amber; no red, no flash; given back when the line ends
-say = { text = "The air reads like smoke. If something's burning, please check it.", priority = 8, expires = "2m" }   # exact words; the first pause of a second, as a reminder; spent if none comes in 2 minutes
+say = { text = "The air reads like smoke. If something's burning, please check it.", priority = 8, expires = "2m" }   # exact words, at once, and again until somebody has heard it (`pai-skills`, heeded.rs)

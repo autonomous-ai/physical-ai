@@ -41,6 +41,8 @@ struct Read {
     paged: Vec<tasks::Paged>,
     places: Vec<String>,
     turnable: Vec<(String, String)>,
+    /// What the lamp does by itself, each with its sentence.
+    by_itself: Vec<(String, String)>,
     skill_states: Vec<acts::SkillState>,
     pause_clock: Option<acts::PauseClock>,
     search: Value,
@@ -473,8 +475,9 @@ impl Mind {
             )
         };
         let left = self.look_at_left(&line, read.world.as_ref(), stands.as_ref());
-        // Begun before anybody knows who says the answer: taken to be the mind's own to say.
-        let care = self.care_for(&line);
+        // Begun before anybody knows who says the answer: taken to be the mind's own to say. Nor is it a care turn yet:
+        // told what follows once it is one, it isn't asked anew then.
+        let care = self.care_told(&line, &self.place_ahead(&line));
         let first = self.first(&line, read, &left, &care);
         let by = By::default();
         let pieces = (self.model).ask_telling(first.ask.clone(), by.taken());
@@ -581,6 +584,8 @@ impl Mind {
             self.skills_listed()
         );
         let left = self.take_left(line, world.as_ref(), answer);
+        // With other words by now it is asked anew, at once: beside what else is asked here, and not after it.
+        begun.rest = self.rest_asked(begun.rest.take(), line);
         let care = self.care_for(line);
         // How the answer before ended is compared by itself ([`Line::cut`]): what was heard of it is no news besides.
         if let Some(cut) = &line.cut {
@@ -734,7 +739,9 @@ impl Mind {
         let (offered, catalog, running, (phrases, helps), (listed, pause_clock), search, places) =
             offered.0;
         let settings = rules::settings(&offered);
-        let owner = remembered.person.as_ref().is_some_and(|who| who.owner);
+        // In a private room whoever speaks is taken as the owner, as for reminders and work.
+        let owner =
+            self.senses.private_room() || remembered.person.as_ref().is_some_and(|who| who.owner);
         Read {
             speech: self.senses.speech_settings(),
             aware: self.aware(world.0.as_ref()),
@@ -753,6 +760,7 @@ impl Mind {
             paged: listed.paged,
             places,
             turnable: listed.turnable,
+            by_itself: listed.by_itself,
             skill_states: listed.states,
             pause_clock,
             search,
@@ -873,7 +881,7 @@ impl Mind {
         Left {
             which: self.asked_which(line),
             questions: self.open_questions(line, stands.and_then(|stands| stands.said.as_ref())),
-            cut: cut.is_some(),
+            cut: cut.is_some_and(|cut| self.spoken.is_last(&cut)),
             held: held.or(act),
             answered: None,
             follows: None,
@@ -955,9 +963,14 @@ impl Mind {
                     return None;
                 }
                 let face = crate::number_of(line.face.as_deref(), Some(world));
-                let whose = crate::owed::answerer(&work, person, face, world, private)?;
+                let by = crate::owed::Speaks {
+                    person,
+                    face,
+                    voice: line.voice.filter(|_| line.face.is_none()),
+                };
+                let whose = crate::owed::answerer(&work, by, world, private)?;
                 // The last word of work that ended has a number of its own.
-                let since_us = work.waits_with().unwrap_or(work.line_us);
+                let since_us = work.waits_with().unwrap_or(0).max(work.line_us);
                 Some(Asked::of_work(work.id, word, whose).from_us(since_us))
             })
         });
@@ -973,10 +986,11 @@ impl Mind {
             let mut last = None;
             let mut read_back = None;
             if let For::Work { id, word } = asked.of {
-                let (question, say, ended) = crate::owed::question(mind.actors.as_ref(), id, word)?;
-                last = ended.then(|| crate::asked_first::to_ask(&question));
+                let (question, say, kind) = crate::owed::question(mind.actors.as_ref(), id, word)?;
+                last = (kind == crate::owed::AgentWord::Unmarked)
+                    .then(|| crate::asked_first::to_ask(&question));
                 asked.whether = format!("\"{}\"", question.replace('"', "'"));
-                if !ended || !say.is_empty() {
+                if kind == crate::owed::AgentWord::Direct || !say.is_empty() {
                     read_back = Some(mind.readbacks.lock().ok()?.heard(&asked, &own, now_us, say));
                 }
                 asked.will = Some(question);
@@ -1009,9 +1023,14 @@ impl Mind {
     /// itself ([`care`]). With no voice it follows an answer said aloud: one read off the
     /// typed door, whose line nothing called, has it from the model.
     fn care_for(&self, line: &Line) -> String {
+        self.care_told(line, &self.place_told())
+    }
+
+    /// [`Self::care_for`], with the line with a place to turn as `place` has it.
+    fn care_told(&self, line: &Line, place: &pai_msgs::VoiceCare) -> String {
         let aloud = line.why.is_some() || line.was.is_some();
         let in_its_turn = aloud || self.senses.care().is_some();
-        care::note(line.care, Some(&self.place_told()), in_its_turn)
+        care::note(line.care, Some(place), in_its_turn)
     }
 
     /// The first ask of the model for `line`, made of what was `read`, what was `left` and its
@@ -1102,8 +1121,11 @@ impl Mind {
                 if job.waits_with().is_some()
                     && crate::owed::answerer(
                         job,
-                        person.as_deref(),
-                        face,
+                        crate::owed::Speaks {
+                            person: person.as_deref(),
+                            face,
+                            voice: line.voice.filter(|_| line.face.is_none()),
+                        },
                         world,
                         self.senses.private_room(),
                     )
@@ -1145,10 +1167,13 @@ impl Mind {
         // A program's note can't change one.
         if !line.is_note() {
             system.push_str(&set_note(&self.senses.set_now()));
-            if !read.skill_states.is_empty() {
-                let here = read.pause_clock.as_ref().filter(|_| clock_set);
-                system.push_str(&acts::skill_note(&read.skill_states, now_us, here));
-            }
+            let here = read.pause_clock.as_ref().filter(|_| clock_set);
+            system.push_str(&acts::skill_note(
+                &read.skill_states,
+                &read.by_itself,
+                now_us,
+                here,
+            ));
             if !read.speech.is_empty() {
                 system.push('\n');
                 system.push_str(&read.speech);
@@ -1186,8 +1211,10 @@ impl Mind {
         let (lately, deeds) =
             self.lately_and_deeds(&own, &now, (world, &read.names), &answering, spoke);
         system.push_str(&lately);
+        // The kept things that what it thought back to for the last line told.
+        let mut told_then = Vec::new();
         let as_talk = match spoke {
-            true => self.as_talk(&own, &now, world),
+            true => self.as_talk(&own, &now, world, &line.line, &mut told_then),
             false => Vec::new(),
         };
         let last = spoke.then(|| self.last_words(&own, &now, world));
@@ -1245,7 +1272,7 @@ impl Mind {
                 system.push_str(crate::set_up::TOLD);
             }
             tools.extend(crate::see::tool());
-            tools.extend(acts::turn_skills(&read.turnable));
+            tools.extend(acts::turn_skills(&read.turnable, &read.by_itself));
             tools.extend(crate::app_phrases::functions(&read.phrases, &read.helps));
             // A call with nothing in it that can be read is offered nothing, below.
             if !(line.all_words().trim().is_empty() && left.open.is_empty()) {
@@ -1358,7 +1385,7 @@ impl Mind {
             person,
             several,
             forgot_us: read.forgot_us,
-            kept: read.recalled.kept,
+            kept: [read.recalled.kept, told_then].concat(),
             unwritten: hard,
             took: read.took,
         }

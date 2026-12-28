@@ -27,17 +27,38 @@ pub(super) struct Voices {
     from: usize,
     /// Detector time, relative to the beginning of the whole recording.
     name_us: u64,
-    asked: bool,
+    /// Since when the piece sounds by which the caller is known, once that was asked.
+    asked_us: Option<u64>,
     caller: Option<u64>,
-    now: Option<u64>,
+    /// Whose the newest piece is that was told, and since when it sounds. Words go on while that is asked: it is nobody's
+    /// voice in those after it.
+    now: Option<(u64, u64)>,
 }
 
+/// How long a piece lasts that a voice is known by.
+const PIECE_US: u64 = WhoseVoice::ASKED_SAMPLES as u64 * 1_000 / 16;
+
 impl Voices {
-    pub(super) fn told(&mut self, of: Of, voice: Option<u64>) {
+    /// Whose the piece since `since_us` is. One of the call before this one says nothing of this one.
+    pub(super) fn told(&mut self, of: Of, since_us: u64, voice: Option<u64>) {
+        let Some(asked_us) = self.asked_us else {
+            return;
+        };
         match of {
-            Of::Caller => self.caller = voice,
-            Of::Now => self.now = voice,
-            Of::Line => {}
+            Of::Caller if since_us == asked_us => self.caller = voice,
+            Of::Now if since_us >= asked_us + PIECE_US => {
+                self.now = voice.map(|voice| (since_us, voice));
+            }
+            Of::Caller | Of::Now | Of::Line => {}
+        }
+    }
+
+    /// Whose the piece since `since_us` is, as it is known by now.
+    pub(super) fn known_better(&mut self, since_us: u64, voice: Option<u64>) {
+        if self.asked_us == Some(since_us) {
+            self.caller = voice;
+        } else if (self.now).is_some_and(|(now_us, _)| now_us == since_us) {
+            self.now = voice.map(|voice| (since_us, voice));
         }
     }
 
@@ -144,7 +165,7 @@ impl Ear {
     fn asks_who_speaks(&mut self) {
         let length = WhoseVoice::ASKED_SAMPLES;
         let sound = self.turn.sound();
-        let (of, from) = if self.voices.asked {
+        let (of, from) = if self.voices.asked_us.is_some() {
             (Of::Now, sound.len().saturating_sub(length))
         } else {
             (Of::Caller, self.voices.from)
@@ -163,12 +184,20 @@ impl Ear {
                 since_us: from_us,
                 sound: piece.to_vec(),
             });
-            self.voices.asked = true;
+            self.voices.asked_us.get_or_insert(from_us);
         }
     }
 
     fn at_us(&self, seconds: f64) -> u64 {
         self.began_us + (seconds.max(0.0) * 1e6) as u64
+    }
+
+    /// Which of `words` sounded between the two, from the first up to, not with, the second number; none if none did.
+    fn words_in(&self, words: &[Word], from_us: u64, to_us: u64) -> Option<(u16, u16)> {
+        let sounds = |word: &Word| self.at_us(word.from) < to_us && self.at_us(word.to) > from_us;
+        let first = words.iter().position(sounds)?;
+        let last = words.iter().rposition(sounds)?;
+        u16::try_from(first).ok().zip(u16::try_from(last + 1).ok())
     }
 
     /// The same timed words go to the judge and are used to cut its answer out.
@@ -198,10 +227,15 @@ impl Ear {
         let Ok(word) = u16::try_from(index) else {
             return;
         };
+        let after = self.voices.now.and_then(|(since_us, voice)| {
+            let of = self.words_in(&words, since_us, since_us + PIECE_US)?;
+            Some((self.voices.other(Some(voice))?, of))
+        });
         let name = NameInLine {
             word,
             before_other: self.voices.other(self.lines.first_voice()),
-            after_other: self.voices.other(self.voices.now),
+            after_other: after.map(|(other, _)| other),
+            after_words: after.map(|(_, of)| of),
         };
         if let Some(line) = self.lines.since_name(until_us, &said(&words), name) {
             self.say_line(&line);

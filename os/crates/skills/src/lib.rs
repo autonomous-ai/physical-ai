@@ -47,6 +47,7 @@ pub mod did;
 pub mod gate;
 pub mod glow;
 pub mod grants;
+pub mod heeded;
 pub mod holds;
 pub mod impulses;
 pub mod installed;
@@ -1406,6 +1407,9 @@ pub fn ended_unsaid(outcome: &str) -> bool {
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct UnplugLines {
+    /// Said while the body folds, before it has proved anything.
+    #[serde(default = "UnplugLines::built_in_folding")]
+    pub folding: String,
     /// Said as written, once the fold and the asleep look are confirmed.
     pub ready: String,
     /// Said as written (#5777) when the fold isn't confirmed.
@@ -1424,7 +1428,7 @@ pub struct UnplugLines {
     /// before it says the built-in words.
     #[serde(default = "UnplugLines::built_in_not_off")]
     pub not_off: String,
-    /// With a turn-off socket, what the person is asked as it folds (contract
+    /// With a turn-off socket, what the person is asked after it folds (contract
     /// 0.320), as it goes on from "You asked somebody": the talk asks it in
     /// its own words. A file from before it has the built-in one.
     #[serde(default = "UnplugLines::built_in_asks_then")]
@@ -1452,6 +1456,7 @@ impl UnplugLines {
     /// is the voice's, which says them in the owner's language (#5777's P3).
     pub fn built_in() -> Self {
         Self {
+            folding: Self::built_in_folding(),
             ready: crate::lines::UNPLUG_READY.into(),
             failed: crate::lines::UNPLUG_FAILED.into(),
             stay: crate::lines::UNPLUG_STAY.into(),
@@ -1462,6 +1467,10 @@ impl UnplugLines {
             ask_off: None,
             updating: Self::built_in_updating(),
         }
+    }
+
+    fn built_in_folding() -> String {
+        "Please leave me plugged in while I fold my arm.".into()
     }
 
     fn built_in_not_off() -> String {
@@ -1480,6 +1489,7 @@ impl UnplugLines {
     /// bytes, with no control characters.
     fn checked(self) -> Result<Self, String> {
         for (name, line) in [
+            ("folding", &self.folding),
             ("ready", &self.ready),
             ("failed", &self.failed),
             ("stay", &self.stay),
@@ -2675,6 +2685,16 @@ impl Skill {
                 && (self.triggers.iter()).all(|trigger| trigger.topic == LOCAL_CLOCK_TOPIC))
     }
 
+    /// Whether it does anything that nobody asked for just then, whoever starts it: the thinking, a trigger or a set
+    /// time of its own, or another program, as a night's ceilings and the glance at a bang are. One with a function,
+    /// started by words of its own, or done by its page, waits for a person's word unless it says a moment too.
+    pub fn starts_unasked(&self) -> bool {
+        !self.triggers.is_empty()
+            || self.schedule.is_some()
+            || (self.tool.is_none()
+                && (self.when.is_some() || (!self.page && self.asks.is_empty())))
+    }
+
     pub fn is_routine(&self) -> bool {
         self.limits.is_some()
             || self
@@ -2965,11 +2985,11 @@ impl Skill {
             .any(|(_, step)| *step == Step::Call(Call::PrepareUnplug))
     }
 
-    /// Whether a step holds something until its trigger stops holding.
+    /// Whether a step holds something until its trigger stops holding, or it calls again until then ([`heeded`]).
     fn holds_until_ends(&self) -> bool {
-        self.steps
-            .iter()
-            .any(|(_, step)| matches!(step, Step::Call(call) if call.held_until_ends()))
+        let mut steps = self.steps.iter();
+        gate::warning(&self.name)
+            || steps.any(|(_, step)| matches!(step, Step::Call(call) if call.held_until_ends()))
     }
 
     /// Whether its run is a read of a linked service, its only step (#5288).
@@ -8917,6 +8937,13 @@ impl Engine {
                 return Err(SkillsTurnReply::PART_OF_THE_ROBOT);
             }
         }
+        // As its page says, and as the gate has it: no word said to the lamp takes a warning away. Named with others it
+        // stays on, and they are turned.
+        let stays =
+            |name: &str| ask.to.is_some_and(|to| to != SkillTurn::On) && gate::warning(name);
+        if !ask.skills.is_empty() && ask.skills.iter().all(|name| stays(name)) {
+            return Err(SkillsTurnReply::ONLY_IN_THE_APP);
+        }
         // The app may have just moved a switch, even when the person only asks how it stands.
         let verified = self.refresh_off().is_some();
         let states = |engine: &Self| -> BTreeMap<_, _> {
@@ -8935,7 +8962,7 @@ impl Engine {
         };
         let was = states(self);
         let mut write = false;
-        for skill in was.keys() {
+        for skill in was.keys().filter(|skill| !stays(skill)) {
             self.snoozed.remove(skill);
             self.done_until.remove(skill);
             match to {
@@ -8960,6 +8987,9 @@ impl Engine {
         let skills = states(self);
         let effect = if until_restart {
             None
+        } else if (skills.iter()).any(|(name, now)| stays(name) && *now == SkillTurn::On) {
+            // Never "it was so already": what was to go off is on.
+            Some(Effect::Partly)
         } else if was == skills {
             Some(Effect::Already)
         } else if was.iter().any(|(name, before)| skills[name] == *before) {
@@ -12056,15 +12086,16 @@ impl Engine {
             .iter()
             .find(|skill| skill.tool.as_deref() == Some(name))
             .ok_or("No skill of mine does that just now.")?;
-        // An installable skill (made, added from a file, from the Store)
-        // turned off by a person, by voice or in the app (#7562's row on
-        // lamp-9adf, 18 Nov: btc price, turned off by voice, ran its task
-        // when the model called its function): its function runs nothing
-        // until it is turned back on, as the running program has the `off`
-        // file (read again within 2 s). A skill the lamp ships keeps its
-        // function, as before; a `[stop]` function, above, still turns one
-        // back on.
-        if skill.kind == SkillKind::Installable && self.off.contains(&skill.name) {
+        // A function may still be in the talk after its switch changes.
+        // On a built-in skill with no automatic start the function is
+        // the only thing the switch can stop. Protected operations have
+        // no switch. A separate [stop] function was handled above.
+        let asked_only = skill.triggers.is_empty() && skill.schedule.is_none();
+        if self.stopped(&skill.name, now_us)
+            && (skill.kind == SkillKind::Installable
+                || (asked_only
+                    && package::cannot_turn_off(&skill.name, &skill.permissions).is_none()))
+        {
             return Err(TOOL_TURNED_OFF.into());
         }
         // A tool's run is not the nudge an unsaid say gives back (#5207).
@@ -13568,6 +13599,7 @@ mod tests {
             "people.face.n",
             "people.photo",
             "people.visit",
+            "people.again_us",
         ] {
             assert!(reads("world/state", path), "{path}");
         }
@@ -16054,6 +16086,32 @@ task={{task="{words}",run="scripts/SKILL.md"}}
         // A remove goes on with pai-control not reached.
         package::remove(&root, Some(&state), "photo-booth").unwrap();
         assert!(!folder.exists());
+    }
+
+    #[test]
+    fn a_visit_record_is_not_returned_while_the_person_has_it_switched_off() {
+        use pai_msgs::{SkillTurn, SkillsTurnRequest};
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let skill = load_with(&root.join("../../../skills/who-was-here"), false).unwrap();
+        let mut engine = Engine::new(vec![skill]);
+        let ask = |to| SkillsTurnRequest {
+            skills: vec!["who-was-here".into()],
+            to: Some(to),
+        };
+        let read =
+            |engine: &mut Engine, at| engine.tool("who_was_here", &serde_json::json!({}), at);
+        assert!(read(&mut engine, 0).is_ok());
+        engine.turn(&ask(SkillTurn::OffUntilTomorrow), 1).unwrap();
+        assert_eq!(read(&mut engine, 2).err().as_deref(), Some(TOOL_TURNED_OFF));
+        let morning = next_morning_us(None, 1);
+        assert!(read(&mut engine, morning).is_ok());
+        engine.turn(&ask(SkillTurn::Off), morning + 1).unwrap();
+        assert_eq!(
+            read(&mut engine, morning + 2).err().as_deref(),
+            Some(TOOL_TURNED_OFF)
+        );
+        engine.turn(&ask(SkillTurn::On), morning + 3).unwrap();
+        assert!(read(&mut engine, morning + 4).is_ok());
     }
 
     /// Who was here's spells read `room/presence` held 20 s

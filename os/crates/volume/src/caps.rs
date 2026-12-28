@@ -104,6 +104,8 @@ pub struct Effective {
 pub struct Snapshot {
     pub revision: u64,
     pub active: Vec<Put>,
+    /// Those of them whose ceiling for the volume a person went over: it holds nothing any more.
+    pub waived: Vec<String>,
     pub effective: Effective,
 }
 
@@ -228,6 +230,10 @@ enum Status {
 struct Entry {
     request: SavedPut,
     status: Status,
+    /// Somebody asked for more than its ceiling for the volume. Additive: a build that doesn't know it is quiet again for
+    /// the rest of that night.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    volume_waived: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -304,13 +310,19 @@ impl State {
             .filter(|entry| entry.status == Status::Active)
             .map(|entry| entry.request.request())
             .collect();
+        let waived: Vec<String> = (self.sources.iter())
+            .filter(|entry| entry.status == Status::Active && entry.volume_waived)
+            .map(|entry| entry.request.source.clone())
+            .collect();
+        let holding = active.iter().filter(|put| !waived.contains(&put.source));
         let effective = Effective {
             light_channel_max: active.iter().filter_map(|put| put.light_channel_max).min(),
-            volume_raw_max: active.iter().filter_map(|put| put.volume_raw_max).min(),
+            volume_raw_max: holding.filter_map(|put| put.volume_raw_max).min(),
         };
         Snapshot {
             revision: self.revision,
             active,
+            waived,
             effective,
         }
     }
@@ -456,6 +468,14 @@ impl Controller {
         let entry = Entry {
             request: put.clone().into(),
             status: Status::Active,
+            // The same ceiling to the same end, put anew as its light went: what they asked for the volume stands.
+            volume_waived: index.is_some_and(|index| {
+                let before = &next.sources[index];
+                before.status == Status::Active
+                    && before.volume_waived
+                    && before.request.volume_raw_max == put.volume_raw_max
+                    && before.request.valid_until_unix_ms == put.valid_until_unix_ms
+            }),
         };
         match index {
             Some(index) => next.sources[index] = entry,
@@ -492,6 +512,19 @@ impl Controller {
         }
         self.commit(next)?;
         Ok(self.accepted(source))
+    }
+
+    /// Somebody asked for the volume `raw`: every ceiling below that holds the volume no longer, for as long as it would
+    /// have stood. The next one of the same source, tomorrow night's, holds again.
+    pub fn waive_volume(&mut self, raw: u8) -> Result<Snapshot, Error> {
+        self.healthy()?;
+        let mut next = self.state.clone();
+        for entry in &mut next.sources {
+            let below = entry.request.volume_raw_max.is_some_and(|max| max < raw);
+            entry.volume_waived |= entry.status == Status::Active && below;
+        }
+        self.commit(next)?;
+        self.snapshot()
     }
 
     /// Retire all due entries in one commit. Once retired, clock rollback
@@ -582,6 +615,48 @@ mod tests {
         );
         caps.remove("dim", "three", Some(NOW)).unwrap();
         assert_eq!(caps.snapshot().unwrap().active, [first]);
+    }
+
+    /// "Louder" at ten, then "brighter": the night is put anew without its light, and stays as loud as they asked. Tomorrow's,
+    /// or one that is quieter than the one they went over, holds.
+    #[test]
+    fn a_night_put_anew_without_its_light_stays_as_loud_as_they_asked() {
+        let (_root, mut caps) = controller();
+        let night = put("bedtime", "one", NOW);
+        caps.put(night.clone(), Some(NOW)).unwrap();
+        let louder = caps.waive_volume(60).unwrap();
+        assert_eq!(louder.effective.volume_raw_max, None);
+        let again = Put {
+            token: "two".into(),
+            issued_unix_ms: NOW + 1_000,
+            light_channel_max: None,
+            ..night.clone()
+        };
+        let brighter = caps.put(again.clone(), Some(NOW + 1_000)).unwrap();
+        assert_eq!(
+            brighter.effective,
+            Effective {
+                light_channel_max: None,
+                volume_raw_max: None
+            }
+        );
+        let quieter = Put {
+            token: "three".into(),
+            issued_unix_ms: NOW + 2_000,
+            volume_raw_max: Some(20),
+            ..again.clone()
+        };
+        let held = caps.put(quieter, Some(NOW + 2_000)).unwrap();
+        assert_eq!(held.effective.volume_raw_max, Some(20));
+        caps.waive_volume(60).unwrap();
+        let tomorrow = Put {
+            token: "four".into(),
+            issued_unix_ms: NOW + 70_000,
+            valid_until_unix_ms: NOW + 130_000,
+            ..night
+        };
+        let held = caps.put(tomorrow, Some(NOW + 70_000)).unwrap();
+        assert_eq!(held.effective.volume_raw_max, Some(40));
     }
 
     #[test]

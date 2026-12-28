@@ -214,10 +214,13 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
                 },
                 who: None,
                 face: None,
+                seen_by: None,
+                not_by: Vec::new(),
                 faced: true,
                 start_us: now - 1_000_000,
                 words: Some("what time is it".into()),
                 until_us: None,
+                voices: Vec::new(),
                 person_sure: None,
                 sound: None,
                 opened: None,
@@ -309,7 +312,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             "memory",
         )
         .unwrap()
-        .publish_json(monotonic_us(), &MemoryForgotOne {})
+        .publish_json(monotonic_us(), &MemoryForgotOne::default())
         .unwrap();
         let by = Instant::now() + Duration::from_secs(5);
         while !std::fs::read_to_string(&seen_file).unwrap().is_empty() {
@@ -336,6 +339,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             ("Look, a bird", None),
         ] {
             let said = SaidLine {
+                private_read: false,
                 text: text.into(),
                 by: LineBy::Lamp,
                 source: LineSource::Reply,
@@ -401,10 +405,13 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             },
             who: None,
             face: None,
+            seen_by: None,
+            not_by: Vec::new(),
             faced: false,
             start_us: now - 1_000_000,
             words: Some(line.into()),
             until_us: None,
+            voices: Vec::new(),
             person_sure: None,
             sound: None,
             opened: None,

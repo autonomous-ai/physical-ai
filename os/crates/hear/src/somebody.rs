@@ -30,6 +30,16 @@ pub struct Asked {
     pub sound: Vec<i16>,
 }
 
+impl Asked {
+    /// What `pai-same-voice` calls its sound by: a line by its own id, a piece of one by that and since when it sounds.
+    fn called(&self) -> String {
+        match self.of {
+            Of::Line => self.line.clone(),
+            Of::Caller | Of::Now => format!("{}/{}", self.line, self.since_us),
+        }
+    }
+}
+
 /// What waits to be asked, one for each line.
 #[derive(Default)]
 struct Waits {
@@ -51,6 +61,8 @@ struct Service {
     name: &'static str,
     of: &'static str,
     server: &'static [Writer],
+    /// What goes with the sound.
+    body: fn(&Asked) -> serde_json::Value,
 }
 
 impl Asker {
@@ -65,6 +77,7 @@ impl Asker {
             name: Somebody::SERVICE,
             of: Somebody::TYPE,
             server: Somebody::SERVER,
+            body: |_| serde_json::json!({}),
         };
         Self::new(bus, service, within, move |asked, somebody: Somebody| {
             if let Some(sure) = somebody.sure.filter(|_| somebody.check().is_ok()) {
@@ -73,25 +86,32 @@ impl Asker {
         })
     }
 
-    /// Asks whose voice it is. `told` gets the line, which of its sound that was, and the voice's number, if it can be told.
+    /// Asks whose voice it is. `told` gets the line, which of its sound that was and since when, and the voice's number, if it
+    /// can be told, with those of what was asked before that are known better now.
     pub fn of_whose(
         bus: &Bus,
         within: Duration,
-        told: impl Fn(String, Of, Option<u64>) + Send + 'static,
+        told: impl Fn(String, Of, u64, WhoseVoice) + Send + 'static,
     ) -> io::Result<Self> {
         let service = Service {
             name: WhoseVoice::SERVICE,
             of: WhoseVoice::TYPE,
             server: WhoseVoice::SERVER,
+            body: |asked| serde_json::json!({"of": asked.called()}),
         };
         Self::new(bus, service, within, move |asked, whose: WhoseVoice| {
-            told(asked.line, asked.of, whose.voice);
+            told(asked.line, asked.of, asked.since_us, whose);
         })
     }
 
     fn new<T: DeserializeOwned>(
         bus: &Bus,
-        Service { name, of, server }: Service,
+        Service {
+            name,
+            of,
+            server,
+            body,
+        }: Service,
         within: Duration,
         told: impl Fn(Asked, T) + Send + 'static,
     ) -> io::Result<Self> {
@@ -109,8 +129,7 @@ impl Asker {
                 count += 1;
                 let id = format!("{}-{count}", asked.line);
                 let sound: Vec<u8> = asked.sound.iter().flat_map(|s| s.to_le_bytes()).collect();
-                let answer =
-                    asks.call_attached(&id, &serde_json::json!({}), Some(&sound), 0, within);
+                let answer = asks.call_attached(&id, &body(&asked), Some(&sound), 0, within);
                 // Nobody there, or too late: the line goes without.
                 if let Ok((answer, _)) = answer
                     && let Ok(answer) = serde_json::from_value(answer)
