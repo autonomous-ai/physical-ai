@@ -5052,6 +5052,94 @@ even during a make. It checks only the operation, sends no `started` reply,
 and starts no agent or token request. The socket still handles `skill_make`
 and `make_try`.
 
+### A page built from the app's chat (`skill_make::builds`, 28 Dec)
+
+The owner types "build me …" in the app's assistant; pai-cloud's
+`build.make` ([cloud.md](cloud.md), "A page built from chat") hands the
+ask to the make socket, and the lamp's Hermes writes one self-contained
+web page, run the way a make is. The app renders the page and takes its
+picture: the lamp has no screen ([hardware.md](hardware.md)) and no
+browser (OpenClaw's browser plugin is left out, Hermes is installed with
+`--skip-browser`), and a page is text, which a reply carries.
+
+- **Who may ask:** `pai-cloud.service` alone, run as pai-tasks' own user,
+  as the kernel names the caller (`pages::From::App`, the typed skill's
+  admission). A build line from the talk's caller, `pai-mind.service`, is
+  closed with no answer; any other caller is never served.
+- **Off until the owner says so:** the owner's switch is kept in the tasks
+  folder beside the app's default engine, `build-from-chat.json`
+  (`{"version":1,"on":true}`; missing or not valid is off; the lamp's reset
+  wipes it with the folder). It is set only from the app, and turned on
+  only while a build could be made now; off is always taken. Turning it on
+  in the app is the owner's consent to builds, as the `agent` grant is
+  ([control.md](control.md)); the app's assistant still asks before each
+  one. It has no unit switch: ARM64 CI refuses a new boolean `PAI_*`
+  ([switches.md](switches.md)).
+- **Ready:** Hermes is the lamp's agent, by the pick a typed skill's make
+  reads (`MakeGateway::pick`: the lamp's Hermes, as a gateway agent or in
+  its direct session too), and its namespace runner is ready
+  (`Runner::ready`, the make-home lines above). Another agent, or one the
+  pick can't read now, is `no_agent`; Hermes with its runner not ready is
+  `agent_not_ready`. A build always runs in Hermes's namespace, never in
+  its kept session: only that gives the build a folder of its own to read
+  the page back from. Only Hermes builds.
+- **The lines**, each one JSON object of exactly these fields (any other
+  build line is `{"refused":"bad_request"}`):
+  - `{"build_get":{}}`: `{"on","ready","why"?}`, `why` `no_agent`,
+    `agent_not_ready` or `off`.
+  - `{"build_set":{"on"}}`: the same, once kept; or `{"refused"}`:
+    `no_agent` or `agent_not_ready` for `on` while not ready, `unsaved`.
+  - `{"build_make":{"request_id","ask"}}`, the id 8 to 64 bytes of
+    `[A-Za-z0-9_-]`, the ask not blank, no NUL and at most 3,000 bytes of
+    UTF-8: `{"request_id","state":"making"}` at once, the build after, on
+    the same thread; or `{"refused"}`: `off`, `not_ready` or `busy`. An id
+    already kept starts nothing and is answered `making`.
+  - `{"build_made":{"request_id"}}`: `{"request_id","state"}`, `making`,
+    `done` with `files: [{"path":"index.html","text"}]` and `note`,
+    `failed` with `why`, or `unknown`.
+- **One at a time, ten minutes:** a build takes the one place a make
+  takes, so a build or a skill's make under way makes another `busy`. Its
+  run is a make's: a fresh `make-<run id>` folder and home, swept at
+  start as any make's, the network as `PAI_MAKE_AGENT_NET` says, at most 10
+  minutes (`MOST_WITHIN`). Past it the build is `failed` with `timeout`,
+  and whatever it left is never read. Switching it off lets a build under
+  way end; no new one starts.
+- **The run:** the ask in `ask.md`, 0600, and an empty `page/`, 0700, in
+  the make's folder. The words name the file, never the ask
+  (`builds::page_prompt`): one self-contained HTML document at
+  `page/index.html`, its CSS in `<style>` and its JavaScript in
+  `<script>`, loading nothing from anywhere (the app shows it with the
+  network off), fit to a phone's width with a viewport tag, under 512 KB,
+  asking for no keys or passwords; then one short line in the owner's
+  language to `answer.md`; no other file, install or command.
+- **Read back:** `page/index.html` with `openat` from the make's folder's
+  own descriptor, each part `O_NOFOLLOW` (the page's folder or the file as
+  a link is never followed): a regular file of at most 512 KiB of UTF-8
+  that isn't blank, whole. Otherwise `failed` with `no_page` (none, not a
+  regular file, a link, or blank), `too_large` or `not_text`; a run that
+  ended badly is `run_failed`. The note is `answer.md`'s first line that
+  isn't blank, at most 200 characters, or `""`. Anything else the agent
+  wrote stays unread, and the folder goes however the build ends.
+- **Kept:** the 8 newest builds by request id, each 24 hours from its end,
+  in memory only; then, and after pai-tasks starts again, `unknown`.
+- **Privacy:** the ask, the note and the page are never in the journal and
+  never on the bus. The journal says only `[pai-tasks] build:
+  request_id=ID STATE WHY-or-N-bytes in S s` and the owner's switch's
+  changes.
+- **Tests:** `skill_make::builds::tests`: each line read strictly, every
+  bound at its edge (the id, the ask, three bytes a letter); built, read
+  back and kept by its id, its folder gone, the same id again starting
+  nothing; `busy` while a make or build holds the place, `not_ready` on
+  another agent, `off` with no switch; `timeout` past its deadline,
+  `run_failed`, and `unknown` once past its keep; the eighth newest kept
+  and the ninth let go; the page missing, blank, past 512 KiB by a byte,
+  not UTF-8, exactly 512 KiB, 512 KiB of three-byte letters, as a link, and
+  its folder swapped for a link; the switch kept, read by a new pai-tasks,
+  refused on with `no_agent` (OpenClaw, Codex not taken) or
+  `agent_not_ready`, on with Hermes in its direct session, never on with
+  no file; only `pai-cloud.service` as pai-tasks' user asks, talk's line
+  closed unanswered.
+
 ### A voice make on OpenClaw, through the one run path (#7245)
 
 On lamp-c0a4 (build 13333, OpenClaw the default, 16 Nov 11:46) a make
