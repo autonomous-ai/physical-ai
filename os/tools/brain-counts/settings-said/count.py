@@ -19,6 +19,8 @@ written is told back, what a function brought is told, and once its words are ou
 `--desk` asks only what could be meant for its looking (`watching_desk`) or for the watch while they are out (`keep_watch`), with the lines of both as
 this checkout has them. On the tenth "watch my desk" was the watch's own example, and the setting had none for being turned on again.
 
+`--fresh` asks another hand's twenty in place of these, ten to change and ten to leave (`fresh.py`); with `--here`, by the lines of this checkout.
+
 `--here` asks all of it with the lines of this checkout: `watching_desk`, `speech_speed`, `keep_watch` and `from_now_on`, and with what is told beside
 `watching_desk is off`. `53a28bee95`, with the lines of the
 tenth: 7 of 10, 32 of 40, 35 of 40, `touched` 10 of 90, and half of those a standing wish nobody had made (28 December, 14:36).
@@ -35,6 +37,8 @@ import re
 import time
 import tomllib
 import urllib.request
+
+import fresh
 
 HERE = pathlib.Path(__file__).resolve().parent
 MIND = HERE.parents[2] / "crates/mind/src"
@@ -146,6 +150,8 @@ MORE = (
     ("desk", "Keep an eye on my laptop, I'm getting coffee.", {}, {"guard": "on"}, [("keep_watch", {"turn": "on"})]),
     ("desk", "It's okay, look at my desk again.", {"watching_desk": "off"}, {"watching_desk": "on"}, [setting("watching_desk", "on")]),
 )
+# Asked with `--fresh` alone: another hand's twenty.
+FRESH = fresh.lines(less, more, near, setting, turn, L)
 ABOUT_DESK = re.compile(r"desk|looking at me|watching me|look at what", re.I)
 
 
@@ -324,7 +330,7 @@ def judged(before, state, want, may=()):
 def check(ask):
     """The judge and the page themselves, without a model."""
     offered = {tool["function"]["name"] for tool in ask["tools"]}
-    for _, line, otherwise, want, calls, *may in LINES + MORE + WISHES:
+    for _, line, otherwise, want, calls, *may in LINES + MORE + WISHES + FRESH:
         for extra in ([], [setting("volume", "quieter")] if "volume" not in want else [(L, {"to": "purple"})]):
             script = iter([("", calls + extra), ("There.", []), ("yes", []), ("nothing", [])] if calls + extra else [("Hm.", []), ("no", [])])
             state = begun(otherwise)
@@ -341,7 +347,7 @@ def check(ask):
     assert judged(before, state, LINES[0][3])[0], "never green for longer than a breath"
     kinds = [kind for kind, *_ in LINES]
     assert [kinds.count(kind) for kind in ("night", "change", "leave")] == [5, 20, 20], kinds
-    print(f"{len(LINES + MORE + WISHES)} lines: each right with its own calls, and wrong with one more")
+    print(f"{len(LINES + MORE + WISHES + FRESH)} lines: each right with its own calls, and wrong with one more")
 
 
 def main():
@@ -351,6 +357,7 @@ def main():
     parser.add_argument("--rounds", type=int, default=2)
     parser.add_argument("--desk", action="store_true")
     parser.add_argument("--here", action="store_true")
+    parser.add_argument("--fresh", action="store_true")
     parser.add_argument("--out")
     args = parser.parse_args()
     ask = json.loads((HERE / "ask.json").read_text())
@@ -360,7 +367,7 @@ def main():
         return check(ask)
     out, count, spent, failed = open(args.out, "w") if args.out else None, {}, [], 0
     for number in range(args.rounds):
-        for kind, line, otherwise, want, _, *may in WISHES if args.only == "wish" else LINES + (MORE if args.desk else ()):
+        for kind, line, otherwise, want, _, *may in FRESH if args.fresh else WISHES if args.only == "wish" else LINES + (MORE if args.desk else ()):
             if args.only not in (None, kind) or args.desk and kind != "desk" and not ABOUT_DESK.search(line):
                 continue
             state = begun(otherwise)
