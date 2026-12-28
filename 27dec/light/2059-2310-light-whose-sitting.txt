@@ -1,0 +1,19 @@
+8.4 h, 0 messages not read
+
+**by the eyes' passing id (today):** opened again 582 times, began anew 445
+- begins anew: another id: 273
+- begins anew: two in view: 172
+- another id in the same place: 70
+- the same id: 67
+- over 120 s: 9
+
+**by the world's number:** opened again 463 times, began anew 175
+- the same number: 288
+- begins anew: another number: 174
+- over 120 s: 7
+- begins anew: the world has no number for it: 1
+
+- today anew: 445 of 582 · bar at least half: held
+- by the number: 175 of 463 · bar at most half as many as today: held
+- went on for a face that had been in view beside the one it was: 1 of 288 · bar at most 1 in 20: held
+- tomorrow's bar, 1 in 10 anew: **missed**
