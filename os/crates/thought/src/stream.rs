@@ -62,7 +62,7 @@ pub const MOST_KEPT: usize = 4 * MOST_PER_MOMENT;
 /// How old a picture may be and still be shown: a moment shows the model only what is there now
 /// (the PM's 23:49 on #12464, point 5). Past it the camera has stopped, and the stream sees
 /// nothing. With the newest one current, those up to this long before it are shown with it.
-pub const PICTURE_KEEPS: Duration = Duration::from_secs(3);
+pub const PICTURE_KEEPS: Duration = pai_msgs::camera_glimpse::KEPT;
 /// With someone there and no words heard or said for this long, the moment says so.
 pub const QUIET_TOLD_AFTER: Duration = Duration::from_secs(10);
 
@@ -559,7 +559,10 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         faced: state["facing_lamp"]
             .as_u64()
             .is_some_and(|facing| facing > 0),
-        nobody_here: state["here"]["someone"] == false,
+        // Somebody across the room is nobody who has come to the lamp (contract 0.539), and hasn't left either: a hello kept for
+        // them went with "they went without turning to you" while they stood in view.
+        nobody_here: state["here"]["someone"] == false
+            && state["people_in_view"].as_u64().unwrap_or(0) == 0,
         conversation_open: state["conversation_open"].as_bool().unwrap_or(false),
         picture: picture(state),
         now: Now::of(state),
@@ -1072,6 +1075,16 @@ pub struct Frame {
     pub pose: Option<pai_msgs::head_settle::Pose>,
 }
 
+/// The larger one of a moment's newest picture, asked for as the moment is due.
+struct Larger {
+    /// When the picture was taken.
+    of_us: u64,
+    /// Since when the moment waits, whichever picture is its newest by now.
+    since_us: u64,
+    /// It came, or couldn't be had.
+    answered: bool,
+}
+
 impl Frame {
     /// The picture as a `data:` URL, for an `image_url` part.
     pub fn data_url(&self) -> String {
@@ -1465,6 +1478,13 @@ impl Conversation {
         self.history.push(step);
     }
 
+    /// What the last step noted for the next one is told no more.
+    fn lets_go_of_notes(&mut self) {
+        if let Some(last) = self.history.last_mut() {
+            last.notes.clear();
+        }
+    }
+
     /// The newest entry.
     pub fn newest(&self) -> Option<&Entry> {
         self.history.last()
@@ -1821,6 +1841,8 @@ pub struct Stream {
     picks: Arc<dyn Model>,
     /// The skills that are on, and what memory gives of the day, told beside them.
     skills: (Vec<crate::fits::Skill>, String),
+    /// The start of `pai-skills` last heard of ([`Self::skills_run`]).
+    skills_run: String,
     /// Last request for each page, separate from what the agent actually did.
     asked_skill: std::collections::HashMap<String, crate::fits::Request>,
     /// Whether one of them fits, being asked ([`Self::fits`]), with what it was told that the day's
@@ -1828,6 +1850,8 @@ pub struct Stream {
     fitting: Option<Asking>,
     /// The facts it was last asked with, and how many times it was asked.
     fitted: (String, u64),
+    /// Those facts, and the skills picked while nothing else was so: each has one turn in a moment.
+    had: (String, Vec<String>),
     /// When the last of each question beside the steps was asked: whether a skill fits, and what somebody waits for.
     fits_asked_us: Option<u64>,
     once_asked_us: Option<u64>,
@@ -1864,6 +1888,10 @@ pub struct Stream {
     events: Vec<(u64, String)>,
     lines: Vec<(u64, String)>,
     line_ids: Vec<String>,
+    /// The lines of theirs after which they left there what the lamp asked, as memory says it ([`Self::they_left`]).
+    left: std::collections::BTreeSet<String>,
+    /// When the newest of them was called so: what a step begun by then notes for the next one may still be about it.
+    left_at_us: Option<u64>,
     /// `pai-call`'s newest word on each line, of the newest [`MOST_KEPT`]: it may come before the line
     /// itself, or while the line waits for its step.
     called: Vec<(String, pai_msgs::Called)>,
@@ -1893,6 +1921,10 @@ pub struct Stream {
     recent: std::collections::VecDeque<Frame>,
     /// When its newest try to look got no answer; none once a picture came, or the camera said it has none.
     look_failed_us: Option<u64>,
+    /// Whether who polls it fetches the larger one of a moment's newest picture ([`Self::wants_larger`]).
+    fetches_larger: bool,
+    /// The larger one a moment that is due waits for.
+    larger: Option<Larger>,
     /// How many a moment shows when something moves or someone speaks.
     pictures: usize,
     /// Until when the stream asks without pictures, the route having refused one.
@@ -2037,9 +2069,11 @@ impl Stream {
             attended: std::collections::VecDeque::new(),
             finding: None,
             skills: (Vec::new(), String::new()),
+            skills_run: String::new(),
             asked_skill: std::collections::HashMap::new(),
             fitting: None,
             fitted: (String::new(), 0),
+            had: (String::new(), Vec::new()),
             fits_asked_us: None,
             once_asked_us: None,
             waiting: None,
@@ -2048,6 +2082,8 @@ impl Stream {
             once_missed: false,
             taken: crate::taken::Taken::default(),
             recent: std::collections::VecDeque::new(),
+            fetches_larger: false,
+            larger: None,
             look_failed_us: None,
             words_us: None,
             spoke_us: None,
@@ -2071,6 +2107,8 @@ impl Stream {
             events: Vec::new(),
             lines: Vec::new(),
             line_ids: Vec::new(),
+            left: std::collections::BTreeSet::new(),
+            left_at_us: None,
             called: Vec::new(),
             said_to: Vec::new(),
             said_to_through: None,
@@ -2411,6 +2449,7 @@ impl Stream {
         self.finding = None;
         self.let_fitting_go("fresh_start");
         self.fitted.0.clear();
+        self.had.1.clear();
         self.waiting = None;
         self.waited.0.clear();
         self.conversation = Conversation::new(opening);
@@ -2509,6 +2548,57 @@ impl Stream {
     pub fn showing(mut self, pictures: usize) -> Self {
         self.pictures = pictures.clamp(1, PICTURES_MOST);
         self
+    }
+
+    /// Who polls it fetches the larger one of a moment's newest picture as [`Self::wants_larger`] names it, so the
+    /// larger ones that no moment shows are never made (contract 0.535).
+    pub fn fetching_larger(mut self) -> Self {
+        self.fetches_larger = true;
+        self
+    }
+
+    /// When the picture was taken whose larger one a moment waits for: to ask for before any newer picture.
+    pub fn wants_larger(&self) -> Option<u64> {
+        (self.larger.as_ref())
+            .filter(|larger| !larger.answered)
+            .map(|larger| larger.of_us)
+    }
+
+    /// The larger one of the picture taken at `of_us`, or none when it couldn't be had: the moment goes with the
+    /// small one then.
+    pub fn larger(&mut self, of_us: u64, jpeg: Option<Vec<u8>>) {
+        if let Some(larger) = (self.larger.as_mut()).filter(|larger| larger.of_us == of_us) {
+            larger.answered = true;
+        }
+        if let Some(frame) = (self.recent.back_mut()).filter(|frame| frame.at_us == of_us) {
+            frame.large = jpeg.filter(|jpeg| !jpeg.is_empty() && jpeg.len() <= FRAME_MOST_BYTES);
+        }
+    }
+
+    /// Whether a moment that is due waits a little: until the larger one of its newest picture is here, for
+    /// [`crate::glimpse::WAIT`] in all, the most one call takes. A picture it wouldn't show is not waited for.
+    fn waits_for_larger(&mut self, view: &View, now_us: u64) -> bool {
+        let rest = (self.pictures_off_until_us).is_some_and(|until| now_us < until);
+        let keeps = PICTURE_KEEPS.as_micros() as u64;
+        let of_us = (self.recent.back())
+            .filter(|_| self.fetches_larger && !rest && view.now.eyes_shut.is_none())
+            .filter(|frame| frame.large.is_none() && now_us.saturating_sub(frame.at_us) <= keeps)
+            .map(|frame| frame.at_us);
+        let Some(of_us) = of_us else {
+            return false;
+        };
+        let since_us = self
+            .larger
+            .as_ref()
+            .map_or(now_us, |larger| larger.since_us);
+        let answered =
+            (self.larger.as_ref()).is_some_and(|larger| larger.of_us == of_us && larger.answered);
+        self.larger = Some(Larger {
+            of_us,
+            since_us,
+            answered,
+        });
+        !answered && now_us.saturating_sub(since_us) < crate::glimpse::WAIT.as_micros() as u64
     }
 
     /// Whether to ask the camera for a picture now: always while awake, unless pictures rest.
@@ -2863,6 +2953,60 @@ impl Stream {
         })
     }
 
+    /// What memory tells `last` of anybody it has told of, at `wall_ms` by the clock and `now_us` on the bus: of a line that they left
+    /// there (contract 0.527) neither it nor what the lamp said to it is told any more, as in what is told of them. With it
+    /// still in the time so far the lamp brought it up in 6 visits of 8, without it in none (#13038, 28 Dec). Held for as long as
+    /// the line itself is, for memory tells of the newest few alone.
+    /// Its own notes can have it too ("ask about the knee, later"), and each step is given the last one's and writes them on. As the
+    /// mark comes they are let go of once, whatever they say, and the next step writes them from what it is told then (Brain Loop,
+    /// #13038, 28 Dec). Memory calls it so some minutes after the talk, mostly while they are away.
+    pub fn they_left(
+        &mut self,
+        last: impl IntoIterator<Item = pai_msgs::LastLine>,
+        wall_ms: u64,
+        now_us: u64,
+    ) {
+        for left in last.into_iter().filter(|line| line.left) {
+            // Memory wrote it down once it was answered: theirs is the newest with these words that was said by then.
+            let by_us = now_us.saturating_sub(wall_ms.saturating_sub(left.at_unix_ms) * 1_000);
+            let words = pai_msgs::memory_told::as_told(&left.heard);
+            let theirs = self.past.iter().rev().find_map(|past| match &past.what {
+                What::Heard(heard)
+                    if past.at_us <= by_us
+                        && pai_msgs::memory_told::as_told(&heard.text) == words =>
+                {
+                    Some(heard.line.clone())
+                }
+                _ => None,
+            });
+            if let Some(theirs) = theirs
+                && self.left.insert(theirs)
+            {
+                self.left_at_us = Some(now_us);
+            }
+        }
+        if self.left_at_us == Some(now_us) {
+            self.conversation.lets_go_of_notes();
+            self.notes.clear();
+        }
+        let past = &self.past;
+        self.left.retain(|line| {
+            (past.iter())
+                .any(|past| matches!(&past.what, What::Heard(heard) if heard.line == *line))
+        });
+    }
+
+    /// Whether `what` belongs to a line that they left there.
+    fn is_left(&self, what: &What) -> bool {
+        let line = match what {
+            What::Heard(heard) => Some(&heard.line),
+            What::Said(said) => said.answers.as_ref(),
+            What::Left { line, .. } => Some(line),
+            What::World(_) | What::Looked(_) | What::Act(_) | What::Found(_) => None,
+        };
+        line.is_some_and(|line| self.left.contains(line))
+    }
+
     /// What came to the stream after `after_us` (all of it for none) and by `by_us`, each thing once,
     /// oldest first, with when it was and what came of it: what was said by both sides, the lamp's own
     /// acts, and what the world said. What this moment tells as new, with all its fields, isn't told
@@ -2879,7 +3023,9 @@ impl Stream {
         new: &[String],
     ) -> Vec<(u64, String)> {
         let within = |past: &&Happening| {
-            past.came_us <= by_us && after_us.is_none_or(|after| past.came_us > after)
+            past.came_us <= by_us
+                && after_us.is_none_or(|after| past.came_us > after)
+                && !self.is_left(&past.what)
         };
         let mut all: Vec<(bool, Line)> = Vec::new();
         for (n, past) in (self.past.iter().enumerate()).filter(|(_, past)| within(past)) {
@@ -3032,8 +3178,9 @@ impl Stream {
             .sum()
     }
 
-    /// Lets go of what happened by `until_us`, once the page of the day has it.
-    fn paged(&mut self, until_us: u64) {
+    /// Lets go of what happened by `until_us`, once the page of the day has it. A skill's run still under way
+    /// stays: let go, it was offered again while it ran, and its end found no pick to be told of.
+    pub(crate) fn paged(&mut self, until_us: u64) {
         // A line from before a fresh conversation is in this one's page now, told for as long as it
         // lasts: what was withheld for it stays withheld (Reviewer 4).
         if let Some(carried) = self.carried_us
@@ -3041,7 +3188,10 @@ impl Stream {
         {
             self.carried_us = None;
         }
-        self.past.retain(|past| past.came_us > until_us);
+        self.past.retain(|past| {
+            let under_way = matches!(&past.what, What::Act(act) if act.did.went == PICKED);
+            past.came_us > until_us || under_way
+        });
     }
 
     /// The newest line it had been told by `at_us`, by its `hearing/line` id: the one a step means that
@@ -3417,6 +3567,23 @@ impl Stream {
         }
     }
 
+    /// `run` is this start of `pai-skills` (`skills/changed`). What it had under way before it began anew has no
+    /// end that anybody will tell.
+    pub fn skills_run(&mut self, run: &str) {
+        if self.skills_run == run {
+            return;
+        }
+        if !std::mem::replace(&mut self.skills_run, run.to_owned()).is_empty() {
+            for past in &mut self.past {
+                if let What::Act(act) = &mut past.what
+                    && act.did.went == PICKED
+                {
+                    act.did.went = "outcome unknown after a restart, your ask".to_owned();
+                }
+            }
+        }
+    }
+
     /// Use the same pending replies, timers and attention in both questions.
     /// Only a step can speak about something else while the voice is busy.
     fn attention(&self, text: &mut String, view: &View, now_us: u64, step: bool) {
@@ -3537,6 +3704,7 @@ impl Stream {
             posture: None,
             sits: None,
             unseen: None,
+            last_with: None,
             doing: Vec::new(),
             waiting: Vec::new(),
             light: self.persons_light.clone(),
@@ -3862,6 +4030,9 @@ impl Stream {
         if fits == self.fitted.0 {
             return;
         }
+        if fits != self.had.0 {
+            self.had = (fits.clone(), Vec::new());
+        }
         // One whose maker's own numbers aren't met isn't asked about: that was said already.
         let own: std::collections::BTreeMap<String, (u64, bool)> = (self.skills.0.iter())
             .filter_map(|skill| Some((skill.name.clone(), self.own_run(skill, view, now_us)?)))
@@ -3875,7 +4046,7 @@ impl Stream {
         let facts = self.needed(view, now_us);
         let can_be = |skill: &crate::fits::Skill| facts.can_be(&skill.starts, did_s(skill));
         let offered: Vec<crate::fits::Skill> = (self.skills.0.iter())
-            .filter(|&skill| can_be(skill))
+            .filter(|&skill| can_be(skill) && !self.had.1.contains(&skill.name))
             .filter_map(|skill| skill.as_it_is(&view.world))
             .map(|mut skill| {
                 // What `pai-skills` tells of the parts is of the run before this one.
@@ -4135,7 +4306,25 @@ impl Stream {
             };
             self.happens(now_us, now_us, What::Act(act));
         }
+        // One answer takes one skill. With another due in the same moment the question isn't answered yet: once
+        // somebody has gone nothing else changes, and that one was never asked about again.
+        self.had.1.push(fit.skill.name.clone());
+        if self.another_due(view, now_us) {
+            self.fitted.0.clear();
+        }
         Some(Out::Fits(Box::new(fit)))
+    }
+
+    /// Whether a skill that had no turn in this moment yet has its own numbers met now, can be picked as things are, and
+    /// isn't under way already. One that was let go at once is still due: asked about again for the other's pick, the two were
+    /// picked in a circle.
+    fn another_due(&self, view: &View, now_us: u64) -> bool {
+        self.skills.0.iter().any(|skill| {
+            !self.had.1.contains(&skill.name)
+                && self.met.0.contains(&skill.name)
+                && skill.as_it_is(&view.world).is_some()
+                && !matches!(self.own_run(skill, view, now_us), Some((_, true)))
+        })
     }
 
     /// Lets a question whether a skill fits go, for `why`: what it was told no longer holds.
@@ -4804,6 +4993,9 @@ impl Stream {
                                 actions,
                             };
                             self.last_whole_us = Some(now_us);
+                            // It was told what they have left there since.
+                            let noted_before_left =
+                                (self.left_at_us).is_some_and(|left| running.at_us <= left);
                             let notice = |at_us: u64, what: &str| pai_msgs::MindNotice {
                                 at_us,
                                 what: what.to_owned(),
@@ -4854,7 +5046,7 @@ impl Stream {
                                 let at_us = step.at_us;
                                 self.last_withheld = Some(pai_msgs::MindWithheld { at_us, why });
                             }
-                            if step.check().is_ok() {
+                            if step.check().is_ok() && !noted_before_left {
                                 for action in &step.actions {
                                     if action.kind == record::Kind::Note
                                         && !kept_nowhere(&step, action)
@@ -4920,6 +5112,9 @@ impl Stream {
                             let new = self.news(after, running.at_us);
                             self.conversation
                                 .keep(Entry::new(running.at_us, &running.when, text), new);
+                            if noted_before_left {
+                                self.conversation.lets_go_of_notes();
+                            }
                         }
                         // A refused answer is not kept: the model isn't shown it as its own turn.
                         Err(why) => out.push(Out::Refused(running.id, why)),
@@ -4972,6 +5167,8 @@ impl Stream {
             self.pending |= changed;
             // Turned to it by now, they needn't turn a second time.
             self.turned_first |= turned && self.to_say.is_some();
+            // Nor is a picture waited for: with the moment gone it would be asked for at every look.
+            self.larger = None;
             return out;
         }
         out.extend(self.kept_until_turned(view, turned, now_us));
@@ -4980,10 +5177,19 @@ impl Stream {
         self.summarise(changed, &mut out);
         if self.running.is_none() {
             let due = self.due_us.is_none_or(|due| now_us >= due);
-            if changed || self.pending {
-                self.begin(Cause::Change, view, now_us);
-            } else if due && !self.awaits_a_start(view) && !self.rests(view, now_us) {
-                self.begin(Cause::Clock, view, now_us);
+            let cause = if changed || self.pending {
+                Some(Cause::Change)
+            } else {
+                (due && !self.awaits_a_start(view) && !self.rests(view, now_us))
+                    .then_some(Cause::Clock)
+            };
+            match cause {
+                Some(_) if self.waits_for_larger(view, now_us) => self.pending |= changed,
+                Some(cause) => {
+                    self.larger = None;
+                    self.begin(cause, view, now_us);
+                }
+                None => self.larger = None,
             }
         }
         out

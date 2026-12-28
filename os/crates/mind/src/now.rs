@@ -148,6 +148,8 @@ pub struct Now {
     /// With nobody at the desk, by the eyes: when it last saw a face, and when someone last spoke
     /// or touched it ([`crate::unseen`], contract 0.123).
     pub unseen: Option<String>,
+    /// With nobody at the desk, and nobody who may still be there out of its view.
+    pub last_with: Option<LastWith>,
     /// Where the line someone is saying is, and since when. To whom isn't known until it is over.
     pub turn: Option<(pai_msgs::TurnState, u64)>,
     /// The lamp's acts under way: whose (body, light...), what, and since when.
@@ -294,6 +296,7 @@ impl Now {
             unwatched: world["here"]["unwatched"] == true,
             alone,
             unseen: face_gone(world).then(|| crate::unseen(world)).flatten(),
+            last_with: face_gone(world).then(|| LastWith::of(world)).flatten(),
             turn,
             doing,
             posture,
@@ -457,6 +460,11 @@ impl Now {
         if let Some(unseen) = &self.unseen {
             text.push_str(unseen);
             text.push('\n');
+        }
+        // "Someone last spoke here 9 s ago" alone doesn't say that it was to somebody else, nor how long nobody had been with
+        // it: it spoke to an empty chair three times in twenty minutes (an office, 28 Dec, #13038).
+        if let Some(last) = &self.last_with {
+            text.push_str(&last.words(now_us));
         }
         // The eyes are in the lamp's face: the picture's left is its own.
         if let Some(desk) = &self.desk
@@ -783,6 +791,82 @@ fn face_gone(world: &Value) -> bool {
         Some(state) => state == "away",
         None => world["here"]["someone"] == false,
     }
+}
+
+/// What was said here since it last saw or felt anybody, which is told right before with its time. Among people at work it
+/// took two of their lines for its own, and by those alone somebody had been with it 2 min ago, and not for an hour.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LastWith {
+    /// When something was last said that it took as said to it.
+    pub said_us: Option<u64>,
+    /// Whether people have talked to each other or on the phone.
+    pub others: bool,
+}
+
+impl LastWith {
+    fn words(&self, now_us: u64) -> String {
+        let said = (self.said_us).map(|at| {
+            let ago = for_how_long(now_us.saturating_sub(at));
+            format!("What you took as said to you {ago} ago came from nobody you saw.")
+        });
+        let others = (self.others).then(|| {
+            "People have talked here since then, to each other or on the phone, not to you."
+                .to_owned()
+        });
+        let told: Vec<String> = said.into_iter().chain(others).collect();
+        match told.is_empty() {
+            true => String::new(),
+            false => told.join(" ") + "\n",
+        }
+    }
+
+    /// Nothing while somebody may still be there out of its view, as one who spoke to it just now.
+    fn of(world: &Value) -> Option<Self> {
+        use pai_msgs::SaidTo;
+        let here = &world["here"];
+        // The eyes tell of a last sign only once they have seen somebody go: not in a room that was empty as they began.
+        if here["last_sign_us"].is_null() && here["someone"] != false {
+            return None;
+        }
+        let now_us = world["at_ms"].as_u64()?.saturating_mul(1_000);
+        let at = |ms_ago: &Value| {
+            let ms = ms_ago.as_u64()?;
+            Some(now_us.saturating_sub(ms.saturating_mul(1_000)))
+        };
+        let seen_us = at(&world["seen"]["face_ms_ago"]).max(at(&world["touch"]["ms_ago"]));
+        // Not when its name was heard: most of what is said to it in a talk is without, and a name can be somebody else's.
+        let said_us = (here["last_heard_us"].as_u64()).filter(|said| Some(*said) > seen_us);
+        // "Since then" is told right behind the later of the two.
+        let since_us = seen_us.max(said_us);
+        let others = |list: pai_msgs::WorldHappened| {
+            let said_to = |entry: &pai_msgs::Happened| {
+                let of = entry.r#ref.as_ref()?;
+                let judged = list.entries.iter().rev();
+                let mut judged =
+                    judged.filter(|one| one.judged.is_some() && one.r#ref.as_ref() == Some(of));
+                judged.next().map_or(entry.said_to, |one| one.said_to)
+            };
+            let mut lines = list.entries.iter();
+            lines.any(|entry| {
+                entry.heard.is_some()
+                    && Some(entry.at_us) > since_us
+                    && matches!(said_to(entry), Some(SaidTo::Person | SaidTo::Phone))
+            })
+        };
+        let list = serde_json::from_value(world["happened"].clone()).ok();
+        Some(Self {
+            said_us,
+            others: list.is_some_and(others),
+        })
+    }
+}
+
+/// With nobody at the desk, how long ago that was so, and what was said here since and to whom: a line each. Without the touch's.
+pub(crate) fn nobody_with_it(world: &Value) -> String {
+    let now_us = world["at_ms"].as_u64().unwrap_or(0).saturating_mul(1_000);
+    let unseen = crate::not_seen(world).map_or(String::new(), |line| line + "\n");
+    let since = LastWith::of(world).map_or(String::new(), |last| last.words(now_us));
+    unseen + &since
 }
 
 /// What is known of a sitting begun at `since`, after how long it has lasted: whether it is the first

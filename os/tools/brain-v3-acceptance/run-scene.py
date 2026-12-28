@@ -54,7 +54,7 @@ FEATURES = "pai-bus/sim-paths,pai-sim/sim-paths"
 # one build is simpler and no less correct).
 PACKAGES = ("pai-sim", "pai-body", "pai-control", "pai-skills", "lamp-bridge", "pai-schedule",
             "pai-expression", "pai-controls", "pai-world", "pai-posture", "pai-gate", "pai-light", "pai-attention",
-            "pai-mind", "pai-memory", "pai-setup", "pai-bus", "pai-update")
+            "pai-mind", "pai-memory", "pai-learn", "pai-setup", "pai-bus", "pai-update")
 # The stream (the Dec 22 design): built once its crate is on the branch, so the scenes before it still build.
 if os.path.isfile(os.path.join(OS, "crates", "thought", "Cargo.toml")):
     PACKAGES += ("pai-thought",)
@@ -366,6 +366,7 @@ SCENES = {
     "made-mutes": dict(made="mutes", at="10:00", speed=1, run=LOOP),
     "made-asleep": dict(made="asleep", at="10:00", speed=1, run=LOOP),
     "made-updates": dict(made="updates", at="10:00", speed=1, run=LOOP),
+    "made-promises": dict(made="promises", at="10:00", speed=1, run=LOOP + ("--tasks",)),
     "made-timers-whole": dict(made="timers-whole", at="10:00", speed=1, run=LOOP),
     "made-timers-restarted": dict(made="timers-restarted", at="10:00", speed=1, run=LOOP),
     "made-forgets-restarted": dict(made="forgets-restarted", at="10:00", speed=1, record=True, pages=True,
@@ -417,6 +418,8 @@ SCENES = {
     # The owner's word on the skills (27 Dec): two of them whole, with the model that picks them scripted.
     "skill-light-scenes": dict(file="skill-light-scenes.scene", at="10:00", speed=1,
                                run=LOOP + ("--mind-script", os.path.join(SCENE_FILES, "skill-light-scenes.model.json"), "--thought-script", SEAM_NOBODY_THOUGHT)),
+    "skill-point-light": dict(file="skill-point-light.scene", at="10:00", speed=1,
+                              run=LOOP + ("--mind-script", os.path.join(SCENE_FILES, "skill-point-light.model.json"), "--thought-script", SEAM_NOBODY_THOUGHT)),
     "skill-light-out": dict(file="skill-light-out.scene", at="10:00", speed=1, puts_on=("light-out",),
                             run=LOOP + ("--mind-script", os.path.join(SCENE_FILES, "skill-light-out.model.json"),
                                         "--thought-script", os.path.join(SCENE_FILES, "skill-light-out.thought.json"))),

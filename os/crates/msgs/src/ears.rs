@@ -34,6 +34,15 @@ pub struct RoomSound {
 }
 
 impl RoomSound {
+    /// What the ears' health says while their microphone is closed because nobody permits it (the slide,
+    /// a mute, sleep), not because it does not open: the self-test then does not judge it (8140492804).
+    pub const SHUT_ON_PURPOSE: &str = "microphone closed: not permitted";
+    /// What they say while the gate keeps it shut and nobody asked for that (a slide or Controls not read, or
+    /// no word from the gate): not checked either, and an earlier fail stays.
+    pub const SHUT_BY_GATE: &str = "microphone closed: the gate keeps it shut";
+    /// How the self-test ends the reason of a level that stopped coming: what a closed microphone takes back.
+    pub const LEVEL_STOPPED: &str = "stopped giving it";
+
     pub const TYPE: &str = "pai_msgs/RoomSound";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "ears/level";

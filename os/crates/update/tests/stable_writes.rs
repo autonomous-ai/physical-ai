@@ -513,10 +513,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13038: the body owns the guarded fold. No installable files for it remain in the bundle.
         // #13038: posture comes with sit-back as one of its kinds, and the FAQ names both so.
         // #13038: the night is the lamp's own, by its owner's quiet hours. The skill that had it leaves the bundle.
+        // #13038: point-light's look finds the thing and turns to it once (`look.md`), and its page says that it looks itself.
         // #13038: faq's knowledge says that what is heard and seen goes out over the internet, called or not. Text only.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "ec418fb9b79e9e5e2a6718e55cd9458cbde4e6b59306dfe02b2050c60116bf97",
+            "c3b12dbb22b066885c8240f657825eca4ec12836239adaa9d7d571ce90589c7f",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -554,10 +555,12 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Contract 0.341 lets an agent page declare its own local [schedule], and 0.358 any skill on its chosen days.
         // Contract 0.383: each linked service by its one name.
         // Contract 0.328: a skill done by its page may have `"write"` in an account.
-        // #13038: `[was]`, `[seen]` and `[does]`, a skill's kinds with a switch, a fact and a line each.
+        // #13038: `[was]`, `[seen]` and `[does]`, a skill's kinds with a switch, a fact and a line each. Contract 0.523
+        // takes out `[startle]` and its grant: only that skill used them.
+        // #13038: a watch asks for no words any more, only that somebody asked aloud, and says how it stands; a record of the room says where it begins.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "ea5b84d71505e46847a9b83c310abcd46aca817a9b95497122b1233d7906ecd2",
+            "2ee4822dc82f39564c63e56673e3558b9a405a6021767f799c2d30b36d0ed48e",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
@@ -636,6 +639,19 @@ const OLD_NAMES: &str = concat!(
 /// piece of its replayed historical bytes, and what replaces it. Each piece
 /// is there exactly once, so an edit never matches by accident.
 const EDITED: &[(&str, &str, &str)] = &[
+    // #12192: HAT v2's room microphone has its gain set at each start, by its
+    // card's name.
+    (
+        "product/pai-ears.service",
+        "ExecStartPre=-/usr/bin/amixer -c device_cmedia sset Mic capture 4\n",
+        "ExecStartPre=-/usr/bin/amixer -c device_cmedia sset Mic capture 4\n\
+         # HAT v2's room microphone is on the board's own codec (sndi2s4), its gain 10 (3 dB a step). The board maker's\n\
+         # start script sets it by card number, so where the camera's sound part came up first it stayed 0 and the room was heard\n\
+         # 30 dB too low: on 2 of 5 lamps read (#12192). By the card's name here, both sides, at each start; HAT v1 has the codec\n\
+         # and doesn't use it.\n\
+         ExecStartPre=-/usr/bin/amixer -c sndi2s4 cset \"name='ADCL PGA Volume'\" 10\n\
+         ExecStartPre=-/usr/bin/amixer -c sndi2s4 cset \"name='ADCR PGA Volume'\" 10\n",
+    ),
     // `pai-peek` retired (#12964): nothing starts after it, reads an agent's steps for it, or removes
     // what it kept.
     (

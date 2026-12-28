@@ -56,7 +56,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
 SCENES += ("reminder-asked", "asked-while-writing", "light-at-its-lowest")
 SCENES += ("made-asleep", "made-timers-whole")
-SCENES += ("yours-later",)
+SCENES += ("yours-later", "made-promises")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("see-says", "see-unwatched")
 SCENES += ("first-minute", "first-minute-there")
@@ -68,7 +68,7 @@ SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("due-no-model", "made-unnamed")
-SCENES += ("skill-light-scenes", "skill-light-out")
+SCENES += ("skill-light-scenes", "skill-point-light", "skill-light-out")
 SCENES += ("made-one-gone", "made-world-gap")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
@@ -2731,6 +2731,51 @@ def scene_yours_later(messages, report, args, requests):
     last = dues[-1].payload
     report.check(not last.get("yours") and last.get("pending") == 0, "done-in-the-schedule", f"nothing due at the end (n={dues[-1].n})"
                  if not last.get("yours") and last.get("pending") == 0 else f"still due at the end (n={dues[-1].n})")
+
+
+def scene_made_promises(messages, report, args, requests):
+    """Each look that was promised for later is told once: not before its time, and within fifteen seconds of it, or of the end of what they were
+    saying just then. At the end nothing is due."""
+    dues, lines = on(messages, "schedule/due"), heard_lines(messages)
+    said = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp"]
+    talking = [m.at_us for m in on(messages, "world/state")
+               if m.payload.get("someone_talking") or any(one.get("speaking") for one in m.payload.get("people") or [])]
+    # When each was due, by the schedule's own word, the first asked for first.
+    offered = {}
+    for m in dues:
+        for one in m.payload.get("yours") or []:
+            offered.setdefault(one["id"], (m.at_us, one.get("due_unix_ms", 0) / 1000))
+    for nth, case in enumerate(the_cases(report, args)):
+        thing, wrong = case["case"].split(": ")[1], []
+        line = next((m for m in lines if f"see to my {thing}" in m.payload["text"].lower()), None)
+        told = [m for m in said if case["told"].lower() in str(m.payload.get("text")).lower()]
+        if line is None:
+            one_case(report, case["case"], ["the scene didn't say it"], "")
+            continue
+        if len(told) != 1:
+            wrong.append(f"told {len(told)} time(s)")
+        due_us, due_unix_s = [*offered.values(), *[(None, None)] * (nth + 1)][nth]
+        if due_us is None:
+            wrong.append("never due")
+        elif "after_s" in case and not 0 <= (due_us - line.at_us) / 1e6 - case["after_s"] <= 5:
+            wrong.append(f"due {(due_us - line.at_us) / 1e6:.1f} s after they asked, not {case['after_s']}")
+        elif "due_unix_s" in case and due_unix_s != case["due_unix_s"]:
+            wrong.append(f"due {due_unix_s - case['due_unix_s']:+.0f} s from the time they said")
+        if told and due_us is not None:
+            quiet_us = max([due_us, *(at for at in talking if at < told[0].at_us)])
+            early, late = (due_us - told[0].at_us) / 1e6, (told[0].at_us - quiet_us) / 1e6
+            if early > 0:
+                wrong.append(f"told {early:.1f} s before its time")
+            if late > 15:
+                wrong.append(f"told only {late:.1f} s after it could be")
+            begun = [m.at_us for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and m.at_us < told[0].at_us]
+            if begun and any(begun[-1] < at < told[0].at_us for at in talking):
+                wrong.append("told over somebody's words")
+            if case["case"].startswith("they-talk") and not any(due_us < at < told[0].at_us for at in talking):
+                wrong.append("nobody spoke as it fell due: not the case")
+        if dues and dues[-1].payload.get("yours"):
+            wrong.append("still due at the end")
+        one_case(report, case["case"], wrong, f"told once, over {(told[0].at_us - due_us) / 1e6:.1f} s after its time" if told and due_us else "")
 
 
 def scene_due_no_model(messages, report, args, requests):
@@ -7553,6 +7598,25 @@ def scene_skill_light_scenes(messages, report, args, requests):
         report.check(last == f"{colour} at level {level} of 5" and not lost and run.get("why") != "under_way", name,
                      f"their light: {last}; the run ended {run.get('status')} {run.get('why') or ''} after {run.get('took_ms', 0) / 1000:.1f} s"
                      + (f"; not done: {lost}" if lost else ""))
+
+
+def scene_skill_point_light(messages, report, args, requests):
+    """Point the light: their light is a clear white, its look turns it left once before a word, and the head is up again after two minutes."""
+    runs = skill_runs(messages)
+    if not report.check(len(runs) >= 2, "two", f"the look ahead and the turn: {len(runs)} runs"):
+        return
+    (ahead, last, lost), (left, *_rest) = runs[:2]
+    lit = last or runs[1][1]
+    report.check(lit == "white at level 4 of 5" and not lost, "white", f"their light: {lit}" + (f"; not done: {lost}" if lost else ""))
+    report.check(len(runs) == 2 and ahead.get("why") == "superseded" and left.get("why") != "under_way", "turns-once",
+                 f"ahead ended {ahead.get('status')} {ahead.get('why')}, left {left.get('status')} {left.get('why') or ''}, {len(runs)} runs")
+    asked = [r.get("body", r)["messages"] for r in requests or []]
+    looks = [one for one in asked if "image_url" in json.dumps(one[-1]) and "light my book" in json.dumps(one[0]) and len(one) == 2]
+    report.check(len(looks) == 1, "sees-it", f"the picture was asked {len(looks)} times where the book is, with their words")
+    report.check(any("your light is on it" in json.dumps(one[-1]) for one in asked if one[-1]["role"] == "tool"), "told-what-was-found",
+                 "the talk is told what the look found, once the light had turned")
+    took = left.get("took_ms", 0) / 1000
+    report.check(left.get("status") == "done" and 118 < took < 125, "head-comes-up", f"the turn lasted {took:.0f} s")
 
 
 def scene_skill_light_out(messages, report, args, requests):

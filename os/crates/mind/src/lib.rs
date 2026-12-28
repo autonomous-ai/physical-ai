@@ -11,6 +11,7 @@
 //!
 //! The contract's mind types are not in `pai_msgs` yet, so [`Line`] and [`Decision`] are defined here,
 //! with the contract's names and shapes, until they are.
+mod a_no;
 pub mod acts;
 pub mod aloud;
 pub mod app_phrases;
@@ -32,6 +33,7 @@ pub mod forget_me;
 mod guest;
 pub mod held;
 pub mod http;
+mod is_for;
 pub mod last_seen;
 pub mod lately;
 mod let_off;
@@ -1498,7 +1500,7 @@ fn not_seen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 37] = [
+const NOT_TOLD: [&str; 38] = [
     "/signals",
     // Told in words, with its times ([`lately`]), as these two are, which have a part of it.
     "/happened",
@@ -1531,6 +1533,7 @@ const NOT_TOLD: [&str; 37] = [
     "/here/felt_us",
     "/here/unseen_since_us",
     "/here/last_sign_us",
+    "/here/last_heard_us",
     "/here/seen_empty",
     "/turn",
     "/self/doing",
@@ -2672,7 +2675,9 @@ impl Mind {
         let mut untold = false;
         let mut correction_of = None;
         // Whether somebody was asked if the answer is counted on, once for all its looks.
-        let mut counted = false;
+        let (mut counted, mut counts) = (false, true);
+        // Whether it was asked what they said of a skill ([`a_no`]), once.
+        let (mut asked_a_no, mut failed) = (false, false);
         // Its words are out, and nobody waits: the next ask is a look back at what they left undone ([`undone`]). One
         // follows another until it calls nothing; what one of them couldn't do is told, and that ends the answer.
         let (mut looks, mut looked) = (false, false);
@@ -2694,26 +2699,44 @@ impl Mind {
                     // From here on: the next answer may be made before this ends.
                     (self.held).looks_back(&line.line, line.said_us(), answer.called > 0);
                     match self.is_counted_on(turn, line, answer).await {
-                        Some(true) => {}
-                        Some(false) => {
-                            self.held.looked_back(&line.line);
-                            return ended::WHOLE;
-                        }
+                        Some(yes) => counts = yes,
                         None => return ended::WHOLE,
                     }
                 }
-                match self
-                    .left_undone(turn, line, &ask, own.as_deref(), answer)
-                    .await
-                {
-                    // A skill's own function by its name there, "run_skill".
-                    Some(calls) => (calls.into_iter())
-                        .filter(|call| {
-                            undone::may_follow(&acts::as_run(call.clone(), &skills).name)
-                        })
-                        .collect(),
+                let undone = match counts {
+                    true => {
+                        self.left_undone(turn, line, &ask, own.as_deref(), answer)
+                            .await
+                    }
+                    false => Some(Vec::new()),
+                };
+                // One that had no answer leaves the question what they said of a skill as open as one that found nothing.
+                let calls = match undone {
+                    Some(calls) => calls,
+                    None if self.newest.load(Ordering::SeqCst) == turn
+                        && !answer.out.is_closed() =>
+                    {
+                        failed = true;
+                        Vec::new()
+                    }
                     None => return ended::WHOLE,
+                };
+                // A skill's own function by its name there, "run_skill".
+                let calls: Vec<Call> = (calls.into_iter())
+                    .filter(|call| undone::may_follow(&acts::as_run(call.clone(), &skills).name))
+                    .collect();
+                // Where nothing was left to do, a no to what a skill had it say can still have gone by.
+                let calls = match calls.is_empty() && !std::mem::replace(&mut asked_a_no, true) {
+                    true => (self.told_of_a_skill(turn, line, &ask, answer).await)
+                        .into_iter()
+                        .collect(),
+                    false => calls,
+                };
+                // The look stays open then: the next line is told what was done.
+                if failed && calls.is_empty() {
+                    return ended::WHOLE;
                 }
+                calls
             } else {
                 match with_yes.take() {
                     Some(calls) => calls,
@@ -3122,7 +3145,74 @@ impl Mind {
             return Some(true);
         };
         let ask = undone::counts_on(&line.all_words(), said);
-        for model in [first, &self.model] {
+        let word = self
+            .one_of(
+                turn,
+                line,
+                answer,
+                [first, &self.model],
+                ask,
+                &["yes", "no"],
+            )
+            .await?;
+        Some(word == "yes")
+    }
+
+    /// What they tell the lamp with `line` about what a skill does by itself, as the call that turns it off: only where its
+    /// words were the last the lamp said. The answer to a bare "Not today, thanks." was "Okay."
+    /// and nothing more, and a look back at it found nothing to do 7 times in 8, as it took it for an answer to the offer; asked
+    /// this it was understood 32 times in 36 (Qwen, 28 Dec, #13038). What brings a skill back isn't read here: asked behind a skill
+    /// they had turned off, 29 of 36 lines like "Say that again, please." were taken for it.
+    async fn told_of_a_skill(
+        &self,
+        turn: u64,
+        line: &Line,
+        ask: &Ask,
+        answer: &mut Answer,
+    ) -> Option<Call> {
+        let turned = |name: &str| name == acts::TURN_SKILLS;
+        let offered = (ask.tools.iter()).any(|tool| {
+            let name = tool["function"]["name"].as_str();
+            name.or(tool["name"].as_str()).is_some_and(turned)
+        });
+        let deeds = self.held.deeds();
+        // This very answer turned one already.
+        let did = |deed: &held::Deed| deed.line == line.line && turned(&deed.call.name);
+        if !offered || deeds.iter().any(did) {
+            return None;
+        }
+        let own = self.last_lines(std::slice::from_ref(&line.line)).await;
+        // Its answer to this very line may be over by now, and told as its newest.
+        let before = |own: &&Own| own.lamps() && !own.of.contains(&line.line);
+        let last = (own.iter().rev().filter(before)).min_by_key(|own| own.ago)?;
+        let skill = self.held.skill_of(&last.of)?;
+        let (listed, _) = self.skills_listed().await;
+        let (_, does) = listed.turnable.iter().find(|(name, _)| *name == skill)?;
+        let first = self.thinks_first.get().unwrap_or(&self.model);
+        let ask = a_no::question(does, &last.text, last.ago, &line.all_words());
+        let words = &a_no::WORDS;
+        let word = self
+            .one_of(turn, line, answer, [first, &self.model], ask, words)
+            .await?;
+        Some(Call {
+            id: format!("{}-no", line.line),
+            name: acts::TURN_SKILLS.to_owned(),
+            args: serde_json::json!({"skills": [skill], "to": a_no::to(word)?}),
+        })
+    }
+
+    /// The one of `words` that the first of `models` to have an answer writes to `ask`, behind an answer whose words are out.
+    /// None when none of them can tell, or the talk has gone on.
+    async fn one_of(
+        &self,
+        turn: u64,
+        line: &Line,
+        answer: &mut Answer,
+        models: [&Arc<dyn Model>; 2],
+        ask: Ask,
+        words: &[&'static str],
+    ) -> Option<&'static str> {
+        for model in models {
             let turned = self.turned.notified();
             if self.newest.load(Ordering::SeqCst) != turn {
                 return None;
@@ -3135,15 +3225,17 @@ impl Mind {
                 word = tokio::time::timeout(PROMISED_WITHIN, word) => word,
             };
             let why = match word {
-                Ok(Ok(word)) if word.eq_ignore_ascii_case("yes") => return Some(true),
-                Ok(Ok(word)) if word.eq_ignore_ascii_case("no") => return Some(false),
-                Ok(Ok(_)) => "another word".to_owned(),
+                Ok(Ok(word)) => match words.iter().find(|one| word.eq_ignore_ascii_case(one)) {
+                    Some(one) => return Some(one),
+                    None => "another word".to_owned(),
+                },
                 Ok(Err(why)) => why.0,
                 Err(_) => "not in time".to_owned(),
             };
             eprintln!(
-                "pai-mind: line {}: whether they count on the answer isn't known: {why}",
-                line.line
+                "pai-mind: line {}: {} isn't known: {why}",
+                line.line,
+                words.join(" or ")
             );
         }
         None
@@ -3699,7 +3791,7 @@ impl Mind {
                 let mut sleeps = serde_json::json!({
                     "ok": true,
                     "state": "you sleep once your answer is said, and then see nothing, and hear nothing but your name",
-                    "woken_by": "your name, a tap on your head, or your button",
+                    "woken_by": "your name, a hand kept on your head, your button, or a tap on your head if they then speak to you",
                 });
                 // Said only where there is one: told so every time, it could promise an alarm nobody set.
                 let world = self.world().await;
@@ -3942,6 +4034,8 @@ impl Mind {
                         ..pai_msgs::ScheduleCaller::default()
                     })
             });
+            // For a look that finds the thing off to the side, and so asks for the run once more.
+            let once_more = acts::has_a_look(&call).then(|| (settings.clone(), cause.clone()));
             let done = tokio::task::spawn_blocking(move || {
                 acts::act_with_reader(actors.as_ref(), &settings, &call, &ask, &cause, reader)
             })
@@ -4046,8 +4140,43 @@ impl Mind {
                     }
                     answer.acts.extend(act);
                     if acts::has_a_look(&calls[at]) && result["ok"] == true {
-                        self.look_for_it((turn, line), &calls[at], &mut result, answer)
+                        let again = self
+                            .look_for_it((turn, line), &calls[at], &mut result, answer)
                             .await;
+                        // Taken back while it looked, the head goes nowhere for them any more.
+                        let again = again
+                            .filter(|_| !self.taken_back(turn) && !answer.out.is_closed())
+                            .and_then(|again| acts::asked_otherwise(&calls[at], again));
+                        if let Some((again, (settings, because))) = again.zip(once_more) {
+                            let id = format!("{}-again", answer.ask_id(at));
+                            let call = acts::once_more(&calls[at], again);
+                            let (actors, ask) = (self.actors.clone(), id.clone());
+                            let done = tokio::task::spawn_blocking(move || {
+                                acts::act_with_reader(
+                                    actors.as_ref(),
+                                    &settings,
+                                    &call,
+                                    &ask,
+                                    &because,
+                                    None,
+                                )
+                            });
+                            let turned = done.await.ok().filter(|(_, turned)| turned["ok"] == true);
+                            if let Some((act, _)) = turned {
+                                answer.acts.extend(act);
+                                // The first run gave way to this one: the end that counts is this one's.
+                                let this = results.len();
+                                for one in awaited.iter_mut().filter(|one| one.0 == this) {
+                                    one.1.clone_from(&id);
+                                }
+                                for one in at_once.iter_mut().filter(|one| one.0 == this) {
+                                    one.1.clone_from(&id);
+                                }
+                            } else {
+                                result["found"] = serde_json::Value::Null;
+                                result["next"] = see::NOT_TURNED.into();
+                            }
+                        }
                     }
                     results.push(result);
                 }
@@ -5186,13 +5315,6 @@ impl Mind {
             .unwrap_or_default()
     }
 
-    /// `web_search` as the model may call it now ([`search::tool`]).
-    async fn search_tool(&self, says: bool) -> Value {
-        let senses = self.senses.clone();
-        let placed = tokio::task::spawn_blocking(move || senses.area().is_some()).await;
-        search::tool(placed.unwrap_or_default(), says)
-    }
-
     /// The running apps' tools, as pai-control lists them.
     async fn apps_running(&self) -> Vec<pai_msgs::AppsTools> {
         let actors = self.actors.clone();
@@ -5492,13 +5614,14 @@ impl Mind {
     /// The picture of a skill that looks ([`acts::LOOKS`]), once its run was taken and the head has come to rest where
     /// that put it. `result` has it from here on, and without one says so in place of the skill's note. Once they have
     /// taken it back, or hear this answer no more, nothing of them is looked at, and no picture goes to a model.
+    /// What it gives back is what the skill's function is to run with once more ([`see::Found::again`]).
     async fn look_for_it(
         &self,
         (turn, line): (u64, &Line),
         call: &Call,
         result: &mut Value,
         answer: &mut Answer,
-    ) {
+    ) -> Option<serde_json::Map<String, Value>> {
         let note = std::mem::replace(&mut result["next"], see::UNSEEN.into());
         result["picture"] = serde_json::json!({"ok": false, "why": rules::why::SUPERSEDED});
         let senses = self.senses.clone();
@@ -5519,30 +5642,36 @@ impl Mind {
         });
         let there = tokio::select! {
             there = rests => there.unwrap_or_default(),
-            () = self.nobody_waits(turn, answer) => return,
+            () = self.nobody_waits(turn, answer) => return None,
         };
         // Both can be so at once, and then either is taken.
         if self.taken_back(turn) || answer.out.is_closed() {
-            return;
+            return None;
         }
         answer.view_us = clock::now_us();
         let picture = self.see(line, call, there, answer).await;
         if self.taken_back(turn) || answer.out.is_closed() {
             answer.pictures.remove(&call.id);
-            return;
+            return None;
         }
         if picture["ok"] == true {
             result["next"] = note;
         }
+        let mut again = None;
         if picture["ok"] == true
             && let Some(first) = call.args[acts::LOOKS]["first"].as_str()
         {
-            match self.check_first(first, call, (turn, answer)).await {
-                Some(found) => result["found"] = found.into(),
+            let question = see::of_their_words(first, &line.all_words());
+            match self.check_first(&question, call, (turn, answer)).await {
+                Some(found) => {
+                    result["found"] = found.tell.into();
+                    again = found.again;
+                }
                 None => result["next"] = see::UNCHECKED.into(),
             }
         }
         result["picture"] = picture;
+        again
     }
 
     /// Until they have taken back what they asked in `turn`, or hear its answer no more.
@@ -5565,7 +5694,7 @@ impl Mind {
         question: &str,
         call: &Call,
         (turn, answer): (u64, &Answer),
-    ) -> Option<String> {
+    ) -> Option<see::Found> {
         let picture = see::alone(answer.pictures.get(&call.id)?);
         let ask = Ask {
             messages: vec![
@@ -5651,7 +5780,7 @@ impl Mind {
             return reply;
         }
         let Some(of) = (status::OF.into_iter())
-            .chain([status::YOURSELF])
+            .chain([status::YOURSELF, status::VOICES])
             .find(|of| call.args["of"].as_str() == Some(of))
         else {
             return status::none(status::why::UNKNOWN);
@@ -5666,6 +5795,7 @@ impl Mind {
             status::YOURSELF => {
                 status::runs_on(&model.name(), model.by_their_key(), senses.agent())
             }
+            status::VOICES => status::voices(),
             status::COMPUTER => status::with_agent(senses.status(of), senses.agent()),
             _ => senses.status(of),
         });

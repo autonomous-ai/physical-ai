@@ -142,6 +142,24 @@ pub(crate) fn list(root: &Path, pubs: &Path, lease: Duration) -> io::Result<Vec<
     Ok(found)
 }
 
+/// What a look into `pubs` found: how many entries there are, and for how long yet, at most, somebody there is
+/// alive by the time they last showed themselves. None if nobody is.
+pub(crate) struct Seen {
+    pub entries: usize,
+    pub alive_for: Option<Duration>,
+}
+
+pub(crate) fn seen(root: &Path, pubs: &Path, lease: Duration) -> io::Result<Seen> {
+    let found = entries(root, pubs, lease)?;
+    let left = found
+        .iter()
+        .filter_map(|source| lease.checked_sub(source.age));
+    Ok(Seen {
+        entries: found.len(),
+        alive_for: left.max(),
+    })
+}
+
 /// Whether the process `pid` runs, whoever's it is.
 fn runs(pid: u32) -> bool {
     let Some(pid) = i32::try_from(pid)

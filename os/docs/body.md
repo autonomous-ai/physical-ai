@@ -39,7 +39,19 @@ run on a lamp.
   on, a clear status byte, a temperature and a load under their bounds, and
   the head's pitch is found between 1,760 and 2,020. A head pressed on the
   base (found at 2,095 on lamp-4ace on 2026-10-12) is refused, with nothing
-  written, unless it was given `--wake on` (see "Waking"). A joint found at
+  written, unless it was given `--wake on` (see "Waking"). A first read of
+  all five that the wire gives no reply to, or bytes that are not one (a
+  servo bus that comes up a little after the body starts at boot), is read
+  again with the patience a write taking hold has after a power cut, 10
+  reads in all, 300 ms apart (`TAKE_HOLD_TRIES`, `TAKE_HOLD_RETRY`), about 3 s,
+  nothing written in between and a late reply drained; asked to stop
+  meanwhile, it ends at once with nothing written. Servos still silent after
+  that are refused as before (`first read: a reply did not come in time`),
+  about 3 s later; a read
+  that failed on what a reply said, and any refusal for what was read, is
+  never read again. The end report says how many reads it took
+  (`first_read_tries`, 1 when the servos answered at once), and the journal
+  says it when more than one was. A joint found at
   69 or warmer, or over its start load, is refused with torque off on all
   five and nothing else written: such a joint is pushing at something, and
   left held it would push on and be refused at every start until a power cut

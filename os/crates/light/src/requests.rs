@@ -337,6 +337,18 @@ impl Requests {
         }
     }
 
+    /// Whose light the ring showed as it showed `light` for `source`: under the sign that the lamp thinks, the light whose
+    /// colour that sign has is seen too. Not one that is off, fainter than the sign, or drawn pixel by pixel.
+    pub fn seen_under(&self, source: &str, light: &Light, now_us: u64) -> Option<&str> {
+        let (Some(base), Some(sign)) = self.layers(now_us) else {
+            return None;
+        };
+        let (base, sign) = (&self.held[base].request, &self.held[sign].request);
+        let plain = base.pixels.is_none() && base.drawn.is_none();
+        let seen = sign.claim.source == source && sign.light == *light && base.light == *light;
+        (plain && seen).then_some(base.claim.source.as_str())
+    }
+
     /// The asks whose light the ring first showed since last asked.
     pub fn begun(&mut self) -> Vec<(String, Option<String>, Light, u64)> {
         std::mem::take(&mut self.begun)
