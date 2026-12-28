@@ -12,8 +12,10 @@ What each answer means, written before any run:
   - the same first kind of sound in over half of all windows, in lines and between: a steady noise, and a line has nothing of its own.
   - a kind much more often in lines than between them: that is what they are.
   - half of the beginnings within 0.2 s of one fixed beat: a machine. Else none.
+  - the arm: its joints quicker in the half second before a line begins than at moments taken evenly, by half and more: the lamp hears itself.
+    And if its own rhythm (how the joints' speed comes again) is the lines' rhythm, that is said twice over. Else it isn't the arm.
   - a line begins as soon as the last is over (the gap between them within 0.5 s in over half): one noise cut in pieces, no single sounds."""
-import argparse, base64, collections, datetime, glob, gzip, json, os, statistics, sys
+import argparse, base64, bisect, collections, datetime, glob, gzip, json, os, statistics, sys
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TOPICS = ("hearing/turn", "hearing/line", "ears/classes", "ears/level", "act/progress", "body/joint_states")
@@ -73,6 +75,42 @@ def beat(starts):
     return best
 
 
+def arm(by, starts, since, until, say):
+    """How quick the arm was just before a line began, against moments taken evenly; and after how long its quick moments come again."""
+    joints = [(at, body) for at, body in by["body/joint_states"] if since <= at < until]
+    if len(joints) < 100 or not starts:
+        return None
+    times, names = [at for at, _ in joints], joints[0][1].get("name", [])
+    def quick(body):
+        return [abs(value) for value in body.get("velocity", [])]
+    def before(at):
+        a, b = bisect.bisect_left(times, at - 500), bisect.bisect_right(times, at + 100)
+        found = [quick(body) for _, body in joints[a:b]]
+        return [max(one[i] for one in found) for i in range(min(map(len, found)))] if found else None
+    evenly = [since + (until - since) * n / 1000 for n in range(1000)]
+    mine, others = [q for q in map(before, starts) if q], [q for q in map(before, evenly) if q]
+    if not mine or not others:
+        return None
+    mean = lambda rows, i: sum(row[i] for row in rows) / len(rows)
+    for i, name in enumerate(names):
+        a, b = mean(mine, i), mean(others, i)
+        moving = [sum(row[i] >= 0.05 for row in rows) * 100 // len(rows) for rows in (mine, others)]
+        say(f"- the arm, {name}: before a line {a:.3f} rad/s, evenly {b:.3f}" + (f" ({a / b:.2f} times)" if b > 0.001 else "") + f"; moving {moving[0]} against {moving[1]} of 100")
+    # Its speed, ten times a second, laid over itself so much later.
+    slots = [0.0] * int((until - since) // 100 + 1)
+    for at, body in joints:
+        slot = int((at - since) // 100)
+        slots[slot] = max(slots[slot], sum(quick(body)))
+    level = sum(slots) / len(slots)
+    flat = [value - level for value in slots]
+    whole = sum(value * value for value in flat) or 1.0
+    again = {lag: sum(a * b for a, b in zip(flat, flat[lag:])) / whole for lag in range(10, 81)}
+    peaks = [lag for lag in range(11, 80) if again[lag] >= again[lag - 1] and again[lag] > again[lag + 1]]
+    best = sorted(peaks, key=again.get, reverse=True)[:3]
+    say("- the arm's own rhythm: " + (", ".join(f"{lag / 10:.1f} s ({again[lag]:.2f})" for lag in best) or "none"))
+    return mean(mine, 0) / max(0.001, mean(others, 0)), best
+
+
 def told(by, since, until, say):
     spans = [(a, b) for a, b in lines_of(by) if since <= a < until]
     minutes = (until - since) / 60_000
@@ -108,6 +146,10 @@ def told(by, since, until, say):
     share, ms = beat(starts)
     say(f"- from one line's end to the next one's begin: {middle(gaps, 0)} ms in the middle, {sum(gap <= 500 for gap in gaps)} of {len(gaps)} within 0.5 s")
     say(f"- from begin to begin: {middle([b - a for a, b in zip(starts, starts[1:])], 0)} ms in the middle; best beat {ms / 1000:.2f} s, {share * 100:.0f} in 100 more on it than by chance")
+    gone = sorted(b - a for a, b in zip(starts, starts[1:]))
+    if len(gone) >= 10:
+        say("- those, at 10, 25, 50, 75, 90 of 100: " + ", ".join(str(gone[len(gone) * part // 100]) for part in (10, 25, 50, 75, 90)) + " ms")
+    arm(by, starts, since, until, say)
     moves = [at for at, body in by["act/progress"] if since <= at < until]
     if moves:
         say(f"- a line that began within 1 s of an act's word: {sum(any(-200 <= a - m <= 1000 for m in moves) for a in starts)} of {len(starts)}")
@@ -139,6 +181,13 @@ def trying():
     (lines, kinds, share, ms), = count(day, say=quiet)
     assert lines == 60 and kinds[True] == {"Tick": 60} and kinds[False] == {"Hum": 60}, kinds
     assert share > 0.6 and ms % 1000 < 20 or ms % 1000 > 980 or ms == 1500, (share, ms)
+    # An arm that breathes each 3 s, quick as each line begins.
+    joint = lambda at: (t0 + at, "body/joint_states", {"name": ["elbow"], "velocity": [0.3 if at % 3000 >= 2700 else 0.0]})
+    by = collections.defaultdict(list)
+    for at, topic, body in day + [joint(at) for at in range(0, 180_000, 80)]:
+        by[topic].append((at, body))
+    times, rhythm = arm(by, [t0 + n * 3000 for n in range(1, 60)], t0, t0 + 180_000, quiet)
+    assert times > 1.5 and 30 in rhythm, (times, rhythm)
     import random
     r, at, loose = random.Random(1), 0, []
     for n in range(200):
