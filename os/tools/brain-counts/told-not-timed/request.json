@@ -529,12 +529,12 @@
   },
   {
    "function": {
-    "description": "Set a timer or a reminder from now (\"in two hours\"). They gave no length: never choose one, ask \"For how long?\"",
+    "description": "Set a timer or a reminder from now (\"in two hours\"). A time of day (\"at eleven\") is set_reminder's. They gave no length: never choose one, ask \"For how long?\"",
     "name": "set_timer",
     "parameters": {
      "properties": {
       "remind": {
-       "description": "true if they want to be told of something then (\"remind me in ten minutes to call Ana\"), not for a plain timer",
+       "description": "true if they want to be told of something then (\"remind me in ten minutes to call Ana\"), not for a length to be counted (\"eight minutes for the rice\")",
        "type": "boolean"
       },
       "seconds": {
@@ -564,7 +564,7 @@
   },
   {
    "function": {
-    "description": "Set one reminder at a clock time. When something happens is remind_when. They gave no time: never choose one, ask \"What time?\" What a skill does is start_skill.",
+    "description": "Set one reminder at a clock time. A time from now (\"in two hours\") is set_timer's. When something happens is remind_when. They gave no time: never choose one, ask \"What time?\" What a skill does is start_skill.",
     "name": "set_reminder",
     "parameters": {
      "properties": {
