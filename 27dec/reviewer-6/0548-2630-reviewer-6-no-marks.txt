@@ -1,0 +1,19 @@
+| | "done" |
+|---|---:|
+| whole, as written | 77 of 80 |
+| whole, a comma behind it | 69 of 80 |
+| whole, no mark behind it | 75 of 80 |
+| broken off, as written | 3 of 60 |
+| broken off, no mark behind it | 1 of 60 |
+
+wrong, whole, as written: The left one. (middle, 30) · A bit darker. (middle, 12) · And of owls? (middle, 28)
+
+wrong, whole, a comma behind it: The left one, (middle, 30) · Do cats really always land on their feet, (middle, 13) · And on Sunday, (middle, 97) · And the sun, (middle, 95) · Where, (middle, 97) · And on Saturdays, (middle, 92) · The one by the station, (middle, 95) · A bit darker, (middle, 12) · And of owls, (middle, 28) · And in Sweden, (middle, 97) · And in Europe, (middle, 90)
+
+wrong, whole, no mark behind it: The left one (middle, 30) · I can't find my keys and I have to leave in five minutes (middle, 32) · Where (middle, 97) · A bit darker (middle, 12) · And of owls (middle, 28)
+
+wrong, broken off, as written: Hey Lamp, put on the list that we need. (done, 16) · Remind me every Monday that. (done, 11) · And now a little more. (done, 91)
+
+wrong, broken off, no mark behind it: And now a little more (done, 91)
+
+360 calls
