@@ -6852,15 +6852,16 @@ fn budget_group_in(folder: &Path) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// The retired gesture switch is still a saved preference on an upgraded lamp.
+pub const TUTOR_MARKS: &str = "desk-tutor-marks";
+
 /// Whether `folder` is a former core skill's: an update writes the new set but leaves the old
 /// folders in place. Read as written, since the format may no longer take the file. An explicit
 /// installation of the same name has `kind = "installable"` and still runs.
 fn retired(folder: &Path) -> bool {
     // Desk Tutor used to offer a second, installable function after seeing a page.
     // An update leaves the folder behind. Its saved switch still belongs to the tutor.
-    if folder
-        .file_name()
-        .is_some_and(|name| name == "desk-tutor-marks")
+    if folder.file_name().is_some_and(|name| name == TUTOR_MARKS)
         && manifest_in(folder).is_some_and(|file| {
             file.get("tool").and_then(toml::Value::as_str) == Some("show_verdict")
         })
@@ -8992,16 +8993,21 @@ impl Engine {
         };
         let was = states(self);
         let mut write = false;
-        for skill in was.keys().filter(|skill| !stays(skill)) {
+        // Only an explicit turn-on releases the old gesture switch. Persist it
+        // in the same write as the tutor, including on a retry after a failed save.
+        let gestures =
+            (to == SkillTurn::On && was.contains_key("desk-tutor")).then_some(TUTOR_MARKS);
+        let switches = || was.keys().map(String::as_str).chain(gestures);
+        for skill in switches().filter(|skill| !stays(skill)) {
             self.snoozed.remove(skill);
             self.done_until.remove(skill);
             match to {
-                SkillTurn::Off => write |= self.off.insert(skill.clone()),
+                SkillTurn::Off => write |= self.off.insert(skill.to_owned()),
                 SkillTurn::On => write |= self.off.remove(skill),
                 // One turned off for good stays off tomorrow too.
                 SkillTurn::OffUntilTomorrow => {
                     let until = next_morning_us(self.clock, now_us);
-                    self.snoozed.insert(skill.clone(), until);
+                    self.snoozed.insert(skill.to_owned(), until);
                 }
             }
         }
@@ -9009,11 +9015,8 @@ impl Engine {
         // effective state already matches. Never overwrite an unreadable file.
         let retry = verified
             && to != SkillTurn::OffUntilTomorrow
-            && was
-                .keys()
-                .any(|name| self.saved_off.contains(name) != self.off.contains(name));
-        let until_restart =
-            (write || retry) && (!verified || !self.keep_off(was.keys().map(String::as_str)));
+            && switches().any(|name| self.saved_off.contains(name) != self.off.contains(name));
+        let until_restart = (write || retry) && (!verified || !self.keep_off(switches()));
         let skills = states(self);
         let effect = if until_restart {
             None

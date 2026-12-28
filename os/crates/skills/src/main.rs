@@ -28,8 +28,8 @@ use pai_skills::routine::Permit;
 use pai_skills::stops::{self, Stops};
 use pai_skills::watch::{self, Out, Outs, Watches};
 use pai_skills::{
-    Admission, Call, Engine, Permissions, Run, clock, duration_us, load_all_with, package,
-    run_tests, told, tools_file,
+    Admission, Call, Engine, Permissions, Run, TUTOR_MARKS, clock, duration_us, load_all_with,
+    package, run_tests, told, tools_file,
 };
 use serde_json::json;
 use std::{
@@ -5004,8 +5004,6 @@ fn tool_call(
         let _ = reply.send(told);
     }
 }
-
-const TUTOR_MARKS: &str = "desk-tutor-marks";
 
 fn live_tools(engine: &Engine, now_us: u64) -> serde_json::Value {
     let mut file = tools_file(engine.skills());
@@ -14992,6 +14990,34 @@ mod tests {
         )
         .unwrap();
         assert!(pai_skills::load_each(state.path()).is_empty());
+    }
+
+    #[test]
+    fn turning_the_tutor_back_on_restores_its_gestures_on_disk() {
+        use pai_msgs::{SkillTurn, SkillsTurnRequest};
+        let state = tempfile::tempdir().unwrap();
+        let file = state.path().join(pai_skills::OFF_FILE);
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let tutor = pai_skills::load(&root.join("desk-tutor")).unwrap();
+        let mut engine = Engine::new(vec![tutor]);
+        std::fs::write(&file, "desk-tutor-marks\nother\n").unwrap();
+        engine.keep_off_in(state.path()).unwrap();
+        for to in [None, Some(SkillTurn::Off), Some(SkillTurn::On)] {
+            engine
+                .turn(
+                    &SkillsTurnRequest {
+                        skills: vec!["desk-tutor".into()],
+                        to,
+                    },
+                    1,
+                )
+                .unwrap();
+            let off = to != Some(SkillTurn::On);
+            assert_eq!(engine.stopped(TUTOR_MARKS, 2), off);
+            let saved = std::fs::read_to_string(&file).unwrap();
+            assert_eq!(saved.lines().any(|name| name == TUTOR_MARKS), off);
+            assert!(saved.lines().any(|name| name == "other"));
+        }
     }
 
     #[test]

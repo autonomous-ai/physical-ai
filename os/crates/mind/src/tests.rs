@@ -31124,6 +31124,9 @@ async fn a_picture_to_be_checked_is_checked_before_a_word_is_said_of_it() {
         let model = Scripted::new(vec![
             Turn::says(&[""]).calling(CHECK, json!({"say": "Let me look."})),
             Turn::says(&[answer]),
+            Turn::says(&[])
+                .calling(acts::ACT, json!({"name":" nod "}))
+                .calling(acts::ACT, json!({"name":"tilt"})),
             Turn::says(&["Look at the first line again."]),
         ]);
         let given = Given {
@@ -31138,7 +31141,18 @@ async fn a_picture_to_be_checked_is_checked_before_a_word_is_said_of_it() {
         let mind = Mind::new(model.clone(), senses, kept, stage.clone());
         let (_, out) = hear(&mind, line("l-work", "can you check my work?")).await;
         assert_eq!(out.concat(), "Let me look. Look at the first line again. ");
-        assert!(!stage.asked().remove(0).2.to_string().contains(FIRST));
+        let calls = stage.asked();
+        assert!(!calls[0].2.to_string().contains(FIRST));
+        let moves: Vec<_> = calls
+            .iter()
+            .filter(|(name, _, _)| *name == "body/move")
+            .map(|(_, _, args)| args["action"]["what"].as_str().unwrap())
+            .collect();
+        if marks_off {
+            assert!(moves.is_empty(), "{moves:?}");
+        } else {
+            assert_eq!(moves, ["nod", "tilt"]);
+        }
         let asked = model.asked();
         let (check, talk) = (&asked[1], &asked[2]);
         assert_eq!(check.messages[0]["content"], FIRST);

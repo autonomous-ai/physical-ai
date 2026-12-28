@@ -265,6 +265,8 @@ pub enum Bit {
 pub struct Marks {
     /// The acts a mark may name.
     acts: Arc<ActLibrary>,
+    /// The same gesture can arrive as a written mark or as an act call.
+    withheld: Vec<String>,
     /// The functions it was offered, by name.
     functions: Vec<String>,
     /// In a care turn a mark names only a feeling or a light, never an act by name.
@@ -316,9 +318,15 @@ impl Marks {
 
     /// Leave out only the acts switched off for this answer. Other answers share the original library.
     pub(crate) fn without(&mut self, names: &[Value]) {
+        self.withheld
+            .extend(names.iter().filter_map(Value::as_str).map(str::to_owned));
         Arc::make_mut(&mut self.acts)
             .acts
-            .retain(|act| !names.iter().any(|name| name == &act.name));
+            .retain(|act| !self.withheld.contains(&act.name));
+    }
+
+    pub(crate) fn withheld(&self, name: &str) -> bool {
+        self.withheld.iter().any(|off| off == name.trim())
     }
 
     /// The acts its marks may name.
