@@ -6,6 +6,8 @@
 Said once of something doubtful that's honest, and answer after answer nobody talks like that. `fresh16` on `c456126940`, 29 Dec: 10 of 17, up to 5 on end.
 Bar for the same list after "Anything else in the room that you haven't seen yet you guess": at most 3 of 16, and never in two answers on end.
 `unseen6.json` is the other side, read by hand: of what it can't see it looks, says that it can't tell, or guesses and says so, in 6 of 6.
+`hard9.json` is what is neither in the room nor sure to be known, by hand too, and played on the build before as well: 3 of 3 of what is elsewhere, and
+of the six of the world no bare answer that is wrong. Whether a bare one is wrong is looked up by whoever marks it.
 It prints the lamp's own sentences, and nothing that was heard."""
 import base64
 import gzip
