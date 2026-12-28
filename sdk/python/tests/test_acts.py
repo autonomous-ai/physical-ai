@@ -14,6 +14,7 @@ import pytest
 
 from pai_act import motion
 from pai_act.__main__ import acts
+from pai_act.flow import Flow, weave
 
 ROOT = Path(__file__).resolve().parents[3]
 LAMP = ROOT / "os/acts"
@@ -454,6 +455,23 @@ def test_the_529_plays_its_two_parts_with_a_colour_every_two_beats():
             script.say({"id": line["id"], "went": "did"})
         assert parts[:2] == [5.5, 6.5] and len(parts) == 3
         assert sum(lights) == 14
+
+
+def test_a_woven_body_has_one_joint_on_its_way_while_another_turns():
+    ways = {"turn": [(1, 5, 20), (6, 10, 0)], "nod": [(2, 6, -10), (7, 11, 0)]}
+    eased, even = weave(12, **ways), weave(12, ramps={"nod": 0.2}, **ways)
+    assert eased[-1] == even[-1] == (12, {})
+    soft, quick = dict(eased[:-1]), dict(even[:-1])
+    assert soft[1] == {"turn": 0, "nod": 0} and soft[5.5]["turn"] == 20 and soft[6.5]["nod"] == -10
+    assert 0 < soft[3]["turn"] < 20 and -10 < soft[3]["nod"] < 0, "both are on their way"
+    # A ramp is its own joint's: the same way in the same time, at one pace between a short start and a short end.
+    assert [shape["turn"] for shape in quick.values()] == [shape["turn"] for shape in soft.values()]
+    paces = [quick[beat + 0.5]["nod"] - quick[beat]["nod"] for beat in (3, 3.5, 4, 4.5)]
+    assert max(paces) - min(paces) < 1e-9 and quick[6.5]["nod"] == -10
+    assert soft[2.5]["nod"] > quick[2.5]["nod"], "it leaves sooner"
+    for body in (eased, even):
+        flow = Flow(body, beat=1, follow=0)
+        taken_by_the_body([motion.counts(pose) for pose in flow.poses], flow.step_ms)
 
 
 def test_a_light_over_time_is_sent_whole(tmp_path):
