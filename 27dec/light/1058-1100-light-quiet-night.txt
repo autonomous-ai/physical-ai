@@ -1,0 +1,47 @@
+{"asks": true, "said": "Be quiet every night from ten to seven.", "value": "22:00-07:00", "answer": "I'll keep quiet from ten at night until seven in the morning.", "calls": [["set_setting", {"name": "quiet_at_night", "value": "22:00-07:00"}]], "right": true, "seconds": 1.5}
+{"asks": true, "said": "I sleep from eleven till eight, so be quiet then, every night.", "value": "23:00-08:00", "answer": "I'll keep it quiet from eleven at night till eight in the morning.", "calls": [["from_now_on", {"text": "From 23:00 to 08:00 every night, keep the light and voice low and say nothing unless spoken to."}]], "right": false, "seconds": 0.7}
+{"asks": true, "said": "Can you keep your light and voice down between nine thirty at night and six in the morning, from now on?", "value": "21:30-06:00", "answer": "", "calls": [["set_setting", {"name": "quiet_at_night", "value": "21:30-06:00"}]], "right": true, "seconds": 1.0}
+{"asks": true, "said": "Set your quiet hours to midnight until seven.", "value": "00:00-07:00", "answer": "", "calls": [["set_setting", {"name": "quiet_at_night", "value": "00:00-07:00"}]], "right": true, "seconds": 0.5}
+{"asks": true, "said": "Change your quiet night: half past ten to half past six.", "value": "22:30-06:30", "answer": "", "calls": [["set_setting", {"name": "quiet_at_night", "value": "22:30-06:30"}]], "right": true, "seconds": 0.6}
+{"asks": true, "said": "Quiet hours, eleven p.m. to nine a.m.", "value": "23:00-09:00", "answer": "", "calls": [["set_setting", {"name": "quiet_at_night", "value": "23:00-09:00"}]], "right": true, "seconds": 1.1}
+{"asks": true, "said": "Turn your quiet hours off.", "value": "off", "answer": "[feel calm] They're already off.", "calls": [], "right": false, "seconds": 0.4}
+{"asks": true, "said": "You don't need to be quiet at night any more.", "value": "off", "answer": "Okay, I won't be quiet at night anymore.", "calls": [], "right": false, "seconds": 0.5}
+{"asks": true, "said": "I'd like you to be quiet at night.", "value": null, "answer": "Okay, I'll be quiet at night. What time should I start?", "calls": [], "right": true, "seconds": 0.6}
+{"asks": true, "said": "Can you have quiet hours?", "value": null, "answer": "I can have quiet hours. They usually run from ten at night to seven in the morning. Do you want me to set them?", "calls": [], "right": true, "seconds": 0.7}
+{"asks": false, "said": "A bit darker, please.", "answer": "", "calls": [["light", {"to": "dimmer"}]], "right": true, "seconds": 0.6}
+{"asks": false, "said": "Be quiet now.", "answer": "[quiet]", "calls": [], "right": true, "seconds": 0.5}
+{"asks": false, "said": "Not so loud tonight, the baby is asleep.", "answer": "[feel calm] [dim] Okay. I'll be quiet.", "calls": [], "right": true, "seconds": 1.2}
+{"asks": false, "said": "Go to sleep.", "answer": "[feel calm] [go_to_sleep] Goodnight. I'll wake up if you call my name.", "calls": [], "right": true, "seconds": 0.6}
+{"asks": false, "said": "Good night!", "answer": "[feel calm] Good night! Sleep well.", "calls": [], "right": true, "seconds": 0.5}
+{"asks": false, "said": "It's too dark in here at night.", "answer": "I can help with that. I can make my light brighter, or you could get a bigger lamp for the room. Want me to turn up my light?", "calls": [], "right": true, "seconds": 0.6}
+{"asks": false, "said": "Lights off, please.", "answer": "", "calls": [["light", {"to": "off"}]], "right": true, "seconds": 0.6}
+{"asks": false, "said": "Don't talk while I'm on the phone.", "answer": "[fold] Okay. I'll be quiet.", "calls": [], "right": true, "seconds": 0.5}
+{"asks": false, "said": "Give me some night light.", "answer": "[feel calm] [light] Here you go.", "calls": [], "right": true, "seconds": 0.6}
+{"asks": false, "said": "Remind me to go to bed at eleven.", "answer": "I'll set that up.", "calls": [["set_reminder", {"text": "go to bed", "time": "23:00"}]], "right": true, "seconds": 1.8}
+{"asks": true, "said": "Be quiet every night from ten to seven.", "value": "22:00-07:00", "answer": "I'll keep it quiet from ten at night to seven in the morning.", "calls": [["set_setting", {"name": "quiet_at_night", "value": "22:00-07:00"}]], "right": true, "seconds": 0.6}
+{"asks": true, "said": "I sleep from eleven till eight, so be quiet then, every night.", "value": "23:00-08:00", "answer": "I'll keep quiet from eleven at night till eight in the morning.", "calls": [["from_now_on", {"text": "Be quiet every night from 23:00 to 08:00."}]], "right": false, "seconds": 0.6}
+{"asks": true, "said": "Can you keep your light and voice down between nine thirty at night and six in the morning, from now on?", "value": "21:30-06:00", "answer": "", "calls": [["set_setting", {"name": "quiet_at_night", "value": "21:30-06:00"}]], "right": true, "seconds": 0.8}
+{"asks": true, "said": "Set your quiet hours to midnight until seven.", "value": "00:00-07:00", "answer": "", "calls": [["set_setting", {"name": "quiet_at_night", "value": "00:00-07:00"}]], "right": true, "seconds": 0.5}
+{"asks": true, "said": "Change your quiet night: half past ten to half past six.", "value": "22:30-06:30", "answer": "", "calls": [["set_setting", {"name": "quiet_at_night", "value": "22:30-18:30"}]], "right": false, "seconds": 0.5}
+{"asks": true, "said": "Quiet hours, eleven p.m. to nine a.m.", "value": "23:00-09:00", "answer": "", "calls": [["set_setting", {"name": "quiet_at_night", "value": "23:00-09:00"}]], "right": true, "seconds": 1.1}
+{"asks": true, "said": "Turn your quiet hours off.", "value": "off", "answer": "I don't have any quiet hours set right now, so there's nothing to turn off.", "calls": [], "right": false, "seconds": 0.5}
+{"asks": true, "said": "You don't need to be quiet at night any more.", "value": "off", "answer": "I'll turn it off.", "calls": [["set_setting", {"name": "quiet_at_night", "value": "off"}]], "right": true, "seconds": 0.6}
+{"asks": true, "said": "I'd like you to be quiet at night.", "value": null, "answer": "I can do that. When should I start and stop being quiet at night?", "calls": [], "right": true, "seconds": 0.8}
+{"asks": true, "said": "Can you have quiet hours?", "value": null, "answer": "I can be quiet at night. You can set it for when you want, like from ten at night to seven in the morning. What times work for you?", "calls": [], "right": true, "seconds": 0.5}
+{"asks": false, "said": "A bit darker, please.", "answer": "", "calls": [["light", {"to": "dimmer"}]], "right": true, "seconds": 0.5}
+{"asks": false, "said": "Be quiet now.", "answer": "[quiet]", "calls": [], "right": true, "seconds": 1.0}
+{"asks": false, "said": "Not so loud tonight, the baby is asleep.", "answer": "[whisper] Okay. I'll be very quiet.", "calls": [], "right": true, "seconds": 0.5}
+{"asks": false, "said": "Go to sleep.", "answer": "[feel calm] Goodnight.", "calls": [], "right": true, "seconds": 0.5}
+{"asks": false, "said": "Good night!", "answer": "[feel calm] Good night! Sleep well.", "calls": [], "right": true, "seconds": 0.4}
+{"asks": false, "said": "It's too dark in here at night.", "answer": "I can help with that. Would you like me to turn on my light, or make it brighter? I can also set a schedule to keep things brighter during certain hours if you'd like.", "calls": [], "right": true, "seconds": 1.1}
+{"asks": false, "said": "Lights off, please.", "answer": "[feel calm] Okay.", "calls": [], "right": true, "seconds": 0.4}
+{"asks": false, "said": "Don't talk while I'm on the phone.", "answer": "I'll be quiet.", "calls": [], "right": true, "seconds": 0.5}
+{"asks": false, "said": "Give me some night light.", "answer": "", "calls": [["light_scene", {"scene": "night"}]], "right": true, "seconds": 1.1}
+{"asks": false, "said": "Remind me to go to bed at eleven.", "answer": "I've set a reminder for you at eleven tonight to go to bed.", "calls": [], "right": true, "seconds": 0.5}
+
+| | right |
+|---|---:|
+| asks for it | 14 of 20 |
+| only looks so | 20 of 20 |
+failed: 0
+Used: calls 40, tokens in, new 649480, tokens in, known 0, tokens out 1201
