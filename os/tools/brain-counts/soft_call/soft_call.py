@@ -229,7 +229,7 @@ def session_files(paths):
                     yield part
 
 
-def listed(path, recordings, offset):
+def listed_results(path, recordings, offset):
     """Use the runner's actual times. Missing playback, repeats or short gaps invalidate the set."""
     plays, seen, rows = [], set(), []
     with read_stream(path) as stream:
@@ -272,9 +272,13 @@ def listed(path, recordings, offset):
     def results():
         for (_, _, _, voice), (group, (status, facts)) in zip(plays, trials(rows, intervals)):
             yield group, (status, dict(voice=voice, **facts))
-    show(results())
     if invalid:
         raise SystemExit("Incomplete list or short gap. Do not use as a matched comparison.")
+    return list(results())
+
+
+def listed(path, recordings, offset):
+    show(listed_results(path, recordings, offset))
 
 
 def main():
