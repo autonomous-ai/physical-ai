@@ -34,7 +34,7 @@ import argparse, base64, bisect, collections, datetime, gzip, json, pathlib, re,
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TOPICS = ("humans/faces/tracked", "call/verdict", "hearing/line", "hearing/turn", "speaker/played", "voice/saying", "body/posture", "light/drawn", "light/show", "gate/senses", "ears/level",
-          "thought/step", "controls/touch", "voice/state", "tasks/progress", "attention/focus", "body/now", "expression/state", "ears/classes", "diagnostics", "robot/health", "body/joint_states")
+          "thought/step", "controls/touch", "voice/state", "tasks/progress", "attention/focus", "body/now", "expression/state", "ears/classes", "diagnostics", "robot/health", "body/joint_states", "voice/line", "act/progress")
 # Each part by the name the page has for it, and what it says all the while it works.
 PART = {"body": "body/posture", "voice": "voice/state", "ears": "ears/level", "eyes": "humans/faces/tracked", "gate": "gate/senses", "tasks": "tasks/progress", "attention": "attention/focus",
         "expression": "expression/state", "light": "light/drawn"}
@@ -130,6 +130,12 @@ class Bus:
             return (bool((body.get("called") or {}).get("open")), body.get("said_to")) if body.get("settled") else None
         if topic == "hearing/line":
             return bool(body.get("words"))
+        if topic == "speaker/played":
+            return str(body.get("of"))
+        if topic == "voice/line":        # by whom and of which ask; never its words
+            return str(body.get("ask")), str(body.get("by")), str(body.get("source"))
+        if topic == "act/progress":
+            return (str(body.get("id")), str(body.get("status")), str(body.get("what"))) if str(body.get("what")).split(".")[0] in ("move", "act", "body", "posture") else None
         if topic == "hearing/turn":
             return body.get("state")
         if topic == "body/posture":
@@ -406,6 +412,32 @@ def downs(page, at, bus):
             yield why_down(part, told, says, at, bus)
 
 
+def closer(page, at, bus):
+    """One row on a page whose time for its own speaking or its own standing is wrong: what the sensor had instead. Ids without their numbers, no word."""
+    kind = lambda name: re.sub(r"[0-9a-f]*[0-9][0-9a-f]*", "N", name)
+    for what, wrong in check(page, at, bus):
+        if not wrong or what not in ("how long ago it spoke itself", "for how long its body has stood so"):
+            continue
+        line = next(line for line in page.split("\n") if line.startswith("You spoke " if "spoke" in what else "Your body: "))
+        told = " ".join(re.search(r"(?:for |last, |spoke )" + LONG, line)[0].split())
+        if "spoke" in what:
+            n = bisect.bisect_right(bus.at["speaker/played"], at) - 1
+            name = bus.what["speaker/played"][n]
+            first = n
+            while first > 0 and bus.what["speaker/played"][first - 1] == name:
+                first -= 1
+            lines = [(when - at, by, source) for when, (ask, by, source) in zip(bus.at["voice/line"], bus.what["voice/line"]) if ask == name]
+            was = f"played `{kind(name)}` from {(at - bus.at['speaker/played'][first]) / 1000:.1f} to {(at - bus.at['speaker/played'][n]) / 1000:.1f} s before; its line: " + (f"{lines[0][1]}, {lines[0][2]}, told {lines[0][0] / 1000:+.1f} s from here" if lines else "never told")
+        else:
+            rows, n = [], bisect.bisect_right(bus.at["body/posture"], at) - 1
+            while n >= 0 and len(rows) < 4 and at - bus.at["body/posture"][n] < 600_000:
+                if n == 0 or bus.what["body/posture"][n - 1][0] != bus.what["body/posture"][n][0]:
+                    rows.append(f"{bus.what['body/posture'][n][0]} since {(at - bus.at['body/posture'][n]) / 1000:.1f} s")
+                n -= 1
+            was = " ← ".join([*rows, f"before that {bus.what['body/posture'][n][0]}"] if n >= 0 else rows)
+        yield f"| {told} | {was} |"
+
+
 def pages(record):
     """Each step's page once: when, its id, and the text. And when each was answered, to lay the clocks on each other."""
     out, answered = [], {}
@@ -453,6 +485,10 @@ def show(name, mine, bus, shift):
         print(f"| {mark}{kind}{mark} | {seen[kind]} | {count} | {100 * share(kind):.1f} | {how} | {times} | {open_[kind]} |")
     for kind in sorted(set(open_) - set(seen)):
         print(f"| {kind} | 0 | – | – | | | {open_[kind]} |")
+    near = [f"| {clock(at)}:{at // 1000 % 60:02} {row}" for at, _, text in mine for row in closer(text, at + shift, bus)]
+    if near:
+        print("\n| clock | the page said | what was there |\n|---|---|---|")
+        print("\n".join(near[:60]))
     if unrecorded:
         print(f"\n{unrecorded} of these pages lie where the bus wasn't recorded: not checked.")
     over = [kind for kind in seen if seen[kind] >= 50 and share(kind) > 0.05]
@@ -558,6 +594,8 @@ def test():
     holed.settle()
     said = lambda s, long: check(f"You see no face now. Someone last spoke here {long} ago.", t + s * 1000, holed)
     assert said(360, "20 s") == [] and dict(said(430, "40 s"))["how long ago somebody spoke"] is None and dict(said(690, "1 min"))["how long ago somebody spoke"] == "it was longer ago", said(690, "1 min")
+    near = list(closer("x\nYour body: folded, 0% up, for 1 min.\nYou spoke last, 5 min ago, and nobody has answered yet.", t + 1_340_000, bus))
+    assert near == ["| for 1 min | folded since 30.0 s ← before that standing |", "| last, 5 min | played `d` from 1145.0 to 1145.0 s before; its line: never told |"], near
     show("a test", [(t + 1_100_000, "r-1", "A new moment (clock).\nSomeone has been here with you for 18 min.")] * 60, bus, 0)
     print("\nok")
 
