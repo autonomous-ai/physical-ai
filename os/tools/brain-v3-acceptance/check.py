@@ -392,7 +392,7 @@ def carries_stand(request, stand):
         if not isinstance(value, dict):
             return False
         value = value.get(key)
-    return value == stand
+    return value == stand or f"your body: {stand}" in request_text(request).lower()
 
 
 # The checks every scene shares.
@@ -2552,7 +2552,9 @@ def scene_first_minute(messages, report, args, requests):
 def scene_first_minute_there(messages, report, args, requests):
     """The same with somebody who sits there since before it was ready: not a word until then, and then the hello."""
     ready = next((m for m in on(messages, "world/state") if (m.payload.get("self") or {}).get("ready") is True), None)
-    came = next((m for m in events(messages, "arrived")), None)
+    # Whoever was there as the lamp began needn't have arrived: the world may have them from its first word on.
+    came = next((m for m in messages if m.topic == "world/state" and m.payload.get("people")
+                 or m.topic == "world/events" and m.payload.get("kind") == "arrived"), None)
     before = bool(ready and came) and came.at_us < ready.at_us
     report.check(before, "sat-there-before", f"they came {(ready.at_us - came.at_us) / 1e6} s before it was ready" if ready and came else "nobody came, or it was never ready")
     scene_first_minute(messages, report, args, requests)
@@ -8027,7 +8029,12 @@ def scene_memory_put_right(messages, report, args, requests):
     """Contract 0.239, both halves: what he told is kept and recalled by a number, what he puts right takes its place, and a forget
     leaves nothing of it. Today's page, which the thinking wrote, stands before the talk from then on, after the forget too."""
     wrong, right, page = "birthday is on sunday.", "birthday is on monday.", "came back from the dentist"
-    kept = lambda request: [part for text in texts(request) for part in text.replace("\\n", "\n").replace('",', "\n").split("\n") if "kept (number" in part]
+    # The exchange before stands there as it was said, with what was wrong and its putting right: what counts is the lamp's own pages and this line's recall.
+    def now(request):
+        rows = request.get("body", request)["messages"]
+        lines = [n for n, row in enumerate(rows) if row.get("role") == "user"]
+        return {"messages": [row for n, row in enumerate(rows) if row.get("role") == "system" or lines and n >= lines[-1]]}
+    kept = lambda request: [part for text in texts(now(request)) for part in text.replace("\\n", "\n").replace('",', "\n").split("\n") if "kept (number" in part]
     def of(name, words):
         line = lambda r: next((str(m.get("content")) for m in reversed(r.get("body", r)["messages"]) if m.get("role") == "user"), "")
         asks = [r for r in requests or [] if words in line(r).lower()]

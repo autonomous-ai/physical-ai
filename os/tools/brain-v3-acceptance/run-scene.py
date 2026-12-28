@@ -422,7 +422,8 @@ SCENES = {
     "unplug-asks": dict(file="unplug-asks.scene", at="10:00", speed=1, env={"PAI_UNPLUG": "on", "PAI_UNPLUG_OFF_SOCKET": "/nowhere/change.sock"},
                         run=LOOP + ("--mind-script", UNPLUG_MIND, "--thought-script", SEAM_NOBODY_THOUGHT)),
     # What it remembers is recalled, put right by its number, and forgotten (contract 0.239).
-    "memory-put-right": dict(file="memory-put-right.scene", at="10:00", speed=1, record=True,
+    # Just after midnight, so that it's the computer's day too: the memory keeps its pages by that one, and until ten the last 10:00 is yesterday's.
+    "memory-put-right": dict(file="memory-put-right.scene", at="00:05", speed=1, record=True,
                              run=LOOP + ("--mind-script", MEMORY_RIGHT_MIND, "--thought-script", THOUGHT_NOTE)),
     # What he asks of the lamp from now on is kept, told to the talk and the stream, and taken back (contract 0.263).
     "asked-from-then-on": dict(file="asked-from-then-on.scene", at="10:00", speed=1, record=True,

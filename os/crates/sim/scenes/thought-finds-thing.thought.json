@@ -47,6 +47,11 @@
     {
       "first_ms": 7000,
       "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: that mug is a nice blue\nhabits: nothing\naction selection: nothing\nlearning: nothing\nattending: thing, the mug\nactions: nothing"
+    },
+    {
+      "first_ms": 7000,
+      "every_ms": 5,
       "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nattending: still\nactions: nothing",
       "again": true
     }
