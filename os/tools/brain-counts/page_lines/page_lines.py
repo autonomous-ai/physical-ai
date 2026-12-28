@@ -341,7 +341,10 @@ def check(page, at, bus):
         say("for how long somebody has been speaking", None if alone is None or line is None or min(alone, line) <= began + 2_000 else "" if fits(at - alone, low, high) or fits(at - line, low, high) else "longer than it was" if low > at - line else "shorter than it was")
     itself = find(r"You spoke (?:last, )?" + LONG + r" ago, and nobody has answered yet")
     if itself:
-        say("how long ago it spoke itself", ago(bus.at["speaker/played"], at, *span(itself.groups(), coarse=True), began))
+        told = ago(bus.at["speaker/played"], at, *span(itself.groups(), coarse=True), began)
+        # By the page itself it speaks just then: a longer line is told once it is over, and this counts from the one before.
+        now = any(line.startswith("What you are doing now: ") and "speaking (" in line for line in flat)
+        say("how long ago it spoke itself", told and f"{told}, {'while the page says that it speaks' if now else 'and by the page it is silent'}")
     still = find(r"You have the time to yourself: .*?, for (?:at least )?" + LONG + r" now\. In that time you haven't moved")
     if still:
         low, _ = span(still.groups())
@@ -545,7 +548,7 @@ def test():
     assert of(1340, alone.format("2 min", "have moved once, last 40 s ago"), "how long ago it last moved") == "" and of(1340, alone.format("2 min", "have moved 3 times, last 1 min ago"), "how long ago it last moved") == "its joints had turned since"
     assert of(1340, "Your body: folded, 0% up, for 30 s.", "for how long its body has stood so") == "" and of(1340, "Your body: folded, 0% up, for 1 min.", "for how long its body has stood so") == "it hadn't stood so that long"
     assert of(1340, "Someone is speaking, for 20 s.", "for how long somebody has been speaking") == "" and of(1340, "Someone is speaking, for 45 s.", "for how long somebody has been speaking") == "longer than it was"
-    assert of(1340, "You spoke last, 19 min ago, and nobody has answered yet.", "how long ago it spoke itself") == "" and of(1340, "You spoke last, 5 min ago, and nobody has answered yet.", "how long ago it spoke itself") == "it was longer ago"
+    assert of(1340, "You spoke last, 19 min ago, and nobody has answered yet.", "how long ago it spoke itself") == "" and of(1340, "You spoke last, 5 min ago, and nobody has answered yet.", "how long ago it spoke itself") == "it was longer ago, and by the page it is silent"
     # A hole of two minutes in the recording: what somebody said in it, and that a line ended in it, nobody can say from it.
     holed = Bus()
     for s in [*range(0, 300), *range(420, 700)]:
