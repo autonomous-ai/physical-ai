@@ -2866,9 +2866,11 @@ def scene_news_on_the_phone(messages, report, args, requests):
     into = [m for m in news + laugh if began.n < m.n < over.n]
     report.check(not into, "not-into-the-call", "neither the news nor the remark was said in the call" if not into else f"said in the call: {ns(into)}")
     asked = next((m for m in heard_lines(messages) if "how long is a mile" in m.payload["text"].lower()), None)
-    late = (mile[0].at_us - asked.at_us) / 1e6 if mile and asked else None
-    report.check(len(mile) == 1 and mile[0].n < over.n and late <= ANSWER_MS / 1000, "answered-in-the-call",
-                 f"their question was answered {late:.1f} s after it, in the call" if mile else "their question got no answer")
+    spoke = words_began(messages, mile[0]) if mile else None
+    late = (spoke - asked.at_us) / 1e6 if asked and spoke is not None else None
+    report.check(len(mile) == 1 and mile[0].n < over.n and late is not None and late <= ANSWER_MS / 1000, "answered-in-the-call",
+                 "their question got no answer" if not mile else "nothing shows when its answer began" if late is None
+                 else f"their question was answered {late:.1f} s after it, " + ("in" if mile[0].n < over.n else "only after") + " the call")
     report.check(len(news) == 1 and news[0].n > over.n, "told-after", f"the news was told {len(news)} time(s)"
                  + (f", {(news[0].at_us - over.at_us) / 1e6:.1f} s after the call" if news else ""))
     work_told_once(messages, report)

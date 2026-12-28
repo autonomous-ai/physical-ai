@@ -5789,7 +5789,8 @@ def main():
         rows += [(at_s, "voice/line", {"by": "lamp", "text": "Your notes are tidy."}) for at_s in news]
         rows += [(at_s + 1, "robot/outcome", {"ask": f"work-1-2-{k}", "who": "voice", "what": "talk", "outcome": "did", "heard": 17}) for k, at_s in enumerate(news)]
         rows += [(laugh, "voice/line", {"by": "lamp", "text": "What a lovely laugh."})] if laugh else []
-        rows += [(mile, "voice/line", {"by": "lamp", "text": "About one point six kilometres."})] if mile else []
+        rows += [(mile, "voice/state", {"state": "speaking"}), (mile + 3, "voice/line", {"by": "lamp", "text": "About one point six kilometres."}),
+                 (mile + 3.1, "voice/state", {"state": "resting"})] if mile else []
         rows += [(125.0, "tasks/progress", {"tasks": [{"id": 1, **({"untold": 2} if left else {})}]})]
         for at_s, topic, payload in sorted(rows, key=lambda row: row[0]):
             r.add(at_s, topic, payload)
