@@ -341,7 +341,8 @@ and four lights (`warm`, `dim`, `lift`, `settle`). `marks.rs` takes each mark ou
 so the words that are said, kept and shown never have one; a name it doesn't know is dropped. So is a
 stage direction written as a script writes it (`*tilts head*`, `[light warms]`, `<leans in>`) and
 a thought in `<think>`, told by how it is written, never by its words; starred words inside a sentence, and a title,
-only lose their stars (`I *love* that`). Each
+only lose their stars (`I *love* that`). A square bracket inside a sentence that is no mark is a blank to fill in (`I noticed it on
+[day].`), and its words are said. Each
 becomes an `act/request` to `pai-act` (`from: talk`) sent before its words, with `when` naming the
 phrase, and the voice gets where the phrase begins (`marks` on the talk's pieces, at most 32). The move
 goes as the voice begins that phrase (`voice/phrase`). A mark has the name of its move's ask

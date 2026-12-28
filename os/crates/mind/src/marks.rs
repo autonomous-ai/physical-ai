@@ -295,7 +295,8 @@ pub enum Bit {
 /// A model also writes what it does as a script would, "*tilts head*" or "[light warms]", and the
 /// lamp read them out (the PM's 00:20 on #12464, 24 Dec). They are told by how they
 /// are written, never by their words:
-/// - `<…>` and `[…]` are, wherever they stand, and `<think>…</think>` with all inside it.
+/// - `<…>` and `[…]` are, wherever they stand, but for a `[…]` inside a sentence that is no mark: a blank to fill in, whose words
+///   are said ("I noticed it on [day]"). And `<think>…</think>` with all inside it.
 /// - `*…*` is one where a sentence begins ("*tilts head* Hi!"). Inside a sentence its words are
 ///   stressed, or a title, and stay: "Please do *not touch* that". So do they where one begins and
 ///   goes on from them ("*What* is that?"), or when they are a title ("*Pride and
@@ -562,7 +563,13 @@ impl Marks {
             }
             self.maybe = capital(&inside).then_some(inside);
         } else {
-            // `[nod]`, as the talker is taught to write them; any other is a direction, dropped.
+            // `[nod]`, as the talker is taught to write them; any other is a direction where a sentence begins or is over, and
+            // dropped. Inside one it is a blank, and dropped it left a hole: "I noticed it on . Could you" (the PM, 28 Dec,
+            // #13038). Of 3,357 answers three had one there, and none a direction.
+            if !self.begins() && Marked::named(&inside, &self.acts, false).is_none() {
+                inside.chars().for_each(|c| self.text(out, c));
+                return;
+            }
             out.extend(Marked::named(&inside, &self.acts, self.care).map(Bit::Mark));
         }
         self.marked = true;
@@ -1037,6 +1044,40 @@ mod tests {
                     "{step}: {text}"
                 );
             }
+        }
+    }
+
+    /// A letter it reads to them has a day nobody told it. Said as it stands there, as a person reads a form aloud. A mark of its
+    /// own never is, nor in a care turn, where an act's is dropped.
+    #[test]
+    fn a_blank_inside_a_sentence_is_said() {
+        for (text, said) in [
+            (
+                "It drips. I noticed it on [day]. Could you send someone?",
+                "It drips. I noticed it on day. Could you send someone?",
+            ),
+            (
+                "Dear [your neighbour's name], thank you.",
+                "Dear your neighbour's name, thank you.",
+            ),
+            ("[waves] Hi! [smiles] Come in. [bows]", "Hi! Come in."),
+            (
+                "I saw [nod] that, and [dance_529] this.",
+                "I saw that, and this.",
+            ),
+        ] {
+            for care in [false, true] {
+                assert_eq!(super::split_as(text, &todays(), care).0, said, "{care}");
+            }
+            let letters: Vec<String> = text.chars().map(String::from).collect();
+            let letters: Vec<&str> = letters.iter().map(String::as_str).collect();
+            let text = written(
+                all(&letters)
+                    .into_iter()
+                    .filter(|bit| matches!(bit, Bit::Text(_)))
+                    .collect(),
+            );
+            assert_eq!(text.trim(), said);
         }
     }
 
