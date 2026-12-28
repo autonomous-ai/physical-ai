@@ -509,10 +509,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13006: the droop can be switched off. The unplug skill waits for proof before asking.
         // #13006: the FAQ explains button release, what survives forgetting a conversation, recordings and how long
         // written entries and pictures are kept.
-        // #13006: a failed fold warns people to keep their hands clear in prepare-unplug.
+        // #13038: the body owns the guarded fold. No installable files for it remain in the bundle.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "430b44bb5d72f679dd707032a8450eeda7a8fb586b15f4a00d49082096d3a98b",
+            "d28559b0451b9e6e526454f97b2077512077413f07c75a3f8bd97f64407c4320",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.

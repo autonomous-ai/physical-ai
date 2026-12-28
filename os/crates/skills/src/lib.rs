@@ -2967,7 +2967,6 @@ impl Skill {
         Ok(args)
     }
 
-    /// The core unplug skill is not advertised until all parts are enabled.
     /// An add-on's proposals, as its folder writes them, not yet numbered.
     pub fn proposals(&self) -> Vec<&pai_msgs::AddonProposal> {
         self.steps
@@ -2979,6 +2978,7 @@ impl Skill {
             .collect()
     }
 
+    /// The guarded fold uses the body's own tool slot.
     pub fn prepares_unplug(&self) -> bool {
         self.steps
             .iter()
@@ -6849,6 +6849,7 @@ fn retired(folder: &Path) -> bool {
         "music-sway",
         "night-sleep",
         "onboarding",
+        "prepare-unplug",
         "reminders",
         "rest-your-eyes",
         "seen-celebrate",
@@ -14304,7 +14305,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 39);
+        assert_eq!(all.len(), 38);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14344,7 +14345,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 39);
+        assert_eq!(skills.len(), 38);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus

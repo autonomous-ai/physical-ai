@@ -8,7 +8,7 @@ use std::borrow::Cow;
 /// The languages of the tables, English first.
 const LANGUAGES: [&str; 8] = ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"];
 
-/// Each whole line, in the order of [`LANGUAGES`]: turning off (`skills/prepare-unplug`), and the air
+/// Each whole line, in the order of [`LANGUAGES`]: turning off (the body's fold), and the air
 /// (`skills/smoky-air`).
 const LINES: [[&str; 8]; 11] = [
     [
