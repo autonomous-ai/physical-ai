@@ -926,6 +926,7 @@ pub fn serve(
     // Put to sleep since when, by the gate, and its name surely heard last: since when, and told when. By their own time: read late, a
     // name from before the sleep would be one that ended it.
     let (mut slept_us, mut ended_us, mut named_us) = (None, None, None);
+    let mut heard_asleep = false;
     let mut voice = bus.subscribe_typed(VoiceState::TOPIC, SUBSCRIBER, VoiceState::TYPE)?;
     let mut said_lines = bus.subscribe_typed(SaidLine::TOPIC, SUBSCRIBER, SaidLine::TYPE)?;
     let mut ends = pai_ipc::act_ends::subscribe(bus, SUBSCRIBER)?;
@@ -1097,7 +1098,9 @@ pub fn serve(
             let says = message.parse::<GateSenses>().ok();
             let says = says.filter(|says| says.check().is_ok());
             if let Some(says) = &says {
-                if says.name {
+                // Its ears open by its name, it sleeps on until that line was for the lamp (contract 0.543).
+                heard_asleep = says.why.as_deref() == Some(GateSenses::LIKE_ITS_NAME);
+                if says.name || heard_asleep {
                     slept_us.get_or_insert(message.header.at_us);
                 } else {
                     woke = says.open;
@@ -1107,6 +1110,9 @@ pub fn serve(
             }
             says.is_some()
         });
+        if heard_asleep {
+            call.heard_asleep();
+        }
         any |= take(&mut names, &mut counts, |message| {
             match message.parse::<NameHeard>() {
                 Ok(heard) if heard.check().is_ok() => {

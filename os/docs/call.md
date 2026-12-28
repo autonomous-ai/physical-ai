@@ -102,7 +102,9 @@ A line is called, in this order:
    then end, or go on with a word begun "la" ("Hey, Lap, what time is it?"). On lamp-dbda on 24 Dec, 4
    of 16 "Hey Lamp"s scored 0.850 to 0.869 and waited 4.7 to 8.7 s, or got no
    answer. "Hey man" and "Hello Max" are no call; "Hey, Lan" said beside the
-   lamp is one, if the name scores 0.8. The verdict's `kind` is `start`, and
+   lamp is one, if the name scores 0.8. **Asleep, its ears open by a sure sound ([0.543](contract/0.543.md)), that sound alone is no call once there are
+   words without its name:** the judge is asked, and told of the sound. In an hour of television 15 of 15 such sounds weren't its name.
+   No word at all behind a sure sound is "Lamp?", a call. The verdict's `kind` is `start`, and
    so is that of a line called by a tap with the name in it: the
    lamp turns to who said it.
 

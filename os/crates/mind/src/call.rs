@@ -353,6 +353,10 @@ struct Line {
     heard: bool,
     /// It is over and no word was in it: a sound, not something said.
     wordless: bool,
+    /// Said while the lamp slept, its ears open by a sure sound of its name (`like_its_name`).
+    asleep: bool,
+    /// It is over, and among its words is nothing like the lamp's name.
+    without_name: bool,
     settled: bool,
     /// It was said, early, that only the model can still call it, and the model is asked.
     waits: bool,
@@ -507,6 +511,8 @@ impl Call {
             called: None,
             heard: false,
             wordless: false,
+            asleep: false,
+            without_name: false,
             settled: false,
             waits: false,
             named: false,
@@ -1519,6 +1525,8 @@ impl Call {
         {
             self.lines[index].opening = first;
         }
+        let line = &mut self.lines[index];
+        line.without_name = !words.trim().is_empty() && !line.opening.names && !line.opening.nearly;
         self.was_another_name(index);
         self.nobody_can_say(index, now_us);
     }
@@ -1786,6 +1794,13 @@ impl Call {
     /// is asked as of any: a hand is somebody at the lamp, a name may have been called beside a television.
     pub fn woken_by_its_name(&mut self, at_us: u64) {
         self.woke_us = Some(at_us);
+    }
+
+    /// It was put to sleep, and its ears are open by its name: whoever speaks now speaks to a sleeping lamp.
+    pub fn heard_asleep(&mut self) {
+        for line in self.lines.iter_mut().filter(|line| !line.settled) {
+            line.asleep = true;
+        }
     }
 
     /// The main button, pressed and let go under its hold, as [`Self::tapped`]. The gate asks a stop for
@@ -2091,8 +2106,11 @@ impl Call {
 
     /// The sound alone can mean an address that the reader missed. A lamp
     /// mentioned in the sentence explains that sound too: ask whom they meant.
+    ///
+    /// Asleep a sure sound opens the ears, and what was said decides: with words and no name among them the judge is asked, and told of the
+    /// sound. Of 15 such sounds in an hour of television none was the lamp's name (hear-m2 on #13038, 28 Dec).
     fn is_named(&self, line: &Line) -> bool {
-        !line.opening.mention
+        !(line.opening.mention || line.asleep && line.without_name)
             && (line.opening.names
                 || self.best_hearing(line).is_some_and(|(_, score)| {
                     score >= LEAST_SCORE || line.opening.nearly && score >= NEAR_SCORE
