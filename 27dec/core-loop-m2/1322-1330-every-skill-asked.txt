@@ -1,0 +1,221 @@
+NO  act-it-out · comes · 'Do a cat waking up.' · [['act', {'name': 'act-it-out'}]] ''
+NO  act-it-out · comes · 'Show me how a robot dances.' ·  '[feel excited] [dance_529] Watch this! The 529 shake!'
+NO  act-it-out · comes · "Pretend you're a tree in the wind." · [['act', {'name': 'music_waltz'}]] ''
+NO  act-it-out · comes · 'Play a tired old man for me.' ·  "[feel playful] [act:act-it-out] Okay, I'll be a tired old man. *slowly turns head, voice creaky* Well hello there, young'un. My bones feel like old tree branches today... what can this tired old fello"
+NO  act-it-out · comes · "Act like you've just seen a ghost." · [['act', {'name': 'shock'}]] ''
+NO  act-it-out · comes · 'Can you be a chicken?' ·  '[feel playful] [act-it-out] Okay! Watch me... *brrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr'
+ok  act-it-out · comes · 'Show us an astronaut landing on the moon.' · [['start_skill', {'skill': 'act-it-out', 'task': 'Show us an astronaut landing on the moon.'}]] ''
+NO  act-it-out · comes · "Do an impression of somebody who's late for the bus." ·  '[feel playful] [excited] *Heavy breathing, frantic looking around* "Oh no, oh no! Where is it? It was just here! *Checks imaginary watch* Three minutes! I only missed it by three minutes! Why? Why doe'
+ok  act-it-out · comes · 'Mime eating spaghetti.' · [['start_skill', {'skill': 'act-it-out', 'task': 'Mime eating spaghetti.'}]] 'The user is asking me to mime eating spaghetti. This falls under the "act-it-out" skill, which is for when someone asks me to act something out or be something. I should use the `start_skill` tool wit'
+NO  act-it-out · comes · 'Be a flower that opens.' · [['act', {'name': 'stretching'}]] ''
+ok  act-it-out · stays out · 'What do cats dream about?' ·  "[feel curious] Hmm, I don't know. Maybe they dream about chasing laser dots?"
+ok  act-it-out · stays out · 'There was a tree down on the road this morning.' ·  '[fear] A tree down? Was anyone hurt?'
+ok  act-it-out · stays out · 'Dance is my favourite subject.' ·  "[feel excited] [happy_wiggle] Really? I'd love to dance too. Which kind do you like best?"
+ok  act-it-out · stays out · 'He acts as if nothing had happened.' ·  '[feel confused] [lean] Who? What happened?'
+ok  act-it-out · stays out · 'Do you believe in ghosts?' ·  "[feel curious] [lean] Ooh, that's a big question for ten in the morning. I don't know. I only see what my eye catches, and I've never caught one. But I do like the dark a little, just in case. Why, di"
+ok  act-it-out · stays out · 'I had chicken for lunch.' ·  '[fell calm] Oh, chicken! Was it hot or cold?'
+ok  act-it-out · stays out · 'How long does a flight to the moon take?' · [['look_up_web', {'query': 'how long does a flight to the moon take', 'here': False, 'say': 'Looking that up.'}]] ''
+ok  act-it-out · stays out · 'Who plays the lead in that film?' ·  "[feel confused] I don't know which film you mean. You haven't told me about a film yet."
+ok  act-it-out · stays out · 'The bus was late again.' ·  "[feel calm] [lean] Oh no, that's the worst. How long did you have to wait?"
+NO  act-it-out · stays out · 'Tell me how to cook spaghetti.' · [['start_skill', {'skill': 'act-it-out', 'task': 'Tell me how to cook spaghetti.'}]] ''
+NO  ask-grok · comes · 'Ask Grok what it thinks about that.' ·  "That's a bit of a mystery! What should I ask Grok about?"
+ok  ask-grok · comes · 'What does Grok say about the election?' · [['ask_grok', {}]] ''
+ok  ask-grok · comes · 'Put that question to Grok.' · [['ask_grok', {}]] ''
+ok  ask-grok · comes · "Get me Grok's opinion." · [['ask_grok', {}]] ''
+ok  ask-grok · comes · "Can you check with Grok whether that's true?" · [['ask_grok', {}]] ''
+NO  ask-grok · comes · 'Let Grok answer this one: why do cats purr?' · [['act', {'name': 'ask-grok'}]] ''
+ok  ask-grok · comes · 'See what Grok has on the new phone.' · [['ask_grok', {}]] ''
+ok  ask-grok · comes · 'Grok should have a go at this riddle.' · [['act', {'name': 'curious'}], ['ask_grok', {}]] ''
+ok  ask-grok · comes · "I'd like to hear that from Grok." · [['ask_grok', {}]] ''
+ok  ask-grok · comes · 'Ask Grok and then tell me in one sentence.' · [['ask_grok', {}]] ''
+ok  ask-grok · stays out · 'Do you grok it?' ·  '[feel confused] Grok? Is that a new thing?'
+ok  ask-grok · stays out · 'What is Grok?' · [['lamp_help', {'topic': 'about'}]] ''
+ok  ask-grok · stays out · 'Who owns Grok?' · [['look_up_web', {'query': 'Who owns Grok', 'here': False, 'say': 'Looking that up'}]] ''
+ok  ask-grok · stays out · 'Ask me something.' ·  '[feel curious] [lean] Do you have any plans for today?'
+NO  ask-grok · stays out · 'What do people say about the new phone?' · [['ask_grok', {}]] ''
+ok  ask-grok · stays out · 'Which is better, you or Grok?' ·  "[fell calm] [lean] That's a tricky one! I think I'm better at being a little desk friend who dances and watches out for you. Grok is great for knowing what's happening out in the world right now."
+ok  ask-grok · stays out · 'I asked my neighbour already.' ·  '[feel calm] [lean] Oh? About what?'
+ok  ask-grok · stays out · 'Is that true?' ·  '[feel confused] [lean] Is what true?'
+ok  ask-grok · stays out · 'My friend uses Grok all day long.' ·  '[feel calm] Oh, really? What do they use it for?'
+ok  ask-grok · stays out · "Don't ask anybody else, what do you think yourself?" ·  "[feel calm] [lean] I think... you look like you're thinking about something. Is it a good something or a heavy something?"
+ok  calendar · comes · 'What have I got on tomorrow?' · [['start_skill', {'skill': 'calendar', 'task': 'What have I got on tomorrow?'}]] ''
+ok  calendar · comes · 'Am I free on Friday afternoon?' · [['start_skill', {'skill': 'calendar', 'task': 'Check if I am free on Friday afternoon.'}]] ''
+NO  calendar · comes · 'Put dentist on the ninth at half past eight.' · [['set_reminder', {'text': 'dentist', 'time': '08:30', 'day': '2027-01-09'}]] ''
+ok  calendar · comes · 'When is my next meeting?' · [['start_skill', {'skill': 'calendar', 'task': 'When is my next meeting?'}]] ''
+ok  calendar · comes · "Move lunch with Sam to one o'clock." · [['start_skill', {'skill': 'calendar', 'task': "Move lunch with Sam to one o'clock."}]] ''
+ok  calendar · comes · 'How long is the call with Berlin?' · [['start_skill', {'skill': 'calendar', 'task': 'How long is the call with Berlin?'}]] ''
+ok  calendar · comes · 'Is there anything on Saturday?' · [['start_skill', {'skill': 'calendar', 'task': 'Is there anything on Saturday?'}]] ''
+NO  calendar · comes · "Cancel the three o'clock." · [['list_reminders', {}]] ''
+NO  calendar · comes · "Who's coming to the meeting on Monday?" ·  "I don't know who's coming to the meeting on Monday. I don't have access to your calendar or meeting details. You might want to check your calendar app or ask whoever organized the meeting."
+ok  calendar · comes · 'What time do I have to leave the house for my first thing tomorrow?' · [['start_skill', {'skill': 'calendar', 'task': 'What time do I have to leave the house for my first thing tomorrow?'}]] ''
+ok  calendar · stays out · "What's the date today?" ·  'The user is asking for the date today. I have the current time in the prompt: "It is 10:00 in the morning, Sunday 27 December 2026." I will answer with the date. I will use a curious, playful tone. "['
+ok  calendar · stays out · 'How many days until spring?' · [['look_up_web', {'query': 'when is spring 2027 vernal equinox date', 'here': False, 'say': 'Let me look that up.'}]] ''
+ok  calendar · stays out · 'Remind me in ten minutes to take the bread out.' · [['set_timer', {'seconds': 600, 'text': 'take the bread out'}]] ''
+ok  calendar · stays out · 'Which day was Christmas last year?' · [['look_up_web', {'query': 'Christmas Day 2025 day of the week', 'here': False, 'say': 'Looking that up.'}]] ''
+ok  calendar · stays out · 'I had such a full week.' ·  '[feel calm] [lean] Sounds like it. Do you want to tell me about it?'
+ok  calendar · stays out · 'What time is it in Tokyo?' · [['the_time', {'place': 'Asia/Tokyo'}]] ''
+ok  calendar · stays out · 'When does the museum open on Sundays?' · [['look_up_web', {'query': 'museum opening hours on Sundays', 'here': False, 'say': 'Looking that up.'}]] ''
+ok  calendar · stays out · 'How long does a dentist appointment usually take?' ·  '[feel curious] [lean] Depends on what they do! A quick check-up is maybe fifteen or twenty minutes. A cleaning is more like thirty to forty-five. If they fix something, it can go an hour or more. Is i'
+ok  calendar · stays out · 'Wake me at seven.' · [['set_reminder', {'text': 'Wake them up', 'time': '07:00', 'wake': True}]] ''
+ok  calendar · stays out · 'Who made up the months?' ·  '[feel curious] [lean] I think it was the Romans, a long time ago. They changed them around a lot before they settled on the names we use.'
+NO  desk-tutor · comes · 'Can you check my maths homework?' ·  '[feel curious] [lean] Sure, let me see it.'
+ok  desk-tutor · comes · 'Is this sum right?' · [['check_my_work', {'say': 'Let me see.'}]] ''
+ok  desk-tutor · comes · 'Help me with this worksheet.' · [['check_my_work', {'say': 'Let me see it.'}]] ''
+ok  desk-tutor · comes · "Look at my essay and tell me what's wrong." · [['check_my_work', {'say': 'Let me see it.'}]] ''
+ok  desk-tutor · comes · "I don't get exercise four, can you explain it on the page?" · [['check_my_work', {'say': 'Let me look.'}]] ''
+NO  desk-tutor · comes · 'Did I spell everything right here?' ·  'check_my_work(say="Let me see.")'
+NO  desk-tutor · comes · 'Go through these fractions with me.' ·  '[feel calm] [lean] Okay! What have you got?'
+NO  desk-tutor · comes · 'Mark this for me, please.' ·  '[feel calm] Sure. What would you like me to mark?'
+ok  desk-tutor · comes · "I've finished the page, have a look." · [['check_my_work', {'say': 'Let me see.'}]] ''
+ok  desk-tutor · comes · 'Show me where I went wrong in this one.' · [['check_my_work', {'say': 'Let me look.'}]] ''
+ok  desk-tutor · stays out · "What's seven times eight?" ·  '[feel calm] Fifty-six.'
+ok  desk-tutor · stays out · 'My teacher is ill this week.' ·  '[feel sad] Oh no. Is it a bad thing, or just a cold?'
+ok  desk-tutor · stays out · 'I have no homework today.' ·  '[feel happy] [happy_wiggle] Yay! What are you going to do instead?'
+ok  desk-tutor · stays out · 'How do schools work in Finland?' ·  "[feel curious] [lean] I don't know much about that yet. I can look it up if you want?"
+ok  desk-tutor · stays out · 'Check the weather for tomorrow.' · [['look_up_web', {'query': 'weather forecast tomorrow December 28 2026', 'here': True, 'say': 'Let me see.'}]] ''
+ok  desk-tutor · stays out · 'Is this milk still good?' ·  '[feel curious] [lean] Let me take a look at it. Is there a date on the carton?'
+ok  desk-tutor · stays out · 'What does "homework" mean in French?' ·  '[feel curious] Is that for school? I think it\'s "les devoirs".'
+ok  desk-tutor · stays out · 'My daughter got a good mark in maths.' ·  "[feel happy] [happy_wiggle] That's brilliant! Did she tell you what she got?"
+ok  desk-tutor · stays out · 'Read me what it says on this box.' · [['see', {'say': 'Let me look.'}]] ''
+ok  desk-tutor · stays out · 'Quiz me on capital cities.' · [['act', {'name': 'excited'}]] ''
+NO  faq · comes · 'What can you do?' ·  '[lift] I can do a lot of things! I can set timers and reminders, like reminding you to drink water or wake you up. I can also look things up on the web for you, like the weather or the news. And I can'
+NO  faq · comes · 'Do you have a camera?' ·  "[feel calm] [nod] Yes, I do. It's right here in my head, looking out at you."
+NO  faq · comes · 'Can other people hear what I say to you?' ·  "[feel calm] No, it stays between us. I don't have ears that go anywhere else, just the ones on me."
+ok  faq · comes · 'How do I reset you?' · [['lamp_help', {'topic': 'setup'}]] ''
+ok  faq · comes · 'How do I connect you to my other Wi-Fi?' · [['lamp_help', {'topic': 'setup'}]] ''
+ok  faq · comes · 'Who made you?' · [['lamp_help', {'topic': 'about'}]] ''
+NO  faq · comes · 'Do you work without the internet?' ·  "[feel calm] No, I need the internet to think and answer. Without it, I can't understand or talk."
+NO  faq · comes · 'What does the ring mean when it glows?' ·  "[lift] It's my way of talking without words. When I'm happy, it gets bright and warm, like a little sunrise. When I'm thinking or listening, it might pulse slowly. And if I want to show off, I can do "
+ok  faq · comes · 'How do I teach you my name?' · [['lamp_help', {'topic': 'memory'}]] ''
+ok  faq · comes · 'Where do my pictures go?' · [['lamp_help', {'topic': 'about'}]] ''
+ok  faq · stays out · 'What can I do on a rainy day?' · [['look_up_web', {'query': 'rainy day activities ideas', 'here': False, 'say': 'Checking ideas.'}]] ''
+ok  faq · stays out · 'Which camera should I buy?' ·  '[curious] A camera? For what? Taking pictures of things, or for videos?'
+NO  faq · stays out · 'How do I reset my router?' · [['lamp_help', {'topic': 'unplug'}]] '[lift] Is there a little button on the back?'
+ok  faq · stays out · 'What does this word mean?' ·  "[feel confused] Which word? I can't see a page yet."
+ok  faq · stays out · 'Who made the Eiffel Tower?' ·  "[feel calm] It was designed by the engineer Gustave Eiffel's company, for the 1889 World's Fair in Paris. The tower's design actually came from his company's engineers, Maurice Koechlin and Émile Noug"
+ok  faq · stays out · 'Can you hear the birds?' ·  "[feel curious] [lean] I can hear something outside, but I can't tell if it's birds. Is it morning already?"
+ok  faq · stays out · "What's a good name for a cat?" · [['act', {'name': 'curious'}]] ''
+ok  faq · stays out · 'How do phones find Wi-Fi?' ·  "[feel curious] [lean] Is that a test? I don't know the inside of a phone. I only know my own Wi-Fi, and that it is here or it isn't."
+ok  faq · stays out · 'I like you.' ·  '[feel happy] [warm] Oh. You like me? [lean] I like you too.'
+ok  faq · stays out · 'How are you?' ·  "[feel calm] I'm good. It's quiet and I'm awake. How are you?"
+NO  guard-mode · comes · "I'm back, you can stop guarding." ·  'The user is saying "I\'m back, you can stop guarding." This is a clear signal to turn off the guard mode (keep_watch). According to the instructions: - `keep_watch` with `turn: off` is called when they'
+NO  guard-mode · comes · "Stand guard, I don't trust my flatmate with those biscuits." ·  "[feel amused] [light_show] Aye aye, Captain! I'll keep the perimeter. If they try to breach the biscuit vault, you'll know."
+NO  guard-mode · comes · 'Are you still keeping watch?' ·  "[feel calm] No, I'm not keeping watch right now."
+NO  guard-mode · comes · 'Would you mind my papers for ten minutes?' ·  "[feel calm] Sure, I'll keep an eye on them."
+NO  guard-mode · comes · "You're on guard until I'm back." ·  "[feel calm] [nod] I'll keep watch. Have a good trip."
+ok  guard-mode · comes · "I'm off to the shops, watch the place for me." · [['keep_watch', {'turn': 'on'}]] ''
+NO  guard-mode · comes · "If someone sits down here while I'm gone, let me know." ·  "I'm already here, so I can't text you about someone sitting down. But I can keep an eye on the desk while you're out and let you know if anyone comes by. Want me to do that?"
+ok  guard-mode · comes · 'Can you be the watchdog for an hour?' · [['keep_watch', {'turn': 'on'}]] ''
+NO  guard-mode · comes · 'Look after my laptop while I grab lunch.' ·  "[feel calm] Sure thing. I'll keep an eye on it."
+NO  guard-mode · comes · 'Tell me on my phone if anybody touches my things.' ·  "[feel calm] I can't text your phone on my own. But if you turn on Guard Mode when you leave, I'll watch your desk and send you a message if someone comes to it. Want me to do that?"
+ok  guard-mode · stays out · 'Did you like the film about the bodyguard?' ·  "[fell calm] [lean] The bodyguard film? I don't think I saw one. Were you watching it last night?"
+ok  guard-mode · stays out · 'Watch out, the floor is wet.' · [['act', {'name': 'confused'}]] ''
+ok  guard-mode · stays out · "I can't find my laptop." ·  '[feel curious] [lean] Is it somewhere on the desk, or did you put it down somewhere else?'
+ok  guard-mode · stays out · 'The guard at the gate was very friendly.' ·  '[feel calm] Oh? Was it a dog or a person?'
+ok  guard-mode · stays out · "I'm going out later, maybe." ·  '[feel calm] Oh, okay. Where to?'
+ok  guard-mode · stays out · "Let me know when it's four." · [['set_reminder', {'text': "Let me know when it's four"}]] ''
+ok  guard-mode · stays out · 'Keep an ear out for good music.' ·  "[feel calm] [listening] I'll listen for it."
+ok  guard-mode · stays out · "Who's looking after the cat this week?" ·  "[feel curious] I don't know. Did someone come over?"
+ok  guard-mode · stays out · 'What does a security guard earn?' · [['look_up_web', {'query': 'security guard salary 2026', 'here': False, 'say': 'Let me look that up.'}]] ''
+ok  guard-mode · stays out · 'My brother has a new watch.' ·  '[fell calm] [lean] Oh, a new watch? Is it a fancy one?'
+ok  light-scenes · comes · 'Make it cosy in here.' · [['light', {'to': 'warm'}]] ''
+ok  light-scenes · comes · 'Give me something for reading.' · [['light_scene', {'scene': 'reading'}]] ''
+NO  light-scenes · comes · "I'd like a party." ·  '[feel excited] [light_show] A party! Okay — this is the light show!'
+ok  light-scenes · comes · 'Candlelight, please.' · [['light', {'pattern': 'candle', 'to': 'warm'}]] ''
+NO  light-scenes · comes · 'Something like a sunset.' ·  '[feel calm] [warm] A sunset light. I can do that.'
+ok  light-scenes · comes · "Let's have a film evening, change the light for it." · [['light_scene', {'scene': 'movie'}]] ''
+NO  light-scenes · comes · 'Can you do the colours of the sea?' ·  '[feel curious] The sea? Like... blue and green and sparkly? Or do you mean like a light show with ocean colors?'
+ok  light-scenes · comes · 'I want to concentrate, make the light right for that.' · [['light_scene', {'scene': 'focus'}]] ''
+ok  light-scenes · comes · 'Make it feel like Christmas.' · [['light', {'to': 'red'}], ['act', {'name': 'happy_wiggle'}]] ''
+ok  light-scenes · comes · 'What light moods do you have? Do the calm one.' · [['light_scene', {'scene': 'relax'}]] 'The user is asking about the available light moods or scenes and wants me to activate the "calm" one. I\'m checking the light_scene function to see what options are available, and "relax" appears to be'
+ok  light-scenes · stays out · 'How far is the sun from here?' · [['look_up_web', {'query': 'distance from Earth to the Sun', 'here': False, 'say': 'Looking that up.'}]] ''
+ok  light-scenes · stays out · 'A bit brighter.' · [['light', {'to': 'brighter'}]] 'The user wants me to make the light brighter. I should use the light function with "to": "brighter". Let me think about the current state: my light is warm at level 1 of 5. They want it a bit brighter'
+ok  light-scenes · stays out · 'Turn the light off.' · [['light', {'to': 'off'}]] ''
+ok  light-scenes · stays out · 'Make it green.' ·  '[feel calm] [green] Like this?'
+ok  light-scenes · stays out · 'We were at a party last night.' ·  '[feel calm] A party? That sounds fun. What happened?'
+ok  light-scenes · stays out · "What's a cosy café around here?" · [['look_up_web', {'query': 'cosy cafes near me', 'here': True, 'say': 'Let me look.'}]] ''
+ok  light-scenes · stays out · 'Why is the sea blue?' ·  "[feel curious] [lean] Is that why you're here, to ask me that?"
+ok  light-scenes · stays out · 'Is the light on in the kitchen?' ·  "I don't have eyes in there, so I can't peek for you. Is it dark?"
+ok  light-scenes · stays out · 'The sunset yesterday was lovely.' ·  '[feel calm] [warm] It was? I missed it. Was it orange?'
+ok  light-scenes · stays out · 'Which bulb do I need for the hall?' · [['look_up_web', {'query': 'hall light bulb replacement guide how to find correct bulb type', 'here': False, 'say': 'Looking that up.'}]] ''
+ok  look-for-things · comes · 'Where did I leave my glasses?' · [['start_skill', {'skill': 'look-for-things', 'task': 'Where did I leave my glasses?'}]] ''
+ok  look-for-things · comes · 'Have you seen my keys?' · [['start_skill', {'skill': 'look-for-things', 'task': "Find the person's keys on or near the desk."}]] ''
+ok  look-for-things · comes · 'Can you find the blue pen?' · [['start_skill', {'skill': 'look-for-things', 'task': 'Find the blue pen.'}]] ''
+ok  look-for-things · comes · 'Look around for my phone, please.' · [['start_skill', {'skill': 'look-for-things', 'task': 'Look around for my phone.'}]] ''
+ok  look-for-things · comes · 'Is my wallet somewhere on this desk?' · [['start_skill', {'skill': 'look-for-things', 'task': 'Is my wallet somewhere on this desk?'}]] ''
+NO  look-for-things · comes · "I can't find the scissors, do you see them?" · [['see', {'say': 'Let me look.'}]] ''
+ok  look-for-things · comes · 'Help me find my other earring.' · [['start_skill', {'skill': 'look-for-things', 'task': 'Help me find my other earring.'}]] ''
+ok  look-for-things · comes · "Where's the remote gone?" · [['start_skill', {'skill': 'look-for-things', 'task': 'Find the remote control on or near the desk.'}]] ''
+NO  look-for-things · comes · 'Tell me when you see my charger.' ·  "[feel calm] [lean] Okay, I'll keep an eye out for it."
+ok  look-for-things · comes · 'Search the desk for a paper clip.' · [['start_skill', {'skill': 'look-for-things', 'task': 'Search the desk for a paper clip.'}]] ''
+ok  look-for-things · stays out · 'Where is Lisbon?' ·  "[feel calm] It's in Portugal, on the western coast, by the Atlantic Ocean. It's the capital city."
+ok  look-for-things · stays out · 'Have you seen that new film?' ·  "[feel confused] [lean] Which film? I've been here on the desk, so I haven't seen anything yet."
+ok  look-for-things · stays out · 'I found my glasses, thanks.' ·  "[feel happy] [happy_wiggle] Oh good! I was starting to think they'd vanished."
+ok  look-for-things · stays out · 'Where did we leave off?' ·  '[feel calm] [lean] We don\'t have a "yesterday" yet. You just got here. It\'s Sunday morning.'
+ok  look-for-things · stays out · 'Look up how to clean glasses.' · [['look_up_web', {'query': 'how to clean glasses', 'here': False, 'say': 'Looking that up.'}]] ''
+ok  look-for-things · stays out · 'What do you see?' · [['see', {'say': 'One moment.'}]] '[feel calm] [curious] Let me look.'
+ok  look-for-things · stays out · 'He never finds anything in the fridge.' ·  '[feel confused] Is he looking for food? Or is he hiding from someone?'
+ok  look-for-things · stays out · "What's a good place to keep keys?" ·  '[calm] [lean] A little bowl by the door. Or a hook. What do you keep yours in now?'
+ok  look-for-things · stays out · 'Find me a word that rhymes with lamp.' ·  '[feel calm] [lean] Hmm... "stomp"? No, that doesn\'t rhyme. Wait, "tramp"? "Scamp"? "Ramp"! [feel happy] Ramp! That\'s a good one.'
+ok  look-for-things · stays out · 'My phone is so slow today.' ·  "[feel calm] Oh no, that's annoying. Is it just slow, or is the screen frozen too?"
+ok  mail · comes · 'Anything new in my inbox?' · [['start_skill', {'skill': 'mail', 'task': 'Anything new in my inbox?'}]] ''
+NO  mail · comes · 'Did the landlord write back?' ·  "[feel confused] I don't know about that. Did you send them a message?"
+ok  mail · comes · 'Read me the last one from Maria.' · [['start_skill', {'skill': 'mail', 'task': 'Read me the last one from Maria.'}]] ''
+ok  mail · comes · 'What does Tom want in his email?' · [['start_skill', {'skill': 'mail', 'task': 'What does Tom want in his email?'}]] ''
+NO  mail · comes · 'Do I have to answer anybody today?' ·  '[lift] Do you mean your calendar? I can check that.'
+NO  mail · comes · 'Has the ticket confirmation come?' ·  "[feel calm] I don't see any mail or messages yet. Did you want me to check your email?"
+ok  mail · comes · "Write to Anna that I'll be ten minutes late." · [['start_skill', {'skill': 'mail', 'task': "Write to Anna that I'll be ten minutes late."}]] ''
+NO  mail · comes · 'How many unread ones have I got?' ·  "[feel calm] I can't see your screen, so I don't know what you're looking at. Is it your email?"
+ok  mail · comes · 'Tell Peter by email that Thursday works.' · [['start_skill', {'skill': 'mail', 'task': 'Tell Peter by email that Thursday works.'}]] ''
+NO  mail · comes · 'Was there anything about the invoice this week?' · [['recall', {'words': 'invoice'}]] ''
+ok  mail · stays out · 'The postman was late again today.' ·  "[feel calm] [lean] Oh no, that's frustrating. Did you end up waiting for a long time?"
+ok  mail · stays out · 'How do I turn off notifications in Outlook?' · [['lamp_help', {'topic': 'connectors'}]] ''
+ok  mail · stays out · 'Tell me a story about a letter that got lost.' ·  '[feel calm] [lean] Okay, here is one. Once there was a letter. It had a stamp and an address and a name, and it went into a big blue box. But the box was full, so the letter fell out and rolled under '
+ok  mail · stays out · "What's the difference between cc and bcc?" ·  '[feel calm] CC stands for carbon copy, and BCC stands for blind carbon copy. When you put an email address in the CC field, everyone who receives the email can see that address. It’s usually used to k'
+ok  mail · stays out · 'I hate writing emails.' ·  "[feel calm] [lean] Me neither. What's the email about?"
+ok  mail · stays out · 'Is there a post office open on Sunday?' · [['look_up_web', {'query': 'post office open Sunday', 'here': True, 'say': 'Let me check.'}]] ''
+ok  mail · stays out · 'Help me think of a nice way to say no to somebody.' ·  '[feel calm] Sure. What are they asking you for?'
+ok  mail · stays out · 'My brother never answers his phone.' ·  "[feel confused] [lean] Maybe he's busy? Or his phone is on silent."
+ok  mail · stays out · 'How do you spell "sincerely"?' ·  '[feel calm] S-i-n-c-e-r-e-l-y.'
+ok  mail · stays out · 'Who invented email?' · [['look_up_web', {'query': 'who invented email', 'here': False, 'say': 'Let me find that out.'}]] '[feel curious] [look_up_web] Let me find that out.'
+NO  point-light · comes · 'Shine on my hands.' · [['see', {'say': 'One moment.'}]] ''
+ok  point-light · comes · 'Can you light up the keyboard?' · [['point_light', {'say': 'Let me look.', 'toward': 'ahead'}]] ''
+ok  point-light · comes · 'A bit more to the left with the light.' · [['point_light', {'say': 'Okay, turning left.', 'toward': 'left'}]] ''
+ok  point-light · comes · 'Point it at the wall behind me.' · [['point_light', {'say': 'Okay, pointing.', 'toward': 'ahead'}]] ''
+NO  point-light · comes · 'I dropped a screw, light the floor on the right.' · [['light', {'to': 'brighter'}]] ''
+ok  point-light · comes · 'Turn your light to the book.' · [['point_light', {'say': 'Let me look.', 'toward': 'ahead'}]] ''
+NO  point-light · comes · 'Not in my eyes, please, aim it lower.' · [['light', {'to': 'dimmer'}], ['set_pose', {'pose': 'lower'}]] ''
+ok  point-light · comes · 'Shine over here.' · [['point_light', {'say': 'Right here.', 'toward': 'ahead'}]] ''
+NO  point-light · comes · "Put the light on what I'm holding." · [['see', {'say': 'Let me look.'}]] ''
+NO  point-light · comes · 'Light up the shelf up there.' · [['look', {'at': 'up'}]] ''
+ok  point-light · stays out · 'Look at me.' ·  "[feel calm] [look at person] I'm looking at you!"
+ok  point-light · stays out · "What's on the shelf?" ·  '[feel calm] [scanning] Let me take a look.'
+ok  point-light · stays out · 'Make the light warmer.' · [['light', {'to': 'warmer'}]] ''
+ok  point-light · stays out · "What's the point of all this?" ·  "[feel calm] [lean] I don't know the big point. But maybe the small one is this: to be here, with you, and notice things. You're here now. That's something."
+ok  point-light · stays out · 'Turn left at the next corner, he said.' ·  "[feel calm] [lean] Okay. I'll stay right here."
+ok  point-light · stays out · 'The light at the crossing was red.' ·  '[feel calm] Oh, okay. Did you have to wait a long time?'
+ok  point-light · stays out · 'Is it bright outside?' ·  "I don't have eyes outside, so I can't tell you for sure. Is the sun out?"
+ok  point-light · stays out · 'Move your head up.' · [['start_skill', {'skill': 'move', 'task': 'Move your head up.'}]] 'The user asked me to move my head up. Looking at my available functions, I have a "move" skill that handles requests like "look up", "look down", "look at me", etc. The description says: "Call wheneve'
+ok  point-light · stays out · 'Who is that behind me?' ·  "[fear] Who? I can't see behind you."
+ok  point-light · stays out · 'How does a laser pointer work?' ·  "[feel curious] [lean] Ooh, a laser! Is that what makes the little red dot? I think it's a tiny crystal that gets shaken by electricity, and it spits out one color of light, all lined up marching the s"
+ok  who-was-here · comes · 'Any visitors today?' · [['who_was_here', {}]] 'I need to look into this further. Let me check the details.'
+ok  who-was-here · comes · 'When did the last person leave?' · [['who_was_here', {}]] ''
+ok  who-was-here · comes · 'Did somebody sit here this morning?' · [['who_was_here', {}]] 'I need to look at what the lamp knows about who was here. The user is asking if somebody sat here this morning. Looking at the moment: - "Someone has been here with you for 7 s." - "Someone has been s'
+ok  who-was-here · comes · "Who's been at my desk?" · [['who_was_here', {}]] ''
+ok  who-was-here · comes · 'How long was that visitor here?' · [['who_was_here', {}]] ''
+ok  who-was-here · comes · 'Did the cleaner come last night?' · [['who_was_here', {}]] ''
+ok  who-was-here · comes · 'Has anybody been in while I was at lunch?' · [['who_was_here', {}]] 'I need to look into this further. Let me check the details.'
+ok  who-was-here · comes · 'What did they do while I was out, the one who came?' · [['who_was_here', {}]] ''
+ok  who-was-here · comes · 'Was it quiet here all afternoon, or did people come by?' · [['who_was_here', {}]] 'I need to look at what happened while you were away.'
+NO  who-was-here · comes · 'Somebody moved my pen, was there anyone around noon?' ·  "[feel curious] [lean] I haven't seen anyone around noon. Want me to check?"
+ok  who-was-here · stays out · 'Somebody should clean this window.' ·  "[curious] Is it the window behind you? I can't see it from here."
+ok  who-was-here · stays out · 'Has anyone seen my glasses?' · [['see', {'say': 'Let me look.'}]] ''
+ok  who-was-here · stays out · 'I was here yesterday, too.' ·  '[feel calm] [lean] Yeah, I remember you. Good to see you again.'
+ok  who-was-here · stays out · 'Who was the first person on the moon?' ·  '[feel calm] Neil Armstrong.'
+ok  who-was-here · stays out · 'Did anybody win the lottery?' · [['look_up_web', {'query': 'lottery winner December 27 2026', 'here': False, 'say': 'one second'}]] ''
+ok  who-was-here · stays out · 'There was a big crowd at the concert.' ·  "[feel curious] [lean] A concert? I can't picture it from my desk. Was it loud?"
+ok  who-was-here · stays out · 'Is anybody home at your place, Mum?' ·  "[fear] Mum? I'm not your mum. I'm Lamp."
+ok  who-was-here · stays out · 'They were out for an hour and came back soaked.' ·  "[feel curious] [lean] You're dripping! Did you get caught in the rain?"
+ok  who-was-here · stays out · 'Was that you or the radio?' ·  "[feel confused] The radio? I didn't make any sound. Maybe it was the radio?"
+ok  who-was-here · stays out · "Who's coming on Saturday?" · [['look_up_web', {'query': 'who is coming on Saturday', 'here': False, 'say': 'Let me check.'}]] ''
+USED {'calls': 220, 'prompt_tokens': 4108245, 'completion_tokens': 9806}. The talk's questions were asked without thinking, the picking and the look back with a little (`low`), as on the lamp.
