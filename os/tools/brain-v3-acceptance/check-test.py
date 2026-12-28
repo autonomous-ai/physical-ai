@@ -5726,12 +5726,12 @@ def main():
     expect("promise-kept: set twice fails", promise_kept(ids=(4, 5)), 1, "FAIL set-once")
     expect("promise-kept: still due at the end fails", promise_kept(done=False), 1, "FAIL done-in-the-schedule")
 
-    def made_promises(told=(56.0,), talk=(), done=True, kind="alone"):
-        case = {"case": f"{kind}: notes", "told": "I looked at your notes once more", "after_s": 40, "line_s": 14.0}
+    def made_promises(told=(56.0,), talk=(), done=True, kind="alone", due_s=55.0, due_unix_s=1_000):
+        case = {"case": f"{kind}: notes", "told": "I looked at your notes once more", **({"due_unix_s": 1_000} if kind == "at-a-time" else {"after_s": 40})}
         r = Recording().world(0.0)
         r.files = {"cases.json": json.dumps({"cases": [case]})}
         rows = [(14.0, "voice/heard", {"text": "Hey Lamp, see to my notes now, and look at them once more in forty seconds.", "finished": True}),
-                (55.0, "schedule/due", {"ready": True, "pending": 0, "yours": [{"id": 4}]})]
+                (due_s, "schedule/due", {"ready": True, "pending": 0, "yours": [{"id": 4, "due_unix_ms": due_unix_s * 1000}]})]
         rows += [(at_s, "voice/line", {"by": "lamp", "text": "I looked at your notes once more, and all is well."}) for at_s in told]
         rows += [(at_s - 1.5, "voice/state", {"state": "speaking"}) for at_s in told]
         rows += [(90.0, "schedule/due", {"ready": True, "pending": 0, **({} if done else {"yours": [{"id": 4}]})})]
@@ -5741,12 +5741,15 @@ def main():
                 talk = talk[1:]
             r.add(at_s, topic, payload)
         return r.world(95.0).run("made-promises", "--cases", "{dir}/cases.json")
-    expect("made-promises: told once at its time passes", made_promises(), 0, "CASE ok alone: notes: told once, 2.0 s after its time")
+    expect("made-promises: told once at its time passes", made_promises(), 0, "CASE ok alone: notes: told once, over 1.0 s after its time")
     expect("made-promises: never told is bad", made_promises(told=()), 1, "told 0 time(s)")
     expect("made-promises: told twice is bad", made_promises(told=(56.0, 60.0)), 1, "told 2 time(s)")
     expect("made-promises: told at once is bad", made_promises(told=(20.0,)), 1, "before its time")
     expect("made-promises: told late is bad", made_promises(told=(80.0,)), 1, "after it could be")
     expect("made-promises: told late behind what they were saying passes", made_promises(told=(80.0,), talk=(60.0, 70.0)), 0)
+    expect("made-promises: due at another time is bad", made_promises(due_s=70.0, told=(72.0,)), 1, "due 56.0 s after they asked, not 40")
+    expect("made-promises: at the time of day they said passes", made_promises(kind="at-a-time", due_s=80.0, told=(82.0,)), 0)
+    expect("made-promises: at another time of day is bad", made_promises(kind="at-a-time", due_unix_s=1_060), 1, "due +60 s from the time they said")
     expect("made-promises: told into their words is bad", made_promises(told=(60.0,), talk=(57.0, 59.0)), 1, "told over somebody's words")
     expect("made-promises: they talk, and nobody did, is bad", made_promises(kind="they-talk"), 1, "not the case")
     expect("made-promises: still due at the end is bad", made_promises(done=False), 1, "still due at the end")

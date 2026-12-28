@@ -893,7 +893,7 @@ def promises(number, now_s=None):
         turns += [{"role": "user", "when": f"see to my {thing} now", "first_ms": 300, "calls": [{"name": "start_agent_task", "arguments": {"task": line}}]},
                   {"role": "tool", "when": "Nothing of it is set for a later time", "first_ms": 300, "calls": [call]}]
         looks.append({"when": text, "holds": ["they asked you to do this at"], "role": "user", "again": True, "first_ms": 400, "say": told + ", and all is well."})
-        cases.append({"case": f"{kind}: {thing}", "told": told, "after_s": first - now_s - at_s if kind == "at-a-time" else 40, "line_s": at_s})
+        cases.append({"case": f"{kind}: {thing}", "told": told, **({"due_unix_s": first} if kind == "at-a-time" else {"after_s": 40})})
         due = first - now_s if kind == "at-a-time" else at_s + 40
     events += {"schedule-gone": [(30, "restart pai-schedule 3")], "mind-gone": [(30, "restart pai-mind 4")],
                "both-gone": [(30, "restart pai-schedule 3"), (31, "restart pai-mind 4")], "they-talk": [(51, "speak 60 So I told her that we could go on Friday, if the weather holds.")],

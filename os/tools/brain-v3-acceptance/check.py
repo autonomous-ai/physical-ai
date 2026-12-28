@@ -2762,7 +2762,12 @@ def scene_made_promises(messages, report, args, requests):
     said = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp"]
     talking = [m.at_us for m in on(messages, "world/state")
                if m.payload.get("someone_talking") or any(one.get("speaking") for one in m.payload.get("people") or [])]
-    for case in the_cases(report, args):
+    # When each was due, by the schedule's own word, the first asked for first.
+    offered = {}
+    for m in dues:
+        for one in m.payload.get("yours") or []:
+            offered.setdefault(one["id"], (m.at_us, one.get("due_unix_ms", 0) / 1000))
+    for nth, case in enumerate(the_cases(report, args)):
         thing, wrong = case["case"].split(": ")[1], []
         line = next((m for m in lines if f"see to my {thing}" in m.payload["text"].lower()), None)
         told = [m for m in said if case["told"].lower() in str(m.payload.get("text")).lower()]
@@ -2771,12 +2776,17 @@ def scene_made_promises(messages, report, args, requests):
             continue
         if len(told) != 1:
             wrong.append(f"told {len(told)} time(s)")
-        if told:
-            due_us = line.at_us + case["after_s"] * 1e6
+        due_us, due_unix_s = [*offered.values(), *[(None, None)] * (nth + 1)][nth]
+        if due_us is None:
+            wrong.append("never due")
+        elif "after_s" in case and not 0 <= (due_us - line.at_us) / 1e6 - case["after_s"] <= 5:
+            wrong.append(f"due {(due_us - line.at_us) / 1e6:.1f} s after they asked, not {case['after_s']}")
+        elif "due_unix_s" in case and due_unix_s != case["due_unix_s"]:
+            wrong.append(f"due {due_unix_s - case['due_unix_s']:+.0f} s from the time they said")
+        if told and due_us is not None:
             quiet_us = max([due_us, *(at for at in talking if at < told[0].at_us)])
             early, late = (due_us - told[0].at_us) / 1e6, (told[0].at_us - quiet_us) / 1e6
-            # A time of day is a whole minute of the host's clock, which the scene knows to a second or two.
-            if early > 3:
+            if early > 0:
                 wrong.append(f"told {early:.1f} s before its time")
             if late > 15:
                 wrong.append(f"told only {late:.1f} s after it could be")
@@ -2787,7 +2797,7 @@ def scene_made_promises(messages, report, args, requests):
                 wrong.append("nobody spoke as it fell due: not the case")
         if dues and dues[-1].payload.get("yours"):
             wrong.append("still due at the end")
-        one_case(report, case["case"], wrong, f"told once, {(told[0].at_us - line.at_us) / 1e6 - case['after_s']:.1f} s after its time" if told else "")
+        one_case(report, case["case"], wrong, f"told once, over {(told[0].at_us - due_us) / 1e6:.1f} s after its time" if told and due_us else "")
 
 
 def scene_due_no_model(messages, report, args, requests):
