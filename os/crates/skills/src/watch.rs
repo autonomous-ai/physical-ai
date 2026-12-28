@@ -359,12 +359,12 @@ fn built_in_not_watching() -> String {
 
 /// `watching` for a `[watch.words]` from before it (28 Dec), as those below.
 fn built_in_watching() -> String {
-    "You're keeping watch for them. Say so in one short line.".into()
+    "You're keeping watch, for whoever turned it on. Say so in one short line.".into()
 }
 
 /// `waiting` for a `[watch.words]` from before it (28 Dec), as those below.
 fn built_in_waiting() -> String {
-    "You're keeping watch for them, and whoever comes counts once the desk has been empty. Say so in one short line.".into()
+    "You're keeping watch, for whoever turned it on, and who comes counts once the desk has been empty. Say so in one short line.".into()
 }
 
 /// `unshown` for a `[watch.words]` from before it (28 Dec), as those below.
@@ -379,7 +379,7 @@ fn built_in_unseeing() -> String {
 
 /// `now_paused` for a `[watch.words]` from before it (28 Dec), as those below.
 fn built_in_now_paused() -> String {
-    "Keeping watch is paused, as their own light is over your mark: it goes on when somebody asks you for it aloud. Say so in one short line.".into()
+    "Keeping watch is paused, as a light somebody chose is over your mark: it goes on when it is asked for aloud. Say so in one short line.".into()
 }
 
 /// `visit_many` for a `[watch.words]` from before it (#2562).

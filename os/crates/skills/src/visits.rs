@@ -112,7 +112,7 @@ impl Words {
             still_heard_many: "- {who} have been heard near the lamp, not seen, for {long}, since {when}, and still is".into(),
             unseen: "- it could not see or hear the room for {long}, {when}".into(),
             not_seeing: "- it has not been able to see the room since {when}".into(),
-            nobody_else: "- nobody else was at the lamp in that time".into(),
+            nobody_else: "- it saw nobody else at the lamp in that time".into(),
             begins: built_in_begins(),
             missed: built_in_missed(),
             ago: "{long} ago".into(),
@@ -524,7 +524,7 @@ mod tests {
                 told.push_str(&line);
             }
             if count == 0 {
-                told.push_str("\n- nobody else was at the lamp in that time");
+                told.push_str("\n- it saw nobody else at the lamp in that time");
             }
             told
         }
@@ -629,7 +629,7 @@ mod tests {
             "- someone has been heard near the lamp, not seen, for",
             "- it could not see or hear the room for 6 min, ",
             "- it has not been able to see the room since",
-            "- nobody else was at the lamp in that time",
+            "- it saw nobody else at the lamp in that time",
             "over the last 2 h 15 min",
             "over the last 12 h",
             "under a minute ago",
@@ -754,7 +754,7 @@ mod tests {
         said(&mut alone, &[(0, 100)], &[], 100);
         let told = alone.told(100 * S, 60 * M, ago(100 * S), &own_words());
         assert!(
-            told.ends_with("and still is\n- nobody else was at the lamp in that time"),
+            told.ends_with("and still is\n- it saw nobody else at the lamp in that time"),
             "{told}"
         );
     }
