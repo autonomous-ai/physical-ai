@@ -50,5 +50,25 @@ class Acts(unittest.TestCase):
         self.assertIn("| memory | 90 | 1250 | 1 |", text)
         self.assertIn("| own lines | 3 | 4 | 0 |", text)
 
+    def test_what_it_waited_for(self):
+        bus, journal = answer(1, 10_000, [], 4_900, [(4_022, 4_800, 5_000)], {"world": 2, "memory": 20})
+        ended = 1_798_000_016.3
+        journal = [f"{ended:.3f} lamp pai-mind[1]: " + one.split("pai-mind[1]: ", 1)[1] for one in journal]
+        between = [f"{ended - 5.8:.3f} lamp pai-mind[1]: pai-mind: line l-1: its talk was begun beside the question, 1029 ms ago\n",
+                   f"{ended - 5.7:.3f} lamp pai-mind[1]: pai-mind: line l-1: the talk begun beside the question is thrown away: other_words\n",
+                   f"{ended - 1.8:.3f} lamp pai-mind[1]: pai-mind: of 1 rests kept from before they want: none\n"]
+        for waits in (None, "the talk begun 0 ms, the same request 0 ms, their answer 0 ms, the rest 4000 ms, not to be heard 1 ms"):
+            with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as out:
+                more = [f"{ended:.3f} lamp pai-mind[1]: pai-mind: waits for l-1: {waits}\n"] if waits else []
+                for name, rows in (("bus.jsonl", [json.dumps(one) + "\n" for one in bus]), ("journal.txt", between + journal + more)):
+                    with open(os.path.join(folder, name), "w") as file:
+                        file.writelines(rows)
+                sys.argv = ["acts.py", "--journal", os.path.join(folder, "journal.txt"), folder]
+                A.main()
+            if waits:
+                self.assertIn("| the rest | 1 of 1 | 4000 | 4000 |", out.getvalue())
+            else:
+                self.assertRegex(out.getvalue(), r"4022 ms  l-1: \+0 begun beside the question 1029; \+100 thrown away other_words; \+4000 of the rests kept from before 1 none")
+
 
 unittest.main()

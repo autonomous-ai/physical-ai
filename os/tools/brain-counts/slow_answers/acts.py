@@ -18,6 +18,7 @@ spec.loader.exec_module(S)
 LINE = re.compile(r"pai-mind: line (\S+): [a-z_ ]+; first words (?:(\d+) ms|none), the end (\d+) ms after it came; (\d+) acts(.*)")
 ROUND = re.compile(r"; model \d+: asked at (\d+) ms, (?:begun at (\d+) ms|not begun), (?:done at (\d+) ms|not done)")
 READS = re.compile(r"pai-mind: reads for (\S+): (.*)")
+WAITS = re.compile(r"pai-mind: waits for (\S+): (.*)")
 READ = re.compile(r"([a-z ]+) (\d+) ms")
 
 
@@ -35,6 +36,38 @@ def told(names):
                 if found:
                     reads.setdefault(found[1], {name.strip(" ,"): int(ms) for name, ms in READ.findall(found[2])})
     return lines, reads
+
+
+def waited(names):
+    """By line, how long each wait for an answer took before the first question (since the build of 29 Dec; none in an older journal)."""
+    found = {}
+    for name in names:
+        with (gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace")) as file:
+            for text in file:
+                if one := WAITS.search(text):
+                    found.setdefault(one[1], {name.strip(" ,"): int(ms) for name, ms in READ.findall(one[2])})
+    return found
+
+
+SAYS = (("begun beside the question", re.compile(r"its talk was begun beside the question, (\d+) ms ago")), ("thrown away", re.compile(r"(?:thrown away|let go)\b\W*(\w+)")),
+        ("of the rests kept from before", re.compile(r"of (\d+) rests kept from before they want: (\w+)")), ("whether they want the rest isn't known", re.compile(r"whether they want the rest isn't known")),
+        ("not to be heard", re.compile(r"not to be heard, known before")), ("its yes waits", re.compile(r"its yes waits")), ("the model isn't there", re.compile(r"the model's|didn't answer|no answer")))
+
+
+def meanwhile(names, late):
+    """For each late answer, told by its line's end in the journal: what kinds of line `pai-mind` wrote between its beginning and its first question. Kinds and times, never a text."""
+    out = []
+    for name in names:
+        with (gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace")) as file:
+            told_ = [(float(one[1]) * 1000, one[2]) for one in (re.match(r"(\d+\.\d+) .*?pai-mind\[\d+\]: (.*)", text) for text in file) if one]
+        for at, text in told_:
+            one = LINE.search(text)
+            if not one or one[1] not in late:
+                continue
+            began, asked = at - int(one[3]), int(ROUND.findall(one[5])[0][0])
+            kinds = [(when - began, kind, "".join(part[:12] + " " for part in got.groups() if part)) for when, said in told_ if began - 50 <= when <= began + asked + 80 for kind, how in SAYS if (got := how.search(said))]
+            out.append((asked, one[1], kinds))
+    return out
 
 
 def acted(rows):
@@ -116,12 +149,23 @@ def main():
         for one in late:
             name = max(reads[one["line"]], key=reads[one["line"]].get)
             worst[name if reads[one["line"]][name] >= asked(one) / 2 else "something else"] += 1
+        waits = waited(args.journal)
         for name in names:
             took = [reads[one["line"]].get(name, 0) for one in have]
             print(f"| {name} | {middle(took)} | {middle(took, 0.9)} | {worst[name]} |")
         print(f"| *none of them: less than half of the wait* | | | {worst['something else']} |")
         for one in sorted(late, key=asked)[-12:]:
-            print(f"  {S.clock(one['at'])}  asked at {asked(one)} ms: " + ", ".join(f"{name} {ms}" for name, ms in reads[one["line"]].items() if ms >= 20) + f"   {one['line'][-22:]}")
+            print(f"  {S.clock(one['at'])}  asked at {asked(one)} ms: " + (", ".join(f"{name} {ms}" for name, ms in waits.get(one["line"], {}).items() if ms >= 20) + " | " if waits else "") + ", ".join(f"{name} {ms}" for name, ms in reads[one["line"]].items() if ms >= 20) + f"   {one['line'][-22:]}")
+        if waits:
+            some = [waits[one["line"]] for one in have if one["line"] in waits]
+            print("\n| waits for an answer | in how many over 0.2 s | mean of those, ms | the longest |\n|---|---:|---:|---:|")
+            for name in some[0]:
+                took = [one[name] for one in some if one.get(name, 0) > 200]
+                print(f"| {name} | {len(took)} of {len(some)} | {sum(took) / max(len(took), 1):.0f} | {max(took, default=0)} |")
+        elif late:
+            print("\nwhat `pai-mind` wrote while it waited, by kind, ms after it began:")
+            for ms, line, kinds in sorted(meanwhile(args.journal, {one["line"] for one in late})):
+                print(f"  {ms} ms  {line[-22:]}: " + ("; ".join(f"+{when:.0f} {kind} {what}".rstrip() for when, kind, what in kinds) or "nothing of these kinds"))
 
 
 if __name__ == "__main__":
