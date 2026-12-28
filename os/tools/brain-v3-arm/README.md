@@ -41,8 +41,9 @@ change, the updater resumes. If it stops after the switch begins, use `back` and
   stopping, stay clear. The switch waits up to 225 seconds for it to settle. If it times out
   before taking the trial off, use `check`, then retry `back` once it settles. Restarting also ends the trial.
   The trial pauses automatic updates, including the rollback timer. `back` removes only the updater
-  masks the trial created and starts only what was running before. Once systemd takes the switch,
-  a lost SSH connection does not interrupt it. Reconnect and run `check` to see the result.
+  masks the trial created and starts only what was running before. Once the build has been sent, the lamp
+  makes its backup and switches by itself: **a lost SSH connection no longer ends an `on`. Stay clear of
+  the arm** until you have reconnected and `check` has answered.
   Both return paths leave changes to the lamp's data in place. Older software may set newer files aside.
   The backup is for recovery and is never automatically restored.
 
