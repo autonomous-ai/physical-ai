@@ -1,0 +1,20 @@
+9990 moments, 50 picked; the lamp itself thought something new in 28 of them
+| | chain | steps | a new thought | moves or says something |
+|---|---:|---:|---:|---:|
+| now | 1 | 25 | 15 | 0 |
+| lead | 1 | 25 | 17 | 0 |
+| nonote | 1 | 25 | 16 | 0 |
+| both | 1 | 25 | 20 | 0 |
+| now | 2 | 25 | 8 | 0 |
+| lead | 2 | 25 | 11 | 0 |
+| nonote | 2 | 25 | 5 | 0 |
+| both | 2 | 25 | 15 | 0 |
+| now | 3 | 25 | 14 | 0 |
+| lead | 3 | 25 | 19 | 0 |
+| nonote | 3 | 25 | 18 | 0 |
+| both | 3 | 25 | 17 | 0 |
+| now | 4 | 25 | 15 | 0 |
+| lead | 4 | 25 | 4 | 0 |
+| nonote | 4 | 25 | 10 | 0 |
+| both | 4 | 25 | 9 | 0 |
+now: new in 52 of 100 · lead: new in 51 of 100 · nonote: new in 49 of 100 · both: new in 61 of 100
