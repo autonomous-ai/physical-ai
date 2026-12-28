@@ -511,9 +511,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13006: a failed fold warns people to keep their hands clear in prepare-unplug.
         // #13006: bedtime-morning holds the light at two fifths of the day's.
         // #13038: the body owns the guarded fold. No installable files for it remain in the bundle.
+        // #13038: the night is the lamp's own, by its owner's quiet hours. The skill that had it leaves the bundle.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "c908753eadc47d2c338271dd6860ba7047262bb334b072071aa922085958b6b8",
+            "329e43b6e815e95378526f1ee7619e6362ba2c7bb29dcaf1b308682efe411867",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.

@@ -449,7 +449,6 @@ fn every_skill_folder_says_its_kind_and_version() {
         named(SkillKind::Core),
         [
             "act-it-out",
-            "bedtime-morning",
             "calendar",
             "faq",
             "light-out",
@@ -12256,7 +12255,6 @@ fn a_skill_only_a_persons_word_starts_is_never_picked() {
         unpicked,
         [
             "ask-grok",
-            "bedtime-morning",
             "desk-tutor",
             "faq",
             "guard-mode",

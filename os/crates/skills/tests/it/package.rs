@@ -37,8 +37,14 @@ fn copy(from: &Path, to: &Path) {
 fn copied(dir: &Path, name: &str, from: &str, to: &str) -> PathBuf {
     let skill = dir.join(name);
     let own = a_core_skill();
+    // One that a lamp may still have, and the product no longer brings.
+    let before = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(name);
     let of = if own.ends_with(name) {
         own
+    } else if before.is_dir() {
+        before
     } else {
         skills_root().join(name)
     };

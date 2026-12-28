@@ -3710,29 +3710,34 @@ fn a_volume_the_night_keeps_low_says_so_and_until_when() {
         (bus.publisher_declared(SpeakerVolume::TOPIC, &volume, SpeakerVolume::SOURCE)).unwrap();
     let mut held = (bus.publisher_declared(OutputCaps::TOPIC, &caps, OutputCaps::SOURCE)).unwrap();
     let now_ms = clock::wall_ms().unwrap();
-    let cap = |skill: &str, for_ms: i64, light, volume| OutputCap {
-        source: format!("skill-{skill}"),
+    let cap = |source: &str, for_ms: i64, light, volume| OutputCap {
+        source: source.into(),
         token: "window-1".into(),
         issued_unix_ms: now_ms - 3_600_000,
         valid_until_unix_ms: now_ms.checked_add_signed(for_ms).unwrap(),
         light_channel_max: light,
         volume_raw_max: volume,
     };
-    let night = |for_ms, volume| cap("bedtime-morning", for_ms, Some(24), volume);
+    let night = |for_ms, volume| cap(OutputCap::NIGHT, for_ms, Some(24), volume);
     let (zone, _) = time::zone_now().unwrap();
     let until = time::local_of(&zone, now_ms + 3_600_000);
-    let low = format!(
-        " Your voice is quiet now because your skill bedtime-morning keeps it so until {}, unless somebody asks for louder.",
-        &until[11..]
-    );
-    let hush = cap("a-hush", 60_000, None, Some(60));
-    let low = low.as_str();
+    let because = |why| {
+        let until = &until[11..];
+        format!(
+            " Your voice is quiet now because {why} so until {until}, unless somebody asks for louder."
+        )
+    };
+    let low = because("it is your quiet night, and stays");
+    let skills = because("your skill hush keeps it");
+    let hush = |volume| cap("skill-hush", 3_600_000, None, Some(volume));
+    let (low, skills) = (low.as_str(), skills.as_str());
     for (level, entries, more) in [
         (35, vec![night(3_600_000, Some(35))], low),
         (15, vec![night(3_600_000, Some(35))], low),
         // The tightest of them is the one that counts.
-        (35, vec![hush, night(3_600_000, Some(35))], low),
-        // Muted by somebody, it isn't the skill that did it.
+        (35, vec![hush(60), night(3_600_000, Some(35))], low),
+        (20, vec![hush(20), night(3_600_000, Some(35))], skills),
+        // Muted by somebody, it isn't the night that did it.
         (0, vec![night(3_600_000, Some(35))], ""),
         // Somebody asked for more, or the night is over, or nothing holds.
         (55, vec![night(3_600_000, None)], ""),

@@ -961,7 +961,7 @@ impl BusSenses {
         (!message.expired).then(|| message.parse().ok())?
     }
 
-    /// Which skill keeps the volume low now, and until when (`output/caps`). Nothing once somebody asked for more.
+    /// What keeps the volume low now, the night or a skill, and until when (`output/caps`). Nothing once somebody asked for more.
     fn held_quiet(&self) -> Option<String> {
         let caps: pai_msgs::OutputCaps = self.kept(pai_msgs::OutputCaps::TOPIC)?;
         let now_ms = crate::clock::wall_ms()?;
@@ -969,13 +969,16 @@ impl BusSenses {
         let tightest = holds
             .filter(|cap| cap.volume_raw_max.is_some())
             .min_by_key(|cap| cap.volume_raw_max)?;
-        let who = tightest.source.strip_prefix("skill-")?;
+        let why = match tightest.source.as_str() {
+            pai_msgs::OutputCap::NIGHT => "it is your quiet night, and stays".to_owned(),
+            source => format!("your skill {} keeps it", source.strip_prefix("skill-")?),
+        };
         let until = crate::time::zone_now().map_or_else(String::new, |(zone, _)| {
             let at = crate::time::local_of(&zone, tightest.valid_until_unix_ms);
             format!(" until {}", &at[at.len() - 5..])
         });
         Some(format!(
-            " Your voice is quiet now because your skill {who} keeps it so{until}, unless somebody asks for louder."
+            " Your voice is quiet now because {why} so{until}, unless somebody asks for louder."
         ))
     }
 
