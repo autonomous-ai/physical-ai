@@ -37,6 +37,7 @@ The [turn-end child](pai-turn-end.md) reads audio over a pipe. The room micropho
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `hearing/heard` | kept | `pai-mind`, `pai-world` |
 | `hearing/line` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-memory`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `hearing/named` | event | – |
 | `hearing/turn` | kept | `pai-bridge`, `pai-gate`, `pai-light`, `pai-mind`, `pai-speak`, `pai-world` |
 | `hearing/word` | event | `pai-mind` |
 
@@ -44,6 +45,7 @@ The [turn-end child](pai-turn-end.md) reads audio over a pipe. The room micropho
 
 | It answers | Asked by |
 |---|---|
+| `hearing/its_name` | `pai-name` |
 | `hearing/open` | `pai-control` |
 
 | It asks | Answered by |

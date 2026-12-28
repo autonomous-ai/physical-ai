@@ -7,8 +7,8 @@ use pai_bus::{
     service::{Client, Server},
 };
 use pai_msgs::{
-    AgainHad, CallPause, Finished, HearingHeard, HearingOpen, MicrophoneSound, PlayedEnd,
-    ReadAgain, Somebody, StopHeard, TurnState,
+    AgainHad, CallPause, Finished, HearingHeard, HearingItsName, HearingNamed, HearingOpen,
+    MicrophoneSound, PlayedEnd, ReadAgain, Somebody, StopHeard, TurnState,
 };
 use pai_turn_end_wire::{Availability, Classifier, Outcome, Submit, Token};
 use std::{
@@ -304,12 +304,22 @@ impl Room {
         let allowed = &[Writer::new("pai-control.service", "root")];
         let (door, of) = (HearingOpen::SERVICE, HearingOpen::TYPE);
         let door = Server::bind_private_for_test(&bus, door, of, "hear", allowed, caller);
+        let caller = Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some("pai-name.service".into()),
+        };
+        let (named, of) = (HearingItsName::SERVICE, HearingItsName::TYPE);
+        let allowed = &[Writer::new("pai-name.service", "root")];
+        let named = Server::bind_private_for_test(&bus, named, of, "hear", allowed, caller);
+        let whole = service(format!("http://{read_at}/listen"));
         let services = Services {
+            witness: Witness::new(&bus, named.unwrap(), &whole).unwrap(),
             door: Door::new(door.unwrap()),
             live: service(format!("ws://{at}/listen")),
             by: HeardBy::Parakeet,
             talk: Some(service(format!("ws://{at}/called"))),
-            whole: service(format!("http://{read_at}/listen")),
+            whole,
         };
         let stop = Arc::new(AtomicBool::new(false));
         let lines = bus.subscribe(topics.line, "test").unwrap();
@@ -1691,4 +1701,28 @@ fn what_was_being_said_as_it_woke_is_no_line_and_the_next_is() {
         let told = serde_json::to_string(&line).unwrap();
         assert!(told.contains("words"), "{told}");
     }
+}
+
+/// Put to sleep, the ear reads the piece its name was heard in and nothing else: no line begins by it. Muted, it takes none.
+#[test]
+fn asleep_it_reads_what_sounded_like_its_name_and_hears_no_line() {
+    let mut room = Room::new("asleep-named");
+    let bus = Bus::new(&room.root).unwrap();
+    let mut told = bus.subscribe(HearingNamed::TOPIC, "test").unwrap();
+    for (hearing, asleep) in [(7, true), (8, false)] {
+        room.senses.lock().unwrap().2 = asleep;
+        room.senses(false);
+        thread::sleep(Duration::from_millis(100));
+        let (service, of) = (HearingItsName::SERVICE, HearingItsName::TYPE);
+        let mut gives = Client::new_private(&bus, service, of, "name").unwrap();
+        let body = serde_json::json!(HearingItsName { hearing });
+        let sound = [called_beside::CALLER; 64_000];
+        let id = hearing.to_string();
+        let taken = gives.call_attached(&id, &body, Some(&sound), 0, Duration::from_secs(5));
+        let named = told.recv(Duration::from_millis(700)).unwrap();
+        let named = named.map(|named| named.parse::<HearingNamed>().unwrap().hearing);
+        assert_eq!((taken.is_ok(), named), (asleep, asleep.then_some(hearing)));
+    }
+    assert!(room.lines.recv(Duration::ZERO).unwrap().is_none());
+    assert!(room.turns.recv(Duration::ZERO).unwrap().is_none());
 }

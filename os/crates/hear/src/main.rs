@@ -6,6 +6,7 @@ use pai_hear::{
     opened::Door,
     settings,
     turn::Turn,
+    witness::Witness,
 };
 use pai_ipc::near::{self, Near};
 use pai_turn_end_wire::{
@@ -88,6 +89,7 @@ fn run(args: &Args) -> io::Result<()> {
         by: set.by,
         talk: set.talk,
         whole: set.whole,
+        witness: Witness::bind(&bus, &set.whole)?,
         door: Door::bind(&bus)?,
     };
     let stop = Arc::new(AtomicBool::new(false));

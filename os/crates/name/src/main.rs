@@ -8,6 +8,7 @@ use pai_name::{
     own,
     quiet::{self, Loudness, Quiet},
     said::{GAP, Hearings, Telling},
+    witness::Witness,
 };
 use std::{
     io::{self, Write},
@@ -219,6 +220,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
     // comes at a time, so it waits on the one that came last.
     let mut asleep = bus.subscribe_typed(Audio::SLEEP_TOPIC, NAME, Audio::TYPE)?;
     let mut sleeps = false;
+    let mut witness = Witness::new(&bus, NAME, log)?;
     let mut voice = own::Voice::on(&bus, NAME, own::its_name)?;
     let mut heard: Publisher =
         bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), NAME)?;
@@ -326,6 +328,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                     if follows != Follows::On {
                         counted.lost += u64::from(lost);
                         hearer.forget();
+                        witness.forget();
                         telling.cut(made, &mut news);
                         if let Some(line) = under_bars.cut(made) {
                             log(&line);
@@ -337,6 +340,12 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                         .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
                         .collect();
                     loudness.add(&block);
+                    // Awake the ear hears it all for itself.
+                    if sleeps {
+                        witness.hears(&block);
+                    } else {
+                        witness.forget();
+                    }
                     let began = Instant::now();
                     match hearer.hear(&block) {
                         Ok(quiet::Heard { scores }) => {
@@ -386,6 +395,9 @@ fn run(arguments: &Arguments) -> io::Result<()> {
             let own = its_own(&name);
             if !own {
                 let _ = heard.publish_json(at_us(now), &name);
+                if sleeps {
+                    witness.heard(&name);
+                }
             }
             if name.rising {
                 continue;

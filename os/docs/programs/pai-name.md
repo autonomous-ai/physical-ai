@@ -53,7 +53,9 @@ It keeps no sound: a fraction of a second, then only numbers.
 
 No fixed bus service or action provided.
 
-No fixed bus service or action called.
+| It asks | Answered by |
+|---|---|
+| `hearing/its_name` | `pai-hear` |
 
 ## Its code and tests
 

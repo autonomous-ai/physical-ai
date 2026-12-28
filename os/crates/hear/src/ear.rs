@@ -15,6 +15,7 @@ use crate::{
     talk::Talk,
     turn::{BLOCK, BLOCK_US, LEAD, PAUSE_US, Step, Turn},
     whole::Whole,
+    witness::Witness,
     word::OverVoice,
 };
 use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
@@ -68,6 +69,8 @@ const REPORT: Duration = Duration::from_millis(950);
 /// Where sound becomes words, and where a computer opens the next line.
 pub struct Services {
     pub door: Door,
+    /// Reads whether a sleeping lamp was called by its name.
+    pub witness: Witness,
     /// Live, by the reader the room's lines go to.
     pub live: Service,
     pub by: HeardBy,
@@ -413,6 +416,7 @@ impl Ear {
         }
         self.services.whole.language.clone_from(language);
         self.whole = Whole::new(&self.services.whole)?;
+        self.services.witness.speaks(language)?;
         // Those that are open already were told the language before.
         self.talk = Talk::default();
         if let Some(next) = self.next.take() {
@@ -1155,6 +1159,8 @@ pub fn serve(
     log(&format!("started, listening to {}", topics.microphone));
     // Shut until the gate says open, and again when it hasn't said so for as long as its word is good.
     let mut open_until: Option<Instant> = None;
+    // And the same of a sleeping lamp's name.
+    let mut named_until: Option<Instant> = None;
     // Put to sleep, by the gate's last word before it opened.
     let mut slept = false;
     let mut open = false;
@@ -1169,6 +1175,7 @@ pub fn serve(
             if let Ok(says) = message.parse::<GateSenses>() {
                 let until = Instant::now() + GateSenses::LASTS;
                 open_until = (says.open && !message.expired).then_some(until);
+                named_until = (says.name && !says.open && !message.expired).then_some(until);
                 if !says.open {
                     if says.name && !slept {
                         ear.slept_us = Some(message.header.at_us);
@@ -1219,6 +1226,8 @@ pub fn serve(
             }
         }
         ear.services.door.look(open);
+        let named = named_until.is_some_and(|until| now < until);
+        ear.services.witness.look(named, runtime);
         match &message {
             // Nothing is heard of it, and so nobody spoke in it.
             Some(message) if !open => ear.heard_us = message.header.at_us,

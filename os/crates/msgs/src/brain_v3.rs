@@ -1045,6 +1045,54 @@ impl HearingWord {
     }
 }
 
+/// The sound a sleeping lamp was called in, given to be read (private service `hearing/its_name`, contract 0.536): `pai-name`
+/// attaches the 2.03 s that a sure score is made of (16 kHz, one channel, S16LE). Taken only while the gate lets the name be
+/// heard; read once, and kept nowhere. What came of it is on `hearing/named`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HearingItsName {
+    /// Which hearing, as [`crate::NameHeard::hearing`] names it.
+    pub hearing: u64,
+}
+
+impl HearingItsName {
+    pub const SERVICE: &str = "hearing/its_name";
+    pub const TYPE: &str = "pai_msgs/HearingItsName";
+    /// `pai-name` alone has a sleeping lamp's sound.
+    pub const CALLERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-name.service", "pai")];
+    /// `pai-hear`: the only server it is given to.
+    pub const SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-hear.service", "pai")];
+}
+
+/// Whether the lamp's name stands in the words of the sound it was heard in, asleep (`hearing/named`, contract 0.536): the
+/// second witness beside `name/heard`, without which its name wakes no lamp. Never the words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HearingNamed {
+    /// Which hearing, as [`crate::NameHeard::hearing`] names it.
+    pub hearing: u64,
+    /// Absent when it couldn't be read: nobody knows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub named: Option<bool>,
+}
+
+impl HearingNamed {
+    pub const TYPE: &str = "pai_msgs/HearingNamed";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "hearing/named";
+    /// Who may write it, for a reader that opens the senses by it (`pai-gate`).
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-hear.service", "pai")];
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.hearing == 0 {
+            return invalid("which hearing isn't said".into());
+        }
+        Ok(())
+    }
+}
+
 /// Why a line was taken as said to the lamp.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -2544,6 +2592,7 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
         (HearingTurn::TOPIC, HearingTurn::declaration()),
         (HearingHeard::TOPIC, HearingHeard::declaration()),
         (HearingWord::TOPIC, HearingWord::declaration()),
+        (HearingNamed::TOPIC, HearingNamed::declaration()),
         (HearingLine::TOPIC, HearingLine::declaration()),
         (SttUse::TOPIC, SttUse::declaration()),
         (CallVerdict::TOPIC, CallVerdict::declaration()),
