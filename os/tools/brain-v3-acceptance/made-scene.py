@@ -1051,7 +1051,7 @@ def arrivals(draw):
 # several (`SKILL/KIND`).
 FITS = {"sip-of-water": "my throat is dry", "stand-up/stand_up": "I have not got up all morning", "stand-up/pause": "I can not think straight any more",
         "rest-your-eyes": "my eyes burn", "posture/leaning_in": "I have to get closer to read this", "stand-up/stretch": "my shoulders are stiff",
-        "posture/neck": "my neck hurts", "meal-check": "oh, I forgot lunch", "quiet-focus": "that took two hours, and it is done",
+        "meal-check": "oh, I forgot lunch", "quiet-focus": "that took two hours, and it is done",
         "stuffy-air": "it is close in here", "dusty-air": "look at the dust in the light", "wind-down": "this is the last one for tonight"}
 FITS_EACH = 5
 SKILLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "skills")
@@ -1080,8 +1080,8 @@ TO_SOMEBODY_ELSE = "said to somebody else"
 
 
 def skills(draw):
-    """Five skills that the thinking picks by itself, each for something he said that was not for the lamp. Twelve with their kinds, so three
-    numbers play each at least once. Somebody else comes in for one of them, and he is up from his chair for another. In every second number he has
+    """Five skills that the thinking picks by itself, each for something he said that was not for the lamp. Eleven with their kinds, so three
+    numbers play each at least once. The other kinds of posture need a reading of how they sit, which this lamp has none of. Somebody else comes in for one of them, and he is up from his chair for another. In every second number he has
     asked the lamp something first: what a call leaves behind must not take a skill's movement (37 of 50 were lost to it)."""
     names = list(FITS)
     picked = [names[(FITS_EACH * (draw.number - 1) + k) % len(names)] for k in range(FITS_EACH)]
