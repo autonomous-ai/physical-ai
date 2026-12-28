@@ -338,6 +338,12 @@ impl Ear {
         {
             line.words_before_name = address.words_before_name_in(words);
         }
+        // At a pause, in whatever words it is told.
+        if let (Some(until_us), Some(sound), false) =
+            (line.until_us, &mut line.sound, line.since_name)
+        {
+            sound.finished = self.turn.sounded_finished(until_us);
+        }
         line.voices = std::mem::take(&mut self.known_since);
         self.care.mark(&mut line);
         if let Err(error) = self.says.publish_json(monotonic_us(), &line) {

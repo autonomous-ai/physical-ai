@@ -48,6 +48,7 @@ acts on those; only the comparison reads them.
 | `person_sure` | `pai-hear`, from `pai-ears` | nobody |
 | `sound.for_ms`, `sound.heard_by`, `sound.early` | `pai-hear` | `pai-voice` |
 | `sound.voice`, whose voice it was | `pai-hear`, from `pai-same-voice` | `pai-voice` |
+| `sound.finished`, how sure Smart Turn is by their voice alone that they had finished, at a pause (contract 0.546) | `pai-hear` | nobody |
 | `sound.over_room_db` | `pai-hear`, from `ears/level`: the loudest 100 ms of the line over the room's own quiet, by when they sounded, so a single short word has it too. Absent where the lamp itself spoke | `pai-voice` copies it |
 | `called` | `pai-mind`, on `call/verdict`. `pai-hear` always says "not called" | `pai-voice` |
 | `who`, `face`, `faced` | `pai-world`, which has the faces and their times | `pai-voice` joins them |
