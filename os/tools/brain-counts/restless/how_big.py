@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """How far and how fast does the lamp move for somebody at the next desk, and who asked for it? `restless.py` counts how often. No model is asked, nothing is written.
 
-    python3 -B -I how_big.py --from 10:00 --to 10:30 [--day YYYY-MM-DD] FILE_OR_FOLDER...
+    python3 -B -I how_big.py --from 10:00 --to 10:30 [--day YYYY-MM-DD] [--times] FILE_OR_FOLDER...
     python3 -B -I how_big.py --test
 
 FILE: as for `restless.py`, with `body/joint_states` in it. It prints centimetres, counts and times of day, and the names of the lamp's own acts: no word, no id.
@@ -42,7 +42,7 @@ UNTOLD = "nobody told"
 LINKS = json.loads((OS / "deploy/lamp-4ace/lean-first-software.json").read_text(encoding="utf-8"))["links"]
 
 
-def times(a, b):
+def product(a, b):
     return [[sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
 
 
@@ -58,7 +58,7 @@ def about(axis, angle):
 
 def set_in(link):
     roll, pitch, yaw = link["rpy_rad"]
-    return times(times(about((0, 0, 1), yaw), about((0, 1, 0), pitch)), about((1, 0, 0), roll))
+    return product(product(about((0, 0, 1), yaw), about((0, 1, 0), pitch)), about((1, 0, 0), roll))
 
 
 SET_IN = [set_in(link) for link in LINKS]
@@ -70,7 +70,7 @@ def front(counts):
     turn, place = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0, 0, 0]
     for link, own, at in zip(LINKS, SET_IN, AT):
         place = [a + b for a, b in zip(place, on(turn, link["origin_m"]))]
-        turn = times(times(turn, own), about(link["axis"], counts[at] / idle.COUNTS_A_RADIAN - link["angle_zero_rad"]))
+        turn = product(product(turn, own), about(link["axis"], counts[at] / idle.COUNTS_A_RADIAN - link["angle_zero_rad"]))
     ahead = [row[0] for row in turn]
     return [100 * (a + FRONT_M * b) for a, b in zip(place, ahead)], ahead
 
@@ -87,22 +87,39 @@ def joints(found):
 
 
 def held(found):
-    """The seconds in which the goal of the head's nod stood still for `HELD_S` or more, and the longest such time. None where the goals aren't told."""
-    since, last, goal, out = None, None, None, []
+    """Each time the goal of the head's nod stood still for `HELD_S` or more: [(ms, ms, how far off its goal the head stood, in counts, the middle)]. None where the goals aren't told."""
+    out, goal, since, last, off = [], None, None, None, []
     for at, topic, body in found:
         if topic != JOINTS:
             continue
-        now = dict(zip(body.get("name") or [], body.get("commanded") or [])).get("head_pitch")
+        names = body.get("name") or []
+        now, is_at = (dict(zip(names, body.get(key) or [])).get("head_pitch") for key in ("commanded", "position"))
         if now is None:
             continue
         if goal is None or round((now - goal) * idle.COUNTS_A_RADIAN) or at - last > 1000 * idle.GAP_S:
-            out.append((last - since) / 1000 if goal is not None else 0)
-            since, goal = at, now
+            if goal is not None:
+                out.append((since, last, share(off, .5)))
+            goal, since, off = now, at, []
         last = at
+        if is_at is not None:
+            off.append(abs(is_at - now) * idle.COUNTS_A_RADIAN)
     if goal is None:
         return None
-    out = [one for one in [*out, (last - since) / 1000] if one >= HELD_S]
-    return sum(out), max(out, default=0)
+    return [one for one in [*out, (since, last, share(off, .5))] if one[1] - one[0] >= 1000 * HELD_S]
+
+
+def times(found, moves, still, known):
+    """When the nod's goal stood still and what played then, and when the moves began that nobody told."""
+    acts, clock = [one for one in restless.count(found)[0] if one[2] == "moves"], lambda ms: f"{datetime.datetime.fromtimestamp(ms / 1000, restless.ZONE):%H:%M:%S}"
+    print("\n| the nod's goal stood still from | for | the head off its goal | what played in it |\n|---|---:|---:|---|")
+    for since, until, off in still or []:
+        its = collections.Counter(called(name, known) for began, ended, _, _, name in acts if began < until and ended > since)
+        print(f"| {clock(since)} | {(until - since) / 1000:.0f} s | {off:.0f} counts | {' · '.join(f'{name} {n}' for name, n in its.most_common()) or 'nothing'} |")
+    print("\n| nobody told, began | size | fastest | since the last act ended | that act |\n|---|---:|---:|---:|---|")
+    for at, by, _, size, _, fast, _ in moves:
+        if by == UNTOLD and size >= SEEN_CM:
+            last = max((one for one in acts if one[1] <= at * 1000), key=lambda one: one[1], default=None)
+            print(f"| {clock(at * 1000)} | {size:.0f} cm | {fast:.0f} cm/s | " + (f"{at - last[1] / 1000:.1f} s | {called(last[4], known)} by {last[3]} |" if last else "none | |"))
 
 
 def askers(shown, start, length):
@@ -205,7 +222,7 @@ def show(moves, seconds, breath, still, minutes, since, known):
     says = {"seen": f"{SEEN_CM} cm or more", "big": f"{BIG_CM} cm or more", "quick": f"faster than {QUICK} cm/s", "metres": "metres"}
     print("\n- **Unasked, an hour:** " + " · ".join(f"{says[kind]} {n / hours:.0f} (bar {BARS[kind]}{'' if n / hours <= BARS[kind] else ', missed'})" for kind, n in has.items()))
     print(f"- **The breath between them:** {share(breath, .5):.1f} cm within 6 s in the middle, 9 of 10 under {share(breath, .9):.1f}. *No move is counted for it.*")
-    print("- **The nod:** " + ("the joints' goals aren't in this record" if still is None else f"its goal stood still for {still[0] / 60:.1f} of {seconds / 60:.1f} min, the longest {still[1]:.0f} s"))
+    print("- **The nod:** " + ("the joints' goals aren't in this record" if still is None else f"its goal stood still for {sum(b - a for a, b, _ in still) / 60_000:.1f} of {seconds / 60:.1f} min, the longest {max((b - a for a, b, _ in still), default=0) / 1000:.0f} s"))
     print(f"- **Nobody told, {SEEN_CM} cm or more:** {len(since)}, and how long after the last act had ended: "
           + (", ".join("no act before" if one is None else f"{one:.0f} s" for one in sorted(since, key=lambda one: (one is None, one))[:30]) or "none"))
     names = collections.defaultdict(list)
@@ -234,7 +251,8 @@ def test():
     found = [body(n * 80, yaw(n * 0.08)) for n in range(750)]
     found += [(19_900, "act/request", {"id": "t", "from": "thought", "action": {"kind": "body", "what": "move.look_up"}}),
               (20_000, "act/progress", {"id": "t", "status": "started", "kind": "move", "what": "move.look_up"}), (22_000, "act/progress", {"id": "t", "status": "done", "kind": "move", "what": "move.look_up"})]
-    moves, seconds, breath = measure(sorted(found, key=lambda row: row[0]))
+    ran = sorted(found, key=lambda row: row[0])
+    moves, seconds, breath = measure(ran)
     assert [(one[1], one[2]) for one in moves] == [("thought", "move.look_up"), (UNTOLD, "")] and 59 < seconds < 61, moves
     for one, took in zip(moves, (2, 4)):
         arc = math.pi / 2 * math.hypot(*place[:2])
@@ -242,13 +260,14 @@ def test():
     assert breath and max(breath) < 0.01
     assert not measure([body(n * 80, 8 * math.sin(n / 10)) for n in range(750)])[0], "a small sway is no move"
     goal = lambda n, at: (n * 80, JOINTS, {"name": ["head_pitch"], "commanded": [at / idle.COUNTS_A_RADIAN]})
-    assert held([goal(n, 5 * math.sin(n / 10) if n < 250 else 3) for n in range(500)]) == (19.92, 19.92) and held([body(0, 0)]) is None
+    assert held([goal(n, 5 * math.sin(n / 10) if n < 250 else 3) for n in range(500)]) == [(20_000, 39_920, 0)] and held([body(0, 0)]) is None
     assert [one for one in after(moves, [22, 50]) if 16.5 < one < 18.5] == after(moves, [22, 50]) != [] and after(moves, [50]) == [None]
     # The first minute has the thinking's quarter turn in it, the second nothing, the third a person's own ask, the fourth hardly any joints.
     long = [body(n * 80, yaw(min(n * 0.08, 39)) - yaw(0)) for n in range(2_300)] + [(n * 500, "world/state", "with it" if n < 130 else "nobody") for n in range(480)]
     found = still_minutes(long, [(20, "thought", "x", 18, 20, 9, 2), (70, "thought", "x", 2, 2, 1, 1), (130, restless.PERSON, "x", 18, 20, 9, 2)])
     assert dict(found) == {"with it": [1, 0, 1], "nobody": [2, 2, 0]}, found
-    show(moves, seconds, breath, (0, 0), found, after(moves, [22, 50]), {"look_up"})
+    show(moves, seconds, breath, [], found, after(moves, [22, 50]), {"look_up"})
+    times(ran, moves, [(19_000, 30_000, 2)], {"look_up"})
 
 
 def main():
@@ -257,6 +276,7 @@ def main():
     given.add_argument("--from", dest="begin", default="00:00")
     given.add_argument("--to", default="23:59")
     given.add_argument("--day", default=datetime.datetime.now(restless.ZONE).strftime("%Y-%m-%d"))
+    given.add_argument("--times", action="store_true", help="when the nod's goal stood still and what played then, and the moves nobody told")
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
     if given.test:
@@ -272,7 +292,10 @@ def main():
     moves, seconds, breath = measure(found)
     if not seconds:
         sys.exit("no body/joint_states in that time")
-    show(moves, seconds, breath, held(found), still_minutes([row for row in found if row[0] >= begin], moves), after(moves, [one[1] / 1000 for one in restless.count(found)[0] if one[2] == "moves"]), restless.ours())
+    still, known = held(found), restless.ours()
+    if given.times:
+        return times(found, moves, still, known)
+    show(moves, seconds, breath, still, still_minutes([row for row in found if row[0] >= begin], moves), after(moves, [one[1] / 1000 for one in restless.count(found)[0] if one[2] == "moves"]), known)
 
 
 if __name__ == "__main__":
