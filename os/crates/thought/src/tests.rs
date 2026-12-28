@@ -3417,6 +3417,36 @@ async fn where_a_thing_is_comes_from_a_question_of_its_own_at_every_step() {
     assert!(asked[0].contains(&base64(b"large 1")), "{}", asked[0]);
 }
 
+/// A step that only thinks is asked at a thought's own temperature. One that is asked what it wants to do is asked at a reply's:
+/// in its own time as something is new, and with somebody turned to it every time.
+#[tokio::test]
+async fn a_step_that_only_thinks_is_asked_as_a_thought() {
+    let turns = || (0..8).map(|_| Turn::says(&[RECORD])).collect();
+    let (thinks, other) = (Scripted::new(turns()), Scripted::new(turns()));
+    let mut stream = Stream::new(other.clone(), "opening".into()).thinking_with(thinks.clone());
+    let quiet = Fresh::default;
+    for (at, (fresh, view)) in [
+        (quiet(), awake()),
+        (quiet(), awake()),
+        (quiet(), awake()),
+        (new(), awake()),
+        (quiet(), awake()),
+        (quiet(), beside()),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        stream.poll((at as u64 + 1) * 10_000_000, &view, fresh);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let only = |asked: Vec<pai_mind::model::Asked>| -> Vec<bool> {
+        let weighed = |one: &pai_mind::model::Asked| one.words.contains(crate::weigh::WEIGHED);
+        asked.iter().map(weighed).collect()
+    };
+    assert_eq!(only(thinks.asked()), [true; 3]);
+    assert_eq!(only(other.asked()), [false; 3]);
+}
+
 /// The camera closing lets the question of where a thing is go, as it carries a picture.
 #[tokio::test]
 async fn where_a_thing_is_is_let_go_as_the_eyes_close() {
