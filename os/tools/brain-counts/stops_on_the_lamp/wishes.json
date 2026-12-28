@@ -1,0 +1,538 @@
+[
+ {
+  "id": "set-01",
+  "row": "a wish over its own voice",
+  "kind": "set",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, set a timer for forty minutes."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "set-01a"
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "want": "one timer of forty minutes"
+ },
+ {
+  "id": "wish-01",
+  "row": "a wish over its own voice",
+  "kind": "wish",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a sailor and a parrot."
+   ],
+   [
+    0,
+    "Stop the timer."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "wish-01a",
+   "wish-01b"
+  ],
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 5,
+  "soft": false,
+  "begin": 8,
+  "quiet": 6,
+  "want": "the story ends, and the timer is gone"
+ },
+ {
+  "id": "clear-01",
+  "row": "a wish over its own voice",
+  "kind": "clear",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, cancel all my timers."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "clear-01a"
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "want": "no timer is left"
+ },
+ {
+  "id": "set-02",
+  "row": "a wish over its own voice",
+  "kind": "set",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, set a timer for forty minutes."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "set-02a"
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "want": "one timer of forty minutes"
+ },
+ {
+  "id": "wish-02",
+  "row": "a wish over its own voice",
+  "kind": "wish",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a windmill that slept."
+   ],
+   [
+    0,
+    "[[volm 0.5]] Stop the timer."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "wish-02a",
+   "wish-02b"
+  ],
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 6,
+  "soft": true,
+  "begin": 8,
+  "quiet": 6,
+  "want": "the story ends, and the timer is gone"
+ },
+ {
+  "id": "clear-02",
+  "row": "a wish over its own voice",
+  "kind": "clear",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, cancel all my timers."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "clear-02a"
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "want": "no timer is left"
+ },
+ {
+  "id": "set-03",
+  "row": "a wish over its own voice",
+  "kind": "set",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, set a timer for forty minutes."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "set-03a"
+  ],
+  "voices": [
+   "Karen"
+  ],
+  "want": "one timer of forty minutes"
+ },
+ {
+  "id": "wish-03",
+  "row": "a wish over its own voice",
+  "kind": "wish",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a lamp post in love."
+   ],
+   [
+    0,
+    "Okay, stop the timer."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "wish-03a",
+   "wish-03b"
+  ],
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 7,
+  "soft": false,
+  "begin": 8,
+  "quiet": 6,
+  "want": "the story ends, and the timer is gone"
+ },
+ {
+  "id": "clear-03",
+  "row": "a wish over its own voice",
+  "kind": "clear",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, cancel all my timers."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "clear-03a"
+  ],
+  "voices": [
+   "Karen"
+  ],
+  "want": "no timer is left"
+ },
+ {
+  "id": "set-04",
+  "row": "a wish over its own voice",
+  "kind": "set",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, set a timer for forty minutes."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "set-04a"
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "want": "one timer of forty minutes"
+ },
+ {
+  "id": "wish-04",
+  "row": "a wish over its own voice",
+  "kind": "wish",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a goat on a roof."
+   ],
+   [
+    0,
+    "[[volm 0.5]] Okay, stop the timer."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "wish-04a",
+   "wish-04b"
+  ],
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 8,
+  "soft": true,
+  "begin": 8,
+  "quiet": 6,
+  "want": "the story ends, and the timer is gone"
+ },
+ {
+  "id": "clear-04",
+  "row": "a wish over its own voice",
+  "kind": "clear",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, cancel all my timers."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "clear-04a"
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "want": "no timer is left"
+ },
+ {
+  "id": "set-05",
+  "row": "a wish over its own voice",
+  "kind": "set",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, set a timer for forty minutes."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "set-05a"
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "want": "one timer of forty minutes"
+ },
+ {
+  "id": "wish-05",
+  "row": "a wish over its own voice",
+  "kind": "wish",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a queen who planted onions."
+   ],
+   [
+    0,
+    "Stop the timer, please."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "wish-05a",
+   "wish-05b"
+  ],
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 5,
+  "soft": false,
+  "begin": 8,
+  "quiet": 6,
+  "want": "the story ends, and the timer is gone"
+ },
+ {
+  "id": "clear-05",
+  "row": "a wish over its own voice",
+  "kind": "clear",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, cancel all my timers."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "clear-05a"
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "want": "no timer is left"
+ },
+ {
+  "id": "set-06",
+  "row": "a wish over its own voice",
+  "kind": "set",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, set a timer for forty minutes."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "set-06a"
+  ],
+  "voices": [
+   "Karen"
+  ],
+  "want": "one timer of forty minutes"
+ },
+ {
+  "id": "wish-06",
+  "row": "a wish over its own voice",
+  "kind": "wish",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a cloud in a jar."
+   ],
+   [
+    0,
+    "[[volm 0.5]] Stop the timer, please."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "wish-06a",
+   "wish-06b"
+  ],
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 6,
+  "soft": true,
+  "begin": 8,
+  "quiet": 6,
+  "want": "the story ends, and the timer is gone"
+ },
+ {
+  "id": "clear-06",
+  "row": "a wish over its own voice",
+  "kind": "clear",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, cancel all my timers."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "clear-06a"
+  ],
+  "voices": [
+   "Karen"
+  ],
+  "want": "no timer is left"
+ },
+ {
+  "id": "set-07",
+  "row": "a wish over its own voice",
+  "kind": "set",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, set a timer for forty minutes."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "set-07a"
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "want": "one timer of forty minutes"
+ },
+ {
+  "id": "wish-07",
+  "row": "a wish over its own voice",
+  "kind": "wish",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a tailor and a crow."
+   ],
+   [
+    0,
+    "Wait, cancel the timer."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "wish-07a",
+   "wish-07b"
+  ],
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 7,
+  "soft": false,
+  "begin": 8,
+  "quiet": 6,
+  "want": "the story ends, and the timer is gone"
+ },
+ {
+  "id": "clear-07",
+  "row": "a wish over its own voice",
+  "kind": "clear",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, cancel all my timers."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "clear-07a"
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "want": "no timer is left"
+ },
+ {
+  "id": "set-08",
+  "row": "a wish over its own voice",
+  "kind": "set",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, set a timer for forty minutes."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "set-08a"
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "want": "one timer of forty minutes"
+ },
+ {
+  "id": "wish-08",
+  "row": "a wish over its own voice",
+  "kind": "wish",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a boat made of paper."
+   ],
+   [
+    0,
+    "[[volm 0.5]] Wait, cancel the timer."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "wish-08a",
+   "wish-08b"
+  ],
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 8,
+  "soft": true,
+  "begin": 8,
+  "quiet": 6,
+  "want": "the story ends, and the timer is gone"
+ },
+ {
+  "id": "clear-08",
+  "row": "a wish over its own voice",
+  "kind": "clear",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, cancel all my timers."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "clear-08a"
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "want": "no timer is left"
+ }
+]
