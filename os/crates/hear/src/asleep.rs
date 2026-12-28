@@ -61,7 +61,8 @@ impl Asleep {
 
     /// Whether `like_its_name` stands now. True as the ears have just opened by it.
     pub fn opened(&mut self, by_it: bool) -> bool {
-        let just = by_it && !std::mem::replace(&mut self.opened_by_it, by_it);
+        let was = std::mem::replace(&mut self.opened_by_it, by_it);
+        let just = by_it && !was;
         if !by_it {
             self.waits = None;
         }

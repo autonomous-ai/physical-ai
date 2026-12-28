@@ -360,3 +360,44 @@ fn a_second_sure_name_is_the_second_lines() {
     room.hears(1_000, false);
     assert!(over(&mut room).words.is_some());
 }
+
+/// Its name opened the ears once. However that ended, that is over with it: awake, by its name or by a hand, every line is told with its
+/// words again, and asleep once more its name opens them as the first time, with what was said before.
+#[test]
+fn ears_its_name_opened_once_hear_everybody_when_it_is_awake() {
+    for by_name in [true, false] {
+        let (mut room, _says) = asleep(if by_name { "after-name" } else { "after-hand" });
+        let until_us = room.pricks_up(0.95);
+        room.slept_through(until_us, &[(None, 900), (Some(1), 1_100)])
+            .unwrap();
+        room.hears(300, true);
+        room.hears(1_000, false);
+        let first = room.over();
+        assert!(first.words.is_some(), "{first:?}");
+        room.senses.lock().unwrap().by_its_name = false;
+        if by_name {
+            room.called(&first.line);
+        } else {
+            // It was for somebody else, and the lamp slept on until a hand woke it.
+            room.senses.lock().unwrap().open = Some(false);
+            gate(&room.senses);
+            thread::sleep(Duration::from_millis(100));
+            room.senses.lock().unwrap().open = Some(true);
+        }
+        gate(&room.senses);
+        thread::sleep(Duration::from_millis(100));
+        // No name in it.
+        room.hears(1_200, true);
+        room.hears(1_000, false);
+        let next = loop {
+            let line = room.over();
+            if line.line != first.line {
+                break line;
+            }
+        };
+        assert!(next.words.is_some(), "by its name {by_name}: {next:?}");
+        let until_us = room.pricks_up(0.95);
+        (room.slept_through(until_us, &[(None, 900), (Some(1), 1_100)]))
+            .expect("what was said before its ears opened is taken again");
+    }
+}
