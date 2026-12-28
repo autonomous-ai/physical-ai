@@ -32,7 +32,7 @@ use crate::{Line, Mind, clock, person_of};
 use pai_msgs::{ActRequest, RobotOutcome, Went};
 use serde_json::{Value, json};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 /// What the ask of `pai-act` says of it: that there is one, and none of its words.
@@ -140,6 +140,64 @@ enum Next {
 
 /// Every look-up not told yet.
 pub(crate) type LookedUp = Arc<std::sync::Mutex<Vec<Looked>>>;
+
+/// What memory is to put in the line it was asked in, each by the id of its ask, till memory has taken it. It
+/// answers nobody while it forgets, and who asks then waits: so it is told on a thread of its own, never by
+/// whoever has a due timer to take ([`crate::owed::serve`]).
+#[derive(Default)]
+pub(crate) struct Notes {
+    waiting: std::sync::Mutex<Vec<(String, Value)>>,
+    telling: AtomicBool,
+}
+
+impl Notes {
+    fn keep(&self, note: Value) {
+        if let Ok(mut waiting) = self.waiting.lock() {
+            waiting.push((crate::new_id("found"), note));
+        }
+    }
+
+    /// Tells memory what waits, one after another. What it didn't answer stays for the next time, under the same
+    /// id: one it had taken all the same is answered then as it was, and written once.
+    fn tell(self: &Arc<Self>, actors: &Arc<dyn crate::acts::Actors>) {
+        if self
+            .waiting
+            .lock()
+            .map_or(true, |waiting| waiting.is_empty())
+            || self.telling.swap(true, Ordering::SeqCst)
+        {
+            return;
+        }
+        let (notes, actors) = (Arc::clone(self), Arc::clone(actors));
+        let told = std::thread::Builder::new()
+            .name("mind-notes".into())
+            .spawn(move || {
+                notes.each(&*actors);
+                notes.telling.store(false, Ordering::SeqCst);
+            });
+        if let Err(error) = told {
+            eprintln!("pai-mind: what was looked up isn't told to memory yet: {error}");
+            self.telling.store(false, Ordering::SeqCst);
+        }
+    }
+
+    fn each(&self, actors: &dyn crate::acts::Actors) {
+        loop {
+            let first = self.waiting.lock().ok();
+            let Some((id, note)) = first.and_then(|waiting| waiting.first().cloned()) else {
+                return;
+            };
+            match actors.journal(&id, &note) {
+                Err(why) if ["no_answer", "not_there", "busy"].contains(&why.as_str()) => return,
+                Err(why) => eprintln!("pai-mind: what was looked up isn't in memory: {why}"),
+                Ok(_) => {}
+            }
+            if let Ok(mut waiting) = self.waiting.lock() {
+                waiting.retain(|(of, _)| *of != id);
+            }
+        }
+    }
+}
 
 impl Looked {
     /// An ask of it ended so: whether it is over. If not, it is asked for anew.
@@ -736,6 +794,7 @@ impl Mind {
     /// Asks for a turn to tell what was found, and lets go of what is over. Blocking, and called as
     /// something is found and a few times a second ([`crate::owed::serve`]).
     pub(crate) fn tell_found(&self) {
+        self.notes.tell(&self.actors);
         if self.looked.lock().is_ok_and(|looked| looked.is_empty()) {
             return;
         }
@@ -777,11 +836,10 @@ impl Mind {
         });
         self.tell_looking(looked);
         for ((id, at), text) in told.into_iter().filter(|(_, text)| !text.is_empty()) {
-            let found = json!({"op": "found", "id": id, "at_unix_ms": at, "text": text});
-            if let Err(why) = self.actors.journal(&crate::new_id("found"), &found) {
-                eprintln!("pai-mind: what was looked up isn't in memory: {why}");
-            }
+            self.notes
+                .keep(json!({"op": "found", "id": id, "at_unix_ms": at, "text": text}));
         }
+        self.notes.tell(&self.actors);
     }
 
     /// The line the talk `id` tells what was looked up for.
@@ -1062,7 +1120,6 @@ mod tests {
     use crate::tests::{hear, line};
     use crate::{Decision, Decisions, Senses, acts};
     use std::sync::Mutex;
-    use std::sync::atomic::AtomicBool;
     use std::sync::mpsc::{Receiver, Sender, channel};
 
     const ANA: &str = "p-0123456789abcdef";
@@ -1089,6 +1146,8 @@ mod tests {
         own: Mutex<Vec<crate::Own>>,
         end: Mutex<Option<Value>>,
         journalled: Mutex<Vec<Value>>,
+        /// How memory ends each ask, the last one stands; it answers at once with none here.
+        memory: Mutex<Option<Receiver<&'static str>>>,
     }
 
     struct Eyes(Arc<Room>);
@@ -1152,6 +1211,12 @@ mod tests {
             Vec::new()
         }
         fn journal(&self, _: &str, body: &Value) -> Result<Value, String> {
+            if let Some(memory) = &*self.0.memory.lock().unwrap() {
+                match memory.recv().unwrap() {
+                    "" => {}
+                    why => return Err(why.to_owned()),
+                }
+            }
             let mut journalled = self.0.journalled.lock().unwrap();
             journalled.push(body.clone());
             Ok(json!({"ok": true, "id": 7}))
@@ -1224,6 +1289,7 @@ mod tests {
             own: Mutex::default(),
             end: Mutex::default(),
             journalled: Mutex::default(),
+            memory: Mutex::default(),
         });
         let model = Scripted::new(turns);
         let mind = Mind::new(
@@ -1361,6 +1427,7 @@ mod tests {
             assert!(worded(&mind, &ask).await.said);
             ends(&room, outcome, None, heard);
             mind.tell_found();
+            noted(&mind).await;
             let journalled = room.journalled.lock().unwrap().clone();
             let (line, found) = (&journalled[0], &journalled[1..]);
             assert_eq!(line["op"], "append");
@@ -1374,6 +1441,61 @@ mod tests {
             };
             assert_eq!(found, told, "{outcome} {heard:?}");
         }
+    }
+
+    /// Until memory has been told what waits for it.
+    async fn noted(mind: &Mind) {
+        for _ in 0..1_000 {
+            if mind.notes.waiting.lock().unwrap().is_empty() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        panic!("memory was never told");
+    }
+
+    /// Memory answers nobody while it forgets. Whoever takes the due timers doesn't wait there for it, and what was
+    /// looked up is told again till memory has it, once.
+    #[tokio::test]
+    async fn a_memory_that_forgets_holds_up_no_timer_and_loses_no_note() {
+        let (room, web, mind, _) = lamp(vec![
+            looks(),
+            Turn::says(&["Let me look."]),
+            Turn::says(&["[nod] It rains until six."]),
+        ]);
+        asked(&mind).await;
+        for _ in 0..500 {
+            if mind.looks_for("l-1").iter().all(|one| one.get().is_some()) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        web.send(Ok(rain())).unwrap();
+        let ask = turn_asked(&room, 1).await;
+        assert!(worded(&mind, &ask).await.said);
+        ends(&room, "did", None, None);
+        let (memory, ended) = channel();
+        *room.memory.lock().unwrap() = Some(ended);
+        let before = room.journalled.lock().unwrap().len();
+        // It hasn't answered, and this is over all the same: a wait here would never end.
+        mind.tell_found();
+        mind.tell_found();
+        for why in ["no_answer", "not_there", ""] {
+            assert_eq!(room.journalled.lock().unwrap().len(), before, "{why}");
+            memory.send(why).unwrap();
+            for _ in 0..1_000 {
+                if !mind.notes.telling.load(Ordering::SeqCst) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            mind.tell_found();
+        }
+        noted(&mind).await;
+        let journalled = room.journalled.lock().unwrap().clone();
+        assert_eq!(journalled.len(), before + 1, "{journalled:?}");
+        assert_eq!(journalled[before]["op"], "found");
+        assert_eq!(journalled[before]["text"], "It rains until six.");
     }
 
     /// A search beside a read has another round, as a read is always worded: it is told what they have
