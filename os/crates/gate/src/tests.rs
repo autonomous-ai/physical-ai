@@ -1683,6 +1683,20 @@ fn a_name_nearly_heard_opens_its_ears_and_wakes_it_by_a_verdict_alone() {
     }
 }
 
+/// "Lamp? Lamp!", nearly heard and then surely, in one line that no reader could write: as much a call as the second alone.
+#[test]
+fn a_sure_name_behind_one_nearly_heard_is_a_call_without_a_word() {
+    for (again, wakes) in [(0.97, true), (0.85, false)] {
+        let mut gate = pricks_up_its_ears(0.85);
+        gate.turn(&turn("l-1", "speaking", None), 11 * S);
+        gate.listened(&listened(11 * S, Some("l-1")), 11 * S);
+        assert!(!gate.woken_by(&like_its_name(again, false), 11 * S, 11 * S));
+        assert!(!gate.spoken_awake(), "they may go on");
+        gate.turn(&turn("l-1", "ended", Some(false)), 11 * S + S / 2);
+        assert_eq!(gate.spoken_awake(), wakes);
+    }
+}
+
 /// Something only a little like its name opens nothing. What open ears hear goes out to be read, to a server, and whoever sent the lamp to
 /// sleep was told that it listens for its name alone.
 #[test]

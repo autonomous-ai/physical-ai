@@ -534,6 +534,14 @@ impl Gate {
     ///
     /// Whether that wakes it: only where no ear is there to listen, and then as surely as a name has to be heard to call it.
     pub fn woken_by(&mut self, heard: &NameHeard, sent_us: u64, now_us: u64) -> bool {
+        // Called once more, and surely now, while a name nearly heard has its ears open: "Lamp? Lamp!" is as sure as the second.
+        if let Some(Ajar {
+            by: OpenedAsleep::Name { sure, .. },
+            ..
+        }) = &mut self.ajar
+        {
+            *sure |= heard.score >= NameHeard::ITS_NAME;
+        }
         let since = self.wanted.and_then(|(_, since)| since);
         let called =
             self.senses(now_us).name && since.is_some_and(|since| heard.first_us(sent_us) >= since);
