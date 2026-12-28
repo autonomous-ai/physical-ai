@@ -1576,7 +1576,7 @@ impl Mind {
                     danger = self.talks_over(guest, wish, &own_words, until).await;
                     None
                 }
-                // Let into their talk because it can't wait, it is a warning to the voice too.
+                // Let into their talk because it can't wait, it is a warning to the voice too if somebody may be hurt.
                 Ok((repeat, (), turn)) => {
                     let guest = known.unwrap_or_default();
                     let held = guest.quiet.is_some() && repeat.is_none();
@@ -1585,10 +1585,13 @@ impl Mind {
                     } else {
                         guest
                     };
-                    danger = guest.cant_wait;
-                    let quiet = guest.quiet;
+                    let quiet = (guest.quiet.or(repeat)).or(turn.filter(|_| !guest.cant_wait));
+                    let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
+                    danger = guest.cant_wait
+                        && quiet.is_none()
+                        && self.may_hurt(&guest, &own_words, until).await;
                     beside = guest;
-                    quiet.or(repeat).or(turn.filter(|_| !danger))
+                    quiet
                 }
             }
         };

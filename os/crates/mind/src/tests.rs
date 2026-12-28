@@ -25861,8 +25861,16 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
         let mut turns = vec![Turn::says(&["[nod] What kind of soup is it?"])];
         let [conversation, urgency] = asked;
         turns.extend([conversation, urgency, word("no")]);
+        let cant_wait = [
+            "a talk, and it can't wait",
+            "a talk, and the warning cannot wait",
+        ]
+        .contains(&what);
         if quiet == ongoing {
             turns.push(word("no"));
+        } else if cant_wait {
+            // Whether somebody may be hurt, of the finished words.
+            turns.push(word("yes"));
         }
         let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
         *room.world.lock().unwrap() = Some(json!({"happened": {"n": 100, "entries": [
@@ -25894,7 +25902,8 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
             "{what}"
         );
         assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
-        // Let in because it can't wait, it is a warning to the voice too, which goes on when somebody talks into it. With no
+        // Let in because it can't wait and somebody may be hurt, it is a warning to the voice too, which goes on when somebody
+        // talks into it. With no
         // talk to break into the first answer here says that somebody may be hurt.
         let warns = [
             "a talk, and it can't wait",
@@ -25907,8 +25916,9 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
         assert!(told.iter().all(|told| *told == warns), "{what}: {told:?}");
         let asks = model.asked();
         if what.starts_with("a talk") {
-            assert_eq!(asks.len(), 4 + usize::from(quiet == ongoing), "{what}");
-            if quiet == ongoing {
+            let once_more = quiet == ongoing || cant_wait;
+            assert_eq!(asks.len(), 4 + usize::from(once_more), "{what}");
+            if once_more {
                 assert!(asks[4].words.ends_with(&format!("\"{remark}\"")));
             }
             assert_eq!(asks[3].system, include_str!("may_be_hurt.md").trim_end());
@@ -26242,21 +26252,55 @@ async fn a_remark_from_before_their_words_is_left_out_and_a_danger_is_not() {
 }
 
 /// Two people talk about a sore back, and "somebody may be hurt" is said of the lamp's "Who is that?" as well. It goes over
-/// their words only if it can't wait. If it can, by the wish and by the finished words, it is a remark, and the voice waits for
-/// a pause. Without an answer it stays a warning.
+/// their words only if it can't wait either, by the wish or by the finished words, and what can't wait only if somebody may be
+/// hurt. Else it is a remark, and the voice waits for a pause. Without an answer it stays a warning.
 #[tokio::test]
-async fn somebody_may_be_hurt_is_no_leave_to_talk_over_others() {
+async fn only_what_may_hurt_and_cant_wait_goes_over_others_talk() {
     let hangs = || Turn::says(&[""]).ending(crate::model::End::Hang);
     let says = |word| Turn::says(&[word]);
-    // Whether the wish can't wait, and the finished words; whether it is a warning to the voice.
-    for (what, wish, words, warns) in [
-        ("both can wait", says("no"), Some(says("no")), false),
-        ("the words can't", says("no"), Some(says("yes")), true),
-        ("nobody says of the words", says("no"), Some(hangs()), true),
-        ("the wish can't", says("yes"), None, true),
-        ("nobody says of the wish", hangs(), None, true),
+    // Of the wish, whether it can't wait and whether somebody may be hurt; of the finished words whichever of the two said no;
+    // whether it is a warning to the voice.
+    for (what, wait, hurt, words, warns) in [
+        (
+            "may hurt, can wait",
+            says("no"),
+            "yes",
+            Some(says("no")),
+            false,
+        ),
+        (
+            "the words can't wait",
+            says("no"),
+            "yes",
+            Some(says("yes")),
+            true,
+        ),
+        (
+            "nobody says of the words",
+            says("no"),
+            "yes",
+            Some(hangs()),
+            true,
+        ),
+        ("may hurt, can't wait", says("yes"), "yes", None, true),
+        ("nobody says if it can wait", hangs(), "yes", None, true),
+        ("hurts nobody", says("yes"), "no", Some(says("no")), false),
+        (
+            "the words may hurt",
+            says("yes"),
+            "no",
+            Some(says("yes")),
+            true,
+        ),
+        (
+            "nobody says if it hurts",
+            says("yes"),
+            "no",
+            Some(hangs()),
+            true,
+        ),
     ] {
-        let mut turns = vec![says("Who is that?"), says("yes"), wish, says("yes")];
+        let mut turns = vec![says("Who is that?"), says("yes"), wait, says(hurt)];
         turns.extend(words);
         let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
         let at = crate::clock::now_us();
@@ -26276,7 +26320,8 @@ async fn somebody_may_be_hurt_is_no_leave_to_talk_over_others() {
 /// "Mention the pan" gives away no danger. The words about to be spoken do.
 #[tokio::test]
 async fn a_warning_may_first_appear_in_the_draft() {
-    let turns = ["The pan is on fire!", "yes", "no", "no", "yes"].map(|word| Turn::says(&[word]));
+    let turns = ["The pan is on fire!", "yes", "no", "no", "yes", "yes"];
+    let turns = turns.map(|word| Turn::says(&[word]));
     let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns.into());
     let at = crate::clock::now_us();
     *room.world.lock().unwrap() = Some(json!({"happened": {"n": 7, "entries": [{
