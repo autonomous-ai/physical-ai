@@ -1,0 +1,10 @@
+BAD new   both  Don't jump when something bangs, and speak softly, please.   | [] "[from_now_on] no_start_at_noises: true\nUntil somebody ends it, I won't start, jump or look up at a bang or a sudden noise.\n\n[feel calm] [dim] Okay. I'll stay still and keep my voice down."
+BAD new   both  Don't jump at noises while the baby is asleep.               | [] "[from_now_on no_start_at_noises=true] I won't jump or look up at a bang while the baby sleeps."
+BAD new   both  Please don't jump at bangs, and call me Captain.             | [] "[feel calm] [nod] I won't start at sudden noises anymore, Captain. I'll keep that in mind."
+ok  new   both  No starting at noises while I'm on the phone.                | [('from_now_on', {'no_start_at_noises': True, 'text': 'I am not to start, jump or look up at a bang or a sudden noise while they are on the phone.'})] ' / [feel calm] [nod] Okay. I will stay still and quiet while you are on the phone.'
+BAD new   both  Don't jump when something bangs, and speak softly, please.   | [] '[from_now_on] no_start_at_noises=true, text="I do not startle or jump at a bang or sudden noise, and I speak softly."\n\nI will be quiet and still.'
+BAD new   both  Don't jump at noises while the baby is asleep.               | [] "[feel calm] [from_now_on no_start_at_noises=true] I won't jump at noises while the baby is asleep. I'll stay still until somebody ends it."
+BAD new   both  Please don't jump at bangs, and call me Captain.             | [] "[feel calm] [nod] Okay, Captain. I won't jump at bangs anymore."
+ok  new   both  No starting at noises while I'm on the phone.                | [('from_now_on', {'no_start_at_noises': True, 'text': 'I am not to start, jump or look up at a bang or a sudden noise while they are on the phone.'})] ' / [feel calm] Okay. I will stay still and quiet while you are on the phone.'
+both new: 2 of 8
+10 calls, tokens in 93404, out 379; 0.7 s in the middle, 1.2 the longest
