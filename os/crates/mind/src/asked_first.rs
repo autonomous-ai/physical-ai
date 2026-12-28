@@ -1086,6 +1086,8 @@ mod tests {
         let said = |id: u64, words: &str, face: Option<&str>, voice: Option<u64>| crate::Line {
             face: face.map(str::to_owned),
             voice,
+            // The voice 9 is only likely.
+            sure: voice.map(|voice| if voice == 9 { 98 } else { 99 }),
             start_us: id,
             ..crate::tests::line(&format!("l-{id}"), words)
         };
@@ -1105,6 +1107,11 @@ mod tests {
                 theirs,
             ),
             ("another voice", vec![yes(1), no(None, Some(8))], anothers),
+            (
+                "another voice, by a guess",
+                vec![yes(1), no(None, Some(9))],
+                theirs,
+            ),
             ("another face", vec![yes(1), no(Some("f2"), None)], anothers),
             ("before her yes", vec![no(None, None), yes(3)], None),
             ("a yes again", vec![yes(1), no(None, None), yes(3)], None),
