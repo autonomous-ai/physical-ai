@@ -3408,6 +3408,7 @@ dependencies = [
 name = "pai-memory"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "pai-bus",
  "pai-env",
  "pai-ipc",
@@ -3845,6 +3846,7 @@ dependencies = [
  "pai-msgs",
  "pai-ring",
  "pai-ring-loop",
+ "pai-sound",
  "pai-tasks",
  "pai-volume",
  "rustix",

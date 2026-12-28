@@ -384,6 +384,19 @@ fn retired_core_nudges_stay_quiet_on_upgrade_but_installable_copies_load() {
         "kind = \"core\"\n[permissions]\ncore = [\"sleep\"]\n",
     )
     .unwrap();
+    // Two that are gone from the repository, as an earlier build left them.
+    for name in ["company-lean", "company-look"] {
+        copy(&skills_root().join("sit-back"), &root.path().join(name));
+        for file in ["skill.toml", "SKILL.md"] {
+            let path = root.path().join(name).join(file);
+            let text = fs::read_to_string(&path).unwrap();
+            fs::write(
+                path,
+                text.replace("name: sit-back", &format!("name: {name}")),
+            )
+            .unwrap();
+        }
+    }
     let (live, errors) = pai_skills::load_all(root.path());
     assert!(errors.is_empty(), "{errors:?}");
     assert_eq!(
@@ -438,8 +451,6 @@ fn every_skill_folder_says_its_kind_and_version() {
             "act-it-out",
             "bedtime-morning",
             "calendar",
-            "company-lean",
-            "company-look",
             "faq",
             "light-out",
             "light-scenes",
@@ -449,7 +460,6 @@ fn every_skill_folder_says_its_kind_and_version() {
             "point-light",
             "pose",
             "posture",
-            "prepare-unplug",
             "room-humidity",
             "room-temperature",
             "sit-back",
@@ -463,7 +473,6 @@ fn every_skill_folder_says_its_kind_and_version() {
             "ask-grok",
             "comfort-break",
             "desk-tutor",
-            "desk-tutor-marks",
             "dusty-air",
             "guard-mode",
             "look-for-things",
@@ -1059,6 +1068,43 @@ fn a_format_1_look_still_gives_the_picture_and_camera_is_its_own_grant() {
         assert!(skill.permissions.said().contains("camera"), "{name}");
         assert_eq!(skill.permissions.refuses(&Call::Look), None, "{name}");
     }
+    // And the talk is told whose calls it answers with a picture (contract 0.499): those two, and no other.
+    let named = ["desk-tutor", "point-light", "pose"];
+    let mut skills: Vec<_> = (named.iter())
+        .map(|name| load(&skills_root().join(name)).unwrap())
+        .collect();
+    skills.iter_mut().for_each(|skill| skill.enabled = true);
+    let file = pai_skills::tools_file(&skills);
+    // The page is checked in a question of its own before anybody speaks; where the light points there is nothing to check.
+    let looks = file["looks"].as_object().unwrap();
+    assert_eq!(
+        looks.keys().collect::<Vec<_>>(),
+        ["check_my_work", "point_light"]
+    );
+    let first = looks["check_my_work"].as_str().unwrap();
+    assert!(first.contains("`tell`") && looks["point_light"].is_null());
+    // Such a question belongs to a skill that looks, and says something.
+    let own = tempfile::tempdir().unwrap();
+    let copied = |name: &str, first: &str| {
+        let to = own.path().join(name);
+        std::fs::create_dir_all(&to).unwrap();
+        for part in ["SKILL.md", "skill.toml"] {
+            std::fs::copy(skills_root().join(name).join(part), to.join(part)).unwrap();
+        }
+        std::fs::write(to.join("look.md"), first).unwrap();
+        load(&to)
+    };
+    assert_eq!(
+        copied("desk-tutor", "Is it right?").unwrap().look_first,
+        Some("Is it right?".to_owned())
+    );
+    for (name, first) in [
+        ("desk-tutor", " ".to_owned()),
+        ("desk-tutor", "?".repeat(2049)),
+        ("pose", "Is it right?".to_owned()),
+    ] {
+        assert!(copied(name, &first).unwrap_err().contains("look.md"));
+    }
     // Written before `camera`: `look = true` still gives the picture.
     let older = repo_skill_with(
         &dir.path().join("older"),
@@ -1265,16 +1311,15 @@ fn the_tools_file_is_in_name_order_whatever_order_the_skills_come_in() {
     let dir = tempfile::tempdir().unwrap();
     let skills = dir.path().join("skills");
     copy(&a_core_skill(), &skills.join("curtsy"));
-    for name in ["pose", "prepare-unplug"] {
-        copy(&skills_root().join(name), &skills.join(name));
-    }
+    copy(&skills_root().join("pose"), &skills.join("pose"));
     skill_with(
         &skills,
         "a-wave",
         "tool = \"wave\"\n[permissions]\nbody = true\nspeak = true\n[[do]]\nsay = \"Say you will.\"\n",
     );
-    let (loaded, errors) = load_all(&skills);
+    let (mut loaded, errors) = load_all(&skills);
     assert!(errors.is_empty(), "{errors:?}");
+    pai_skills::unplug::bind_body(&mut loaded, true);
     assert_eq!(loaded.len(), 4);
     let mut reversed = loaded.clone();
     reversed.reverse();
@@ -2835,6 +2880,8 @@ fn a_light_files_pattern_is_loaded_and_held_to_its_bounds() {
                 kind: PatternKind::Breathe,
                 period_ms: LightPattern::BREATHE_DEFAULT_MS,
                 low: 1,
+                beat_ms: None,
+                high_us: None,
             }),
             keep: false,
             until_ends: false,
@@ -3107,42 +3154,6 @@ fn a_look_at_a_face_subscribes_to_the_faces_whatever_the_trigger() {
     assert_eq!(looks.topics(), ["air/state", Faces::TOPIC]);
     let dims = Engine::new(vec![skill("dims", "light = { dim = 1 }")]);
     assert_eq!(dims.topics(), ["air/state"]);
-}
-
-/// The lamp's own lean and look for company (Brain v3; run
-/// by these names on `skills/run`): nothing starts them
-/// here, each does its one move when run, and a look with no face in view
-/// is nothing to do.
-#[test]
-fn the_lean_and_the_look_for_company_run_only_when_asked_by_name() {
-    let root = skills_root();
-    let skills = ["company-lean", "company-look"]
-        .map(|name| load(&root.join(name)).unwrap())
-        .to_vec();
-    for skill in &skills {
-        assert!(skill.triggers.is_empty() && skill.tool.is_none());
-        assert_eq!(skill.kind, SkillKind::Core);
-    }
-    let mut engine = Engine::new(skills);
-    assert_eq!(engine.topics(), [Faces::TOPIC]);
-    assert!(engine.run_now("company-look", 1_000_000).is_err());
-    assert!(
-        engine
-            .observe(Faces::TOPIC, 2_000_000, FACE.as_bytes(), None)
-            .is_empty()
-    );
-    let look = engine.run_now("company-look", 2_100_000).unwrap();
-    assert_eq!(
-        look.calls,
-        [Call::Gaze {
-            face: Some((0.0, -0.25, 0.25)),
-        }]
-    );
-    let lean = engine.run_now("company-lean", 2_200_000).unwrap();
-    let [Call::Move(lean)] = lean.calls.as_slice() else {
-        panic!("{:?}", lean.calls);
-    };
-    assert_eq!(lean.name, "company-lean");
 }
 
 /// `core = ["own_move"]` is the choice's to start and only moves.
@@ -4182,8 +4193,9 @@ fn an_installable_skill_goes_on_and_off_a_running_lamp_with_nothing_restarted() 
         listed,
         [
             ["NAME", "KIND", "VERSION"],
-            ["curtsy", "core", "1.0.0"],
-            ["desk-tutor", "installable", "1.0.0"]
+            // The desk page has a section. The older curtsy card follows it.
+            ["desk-tutor", "installable", "1.0.0"],
+            ["curtsy", "core", "1.0.0"]
         ]
     );
     // A core skill stays, and says why.
@@ -4273,7 +4285,7 @@ fn a_declared_tool_is_in_the_tools_file_and_a_call_runs_the_skills_steps() {
         // A skill that asks for the body is named beside the tools: a text
         // never runs it (#1673).
         serde_json::json!({"tools":[{"name":"check_my_work","description":"A test."}],
-            "body":["check_my_work"], "skills":{"check_my_work":"tutor"}})
+            "body":["check_my_work"], "looks":{"check_my_work":null}, "skills":{"check_my_work":"tutor"}})
     );
     // The voice's call, as it asks the actions part.
     let call = |name: &str| {
@@ -5618,6 +5630,8 @@ fn a_breath_until_it_ends_is_asked_of_the_ring_and_given_back_when_the_trigger_e
             kind: PatternKind::Breathe,
             period_ms: 10_000,
             low: 1,
+            beat_ms: None,
+            high_us: None,
         })
     );
     assert!(asked.check().is_ok(), "{asked:?}");
@@ -9789,7 +9803,7 @@ fn the_tools_files_core_names_a_core_skills_stop_and_stay_plugged_in() {
     assert_eq!(installable.kind, SkillKind::Installable);
     let meal = load(&skills_root().join("meal-check")).unwrap();
     let sip = load(&skills_root().join("sip-of-water")).unwrap();
-    let unplug = load(&skills_root().join("prepare-unplug")).unwrap();
+    let unplug = pai_skills::unplug::body_fold();
     let sit = load(&skills_root().join("sit-back")).unwrap();
     let tools = tools_file(&[installable, meal, sip, sit, unplug]);
     assert_eq!(
@@ -9805,7 +9819,7 @@ fn the_tools_files_core_names_a_core_skills_stop_and_stay_plugged_in() {
 /// first, and still keeps out a quoted or example sentence.
 #[test]
 fn the_unplug_line_names_the_present_tense_and_the_call_before_words() {
-    let unplug = load(&skills_root().join("prepare-unplug")).unwrap();
+    let unplug = pai_skills::unplug::body_fold();
     let tools = tools_file(&[unplug]);
     let line = tools["tools"][0]["description"].as_str().unwrap();
     assert_eq!(tools["tools"][0]["name"], "prepare_to_unplug", "{tools}");
@@ -10100,6 +10114,175 @@ fn a_warning_is_turned_off_by_nobodys_word() {
     assert_eq!(now.skills["smoky-air"], SkillTurn::Off);
     let on = turn(&["smoky-air"], Some(SkillTurn::On)).unwrap();
     assert_eq!(on.skills["smoky-air"], SkillTurn::On);
+}
+
+/// "Not today" holds until the morning, also for a lamp that was unplugged and starts anew, with a clock that begins at
+/// nought and a wall clock that is wrong at first.
+#[test]
+fn not_today_holds_over_a_reboot_until_the_morning() {
+    use pai_msgs::{SkillTurn, SkillsTurnRequest};
+    const MINUTE_US: u64 = 60_000_000;
+    // Noon, and a day later six in the evening before: what a clock says before it is set.
+    let noon_ms = 1_798_329_600_000_u64;
+    let dir = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let start = || {
+        let mut engine = Engine::new(vec![load(&stoppable(dir.path())).unwrap()]);
+        engine.keep_off_in(state.path()).unwrap();
+        engine
+    };
+    let turn = |engine: &mut Engine, to, now_us| {
+        let skills = vec!["sip".to_owned()];
+        let reply = engine.turn(&SkillsTurnRequest { skills, to }, now_us);
+        reply.unwrap().skills["sip"]
+    };
+    let mut engine = start();
+    engine.clock(0, 700 * MINUTE_US, noon_ms);
+    let snooze = Some(SkillTurn::OffUntilTomorrow);
+    let asleep = SkillTurn::OffUntilTomorrow;
+    assert_eq!(turn(&mut engine, snooze, 700 * MINUTE_US), asleep);
+    let morning_us = (701..3_000)
+        .map(|minute| minute * MINUTE_US)
+        .find(|at_us| engine.turned("sip", *at_us) == SkillTurn::On)
+        .unwrap();
+    let left_us = morning_us - 700 * MINUTE_US;
+
+    // Unplugged for ten minutes. Its clock is a day behind at first, and is set a minute later.
+    let mut engine = start();
+    engine.clock(0, MINUTE_US, noon_ms - 86_400_000);
+    assert_eq!(turn(&mut engine, None, MINUTE_US), asleep);
+    engine.clock(0, 2 * MINUTE_US, noon_ms + 10 * 60_000);
+    assert_eq!(turn(&mut engine, None, 2 * MINUTE_US), asleep);
+    let morning_us = 2 * MINUTE_US + left_us - 10 * MINUTE_US;
+    assert_eq!(engine.turned("sip", morning_us - MINUTE_US), asleep);
+    assert_eq!(engine.turned("sip", morning_us), SkillTurn::On);
+
+    // On again is on again after the next start too, and a morning that has passed holds nothing.
+    let mut again = start();
+    again.clock(0, MINUTE_US, noon_ms + 86_400_000);
+    assert_eq!(turn(&mut again, None, MINUTE_US), SkillTurn::On);
+    let on = Some(SkillTurn::On);
+    assert_eq!(turn(&mut engine, on, 3 * MINUTE_US), SkillTurn::On);
+    let mut engine = start();
+    engine.clock(0, MINUTE_US, noon_ms + 20 * 60_000);
+    assert_eq!(turn(&mut engine, None, MINUTE_US), SkillTurn::On);
+}
+
+/// "Not today" said before the clock is right means the next morning all the same, once it is: not one that has passed, nor one
+/// days away. It is kept as that one too.
+#[test]
+fn not_today_said_before_the_clock_is_right_means_the_next_morning() {
+    use pai_msgs::{SkillTurn, SkillsTurnRequest};
+    const MINUTE_US: u64 = 60_000_000;
+    const DAY_MS: u64 = 86_400_000;
+    // Midnight of the clock without an offset, and noon of that day.
+    let midnight_ms = 20_800 * DAY_MS;
+    let noon_ms = midnight_ms + DAY_MS / 2;
+    let asleep = SkillTurn::OffUntilTomorrow;
+    // What the clock says as it is said: nothing, a day behind, three days ahead, an hour before the morning, right.
+    for at_first in [
+        None,
+        Some(noon_ms - DAY_MS),
+        Some(noon_ms + 3 * DAY_MS),
+        Some(midnight_ms + DAY_MS / 24 * 5),
+        Some(noon_ms),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let state = tempfile::tempdir().unwrap();
+        let start = || {
+            let mut engine = Engine::new(vec![load(&stoppable(dir.path())).unwrap()]);
+            engine.keep_off_in(state.path()).unwrap();
+            engine
+        };
+        let mut engine = start();
+        if let Some(at_first) = at_first {
+            engine.clock(0, MINUTE_US, at_first);
+        }
+        let not_today = SkillsTurnRequest {
+            skills: vec!["sip".to_owned()],
+            to: Some(asleep),
+        };
+        engine.turn(&not_today, 2 * MINUTE_US).unwrap();
+        // Set two minutes after it was said, at noon: eighteen hours are left.
+        engine.clock(0, 4 * MINUTE_US, noon_ms);
+        let morning_us = (4 + 18 * 60) * MINUTE_US;
+        assert_eq!(
+            engine.turned("sip", morning_us - 1_000_000),
+            asleep,
+            "{at_first:?}"
+        );
+        assert_eq!(
+            engine.turned("sip", morning_us),
+            SkillTurn::On,
+            "{at_first:?}"
+        );
+        // Unplugged an hour later.
+        let mut engine = start();
+        engine.clock(0, MINUTE_US, noon_ms + DAY_MS / 24);
+        let morning_us = (1 + 17 * 60) * MINUTE_US;
+        assert_eq!(
+            engine.turned("sip", morning_us - 1_000_000),
+            asleep,
+            "{at_first:?}"
+        );
+        assert_eq!(
+            engine.turned("sip", morning_us),
+            SkillTurn::On,
+            "{at_first:?}"
+        );
+    }
+}
+
+/// A small step of the clock, or another zone, can put the morning between what was said and now: it is the one after that then.
+/// And a clock that is ahead as the lamp starts takes no morning that is still to come.
+#[test]
+fn not_today_survives_a_small_step_another_zone_and_a_clock_that_starts_ahead() {
+    use pai_msgs::{SkillTurn, SkillsTurnRequest};
+    const S_US: u64 = 1_000_000;
+    const DAY_MS: u64 = 86_400_000;
+    let six_ms = 20_800 * DAY_MS + DAY_MS / 4;
+    let asleep = SkillTurn::OffUntilTomorrow;
+    let dir = tempfile::tempdir().unwrap();
+    let not_today = SkillsTurnRequest {
+        skills: vec!["sip".to_owned()],
+        to: Some(asleep),
+    };
+    let start = |state: &Path| {
+        let mut engine = Engine::new(vec![load(&stoppable(dir.path())).unwrap()]);
+        engine.keep_off_in(state).unwrap();
+        engine
+    };
+    let day_us = DAY_MS * 1_000;
+    // Said ten seconds before six, as the clock has it. It was twenty seconds past; or it was an hour later there.
+    for (offset, later_ms, left_us) in [
+        (0, 30_000, day_us - 30 * S_US),
+        (60, 0, day_us - 3_600 * S_US),
+    ] {
+        let state = tempfile::tempdir().unwrap();
+        let mut engine = start(state.path());
+        engine.clock(0, 100 * S_US, six_ms - 10_000);
+        engine.turn(&not_today, 100 * S_US).unwrap();
+        engine.clock(offset, 110 * S_US, six_ms + later_ms);
+        let morning_us = 110 * S_US + left_us;
+        assert_eq!(engine.turned("sip", morning_us - S_US), asleep, "{offset}");
+        assert_eq!(engine.turned("sip", morning_us), SkillTurn::On, "{offset}");
+        let mut engine = start(state.path());
+        engine.clock(offset, 10 * S_US, six_ms + later_ms + 60_000);
+        let morning_us = 10 * S_US + left_us - 60 * S_US;
+        assert_eq!(engine.turned("sip", morning_us - S_US), asleep, "{offset}");
+        assert_eq!(engine.turned("sip", morning_us), SkillTurn::On, "{offset}");
+    }
+    // Said at noon, unplugged, and the clock is three days ahead at first.
+    let state = tempfile::tempdir().unwrap();
+    let mut engine = start(state.path());
+    engine.clock(0, 100 * S_US, six_ms + DAY_MS / 4);
+    engine.turn(&not_today, 100 * S_US).unwrap();
+    let mut engine = start(state.path());
+    engine.clock(0, 10 * S_US, six_ms + 3 * DAY_MS);
+    engine.clock(0, 20 * S_US, six_ms + DAY_MS / 4 + 60_000);
+    let morning_us = 20 * S_US + day_us * 3 / 4 - 60 * S_US;
+    assert_eq!(engine.turned("sip", morning_us - S_US), asleep);
+    assert_eq!(engine.turned("sip", morning_us), SkillTurn::On);
 }
 
 #[test]
@@ -12075,14 +12258,12 @@ fn a_skill_only_a_persons_word_starts_is_never_picked() {
             "ask-grok",
             "bedtime-morning",
             "desk-tutor",
-            "desk-tutor-marks",
             "faq",
             "guard-mode",
             "light-scenes",
             "move",
             "point-light",
             "pose",
-            "prepare-unplug",
             "smoky-air",
             "startle",
             "who-was-here"
@@ -13333,7 +13514,7 @@ fn exact_say_and_routine_cue_share_one_speech_slot() {
 #[test]
 fn unplug_is_only_an_explicit_single_step_and_admission_is_never_readiness() {
     let dir = tempfile::tempdir().unwrap();
-    let valid = include_str!("../../../../../skills/prepare-unplug/skill.toml");
+    let valid = include_str!("../fixtures/prepare-unplug/skill.toml");
     let skill = load(&skill_with(dir.path(), "prepare-unplug", valid)).unwrap();
     assert!(skill.triggers.is_empty());
     // "Never mind" is declared with the skill, latch or not (#2069 P3 1),
@@ -13379,7 +13560,7 @@ fn unplug_is_only_an_explicit_single_step_and_admission_is_never_readiness() {
 #[test]
 fn unplug_operation_is_the_core_grant_not_the_skill_name() {
     let dir = tempfile::tempdir().unwrap();
-    let valid = include_str!("../../../../../skills/prepare-unplug/skill.toml");
+    let valid = include_str!("../fixtures/prepare-unplug/skill.toml");
     let ungranted = valid.replace("core = [\"prepare_unplug\"]\n", "");
     assert_ne!(ungranted, valid);
     for name in ["desk-rest", "prepare-unplug"] {
@@ -13460,7 +13641,7 @@ fn the_startle_is_its_granted_skills_move_and_nothing_else() {
 #[test]
 fn unplug_words_are_the_granted_skills_own() {
     let dir = tempfile::tempdir().unwrap();
-    let valid = include_str!("../../../../../skills/prepare-unplug/skill.toml");
+    let valid = include_str!("../fixtures/prepare-unplug/skill.toml");
     let skill = load(&skill_with(dir.path(), "prepare-unplug", valid)).unwrap();
     assert_eq!(
         skill.unplug.as_ref().unwrap().ready,
@@ -13602,7 +13783,7 @@ fn no_skill_may_take_the_reserved_never_mind_tool() {
 #[test]
 fn unplug_requires_core_kind_and_each_declared_permission() {
     let dir = tempfile::tempdir().unwrap();
-    let valid = include_str!("../../../../../skills/prepare-unplug/skill.toml");
+    let valid = include_str!("../fixtures/prepare-unplug/skill.toml");
     let root = dir.path().join("source");
     for kind in ["installable", ""] {
         let text = if kind.is_empty() {
@@ -13644,15 +13825,16 @@ fn unplug_requires_core_kind_and_each_declared_permission() {
 }
 
 #[test]
-fn unplug_core_is_installed_but_hidden_and_uncallable_with_switch_off() {
+fn unplug_stays_hidden_and_uncallable_after_upgrade_with_switch_off() {
     use pai_body::unplug::Request;
     let dir = tempfile::Builder::new()
         .prefix("uo")
         .tempdir_in("/tmp")
         .unwrap();
     let skills = dir.path().join("skills");
+    // A previous release's folder cannot put the tool back with the switch off.
     copy(
-        &skills_root().join("prepare-unplug"),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/prepare-unplug"),
         &skills.join("prepare-unplug"),
     );
     // An ordinary core tool leaves a catalog file; an empty catalog is
@@ -13707,6 +13889,16 @@ fn unplug_core_is_installed_but_hidden_and_uncallable_with_switch_off() {
     assert!(bus.latest(Request::TOPIC).unwrap().is_none());
 }
 
+fn live_body(bus: &Bus) {
+    use pai_msgs::BodyNow;
+    let now = pai_ipc::monotonic_us();
+    bus.publisher_declared(BodyNow::TOPIC, &BodyNow::declaration(), "body")
+        .unwrap()
+        .publish_json(now, &serde_json::json!({"since_us": now}))
+        .unwrap();
+    assert!(pai_skills::unplug::body_here(bus));
+}
+
 #[test]
 fn unplug_tool_returns_before_folding_and_says_ready_only_after_render_receipt() {
     use pai_body::unplug::{Phase, Request, State};
@@ -13714,10 +13906,7 @@ fn unplug_tool_returns_before_folding_and_says_ready_only_after_render_receipt()
     use serde_json::{Value, json};
     let dir = tempfile::tempdir().unwrap();
     let skills = dir.path().join("skills");
-    copy(
-        &skills_root().join("prepare-unplug"),
-        &skills.join("prepare-unplug"),
-    );
+    std::fs::create_dir_all(&skills).unwrap();
     let root = dir.path().join("bus");
     let bus = Bus::new(&root).unwrap();
     let tools = dir.path().join("tools");
@@ -13754,6 +13943,7 @@ fn unplug_tool_returns_before_folding_and_says_ready_only_after_render_receipt()
     caller
         .set_read_timeout(Some(Duration::from_secs(2)))
         .unwrap();
+    live_body(&bus);
     let admitted = Instant::now();
     writeln!(
         caller,
@@ -13850,18 +14040,22 @@ const UPDATING: &str = "ask me again once it's done";
 /// The change helper's refusal while an update installs.
 const INSTALLING: &str = "an update is being installed: try again once it is done";
 
-/// A pai-skills with `PAI_UNPLUG=on` and a turn-off socket (the product's
-/// setup change helper, #5763's P1), driven to a confirmed fold: a running
-/// lamp, its storage still written, must never say "You can unplug me now".
-/// The helper answers each line with the next of `answers` (the last again
-/// after them). Told "I'm unplugging you" it folds at once and turns nothing
-/// off; then `they_said` yes or no to that, as `pai-act` brings it, while it
-/// still folds. With `folds` it is down right after that; else it is still on its way when they take it
-/// back, by that no or by a "never mind" after their yes. Runs `for_s` seconds; returns what the helper was asked, every
-/// say asked, and whether the fold was cancelled (the lamp stood up).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FoldScene {
+    Yes,
+    No,
+    CancelDuring,
+    Stuck,
+    Off,
+    Lost,
+}
+
+const FOLDING: &str = "Please leave me plugged in while I fold my arm.";
+
+/// The real skills service on a private bus. The virtual body, expression
+/// and ring supply their own receipts. Only a proven fold receives a yes.
 fn unplug_with_turn_off(
-    they_said: bool,
-    folds: bool,
+    scene: FoldScene,
     answers: &[serde_json::Value],
     for_s: u64,
 ) -> (Vec<String>, Vec<serde_json::Value>, bool) {
@@ -13873,10 +14067,7 @@ fn unplug_with_turn_off(
         .tempdir_in("/tmp")
         .unwrap();
     let skills = dir.path().join("skills");
-    copy(
-        &skills_root().join("prepare-unplug"),
-        &skills.join("prepare-unplug"),
-    );
+    std::fs::create_dir_all(&skills).unwrap();
     let root = dir.path().join("bus");
     let bus = Bus::new(&root).unwrap();
     let tools = dir.path().join("tools");
@@ -13930,8 +14121,55 @@ fn unplug_with_turn_off(
             .call(id, &body, Duration::from_secs(5))
             .unwrap()
     };
+    let mut ends = pai_ipc::act_ends::ends(&bus, "fold").unwrap();
+    if scene != FoldScene::Off {
+        live_body(&bus);
+    }
     let taken = run("a1", json!({}));
     assert_eq!(taken["accepted"], true, "{taken}");
+    let hear = || {
+        let stream = loop {
+            if let Ok((stream, _)) = say.accept() {
+                break stream;
+            }
+            assert!(Instant::now() < deadline, "no immediate line");
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        stream.set_nonblocking(false).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        let mut line = String::new();
+        BufReader::new(&stream).read_line(&mut line).unwrap();
+        let ask: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(ask["exact"], true, "{ask}");
+        writeln!(&stream, "{}", json!({"event":"begun"})).unwrap();
+        writeln!(&stream, "{}", json!({"outcome":"spoken"})).unwrap();
+        ask
+    };
+    let mut ended = || {
+        loop {
+            let end = ends
+                .recv(Duration::from_secs(5))
+                .unwrap()
+                .expect("no end")
+                .parse::<Value>()
+                .unwrap();
+            if end["ask"] == "a1" {
+                return end;
+            }
+            assert!(Instant::now() < deadline);
+        }
+    };
+    let first = hear();
+    if scene == FoldScene::Off {
+        assert_eq!(first["text"], pai_skills::lines::UNPLUG_FAILED);
+        assert_eq!(ended()["why"], "body_unavailable_warned");
+        assert!(bus.latest(Request::TOPIC).unwrap().is_none());
+        assert!(helper.accept().is_err());
+        return (vec![], vec![first], false);
+    }
+    assert_eq!(first["text"], FOLDING);
     let request = loop {
         if let Some(message) = bus.latest(Request::TOPIC).unwrap() {
             break message.parse::<Request>().unwrap();
@@ -13960,31 +14198,67 @@ fn unplug_with_turn_off(
         why: String::new(),
     };
     let asleep = json!({"request":request.request,"asleep":true});
-    // Folding still, and that run is over: what they said begins one of its own.
     let folding = State {
         request: request.request.clone(),
         phase: Phase::Folding,
         why: String::new(),
     };
-    loop {
-        body.publish_json(pai_ipc::monotonic_us(), &folding)
+    body.publish_json(pai_ipc::monotonic_us(), &folding)
+        .unwrap();
+    if matches!(scene, FoldScene::Stuck | FoldScene::Lost) {
+        if scene == FoldScene::Stuck {
+            body.publish_json(
+                pai_ipc::monotonic_us(),
+                &State {
+                    phase: Phase::Failed,
+                    why: "blocked".into(),
+                    ..folding
+                },
+            )
             .unwrap();
-        let taken = run("a2", json!({"said_yes": they_said}));
-        if taken["accepted"] == true {
-            break;
         }
-        assert_eq!(taken["why"], "under_way", "{taken}");
-        assert!(Instant::now() < deadline, "{taken}");
-        std::thread::sleep(Duration::from_millis(50));
+        let warning = hear();
+        assert_eq!(warning["text"], pai_skills::lines::UNPLUG_FAILED);
+        assert_eq!(ended()["why"], "not_confirmed_warned");
+        assert!(
+            pai_body::unplug::in_force(&bus, Some("skills"))
+                .unwrap()
+                .is_some()
+        );
+        assert!(helper.accept().is_err());
+        return (vec![], vec![first, warning], false);
     }
-    if they_said && !folds {
-        // The run of their yes is under way by then: one that began after this would fold anew.
-        std::thread::sleep(Duration::from_secs(1));
-        body.publish_json(pai_ipc::monotonic_us(), &folding)
-            .unwrap();
-        pai_skills::unplug::cancel(&bus, &request.request, pai_ipc::monotonic_us()).unwrap();
+    let folds = scene != FoldScene::CancelDuring;
+    if folds {
+        let now = pai_ipc::monotonic_us();
+        body.publish_json(now, &state).unwrap();
+        expression.publish_json(now, &asleep).unwrap();
+        // No ring yet. The run cannot have made it to "done".
+        let mut keep = Vec::new();
+        while let Some(m) = ends.recv(Duration::from_millis(60)).unwrap() {
+            keep.push(m.parse::<Value>().unwrap());
+            assert!(Instant::now() < deadline);
+        }
+        assert!(!keep.iter().any(|e| e["ask"] == "a1"), "{keep:?}");
+        ring.publish_json(pai_ipc::monotonic_us(), &asleep).unwrap();
+        let end = loop {
+            let end = ends
+                .recv(Duration::from_secs(2))
+                .unwrap()
+                .expect("no proof")
+                .parse::<Value>()
+                .unwrap();
+            if end["ask"] == "a1" {
+                break end;
+            }
+            assert!(Instant::now() < deadline);
+        };
+        assert_eq!(end["outcome"], "did", "{end}");
     }
-    let (mut asked, mut said) = (Vec::new(), Vec::new());
+    assert!(helper.accept().is_err(), "turn-off before consent");
+    let taken = run("a2", json!({"said_yes": scene == FoldScene::Yes}));
+    assert_eq!(taken["accepted"], true, "{taken}");
+    let (mut asked, mut said) = (Vec::new(), vec![first]);
     let mut answers = answers.iter();
     let mut answer = answers.next().unwrap().clone();
     // Every say asked and every helper line, answered, for `for_s` s of proof.
@@ -14063,12 +14337,11 @@ fn notes(said: &[serde_json::Value]) -> Vec<String> {
 #[test]
 fn a_lamp_with_a_turn_off_socket_folds_and_turns_off_only_after_a_yes() {
     let (asked, said, stood) = unplug_with_turn_off(
-        true,
-        true,
+        FoldScene::Yes,
         &[serde_json::json!({"done":{"shutting_down":true}})],
         5,
     );
-    assert_eq!(notes(&said), [""; 0]);
+    assert_eq!(notes(&said), [FOLDING]);
     assert_eq!(asked, [r#"{"shutdown":"lamp"}"#]);
     assert!(!stood);
 }
@@ -14077,34 +14350,29 @@ fn a_lamp_with_a_turn_off_socket_folds_and_turns_off_only_after_a_yes() {
 #[test]
 fn a_lamp_told_no_stands_up_again_and_stays_on() {
     let (asked, said, stood) = unplug_with_turn_off(
-        false,
-        true,
+        FoldScene::No,
         &[serde_json::json!({"done":{"shutting_down":true}})],
         3,
     );
-    assert_eq!(notes(&said), [""; 0]);
+    assert_eq!(notes(&said), [FOLDING]);
     assert_eq!(asked, [""; 0]);
     assert!(stood);
 }
 
-/// Taken back while the arm is still on its way down, by a no or by a "never mind" after the yes, it stands
-/// up and says nothing, also once the wait for the fold would be over: it said "I could not confirm a safe
-/// folded position" then, standing, half a minute later (Reviewer 6 on #12964, 26 Dec).
 #[test]
-fn a_fold_taken_back_on_its_way_is_never_told_as_one_that_failed() {
-    let wait_s = pai_skills::unplug::WAIT_US / 1_000_000 + 3;
-    let answers = [serde_json::json!({"done":{"shutting_down":true}})];
-    std::thread::scope(|both| {
-        for they_said in [false, true] {
-            let answers = &answers;
-            both.spawn(move || {
-                let (asked, said, stood) = unplug_with_turn_off(they_said, false, answers, wait_s);
-                assert_eq!(notes(&said), [""; 0], "{they_said}");
-                assert_eq!(asked, [""; 0], "{they_said}");
-                assert!(stood, "{they_said}");
-            });
-        }
-    });
+fn unplug_taken_back_during_the_fold_does_not_warn_or_turn_off() {
+    let (asked, said, stood) =
+        unplug_with_turn_off(FoldScene::CancelDuring, &[serde_json::json!({})], 2);
+    assert_eq!(notes(&said), [FOLDING]);
+    assert!(asked.is_empty());
+    assert!(stood);
+}
+
+#[test]
+fn unplug_off_warns_without_latching_failed_or_lost_body_stays_latched() {
+    for scene in [FoldScene::Off, FoldScene::Stuck, FoldScene::Lost] {
+        unplug_with_turn_off(scene, &[], 0);
+    }
 }
 
 /// Refused, the lamp says not to unplug it yet and stands up as after
@@ -14112,16 +14380,15 @@ fn a_fold_taken_back_on_its_way_is_never_told_as_one_that_failed() {
 #[test]
 fn a_refused_turn_off_says_not_to_unplug_yet_and_never_says_unplug_me_now() {
     let (asked, said, stood) = unplug_with_turn_off(
-        true,
-        true,
+        FoldScene::Yes,
         &[serde_json::json!({"refused":"the change helper is busy"})],
         5,
     );
     assert_eq!(asked, [r#"{"shutdown":"lamp"}"#]);
     let notes = notes(&said);
     assert!(notes.iter().all(|note| !note.contains("unplug me now")));
-    assert_eq!(notes.len(), 1, "{notes:?}");
-    assert!(notes[0].contains("please don't unplug me yet"), "{notes:?}");
+    assert_eq!(notes.len(), 2, "{notes:?}");
+    assert!(notes[1].contains("please don't unplug me yet"), "{notes:?}");
     // lamp-52e6, build 11913: the kept request held it folded until a reboot.
     assert!(
         stood,
@@ -14138,8 +14405,7 @@ fn a_refused_turn_off_says_not_to_unplug_yet_and_never_says_unplug_me_now() {
 #[test]
 fn a_turn_off_held_by_an_update_stands_up_at_once_and_asks_to_be_told_again() {
     let (asked, said, stood) = unplug_with_turn_off(
-        true,
-        true,
+        FoldScene::Yes,
         &[
             serde_json::json!({"refused": INSTALLING}),
             serde_json::json!({"done":{"shutting_down":true}}),
@@ -14148,8 +14414,8 @@ fn a_turn_off_held_by_an_update_stands_up_at_once_and_asks_to_be_told_again() {
     );
     let notes = notes(&said);
     assert_eq!(asked, [r#"{"shutdown":"lamp"}"#], "said: {notes:?}");
-    assert_eq!(notes.len(), 1, "{notes:?}");
-    assert!(notes[0].contains(UPDATING), "{notes:?}");
+    assert_eq!(notes.len(), 2, "{notes:?}");
+    assert!(notes[1].contains(UPDATING), "{notes:?}");
     assert!(stood, "the fold was left latched: {notes:?}");
 }
 
@@ -15124,7 +15390,7 @@ fn the_when_lines_map_exactly_the_tools_that_have_one() {
     // A comfort break ships off and `load_all` leaves it out; the water
     // skill is on, so its `[stop]` function is told.
     copy(&a_core_skill(), &skills.join("curtsy"));
-    for name in ["faq", "pose", "prepare-unplug", "sip-of-water"] {
+    for name in ["faq", "pose", "sip-of-water"] {
         copy(&skills_root().join(name), &skills.join(name));
     }
     skill_with(
@@ -15132,8 +15398,9 @@ fn the_when_lines_map_exactly_the_tools_that_have_one() {
         "a-wave",
         "tool = \"wave\"\n[permissions]\nbody = true\nspeak = true\n[[do]]\nsay = \"Say you will.\"\n",
     );
-    let (loaded, errors) = load_all(&skills);
+    let (mut loaded, errors) = load_all(&skills);
     assert!(errors.is_empty(), "{errors:?}");
+    pai_skills::unplug::bind_body(&mut loaded, true);
     let on = tools_file_with_requested_audio(&loaded, false);
     let when = on["when"].as_object().unwrap();
     let names: Vec<&str> = when.keys().map(String::as_str).collect();
@@ -15264,6 +15531,50 @@ fn a_when_over_its_bound_is_left_out() {
     let stop = load(&folder).unwrap().stop.unwrap();
     assert_eq!(stop.tool, "wellbeing_nudges");
     assert_eq!(stop.when, None);
+}
+
+#[test]
+fn the_unwell_droop_is_silent_and_never_brightens_the_persons_light() {
+    let name = "not-feeling-well";
+    let mut engine = Engine::new(vec![load(&skills_root().join(name)).unwrap()]);
+    let run = engine.run_now(name, 1).unwrap();
+    let [Call::Gesture(gesture), light @ Call::Light { lasting, .. }] = run.calls.as_slice() else {
+        panic!("expected only a gesture and light: {:?}", run.calls);
+    };
+    assert_eq!(gesture, "sleepy");
+    assert_eq!(lasting.as_deref(), Some("20s"));
+    let over = |on, level| {
+        let own = Light {
+            on,
+            colour: "warm".into(),
+            level,
+        };
+        pai_skills::glow::relative(Some(&own), light)
+    };
+    assert!(over(false, 3).is_err());
+    for level in [1, 2, 3] {
+        let Call::Light {
+            colour,
+            level: asked,
+            pattern,
+            ..
+        } = over(true, level).unwrap()
+        else {
+            panic!("expected a light");
+        };
+        assert_eq!(colour, "white");
+        assert_eq!(asked, Some(level.min(2)));
+        assert_eq!(
+            pattern,
+            (level > 1).then_some(LightPattern {
+                kind: PatternKind::Breathe,
+                period_ms: 10_000,
+                low: 1,
+                beat_ms: None,
+                high_us: None,
+            })
+        );
+    }
 }
 
 #[test]

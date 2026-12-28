@@ -12,7 +12,7 @@ body/now: ask reflex other since_us sits_since_us stand_motion arm_seat
 gate/hold: scopes why word_us told_to_wait
 hearing/turn: line state since_us request words
 light/request: claim light pattern fade_ms pixels drawn id cause gone
-light/show: person person_at_ms request taken_at_us chosen
+light/show: person person_at_ms request taken_at_us chosen more_at_ms
 light/sign: what since_us looks of
 mind/decision: id cause cause_id also acts models said says quiet withheld over about taken_up
 relay/near: read_us chat speech listening
@@ -126,7 +126,7 @@ memory/forget_calls: started_us duration_us result
 memory/forgot: person
 memory/forgot_one: forgot
 memory/pages: run pages forgot at_us
-memory/rules: person quiet quiet_mornings rules hello news keep_light_on
+memory/rules: person quiet quiet_mornings rules hello news keep_light_on no_start
 mind/moment/reply: taken said why say
 mind/moment/request: impulses opening deadline_ms talk
 name/heard: hearing score ago_ms rising

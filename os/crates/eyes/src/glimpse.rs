@@ -23,9 +23,10 @@
 //!   talk, may ask** ([`camera_glimpse::CALLERS`], the kernel naming each caller), and
 //!   the picture goes to who asked alone, attached to the reply: never on a
 //!   topic, never in the journal, which says counts only.
-use crate::{camera_image, look_decode, permit::Permit};
+use crate::{camera_image, look_decode, permit::Permit, speaking::JointHistory};
 use pai_bus::{Bus, service::Server};
-use pai_msgs::camera_glimpse::{self, Glimpse, GlimpseAsk, STREAM, TALK};
+use pai_msgs::camera_glimpse::{self, Glimpse, GlimpseAsk, Larger, STREAM, TALK};
+use pai_msgs::head_settle::Pose;
 use std::{
     io,
     sync::{Arc, Mutex, PoisonError},
@@ -99,6 +100,8 @@ struct Newest {
 #[derive(Clone)]
 pub struct Shelf {
     newest: Arc<Mutex<Newest>>,
+    /// What the body said of its joints lately: how it stood at a frame.
+    joints: Arc<Mutex<JointHistory>>,
     /// The time its frames are stamped with, and judged fresh by.
     now_us: Arc<dyn Fn() -> u64 + Send + Sync>,
 }
@@ -115,6 +118,7 @@ impl Shelf {
     pub fn on(now_us: impl Fn() -> u64 + Send + Sync + 'static) -> Self {
         Self {
             newest: Arc::default(),
+            joints: Arc::default(),
             now_us: Arc::new(now_us),
         }
     }
@@ -132,6 +136,17 @@ impl Shelf {
         newest.jpeg.extend_from_slice(jpeg);
         newest.at_us = at_us;
         newest.hold = hold;
+    }
+
+    /// What the body said of its joints at `at_unix_ms`, beside the frames.
+    pub fn joints(&self, joints: &pai_msgs::JointState, at_unix_ms: u64, expired: bool) {
+        (self.joints.lock().unwrap_or_else(PoisonError::into_inner))
+            .push(joints, at_unix_ms, expired);
+    }
+
+    /// How the lamp stood at a frame captured at `at_unix_ms`.
+    fn pose_at(&self, at_unix_ms: u64) -> Option<Pose> {
+        (self.joints.lock().unwrap_or_else(PoisonError::into_inner)).pose_at(at_unix_ms)
     }
 
     /// The permission's hold now: a frame kept under another goes at once.
@@ -254,7 +269,18 @@ pub fn serve(
                     .duration_since(SystemTime::UNIX_EPOCH)
                     .map_or(0, |since| since.as_micros() as u64);
                 let at_unix_ms = (camera_image::stamp(at_us, now_us, now_unix_us) * 1_000.0) as u64;
-                let (mut said, picture, now) = glimpse(&jpeg, ask.longest, at_us, at_unix_ms)?;
+                let (mut said, mut picture, now) = glimpse(&jpeg, ask.longest, at_us, at_unix_ms)?;
+                said.pose = shelf.pose_at(at_unix_ms);
+                // One frame in both sizes: what is measured on the one is true of the other.
+                if let Some(larger) = ask.larger {
+                    let (larger, jpeg, _) = glimpse(&jpeg, larger, at_us, at_unix_ms)?;
+                    said.larger = Some(Larger {
+                        width: larger.width,
+                        height: larger.height,
+                        from: picture.len(),
+                    });
+                    picture.extend(jpeg);
+                }
                 if stream {
                     let fresh = camera_glimpse::FRESH.as_micros() as u64;
                     said.changed_pct = before
@@ -311,6 +337,8 @@ pub fn glimpse(
         at_us,
         at_unix_ms,
         changed_pct: None,
+        pose: None,
+        larger: None,
     };
     Ok((said, out, cells(&rgb, width, height)))
 }
@@ -400,6 +428,7 @@ mod tests {
             for they_asked in [true, false] {
                 let ask = GlimpseAsk {
                     longest: camera_glimpse::LONGEST,
+                    larger: None,
                     they_asked,
                 };
                 assert!(wished(ask, Some(caller.unit), true));

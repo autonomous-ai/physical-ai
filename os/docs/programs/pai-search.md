@@ -65,7 +65,7 @@ It builds the program and runs it beside `pai-sim`, the virtual lamp, until Ctrl
 pai-bus --root BUS services                # `search/ask` is in the list
 ```
 
-That is all it can show alone. It answers only those three, so `pai-bus call` from your shell is refused, and a real result needs the proxy in `pai-cloud` (port 7741) with the relay's key. To see whole lookups with no key, run its tests, which bring their own stand-in proxy. From `os/`:
+That is all it can show alone. It answers only the programs it names, so `pai-bus call` from your shell is refused, and a real result needs the proxy in `pai-cloud` (port 7741) with the relay's key. To see whole lookups with no key, run its tests, which bring their own stand-in proxy. From `os/`:
 
 ```sh
 cargo test --locked -p pai-search

@@ -98,6 +98,11 @@ impl WithRadio {
 
     /// The next line that is `one`, while the radio talks on.
     fn told(&mut self, one: impl Fn(&HearingLine) -> bool) -> HearingLine {
+        self.told_while(RADIO, one)
+    }
+
+    /// The same, while `voice` does.
+    fn told_while(&mut self, voice: u8, one: impl Fn(&HearingLine) -> bool) -> HearingLine {
         for _ in 0..100 {
             while let Some(message) = self.room.lines.recv(Duration::ZERO).unwrap() {
                 let line: HearingLine = message.parse().unwrap();
@@ -106,9 +111,9 @@ impl WithRadio {
                     return line;
                 }
             }
-            self.speaks(RADIO, 100);
+            self.speaks(voice, 100);
         }
-        panic!("no such line while the radio talked");
+        panic!("no such line while they talked");
     }
 
     /// The mind is asked whose the words are.
@@ -323,22 +328,27 @@ fn a_voice_is_told_of_the_words_it_was_compared_in() {
     knows_the_voices(&with.bus);
     with.speaks(RADIO, 4_000);
     with.calls(CALLER, 4_000);
-    let (mut same, mut other) = (0, 0);
-    while other == 0 {
-        let asked = with.asked();
+    let (mut same, mut other) = (false, false);
+    while !other {
+        // The caller speaks on until their own words were compared, however slow the ear is; then the radio does.
+        let speaks = if same { RADIO } else { CALLER };
+        let asked = with.told_while(speaks, |line| line.since_name);
         let words: Vec<&str> = asked.words.as_deref().unwrap().split(' ').collect();
         let name = asked.name_in_line.unwrap();
         assert_eq!(name.after_other.is_some(), name.after_words.is_some());
         if let Some((from, to)) = name.after_words {
-            let is_other = name.after_other.unwrap();
-            let middle = words[usize::from(from.midpoint(to))];
-            assert_eq!(middle == "news", is_other, "{words:?}: {name:?}");
-            same += usize::from(!is_other);
-            other += usize::from(is_other);
+            // A piece that holds the end of the one and the beginning of the other is of either.
+            let compared = &words[usize::from(from)..usize::from(to)];
+            if compared.iter().all(|word| *word == compared[0]) {
+                let is_other = name.after_other.unwrap();
+                assert_eq!(compared[0] == "news", is_other, "{words:?}: {name:?}");
+                same |= !is_other;
+                other |= is_other;
+            }
         }
         with.says(&asked, Finished::No, None);
     }
-    assert!(same > 0, "the caller's own words were compared too");
+    assert!(same, "the caller's own words were compared too");
 }
 
 /// While they may not have finished, or nobody could say, the line stays as it is, and the mind is asked again as more is said.
@@ -585,6 +595,21 @@ fn words_of_self_harm_beside_a_radio_wait_for_nobody() {
     );
 }
 
+/// The name's ear is quicker than the reader: as the name is told, the last word there is still the radio's. Nobody is asked whose the
+/// words are before the caller's own is among them.
+#[test]
+fn the_name_is_never_at_a_word_from_before_it() {
+    let mut with = WithRadio::new("beside-early");
+    with.speaks(RADIO, 4_000);
+    let said_us = with.room.clock.unwrap();
+    with.name(said_us, true);
+    with.speaks(CALLER, 3_000);
+    let asked = with.asked();
+    let at = usize::from(asked.name_in_line.unwrap().word);
+    let word = asked.words.as_deref().unwrap().split_whitespace().nth(at);
+    assert_eq!(word, Some("call"), "{}", count(&asked));
+}
+
 /// The radio does not pause. Both reports of a second call reach the ears while the mind is
 /// still locating the first. Only the audio left after the first answer can carry the next call.
 #[test]
@@ -606,9 +631,19 @@ fn a_second_call_can_finish_before_the_first_is_cut_out() {
     with.name(new, false);
     with.speaks(RADIO, 500);
     assert_eq!(with.reads(&first), Finished::Yes);
-    let one = with.told(|line| line.r#final && line.line != first.line);
+    // What the first call asked for and the question about the second come by two ways, in either order. The question is
+    // asked once until it is answered, so it is kept if it is the first of them.
+    let (mut one, mut next) = (None, None);
+    while one.is_none() || next.is_none() {
+        let line = with.told(|line| line.line != first.line && (line.r#final || line.since_name));
+        if line.r#final {
+            one.get_or_insert(line);
+        } else {
+            next = Some(line);
+        }
+    }
+    let (one, mut next) = (one.unwrap(), next.unwrap());
     assert_eq!(count(&one), "call 6");
-    let mut next = with.asked();
     // Not told as the radio: somebody waits there for an answer.
     assert_ne!(with.turn_of(&next.line).state, TurnState::GoesOn);
     loop {
@@ -627,5 +662,5 @@ fn a_second_call_can_finish_before_the_first_is_cut_out() {
     assert!(two.start_us > one.start_us);
     with.name(new, false);
     with.speaks(RADIO, 1_000);
-    assert_eq!(with.turn().state, TurnState::GoesOn);
+    with.radio_after(&[&one, &two]);
 }

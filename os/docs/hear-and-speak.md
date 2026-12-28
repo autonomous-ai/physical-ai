@@ -256,7 +256,7 @@ programs' pages; each reader's code is read before its topic goes.
 | Words of self-harm: the check (`care_line.rs`), `care` and `harm` on a line, `voice/care` | `pai-mind`, which has the same words. **There and tested before the old voice goes.** (Brain Loop) |
 | `voice/mute`: the button, the head, the app and a paired computer mute the lamp and lift it | `gate/mute`, which is in the contract and not in the code. The askers move to it, and the kept record with them, so that a lamp muted today stays muted. (Quiet 2) |
 | `voice/privacy`, `voice/camera_permit` | `gate/senses`, from `pai-gate.service` ([brain-v3-contract.md](brain-v3-contract.md)). `pai-bridge` changes the sender it trusts in the same build; until then it counts silence as closed |
-| Lines nobody said aloud (typed, a touch, a paired computer): `chat/in`, `attachments/arrived`, `devices/answer`; and `chat/out`, `devices/ask` | Straight to `pai-mind`, with no voice between. (Builder 2b) |
+| Lines nobody said aloud (typed, a touch, a paired computer): `attachments/arrived`, `devices/answer`; and `devices/ask` | Straight to `pai-mind`, with no voice between. (Builder 2b) Not yet what somebody writes in the app (`chat/in`, `chat/out`): below |
 | `apps/triggers`, `apps/trigger`, `apps/took`, `apps/help`: a program's phrase, and how it is used | `pai-mind`: there, with the voice's part out (`start_app`, `app_help`, contract [0.303](contract/0.303.md), `third/program-phrases`) |
 | `apps/context`, `apps/said`: a program's live line, what it said aloud | `pai-mind`, beside the programs' tools it has already |
 | `speaker/audio`: a paired computer's sound | `pai-speak`, with its ask on the socket |
@@ -369,7 +369,7 @@ source; the last rows but one are facts that nobody would have carried on.
 **Looked at, and no loss** (Mood 2 and Touch, 26 December): who may claim the body as a person's ask (`MOST_BY_UNIT`) is a list nobody
 reads, and a mood of the body comes from apps alone, through the bridge.
 
-Not coming back on purpose: what somebody writes to it in the app (`chat/in`; it is switched off in the product), an app's live line while it runs
+Not there yet: what somebody writes to it in the app (`chat/in`). Its switch is closed in the product ([messages.md](messages.md)), and it comes as a talk of its own in `pai-mind`, answered in the app and not aloud. Not coming back on purpose: an app's live line while it runs
 ("set 2 of 3", `apps/context`: the product refuses it, so no program can say one; a new feature on a later day), the daily count of what it cost, the fixed first walk through what it can do, the desk's height and
 the water bottle, talks saved to the account, and the old checks of finished words.
 

@@ -4193,7 +4193,11 @@ pub(super) fn list_with_parts(skills: &Path, parts: &super::Parts) -> Result<Str
         "VERSION".to_owned(),
         "MAY USE".to_owned(),
     ]];
-    for (folder, skill) in load_each(skills) {
+    let mut pages = load_each(skills);
+    pages.sort_by_key(|(_, skill)| {
+        pai_msgs::SkillSection::position(skill.as_ref().ok().and_then(|s| s.section.as_ref()))
+    });
+    for (folder, skill) in pages {
         let name = folder
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())

@@ -174,6 +174,8 @@ pub struct Now {
     /// The light that shows, whose it is and since when (`self.light`), so the stream doesn't ask
     /// for the one it already has.
     pub light: Option<pai_msgs::WorldLight>,
+    /// What the ring shows over it (`self.sign`, contract 0.487).
+    pub sign: Option<pai_msgs::LightSign>,
     /// When it was told to wait, while nobody has spoken to it or touched it since
     /// (`signals.told_to_wait`, contract 0.346).
     pub told_to_wait: Option<u64>,
@@ -187,6 +189,8 @@ pub struct Now {
     /// It has said something since they came, and since it could hear an answer (`self.ready_us`), that wasn't cut
     /// short, or is saying it.
     pub said_to_them: bool,
+    /// Whether it can make out sounds in the room, and since when (`signals.listening`, contract 0.497).
+    pub listening: Option<pai_msgs::Listening>,
     /// The lamp's own parts that aren't well, each in its own words (`self.unwell`, contract 0.321).
     pub unwell: Vec<pai_msgs::SelfUnwell>,
 }
@@ -299,6 +303,7 @@ impl Now {
             gate_open: world["signals"]["camera"] == true,
             hand,
             light: crate::light_of(world),
+            sign: serde_json::from_value(lamp["sign"].clone()).ok(),
             told_to_wait: world["signals"]["told_to_wait"]["since_us"].as_u64(),
             waiting: Vec::new(),
             meeting: serde_json::from_value(lamp["meeting"].clone()).ok(),
@@ -314,6 +319,7 @@ impl Now {
                 let mut said = happened.filter(|one| one["at_us"].as_u64() >= since);
                 said.any(|one| one["said"].is_object() && one["said"]["cut"] != true)
             }),
+            listening: serde_json::from_value(world["signals"]["listening"].clone()).ok(),
             unwell: serde_json::from_value(lamp["unwell"].clone()).unwrap_or_default(),
         }
     }
@@ -442,6 +448,9 @@ impl Now {
         } else if let Some(light) = &self.eyes {
             text.push_str(&before_its_eyes(light, now_us));
         }
+        if let Some(told) = (self.listening.as_ref()).and_then(|it| no_ear_for_sounds(it, now_us)) {
+            text.push_str(&told);
+        }
         if let Some(unseen) = &self.unseen {
             text.push_str(unseen);
             text.push('\n');
@@ -568,6 +577,10 @@ impl Now {
                 "Without your body none of your moves plays now, and your head doesn't turn.\n",
             );
         }
+        if let Some(sign) = (self.sign.as_ref()).and_then(|sign| crate::sign::now(sign, now_us)) {
+            text.push_str(&sign);
+            text.push('\n');
+        }
         if let Some(light) = &self.light {
             text.push_str(&crate::light_now(light, now_us));
             text.push('\n');
@@ -666,6 +679,24 @@ fn new_here(met: &pai_msgs::SetupMeeting) -> String {
         text.push_str(&format!("You have not yet {list}.\n"));
     }
     text
+}
+
+/// That it can't make out sounds in the room, in words (contract 0.497): asked "what was that?", that it couldn't tell is
+/// another answer than that there was nothing. That it does listen isn't told: which sounds it heard nobody tells it, and
+/// "I heard nothing" would be made of it.
+fn no_ear_for_sounds(listening: &pai_msgs::Listening, now_us: u64) -> Option<String> {
+    use pai_msgs::CannotListen as Why;
+    let why = match listening.cannot? {
+        Why::Shut => "your ears are shut",
+        Why::Starting => "your ears are only just beginning",
+        Why::Busy => "you have too much else to do",
+        Why::NoSound => "nothing comes from your microphone",
+        Why::Broken => "the part of you that tells sounds apart doesn't work",
+    };
+    let long = for_how_long(now_us.saturating_sub(listening.since_us));
+    Some(format!(
+        "You haven't been able to tell the sounds in the room for {long}, as {why}. Whether there were any since, you don't know.\n"
+    ))
 }
 
 /// Whether a hand is on its head, in words (contract 0.360): that none is, too. Told only that it has

@@ -1,4 +1,6 @@
 ---
+group: Help at your desk
+position: 8
 name: ask-grok
 description: Ask Grok, with the person's own xAI key - "what's the AI news today?", "what are people on X saying about Tesla?", "what did @xai just post?", "what's happening with the launch?", "ask Grok ...". Call it for news, X and what is happening now, never hand these to an agent as a task; long research or writing a document stays a task. Only when asked.
 when: For news, what's happening now, what people on X say or what an account just posted, or "ask Grok"; not long research or writing (a task). Say "Let me check." first, never "let me look".

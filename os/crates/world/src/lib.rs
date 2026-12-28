@@ -9,6 +9,7 @@ pub mod contract;
 mod happened;
 mod here;
 pub mod known;
+mod listening;
 mod open_line;
 pub mod read;
 pub mod replay;
@@ -562,6 +563,7 @@ impl World {
             ..
         } = sound
         {
+            self.grown.ears.heard(at_us);
             if scores.speech >= SPEECH_SCORE && *own_voice != OwnVoiceEvidence::Present {
                 self.speech_score_at = Some(at_us);
             }
@@ -570,6 +572,9 @@ impl World {
             let quiet = self.lamp_quiet_through(length, at_us);
             self.laughter(scores.laughter, *own_voice, quiet, at_us);
             self.music(scores.music, styles, *own_voice, quiet, at_us);
+        }
+        if let SoundClasses::Unavailable { reason } = sound {
+            self.grown.ears.cannot(*reason, at_us);
         }
     }
 

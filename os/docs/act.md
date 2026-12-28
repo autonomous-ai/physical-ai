@@ -20,10 +20,14 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   one changes and each second, as a mind hears only what is said while it listens.
   - **Where:** the build's (`os/acts`) are carried in `pai-act`, which lays them out in `/run/pai-acts` as it
     starts. An act added on the lamp goes in `/var/lib/pai-acts/acts`: no build, no restart. One of the same name
-    there counts before the build's.
-  - **The dances** are the acts whose names begin with `dance_` or `music_`: the app's Try page is done by one played to
-    its end ([cloud.md](cloud.md)). Each lights the lamp warm and low while it plays. `dance_long` is three in a row, for
-    when a person asks for a long one.
+    there takes precedence for an available act.
+  - **Later.** [The build's list](../acts/later.json) names the dances awaiting review for use on a real lamp.
+    Their files stay in place. The lamp leaves those names out of `act/library` and declines a direct request
+    with `unknown_act`, even for a local copy. To return a cleared dance, remove its entry and rebuild.
+  - **The dances.** When someone asks for a dance, the talk chooses from the available `dance_` and `music_`
+    acts. These include `dance_529`, `dance_long` (three dances in a row) and all eight music dances.
+    A dance played to its end completes the app's Try page ([cloud.md](cloud.md)). The dance acts replaced
+    the separate dance skill.
   - **Drawn as one:** `pai_act.flow` gives an act its body and its light on one clock: shapes that flow into each other with no
     corner, the joints following the hips one after the other, a sway with the head against it, a dip on the beat, and paints for
     the 32 pixels. What it draws is within what every lamp takes, one without a reach map too.
@@ -361,14 +365,14 @@ before that.
     `busy`. It is a turn's length, not a rate.
   - A person's app (2) goes over it, and a paired computer's lease keeps the
     head from it.
-- **A move or a light marked in the lamp's words waits for its phrase** (the
+- **A move, a light or a feeling marked in the lamp's words waits for its phrase** (the
   PM's 22:46 on #12464, point 2). The talker asks it with `when: {of, mark}`,
   and it goes as the voice begins that phrase (`voice/phrase`, from
   `pai-voice.service` as root alone; `phrases.rs`):
   - a move goes 200 ms before its phrase sounds, or at once if that is told
     later: the head and the base take about that long to start (the test lamp,
     23 Dec; the shoulder about 360 ms, so it still starts a little after). A
-    light goes as the phrase sounds;
+    light goes as the phrase sounds, and so does a feeling ([0.517](contract/0.517.md));
   - it waits (`waits`) without holding its device, and its turn and the holds
     are weighed as it goes, at the talker's rank (4);
   - the first one, when `pai-attention` is still turning the head to who spoke, waits that turn out (`follows`, until
@@ -482,7 +486,7 @@ before that.
   for no turn and no verdict, and no stop or hold keeps it off its page. One
   memory doesn't keep (`full`, `none`, `failed`) is in the journal by its code.
 - **What the lamp feels goes to `pai-expression` at once** (kind `feel`, `expression/feel`, contract 0.175;
-  [mood.md](mood.md)), once by its id. It moves nothing itself, so like a note it takes no turn, and no stop
+  [mood.md](mood.md)), once by its id, and what it says its words with as they begin. It moves nothing itself, so like a note it takes no turn, and no stop
   or hold keeps it back. What shows of it, a light or a move, Expression asks for by itself, and goes by them.
   One it doesn't take, or not yet (`too_soon`), is in the journal by its code.
 - **An intention:** an `intention` stays in the stream (`not_ours`).

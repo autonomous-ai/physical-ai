@@ -36,7 +36,7 @@ use pai_bus::{Bus, Kind, Message, Subscriber};
 use pai_msgs::{
     ActNow, ActRequest, ActTurn, AppCall, GateHold, HearingLine, HearingTurn, LightRequest,
     LightShow, LineBy, LineSource, MindCause, MindDecision, MindMomentReply, OwnLine, ReadAgain,
-    SaidLine, Speech, SpokeKind, TalkingTo, VoiceNow, VoiceState, WorldEvent, WorldState,
+    Rules, SaidLine, Speech, SpokeKind, TalkingTo, VoiceNow, VoiceState, WorldEvent, WorldState,
 };
 use serde_json::{Map, Value, json};
 use std::{
@@ -87,6 +87,8 @@ const NOT_TOLD: &[(&str, &str)] = &[
     (WorldState::TOPIC, "self.light.asked_by"),
     // The light as the lamp chose it stays on the lamp.
     (LightShow::TOPIC, "chosen"),
+    (LightShow::TOPIC, "more_at_ms"),
+    (Rules::TOPIC, "no_start"),
     // Why a light went back is told on `act/progress`.
     (LightRequest::TOPIC, "gone"),
     (LightShow::TOPIC, "request.gone"),

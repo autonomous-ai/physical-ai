@@ -330,7 +330,7 @@ impl Ring {
                     {
                         was.since_us
                     }
-                    _ => now,
+                    _ => pattern.in_the_beat_since(now).unwrap_or(now),
                 };
                 Some(Moving {
                     source,
@@ -550,6 +550,8 @@ mod tests {
             kind,
             period_ms,
             low,
+            beat_ms: None,
+            high_us: None,
         }
     }
 
@@ -1113,6 +1115,7 @@ mod tests {
                 request: Some(claim_of("skill:b", "blue", 20_000, &clock)),
                 taken_at_us: Some(1),
                 chosen: None,
+                more_at_ms: None,
             },
         )
         .unwrap();

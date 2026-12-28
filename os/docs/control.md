@@ -752,7 +752,10 @@ A reply comes when the action is taken. A long one also ends with
 `look` end with `done`, and a mute `listen.set` held ends with one when the
 lamp lifts it ("Turns and listening").
 `say`'s is `finished` once it's spoken, or `dropped` with the voice's own word
-and why (`expired`, `refused: …`, `dropped: …`, or the voice not reached).
+and why (`expired`, `refused: …`, `dropped: …`, or the voice not reached): nobody
+heard it. It is `cut_short` when somebody heard a part of it, or may have: with
+`not_known`, nobody can tell how far it came. So is a `turn.start` whose answer had
+begun when the mind went away.
 `look`'s is `finished` once the head is there, with `yaw` and `pitch` as the
 body applied them, after its reach and its joints' own bounds (the pitch
 window), and `clamped` when any of those cut the look; on a resting lamp whose
