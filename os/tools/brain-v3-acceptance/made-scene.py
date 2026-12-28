@@ -1146,8 +1146,9 @@ def skills(draw):
             events += [(now - 5, "stand"), (now + 18, "sit")]
         events += [(now, f"talk {at(now + 2.5)}"), (now + 2, f"say {FITS[picks]}")]
         if skill == "stuffy-air":
-            # A kind of it comes only while the sensor says so.
-            events += [(now - 4, f"air {AIR_TURNS[kind][0]}"), (now + 18, f"air {CLEAN}")]
+            # A kind of it is offered only while the sensor says so. The air stays as it is, or the last question wouldn't have the skill in it
+            # to say that it was done.
+            events.append((now - 4, f"air {AIR_TURNS[kind][0]}"))
         # The first hearing is still unaddressed. When the call verdict arrives the
         # stream can drop that question and ask again. Save the one pick for the
         # words as told once it is known whom they were for, even if the earlier question was cancelled.
