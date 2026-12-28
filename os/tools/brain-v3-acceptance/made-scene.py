@@ -1052,7 +1052,7 @@ def arrivals(draw):
 FITS = {"sip-of-water": "my throat is dry", "stand-up/stand_up": "I have not got up all morning", "stand-up/pause": "I can not think straight any more",
         "rest-your-eyes": "my eyes burn", "posture/leaning_in": "I have to get closer to read this", "stand-up/stretch": "my shoulders are stiff",
         "meal-check": "oh, I forgot lunch", "quiet-focus": "that took two hours, and it is done",
-        "stuffy-air": "it is close in here", "dusty-air": "look at the dust in the light", "wind-down": "this is the last one for tonight"}
+        "stuffy-air/stuffy": "it is close in here", "stuffy-air/dusty": "look at the dust in the light", "wind-down": "this is the last one for tonight"}
 FITS_EACH = 5
 SKILLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "skills")
 
@@ -1107,6 +1107,9 @@ def skills(draw):
         if k == up:
             events += [(now - 5, "stand"), (now + 18, "sit")]
         events += [(now, f"talk {at(now + 2.5)}"), (now + 2, f"say {FITS[picks]}")]
+        if skill == "stuffy-air":
+            # A kind of it comes only while the sensor says so.
+            events += [(now - 4, f"air {AIR_TURNS[kind][0]}"), (now + 18, f"air {CLEAN}")]
         # The first hearing is still unaddressed. When the call verdict arrives the
         # stream can drop that question and ask again. Save the one pick for the
         # words as told once it is known whom they were for, even if the earlier question was cancelled.
@@ -1240,28 +1243,33 @@ def room(draw):
 
 
 # The air as its sensor reads it, for the two skills the thinking picks by it, and what the question on the skills then says of it.
-AIR_TURNS = {"stuffy-air": ("co2_ppm=1500 pm2_5=8", "Stuffiness from CO₂: stuffy"), "dusty-air": ("co2_ppm=700 pm2_5=60", "The air is dusty.")}
+AIR_TURNS = {"stuffy": ("co2_ppm=1500 pm2_5=8", "Stuffiness from CO₂: stuffy"), "dusty": ("co2_ppm=700 pm2_5=60", "The air is dusty.")}
 CLEAN = "co2_ppm=700 pm2_5=8"
 
 
 def airs(draw):
-    """Somebody at the desk, and the air turns: stuffy, dusty, and then as if something burned. Nobody speaks of it, so each skill has the sensor's word
-    alone. The thinking's script picks the first two, once each, when the question says so. The smoke warning is picked by nobody: it has its own trigger,
-    waits for nobody, also where he is speaking just then, and calls again until he says a word to it. The air stays bad to the end."""
-    events, turns, thoughts, cases = [(1, f"air {CLEAN}"), (4, "arrive"), (7, "sit"), (9, "look away")], [], [], []
-    order, now = list(AIR_TURNS), 24.0
+    """Somebody at the desk, and the air turns: stuffy, dusty, and then as if something burned. Nobody speaks of it, so the skill has the sensor's word
+    alone. The thinking's script picks it for the first two, once each and by its kind, when the question says so. The smoke warning is picked by nobody: it has its own trigger,
+    waits for nobody, also where he is speaking just then, and calls again until he says a word to it. The air stays bad to the end.
+    He has asked for more light first: the lamp's usual light is its lowest, so there a skill's dimming changes nothing and is told as not made."""
+    ask = "your light a good deal brighter"
+    events, thoughts, cases = [(1, f"air {CLEAN}"), (4, "arrive"), (7, "sit"), (9, "look away"), (12, f"say Hey Lamp, {ask}.")], [], []
+    turns = [{"role": "user", "when": ask, "first_ms": 300, "say": "My light, as you like it.", "calls": [{"name": "light", "arguments": {"to": "4"}}]}]
+    order, now = list(AIR_TURNS), 40.0
     draw.shuffle(order)
-    for skill in order:
-        reading, told = AIR_TURNS[skill]
+    skill = "stuffy-air"
+    for kind in order:
+        reading, told = AIR_TURNS[kind]
         with open(os.path.join(SKILLS, skill, "skill.toml"), "rb") as page:
-            steps = tomllib.load(page)["do"]
+            steps = [step for step in tomllib.load(page)["do"] if step["on"] == kind]
         note = next(step["say"]["note"] for step in steps if "say" in step)[:60]
         parts = [told for key, told in (("body", "movement"), ("light", "light")) if any(key in step for step in steps)]
-        line = f"This is the line of {skill.replace('-', ' ')}."
+        line = f"This is the line for air that is {kind}."
         events.append((now, f"air {reading}"))
         thoughts.append({"first": "these are your skills, each with what it is for", "when": told, "whole": True, "first_ms": 400, "say": f"{skill}: {told}"})
+        thoughts.append({"first": f"You are about to use one of your skills, {skill}", "when": told, "whole": True, "first_ms": 400, "say": kind})
         turns.append({"when": f"What to say: {note}", "first_ms": 400, "say": line})
-        cases.append({"skill": skill, "at_s": now, "line": line, "note": note, "parts": parts})
+        cases.append({"skill": skill, "kind": kind, "at_s": now, "line": line, "note": note, "parts": parts})
         now += draw.choice((34, 40, 46))
         events.append((now, f"air {CLEAN}"))
         now += 12

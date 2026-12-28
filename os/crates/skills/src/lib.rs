@@ -6934,6 +6934,8 @@ fn retired(folder: &Path) -> bool {
         "prepare-unplug",
         "reminders",
         "rest-your-eyes",
+        "room-humidity",
+        "room-temperature",
         "seen-celebrate",
         "seen-drink",
         "seen-eat",
@@ -14669,7 +14671,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 32);
+        assert_eq!(all.len(), 29);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14709,7 +14711,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 32);
+        assert_eq!(skills.len(), 29);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus

@@ -11,7 +11,7 @@ nhau, bản tiếng Anh đúng.
 ## Kiểm tra kỹ năng trước khi cập nhật
 
 `pai-skills list --refusals` xuất JSON theo tên thư mục. Ví dụ,
-`{"room-humidity":{"missing_part":"air"}}` cho biết kỹ năng hợp lệ nhưng
+`{"smoky-air":{"missing_part":"air"}}` cho biết kỹ năng hợp lệ nhưng
 đèn thiếu cảm biến. Lỗi khi nạp có dạng `{"dance":{"other":"lý do"}}`.
 Bản cập nhật sản phẩm yêu cầu trình cập nhật cấp 16. Đèn cài trình cập nhật
 trước nếu cần. Khi chỉ thiếu bộ phận đã biết, đèn ghi tên kỹ năng và bộ phận
@@ -7123,8 +7123,7 @@ là thời hạn duy nhất được tính, dù bị giữ hay không, và quá 
 hỏi tính theo thời hạn của chính mình sẽ hỏi lại sau đó, nên mỗi lần hỏi đều
 được giữ suốt cuộc trò chuyện và tất cả được nói sau nó: một câu nói tám lần
 trong mười phút, trên một chiếc đèn. Vì vậy kỹ năng nào có câu còn giá trị lâu
-hơn mặc định 30 s thì tự nói ra: Stuffy air, Dusty air, Room humidity và Room temperature đặt `expires = "10m"`,
-đúng mười phút `wait` của chính chúng.
+hơn mặc định 30 s thì tự nói ra: Stuffy air đặt `expires = "10m"`.
 pai-skills chờ câu trả lời của chính giọng nói lâu bằng thời gian giọng nói
 có thể giữ một câu chờ (`SAY_BEGUN_WITHIN`, `expires` dài nhất, một giờ, cộng
 thêm 180 s), và khi câu đã được bắt đầu thì 180 s mỗi dòng, như trước
@@ -8333,8 +8332,7 @@ is for a skill in no [budget] group") hoặc cạnh `[stop] apart` ("[apart] or
 per_day` (ở trên). Bốn phản ứng seen-* ghi `group = "wellbeing"`, `for =
 "60m"`, `per_day = 6`; `[stop]` riêng của chúng giữ nguyên. Stuffy air không
 ở trong khoảng wellbeing (chủ sở hữu, 30/11: nó ở ngoài); từ #9608 nó ở
-trong khoảng riêng của không khí: Stuffy air, Dusty air, Room temperature và
-Room humidity ghi `group = "air"`, `for = "30m"` và không có `per_day`, một
+trong khoảng riêng của không khí: Stuffy air ghi `group = "air"`, `for = "30m"` và không có `per_day`, một
 `cooldown` 30 phút của V1 dùng chung cho mọi câu không khí của nó
 (`environment_settings.go`, `cooldown_s` 1800), nên chúng cũng chờ một phút
 sau khi nói chuyện và được cho qua khi nắp riêng tư đóng (kiểm thử
@@ -8369,8 +8367,8 @@ không, và `voice/state` kế tiếp của giọng nói mở lại nó.
 **Cho qua khi nắp riêng tư đóng** (#9053, người của chúng tôi, 30/11: "if
 it pass because of privacy slide or anything, let it pass"; "we dont need to
 ask user to stand up, after the privacy slide"): một kỹ năng có `apart` (14
-câu wellbeing, và từ #9608 các câu không khí của `group = "air"`: Stuffy air,
-Dusty air, Room temperature và Room humidity; Smoky air, không ở nhóm nào,
+câu wellbeing, và từ #9608 câu không khí của `group = "air"`: Stuffy air;
+Smoky air, không ở nhóm nào,
 không phải một trong số đó) mà câu của nó không ai nghe khi nắp riêng tư đóng hoặc đèn bị
 tắt tiếng thì cho lần đó qua (`Engine::let_pass`): cơ hội đã dùng, `cooldown`
 tính từ lần thử đó, không trả lại gì và không thử lại sau 30 s, nên nó đến
@@ -8564,7 +8562,7 @@ một giờ sau cái kia lại nhắc. Vì vậy giờ đây cái này là một
   "stand-up"`, `stretch = "stretch-break"`. Vì vậy `DIR/off` vẫn nói đúng như trước khi gộp, không phải chuyển gì.
 - **Tên của kỹ năng là tất cả các loại,** bằng giọng nói (`skills/turn`) và trong ứng dụng; nó tắt khi mọi loại đều tắt. Riêng phần nó từng
   là, không kèm các loại khác, là `stand-up-alone`.
-- **Một loại chỉ được đưa ra khi có dữ kiện của nó** (`[seen]`): cổ, lưng, vai và cẳng tay của Posture theo `signals.desk.posture.region`. Không có
+- **Một loại chỉ được đưa ra khi có dữ kiện của nó** (`[seen]`): cổ, lưng, vai và cẳng tay của Posture theo `signals.desk.posture.region` trong `world/state`. Không có
   số đo đó thì chỉ còn việc chồm tới gần, và nếu việc ấy cũng tắt thì không hỏi tới Posture.
 - **Thư mục cũ nhường chỗ** khi kỹ năng mới cũng có trên đèn, và ở lại khi không có. Kỹ năng do chính người dùng tạo mà trùng tên đó thì vẫn ở lại,
   với công tắc của riêng nó, và loại kia nhường lượt cho nó.

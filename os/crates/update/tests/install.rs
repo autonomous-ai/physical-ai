@@ -3564,12 +3564,7 @@ fn every_skill_folder_is_in_the_product_or_says_why_not() {
 }
 
 /// Trial folders stay available to the development harness only.
-const PARKED: &[&str] = &[
-    "light-out",
-    "smoky-air",
-    "room-temperature",
-    "room-humidity",
-];
+const PARKED: &[&str] = &["light-out", "smoky-air"];
 
 #[test]
 fn the_product_skills_are_exactly_the_unparked_core_skills() {

@@ -972,7 +972,7 @@ fn a_list_says_each_skills_name_kind_version_and_what_it_may_use() {
     );
     assert_eq!(
         &columns(lines[3])[..3],
-        ["stuffy-air", "installable", "1.1.0"]
+        ["stuffy-air", "installable", "1.2.0"]
     );
     assert!(
         columns(lines[3])[3]

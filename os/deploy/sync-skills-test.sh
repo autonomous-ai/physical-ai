@@ -63,7 +63,7 @@ check "apply writes the product skills" '[[ -f $D/startle/skill.toml && -f $D/po
 check "a written file is the repo's own" 'cmp -s "$D/pose/skill.toml" "$REPO/skills/pose/skill.toml"'
 check "no tests folder is written" '[[ -z $(find "$D" -path "*/tests*") ]]'
 check "a skill not in the product is not written" '[[ ! -e $D/desk-tutor && ! -e $D/guard-mode ]]'
-for skill in light-out smoky-air room-temperature room-humidity sit-back; do
+for skill in light-out smoky-air sit-back; do
   check "$skill is absent from a fresh sync" '[[ ! -e $D/$skill ]]'
 done
 check "bedtime-morning keeps its own file" 'cmp -s "$D/bedtime-morning/skill.toml" "$REPO/skills/bedtime-morning/skill.toml"'

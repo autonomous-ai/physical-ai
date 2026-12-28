@@ -348,7 +348,6 @@ fn a_list_of_lines_is_two_to_sixteen_different_ones_and_one_is_said() {
 fn retired_core_nudges_stay_quiet_on_upgrade_but_installable_copies_load() {
     let root = tempfile::tempdir().unwrap();
     let names = [
-        "dusty-air",
         "rest-your-eyes",
         "sip-of-water",
         "stand-up",
@@ -456,8 +455,6 @@ fn every_skill_folder_says_its_kind_and_version() {
             "point-light",
             "pose",
             "posture",
-            "room-humidity",
-            "room-temperature",
             "smoky-air",
             "startle"
         ]
@@ -467,7 +464,6 @@ fn every_skill_folder_says_its_kind_and_version() {
         [
             "ask-grok",
             "desk-tutor",
-            "dusty-air",
             "guard-mode",
             "look-for-things",
             "meal-check",
@@ -488,14 +484,13 @@ fn every_skill_folder_says_its_kind_and_version() {
     for skill in &skills {
         let version = match skill.name.as_str() {
             "meal-check" => "1.3.0",
-            "quiet-focus" | "dusty-air" | "smoky-air" => "1.2.0",
+            "quiet-focus" | "stuffy-air" | "smoky-air" => "1.2.0",
             // An agent does it by its page now (#12831).
             "look-for-things" => "2.0.0",
             // Each with others in it as its kinds.
             "posture" | "stand-up" => "2.0.0",
             "light-out" | "morning-agenda" | "morning-mail" | "not-feeling-well"
-            | "rest-your-eyes" | "room-humidity" | "room-temperature" | "sip-of-water"
-            | "stuffy-air" | "tomorrows-plan" | "wind-down" => "1.1.0",
+            | "rest-your-eyes" | "sip-of-water" | "tomorrows-plan" | "wind-down" => "1.1.0",
             _ => "1.0.0",
         };
         assert_eq!(skill.version.as_deref(), Some(version), "{}", skill.name);
@@ -15931,11 +15926,13 @@ fn the_unwell_droop_is_silent_and_never_brightens_the_persons_light() {
     }
 }
 
+/// Dust is a part of stuffy air now, with its own words and neither the droop nor the dimmer light.
 #[test]
-fn dusty_air_waits_for_a_pick_and_speaks_once_when_picked() {
-    let skill = load(&skills_root().join("dusty-air")).unwrap();
+fn dust_waits_for_a_pick_and_is_said_once_when_picked() {
+    let skill = load(&skills_root().join("stuffy-air")).unwrap();
     assert!(skill.triggers.is_empty() && skill.apart.is_none());
     assert!(!skill.unpicked());
+    assert_eq!(skill.step_names(), ["stuffy", "dusty"]);
     assert!(matches!(
         pai_skills::moment::told(&skill),
         Some(pai_skills::moment::Told::Authors(_))
@@ -15946,12 +15943,28 @@ fn dusty_air_waits_for_a_pick_and_speaks_once_when_picked() {
             .observe("air/state", 1, br#"{"dust":"dusty"}"#, None)
             .is_empty()
     );
-    let picked = engine.run_now("dusty-air", 2).unwrap();
+    let picked = engine.run_now_on("stuffy-air", Some("dusty"), 2).unwrap();
     assert!(
-        matches!(picked.calls.as_slice(), [Call::Words(_)]),
+        matches!(picked.calls.as_slice(), [Call::Words(_) | Call::Say(_)]),
         "{:?}",
         picked.calls
     );
+    let stuffy = engine.run_now_on("stuffy-air", Some("stuffy"), 3).unwrap();
+    assert_eq!(stuffy.calls.len(), 3, "{:?}", stuffy.calls);
+    // Each of the two had a switch of its own, and has it still: an old list of what is off is right as it stands.
+    for (off, silent, comes) in [
+        ("dusty-air", "dusty", "stuffy"),
+        ("stuffy-air", "stuffy", "dusty"),
+    ] {
+        let state = tempfile::tempdir().unwrap();
+        fs::write(state.path().join(pai_skills::OFF_FILE), format!("{off}\n")).unwrap();
+        engine.keep_off_in(state.path()).unwrap();
+        let mut run = |on| engine.run_now_on("stuffy-air", on, 4);
+        assert!(run(Some(silent)).is_err(), "{off}");
+        let calls = if comes == "stuffy" { 3 } else { 1 };
+        assert_eq!(run(Some(comes)).unwrap().calls.len(), calls, "{off}");
+        assert_eq!(run(None).unwrap().calls.len(), calls, "{off}: the one left");
+    }
 }
 
 /// A skill the lamp picks names its steps by itself, gives its light back with its words, and puts the light
@@ -15982,7 +15995,7 @@ fn a_picked_skill_needs_no_trigger_for_its_steps_or_its_light() {
             .is_err()
     );
 
-    let dims = engine.run_now("stuffy-air", 1).unwrap();
+    let dims = engine.run_now_on("stuffy-air", Some("stuffy"), 1).unwrap();
     assert!(
         dims.calls.iter().any(|call| matches!(
             call,

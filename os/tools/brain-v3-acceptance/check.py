@@ -7053,15 +7053,24 @@ def scene_made_airs(messages, report, args, requests):
             picks = [m for m in here("act/request") if m.payload.get("from") == "thought" and act_kind(m) == "skill"]
             names = [(m.payload.get("action") or {}).get("what") for m in picks]
             wrong += [] if names == [skill] else [f"picked: {names}"]
+            kinds = [((m.payload.get("action") or {}).get("args") or {}).get("on") for m in picks]
+            wrong += [] if kinds == [case["kind"]] else [f"of the kind {kinds}"]
             wrong += [] if any(case["note"].lower() in t for r in requests or [] for t in texts(r, newest=True)) else ["the talk was never given its note"]
             parts = {part: "sleepy" if part == "movement" else "" for part in case["parts"]}
         did = [(str(m.payload.get("what")), m.payload.get("outcome")) for m in here("robot/outcome") if m.payload.get("who") in ("body", "light", "actions")]
+        if skill != "smoky-air":
+            # What it did beside its line names the pick as its cause: no movement and no light but the ones of its kind.
+            runs = {m.payload.get("id") for m in picks}
+            own_acts = [str(m.payload.get("what")) for m in here("robot/outcome") if m.payload.get("cause") in runs and m.payload.get("outcome") == "did"]
+            moves = {"movement": ("move", "act"), "light": ("light",)}
+            extra = [what for what in own_acts for part, verbs in moves.items() if what.split(".")[0] in verbs and part not in parts]
+            wrong += [f"did {', '.join(extra)} as well"] if extra else []
         for part, name in parts.items():
             verbs = ("move", "act") if part == "movement" else ("light",)
             found = [end for what, end in did if what.split(".")[0] in verbs and name in what]
             wrong += [] if "did" in found or part == "light" and at_its_lowest(messages, {m.payload.get("ask") for m in its}) else [f"its {part} ended {found or 'nowhere'}, of {did}"]
         how = "said at once and until he had heard it" if skill == "smoky-air" else f"said once, {took:.0f} s after the air turned"
-        one_case(report, skill, wrong, f"{how}, with {' and '.join(parts) or 'no movement and no light'}")
+        one_case(report, f"{skill}, {case['kind']}" if "kind" in case else skill, wrong, f"{how}, with {' and '.join(parts) or 'no movement and no light'}")
     more = [m for m in said if id(m) not in own]
     report.check(not more, "nothing-else", "no other skill said anything" if not more else f"{len(more)} more line(s) of a skill ({ns(more)})")
 

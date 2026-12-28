@@ -259,7 +259,8 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    nothing more and asks no second round. A newer line that takes it back leaves those acts unasked:
    any no word, or "not", "wait", "actually", "instead" or "hold" (`repair::takes_back`, looser
    than a task's plain no, so "No, not that." counts). A yes to work that waits for it (a mail that is to go) is brought only
-   once nobody is still saying something (15 s at most, so not behind a television that never stops), and not with a word
+   once nobody is still saying something (15 s at most, so not behind a television that never stops; another's voice that began behind
+   the yes is waited for too, [0.531](contract/0.531.md)), and not with a word
    behind it that takes it back: "No, don't!" keeps the mail back, whoever says it and to whom, also to a friend beside them
    (`Whose::no_behind`, over every line heard since the yes). The question stays open, and the talk is told that somebody said
    no and asks again. The no of somebody known to be another does so once: the next yes counts whatever they say.
@@ -437,6 +438,11 @@ from `pai-tasks` (`tasks/read`) before it is worded. "Read me the whole list" is
 work of theirs to read, the talk's model has `read_work`, by the work's number (`work.rs`). Who asked for the short of a long result, and the model has no words for it, hears that it is done and that they can have it read, not all of it. A result they asked for word for word that was cut goes on with the phrase it was cut in, as an answer does. Work that failed before its agent had it has no words: `why` says what stood in its way. Work nobody can tell of whether it began (`unsure`, contract [0.281](contract/0.281.md)) is told as that, never as failed.
 That they asked to be told as it ends ("let me know when it's done") is a part of `start_agent_task` (`tell`, contract
 [0.363](contract/0.363.md)) and stays with the work.
+
+**What a stop came to** (`tasks::after_stop`). The code `pai-tasks` answers with comes to the talk with its meaning in
+words, in `next`: that it has stopped, hadn't begun, was over already, goes on where the lamp can't stop it, or that
+nobody knows yet. A code without a sentence of its own is told as not known to have stopped. Work the lamp can't place
+(`asked_by: somebody`) is said to be for somebody, never theirs.
 
 **[Coming back to news.](contract/0.310.md)** The talker tells the model how long the listener was away and how long they have been back, when
 `world/state` knows both. It includes the last words heard from the lamp in this stay, so the model can judge
@@ -645,8 +651,7 @@ The question about noise came from the lamp hearing its own motors as words (cor
 favour speech, give both the same chance or have no result, the ordinary question stands. A late result only
 changes the question if it adds, removes or changes the evidence for noise. Voices are told as "voice A" and "voice B",
 never by an id or a name. With `--judge talk`
-in the unit the talk's model is asked, in the words of `for_me_yours.md`, and once more about a line it took for somebody
-else's that nobody has answered, with that fact behind it ("Nobody has answered it, for 3 s."; [call.md](call.md), rule 3).
+in the unit the talk's model is asked, in the words of `for_me_yours.md`, once ([call.md](call.md), rule 3).
 The stream's is asked the rest, and this too where the sound was like "stop".
 
 `Heard::of` fills it from the line and `world/state`: all that `happened` still tells was said before
@@ -666,12 +671,25 @@ is the mind's (`--key-file`). `pai-mind` runs as `pai`, so an owner's `/etc/pai/
 with one that only root can read there is nobody to ask, and `pai-mind` says so in its journal as it starts. With either missing the question has no answer, and only the name and a tap call the lamp.
 A line of self-harm is asked about like any other: the stream hears it from the same model already, and nothing of it is kept.
 
-**A line is settled by its first whole words, and its better reading, which comes after them, has no say in that.** That was asked on
-28 December, after "Hey Lamp" became "Hey, Elaine" in the better words and the lamp answered. Counted over 3,446 played calls to the
-lamp and 51 to somebody else, 830 of them with better words: the lamp's name was in the first words and not in the better ones in 61
-calls that were rightly taken ("Hey, ma'am. What day is it?") and in one that was not. And of 141 calls that were lost, 132 had been
-read by the better reader from the start. The better reader is better at the sentence, and worse at the lamp's own name
-(`os/tools/brain-counts/hear/weigh.py` on `hear-m2/counts-42-calls`).
+**A verdict belongs to its words.** A line has two readings, and the better one comes behind the first (`again` on
+`hearing/line`, [pai-hear.md](pai-hear.md)):
+
+- **While its better words are still to come, no answer of the model settles it.** It is asked about the first ones at once. With the
+  same words what it said stands; with others they are asked about, and the first answer counts for nothing. The judge waits for a
+  message and not for a time, and the answer waits for those words as well. In last night's lists they came 0 to 2 ms behind the
+  first (36 lines, 28 December).
+- **Were they there at the last pause already,** nobody is asked about the first ones.
+- **The lamp's name in either reading calls it.** In a talking office "Hey Lamp. Look to your left, please." was read "Amen. Look to
+  your left. Please.", settled as a person's, and never answered, though the right words came 19 ms later (28 December, 10:47).
+- **A line that only the model called is read better because of that,** so its better words come behind the verdict. With others in
+  them it is asked about these too, beside the talk begun anew on them, and nothing is said before that. For somebody else, the line is
+  let go as one with no words; words of somebody in need are answered whoever they were said to. On 28 December the lamp answered two such lines in half an hour, of people who talked to each other. The
+  settled verdict isn't said a second time: whoever read it has the line as the lamp's.
+- **The better words take no name back,** also where the ear says only them at the end, and nothing that a touch or a stop settled. After "Hey Lamp" had become "Hey, Elaine" in them
+  and the lamp answered, that was counted over 3,446 played calls to the lamp and 51 to somebody else, 830 of them with better words:
+  the lamp's name was in the first words and not in the better ones in 61 calls that were rightly taken ("Hey, ma'am. What day is
+  it?") and in one that was not. The better reader is better at the sentence, and worse at the lamp's own name
+  (`os/tools/brain-counts/hear/weigh.py` on `hear-m2/counts-42-calls`).
 
 ### The talk begins beside it
 

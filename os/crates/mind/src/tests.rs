@@ -13575,6 +13575,74 @@ async fn how_an_agent_was_last_found_reaches_the_talk() {
     }
 }
 
+/// What a stop came to is told in words beside its code: work that goes on is never told as stopped,
+/// nor as theirs when nobody can tell.
+#[tokio::test]
+async fn a_stop_is_told_with_what_its_answer_means() {
+    struct Answers(Arc<Handed>, Result<Value, NotStopped>);
+    impl Tasks for Answers {
+        fn start(&self, ask: &TaskAsk, skill: Option<&str>, task: &str) -> Result<Start, String> {
+            self.0.start(ask, skill, task)
+        }
+        fn stop(&self, _: &TaskAsk, _: Option<u64>) -> Result<Value, NotStopped> {
+            self.1.clone()
+        }
+        fn sign_in(&self, _: &TaskAsk, _: Value) -> Result<Value, String> {
+            unreachable!()
+        }
+        fn answer(&self, _: &TaskAsk, _: Value, _: &str) -> Result<(), String> {
+            unreachable!()
+        }
+    }
+    let done = |code: &str, by: &str| Ok(json!({"stop": code, "asked_by": by}));
+    let not = |code: &str, going: Option<Value>| {
+        Err(NotStopped {
+            why: code.into(),
+            going,
+        })
+    };
+    let two = json!([{"task": 7, "asked_by": "them"}, {"task": 9, "asked_by": "somebody"}]);
+    let (goes_on, unsure, whose) = ("goes on", "know", "something for somebody");
+    for (answer, says, theirs) in [
+        (done("stopped", "them"), "has stopped", true),
+        (done("stopped", "somebody"), "has stopped", false),
+        (done("not_started", "them"), "hadn't begun", true),
+        (not("remote", None), goes_on, true),
+        (not("cannot_stop", None), goes_on, true),
+        (not("unconfirmed", None), unsure, true),
+        (not("stop_requested", None), unsure, true),
+        (not("unresolved", None), unsure, true),
+        (not("not_running", None), "over already", true),
+        (not("nothing_running", None), "no work is going", true),
+        (not("which", Some(two)), "Ask which", false),
+        (not("a_new_code", None), "may still be going", true),
+    ] {
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(STOP_TASK, json!({"task": 7})),
+            Turn::says(&["Okay."]),
+        ]);
+        let senses = Given {
+            world: Some(standing()),
+            recalled: vec![],
+            recall_wait: Duration::ZERO,
+        };
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(senses),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            Arc::new(Answers(Handed::answering(Ok(())), answer.clone())),
+        );
+        hear(&mind, said_by("l-1", "Stop that.", Some(1))).await;
+        let asked = model.asked();
+        let content = &asked[1].messages.last().unwrap()["content"];
+        let told: Value = serde_json::from_str(content.as_str().unwrap()).unwrap();
+        let next = told["next"].as_str().unwrap();
+        assert!(next.contains(says), "{told}");
+        assert_eq!(!next.contains(whose), theirs, "{told}");
+    }
+}
+
 /// A slow stop is no reason to tell the next line that its replacement already runs.
 #[tokio::test]
 async fn a_stop_without_confirmation_leaves_the_next_line_free_to_start_other_work() {
@@ -15826,6 +15894,7 @@ impl Hearing {
                 since_us: clock::now_us(),
                 request: None,
                 words: None,
+                began_after: false,
             },
             false,
         ));
@@ -16105,6 +16174,7 @@ fn a_newer_line_is_one_still_open_or_just_ended_after_this_one() {
         since_us,
         request: None,
         words: None,
+        began_after: false,
     };
     let within = NEWER_LINE_WORDS_WITHIN.as_micros() as u64;
     let (heard, now) = (10_000_000, 12_000_000);
@@ -18993,6 +19063,7 @@ async fn a_mail_about_to_go_stays_when_somebody_says_no_dont() {
                 since_us: clock::now_us(),
                 request: None,
                 words,
+                began_after: false,
             })
         };
         let somebody = async {
@@ -22281,6 +22352,21 @@ async fn the_voice_says_the_line_with_a_place_to_turn_while_it_runs() {
     assert!(again("I want to die", false).care);
     assert!(again("Who can I call?", false).care);
     assert!(!again("What time is it?", false).care);
+    // The model called the line by its first words, and takes the better ones for somebody else's: those in need are
+    // answered all the same, and only those.
+    let for_others = |words: &str| {
+        let read = json!({"line": "l-1", "words": words, "none_heard": true});
+        let first = Line {
+            why: Some(pai_msgs::CalledWhy::ForMe),
+            ..line("l-1", "the sue side")
+        };
+        aloud::read_better(&lamp.mind, first, serde_json::from_value(read).unwrap())
+    };
+    for words in ["I want to die", "Who can I call?"] {
+        let told = for_others(words).expect("a line");
+        assert!(told.care && told.words == words);
+    }
+    assert!(for_others("What time is it?").is_none() && for_others("").is_none());
     drop(out);
     let by = std::time::Instant::now() + Duration::from_secs(20);
     while lamp.mind.senses.care().is_some() {
@@ -28324,6 +28410,9 @@ const ANA: &str = "p-0123456789abcdef";
 /// A lamp that remembers: its pages, what it finds, and what it was asked to find.
 #[derive(Default)]
 struct Remembers {
+    /// The newest line of the voice's, and what the ears heard.
+    newer: Mutex<Option<pai_msgs::HearingTurn>>,
+    heard: Mutex<Vec<pai_msgs::HearingLine>>,
     owner: bool,
     private: bool,
     /// Whom its pages were read for.
@@ -28356,6 +28445,18 @@ struct Remembers {
 }
 
 impl Senses for Remembers {
+    fn voice_line(&self) -> Option<(pai_msgs::HearingTurn, bool)> {
+        Some((self.newer.lock().unwrap().clone()?, false))
+    }
+    fn heard_line(&self, line: &str) -> Option<pai_msgs::HearingLine> {
+        let heard = self.heard.lock().unwrap();
+        heard.iter().find(|one| one.line == line).cloned()
+    }
+    fn heard_since(&self, since_us: u64) -> Vec<pai_msgs::HearingLine> {
+        let mut heard = self.heard.lock().unwrap().clone();
+        heard.retain(|one| one.start_us > since_us);
+        heard
+    }
     fn private_room(&self) -> bool {
         self.private
     }
@@ -31092,6 +31193,54 @@ async fn a_word_said_right_after_the_yes_keeps_everything() {
         }
         answered.await.unwrap();
         assert_eq!(stage.asked().is_empty(), newer, "{:?}", stage.asked());
+    }
+}
+
+/// "Yes." and, behind it, somebody else: "No, don't do that, …". By their voice they are another, so their line goes on beside the
+/// yes. They are heard to the end all the same, and nothing goes. A radio that was there before the yes is waited for no more.
+#[tokio::test]
+async fn anothers_long_no_behind_the_yes_is_heard_to_its_end() {
+    for (began_after, words, goes) in [
+        (true, "No, don't do that, I still need all of it.", false),
+        (true, "The kettle is on, by the way.", true),
+        (false, "", true),
+    ] {
+        let stage = Stage::default()
+            .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true})))
+            .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true})));
+        let (mind, _, senses, stage) = remembering(yes_to_it().1, stage);
+        hear(&mind, from("7", "Forget everything about me")).await;
+        let turn = |state, began_after| pai_msgs::HearingTurn {
+            line: "world-line-3".into(),
+            state,
+            since_us: clock::now_us(),
+            request: None,
+            words: Some(true),
+            began_after,
+        };
+        *senses.newer.lock().unwrap() = Some(turn(pai_msgs::TurnState::GoesOn, began_after));
+        let yes = Line {
+            line: "l-2".into(),
+            ..from("7", "Yes.")
+        };
+        let start_us = yes.start_us + 1;
+        let answered = tokio::spawn({
+            let mind = mind.clone();
+            async move { hear(&mind, yes).await }
+        });
+        if began_after {
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            assert!(stage.asked().is_empty(), "they are still saying it");
+            let heard: pai_msgs::HearingLine = serde_json::from_value(json!({
+                "line": "world-line-3", "words": words, "final": true, "called": {"open": false},
+                "start_us": start_us,
+            }))
+            .unwrap();
+            senses.heard.lock().unwrap().push(heard);
+            *senses.newer.lock().unwrap() = None;
+        }
+        answered.await.unwrap();
+        assert_eq!(!stage.asked().is_empty(), goes, "{words}");
     }
 }
 

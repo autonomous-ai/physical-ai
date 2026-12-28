@@ -174,16 +174,23 @@ pub const PILOTS: [Pilot; 8] = [
     },
     Pilot {
         name: "stuffy-air",
-        fire: "the air at the desk has been stuffy for five minutes, and the lamp droops and dims",
-        says: "one short, casual sentence that the air at the desk has turned stuffy, with at most \
-               one practical suggestion, such as letting some fresh air in; no numbers, units or \
-               sensor names",
-        tasks: &[Task {
-            on: None,
-            task: "One short, casual sentence that the air at the desk has turned stuffy, with at \
-                   most one practical suggestion, such as letting some fresh air in; no numbers, \
-                   units or sensor names.",
-        }],
+        fire: "the air at the desk has turned stuffy, and the lamp droops and dims, or it has turned \
+               dusty",
+        says: THIS_TASKS_LINE,
+        tasks: &[
+            Task {
+                on: Some("stuffy"),
+                task: "One short, casual sentence that the air at the desk has turned stuffy, with at \
+                       most one practical suggestion, such as letting some fresh air in; no numbers, \
+                       units or sensor names.",
+            },
+            Task {
+                on: Some("dusty"),
+                task: "One short, casual sentence that the air at the desk is dusty; no numbers, units \
+                       or sensor names, nothing about where it comes from, and no advice to open a \
+                       window, as the air outside isn't known.",
+            },
+        ],
     },
 ];
 
