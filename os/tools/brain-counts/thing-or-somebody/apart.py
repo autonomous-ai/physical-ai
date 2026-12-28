@@ -6,6 +6,7 @@ which stays as it is and is told, the model says of what kind it is: `thing:` ye
 changed with them is none of its own; how somebody sits never. Asked as the program asks it, at 0.3, both pictures 320 wide, and judged by what the program makes of the answer, not by its words.
 
     URL=… KEY=… python3 -B apart.py [--rounds 1] [--ways was,now]      114 calls a round. A refusal or two failures in a row end it
+    URL=… KEY=… python3 -B apart.py --all --cases gone                  one case over the people of all runs, `all.json`: 90 calls
     python3 -B apart.py --dry [FOLDER]                                  fetches and makes the pictures, asks nobody
     python3 -B apart.py --test
 
@@ -31,7 +32,10 @@ came" stood in `who` as if it were somebody. So words can't be the drawers, and 
 **03:14, the yes and the no, on nine others:** came, gone and lit 27 of 27, both answers there 48 of 48; moved 7, somebody went 1 of 6: missed. In the two of `moved` people did walk off behind her and a car did come
 into view, so those pictures were badly chosen. Where the person had been taken out the smeared wall counted as a thing beside `who`. Since then `who` goes before the thing (`Fresh::saw`); the question is the same.
 **Bars, before the run,** for `now`: moved 8 · came 8 · gone 8 · lit 8 · somebody came 5, went 5 · same 9 · both answers there every time.
-*If `was` asks in few of `moved`, the pictures don't show the fault and nothing is proven.*"""
+*If `was` asks in few of `moved`, the pictures don't show the fault and nothing is proven.*
+**03:34, the second run of that form, on nine others, twice two people:** moved 9 (`was` 2), came 9, lit 9, somebody came and went 12 of 12, same 9; gone 6 (`was` 9): missed. All three overlooked it altogether.
+**`--all --cases gone`:** does this form overlook more than today's question, or do both overlook as much? `was` counts as right as soon
+as anything is different, so here it goes by the words, whether they tell of the box. **Bar, before the run:** `now` tells of it in at most three of 45 fewer than `was`."""
 import argparse, base64, collections, hashlib, json, os, pathlib, re, subprocess, sys, tempfile, time, urllib.error, urllib.request  # noqa: E401
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -43,6 +47,8 @@ WAYS = {"was": HERE / "was.md", "now": OS / "deploy/robots/lamp/thought/describe
 CASES = {"moved": ("first", "second"), "came": ("first", "second box"), "gone": ("second box", "first"), "lit": ("first dark", "second lit"),
          "somebody came": ("without", "with"), "somebody went": ("with", "without"), "same": ("first", "first")}
 WHO = ("somebody came", "somebody went")
+# Whether its own words tell of what was drawn there, for the column beside: `was` is right in `gone` also where it tells of a mouth alone.
+DRAWN = re.compile(r"(?i)\b(red|blue|black|white|striped|box|gift|block\w*|logo|graphic|shape|object|screen|monitor|rectangle|lit)\b")
 WORDS = "Two pictures of the same place, the older one first. The one you last wrote down was taken 22 s ago, the one you see now 0 s ago."
 SMALL, WIDE = 320, 800
 
@@ -142,12 +148,12 @@ def asked(prompt, older, newer):
         return json.load(answer)["choices"][0]["message"].get("content") or ""
 
 
-def run(shown, ways, rounds, ask):
+def run(shown, ways, rounds, ask, cases=tuple(CASES)):
     prompts, sums, failed = {way: WAYS[way].read_text(encoding="utf-8").strip() for way in ways}, collections.Counter(), 0
     for _ in range(rounds):
         for number, one in enumerate(shown, 1):
             for case, (older, newer) in CASES.items():
-                if older not in one or newer not in one:
+                if case not in cases or older not in one or newer not in one:
                     continue
                 for way in ways:
                     try:
@@ -163,16 +169,18 @@ def run(shown, ways, rounds, ask):
                     new, thing, who, both = read(answer)
                     sums[way, case] += 1
                     sums[way, case, "right"] += right(case, thing, who, way)
+                    sums[way, case, "named"] += bool(DRAWN.search(new))
                     sums[way, "answers"] += bool(new)
                     sums[way, "both"] += bool(new) and both
                     print(f"{number} · {case} · {way} · {'right' if right(case, thing, who, way) else 'WRONG'} · {'a thing' if thing else '-'} · {'who' if who else '-'} · {new or '-'}", flush=True)
     return sums
 
 
-def show(sums, ways):
+def show(sums, ways, cases=tuple(CASES)):
     print("\n| case | " + " | ".join(f"{way}: right" for way in ways) + " |\n|---|" + "---:|" * len(ways))
-    for case in CASES:
+    for case in cases:
         print(f"| {case} | " + " | ".join(f"{sums[way, case, 'right']} of {sums[way, case]}" for way in ways) + " |")
+    print("\nIts words tell of what was drawn there: " + " · ".join(f"{case}, " + ", ".join(f"{way} {sums[way, case, 'named']} of {sums[way, case]}" for way in ways) for case in cases if case in ("came", "gone", "lit")))
     if "now" in ways:
         print(f"\nBoth lines with a yes or a no: {sums['now', 'both']} of {sums['now', 'answers']} answers of `now` that say something is different.")
 
@@ -202,20 +210,25 @@ def main():
     given.add_argument("folder", nargs="?")
     given.add_argument("--rounds", type=int, default=1)
     given.add_argument("--ways", default="was,now")
+    given.add_argument("--all", action="store_true")
+    given.add_argument("--cases", default=",".join(CASES))
     given.add_argument("--dry", action="store_true")
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
     if given.test:
         return test()
     folder, ways = pathlib.Path(given.folder or tempfile.mkdtemp(prefix="apart-")), tuple(given.ways.split(","))
-    shown = [made(still, folder, number) for number, still in enumerate(json.loads((HERE / "pictures.json").read_text())["stills"], 1)]
-    print(f"{len(shown)} recordings, {sum(older in one and newer in one for one in shown for older, newer in CASES.values()) * len(ways) * given.rounds} calls")
+    cases = tuple(given.cases.split(","))
+    if set(cases) - set(CASES):
+        sys.exit(f"no such case: {set(cases) - set(CASES)}")
+    shown = [made(still, folder, number) for number, still in enumerate(json.loads((HERE / ("all.json" if given.all else "pictures.json")).read_text())["stills"], 1)]
+    print(f"{len(shown)} recordings, {sum(older in one and newer in one for one in shown for case, (older, newer) in CASES.items() if case in cases) * len(ways) * given.rounds} calls")
     if given.dry:
         print(folder)
         return None
     if not os.environ.get("KEY"):
         sys.exit("ended before the first call: KEY is not set")
-    show(run(shown, ways, given.rounds, asked), ways)
+    show(run(shown, ways, given.rounds, asked, cases), ways, cases)
 
 
 if __name__ == "__main__":
