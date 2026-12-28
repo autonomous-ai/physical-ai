@@ -87,7 +87,7 @@ pub fn slide_of(state: &ControlsState) -> Slide {
     }
 }
 
-/// The hearings of its name in one sleep, by [`pai_msgs::NameHeard::hearing`]. No program alone decides that it was called: the
+/// The hearings of its name while it is listened for without a break, by [`pai_msgs::NameHeard::hearing`]. No program alone decides that it was called: the
 /// sound has to be surely the name, and the words of that sound have to have it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Called {
@@ -127,8 +127,8 @@ pub struct Gate {
     word_us: Option<u64>,
     /// What a person last let the lamp say, and since when that is less than before.
     wanted: Option<(MaySay, Option<u64>)>,
-    /// What was heard of its name since it was put to sleep.
-    called: Called,
+    /// What was heard of its name since it is listened for; none while it isn't.
+    called: Option<Called>,
     /// Until when `pai-mind`'s word holds that a line may begin now, as somebody touched the lamp (`call/open`).
     ear_until_us: u64,
     /// The hand that touched the lamp in its sleep, while it may be followed by a word.
@@ -163,6 +163,7 @@ impl Gate {
         };
         self.slide_seen |= matches!(slide, Slide::Read { .. });
         self.slide = Some((slide, now_us));
+        self.listening(now_us);
         let press = state
             .latest_stop
             .as_ref()
@@ -259,6 +260,7 @@ impl Gate {
             && (touch.source, touch.gesture) == (TouchSource::Head, TouchGesture::Tap)
         {
             self.ajar.get_or_insert_default();
+            self.listening(now_us);
         }
         let speaks = self.speaks(now_us);
         // Asleep it says only what they set: the hand that wakes it ends that too.
@@ -350,6 +352,9 @@ impl Gate {
     /// A person's mute, as kept ([`mute::load`]) or as just asked: it shuts
     /// the senses at once, before it is kept.
     pub fn muted(&mut self, mute: Mute) {
+        if self.mute != Some(mute) {
+            self.called = None;
+        }
         self.mute = Some(mute);
         self.ajar = None;
     }
@@ -366,6 +371,7 @@ impl Gate {
         if closes {
             self.ajar.take_if(|ajar| ajar.line.is_none());
         }
+        self.listening(now_us);
     }
 
     /// `hearing/turn` read: a line begun after that touch keeps the ears open until it is known whom it was for.
@@ -459,7 +465,7 @@ impl Gate {
     /// The first witness of a call, `heard` at `sent_us`: put to sleep and with its slide open, its name was heard since, as
     /// surely as a name has to be. Whether that wakes it: only with the second ([`Self::named`]) of the same hearing.
     pub fn woken_by(&mut self, heard: &pai_msgs::NameHeard, sent_us: u64, now_us: u64) -> bool {
-        let Some(called) = self.called_since(now_us) else {
+        let Some(called) = self.listening(now_us) else {
             return false;
         };
         if heard.hearing == 0
@@ -473,10 +479,9 @@ impl Gate {
     }
 
     /// The second: whether its name stands in the words of what was heard (contract 0.536). Whether that wakes it. A yes says that
-    /// somebody did call, however long it took to read; one of a sleep before this one, or while nothing may be listened for,
-    /// is forgotten.
+    /// somebody did call, however long it took to read; one from before a mute, a touch or another sleep is forgotten.
     pub fn named(&mut self, said: &pai_msgs::HearingNamed, now_us: u64) -> bool {
-        let Some(called) = self.called_since(now_us) else {
+        let Some(called) = self.listening(now_us) else {
             return false;
         };
         if said.named != Some(true) {
@@ -486,21 +491,17 @@ impl Gate {
         called.sure.contains(&said.hearing)
     }
 
-    /// What was heard of its name in this sleep, while it may be listened for.
-    fn called_since(&mut self, now_us: u64) -> Option<&mut Called> {
-        let since = self.wanted.and_then(|(_, since)| since);
-        let since_us = since.filter(|_| self.senses(now_us).name);
-        let Some(since_us) = since_us else {
-            self.called = Called::default();
+    /// What was heard of its name since it is listened for, begun or forgotten as that is now. A mute or a touch between ends it, though
+    /// the lamp sleeps on: a call from before is none of after.
+    fn listening(&mut self, now_us: u64) -> Option<&mut Called> {
+        if !self.senses(now_us).name {
+            self.called = None;
             return None;
-        };
-        if self.called.since_us != since_us {
-            self.called = Called {
-                since_us,
-                ..Called::default()
-            };
         }
-        Some(&mut self.called)
+        Some(self.called.get_or_insert_with(|| Called {
+            since_us: now_us,
+            ..Called::default()
+        }))
     }
 
     /// What a person lets the lamp say, by their mute and the slide as last known. None: not known yet.
@@ -517,6 +518,7 @@ impl Gate {
     /// still sounds, and no more than that, since the lamp hears nobody. None: not known yet, so there is
     /// nothing to say of it, and what was said last stands for as long as it is good.
     pub fn may_say(&mut self, now_us: u64) -> Option<GateMaySay> {
+        self.listening(now_us);
         let wanted = self.wanted()?;
         let since = match self.wanted {
             _ if wanted == MaySay::All => None,

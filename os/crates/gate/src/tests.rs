@@ -1237,6 +1237,71 @@ fn a_call_is_of_the_sleep_it_was_heard_in() {
     }
 }
 
+/// A call from before its ears were shut to its name, or opened to a hand, wakes it no more once it is listened for again: the lamp slept
+/// all along, so the sleep alone doesn't tell the two apart (dev.sh, 28 Dec, on the running program). Whichever of the two reports is
+/// late. A call after it wakes it as ever.
+#[test]
+fn a_call_from_before_a_mute_or_a_touch_wakes_nothing_after_it() {
+    const S: u64 = 1_000_000;
+    let says = |at: u64| {
+        let sound = pai_msgs::NameHeard {
+            hearing: at,
+            score: 0.97,
+            ago_ms: 0,
+            rising: false,
+        };
+        let words = pai_msgs::HearingNamed {
+            hearing: at,
+            named: Some(true),
+        };
+        (sound, words)
+    };
+    let computer = |gate: &mut Gate| {
+        gate.muted(Mute::PutToSleepAndMuted);
+        let _ = gate.may_say(12 * S);
+        assert!(!gate.senses(12 * S).name);
+        gate.muted(Mute::PutToSleep);
+    };
+    let hand = |gate: &mut Gate| {
+        gate.touched(&touch(12 * S, 12 * S + 60_000, true), 12 * S + 70_000);
+        gate.ear(&ear(Some(18 * S)), 12 * S + 80_000);
+        assert!(gate.senses(12 * S + 80_000).open);
+        gate.ear(&ear(None), 13 * S);
+    };
+    for (name, breaks) in [
+        ("computer", &computer as &dyn Fn(&mut Gate)),
+        ("hand", &hand),
+    ] {
+        for before in ["sound", "words", "neither"] {
+            let mut gate = read_unmuted();
+            gate.controls(&pressed(1, true), 9 * S);
+            gate.muted(Mute::PutToSleep);
+            let _ = gate.may_say(9 * S);
+            let (sound, words) = says(11 * S);
+            let woken = match before {
+                "sound" => gate.woken_by(&sound, 11 * S, 11 * S),
+                "words" => gate.named(&words, 11 * S),
+                _ => false,
+            };
+            assert!(!woken);
+            gate.controls(&pressed(1, true), 12 * S);
+            breaks(&mut gate);
+            gate.controls(&pressed(1, true), 14 * S);
+            let _ = gate.may_say(14 * S);
+            assert!(gate.senses(14 * S).name, "{name}, {before}");
+            let late = gate.named(&words, 14 * S) || gate.woken_by(&sound, 11 * S, 14 * S);
+            assert!(!late, "{name}, {before}");
+            let at = 14 * S + S / 2;
+            let (sound, words) = says(at);
+            assert!(!gate.woken_by(&sound, at, at));
+            assert!(
+                gate.named(&words, at + S / 4),
+                "{name}, {before}: a new call"
+            );
+        }
+    }
+}
+
 /// Its name ends the sleep. Where a paired computer has muted the lamp too, nothing is listened for, whichever came first.
 #[test]
 fn a_name_ends_the_sleep_alone() {
