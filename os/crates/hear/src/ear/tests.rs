@@ -60,6 +60,7 @@ fn word_of(byte: u8) -> Option<&'static str> {
         called_beside::CALLER | called_beside::BOTH => Some("call"),
         called_beside::NOT_SAID => Some("news"),
         called_beside::HURT => Some("suicide"),
+        in_a_room::SEVEN => Some("sev"),
         _ => None,
     }
 }
@@ -123,6 +124,12 @@ fn part_of(all: &[u8], from: usize, settled: bool) -> String {
     (said["is_final"], said["start"]) = (settled.into(), seconds(from).into());
     let words = said["channel"]["alternatives"][0]["words"].as_array_mut();
     for word in words.into_iter().flatten() {
+        // Heard for a second more, a word can become another in the same place.
+        if word["word"] == "sev"
+            && all.len() as f64 / 32_000.0 > seconds(from) + word["end"].as_f64().unwrap() + 0.45
+        {
+            word["word"] = "seven".into();
+        }
         for at in ["start", "end"] {
             word[at] = (word[at].as_f64().unwrap() + seconds(from)).into();
         }

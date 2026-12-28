@@ -227,7 +227,7 @@ impl WithRadio {
         }
     }
 
-    fn says(&mut self, line: &HearingLine, finished: Finished, theirs: Option<(u16, u16)>) {
+    pub fn says(&mut self, line: &HearingLine, finished: Finished, theirs: Option<(u16, u16)>) {
         let answer = CallPause {
             line: line.line.clone(),
             until_us: line.until_us.unwrap(),

@@ -8,6 +8,9 @@ use super::*;
 /// Somebody talks, and neither reader makes a word of it: 13 of 24 Vietnamese lines were so to the English one (hear-m2, 28 Dec).
 pub const UNREAD: u8 = 21;
 
+/// A word that a reader writes "sev" at first and "seven" once it has heard a little more.
+pub const SEVEN: u8 = 23;
+
 /// 30 s of sound given at once were read after 24 s (hear-m2 on #13038, 28 Dec).
 const LIVE_IN_A_SECOND: f64 = 30.0 / 24.0;
 
@@ -183,4 +186,35 @@ fn a_call_ends_also_among_people_nobody_can_read() {
         "{told:?}"
     );
     assert_eq!(told.words, 6, "{told:?}");
+}
+
+/// The caller's last word is written anew where it stands, after the mind has said that they have finished. It is asked about anew, and
+/// the line has the word as it was written last.
+#[test]
+fn a_last_word_that_is_written_anew_is_the_lines() {
+    let mut with = WithRadio::with_readers("sev", true);
+    with.room.clock = Some(monotonic_us());
+    live(&mut with, UNREAD, 3_000, |_, _| false);
+    live(&mut with, CALLER, 1_000, |_, _| false);
+    let said_us = with.room.clock.unwrap() - 500_000;
+    with.name_told(said_us, true);
+    let mut last = None;
+    let mut hears = |with: &mut WithRadio, line: &HearingLine| {
+        let words = line.words.clone().unwrap_or_default();
+        if line.since_name && words.contains("call") {
+            with.says(
+                line,
+                Finished::Yes,
+                Some((0, words.split(' ').count() as u16)),
+            );
+        }
+        if line.r#final && words.contains("call") {
+            last = Some(words);
+        }
+        last.is_some()
+    };
+    live(&mut with, CALLER, 1_000, &mut hears);
+    live(&mut with, SEVEN, 500, &mut hears);
+    live(&mut with, UNREAD, 10_000, &mut hears);
+    assert_eq!(last.as_deref(), Some("call call call call seven"));
 }

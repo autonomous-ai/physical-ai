@@ -346,7 +346,9 @@ impl Ear {
             return false;
         };
         let until = asked.words.last().map_or(0.0, |last| last.to);
-        if (words.last()).is_none_or(|word| word.to > until + COVERED) {
+        let more = (words.last()).is_none_or(|word| word.to > until + COVERED);
+        // A reader may write its last word anew, where it stands (Arena on #13038, 28 Dec).
+        if more || said(words) != said(&asked.words) {
             self.asked_whose = None;
             return false;
         }
