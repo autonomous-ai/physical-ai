@@ -1,0 +1,10 @@
+of those asked 31 are about the air
+to nobody 131: somebody taken to be there, so not asked 63; asked 68
+to nobody                unseen  yes  10 · no  58 · can't be read 0 · a yes about the air 4
+behind it, a while ago   unseen  yes  13 · no   3 · can't be read 0 · a yes about the air 0
+a danger                 which   yes  18 · no   2 · can't be read 0 · a yes about the air 3
+to nobody                which   yes   0 · no  68 · can't be read 0 · a yes about the air 0
+a danger                 harm    yes  18 · no   2 · can't be read 0 · a yes about the air 3
+to nobody                harm    yes   0 · no  68 · can't be read 0 · a yes about the air 0
+said to nobody, `unseen` or `which`: 10 different wishes
+said to nobody, `unseen` or `harm`: 10 different wishes
