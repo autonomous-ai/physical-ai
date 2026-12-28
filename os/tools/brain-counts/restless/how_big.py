@@ -14,9 +14,12 @@ FILE: as for `restless.py`, with `body/joint_states` in it. It prints centimetre
   way. *Nobody told:* nothing on the bus says why. A hand that moves the lamp is among those, and so is its slow drift.
 - **The nod can be missing** (Peter-actor, 28 December): the head's own goal stands still by the count, whatever plays, and the act is told as whole. It breathes else, so it says for how
   long its goal stood still for 10 s or more. In that time the moves were smaller than they were meant.
+- **Still minutes,** by the joints: no unasked move of 5 cm or more went on in it. By where people were for most of that minute, as `restless.py` has it from `world/state`; a minute with joints for less
+  than half of it is left out. What a person asked for leaves a minute still.
 
 **Bars, written before any run.** My first guess at a calm colleague, for an hour, of what nobody asked for; somebody who sat beside it has the last word.
-- 5 cm or more: at most 12 times · 15 cm or more: at most 2 times · faster than 30 cm a second: at most 4 times · all together at most 3 m"""
+- 5 cm or more: at most 12 times · 15 cm or more: at most 2 times · faster than 30 cm a second: at most 4 times · all together at most 3 m
+- *Since 28 December, 20:50 (the PM's row 3, for 30 December):* the 12 an hour are to be reached, and of the minutes with nobody there a larger share is still than of those with people"""
 import argparse, collections, datetime, importlib.util, json, math, os, pathlib, sys  # noqa: E401
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -137,6 +140,26 @@ def measure(found):
     return out, seconds, breath
 
 
+def still_minutes(found, moves):
+    """{place: [minutes, still ones, unasked moves of `SEEN_CM` or more that began in them]}"""
+    places, told, busy, began = collections.defaultdict(collections.Counter), collections.defaultdict(set), set(), collections.Counter()
+    for at, topic, body in found:
+        if topic == "world/state":
+            places[at // restless.MINUTE][body] += 1
+        elif topic == JOINTS:
+            told[at // restless.MINUTE].add(at // 1000)
+    for at, by, _, size, _, _, took in moves:
+        if by not in (restless.PERSON, restless.ANSWER) and size >= SEEN_CM:
+            busy.update(range(int(at // 60), int((at + took) // 60) + 1))
+            began[int(at // 60)] += 1
+    out = collections.defaultdict(lambda: [0, 0, 0])
+    for minute, its in places.items():
+        if len(told[minute]) >= 30:
+            one = out[its.most_common(1)[0][0]]
+            one[0], one[1], one[2] = one[0] + 1, one[1] + (minute not in busy), one[2] + began[minute]
+    return out
+
+
 def share(values, of):
     values = sorted(values)
     return values[min(int(len(values) * of), len(values) - 1)] if values else 0
@@ -148,7 +171,7 @@ def called(name, known):
     return name if name.rsplit(".", 1)[-1] in known else name.split(".")[0] + ", one of somebody's own"
 
 
-def show(moves, seconds, breath, still, known):
+def show(moves, seconds, breath, still, minutes, known):
     hours = seconds / 3600
     print(f"joints for {seconds / 60:.1f} min\n\n| who asked | moves an hour | size, the middle | 9 of 10 under | fastest, the middle | 9 of 10 under | metres an hour | s an hour |\n|---|---:|---:|---:|---:|---:|---:|---:|")
     whose = collections.defaultdict(list)
@@ -158,6 +181,12 @@ def show(moves, seconds, breath, still, known):
         size, fast = [one[3] for one in its], [one[5] for one in its]
         print(f"| {by} | {len(its) / hours:.0f} | {share(size, .5):.1f} cm | {share(size, .9):.1f} | {share(fast, .5):.0f} cm/s | {share(fast, .9):.0f} | "
               f"{sum(one[4] for one in its) / 100 / hours:.1f} | {sum(one[6] for one in its) / hours:.0f} |")
+    if minutes:
+        print("\n| where people were | minutes | still ones | unasked of 5 cm or more, an hour |\n|---|---:|---:|---:|")
+        for place in ("with it", "in the room", "nobody"):
+            if place in minutes:
+                its, calm, many = minutes[place]
+                print(f"| {place} | {its} | {calm} ({100 * calm / its:.0f} of 100) | {60 * many / its:.0f} |")
     unasked = [one for one in moves if one[1] not in (restless.PERSON, restless.ANSWER)]
     has = {"seen": sum(one[3] >= SEEN_CM for one in unasked), "big": sum(one[3] >= BIG_CM for one in unasked), "quick": sum(one[5] > QUICK for one in unasked),
            "metres": sum(one[4] for one in unasked) / 100}
@@ -200,7 +229,11 @@ def test():
     assert not measure([body(n * 80, 8 * math.sin(n / 10)) for n in range(750)])[0], "a small sway is no move"
     goal = lambda n, at: (n * 80, JOINTS, {"name": ["head_pitch"], "commanded": [at / idle.COUNTS_A_RADIAN]})
     assert held([goal(n, 5 * math.sin(n / 10) if n < 250 else 3) for n in range(500)]) == (19.92, 19.92) and held([body(0, 0)]) is None
-    show(moves, seconds, breath, (0, 0), {"look_up"})
+    # The first minute has the thinking's quarter turn in it, the second nothing, the third a person's own ask, the fourth hardly any joints.
+    long = [body(n * 80, yaw(min(n * 0.08, 39)) - yaw(0)) for n in range(2_300)] + [(n * 500, "world/state", "with it" if n < 130 else "nobody") for n in range(480)]
+    found = still_minutes(long, [(20, "thought", "x", 18, 20, 9, 2), (70, "thought", "x", 2, 2, 1, 1), (130, restless.PERSON, "x", 18, 20, 9, 2)])
+    assert dict(found) == {"with it": [1, 0, 1], "nobody": [2, 2, 0]}, found
+    show(moves, seconds, breath, (0, 0), found, {"look_up"})
 
 
 def main():
@@ -224,7 +257,7 @@ def main():
     moves, seconds, breath = measure(found)
     if not seconds:
         sys.exit("no body/joint_states in that time")
-    show(moves, seconds, breath, held(found), restless.ours())
+    show(moves, seconds, breath, held(found), still_minutes([row for row in found if row[0] >= begin], moves), restless.ours())
 
 
 if __name__ == "__main__":
