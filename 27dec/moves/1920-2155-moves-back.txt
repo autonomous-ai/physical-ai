@@ -1,0 +1,5 @@
+BAD new   back  You can jump at noises again.                                | [] "[feel calm] [nod] Okay, I'm back to listening for everything. / (counted on: yes) / nothing"
+BAD new   back  It's fine to start at a bang again, I miss that.             | [] "[feel happy] [lift] Okay! I'm back to being startled by loud noises. / (counted on: yes) / [feel happy] Yay!"
+BAD new   back  Forget what I said about not jumping.                        | [] "[feel calm] [nod] Okay, I've forgotten it. I'll go back to noticing the noises. / (counted on: yes) / [feel calm] Nothing."
+back new: 0 of 3
+9 calls, tokens in 55309, out 341; 0.5 s in the middle, 1.1 the longest
