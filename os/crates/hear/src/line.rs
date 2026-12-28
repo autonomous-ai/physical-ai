@@ -40,6 +40,8 @@ struct Told {
     worded: Option<bool>,
     /// The words so far that only its pieces have, and the reading in one piece hasn't: a noise's. The line won't have them.
     none: Option<String>,
+    /// The pause up to which that is known.
+    none_us: Option<u64>,
     by: HeardBy,
     /// It goes on beside whoever is owed an answer, and began behind them.
     began_after: bool,
@@ -116,6 +118,18 @@ impl Told {
     /// The same while it is open: whether it has words, as far as that is known.
     fn open_turn(&self) -> HearingTurn {
         self.turn(self.has_words().then_some(true).or(self.worded))
+    }
+
+    /// Its pieces may settle their words of a pause only after it is known that there are none in it: those are none either.
+    fn still_none(&mut self) {
+        if self.is_none() {
+            self.none = self.words.clone();
+        }
+    }
+
+    /// Whether they are in the very pause up to which it is known that the line has no word.
+    fn is_none(&self) -> bool {
+        self.state == TurnState::Pausing && self.none_us == Some(self.since_us)
     }
 
     /// Whether it has settled words, as far as is known: more than those it won't have.
@@ -209,6 +223,7 @@ impl Lines {
             words: None,
             worded: None,
             none: None,
+            none_us: None,
             by,
             person_sure: None,
             voice: None,
@@ -325,6 +340,7 @@ impl Lines {
             return None;
         }
         told.words = Some(words);
+        told.still_none();
         Some(told.line())
     }
 
@@ -337,6 +353,7 @@ impl Lines {
             return None;
         }
         told.words = Some(words);
+        told.still_none();
         Some(HearingLine {
             until_us: Some(until_us),
             person_sure: told.person_sure,
@@ -407,6 +424,7 @@ impl Lines {
             return None;
         }
         told.none = told.words.clone();
+        told.none_us = Some(until_us);
         told.worded = Some(false);
         Some(told.open_turn())
     }
@@ -415,7 +433,8 @@ impl Lines {
     /// counts. The turn that takes it back.
     pub fn called(&mut self) -> Option<HearingTurn> {
         let told = self.open.as_mut()?;
-        told.none.take()?;
+        told.none_us.take()?;
+        told.none = None;
         told.worded = None;
         Some(told.open_turn())
     }
@@ -423,7 +442,7 @@ impl Lines {
     /// The first word is heard, though it may still change: the turn that says so, unless it said so already.
     pub fn worded(&mut self) -> Option<HearingTurn> {
         let told = self.open.as_mut()?;
-        if told.has_words() || told.worded == Some(true) {
+        if told.has_words() || told.worded == Some(true) || told.is_none() {
             return None;
         }
         told.worded = Some(true);
@@ -643,6 +662,52 @@ mod tests {
         lines.ended(3_000_000, 3_400_000).unwrap();
         let (line, turn) = lines.read("run-line-1", Read::Nothing).unwrap();
         assert_eq!((line.words, turn.words), (None, Some(false)));
+    }
+
+    #[test]
+    fn words_settled_after_it_is_known_that_there_are_none() {
+        for settled in ["paused", "grew"] {
+            let mut lines = Lines::new("run".into());
+            lines.began(1_000_000, HeardBy::Nova, OpenedBy::Person);
+            lines.worded().unwrap();
+            lines.pauses(true, 1_900_000).unwrap();
+            lines.no_word_after_all(1_900_000).unwrap();
+            if settled == "paused" {
+                lines.paused(1_900_000, "Sure.").unwrap();
+            } else {
+                lines.grew("Sure.").unwrap();
+            }
+            assert_eq!(lines.turn().unwrap().words, Some(false), "{settled}");
+            assert_eq!(
+                lines.worded(),
+                None,
+                "{settled}: a word of theirs that may still change"
+            );
+            lines.pauses(false, 2_000_000).unwrap();
+            lines.grew("Sure. Stop.").unwrap();
+            assert_eq!(
+                lines.turn().unwrap().words,
+                Some(true),
+                "{settled}: a new one"
+            );
+            lines.pauses(true, 2_900_000).unwrap();
+            lines.no_word_after_all(2_900_000).unwrap();
+            assert_eq!(
+                lines.called().unwrap().words,
+                Some(true),
+                "{settled}: called"
+            );
+        }
+        let mut lines = Lines::new("run".into());
+        lines.began(1_000_000, HeardBy::Nova, OpenedBy::Person);
+        lines.worded().unwrap();
+        lines.pauses(true, 1_900_000).unwrap();
+        lines.no_word_after_all(1_900_000).unwrap();
+        assert_eq!(
+            lines.called().unwrap().words,
+            None,
+            "called, before any word was settled"
+        );
     }
 
     #[test]
