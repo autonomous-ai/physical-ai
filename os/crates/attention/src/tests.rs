@@ -623,9 +623,9 @@ fn a_call_that_nobody_in_view_made_lets_go_of_who_was_guessed() {
         let over = T0 + 2 * S;
         look(&mut attention, over, vec![guest()]);
         // Somebody else, out of view, said another line meanwhile: that takes nothing from who called.
-        attention.said_unseen("l-0");
+        attention.line_said("l-0", None);
         assert_eq!(focus(&mut attention, over), on("guest", Why::Called));
-        attention.said_unseen("l-1");
+        attention.line_said("l-1", None);
         assert_eq!(focus(&mut attention, over), on("guest", Why::Facing));
         let later = over + 3 * S;
         look(&mut attention, later, vec![guest()]);

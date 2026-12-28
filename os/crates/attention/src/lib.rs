@@ -344,7 +344,7 @@ pub struct Attention {
     called_unseen: Option<u64>,
     /// Who was in view as the newest call was heard.
     there: HashSet<String>,
-    /// Of those, who didn't make it: the eyes saw nobody in view say its line ([`Self::said_unseen`]).
+    /// Of those, who didn't make it: the eyes saw nobody in view say its line ([`Self::line_said`]).
     not_them: HashSet<String>,
     /// Who the name's first sign picked, and when: for [`RISING_US`] they
     /// alone are `called`, and then the line's caller above counts again.
@@ -565,15 +565,26 @@ impl Attention {
         }
     }
 
-    /// `line` is over, and by its sound and their lips nobody in view said it (`world/state`'s `here.heard_us`). Did
-    /// it call, whoever was turned to at the name was a guess: they are let go of, and the call waits for its caller,
-    /// who is none of those who were there, unless their mouth is seen to speak.
-    pub fn said_unseen(&mut self, line: &str) {
+    /// By its sound and the lips in view it is known who said `line` (`world/state`'s `happened`, also when that comes
+    /// later than its end): the face `by`, or nobody in view. Did it call, whoever was turned to at the name was a
+    /// guess. Said by nobody in view, they are let go of, and the call waits for its caller, who is none of those who
+    /// were there, unless their mouth is seen to speak. Said by somebody else, or by them after all, it is theirs.
+    pub fn line_said(&mut self, line: &str, by: Option<&str>) {
         let mut lines = self.lines_called.iter();
         let called = lines.find(|(called, _)| called == line);
         let Some(at) = called.and_then(|(_, at)| *at) else {
             return;
         };
+        if let Some(face) = by {
+            let track = self.track_of(face);
+            let holds = self.called.as_ref().is_some_and(|(_, then)| *then == at);
+            if (holds || self.called_unseen == Some(at)) && self.seen.contains_key(&track) {
+                self.not_them.remove(&track);
+                self.called = Some((track, at));
+                self.called_unseen = None;
+            }
+            return;
+        }
         let there = &self.there;
         let guess = (self.called).take_if(|(who, then)| *then == at && there.contains(who));
         if guess.is_some() {

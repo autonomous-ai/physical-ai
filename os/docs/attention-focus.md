@@ -41,9 +41,11 @@ The focus goes to the face with the best reason, in this order:
    into view meanwhile made it, and is turned to. So does one that went to somebody
    far off who neither speaks nor looks at the lamp: it may be them, and they are turned
    to, but they may be passing by while somebody calls from behind.
-   Who is picked at the name is a guess. Once that line is over and `pai-world` finds, by its sound and their lips, that
-   nobody in view said it (`here.heard_us`), they are let go of, and the call waits for its caller: none of those who
-   were there, unless their mouth is seen to speak. Another line from out of view takes nothing from who called in view.
+   Who is picked at the name is a guess. `pai-world` finds by the line's sound and their lips who said it, and tells it on
+   the line's own entry (`happened`), as it ends or once its last lips are read. Said by nobody in view, they are let go
+   of, and the call waits for its caller: none of those who were there, unless their mouth is seen to speak. Said by
+   somebody else in view, or by them after all, it is theirs, and they are turned to. Where it can't be told the guess
+   stays, and another line of the same talk takes nothing from who called.
    **The name rising** (its first sign, about half a second
    before the line is heard called) picks the caller the same way, as it is
    read, and holds them for 2 s alone, whether a conversation is open or not:
