@@ -693,27 +693,29 @@ pub fn ask_again(mut ask: Value) -> Value {
     ask
 }
 
+/// Only the completed first step opens a question. An accepted, queued,
+/// interrupted or unconfirmed run cannot collect a yes for a later fold.
+pub fn ask_them(result: &mut Value, whether: &str) -> bool {
+    if result["ok"] == true && result["state"] == "done" {
+        result["next"] = format!(
+            "Your arm is folded. Tell them so, and ask them shortly {whether}. Then wait. Keep power connected."
+        ).into();
+        return true;
+    }
+    result["next"] = match result["why"].as_str() {
+        Some("body_unavailable_warned" | "not_confirmed_warned") =>
+            "The skill already said it couldn't fold and to hold its head if they must unplug it. No question. If that was all, write only [quiet].",
+        _ => "No confirmed fold. Keep power connected. If they must unplug, tell them to hold your head while they do. Do not ask about turning off or claim readiness.",
+    }.into();
+    false
+}
+
 /// The same (`ask`), after a yes with somebody's no behind it.
 pub fn ask_after_a_no(mut ask: Value) -> Value {
     ask["their_yes"] = "They have just said yes, but right behind it somebody said no. Nothing is done with that yes. \
                         Tell them that somebody said no, and ask them again."
         .into();
     ask
-}
-
-/// What came of a skill's run (`began`), with what the person is asked now that it has begun.
-pub fn ask_them(mut began: Value, whether: &str) -> Value {
-    // One that waits for another act hasn't begun yet.
-    let begun = match began["state"] == crate::outcomes::NOT_BEGUN {
-        true => "It hasn't begun yet",
-        false => {
-            began["state"] = "started".into();
-            "It has begun, and only that"
-        }
-    };
-    began["next"] =
-        format!("{begun}. Tell them so, and ask them shortly {whether}. Then wait.").into();
-    began
 }
 
 /// What the model is told when it calls once more what their answer has let happen in this very
@@ -738,10 +740,14 @@ pub fn declared(mut function: Value) -> Value {
         .as_str()
         .unwrap_or_default();
     let about = format!(
-        "{about} It begins at once, and you are told what to ask them. What they say to that is then done \
+        "{about} It begins at once. Wait for confirmation before asking anything. What they say to that is then done \
          for you."
     );
     function["function"]["description"] = about.into();
+    function["function"]["parameters"]["properties"]["cancel"] = serde_json::json!({
+        "type":"boolean",
+        "description":"Only true if they take it back while you are folding, for example 'never mind'."
+    });
     function
 }
 

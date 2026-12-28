@@ -55,7 +55,7 @@ From the hardware: the servos' own readings.
 | `body/lease` | kept | `pai-act`, `pai-mind`, `pai-stop` |
 | `body/limits` | – | `pai-posture`, `pai-skills` |
 | `body/motors` | – | `pai-world` |
-| `body/now` | – | `pai-act`, `pai-posture`, `pai-stop`, `pai-world` |
+| `body/now` | – | `pai-act`, `pai-posture`, `pai-skills`, `pai-stop`, `pai-world` |
 | `body/unplug_state` | – | `pai-body`, `pai-expression`, `pai-light`, `pai-skills` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 
@@ -75,7 +75,7 @@ No fixed bus service or action called.
 - **On a lamp:** `os/deploy/product/pai-body.service`
 - **Tests:** beside the code and in `os/crates/body/tests`
 - From `os/` run `cargo test --locked -p pai-body`.
-- **Scenes that check a topic it writes:** `act-dance-called`, `act-turns`, `act-two-marks`, `light-at-its-lowest`, `living-heard`, `seam-looks-line`, `task-long-talk`, `thought-finds-thing`, `thought-gave-way`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-tools`, `unplug-asks`
+- **Scenes that check a topic it writes:** `act-dance-called`, `act-turns`, `act-two-marks`, `light-at-its-lowest`, `living-heard`, `seam-looks-line`, `task-long-talk`, `thought-finds-thing`, `thought-gave-way`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-pale`, `thought-tools`
 
 <!-- /facts -->
 

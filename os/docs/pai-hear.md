@@ -253,7 +253,8 @@ told apart by this.
 **Whose voice is it?** As soon as 1.8 s of a line are spoken, or at its pause if it is shorter, `pai-hear` hands its start to
 `pai-same-voice` (`voices/whose`, [contract 0.332](contract/0.332.md)), once for each line. That program makes a print of the
 voice and says which of those heard lately it is, by a passing number, never who somebody is. The number goes with the line's
-`sound`, at a pause and at its end, and no words wait for it. A line of less than 1.5 s has none, and neither has one the
+`sound`, at a pause and at its end, and no words wait for it. With the second line of a voice it is known whose the first one was,
+and `voices` on the next line says so ([contract 0.512](contract/0.512.md)). A line with less than 1.2 s of speech has none, and neither has one the
 lamp itself sounded in. So the judge is told "voice A" and "voice B" where nobody was seen speaking.
 
 **A paired computer opens a line** (`hearing/open`, [contract 0.316](contract/0.316.md)): whoever speaks next speaks to

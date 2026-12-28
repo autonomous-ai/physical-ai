@@ -104,6 +104,7 @@ fn line_of(words: String, at_us: u64) -> HearingLine {
         start_us: at_us,
         words: Some(words),
         until_us: None,
+        voices: Vec::new(),
         person_sure: None,
         sound: None,
         opened: Some(OpenedBy::Typed),

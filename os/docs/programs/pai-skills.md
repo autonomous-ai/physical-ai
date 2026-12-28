@@ -28,6 +28,7 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `body/hand` | – | `pai-body` |
 | `body/limits` | – | `pai-body` |
+| `body/now` | – | `pai-body` |
 | `body/unplug_cancel` | – | `pai-skills` |
 | `body/unplug_request` | – | `pai-skills` |
 | `body/unplug_state` | – | `pai-body` |
@@ -101,7 +102,7 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 - **On a lamp:** `os/deploy/product/pai-skills.service`
 - **Tests:** beside the code and in `os/crates/skills/tests`
 - From `os/` run `cargo test --locked -p pai-skills --bin pai-skills`.
-- **Scenes that check a topic it writes:** `act-two-marks`, `light-at-its-lowest`, `task-long-talk`, `thought-gave-way`, `thought-welcome`, `unplug-asks`
+- **Scenes that check a topic it writes:** `act-two-marks`, `light-at-its-lowest`, `task-long-talk`, `thought-gave-way`, `thought-pale`, `thought-welcome`, `unplug-asks`
 
 <!-- /facts -->
 
