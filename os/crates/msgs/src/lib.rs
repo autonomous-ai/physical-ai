@@ -307,6 +307,7 @@ mod attention;
 pub use attention::*;
 mod speaker_check;
 mod tasks;
+pub use sound_pair::{StopLooked, stop_looked_topics};
 pub use speaker_check::*;
 pub use tasks::*;
 mod agent_step;
@@ -418,6 +419,7 @@ mod microphone_sound;
 pub use microphone_sound::*;
 mod speaker_play;
 pub use speaker_play::*;
+pub mod sound_pair;
 mod speaker_state;
 pub use speaker_state::*;
 mod world;
@@ -4029,6 +4031,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(body_topics())
         .chain(arbitration_topics())
         .chain(stop_topics())
+        .chain(stop_looked_topics())
         .chain(sleep_audio_topics())
         .chain(over_voice_topics())
         .chain(speaker_audio_topics())
