@@ -185,6 +185,34 @@ def one_person(rows):
     return top, {(top(a), top(b)) for a, b in unlike} | {(top(b), top(a)) for a, b in unlike}
 
 
+# How well the eyes had a face, the worst first. By their code (`Ids::unprinted`, `who::NEAR_ENOUGH`, `who::REFOUND_RETRY`): one under a tenth of the
+# picture high gets no print; the nearest is asked for again and again, and each other near one is printed once in its life; one poor print tells nothing.
+HAD = ("too small for a print", "tall enough for under half a second", "never the nearest: one print at most", "the nearest, and never turned to it",
+       "the nearest, and turned to it")
+
+
+def how_well(rows):
+    """Of each passing id, how well the eyes had its face."""
+    tall = {}
+    for at, topic, body in rows:
+        if topic == ws.FACES:
+            faces = [(face["ymax"] - face["ymin"], face) for face in body.get("faces") or []]
+            most = max((high for high, _ in faces), default=0)
+            for high, face in faces:
+                if high >= 0.1:
+                    tall.setdefault(face["id"], []).append((at, high == most, bool(face.get("facing"))))
+
+    def had(name):
+        looks = tall.get(name)
+        if not looks:
+            return 0
+        if looks[-1][0] - looks[0][0] < 500:
+            return 1
+        nearest = [facing for _, first, facing in looks if first]
+        return 2 if not nearest else 4 if any(nearest) else 3
+    return had
+
+
 def why(rows):
     """What the sittings begun anew for another number are: somebody else, or the same person under a new number."""
     way = Why()
@@ -199,6 +227,7 @@ def why(rows):
         fresh = faces if at - looked <= ws.STALE else []
         way.step(at, fresh, not fresh or not someone, whose)
     top, unlike = one_person(rows)
+    had, pairs = how_well(rows), {}
     looks = {}
     for at, topic, body in rows:
         if topic == ws.FACES:
@@ -214,15 +243,18 @@ def why(rows):
                 else "the eyes never said")
         row = table.setdefault(said, dict.fromkeys(("all", "near", "back", "short", "new", "quick"), 0))
         row["all"] += 1
+        if said == "the eyes never said":
+            pair = (max((had(name) for name in one["was_ids"]), default=0), max((had(name) for name in one["ids"]), default=0))
+            pairs[pair] = pairs.get(pair, 0) + 1
         row["near"] += any(high >= 0.1 for high in one["high"].values())
         row["back"] += any(one["at"] - one["own"].get(number, -ws.KEEP * 9) <= ws.KEEP for number in one["now"])
         row["short"] += all(looks[name][-1] - looks[name][0] < 1000 for name in one["ids"])
         row["new"] += all(first[number] >= one["at"] - 5000 for number in one["now"])
         row["quick"] += one["at"] - (one["gone"] or one["at"]) <= 10_000
-    return way, table
+    return way, table, pairs
 
 
-def tell(way, table):
+def tell(way, table, pairs):
     print(f"\n**The {len(way.anew)} begun anew for another number, by this build's world**\n")
     print("| who is there now | times | a face a tenth of the picture high | seen for under 1 s in all | a number never told before | within 10 s of the closing | had a sitting of their own less than 120 s ago |")
     print("|---|---:|---:|---:|---:|---:|---:|")
@@ -231,6 +263,17 @@ def tell(way, table):
     if way.anew:
         back = sum(row["back"] for row in table.values())
         print(f"\n- would have kept their own times, had each number its own: {back} of {len(way.anew)}")
+    print("\n**The eyes never said: how well they had the two faces.** Down, the one the sitting was for; across, the one that is there now\n")
+    print("| | " + " | ".join(HAD) + " |\n|---|" + "---:|" * len(HAD))
+    for was, name in enumerate(HAD):
+        print(f"| {name} | " + " | ".join(str(pairs.get((was, now), 0)) for now in range(len(HAD))) + " |")
+    both = sum(n for pair, n in pairs.items() if min(pair) >= 2)
+    once = sum(n for pair, n in pairs.items() if min(pair) == 2)
+    never = sum(n for pair, n in pairs.items() if min(pair) < 2)
+    print(f"\n- one of the two had no print at all, or hardly: {never} of {sum(pairs.values())}")
+    print(f"- both could be printed, and one of them once at most, as it was never the nearest: {once}")
+    print(f"- both were the nearest and could be printed again and again, and still nothing was told: {both - once}")
+
 
 
 def test_why():
@@ -249,6 +292,13 @@ def test_why():
     assert play([a, a, away, away, b, b], again={"f2": "f1"})["the same person, by the eyes"]["all"] == 1, "the world has split them"
     assert play([a, a] + [away] * 8 + [again]) == {}, "the same number is no sitting begun anew"
     print("test of why: green")
+    big = lambda name, **more: {"id": name, "xmin": 0.4, "xmax": 0.6, "ymin": 0.2, "ymax": 0.5, **more}  # noqa: E731
+    small = {"id": "s", "xmin": 0.1, "xmax": 0.12, "ymin": 0.2, "ymax": 0.25}
+    rows = [(at * 400, ws.FACES, {"faces": [big("near", facing=True), {**big("beside"), "ymax": 0.4}, small]}) for at in range(5)]
+    rows += [(3_000, ws.FACES, {"faces": [big("short")]}), (3_100, ws.FACES, {"faces": [big("short")]})]
+    rows += [(5_000 + at * 400, ws.FACES, {"faces": [big("turned", facing=False)]}) for at in range(5)]
+    had = how_well(rows)
+    assert [had(name) for name in ("s", "short", "beside", "turned", "near")] == [0, 1, 2, 3, 4]
 
 
 def test(program, names):
