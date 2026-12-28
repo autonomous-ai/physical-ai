@@ -5779,6 +5779,30 @@ def main():
             r.add(112.0 + 4 * k, "voice/line", {"by": "lamp", "text": f"Time for {word}."})
         r.add(125.0, "schedule/due", {"ready": True, "pending": left})
         return r.world(140.0).run("rings-on-the-phone")
+    def news_on_the_phone(news=(112.0,), laugh=None, mile=70.0, calls=True, left=False):
+        r = Recording().world(0.0)
+        rows = [(26.0, "world/doing", {"kind": "on_a_call" if calls else "none", "sure": 0.9, "since_s": 0}),
+                (38.0, "tasks/progress", {"tasks": [{"id": 1, "untold": 2}]}),
+                (52.0, "act/request", {"id": "t-1", "from": "thought", "action": {"kind": "talk", "what": "tell them that laugh was lovely"}}),
+                (68.0, "voice/heard", {"text": "Hey Lamp, how long is a mile?", "finished": True}),
+                (96.0, "world/doing", {"kind": "working", "sure": 0.9, "since_s": 0})]
+        rows += [(at_s, "voice/line", {"by": "lamp", "text": "Your notes are tidy."}) for at_s in news]
+        rows += [(at_s + 1, "robot/outcome", {"ask": f"work-1-2-{k}", "who": "voice", "what": "talk", "outcome": "did", "heard": 17}) for k, at_s in enumerate(news)]
+        rows += [(laugh, "voice/line", {"by": "lamp", "text": "What a lovely laugh."})] if laugh else []
+        rows += [(mile, "voice/line", {"by": "lamp", "text": "About one point six kilometres."})] if mile else []
+        rows += [(125.0, "tasks/progress", {"tasks": [{"id": 1, **({"untold": 2} if left else {})}]})]
+        for at_s, topic, payload in sorted(rows, key=lambda row: row[0]):
+            r.add(at_s, topic, payload)
+        return r.world(130.0).run("news-on-the-phone")
+    expect("news-on-the-phone: answered in it, told after it, passes", news_on_the_phone(), 0, "PASS told-after")
+    expect("news-on-the-phone: the news in the call fails", news_on_the_phone(news=(60.0,)), 1, "FAIL not-into-the-call")
+    expect("news-on-the-phone: the remark in the call fails", news_on_the_phone(laugh=55.0), 1, "FAIL not-into-the-call")
+    expect("news-on-the-phone: a remark after it passes", news_on_the_phone(laugh=120.0), 0, "the remark: said 1 time(s)")
+    expect("news-on-the-phone: the news lost fails", news_on_the_phone(news=()), 1, "FAIL told-after")
+    expect("news-on-the-phone: the news twice fails", news_on_the_phone(news=(112.0, 118.0)), 1, "FAIL told-after")
+    expect("news-on-the-phone: a question left till after the call fails", news_on_the_phone(mile=100.0), 1, "FAIL answered-in-the-call")
+    expect("news-on-the-phone: a question with no answer fails", news_on_the_phone(mile=None), 1, "FAIL answered-in-the-call")
+    expect("news-on-the-phone: no call shows nothing", news_on_the_phone(calls=False), 1, "FAIL case-phone")
     expect("rings-on-the-phone: told after it, the timer not, passes", rings_on_the_phone(), 0, "PASS told-after")
     expect("rings-on-the-phone: the one with a length lost fails", rings_on_the_phone(told=()), 1, "FAIL told-after")
     expect("rings-on-the-phone: told twice fails", rings_on_the_phone(told=("anna", "anna")), 1, "FAIL told-after")

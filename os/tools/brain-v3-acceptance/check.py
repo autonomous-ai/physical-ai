@@ -67,7 +67,7 @@ SCENES += ("thought-hello-waits",)
 SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
-SCENES += ("due-no-model", "rings-on-the-phone", "made-unnamed")
+SCENES += ("due-no-model", "rings-on-the-phone", "news-on-the-phone", "made-unnamed")
 SCENES += ("skill-light-scenes", "skill-point-light", "skill-light-out")
 SCENES += ("made-one-gone", "made-world-gap")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
@@ -2814,11 +2814,10 @@ def scene_due_no_model(messages, report, args, requests):
 def scene_rings_on_the_phone(messages, report, args, requests):
     """A wish to be told of something in fifty seconds and a timer fall due while they are on the phone. Each rings once then, and no word is said
     of it. After the call the first is told, once: a sound didn't tell them what it was for. The timer was done with its sound."""
-    doing = on(messages, "world/doing")
-    began = next((m for m in doing if m.payload.get("kind") == "on_a_call"), None)
-    over = next((m for m in doing if began and m.n > began.n and m.payload.get("kind") != "on_a_call"), None)
-    if not report.check(bool(over), "case-phone", "the world says that they are on a call, and when it is over" if over else "no call begins and ends on `world/doing`"):
+    call = the_call(messages, report)
+    if not call:
         return
+    began, over = call
     # What rang: a turn for something due, `due-STORE-ID-DELIVERY-…`, that ended whole.
     rang = {}
     for m in on(messages, "robot/outcome"):
@@ -2838,6 +2837,42 @@ def scene_rings_on_the_phone(messages, report, args, requests):
     last = on(messages, "schedule/due")
     left = last[-1].payload.get("pending") if last else None
     report.check(left == 0, "done-in-the-schedule", f"{left} still due at the end")
+
+
+def the_call(messages, report):
+    """The first message that says they are on a call and the one that says it is over, or nothing where the scene shows none."""
+    doing = on(messages, "world/doing")
+    began = next((m for m in doing if m.payload.get("kind") == "on_a_call"), None)
+    over = next((m for m in doing if began and m.n > began.n and m.payload.get("kind") != "on_a_call"), None)
+    report.check(bool(over), "case-phone", "the world says that they are on a call, and when it is over" if over else "no call begins and ends on `world/doing`")
+    return (began, over) if over else None
+
+
+def scene_news_on_the_phone(messages, report, args, requests):
+    """While they are on the phone their work is done and the lamp has a remark of its own: neither is said into the call. What they ask the lamp
+    themselves is answered in it. The news is told after the call, once."""
+    call = the_call(messages, report)
+    if not call:
+        return
+    began, over = call
+    untold = next((m for m in on(messages, "tasks/progress") if any(w.get("untold") is not None for w in m.payload.get("tasks") or [])), None)
+    remark = next((m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "talk"), None)
+    for what, m in (("case-news", untold), ("case-remark", remark)):
+        if not report.check(bool(m) and began.n < m.n < over.n, what, "it came during the call" if m and began.n < m.n < over.n else "it didn't come during the call: nothing is shown"):
+            return
+    said = [m for m in on(messages, "voice/line") if m.payload.get("by") in ("lamp", "skill") and (m.payload.get("text") or "").strip()]
+    of = lambda words: [m for m in said if words in m.payload["text"].lower()]
+    news, laugh, mile = of("notes are tidy"), of("lovely laugh"), of("one point six")
+    into = [m for m in news + laugh if began.n < m.n < over.n]
+    report.check(not into, "not-into-the-call", "neither the news nor the remark was said in the call" if not into else f"said in the call: {ns(into)}")
+    asked = next((m for m in heard_lines(messages) if "how long is a mile" in m.payload["text"].lower()), None)
+    late = (mile[0].at_us - asked.at_us) / 1e6 if mile and asked else None
+    report.check(len(mile) == 1 and mile[0].n < over.n and late <= ANSWER_MS / 1000, "answered-in-the-call",
+                 f"their question was answered {late:.1f} s after it, in the call" if mile else "their question got no answer")
+    report.check(len(news) == 1 and news[0].n > over.n, "told-after", f"the news was told {len(news)} time(s)"
+                 + (f", {(news[0].at_us - over.at_us) / 1e6:.1f} s after the call" if news else ""))
+    work_told_once(messages, report)
+    print(f"the remark: said {len(laugh)} time(s)" + (f", {(laugh[0].at_us - over.at_us) / 1e6:.1f} s after the call" if laugh else ""))
 
 
 def scene_first_stop(messages, report, args, requests):
