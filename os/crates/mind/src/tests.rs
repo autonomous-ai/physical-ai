@@ -6343,25 +6343,9 @@ async fn the_decision_is_said_with_the_first_words() {
     assert_eq!(kept.all()[0], heard.decision);
 }
 
-/// A slow answer says where its time went: each ask of the model is kept with when it was asked
-/// and when it came back, and the line's journal line tells them.
-#[tokio::test]
-async fn each_ask_of_the_model_is_timed_for_the_journal() {
-    // The run fails, so what it came to is worded in a second call.
-    let stage = Stage::default()
-        .answering(SKILLS_RUN, Ok(json!({"accepted": true})))
-        .ending(SKILLS_RUN, Duration::from_millis(5), Went::Failed, None);
-    let (mind, _, _, _) = acting(
-        vec![
-            Turn::says(&["Sure. ", "Here goes. "])
-                .every(Duration::from_millis(150))
-                .calling("run_skill", json!({"skill": "dance"})),
-            Turn::says(&["Done."]).every(Duration::from_millis(300)),
-        ],
-        stage,
-    );
-    let (out, mut rx) = mpsc::channel(16);
-    let mut answer = Answer {
+/// An answer with nothing in it yet, whose words go to `out`.
+fn an_answer(out: mpsc::Sender<String>) -> Answer {
+    Answer {
         feeling: None,
         held: None,
         feels: 0,
@@ -6384,6 +6368,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         first: None,
         rounds: Vec::new(),
         reads: None,
+        waits: Default::default(),
         started: std::time::Instant::now(),
         which: None,
         asks_first: None,
@@ -6427,7 +6412,75 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         telling: crate::record::Telling::default(),
         pictures: Default::default(),
         view_us: 0,
-    };
+    }
+}
+
+/// Before the model is asked, an answer may wait for another answer: whether they want the rest of the one that was cut. The
+/// journal names each such wait with its time (28 Dec, #13080).
+#[tokio::test]
+async fn each_wait_before_the_first_ask_is_timed_by_its_name() {
+    let ms = Duration::from_millis;
+    let (mind, _, _, _) = acting(
+        vec![
+            Turn::says(&["Once upon a time. ", "Then a ship came."]),
+            Turn::says(&["It's three."]),
+        ],
+        Stage::default(),
+    );
+    let late = || Turn::says(&["", "no"]).every(ms(150));
+    mind.thinks_first_with(Scripted::new(vec![late(), late()]));
+    hear(&mind, line("l-1", "tell me a story")).await;
+    let (out, _rx) = mpsc::channel(16);
+    let mut answer = an_answer(out);
+    let turn = mind.newest.load(Ordering::SeqCst);
+    let second = over("l-2", "what time is it", "l-1", 14);
+    mind.answer(turn, &second, &mut answer).await;
+    let waited = answer.waits.rest;
+    assert!(waited >= ms(150), "{:?}", answer.waits);
+    assert!(waited <= answer.rounds[0].asked, "{:?}", answer.waits);
+    let crate::Waits {
+        begun,
+        same,
+        theirs,
+        unheard,
+        ..
+    } = answer.waits;
+    assert!(
+        [begun, same, theirs, unheard]
+            .iter()
+            .all(|took| *took < waited)
+    );
+    let told = crate::Waits {
+        same: ms(3),
+        rest: ms(3_950),
+        ..crate::Waits::default()
+    }
+    .told();
+    assert_eq!(
+        told,
+        "the talk begun 0 ms, the same request 3 ms, their answer 0 ms, the rest 3950 ms, not to be heard 0 ms"
+    );
+}
+
+/// A slow answer says where its time went: each ask of the model is kept with when it was asked
+/// and when it came back, and the line's journal line tells them.
+#[tokio::test]
+async fn each_ask_of_the_model_is_timed_for_the_journal() {
+    // The run fails, so what it came to is worded in a second call.
+    let stage = Stage::default()
+        .answering(SKILLS_RUN, Ok(json!({"accepted": true})))
+        .ending(SKILLS_RUN, Duration::from_millis(5), Went::Failed, None);
+    let (mind, _, _, _) = acting(
+        vec![
+            Turn::says(&["Sure. ", "Here goes. "])
+                .every(Duration::from_millis(150))
+                .calling("run_skill", json!({"skill": "dance"})),
+            Turn::says(&["Done."]).every(Duration::from_millis(300)),
+        ],
+        stage,
+    );
+    let (out, mut rx) = mpsc::channel(16);
+    let mut answer = an_answer(out);
     let ended = mind.answer(0, &line("l-41", "dance"), &mut answer).await;
     assert_eq!(ended, ended::WHOLE);
     assert_eq!(rx.try_recv().unwrap(), "Sure. ");

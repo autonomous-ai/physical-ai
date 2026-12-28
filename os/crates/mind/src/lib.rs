@@ -2384,6 +2384,7 @@ impl Mind {
             first: None,
             rounds: Vec::new(),
             reads: None,
+            waits: Default::default(),
             started: asked,
             which: None,
             asking: 0,
@@ -2479,6 +2480,7 @@ impl Mind {
         );
         if let Some(reads) = &answer.reads {
             eprintln!("pai-mind: reads for {}: {}", line.line, told_reads(reads));
+            eprintln!("pai-mind: waits for {}: {}", line.line, answer.waits.told());
         }
         // Which work to stop: nobody was asked until it was said whole.
         if let Some(asked) = answer.which.take()
@@ -2665,7 +2667,10 @@ impl Mind {
             });
             let judging = asking.judging.take();
             let world = asking.first.world.as_ref();
-            match self.their_answer(turn, line, judging, world, answer).await {
+            let began = std::time::Instant::now();
+            let came = self.their_answer(turn, line, judging, world, answer).await;
+            answer.waits.theirs = began.elapsed();
+            match came {
                 Some(Came::Call(call)) => with_yes = Some(vec![call]),
                 Some(Came::Agent(answered)) => {
                     self.first_answered(line, &mut asking, answered).await;
@@ -2674,6 +2679,7 @@ impl Mind {
             }
         }
         // With a yes to that, it is done first and the rest waits.
+        let began = std::time::Instant::now();
         let only_the_rest = match with_yes {
             Some(_) => {
                 asking.rest = None;
@@ -2681,6 +2687,8 @@ impl Mind {
             }
             None => (self.rest_first((turn, line), &mut asking, &mut begun, answer)).await,
         };
+        answer.waits.rest = began.elapsed();
+        let began = std::time::Instant::now();
         // They want not to be heard: the mind sees to that itself, and what is said comes after it ([`unheard`]).
         if with_yes.is_none()
             && only_the_rest.is_none()
@@ -2689,6 +2697,7 @@ impl Mind {
         {
             with_yes = Some(vec![call]);
         }
+        answer.waits.unheard = began.elapsed();
         if begun.is_some() {
             answer.telling.begun_by(asking.by);
         }
@@ -6012,6 +6021,8 @@ struct Answer {
     rounds: Vec<Round>,
     /// How long each read before the first ask of the model took, as [`READS`] names them.
     reads: Option<[std::time::Duration; READS.len()]>,
+    /// And how long each wait for an answer before it.
+    waits: Waits,
     /// How long after the line came its first words went.
     first: Option<std::time::Duration>,
     started: std::time::Instant,
@@ -6237,6 +6248,37 @@ fn told_reads(reads: &[std::time::Duration; READS.len()]) -> String {
         .map(|(name, took)| format!("{name} {} ms", took.as_millis()))
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+/// What stands between a line and the first ask of the model beside those reads, each a wait for the answer to another
+/// question. Not told, 14 of 137 answers were late by up to 4 s and nobody could say for what (28 Dec, #13080).
+#[derive(Debug, Default)]
+struct Waits {
+    /// The talk begun at the pause, until it is put together.
+    begun: Duration,
+    /// Whether better words ask the same.
+    same: Duration,
+    /// What a question that waits got for an answer.
+    theirs: Duration,
+    /// Whether they want the rest of an answer that was cut.
+    rest: Duration,
+    /// Whether they want not to be heard.
+    unheard: Duration,
+}
+
+impl Waits {
+    /// For the journal: "the talk begun 0 ms, the same request 3 ms, ...".
+    fn told(&self) -> String {
+        let ms = |took: Duration| took.as_millis();
+        format!(
+            "the talk begun {} ms, the same request {} ms, their answer {} ms, the rest {} ms, not to be heard {} ms",
+            ms(self.begun),
+            ms(self.same),
+            ms(self.theirs),
+            ms(self.rest),
+            ms(self.unheard)
+        )
+    }
 }
 
 /// Each ask of the model for the journal, so a slow answer says where its time went: before the

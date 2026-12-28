@@ -194,6 +194,7 @@ Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do;
   the function's name alone (`pai-mind: cancel_timer was called with arguments that can't be read: nothing is done of it`).
   None has been seen (27 Dec 2026). Two calls under one `index` with an id each are two.
 - **What an ask weighed, in the journal:** `pai-mind: an ask: told 21034 bytes, functions 61200, lines 4100; 26210 tokens, 24832 known from before, 41 in the answer; headers at 690 ms, begun at 1310 ms`. The tokens are the service's own count (`usage`), for which the lamp's own services are asked (`stream_options`), as our Qwen tells it only then; what it still had from an ask before is read sooner. Never a word of the ask.
+- **What an answer waited for, in the journal,** behind its reads: `pai-mind: waits for LINE: the talk begun 0 ms, the same request 0 ms, their answer 0 ms, the rest 3950 ms, not to be heard 1 ms` (`Waits`): each time it stood before its first ask for the answer to another question.
 - **A line's answer** goes out by **`act/ask`** in pieces, one talk for each answer (contract 0.153, 0.160; "Every
   line said to the lamp" below). Nobody hands a line over and nobody asks for the words.
 - **Words of self-harm** (`care.rs`, the crate `pai-care`): each final `hearing/line`'s words are checked here, whether or not
