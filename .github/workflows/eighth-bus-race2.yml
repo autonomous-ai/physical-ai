@@ -1,0 +1,30 @@
+# This branch only, never merged.
+name: eighth-bus-race2
+on:
+  push:
+    branches: ['eighth/bus-look-race2']
+permissions:
+  contents: read
+jobs:
+  forced:
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          rustup toolchain install 1.96.0 --profile minimal
+          uname -r; nproc
+          cd os
+          echo "delay before the folder is asked"
+          cargo +1.96.0 test --locked -p pai-bus --lib right_after_a_late_look
+          cargo +1.96.0 test --locked -p pai-bus
+          echo "delay between the folder and the clock"
+          python3 - <<'EOF'
+          p='crates/bus/src/files.rs'; s=open(p).read()
+          hook='        #[cfg(test)]\n        if let Some(between) = BETWEEN.take() {\n            between();\n        }\n'
+          assert s.count(hook)==1; s=s.replace(hook,'')
+          a='        Ok(Some(Self {\n            id: (stat.st_dev'
+          assert s.count(a)==1; s=s.replace(a,hook+a)
+          open(p,'w').write(s)
+          EOF
+          cargo +1.96.0 test --locked -p pai-bus --lib right_after_a_late_look

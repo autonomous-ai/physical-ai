@@ -1689,6 +1689,184 @@ mod tests {
         assert!(!subscriber.source_gone());
     }
 
+    /// A look put off the processor between reading the clock and asking the
+    /// folder, while a value is half put there: the file beside is made, the
+    /// rename comes a moment after the look. The value must still be had.
+    #[test]
+    fn a_value_put_there_right_after_a_late_look_is_had() {
+        let root = DeadlineRoot::new();
+        let bus = root.bus();
+        let mut missed = 0;
+        for round in 0..200 {
+            let topic = format!("servos{round}");
+            let mut reader = bus.subscribe(&topic, "slow").unwrap();
+            let latest = root.0.join(&topic).join("latest");
+            let beside = latest.with_extension("new");
+            // A value on another bus folder gives the bytes to put there.
+            let other = DeadlineRoot::new();
+            let mut publisher = other.bus().publisher(&topic, Kind::Latest, "body").unwrap();
+            publisher.publish_json(1, &1).unwrap();
+            let bytes = fs::read(other.0.join(&topic).join("latest")).unwrap();
+            std::thread::sleep(Duration::from_millis(10));
+            let (made, said) = (beside.clone(), bytes.clone());
+            crate::files::BETWEEN.set(Some(Box::new(move || {
+                std::thread::sleep(Duration::from_millis(10));
+                fs::write(&made, &said).unwrap();
+            })));
+            assert!(reader.kept_news().is_none());
+            fs::rename(&beside, &latest).unwrap();
+            reader.looked = None;
+            missed += u32::from(reader.kept_news().is_none());
+        }
+        assert_eq!(missed, 0, "of 200 values");
+    }
+
+    /// The same late look at `pubs/`: made in that tick, the first entry right
+    /// after the look. A sender that is alive and says nothing must be found.
+    #[test]
+    fn a_source_that_comes_right_after_a_late_look_is_found() {
+        let root = DeadlineRoot::new();
+        let bus = root.bus();
+        let mut missed = 0;
+        for round in 0..200 {
+            let topic = format!("arm{round}");
+            let mut reader = bus.subscribe(&topic, "slow").unwrap();
+            let pubs = root.0.join(&topic).join("pubs");
+            let _ = fs::remove_dir(&pubs);
+            std::thread::sleep(Duration::from_millis(10));
+            let made = pubs.clone();
+            crate::files::BETWEEN.set(Some(Box::new(move || {
+                std::thread::sleep(Duration::from_millis(10));
+                fs::create_dir(&made).unwrap();
+            })));
+            reader.seek(Instant::now());
+            assert!(!reader.found);
+            let entry = format!("body.{}.{:016x}", std::process::id(), round);
+            fs::write(pubs.join(entry), "").unwrap();
+            reader.seek(Instant::now());
+            missed += u32::from(!reader.found);
+        }
+        assert_eq!(missed, 0, "of 200 senders");
+    }
+
+    /// No forced delay: a value put there while somebody looks without pause,
+    /// on a quiet machine and with every core busy. How many are missed.
+    #[test]
+    #[ignore]
+    fn how_often_unforced() {
+        for busy in [0, 1, 2] {
+            let stop = std::sync::atomic::AtomicBool::new(false);
+            std::thread::scope(|scope| {
+                let cores = std::thread::available_parallelism().unwrap().get();
+                for _ in 0..busy * cores {
+                    scope.spawn(|| while !stop.load(Ordering::Relaxed) {});
+                }
+                let root = DeadlineRoot::new();
+                let bus = root.bus();
+                let other = DeadlineRoot::new();
+                let mut publisher = other.bus().publisher("t", Kind::Latest, "body").unwrap();
+                publisher.publish_json(1, &1).unwrap();
+                let bytes = fs::read(other.0.join("t/latest")).unwrap();
+                let (mut rounds, mut missed, mut looks) = (0_u64, 0_u64, 0_u64);
+                let until = Instant::now() + Duration::from_secs(180);
+                let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+                while Instant::now() < until {
+                    seed ^= seed << 13;
+                    seed ^= seed >> 7;
+                    seed ^= seed << 17;
+                    let after = Duration::from_micros(1_000 + seed % 5_000);
+                    let mut reader = bus.subscribe("t", "slow").unwrap();
+                    let latest = root.0.join("t/latest");
+                    let _ = fs::remove_file(&latest);
+                    let done = std::sync::atomic::AtomicBool::new(false);
+                    let mut had = false;
+                    std::thread::scope(|round| {
+                        round.spawn(|| {
+                            let from = Instant::now();
+                            while from.elapsed() < after {}
+                            let beside = latest.with_extension("new");
+                            fs::write(&beside, &bytes).unwrap();
+                            fs::rename(&beside, &latest).unwrap();
+                            done.store(true, Ordering::Release);
+                        });
+                        while !had && !done.load(Ordering::Acquire) {
+                            reader.looked = None;
+                            had = reader.kept_news().is_some();
+                            looks += 1;
+                        }
+                    });
+                    if !had {
+                        std::thread::sleep(Duration::from_millis(10));
+                        reader.looked = None;
+                        had = reader.kept_news().is_some();
+                    }
+                    rounds += 1;
+                    missed += u64::from(!had);
+                }
+                stop.store(true, Ordering::Relaxed);
+                println!(
+                    "UNFORCED busy threads {} per core: {missed} missed of {rounds} values, {looks} looks",
+                    busy
+                );
+            });
+        }
+    }
+
+    /// The same for `pubs/`: the folder made and the first entry written while
+    /// somebody looks without pause. How often the sender is not found.
+    #[test]
+    #[ignore]
+    fn how_often_unforced_pubs() {
+        for busy in [0, 1, 2] {
+            let stop = std::sync::atomic::AtomicBool::new(false);
+            std::thread::scope(|scope| {
+                let cores = std::thread::available_parallelism().unwrap().get();
+                for _ in 0..busy * cores {
+                    scope.spawn(|| while !stop.load(Ordering::Relaxed) {});
+                }
+                let root = DeadlineRoot::new();
+                let bus = root.bus();
+                let (mut rounds, mut missed, mut looks) = (0_u64, 0_u64, 0_u64);
+                let until = Instant::now() + Duration::from_secs(180);
+                let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+                let mut reader = bus.subscribe("t", "slow").unwrap();
+                let pubs = root.0.join("t/pubs");
+                let entry = pubs.join(format!("body.{}.{:016x}", std::process::id(), 1));
+                while Instant::now() < until {
+                    seed ^= seed << 13;
+                    seed ^= seed >> 7;
+                    seed ^= seed << 17;
+                    let after = Duration::from_micros(1_000 + seed % 5_000);
+                    let _ = fs::remove_file(&entry);
+                    let _ = fs::remove_dir(&pubs);
+                    reader.seek(Instant::now());
+                    let done = std::sync::atomic::AtomicBool::new(false);
+                    std::thread::scope(|round| {
+                        round.spawn(|| {
+                            let from = Instant::now();
+                            while from.elapsed() < after {}
+                            fs::create_dir(&pubs).unwrap();
+                            fs::write(&entry, "").unwrap();
+                            done.store(true, Ordering::Release);
+                        });
+                        while !done.load(Ordering::Acquire) {
+                            reader.seek(Instant::now());
+                            looks += 1;
+                        }
+                    });
+                    std::thread::sleep(Duration::from_millis(10));
+                    reader.seek(Instant::now());
+                    rounds += 1;
+                    missed += u64::from(!reader.found);
+                }
+                stop.store(true, Ordering::Relaxed);
+                println!(
+                    "UNFORCED pubs, busy threads {busy} per core: {missed} missed of {rounds} senders, {looks} looks"
+                );
+            });
+        }
+    }
+
     /// A topic nobody speaks on: a look reads nothing, whoever holds it, and the first word on it is had at once.
     #[test]
     fn a_silent_topic_is_not_read_again_until_something_is_put_there() {
