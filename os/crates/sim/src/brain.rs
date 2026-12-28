@@ -56,6 +56,8 @@ pub const SCENE_CLOCK_PARTS: &[&str] = &[
     // The action layer: without the scene's clock it takes every scene message as another boot's, expired, and hears
     // nothing (Stop's find, 23 Dec); its claims stay on the host's.
     "pai-act",
+    // What the lamp learns (`--learn`): without it no talk was ever over for it. What it asks of memory stays on the host's.
+    "pai-learn",
     // What a new lamp has met (`--new`), whose times are the scene's.
     "pai-setup",
     // The lamp's own voice (`--lamp-speaks`): what it says and when; its asks' times stay the host's.
@@ -474,7 +476,7 @@ fn always(first: &str, say: &str) -> pai_model_standin::Turn {
 }
 
 /// The small questions of the mind: each whole, the words that only it says, and its plain answer.
-const SMALL_QUESTIONS: [(&str, &str, &str); 16] = [
+const SMALL_QUESTIONS: [(&str, &str, &str); 17] = [
     (
         include_str!("../../mind/src/waits_new.md"),
         "Is something open between you now that can't go on until they do their part",
@@ -499,6 +501,11 @@ const SMALL_QUESTIONS: [(&str, &str, &str); 16] = [
         include_str!("../../mind/src/guest-wait.md"),
         "or when they are about to miss what they said they must not",
         "no",
+    ),
+    (
+        include_str!("../../mind/src/a_no.md"),
+        "What do they tell it with that about doing this by itself",
+        "nothing",
     ),
     (
         include_str!("../../mind/src/counts_on.md"),
@@ -587,7 +594,7 @@ pub fn thought(bin: &Path, bus_root: &Path, model: &Model) -> Result<Part, Strin
         .zip(door_path())
         .ok_or_else(|| "the robot's door names no base for the stream".to_owned())?;
     let models = write_private(
-        &model.second_config.with_file_name("thought.models"),
+        &model.second_config.with_file_name(MODELS),
         &format!("{THOUGHT_PROGRAM} {name} {origin}{path}\n"),
     )
     .map_err(|why| format!("the stream's door: {why}"))?;
@@ -615,12 +622,21 @@ pub fn thought(bin: &Path, bus_root: &Path, model: &Model) -> Result<Part, Strin
     })
 }
 
+/// The stream's door on the virtual lamp, beside its settings.
+const MODELS: &str = "thought.models";
+
 /// What the lamp learns about the people, and its nights (`docs/learn.md`).
 pub const LEARN_PROGRAM: &str = "pai-learn";
 
 /// `--learn FILE`: `pai-learn` on the lamp's bus, its model as the settings file FILE names it. A lamp without the flag has none,
-/// so that no scene's scripted model is asked for a list.
-pub fn learn(bin: &Path, bus_root: &Path, args: &[String]) -> Option<Result<Part, String>> {
+/// so that no scene's scripted model is asked for a list. `--learn scripted` is for a scene of its own: the stream's scripted
+/// model, `stream`, answers all it asks.
+pub fn learn(
+    bin: &Path,
+    bus_root: &Path,
+    args: &[String],
+    stream: Option<&Model>,
+) -> Option<Result<Part, String>> {
     let file = args.iter().position(|arg| arg == "--learn")? + 1;
     let Some(config) = args.get(file) else {
         return Some(Err("--learn names no settings file".to_owned()));
@@ -632,12 +648,50 @@ pub fn learn(bin: &Path, bus_root: &Path, args: &[String]) -> Option<Result<Part
         )));
     }
     let bus = bus_root.display().to_string();
+    let scripted = match (
+        config.as_str(),
+        stream.filter(|model| model.scripted.is_some()),
+    ) {
+        ("scripted", Some(model)) => Some(&model.second_config),
+        ("scripted", None) => {
+            return Some(Err(
+                "--learn scripted: the stream has no scripted model".to_owned()
+            ));
+        }
+        _ => None,
+    };
+    let args = match scripted.map(|config| (config, lists_config(config))) {
+        Some((_, Err(why))) => return Some(Err(format!("--learn scripted: {why}"))),
+        Some((config, Ok(lists))) => vec![
+            "--bus-root".to_owned(),
+            bus,
+            "--second-config".to_owned(),
+            lists.display().to_string(),
+            "--models".to_owned(),
+            config.with_file_name(MODELS).display().to_string(),
+        ],
+        None => words(&["--bus-root", &bus, "--second-config", config]),
+    };
     Some(Ok(Part {
         name: LEARN_PROGRAM,
         program,
-        args: words(&["--bus-root", &bus, "--second-config", config]),
+        args,
         env: &[],
     }))
+}
+
+/// The settings of the stream's scripted model at `config`, as the lists can ask it too: they go by the settings' base alone, and it
+/// answers on the relay's path and nowhere else.
+fn lists_config(config: &Path) -> Result<PathBuf, String> {
+    let text = std::fs::read_to_string(config).map_err(|why| why.to_string())?;
+    let mut settings: serde_json::Value =
+        serde_json::from_str(&text).map_err(|why| why.to_string())?;
+    let base = settings["llm_base_url"].as_str().unwrap_or_default();
+    let base = base.trim_end_matches('/').trim_end_matches("/v1");
+    let path = door_path().ok_or("the robot's door names no base for the stream")?;
+    settings["llm_base_url"] = format!("{base}{path}").into();
+    write_private(&config.with_file_name("learn.json"), &settings.to_string())
+        .map_err(|why| why.to_string())
 }
 
 /// `--mind-script FILE`: the scripted model's script for a lamp with no voice key.
@@ -1779,6 +1833,33 @@ mod tests {
             )
         );
         assert_eq!(format!("{path}/chat/completions"), RELAY_CHAT);
+        // `--learn scripted`: the lists by the settings' base, the rest by the same door, both where the stand-in answers.
+        let asks = args(&["--learn", "scripted"]);
+        let none = learn(&bin, Path::new("/bus"), &asks, Some(&model)).unwrap();
+        assert!(none.unwrap_err().contains("no pai-learn beside pai-sim"));
+        std::fs::write(bin.join(LEARN_PROGRAM), "").unwrap();
+        assert!(
+            learn(&bin, Path::new("/bus"), &asks, None)
+                .unwrap()
+                .is_err()
+        );
+        let part = learn(&bin, Path::new("/bus"), &asks, Some(&model)).unwrap();
+        let lists = dir.join("brain/learn.json");
+        let given = part.unwrap().args;
+        assert_eq!(
+            given[2..],
+            args(&[
+                "--second-config",
+                &lists.display().to_string(),
+                "--models",
+                &models.display().to_string(),
+            ])
+        );
+        let lists: Value = serde_json::from_str(&std::fs::read_to_string(&lists).unwrap()).unwrap();
+        assert_eq!(
+            lists["llm_base_url"],
+            format!("{}{path}", base.strip_suffix("/v1").unwrap())
+        );
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&bin);
     }
@@ -2016,6 +2097,7 @@ mod tests {
                 include_str!("../../expression/src/main.rs"),
             ),
             ("pai-act", include_str!("../../act/src/main.rs")),
+            ("pai-learn", include_str!("../../learn/src/main.rs")),
             ("pai-setup", include_str!("../../setup/src/main.rs")),
             ("pai-speak", include_str!("../../speak/src/main.rs")),
         ];

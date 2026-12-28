@@ -11,7 +11,7 @@ which one its ring shows while the lamp rests. It draws the ring too
 | in | `light/state`, `light/drawn` | the light the ring took, and the one it last drew: what a step starts from, and when it is done |
 | in | `light/request` | a light asked for that lapses, from `pai-act`: a skill's, a paired computer's, the app's preview; and a program's, from `pai-bridge` |
 | in | `gate/hold` | whether the lamp may have been told to stop (`why: "maybe_stop"`), from `pai-gate` alone |
-| in | `light/reached` | the voice's word that the ring showed a request's light |
+| in | `light/reached` | the ring's word that it showed a request's light. Said of the sign that the lamp thinks, it counts for the light under it as well, where the sign has just that light: one asked for in a talk has then begun, before the lamp speaks |
 | out | `light/command` | the person's new light, from `light/call` |
 | out | `light/show` | the person's light and the one request shown over it, for the ring |
 | out | `light/outranked` | a request held but not shown, and what is over it |

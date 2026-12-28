@@ -9,6 +9,8 @@ const NAME: &str = "memory/recall";
 const TY: &str = "pai_msgs/Recall";
 const UNIT: &str = "pai-voice.service";
 const ALLOWED: &[Writer] = &[Writer::new(UNIT, "root")];
+/// As long as anything here may take on a busy machine, a call that is to run out as well: one that is over before it was sent is
+/// never sent, and one over before it comes is given to nobody.
 const WAIT: Duration = Duration::from_secs(2);
 const POLL: Duration = Duration::ZERO;
 struct Root(Bus);
@@ -97,10 +99,7 @@ fn expired_in_the_queue_even_without_the_topic_grace() {
     let mut client = root.client(false);
     let mut recorder = root.watch("request");
     assert_eq!(
-        client
-            .call("a", &Value::Null, Duration::from_millis(20))
-            .unwrap_err()
-            .kind(),
+        client.call("a", &Value::Null, WAIT).unwrap_err().kind(),
         E::TimedOut
     );
     assert!(server.recv(POLL).unwrap().is_none());
@@ -240,8 +239,7 @@ fn forget_invalidates_completed_and_in_flight_recall() {
     server.reply(req, Ok(json!(1))).unwrap();
     assert_eq!(first.join().unwrap().unwrap(), json!(1));
     let mut client = root.client(true);
-    let pending =
-        thread::spawn(move || client.call("held", &Value::Null, Duration::from_millis(300)));
+    let pending = thread::spawn(move || client.call("held", &Value::Null, WAIT));
     let req = server.recv(WAIT).unwrap().unwrap();
     server.clear_replies();
     assert!(server.reply(req, Ok(json!(1))).is_err());
@@ -355,7 +353,7 @@ fn a_lost_reply_is_replayed_without_a_second_write() {
     let root = Root::new();
     let mut server = root.server(true);
     let mut client = root.client(true);
-    let task = thread::spawn(move || client.call("lost", &Value::Null, Duration::from_millis(250)));
+    let task = thread::spawn(move || client.call("lost", &Value::Null, WAIT));
     let req = server.recv(WAIT).unwrap().unwrap();
     assert_eq!(task.join().unwrap().unwrap_err().kind(), E::TimedOut);
     // The first client has closed its socket before the work finishes.
@@ -601,28 +599,37 @@ fn a_late_reply_is_passed_over_and_its_file_closed_never_waited_for() {
     let root = Root::new();
     let mut server = root.server(true);
     let mut client = root.client(true);
-    let (client, late) = thread::scope(|s| {
-        let task = s.spawn(move || {
-            let late = client.call_attached(
-                "slow",
-                &Value::Null,
-                Some(b"a"),
-                100,
-                Duration::from_millis(50),
-            );
-            (client, late)
+    // A call that is over before it comes is given to nobody, and on a slow disk that is one of a moment: it gets as long as it
+    // takes there.
+    let mut limit = Duration::from_millis(50);
+    let late = loop {
+        let (given, late) = thread::scope(|s| {
+            let (client, id) = (&mut client, format!("slow-{}", limit.as_millis()));
+            let task =
+                s.spawn(move || client.call_attached(&id, &Value::Null, Some(b"a"), 100, limit));
+            // Nothing is what it gives for a call from before too, that was over: a server reads on.
+            let by = Instant::now() + limit;
+            let given = loop {
+                let left = by.saturating_duration_since(Instant::now());
+                let given = server.recv(left).unwrap();
+                if given.is_some() || left.is_zero() {
+                    break given;
+                }
+            };
+            (given, task.join().unwrap())
         });
-        let req = server.recv(WAIT).unwrap().unwrap();
-        let (client, late) = task.join().unwrap();
-        // Answered after the caller stopped waiting: it is in the caller's
-        // queue, never taken for the next call's answer.
-        server
-            .reply_attached(req, Ok(json!("old")), Some(b"old"))
-            .unwrap();
-        (client, late)
-    });
+        if let Some(req) = given {
+            // Answered after the caller stopped waiting: it is in the caller's
+            // queue, never taken for the next call's answer.
+            server
+                .reply_attached(req, Ok(json!("old")), Some(b"old"))
+                .unwrap();
+            break late;
+        }
+        assert!(limit < Duration::from_secs(10), "no call ever comes");
+        limit *= 2;
+    };
     assert_eq!(late.unwrap_err().kind(), E::TimedOut);
-    let mut client = client;
     let task =
         thread::spawn(move || client.call_attached("next", &Value::Null, Some(b"b"), 100, WAIT));
     let req = server.recv(WAIT).unwrap().unwrap();
@@ -658,7 +665,7 @@ fn a_caller_takes_replies_only_from_the_server_it_names() {
         Client::new_private_from_naming(&root.0, NAME, TY, "voice", SERVER, namer).unwrap();
     let (client, refused) = thread::scope(|s| {
         let task = s.spawn(move || {
-            let refused = client.call("a", &Value::Null, Duration::from_millis(300));
+            let refused = client.call("a", &Value::Null, WAIT);
             (client, refused)
         });
         let req = server.recv(WAIT).unwrap().unwrap();

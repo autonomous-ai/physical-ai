@@ -1318,9 +1318,9 @@ impl BusSenses {
         (gate.filter(|said| !said.expired)).and_then(|said| said.parse::<GateSenses>().ok())
     }
 
-    /// Whether somebody sent it to sleep, and it sleeps still.
-    fn asleep(&self) -> bool {
-        self.gate_senses().is_some_and(|gate| gate.asleep())
+    /// Whether the gate says that it is awake with its senses open, and not merely that a hand has opened its ears.
+    fn awake(&self) -> bool {
+        self.gate_senses().is_some_and(|gate| gate.may_see())
     }
 }
 
@@ -1336,10 +1336,10 @@ impl Senses for BusSenses {
             .and_then(|said| said.parse::<GateMaySay>().ok())
             .filter(|may| may.check().is_ok())
             // Somebody speaks to it after a touch in its sleep, and it may answer them (contract 0.470). An answer goes to
-            // `pai-act` and asks nothing here. What it would say by itself, news, something it looked up, waits as long as the
-            // sleep stands.
-            .map(|may| match self.asleep() {
-                true if may.may == MaySay::All => GateMaySay::of(MaySay::Set),
+            // `pai-act` and asks nothing here. What it would say by itself, news, something it looked up, waits until the gate
+            // says that it is awake: a gate that stops says no more than that it stops, and it may have been asleep.
+            .map(|may| match self.awake() {
+                false if may.may == MaySay::All => GateMaySay::of(MaySay::Set),
                 _ => may,
             })
             .unwrap_or_else(|| GateMaySay::of(MaySay::Nothing))
@@ -2094,7 +2094,7 @@ mod tests {
     #[test]
     fn asleep_it_says_nothing_by_itself_though_it_may_answer() {
         use pai_msgs::{GateMaySay, GateSenses, MaySay};
-        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let dir = tempfile::tempdir().unwrap();
         let bus = Bus::new(dir.path().join("bus")).unwrap();
         let senses = BusSenses::reading(bus.clone(), bus.clone());
         assert_eq!(senses.may_say().may, MaySay::Nothing, "nobody has said");
@@ -2115,6 +2115,8 @@ mod tests {
             (true, Some(GateSenses::TOUCHED), MaySay::All, MaySay::Set),
             (true, None, MaySay::All, MaySay::All),
             (false, Some("slide"), MaySay::Nothing, MaySay::Nothing),
+            // The gate stops in the middle of somebody's line, and what it said last of the saying still holds (Bus, #13038).
+            (false, Some("gate_stopping"), MaySay::All, MaySay::Set),
         ] {
             let now = pai_bus::monotonic_us();
             says.publish_json(now, &GateMaySay::of(may)).unwrap();

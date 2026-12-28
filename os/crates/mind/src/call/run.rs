@@ -250,8 +250,9 @@ impl Settled {
             self.early.push(read);
             return;
         };
-        // Handed on first: once it is said to be had, nobody says it again.
-        if !std::mem::replace(handed, true)
+        // Handed on first: once it is said to be had, nobody says it again. The words of a line that is nobody's call go nowhere.
+        if verdict.called.open
+            && !std::mem::replace(handed, true)
             && let Some((mind, runtime)) = answering
         {
             aloud::goes_on(mind, runtime, read);
@@ -550,9 +551,10 @@ impl Asking {
             };
             let answer = tokio::select! {
                 answer = async {
-                    let to = if by_sound {
-                        for_me::To::Lamp
-                    } else {
+                    let to = async {
+                        if by_sound {
+                            return Ok::<_, for_me::NoAnswer>(for_me::To::Lamp);
+                        }
                         let whom = async {
                             match for_me::ask_in(question, &*judge, &heard).await {
                                 Err(why) if by_talks && !why.in_reach() => {
@@ -564,13 +566,15 @@ impl Asking {
                         };
                         // Beside it, whether it heard its own voice. A stop's question has that in it already.
                         let own = async { !heard.sounds.stop && for_me::own_words(&*judge, &heard).await };
-                        match for_me::whom_or_own(whom, own).await? {
+                        Ok(match for_me::whom_and(whom, own).await? {
                             (_, true) => for_me::To::Own,
                             (to, false) => to,
-                        }
+                        })
                     };
-                    let named = for_talk && to.for_lamp() && for_me::confirm_name(&*model, &heard).await;
-                    Ok::<_, for_me::NoAnswer>((to, named))
+                    // And beside both, whether the word behind the greeting is its name: asked after them, a clear call that was
+                    // known for the lamp's in 1.2 s waited 1.5 s more for it (the test lamp, 28 Dec 14:01).
+                    let named = async { for_talk && for_me::confirm_name(&*model, &heard).await };
+                    for_me::whom_and(to, named).await
                 } => answer,
                 () = over => {
                     eprintln!("pai-call: line {line}: a stop or a mute ended the question");

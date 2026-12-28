@@ -43,7 +43,7 @@ No fixed bus service or action provided.
 
 - Start in [`os/crates/learn/src/main.rs`](../../../os/crates/learn/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-learn.service`
-- **Tests:** beside the code and in `os/crates/learn/tests/by_person.rs`, `os/crates/learn/tests/list.rs`, `os/crates/learn/tests/program.rs`, `os/crates/learn/tests/restart.rs`
+- **Tests:** beside the code and in `os/crates/learn/tests`
 - From `os/` run `cargo test --locked -p pai-learn`.
 - **Scenes that check a topic it writes:** none
 

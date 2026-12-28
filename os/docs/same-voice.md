@@ -154,6 +154,10 @@ counted on the lamp's own `mic2` with six computer voices that weren't among the
 - **A piece can be as short as 1.2 s,** where the line pauses, and a shorter one gives a longer print (24.8 in the middle, 23.8 at 1.8 s). Those
   people with a next line of 1.2 s: 36.1 → 19.4 beside one as loud, 92.4 → 80.1 found. With the time of the piece reckoned in it would be 16.3 and
   74.4, so it isn't.
+- **A short word from the next person counts as the caller's.** A number needs 1.2 s of speech where the line pauses, else 1.8 s, and "Louder." has
+  a third of a second. Said into a conversation by somebody else, it is taken as the caller going on: that it is louder or softer than the call
+  doesn't part two people, and that the caller had gone quiet is so before every line of their own as well. What can tell is a face: with somebody
+  in view, the lamp is told when nobody it sees said the line.
 - **`ROUND_TWO` goes with `AROUND`:** how far prints lie round their voice differs from microphone to microphone (0.00109 there, 0.00076 on the
   lamp), and two at once lay 1.37 times as far round theirs. With the two from different microphones it found 37 in place of 84.
 

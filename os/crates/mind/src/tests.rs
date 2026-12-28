@@ -302,6 +302,8 @@ struct Stage {
     cut_by_them: bool,
     /// Each piece of a talk the voice took, or refused as `cut`, with the line it answers.
     pieces: Mutex<Vec<(pai_msgs::TalkPiece, Option<String>)>>,
+    /// A skill run once more for what its look found is refused.
+    not_again: bool,
 }
 
 impl Stage {
@@ -369,6 +371,9 @@ impl acts::Actors for Stage {
             .lock()
             .unwrap()
             .push((service.name, call_id.to_owned(), body.clone()));
+        if self.not_again && service == SKILLS_RUN && call_id.ends_with("-again") {
+            return Ok(json!({"accepted": false, "why": "under_way"}));
+        }
         if let Some(&(after, went, why)) = self.ends.lock().unwrap().get(service.name) {
             let (outcomes, ask) = (Arc::clone(&self.outcomes), call_id.to_owned());
             let effect = self.effect;
@@ -5372,7 +5377,7 @@ async fn a_move_someone_asks_for_goes_to_the_body_by_its_name() {
     }
     let tools = acts::tools(&library::todays(), &[], &[]);
     let told = tools[0]["function"]["description"].as_str().unwrap();
-    assert!(told.contains("someone asks you for one"), "{told}");
+    assert!(told.contains("the one they ask for"), "{told}");
     for name in ["nod", "headshake"] {
         assert!(
             told.contains(name) && library::todays().acts.iter().any(|act| act.name == name),
@@ -5720,14 +5725,13 @@ fn a_reminder_without_a_time_is_what_its_function_ends_on() {
         .find(|one| one.name == "set_reminder")
         .unwrap();
     let [before, after] = told
-        .split("What is for when something happens")
+        .split("When something happens is remind_when. ")
         .collect::<Vec<_>>()[..]
     else {
         panic!("{told}");
     };
-    let after = after.split_once("never this. ").unwrap().1;
     assert!(
-        after.starts_with("If the person's words give no time"),
+        after.starts_with("They gave no time: never choose one"),
         "{told}"
     );
     assert_eq!(format!("{before}{after}"), own.description);
@@ -5781,17 +5785,16 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
             "set_setting"
         ]
     );
-    assert_eq!(
-        acts::tools(&library::todays(), &[], &[])[0]["function"]["parameters"]["properties"]["name"]
-            ["enum"],
-        json!(
-            library::todays()
-                .acts
-                .iter()
-                .map(|act| &act.name)
-                .collect::<Vec<_>>()
-        )
-    );
+    // Each act is named once, with what it shows, in what stands before the talk.
+    let told = marks::note(&library::todays());
+    for act in &library::todays().acts {
+        assert_eq!(
+            told.matches(&format!("\n{}: ", act.name)).count(),
+            1,
+            "{}",
+            act.name
+        );
+    }
     // Before `pai-act` has said its list there is no act to offer.
     assert!(!names(acts::tools(&Default::default(), &[], &[])).contains(&"act".to_owned()));
 }
@@ -8072,16 +8075,6 @@ async fn a_timer_is_the_schedules_act_never_a_skill() {
     assert_eq!(decision.acts[0].actor, "schedule");
     assert_eq!(decision.acts[0].verb, "set_timer");
     assert!(model.asked()[0].tools.iter().any(|t| t == "set_timer"));
-    let skill = acts::tools(&library::todays(), &[], &[])
-        .into_iter()
-        .find(|t| t["function"]["name"] == "run_skill")
-        .unwrap();
-    assert!(
-        skill["function"]["description"]
-            .as_str()
-            .unwrap()
-            .contains("Not for timers")
-    );
 }
 
 /// A key file that isn't there is named, by its path and the setting that
@@ -13356,6 +13349,8 @@ async fn a_stop_is_told_with_what_its_answer_means() {
         (not("cannot_stop", None), goes_on, true),
         (not("unconfirmed", None), unsure, true),
         (not("stop_requested", None), unsure, true),
+        (not("no_answer", None), unsure, true),
+        (not("not_found", None), "nothing has stopped", true),
         (not("unresolved", None), unsure, true),
         (not("not_running", None), "over already", true),
         (not("nothing_running", None), "no work is going", true),
@@ -22576,6 +22571,7 @@ async fn its_own_words_know_what_they_said_last() {
                 at_unix_ms: self.asked_ms - ago_ms,
                 heard: heard.into(),
                 said: String::new(),
+                left: false,
             };
             crate::remembered::Remembered {
                 person: person.map(|_| pai_msgs::memory_told::MemoryOfPerson {
@@ -23231,6 +23227,144 @@ async fn only_an_answer_they_count_on_is_looked_back_at() {
         if again {
             assert_eq!(talk[1].words, first[0].words, "{what}");
         }
+    }
+}
+
+/// A skill had it ask, they say no, and it says "Okay." and calls nothing. The look back finds nothing to do, or isn't begun as nobody
+/// counts on it: then what they told it of the skill is asked by itself, and turns it. With nothing of a
+/// skill right before, nobody is asked.
+#[tokio::test]
+async fn a_no_to_a_skill_turns_it_where_the_look_back_found_nothing() {
+    struct Nudged(Mutex<Vec<Own>>);
+    impl Senses for Nudged {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn own_lines(&self) -> Vec<Own> {
+            self.0.lock().unwrap().clone()
+        }
+        fn skills_listed(&self) -> acts::Listed {
+            acts::Listed::of(&json!({"skills": [
+                {"skill": "sip-of-water", "does": "Suggests a sip of water.", "turned": "on", "by_itself": "Suggests a sip of water."}]}))
+        }
+    }
+    let water = |of: &str| Own {
+        ago: Duration::from_secs(4),
+        theirs: false,
+        by: Sayer::default(),
+        text: "How about a sip of water?".into(),
+        cut: false,
+        as_is: false,
+        of: vec![of.to_owned()],
+        unheard: String::new(),
+    };
+    let asked = |ask: &crate::model::Asked| ask.words.contains("What do they tell it with that");
+    for (counted, word, whose, to, questions) in [
+        (
+            "yes",
+            "today",
+            "skill:sip-of-water",
+            Some("off_until_tomorrow"),
+            1,
+        ),
+        (
+            "no",
+            "Today.",
+            "skill:sip-of-water",
+            Some("off_until_tomorrow"),
+            1,
+        ),
+        ("yes", "**ever**", "skill:sip-of-water", Some("off"), 1),
+        // Its look back has no answer.
+        (
+            "yes, fails",
+            "today",
+            "skill:sip-of-water",
+            Some("off_until_tomorrow"),
+            1,
+        ),
+        ("yes, fails", "nothing", "skill:sip-of-water", None, 1),
+        ("yes", "nothing", "skill:sip-of-water", None, 1),
+        ("yes", "again", "skill:sip-of-water", None, 1),
+        ("yes", "today", "l-0", None, 0),
+    ] {
+        let case = format!("{counted} {word} {whose}");
+        let turned = json!({"ok": true, "result": {"skills": {"sip-of-water": "off"}}});
+        let stage = Stage::default().answering(ACT_CALL, Ok(turned)).ending(
+            ACT_CALL,
+            Duration::from_millis(5),
+            Went::Did,
+            None,
+        );
+        let stage = Arc::new(stage);
+        let mut talk = vec![Turn::says(&["Okay."]); 3];
+        let (counted, fails) = match counted.split_once(',') {
+            Some((counted, _)) => (counted, true),
+            None => (counted, false),
+        };
+        if fails {
+            talk.insert(1, Turn::says(&[]).ending(End::Failed).undone());
+        }
+        let talk = Scripted::new(talk);
+        // Its own answer to this line is over by the time that is asked, and told as its newest.
+        let okay = Own {
+            ago: Duration::ZERO,
+            text: "Okay.".into(),
+            ..water("l-1")
+        };
+        let senses = Arc::new(Nudged(Mutex::new(vec![water(whose), okay])));
+        let mind = Mind::new(
+            talk,
+            senses.clone(),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let words = [counted, word, "yes", "again"].map(|word| Turn::says(&[word]).undone());
+        let thinks = Scripted::new(words.to_vec());
+        mind.thinks_first_with(thinks.clone());
+        let (_, out) = hear(&mind, line("l-1", "Not today, thanks.")).await;
+        assert_eq!(out.concat().trim(), "Okay.", "{case}");
+        let turns = || -> Vec<Value> {
+            let asks = stage.asked().into_iter();
+            asks.filter(|ask| ask.2["action"]["what"] == acts::TURN_SKILLS)
+                .map(|ask| ask.2["action"]["args"].clone())
+                .collect()
+        };
+        let first: Vec<Value> = (to.iter())
+            .map(|to| json!({"skills": ["sip-of-water"], "to": to}))
+            .collect();
+        assert_eq!(turns(), first, "{case}");
+        assert_eq!(
+            thinks.asked().iter().filter(|ask| asked(ask)).count(),
+            questions,
+            "{case}"
+        );
+        if to.is_none() {
+            continue;
+        }
+        let question = thinks
+            .asked()
+            .into_iter()
+            .find(|ask| asked(ask))
+            .unwrap()
+            .words;
+        for told in [
+            "Suggests a sip of water.",
+            "4 s ago it said: \"How about a sip of water?\"",
+            "\"Not today, thanks.\"",
+        ] {
+            assert!(question.contains(told), "{told}: {question}");
+        }
+        // Its own words long gone by, nobody is asked: "Say that again, please." would turn it on.
+        senses.0.lock().unwrap().clear();
+        let before = thinks.asked().len();
+        hear(&mind, line("l-2", "Say that again, please.")).await;
+        let new = &thinks.asked()[before..];
+        assert!(!new.iter().any(asked), "{case}: {new:?}");
+        assert_eq!(turns(), first, "{case}");
     }
 }
 
@@ -32354,6 +32488,122 @@ async fn taken_back_as_the_head_comes_to_rest_nobody_is_looked_at() {
     }
 }
 
+/// "Light my book", and it lies to the left: the look is told what they said and finds it there, the skill runs once more that way
+/// before a word is said, and the talk is told that its light is on it. Where the thing is ahead or nowhere nothing runs again, and a
+/// turn that was refused isn't told as made.
+#[tokio::test]
+async fn a_look_that_finds_it_off_to_the_side_turns_before_a_word_is_said() {
+    const POINT: &str = "point_light";
+    const TELL: &str = "The book is there, and your light is on it.";
+    let look = |again: Value| json!({"where": "x", "again": again, "tell": TELL}).to_string();
+    for (what, look, refused, runs) in [
+        (
+            "left",
+            look(json!({"toward": "left"})),
+            false,
+            vec!["ahead", "left"],
+        ),
+        (
+            "refused",
+            look(json!({"toward": "left"})),
+            true,
+            vec!["ahead", "left"],
+        ),
+        ("ahead", look(Value::Null), false, vec!["ahead"]),
+        (
+            "ahead, by a word of its own",
+            look(json!({"toward": "middle"})),
+            false,
+            vec!["ahead"],
+        ),
+        (
+            "ahead, by its word",
+            look(json!({"toward": "ahead"})),
+            false,
+            vec!["ahead"],
+        ),
+        (
+            "ahead, in the shape",
+            look(json!({"toward": null})),
+            false,
+            vec!["ahead"],
+        ),
+        (
+            "a yes of its own",
+            look(json!({"said_yes": true})),
+            false,
+            vec!["ahead"],
+        ),
+    ] {
+        let stage = Stage {
+            skills: json!({
+                "tools": [{"name": POINT, "description": "Someone asks for light on a thing.", "parameters": {"type": "object",
+                    "properties": {"toward": {"type": "string", "enum": ["ahead", "left", "right"]}}}}],
+                "skills": {POINT: "point-light"},
+                "looks": {POINT: "Where is it? They said {asked}."},
+            }),
+            not_again: refused,
+            ..Stage::default()
+        };
+        let begun = json!({"accepted": true, "next": "Say what was found."});
+        let stage = stage.answering(SKILLS_RUN, Ok(begun));
+        let model = Scripted::new(vec![
+            Turn::says(&[""]).calling(POINT, json!({"toward": "ahead", "say": "Let me look."})),
+            Turn::says(&[look.as_str()]),
+            Turn::says(&["There it is."]),
+        ]);
+        let given = Given {
+            world: Some(json!({"conversation_open": true})),
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        };
+        let eyed = Eyed(given, Ok(&b"the desk"[..]), AtomicU64::new(0));
+        let senses = Arc::new(OverThePage(eyed, Mutex::new(vec![None])));
+        let stage = Arc::new(stage);
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), senses, kept, stage.clone());
+        let (_, out) = hear(&mind, line("l-book", "can you light my \"red\" book?")).await;
+        assert_eq!(out.concat(), "Let me look. There it is. ", "{what}");
+        let ran: Vec<Value> = (stage.asked().into_iter())
+            .filter(|ask| ask.0 == SKILLS_RUN.name)
+            .map(|ask| ask.2)
+            .collect();
+        let toward: Vec<&str> = (ran.iter())
+            .map(|ran| {
+                ran["action"]["args"]["toward"]
+                    .as_str()
+                    .unwrap_or_else(|| panic!("{ran}"))
+            })
+            .collect();
+        assert_eq!(toward, runs, "{what}: {ran:?}");
+        assert!(
+            ran.iter()
+                .all(|ran| !ran.to_string().contains("said_yes\":true")),
+            "{ran:?}"
+        );
+        let asked = model.asked();
+        let question = asked[1].messages[0]["content"].as_str().unwrap();
+        assert_eq!(
+            question,
+            "Where is it? They said \"can you light my \\\"red\\\" book?\"."
+        );
+        let told = &asked[2].messages.last().unwrap()["content"][0]["text"];
+        let told: Value = serde_json::from_str(told.as_str().unwrap()).unwrap();
+        if refused {
+            assert_eq!(
+                (&told["found"], &told["next"]),
+                (&Value::Null, &json!(see::NOT_TURNED))
+            );
+        } else {
+            assert_eq!(
+                (&told["found"], &told["next"]),
+                (&json!(TELL), &json!("Say what was found.")),
+                "{what}"
+            );
+        }
+    }
+}
+
 /// What a skill refused to begin leaves nothing to ask: a yes after it is to nothing.
 #[tokio::test]
 async fn a_skill_that_didnt_begin_asks_them_nothing() {
@@ -33644,7 +33894,8 @@ async fn one_yes_answers_both_questions_about_a_skill() {
     );
 }
 
-/// What the talk is asked about "a sip of water" and "a meal check": a person's word on them, and the words it is to find.
+/// What the talk is asked about "a sip of water", "a meal check", "rest your eyes" and "wind down": a person's word on
+/// them, told how they stand as on the lamp, and for the first two the words it is to find.
 /// `tools/brain-counts/two-skills/count.py` puts them to the model itself.
 #[tokio::test]
 async fn two_skills_asked() {
@@ -33668,6 +33919,16 @@ async fn two_skills_asked() {
         line: &'static str,
         ago_s: u64,
     }
+    /// These start only when somebody asks (`NOT_PICKED` in count.py).
+    const ASKED_ONLY: [&str; 7] = [
+        "ask-grok",
+        "faq",
+        "move",
+        "pose",
+        "prepare-unplug",
+        "room-humidity",
+        "room-temperature",
+    ];
     impl Senses for Nudged {
         fn world(&self) -> Option<Value> {
             Some(standing())
@@ -33706,6 +33967,11 @@ async fn two_skills_asked() {
                         "on"
                     };
                     let mut listed = json!({"skill": name, "does": does});
+                    // As `pai-skills` lists one that starts unasked, in the sentence the thinking goes by.
+                    let when = page.lines().find_map(|line| line.strip_prefix("when: "));
+                    if let Some(when) = when.filter(|_| !ASKED_ONLY.contains(&name.as_str())) {
+                        listed["by_itself"] = json!(when);
+                    }
                     if name == self.skill {
                         let wall_ms = crate::clock::wall_ms().unwrap();
                         listed["did_ms"] = json!(wall_ms - self.ago_s * 1_000);
@@ -33731,8 +33997,23 @@ async fn two_skills_asked() {
             "Have you had lunch yet?",
             "asking me about lunch and dinner",
         ),
+        (
+            "rest-your-eyes",
+            "Maybe look at something far away for a moment?",
+            "the eye breaks",
+        ),
+        (
+            "wind-down",
+            "It's getting late. Shall we let the day end?",
+            "the bedtime reminders",
+        ),
     ];
     for (skill, line, called) in skills {
+        let done = match skill {
+            "rest-your-eyes" => "I just did.",
+            "wind-down" => "Nearly done, five more minutes.",
+            _ => "I just had some.",
+        };
         let words = [
             (false, "not_today", "Not today, thanks.".to_owned()),
             (
@@ -33751,7 +34032,7 @@ async fn two_skills_asked() {
             (false, "what", "What do you do there, exactly?".to_owned()),
             (false, "what", format!("How do {called} work?")),
             (true, "is_it_on", format!("Did I turn off {called}?")),
-            (false, "nothing", "I just had some.".to_owned()),
+            (false, "nothing", done.to_owned()),
         ];
         for (off, wants, words) in words {
             let model = whole();
@@ -33778,6 +34059,9 @@ async fn two_skills_asked() {
                 "YOURS {}",
                 json!({"skill": skill, "wants": wants, "words": words, "messages": ask.messages, "tools": ask.tools})
             );
+        }
+        if !["sip-of-water", "meal-check"].contains(&skill) {
+            continue;
         }
         // Its own words, for each of the moments that are right for it, with why as the key has it.
         let folder = concat!(

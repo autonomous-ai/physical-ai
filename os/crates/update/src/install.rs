@@ -506,6 +506,7 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("light-scenes", "SKILL.md"),
     skill_file!("point-light", "skill.toml"),
     skill_file!("point-light", "SKILL.md"),
+    skill_file!("point-light", "look.md"),
     skill_file!("faq", "skill.toml"),
     skill_file!("faq", "SKILL.md"),
     skill_file!("faq", "knowledge.md"),
