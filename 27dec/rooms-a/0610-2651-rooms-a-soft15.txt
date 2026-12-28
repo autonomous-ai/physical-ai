@@ -1,0 +1,45 @@
+topics near plays {'gate/senses': 712, 'ears/level': 3579, 'hearing/turn': 570, 'hearing/line': 138, 'name/heard': 46, 'call/verdict': 71, 'mind/decision': 29, 'voice/line': 12}
+recorded 15 of 15
+person_sure/name score/reader/name written/question intact/address/reply/status/opening/relative-to-play/pair(turn,line)
+soft15-1-00 100/0.79/nova/1/1/lamp/whole/whole/began/+19.5..+27.0ms/pair+81,+82ms
+soft15-4-00 100/0.74/nova/0/1/lamp/whole/whole/uncertain/-10.1..+1035.4ms/pair+62,+62ms
+soft15-3-00 100/0.94/nova/1/1/lamp/whole/whole/began/+54.6..+467.2ms/pair+126,+126ms
+soft15-2-00 100/1.00/nova/1/1/lamp/whole/whole/began/+28.3..+263.7ms/pair+101,+101ms
+soft15-5-00 100/0.88/nova/1/1/lamp/whole/whole/began/+45.2..+75.5ms/pair+107,+108ms
+0 dB down turn 5 of 5
+0 dB down began 4 of 5
+0 dB down opening_pair 5 of 5
+0 dB down already_open 0 of 5
+0 dB down name 4 of 5
+0 dB down question 5 of 5
+0 dB down yes 5 of 5
+0 dB down complete 5 of 5
+0 dB down all_three 5 of 5
+soft15-2-10 100/0.91/nova/1/0/lamp/whole/changed-words/began/+153.7..+167.4ms/pair+214,+215ms
+soft15-5-10 100/0.72/nova/1/1/lamp/whole/whole/began/+11.5..+27.5ms/pair+81,+82ms
+soft15-1-10 100/0.51/nova/0/1/lamp/whole/whole/began/+27.9..+884.5ms/pair+95,+96ms
+soft15-4-10 100/0.97/nova/1/1/lamp/whole/whole/began/+15.8..+220.9ms/pair+78,+79ms
+soft15-3-10 100/0.84/nova/0/1/lamp/whole/whole/began/+53.1..+69.0ms/pair+119,+120ms
+10 dB down turn 5 of 5
+10 dB down began 5 of 5
+10 dB down opening_pair 5 of 5
+10 dB down already_open 0 of 5
+10 dB down name 3 of 5
+10 dB down question 4 of 5
+10 dB down yes 5 of 5
+10 dB down complete 5 of 5
+10 dB down all_three 4 of 5
+soft15-3-20 100/-/parakeet/0/0/other/?/changed-words/began/+149.7..+155.7ms/pair+219,+220ms
+soft15-2-20 99/0.87/nova/0/1/other/?/address-rejected/began/+134.3..+142.3ms/pair+206,+207ms
+soft15-5-20 100/-/nova/1/1/lamp/whole/whole/uncertain/-35.8..+1281.2ms/pair+37,+37ms
+soft15-1-20 99/-/parakeet/0/0/other/?/changed-words/began/+22.2..+24.2ms/pair+84,+85ms
+soft15-4-20 99/0.59/nova/0/0/lamp/whole/changed-words/began/+48.7..+62.7ms/pair+111,+112ms
+20 dB down turn 5 of 5
+20 dB down began 4 of 5
+20 dB down opening_pair 5 of 5
+20 dB down already_open 0 of 5
+20 dB down name 1 of 5
+20 dB down question 2 of 5
+20 dB down yes 2 of 5
+20 dB down complete 2 of 5
+20 dB down all_three 1 of 5
