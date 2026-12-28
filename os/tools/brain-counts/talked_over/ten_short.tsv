@@ -1,0 +1,14 @@
+# Ten short ones into the lamp's voice, each less than a second long. The first line is said into silence; the second begins 1.5 s after the lamp's first sound, while it still talks.
+# Volume 70, the other lamps off, voices in turn: Daniel, Karen, Samantha, Moira, Rishi. Record: speaker/played, hearing/line, hearing/turn, call/verdict, name/heard, stop/heard, voice/saying, cases.jsonl.
+# What tells: talked_over/over_it.py over the folder ("under 1 s, its voice": a line begins or not). Then by ear or by voice/saying: was the right thing done with it.
+# id	first	second	right
+short-01	Hey Lamp, what can you do?	What else?	a line begins; it goes on with more, or says that was all
+short-02	Hey Lamp, tell me about the moon.	Louder.	a line begins; it gets louder
+short-03	Hey Lamp, how does a rainbow come about?	And you?	a line begins; it answers or asks what is meant
+short-04	Hey Lamp, tell me about pandas.	Why?	a line begins; it says why
+short-05	Hey Lamp, what can you do?	Since when?	a line begins; it answers
+short-06	Hey Lamp, tell me about the sea.	Slower, please.	a line begins; it speaks more slowly
+short-07	Hey Lamp, how is bread made?	And then?	a line begins; it goes on
+short-08	Hey Lamp, tell me about Paris.	Really?	a line begins; it answers, or goes on and that is all right
+short-09	Hey Lamp, how do birds fly?	How far?	a line begins; it says how far
+short-10	Hey Lamp, tell me about winter.	Stop.	it is still within a second; a line needn't begin
