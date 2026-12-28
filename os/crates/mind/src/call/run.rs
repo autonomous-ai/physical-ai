@@ -421,7 +421,7 @@ fn heard_in_the_room(bus: &Bus, line: &HearingLine, now_us: u64) -> Option<Heard
 }
 
 /// Whether the gate says now that its senses are open: shut or unheard, nothing comes in.
-fn listens(bus: &Bus) -> bool {
+fn senses_open(bus: &Bus) -> bool {
     let gate = bus.latest(GateSenses::TOPIC).ok().flatten();
     gate.filter(|said| !said.expired)
         .and_then(|said| said.parse::<GateSenses>().ok())
@@ -436,11 +436,14 @@ fn room_now(bus: &Bus) -> Option<WorldView> {
         .and_then(|message| message.parse::<WorldView>().ok())
 }
 
+/// How the name of a line begins that is told for a stop word's sound, which stood in no line of the ears' (contract 0.550).
+const BY_A_STOP_WORD: &str = "word-";
+
 /// The words in the sound a stop word was heard in, for the question whom a line was said to: said by nobody who is known,
 /// as it is no line.
 fn as_said(word: &HearingWord) -> HearingLine {
     HearingLine {
-        line: format!("word-{}", word.word_us),
+        line: format!("{BY_A_STOP_WORD}{}", word.word_us),
         r#final: true,
         called: Called {
             open: false,
@@ -1669,7 +1672,9 @@ pub fn serve(
             let talk = line
                 .zip(call.if_for_me(&id, now_us))
                 .and_then(|(line, yes)| aloud::line_of(line.clone(), &yes));
-            let (sounds, better) = (call.sounds(&id), call.goes_by_better(&id));
+            let (mut sounds, better) = (call.sounds(&id), call.goes_by_better(&id));
+            // Such a line was told for the stop word in its sound.
+            sounds.stop |= id.starts_with(BY_A_STOP_WORD);
             let asked = asking.zip(line).filter(|(asking, line)| {
                 let (from_us, until_us) = said_from(line, now_us);
                 let beside = Beside {
@@ -1781,7 +1786,7 @@ pub fn serve(
         // After its stop, which ends what was asked before it and not this.
         for line in in_no_line.drain(..) {
             // It may have been shut while the model thought.
-            if !listens(bus) {
+            if !senses_open(bus) {
                 continue;
             }
             eprintln!(

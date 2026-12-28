@@ -161,7 +161,7 @@ impl Own {
     }
 
     fn whole_between(&self, from_us: u64, until_us: u64) -> bool {
-        self.sounded(from_us, until_us, |_| true)
+        self.samples_of(from_us, until_us, |_| true)
             .iter()
             .all(|(of, from, to)| {
                 let mut pieces: Vec<&VoiceSaying> = (self.pieces.iter())
@@ -212,7 +212,7 @@ impl Own {
     }
 
     /// Of each ask that sounded then, the samples that did.
-    fn sounded(
+    fn samples_of(
         &self,
         from_us: u64,
         until_us: u64,
@@ -239,7 +239,7 @@ impl Own {
         until_us: u64,
         of: impl Fn(&str) -> bool,
     ) -> Vec<(&str, &VoiceSaying, usize)> {
-        let sounded = self.sounded(from_us, until_us, of);
+        let sounded = self.samples_of(from_us, until_us, of);
         let mut heard: Vec<(&str, &VoiceSaying, usize)> = Vec::new();
         for piece in &self.pieces {
             if piece.private_read {

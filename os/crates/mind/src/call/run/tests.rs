@@ -892,7 +892,7 @@ async fn what_is_more_than_a_stop_in_no_line_is_told_as_a_line() {
             "wish",
             false,
             more,
-            &["stop", "no", "more"][..],
+            &["stop", "no", "more", "talk"][..],
             false,
             true,
         ),
@@ -900,7 +900,7 @@ async fn what_is_more_than_a_stop_in_no_line_is_told_as_a_line() {
             "wish-first",
             true,
             more,
-            &["stop", "no", "more"],
+            &["stop", "no", "more", "talk"],
             false,
             true,
         ),
@@ -908,12 +908,27 @@ async fn what_is_more_than_a_stop_in_no_line_is_told_as_a_line() {
             "quiet",
             false,
             more,
-            &["stop", "no", "nothing"],
+            &["stop", "no", "nothing", "talk"],
             false,
             false,
         ),
+        (
+            "other",
+            false,
+            more,
+            &["stop", "no", "nothing", "other"],
+            false,
+            true,
+        ),
         ("gap", false, more, &["stop", "no"], false, false),
-        ("shut", false, more, &["stop", "no", "more"], false, false),
+        (
+            "shut",
+            false,
+            more,
+            &["stop", "no", "more", "talk"],
+            false,
+            false,
+        ),
         (
             "bare",
             false,
@@ -925,7 +940,8 @@ async fn what_is_more_than_a_stop_in_no_line_is_told_as_a_line() {
         ("none", false, more, &["else", "no"], false, false),
         ("in-a-line", false, more, &["stop", "no"], true, false),
     ] {
-        let turns = says.iter().chain(&["lamp", "no"]);
+        // Whether it was its own voice was asked already, and is no question of that line any more.
+        let turns = says.iter().chain(&["lamp"]);
         let model = Scripted::new(turns.map(|word| Turn::says(&[*word])).collect());
         let mut lamp = Lamp::new(name, Some(model.clone()));
         lamp.room();
@@ -1002,7 +1018,7 @@ async fn what_is_more_than_a_stop_in_no_line_is_told_as_a_line() {
             told.then(|| (id, Some("stop the timer".into()), true)),
             "{name}"
         );
-        let asked = says.len() + if told { 2 } else { 0 };
+        let asked = says.len() + usize::from(told);
         assert_eq!(model.asked().len(), asked, "{name}");
     }
 }

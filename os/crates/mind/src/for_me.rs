@@ -48,6 +48,7 @@ const OWN_WORDS: &str = include_str!("own_words.md");
 const STOP_WORD: &str = include_str!("stop_word.md");
 const OWN_WORD: &str = include_str!("own_word.md");
 const LEFT_OVER: &str = include_str!("left_over.md");
+const STOP_WHAT: &str = include_str!("stop_what.md");
 /// Whether they answer what the lamp asked ([`answers_it`]).
 pub const ANSWERS: &str = include_str!("answers.md");
 /// The question at a pause.
@@ -873,20 +874,38 @@ pub async fn told_to_stop(
     Ok((!its_own).then_some(want))
 }
 
-/// Whether whoever had the lamp fall silent by `words` wants anything more of it than that. By a short list alone 98 of 144 who
-/// only wanted quiet had a line of their own, and whom it was said to has no answer for them (#13080, 29 Dec).
+/// Whether whoever had the lamp fall silent by `words` wants anything more of it than that. Two small questions side by side:
+/// whether anything is left that they want, and whether what is to stop is something else than its talk. In one, "Stop the timer."
+/// left nothing in 17 of 20 (#13080, 29 Dec).
 pub async fn wants_more(model: &dyn Model, words: &str) -> Result<bool, NoAnswer> {
-    let told = format!(
-        "They said: {}\nIs anything left that they want of the lamp?",
-        quoted(words)
+    let small = |system: &str, what: &'static str, asks: &str| {
+        let told = format!("They said: {}\n{asks}", quoted(words));
+        one_word(
+            model,
+            Ask::line(system.trim_end(), &told, Vec::new()).of(what, A_WORD),
+        )
+    };
+    let (left, stops) = tokio::join!(
+        small(
+            LEFT_OVER,
+            "whether they want more than quiet",
+            "Is anything left that they want of the lamp?"
+        ),
+        small(
+            STOP_WHAT,
+            "what is to stop",
+            "What is to stop or to hold on?"
+        ),
     );
-    let ask = Ask::line(LEFT_OVER.trim_end(), &told, Vec::new());
-    let word = one_word(model, ask.of("whether they want more than quiet", A_WORD)).await?;
-    match word.to_ascii_lowercase().as_str() {
-        "more" => Ok(true),
-        "nothing" => Ok(false),
-        _ => Err(NoAnswer(NoAnswer::ANOTHER_WORD.into())),
+    let says = |word: &Result<String, NoAnswer>, yes: &str| {
+        word.as_ref()
+            .is_ok_and(|word| word.eq_ignore_ascii_case(yes))
+    };
+    if says(&left, "more") || says(&stops, "other") {
+        return Ok(true);
     }
+    // One that says no needs the other's no.
+    left.and(stops).map(|_| false)
 }
 
 /// Whether the line answers what the lamp asked: asked by itself, and only while nobody has. Among six to choose from the talk's
