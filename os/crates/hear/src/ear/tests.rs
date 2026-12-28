@@ -52,6 +52,9 @@ const A_CHAIR: u8 = 7;
 /// Asked at a pause it is "words", as everything; left alone, speech to text settles it in the quiet as "ice cream".
 const ICE_CREAM: u8 = 9;
 
+/// Read whole, this is the lamp's name.
+const HEY_LAMP: u8 = 8;
+
 /// The word a loud block of this byte is part of, for voices that are told apart by their words: one each half second.
 fn word_of(byte: u8) -> Option<&'static str> {
     match byte {
@@ -209,7 +212,9 @@ async fn reading(listener: TcpListener, asked: mpsc::UnboundedSender<(usize, Str
             if whole.is_some_and(|whole| got.len() >= whole) {
                 let _ = asked.send((got.len(), language_of(&text)));
                 let longer = got.len() > 2 * 32_000 + 1_000;
-                let words = if longer {
+                let words = if got.last() == Some(&HEY_LAMP) {
+                    "Hey, Lamp."
+                } else if longer {
                     "better words and more"
                 } else {
                     "better words"
@@ -1672,7 +1677,8 @@ fn what_was_being_said_as_it_woke_is_no_line_and_the_next_is() {
             // A second into its sleep.
             let at_us = monotonic_us() + 1_000_000;
             names.unwrap().publish_json(at_us, &name).unwrap();
-            thread::sleep(Duration::from_millis(50));
+            given(&bus, at_us, HEY_LAMP).unwrap();
+            thread::sleep(Duration::from_millis(100));
         }
         room.senses(true);
         // "... what time is it?"
@@ -1703,6 +1709,18 @@ fn what_was_being_said_as_it_woke_is_no_line_and_the_next_is() {
     }
 }
 
+/// The sound in which a sleeping lamp heard its name is given to the ear: two seconds of `said`.
+fn given(bus: &Bus, hearing: u64, said: u8) -> std::io::Result<()> {
+    let (service, of) = (HearingItsName::SERVICE, HearingItsName::TYPE);
+    let mut gives = Client::new_private(bus, service, of, "name")?;
+    let (id, body) = (
+        hearing.to_string(),
+        serde_json::json!(HearingItsName { hearing }),
+    );
+    gives.call_attached(&id, &body, Some(&[said; 64_000]), 0, Duration::from_secs(5))?;
+    Ok(())
+}
+
 /// Put to sleep, the ear reads the piece its name was heard in and nothing else: no line begins by it. Muted, it takes none.
 #[test]
 fn asleep_it_reads_what_sounded_like_its_name_and_hears_no_line() {
@@ -1713,12 +1731,7 @@ fn asleep_it_reads_what_sounded_like_its_name_and_hears_no_line() {
         room.senses.lock().unwrap().2 = asleep;
         room.senses(false);
         thread::sleep(Duration::from_millis(100));
-        let (service, of) = (HearingItsName::SERVICE, HearingItsName::TYPE);
-        let mut gives = Client::new_private(&bus, service, of, "name").unwrap();
-        let body = serde_json::json!(HearingItsName { hearing });
-        let sound = [called_beside::CALLER; 64_000];
-        let id = hearing.to_string();
-        let taken = gives.call_attached(&id, &body, Some(&sound), 0, Duration::from_secs(5));
+        let taken = given(&bus, hearing, called_beside::CALLER);
         let named = told.recv(Duration::from_millis(700)).unwrap();
         let named = named.map(|named| named.parse::<HearingNamed>().unwrap().hearing);
         assert_eq!((taken.is_ok(), named), (asleep, asleep.then_some(hearing)));

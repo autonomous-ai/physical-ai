@@ -271,7 +271,7 @@ the lamp, without its name. `pai-hear` hears as always and says that line with `
 asked, is told the line's id, or that nobody spoke in the time it gave.
 
 **Was a sleeping lamp called?** (`hearing/its_name`, [contract 0.536](contract/0.536.md)) Asleep the ear hears nothing. `pai-name` gives it
-the two seconds in which it surely heard the name; they are read whole, once, by a reader that isn't told the name beforehand, and
+the two and a half seconds in which it surely heard the name; they are read whole, once, and
 `hearing/named` says whether "Lamp" stands in them. Taken only while the gate lets the name be heard; no sound and no word of it is kept
 or told ([witness.rs](../crates/hear/src/witness.rs)).
 

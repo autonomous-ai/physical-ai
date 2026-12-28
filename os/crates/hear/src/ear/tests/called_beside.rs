@@ -918,7 +918,7 @@ fn a_caller_who_goes_on_beside_a_radio_is_not_taken_for_it() {
 /// (Hear 2, 28 Dec: called and lit, it was deaf to everybody for two minutes).
 #[test]
 fn called_beside_a_radio_that_talked_on_as_it_woke_is_a_line() {
-    let (mut with, _) = wakes("woke-radio", Some(true));
+    let (mut with, _) = wakes("woke-radio", Some(true), true);
     with.speaks(RADIO, 5_000);
     let quiet = with.room.lines.recv(Duration::from_millis(200)).unwrap();
     assert!(quiet.is_none(), "nobody called it");
@@ -939,7 +939,7 @@ fn called_beside_a_radio_that_talked_on_as_it_woke_is_a_line() {
 #[test]
 fn who_calls_it_again_as_it_wakes_is_heard() {
     for before_ms in [4_000, 0] {
-        let (mut with, woke_us) = wakes(&format!("woke-beside-{before_ms}"), Some(true));
+        let (mut with, woke_us) = wakes(&format!("again-{before_ms}"), Some(true), true);
         with.speaks(RADIO, before_ms / 2);
         with.name_told(woke_us, false);
         with.speaks(RADIO, before_ms / 2);
@@ -968,7 +968,7 @@ fn who_calls_it_again_as_it_wakes_is_heard() {
 /// nobody's line. Told once more as it is over, it is a call.
 #[test]
 fn a_name_told_ahead_of_its_sound_does_not_give_the_televisions_words() {
-    let (mut with, _) = wakes("woke-ahead", Some(true));
+    let (mut with, _) = wakes("woke-ahead", Some(true), true);
     with.speaks(RADIO, 4_000);
     let now_us = with.room.clock.unwrap();
     let ahead = NameHeard {
@@ -992,7 +992,8 @@ fn a_name_told_ahead_of_its_sound_does_not_give_the_televisions_words() {
 }
 
 /// Asleep and awake again: `called` since it slept, before that, or not at all. Gives when it was put to sleep, or called since.
-fn wakes(name: &str, called: Option<bool>) -> (WithRadio, u64) {
+/// `named`: what sounded like it is its name in words, too.
+fn wakes(name: &str, called: Option<bool>, named: bool) -> (WithRadio, u64) {
     let mut with = WithRadio::new(name);
     with.room.senses.lock().unwrap().2 = true;
     with.room.senses(false);
@@ -1004,7 +1005,9 @@ fn wakes(name: &str, called: Option<bool>) -> (WithRadio, u64) {
     let called_us = now_us - u64::from(called == Some(false)) * 4_000_000;
     if called.is_some() {
         with.name_told(called_us, false);
-        thread::sleep(Duration::from_millis(50));
+        let said = if named { HEY_LAMP } else { CALLER };
+        given(&with.bus, called_us, said).unwrap();
+        thread::sleep(Duration::from_millis(100));
     }
     // It opens once the gate has heard of the call, and not in the same moment.
     with.room.clock = Some(now_us + 300_000);
@@ -1020,8 +1023,10 @@ fn what_is_said_behind_the_hand_that_woke_it_is_a_line() {
         ("hand", None, true),
         ("before", Some(false), true),
         ("name", Some(true), false),
+        // Something in the room sounded like its name, and then a hand woke it.
+        ("sound", Some(true), true),
     ] {
-        let (mut with, _) = wakes(&format!("behind-{name}"), called);
+        let (mut with, _) = wakes(&format!("behind-{name}"), called, name != "sound");
         let woke_us = with.room.clock.unwrap();
         with.speaks(CALLER, 1_500);
         with.room.hears(1_500, false);

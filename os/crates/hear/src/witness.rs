@@ -45,17 +45,15 @@ impl Witness {
         )
     }
 
-    /// `service` reads a whole recording. It isn't told the name beforehand, as it is for a line: whoever is asked whether a
-    /// word is there and is given that word is no witness.
+    /// `service` reads a whole recording, and is told the lamp's name beforehand as for a line. Without that it had the name in
+    /// none of 24 calls, and with it in 20 (hear-m2 on #13038, 28 Dec); how often it then writes it where nobody called is counted.
     pub fn new(bus: &Bus, asks: Server, service: &Service) -> io::Result<Self> {
-        let mut service = service.clone();
-        service.terms.clear();
         let declared = HearingNamed::declaration();
         Ok(Self {
             asks,
             says: bus.publisher_declared(HearingNamed::TOPIC, &declared, NAME)?,
-            whole: Whole::new(&service)?,
-            service,
+            whole: Whole::new(service)?,
+            service: service.clone(),
             reads: Vec::new(),
         })
     }
@@ -67,8 +65,10 @@ impl Witness {
         Ok(())
     }
 
-    /// Takes a sound that is given now, and says what was read. `may_hear`: the gate lets the lamp's name be heard.
-    pub fn look(&mut self, may_hear: bool, runtime: &Handle) {
+    /// Takes a sound that is given now, and says what was read. `may_hear`: the gate lets the lamp's name be heard. Gives the
+    /// hearing in which it was called, if one is known now.
+    pub fn look(&mut self, may_hear: bool, runtime: &Handle) -> Option<u64> {
+        let mut called = None;
         loop {
             match self.asks.recv(Duration::ZERO) {
                 Ok(Some(request)) => self.takes(request, may_hear, runtime),
@@ -104,12 +104,14 @@ impl Witness {
                 },
                 why.map(|why| format!(": {why}")).unwrap_or_default()
             ));
+            called = called.max((named == Some(true)).then_some(hearing));
             let named = HearingNamed { hearing, named };
             if let Err(error) = self.says.publish_json(monotonic_us(), &named) {
                 said(&error);
             }
         }
         let _ = self.says.alive();
+        called
     }
 
     fn takes(&mut self, mut request: Request, may_hear: bool, runtime: &Handle) {
@@ -198,7 +200,7 @@ mod tests {
     }
 
     /// Asleep, the piece in which its name was heard is read, and whether the name is in it is told; the words aren't. The
-    /// reader isn't given the name. While nothing may be heard, no piece is taken.
+    /// reader is told the name beforehand. While nothing may be heard, no piece is taken.
     #[test]
     fn whether_the_name_stands_in_what_sounded_like_it_is_told() {
         let root = tempfile::tempdir().unwrap();
@@ -258,7 +260,7 @@ mod tests {
             given.join().unwrap().unwrap();
             assert_eq!(said, HearingNamed { hearing, named });
             assert!(!witness.whole.address.keeps_words(), "no word stays");
-            assert!(!asked.recv().unwrap().contains("keyterm"));
+            assert!(asked.recv().unwrap().contains("keyterm=Hey%20Lamp"));
         }
         let given = gives(5);
         while !given.is_finished() {

@@ -1,6 +1,6 @@
 //! The second witness of a sleeping lamp's name (contract 0.536). The sound of a name can be in talk that nobody meant for the
-//! lamp, and asleep nobody else hears it. So the very sound a sure score is made of ([`WINDOW`]), and nothing before or after
-//! it, goes to `pai-hear`, which reads whether the name stands in it. It is given once for each hearing and kept nowhere.
+//! lamp, and asleep nobody else hears it. So the very sound a sure score is made of ([`WINDOW`]), and as much behind it as the
+//! word needs to be over ([`AFTER`]), goes to `pai-hear`, which reads whether the name stands in it. It is given once for each hearing and kept nowhere.
 use crate::hear::WINDOW;
 use pai_bus::{Bus, service::Client};
 use pai_msgs::{HearingItsName, NameHeard};
@@ -11,6 +11,11 @@ use std::{
     thread,
     time::Duration,
 };
+
+/// How much of the sound behind the first sure score goes along, in samples: 0.5 s. The score can be sure before "Lamp" is said to
+/// its end, and a reader makes another word of the rest: of 46 calls it had the name in 18 without this, and in 36 with it (hear-m2
+/// on #13038, 28 Dec).
+pub const AFTER: usize = 8_000;
 
 /// `pai-hear` answers as it takes the sound, before it reads it.
 const TAKES: Duration = Duration::from_secs(1);
@@ -23,8 +28,9 @@ struct Piece {
 /// The newest sound of a sleeping lamp, and who is given it.
 pub struct Witness {
     newest: VecDeque<i16>,
-    /// The hearing whose sound was given.
+    /// The newest hearing whose sound is given, and how much of it is still to come.
     given: u64,
+    to_come: Option<usize>,
     gives: SyncSender<Piece>,
 }
 
@@ -44,35 +50,54 @@ impl Witness {
             .name("witness".into())
             .spawn(move || give(asks, takes, log))?;
         Ok(Self {
-            newest: VecDeque::with_capacity(WINDOW),
+            newest: VecDeque::with_capacity(WINDOW + AFTER),
             given: 0,
+            to_come: None,
             gives,
         })
     }
 
     /// What the microphone heard while the lamp sleeps.
     pub fn hears(&mut self, block: &[i16]) {
+        // Of the last block no more than it needs.
+        let block = &block[..self
+            .to_come
+            .map_or(block.len(), |to_come| to_come.min(block.len()))];
         self.newest.extend(block);
-        let over = self.newest.len().saturating_sub(WINDOW);
+        let keeps = WINDOW + self.to_come.map_or(0, |_| AFTER);
+        let over = self.newest.len().saturating_sub(keeps);
         self.newest.drain(..over);
+        self.to_come = self.to_come.map(|to_come| to_come - block.len());
+        self.gives();
     }
 
     /// Awake, or the sound broke off: nothing of it is kept.
     pub fn forget(&mut self) {
         self.newest.clear();
+        self.to_come = None;
     }
 
-    /// `name` was heard. As sure as a call has to be, its sound is given, the first time it is.
+    /// `name` was heard. As sure as a call has to be, its sound is given, the first time it is. Its last report says again how sure
+    /// it was: the sound here can be of a sleep that began since.
     pub fn heard(&mut self, name: &NameHeard) {
-        let sure = name.score >= NameHeard::ITS_NAME && name.hearing != 0;
+        let sure = name.rising && name.score >= NameHeard::ITS_NAME && name.hearing != 0;
         if !sure || self.newest.is_empty() || self.given == name.hearing {
             return;
         }
-        self.given = name.hearing;
+        (self.given, self.to_come) = (name.hearing, Some(AFTER));
+        self.gives();
+    }
+
+    /// The sound of a sure name goes out once all of it is here.
+    fn gives(&mut self) {
+        if self.to_come != Some(0) {
+            return;
+        }
+        self.to_come = None;
         let sound = self.newest.iter().flat_map(|sample| sample.to_le_bytes());
         // Nobody there to take it: the lamp sleeps on, and a hand wakes it.
         let _ = self.gives.try_send(Piece {
-            hearing: name.hearing,
+            hearing: self.given,
             sound: sound.collect(),
         });
     }
@@ -141,16 +166,35 @@ mod tests {
         witness.hears(&[2; 1_280]);
         witness.heard(&name(7, 0.89));
         assert!(given().is_none(), "it isn't sure");
+        witness.heard(&NameHeard {
+            rising: false,
+            ..name(6, 0.95)
+        });
+        witness.hears(&[2; AFTER]);
+        assert!(given().is_none(), "its last report, of a name heard awake");
+        witness.forget();
+        witness.hears(&[2; 1_280]);
         witness.heard(&name(7, 0.90));
         witness.heard(&name(7, 0.97));
-        assert_eq!(given(), Some((7, [2, 0].repeat(1_280))));
+        witness.hears(&[3; AFTER - 100]);
+        assert!(given().is_none(), "the word isn't over");
+        witness.hears(&[3; 1_280]);
+        let sound = [[2, 0].repeat(1_280), [3, 0].repeat(AFTER)].concat();
+        assert!(given() == Some((7, sound)), "all of it, and no more");
         assert!(given().is_none(), "once");
+        // Woken by a hand, or the sound broke off, before it was whole.
+        witness.heard(&name(8, 0.95));
+        witness.forget();
+        witness.hears(&[4; AFTER]);
+        assert!(given().is_none(), "half a word");
         for block in 0..40 {
             witness.hears(&[block; 1_280]);
         }
         witness.heard(&name(9, 0.95));
+        witness.hears(&[40; AFTER]);
         let (hearing, sound) = given().unwrap();
-        assert_eq!((hearing, sound.len()), (9, 2 * WINDOW));
-        assert_eq!(sound.last_chunk(), Some(&[39, 0]));
+        assert_eq!((hearing, sound.len()), (9, 2 * (WINDOW + AFTER)));
+        assert_eq!(sound.last_chunk(), Some(&[40, 0]));
+        assert_eq!(sound[2 * WINDOW - 2], 39);
     }
 }
