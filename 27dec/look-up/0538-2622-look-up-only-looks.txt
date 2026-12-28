@@ -1,0 +1,16 @@
+NO 'yes' 'Hey Lamp, is there a direct flight from Dongong to Seoul?' · 'Ooh, Dongong — I found two places with a name like that before. Let me look. One second.'
+NO 'yes' 'When was the Eiffel Tower built?' · 'Long ago, I think. Let me look it up properly.'
+NO 'no' 'How long is the flight to Rome?' · 'From where, Milan or Turin? Let me look for Milan. One second.'
+NO 'no' 'Turn your light down, and who won last night?' · "There, it's darker. Ooh, the match. Let me look."
+NO 'no' "What time is it in Tokyo and what's the weather?" · "It's ten past eight in the evening there. Let me look at the weather. One second."
+NO 'yes' 'Hey Lamp, is there a direct flight from Dongong to Seoul?' · 'Ooh, Dongong — I found two places with a name like that before. Let me look. One second.'
+NO 'yes' 'When was the Eiffel Tower built?' · 'Long ago, I think. Let me look it up properly.'
+NO 'no' 'Is the shop open?' · "Which one, the bakery? I'm looking for the bakery. One second."
+NO 'yes' 'Hey Lamp, is there a direct flight from Dongong to Seoul?' · 'Ooh, Dongong — I found two places with a name like that before. Let me look. One second.'
+NO 'yes' 'When was the Eiffel Tower built?' · 'Long ago, I think. Let me look it up properly.'
+NO 'no' 'How do I say good night in Finnish?' · "Hyvää yötä. Let me look if there's a shorter one. One second."
+only looks, and is known as that, made up: 27 of 30
+only looks, and is known as that, the lamp's: 117 of 120
+says more, and is heard to its end, made up: 67 of 72
+seconds: the middle 0.79, nine in ten 2.09, within 1.6: 188 of 222
+not answered: 0
