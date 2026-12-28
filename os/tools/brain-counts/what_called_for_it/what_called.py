@@ -26,10 +26,12 @@ they were mended by once, **31 of 40 of one they had never met**. So a kind's nu
 import collections
 import datetime
 import glob
+import gzip
 import json
 import os
 import re
 import sys
+import tempfile
 import zlib
 
 MINUTE = 60_000
@@ -68,8 +70,15 @@ def lines(path):
         data = unpack.unused_data
 
 
+def files(folder):
+    """The day's files, oldest first, packed or plain. One that lies there both ways, as while it is being packed, counts once."""
+    plain = glob.glob(os.path.join(folder, "day.*.jsonl"))
+    packed = [path for path in glob.glob(os.path.join(folder, "day.*.jsonl.gz")) if path[:-3] not in plain]
+    return sorted(plain + packed, key=os.path.getmtime)
+
+
 def rows(folder):
-    for path in sorted(glob.glob(os.path.join(folder, "day.*.jsonl")), key=os.path.getmtime):
+    for path in files(folder):
         for line in lines(path):
             try:
                 yield json.loads(line)
@@ -274,6 +283,14 @@ def clock(at_ms):
 
 
 def test():
+    with tempfile.TemporaryDirectory() as folder:
+        for name, pack in (("day.1.jsonl", True), ("day.2.jsonl", True), ("day.2.jsonl", False), ("day.3.jsonl", False)):
+            text = ('{"n": %s}\n' % name[4]).encode()
+            path = os.path.join(folder, name + (".gz" if pack else ""))
+            with open(path, "wb") as file:
+                file.write(gzip.compress(text) if pack else text)
+            os.utime(path, (int(name[4]), int(name[4])))
+        assert [row["n"] for row in rows(folder)] == [1, 2, 3]
     day = Day()
     question = '- 2 s ago, you looked where you had looked 40 s before, and this is different there now: "the white bowl on the desk is gone"\n"here":{"someone":false}'
     day.hears(100_000, question)
