@@ -914,6 +914,11 @@ up to 120 s (`keep.rs`, `KEEP_US`):
   445 of 582 openings in a day among people; the same day replayed by the
   number, 175 of 463 (28 Dec, `tools/brain-counts/whose-sitting`).
 
+  *Known and left:* the first one leaves beside a second, and somebody is in
+  view all the time. Nothing closes then, and what was the first one's goes on
+  for the second. In 8.4 hours among people it was so 64 times; 63 times the
+  first one was back within 120 s, and once they were gone for good (28 Dec).
+
   **While the world says nothing**, or had no number for them, the passing
   id decides, as follows. The keep holds, in memory only and never said, the
   passing id and box of the one face in view the last step it was open
