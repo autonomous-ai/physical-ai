@@ -53,6 +53,7 @@ class Words(unittest.TestCase):
             with redirect_stdout(told):
                 w.main([folder])
             self.assertIn("| all | 3 | 2 (66)", told.getvalue())
+            self.assertIn("| 1 of 1 | 1 | 0.85 s", told.getvalue())
             self.assertNotIn("light down", told.getvalue())
 
 

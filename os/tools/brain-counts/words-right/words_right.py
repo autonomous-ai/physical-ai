@@ -78,12 +78,16 @@ def cases(file):
                 yield case
 
 
-def kind(said, words, quiet_ms, over_voice):
+def kind(said, words, quiet_ms, over_voice, softer):
     if not words.isascii():
         return "another language"
+    if softer:
+        return "a soft voice"
     if over_voice:
         return "into its own words"
     n = len(plain(words)) - 2 * bool(CALL.match(words))
+    if n <= 0:
+        return "its bare name"
     if n <= 2:
         return "a word or two"
     if n >= 12:
@@ -123,7 +127,8 @@ def played(list_name, file):
                         at = max(first, at or first)
                 return " ".join(parts), None if at is None else at - end
             by = lambda e: (e.get("sound") or {}).get("heard_by")
-            yield dict(list=list_name, id=case.get("id"), voice=s.get("voice"), at=begin, said=words, kind=kind(s, words, begin - before, state == "speaking"),
+            yield dict(list=list_name, id=case.get("id"), voice=s.get("voice"), at=begin, said=words, kind=kind(s, words, begin - before, state == "speaking",
+                                 re.fullmatch(r"soft15-\d-[12]0", str(case.get("id"))) is not None),
                        lines=len(mine), unknown=any(e["b"].get("words_unknown") for e in told),
                        ends=put(lambda b: b.get("again") != "coming"),
                        parakeet=put(lambda b: by(b) == "parakeet"), nova=put(lambda b: by(b) == "nova"))
@@ -138,14 +143,14 @@ def show(name, plays, key, of_all):
     """One row. `of_all`: a line it has no words for counts as wrong."""
     have = [p for p in plays if of_all or p[key][0]]
     print(f"\n## {name}: {len(have)} of {len(plays)} played lines")
-    print("| kind | lines | every word right | words right | the name, of the calls | after the last sound |\n|---|---:|---:|---:|---:|---|")
+    print("| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |\n|---|---:|---:|---:|---:|---:|---|")
     why = collections.Counter()
     for one in sorted({p["kind"] for p in have}) + ["all"]:
         these = [p for p in have if one in (p["kind"], "all")]
         found = [judge(p[key][0], p["said"]) for p in these]
         calls = [f for f, p in zip(found, these) if CALL.match(p["said"])]
         right, there, words = sum(f[0] == "right" for f in found), sum(f[1] for f in found), sum(f[2] for f in found)
-        print(f"| {one} | {len(these)} | {right} ({100 * right // max(1, len(these))}) | {100 * there / max(1, words):.1f} | {sum(f[3] for f in calls)} of {len(calls)} | {middle([p[key][1] for p in these])} |")
+        print(f"| {one} | {len(these)} | {right} ({100 * right // max(1, len(these))}) | {100 * there / max(1, words):.1f} | {sum(f[3] for f in calls)} of {len(calls)} | {sum(f[0] == "right" and p[key][1] is not None and p[key][1] <= 500 for f, p in zip(found, these))} | {middle([p[key][1] for p in these])} |")
         if one == "all":
             why.update(f[0] for f in found if f[0] != "right")
     print("what is wrong:", ", ".join(f"{k} {v}" for k, v in why.most_common()) or "nothing")
