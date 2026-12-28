@@ -1,7 +1,7 @@
 //! A called line's second reading as the line is said. Read whole, it begins anew at each pause with all the sound before it, and takes a
 //! second even for one second of sound; three of four are let go, since they go on talking (Pipeline on #13038, 28 Dec). This one hears
 //! the line from its first sound on, is asked at the pause, and goes on listening when they do.
-use super::{Is, Read, Rest};
+use super::{Is, LAST_WORDS, Read, Rest};
 use crate::{
     ear::log,
     stream::{Said, Service, Stream},
@@ -95,7 +95,17 @@ impl AsSaid {
                 }
             }
             let Some(live) = &mut self.live else {
-                match self.opening.join_next().await {
+                // Somebody waits at that pause, and opening may take longer than its words are waited for.
+                let by = self.pause.map(|_| self.asked + LAST_WORDS);
+                let opens = self.opening.join_next();
+                let opened = match by {
+                    Some(by) => match timeout_at(by, opens).await {
+                        Ok(opened) => opened,
+                        Err(_) => return self.lost("no connection in time"),
+                    },
+                    None => opens.await,
+                };
+                match opened {
                     Some(Ok(Ok(mut live))) => {
                         if live.start_with(sound) {
                             self.live = Some(live);

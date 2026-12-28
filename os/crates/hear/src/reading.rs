@@ -1136,6 +1136,42 @@ mod tests {
         }
     }
 
+    /// Its door takes the call and never answers (Quiet 2 on #13038, 28 Dec). A pause isn't waited for longer than for its words.
+    #[tokio::test]
+    async fn a_second_reading_that_never_opens_is_read_whole_in_time() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("ws://{}/listen", listener.local_addr().unwrap());
+        let whole = whole("200 OK", "read whole").await;
+        let live = Live {
+            at_pauses: Some(live(&["Amen"], Then::Stays).await),
+            in_one: None,
+            second: Some(service(address)),
+        };
+        let (says, sounds) = mpsc::unbounded_channel();
+        let (tells, mut told) = mpsc::unbounded_channel();
+        for sound in [
+            Sound::Called,
+            Sound::Heard(vec![9; 16_000]),
+            Sound::Heard(vec![0; 3_200]),
+            Sound::Pause {
+                since_us: 7,
+                spoke: 1.0,
+            },
+        ] {
+            says.send(sound).unwrap();
+        }
+        let began = Instant::now();
+        let reads = read(live, &whole, sounds, |one| drop(tells.send(one)));
+        let waits = async {
+            while told.recv().await != Some(Told::Better(7, "read whole".into())) {}
+            let took = began.elapsed();
+            says.send(Sound::Over { spoke: 1.0 }).unwrap();
+            took
+        };
+        let (took, read) = tokio::join!(waits, reads);
+        assert!(read.is_some() && took < LAST_WORDS * 2, "{took:?}");
+    }
+
     /// It hadn't heard all of it when it was asked: "Hey" for "Hey Lamp." (hear-m2, 24 Dec). Asked again, it has. One
     /// that gets no further has lost some, so its words aren't taken for all: the line is read whole, at once.
     #[tokio::test]
