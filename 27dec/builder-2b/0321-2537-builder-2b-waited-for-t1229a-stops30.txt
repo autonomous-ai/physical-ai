@@ -1,0 +1,46 @@
+6 answers, 154 questions to a model; went on 500 ms or more after they came: 4
+
+  03:14:24  went on at 953 ms, its talk was there   46c502e2f3da1-line-382
+      ended at -79 ms: whose words they are (881 bytes, first word after 543 ms, 29 tokens)
+      ended at 5 ms: a small one before its own words (389 bytes, first word after 367 ms, 5 tokens)
+      ended at 43 ms: a small one before its own words (309 bytes, first word after 423 ms, 1 tokens)
+      ended at 977 ms: whether they want not to be heard (740 bytes, first word after 695 ms, 60 tokens)
+
+  03:15:34  went on at 578 ms, its talk was there   46c502e2f3da1-line-388
+      ended at -84 ms: whether they have finished (980 bytes, first word after 387 ms, 1 tokens)
+      ended at 58 ms: whether they want not to be heard (781 bytes, first word after 513 ms, given up)
+
+  03:17:47  went on at 741 ms, its talk was there   46c502e2f3da1-line-390
+      ended at -83 ms: whether they have finished (1147 bytes, first word after 407 ms, 1 tokens)
+
+  03:17:59  went on at 656 ms, its talk was there   46c502e2f3da1-line-391
+      ended at -25 ms: whether they want the rest (2430 bytes, first word after 1372 ms, 146 tokens)
+      ended at 384 ms: whether what it waits for is over (517 bytes, first word after 336 ms, 1 tokens)
+      ended at 643 ms: whether they want not to be heard (687 bytes, first word after 2044 ms, 200 tokens)
+      ended at 643 ms: whether they want the rest (2636 bytes, first word after 2046 ms, 222 tokens)
+      ended at 759 ms: what it waits for (724 bytes, first word after 219 ms, 19 tokens)   <- it went on
+
+the talk was there and waited: 4 of 4
+
+| what it waited for | answers | the longest, ms |
+|---|---:|---:|
+| its own first word, or a wait that isn't told | 2 | 953 |
+| nothing that is told | 1 | 741 |
+| what it waits for | 1 | 656 |
+
+| each question, to its first word, ms | asked | the middle | nine in ten | the longest |
+|---|---:|---:|---:|---:|
+| whether they have finished | 26 | 429 | 554 | 593 |
+| who a line is for | 24 | 508 | 951 | 1344 |
+| whether a guest may | 12 | 343 | 390 | 595 |
+| whether they want not to be heard | 11 | 860 | 1682 | 2044 |
+| the talk | 11 | 633 | 736 | 740 |
+| a small one before its own words | 8 | 456 | 759 | 759 |
+| whether what it waits for is over | 7 | 406 | 586 | 586 |
+| what it waits for | 7 | 321 | 527 | 527 |
+| no name | 6 | 944 | 2539 | 2539 |
+| whether it did it | 5 | 443 | 641 | 641 |
+| whose words they are | 3 | 543 | 720 | 720 |
+| a moment's words | 2 | 753 | 753 | 753 |
+| whether they want the rest | 2 | 2046 | 2046 | 2046 |
+| whether words are its own | 1 | 184 | 184 | 184 |
