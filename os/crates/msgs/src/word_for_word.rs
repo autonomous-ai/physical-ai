@@ -195,7 +195,6 @@ mod tests {
     #[test]
     fn each_line_is_its_askers_own() {
         let askers = [
-            include_str!("../../skills/tests/fixtures/prepare-unplug/skill.toml"),
             include_str!("../../../../skills/smoky-air/skill.toml"),
             include_str!("../../skills/src/lines.rs"),
             // Older installed unplug skills still ask for the previous warning.

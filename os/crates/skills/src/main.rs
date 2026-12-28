@@ -11509,10 +11509,22 @@ mod tests {
                     "body",
                 )
                 .unwrap();
+            let mut here = says
+                .publisher_declared(
+                    pai_msgs::BodyNow::TOPIC,
+                    &pai_msgs::BodyNow::declaration(),
+                    "body",
+                )
+                .unwrap();
             for step in 0..60 {
+                here.publish_json(
+                    clock::now_us(),
+                    &json!({"ask": null, "reflex": null, "since_us": clock::now_us()}),
+                )
+                .unwrap();
                 let (phase, why) = match step {
-                    0..10 | 40..50 => ("folding", ""),
-                    10..40 => ("folding", pai_body::unplug::State::HELD),
+                    0..20 | 30..40 => ("folding", pai_body::unplug::State::HELD),
+                    20..50 => ("folding", ""),
                     _ => ("failed", "the end of this test"),
                 };
                 let state = json!({"request": "r1", "phase": phase, "why": why});
@@ -11520,10 +11532,19 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(20));
             }
         });
+        while (bus.latest(pai_body::unplug::State::TOPIC).unwrap()).is_none_or(|state| {
+            state
+                .parse::<pai_body::unplug::State>()
+                .unwrap()
+                .why
+                .is_empty()
+        }) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
         let mut told = 0;
         let went = folded(&bus, "r1", since, || told += 1);
         body.join().unwrap();
-        assert_eq!(told, 1);
+        assert_eq!(told, 1, "{:?}", went.as_ref().err());
         assert_eq!(went.err().as_deref(), Some("the end of this test"));
     }
 

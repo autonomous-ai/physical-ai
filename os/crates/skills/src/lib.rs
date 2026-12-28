@@ -1449,14 +1449,8 @@ pub struct UnplugLines {
 }
 
 impl UnplugLines {
-    /// The words pai-skills said before they were the skill's, said for
-    /// one release by a skill granted `prepare_unplug` whose file has no
-    /// `[unplug]` (the first builder's P2 on #2632): a lamp can keep an
-    /// older `skill.toml` past a newer pai-skills, by an updater from
-    /// before the skills bundle, a lamp's own `--dir` (lamp-4ace's), or a
-    /// file changed on the lamp, which a round keeps (#1913). The next
-    /// release removes them, and such a file is then refused. Their English
-    /// is the voice's, which says them in the owner's language (#5777's P3).
+    /// The body's fold uses these words even on a lamp with no installed skills.
+    /// Keep them in step with the exact lines in the owner's language.
     pub fn built_in() -> Self {
         Self {
             folding: Self::built_in_folding(),
@@ -1474,7 +1468,7 @@ impl UnplugLines {
     }
 
     fn built_in_folding() -> String {
-        "Please leave me plugged in while I fold my arm.".into()
+        crate::lines::UNPLUG_FOLDING.into()
     }
 
     fn built_in_held() -> String {
