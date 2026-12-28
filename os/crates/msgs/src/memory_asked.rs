@@ -87,7 +87,7 @@ const UNTIL: &str = "[until ";
 /// What stands in front of a kept one that is between the lamp and whoever asked it.
 const BETWEEN_US: &str = "[between us] ";
 /// What stands in front of a kept one that has the lamp not start at noises.
-const NO_START: &str = "[no start] ";
+pub const NO_START: &str = "[no start] ";
 /// What stands in front of a kept one that is to be done once, when something happens, before how many bytes of its
 /// words say what.
 const ONCE: &str = "[once ";

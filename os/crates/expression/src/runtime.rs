@@ -1614,7 +1614,7 @@ mod unplug_tests {
         }
     }
 
-    /// A real bang, heard on the bus: the lamp starts at it, and neither head nor ring does while somebody's wish
+    /// A real bang, in the world's picture: the lamp starts at it, and neither head nor ring does while somebody's wish
     /// that it doesn't holds.
     #[test]
     fn it_starts_at_a_bang_until_somebody_asks_it_not_to() {
@@ -1674,10 +1674,6 @@ mod unplug_tests {
             let mut joints = bus
                 .publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
                 .unwrap();
-            let mut heard = bus
-                .publisher_declared(SuddenSound::TOPIC, &SuddenSound::declaration(), "ears")
-                .unwrap();
-            let wall = unix_ms();
             for at_us in (1_000_000..=1_600_000).step_by(50_000) {
                 let still = JointState {
                     name: ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
@@ -1697,20 +1693,25 @@ mod unplug_tests {
                         short: true,
                         ago_ms: 10,
                     };
-                    heard.publish_json(at_us, &bang).unwrap();
+                    let sudden = Some(pai_msgs::SaidAt { at_us, it: bang });
+                    let signals = WorldSignals {
+                        sudden,
+                        ..WorldSignals::default()
+                    };
+                    Fixture::publish_world(&bus, signals);
                 }
-                fixture.service.step(|| at_us, wall);
+                // Read anew each time: its joints are no older than that, however slow the machine is.
+                fixture.service.step(|| at_us, unix_ms());
             }
-            let mut started = Vec::new();
+            let (mut head, mut ring) = (0, 0);
             while let Some(message) = asked.recv(Duration::ZERO).unwrap() {
                 let ask: ActRequest = message.parse().unwrap();
-                if ask.action.what == crate::startle::ASKED_AS
-                    || ask.cause.as_deref() == Some(ActRequest::STARTLED)
-                {
-                    started.push(ask.action.what);
-                }
+                head += usize::from(ask.action.what == crate::startle::ASKED_AS);
+                let startled = ask.cause.as_deref() == Some(ActRequest::STARTLED);
+                ring += usize::from(startled && ask.action.what == "warm");
             }
-            assert_eq!(!started.is_empty(), starts, "{wishes:?}: {started:?}");
+            assert_eq!(head > 0, starts, "its head: {wishes:?}");
+            assert_eq!(ring > 0, starts, "its ring: {wishes:?}");
         }
     }
 

@@ -5,7 +5,7 @@ use crate::Person;
 use crate::pages::without;
 use crate::server::Memory;
 use pai_msgs::known;
-use pai_msgs::memory_asked::{Asked, KEEP, Keep, TakeBack};
+use pai_msgs::memory_asked::{Asked, KEEP, Keep, NO_START, TakeBack};
 use pai_msgs::memory_page::{Answer, One, Page, newest};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -65,13 +65,14 @@ pub(crate) fn rules(
     now_unix_ms: u64,
 ) -> Option<(pai_msgs::Rules, Option<u64>)> {
     let all = kept(store, None, now_unix_ms, Asked::for_others)?;
-    let mut still = Vec::new();
-    for scope in scopes(store, now_unix_ms)? {
-        let theirs = kept_in(store, &scope, now_unix_ms, Asked::for_others)?;
-        still.extend(theirs.into_iter().filter(|(_, one)| one.no_start));
-    }
-    let ends = all.iter().chain(&still);
-    let ends = ends.filter_map(|(_, one)| one.until_unix_ms).min();
+    let marked = store.asked_with(NO_START).ok()?;
+    let marked = (marked.iter()).map(|(id, text)| Asked::of_kept(*id, text));
+    // One that waits for something is to be done once, then: it says nothing of how the body is.
+    let still: Vec<_> = marked
+        .filter(|one| one.no_start && one.when.is_none() && one.holds(now_unix_ms))
+        .collect();
+    let ends = all.iter().map(|(_, one)| one).chain(&still);
+    let ends = ends.filter_map(|one| one.until_unix_ms).min();
     let rules = pai_msgs::Rules {
         person: Person::EVERYONE.to_owned(),
         quiet: false,
