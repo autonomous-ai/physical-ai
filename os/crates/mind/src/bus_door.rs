@@ -1351,6 +1351,9 @@ impl Senses for BusSenses {
     fn time(&self) -> Option<String> {
         crate::time::told_now()
     }
+    fn time_at(&self, unix_ms: u64) -> Option<String> {
+        crate::time::told_at(unix_ms)
+    }
     fn private_room(&self) -> bool {
         pai_env::var("PAI_PRIVATE_ROOM").as_deref() == Ok("on")
     }

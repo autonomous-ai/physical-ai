@@ -711,14 +711,14 @@ impl Mind {
         there.is_some() && there == asked.person
     }
 
-    /// Has the model write, told what it would be told in its turn, what tells the look whose asks begin
-    /// with `begins`. Nothing is said: the turn finds the words there ([`Self::found_wording`]). Whether
+    /// Has the model write, told what it would be told in its turn, what tells the look, or what is still to fall due, whose
+    /// asks begin with `begins`. Nothing is said: the turn finds the words there ([`Self::found_wording`], [`crate::owed`]). Whether
     /// they are being written, or none came of it.
     pub(crate) async fn word_ahead(&self, begins: &str) -> bool {
         let talk = Talk {
             looked_up: None,
             asked: None,
-            id: format!("{begins}ahead"),
+            id: crate::owed::ahead_of(begins),
             what: crate::looked::WHAT.to_owned(),
             answers: None,
             with: String::new(),
@@ -777,6 +777,10 @@ impl Mind {
                 Owed::Absent
             };
             (Some(call), None)
+        } else if ahead && self.words_coming(&talk.id) {
+            let recent = self.last_lines(&[]).await;
+            let coming = self.coming_wording(&talk.id, &recent).await;
+            (Some(coming.unwrap_or(Owed::Absent)), Some(recent))
         } else if self.tells_owed(&talk.id)
             || Self::asks_about_a_wish(&talk.id)
             || talk.id.starts_with(pai_msgs::ArmSeat::NOTICE)
@@ -834,7 +838,7 @@ impl Mind {
             ..Taken::default()
         };
         // What was looked up, stopped or forgotten since, or with nobody there: told to nobody.
-        if gone && ahead {
+        if ahead && (gone || matches!(owed, Some(Owed::Absent))) {
             return decide(false, Some(quiet::UNSAID));
         }
         if gone || matches!(owed, Some(Owed::Absent)) {
@@ -1025,7 +1029,8 @@ impl Mind {
             had,
             found,
         ) = tokio::join!(
-            self.time(),
+            // Written for its time, it is told that time: "at nine" would be asked at one minute to nine.
+            self.time(if ahead { self.comes_at(&talk.id) } else { None }),
             own,
             self.remembered_and(
                 person.clone(),

@@ -351,19 +351,20 @@ pub fn local_of(zone: &LocalTime, unix_ms: u64) -> String {
 /// when the kernel says the host's clock is not set and the mind runs on it; nothing when the
 /// zone can't be read. Blocking: it reads the zone's files.
 pub fn told_now() -> Option<String> {
+    told_at(crate::clock::wall_ms()?)
+}
+
+/// The same as it will be at `unix_ms`, for words that are said then.
+pub fn told_at(unix_ms: u64) -> Option<String> {
     let synced = if crate::clock::other() {
         None
     } else {
         pai_ipc::clock_synced()
     };
-    told_when(
-        synced,
-        &LocalTime::zone("system").ok()?,
-        crate::clock::wall_ms()?,
-    )
+    told_when(synced, &LocalTime::zone("system").ok()?, unix_ms)
 }
 
-/// [`told_now`]'s choice: [`TOLD_UNSET`] for a clock the kernel says is not set, else the time.
+/// [`told_at`]'s choice: [`TOLD_UNSET`] for a clock the kernel says is not set, else the time.
 fn told_when(synced: Option<bool>, zone: &LocalTime, unix_ms: u64) -> Option<String> {
     if synced == Some(false) {
         return Some(TOLD_UNSET.to_owned());
