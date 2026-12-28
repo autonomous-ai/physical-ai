@@ -452,6 +452,16 @@ fn a_light_for_a_while_is_answered_at_once_and_handed_on() {
         (lit.light.on, lit.until),
         (false, Some(jobs::Until::Someone))
     );
+    // Dark without it, it is on again for whoever comes: that the eyes see the place empty isn't asked for then, and with it out they
+    // may see nothing.
+    rig.seen_empty = false;
+    let answer = rig.call(
+        "ask-lit",
+        jobs::LIGHT,
+        json!({"to": "on", "until": "someone"}),
+    );
+    assert_eq!(rig.until(|_, _| answer.try_recv().ok())["ok"], true);
+    assert!(rig.calls.for_a_while().unwrap().light.on);
 }
 
 /// "Brighter" at the brightest: by day there is no more. While the night holds the light down there is, and they are told so.

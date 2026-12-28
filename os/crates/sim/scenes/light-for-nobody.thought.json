@@ -2,17 +2,23 @@
   "model": "lamp-stream",
   "turns": [
     {
+      "first": "these are your skills, each with what it is for",
       "when": "Your light burns there for no one",
-      "first_ms": 300,
-      "every_ms": 5,
-      "say": "seeing: nobody\nlistening: nothing\nthe people: none\nthe mood: still\nawareness: nobody here\nthought: my light burns for no one\nattending: nothing\nhabits: nothing\naction selection: let it go out\nlearning: nothing\nmy notes: nothing\nactions:\n- light: off {\"until\": \"someone\"}",
+      "first_ms": 400,
+      "say": "let-your-light-out: they have gone, and it is light here without it",
       "again": true
+    },
+    {
+      "first": "these are your skills, each with what it is for",
+      "again": true,
+      "first_ms": 400,
+      "say": "none"
     },
     {
       "again": true,
       "first_ms": 300,
       "every_ms": 5,
-      "say": "seeing: nobody\nlistening: nothing\nthe people: none\nthe mood: still\nawareness: nobody here\nthought: my light burns for no one\nattending: nothing\nhabits: nothing\naction selection: no action\nlearning: nothing\nmy notes: nothing\nactions: none"
+      "say": "seeing: nobody\nlistening: nothing\nthe people: none\nthe mood: still\nawareness: nobody here\nthought: nothing\nattending: nothing\nhabits: nothing\naction selection: no action\nlearning: nothing\nmy notes: nothing\nactions: none"
     }
   ]
 }

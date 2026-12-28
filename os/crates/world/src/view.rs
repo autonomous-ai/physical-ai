@@ -18,9 +18,9 @@ use crate::{World, same};
 use pai_msgs::{
     AirFeel, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, EyesLight, Faces,
     HappenedFace, Health, HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner,
-    LightShow, LipsRead, MusicStyle, OpenedBy, PhotoAsk, SeenLight, SelfUnwell, SpeakingState,
-    SuddenSound, TouchEvent, Voice, WorldDoing, WorldHappened, WorldLight, WorldSignals,
-    WorldState, consent,
+    LightShow, LipsRead, MusicStyle, OpenedBy, PhotoAsk, SeenLight, SeenUnlit, SelfUnwell,
+    SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing, WorldHappened, WorldLight,
+    WorldSignals, WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -333,6 +333,8 @@ pub(crate) struct Grown {
     hand_raised_at: Option<u64>,
     /// Whether what the eyes see is dark.
     light_seen: Option<LightSeen>,
+    /// The newest of it with the lamp's own light off.
+    unlit: Option<SeenUnlit>,
     /// When a short sudden sound was last heard.
     sudden_at: Option<u64>,
     /// When a person's words were last heard (`hearing/line`), said to the lamp or not.
@@ -1390,6 +1392,10 @@ impl World {
             seen,
             said_us: at_us,
         });
+        let own = self.grown.light.as_ref();
+        if own.is_some_and(|(_, light)| light.as_ref().is_some_and(|light| !light.light.on)) {
+            self.grown.unlit = Some(SeenUnlit { dark, at_us });
+        }
     }
 
     /// A sound that rose out of the room's quiet (`ears/sudden`, which says
@@ -2391,6 +2397,7 @@ impl World {
                 .light_seen
                 .filter(|light| fresh(light.said_us, us(EyesLight::LASTS)))
                 .map(|light| light.seen),
+            unlit: grown.unlit,
         };
         let seen = (seen != WorldSeen::default()).then_some(seen);
         // Somebody's line being told shows it as well: the stamp waits for its words. One that began before the gate

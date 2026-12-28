@@ -107,11 +107,16 @@ impl Until {
     /// there, it would be over in the first look; for whoever is there, it would stand until they come and go again. Its asker
     /// is refused it: answered yes, light out was "done" a minute after they left, and their light burned on until they were back.
     /// That nobody counts as there isn't enough for the first: who sleeps at the desk with their face down no longer does, and
-    /// would lose their light. The eyes have to have `seen_empty` the place (contract 0.390).
-    pub fn for_no_one(self, someone: Option<bool>, seen_empty: bool) -> Option<&'static str> {
+    /// would lose their light. For one that goes `out` the eyes have to have `seen_empty` the place (contract 0.390).
+    pub fn for_no_one(
+        self,
+        someone: Option<bool>,
+        out: bool,
+        seen_empty: bool,
+    ) -> Option<&'static str> {
         match (self, someone) {
             (Self::Someone, Some(true)) => Some("Somebody may still be here, so my light stays."),
-            (Self::Someone, Some(false)) if !seen_empty => {
+            (Self::Someone, Some(false)) if out && !seen_empty => {
                 Some("I haven't seen yet that nobody is here, so my light stays.")
             }
             (Self::Someone, None) => {

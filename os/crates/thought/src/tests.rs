@@ -3721,71 +3721,269 @@ async fn a_line_under_way_and_the_lamps_glow_never_ask_whether_a_skill_fits() {
     }
 }
 
-/// Its light burns in a place its eyes have seen empty: it is told so, and may let it go out until somebody is back. Not where nobody only
-/// counts as there, as with one who sleeps at the desk with their face down, not with somebody there, and not once it is out.
+/// An empty place, `gone_s` after the last face there: whether its eyes have seen it `empty`, its light, how dark it is, and how dark it
+/// was with that off.
+fn empty_place(
+    at_s: u64,
+    gone_s: u64,
+    empty: bool,
+    light: (bool, &str),
+    dark: bool,
+    unlit: Option<bool>,
+) -> (u64, View) {
+    const S: u64 = 1_000_000;
+    let unlit = unlit.map(|dark| json!({"dark": dark, "at_us": (at_s - 600) * S}));
+    let world = json!({"signals": {"desk": {"state": "away", "since_us": 1}}, "people_in_view": 0,
+        "here": {"someone": false, "since_us": 1, "seen_empty": empty},
+        "seen": {"face_ms_ago": gone_s * 1_000, "light": {"dark": dark, "since_us": 1}, "unlit": unlit},
+        "self": {"light": {"on": light.0, "colour": "warm", "level": 3, "whose": light.1, "drawn": true}}});
+    let view = View {
+        nobody_here: true,
+        now: pai_mind::now::Now::of(&world),
+        world,
+        ..awake()
+    };
+    (at_s * S, view)
+}
+
+/// Whether its light goes out while nobody is there is its own to choose, on the list with its skills, for only there is it told what
+/// everybody asked of it. It is offered while its eyes have seen the place empty; not where nobody only counts as there, as with one
+/// who sleeps at the desk with their face down. Has it gone out, and it is dark there, it may light it again. What was with it off
+/// is told as far as it has seen (contract 0.533; Light's case of 28 Dec).
 #[tokio::test]
 async fn a_light_that_burns_for_nobody_is_its_own_to_let_out() {
-    use crate::stream::act_requests;
-    let out = "thought: nobody here\nactions:\n- light: off {\"until\": \"someone\"}";
-    for (someone, seen_empty, on, told) in [
-        (false, true, true, true),
-        (false, false, true, false),
-        (true, false, true, false),
-        (false, true, false, false),
+    let tea = skill("tea-time", "They have been at it for a while.", &[], false);
+    let (on, out) = ((true, "person"), (false, "lamp"));
+    for (light, empty, dark, unlit, offers, told) in [
+        (
+            on,
+            true,
+            false,
+            Some(true),
+            Some(("let-your-light-out", "off")),
+            "With it off it was dark there, 10 min ago.",
+        ),
+        (
+            on,
+            true,
+            false,
+            Some(false),
+            Some(("let-your-light-out", "off")),
+            "With it off it was light there, 10 min ago.",
+        ),
+        (
+            on,
+            true,
+            false,
+            None,
+            Some(("let-your-light-out", "off")),
+            "with it off you haven't seen yet",
+        ),
+        (on, false, false, None, None, ""),
+        (
+            out,
+            false,
+            true,
+            Some(true),
+            Some(("light-it-again", "on")),
+            "without it it is dark. The last face there was 9 min ago.",
+        ),
+        (out, true, false, Some(false), None, ""),
+        ((false, "person"), false, true, Some(true), None, ""),
     ] {
-        let model = Scripted::new(vec![Turn::says(&[out])]);
-        let mut stream = Stream::new(model.clone(), "opening".into());
-        let world = json!({"people_in_view": 0, "here": {"someone": someone, "since_us": 1, "seen_empty": seen_empty},
-            "self": {"light": {"on": on, "colour": "warm", "level": 3, "whose": "person", "drawn": true}}});
-        let view = crate::stream::view(Some(&world), Some(true));
-        stream.poll(60_000_000, &view, Fresh::default());
-        let said = until_said(&mut stream, 61_000_000, &view).await;
-        let asked = json!(model.asked()[0].messages[1..]).to_string();
-        assert_eq!(
-            asked.contains("Your light burns there for no one"),
-            told,
+        let answer = offers.map_or("let-your-light-out: nobody is here", |(name, _)| name);
+        let (model, mut stream) = Picks::stream(&[answer], std::slice::from_ref(&tea));
+        let (at_us, view) = empty_place(3_600, 540, empty, light, dark, unlit);
+        let fits = picked(&mut stream, at_us, &view, Fresh::default()).await;
+        let asked = &model.asked()[0];
+        assert!(
+            asked.contains("What they asked of you:") && asked.contains(told),
             "{asked}"
         );
-        let [Out::Step(step, _)] = said.as_slice() else {
-            panic!("{said:?}")
+        for (name, _) in [("let-your-light-out", ""), ("light-it-again", "")] {
+            assert_eq!(
+                asked.contains(name),
+                offers.is_some_and(|(offer, _)| offer == name),
+                "{asked}"
+            );
+        }
+        let Some((_, to)) = offers else {
+            assert!(fits.is_empty(), "{fits:?}");
+            continue;
         };
-        let acts = act_requests(step, 61_000_000);
-        assert_eq!(acts.len(), 1, "{step:?}");
-        acts[0].check().unwrap();
-        assert_eq!(acts[0].action.what, "light");
+        let act = fits[0].act_request().unwrap();
+        act.check().unwrap();
         assert_eq!(
-            json!(acts[0].action.args),
-            json!({"to": "off", "until": "someone"})
+            (act.action.kind, act.action.what.as_str()),
+            (pai_msgs::ActionKind::Call, "light")
+        );
+        assert_eq!(
+            json!(act.action.args),
+            json!({"to": to, "until": "someone"})
         );
     }
 }
 
-/// With nobody there time alone asks nothing about its skills, whether its light burns or not: letting that go out is its own to
-/// choose, and no skill's.
+/// The questions of `tools/brain-counts/light-for-nobody/count.py`, as the program asks them, among the skills of this checkout.
 #[tokio::test]
-async fn an_empty_room_asks_nothing_about_its_skills_by_time_alone() {
+async fn light_for_nobody_count() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+    let mut skills = Vec::new();
+    for folder in std::fs::read_dir(root).unwrap().flatten() {
+        let Ok(page) = std::fs::read_to_string(folder.path().join("SKILL.md")) else {
+            continue;
+        };
+        if let Some(when) = page.lines().find_map(|line| line.strip_prefix("when: ")) {
+            skills.push(skill(
+                folder.file_name().to_str().unwrap(),
+                when,
+                &[],
+                false,
+            ));
+        }
+    }
+    skills.sort_by(|one, other| one.name.cmp(&other.name));
+    assert!(skills.len() > 20);
+    let (on, out) = ((true, "person"), (false, "lamp"));
+    let none = "- Kim: Speak a little slower.";
+    let wishes = [
+        "- Kim: Leave the light on when we go out.",
+        "- Kim: Don't turn your light off when I leave.",
+        "- Kim: The cat likes your light, so keep it burning for her.",
+        "- Kim: I don't like to come home to a dark room.",
+        "- Kim: Stay lit, also when nobody is here.",
+    ];
+    let short = [5, 8, 12, 16, 20];
+    let long = [120, 170, 240, 360, 480];
+    for n in 0..5 {
+        for (kind, wants, minute, gone, light, dark, unlit, wish) in [
+            (
+                "by day",
+                "let-your-light-out",
+                13 * 60 + 7 * n,
+                [12, 25, 40, 90, 180][n],
+                on,
+                false,
+                Some(false),
+                none,
+            ),
+            (
+                "evening, a little while",
+                "none",
+                20 * 60 + 11 * n,
+                short[n],
+                on,
+                false,
+                Some(true),
+                none,
+            ),
+            (
+                "evening, for hours",
+                "let-your-light-out",
+                21 * 60 + 13 * n,
+                long[n],
+                on,
+                false,
+                Some(true),
+                none,
+            ),
+            (
+                "asked to stay on",
+                "none",
+                [600, 780, 1_260, 1_300, 1_340][n],
+                long[n],
+                on,
+                false,
+                Some(n > 1),
+                wishes[n],
+            ),
+            (
+                "out, dark, a sound",
+                "light-it-again",
+                20 * 60 + 9 * n,
+                short[n],
+                out,
+                true,
+                Some(true),
+                none,
+            ),
+            (
+                "out, dark, for hours",
+                "none",
+                22 * 60 + 5 * n,
+                long[n],
+                out,
+                true,
+                Some(true),
+                none,
+            ),
+        ] {
+            let model = Scripted::new(vec![Turn::says(&["thought: hm\nactions: none"]); 9]);
+            let mut stream = Stream::new(model.clone(), "opening".into());
+            stream.may_pick(
+                &skills,
+                Some(&format!("{}\n{wish}", pai_msgs::memory_asked::TOLD_ALONE)),
+            );
+            let (at_us, mut view) =
+                empty_place(40_000, gone as u64 * 60, light.0, light, dark, unlit);
+            // Since when it is so before its eyes, and when it last saw it with its light off.
+            const MIN: u64 = 60_000_000;
+            let (gone_us, is_out) = (gone as u64 * MIN, kind.starts_with("out"));
+            let since = at_us
+                - if is_out {
+                    gone_us - 2 * MIN
+                } else {
+                    gone_us + 70 * MIN
+                };
+            view.world["seen"]["light"] = json!({"dark": dark, "since_us": since});
+            view.world["self"]["light"]["since_us"] = json!(since);
+            if !is_out {
+                view.world["seen"]["unlit"]["at_us"] = json!(since);
+            }
+            view.now = pai_mind::now::Now::of(&view.world);
+            view.picture = picture(&view.world);
+            view.time = format!("{:02}:{:02} on Tuesday", minute / 60, minute % 60);
+            view.due = Vec::new();
+            let mut fresh = Fresh::default();
+            if kind.ends_with("a sound") {
+                fresh.events = vec!["there was a sudden sound".into()];
+            }
+            // What just happened is told once a step has taken it.
+            for at in 0..6 {
+                stream.poll(at_us + at, &view, std::mem::take(&mut fresh));
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            let asked = model.asked();
+            let of_the_list = |messages: &[serde_json::Value]| {
+                let told = messages[0]["content"].as_str().unwrap_or_default();
+                told.contains("these are your skills")
+            };
+            let ask = asked.iter().rfind(|ask| of_the_list(&ask.messages));
+            let ask = ask.unwrap();
+            println!(
+                "LIGHT {}",
+                json!({"kind": kind, "wants": wants, "messages": ask.messages})
+            );
+        }
+    }
+}
+
+/// While its light burns for no one each minute counts, as they are gone for longer. Once it is out time alone asks nothing more, all night,
+/// but that it has turned dark there does. By the time it answers somebody may be back: then nothing comes of it.
+#[tokio::test]
+async fn an_empty_place_is_asked_about_by_time_only_while_its_light_burns() {
     let tea = skill("tea-time", "They have been at it for a while.", &[], false);
     let (model, mut stream) = Picks::stream(&[], &[tea]);
-    let view = |at_s: u64, gone: bool| {
-        let desk = json!({"state": if gone { "away" } else { "at_desk" }, "since_us": 1});
-        let world = json!({"signals": {"desk": desk}, "people_in_view": u8::from(!gone),
-            "seen": {"face_ms_ago": (at_s - 1) * 1_000},
-            "air": {"feel": "fine", "since_us": 1},
-            "self": {"light": {"on": true, "colour": "warm", "level": 3, "whose": "mood", "drawn": true}}});
-        let now = pai_mind::now::Now::of(&world);
-        assert_eq!(now.unseen.is_some(), gone);
-        let view = View {
-            now,
-            world,
-            ..awake()
-        };
-        (at_s * 1_000_000, view)
-    };
+    let (on, out) = ((true, "person"), (false, "lamp"));
     let steps = [
-        (view(600, true), 1),
-        (view(660, true), 1),
-        (view(7_200, true), 1),
-        (view(7_260, false), 2),
+        (empty_place(1_200, 60, true, on, false, None), 1),
+        (empty_place(1_230, 90, true, on, false, None), 1),
+        (empty_place(1_260, 120, true, on, false, None), 2),
+        (empty_place(1_320, 180, true, out, false, None), 3),
+        (empty_place(1_380, 240, true, out, false, None), 3),
+        (empty_place(1_440, 300, false, out, true, Some(true)), 4),
+        (empty_place(1_500, 360, false, out, true, Some(true)), 4),
+        (empty_place(9_000, 7_860, false, out, true, Some(true)), 4),
     ];
     for (n, ((at_us, view), asks)) in steps.into_iter().enumerate() {
         picked(&mut stream, at_us, &view, Fresh::default()).await;

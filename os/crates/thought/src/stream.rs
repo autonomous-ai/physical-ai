@@ -1234,17 +1234,29 @@ impl Fit {
     pub fn act_request(&self) -> Option<pai_msgs::ActRequest> {
         let on = self.step.iter().map(|step| ("on".to_owned(), json!(step)));
         let why = (self.why.iter()).map(|why| (pai_msgs::MindTalk::WHY.to_owned(), json!(why)));
-        (!self.skill.page).then(|| pai_msgs::ActRequest {
-            id: self.ask(),
-            at_us: self.asked_us,
-            cause: Some(self.id.clone()),
-            from: pai_msgs::ActFrom::Thought,
-            action: record::Action {
+        let action = match crate::fits::own_light(&self.skill.name) {
+            // The `light` tool's call: as it was the moment somebody is there.
+            Some(to) => record::Action {
+                kind: ActionKind::Call,
+                what: "light".to_owned(),
+                answers: None,
+                args: [("to", to), ("until", "someone")]
+                    .map(|(name, value)| (name.to_owned(), json!(value)))
+                    .into(),
+            },
+            None => record::Action {
                 kind: ActionKind::Skill,
                 what: self.skill.name.clone(),
                 answers: None,
                 args: on.chain(why).collect(),
             },
+        };
+        (!self.skill.page).then(|| pai_msgs::ActRequest {
+            id: self.ask(),
+            at_us: self.asked_us,
+            cause: Some(self.id.clone()),
+            from: pai_msgs::ActFrom::Thought,
+            action,
             when: None,
             asked_by: None,
             withheld: self.withheld,
@@ -3487,11 +3499,14 @@ impl Stream {
     /// asked anew 23 times a minute while people talked, and four in five were let go before a word had come
     /// (the test lamp, 27 Dec). Nor is the lamp's own glow over the person's light, as they haven't touched it.
     /// Dark or light before its eyes counts from the next whole minute on, since a film turns it
-    /// every few seconds. With nobody there time alone changes nothing.
+    /// every few seconds. With nobody there each minute counts while its light burns for no one, and once it is out time alone
+    /// changes nothing.
     fn changed(&self, view: &View, now_us: u64) -> String {
         let minute = whole_minute(now_us);
         let nobody = view.now.unseen.is_some();
-        let now_us = if nobody { 0 } else { minute };
+        let light = crate::fits::light_for_nobody(view, now_us).map(|(own, _)| own.name);
+        let burns = light.as_deref() == Some(crate::fits::LET_OUT);
+        let now_us = if nobody && !burns { 0 } else { minute };
         let people = view.world["people"].as_array().into_iter().flatten();
         let people: Vec<_> = people
             .map(|one| (one["track"].as_str(), one["person"].as_str()))
@@ -3537,7 +3552,7 @@ impl Stream {
             ..view.now.clone()
         };
         format!(
-            "{people:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{}{}{}{}{}",
+            "{light:?}\n{people:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{}{}{}{}{}",
             self.met.1,
             // Why it can't make out sounds; for how long is no change.
             view.now.listening.and_then(|now| now.cannot),
@@ -3833,9 +3848,11 @@ impl Stream {
         let did_s = |skill: &crate::fits::Skill| since_us(skill).map(|us| us / 1_000_000);
         let facts = self.needed(view, now_us);
         let can_be = |skill: &crate::fits::Skill| facts.can_be(&skill.starts, did_s(skill));
+        let light = crate::fits::light_for_nobody(view, now_us);
         let offered: Vec<crate::fits::Skill> = (self.skills.0.iter())
             .filter(|&skill| can_be(skill))
             .cloned()
+            .chain(light.iter().map(|(own, _)| own.clone()))
             .collect();
         if offered.is_empty() {
             return;
@@ -3857,6 +3874,7 @@ impl Stream {
             text.push_str(&format!("It is {}.\n", view.time));
         }
         text.push_str(&self.facts(view, now_us, &view.asked));
+        text.push_str(light.as_ref().map_or("", |(_, told)| told));
         text.push_str(&self.just_now(now_us, self.fits_asked_us));
         self.fits_asked_us = Some(now_us);
         self.fitted = (fits, self.fitted.1 + 1);
@@ -3965,7 +3983,10 @@ impl Stream {
     fn fit_found(&mut self, now_us: u64, view: &View) -> Option<Out> {
         let asking = self.fitting.as_mut()?;
         if asking.picked.is_none() {
-            let (picked, said) = match asking.fitting.taken(&self.picks, &self.skills.0) {
+            // Its own light only while it still burns for no one, or is still out in the dark.
+            let light = crate::fits::light_for_nobody(view, now_us).map(|(own, _)| own);
+            let known: Vec<_> = self.skills.0.iter().cloned().chain(light).collect();
+            let (picked, said) = match asking.fitting.taken(&self.picks, &known) {
                 crate::fits::Fits::Waits => return None,
                 crate::fits::Fits::Asks(ask) => {
                     if let Some(about) = &asking.about {
@@ -4151,13 +4172,6 @@ impl Stream {
                 "\nThey asked you to wake them{when}. Their wake-up call has sounded once, {}. You haven't called again. \
                 {response} If they still need waking, you can call again with this action:\n- talk: wake_again\n",
                 ago(now_us - at)
-            ));
-        }
-        if burns_for_nobody(view) {
-            moment.push_str(&format!(
-                "\nYour eyes have looked, and nobody is at your place. Your light burns there for no one. If it fits, you can let \
-                it go out until somebody is back; it is as it was before they sit down. Not if somebody asked you to leave it \
-                on:\n- light: {LET_OUT}\n"
             ));
         }
         let ask = self
@@ -5141,24 +5155,13 @@ fn request(
         }
     }
     // A light with its time is the `light` tool's call, by its name (contract 0.195).
-    if action.kind == ActionKind::Light && record::ends_as_asked(&action.args) {
+    if action.kind == ActionKind::Light && action.args.contains_key(record::SECONDS) {
         let call = record::light_call(&action.what, &action.args);
         action.kind = ActionKind::Call;
         action.what = "light".to_owned();
         action.args = serde_json::from_value(call).unwrap_or_default();
     }
     ask(step, format!("{}-{n}", step.id), action, asked_by, at_us)
-}
-
-/// The light action of a step that lets its light go out for as long as nobody is there.
-const LET_OUT: &str = "off {\"until\": \"someone\"}";
-
-/// Whether its light burns in a place that its eyes have seen empty; one let go out is off already. That nobody counts as there says
-/// less: who sleeps at the desk with their face down no longer does (contract 0.390).
-fn burns_for_nobody(view: &View) -> bool {
-    view.nobody_here
-        && view.world["here"]["seen_empty"] == true
-        && (view.now.light.as_ref()).is_some_and(|light| light.light.on)
 }
 
 /// The skill a step's task names: one the lamp starts at once, by itself or for a person.
@@ -5543,6 +5546,7 @@ pub fn picture(world: &Value) -> String {
     }
     if let Some(Value::Object(seen)) = picture.get_mut("seen") {
         seen.remove("light");
+        seen.remove("unlit");
     }
     // Which passing ids a face has had, and memory's id for them, are for the programs that match
     // a line to its person; how long they had been away is told in words ([`crate::who`]).

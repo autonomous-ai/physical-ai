@@ -10,8 +10,7 @@ Two pieces of #1677, built on 19 October 2026 and not yet run on a lamp:
   the phone a minute after the texts' reader has it, unless the voice told
   it aloud).
 - **Light out when you leave**, an act of the lamp's own: with the place seen
-  empty and its light still on, the thinking is told that it burns for nobody, and
-  may let it go out. It dims over about 30 s, as something falling asleep would, and
+  empty and its light still on, the thinking may let it go out. It dims over about 30 s, as something falling asleep would, and
   comes back as it was the moment somebody is there (the owner, 19 Oct 07:2x;
   [0.533](contract/0.533.md)). A wish to keep the light on is told to it in
   the person's words.
@@ -407,12 +406,13 @@ only, its reads the room's, no forget or correction run on it
 
 ## Light out when you leave
 
-No skill: the thinking's own act ([0.533](contract/0.533.md)). While its light burns, nobody counts as
-there and the eyes have seen the place empty, the moment says that it burns for no one, and
-that it may ask `light: off {"until": "someone"}`. No timer picks it. `pai-light` takes that only with the
-place seen empty, since who sleeps at the desk with their face down doesn't count as there either, and
+No skill: the thinking's own act ([0.533](contract/0.533.md)). While its light burns, nobody counts as there and the eyes have
+seen the place empty, `let-your-light-out` stands on the list with its skills, with what everybody asked of it. No timer picks it. It is
+told how long they have been gone and whether it is dark there without its light, so that it stays on for somebody who is
+only gone for a little in the evening. Gone out all the same, and dark, it may light it again. `pai-light` takes it
+only with the place seen empty, since who sleeps at the desk with their face down doesn't count as there either, and
 lets the light out as something falling asleep would, to the ember. It gives the person's own light back as somebody
-comes, also where it was too dark meanwhile for the eyes to see the place. The person's light was never
+comes. Somebody who comes in quietly into the dark it doesn't notice. The person's light was never
 touched: the colour and level they chose are kept, across a restart too with
 `PAI_LIGHT_KEEP=on`.
 

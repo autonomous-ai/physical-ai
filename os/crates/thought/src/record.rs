@@ -293,7 +293,7 @@ fn look(at: &str) -> Option<&'static str> {
 }
 
 /// What a light action asks for. With `seconds` it is the `light` tool's call, checked as its door
-/// does, and so is one that goes `until` somebody is there. Without either, it is a light of the stream's own as before, which `pai-act` ends: a colour,
+/// does. Without, it is a light of the stream's own as before, which `pai-act` ends: a colour,
 /// `dim`, `lift`, `settle` or `off`; the tool's other words need their time.
 fn light(
     what: &str,
@@ -302,7 +302,7 @@ fn light(
     let word = what
         .trim_matches(|c: char| c.is_ascii_punctuation() || c == ' ')
         .to_ascii_lowercase();
-    if !ends_as_asked(args) {
+    if !args.contains_key(SECONDS) {
         return match word.as_str() {
             "brighter" => Ok("lift".to_owned()),
             "dimmer" => Ok("dim".to_owned()),
@@ -327,11 +327,6 @@ pub const SECONDS: &str = "seconds";
 
 /// Who has to come, or go, for it to end sooner, in the same place.
 const UNTIL: &str = "until";
-
-/// Whether a light action says when it ends, and so is a call of the `light` tool.
-pub fn ends_as_asked(args: &std::collections::BTreeMap<String, Value>) -> bool {
-    [SECONDS, UNTIL].iter().any(|when| args.contains_key(*when))
-}
 
 /// A light action with its time as the `light` tool's inputs.
 pub fn light_call(to: &str, args: &std::collections::BTreeMap<String, Value>) -> Value {
@@ -524,7 +519,7 @@ pub fn packaged(record: Record, left: bool) -> Record {
             if light.is_none()
                 && LIGHTS_MARKED.contains(&act.what.as_str())
                 && !act.args.contains_key("level")
-                && !ends_as_asked(&act.args) =>
+                && !act.args.contains_key(SECONDS) =>
         {
             light = Some(act.what.clone());
             false

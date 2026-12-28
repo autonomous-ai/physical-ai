@@ -68,6 +68,73 @@ pub fn skills(reply: &serde_json::Value) -> Vec<Skill> {
         .collect()
 }
 
+/// Its light goes out until somebody is there, or is on again until then: its own acts, chosen on this list beside the skills. For
+/// here alone it is told what everybody asked of it while nobody is there, and "leave the light on" is one of those.
+pub const LET_OUT: &str = "let-your-light-out";
+pub const LET_BURN: &str = "light-it-again";
+
+/// What such an act asks of the light, by its name on the list.
+pub fn own_light(name: &str) -> Option<&'static str> {
+    match name {
+        LET_OUT => Some("off"),
+        LET_BURN => Some("on"),
+        _ => None,
+    }
+}
+
+/// What its light has to do with an empty place now, and what it knows of that. That nobody counts as there says less than that its
+/// eyes have seen the place empty: who sleeps at the desk with their face down no longer does (contract 0.390).
+///
+/// - *It burns there for no one.* With it is told whether it is dark there without it, as far as it has seen: whoever went for ten
+///   minutes in the evening comes back into the dark, and it doesn't see them.
+/// - *It let it go out, and it is dark there now.*
+pub fn light_for_nobody(view: &crate::stream::View, now_us: u64) -> Option<(Skill, String)> {
+    let light = view.now.light.as_ref().filter(|_| view.nobody_here)?;
+    let for_how_long = pai_mind::now::for_how_long;
+    let gone = view.world["seen"]["face_ms_ago"].as_u64();
+    let gone = gone.map_or(String::new(), |ms| {
+        format!(" The last face there was {} ago.", for_how_long(ms * 1_000))
+    });
+    let own = |name: &str, when: &str| Skill {
+        name: name.to_owned(),
+        when: when.to_owned(),
+        starts: Vec::new(),
+        does: String::new(),
+        steps: Vec::new(),
+        page: false,
+        did_ms: None,
+        did_parts: Vec::new(),
+    };
+    if light.light.on && view.world["here"]["seen_empty"] == true {
+        let unlit = view.world["seen"]["unlit"].clone();
+        let without = match serde_json::from_value::<pai_msgs::SeenUnlit>(unlit) {
+            Ok(unlit) => format!(
+                "With it off it was {} there, {} ago.",
+                if unlit.dark { "dark" } else { "light" },
+                for_how_long(now_us.saturating_sub(unlit.at_us))
+            ),
+            Err(_) => "How it is there with it off you haven't seen yet.".to_owned(),
+        };
+        let told = format!(
+            "Your eyes have looked, and nobody is at your place.{gone} Your light burns there for no one. {without}\n"
+        );
+        let when = "Lets your own light go out until somebody is back, when it burns for no one: they have gone, or it is light there \
+            without it. Where it is dark without it, who comes in without a word stands in the dark and you don't see them, so not \
+            while they are only gone for a little. Not when somebody asked you to leave it on.";
+        return Some((own(LET_OUT, when), told));
+    }
+    let own_out = !light.light.on && light.whose == pai_msgs::LightOwner::Lamp;
+    if own_out && view.now.eyes.is_some_and(|eyes| eyes.dark) {
+        let told = format!(
+            "You let your light go out as nobody was there, and without it it is dark.{gone}\n"
+        );
+        let when = "Puts your light on again until somebody is there, when you had let it go out, it is dark without it, and somebody \
+            may be back soon or is just coming in: they would stand in the dark, and you don't see them.";
+        return Some((own(LET_BURN, when), told));
+    }
+    None
+}
+
 /// A request is evidence of intent. Only the task list can tell us when
 /// we actually saw that page running or finished. Its line_us dates the ask.
 #[derive(Debug)]

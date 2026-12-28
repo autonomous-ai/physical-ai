@@ -4535,6 +4535,36 @@ fn what_it_sees_is_dark_and_since_when_is_told_only_when_the_eyes_saw_it_turn() 
     assert_eq!(gone.and_then(|seen| seen.light), None, "not looking");
 }
 
+/// How it is there without the lamp's own light is what its eyes saw last while that was off, and stays known once it is on again
+/// (contract 0.533). By day it is light all the same.
+#[test]
+fn how_dark_it_is_without_its_own_light_is_what_it_saw_with_it_off() {
+    let mut run = Replay::new();
+    let mut looks = |at: u64, on: bool, dark: bool| {
+        let light = json!({"on": on, "colour": "warm", "level": 3});
+        let show = json!({"person": light, "person_at_ms": at / 1_000});
+        run.feed(Input::LightShow, "light", at, show);
+        run.feed(
+            Input::EyesLight,
+            "eyes",
+            at,
+            json!({"luma": 50.0, "dark": dark}),
+        );
+        let seen = run.world.view(at, false).seen;
+        seen.and_then(|seen| seen.unlit)
+            .map(|unlit| (unlit.dark, unlit.at_us))
+    };
+    assert_eq!(looks(T0, true, false), None, "it has only seen it lit");
+    // It goes out slowly, and the place is still light at first.
+    assert_eq!(looks(T0 + S, false, false), Some((false, T0 + S)));
+    assert_eq!(looks(T0 + 30 * S, false, true), Some((true, T0 + 30 * S)));
+    let known = Some((true, T0 + 30 * S));
+    assert_eq!(looks(T0 + 60 * S, true, false), known);
+    assert_eq!(looks(T0 + 90 * S, true, false), known);
+    let day = T0 + 40_000 * S;
+    assert_eq!(looks(day, false, false), Some((false, day)));
+}
+
 /// `pai-body` and `pai-air` stamp by the time since they started, the ears by
 /// the machine's clock. A fresh sample of air has just been published on the bus.
 #[test]

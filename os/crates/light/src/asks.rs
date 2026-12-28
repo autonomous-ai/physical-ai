@@ -228,7 +228,8 @@ impl Asks {
         let goes_out = lit.until == Some(Until::Someone) && !lit.light.on;
         let someone = self.here.map(|(here, _)| here.someone);
         let empty = self.here.is_some_and(|(here, _)| here.seen_empty);
-        let late = (lit.until).is_some_and(|until| until.for_no_one(someone, empty).is_some());
+        let late = (lit.until)
+            .is_some_and(|until| until.for_no_one(someone, !lit.light.on, empty).is_some());
         let request = LightRequest {
             claim: Claim {
                 source: lit.source,
@@ -953,7 +954,7 @@ mod tests {
     /// what it was for. So it does once nobody can tell, and it never shows to one who is there already.
     #[test]
     fn a_light_for_while_nobody_is_there_ends_as_somebody_comes() {
-        let cases: [(&str, Says, u64, Went); 5] = [
+        let cases: [(&str, Says, u64, Went); 4] = [
             (
                 "comes",
                 |at| {
@@ -974,8 +975,6 @@ mod tests {
                 Went::Did,
             ),
             ("there", |_| Some(IN_VIEW), 0, Went::Dropped),
-            // Nobody counts as there, and the eyes haven't seen the place empty: somebody may sleep there, face down.
-            ("asleep", |_| Some(unseen(false, false)), 0, Went::Dropped),
         ];
         for (name, says, lasts_s, went) in cases {
             let (last, ends) = a_while(name, Some(100), 2, Then::Until(Until::Someone, says));

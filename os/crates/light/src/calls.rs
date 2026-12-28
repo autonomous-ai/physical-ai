@@ -276,7 +276,7 @@ impl Calls {
             // For no one: it would be over as it began, and its asker told that it was done.
             if let Some(why) = asked
                 .until
-                .and_then(|until| until.for_no_one(someone, seen_empty))
+                .and_then(|until| until.for_no_one(someone, !light.on, seen_empty))
             {
                 let failed = Outcome::Failed(why.into());
                 self.answer(request, &failed, None, now_us, now_us);

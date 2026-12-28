@@ -808,6 +808,17 @@ pub struct WorldSeen {
     /// Whether what its eyes see is dark (contract 0.301). Absent while they don't look.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub light: Option<SeenLight>,
+    /// The same as it was last with the lamp's own light off (contract 0.533): whether it is dark there without it. Absent until
+    /// they have looked at such a moment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unlit: Option<SeenUnlit>,
+}
+
+/// How it was before the eyes with the lamp's own light off, and when they last saw that.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeenUnlit {
+    pub dark: bool,
+    pub at_us: u64,
 }
 
 /// Whether what the eyes see is dark, by their own word (`eyes/light`'s `dark`), and since when, as
