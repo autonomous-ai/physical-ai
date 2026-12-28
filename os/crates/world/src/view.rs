@@ -2477,7 +2477,10 @@ impl World {
             .called_at
             .is_some_and(|at| fresh(at, crate::CALL_CARRIES_US));
         let person_in = called || view.turn.is_some();
-        for (kind, about, since, told, found) in self.grown.changes.take(&view, person_in, now_us) {
+        let moved_us = self.signals.moved_us(now_us);
+        for (kind, about, since, told, found) in
+            self.grown.changes.take(&view, person_in, moved_us, now_us)
+        {
             let face = (about.as_deref()).and_then(|track| self.grown.face_of(track, &view.people));
             let face = face.map(|(n, away_s)| HappenedFace {
                 n,

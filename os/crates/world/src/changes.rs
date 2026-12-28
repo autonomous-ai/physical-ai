@@ -78,6 +78,9 @@ pub(crate) struct Changes {
     told: BTreeMap<Key, Value>,
     /// The new value, and since when it has held.
     waiting: BTreeMap<Key, (Value, u64)>,
+    /// Since when what is told of a face has been read with the head at rest. After a move of the lamp's own each face is
+    /// found anew: it sees them from elsewhere.
+    stood: BTreeMap<Key, u64>,
     /// Of whom the eyes once couldn't tell which way they are turned: since when they can again, if they can.
     lost: BTreeMap<String, Option<u64>>,
 }
@@ -119,8 +122,16 @@ impl Changes {
     /// called, or a line of theirs is open. The lamp's own words open the
     /// window too, and that alone is its doing, no conversation yet. With each
     /// change comes when its new value was first read, and whether it is only what a face was found with.
-    pub(crate) fn take(&mut self, view: &WorldView, person_in: bool, now_us: u64) -> Vec<Changed> {
+    /// `moved_us` is when the lamp's own head moved last.
+    pub(crate) fn take(
+        &mut self,
+        view: &WorldView,
+        person_in: bool,
+        moved_us: u64,
+        now_us: u64,
+    ) -> Vec<Changed> {
         self.look(view, now_us);
+        self.stood.retain(|_, since| *since >= moved_us);
         let mut now = facts(view);
         let conversation = (Fact::Conversation, None);
         let going = self.told.get(&conversation) == Some(&Value::Is(true));
@@ -161,6 +172,7 @@ impl Changes {
             let doubt = key.0 == Fact::Known && was == Value::Is(true);
             if doubt || (was == value && !new_face) {
                 self.waiting.remove(&key);
+                self.stood.entry(key).or_insert(now_us);
                 continue;
             }
             let since = match self.waiting.get(&key) {
@@ -174,6 +186,7 @@ impl Changes {
             if was == value {
                 if now_us.saturating_sub(since) >= holds(key.0, &value) {
                     self.waiting.remove(&key);
+                    self.stood.insert(key.clone(), since.max(moved_us));
                     self.told.insert(key, value);
                 }
                 continue;
@@ -189,16 +202,19 @@ impl Changes {
                 continue;
             }
             self.waiting.remove(&key);
+            let stood = (self.stood).insert(key.clone(), since.max(moved_us));
+            let found = stood.is_none_or(|at| since.saturating_sub(at) < holds(key.0, &was));
             if let Some(kind) = kind(key.0, &was, &value) {
                 let told = match key.0 {
                     Fact::Facing | Fact::Air => Told::EventsAlone,
                     Fact::Turned | Fact::AirKnown => Told::LampAlone,
                     _ => Told::Everywhere,
                 };
-                events.push((kind, key.1.clone(), since, told, new_face));
+                events.push((kind, key.1.clone(), since, told, found));
             }
             if key.0 == Fact::Face && value == Value::Is(false) {
                 self.told.retain(|(_, track), _| *track != key.1);
+                self.stood.retain(|(_, track), _| *track != key.1);
             } else {
                 self.told.insert(key, value);
             }
@@ -219,6 +235,10 @@ impl Changes {
                 .collect();
             for key in told {
                 let value = self.told.remove(&key);
+                if let Some(since) = self.stood.remove(&key) {
+                    let now = (key.0, Some(person.track.clone()));
+                    self.stood.entry(now).or_insert(since);
+                }
                 if let Some(value) = value {
                     let now = (key.0, Some(person.track.clone()));
                     self.told.entry(now).or_insert(value);

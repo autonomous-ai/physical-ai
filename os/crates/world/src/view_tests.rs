@@ -8357,6 +8357,66 @@ fn a_sleeper_who_is_found_or_lost_has_not_stirred() {
     }
 }
 
+/// The lamp's own head moves while the call rings, and sees a sleeper from elsewhere: nearer, or as if turned to it. They haven't
+/// stirred. Whoever does so with the head at rest has, and a hand counts always.
+#[test]
+fn the_lamps_own_move_stirs_nobody() {
+    let rang = T0 + 700 * S;
+    let body = |run: &mut Replay, s: u64, moves: bool, since: u64| {
+        let ask = moves.then_some("act-1");
+        let now = json!({"ask": ask, "reflex": null, "since_us": T0 + since * S});
+        run.feed(Input::BodyNow, "body", T0 + s * S, now);
+    };
+    let small = [face_json("f1", 0.08, false, None)];
+    let large = [face_json("f1", 0.3, false, None)];
+    let turned = [face_json("f1", 0.08, true, None)];
+    for (after, seen_as) in [("nearer", &large), ("turned", &turned)] {
+        // When the head moves, what is told of it, and when they are seen otherwise.
+        for (moves, told, other_at, stirs) in [
+            (Some(702..704), true, 703, false),
+            (Some(702..704), true, 704, false),
+            (Some(702..704), false, 703, false),
+            (Some(702..704), true, 710, true),
+            (None, true, 703, true),
+        ] {
+            let case = format!("{after} {moves:?} {told} {other_at}");
+            let mut run = Replay::new();
+            for s in 690..720 {
+                let in_move = moves.as_ref().is_some_and(|moves| moves.contains(&s));
+                let rests_since = moves
+                    .as_ref()
+                    .map_or(0, |moves| if s >= moves.end { moves.end } else { 0 });
+                if told || !in_move {
+                    body(
+                        &mut run,
+                        s,
+                        in_move,
+                        if in_move { 702 } else { rests_since },
+                    );
+                }
+                seen(
+                    &mut run,
+                    T0 + s * S,
+                    if s < other_at { &small } else { seen_as },
+                );
+            }
+            let signals = run.world.view(T0 + 720 * S, false).signals.unwrap();
+            assert_eq!(signals.stirred_us > Some(rang), stirs, "{case}");
+        }
+    }
+    let mut run = Replay::new();
+    body(&mut run, 1, true, 1);
+    run.gesture(
+        T0 + S,
+        json!({"name":"nod","state":"began","source":"skill:hello"}),
+    );
+    run.world
+        .grown
+        .event(WorldEventKind::Touch, T0 + 2 * S, None);
+    let signals = run.world.view(T0 + 2 * S, false).signals.unwrap();
+    assert_eq!(signals.stirred_us, Some(T0 + 2 * S));
+}
+
 /// `robot/health` with the ear for its name as it is: at work, or never heard of.
 fn its_name(at_work: bool) -> Value {
     let items = at_work.then(|| json!({"name": "name", "level": "ok", "message": "", "age_ms": 0}));
