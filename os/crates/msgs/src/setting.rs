@@ -121,7 +121,7 @@ pub const SETTINGS: [Setting; 9] = [
         words: &["on", "off"],
         in_app: &[],
         level: false,
-        about: "watching_desk: off for \"stop looking at me\", on.",
+        about: "watching_desk: off for \"stop looking at me\" or \"stop watching my desk\", on for \"watch my desk again\". Looking after things while they are away is no part of it.",
     },
     Setting {
         name: LANGUAGE,
