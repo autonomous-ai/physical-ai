@@ -98,10 +98,8 @@ pub const DEFAULT_OPENING: &str = concat!(
     include_str!("../../../deploy/robots/lamp/thought/record.md"),
 );
 
-const SUMMARY_SYSTEM: &str = "You keep the lamp's page. Write what was in at most 150 words: who was \
-here, what happened, what was said and done, what is still owed. Name the day of each thing, and in \
-place of \"today\" or \"tomorrow\" the day it is. Plain sentences, only what the moments say, no record \
-lines.";
+/// How the page of what was is written (`deploy/robots/lamp/thought/page.md`).
+const SUMMARY_SYSTEM: &str = include_str!("../../../deploy/robots/lamp/thought/page.md");
 
 /// The cause's name, as `thought/step` writes it.
 pub fn cause_name(cause: Cause) -> &'static str {
@@ -1518,7 +1516,7 @@ impl Conversation {
         }
         Ask {
             messages: vec![
-                json!({"role": "system", "content": SUMMARY_SYSTEM}),
+                json!({"role": "system", "content": SUMMARY_SYSTEM.trim_end()}),
                 json!({"role": "user", "content": text}),
             ],
             what: "the day so far",
