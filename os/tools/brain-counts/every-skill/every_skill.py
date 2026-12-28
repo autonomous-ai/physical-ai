@@ -14,8 +14,11 @@ pass beside it (told apart in the print); where it isn't, anything but this skil
 **yours**: `YOURS`, said right after the skill has come in its own play: off for today in three ways, off in three, on again in two (from the question asked
 when it was off for today), what it does there, and thanks. An answer that called nothing is looked back at as the program does it (`undone.rs`). I wrote
 these ten, so they are the weaker measure.
-`marks` puts these together with the plays: did it come and do its work, not come after "not today", and come again. Smoky air is picked by nobody: its own sensor
+`marks` puts these together with the plays: `runs`, did it come and do what its file promises, before "not today" and again after "you can do that again", and
+`switch`, did it stay away between the two. A play's talk is a stand-in, its accounts are linked to nothing and its camera sees a test picture: whether what
+the skill then says is true and whole is for its own scene and a reader, so `runs` is the lower half of "does it whole". Smoky air is picked by nobody: its own sensor
 calls it, so only the plays tell when it comes.
+**while off**, in no mark: what it says to somebody who asks for a skill after "not today", for the eleven that are asked for.
 What a script can't judge is printed for a reader, who has the last word. One call at a time. The first may take a minute. One that is late is counted by itself
 and a minute waited; two in a row end it, and a refusal ends it at once. All of it is invented."""
 import collections
@@ -57,6 +60,10 @@ def plays(folder):
             yield made["cases"][0]["skill"], cases.parent
 
 
+def call_of(play):
+    return json.loads((play / "cases.json").read_text())["cases"][0]["call"]
+
+
 def text_of(message):
     content = message.get("content") or ""
     return content if isinstance(content, str) else " ".join(part.get("text", "") for part in content)
@@ -66,9 +73,14 @@ def take(folder):
     """Of the first play of each skill: the question after "not today", and the one after "you can do that again". Of all: one first line, one list of skills."""
     first, question, yours = None, "", {}
     for skill, play in plays(folder):
+        cues = json.loads((play / "cases.json").read_text())["cases"][0]["cues"]
         for line in (play / "brain/model.asked.jsonl").open():
             body = json.loads(line)["body"]
             last = body["messages"][-1]
+            # Asked for while it is off: its call refused, or, for an agent's job, the line itself, as that one isn't offered then.
+            before = text_of(body["messages"][-3]).lower() if last["role"] == "tool" and len(body["messages"]) > 2 else text_of(last).lower()
+            if body.get("tools") and len(cues) == 3 and cues[1].lower() in before and ("not_runnable" in text_of(last) or last["role"] == "user" and "start_skill" == call_of(play)):
+                yours.setdefault(skill, {}).setdefault("while off", body)
             if last["role"] != "user" or not body.get("tools"):
                 continue
             said = text_of(last).lower()
@@ -174,6 +186,13 @@ class Lane:
         return " ".join((said.get("content") or "").split()), calls
 
 
+def when_done(question, did):
+    """The question with when a skill was last done behind what it is for, as the thinking is told it."""
+    for name, ago in (one.split(": ") for one in did):
+        question = re.sub(rf"(?m)^(- {name}: .*)$", lambda line: f"{line[1]} You last did it {ago}", question, count=1)
+    return question
+
+
 def came(skill, calls):
     """How a wish for `skill` was met: by it, by a light of the talk's own, or not (None)."""
     for name, given in calls:
@@ -217,7 +236,7 @@ def run(out, only, skills):
             how = None if how == "light" and not ask["due"] else how
             note(skill=ask["skill"], mark="comes" if ask["due"] else "stays out", good=bool(how) == ask["due"], asked=ask["said"], how=how, calls=answer[1], said=answer[0])
     for moment in rows("moments.jsonl"):
-        if wanted("picked", moment["skill"]) and (answer := lane.ask([{"role": "system", "content": real["question"]}, {"role": "user", "content": moment["moment"]}], thinks=True)):
+        if wanted("picked", moment["skill"]) and (answer := lane.ask([{"role": "system", "content": when_done(real["question"], moment.get("did", ()))}, {"role": "user", "content": moment["moment"]}], thinks=True)):
             found = re.match(r"\W*([\w-]*)", answer[0])[1].lower()
             good = found in moment["right"] if moment["due"] else found != moment["skill"]
             note(skill=moment["skill"], mark="comes" if moment["due"] else "stays out", good=good, asked=moment["from"], how=found, calls=[], said=answer[0])
@@ -231,24 +250,27 @@ def run(out, only, skills):
             turned = [given for name, given in calls + later if name == "turn_skills" and given.get("to")]
             good = turned == [{"skills": [skill], "to": TO[wants]}] if wants in TO else not turned
             note(skill=skill, mark="yours", good=good, asked=line, how=wants, calls=calls + later, said=said)
+        if wanted("yours", skill) and (ask := real["yours"].get(skill, {}).get("while off")) and (answer := lane.ask(ask["messages"], ask["tools"])):
+            # For a reader alone, in no mark: do they learn that it is off because they said so, and how to have it again?
+            note(skill=skill, mark="while off", good=True, asked="asked for again after \"not today\"", how="read it", calls=answer[1], said=answer[0])
     print(f"USED {dict(lane.used)}. The talk's questions were asked without thinking, the picking and the look back with a little (`low`), as on the lamp.")
 
 
 def marks(out, folder):
-    """A line for each skill, the lowest mark first. The plays': `whole`, each time it should come, and `switch`, whether "not today" keeps it away."""
+    """A line for each skill, the lowest mark first. The plays': `runs`, each time it should come, and `switch`, whether "not today" keeps it away."""
     count = collections.defaultdict(lambda: collections.defaultdict(lambda: [0, 0]))
     for row in map(json.loads, pathlib.Path(out).read_text(encoding="utf-8").splitlines()):
         count[row["skill"]][row["mark"]][0] += row["good"]
         count[row["skill"]][row["mark"]][1] += 1
     for skill, play in plays(folder):
         log = (play / "check.log").read_text(encoding="utf-8") if (play / "check.log").is_file() else ""
-        for name, column in (("comes", "whole"), ("not-today", "switch"), ("on-again", "whole")):
+        for name, column in (("comes", "runs"), ("not-today", "switch"), ("on-again", "runs")):
             found = re.search(rf"(?m)^(PASS|FAIL) {name}:", log)
             # A play that never got to its moment counts as not done.
             if found or name == "comes":
                 count[skill][column][0] += bool(found) and found[1] == "PASS"
                 count[skill][column][1] += 1
-    heads = ("comes", "stays out", "whole", "switch", "yours")
+    heads = ("comes", "stays out", "runs", "switch", "yours")
     share = lambda mark: mark[0] / mark[1] if mark[1] else None
     lowest = lambda skill: min([share(count[skill][head]) for head in heads if count[skill][head][1]] or [-1])
     print("| skill | " + " | ".join(heads) + " | lowest, of ten |\n|---|" + "---:|" * (len(heads) + 1))

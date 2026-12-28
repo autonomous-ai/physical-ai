@@ -7025,7 +7025,10 @@ def scene_made_every_skill(messages, report, args, requests):
         else:
             came = bool(runs)
         # Turned off, nothing of it may be seen; else all its file promises.
+        # And what its own words send the talk to has to be among the talk's functions.
         missing = [part for part in case.get("parts", []) if part not in its] if came and name != "not-today" else []
+        functions = {tool["function"]["name"] for body in asks for tool in body["tools"]}
+        missing += [f"{named} to call" for text in told if name != "not-today" for named in re.findall(r"\bcall (\w+_\w+)", text) if named not in functions]
         report.check(came == (name != "not-today") and not missing, name, f"{skill} {'came' if came else 'did not come'}{f', without {missing}' if missing else ''}; run {runs or 'never'}; its call was told {[text[:160] for text in told] or 'nothing'}; "
                      + ", ".join(its))
 
