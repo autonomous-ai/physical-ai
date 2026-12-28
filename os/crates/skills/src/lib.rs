@@ -9195,6 +9195,15 @@ impl Engine {
         }
     }
 
+    /// How `skill` stands for one who asks for its kind `on`: that kind's own switch, where it has one, else the skill's.
+    pub fn turned_for(&self, skill: &str, on: Option<&str>, now_us: u64) -> pai_msgs::SkillTurn {
+        let its = self.skills.iter().find(|one| one.name == skill);
+        match its.zip(on).and_then(|(one, on)| one.was.get(on)) {
+            Some(switch) => self.switch_turned(switch, now_us),
+            None => self.turned(skill, now_us),
+        }
+    }
+
     /// The kinds of `skill` that may come now, by its steps' names: none that somebody turned off.
     pub fn kinds_on<'a>(&self, skill: &'a Skill, now_us: u64) -> Vec<&'a str> {
         let off = |on: &str| {
