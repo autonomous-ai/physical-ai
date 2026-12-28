@@ -3496,6 +3496,14 @@ impl Mind {
                 let to = self.said_to_by_now(&turn.line);
                 to.filter(|to| !words_to_come || *to != held::SaidTo::Others)
             };
+            // Another's voice that began behind the yes may be saying no to it.
+            let mut newer = newer;
+            if words_to_come
+                && let Some((turn, _)) = &mut newer
+                && turn.began_after
+            {
+                (turn.state, turn.began_after) = (pai_msgs::TurnState::Speaking, false);
+            }
             newer_line_pending(
                 newer.as_ref(),
                 newer.as_ref().and_then(said_to),

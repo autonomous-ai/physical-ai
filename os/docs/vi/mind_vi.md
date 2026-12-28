@@ -208,7 +208,7 @@ Khi kết luận một câu không dành cho đèn, bộ xét gửi người ngh
    gì thêm và không hỏi vòng thứ hai. Nếu câu mới hơn rút lại câu trả lời thì các hành động đó
    không được nhờ: bất kỳ từ không nào, hoặc "not", "wait", "actually", "instead" hay "hold"
    (`repair::takes_back`, lỏng hơn lời không của một việc, nên "No, not that." cũng tính).
-   Lời đồng ý cho một việc đang chờ (một lá thư sắp gửi) chỉ được chuyển đi khi không còn ai đang nói, và khi sau nó không có
+   Lời đồng ý cho một việc đang chờ (một lá thư sắp gửi) chỉ được chuyển đi khi không còn ai đang nói (kể cả giọng của người khác bắt đầu sau lời đồng ý, [0.531](../contract/0.531.md)), và khi sau nó không có
    lời rút lại nào, dù ai nói và nói với ai: "No, don't!" giữ lá thư lại, câu hỏi vẫn còn mở và đèn hỏi lại (`Whose::no_behind`).
    Lời của một người chắc chắn là người khác chỉ giữ lại được một lần. Đèn chờ người đang nói tối đa 15 s.
 2. Góc nhìn thế giới, điều bộ nhớ gợi lại và các cài đặt đang có được đọc cùng lúc.
