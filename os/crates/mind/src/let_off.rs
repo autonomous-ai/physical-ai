@@ -18,9 +18,13 @@
 //!   counts for nothing then ([`Open`]). One that a line after it took back is over as every act of an answer is.
 //! - **Only this once** is an answer of its own, and changes nothing. So is **only later**: with no place for it "But only
 //!   from tomorrow on." and "When Ben's gone." ended the wish at once in 17 of 30, with it in one (Qwen, 27 Dec).
+//! - **What it is still in doubt of** stands on the list too, behind the rest ([`crate::asked_for`]): a wish it let go of, as maybe
+//!   nobody had made it, and owes them the question about. "You can talk again" settles that as well, and while this is asked, the
+//!   other question waits. Without it they heard "did you mean me, from now on?" ten seconds after they had ended it (28 Dec).
 //! - **Taken back after the answer,** by the function the talk has for it and as whose it is. One that the answer took
 //!   back itself, or put another in the place of, is on the list no more, and memory finds nothing.
 use crate::acts::{self, NOT_ANY_MORE};
+use crate::asked_for::Of;
 use crate::model::{Ask, Call, Model, Piece};
 use crate::remembered::Wish;
 use crate::said::one_persons;
@@ -35,6 +39,9 @@ const QUESTION: &str = include_str!("let_off.md");
 
 /// The longest of 648 took 72 s, and nobody waits for it. A service that hangs holds nothing.
 pub(super) const WITHIN: Duration = Duration::from_secs(90);
+
+/// The wishes a line is asked about: what stands, and behind it what is still in doubt.
+pub(crate) type AskedOf = (Vec<Wish>, Vec<Of>);
 
 /// What somebody said whose question isn't answered yet, oldest first, each line with its id: their next line is asked
 /// together with it, in its place. Dropped, for that or as something was forgotten, its question is closed at the model too:
@@ -139,11 +146,14 @@ pub(crate) fn quoted(words: &str) -> String {
     format!("\"{words}\"")
 }
 
-/// The question of `words`, with what stands.
-fn ask(wishes: &[Wish], words: &str) -> Ask {
+/// The question of `words`, with what stands and behind it what is in `doubt`.
+fn ask(wishes: &[Wish], doubt: &[Of], words: &str) -> Ask {
     // What is to be done once, when something happens, is nothing the lamp keeps to now: "I'm back!" ends no such one.
     let each = wishes.iter().enumerate().filter(|(_, wish)| !wish.once);
-    let each = each.map(|(at, wish)| format!("{}. {}", at + 1, quoted(&wish.text)));
+    let each = each.map(|(at, wish)| (at, &wish.text));
+    let behind = (wishes.len()..).zip(doubt.iter().map(|of| &of.kept));
+    let each = each.chain(behind);
+    let each = each.map(|(at, text)| format!("{}. {}", at + 1, quoted(text)));
     let each = each.collect::<Vec<_>>().join("\n");
     // Each place is filled once: words that look like one stay words.
     let fill = |text: &str, place: &str, with: &str| text.replacen(place, with, 1);
@@ -153,7 +163,10 @@ fn ask(wishes: &[Wish], words: &str) -> Ask {
         messages: vec![json!({"role": "user", "content": text})],
         ..Ask::default()
     }
-    .of("which let-offs stand", 50 * wishes.len() as u32)
+    .of(
+        "which let-offs stand",
+        50 * (wishes.len() + doubt.len()) as u32,
+    )
 }
 
 /// The places the answer calls over: "1 stands", "2 over", a line each. Its number and the first word say it; a
@@ -191,16 +204,16 @@ impl Mind {
         let _ = self.thinks_first.set(model);
     }
 
-    /// Asks beside its answer what `line` lets the lamp off of `wishes`; none where nothing stands, for a program's note
-    /// and for a care turn, nor where something was forgotten since `forgot_us`, as the wishes were read.
+    /// Asks beside its answer what `line` lets the lamp off of `wishes` and of what is in `doubt`; none where there is neither, for
+    /// a program's note and for a care turn, nor where something was forgotten since `forgot_us`, as the wishes were read.
     pub(crate) fn ask_let_off(
         &self,
         turn: u64,
         line: &Line,
-        wishes: &[Wish],
+        (wishes, doubt): (&[Wish], &[Of]),
         forgot_us: u64,
     ) -> Option<Asking> {
-        if wishes.iter().all(|wish| wish.once) || line.is_note() || line.care {
+        if wishes.iter().all(|wish| wish.once) && doubt.is_empty() || line.is_note() || line.care {
             return None;
         }
         let model = Arc::clone(self.thinks_first.get()?);
@@ -228,7 +241,10 @@ impl Mind {
         said.retain(|(id, _)| now.iter().all(|(line, _)| line != id));
         said.extend(now);
         let words: Vec<_> = said.iter().map(|(_, words)| words.as_str()).collect();
-        let (ask, most) = (ask(wishes, &words.join("\n")), wishes.len());
+        let (ask, most) = (
+            ask(wishes, doubt, &words.join("\n")),
+            wishes.len() + doubt.len(),
+        );
         let asking = Asking::new(prior.as_ref().map(|one| &one.asking), wishes, async move {
             let answer = tokio::time::timeout(WITHIN, answered(model.as_ref(), ask));
             // Losing the model stream is no more an answer than cancelling it.
@@ -246,6 +262,11 @@ impl Mind {
         Some(asking)
     }
 
+    /// Whether somebody's line is still asked what it lets the lamp off.
+    pub(crate) fn asks_let_off(&self) -> bool {
+        (self.let_off_open.lock()).is_ok_and(|open| !open.is_empty())
+    }
+
     /// Whether the answer to `turn`'s question counts: not once a newer one has its words, nor when they were taken back
     /// or forgotten meanwhile.
     fn let_off_counts(&self, turn: u64) -> bool {
@@ -261,7 +282,7 @@ impl Mind {
         turn: u64,
         line: &Line,
         asking: Asking,
-        wishes: Vec<Wish>,
+        (wishes, doubt): AskedOf,
     ) {
         let Some(mind) = self.me.upgrade() else {
             return;
@@ -275,8 +296,19 @@ impl Mind {
                     break;
                 }
                 let Some(wish) = wishes.get(at) else {
+                    if doubt
+                        .get(at - wishes.len())
+                        .is_some_and(|of| mind.settled(of))
+                    {
+                        eprintln!("pai-mind: line {line}: it settles a wish that was in doubt");
+                    }
                     continue;
                 };
+                // In doubt since it was read, it is settled with this.
+                mind.settled(&Of {
+                    person: wish.back.person.clone(),
+                    kept: wish.text.clone(),
+                });
                 let id = format!("{line}-over{}", at + 1);
                 let mut shown = Call {
                     id: id.clone(),

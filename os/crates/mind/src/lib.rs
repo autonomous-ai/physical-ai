@@ -2705,8 +2705,10 @@ impl Mind {
         answer.kept = first.kept;
         answer.wishes = first.wishes;
         // With the list it is asked of: the answer may be told a newer one, whose numbers are others.
-        answer.let_off = (self.ask_let_off(turn, line, &answer.wishes, first.forgot_us))
-            .map(|asking| (asking, answer.wishes.clone()));
+        let doubt = self.wishes_in_doubt(answer.person.as_ref().map(|(id, _)| id.as_str()));
+        let asked_of = (answer.wishes.as_slice(), doubt.as_slice());
+        answer.let_off = (self.ask_let_off(turn, line, asked_of, first.forgot_us))
+            .map(|asking| (asking, (answer.wishes.clone(), doubt)));
         answer.before = first.before;
         answer.context_forgot_us = first.forgot_us;
         answer.work_read = first.work_read;
@@ -6045,8 +6047,8 @@ struct Answer {
     kept: Vec<(u64, String)>,
     /// Each wish it was told, in its order ([`acts::NOT_ANY_MORE`]).
     wishes: Vec<remembered::Wish>,
-    /// Which of them its line lets the lamp off, asked beside it ([`let_off`]).
-    let_off: Option<(let_off::Asking, Vec<remembered::Wish>)>,
+    /// Which of them, and of those still in doubt, its line lets the lamp off, asked beside it ([`let_off`]).
+    let_off: Option<(let_off::Asking, let_off::AskedOf)>,
     before: Vec<pai_msgs::TaskExchange>,
     /// What memory had already forgotten when the exchange and wishes were read.
     context_forgot_us: u64,

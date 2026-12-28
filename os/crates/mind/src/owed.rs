@@ -2662,7 +2662,22 @@ impl Mind {
         }
     }
 
-    /// They have said `wish` again: it isn't asked about any more. Whether it was to be.
+    /// The wishes of `person`, and of nobody known, that they are still owed the question about.
+    pub(crate) fn wishes_in_doubt(&self, person: Option<&str>) -> Vec<crate::asked_for::Of> {
+        let owed = self.owed.lock();
+        let wish = |one: &Owed| match &one.of {
+            Of::Wish { wish, .. } => Some(wish.clone()),
+            _ => None,
+        };
+        let theirs =
+            |of: &crate::asked_for::Of| of.person.is_none() || of.person.as_deref() == person;
+        owed.map_or_else(
+            |_| Vec::new(),
+            |owed| owed.iter().filter_map(wish).filter(theirs).collect(),
+        )
+    }
+
+    /// `wish` is settled, said again or ended: it isn't asked about any more. Whether it was to be.
     pub(crate) fn owes_no_more(&self, wish: &crate::asked_for::Of) -> bool {
         self.owed.lock().is_ok_and(|mut owed| {
             let before = owed.len();
@@ -2749,9 +2764,11 @@ impl Mind {
         };
         // One question at a time: another they were asked waits for its answer first.
         let other = |open: &crate::asked_first::Asked| !open.call().is_some_and(its);
+        // What they have just said may settle it ([`crate::let_off`]).
         let not_now = (self.asked_first.lock()).is_ok_and(|open| open.iter().any(other))
             || crate::moment::on_a_call(&*self.senses)
-            || self.somebody_said_hard(&world);
+            || self.somebody_said_hard(&world)
+            || matches!(of, Of::Wish { .. }) && self.asks_let_off();
         if !self.had_whole(&begins) && not_now {
             return;
         }
