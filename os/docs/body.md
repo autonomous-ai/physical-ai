@@ -5292,8 +5292,11 @@ at rest; `pai-expression`, which reads how fast each recording goes; and `pai-sk
 skill's file. `classical`, `hiphop`, `rock`, `goodbye` and `playful` are kept out of `clips::ALL` (`clips::V1_ONLY`), so the
 names an app's own move may not take stay rc12's. The library's acts of the same names play files of their own, made by
 `crates/body/tools/as_drawn.py` from the designer's recordings frame by frame: at their size and pace, less only where a
-joint's reach, a motor's speed or the balance would not follow.
-Eight of the library's recordings ask more of the shoulder's motor than the 0.98 N m it may give for long, each in a jerk of a
+joint's reach, a motor's speed or the balance would not follow. Eight more (`FITTED` in `v1_moves.rs`, and `confused` again) are
+the lamp's own cut made to fit: the same shape, smaller where it went past a joint's reach or would tip a lamp that begins
+from its low resting seat, and longer where a servo was too slow for it. The body judges a sent move from where the arm rests,
+so `goodbye` was refused each time from there, and `sad` and `confused` mostly.
+Six of the library's recordings ask more of the shoulder's motor than the 0.98 N m it may give for long, each in a jerk of a
 step or two; `no_recording_but_the_hard_ones_works_the_shoulder_past_its_rating` names them and holds the rest to it.
 
 `look_left`, `look_right` and `look_down` are looks at a thing on
