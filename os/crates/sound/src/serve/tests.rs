@@ -95,7 +95,7 @@ impl Lamp {
                     ahead: RENDER_SAMPLES * 2,
                 })
             };
-            serve::<ScriptedCapture>(&bus, &name, open, &stop)
+            serve::<ScriptedCapture>(&bus, &name, open, |_| None, &stop)
         }));
         until("the program reads its asks", || {
             let reads = |topic| !self.bus.subscribers(topic).unwrap().is_empty();
@@ -119,6 +119,7 @@ impl Lamp {
             from,
             last,
             drop,
+            warns: false,
         };
         let bytes: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
         let payload = header.block(&bytes).unwrap();

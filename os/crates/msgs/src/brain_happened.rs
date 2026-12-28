@@ -97,6 +97,10 @@ pub struct Happened {
     /// A reader asks [`WorldHappened::to_the_lamp`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to_the_lamp: Option<bool>,
+    /// With `judged`: the line shows that somebody there heard the lamp's warning (contract 0.529). It is told by an entry of
+    /// its own, behind the judgment itself.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub heard_a_warning: bool,
     /// Given exactly with `said`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said: Option<HappenedSaid>,
@@ -467,6 +471,8 @@ impl Happened {
         }
         if let Some(called) = &self.judged {
             called.check()?;
+        } else if self.heard_a_warning {
+            return invalid("heard_a_warning is a judged line's".into());
         }
         if let Some(said) = &self.said {
             if said.ended.is_some() && !said.cut {

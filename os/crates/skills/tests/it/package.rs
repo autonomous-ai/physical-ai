@@ -110,6 +110,56 @@ fn manifest(name: &str, version: &str, files: &[(String, Vec<u8>)]) -> Vec<u8> {
     .unwrap()
 }
 
+/// A skill of the smoke skill's name as an unsigned package 1.0.0, which `pack` itself never makes.
+pub(crate) fn smoke_named() -> (Vec<u8>, Vec<(String, Vec<u8>)>) {
+    let name = pai_skills::gate::WARNINGS[0];
+    let files = vec![
+        (
+            "SKILL.md".to_owned(),
+            format!("---\nname: {name}\ndescription: A test.\n---\n").into_bytes(),
+        ),
+        (
+            "skill.toml".to_owned(),
+            b"version = \"1.0.0\"\ntool = \"my_air\"\n[permissions]\nspeak = true\n[[do]]\nsay = \"Say hello.\"\n".to_vec(),
+        ),
+    ];
+    let paths: Vec<String> = files
+        .iter()
+        .map(|(path, _)| format!("{name}/{path}"))
+        .collect();
+    let mut entries = vec![(MANIFEST, manifest(name, "1.0.0", &files))];
+    entries.extend(
+        paths
+            .iter()
+            .map(String::as_str)
+            .zip(files.iter().map(|(_, bytes)| bytes.clone())),
+    );
+    (tar_of(&entries), files)
+}
+
+/// Whoever packs a skill of the smoke skill's name, or puts one on from a folder or a package, is told why not.
+#[test]
+fn a_skill_of_the_smoke_skills_name_is_refused_in_words() {
+    let dir = tempfile::tempdir().unwrap();
+    let skills = dir.path().join("skills");
+    fs::create_dir_all(&skills).unwrap();
+    let (bytes, files) = smoke_named();
+    let folder = dir.path().join(pai_skills::gate::WARNINGS[0]);
+    fs::create_dir_all(&folder).unwrap();
+    for (path, bytes) in &files {
+        fs::write(folder.join(path), bytes).unwrap();
+    }
+    let packed = dir.path().join("smoke.tar");
+    fs::write(&packed, bytes).unwrap();
+    let why = package::pack(&folder, &dir.path().join("out")).unwrap_err();
+    assert!(why.contains("the lamp's own name"), "{why}");
+    for from in [&folder, &packed] {
+        let why = package::install(&skills, None, from).unwrap_err();
+        assert!(why.contains("the lamp's own name"), "{why}");
+        assert!(left(&skills).is_empty());
+    }
+}
+
 /// Desk tutor's files, by their path in its folder.
 fn tutor_files(dir: &Path) -> Vec<(String, Vec<u8>)> {
     read_folder(&tutor(dir, "1.0.0"))
@@ -981,7 +1031,7 @@ fn a_list_says_each_skills_name_kind_version_and_what_it_may_use() {
         [
             "smoky-air",
             "core",
-            "1.2.0",
+            "1.3.0",
             "reads air/state; speak, light, body"
         ]
     );

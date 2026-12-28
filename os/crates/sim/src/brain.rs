@@ -476,7 +476,7 @@ fn always(first: &str, say: &str) -> pai_model_standin::Turn {
 }
 
 /// The small questions of the mind: each whole, the words that only it says, and its plain answer.
-const SMALL_QUESTIONS: [(&str, &str, &str); 22] = [
+const SMALL_QUESTIONS: [(&str, &str, &str); 23] = [
     (
         include_str!("../../mind/src/waits_new.md"),
         "Is something open between you now that can't go on until they do their part",
@@ -560,6 +560,11 @@ const SMALL_QUESTIONS: [(&str, &str, &str); 22] = [
     (
         include_str!("../../mind/src/turn-still.md"),
         "Once they have let it be, the lamp needn't hold itself back for it",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/heard_a_warning.md"),
+        "Does it show that somebody there heard your warning",
         "no",
     ),
     (
@@ -1321,7 +1326,17 @@ pub(crate) fn say_answer(
         if !marks.is_empty() {
             scope.spawn(|| tell_phrases(bus, of, marks, begins, phrases, gives_way));
         }
-        scope.spawn(|| tell_sound(bus, words, &sound_of, sounding, sound, gives_way, false));
+        scope.spawn(|| {
+            tell_sound(
+                bus,
+                words,
+                &sound_of,
+                sounding,
+                sound,
+                gives_way,
+                (false, false),
+            )
+        });
         let mut on_begun = || {
             begun_us = bus.now().monotonic_us;
             let _ = held(said).publish_json(begun_us, &begun);
@@ -1464,7 +1479,7 @@ pub(crate) fn exact_sound(
     words: &str,
     of: &str,
     sound: &Mutex<Sound>,
-    private_read: bool,
+    (private_read, warns): (bool, bool),
     speak: impl FnOnce(&mut dyn FnMut()) -> Option<&'static str>,
 ) -> Option<&'static str> {
     let (send, receive) = std::sync::mpsc::channel();
@@ -1477,7 +1492,7 @@ pub(crate) fn exact_sound(
                 receive,
                 sound,
                 &Break::default(),
-                private_read,
+                (private_read, warns),
             )
         });
         let stopped = speak(&mut || {
@@ -1497,7 +1512,7 @@ fn tell_sound(
     cues: std::sync::mpsc::Receiver<PhraseCue>,
     sound: &Mutex<Sound>,
     gives_way: &Break,
-    private_read: bool,
+    (private_read, warns): (bool, bool),
 ) {
     let Ok(PhraseCue::Begun(begun_us)) = cues.recv() else {
         return;
@@ -1530,6 +1545,7 @@ fn tell_sound(
                     let its = words.chars().skip(at as usize);
                     let sentence = VoiceSaying {
                         private_read,
+                        warns,
                         of: of.to_owned(),
                         at,
                         words: its.take(characters as usize).collect(),
@@ -1767,7 +1783,17 @@ mod tests {
                 }
                 pieces
             });
-            scope.spawn(|| tell_sound(&bus, words, "a-7", cues, &sound, &Break::default(), true));
+            scope.spawn(|| {
+                tell_sound(
+                    &bus,
+                    words,
+                    "a-7",
+                    cues,
+                    &sound,
+                    &Break::default(),
+                    (true, false),
+                )
+            });
             std::thread::sleep(Duration::from_millis(300));
             cue.send(PhraseCue::Over(false)).unwrap();
             hears.join().unwrap()

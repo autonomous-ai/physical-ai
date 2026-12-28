@@ -14,6 +14,7 @@ fn ask(id: &str) -> Ask {
         asked_us: S,
         rings: false,
         warns: false,
+        loud: false,
         between: false,
         by_us: 5 * S,
         waits: false,
@@ -78,9 +79,10 @@ fn a_story_break_is_between_sentences_and_loses_no_samples() {
 }
 
 /// The same player, with something else than an answer sounding: news a person is owed goes on after the timer, sample
-/// for sample, as a warning does, and a remark of the lamp's own ends with its sentence.
+/// for sample, and a remark of the lamp's own ends with its sentence. A warning is said whole, and the timer comes behind it,
+/// however long it was.
 #[test]
-fn what_was_set_breaks_into_news_and_ends_a_remark() {
+fn what_was_set_breaks_into_news_and_ends_a_remark_and_waits_for_a_warning() {
     for due in [8, 55, 94, 171] {
         play(due, false, false, Says::News);
         play(due, false, false, Says::Remark);
@@ -136,7 +138,7 @@ fn play(due: u64, stop: bool, unbroken: bool, says: Says) {
         if tick == due {
             let mut timer = answer("timer");
             timer.asked_us = now;
-            timer.by_us = now + 8 * S;
+            timer.by_us = now + if says == Says::Warning { 1 } else { 8 } * S;
             timer.answers_nobody = true;
             timer.rings = true;
             timer.between = true;
@@ -197,7 +199,7 @@ fn play(due: u64, stop: bool, unbroken: bool, says: Says) {
         }
     }
     assert_eq!(order, ["story", "timer"]);
-    if unbroken {
+    if unbroken || says == Says::Warning {
         assert_eq!(ends, ["story", "timer"]);
         expected.extend([99; 2401]);
         assert!(
@@ -2235,6 +2237,46 @@ fn a_warning_waits_for_nobody_who_talks() {
     }
 }
 
+/// Whoever has a warning called again goes by how its words ended: a person's stop shows that they heard it, a question put
+/// into them only ends the words.
+#[test]
+fn a_question_into_a_warning_ends_it_otherwise_than_a_stop() {
+    for (by, ended) in [
+        (None, "w: Cut user_interrupted person"),
+        (Some(StopBy::Said), "w: Cut stopped person"),
+        (Some(StopBy::Touch), "w: Cut touched person"),
+    ] {
+        let mut room = Room::new();
+        let ask = Ask {
+            warns: true,
+            rings: true,
+            whose: ActFor::Owed,
+            ..waits("w")
+        };
+        let smoke = "The air reads like smoke. If something's burning, please check it.";
+        let words = piece("t-w", 1, smoke, Some(AnswerEnd::Whole));
+        room.desk.ask(ask, words).unwrap();
+        assert_eq!(room.steps(10), ["w: begun"]);
+        room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+        assert_eq!(room.steps(5), ["w: begun"], "it goes on over them");
+        match by {
+            None => {
+                room.desk
+                    .talks(of_line("l-1", TurnState::Ended, Some(true)));
+                room.desk.judged(&verdict("l-1", true));
+            }
+            Some(by) => room.desk.stop(&GateStop {
+                id: "stop".into(),
+                by,
+                at_us: room.now,
+                said_us: Some(room.now),
+            }),
+        }
+        let told = room.steps(100);
+        assert!(told.len() == 2 && told[1].starts_with(ended), "{told:?}");
+    }
+}
+
 /// Into an answer of the lamp's too, in the middle of its sentence, played by the real player: it is heard within a third of
 /// a second, whole, and that sentence is said once more. A remark of the lamp's own is over by it.
 #[test]
@@ -2465,6 +2507,71 @@ fn an_answer_that_a_line_leaves_alone_is_said_to_its_end() {
         assert_eq!(told.contains("a: Did"), said, "{stays:?}: {told}");
         assert_eq!(told.contains("user_interrupted"), !said, "{told}");
     }
+}
+
+/// The air reads like smoke: that is said at the top of the control. A danger the thinking names by itself is a warning in all
+/// else, and said at the volume that was set: its judge takes a film's fire for one here (12 of 12, 28 Dec 2026).
+#[test]
+fn only_what_a_skill_warns_of_is_said_at_the_top() {
+    for (unit, loud) in [("pai-act.service", true), ("pai-mind.service", false)] {
+        let mut desk = Desk::default();
+        let mut body = json!({"text": "The pan is burning!", "exact": true, "expires_in_ms": 2000});
+        if unit == "pai-act.service" {
+            body["skill"] = json!("smoky-air");
+        }
+        body[pai_msgs::ActRequest::WARNS] = json!(true);
+        let Ok(crate::door::Read::First(ask, piece)) = crate::door::of(&body, unit, "smoke-1", S)
+        else {
+            panic!("{unit}")
+        };
+        assert!(ask.warns, "{unit}");
+        desk.ask(*ask, piece).unwrap();
+        let talk = desk.sounding().unwrap();
+        let (nth, _) = talk.to_ask().unwrap();
+        talk.sound(nth, &[9; 1600]);
+        talk.sounded(nth);
+        assert_eq!(talk.way.due().unwrap().header.warns, loud, "{unit}");
+    }
+}
+
+/// The speaker's last word on a story is lost, and just then the air reads like smoke. The warning waits for that word, and
+/// what went last is said again until it comes.
+#[test]
+fn a_warning_waits_for_no_word_that_is_lost() {
+    let mut room = Room::new();
+    let story = "And so the old lamp went down to the harbour every evening. And it was glad.";
+    let story = piece("t-story", 1, story, Some(AnswerEnd::Whole));
+    room.desk.ask(answer("story"), story).unwrap();
+    room.steps(20);
+    let smoke = Ask {
+        warns: true,
+        by_us: room.now + 30 * S,
+        ..waits("smoke")
+    };
+    room.desk.ask(smoke, line("t-smoke")).unwrap();
+    let words = room.desk.words("smoke").unwrap();
+    while let Some((nth, text)) = words.to_ask() {
+        words.sound(nth, &vec![9; text.len() * 1_600]);
+        words.sounded(nth);
+    }
+    let mut lost = None;
+    for _ in 0..100 {
+        assert!(room.desk.sounding().is_none(), "no more of the story");
+        room.now += 20_000;
+        if let Some(mut played) = room.speaker.plays() {
+            played.start_us += room.now;
+            played.end_us += room.now;
+            lost = Some(played);
+        }
+    }
+    let again = room.desk.again().expect("what went last of the story");
+    assert_eq!(again.header.of.as_deref(), Some("story"));
+    room.desk.played(&lost.expect("what was heard last"));
+    let told = room.steps(400);
+    assert_eq!(
+        told[..3],
+        ["story: begun", "smoke: begun", "smoke: Did - - 8"]
+    );
 }
 
 /// The lamp is put to sleep in the very moment in which a line begins: the speaker has its first sound, and nobody has told

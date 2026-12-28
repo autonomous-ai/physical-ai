@@ -8516,7 +8516,7 @@ fn said_to_stays_beside_the_verdict_in_either_order() {
 }
 
 /// Of each settled line the list says whether it was for the lamp, wherever its verdict stands: also of a stop and of a
-/// wait, which open nothing.
+/// wait, which open nothing, and after the word that the line shows that a warning was heard ("Wait, it's the toast").
 #[test]
 fn whether_a_line_was_for_the_lamp_is_kept_also_of_a_stop() {
     for (kind, open, for_it) in [
@@ -8540,13 +8540,20 @@ fn whether_a_line_was_for_the_lamp_is_kept_also_of_a_stop() {
                 assert_eq!(list.to_the_lamp(&list.entries[0]), None, "nobody has said");
             }
             if order != "before" {
-                run.feed(Input::Verdict, "call", T0 + S, said);
+                run.feed(Input::Verdict, "call", T0 + S, said.clone());
             }
-            listed(&mut run);
-            let list = run.world.happened();
-            assert!(list.check().is_ok(), "{list:?}");
-            for entry in &list.entries {
-                assert_eq!(list.to_the_lamp(entry), Some(for_it), "{kind} {order}");
+            for again in [None, Some("heard_a_warning")] {
+                if again.is_some() {
+                    said["again"] = json!(again);
+                    run.feed(Input::Verdict, "call", T0 + 2 * S, said.clone());
+                }
+                listed(&mut run);
+                let list = run.world.happened();
+                assert!(list.check().is_ok(), "{list:?}");
+                for entry in &list.entries {
+                    let for_lamp = list.to_the_lamp(entry);
+                    assert_eq!(for_lamp, Some(for_it), "{kind} {order} {again:?}");
+                }
             }
         }
     }

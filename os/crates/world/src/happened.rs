@@ -4,7 +4,7 @@
 use crate::speaker::SaidBy;
 use pai_msgs::memory_record::Withheld;
 use pai_msgs::{
-    CallVerdict, Called, Happened, HappenedAct, HappenedCut, HappenedFace, HappenedLine,
+    AgainHad, CallVerdict, Called, Happened, HappenedAct, HappenedCut, HappenedFace, HappenedLine,
     HappenedSaid, HappenedSign, HearingLine, LightSign, MindDecision, OwnLine, ReadAgain,
     RobotOutcome, SaidLine, SeenTurned, SignLooks, SignWhat, Went, WorldEventKind, WorldHappened,
     WorldPerson, WorldPicture,
@@ -76,6 +76,7 @@ fn entry(kind: WorldEventKind, at_us: u64, since_us: u64, reference: Option<Stri
         said_to: None,
         to_the_lamp: None,
         judged: None,
+        heard_a_warning: false,
         said: None,
         went: None,
         sign: None,
@@ -375,6 +376,25 @@ impl List {
                 Some(verdict.line.clone()),
             )
         });
+    }
+
+    /// The line `verdict` is on shows that somebody there heard the lamp's warning, where it says so. It has been so since
+    /// the line began: one of an older warning, judged late, says nothing of a newer one.
+    pub(crate) fn heard_a_warning(&mut self, verdict: &CallVerdict) {
+        if verdict.again == Some(AgainHad::HeardAWarning) {
+            self.new.push(Happened {
+                judged: Some(verdict.called),
+                said_to: verdict.said_to,
+                to_the_lamp: verdict.to_the_lamp(),
+                heard_a_warning: true,
+                ..entry(
+                    WorldEventKind::Judged,
+                    verdict.at_us,
+                    (verdict.at_us).saturating_sub(u64::from(verdict.waited_ms) * 1_000),
+                    Some(verdict.line.clone()),
+                )
+            });
+        }
     }
 
     /// What `pai-mind` decided: an answer whose words no record may have is told so with them. It is

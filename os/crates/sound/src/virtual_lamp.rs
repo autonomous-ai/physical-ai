@@ -177,7 +177,8 @@ mod tests {
         let name = root.to_str().unwrap();
         thread::scope(|scope| {
             let ends = Ends(&stop);
-            let runs = scope.spawn(|| serve::<BusMicrophone>(&bus, name, || speaker(&bus), &stop));
+            let runs = scope
+                .spawn(|| serve::<BusMicrophone>(&bus, name, || speaker(&bus), |_| None, &stop));
             let words: Vec<i16> = (1..=4_800).collect();
             let bytes = |samples: &[i16]| -> Vec<u8> {
                 samples.iter().flat_map(|s| s.to_le_bytes()).collect()
@@ -189,6 +190,7 @@ mod tests {
                     from: from as u64,
                     last: from + 2_400 == words.len(),
                     drop: false,
+                    warns: false,
                 };
                 let payload = header.block(&bytes(&words[from..from + 2_400])).unwrap();
                 plays

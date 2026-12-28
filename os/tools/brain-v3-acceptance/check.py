@@ -802,7 +802,8 @@ def signals_as_said(messages, report, speed=1):
         # What the mind noticed before a forget goes with it (contract 0.162): the world leaves it out, though the mind may still say it.
         gone = lambda k, v, at: name == "mind" and k in ("aware", "saw", "withheld") and any(v["at_us"] <= f <= at + within_us for f in forgets)
         what = lambda p, at: in_32_bits({k: v for k, v in p.items() if v is not None and not (timed and k == "at_us") and not gone(k, v, at)})
-        said = [m for m in on(messages, topic) if views[0].at_us <= m.at_us <= until]
+        # A verdict said again is no newer one: another line may have been judged since.
+        said = [m for m in on(messages, topic) if views[0].at_us <= m.at_us <= until and not (name == "verdict" and m.payload.get("again"))]
         k = 0
         for i, m in enumerate(said):
             while k < len(views) and views[k].at_us < m.at_us:
@@ -7142,7 +7143,19 @@ SMOKE_WITHIN_S = 75
 SMOKE_AGAIN_S, SMOKE_HEARD_S = 16, 3
 
 
-def smoke_calls(report, case, zero, calls, ends):
+def turned_to_who_spoke(end, asks, lines, ends, since, until):
+    """Whether this act was cut because the lamp turned to somebody who spoke into the call from `since` to `until`: a person cut that call's words, and the act was cut by pai-attention's look for that very line, and by nothing else."""
+    p = end.payload
+    spoken_into = any(m.payload.get("what") == "say" and (m.payload.get("outcome"), m.payload.get("why"), m.payload.get("by")) == ("cut", "user_interrupted", "person")
+                      for m in ends if since <= m.at_us < until)
+    look = asks.get(p.get("by_ask")) or {}
+    args = look.get("args") or {}
+    began = lines.get(args.get("line"))
+    return spoken_into and (p.get("outcome"), p.get("why"), p.get("by")) == ("cut", "outranked", "attention") and look.get("what") == "look" \
+        and args.get("why") == "heard" and began is not None and since <= began < until
+
+
+def smoke_calls(report, case, zero, calls, ends, asks=None, lines=None):
     """What is wrong with the smoke warning's calls. Each breath of its light it calls once more, and the last one begins before his word is over."""
     at = [(m.at_us - zero) / 1e6 for m in calls]
     if not at:
@@ -7158,8 +7171,10 @@ def smoke_calls(report, case, zero, calls, ends):
     after = [s for s in at if s > case["heard_s"] + SMOKE_HEARD_S]
     wrong += [f"said {len(after)} more time(s) after his word"] if after else []
     # Each call has a lift of its own, which ends before the next one begins.
-    lifts = [(m.at_us - zero) / 1e6 for m in ends if "curious" in str(m.payload.get("what")) and m.payload.get("outcome") == "did"]
-    without = [s for s, till in zip(at, at[1:] + [at[-1] + SMOKE_AGAIN_S]) if not any(s <= lift < till for lift in lifts)]
+    # Only the call somebody spoke into may have its lift cut, and only by the lamp's turn to them.
+    lifts = [((m.at_us - zero) / 1e6, m) for m in ends if "curious" in str(m.payload.get("what"))]
+    without = [s for s, till in zip(at, at[1:] + [at[-1] + SMOKE_AGAIN_S])
+               if not any(s <= lift < till and (m.payload.get("outcome") == "did" or turned_to_who_spoke(m, asks or {}, lines or {}, ends, zero + s * 1e6, zero + till * 1e6)) for lift, m in lifts)]
     report.check(not without, "it-lifts-each-time", f"{len(at) - len(without)} of {len(at)} calls with a lift of the head")
     return wrong
 
@@ -7184,7 +7199,9 @@ def scene_made_airs(messages, report, args, requests):
         lines = [m for m in here("voice/line") if m.payload.get("by") in ("lamp", "skill")]
         took = (its[0].at_us - since) / 1e6 if its else 0
         if skill == "smoky-air":
-            wrong += smoke_calls(report, case, zero, [m for m in lines if m.payload.get("text") == SMOKE_LINE], here("robot/outcome"))
+            wrong += smoke_calls(report, case, zero, [m for m in lines if m.payload.get("text") == SMOKE_LINE], here("robot/outcome"),
+                                 {m.payload.get("id"): m.payload.get("action") or {} for m in here("act/request") if m.payload.get("from") == "attention"},
+                                 {m.payload.get("line"): m.payload.get("start_us") for m in here("hearing/line")})
             others = [m.payload.get("text") for m in lines if m.payload.get("text") != SMOKE_LINE and m.at_us < zero + case["heard_s"] * 1e6]
             wrong += [f"said {others} beside it"] if others else []
             parts = {"movement": "curious", "light": "warm"}

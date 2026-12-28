@@ -137,7 +137,10 @@ pub(super) fn change(
     if waiting && !uploaded {
         return Err(pai_services::skill_secrets::PAGE_NEEDS_KEY.into());
     }
-    if !skill_name_ok(&name) || name_reserved(&name) {
+    if name_reserved(&name) {
+        return Err(own_name_refused(&name));
+    }
+    if !skill_name_ok(&name) {
         return Err("invalid page name".into());
     }
     for dir in [root, dev] {

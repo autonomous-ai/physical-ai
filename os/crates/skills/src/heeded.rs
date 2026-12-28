@@ -2,71 +2,91 @@
 //! anybody moves, and calls again.
 use pai_msgs::{WorldEventKind, WorldView};
 
-/// A hand on the lamp or raised to it, or words begun after `since_us` by a face in view or to the lamp. A television has no
-/// face and doesn't talk to it, and whoever talks on over the warning hasn't shown anything.
+/// A touch or a hand raised to the lamp, or a line that `pai-mind` says shows it ([`pai_msgs::AgainHad::HeardAWarning`]): it
+/// asks of each line begun after the warning's first sound, whoever said it and to whom. No answer of its is no sign.
+/// Nor is a push that the body feels (`body/hand`): it can't tell a hand from what the head bumped into (contract 0.384), and
+/// each call lifts the head.
 pub fn heeded(world: &WorldView, since_us: u64) -> bool {
-    let entries = || world.happened.iter().flat_map(|list| &list.entries);
-    entries().any(|entry| {
-        if entry.since_us < since_us {
-            return false;
-        }
-        match entry.kind {
-            WorldEventKind::Touch | WorldEventKind::HandOn | WorldEventKind::HandRaised => true,
-            WorldEventKind::Heard => entry.heard.as_ref().is_some_and(|line| {
-                let to_it = |of: &pai_msgs::Called| of.open;
-                let judged = entries().any(|later| {
-                    later.r#ref == entry.r#ref && later.judged.as_ref().is_some_and(to_it)
-                });
-                let said = line.words.is_some() || line.words_unknown;
-                said && (line.face.is_some() || line.called.as_ref().is_some_and(to_it) || judged)
-            }),
-            _ => false,
-        }
+    let mut entries = world.happened.iter().flat_map(|list| &list.entries);
+    entries.any(|entry| {
+        entry.since_us >= since_us
+            && match entry.kind {
+                WorldEventKind::Touch | WorldEventKind::HandRaised => true,
+                _ => entry.heard_a_warning,
+            }
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pai_world::World;
     use serde_json::{Value, json};
 
-    fn after(entries: Value) -> bool {
-        let world = json!({"people_in_view": 1, "known_in_view": 0, "facing_lamp": 1, "someone_talking": false,
-            "talking_to": "unknown", "voices_recent": 0, "conversation_open": false, "window_left_ms": 0,
-            "tasks_running": 0, "privacy": "open", "muted": false, "quiet_hours": false, "room": "quiet",
-            "at_ms": 1, "seq": 1, "happened": {"n": 9, "entries": entries}});
-        heeded(&serde_json::from_value(world).unwrap(), 100)
+    /// When the warning began to sound, and somebody's sign after it, by the lamp's clock.
+    const WARNED: u64 = 100_000_000;
+    const THEN: u64 = WARNED + 5_000_000;
+
+    /// `sign` told to the real world at `at`, and whether that shows it.
+    fn after(sign: impl Fn(&mut World, u64), at: u64) -> bool {
+        let mut world = World::new();
+        sign(&mut world, at);
+        heeded(&world.view(THEN + 1_000_000, false), WARNED)
+    }
+
+    fn is<T: serde::de::DeserializeOwned>(value: Value) -> T {
+        serde_json::from_value(value).unwrap()
+    }
+
+    fn judged(world: &mut World, at: u64, again: Option<&str>) {
+        let verdict = json!({"line": "l-1", "called": {"open": true, "why": "for_me"}, "waited_ms": 0,
+            "at_us": at, "settled": true, "again": again});
+        world.verdict(&is(verdict), at);
     }
 
     #[test]
-    fn a_word_or_a_hand_of_somebody_who_is_there() {
-        let line = |since_us: u64, heard: Value| json!({"n": 1, "kind": "heard", "ref": "l-1", "at_us": since_us + 50, "since_us": since_us, "heard": heard});
-        let words = |face: Option<&str>, open: bool| json!({"words": "Oh! The toast.", "face": face, "faced": false, "called": {"open": open}});
+    fn a_line_that_shows_it_or_a_hand() {
+        let line = |again: Option<&'static str>| {
+            move |world: &mut World, at: u64| {
+                judged(world, at, None);
+                judged(world, at, again);
+            }
+        };
         assert!(
-            after(json!([line(120, words(Some("f1"), false))])),
-            "a face said it"
+            !after(line(None), THEN),
+            "to the lamp: it may be of the weather"
         );
-        assert!(after(json!([line(120, words(None, true))])), "to the lamp");
+        assert!(!after(line(Some("had")), THEN));
+        assert!(after(line(Some("heard_a_warning")), THEN));
+        let touched = |world: &mut World, at: u64| {
+            let stamp = json!({"clock_id": "controls", "at_us": at, "sequence": 1});
+            let touch = json!({"stamp": stamp, "session_id": "s1", "reader_session_id": "r1", "enabled": true,
+                "source": "head", "name": "head", "contact_id": 1, "gesture": "tap", "when_speaking": "stop",
+                "when_quiet": "attend", "began_us": at, "observed_us": at, "active_mask": 1,
+                "active_names": ["front"], "distance": 0.0, "speed": 0.0});
+            world.touch(&is(touch), at);
+        };
+        let held = |world: &mut World, at: u64| {
+            world.hand(&is(json!({"pushed": true, "since_us": at})), at);
+        };
+        let raised = |world: &mut World, at: u64| {
+            let seen = json!({"kind": "raised_hand", "confidence": 0.9, "x": 0.5, "y": 0.5, "size": 0.07, "from": "hand"});
+            world.gesture_seen(&is(seen), at);
+        };
         assert!(
-            !after(json!([line(120, words(None, false))])),
-            "a television"
+            !after(held, THEN),
+            "it may be a shelf that the head bumped into"
         );
-        assert!(
-            !after(json!([line(80, words(Some("f1"), false))])),
-            "they talk on over it"
-        );
-        let judged = json!({"n": 2, "kind": "judged", "ref": "l-1", "at_us": 190, "since_us": 190, "judged": {"open": true}});
-        assert!(after(json!([line(120, words(None, false)), judged])));
-        for (kind, hand) in [
-            ("touch", true),
-            ("hand_raised", true),
-            ("face_came", false),
-            ("laughed", false),
-        ] {
-            let entry = |at: u64| json!([{"n": 1, "kind": kind, "at_us": at, "since_us": at}]);
-            assert_eq!(after(entry(120)), hand, "{kind}");
-            assert!(!after(entry(90)), "{kind} before it");
+        type Sign<'a> = &'a dyn Fn(&mut World, u64);
+        let seen: [(&str, Sign); 3] = [
+            ("heard", &line(Some("heard_a_warning"))),
+            ("touched", &touched),
+            ("raised", &raised),
+        ];
+        for (what, sign) in seen {
+            assert!(after(sign, THEN), "{what}");
+            assert!(!after(sign, WARNED - 1_000_000), "{what} before it");
         }
-        assert!(!after(json!([])));
+        assert!(!after(|_, _| {}, THEN));
     }
 }

@@ -499,6 +499,10 @@ fn a_taken_name_is_refused() {
     assert!(held(CARD, &dir.join("skills"), &dir.join("pushed")).is_some());
     std::fs::remove_dir_all(dir.join("pushed").join("tea-tip")).unwrap();
     assert_eq!(held(CARD, &dir.join("skills"), &dir.join("pushed")), None);
+    // The lamp's own name is told as that, though no skill there has it.
+    let smoke = CARD.replacen("tea-tip", "smoky-air", 1);
+    let why = held(&smoke, &dir.join("skills"), &dir.join("pushed")).unwrap();
+    assert!(why.contains("the lamp's own name"), "{why}");
     // Through the whole of it: the voice is never asked.
     std::fs::create_dir_all(dir.join("skills").join("tea-tip")).unwrap();
     let upload_id = id(CARD.as_bytes());

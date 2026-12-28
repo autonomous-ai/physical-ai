@@ -2169,9 +2169,9 @@ impl World {
 
     /// `call/verdict`: whether a line was for the lamp, once it is settled.
     pub fn verdict(&mut self, verdict: &pai_msgs::CallVerdict, at_us: u64) {
-        // One said again for the line's second reading: another line may have been judged since.
+        // One said again: another line may have been judged since. That it shows somebody heard a warning is new all the same.
         if verdict.again.is_some() {
-            return;
+            return self.grown.happened.heard_a_warning(verdict);
         }
         self.called(verdict, at_us);
         self.judged(verdict, at_us);

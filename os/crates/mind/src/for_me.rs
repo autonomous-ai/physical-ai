@@ -12,7 +12,8 @@
 //! what then happens to the line is the caller's.
 use crate::model::{A_WORD, Ask, Model, Piece, Taken};
 use pai_msgs::{
-    CallKind, FACED_BEFORE_US, HearingLine, SaidBy, SeenTurned, WorldEventKind, WorldView,
+    CallKind, CallVerdict, FACED_BEFORE_US, HearingLine, SaidBy, SaidTo, SeenTurned,
+    WorldEventKind, WorldView,
 };
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -42,6 +43,8 @@ const OR_NOBODY: [(&str, &str); 2] = [
 
 /// A timed reading from the start of the line, with speech on either side of the name.
 pub const CALLER_WORDS: &str = include_str!("caller_words.md");
+/// Whether a line shows that somebody heard the lamp's warning ([`heard_a_warning`]).
+const HEARD_A_WARNING: &str = include_str!("heard_a_warning.md");
 /// Whether what it heard over its own voice was that voice ([`own_words`]).
 const OWN_WORDS: &str = include_str!("own_words.md");
 /// Whether they answer what the lamp asked ([`answers_it`]).
@@ -789,6 +792,37 @@ pub async fn own_words(model: &dyn Model, heard: &Heard) -> bool {
     )
     .await
     .is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
+}
+
+/// Whether `words`, begun after the lamp's `warning`, show that somebody there heard it. `verdict`: whom they were said to.
+pub async fn heard_a_warning(
+    model: &dyn Model,
+    warning: &str,
+    words: &str,
+    verdict: &CallVerdict,
+) -> Result<bool, NoAnswer> {
+    let whom = match verdict.said_to {
+        _ if verdict.to_the_lamp() == Some(true) => "It was said to you.",
+        Some(SaidTo::Person) => "It was said to somebody else.",
+        Some(SaidTo::Phone) => "It was said to somebody on the phone.",
+        Some(SaidTo::Themselves) => "They said it to themselves.",
+        Some(SaidTo::Pet) => "It was said to a pet.",
+        Some(SaidTo::Radio) => "It came from a television, a radio or a song.",
+        Some(SaidTo::Own | SaidTo::Nobody) => "Nobody there said it.",
+        Some(SaidTo::NotKnown) | None => "You don't know whom it was said to.",
+    };
+    let asked = format!(
+        "Your warning: {}\nWhat you heard: {}\n{whom}",
+        quoted(warning),
+        quoted(words)
+    );
+    let ask = Ask::line(HEARD_A_WARNING.trim_end(), &asked, Vec::new());
+    let word = one_word(model, ask.of("whether a warning was heard", A_WORD)).await?;
+    match word.to_lowercase().as_str() {
+        "yes" => Ok(true),
+        "no" => Ok(false),
+        _ => Err(NoAnswer(NoAnswer::ANOTHER_WORD.into())),
+    }
 }
 
 /// Whether the line answers what the lamp asked: asked by itself, and only while nobody has. Among six to choose from the talk's

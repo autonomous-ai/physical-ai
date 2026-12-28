@@ -3,14 +3,15 @@
 # and a soft amber breath, at once, and again until somebody has heard it (#13006,
 # 27 Dec); once a spell. Written to pai-skills' schema
 # (docs/skills.md, "The schema, as pai-skills reads it"). Excluded from the product
-# (`install::NOT_PRODUCT_SKILLS`) until the four real
-# traces (kettle steam, toast, a candle blown out, a match) are recorded and
-# its numbers are decided from them.
+# (`install::NOT_PRODUCT_SKILLS`) until real traces show when it should be
+# silent: a kettle and toast, recorded where somebody makes them anyway. Until
+# then nobody knows how often it would call for nothing. No candle and no match
+# is lit for it.
 needs = ["air", "voice", "body", "light"]
 # Comes with the lamp once measured (docs/skills.md, "Core and installable
 # skills"): on a lamp whose sensor doesn't answer it does nothing.
 kind = "core"
-version = "1.2.0"
+version = "1.3.0"
 
 # What it may read and use, and nothing more: the air, one line, one lift and
 # one light. No `voice/state`: a warning waits for nobody who talks.
@@ -25,13 +26,12 @@ topic = "air/state"
 field = "pm2_5"
 above = 149.95                          # at least 150 ug/m3 (the sensor reads tenths): inside the EPA's "Very Unhealthy"
 rise = { by = 100, within = "3m" }      # at least 100 above the lowest of the 3 minutes before: a sudden rise, not haze
-for = "30s"                             # held 30 s: a match blown out beside the base, or one puff, does nothing
+for = "30s"                             # chosen, never measured. Held 30 s: a match blown out beside the base, or one puff, does nothing
 gap = "10s"                             # one missed reading (every 5 s) does not end it
-rearm = { below = 150, for = "10m" }    # once a spell; again only after 10 minutes under 150
-cooldown = "30m"
+rearm = { below = 150 }                 # once a spell: it calls until the air is under this again, and a new sharp rise after that is a new spell
 # No [quiet]: smoke at night matters most (the first builder's decision,
-# #1684 12:56). It speaks once at its normal volume, on a lamp put to sleep
-# too (contract 0.367), and not on one muted or with its slide closed
+# #1684 12:56). It speaks as loud as the lamp may, on a lamp put to sleep
+# too (contract 0.367, 0.529), and not on one muted or with its slide closed
 # (docs/skills.md, "A say's priority, the voice's turns, and sleep").
 
 [ask]

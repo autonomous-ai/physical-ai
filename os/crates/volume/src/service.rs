@@ -6,6 +6,7 @@
 use crate::{
     caps_service, changes,
     kept_volume::{self as kept, Kept},
+    loud::Loud,
     sound::{Amixer, Mixer, Volume},
     speaker_state, volume_out,
 };
@@ -34,6 +35,8 @@ pub const REPORT_EVERY: Duration = Duration::from_secs(1);
 pub const CARD_ENVIRONMENT: &str = "PAI_MIXER_CARD";
 pub const CONTROL_ENVIRONMENT: &str = "PAI_MIXER_CONTROL";
 
+/// The loudest the lamp may be, in the control's own points.
+const MOST: u8 = 100;
 const ACT: &str = "pai-act.service";
 /// The developer kit's bridge, which reads the level and asks nothing else here.
 const BRIDGE: &str = "pai-bridge.service";
@@ -94,6 +97,16 @@ impl Place {
         let mixer = text(CARD_ENVIRONMENT).zip(text(CONTROL_ENVIRONMENT));
         Ok((mixer.is_some() || kept.is_some()).then_some(Self { bus, mixer, kept }))
     }
+
+    /// The speaker's control, one for the volume and for a warning.
+    pub fn speaker(&self) -> Option<Loud<Amixer>> {
+        let (card, control) = self.mixer.clone()?;
+        Some(Loud::new(
+            Amixer { card, control },
+            MOST,
+            self.kept.as_deref(),
+        ))
+    }
 }
 
 /// The volume and what goes with it.
@@ -107,25 +120,23 @@ pub struct Speaker<M> {
     pub health: Option<pai_bus::Publisher>,
 }
 
-/// Serves `place` until `stop`. An error is one only a fresh start mends (the limits' store).
-pub fn run(place: &Place, stop: &AtomicBool) -> io::Result<()> {
+/// Serves `place` until `stop`, over the control that a warning raises too. An error is one only a fresh start mends (the
+/// limits' store).
+pub fn run(place: &Place, speaker: Option<Loud<Amixer>>, stop: &AtomicBool) -> io::Result<()> {
     let bus = Bus::new(&place.bus)?;
     let mut server = bind(&bus)?;
     serve(
         &mut server,
-        Speaker::open(place, &bus)?,
+        Speaker::open(place, speaker, &bus)?,
         stop,
         &Instant::now,
     )
 }
 
-impl Speaker<Amixer> {
+impl Speaker<Loud<Amixer>> {
     /// What `place` has, with nothing asked of the control yet.
-    pub fn open(place: &Place, bus: &Bus) -> io::Result<Self> {
-        let mut sound = place
-            .mixer
-            .clone()
-            .map(|(card, control)| Volume::new(Amixer { card, control }, 100));
+    pub fn open(place: &Place, speaker: Option<Loud<Amixer>>, bus: &Bus) -> io::Result<Self> {
+        let mut sound = speaker.map(|speaker| Volume::new(speaker, MOST));
         let mut owed = None;
         if let Some(folder) = &place.kept {
             owed = kept::read(folder);
