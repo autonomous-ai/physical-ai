@@ -1,0 +1,68 @@
+11001 pages; the clocks laid on each other by 10930 steps, 0.0 s apart, nine in ten within 0.0 s
+
+## 10:03 to 13:54: 5713 pages
+
+| the line says | checked | wrong | in 100 | and how | clock of the first and the last | couldn't be checked |
+|---|---:|---:|---:|---|---|---:|
+| **that it can't make out sounds** | 134 | 132 | 98.5 | shut, told for under 5 s: the microphone heard 82 · just beginning, told for under 5 s: they had begun, and read a sound before 50 | 10:47 to 13:54 | 0 |
+| that nothing has been said | 9 | 6 | 66.7 | somebody was speaking just then 6 | 10:22 to 12:40 | 0 |
+| that a part doesn't work: eyes | 3 | 1 | 33.3 | it was at work 1 | 13:54 to 13:54 | 0 |
+| **that somebody is here** | 1386 | 106 | 7.6 | no face, no word to it and no hand for over 100 s 106 | 11:11 to 13:40 | 0 |
+| **that a part doesn't work: body** | 119 | 7 | 5.9 | it was at work 7 | 10:45 to 13:54 | 0 |
+| how long ago somebody spoke | 5562 | 4 | 0.1 | it was later 4 | 10:18 to 13:35 | 0 |
+| which light it shows | 5565 | 4 | 0.1 | the person's own light: the level alone, so for under 3 s 2 · the light you asked for: the level alone, so for under 3 s 1 · the light you asked for: right a moment before, so for under 10 s 1 | 10:17 to 12:05 | 148 |
+| that it sees no face | 5572 | 0 | 0.0 |  |  | 0 |
+| for how long somebody has been here | 1280 | 0 | 0.0 |  |  | 0 |
+| that somebody is speaking | 1212 | 0 | 0.0 |  |  | 0 |
+| that it is speaking | 59 | 0 | 0.0 |  |  | 0 |
+| that nobody has answered it | 340 | 0 | 0.0 |  |  | 0 |
+| how many are in view | 33 | 0 | 0.0 |  |  | 0 |
+| for how long somebody has sat there | 123 | 0 | 0.0 |  |  | 0 |
+| how long ago the last face was | 5470 | 0 | 0.0 |  |  | 0 |
+| how its body stands | 5596 | 0 | 0.0 |  |  | 2 |
+| that a part doesn't work: attention | 1 | 0 | 0.0 |  |  | 0 |
+| that a part doesn't work: another | 0 | – | – | | | 163 |
+| that a part doesn't work: tasks | 0 | – | – | | | 5713 |
+
+| told as not working, and was at work | part | for | in its own words | what it last said of itself | what the whole's health last said of it | its topic had been coming for |
+|---|---|---|---|---|---|---|
+| 10:45:18 | body | 2 s | stopped | never heard | never heard | 2345 s |
+| 10:45:20 | body | 4 s | stopped | never heard | never heard | 2347 s |
+| 12:02:33 | body | 0 s | stopped | never heard | never heard | 4582 s |
+| 12:02:35 | body | 2 s | stopped | never heard | never heard | 4585 s |
+| 12:02:38 | body | 5 s | stopped | never heard | never heard | 4587 s |
+| 13:53:58 | body | 1 s | stopped | never heard | never heard | 6631 s |
+| 13:54:01 | body | 4 s | stopped | never heard | never heard | 6633 s |
+| 13:54:28 | eyes | 2 s | has never reported | never heard | never heard | 6682 s |
+
+**Bars:** wrong more than 5 in 100: that it can't make out sounds, that somebody is here, that a part doesn't work: body. Pages with at least one wrong line: 254 of 5713, met (1 in 5).
+
+## 13:55 to 17:55: 5285 pages
+
+| the line says | checked | wrong | in 100 | and how | clock of the first and the last | couldn't be checked |
+|---|---:|---:|---:|---|---|---:|
+| **that it can't make out sounds** | 165 | 165 | 100.0 | just beginning, told for under 5 s: they had begun, and read a sound before 91 · shut, told for under 5 s: the microphone heard 74 | 13:55 to 17:54 | 0 |
+| **that nothing has been said** | 752 | 592 | 78.7 | somebody was speaking just then 590 · somebody spoke, or it did 2 | 15:00 to 17:55 | 0 |
+| that a part doesn't work: body | 21 | 2 | 9.5 | it was at work 2 | 15:07 to 15:07 | 0 |
+| how many are in view | 2011 | 7 | 0.3 | told of fewer 6 · told of more than there were 1 | 16:20 to 16:42 | 1 |
+| that somebody is here | 3265 | 9 | 0.3 | no face, no word to it and no hand for over 100 s 9 | 15:07 to 15:07 | 0 |
+| which light it shows | 4820 | 6 | 0.1 | the light you asked for: the level alone, so for under 10 s 3 · the light you asked for: the colour, so for under 1 min 1 · the light you asked for: the colour, so for under 3 s 1 · the light you asked for: the level alone, so for under 3 s 1 | 14:01 to 17:43 | 465 |
+| that it sees no face | 3006 | 0 | 0.0 |  |  | 0 |
+| how long ago somebody spoke | 3005 | 0 | 0.0 |  |  | 0 |
+| how its body stands | 5265 | 0 | 0.0 |  |  | 0 |
+| that somebody is speaking | 2475 | 0 | 0.0 |  |  | 0 |
+| how long ago the last face was | 2489 | 0 | 0.0 |  |  | 0 |
+| for how long somebody has been here | 3256 | 0 | 0.0 |  |  | 0 |
+| that nobody has answered it | 408 | 0 | 0.0 |  |  | 0 |
+| that it is speaking | 113 | 0 | 0.0 |  |  | 0 |
+| for how long somebody has sat there | 2073 | 0 | 0.0 |  |  | 0 |
+| that a part doesn't work: eyes | 1 | 0 | 0.0 |  |  | 0 |
+| that a part doesn't work: another | 0 | – | – | | | 1 |
+| that a part doesn't work: tasks | 0 | – | – | | | 5285 |
+
+| told as not working, and was at work | part | for | in its own words | what it last said of itself | what the whole's health last said of it | its topic had been coming for |
+|---|---|---|---|---|---|---|
+| 15:07:39 | body | 2 s | stopped | never heard | never heard | 4372 s |
+| 15:07:42 | body | 4 s | stopped | never heard | never heard | 4375 s |
+
+**Bars:** wrong more than 5 in 100: that it can't make out sounds, that nothing has been said. Pages with at least one wrong line: 750 of 5285, met (1 in 5).
