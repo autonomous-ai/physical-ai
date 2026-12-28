@@ -2419,3 +2419,32 @@ fn an_answer_that_a_line_leaves_alone_is_said_to_its_end() {
         assert_eq!(told.contains("user_interrupted"), !said, "{told}");
     }
 }
+
+/// The lamp is put to sleep in the very moment in which a line begins: the speaker has its first sound, and nobody has told
+/// the desk yet that it is heard. It is said to its end, as one that began a moment before. One that hasn't gone out isn't said.
+#[test]
+fn a_line_whose_first_sound_is_out_is_said_to_its_end() {
+    let sleeps = GateMaySay {
+        may: MaySay::Set,
+        ends_before_us: None,
+    };
+    for (out, told) in [
+        (true, vec!["a: begun", "a: Did - - 8"]),
+        (false, vec!["a: Dropped shut pai-gate 0"]),
+    ] {
+        let mut room = Room::new();
+        room.desk.ask(waits("a"), line("t-a")).unwrap();
+        let words = room.desk.sounding().unwrap();
+        while let Some((nth, text)) = words.to_ask() {
+            words.sound(nth, &vec![9; text.len() * 1_600]);
+            words.sounded(nth);
+        }
+        if out {
+            let block = words.way.due().unwrap();
+            room.speaker.comes(&block);
+            words.way.taken(block);
+        }
+        room.desk.may_say(sleeps.clone());
+        assert_eq!(room.steps(300), told);
+    }
+}
