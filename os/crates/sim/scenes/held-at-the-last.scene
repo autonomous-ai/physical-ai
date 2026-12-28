@@ -1,0 +1,11 @@
+# A call begins four seconds before a timer is due, and later the lamp is muted four seconds before another is. Words that were written for
+# their time are for that time alone: after the call, and after the mute, the model is asked anew and told how long ago it was due.
+# Run it with `pai-sim run DIR --kit --full --brain --settings --mind-script held-at-the-last.model.json`.
+0:05 arrive
+0:08 sit
+0:12 say Hey Lamp, set a timer for the rice, forty seconds.
+0:51 phone 1:20
+1:30 say Hey Lamp, set a timer for the bread, forty seconds.
+2:09 mute
+2:40 unmute
+3:05 end

@@ -496,6 +496,8 @@ SCENES = {
     "due-no-model": dict(file="due-no-model.scene", at="10:00", speed=1, run=LOOP + ("--settings", "--mind-script", DUE_NO_MODEL, "--asked-script", os.path.join(SCENE_FILES, "due-no-model.asked.json"))),
     "rings-on-the-phone": dict(file="rings-on-the-phone.scene", at="10:00", speed=1,
                                run=LOOP + ("--settings", "--mind-script", os.path.join(SCENE_FILES, "rings-on-the-phone.model.json"))),
+    "held-at-the-last": dict(file="held-at-the-last.scene", at="10:00", speed=1,
+                             run=LOOP + ("--settings", "--mind-script", os.path.join(SCENE_FILES, "held-at-the-last.model.json"))),
     "news-on-the-phone": dict(file="news-on-the-phone.scene", at="10:00", speed=1,
                               run=LOOP + ("--settings", "--tasks", "--tasks-for", "25", "--mind-script", os.path.join(SCENE_FILES, "news-on-the-phone.model.json"),
                                           "--thought-script", os.path.join(SCENE_FILES, "news-on-the-phone.thought.json"))),
