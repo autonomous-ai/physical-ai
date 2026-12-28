@@ -6340,9 +6340,10 @@ def scene_made_timers(messages, report, args, requests):
         name, wrong = case["timer"], never_begun_again(messages, case)
         kept = [(m, item) for m in nexts for item in m.payload.get("items") or [] if item.get("text") == name]
         # One that somebody spoke over before a letter of it was heard told nobody anything: it is owed still.
-        # In the model's words, or in the lamp's own where those aren't there in time.
+        # In the model's words, or in the lamp's own where those aren't there in time: with its ring the name alone.
         its = (f"your {name} timer is done", f"your timer is done. {name}")
-        told = [m for m in lines if any(words in m.payload["text"].lower() for words in its) and really_said(messages, m)]
+        text = lambda m: m.payload["text"].lower().strip(" .")
+        told = [m for m in lines if (text(m) == name or any(words in text(m) for words in its)) and really_said(messages, m)]
         if not kept:
             one_case(report, name, [f"never set; told {len(told)} time(s)"], "")
             continue
