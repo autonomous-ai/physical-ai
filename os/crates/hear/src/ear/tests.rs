@@ -92,6 +92,23 @@ fn so_far(speech: &[u8], timed: bool) -> Option<String> {
     })
 }
 
+/// How many bytes of sound a request with a WAV file has.
+fn spoken_in(request: &[u8]) -> usize {
+    let at = request.windows(4).position(|four| four == b"data");
+    at.and_then(|at| request.get(at + 4..at + 8))
+        .map_or(0, |size| {
+            u32::from_le_bytes(size.try_into().unwrap()) as usize
+        })
+}
+
+/// What the live reading says of a sound, as the answer to a whole recording.
+fn read_whole(said: &str) -> String {
+    let said: serde_json::Value = serde_json::from_str(said).unwrap();
+    let body = serde_json::json!({"results": {"channels": [said["channel"]]}}).to_string();
+    let length = body.len();
+    format!("HTTP/1.1 200 OK\r\ncontent-length: {length}\r\nconnection: close\r\n\r\n{body}")
+}
+
 /// The language a request asks for.
 fn language_of(asked: &str) -> String {
     let language = asked.split("language=").nth(1).unwrap_or_default();
@@ -103,8 +120,9 @@ fn language_of(asked: &str) -> String {
 
 /// Speech to text that hears each piece as "words", and as "words over its voice" when all of it is from `mic2/over_voice`.
 async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>) {
+    let once = Arc::new(Mutex::new(false));
     while let Ok((socket, _)) = listener.accept().await {
-        let opened = opened.clone();
+        let (opened, broke) = (opened.clone(), once.clone());
         tokio::spawn(async move {
             let (mut language, mut timed) = (String::new(), false);
             // The refusal it never gives is the library's own type.
@@ -129,6 +147,12 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>) {
                     Frame::Binary(sound) => {
                         // As Parakeet does: 0.12 s of each message, and the rest is dropped.
                         let kept = &sound[..sound.len().min(3_840)];
+                        if timed
+                            && kept.contains(&called_beside::BREAKS_OFF)
+                            && !std::mem::replace(&mut broke.lock().unwrap(), true)
+                        {
+                            return;
+                        }
                         samples += kept.len() as u32 / 2;
                         let words = all.len() / 16_000;
                         all.extend_from_slice(kept);
@@ -214,7 +238,11 @@ async fn reading(listener: TcpListener, asked: mpsc::UnboundedSender<(usize, Str
                 } else {
                     "better words"
                 };
-                let _ = socket.write_all(answer(words).as_bytes()).await;
+                // Voices that are told apart by their words have a time for each, as live.
+                let speech = &got[got.len() - spoken_in(&got)..];
+                let answer =
+                    so_far(speech, true).map_or_else(|| answer(words), |said| read_whole(&said));
+                let _ = socket.write_all(answer.as_bytes()).await;
                 break;
             }
         }

@@ -4,7 +4,7 @@ use serde::Deserialize;
 
 /// A result may end this much before the speech it was asked about and still cover it, in seconds: a frame of 20 ms and
 /// a little rounding.
-const COVERED: f64 = 0.05;
+pub const COVERED: f64 = 0.05;
 
 /// One word, and when it was said, in seconds from the stream's first sound.
 #[derive(Clone, Debug, PartialEq)]

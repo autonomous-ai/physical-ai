@@ -6,6 +6,8 @@ use pai_msgs::NameHeard;
 pub const RADIO: u8 = 3;
 pub const CALLER: u8 = 4;
 pub const HURT: u8 = 9;
+/// The live reader of what follows a call goes at this sound.
+pub const BREAKS_OFF: u8 = 11;
 /// The caller beside the radio: the piece has the radio's number, and the caller's voice is told beside it.
 pub const BOTH: u8 = 5;
 /// The radio, and that it is alone in it is told only with the next piece.
@@ -285,8 +287,9 @@ fn who_called_the_lamp_has_finished_though_a_radio_talks_on() {
     let both = [(); 2].map(|()| with.told(|line| line.r#final));
     let (radio, theirs): (Vec<_>, Vec<_>) =
         both.into_iter().partition(|line| line.line == asked.line);
-    assert_eq!(radio[0].words.as_deref(), Some("better words and more"));
     let (radio, theirs) = (&radio[0], &theirs[0]);
+    let news = radio.words.as_deref().unwrap();
+    assert!(news.split(' ').all(|word| word == "news"), "{news}");
     assert_eq!(count(theirs), "call 6");
     assert!(!theirs.words_before_name);
     assert!(theirs.start_us.abs_diff(from_us + 8_000_000) <= 50_000);
@@ -521,6 +524,36 @@ fn a_request_before_the_name_stays_with_the_caller_when_radio_follows() {
     assert_eq!(count(&answer), "call 12");
     assert!(answer.words_before_name);
     with.radio_after(&[&answer]);
+}
+
+/// The reading of what follows a call broke off. The mind says once more that others follow, and it begins anew: until 28 December it
+/// never did, and their line stood open for as long as anybody talked.
+#[test]
+fn a_reading_of_what_follows_that_broke_off_begins_again() {
+    let mut with = WithRadio::new("beside-broke");
+    with.speaks(CALLER, 1_500);
+    let said_us = with.room.clock.unwrap() - 1_000_000;
+    with.name(said_us, false);
+    with.speaks(RADIO, 1_500);
+    with.others_follow();
+    with.speaks(RADIO, 1_000);
+    let first = with.asked();
+    assert!(
+        count(&first).starts_with("call 3 news"),
+        "{}",
+        count(&first)
+    );
+    with.speaks(BREAKS_OFF, 500);
+    with.speaks(RADIO, 2_000);
+    with.others_follow();
+    // Asked anew, of all the words so far.
+    let again = with.told(|line| line.since_name && line.until_us > first.until_us);
+    assert!(
+        count(&again).starts_with("call 3 news"),
+        "{}",
+        count(&again)
+    );
+    assert_eq!(again.line, first.line);
 }
 
 impl WithRadio {
