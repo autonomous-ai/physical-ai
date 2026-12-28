@@ -116,4 +116,7 @@ def told(asked):
 
 
 if __name__ == "__main__":
-    print("\n".join(told(read(sys.stdin))))
+    lines = sys.stdin.readlines()
+    asked = read(lines)
+    print(f"{len(lines)} lines, {sum('pai-speak' in line for line in lines)} of pai-speak, {sum('letters from' in line for line in lines)} of a sentence it asked for, {len(asked)} read")
+    print("\n".join(told(asked)))
