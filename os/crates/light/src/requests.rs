@@ -1443,6 +1443,9 @@ mod tests {
                     by: Some("person".into()),
                     by_ask: Some("stop-1".into()),
                 }),
+                // As `pai-act` gives one back: by whose it is, with no ask of its own.
+                id: None,
+                cause: None,
                 ..ask("pai-act", "a-1", given_back, "blue")
             };
             back.check().unwrap();

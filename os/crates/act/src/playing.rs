@@ -587,7 +587,13 @@ impl Act {
         self.lit = stay;
         let over = over.into_iter().filter(|kept| kept.until_us > shows_us);
         let over = over.collect();
-        self.give_back(&id, over);
+        // Its light ends as the act does.
+        let gone = (went != Went::Did).then(|| pai_msgs::LightGone {
+            why: why.to_owned(),
+            by: by.as_ref().map(|(by, _)| by.clone()),
+            by_ask: by.as_ref().and_then(|(_, ask)| ask.clone()),
+        });
+        self.give_back(&id, over, gone);
         (self.note)(format!("act {id}: over ({went:?} {why})"));
         if let Some(mut ended) = Ended::of(&playing.request) {
             // One that asked for no move and lit the ring was the light's: nobody saw the lamp move. One
@@ -1433,6 +1439,7 @@ mod tests {
         lamp.until("its light is over", |lamp| lamp.lit.len() == 2);
         let of = |n: usize| lamp.lit[n]["claim"]["source"].clone();
         assert_eq!(of(0), of(1));
+        assert_eq!(lamp.lit[1].get("gone"), None, "it was done");
         assert!(lamp.act.lit.is_empty(), "{:?}", lamp.act.lit);
     }
 
@@ -1459,6 +1466,57 @@ mod tests {
         let by = (Some("person".into()), Some("stop-1".into()));
         assert_eq!(lamp.cut_by("a1"), by);
         assert_eq!((lamp.moves(), lamp.lit.len()), (1, 2));
+        let gone = json!({"why": "stopped", "by": "person", "by_ask": "stop-1"});
+        assert_eq!(
+            (lamp.lit[0].get("gone"), &lamp.lit[1]["gone"]),
+            (None, &gone)
+        );
+    }
+
+    /// Somebody stopped it, so the light says so: given back without a word it ends as done, and asked "did
+    /// you do the light?" the lamp said yes. One its asker has enough of was done, and one that is no
+    /// code's to tell is given back all the same.
+    #[test]
+    fn a_light_that_was_stopped_says_so_and_one_taken_back_does_not() {
+        for how in ["stop", "withdraw", "words"] {
+            let mut lamp = Lamp::new(&format!("gone-{how}"), SWAYS);
+            let now = pai_ipc::monotonic_us();
+            let light = json!({"id": "l1", "at_us": now, "cause": "s1", "from": "thought",
+                "action": {"kind": "light", "what": "blue", "args": {"level": 2, "lasts_ms": 20_000}}});
+            lamp.requests.publish_json(now, &light).unwrap();
+            lamp.until("the light", |lamp| lamp.lit.len() == 1);
+            let now = pai_ipc::monotonic_us();
+            match how {
+                "stop" => {
+                    let stop = json!({"id": "stop-1", "at_us": now, "from": "gate", "said_us": now,
+                        "action": {"kind": "stop", "what": "said"}});
+                    let stop: ActRequest = serde_json::from_value(stop).unwrap();
+                    lamp.act.stop(&GateStop::of(&stop).unwrap(), now);
+                }
+                "withdraw" => {
+                    let back = json!({"id": "w1", "at_us": now, "from": "thought",
+                        "action": {"kind": "withdraw", "what": "l1"}});
+                    let back: ActRequest = serde_json::from_value(back).unwrap();
+                    assert_eq!(lamp.act.withdraw(&back, now), Ok(false));
+                }
+                _ => {
+                    let lights = std::mem::take(&mut lamp.act.lit);
+                    let gone = pai_msgs::LightGone {
+                        why: "They said: enough!".into(),
+                        by: None,
+                        by_ask: None,
+                    };
+                    lamp.act.give_back("x-1", lights, Some(gone));
+                }
+            }
+            lamp.until("it is given back", |lamp| lamp.lit.len() == 2);
+            let (lit, back) = (&lamp.lit[0], &lamp.lit[1]);
+            assert_eq!(lit["claim"]["source"], back["claim"]["source"]);
+            assert!(back["claim"]["until_us"].as_u64() <= Some(pai_ipc::monotonic_us()));
+            let gone = (how == "stop")
+                .then(|| json!({"why": "stopped", "by": "person", "by_ask": "stop-1"}));
+            assert_eq!(back.get("gone").cloned(), gone, "{how}");
+        }
     }
 
     /// An act another ask takes the place of says whose: a nod the person asked for, or another act.

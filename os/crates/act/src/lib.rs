@@ -1254,7 +1254,7 @@ impl Act {
         let shows_us = pai_ipc::monotonic_us();
         let over = over.into_iter().filter(|kept| kept.until_us > shows_us);
         let over = over.collect();
-        self.give_back(&request.id, over);
+        self.give_back(&request.id, over, None);
         self.turns.work_over(task);
         // Its act too, which may have let the head go.
         if let Some(playing) = (self.playing).take_if(|playing| playing.request.task == Some(task))
@@ -1334,7 +1334,7 @@ impl Act {
         };
         if let Some(at) = self.lit.iter().position(its) {
             let light = self.lit.remove(at);
-            self.give_back(&request.id, vec![light]);
+            self.give_back(&request.id, vec![light], None);
             return Ok(false);
         }
         let marked = self.phrases.withdraw(id, request.from);
@@ -2089,7 +2089,12 @@ impl Act {
         for light in over.iter().filter(|_| !waits) {
             self.turns.stop_work_of(&light.ask);
         }
-        self.give_back(&stop.id, over);
+        let gone = pai_msgs::LightGone {
+            why: pai_msgs::RobotOutcome::STOPPED.to_owned(),
+            by: Some("person".to_owned()),
+            by_ask: Some(stop.id.clone()),
+        };
+        self.give_back(&stop.id, over, Some(gone));
         if let Some(playing) = self.playing.take() {
             if self.turns.has_head(&playing.request.id) {
                 self.playing = Some(playing);
@@ -2121,8 +2126,9 @@ impl Act {
         }
     }
 
-    /// `lights` are given back for the ask `id`, each at its claim.
-    fn give_back(&mut self, id: &str, lights: Vec<Lit>) {
+    /// `lights` are given back for the ask `id`, each at its claim. `gone` is what ended them before their
+    /// time (contract 0.477); none where whoever asked them has had enough, and then they were done.
+    fn give_back(&mut self, id: &str, lights: Vec<Lit>, gone: Option<pai_msgs::LightGone>) {
         for Lit {
             source,
             priority,
@@ -2140,7 +2146,14 @@ impl Act {
                 back: true,
             };
             if let Err(error) = light_request(id, None, source.as_deref(), shown, priority)
-                .and_then(|request| self.lights.publish_json(pai_ipc::monotonic_us(), &request))
+                .and_then(|mut request| {
+                    request.gone.clone_from(&gone);
+                    // Given back all the same where what ended it is no code.
+                    if request.check().is_err() {
+                        request.gone = None;
+                    }
+                    self.lights.publish_json(pai_ipc::monotonic_us(), &request)
+                })
             {
                 (self.note)(format!("{id}: light not given back: {error}"));
             }
@@ -6810,7 +6823,7 @@ mod tests {
         );
         let now = pai_ipc::monotonic_us();
         let over = still_lit(&mut act.lit, now, now);
-        act.give_back("stop-1", over);
+        act.give_back("stop-1", over, None);
         assert_eq!(
             heard(),
             [named(SOURCE, false, None), named("skill:tea", false, None)]
