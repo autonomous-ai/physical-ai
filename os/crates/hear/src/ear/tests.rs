@@ -309,6 +309,7 @@ impl Room {
             live: service(format!("ws://{at}/listen")),
             by: HeardBy::Parakeet,
             talk: Some(service(format!("ws://{at}/called"))),
+            second: None,
             whole: service(format!("http://{read_at}/listen")),
         };
         let stop = Arc::new(AtomicBool::new(false));
