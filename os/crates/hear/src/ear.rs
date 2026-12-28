@@ -335,9 +335,11 @@ impl Ear {
         }
         if let Some(until_us) = line.until_us {
             self.told_pause = Some((line.line, until_us));
-        } else if line.r#final {
-            self.known_since
-                .extend(self.guessed.take_if(|known| known.of == line.line));
+        } else if line.r#final
+            && let Some(known) = self.guessed.take_if(|known| known.of == line.line)
+        {
+            // It has been told: this goes with the next one, and what is known of it later still finds it.
+            self.known_better(known);
         }
     }
 
@@ -852,7 +854,7 @@ impl Ear {
                                 of: line.clone(),
                                 voice,
                             };
-                            if told && self.lines.has(&line) {
+                            if told && self.lines.waits(&line) {
                                 self.guessed = Some(known);
                             } else {
                                 self.known_better(known);
