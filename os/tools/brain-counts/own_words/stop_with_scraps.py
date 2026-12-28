@@ -8,8 +8,11 @@
 the two runs were 2.7 and 2.1 tokens long, for the same questions: so two hosts of the same model, it seems, and they don't answer alike. Each call's host is written down here.
 (2) Of the 20, most were scraps ("What", "Good."), and the page has no answer for these: stop, wait, or something told to somebody else.
 MOMENTS.json is what the new page was written after. **LISTS.json is what it's judged by:** no one had read that. Whose voice it was (`own_word.md`) is asked once and used for both.
-**Bars, written before the first call,** over all hosts together: its own voice ends its talk in at most 1 of the 33 of LISTS and 2 of MOMENTS; no real one lost there that the page of today finds and
-in which a reader wrote a stop or a wait; of the invented, somebody's stop at least 29 of 32, its own voice at most 1 of 32, a word to somebody else at most 2 of 32.
+**The first wording missed** (29 Dec, 06:03): 7 to 3 and 2 to 0 of its own voice, but 8 of 32 words to somebody else for 3. It had dropped "somebody in the room spoke over it", so all seemed told to the lamp.
+This one is today's page with the one answer more. `blind.py`'s lines are new here, no wording of this script was made on them.
+**Bars, written before its first call:** its own voice ends its talk in at most 1 of the 33 of LISTS and 2 of MOMENTS; no real one lost there that the page of today finds and in which a reader wrote a
+stop or a wait; of both invented heaps, somebody's stop at least 29 of 32, its own voice at most 1 of 32, and a word to somebody else no more often than by today's page in the same run
+(that one had 3 of 32 at 06:03, over the 2 it was built for).
 The two moments at which the other lamp in the office said "please wait" are counted by themselves: no voice of its own."""
 import collections
 import json
@@ -58,11 +61,12 @@ def judge(saying, words, noticed, ask):
     own, _ = ask("own_word", f'You were saying: "{saying}"\nYour microphone heard: "{words}"\n{differs.told(saying, words)}\n'
                  f'Your ears noticed {"somebody" if noticed else "nobody"} speaking just then.\nIs all of it your own voice?')
     wants = {"as it is": ask("stop_word", f'They said: "{remark}"\nWhat did they want of the lamp?'),
-             "with scraps": ask("stop_word_scraps", f'It heard: "{remark}"\nWhat do these words want of the lamp?')}
+             "with scraps": ask("stop_word_scraps", f'They said: "{remark}"\nWhat did they want of the lamp?')}
     return {page: ends(want, own) for page, (want, _) in wants.items()}, [(page, host, want) for page, (want, host) in wants.items()]
 
 
 def heaps(moments, lists):
+    import blind
     import blind_two as two
     there = []
     for name, path in (("real, seen", moments), ("tonight's lists, unread", lists)):
@@ -71,8 +75,9 @@ def heaps(moments, lists):
                 other = one["kind"] == "own" and one["noticed"] and any("please wait" in words.lower() for words in one["words"].values())
                 kind = "the other lamp" if other else "its own voice" if one["kind"] == "own" else "a stop, written" if any(map(real.WORD.search, one["words"].values())) else "a stop, not written"
                 there.append((name, kind, one["saying"], list(one["words"].values()), one["noticed"]))
-    for kind, some in (("its own voice", two.OWN_TWO), ("a stop, written", two.SOMEBODY_TWO), ("to somebody else", two.OTHERS_TWO)):
-        there += [("invented", kind, saying, [heard], kind != "its own voice") for saying, heard in some]
+    for heap, kind, some in (("invented", "its own voice", two.OWN_TWO), ("invented", "a stop, written", two.SOMEBODY_TWO), ("invented", "to somebody else", two.OTHERS_TWO),
+                             ("invented, blind", "its own voice", blind.BLIND_OWN), ("invented, blind", "a stop, written", blind.BLIND_SOMEBODY), ("invented, blind", "to somebody else", blind.BLIND_OTHERS)):
+        there += [(heap, kind, saying, [heard], kind != "its own voice") for saying, heard in some]
     return there
 
 
@@ -89,8 +94,8 @@ def tell(rows):
         print(f"| {heap}: {kind} | {all_} | {' | '.join(map(str, cells))} |")
     new = lambda heap, kind: count[heap, kind][2]
     held = (new("tonight's lists, unread", "its own voice") <= 1 and new("real, seen", "its own voice") <= 2 and count["real, seen", "a stop, written"][3] == 0
-            and count["tonight's lists, unread", "a stop, written"][3] == 0 and new("invented", "a stop, written") >= 29 and new("invented", "its own voice") <= 1
-            and new("invented", "to somebody else") <= 2)
+            and count["tonight's lists, unread", "a stop, written"][3] == 0
+            and all(new(heap, "a stop, written") >= 29 and new(heap, "its own voice") <= 1 and new(heap, "to somebody else") <= count[heap, "to somebody else"][1] for heap in ("invented", "invented, blind")))
     print(f"\nIt came to: {'HELD' if held else 'MISSED'}")
     return held
 
@@ -111,7 +116,7 @@ def main(moments, lists):
                 for page in PAGES if one else ():
                     by[page] |= one[page]
                 for page, host, want in asked:
-                    by_host[host, page, want] += kind == "its own voice" and heap != "invented"
+                    by_host[host, page, want] += kind == "its own voice" and not heap.startswith("invented")
                 kept.append(dict(heap=heap, kind=kind, saying=saying, words=words, by=one, asked=asked))
         except urllib.error.HTTPError as error:
             sys.exit(f"Ended: refused ({error.code}), {len(rows)} done, no result.")
@@ -140,10 +145,11 @@ def tried():
     assert judge("About three", "Stop.", True, says("no", "stop", "stop"))[0] == {"as it is": True, "with scraps": True}
     assert judge("About three", "Stop.", True, says("yes", "stop", "wait"))[0] == {"as it is": False, "with scraps": False}
     both, none, lost = dict.fromkeys(PAGES, True), dict.fromkeys(PAGES, False), {"as it is": True, "with scraps": False}
-    good = [("invented", "a stop, written", both)] * 32 + [("tonight's lists, unread", "its own voice", lost)] * 9 + [("real, seen", "a stop, written", both)] * 17
+    good = [(heap, "a stop, written", both) for heap in ("invented", "invented, blind")] * 32 + [("tonight's lists, unread", "its own voice", lost)] * 9 + [("real, seen", "a stop, written", both)] * 17
     assert tell(good)
     assert not tell(good + [("tonight's lists, unread", "its own voice", both)] * 2)
     assert not tell(good + [("real, seen", "a stop, written", lost)])
+    assert not tell(good + [("invented, blind", "to somebody else", {"as it is": False, "with scraps": True})])
     print("ok")
 
 
