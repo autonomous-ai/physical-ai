@@ -990,13 +990,13 @@ that build could never be promoted. Now:
   release eligible for stable promotion.
 
 `min_updater` remains a signed level, not the build sequence:
-`manifest::UPDATER` is 20 (2 reads models, 3 settings, 4 image, 5 reset plans,
+`manifest::UPDATER` is 21 (2 reads models, 3 settings, 4 image, 5 reset plans,
 6 product service units, 7 a part's templates, sockets and timers, 8 a
 product unit the lamp lacks added, 9 the switch in the build's own order,
 which every product build asks for: `ORDER_UPDATER`, #4582, 10 the Skills
 Store's switch file among the settings: `STORE_ENV_UPDATER`, 11 the models
 switch file among the settings: `MODELS_ENV_UPDATER`, 12 lamp-update's own
-switch file among the settings: `UPDATE_ENV_UPDATER`, #6607, 13 the factory's acceleration drop-in admitted and moved aside, which every product build asks for since: `ACCELERATION_UPDATER`, #7946; 14 adds the developer Bridge unit and lifecycle: `DEVELOPER_KIT_UPDATER`, #9438; 15 the HAT v2 kit's privacy drop-in admitted and kept, which every product build asks for since: `HATV2_DEV_PRIVACY_UPDATER`, #9865. Level 16 distinguishes missing parts from skill errors; 17 authenticated rollout of the renamed product; 18 #12550's fixes, the old layout's first update read at once and the voice started again, which every renamed build asks for so a lamp already on 17 climbs to them first, R12e on #12192; 19 `update/status` says what stopped a round, `detail`, #12845; 20 the hardware parts' image files, which every renamed build asks for since, so a lamp on 19 or older climbs before it reads one: `manifest::PARTS_UPDATER`, `rollout::LEVEL`, #12862). With its product deploy tree, this workflow now
+switch file among the settings: `UPDATE_ENV_UPDATER`, #6607, 13 the factory's acceleration drop-in admitted and moved aside, which every product build asks for since: `ACCELERATION_UPDATER`, #7946; 14 adds the developer Bridge unit and lifecycle: `DEVELOPER_KIT_UPDATER`, #9438; 15 the HAT v2 kit's privacy drop-in admitted and kept, which every product build asks for since: `HATV2_DEV_PRIVACY_UPDATER`, #9865. Level 16 distinguishes missing parts from skill errors; 17 authenticated rollout of the renamed product; 18 #12550's fixes, the old layout's first update read at once and the voice started again, which every renamed build asks for so a lamp already on 17 climbs to them first, R12e on #12192; 19 `update/status` says what stopped a round, `detail`, #12845; 20 the hardware parts' image files, which every renamed build asks for since, so a lamp on 19 or older climbs before it reads one: `manifest::PARTS_UPDATER`, #12862; 21 a private question to the new voice before the switch and the old voice taken off only after a later boot, which every renamed build asks for since: `rollout::LEVEL`, `manifest::NO_OLD_VOICE_UPDATER`). With its product deploy tree, this workflow now
 carries ordinary service templates, allowlisted settings and the reset plan
 by default. Models and image inputs remain separate; publication does not
 enable their lamp switches. The manifest CLI can specify `--min-updater N`;
@@ -1994,7 +1994,7 @@ same name before and after the grant reads apart.
 | `other` | anything else |
 
 **Level 19** is the first updater that says `detail`.
-Every renamed build asks for it or newer (`rollout::LEVEL`, 20 since #12862), so a lamp on 17 or 18 takes this updater
+Every renamed build asks for it or newer (`rollout::LEVEL`, 21 since the old voice's removal), so a lamp on 17 or 18 takes this updater
 first, without a grant, even while its product switch is still refused, and
 then says why.
 
@@ -2831,7 +2831,7 @@ A build can carry the models its parts read (`models.rs`, #1680): a
 an optional `archive` for a file inside a pinned `.tgz`).
 `lamp-update manifest --models deploy/product/models.json` writes it and
 raises `min_updater` to 2 (`manifest::MODELS_UPDATER`), so an updater from
-before the field climbs first. The current `UPDATER` is 20; a build with the product's units raises the floor to 16 (`manifest::SKILL_PARTS_UPDATER`, so older updaters take the new skill check first), past the HAT v2 privacy drop-in (15, `manifest::HATV2_DEV_PRIVACY_UPDATER`, #9865), the factory's acceleration drop-in (13, `manifest::ACCELERATION_UPDATER`, #7946), the switch in the build's own order (9), their service units (6), a part's templates, sockets and timers (7) and the units it adds (8): see "Every lamp switches in its build's order". A manifest
+before the field climbs first. The current `UPDATER` is 21; a build with the product's units raises the floor to 16 (`manifest::SKILL_PARTS_UPDATER`, so older updaters take the new skill check first), past the HAT v2 privacy drop-in (15, `manifest::HATV2_DEV_PRIVACY_UPDATER`, #9865), the factory's acceleration drop-in (13, `manifest::ACCELERATION_UPDATER`, #7946), the switch in the build's own order (9), their service units (6), a part's templates, sockets and timers (7) and the units it adds (8): see "Every lamp switches in its build's order". A manifest
 without models doesn't write the field and is byte for byte what it was.
 Product model and voice notice destinations in `deploy/product/models.json`
 are under `/opt/pai/`. Their download URLs, sizes, archive members and digests
@@ -3303,7 +3303,7 @@ production key after any round on the channel, because every round writes the
 file again. A test-environment Store check needs a lamp off the channel. Settings alone need
 `min_updater` 3 (`manifest::SETTINGS_UPDATER`); `--settings on` also carries
 the reset plan described below and therefore raises the floor to 5
-(`manifest::RESET_PLAN_UPDATER`). The current `UPDATER` is 20; a build with the product's units raises the floor to 16 (`manifest::SKILL_PARTS_UPDATER`, so older updaters take the new skill check first), past the HAT v2 privacy drop-in (15, `manifest::HATV2_DEV_PRIVACY_UPDATER`, #9865), the factory's acceleration drop-in (13, `manifest::ACCELERATION_UPDATER`, #7946), the switch in the build's own order (9), their service units (6), a part's templates, sockets and timers (7) and the units it adds (8): see "Every lamp switches in its build's order".
+(`manifest::RESET_PLAN_UPDATER`). The current `UPDATER` is 21; a build with the product's units raises the floor to 16 (`manifest::SKILL_PARTS_UPDATER`, so older updaters take the new skill check first), past the HAT v2 privacy drop-in (15, `manifest::HATV2_DEV_PRIVACY_UPDATER`, #9865), the factory's acceleration drop-in (13, `manifest::ACCELERATION_UPDATER`, #7946), the switch in the build's own order (9), their service units (6), a part's templates, sockets and timers (7) and the units it adds (8): see "Every lamp switches in its build's order".
 A manifest without settings doesn't write the field. A path must be
 `/etc/pai/records.json`, `/etc/tmpfiles.d/pai.conf`,
 `/etc/pai/skills/store.env` (from updater 10), `/etc/lampOS/models.env`
@@ -3664,7 +3664,7 @@ by install as "this lamp's own" and never carried by a round.
 - **Carried.** `lamp-update manifest --settings on` also writes
   `reset_plan`, the fixture `crates/setup/fixtures/reset-plan-product.json`
   as one setting (`install::reset_plan_setting`), 0644, and raises
-  `min_updater` to 5 (`manifest::RESET_PLAN_UPDATER`). `UPDATER` is 20. It
+  `min_updater` to 5 (`manifest::RESET_PLAN_UPDATER`). `UPDATER` is 21. It
   is a field of its own, not in `settings`, for the image's reason: a
   lamp-update-back from before it refuses a setting path it doesn't know,
   and passes over a field it doesn't know. Its path must be the plan's,

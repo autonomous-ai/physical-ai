@@ -16,6 +16,15 @@ use std::{
 pub(crate) mod query;
 
 pub trait Systemd {
+    /// Boot the candidate in a separate service manager with no devices.
+    fn private_voice(
+        &mut self,
+        _parts: &BTreeMap<&str, PathBuf>,
+        _sequence: u64,
+        _quiet: &mut dyn FnMut() -> bool,
+    ) -> Result<(), String> {
+        Err("no private voice guest".into())
+    }
     /// Full, untruncated service inventory. Refuse migration if unavailable.
     fn service_inventory(&mut self) -> Result<String, String> {
         Err("service inventory unavailable".into())
@@ -159,6 +168,10 @@ pub trait Ears {
     fn listen(&mut self, wait: Duration) -> Vec<Heard>;
     /// The lamp's health, if it is published and has not expired.
     fn health(&mut self) -> Option<Health>;
+    /// A report made since the switch. A stand-in without a bus proves nothing.
+    fn answering(&mut self, _since: u64, _former: bool) -> bool {
+        false
+    }
 }
 
 pub trait Disk {
@@ -212,6 +225,14 @@ fn stopped_instance(text: &str, unit: &str) -> bool {
 }
 
 impl Systemd for Systemctl {
+    fn private_voice(
+        &mut self,
+        parts: &BTreeMap<&str, PathBuf>,
+        sequence: u64,
+        quiet: &mut dyn FnMut() -> bool,
+    ) -> Result<(), String> {
+        crate::round::question::run(parts, sequence, quiet)
+    }
     fn service_inventory(&mut self) -> Result<String, String> {
         output_within(
             Command::new("systemctl")
@@ -974,6 +995,52 @@ impl Ears for BusEars {
                 return heard;
             }
         }
+    }
+
+    fn answering(&mut self, since: u64, former: bool) -> bool {
+        let Some(bus) = &self.bus else { return false };
+        let now = pai_bus::monotonic_us();
+        // Read by name: this updater is older than some of the types the
+        // candidate publishes.
+        let fresh = |topic: &str, age: Duration| {
+            bus.latest(topic).ok().flatten().filter(|m| {
+                !m.expired
+                    && (since..=now).contains(&m.header.at_us)
+                    && now - m.header.at_us <= age.as_micros() as u64
+            })
+        };
+        let json = |topic: &str, age: Duration| {
+            fresh(topic, age).and_then(|m| m.parse::<serde_json::Value>().ok())
+        };
+        let Some(gate) = json("gate/senses", Duration::from_millis(1_500)) else {
+            return false;
+        };
+        let Some(open) = gate["open"].as_bool() else {
+            return false;
+        };
+        // A closed slide or mute deliberately prevents hearing. Never
+        // open either to run the watch.
+        if !open {
+            return gate["why"] == "slide"
+                || json("gate/muted", crate::quiet::STATE_LASTS)
+                    .is_some_and(|mute| mute["muted"] == true);
+        }
+        let speaks = fresh(VoiceState::TOPIC, crate::quiet::STATE_LASTS)
+            .is_some_and(|m| m.parse::<VoiceState>().is_ok());
+        if former || !speaks {
+            return speaks;
+        }
+        let Some(view) = json("world/state", crate::quiet::STATE_LASTS) else {
+            return false;
+        };
+        if let Some(ready) = view.pointer("/self/ready") {
+            return ready.as_bool() == Some(true);
+        }
+        // Earlier World has no ready field. Require its sources directly.
+        json("talk/state", Duration::from_secs(3)).is_some()
+            && json("hearing/heard", Duration::from_secs(1))
+                .and_then(|heard| heard["until_us"].as_u64())
+                .is_some_and(|until| until > since && until <= now && now - until <= 1_000_000)
     }
 
     fn health(&mut self) -> Option<Health> {

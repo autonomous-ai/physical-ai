@@ -1006,12 +1006,14 @@ mod tests {
         )
         .unwrap();
         assert_eq!(made.image, image);
-        assert_eq!(made.min_updater, Some(manifest::PARTS_UPDATER));
+        // Every product build asks the newest level, which reads parts files.
+        const { assert!(crate::rollout::LEVEL >= manifest::PARTS_UPDATER) };
+        assert_eq!(made.min_updater, Some(crate::rollout::LEVEL));
         let written = fs::read(out.join("manifest.json")).unwrap();
         let too_old = manifest::too_old(&written, manifest::PARTS_UPDATER - 1).unwrap();
-        assert_eq!(too_old.needed, manifest::PARTS_UPDATER);
+        assert_eq!(too_old.needed, crate::rollout::LEVEL);
         assert_eq!(too_old.carried.unwrap().name, "lamp-update");
-        assert!(manifest::too_old(&written, manifest::PARTS_UPDATER).is_none());
+        assert!(manifest::too_old(&written, crate::rollout::LEVEL).is_none());
     }
 
     /// Every unit a build carries for a dev lamp by name (`deploy/lamp-*/`

@@ -32,7 +32,9 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 # The product skills' folder: a round places the build's own there (lampOS/docs/updates.md);
 # and lamp-skills' state folder, where a round keeps the core skills turned on (its `on`).
-ReadWritePaths=/opt/lampOS /etc/systemd/system -/var/lib/lampOS/skills -/var/lib/lampos-skills-state -/run/lampos-bus
+# /opt/pai: the old voice is taken off under it (level 21). No round switches this unit, so this line is
+# only an image's made from here on; a moved lamp has the move's drop-in.
+ReadWritePaths=/opt/lampOS -/opt/pai /etc/systemd/system -/var/lib/lampOS/skills -/var/lib/lampos-skills-state -/run/lampos-bus
 ProtectHome=yes
 PrivateTmp=yes
 StateDirectory=lampos-update

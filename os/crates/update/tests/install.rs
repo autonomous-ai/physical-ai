@@ -10939,3 +10939,16 @@ fn reject_bad_robot_inputs_before_installing_product_files() {
     assert!(!lamp.on("/opt/pai/voice/current").exists());
     assert!(!lamp.on("/etc/systemd/system/pai-voice.service").exists());
 }
+
+/// Level 21 takes the old voice off under `/opt/pai`. On a lamp whose move
+/// wrote no drop-in, only the updater's own unit opens it.
+#[test]
+fn the_updaters_own_unit_may_write_under_opt_pai() {
+    let unit = include_str!("../../../deploy/product/lamp-update.service");
+    let writable = unit
+        .lines()
+        .filter_map(|line| line.strip_prefix("ReadWritePaths="))
+        .flat_map(str::split_whitespace)
+        .collect::<Vec<_>>();
+    assert!(writable.contains(&"-/opt/pai"), "{writable:?}");
+}

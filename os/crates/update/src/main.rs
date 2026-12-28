@@ -2511,7 +2511,10 @@ mod own_unit_line_tests {
     #[test]
     fn the_updaters_own_sandbox_is_still_the_7071_images() {
         assert_eq!(round::OWN_UNIT, "lamp-update.service");
-        let sandbox: Vec<&str> = PRODUCT_UNIT
+        // Level 21's /opt/pai is for images made from here on; a shipped
+        // lamp has it by the move's drop-in alone, so it is left out here.
+        let now = PRODUCT_UNIT.replace(" -/opt/pai ", " ");
+        let sandbox: Vec<&str> = now
             .lines()
             .filter(|line| {
                 SANDBOX_7071
