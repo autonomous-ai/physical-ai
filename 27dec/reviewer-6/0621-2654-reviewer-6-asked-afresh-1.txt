@@ -1,0 +1,37 @@
+the first look, with how it sounded: whole middle 13 · whole done 107 · broken off middle 57 · broken off done 3
+
+of those that were "middle" there:
+
+| | done | ask | stays open |
+|---|---:|---:|---:|
+| whole, the second look, today | 1 | 0 | 12 |
+| whole, the second look, afresh | 7 | 0 | 6 |
+| whole, the second look, afresh, and its sound | 6 | 0 | 7 |
+| whole, the fifth look, today | 0 | 1 | 12 |
+| whole, the fifth look, afresh | 8 | 0 | 5 |
+| whole, the fifth look, afresh, and its sound | 5 | 0 | 8 |
+| broken off, the second look, today | 0 | 0 | 57 |
+| broken off, the second look, afresh | 2 | 0 | 55 |
+| broken off, the second look, afresh, and its sound | 2 | 0 | 55 |
+| broken off, the fifth look, today | 0 | 3 | 54 |
+| broken off, the fifth look, afresh | 3 | 0 | 54 |
+| broken off, the fifth look, afresh, and its sound | 0 | 0 | 57 |
+
+| let go at one of the two looks | today | afresh | afresh, and its sound |
+|---|---:|---:|---:|
+| whole | 2 of 13 | 9 of 13 | 7 of 13 |
+| broken off | 3 of 57 | 3 of 57 | 2 of 57 |
+
+still open, whole, afresh, and its sound: The second one, (8) · Hey Lamp, what was the name of the film we talked about yesterday, (38) · My brother is coming on Friday and he's bringing the dog, (17) · Why did the Romans build their roads so straight, (17) · The left one, (30) · And of owls, (28)
+
+still open, whole, today: Hey Lamp, what was the name of the film we talked about yesterday, (38) · My brother is coming on Friday and he's bringing the dog, (17) · Why did the Romans build their roads so straight, (17) · The left one, (30) · I can't find my keys and I have to leave in five minutes, (32) · Do cats really always land on their feet, (13) · Where, (97) · And on Saturdays, (92) · A bit darker, (12) · And of owls, (28) · And in Europe, (90)
+
+still open, whole, afresh: Hey Lamp, what was the name of the film we talked about yesterday, (38) · Where, (97) · And on Saturdays, (92) · And in Europe, (90)
+
+let go, broken off, today: I was wondering whether you could. (3) · Hey Lamp, let me think, it was. (15) · And what does it. (18)
+
+let go, broken off, afresh: My sister and I were going to. (29) · Turn the light to a kind of. (31) · And who came. (12)
+
+let go, broken off, afresh, and its sound: My sister and I were going to. (29) · And how many of them. (27)
+
+600 calls, 0 asked twice
