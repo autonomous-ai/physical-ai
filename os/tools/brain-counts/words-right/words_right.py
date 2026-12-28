@@ -159,7 +159,10 @@ def played(list_name, file):
                         at = max(first, at or first)
                 return " ".join(parts), None if at is None else at - end
             by = lambda e: (e.get("sound") or {}).get("heard_by")
+            verdicts = [e["b"] for e in events if e["t"] == "call/verdict" and e["b"].get("line") in mine]
+            ends = [e["b"].get("over") for e in events if e["t"] == "mind/decision" and e["b"].get("cause") == "line" and e["b"].get("cause_id") in mine]
             yield dict(list=list_name, id=case.get("id"), voice=s.get("voice"), at=begin, said=words, kind=kind(s, words, begin - before, state == "speaking", str(case.get("id"))),
+                       as_stop=any(v.get("kind") in ("stop", "pause") for v in verdicts), cut="cut" in ends, answered=bool({"cut", "whole"} & set(ends)),
                        lines=len(mine), unknown=any(e["b"].get("words_unknown") for e in told),
                        ends=put(lambda b: b.get("again") != "coming"),
                        parakeet=put(lambda b: by(b) == "parakeet"), nova=put(lambda b: by(b) == "nova"))
@@ -207,6 +210,8 @@ def main(arguments):
     show("pai-hear, the words that count", plays, "ends", True)
     show("Parakeet, the first words", plays, "parakeet", False)
     show("Nova, the better words", plays, "nova", False)
+    calls = [p for p in plays if CALL.match(p["said"])]
+    print(f"\nof {len(calls)} calls by name: judged a stop or a wait {sum(p['as_stop'] for p in calls)}, answered aloud {sum(p['answered'] for p in calls)}, that answer broken off {sum(p['cut'] for p in calls)}")
     both = [p for p in plays if p["parakeet"][0] and p["nova"][0]]
     a, b = ([judge(p[k][0], p["said"])[0] == "right" for p in both] for k in ("parakeet", "nova"))
     print(f"\nboth had it, {len(both)}: right both {sum(x and y for x, y in zip(a, b))}, Parakeet alone {sum(x and not y for x, y in zip(a, b))}, Nova alone {sum(y and not x for x, y in zip(a, b))}")

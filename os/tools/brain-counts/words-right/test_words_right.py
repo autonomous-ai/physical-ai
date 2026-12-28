@@ -48,7 +48,9 @@ class Words(unittest.TestCase):
             # First words wrong, the better ones right and later; a line from before is nobody's.
             {"id": "1", "said": [said(100_000, 102_000, "Hey Lamp, what time is it?")], "events": [
                 line(99_000, "old", "something else"), line(102_400, "a", "Hey Lamb, what time is?", again="coming", final=True),
-                line(103_000, "old", "something else still"), line(103_200, "a", "Hey Lamp, what time is it?", "nova", again="better", final=True)]},
+                line(103_000, "old", "something else still"), line(103_200, "a", "Hey Lamp, what time is it?", "nova", again="better", final=True),
+                {"at": 103_300, "t": "call/verdict", "b": {"line": "a", "kind": "pause", "settled": True}},
+                {"at": 104_000, "t": "mind/decision", "b": {"cause": "line", "cause_id": "a", "over": "cut"}}]},
             # Into its own words, heard as two lines; the second play has none.
             {"id": "2", "said": [said(110_000, 112_000, "turn the light down a little"), said(120_000, 121_000, "thank you")], "events": [
                 {"at": 109_000, "t": "voice/state", "b": {"state": "speaking"}}, {"at": 115_000, "t": "voice/state", "b": {"state": "listening"}},
@@ -70,6 +72,7 @@ class Words(unittest.TestCase):
             self.assertIn("| all | 3 | 2 (66)", told.getvalue())
             self.assertIn("| 1 of 1 | 1 | 0.85 s", told.getvalue())
             self.assertIn("| one 2 | Karen | a word or two | 0 | thank you | 0 | - | - |", told.getvalue())
+            self.assertIn("of 1 calls by name: judged a stop or a wait 1, answered aloud 1, that answer broken off 1", told.getvalue())
             self.assertNotIn("light down", told.getvalue())
 
 
