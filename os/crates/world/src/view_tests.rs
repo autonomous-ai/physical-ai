@@ -1326,6 +1326,196 @@ fn nobody_in_view_and_somebody_heard_are_two_facts() {
     }
 }
 
+/// By a line's better words `pai-mind` finds that it wasn't for the lamp, some moments after it had said so: seven times on 28
+/// December (Builder 2b on #13038). Its last word stands in the list, and nobody is there who was only there by that line.
+/// Whoever was heard before it, or laid a hand on it since, still is, and the word said again changes nothing.
+#[test]
+fn a_line_that_was_not_for_the_lamp_after_all_is_taken_back() {
+    let taken_back = |line: &str, open: bool, at: u64| {
+        let mut word = verdict(line, open, true, at);
+        word["again"] = json!("had");
+        word
+    };
+    for (case, stays) in [
+        ("alone", false),
+        ("said again", true),
+        ("one before", true),
+        ("a hand since", true),
+    ] {
+        let mut run = Replay::new();
+        run.presence(T0, true, 0);
+        run.world.view(T0, false);
+        for s in 1..=100 {
+            run.presence(T0 + s * S, false, s as u32);
+            run.world.view(T0 + s * S, false);
+        }
+        let mut at = T0 + 100 * S;
+        let nobody = run.world.view(at, false).here.unwrap();
+        assert!(!run.world.view(at, false).here.unwrap().someone);
+        if case == "one before" {
+            hears(&mut run, "l-0", at, &[]);
+            at += 5 * S;
+            run.presence(at, false, 105);
+        }
+        hears(&mut run, "l-1", at, &[]);
+        at += 4 * S;
+        run.presence(at, false, 109);
+        let view = run.world.view(at, false);
+        assert!(view.here.unwrap().someone, "{case}: told as said to it");
+        let last = |run: &mut Replay| {
+            let list = run.world.happened();
+            let line = |entry: &&pai_msgs::Happened| {
+                entry.heard.is_some() && entry.r#ref.as_deref() == Some("l-1")
+            };
+            let to_it = list.to_the_lamp(list.entries.iter().find(line).unwrap());
+            (to_it, list.entries.len())
+        };
+        let (was, entries) = last(&mut run);
+        assert_eq!(was, Some(true), "{case}");
+        if case == "a hand since" {
+            run.world.somebody_felt(at);
+        }
+        run.kinds();
+        at += S;
+        run.presence(at, false, 110);
+        run.feed(
+            Input::Verdict,
+            "mind",
+            at,
+            taken_back("l-1", case == "said again", at),
+        );
+        let view = run.world.view(at, false);
+        let here = view.here.unwrap();
+        assert_eq!(here.someone, stays, "{case}");
+        if !stays {
+            assert_eq!(here, nobody, "as it was");
+            assert!(!run.kinds().contains(&WorldEventKind::Left), "nobody left");
+        }
+        let again = case == "said again";
+        assert_eq!(
+            last(&mut run),
+            (Some(again), entries + usize::from(!again)),
+            "{case}"
+        );
+        let newest = view.signals.unwrap().verdict.unwrap();
+        assert_eq!(newest.to_the_lamp(), Some(again), "{case}");
+        assert_eq!(run.counts.unreadable, 0);
+        // Once more, as an event may be lost.
+        run.feed(
+            Input::Verdict,
+            "mind",
+            at + S,
+            taken_back("l-1", again, at + S),
+        );
+        assert_eq!(
+            last(&mut run),
+            (Some(again), entries + usize::from(!again)),
+            "{case}"
+        );
+    }
+    // Who comes near after it has come, as after any empty minute.
+    let mut run = Replay::new();
+    for s in 0..=100 {
+        run.presence(T0 + s * S, s == 0, s as u32);
+        run.world.view(T0 + s * S, false);
+    }
+    hears(&mut run, "l-1", T0 + 100 * S, &[]);
+    let at = T0 + 104 * S;
+    run.presence(at, false, 104);
+    run.feed(Input::Verdict, "mind", at, taken_back("l-1", false, at));
+    assert!(!at_it(&mut run, at).0);
+    let near = json!({"faces": [face_json("f1", 0.3, true, None)]});
+    run.feed(Input::Faces, "eyes", at + S, near);
+    run.presence(at + S, true, 0);
+    assert_eq!(
+        at_it(&mut run, at + S),
+        (true, vec![WorldEventKind::Arrived])
+    );
+    // Somebody is across the room, and a short one is known to be for the lamp before it is known whether they said it: both steps
+    // are its own. Called by its name it held a talk open, which is over too.
+    for mouth in ["no", "yes"] {
+        let mut run = Replay::new();
+        let start = T0 + 100 * S;
+        let far =
+            |mouth: &str, at: u64| json!({"faces": [lips_json("f1", 0.06, false, mouth, at)]});
+        for s in 0..100 {
+            run.presence(T0 + s * S, true, 0);
+            run.feed(Input::Faces, "eyes", T0 + s * S, far("no", T0 + s * S));
+            run.world.view(T0 + s * S, false);
+        }
+        let mut there = Vec::new();
+        for tenth in 0..=30 {
+            let now = start + tenth * 100 * MS;
+            match tenth {
+                0..9 => at_the_line(&mut run, "l-1", "speaking", start, now),
+                9 => {
+                    at_the_line(&mut run, "l-1", "ended", now, now);
+                    run.feed(
+                        Input::HearingLine,
+                        "hear",
+                        now,
+                        over("l-1", Some("hey lamp"), start),
+                    );
+                }
+                12 => {
+                    run.feed(Input::Verdict, "mind", now, called_by_name("l-1", now));
+                    run.feed(Input::Verdict, "mind", now, verdict("l-1", true, true, now));
+                }
+                30 => drop(run.feed(Input::Verdict, "mind", now, taken_back("l-1", false, now))),
+                _ => {}
+            }
+            run.presence(now, true, 0);
+            let read = if tenth < 17 { "unknown" } else { mouth };
+            run.feed(Input::Faces, "eyes", now, far(read, start + S));
+            let view = run.world.view(now, false);
+            let here = view.here.unwrap();
+            there.push((
+                here.someone,
+                here.heard_us.is_some(),
+                view.state.conversation_open,
+            ));
+        }
+        assert_eq!(there[10], (false, false, false), "across the room");
+        assert_eq!(there[12], (true, false, true), "it was for the lamp");
+        assert_eq!(
+            there[29],
+            (true, mouth == "no", true),
+            "said by nobody in view, or by them"
+        );
+        assert_eq!(there[30], (false, false, false), "{mouth}");
+    }
+    // People talk to each other, and one line of theirs was taken for one to the lamp: the room is as busy as before.
+    let mut run = Replay::new();
+    let room = |run: &mut Replay, at: u64| run.world.view(at, false).state.room;
+    for (n, open) in [false, false, false, true].into_iter().enumerate() {
+        let (line, at) = (format!("l-{n}"), T0 + n as u64 * 5 * S);
+        let over = hears_until(&mut run, &line, at, &[]);
+        run.feed(
+            Input::Verdict,
+            "mind",
+            over,
+            verdict(&line, open, true, over),
+        );
+        let busy = room(&mut run, over) == pai_msgs::Room::Busy;
+        assert_eq!(busy, n >= 2, "{n}");
+    }
+    let judged = T0 + 17_600 * MS;
+    let at = judged + 5 * S;
+    run.feed(Input::Verdict, "mind", at, taken_back("l-3", false, at));
+    assert_eq!(room(&mut run, judged + 62 * S), pai_msgs::Room::Busy);
+    // Another line was judged since: what the lamp goes by now is that one's.
+    let mut run = Replay::new();
+    run.presence(T0, false, 100);
+    hears(&mut run, "l-1", T0, &[]);
+    hears(&mut run, "l-2", T0 + 5 * S, &[]);
+    let at = T0 + 10 * S;
+    run.presence(at, false, 110);
+    run.feed(Input::Verdict, "mind", at, taken_back("l-1", false, at));
+    let view = run.world.view(at, false);
+    assert!(view.here.unwrap().someone);
+    assert_eq!(view.signals.unwrap().verdict.unwrap().line, "l-2");
+}
+
 /// Whether somebody is at the lamp once `at` is over, and what of coming and leaving was told since the last time.
 fn at_it(run: &mut Replay, at: u64) -> (bool, Vec<WorldEventKind>) {
     let here = run.world.view(at, false).here.unwrap().someone;
