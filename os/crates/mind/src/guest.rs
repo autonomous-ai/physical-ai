@@ -106,6 +106,13 @@ fn told(world: &Value, to: impl Fn(&str) -> Option<To>, forgot_us: u64) -> Optio
     (!lines.is_empty()).then_some(Talk(lines))
 }
 
+/// Whether both are so. The first that isn't ends it: a warning with its yes doesn't wait for another answer (Rooms 16 on
+/// #13038, 28 Dec).
+async fn both(one: impl Future<Output = bool>, other: impl Future<Output = bool>) -> bool {
+    let so = |it: bool| it.then_some(()).ok_or(());
+    tokio::try_join!(async { so(one.await) }, async { so(other.await) }).is_ok()
+}
+
 impl Mind {
     /// `line` was said `to` them, as the judge has it.
     pub(crate) fn was_said_to(&self, line: &str, to: To) {
@@ -285,14 +292,13 @@ impl Mind {
             }
             let draft = async {
                 match wish == Some(words) {
-                    true => guest,
-                    false => self.check_draft(guest, words, until).await,
+                    true => true,
+                    false => self.check_draft(guest, words, until).await.can_wait,
                 }
             };
             let means = format!("The lamp means to say: {}", quoted(words));
             let danger = Self::guest_word(self.guest_ask(IN_DANGER, means), until);
-            let (guest, danger) = tokio::join!(draft, danger);
-            guest.can_wait && danger.as_deref() == Some("no")
+            both(draft, async { danger.await.as_deref() == Some("no") }).await
         };
         !tokio::time::timeout_at(until.into(), can_wait)
             .await

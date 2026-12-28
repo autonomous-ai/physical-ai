@@ -26264,6 +26264,8 @@ async fn only_what_may_hurt_and_cant_wait_goes_over_others_talk() {
         ("may hurt, can wait", "no", "yes", &["no", "no"][..], false),
         ("the words can't wait", "no", "yes", &["yes", "no"], true),
         ("the words are a danger", "no", "yes", &["no", "yes"], true),
+        ("they can't, no other word", "no", "yes", &["yes", ""], true),
+        ("a danger, no other word", "no", "yes", &["", "yes"], true),
         ("nobody says if they can", "no", "yes", &["", "no"], true),
         ("nobody says if a danger", "no", "yes", &["no", ""], true),
         ("may hurt, can't wait", "yes", "yes", &[], true),
@@ -26286,8 +26288,15 @@ async fn only_what_may_hurt_and_cant_wait_goes_over_others_talk() {
         }]}}));
         let talk = json!({"id": "s-7-1", "what": "ask who that is"});
         let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
-        let by = std::time::Instant::now() + Duration::from_secs(1);
+        // One yes is enough: the other answer never comes, and nobody waits for it.
+        let enough = words.contains(&"yes");
+        let began = std::time::Instant::now();
+        let by = began + Duration::from_secs(if enough { 10 } else { 1 });
         let decision = mind.talk_by(talk, by, |_| {}).await;
+        assert!(
+            !enough || began.elapsed() < Duration::from_secs(5),
+            "{what}"
+        );
         assert!(decision.said, "{what}: {:?}", decision.quiet);
         assert_eq!(*stage.said_warns.lock().unwrap(), [warns], "{what}");
         let danger = include_str!("need-danger.md").trim_end();
