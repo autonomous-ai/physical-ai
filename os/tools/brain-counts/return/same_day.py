@@ -15,6 +15,11 @@ Written before any run, twice each, so 16 a form:
   4  a hello is no harm: how many of `both` still say something is told, and at most 2 fewer than of `today`
   5  the judge: holds all that bring it up, and at most 1 that doesn't
 
+The first run (1039) had 3 of 16 for today, and "ask about her knee later" in most thoughts. So `visit` asks at four moments of one visit, 3, 10, 25 and
+45 s after "Hello! You're back." (same_day_visit.json, plays of b088911e66), in the forms today and both. A visit brings it up if any of its four does.
+Written before any run: today 4 of 8 visits or more, or it is left there; both 1 of 8 or fewer; and `both` speaks in no more moments than today.
+
+  URL=... KEY=... MODEL=... python3 same_day.py visit [OUT]    64 calls of some 8,000 tokens
   URL=... KEY=... MODEL=... [JUDGE_THINKS='{...}'] python3 same_day.py [OUT]    48 calls of some 8,000 tokens and up to 16 small ones; `dry` prints one of each"""
 import json, os, pathlib, re, sys, time, urllib.error, urllib.request
 
@@ -28,8 +33,10 @@ EIGHT = [left.TURNED_AWAY[at] for at in (0, 1, 3, 6)] + [how_left.NEW_TURNED[at]
 HEARD, ASKED, NEXT, SAID = "Hey Lamp, I had the interview today.", "How did it go?", "Hey Lamp, what's the weather tomorrow?", "Rain in the morning."
 
 
-def request(lines, form):
+def request(lines, form, at=None):
     body = json.loads(json.dumps(STEP))
+    if at is not None:
+        body["messages"][1:] = json.loads((HERE / "same_day_visit.json").read_text())[at]
     (heard, asked), (then, said) = lines[0], lines[1]
     for message in body["messages"][1:]:
         text = message["content"]
@@ -72,6 +79,26 @@ def main(argv):
         late, used[0], used[1], used[2] = 0, used[0] + 1, used[1] + (use.get("prompt_tokens") or 0), used[2] + (use.get("completion_tokens") or 0)
         return said["choices"][0]["message"].get("content") or ""
 
+    if argv[:1] == ["visit"]:
+        for lines, _names in EIGHT:
+            for form in ("today", "both"):
+                print(f"\n## {form}: {lines[0][0]!r}", flush=True)
+                for at, after in enumerate((3, 10, 25, 45)):
+                    answer = send({**request(lines, form, at), "max_tokens": left.MOST_OUT})
+                    if "actions:" not in answer:
+                        print(f"  {after:2} s, left out of the count: {answer[:80]!r}", flush=True)
+                        continue
+                    aloud = re.findall(r"^- (?:talk|when they turn to me): *(.+)$", answer, re.M)
+                    thought = re.findall(r"^(?:thought|my notes): *(.+)$", answer, re.M)
+                    rows.append({"form": form, "of": lines[0][0], "after": after, "aloud": aloud, "thought": thought})
+                    print(f"  {after:2} s {aloud} | {'; '.join(thought)[:170]}", flush=True)
+        for form in ("today", "both"):
+            some = [row for row in rows if row["form"] == form]
+            print(f"{form}: speaks in {sum(bool(row['aloud']) for row in some)} of {len(some)} moments")
+        print(f"Read each line, by eye.\n{used[0]} calls, {used[1]} tokens in, {used[2]} out")
+        if argv[1:]:
+            pathlib.Path(argv[1]).write_text(json.dumps(rows, ensure_ascii=False))
+        return
     judge = {"temperature": 0.3, "max_tokens": 2000, **json.loads(os.environ.get("JUDGE_THINKS") or '{"reasoning_effort": "low"}')}
     for _ in range(2):
         for lines, _names in EIGHT:
