@@ -110,6 +110,9 @@ pub struct World {
     unseen_since: Option<u64>,
     /// Whether the eyes have seen the place empty since.
     seen_empty: bool,
+    /// Somebody the eyes see has come to the lamp since nobody was there: near it, or they said something to it or
+    /// laid a hand on it. A face across the room alone hasn't (contract 0.539).
+    came_to_it: bool,
     /// Somebody who said something to the lamp and wasn't seen saying it, or had a hand on it with
     /// nobody in view.
     unseen_here: Option<here::Unseen>,
@@ -191,6 +194,12 @@ impl World {
             .filter(|face| face.turned_to_lamp() == Some(true))
             .count();
         self.faces = Some((at_us, count(faces.faces.len()), count(facing)));
+        // The eyes' own bar for a face near the lamp.
+        let near = |face: &pai_msgs::Face| face.ymax - face.ymin >= pai_msgs::SOMEONE_TALL;
+        if !self.came_to_it && faces.faces.iter().any(near) {
+            self.came_to_it = true;
+            self.who_is_here(at_us);
+        }
         self.grown.faces(faces, at_us);
         self.grown.named(&self.known_faces);
         self.mouths.look(faces, self.grown.mouths(), at_us);
@@ -237,6 +246,9 @@ impl World {
             was.unwrap_or(since)
         });
         if presence.someone {
+            // A hand that lies on it is taken for theirs.
+            self.came_to_it |= (self.unseen_here)
+                .is_some_and(|unseen| unseen.here(at_us) && unseen.felt_us().is_some());
             self.unseen_here = self.unseen_here.and_then(here::Unseen::seen);
         }
         self.seen_empty = presence.seen_empty;
@@ -251,6 +263,10 @@ impl World {
         self.grown.looks(at_us);
         self.seen_here = Some((at_us, nobody_since));
         self.who_is_here(at_us);
+        // A near face the eyes themselves took for nobody: whoever is seen next has yet to come to it.
+        if self.unseen_since.is_some() && !self.grown.someone_here() {
+            self.came_to_it = false;
+        }
     }
 
     /// Somebody in the room whom the eyes didn't see said something to the lamp.
@@ -264,8 +280,10 @@ impl World {
     pub fn somebody_felt(&mut self, at_us: u64) {
         if self.unseen_since.is_some() {
             self.unseen_here = Some(here::Unseen::felt(self.unseen_here, at_us));
-            self.who_is_here(at_us);
+        } else {
+            self.came_to_it = true;
         }
+        self.who_is_here(at_us);
     }
 
     /// These contacts lie on its pads now, and no other.
@@ -294,12 +312,21 @@ impl World {
             return;
         }
         let unseen = self.unseen_here;
+        // Whoever is only seen across the room isn't at the lamp. Before the first look nobody knows how far they are.
+        let far = unseen_since.is_none() && !self.came_to_it && self.faces.is_some();
+        let nobody_yet = || self.presence.and_then(|(_, since)| since).unwrap_or(at_us);
         let nobody_since = unseen_since
+            .or_else(|| far.then(nobody_yet))
             .filter(|_| !unseen.is_some_and(|unseen| unseen.here(at_us)))
             .map(|since| unseen.map_or(since, |unseen| since.max(unseen.last_us())));
         self.presence = Some((seen_at, nobody_since));
+        let was_here = self.grown.someone_here();
         self.grown
             .presence(nobody_since.is_none(), nobody_since, at_us);
+        // Whoever is seen next has yet to come to it.
+        if was_here && !self.grown.someone_here() {
+            self.came_to_it = false;
+        }
     }
 
     /// A line called it by its name, as `pai-mind` says (`call/verdict`): the call a line may be let
@@ -441,13 +468,16 @@ impl World {
         // Whoever was seen saying it is the eyes' to follow, also as they leave. So is somebody in view
         // of whom it can't be told.
         let by = self.mouths.said_by(&verdict.line);
-        if to_it
-            && matches!(
-                by,
-                Some(speaker::SaidBy::Unseen(_) | speaker::SaidBy::NotLooked)
-            )
-        {
+        let unseen = matches!(
+            by,
+            Some(speaker::SaidBy::Unseen(_) | speaker::SaidBy::NotLooked)
+        );
+        // Nor were they at the lamp until now, if they were across the room: who has turned away since is one it heard.
+        if to_it && (unseen || !self.came_to_it && self.unseen_since.is_some()) {
             self.somebody_heard(at_us);
+        } else if to_it && !self.came_to_it {
+            self.came_to_it = true;
+            self.who_is_here(at_us);
         }
         self.verdict = Some((at_us, to_it));
         // Its own line's no ends a call: the first words can have its name and the whole ones another's,
