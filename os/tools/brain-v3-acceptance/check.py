@@ -6340,7 +6340,9 @@ def scene_made_timers(messages, report, args, requests):
         name, wrong = case["timer"], never_begun_again(messages, case)
         kept = [(m, item) for m in nexts for item in m.payload.get("items") or [] if item.get("text") == name]
         # One that somebody spoke over before a letter of it was heard told nobody anything: it is owed still.
-        told = [m for m in lines if f"your {name} timer is done" in m.payload["text"].lower() and really_said(messages, m)]
+        # In the model's words, or in the lamp's own where those aren't there in time.
+        its = (f"your {name} timer is done", f"your timer is done. {name}")
+        told = [m for m in lines if any(words in m.payload["text"].lower() for words in its) and really_said(messages, m)]
         if not kept:
             one_case(report, name, [f"never set; told {len(told)} time(s)"], "")
             continue
@@ -6370,7 +6372,8 @@ def scene_made_timers(messages, report, args, requests):
                 wrong.append(f"told {late[-1]:.1f} s after its time" + (" and their pause" if pause != due_us else ""))
         one_case(report, name, wrong, f"told once, {late[-1]:.1f} s after its time" if told else "")
     if late:
-        report.say("INFO", "told-after", f"middle {sorted(late)[len(late) // 2]:.1f} s, longest {max(late):.1f} s")
+        on_time = sum(s <= TOLD_ON_THE_SECOND_US / 1e6 for s in late)
+        report.say("INFO", "told-after", f"middle {sorted(late)[len(late) // 2]:.1f} s, longest {max(late):.1f} s, {on_time} of {len(late)} within 0.3 s")
 
 
 TOLD_ON_THE_SECOND_US = 300_000

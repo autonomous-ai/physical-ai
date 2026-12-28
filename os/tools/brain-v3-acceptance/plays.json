@@ -1,1 +1,1 @@
-{"build_run": 0, "build": "", "row": "", "scene": "made-timers", "machines": 4, "plays_each": 3, "first_seed": 1}
+{"build_run": 52345016822, "build": "7a7553ed6bbe01f34e892eb807a7599d3ffc2d20", "row": "A timer is told on the second, through restarts", "scene": "made-timers-restarted", "machines": 3, "plays_each": 6, "first_seed": 1}
