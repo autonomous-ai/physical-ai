@@ -104,13 +104,33 @@ def pairs(paths):
 NOTHING_NEW = re.compile(r"^Nothing (new|heard or happened) since your last step", re.M)
 
 
+FAR = ((1, "1"), (2, "2"), (4, "3 to 4"), (8, "5 to 8"), (float("inf"), "9 and more"))
+
+
 def still(paths):
-    """The PM's question (#13038 8135955905): one step alone is hardly ever wrong, and there are 28 of them a minute."""
-    count, acts, took_s, last, since = collections.Counter(), collections.Counter(), collections.Counter(), None, []
+    """The PM's question (#13038 8135955905): one step alone is hardly ever wrong, and there are 28 of them a minute.
+
+    With the arm on it was one step in three where nothing is new, with it off one in eleven (Pipeline, 8136754027): no small chance. So, of those steps alone: how many steps ago was its last
+    wish for an act? As many wishes whatever the distance: each step draws anew. Most right after one: a look brings the next. And with a new picture, or without."""
+    apart, pictured, ago = collections.Counter(), collections.Counter(), None
+    count, acts, took_s, last, before = collections.Counter(), collections.Counter(), collections.Counter(), None, None
     for run, number, at_us, messages, wished in steps(paths):
         new = "something new" if not NOTHING_NEW.search(messages[-1]["content"]) else "nothing new"
         count[new, "steps"] += 1
         count[new, "acts"] += bool(wished)
+        if last and (run, number) != (last[0], last[1] + 1):
+            ago = None
+        if new == "nothing new" and ago is not None:
+            far = next(name for most, name in FAR if ago <= most)
+            apart[far, "steps"] += 1
+            apart[far, "acts"] += bool(wished)
+            apart[far, "same"] += bool(wished) and wished[0][1] == before
+        if new == "nothing new":
+            shown = "no picture" if "No picture from your camera comes" in messages[-1]["content"] else "a picture"
+            pictured[shown, "steps"] += 1
+            pictured[shown, "acts"] += bool(wished)
+        ago = 1 if wished else None if ago is None else ago + 1
+        before = wished[0][1] if wished else before
         # A step's time is that to the next; a longer gap is a pause of the lamp's.
         if last and (run, number) == (last[0], last[1] + 1) and 0 < at_us - last[2] < 10_000_000:
             took_s[last[3]] += (at_us - last[2]) / 1e6
@@ -121,6 +141,13 @@ def still(paths):
         many, some, minutes = count[new, "steps"], count[new, "acts"], took_s[new] / 60
         rate = f"{100 * some / many:.0f} of 100 steps, {some / minutes:.1f} a minute" if many and minutes else "-"
         print(f"{new:14} {many:5} steps in {minutes:.1f} min · wish for an act {some:4} ({rate})")
+    share = lambda some, many: f"{some:4} of {many:4} ({100 * some / many:.0f} of 100)" if many else "   -"
+    print("nothing new, by how many steps ago it last wished for an act:")
+    for _, far in FAR:
+        print(f"  {far:12} an act {share(apart[far, 'acts'], apart[far, 'steps'])} · the same one {apart[far, 'same']:3}")
+    print("nothing new, by the picture:")
+    for shown in ("a picture", "no picture"):
+        print(f"  {shown:12} an act {share(pictured[shown, 'acts'], pictured[shown, 'steps'])}")
     print("where nothing is new, most often: " + (", ".join(f"{what} {times}" for what, times in acts.most_common(8)) or "-"))
 
 
