@@ -606,6 +606,11 @@ impl Grown {
         }
     }
 
+    /// Whether somebody is at the lamp, a stay held through a look away included.
+    pub(crate) fn someone_here(&self) -> bool {
+        self.here.is_some_and(|here| here.someone)
+    }
+
     /// They look at `at_us`.
     pub(crate) fn looks(&mut self, at_us: u64) {
         self.looks_since.get_or_insert(at_us);
@@ -899,7 +904,8 @@ impl Grown {
         let known =
             |face: &pai_msgs::Face| kept(Some(&face.id)).or_else(|| kept(face.follows.as_deref()));
         let new = faces.faces.iter().filter(|face| known(face).is_none());
-        if new.count() != 1 || !self.here.is_some_and(|here| here.someone) {
+        // With nobody at the lamp too: one across the room, whose face comes and goes. A stay that is over ends it below.
+        if new.count() != 1 || self.here.is_none() {
             return None;
         }
         let in_look: Vec<&str> = faces

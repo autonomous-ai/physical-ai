@@ -628,6 +628,10 @@ pub struct WorldFocus {
 /// Whether someone is at the lamp, seen (`room/presence`), heard saying something to it or felt by
 /// their hand on it, held a minute past the last sign: out of the camera's view is not a leaving, and one stay
 /// keeps its `since_us` through it.
+///
+/// A face seen across the room alone is nobody at the lamp (contract 0.539): they have come once they are near it, say
+/// something to it or lay a hand on it, and stay so for as long as the eyes see them. Until then they stand in
+/// [`WorldView::people`] beside a `someone` that is false.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldHere {
     pub someone: bool,
