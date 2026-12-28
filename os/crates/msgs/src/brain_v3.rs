@@ -1152,6 +1152,10 @@ pub struct HeardSound {
     /// sounds like an end. At a pause alone, absent when it couldn't say in time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finished: Option<u8>,
+    /// The room's own reader, given the piece up to where something sounded a little like the lamp's name and no more, wrote a call by it
+    /// (contract 0.547). The reading of the whole line loses other names than that one, so a line can be a call whose words don't say so.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub named: bool,
     /// How sure `voice` is, as [`WhoseVoice::sure`] (contract 0.548). Whoever only tells the number needs none of it; whoever lets
     /// somebody's yes go by it takes [`Self::surely`].
     #[serde(default, skip_serializing_if = "Option::is_none")]

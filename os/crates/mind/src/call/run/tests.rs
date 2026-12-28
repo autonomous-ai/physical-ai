@@ -2815,3 +2815,32 @@ async fn asleep_a_line_told_without_the_words_it_had_is_no_call() {
         assert_eq!((next.why, model.asked().len()), (Some(CalledWhy::Name), 0));
     }
 }
+
+/// The name was read in the piece up to it alone (contract 0.547): the line is a call, and nobody is asked, though its sound was weak and its
+/// words have another name. Where the line has the lamp in passing, or others spoke before the name, the model is asked as ever.
+#[tokio::test]
+async fn a_name_that_only_the_piece_up_to_it_has_calls_the_line() {
+    for (words, named, before, asked) in [
+        ("Heyland, is anybody sitting here?", true, false, 0),
+        ("Heyland, is anybody sitting here?", false, false, 1),
+        ("We bought a lamp for the desk.", true, false, 1),
+        (
+            "And that was the news. Heyland, what's next?",
+            true,
+            true,
+            1,
+        ),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&["person"])]);
+        let mut lamp = Lamp::new("piece", Some(model.clone()));
+        lamp.room();
+        let over = json!({"line": "l-1", "final": true, "called": {"open": false, "why": null}, "who": null,
+            "start_us": monotonic_us(), "words": words, "words_before_name": before,
+            "sound": {"for_ms": 1_500, "named": named}});
+        lamp.lines.publish_json(monotonic_us(), &over).unwrap();
+        let called = lamp.settled("l-1").await.called;
+        assert_eq!(model.asked().len(), asked, "{words} {named}");
+        let why = (asked == 0).then_some(CalledWhy::Name);
+        assert_eq!(called.why.filter(|_| called.open), why, "{words} {named}");
+    }
+}

@@ -2362,6 +2362,7 @@ fn speaker_evidence_is_part_of_a_pause_verdict() {
             voice,
             finished: None,
             sure: None,
+            named: false,
         }),
         person_sure: sure,
         face: face.map(str::to_owned),
@@ -2526,6 +2527,7 @@ fn that_they_have_finished_holds_for_the_words_it_was_said_of() {
             voice: Some(voice),
             finished: None,
             sure: None,
+            named: false,
         });
         HearingLine {
             r#final: false,
@@ -3318,6 +3320,7 @@ fn better_words_at_a_pause_are_begun_on_once() {
             voice,
             finished: None,
             sure: None,
+            named: false,
         }),
         ..final_line("l-1", words, 100 * S)
     };
@@ -3880,6 +3883,7 @@ fn a_stop_at_a_pause_cannot_answer_for_another_speaker() {
                     voice: Some(61),
                     finished: None,
                     sure: None,
+                    named: false,
                 });
             }
             if matches!(change, "noise" | "both" | "failed") {
@@ -4264,6 +4268,7 @@ fn a_name_after_the_last_sound_waits_for_the_callers_line() {
             voice: None,
             finished: None,
             sure: None,
+            named: false,
         });
         if empty {
             radio.words = None;
