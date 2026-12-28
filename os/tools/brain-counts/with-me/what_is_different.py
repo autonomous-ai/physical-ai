@@ -7,7 +7,7 @@ time? No model, no word is printed, nothing is written.
 
 Each difference as a thought was first told it, while nobody was with it (`with_me.where`), by two things:
 - **again**: more than half of its words, short ones left out, stood in one of the differences of the ten minutes before. *The same thing told anew, or the same thing gone and back*
-- **about somebody**: it names a person or a part of one (the words below; they count here and are in no program). *How a colleague sits now is no news to a cat. That one came or
+- **about somebody**, who came into the picture or went, or who only sits otherwise: it names a person or a part of one (the words below; they count here and are in no program). *How a colleague sits now is no news to a cat. That one came or
   left is told by the world, as an event of its own.* The rest is about a thing or the light
 Beside each how many of those thoughts wished a move, by that day's lamp, and how many had nothing new but this: only those would no longer be asked if it weren't new."""
 import collections
@@ -20,8 +20,11 @@ from with_me import MOVES, ZONE, of, rows, told, where, wishes
 
 SOMEBODY = set("person persons people man men woman women someone somebody he she they him her his their hand hands arm arms head face faces hair leaning leans seated "
                "shoulder shoulders gaze smiling wearing shirt posture finger fingers".split())
+# Somebody who came into the picture or went out of it, by the words, roughly: "left" alone is a side more often than a leaving.
+CAME = re.compile(r"(?i)\b(appeared|appears|entered|enters|arrived|joined|came|comes in|walked|walks|passes|passed|another person|new person|second person|no longer|has left|have left|left the|gone|disappeared|absent|nobody|no one|empty chair)\b")
 WITHIN_MS = 600_000
 SHORT = 3
+WHOM = ("a thing or the light", "somebody came or went", "somebody sits otherwise")
 
 
 def words(text):
@@ -31,7 +34,8 @@ def words(text):
 def kind(text, before):
     its = words(text)
     again = any(its and 2 * len(its & one) > len(its) for one in before)
-    return "again" if again else "for the first time", "about somebody" if set(re.findall(r"[^\W\d_]+", text.lower())) & SOMEBODY else "a thing or the light"
+    whom = "somebody came or went" if CAME.search(text) else "somebody sits otherwise"
+    return "again" if again else "for the first time", whom if set(re.findall(r"[^\W\d_]+", text.lower())) & SOMEBODY else "a thing or the light"
 
 
 def differences(folder, since, until):
@@ -76,13 +80,13 @@ def show(found, hours):
     for kinds, moved, alone in found:
         # One with a difference told for the first time counts as that, and one about a thing as that.
         first = "for the first time" if any(one[0] == "for the first time" for one in kinds) else "again"
-        whom = "a thing or the light" if any(one[1] == "a thing or the light" for one in kinds) else "about somebody"
+        whom = next(whom for whom in WHOM if any(one[1] == whom for one in kinds))
         for key in ((first, whom), ("all", "")):
             sums[key] += 1
             sums[key, "moved"] += moved
             sums[key, "alone"] += alone
     print(f"in the room, {60 * hours:.0f} min\n\n| told as different | | thoughts an hour | of 100 | wished a move, of 100 | nothing else was new, an hour |\n|---|---|---:|---:|---:|---:|")
-    for key in [(first, whom) for first in ("for the first time", "again") for whom in ("a thing or the light", "about somebody")] + [("all", "")]:
+    for key in [(first, whom) for first in ("for the first time", "again") for whom in WHOM] + [("all", "")]:
         n = sums[key]
         print(f"| {key[0]} | {key[1]} | {n / hours:.0f} | {100 * n / max(len(found), 1):.0f} | {100 * sums[key, 'moved'] / n if n else 0:.0f} | {sums[key, 'alone'] / hours:.0f} |")
     return sums
@@ -91,7 +95,8 @@ def show(found, hours):
 def test():
     assert kind("A blue cup stands beside the keyboard", []) == ("for the first time", "a thing or the light")
     assert kind("The blue cup beside the keyboard is gone", [words("A blue cup stands beside the keyboard")]) == ("again", "a thing or the light")
-    assert kind("The man leans back", [words("A blue cup stands beside the keyboard")]) == ("for the first time", "about somebody")
+    assert kind("The man leans back", [words("A blue cup stands beside the keyboard")]) == ("for the first time", "somebody sits otherwise")
+    assert kind("A second person appeared on the left", []) == ("for the first time", "somebody came or went") and kind("their left hand is raised", [])[1] == "somebody sits otherwise"
     import json, pathlib, tempfile  # noqa: E401
     saw = 'you looked where you had looked 5 s before, and this is different there now: "{}"'
     day = []
@@ -103,7 +108,7 @@ def test():
         pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, day)))
         found, hours = differences(folder, 0, 10_000)
     sums = show(found, hours)
-    assert (sums["all", ""], sums["for the first time", "a thing or the light"], sums["for the first time", "about somebody"], sums[("all", ""), "moved"]) == (3, 1, 1, 2), sums
+    assert (sums["all", ""], sums["for the first time", "a thing or the light"], sums["for the first time", "somebody sits otherwise"], sums[("all", ""), "moved"]) == (3, 1, 1, 2), sums
     assert sums["again", "a thing or the light"] == 1 and sums[("all", ""), "alone"] == 3, sums
 
 
