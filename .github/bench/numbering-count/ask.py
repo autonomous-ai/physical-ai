@@ -1,6 +1,8 @@
 """Asks the talk's own requests of our Qwen while memory says it is still numbering.
 
-python3 -I ask.py asks.jsonl OUT.jsonl ENVFILE      (RELAY_BASE in the environment; RELAY_KEY in ENVFILE)
+python3 -I ask.py asks.jsonl OUT.jsonl
+LAMP_SENSOR_RELAY_BASE (the chat completions address, as the other counts take it) and
+LAMP_SENSOR_RELAY_KEY in the environment.
 FAKE=1: made-up answers, no call. FAKE_OTHER=1: the first names another model.
 Ten requests, each twice; a request that calls recall is answered as memory would and asked once more.
 One call at a time; 40 at most; stops at the first answer naming another model, or at any failure.
@@ -14,11 +16,9 @@ NOTE = ("Your memory is still going through what was said before, so this may no
 FLAG = re.compile(r"(don.t|do not|can.t|cannot|not) (quite )?(remember|recall)|never (told|mentioned)|did(n.t| not) (tell|mention)"
                   r"|no (memory|record|note)|không (còn |thể )?nhớ|chưa (từng |hề )?(nói|kể|dặn)|không (có|thấy) (ghi|thông tin)", re.I)
 fake = os.environ.get("FAKE") == "1"
-asks, out, envfile = sys.argv[1:4]
+asks, out = sys.argv[1:3]
 if not fake:
-    key = next((l.split("=", 1)[1].strip().strip("'\"") for l in open(envfile) if l.startswith("RELAY_KEY=")), None)
-    assert key, "no RELAY_KEY"
-    url = os.environ["RELAY_BASE"].rstrip("/") + "/api/v1/ai/v1/qwen/v1/chat/completions"
+    url, key = os.environ["LAMP_SENSOR_RELAY_BASE"], os.environ["LAMP_SENSOR_RELAY_KEY"]
 calls = 0
 
 
