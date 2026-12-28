@@ -5,6 +5,7 @@ One scene played a hundred times is one test a hundred times. Here each number g
 the same number: what is asked, when, and in which order. It writes in FOLDER `made.scene`, the talk's script `made.model.json`, for some
 the thinking's `made.thought.json`, and `cases.json`, what check.py counts, one line for each (`CASE ok` or `CASE bad`)."""
 
+import collections
 import json
 import os
 import random
@@ -1402,8 +1403,138 @@ def one_gone(number):
                                         {"again": True, "first_ms": 300, "every_ms": 5, "say": calm + " nothing"}]
 
 
+# An hour among people as it was for the lamp: 28 December, 15:12 to 16:43, the print of `brain-counts/afternoon/shape.py` (`27dec/echo/1732-shape-2.txt`), 571 lines
+# with words and 498 face numbers. Each list is the least, a tenth, a quarter, the middle, three quarters, nine tenths and the most; the first and last are picked.
+SHARES = (0, 0.1, 0.25, 0.5, 0.75, 0.9, 1)
+AMONG_PEOPLE = {
+    "a line's words": (1, 1, 2, 3, 8, 17, 30),
+    "quiet until the next, s": (0.1, 0.2, 0.5, 1.8, 4.9, 10.5, 20),
+    # Of every face, also those from across the room: the whole day, 10:07 to 18:17, 2,875 of them (`2055-2307-echo-afternoon-shape.txt`). Until then how
+    # tall they are was guessed here, 12 to 34 hundredths of the picture, and nearly everybody was near.
+    "one face number lasts, s": (0.2, 0.2, 0.2, 1.0, 3.6, 11.4, 40),
+    "a face is so tall": (4, 4.8, 5.6, 8.3, 12.5, 19.2, 40),
+    # 210 came where nobody had just been, in 91 min; behind each came 288 / 498 more in the same place.
+    # And 1,079 of the 2,875 were a tenth of the picture and more, as those 498 were.
+    "faces a minute": 210 / 91 * 2875 / 1079,
+    "and again": 288 / 498,
+    "sounds with no word a minute": 1.4,
+}
+# How long others talk on behind a call: a line with the name stood open for 20 s in the middle, and one in four for 120, the longest the ear lets one be.
+TALK_ON_S = (8, 16, 30, 60, 112)
+# In 2 of the 18 lines parted that afternoon the ear could tell the other voice at all (`27dec/hearing/1708-called-among.txt`).
+TOLD_APART = 2 / 18
+SHORT = {1: ("yeah", "right", "really", "maybe", "nice", "sure", "exactly", "Monday"), 2: ("oh no", "of course", "me too", "how much", "good point", "the blue one"),
+         3: ("I think so", "that was Monday", "over there, look", "who told you", "same as always", "not that one")}
+CHAT = ("I left the blue one at home", "she said the train was late again", "we could walk there after lunch", "and then the whole shelf came down",
+        "did you ever hear back from the plumber", "it was colder than last year, I think", "put it next to the printer", "that's what I told him on Monday",
+        "nobody eats the green ones", "my brother has the same bag", "ask at the front desk, they know", "I'd rather sit by the window",
+        "the second half was much better than the first", "so we took the ferry instead", "let me find the picture", "it tastes a bit like pears",
+        "you have to turn it twice", "they close at six on Sundays", "I can't read my own writing", "that explains the noise", "two tickets, and one for the dog",
+        "he plays the cello now, of all things")
+MORE_ASKS = (("how many days has a leap year", "Three hundred and sixty six."), ("what color do blue and yellow make", "Green."), ("what is the capital of Chile", "Santiago."),
+             ("how many legs has a beetle", "Six."), ("what is nine times nine", "Eighty one."), ("what month comes after May", "June."))
+
+
+def as_it_was(draw, what):
+    """One of those, as often as it was."""
+    share, seen = draw.random(), AMONG_PEOPLE[what]
+    n = next(n for n in range(1, len(SHARES)) if share <= SHARES[n])
+    return seen[n - 1] + (seen[n] - seen[n - 1]) * (share - SHARES[n - 1]) / (SHARES[n] - SHARES[n - 1])
+
+
+def chat(draw, words):
+    if words in SHORT:
+        return draw.choice(SHORT[words])
+    said = []
+    while len(said) < words:
+        said += draw.choice(CHAT).split()
+    return " ".join(said[:words]).rstrip(",")
+
+
+def afternoon(draw):
+    """Twelve minutes near people who talk to each other. Most of the time nobody is near; a face shows for a second or two, and again under another number. Ten times
+    somebody calls the lamp, oftener than on that afternoon (three times in twelve minutes), so that a play shows something: five times the others are quiet, five times
+    somebody talks on in the same line. The models are right and as quick as ours. The thinking does nothing, so what the lamp says beside its answers it
+    says for no reason."""
+    end, events, turns, cases, asked, again = 720, [], [], [], [], []
+    # How often each has a new number, and from when they may show up anew.
+    numbers, free = collections.Counter(), collections.Counter()
+
+    def shows(guest, since, until):
+        """That face is there, under the number the eyes give it now."""
+        middle, tall = draw.randint(15, 85), draw.randint(14, 34)
+        events.extend([(since, f"guest {guest} arrives {middle} {tall}"), (until, f"guest {guest} leaves"), (until + 0.01, f"guest {guest} new")])
+        numbers[guest] += 1
+
+    calls, asks = [], iter(draw.sample(QUESTIONS + MORE_ASKS, 10))
+    behind, hows = list(TALK_ON_S), ["alone"] * 5 + ["among"] * 5
+    draw.shuffle(behind), draw.shuffle(hows)
+    now, asides, sounds, next_call = 12.0, 0, 0, 20.0
+    while now < end - 12:
+        if hows and now >= next_call:
+            how, (question, answer) = hows.pop(), next(asks)
+            call = f"Hey Lamp, {question}?"
+            over = now + 0.35 * len(call.split()) + 0.5
+            case = {"how": how, "call": call, "answer": answer, "seen": draw.random() < 0.5, "call_s": round(over - now, 1)}
+            calls.append((now, over, case["seen"]))
+            events.append((now, f"guest 9 speaks {at(over)} {call}"))
+            if how == "among":
+                until = over + behind.pop()
+                known = at(draw.uniform(over + 2, until)) if draw.random() < TOLD_APART else "never"
+                events.append((over - 0.2, f"guest 8 talks on {at(until)} {known} {chat(draw, int((until - over) / 0.4)).replace(',', '')}"))
+                case.update(talks_on_s=round(until - over, 1), told_apart=known != "never")
+                now = until + 0.5
+            else:
+                now = over + draw.uniform(5, 8)
+            # So that each of those to come has its room.
+            left = end - 30 - now - sum(behind) - 5 * len(hows)
+            next_call = now + left / max(len(hows), 1) * draw.uniform(0.4, 0.9)
+            cases.append(case)
+            turns.append({"when": question, "again": True, "first_ms": 500, "say": answer})
+            theirs = json.dumps({"theirs": call, "finished": True})
+            asked += [{"first": "Work out which words belong to the person calling you", "when": question, "again": True, "first_ms": 700, "say": theirs},
+                      # By the line asked about, the last one there: the calls before it stand in the text too.
+                      {"ends": f'said: "{call}"', "again": True, "first_ms": 300, "say": "lamp"}]
+            continue
+        words = round(as_it_was(draw, "a line's words"))
+        over = now + 0.35 * words + 0.25
+        if draw.random() < 0.18:   # 1.4 of 7.7 a minute had no word
+            events.append((now, f"sound {at(over)}"))
+            sounds += 1
+        else:
+            events.append((now, f"guest {draw.choice((1, 2))} speaks {at(over)} {chat(draw, words)}"))
+            asides += 1
+        now = over + as_it_was(draw, "quiet until the next, s")
+    if hows:
+        raise ValueError(f"{len(hows)} calls found no room")
+    # Whoever calls and is seen is near while they do. The others come and go by their own time, one or two at once.
+    for since, until, seen in calls:
+        if seen:
+            shows(9, since - 1, until + 3)
+    now, guest = 10.0, 1
+    while (now := now + draw.expovariate(AMONG_PEOPLE["faces a minute"] / 60)) < end - 40:
+        guest, first = guest % 7 + 1, True
+        since = max(now, free[guest])
+        middle, tall = draw.randint(15, 85), round(as_it_was(draw, "a face is so tall"))
+        while first or draw.random() < AMONG_PEOPLE["and again"]:
+            until = since + as_it_was(draw, "one face number lasts, s")
+            events += [(since, f"guest {guest} arrives {middle} {tall}"), (until, f"guest {guest} leaves"), (until + 0.01, f"guest {guest} new")]
+            if not first:
+                again.append(f"guest{guest}-{numbers[guest]}")
+            numbers[guest] += 1
+            first, since = False, until + draw.uniform(0.3, 2.5)
+        free[guest] = since + 4
+    cases += [{"how": "beside", "asides": asides, "sounds": sounds}, {"how": "same face", "again": again}]
+    asked.append({"again": True, "first_ms": 300, "every_ms": 10, "say": "person"})
+    nothing = ("seeing: people\nlistening: they talk to each other\nthe people: nobody new\nthe mood: calm\nawareness: the room\nthought: nothing\nattending: nothing\n"
+               "habits: nothing\naction selection: no action\nlearning: nothing\nmy notes: nothing\nactions: none")
+    return [one for one in events if one[0] < end] + [(end, "end")], turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, [
+        {"first": "these are your skills, each with what it is for", "again": True, "first_ms": 900, "say": "none"},
+        {"again": True, "first_ms": 1200, "every_ms": 5, "say": nothing}], asked
+
+
 KINDS = {"airs": airs, "world-gap": world_gap, "one-gone": one_gone, "room": room, "skill-lines": skill_lines, "promises": promises, "timers-whole": timers_whole, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
-         "forgets-more": forgets_more, "company": company, "stops": stops, "beside": beside, "unnamed": unnamed, "touches": touches, "slides": slides, "returns": returns, "skills": skills, "moments": moments}
+         "forgets-more": forgets_more, "company": company, "stops": stops, "beside": beside, "unnamed": unnamed, "afternoon": afternoon, "touches": touches, "slides": slides, "returns": returns, "skills": skills, "moments": moments}
 
 
 def make(kind, seed, folder):

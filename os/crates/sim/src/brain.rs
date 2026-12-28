@@ -10,13 +10,14 @@
 //! key, the stand-in's lines are said by [`hear_lines`], in a process of its own that the parts' table names as `pai-hear`: so
 //! `pai-sim hear TEXT DIR` puts the line on `hearing/line`, and one `pai-mind` settles as called is answered by the mind, spoken on
 //! `voice/say`. A program that is not beside pai-sim is left out with one line; the lamp runs on.
+use crate::among::{self, Among, Beside, Says};
 use pai_bus::Bus;
 use pai_msgs::{
-    ActRequest, Audio, CallKind, CallVerdict, Called, ControlsState, FACED_BEFORE_US, FacedLooks,
-    Faces, GateStop, Health, HealthItem, HeardSound, HearingHeard, HearingLine, HearingTurn, Level,
-    LineBy, LineSource, MicrophonePrivacy, OpenLine, OpenedBy, PersonSlot, PhrasesEnd, SaidLine,
-    SpeakerPlayed, SpeakingState, Speech, StopBy, TurnState, Voice, VoicePhrase, VoiceSaying,
-    VoiceState, WordMark, WorldView,
+    ActRequest, Audio, CallKind, CallPause, CallVerdict, Called, ControlsState, FACED_BEFORE_US,
+    FacedLooks, Faces, GateStop, Health, HealthItem, HeardSound, HearingHeard, HearingLine,
+    HearingTurn, Level, LineBy, LineSource, MicrophonePrivacy, OpenLine, OpenedBy, PersonSlot,
+    PhrasesEnd, SaidLine, SpeakerPlayed, SpeakingState, Speech, StopBy, TurnState, Voice,
+    VoicePhrase, VoiceSaying, VoiceState, WordMark, WorldView,
 };
 use serde_json::json;
 use std::{
@@ -798,6 +799,10 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
     let mut verdicts =
         bus.subscribe_typed(CallVerdict::TOPIC, "sim_hear_lines", CallVerdict::TYPE)?;
     let mut stops = bus.subscribe_typed(ActRequest::TOPIC, "sim_hear_lines", ActRequest::TYPE)?;
+    // A line in which somebody else talks on behind the caller, and the mind's word on whose its words are.
+    let mut talked_on = bus.subscribe_typed(among::TOPIC, "sim_hear_lines", among::TYPE)?;
+    let mut answers = bus.subscribe_typed(CallPause::TOPIC, "sim_hear_lines", CallPause::TYPE)?;
+    let mut beside: Option<Beside> = None;
     let mut looks = bus.subscribe_typed(Faces::TOPIC, "sim_hear_lines", Faces::TYPE)?;
     // When someone was turned to the lamp, for a line's `faced`, as the real voice reads it.
     let mut faced = FacedLooks::default();
@@ -848,6 +853,39 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             hearing.publish_json(now_us, &sound)?;
             turns.publish_json(now_us, &ended)?;
         }
+        let mut says = Vec::new();
+        while let Some(line) = talked_on.recv(Duration::ZERO)? {
+            let Ok(line) = line.parse::<Among>() else {
+                continue;
+            };
+            if let Some(turn) = begun.take() {
+                let faced = faced.during(turn.since_us, now_us);
+                beside = Some(Beside::new(turn, faced));
+            }
+            if let Some(open) = beside.as_mut() {
+                says.extend(open.heard(&line, now_us));
+            }
+            beside = beside.filter(|_| !line.over);
+        }
+        while let Some(answer) = answers.recv(Duration::ZERO)? {
+            if let (Ok(answer), Some(open)) = (answer.parse::<CallPause>(), beside.as_mut()) {
+                says.extend(open.answered(&answer, now_us));
+            }
+        }
+        // Whoever begins a line of their own ends the one that goes on, and the slide does.
+        let begins = (message.as_ref()).is_some_and(|heard| heard.parse::<Speech>().is_ok());
+        if let Some(mut open) = beside.take_if(|_| begins || shut) {
+            says.extend(open.over(now_us));
+        }
+        for said in says {
+            match said {
+                Says::Line(line) => hearing.publish_json(now_us, &*line)?,
+                Says::Turn(turn) => turns.publish_json(now_us, &turn)?,
+            };
+        }
+        if let Some(open) = &beside {
+            turns.publish_json(now_us, &open.turn)?;
+        }
         // As the real ears say it: up to when what sounded is in a line that has begun, or in none.
         let open = open_turn.as_ref().map(|(turn, _)| turn);
         let decided = HearingHeard {
@@ -856,7 +894,11 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             } else {
                 now_us.saturating_sub(NOTICED_WITHIN_US)
             },
-            line: begun.as_ref().or(open).map(|turn| OpenLine {
+            line: (begun
+                .as_ref()
+                .or(beside.as_ref().map(|open| &open.turn))
+                .or(open))
+            .map(|turn| OpenLine {
                 id: turn.line.clone(),
                 start_us: turn.since_us,
             }),
@@ -1009,7 +1051,7 @@ fn over_without_words(
 }
 
 /// The sound of a line begun at `start_us` and over at `end_us`: how long it was, which is all of it a scene has.
-fn sounded(start_us: u64, end_us: u64) -> HeardSound {
+pub(crate) fn sounded(start_us: u64, end_us: u64) -> HeardSound {
     let for_ms = end_us.saturating_sub(start_us) / 1_000;
     HeardSound {
         for_ms: u32::try_from(for_ms).unwrap_or(u32::MAX),
@@ -1598,7 +1640,7 @@ pub fn run_hear_lines(
 }
 
 /// An id no other line has, after a restart too.
-fn own_id() -> String {
+pub(crate) fn own_id() -> String {
     static MADE: AtomicU64 = AtomicU64::new(0);
     let ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -2144,6 +2186,78 @@ mod tests {
                 "{name} no longer takes --clock-file and --boot-id"
             );
         }
+    }
+
+    /// Somebody talks on behind a call: the line stays open, the mind is asked whose the words are, and by its answer the caller's
+    /// are a line of their own while the rest goes on.
+    #[test]
+    fn a_line_somebody_talks_on_in_is_cut_by_the_minds_answer() {
+        let dir = crate::test_root().join(format!("lsa-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let bus = Bus::new(dir.join("bus")).unwrap();
+        let mut hearing = bus
+            .subscribe_typed(HearingLine::TOPIC, "test_among", HearingLine::TYPE)
+            .unwrap();
+        {
+            let (bus, say) = (bus.clone(), dir.join("say.sock"));
+            std::thread::spawn(move || hear_lines(&bus, &say));
+        }
+        let mut heard = bus
+            .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
+            .unwrap();
+        let mut among = bus
+            .publisher(among::TOPIC, pai_bus::Kind::Event, "sim")
+            .unwrap();
+        let mut mind = bus
+            .publisher_declared(CallPause::TOPIC, &CallPause::declaration(), "mind")
+            .unwrap();
+        let up_by = Instant::now() + Duration::from_secs(5);
+        while bus.subscribers(CallPause::TOPIC).unwrap().is_empty() {
+            assert!(Instant::now() < up_by, "the hearing never came up");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let begun = Speech {
+            text: String::new(),
+            finished: false,
+            locale: None,
+            request: None,
+        };
+        heard.publish_json(pai_ipc::monotonic_us(), &begun).unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        let mut line = Among {
+            words: "Hey Lamp, what day is it? and then".into(),
+            caller: 6,
+            another: Some(true),
+            over: false,
+        };
+        among.publish_json(pai_ipc::monotonic_us(), &line).unwrap();
+        let mut next = || {
+            let told = hearing.recv(Duration::from_secs(5)).unwrap().unwrap();
+            told.parse::<HearingLine>().unwrap()
+        };
+        let asked = next();
+        assert!(asked.since_name && asked.another_voice && !asked.r#final);
+        let answer = CallPause {
+            line: asked.line.clone(),
+            until_us: asked.until_us.unwrap(),
+            finished: pai_msgs::Finished::Yes,
+            theirs: Some((0, 6)),
+            to_others: None,
+            others_follow: false,
+            leaves: None,
+            at_us: pai_ipc::monotonic_us(),
+        };
+        mind.publish_json(pai_ipc::monotonic_us(), &answer).unwrap();
+        let theirs = next();
+        assert_eq!(theirs.line, asked.line);
+        assert_eq!(theirs.words.as_deref(), Some("Hey Lamp, what day is it?"));
+        line.words.push_str(" they left");
+        line.over = true;
+        among.publish_json(pai_ipc::monotonic_us(), &line).unwrap();
+        let rest = next();
+        assert_ne!(rest.line, asked.line);
+        assert_eq!(rest.words.as_deref(), Some("and then they left"));
     }
 
     /// On a scene's clock (`pai-sim scene-clock`), what the stand-in hears is said as the real voice says it, stamped on that clock.

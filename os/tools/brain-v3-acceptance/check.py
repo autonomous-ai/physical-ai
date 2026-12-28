@@ -18,6 +18,7 @@ scene's clock.
 import argparse
 import base64
 import bisect
+import collections
 import datetime
 import glob
 import importlib.util
@@ -68,7 +69,7 @@ SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("thought-no-room",)
-SCENES += ("due-no-model", "rings-on-the-phone", "news-on-the-phone", "made-unnamed")
+SCENES += ("due-no-model", "rings-on-the-phone", "news-on-the-phone", "made-unnamed", "made-afternoon")
 SCENES += ("skill-light-scenes", "skill-point-light", "skill-light-out")
 SCENES += ("made-one-gone", "made-world-gap")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
@@ -7417,6 +7418,68 @@ def scene_made_unnamed(messages, report, args, requests):
         elif after:
             wrong.append(f"the lamp spoke {len(after)} time(s) after it")
         one_case(report, f"unnamed-{number}", [f"{case['how']}: {what}" for what in wrong], f"{case['how']}: {'answered once' if case['answer'] else 'left alone'}")
+
+
+# How often a minute it may ask itself among people whether one of its skills fits: Stage's bar (#13038, 8146477241), half of 28 December's.
+FITS_A_MINUTE = 10
+
+
+def first_number(face, again):
+    """The number somebody had as they came, of one they got while they stood there."""
+    guest, _, number = face.partition("-")
+    while face in again:
+        number = int(number) - 1
+        face = f"{guest}-{number}"
+    return face
+
+
+def scene_made_afternoon(messages, report, args, requests):
+    """Six people who talk to each other, and now and then to the lamp. Whoever calls it is answered once, whether or not others talk on in the same
+    line; it says nothing to the talk that isn't for it; and a face that only got a new number of the eyes' is nobody new."""
+    lines, spoken, states = on(messages, "hearing/line"), lines_of_its_own(messages), on(messages, "voice/state")
+    cases = the_cases(report, args)
+    calls = [case for case in cases if "call" in case]
+    answers = set()
+    for number, case in enumerate(calls, 1):
+        how, wrong, took = case["how"], [], None
+        its = next((m for m in lines if (m.payload.get("words") or "").startswith(case["call"])), None)
+        if its is None:
+            one_case(report, f"{number}-{how}", ["never heard, so nothing is shown"], "")
+            continue
+        its_id, answer = its.payload["line"], case["answer"].rstrip(".")
+        whole = next((m for m in lines if m.payload["line"] == its_id and m.payload.get("final")), None)
+        told = [m for m in spoken if m.at_us > its.at_us and re.search(rf"\b{re.escape(answer)}\b", m.payload["text"])]
+        answers.update(m.n for m in told)
+        if len(told) != 1:
+            wrong.append(f"answered {len(told)} times" if told else "never answered")
+        if how == "among" and (whole is None or whole.payload.get("words") != case["call"]):
+            wrong.append("their words were never told from the others'")
+        if told:
+            # `voice/line` says what was said once it is over: it began with the last change to speaking before that.
+            began = [m.at_us for m, before in zip(states[1:], states) if m.payload.get("state") == "speaking" != before.payload.get("state") and its.at_us < m.at_us <= told[0].at_us]
+            took = ((began or [told[0].at_us])[-1] - (its.payload.get("start_us") or its.at_us)) / 1e6
+            # Whoever waits for the others' silence hasn't told the call from their talk.
+            if how == "among" and took > case["call_s"] + case["talks_on_s"]:
+                wrong.append(f"answered only once the others were quiet, {took:.1f} s after they began")
+        apart = "" if how == "alone" else f", {case['talks_on_s']} s of others' talk behind it, told apart by the ear: {'yes' if case['told_apart'] else 'never'}"
+        one_case(report, f"{number}-{how}", [f"{what}{apart}" for what in wrong], f"answered {took:.1f} s after they began{apart}" if took is not None else "")
+    for case in cases:
+        if case["how"] == "beside":
+            more = [m for m in spoken if m.n not in answers]
+            one_case(report, "beside", [f"it spoke {len(more)} time(s) for nobody, in {case['asides']} lines that weren't for it"] if more else [],
+                     f"{case['asides']} lines that weren't for it, and it said nothing to them")
+        elif case["how"] == "same face":
+            again, seen = set(case["again"]), {str(face.get("id")) for look in on(messages, "humans/faces/tracked") for face in look.payload.get("faces") or []}
+            stays = collections.Counter(first_number(str(m.payload.get("ref")), again) for m in events(messages, "arrived", "face_came") if m.payload.get("ref"))
+            twice = [stay for stay, told in stays.items() if told > 1]
+            wrong = ["no face got a new number, so nothing is shown"] if not again & seen else [f"{len(twice)} of {len(stays)} told more than once as somebody who came"] if twice else []
+            one_case(report, "same-face", wrong, f"{len(again & seen)} new numbers where somebody stood already, {len(stays)} told as come, each once")
+    asks = [request_us(r) for r in args.thought_requests or [] if any(SKILLS_QUESTION in t for t in texts(r))]
+    faces = [m.at_us for m in on(messages, "humans/faces/tracked")]
+    minutes = max(faces[-1] - faces[0], 1) / 60e6 if faces else 0
+    a_minute = len(asks) / minutes if minutes else 0
+    wrong = ["it never asked, so nothing is shown"] if not asks else [f"asked {a_minute:.1f} times a minute, at most {FITS_A_MINUTE}"] if a_minute > FITS_A_MINUTE else []
+    one_case(report, "does-a-skill-fit", wrong, f"asked itself {a_minute:.1f} times a minute")
 
 
 # What the talk is told of who set it and who is there as it is due (`pai-mind`, timers.rs).
