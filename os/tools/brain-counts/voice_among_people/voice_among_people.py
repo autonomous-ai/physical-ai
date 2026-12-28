@@ -14,7 +14,7 @@ played it (`speaker/played`), somebody else where the ears had a line open and n
 The bars, written before any run, for a day among people:
   1. begins while somebody speaks who goes on for a second and more: at most 1 in 20 of its answers, and 1 in 20 of what it says by itself
   2. broken off though the line that did it wasn't for the lamp, or had no words: at most 1 in 20 of all it began
-  3. most of the same words within two minutes, though the first were said whole: none
+  3. most of the same words within two minutes, though the first were said whole and nobody asked again: none
   4. at the lamp's own microphone louder than the room was right before by 6 dB: 19 of 20. That is the lamp's side: whoever sits further
      away hears it softer against the room, so missed here it is certainly drowned, and held here it needn't be heard
   5. a hole of a tenth of a second and more in a sentence, with nobody holding it: at most 1 in 50"""
@@ -197,8 +197,10 @@ def tell(told):
             if len(one["words"]) >= 3 and alike(one["words"], before["words"]):
                 twice.append((one, before))
                 break
-    whole = [(one, before) for one, before in twice if before not in broken]
-    print(f"the first said whole: {len(whole)}, bar none: {'held' if not whole else 'MISSED'}. The first broken off, and said anew: {len(twice) - len(whole)}. Without its words in the record: {sum(not one['words'] for one in says)}")
+    # Two people, or one who asks twice, may each be told the same: that is no fault, and is told beside it.
+    asked = [each for each in twice if each[0]["answers"] and each[1]["answers"] and not each[0]["answers"] & each[1]["answers"]]
+    whole = [(one, before) for one, before in twice if before not in broken and (one, before) not in asked]
+    print(f"the first said whole: {len(whole)}, bar none: {'held' if not whole else 'MISSED'}. The first broken off, and said anew: {len(twice) - len(whole) - len(asked)}. Each the answer to a line of its own, so no fault: {len(asked)}. Without its words in the record: {sum(not one['words'] for one in says)}")
     for one, before in whole[:12]:
         same = "for the same line" if one["answers"] & before["answers"] else f"{before['kind']}, then {one['kind']}"
         print(f"  {before['clock']} and {one['clock']}, {len(one['words'])} words: {same}")

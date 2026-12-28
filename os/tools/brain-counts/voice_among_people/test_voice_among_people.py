@@ -57,21 +57,25 @@ class Voice(unittest.TestCase):
         day.lamp("again", 60, 62, "Somebody talks on, over this!")                               # the second time
         day.lamp("soft", 200, 202, "nobody can hear me in here", level=-38.0)
         day.lamp("hole", 300, 302, "there is a hole in it", hole=0.4)
+        for name, at in (("one", 400), ("other", 410)):                                          # asked twice, told twice
+            day.somebody(f"l-{name}", at - 2, at - 1, lamp=True)
+            day.lamp(name, at, at + 2, "it is ten past twelve", line=f"l-{name}")
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as out:
             with open(os.path.join(folder, "bus.jsonl"), "w") as file:
                 file.writelines(json.dumps(row) + "\n" for row in sorted(day.rows, key=lambda row: row["at"]))
             sys.argv = ["voice_among_people.py", folder]
             V.main()
         text = out.getvalue()
-        self.assertIn("it spoke 7 times: an answer 1, by itself 6", text)
+        self.assertIn("it spoke 9 times: an answer 3, by itself 6", text)
         self.assertIn("| by itself | 1 of 6 | 1 | MISSED |", text)
-        self.assertIn("| an answer | 0 of 1 | 0 | held |", text)
+        self.assertIn("| an answer | 0 of 3 | 0 | held |", text)
         self.assertIn("whose words, where they went on: not for the lamp 1", text)
         self.assertIn("| user_interrupted | 2 |", text)
-        self.assertIn("nobody meant it: 1 of 7", text)
+        self.assertIn("nobody meant it: 1 of 9", text)
         self.assertIn("after 1.5 s: no words in it", text)
         self.assertIn("the first said whole: 1, bar none: MISSED", text)
-        self.assertIn("by 6 dB and more: 6 of 7", text)
+        self.assertIn("so no fault: 1.", text)
+        self.assertIn("by 6 dB and more: 8 of 9", text)
         self.assertIn("a tenth of a second and more: 1, 0 of them as somebody spoke", text)
         self.assertRegex(text, r"0\.40 s  by itself  d-hole-s1")
         for word in ("secret", "talks on over", "hear me", "first answer"):
