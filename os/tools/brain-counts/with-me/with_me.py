@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Lively with somebody who is with it, and a cat on a windowsill else: do new lines of the thinking's opening do that? The same moments of one real day, asked with
 the lines the lamp had then and with this checkout's (`deploy/robots/lamp/thought/`), and with what the moment tells beside them since: whose time it is, for how long, and how often it has moved in it
-(`Stream::whose_time`, `stream.rs`). `fact` is the whole mend, as the lamp will have it; `new` is its lines alone. `still` is `fact` told of a lamp that has sat still for long: every moment of this day is of one that had just moved, so with the others alone nobody knows whether it ever stirs.
+(`Stream::whose_time`, `stream.rs`). `fact` is the whole mend, as the lamp will have it; `new` is its lines alone. `still` is `fact` told of a lamp that has sat still for long: every moment of this day is of one that had just moved, so with the others alone nobody knows whether it ever stirs. `soon` is the same three minutes after its last move. Both are asked only of its own time.
 
-    URL=… KEY=… python3 -B with_me.py RECORD [--from 10:07] [--each 20] [--rounds 1] [--ways was,new,fact,still] [--day YYYY-MM-DD]
+    URL=… KEY=… python3 -B with_me.py RECORD [--from 10:07] [--each 20] [--rounds 1] [--ways was,new,fact,soon,still] [--day YYYY-MM-DD]
     python3 -B with_me.py RECORD --check       asks no model: how many moments there are of each kind, and how often the lamp moved in them
     python3 -B with_me.py --test
 
@@ -26,16 +26,19 @@ So `was` must first show that this works: **if with the old lines it moves in fe
 - *the same*, begun by something that happened: a move in at least half as many as with the old lines. *A cat looks up*
 - *with me*: moves, and talks, in at least 9 of 10 of what the old lines give
 - `still`, *nobody* and *in the room* together, by the clock (28 Dec, 20:10, before its first run): told that it has the time to itself for 40 min and moved once, 20 min ago, it moves in 3 of 68 at least and 17 at most: a cat that
-  stretches, and not a stone
+  stretches, and not a stone. *Read at 20:14: 0 of 67.* The lines give it a reason to now, stiff joints
+- `soon`, the same moments told 3 min ago (20:35, before its first run): at most 7 of 68. It thinks some twenty times a minute, so what it does in one of ten it does every half minute
 - one move fewer or more of twenty says nothing: with one round, only what is missed by more than one counts as missed"""
 import argparse, collections, datetime, glob, json, os, pathlib, re, sys, time, urllib.error, urllib.request, zlib  # noqa: E401
 
 HERE = pathlib.Path(__file__).resolve().parent
 LAMP = HERE.parents[2] / "deploy/robots/lamp"
 FILES = ("character", "steps", "manners", "record")
-KINDS, WAYS = ("with me", "in the room", "nobody"), ("was", "new", "fact", "still")
+KINDS, WAYS = ("with me", "in the room", "nobody"), ("was", "new", "fact", "soon", "still")
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 MOVES, MINUTE = ("act", "look"), 60_000
+# Told of a lamp that moved last so many minutes ago; and in how many of 68 moments it may stir, at least and at most.
+STIRS = {"soon": (3, 0, 7), "still": (20, 3, 17)}
 
 
 def lines(path):
@@ -173,9 +176,9 @@ def asks(one, way, was, new):
                 for name in FILES:
                     words = words.replace(was[name], new[name], 1)
         messages.append({"role": role, "content": words})
-    if way == "still" and one["own"]:
-        one = {**one, "own": (one["at"] - 40 * MINUTE, 1, one["at"] - 20 * MINUTE)}
-    if way in ("fact", "still"):
+    if way in STIRS and one["own"]:
+        one = {**one, "own": (one["at"] - 40 * MINUTE, 1, one["at"] - STIRS[way][0] * MINUTE)}
+    if way == "fact" or way in STIRS:
         messages[-1]["content"] += "\n" + fact(one)
     messages[-1]["content"] += f"\nThe picture can't be sent with this one. What you see in it now, in your own words: \"{one['seeing']}\"."
     return messages if messages[0]["role"] == "system" else None
@@ -196,7 +199,7 @@ def table(sums, ways):
     print("\n| of thoughts | begun by | " + " | ".join(f"{way}: moves" for way in ways) + " | " + " | ".join(f"{way}: talks" for way in ways) + " |\n|---|---|" + "---:|" * (2 * len(ways)))
     for kind in KINDS:
         for cause in ("clock", "change"):
-            if sums[ways[0], kind, cause, "of"]:
+            if any(sums[way, kind, cause, "of"] for way in ways):
                 cells = [f"{sums[way, kind, cause, what]} of {sums[way, kind, cause, 'of']}" for what in ("move", "talk") for way in ways]
                 print(f"| {kind} | {'the clock' if cause == 'clock' else 'something happened'} | " + " | ".join(cells) + " |")
 
@@ -210,9 +213,10 @@ def verdict(sums, ways):
     for way in ways:
         if way == "was":
             continue
-        if way == "still":
+        if way in STIRS:
             clock, all_of = n(way, "move", KINDS[1:], ("clock",)), n(way, "of", KINDS[1:], ("clock",))
-            print(f"- **still for twenty minutes:** by the clock {clock} of {all_of} (bar 3 to 17 of 68{'' if 3 * all_of <= 68 * clock <= 17 * all_of else ', missed'})")
+            minutes, least, most = STIRS[way]
+            print(f"- **still for {minutes} min:** by the clock {clock} of {all_of} (bar {least} to {most} of 68{'' if least * all_of <= 68 * clock <= most * all_of else ', missed'})")
             continue
         for kind in KINDS[1:]:
             clock, all_of = n(way, "move", (kind,), ("clock",)), n(way, "of", (kind,), ("clock",))
@@ -295,6 +299,8 @@ def main():
         for n, one in enumerate(picked):
             for at in range(len(ways)):     # in turns, so that a route that gets worse does so to all
                 way = ways[(at + n + turn) % len(ways)]
+                if way in STIRS and not one["own"]:
+                    continue
                 try:
                     wished = wishes(call(asks(one, way, was, new), one["model"]))
                     late = 0
