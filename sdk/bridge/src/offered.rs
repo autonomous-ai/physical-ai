@@ -422,7 +422,7 @@ pub const GONE: &[(&str, &str, &str)] = &[
     (
         "voice/camera_permit",
         "pai_msgs/CameraPermit",
-        "read open in gate/senses, which says whether the robot may see and hear",
+        "read gate/senses: open says whether the robot may hear, and it may see too unless why is touched",
     ),
     (
         "voice/decision",

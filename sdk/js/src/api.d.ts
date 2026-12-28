@@ -402,7 +402,7 @@ export declare const topics: {
   readonly voice_activity: Topic<"voice/activity", PersonActivity>;
   /** @deprecated No longer sent: read world/events and take the events of kind arrived. */
   readonly voice_arrival: Topic<"voice/arrival", VoiceArrival>;
-  /** @deprecated No longer sent: read open in gate/senses, which says whether the robot may see and hear. */
+  /** @deprecated No longer sent: read gate/senses: open says whether the robot may hear, and it may see too unless why is touched. */
   readonly voice_camera_permit: Topic<"voice/camera_permit", CameraPermit>;
   /** @deprecated No longer sent: what a line led to is not told any more, and nothing replaces it. */
   readonly voice_decision: Topic<"voice/decision", VoiceDecision>;
@@ -703,7 +703,7 @@ export type CallKind = "stt" | "llm" | "tts" | "tool" | "app" | "memory" | "task
 /** @deprecated No longer sent: nothing replaces this receipt; world/state says in privacy whether the camera may see. */
 export type CameraClosed = { close: number; released: boolean };
 
-/** @deprecated No longer sent: read open in gate/senses, which says whether the robot may see and hear. */
+/** @deprecated No longer sent: read gate/senses: open says whether the robot may hear, and it may see too unless why is touched. */
 export type CameraPermit = { allowed: boolean; close_receipt?: number | null };
 
 /** @deprecated No longer sent: the robot's records of its turns are not told to programs any more. */

@@ -410,7 +410,7 @@ class topics:
     voice_arrival = Topic("voice/arrival")
     """No longer sent: read world/events and take the events of kind arrived."""
     voice_camera_permit = Topic("voice/camera_permit")
-    """No longer sent: read open in gate/senses, which says whether the robot may see and hear."""
+    """No longer sent: read gate/senses: open says whether the robot may hear, and it may see too unless why is touched."""
     voice_decision = Topic("voice/decision")
     """No longer sent: what a line led to is not told any more, and nothing replaces it."""
     voice_exchange = Topic("voice/exchange")
