@@ -21,7 +21,7 @@ import still_comes
 
 every = still_comes.every
 NOTE = ("(For you to know, not said by anybody: you wrote {} inside a sentence. That is none of your marks, and nobody hears it: there was a gap. They heard you up to "
-        "\"{}\" and nothing after it. Go on right there, in the same sentence, with words in its place: what you know, or in plain words what is still open. Don't say again what they heard.)")
+        "\"{}\" and nothing after it. Go on right there, in the same sentence, with words in its place: what you know, or in plain words what is still open.)")
 WILD = ["Write a note to my landlord that the kitchen tap drips, and read it to me.", "Help me write a message to my boss that I'll be late on Thursday.",
         "Draft a thank you card for my neighbour and read it out.", "Write an invitation to my birthday party.", "Make up a text to my dentist to move my appointment.",
         "Write a complaint to the bakery about a stale loaf.", "What would I say on the phone to cancel my gym?", "Write a short note for the parcel carrier.",
