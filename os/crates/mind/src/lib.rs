@@ -1611,6 +1611,20 @@ pub fn prompt_remembering(
     time: Option<&str>,
     recalled: &[String],
 ) -> String {
+    prompt_now(
+        who_it_is(acts, character, remembered),
+        world,
+        time,
+        recalled,
+    )
+}
+
+/// What of the prompt is the same from line to line, its first part: who the lamp is, and what it remembers.
+pub(crate) fn who_it_is(
+    acts: &pai_msgs::ActLibrary,
+    character: Option<&str>,
+    remembered: &remembered::Remembered,
+) -> String {
     let mut text = String::from(PERSONA);
     if let Some(character) = character {
         text.push_str("\n\n");
@@ -1618,6 +1632,16 @@ pub fn prompt_remembering(
     }
     text.push_str(&marks::note(acts));
     text.push_str(&remembered.told());
+    text
+}
+
+/// `text` ([`who_it_is`]) with what is so now behind it.
+pub(crate) fn prompt_now(
+    mut text: String,
+    world: Option<&Value>,
+    time: Option<&str>,
+    recalled: &[String],
+) -> String {
     match world {
         Some(world) => {
             let mut json = told_world(world).to_string();
