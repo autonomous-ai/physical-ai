@@ -22,6 +22,8 @@ fn main() -> Result<(), String> {
     let (mut asks, mut unequal, mut told_unequal, mut flips, mut most) = (0, 0, 0, 0, 0.0_f32);
     let (mut whole_patches, mut new_patches, mut whole_ms, mut new_ms) = (0, 0, 0.0, 0.0);
     let mut waits: Vec<(f64, f64)> = Vec::new();
+    // Which file and pause each of those was.
+    let mut asked: Vec<(String, usize)> = Vec::new();
     println!(
         "file\tpauses\twhole_patches\tnew_patches\twhole_ms\tnew_ms\tlargest_difference\tflips"
     );
@@ -54,6 +56,7 @@ fn main() -> Result<(), String> {
             line.4 += new_took;
             // What the person waits on is one ask, at the pause where they stopped.
             waits.push((whole_took, new_took));
+            asked.push((file.clone(), line.0 as usize));
             line.0 += 1;
             line.5 = line.5.max((whole - new).abs());
             unequal += u32::from(whole.to_bits() != new.to_bits());
@@ -93,5 +96,62 @@ fn main() -> Result<(), String> {
     println!("one ask, whole: {}", sorted(|ask| ask.0));
     println!("one ask, new: {}", sorted(|ask| ask.1));
     println!("the most one ask is slower than hearing the line whole: {slower:.1} ms");
+    for over in [5.0, 20.0, 100.0] {
+        let many = waits
+            .iter()
+            .filter(|(whole, new)| new - whole > over)
+            .count();
+        println!(
+            "asks slower by more than {over} ms: {many} of {}",
+            waits.len()
+        );
+    }
+    // The ask slowest beside the whole, and the longest ask of each way, each heard ten times over.
+    let most = |by: fn(&(f64, f64)) -> f64| {
+        (0..waits.len())
+            .max_by(|&a, &b| by(&waits[a]).total_cmp(&by(&waits[b])))
+            .unwrap_or(0)
+    };
+    for (what, at) in [
+        ("slowest beside the whole", most(|ask| ask.1 - ask.0)),
+        ("longest, new", most(|ask| ask.1)),
+        ("longest, whole", most(|ask| ask.0)),
+    ] {
+        let (file, pause) = &asked[at];
+        println!(
+            "{what}: {file} pause {}, whole {:.1} ms, new {:.1} ms",
+            pause + 1,
+            waits[at].0,
+            waits[at].1
+        );
+        let bytes = std::fs::read(file).map_err(|error| format!("{file}: {error}"))?;
+        let sound: Vec<i16> = bytes
+            .chunks_exact(2)
+            .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
+            .collect();
+        let pauses: Vec<usize> = std::fs::read_to_string(Path::new(file).with_extension("pauses"))
+            .map_err(|error| format!("{file}: {error}"))?
+            .lines()
+            .filter_map(|at| at.parse().ok())
+            .collect();
+        for again in 1..=10 {
+            let mut lately = Lately::default();
+            for &end in pauses.iter().take(*pause) {
+                lately.surest(&frontend, &sound[..end.min(sound.len())], |features| {
+                    model.somebody(features)
+                })?;
+            }
+            let heard = &sound[..pauses[*pause].min(sound.len())];
+            let began = Instant::now();
+            surest(&frontend, heard, |features| model.somebody(features))?;
+            let whole = began.elapsed().as_secs_f64() * 1e3;
+            let began = Instant::now();
+            lately.surest(&frontend, heard, |features| model.somebody(features))?;
+            println!(
+                "  again {again}: whole {whole:.1} ms, new {:.1} ms",
+                began.elapsed().as_secs_f64() * 1e3
+            );
+        }
+    }
     Ok(())
 }
