@@ -1801,7 +1801,8 @@ itself: when the next one is the oldest, the model is asked whether the words al
 (and is given what else they were to tell, so that "the pasta" isn't taken for "the pasta sauce"),
 and it is said again only when they didn't. A line said meanwhile is told of all that are due.
 
-The mind sends `ack` once it was heard to its end, or the person stopped it.
+The mind sends `ack` once it was heard to its end, or the person stopped it. It goes by the voice's own word for that end and
+not by the schedule's next beat, so what is due behind it is named at once.
 Cut or never begun, it is still due and is asked again. Begun and cut, the
 model is told so with the very words that were heard, and its quiet then means that they
 have had it. Words nobody heard any of are said at the next ask as they were written. A newer
