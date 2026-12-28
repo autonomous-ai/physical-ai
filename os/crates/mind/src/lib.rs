@@ -2775,8 +2775,15 @@ impl Mind {
                 }
                 let undone = match counts {
                     true => {
-                        self.left_undone(turn, line, &ask, own.as_deref(), answer)
-                            .await
+                        let ended = self
+                            .left_undone(turn, line, &ask, own.as_deref(), answer)
+                            .await;
+                        // As they are called from here on: a skill's own function is "run_skill".
+                        let how = undone::told(&ended, &ask.tools, |call| {
+                            acts::as_run(call.clone(), &skills).name
+                        });
+                        eprintln!("pai-mind: line {}: the look back: {how}", line.line);
+                        ended.ok()
                     }
                     false => Some(Vec::new()),
                 };
@@ -2852,9 +2859,8 @@ impl Mind {
                     }
                     if looks
                         || looked
-                        || !looks_back(line, &ask, answer)
                         || self.sleeps_by_itself(&line.line)
-                        || !self.model.looks_back(&by)
+                        || self.gets_no_look(line, &ask, answer, &by)
                     {
                         return ended::WHOLE;
                     }
@@ -3021,7 +3027,7 @@ impl Mind {
                     self.held.looked_back(&line.line);
                 }
             } else if worded && written.is_empty() && acts::said_already(&calls, &results) {
-                looks = !looked && looks_back(line, &ask, answer) && self.model.looks_back(&by);
+                looks = !looked && !self.gets_no_look(line, &ask, answer, &by);
                 if !looks {
                     return ended::WHOLE;
                 }
@@ -3255,8 +3261,19 @@ impl Mind {
                 ask,
                 &["yes", "no"],
             )
-            .await?;
-        Some(word == "yes")
+            .await;
+        // Where neither model had an answer, that is told already.
+        let told = match word {
+            Some(word) => word,
+            None if self.newest.load(Ordering::SeqCst) != turn => "a newer line came first",
+            None if answer.out.is_closed() => "let go with its words",
+            None => "not known",
+        };
+        eprintln!(
+            "pai-mind: line {}: they count on the answer: {told}",
+            line.line
+        );
+        Some(word? == "yes")
     }
 
     /// What they tell the lamp with `line` about what a skill does by itself, as the call that turns it off: only where its
@@ -3354,7 +3371,7 @@ impl Mind {
         ask: &Ask,
         own: Option<&str>,
         answer: &mut Answer,
-    ) -> Option<Vec<Call>> {
+    ) -> Result<Vec<Call>, &'static str> {
         // Again at each look, with what it has called by now.
         (self.held).looks_back(&line.line, line.said_us(), answer.called > 0);
         let talk = ask.messages.len();
@@ -3374,21 +3391,32 @@ impl Mind {
         loop {
             let turned = self.turned.notified();
             if self.newest.load(Ordering::SeqCst) != turn {
-                return None;
+                return Err("ended by a newer line");
             }
             let piece = tokio::select! {
                 biased;
-                () = answer.out.closed() => return None,
-                () = turned => return None,
+                () = answer.out.closed() => return Err("let go with its words"),
+                () = turned => return Err("ended by a newer line"),
                 piece = tokio::time::timeout_at(by, pieces.recv()) => piece,
             };
             match piece {
                 Ok(Some(Piece::Calls(asked))) => calls.extend(asked),
                 Ok(Some(Piece::Text(_))) => {}
-                Ok(Some(Piece::Done)) => return Some(calls),
-                _ => return None,
+                Ok(Some(Piece::Done)) => return Ok(calls),
+                Ok(_) => return Err("the model gave no answer"),
+                Err(_) => return Err("not in time"),
             }
         }
+    }
+
+    /// Whether this answer, which `by` gave, gets no look back; the journal says why not.
+    fn gets_no_look(&self, line: &Line, ask: &Ask, answer: &Answer, by: &str) -> bool {
+        let none = no_look(line, ask, answer)
+            .or_else(|| (!self.model.looks_back(by)).then_some("its model is asked for none"));
+        if let Some(why) = none {
+            eprintln!("pai-mind: line {}: the look back: none, {why}", line.line);
+        }
+        none.is_some()
     }
 
     /// Whether a line after `turn`'s took back what was asked before it ([`repair::takes_back`]).
@@ -6323,18 +6351,23 @@ fn told_rounds(rounds: &[Round]) -> String {
 /// what an ask takes.
 pub const MOST_ROUNDS: usize = 8;
 
-/// Whether an answer is shown what it has done once its words are out ([`Mind::left_undone`]): one to a person's line,
+/// Why an answer isn't shown what it has done, none where it is, once its words are out ([`Mind::left_undone`]): one to a person's line,
 /// with functions to call. Not beside a question that waits for their yes ([`asked_first`]), before this line or from
 /// this answer, nor in a care turn, where nothing is to be done but stay with them. Nor one whose words aren't kept
 /// (`private_words`): [`undone::counts_on`] sends them to another model.
-fn looks_back(line: &Line, ask: &Ask, answer: &Answer) -> bool {
-    answer.stopped.is_none()
-        && answer.was_asked.is_none()
-        && answer.asks_first.is_none()
-        && !answer.private_words
-        && !ask.tools.is_empty()
-        && !line.is_note()
-        && !line.care
+fn no_look(line: &Line, ask: &Ask, answer: &Answer) -> Option<&'static str> {
+    if answer.stopped.is_some() {
+        Some("it was stopped")
+    } else if answer.was_asked.is_some() || answer.asks_first.is_some() {
+        Some("a question waits for their yes")
+    } else if ask.tools.is_empty() {
+        Some("nothing to call")
+    } else if answer.private_words || line.is_note() || line.care {
+        // Which of them is nobody's to read in a journal.
+        Some("not behind such an answer")
+    } else {
+        None
+    }
 }
 
 /// The model is told that what it wrote is no call: it calls then, or says that it didn't. Not told, it had said "There,

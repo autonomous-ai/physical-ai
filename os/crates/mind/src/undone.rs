@@ -60,6 +60,33 @@ pub(crate) fn shown(own: Option<&str>, called: bool) -> Vec<Value> {
     .collect()
 }
 
+/// How a look back ended, for the journal: what it called of the `tools` it was offered, by the name it goes by, `runs_as`, or
+/// why it has no answer. Nobody else hears of it: five times in 345 answers a promise was followed by nothing, and no record
+/// said why (28 Dec, #13038). A name that is none of the tools' is the model's own writing, and could be any words.
+pub(crate) fn told(
+    ended: &Result<Vec<Call>, &'static str>,
+    tools: &[Value],
+    runs_as: impl Fn(&Call) -> String,
+) -> String {
+    let calls = match ended {
+        Err(why) => return (*why).to_owned(),
+        Ok(calls) if calls.is_empty() => return "nothing left to do".to_owned(),
+        Ok(calls) => calls,
+    };
+    let offered = |call: &Call| {
+        tools.iter().any(|tool| {
+            tool["function"]["name"] == call.name.as_str() || tool["name"] == call.name.as_str()
+        })
+    };
+    let name = |call: &Call| match runs_as(call) {
+        _ if !offered(call) => "no function".to_owned(),
+        name if may_follow(&name) => name,
+        name => format!("{name} (left out)"),
+    };
+    let names: Vec<String> = calls.iter().map(name).collect();
+    format!("called {}", names.join(", "))
+}
+
 /// The question whether they who said `they` count on it, having heard `lamp`, that the lamp did or does something.
 pub(crate) fn counts_on(they: &str, lamp: &str) -> Ask {
     let quoted = |words: &str| {
@@ -155,6 +182,36 @@ mod tests {
             name: name.into(),
             args,
         }
+    }
+
+    #[test]
+    fn the_journal_says_how_a_look_ended_and_no_word_of_anybody() {
+        let tools: Vec<Value> = ["light", "set_reminder", "act", "annas_birthday"]
+            .map(|name| json!({"type": "function", "function": {"name": name}}))
+            .into();
+        let runs_as = |call: &Call| match call.name.as_str() {
+            "annas_birthday" => "run_skill".to_owned(),
+            name => name.to_owned(),
+        };
+        let says = |names: &[&str]| {
+            let calls = names
+                .iter()
+                .map(|name| call(name, json!({"text": "a secret"})));
+            told(&Ok(calls.collect()), &tools, runs_as)
+        };
+        assert_eq!(told(&Err("not in time"), &tools, runs_as), "not in time");
+        assert_eq!(says(&[]), "nothing left to do");
+        assert_eq!(
+            says(&["light", "set_reminder"]),
+            "called light, set_reminder"
+        );
+        // What is thrown away right after is no deed.
+        assert_eq!(says(&["act"]), "called act (left out)");
+        // Neither a made skill's name nor one that the model has made up.
+        assert_eq!(
+            says(&["annas_birthday", "tell_ana_it_is_over"]),
+            "called run_skill, no function"
+        );
     }
 
     #[test]
