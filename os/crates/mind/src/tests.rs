@@ -14718,8 +14718,9 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
             Arc::new(Stage::default()),
         );
         let thinks = Scripted::new(
-            // Whether they want it, and whether anything comes before it. Later, which they want, and then the same.
-            (["no", "first", "1", "nothing"].iter())
+            // Whether they want it, and whether anything comes before it. Later, which they want, and then the same, and whether its
+            // words are still right to say.
+            (["no", "first", "1", "nothing", "yes"].iter())
                 .map(|word| Turn::says(&[word]))
                 .collect(),
         );
@@ -14750,8 +14751,14 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
         assert_eq!(said.concat().trim(), rest, "{kind:?}");
         // Asked at each line while it is kept, and at no other.
         let asked_of_it = thinks.asked();
-        assert_eq!(asked_of_it.len(), if holds { 4 } else { 0 }, "{kind:?}");
-        let now = ["what time is it", "what time is it", "go on", "go on"];
+        assert_eq!(asked_of_it.len(), if holds { 5 } else { 0 }, "{kind:?}");
+        let now = [
+            "what time is it",
+            "what time is it",
+            "go on",
+            "go on",
+            "go on",
+        ];
         for (asked, now) in asked_of_it.iter().zip(now) {
             for told in ["tell me a story", "Then a ship came.", now] {
                 assert!(asked.words.contains(told), "{told}: {}", asked.words);
@@ -14930,6 +14937,7 @@ async fn the_question_of_the_rest_is_waited_for_and_may_fail() {
         Turn::says(&["nothing"]),
         Turn::says(&["", "1"]).every(Duration::from_millis(200)),
         Turn::says(&["nothing"]),
+        Turn::says(&["yes"]),
     ]));
     hear(&mind, line("l-1", "tell me a story")).await;
     let cut = Some(CutHeard {
@@ -14952,7 +14960,7 @@ async fn the_question_of_the_rest_is_waited_for_and_may_fail() {
 #[tokio::test]
 async fn the_rest_of_just_now_is_asked_of_beside_those_from_before() {
     for (newer, older, asks, said) in [
-        ("no", "1", 6, "Then a ship came."),
+        ("no", "1", 7, "Then a ship came."),
         ("no", "none", 5, "Sure."),
         ("yes", "1", 5, "And it's sunny."),
     ] {
@@ -14967,7 +14975,7 @@ async fn the_rest_of_just_now_is_asked_of_beside_those_from_before() {
         );
         // In the order they are asked: that of those from before goes out first.
         let thinks = Scripted::new(
-            (["no", "first", older, newer, "nothing", "nothing"].iter())
+            (["no", "first", older, newer, "nothing", "nothing", "yes"].iter())
                 .map(|word| Turn::says(&[word]))
                 .collect(),
         );
@@ -14980,6 +14988,67 @@ async fn the_rest_of_just_now_is_asked_of_beside_those_from_before() {
         let (_, came) = hear(&mind, next()).await;
         assert_eq!(came.concat().trim(), said, "{newer} {older}");
         assert_eq!(thinks.asked().len(), asks, "{newer} {older}");
+    }
+}
+
+/// "Back to full volume", cut and kept, came back into a talk about the volume five and a half minutes later, with eighty set
+/// since (the lamp, 28 Dec). It is said word for word, so whether its words are still right to say is asked of it by itself,
+/// with what was said since it began, also in a newer answer that was cut and is kept too. Without a yes the talk answers.
+#[tokio::test]
+async fn an_older_rest_is_said_only_while_its_words_are_right() {
+    for (still, said) in [
+        ("yes", "Then a ship came."),
+        ("no", "Sure."),
+        ("It has", "Sure."),
+        ("", "Sure."),
+    ] {
+        let model = Scripted::new(vec![
+            Turn::says(&["Once upon a time. ", "Then a ship came."]),
+            Turn::says(&["It'll ring. ", "In three minutes."]),
+            Turn::says(&["Sure."]),
+        ]);
+        let mind = Mind::new(
+            model,
+            Arc::new(Since),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default()),
+        );
+        // That of just now is no, and the one from before is wanted.
+        let thinks = Scripted::new(
+            (["no", "first", "1", "no", "nothing", "nothing", still].iter())
+                .map(|word| Turn::says(&[word]))
+                .collect(),
+        );
+        mind.thinks_first_with(thinks.clone());
+        hear(&mind, line("l-1", "tell me a story")).await;
+        hear(&mind, over("l-2", "three minutes for the tea", "l-1", 14)).await;
+        let (_, came) = hear(&mind, over("l-3", "go ahead", "l-2", 10)).await;
+        assert_eq!(came.concat().trim(), said, "{still:?}");
+        assert_eq!(mind.held.rests().len(), 2, "both are kept: {still:?}");
+        let asked = thinks.asked();
+        assert_eq!(asked.len(), 7, "{still:?}");
+        // Which one they want is told of the newer among the rests; this, as said since.
+        let since = |at: usize| {
+            let (_, since) = (asked[at].words)
+                .split_once("What was said and what happened")
+                .expect("told what was said since");
+            since.to_owned()
+        };
+        assert!(!since(2).contains("It'll ring."), "{}", since(2));
+        let told = since(6);
+        for one in ["three minutes for the tea", "It'll ring."] {
+            assert!(told.contains(one), "{one}: {told}");
+        }
+        assert!(!told.contains("Once upon a time"), "{told}");
+        let whole = &asked[6].words;
+        for one in [
+            "with not a word changed",
+            "\"Then a ship came.\"",
+            "Somebody says now: \"go ahead\"",
+        ] {
+            assert!(whole.contains(one), "{one}: {whole}");
+        }
+        assert!(!whole.contains('{'), "{whole}");
     }
 }
 
