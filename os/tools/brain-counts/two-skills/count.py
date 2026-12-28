@@ -72,6 +72,7 @@ def main():
     p.add_argument("--after", choices=("", "no", "nothing", "drank", "dry", "break", "straight"), default="",
                    help="nine moments in which it came: with a \"Not today, thanks.\" to it earlier that day, or without; or six for water: they had told the lamp of a drink, or not; or eight: a stretch came an hour before, or not")
     p.add_argument("--four", action="store_true", help="with --only comes: 47 other moments, for the meal, the eyes and the end of the day (`four_words.py`)")
+    p.add_argument("--since", action="store_true", help="with --four: what it saw before is told with since when it has seen the same, which the lamp doesn't tell today")
     p.add_argument("--fits", choices=("today", "need"), default="today", help="need: with the sentence that a need goes before a kind word")
     args = p.parse_args()
     if args.from_log:
@@ -119,6 +120,12 @@ def main():
         moments = rows("key-four.jsonl")
         key, lamp = {row["n"]: row for row in moments}, {row["n"]: row for row in rows("lamp-four.jsonl")}
         assert set(key) == set(lamp)
+        if args.since:
+            from four_words import SO
+            for n, so in SO.items():
+                long = " ".join(f"{much} {of}" for much, of in zip(divmod(so, 60), ("h", "min")) if much)
+                lamp[n]["told"], once = re.subn(r"(What you saw before, 1 min ago)(: .*)", rf"\1, and the same for {long} now\2", lamp[n]["told"])
+                assert once == 1, n
     if args.fits == "need":
         place = "What they have in hand already, or can't do now, needs no word from you."
         assert opening.count(place) == 1
