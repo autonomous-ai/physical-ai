@@ -654,6 +654,18 @@ impl Requests {
             })
     }
 
+    /// Whether what is drawn of the ask `id` has come to its last frame, shown or not. While the light stands still
+    /// ([`Requests::stand_still`]) nothing does.
+    pub fn played_out(&self, id: &str, now_us: u64) -> bool {
+        let its = |held: &&Held| held.request.id.as_deref() == Some(id);
+        self.still.is_none()
+            && self.held.iter().find(its).is_some_and(|held| {
+                let since_ms = now_us.saturating_sub(held.drawn_us) / 1_000;
+                let drawn = held.request.drawn.as_ref();
+                drawn.is_some_and(|drawn| since_ms >= drawn.lasts_ms())
+            })
+    }
+
     /// When the next claim that holds at `now_us` lapses, if one holds.
     pub fn next_lapse(&self, now_us: u64) -> Option<u64> {
         self.held

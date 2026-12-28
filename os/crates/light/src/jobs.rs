@@ -12,6 +12,7 @@
 //! While something is drawn over the person's light (a skill's glow, a
 //! self-test's colour) nothing is "already" so: the person's light is asked for
 //! even when it is theirs, since a person's ask is what ends the glow (#993).
+use crate::looks::Look;
 use pai_ipc::settled::{Function, Outcome};
 use pai_msgs::{Light, LightPattern, PatternKind};
 use serde_json::{Value, json};
@@ -81,6 +82,8 @@ pub struct Asked {
     pub pattern: Option<PatternKind>,
     /// It ends by who is there: sooner than its `seconds`, or by this alone.
     pub until: Option<Until>,
+    /// The scene `to` names, if it is one and no colour.
+    pub look: Option<Look>,
 }
 
 impl Asked {
@@ -150,14 +153,21 @@ pub fn asked(args: &Value) -> Option<Asked> {
             _ => return None,
         }),
     };
+    let to = to(args)?;
+    let look = Look::named(&to);
+    if look.is_some() && pattern.is_some() {
+        // A scene moves by itself.
+        return None;
+    }
     // "Candlelight, please" names no time: it stays for as long as they do. Refused, nothing came (Light, 28 Dec).
-    let until = until.or((pattern.is_some() && seconds.is_none()).then_some(Until::Nobody));
+    let for_them = (pattern.is_some() || look.is_some()) && seconds.is_none();
     Some(Asked {
-        to: to(args)?,
+        to,
         whole: None,
         seconds,
         pattern,
-        until,
+        until: until.or(for_them.then_some(Until::Nobody)),
+        look,
     })
 }
 
@@ -179,6 +189,7 @@ fn whole(light: &Value) -> Option<Asked> {
         seconds: None,
         pattern: None,
         until: None,
+        look: None,
     })
 }
 
@@ -189,7 +200,8 @@ fn to(args: &serde_json::Map<String, Value>) -> Option<String> {
         Value::Number(level) => level.to_string(),
         _ => return None,
     };
-    (WAYS.contains(&to.as_str()) || Light::is_colour(&to) || level_of(&to).is_some()).then_some(to)
+    let known = WAYS.contains(&to.as_str()) || Light::LOOKS.contains(&to.as_str());
+    (known || Light::is_colour(&to) || level_of(&to).is_some()).then_some(to)
 }
 
 fn level_of(to: &str) -> Option<u8> {
@@ -213,7 +225,13 @@ pub fn pattern(kind: PatternKind, light: Light) -> Option<(LightPattern, Light)>
 }
 
 /// What a light that ends by itself is answered with: `seconds` from now, or as `until` has it.
-pub fn for_a_while_line(light: &Light, seconds: Option<u64>, until: Option<Until>) -> String {
+pub fn for_a_while_line(light: &Light, asked: &Asked) -> String {
+    let Asked {
+        seconds,
+        until,
+        look,
+        ..
+    } = *asked;
     let time = match (seconds, until) {
         (Some(1), _) => "for 1 second".to_owned(),
         (Some(60), _) => "for 1 minute".to_owned(),
@@ -227,7 +245,10 @@ pub fn for_a_while_line(light: &Light, seconds: Option<u64>, until: Option<Until
     let is = if light.on {
         format!(
             "{}, at level {} of {}",
-            spoken(&light.colour),
+            match look {
+                Some(look) => look.spoken(),
+                None => spoken(&light.colour),
+            },
             light.level,
             Light::BRIGHTEST
         )
@@ -246,10 +267,16 @@ pub fn job(args: &Value, shown: Option<Light>, covered: bool) -> Job {
     };
     // For a while, it is asked for even when it is so already: it may be changed meanwhile.
     let covered = covered || asked.ends();
-    let Asked { to, whole, .. } = asked;
+    let Asked {
+        to, whole, look, ..
+    } = asked;
     let Some(now) = shown else {
         return failed(UNREAD);
     };
+    if let Some(look) = look {
+        // Begun by its own line, as every light that ends by itself is.
+        return ask(look.nearest(&now), String::new());
+    }
     if let Some(light) = whole {
         return if light == now && !covered {
             already("My light is already like that.")
