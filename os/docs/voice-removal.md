@@ -17,13 +17,14 @@ For [#12992](https://github.com/autonomous-ai/physical-ai/issues/12992). The imp
 
 ## What nobody does on this build
 
-Four jobs of the old voice have no part of their own in Software V3. None is missed on a lamp today. Whoever wants one back has to build its answering end first.
+Five jobs of the old voice have no part of their own in Software V3. One of them is switched on and leads nowhere. Whoever wants one back has to build its answering end first.
 
 | Job | How it stands | Whom it concerns |
 |---|---|---|
 | Texts typed to the lamp in the app: `chat/in`, `chat/out` | Off: `PAI_MESSAGES` is set in no unit. Turned on, `pai-cloud` tells the app at once that nothing on this lamp answers texts, as nobody listens | Nobody, until the app's chat is to reach the talk. Then `pai-mind` has to answer `chat/in` |
 | The owner's desk and Hydrate bottles: `devices/ask`, `devices/answer` | Off: `PAI_DEVICES` is set in no unit. `pai-cloud` still has its half, and nobody asks it | Owners of such a desk or bottle, once it is to be asked for by voice |
 | `turns.finished`, the record of each finished turn (`voice/turn_record`), for an installed app that holds `turns` | Nobody writes it. `pai-control` refuses the subscription and says that it is no longer available | Writers of apps like Lamp Doctor. `voice/heard`, `voice/said` and `voice/state` carry the words and the state, and no timings |
+| The owner's yes to what a skill they made writes to a linked service (a mail, an event, a comment): `skill_write_approve` on `pai-services` | **On, and nobody asks:** `PAI_SKILL_WRITES=on` in `pai-services` and `pai-skills`. The old voice alone asked for the yes. `pai-services` would take it from the app too, and `pai-cloud` never sends it. So such a write waits for a yes that can't come | Whoever has a made skill that writes by itself. A mail or an event they ask for aloud goes another way (`services/change`) and is not touched by this |
 | How long an answer took, in our own reports | No longer sent | Us alone. `pai-cloud` is to get it by itself later |
 
 ## Existing lamps
