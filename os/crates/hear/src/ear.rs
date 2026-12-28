@@ -27,6 +27,7 @@ use pai_msgs::{
 use std::{
     collections::VecDeque,
     io,
+    pin::pin,
     sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
 };
@@ -590,6 +591,7 @@ impl Ear {
                 until_us: word_us,
                 words: None,
                 words_unknown: true,
+                first: false,
             };
             self.word_read("", &unknown, Some("it isn't there".into()));
             return;
@@ -597,10 +599,38 @@ impl Ear {
         self.counts.words += 1;
         self.words.push(word_us);
         let (whole, tells) = (self.whole.clone(), self.tells.clone());
+        // The room's own reader has such a piece in 0.3 s and has the word in 8 where the better one has it in 10, which takes 2 s
+        // (hear-m2 on #13038, 28 Dec): both are asked at once.
+        let quick = (self.services.by == HeardBy::Parakeet).then(|| self.services.live.clone());
         let line = format!("word-{word_us}");
         let of = line.clone();
         let task = self.runtime.spawn(async move {
-            let (read, _, why) = reading::whole_read(&whole, &around.sound).await;
+            let mut better = pin!(reading::whole_read(&whole, &around.sound));
+            let quick = async {
+                let service = quick?;
+                reading::read_at_once(&service, &around.sound).await
+            };
+            let read = tokio::select! {
+                read = &mut better => Some(read),
+                first = quick => {
+                    if let Some(words) = first.as_deref().and_then(crate::line::kept) {
+                        let word = HearingWord {
+                            word_us,
+                            from_us: around.from_us,
+                            until_us: around.until_us,
+                            words: Some(words),
+                            words_unknown: false,
+                            first: true,
+                        };
+                        let _ = tells.send((of.clone(), Heard::Word(word, None)));
+                    }
+                    None
+                }
+            };
+            let (read, _, why) = match read {
+                Some(read) => read,
+                None => better.await,
+            };
             let (words, words_unknown) = match read {
                 Read::Words(words) => (crate::line::kept(&words), false),
                 Read::Early(_) | Read::Nothing => (None, false),
@@ -612,6 +642,7 @@ impl Ear {
                 until_us: around.until_us,
                 words,
                 words_unknown,
+                first: false,
             };
             let _ = tells.send((of, Heard::Word(word, why)));
         });
@@ -622,8 +653,10 @@ impl Ear {
     }
 
     fn word_read(&mut self, of: &str, word: &HearingWord, why: Option<String>) {
-        self.readings.retain(|reading| reading.line != of);
-        self.words.retain(|waits| *waits != word.word_us);
+        if !word.first {
+            self.readings.retain(|reading| reading.line != of);
+            self.words.retain(|waits| *waits != word.word_us);
+        }
         if let Some(why) = why {
             log(&format!("a stop word's sound: {why}"));
         }

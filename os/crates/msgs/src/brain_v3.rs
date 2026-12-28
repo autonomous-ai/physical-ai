@@ -1025,6 +1025,11 @@ pub struct HearingWord {
     /// It couldn't be read: what the word was isn't known.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub words_unknown: bool,
+    /// By the quicker reader, and the better one's follows: told only where it has words. From this one only a stop or a "wait" is
+    /// taken, so that whoever says "stop" isn't talked over for as long as the better reading takes. Whatever else it says, the one that
+    /// follows decides.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub first: bool,
 }
 
 impl HearingWord {
@@ -1043,6 +1048,9 @@ impl HearingWord {
         }
         if self.words.is_some() && self.words_unknown {
             return invalid("words that are there are known".into());
+        }
+        if self.first && self.words.is_none() {
+            return invalid("a first reading is told for its words".into());
         }
         if (self.words.as_ref())
             .is_some_and(|words| words.trim().is_empty() || words.len() > HearingLine::WORDS_MOST)

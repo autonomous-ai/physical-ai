@@ -426,6 +426,8 @@ pub struct Call {
     speech_began_us: Option<u64>,
     /// When its body last moved or a skill last ran.
     acted_us: Option<u64>,
+    /// The newest word that the first reading of its sound settled: the better one that follows says nothing of it.
+    known_first_us: Option<u64>,
     /// The last stop or pause a model heard before its line had begun.
     before_a_line: Option<BeforeALine>,
     /// The newest word heard over a move while the lamp said nothing, which may be let go before its sound is read.
@@ -1212,6 +1214,10 @@ impl Call {
     /// words then, at its next pause.
     pub fn word_read(&mut self, heard: &HearingWord, now_us: u64) -> bool {
         let word_us = heard.word_us;
+        // By its first reading it was a stop or a "wait", and that was said.
+        if self.known_first_us == Some(word_us) {
+            return false;
+        }
         self.before_a_line.take_if(|word| word.at_us == word_us);
         // The line it was said in told first that it was one.
         if (self.lines.iter()).any(|line| line.has(word_us) && line.stops()) {
@@ -1240,6 +1246,22 @@ impl Call {
             self.word_judged(word_us, Answer::NobodyKnows, now_us);
         }
         !heard.words_unknown
+    }
+
+    /// Whether the model is to be asked what the word was by the first reading of its sound ([`Self::first_judged`]).
+    pub fn first_read(&self, heard: &HearingWord) -> bool {
+        let known = |line: &Line| line.has(heard.word_us) && line.stops();
+        !self.lines.iter().any(known) && self.words.iter().any(|word| word.at_us == heard.word_us)
+    }
+
+    /// What the word was by that: a stop or a "wait" counts at once. Anything else is left to the better reading, and so is a word
+    /// that has been judged by then.
+    pub fn first_judged(&mut self, word_us: u64, answer: Answer, now_us: u64) {
+        let waits = self.words.iter().any(|word| word.at_us == word_us);
+        if waits && matches!(answer, Answer::Asks(CallKind::Stop | CallKind::Pause)) {
+            self.known_first_us = Some(word_us);
+            self.word_judged(word_us, answer, now_us);
+        }
     }
 
     /// What the word heard at `word_us` was, by the model: a stop, a pause, or neither. With no answer its line's own

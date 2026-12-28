@@ -1692,7 +1692,7 @@ fn it_says_up_to_where_it_has_listened() {
 /// line of somebody else's goes on.
 #[test]
 fn the_sound_around_a_stop_word_is_read_for_that_word_alone() {
-    let mut room = Room::new("word");
+    let mut room = Room::with_readers("word", FOR_THE_LAMP, true);
     let bus = Bus::new(&room.root).unwrap();
     let _judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
     let says =
@@ -1740,7 +1740,16 @@ fn the_sound_around_a_stop_word_is_read_for_that_word_alone() {
         story(&mut room, 3_000, own);
         let word_us = room.clock.unwrap() - late_us;
         stop(word_us, true);
+        // The room's reader has it first, in its own words.
+        let first = word(3_000).expect("the first reading");
+        assert_eq!((first.word_us, first.first), (word_us, true));
+        assert_eq!(first.words.as_deref(), Some("words"));
         let heard = word(3_000).expect("what stands around the word");
+        assert!(!heard.first);
+        assert_eq!(
+            (heard.from_us, heard.until_us),
+            (first.from_us, first.until_us)
+        );
         assert_eq!((heard.word_us, heard.words_unknown), (word_us, false));
         assert_eq!(heard.words.as_deref(), Some("better words and more"));
         let before_us = word_us - heard.from_us;

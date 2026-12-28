@@ -179,7 +179,8 @@ And what "not known begins no line" does, on the same three recordings (`lines_o
 | It speaks unheard, 19 minutes of people beside it: of their 71 lines of 0.6 s and longer, how many are found | 71 | 70 |
 
 **A "stop" over its voice** is taken out of `mic2/audio` with the lamp, so no line has it. `pai-stop` hears it in
-`mic2/over_voice`. The sound it was heard in is read whole by Nova, for that word alone, and goes out on `hearing/word`:
+`mic2/over_voice`. The sound it was heard in is read whole by Nova, for that word alone, and by the room's own reader at
+the same time, which has it some 1.5 s sooner: its words go first (`first`), Nova's follow, both on `hearing/word`:
 no line begins by it. Beginning lines by that sound isn't the way: it found 3 more of 40 "stop"s at volume 71, and the
 lamp opened 10 lines in five minutes for its own voice, not 5 (26 Dec). It is read so also while a line is open: beside a
 radio that one can go on for minutes.
