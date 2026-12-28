@@ -55,10 +55,17 @@ hits. Motion is still checked at each look, so faster sampling can reduce
 displacement per look. A shorter hold would need a new false-positive
 count before any change to the lamp.
 
-Report the furthest stage seen anywhere in each window. Six consecutive
-candidates could be different hands. A broken hold may reflect motion,
-a missed look, a track change or rearming. “No hand” covers both the palm
-detector and the landmark pass. The files cannot distinguish those two.
+The first count reports the furthest stage seen anywhere in each window.
+The second reports the first condition that never held for six successive
+looks in a missed window. For example, five open hands and a gap can
+mean the palm detector found nothing in the gap, or that it found a palm
+but the landmarks failed. Separate those only when the frame records
+the palm detections. An empty list means zero palms. An absent field
+leaves that distinction unknown.
+
+Six candidates could be different hands. Movement, a track change or
+rearming can still break a hold. A track can start before a hi/bye
+window. These are observations inside the window, not proof of cause.
 The size estimate uses the widest detected palm in reach each look,
 then the median over the window, scaled to the detector's 192-pixel
 square around the face (whole image when the crop would be too large).

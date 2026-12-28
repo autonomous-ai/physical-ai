@@ -22,12 +22,12 @@ class Video(unittest.TestCase):
     def test_six_looks_but_shorter_time(self):
         result = replay([frame(i) for i in range(13)])
         self.assertEqual([result[s] for s in (video.BASE, video.FASTER, video.EQUAL_TIME)], [5, 6, 5])
-        self.assertFalse(result["six_possible"])
+        self.assertEqual(result["limit"], "too few looks")
 
     def test_movement_per_look(self):
         result = replay([frame(i, 0.6 + 0.006 * i) for i in range(23)])
         self.assertEqual(result[video.BASE], 5)
-        self.assertTrue(result["six_possible"])
+        self.assertEqual(result["limit"], "tracking, movement or rearming")
         self.assertEqual(result[video.EQUAL_TIME], 6)
 
     def test_held(self):
@@ -43,6 +43,21 @@ class Video(unittest.TestCase):
         self.assertEqual(stage(hands=[]), 1)
         self.assertEqual(stage(hands=frame(0, 0.9)["hands"]), 2)
         self.assertEqual(stage(hands=frame(0, 0.51)["hands"]), 4)
+
+    def test_one_missing_look(self):
+        for palms, label in (([], "palm"), ([{}], "landmarks"),
+                             (None, "palm or landmarks (no palm rows)")):
+            frames = [frame(i) for i in range(21)]
+            frames[12].update(hands=[], palms=palms)
+            result = replay(frames)
+            self.assertEqual(result[video.BASE], 5)
+            self.assertEqual(result["limit"], label)
+
+    def test_best_six_and_gaps(self):
+        self.assertEqual(video.limit([(0, None)] + [(5, None)] * 5, 6), "near face")
+        for i, why in enumerate(("reach", "open palm", "position"), start=2):
+            run = [(0, None), (i, None)] + [(5, None)] * 5
+            self.assertEqual(video.limit(run, 6), why)
 
     def test_cannot_invent_more_frames(self):
         with self.assertRaises(ValueError):

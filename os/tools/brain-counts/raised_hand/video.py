@@ -2,7 +2,6 @@
 import argparse
 from collections import Counter, defaultdict
 import json
-from itertools import groupby
 from pathlib import Path
 from statistics import median
 
@@ -83,6 +82,36 @@ def samples(times, hz):
         t += 1 / hz
 
 
+# The first stage which never lasted six looks. A passing run only sets
+# an upper bound because the hand can change between looks.
+LIMITS = ("too few looks", "near face", "palm", "palm or landmarks (no palm rows)",
+          "landmarks", "reach", "open palm", "position", "tracking, movement or rearming")
+
+
+def limit(looks, hold):
+    """Each look has a stage and the raw frame's optional palm detections."""
+    if len(looks) < hold:
+        return LIMITS[0]
+    best = 0
+    for start in range(len(looks) - hold + 1):
+        run = looks[start:start + hold]
+        stage = min(s for s, _ in run)
+        if stage == 1:
+            # A hand with landmarks proves a palm even if the detector
+            # rows were omitted. None means unrecorded, [] means no palm.
+            missing = [palms for s, palms in run if s == 1]
+            if [] in missing:
+                at = 2
+            elif None in missing:
+                at = 3
+            else:
+                at = 4
+        else:
+            at = 1 if stage == 0 else stage + 3
+        best = max(best, at)
+    return LIMITS[best]
+
+
 def score(row, windows):
     width, height = row["w"], row["h"]
     frames = row["frames"]
@@ -100,19 +129,16 @@ def score(row, windows):
             face, hands, stage, size = features[i]
             said = track.look(int(t * 1e6), hands, face, width / height)
             hit = any(kind == "raised_hand" for kind, _, _ in said)
-            observations.append((t, 6 if hit else stage, size))
+            observations.append((t, 6 if hit else stage, size, frames[i].get("palms")))
         for (a, b), result in zip(windows, results):
-            here = [(s, p) for t, s, p in observations if a <= t <= b]
+            here = [(s, p, palms) for t, s, p, palms in observations if a <= t <= b]
             if not here:
                 raise ValueError("label has no frames in its scoring window")
-            result[hz, hold] = max(s for s, _ in here)
+            result[hz, hold] = max(s for s, _, _ in here)
             if (hz, hold) == BASE:
-                # Even two different hands can qualify on successive looks.
-                # This upper bound cannot establish that one hand stayed still.
-                longest = max((sum(1 for _ in run) for yes, run in groupby(
-                    here, key=lambda sample: sample[0] >= 5) if yes), default=0)
-                result["six_possible"] = longest >= hold
-                sizes = [p for _, p in here if p is not None]
+                if result[BASE] < 6:
+                    result["limit"] = limit([(s, palms) for s, _, palms in here], hold)
+                sizes = [p for _, p, _ in here if p is not None]
                 result["size"] = median(sizes) if sizes else None
     return results
 
@@ -127,8 +153,10 @@ def report(name, rows):
     stages = Counter(r[BASE] for r in rows)
     for i, stage in enumerate(STAGES):
         print(" ", stage, stages[i])
-    print("  hold incomplete despite six consecutive candidates",
-          sum(r[BASE] == 5 and r["six_possible"] for r in rows))
+    limits = Counter(r["limit"] for r in rows if r[BASE] < 6)
+    print("  misses by first condition without a six-look run")
+    for label in LIMITS:
+        print("   ", label, limits[label])
     for setting in (FASTER, EQUAL_TIME):
         gains = sum(r[BASE] < 6 and r[setting] == 6 for r in rows)
         losses = sum(r[BASE] == 6 and r[setting] < 6 for r in rows)
