@@ -18,9 +18,10 @@ const FREE: f64 = 78.4;
 /// How readily one more voice is taken to be there, before anything is heard of it: a talk of twenty lines has about two.
 const ANOTHER: f64 = 0.25;
 /// Two people at once give a print, too, and it is no muddled one of either: it lies between their two voices, and is shorter
-/// than one of a voice alone. Measured on 48 people two at a time (`docs/same-voice.md`), with one piece in four taken to have
-/// two in it: how the odds of that go with the print's length, as a logarithm; which part of each voice is in it, where they
-/// are as loud and where one is 6 dB softer, either way round; and how far such prints lie round that.
+/// than one of a voice alone. Measured on 48 people two at a time, with one piece in four taken to have two in it, and counted
+/// on a lamp's `mic2` with six other voices (`docs/same-voice.md`): how the odds of that go with the print's length, as a
+/// logarithm; which part of each voice is in it, where they are as loud and where one is 6 dB softer, either way round; and how
+/// far such prints lie round that, as many times [`AROUND`] as it was with those people.
 const TWO: [f64; 2] = [13.329, -0.636];
 const PARTS: [[f64; 2]; 4] = [[0.43, 0.43], [0.43, 0.43], [0.68, 0.205], [0.205, 0.68]];
 const ROUND_TWO: f64 = 0.001_04;
