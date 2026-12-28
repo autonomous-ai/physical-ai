@@ -24,37 +24,50 @@ import argparse, base64, bisect, collections, datetime, gzip, json, re, sys  # n
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 FACES, LINE, VERDICT, WORLD, ACT = "humans/faces/tracked", "hearing/line", "call/verdict", "world/state", "act/progress"
+FOCUS, VOICE = "attention/focus", "voice/state"
 NEAR, TURNED, S = 0.1, 0.52, 1_000_000
 TOPIC = re.compile(r'"(?:t|topic)"\s*:\s*"([^"]+)"')
 IDS = re.compile(r'"people"\s*:\s*(?=\[)')
 DECODE = json.JSONDecoder().raw_decode
 
 
+DECODE = json.JSONDecoder().raw_decode
+HAPPENED = re.compile(r'"happened"\s*:\s*\{[^\[\]]{0,300}?"entries"\s*:\s*(?=\[)')
 PEOPLE, AT = re.compile(r'"people"\s*:\s*(?=\[)'), re.compile(r'"at"\s*:\s*(\d+)')
 
 
 def people_of(text):
     """The people of a long `world/state` without reading the rest of it; None where they don't look like them."""
     found = PEOPLE.search(text)
-    people = found and json.JSONDecoder().raw_decode(text, found.end())[0]
+    people = found and DECODE(text, found.end())[0]
     return people if people is not None and all(isinstance(one, dict) and "track" in one for one in people) else None
 
 
+def said_of(text):
+    """What the world says of each line it still tells of: {line: whose face said it, or `nobody_in_view`, `not_looked`, or None}."""
+    found = HAPPENED.search(text)
+    entries = DECODE(text, found.end())[0] if found else []
+    heard = {one["ref"]: one["heard"] for one in entries if isinstance(one, dict) and isinstance(one.get("heard"), dict) and one.get("ref")}
+    return {name: (one.get("seen_by"), one.get("face")) for name, one in heard.items()}
+
+
 def messages(name):
-    """(ms, topic, body); of `world/state` its people alone. A line that can't be read is counted under None."""
+    """(ms, topic, body); of `world/state` its people, and every fifth time what it says of who said each line. A line that can't be read is counted under None."""
     with open(name, "rb") as plain:
         packed = plain.read(2) == b"\x1f\x8b"
+    worlds = 0
     with (gzip.open if packed else open)(name, "rt", errors="replace") as lines:
         try:
             for text in lines:
                 found = TOPIC.search(text[:600]) or TOPIC.search(text[-300:])
-                if not found or found[1] not in (FACES, LINE, VERDICT, WORLD, ACT):
+                if not found or found[1] not in (FACES, LINE, VERDICT, WORLD, ACT, FOCUS, VOICE):
                     continue
                 try:
                     if found[1] == WORLD and '"payload_b64"' not in text:
                         people, at = people_of(text), AT.search(text[:200]) or AT.search(text[-200:])
                         if people is not None and at:
-                            yield int(at[1]), WORLD, {"people": people}
+                            worlds += 1
+                            yield int(at[1]), WORLD, {"people": people, "said": said_of(text) if worlds % 5 == 0 else {}}
                             continue
                     one = json.loads(text)
                     if "payload_b64" in one:
@@ -71,12 +84,15 @@ class Day:
     def __init__(self, rows):
         self.looks, self.lines, self.to_it, self.reads, self.track, self.bad = [], {}, {}, {}, {}, 0
         self.moved, offset = {}, []
+        self.said, self.calls, self.turns, self.heads, spoke, self.sounded = {}, {}, [], [], None, []
         for at, topic, body in rows:
             if topic is None:
                 self.bad += 1
             elif topic == FACES:
                 near = [one for one in body.get("faces") or [] if one["ymax"] - one["ymin"] >= NEAR]
                 near.sort(key=lambda one: one["ymin"] - one["ymax"])
+                if near and near[0].get("yaw") is not None:
+                    self.heads.append((abs(near[0]["yaw"]), near[0].get("pitch"), near[0]["ymax"] - near[0]["ymin"], near[0].get("looking")))
                 self.looks.append((at, [(one["id"], turned(one), one.get("looking"), one.get("facing")) for one in near]))
                 for one in near:
                     lips = (one.get("speaking") or {}).get("lips")
@@ -91,11 +107,25 @@ class Day:
             elif topic == VERDICT:
                 if body.get("settled", True):
                     said_to = body.get("said_to")
+                    if body.get("kind") == "start" and (body.get("called") or {}).get("open"):
+                        self.calls.setdefault(body["line"], at)
                     self.to_it[body["line"]] = True if (body.get("called") or {}).get("open") else False if said_to in ("person", "phone") else None
                 offset.append(at * 1000 - body["at_us"])
+            elif topic == FOCUS:
+                if body.get("why") == "called":
+                    self.turns.append((at, body.get("track")))
+            elif topic == VOICE:
+                if body.get("state") == "speaking":
+                    spoke = at if spoke is None else spoke
+                elif spoke is not None:
+                    self.sounded.append((spoke, at))
+                    spoke = None
             elif topic == ACT:
                 offset.append(at * 1000 - body["at_us"])
             else:
+                for name, how in (body.get("said") or {}).items():
+                    if how != (self.said.get(name) or (None,))[0]:
+                        self.said[name] = (how, at)
                 for one in body.get("people") or []:
                     for name in one.get("ids") or []:
                         self.track[name] = one["track"]
@@ -108,6 +138,14 @@ class Day:
             self.together.update((a, b) for n, a in enumerate(seen) for b in seen[n + 1:])
         for line in self.lines.values():
             self.of_line(line)
+
+    def over_own(self, line, ends):
+        """Whether the lamp's voice sounded while the line was said."""
+        if self.offset is None:
+            return False
+        begin, end = ((us + self.offset) / 1000 for us in (line["from"], line["end"]))
+        at = bisect.bisect_left(ends, begin)
+        return at < len(ends) and self.sounded[at][0] <= end
 
     def of_line(self, line):
         begin, end = line["from"], line["from"] + line["ms"] * 1000
@@ -150,7 +188,7 @@ def turned(face):
 
 def share(name, n, of, bar="", over=True):
     limit = "" if not bar else f" · bar {'at least' if over else 'at most'} {bar:.0%}: " + ("too few" if of < 20 else "held" if (n / of >= bar) == over or n / of == bar else "**missed**")
-    print(f"- {name}: {n} of {of}" + (f" ({n / of:.0%})" if of else "") + limit)
+    print(f"{name[:len(name) - len(name.lstrip())]}- {name.strip()}: {n} of {of}" + (f" ({n / of:.0%})" if of else "") + limit)
 
 
 def show(day):
@@ -171,11 +209,27 @@ def show(day):
     share("two or more read, and just one fits", sum(line["fit"] == 1 for line in many), len(many))
     share("two or more read, and more than one fits", sum(line["fit"] > 1 for line in many), len(many), 0.1, False)
 
+    world = collections.Counter((day.said[name][0][0] or "can't be told") if name in day.said else "not in the record" for name in day.lines)
+    print("- the world's own last word on these lines: " + ", ".join(f"{what} {n}" for what, n in world.most_common()))
+    both = [(day.track.get(day.said[name][0][1], day.said[name][0][1]), line["by"]) for name, line in day.lines.items() if name in day.said and day.said[name][0][0] == "face" and line["by"]]
+    share("where the world names a face and just one fits here, it is the same one", sum(a == b for a, b in both), len(both))
+
     print("\n## Where they look (XGaze)\n")
     near = [faces for _, faces in day.looks if faces]
     ahead, aside = [faces[0] for faces in near if faces[0][1]], [faces[0] for faces in near if not faces[0][1]]
     share("said of the largest face, turned to it", sum(face[2] is not None for face in ahead), len(ahead), 0.7)
     share("the same, turned aside or not known how", sum(face[2] is not None for face in aside), len(aside))
+    print("- of the looks where it is said, the eyes are on the lamp, by how the head is turned and how tall the face is:\n\n  | head turned aside | tipped | a tenth to a sixth of the picture | to a quarter | taller |\n  |---|---|---:|---:|---:|")
+    for lo, hi in ((0, 5), (5, 10), (10, 20), (20, 30), (30, 90)):
+        for tip in ("under 10°", "10° and more", "not known"):
+            cells = []
+            for small, tall in ((0.1, 0.167), (0.167, 0.25), (0.25, 9)):
+                those = [looks for yaw, pitch, how, looks in day.heads if looks is not None and lo <= yaw * 57.3 < hi and small <= how < tall
+                         and tip == ("not known" if pitch is None else "under 10°" if abs(pitch) * 57.3 < 10 else "10° and more")]
+                cells.append(f"{sum(those)} of {len(those)}" if those else "–")
+            if any(cell != "–" for cell in cells):
+                print(f"  | {lo} to {hi}° | {tip} | " + " | ".join(cells) + " |")
+    print()
     said = [face for face in ahead + aside if face[2] is not None and face[3] is not None]
     share("eyes and head say the same", sum(face[2] == face[3] for face in said), len(said))
     print(f"  - the head is turned to it and the eyes aren't: {sum(face[3] and not face[2] for face in said)}; the eyes are and the head isn't: {sum(face[2] and not face[3] for face in said)}")
@@ -205,6 +259,11 @@ def show(day):
     print("\n## The same voice again (CAM++)\n")
     long = [line for line in lines if line["ms"] >= 1200]
     share("has a number, of lines with 1.2 s or more", sum(line["voice"] is not None for line in long), len(long), 0.8)
+    ends = [end for _, end in day.sounded]
+    for name, low, high in (("1.2 to 2 s", 1200, 2000), ("2 to 3 s", 2000, 3000), ("3 to 5 s", 3000, 5000), ("longer", 5000, 10**9)):
+        for own in (False, True):
+            those = [line for line in long if low <= line["ms"] < high and day.over_own(line, ends) is own]
+            share(f"  {name}, {'the lamp sounded in it' if own else 'the lamp silent'}", sum(line["voice"] is not None for line in those), len(those))
     share("the number was told otherwise later", sum(name in day.moved for name in day.lines), len(lines))
     numbers = collections.Counter(line["voice"] for line in lines if line["voice"] is not None)
     print(f"- {len(numbers)} numbers in all, {sum(n == 1 for n in numbers.values())} of them for one line only; the most lines of one: {max(numbers.values(), default=0)}")
@@ -223,6 +282,22 @@ def show(day):
     share("two lines after each other of one face by the lips, one number", *same, 0.8)
     share("two faces that were in view together, one number", *other, 0.1, False)
     print("  - *one face*: under one number of the world's. Where that broke, a person is two here, and nothing is counted of them wrongly.")
+
+    print("\n## Called by name: to whom it turned, and who had said it (for Light)\n")
+    rows, after = collections.Counter(), collections.defaultdict(list)
+    for name, at in day.calls.items():
+        turn = next((track for when, track in day.turns if at - 200 <= when <= at + 3000), None)
+        how = day.said.get(name)
+        (seen_by, face), known = how if how else ((None, None), at)
+        whose = day.track.get(face, face)
+        what = ("can't be told" if seen_by not in ("face", "nobody_in_view") else "nobody in view said it, and it had turned to nobody" if seen_by == "nobody_in_view" and turn is None
+                else "**nobody in view said it, and it had turned to somebody**" if seen_by == "nobody_in_view" else "somebody in view said it, and it turned to nobody" if turn is None
+                else "the same person" if day.track.get(turn, turn) == whose else "**somebody else in view said it**")
+        rows[what] += 1
+        after[what].append((known - at) / 1000)
+    print("| | calls | known after, middle |\n|---|---:|---:|")
+    for what, n in rows.most_common():
+        print(f"| {what} | {n} | " + (f"{max(0, sorted(after[what])[n // 2]):.1f} s" if "told" not in what else "–") + " |")
 
 
 def test():
@@ -243,9 +318,10 @@ def test():
             look(at + ms + 300, ("f1", 0.3, 0.1, first, 1.0 if first else -1.0, at + end), ("f2", 0.2, 0.9, None, -1.0 if first else 2.0, at + end))
         name = "l-1" if first else "l-2"
         rows.append((zero + at + 3000, LINE, {"line": name, "final": True, "words": "x", "start_us": us(at), "sound": {"for_ms": 2500, "voice": 7}}))
-        rows.append((zero + at + 3100, VERDICT, {"line": name, "at_us": us(at + 3100), "called": {"open": first}, "said_to": None if first else "person"}))
+        rows.append((zero + at + 3100, VERDICT, {"line": name, "at_us": us(at + 3100), "called": {"open": first}, "kind": "start", "said_to": None if first else "person"}))
     rows.append((zero + 13_000, LINE, {"line": "l-3", "final": False, "start_us": us(12_900), "voices": [{"of": "l-2", "voice": 9}]}))
-    rows.append((zero + 13_100, WORLD, {"people": [{"track": "f1", "ids": ["f1"]}, {"track": "f2", "ids": ["f2"]}]}))
+    rows.append((zero + 13_100, WORLD, {"people": [{"track": "f1", "ids": ["f1"]}, {"track": "f2", "ids": ["f2"]}], "said": {"l-1": ("face", "f1"), "l-2": ("nobody_in_view", None)}}))
+    rows += [(zero + 3200, FOCUS, {"track": "f2", "why": "called"}), (zero + 11_000, VOICE, {"state": "speaking"}), (zero + 11_500, VOICE, {"state": "resting"})]
     day = Day(sorted(rows + [(0, None, None)], key=lambda row: row[0]))
     one, two = day.lines["l-1"], day.lines["l-2"]
     assert day.offset == host and day.bad == 1
@@ -254,7 +330,12 @@ def test():
     assert (day.to_it, day.together) == ({"l-1": True, "l-2": False}, {("f1", "f2")})
     assert one["looking"]["f1", True] and not one["looking"]["f1", False]
     assert abs((one["first"] - one["end"]) / S + 2.2) < 0.01, "300 ms after the look that had it"
+    ends = [end for _, end in day.sounded]
+    assert (day.over_own(one, ends), day.over_own(two, ends)) == (False, True)
+    assert list(day.calls) == ["l-1"] and day.turns == [(zero + 3200, "f2")] and day.said["l-1"][0] == ("face", "f1")
     show(day)
+    entries = '{"happened": {"entries": [{"ref": "l-1", "heard": {"seen_by": "face", "face": "f3"}}, {"ref": "l-2", "said": {}}, {"ref": "l-3", "heard": {}}]}}'
+    assert said_of(entries) == {"l-1": ("face", "f3"), "l-3": (None, None)} and said_of("{}") == {}
     long = json.dumps({"t": WORLD, "at": 5, "b": {"people_in_view": 1, "people": [{"track": "f1", "ids": ["f1", "f4"]}], "here": {"people": 1}}})
     assert people_of(long) == [{"track": "f1", "ids": ["f1", "f4"]}] and people_of('{"b":{"people":["a"]}}') is None
     print("\nthe script's own test: green")
