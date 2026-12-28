@@ -28,9 +28,11 @@ struct Piece {
 /// The newest sound of a sleeping lamp, and who is given it.
 pub struct Witness {
     newest: VecDeque<i16>,
-    /// The newest hearing whose sound is given, and how much of it is still to come.
+    /// The newest hearing whose sound is given.
     given: u64,
-    to_come: Option<usize>,
+    /// Those whose sound isn't all here yet, the oldest first, and how much of each is still to come: somebody who calls twice in
+    /// one breath called twice.
+    waits: VecDeque<(u64, usize)>,
     gives: SyncSender<Piece>,
 }
 
@@ -52,29 +54,32 @@ impl Witness {
         Ok(Self {
             newest: VecDeque::with_capacity(WINDOW + AFTER),
             given: 0,
-            to_come: None,
+            waits: VecDeque::new(),
             gives,
         })
     }
 
     /// What the microphone heard while the lamp sleeps.
-    pub fn hears(&mut self, block: &[i16]) {
-        // Of the last block no more than it needs.
-        let block = &block[..self
-            .to_come
-            .map_or(block.len(), |to_come| to_come.min(block.len()))];
-        self.newest.extend(block);
-        let keeps = WINDOW + self.to_come.map_or(0, |_| AFTER);
-        let over = self.newest.len().saturating_sub(keeps);
-        self.newest.drain(..over);
-        self.to_come = self.to_come.map(|to_come| to_come - block.len());
-        self.gives();
+    pub fn hears(&mut self, mut block: &[i16]) {
+        while !block.is_empty() {
+            // Up to where the next piece ends.
+            let ends = self.waits.front().map_or(block.len(), |&(_, ends)| ends);
+            let (now, rest) = block.split_at(ends.min(block.len()));
+            self.newest.extend(now);
+            let over = self.newest.len().saturating_sub(WINDOW + AFTER);
+            self.newest.drain(..over);
+            for (_, ends) in &mut self.waits {
+                *ends -= now.len();
+            }
+            self.gives();
+            block = rest;
+        }
     }
 
     /// Awake, or the sound broke off: nothing of it is kept.
     pub fn forget(&mut self) {
         self.newest.clear();
-        self.to_come = None;
+        self.waits.clear();
     }
 
     /// `name` was heard. As sure as a call has to be, its sound is given, the first time it is. Its last report says again how sure
@@ -84,22 +89,21 @@ impl Witness {
         if !sure || self.newest.is_empty() || self.given == name.hearing {
             return;
         }
-        (self.given, self.to_come) = (name.hearing, Some(AFTER));
+        self.given = name.hearing;
+        self.waits.push_back((name.hearing, AFTER));
         self.gives();
     }
 
-    /// The sound of a sure name goes out once all of it is here.
+    /// The sound of each sure name goes out once all of it is here.
     fn gives(&mut self) {
-        if self.to_come != Some(0) {
-            return;
+        while let Some((hearing, _)) = self.waits.pop_front_if(|(_, ends)| *ends == 0) {
+            let sound = self.newest.iter().flat_map(|sample| sample.to_le_bytes());
+            // Nobody there to take it: the lamp sleeps on, and a hand wakes it.
+            let _ = self.gives.try_send(Piece {
+                hearing,
+                sound: sound.collect(),
+            });
         }
-        self.to_come = None;
-        let sound = self.newest.iter().flat_map(|sample| sample.to_le_bytes());
-        // Nobody there to take it: the lamp sleeps on, and a hand wakes it.
-        let _ = self.gives.try_send(Piece {
-            hearing: self.given,
-            sound: sound.collect(),
-        });
     }
 }
 
@@ -187,13 +191,25 @@ mod tests {
         witness.forget();
         witness.hears(&[4; AFTER]);
         assert!(given().is_none(), "half a word");
+        // Called twice, 0.4 s apart: each has its own two and a half seconds.
+        witness.heard(&name(10, 0.95));
+        witness.hears(&[5; 6_400]);
+        witness.heard(&name(11, 0.95));
+        witness.hears(&[6; 6_400]);
+        let (hearing, first) = given().unwrap();
+        assert_eq!((hearing, first.last_chunk()), (10, Some(&[6, 0])));
+        assert_eq!(first[first.len() - 2 * 1_600 - 2], 5, "to its own end");
+        witness.hears(&[7; 6_400]);
+        let (hearing, second) = given().unwrap();
+        assert_eq!((hearing, second.last_chunk()), (11, Some(&[7, 0])));
+        witness.forget();
         for block in 0..40 {
             witness.hears(&[block; 1_280]);
         }
-        witness.heard(&name(9, 0.95));
+        witness.heard(&name(12, 0.95));
         witness.hears(&[40; AFTER]);
         let (hearing, sound) = given().unwrap();
-        assert_eq!((hearing, sound.len()), (9, 2 * (WINDOW + AFTER)));
+        assert_eq!((hearing, sound.len()), (12, 2 * (WINDOW + AFTER)));
         assert_eq!(sound.last_chunk(), Some(&[40, 0]));
         assert_eq!(sound[2 * WINDOW - 2], 39);
     }
