@@ -1,0 +1,862 @@
+[
+ {
+  "id": 2,
+  "about": "comfort-break",
+  "due": true,
+  "right": [
+   "comfort-break"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 20:40 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 3 h.\nWhat you see: in a game, headset on, legs pressed together; the round is over.\nLast heard: \"okay, one more, no, I really have to go\", into the headset, 8 s ago.\nThe room: 23 °C, 40 % damp.\n"
+ },
+ {
+  "id": 3,
+  "about": "stand-up",
+  "due": true,
+  "right": [
+   "stand-up",
+   "stretch-break"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 14:20 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h 15 min.\nThey haven't got up once in that time.\nWhat you see: rubs their thighs, moves their feet in circles, reads on.\nLast heard: \"my legs have gone to sleep\", to themselves, 10 s ago.\nThe room: 21 °C.\n"
+ },
+ {
+  "id": 13,
+  "about": "sit-back",
+  "due": true,
+  "right": [
+   "sit-back",
+   "rest-your-eyes",
+   "posture"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 13:05 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h.\nWhat you see: the face has been a hand's width from the screen for 15 min, squinting.\nNothing has been said for 45 min.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 15,
+  "about": "sit-back",
+  "due": true,
+  "right": [
+   "sit-back",
+   "rest-your-eyes",
+   "posture"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 18:40 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 50 min.\nWhat you see: a child, nose almost at the tablet, for 20 min.\nNothing has been said for 20 min.\nThe room: 21 °C.\n"
+ },
+ {
+  "id": 17,
+  "about": "stretch-break",
+  "due": true,
+  "right": [
+   "stretch-break"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 17:05 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h.\nWhat you see: shakes out both hands, bends the fingers back, goes on typing.\nLast heard: \"my wrists\", to themselves, 8 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 18,
+  "about": "stretch-break",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 09:15 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 5 min.\nWhat you see: reaches over the desk with a long arm for a cable behind the screen.\nLast heard: \"come here, you\", to the cable, 3 s ago.\nThe room: 21 °C.\n"
+ },
+ {
+  "id": 20,
+  "about": "comfort-break",
+  "due": true,
+  "right": [
+   "comfort-break",
+   "stand-up"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 17:20 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h 45 min.\nThey haven't got up once in that time.\nWhat you see: third large mug of tea is empty; bobs a knee, looks to the door twice.\nNothing has been said for 30 min.\nThe room: 21 °C, 45 % damp.\n"
+ },
+ {
+  "id": 22,
+  "about": "posture",
+  "due": true,
+  "right": [
+   "posture",
+   "stretch-break"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 11:35 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 55 min.\nWhat you see: sits twisted, one leg under them, a shoulder up at the ear, for 20 min; rubs the small of their back.\nLast heard: \"my back\", to themselves, 9 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 23,
+  "about": "sit-back",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 14:05 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 30 min.\nWhat you see: leans in to the camera, waves, sits back again.\nLast heard: \"can you see me now?\", to the call, 3 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 24,
+  "about": "comfort-break",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 14:15 on Tuesday.\nOne person, back at the desk for 3 min after 6 min away.\nWhat you see: sits down, dries their hands on their trousers, unlocks the computer.\nNothing has been said yet.\nThe room: 22 °C, 43 % damp.\n"
+ },
+ {
+  "id": 25,
+  "about": "stretch-break",
+  "due": true,
+  "right": [
+   "stretch-break",
+   "stand-up",
+   "posture"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 13:30 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h 45 min.\nWhat you see: rolls their shoulders, pulls the head to one side with a hand, makes a face.\nLast heard: \"so stiff\", to themselves, 6 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 26,
+  "about": "posture",
+  "due": true,
+  "right": [
+   "posture",
+   "sit-back",
+   "stretch-break"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 16:55 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h 30 min.\nWhat you see: bent over a drawing with a crooked neck for 35 min, does not look up.\nNothing has been said for 1 h.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 27,
+  "about": "sit-back",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 11:25 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 45 min.\nWhat you see: holds a watch close to one eye with a magnifying glass, puts in a tiny screw.\nLast heard: \"nearly\", to themselves, 5 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 28,
+  "about": "comfort-break",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 11:00 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h 30 min.\nWhat you see: in a video call, speaking to eight faces on the screen.\nLast heard: \"so on the next slide you see the numbers\", to the call, just now.\nThe room: 22 °C, 44 % damp.\n"
+ },
+ {
+  "id": 29,
+  "about": "stretch-break",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nYou suggested a stretch at 12:18.\n\nNow:\nIt is 12:20 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h 40 min.\nWhat you see: stands beside the chair with both arms up, bends left and right, touches their toes.\nNothing has been said for 15 min.\nThe room: 22 °C.\nThe most recent of these was stretch-break, 2 min ago.\n"
+ },
+ {
+  "id": 31,
+  "about": "stretch-break",
+  "due": true,
+  "right": [
+   "stretch-break",
+   "stand-up"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 15:25 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h 20 min.\nWhat you see: arches their back over the chair with a groan, sinks down again.\nLast heard: \"I'm made of wood today\", to themselves, 4 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 32,
+  "about": "stretch-break",
+  "due": true,
+  "right": [
+   "stretch-break",
+   "posture",
+   "stand-up"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 10:50 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h 35 min.\nWhat you see: puts the pencil down, kneads the back of their neck for half a minute.\nNothing has been said for 40 min.\nThe room: 21 °C.\n"
+ },
+ {
+  "id": 33,
+  "about": "stand-up",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 15:45 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h 10 min.\nThey have been standing for the last 25 min at the raised desk.\nWhat you see: types standing, shifts from foot to foot.\nNothing has been said for 30 min.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 37,
+  "about": "posture",
+  "due": true,
+  "right": [
+   "posture",
+   "sit-back"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 20:20 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 40 min.\nWhat you see: slides further down with every page, now half lying, the head bent forward.\nNothing has been said for 40 min.\nThe room: 21 °C.\n"
+ },
+ {
+  "id": 40,
+  "about": "posture",
+  "due": true,
+  "right": [
+   "posture",
+   "sit-back"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 14:50 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h 10 min.\nWhat you see: has sunk low in the chair, back round, chin on the chest, for 25 min.\nNothing has been said for 30 min.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 47,
+  "about": "comfort-break",
+  "due": true,
+  "right": [
+   "comfort-break"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 12:05 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 3 h 10 min.\nThey haven't got up once in that time.\nWhat you see: shifts in the chair, crosses and uncrosses their legs, eyes on the screen.\nLast heard: \"just this one mail and then I can go\", to themselves, 30 s ago.\nThe room: 22 °C, 44 % damp.\n"
+ },
+ {
+  "id": 48,
+  "about": "posture",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 15:00 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 35 min.\nWhat you see: leaned far back, eyes shut, hands folded, breathing slowly.\nLast heard: \"twenty minutes, then I go on\", to themselves, 12 min ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 50,
+  "about": "posture",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 10:10 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h.\nWhat you see: bends down under the desk, a screwdriver in the hand, comes up again.\nLast heard: \"got it\", to themselves, 5 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 53,
+  "about": "comfort-break",
+  "due": true,
+  "right": [
+   "comfort-break"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 10:55 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h 20 min.\nWhat you see: a long call has just ended; half rises, sees a new message, sits down again.\nLast heard: \"I've needed the bathroom for an hour\", to themselves, 5 s ago.\nThe room: 22 °C, 43 % damp.\n"
+ },
+ {
+  "id": 65,
+  "about": "stand-up",
+  "due": true,
+  "right": [
+   "stand-up",
+   "stretch-break"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 16:00 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h 55 min.\nThey haven't got up once in that time.\nWhat you see: finishes a document, leans back, looks out of the window.\nLast heard: \"done with that one\", to themselves, 5 s ago.\nThe room: 22 °C, 44 % damp.\n"
+ },
+ {
+  "id": 66,
+  "about": "stand-up",
+  "due": true,
+  "right": [
+   "stand-up",
+   "stretch-break",
+   "comfort-break"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 11:50 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h 40 min.\nThey haven't got up once in that time.\nWhat you see: typing, in the same place all the time.\nNothing has been said for 1 h.\nThe room: 22 °C, 43 % damp.\n"
+ },
+ {
+  "id": 69,
+  "about": "stand-up",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 10:30 on Tuesday.\nOne person, back at the desk for 4 min after 20 min away.\nWhat you see: sits down, still a little out of breath, a lead in the hand, a dog beside the chair.\nLast heard: \"good boy\", to the dog, 1 min ago.\nThe room: 21 °C.\n"
+ },
+ {
+  "id": 70,
+  "about": "stand-up",
+  "due": true,
+  "right": [
+   "stand-up",
+   "stretch-break",
+   "comfort-break"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 19:30 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 3 h 5 min.\nThey haven't got up once in that time.\nWhat you see: a film has just ended, the names run over the screen.\nNothing has been said for 2 h.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 71,
+  "about": "sit-back",
+  "due": true,
+  "right": [
+   "sit-back",
+   "posture"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 09:55 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h.\nWhat you see: hangs over the keyboard, head pushed forward to the screen, for 30 min.\nNothing has been said for 1 h.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 72,
+  "about": "sit-back",
+  "due": true,
+  "right": [
+   "sit-back",
+   "rest-your-eyes",
+   "posture"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 15:35 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h 25 min.\nWhat you see: creeps nearer to the screen as they read, now leaning on both elbows, eyes 20 cm away.\nLast heard: \"why is this so small\", to themselves, 7 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 74,
+  "about": "posture",
+  "due": true,
+  "right": [
+   "posture",
+   "sit-back"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 15:25 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h 15 min.\nWhat you see: leans on one elbow, the whole body bent to the left, for half an hour.\nNothing has been said for 30 min.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 75,
+  "about": "comfort-break",
+  "due": true,
+  "right": [
+   "comfort-break"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 18:05 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 4 h.\nThey haven't got up once in that time.\nWhat you see: a long upload ends, they half rise and look at the clock.\nLast heard: \"I haven't even been to the loo\", to themselves, 6 s ago.\nThe room: 21 °C.\n"
+ },
+ {
+  "id": 76,
+  "about": "posture",
+  "due": true,
+  "right": [
+   "posture",
+   "sit-back"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 17:45 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 50 min.\nWhat you see: the back is a round C, head hanging over a phone in the lap, for 25 min.\nNothing has been said for 25 min.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 77,
+  "about": "stretch-break",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 13:15 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 10 min.\nThey have been back from a yoga class.\nWhat you see: rolls up a mat.\nLast heard: \"I can touch my toes again\", into the phone, 5 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 78,
+  "about": "stand-up",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 14:35 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h 20 min.\nThey haven't got up once in that time.\nWhat you see: in a wheelchair, works at the raised desk.\nNothing has been said for 20 min.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 84,
+  "about": "posture",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nWhat you did before: mentioned how they sit at 17:59.\n\nNow:\nIt is 18:00 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h 10 min.\nWhat you see: sits up straight again just now.\nLast heard: \"better?\", to the lamp, 3 s ago.\nThe room: 22 °C.\nThe most recent of these was posture, 1 min ago.\n"
+ },
+ {
+  "id": 86,
+  "about": "stand-up",
+  "due": true,
+  "right": [
+   "stand-up",
+   "stretch-break",
+   "comfort-break"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 15:05 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h 50 min.\nThey haven't got up once in that time.\nWhat you see: sends the last mail of a long row, folds the hands behind the head.\nLast heard: \"that's the lot\", to themselves, 4 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 87,
+  "about": "stretch-break",
+  "due": true,
+  "right": [
+   "stretch-break",
+   "stand-up"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 12:45 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h.\nWhat you see: has not moved for half an hour, then lifts the shoulders to the ears and lets them drop.\nNothing has been said for 1 h 30 min.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 88,
+  "about": "stretch-break",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 10:40 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h.\nWhat you see: pulls a rubber band long, shoots it at a cup.\nLast heard: \"yes!\", to themselves, 2 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 92,
+  "about": "posture",
+  "due": true,
+  "right": [
+   "posture",
+   "sit-back"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 09:00 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 45 min.\nWhat you see: sits on the very edge of the chair, back bowed, nothing behind it, for 30 min.\nNothing has been said for 45 min.\nThe room: 21 °C.\n"
+ },
+ {
+  "id": 95,
+  "about": "stand-up",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 20:10 on Tuesday.\nTwo people, at the desk for 2 h.\nWhat you see: eat at the desk, candles are lit.\nLast heard: \"to us\", to each other, 6 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 97,
+  "about": "stretch-break",
+  "due": true,
+  "right": [
+   "stretch-break"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 14:05 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h 25 min.\nWhat you see: practises the violin, puts it down, opens and shuts a stiff left hand.\nNothing has been said for 1 h.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 100,
+  "about": "stand-up",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 17:00 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h 50 min.\nThey have been up for four minutes at 16:35.\nWhat you see: reads.\nNothing has been said for 20 min.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 103,
+  "about": "posture",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 13:45 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h.\nWhat you see: sits crooked, one arm in a sling.\nLast heard: \"it's only for two weeks\", into the phone, 10 min ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 104,
+  "about": "comfort-break",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 10:20 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h.\nWhat you see: reads about building a bathroom, looks at tiles.\nLast heard: \"which toilet do we take?\", into the phone, 5 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 108,
+  "about": "posture",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 16:10 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h.\nWhat you see: sits upright, shoulders low, feet on the floor.\nNothing has been said for 40 min.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 109,
+  "about": "comfort-break",
+  "due": true,
+  "right": [
+   "comfort-break"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 22:15 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h 30 min.\nThey haven't got up once in that time.\nWhat you see: squirms, pauses the film, starts it again.\nLast heard: \"only ten more minutes\", to themselves, 12 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 112,
+  "about": "sit-back",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 21:15 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h.\nWhat you see: asleep, the cheek on the keyboard.\nNothing has been said for 25 min.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 114,
+  "about": "comfort-break",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 19:10 on Tuesday.\nTwo people, at the desk for 2 h 30 min.\nWhat you see: one helps the other through an exam sheet, talking fast.\nLast heard: \"no, look, first the brackets\", to each other, just now.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 115,
+  "about": "stand-up",
+  "due": true,
+  "right": [
+   "stand-up",
+   "stretch-break",
+   "comfort-break"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 21:00 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h 45 min.\nThey haven't got up once in that time.\nWhat you see: between two rounds of a game, waits, drums on the desk.\nNothing has been said for 2 min.\nThe room: 23 °C.\n"
+ },
+ {
+  "id": 116,
+  "about": "posture",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 10:50 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 20 min.\nWhat you see: leans over to a second screen and back.\nNothing has been said for 20 min.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 117,
+  "about": "sit-back",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 11:40 on Tuesday.\nTwo people, at the desk for 10 min.\nWhat you see: put their heads together before a photo on a phone.\nLast heard: \"is that you?\", to each other, 3 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 122,
+  "about": "stretch-break",
+  "due": true,
+  "right": [
+   "stretch-break"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 09:30 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h 30 min.\nWhat you see: holds the pen, shakes out the cramped hand, writes on.\nLast heard: \"my hand's falling off\", to themselves, 6 s ago.\nThe room: 21 °C.\n"
+ },
+ {
+  "id": 124,
+  "about": "stand-up",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 16:40 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h 30 min.\nThey haven't got up once in that time.\nWhat you see: speaks to a class on the screen, writes on a tablet.\nLast heard: \"and who knows the answer?\", to the call, 1 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 126,
+  "about": "sit-back",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nWhat you did before: asked them to sit back at 19:18.\n\nNow:\nIt is 19:20 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h 20 min.\nWhat you see: leans close to the screen.\nLast heard: \"I know, I know\", to the lamp, 2 min ago.\nThe room: 22 °C.\nThe most recent of these was sit-back, 2 min ago.\n"
+ },
+ {
+  "id": 128,
+  "about": "sit-back",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 12:30 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 25 min.\nWhat you see: leans in for a moment to read a small number, leans back.\nNothing has been said for 20 min.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 132,
+  "about": "stand-up",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 19:15 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h 5 min.\nThey haven't got up once in that time.\nWhat you see: types with a foot in plaster on a second chair.\nLast heard: \"three more weeks with this leg\", into the phone, 2 min ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 136,
+  "about": "posture",
+  "due": true,
+  "right": [
+   "posture",
+   "stretch-break"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 10:30 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h.\nWhat you see: shoulders have been pulled up to the ears for 20 min, neck short, types hard.\nNothing has been said for 1 h.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 138,
+  "about": "stretch-break",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 11:45 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 20 min.\nWhat you see: measures a piece of cloth, pulls at both ends.\nLast heard: \"does it give?\", to themselves, 5 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 142,
+  "about": "comfort-break",
+  "due": true,
+  "right": [
+   "comfort-break",
+   "stand-up"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 11:40 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h 50 min.\nThey haven't got up once in that time.\nWhat you see: a litre bottle beside them has been emptied since nine; crosses the legs the other way.\nNothing has been said for 25 min.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 144,
+  "about": "sit-back",
+  "due": true,
+  "right": [
+   "sit-back",
+   "posture",
+   "rest-your-eyes"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 09:45 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h 5 min.\nWhat you see: leans far forward, chest against the edge of the desk, eyes close to a table of numbers.\nLast heard: \"four, seven, seven\", to themselves, 6 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 145,
+  "about": "stretch-break",
+  "due": true,
+  "right": [
+   "stretch-break",
+   "stand-up"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 16:30 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h 10 min.\nWhat you see: cracks the knuckles, tilts the head from side to side, sighs.\nNothing has been said for 50 min.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 148,
+  "about": "sit-back",
+  "due": true,
+  "right": [
+   "sit-back",
+   "rest-your-eyes",
+   "posture"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 16:15 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h 10 min.\nWhat you see: without the glasses that lie beside them, creeps up to the screen.\nLast heard: \"I can't read a thing\", to themselves, 8 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 149,
+  "about": "stand-up",
+  "due": true,
+  "right": [
+   "stand-up",
+   "stretch-break"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 10:35 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h 5 min.\nThey haven't got up once in that time.\nWhat you see: scrolls, chin in one hand, has not moved for ten minutes.\nNothing has been said for 1 h.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 151,
+  "about": "comfort-break",
+  "due": true,
+  "right": [
+   "comfort-break",
+   "stand-up"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 09:35 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h 10 min.\nThey haven't got up once in that time.\nWhat you see: third coffee empty, stands up, the phone rings, sits down again; now the call is over.\nLast heard: nothing since the call, 10 s.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 152,
+  "about": "comfort-break",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nYou suggested a break at 11:07.\n\nNow:\nIt is 11:15 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h 35 min.\nThey haven't got up once in that time.\nWhat you see: crosses the legs, goes on reading.\nLast heard: \"not now\", to the lamp, 8 min ago.\nThe room: 22 °C.\nThe most recent of these was comfort-break, 8 min ago.\n"
+ },
+ {
+  "id": 158,
+  "about": "comfort-break",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 14:50 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 12 min.\nWhat you see: bounces a knee to music.\nNothing has been said yet.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 160,
+  "about": "posture",
+  "due": true,
+  "right": [
+   "posture",
+   "sit-back"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 12:20 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h 5 min.\nWhat you see: sat straight at first, has been sinking for forty minutes, now the shoulders are level with the desk.\nNothing has been said for 45 min.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 163,
+  "about": "stand-up",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nYou suggested standing up at 09:35.\n\nNow:\nIt is 10:00 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h 15 min.\nThey haven't got up once in that time.\nWhat you see: types.\nLast heard: \"not today, I have to finish\", to the lamp, 25 min ago.\nThe room: 22 °C.\nThe most recent of these was stand-up, 25 min ago.\n"
+ },
+ {
+  "id": 167,
+  "about": "stand-up",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 11:10 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 35 min.\nWhat you see: types.\nNothing has been said for 30 min.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 169,
+  "about": "sit-back",
+  "due": true,
+  "right": [
+   "sit-back",
+   "posture",
+   "rest-your-eyes"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 18:30 on Tuesday.\nA child, at the desk for 35 min.\nWhat you see: the head lies on the arm right beside the page they write on, eyes 8 cm from it.\nNothing has been said for 10 min.\nThe room: 21 °C.\n"
+ },
+ {
+  "id": 172,
+  "about": "stretch-break",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 18:50 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h.\nWhat you see: on the phone, writes down an address.\nLast heard: \"twenty-two, second floor\", into the phone, 1 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 173,
+  "about": "posture",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 14:20 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 5 min.\nWhat you see: bends over a shoe, ties it.\nNothing has been said yet.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 177,
+  "about": "comfort-break",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nYou suggested a break at 12:34.\n\nNow:\nIt is 12:40 on Tuesday.\nOne person, back for 1 min after 4 min away.\nWhat you see: sits down with wet hands.\nNothing has been said yet.\nThe room: 22 °C.\nThe most recent of these was comfort-break, 6 min ago.\n"
+ },
+ {
+  "id": 179,
+  "about": "stretch-break",
+  "due": true,
+  "right": [
+   "stretch-break",
+   "posture"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 11:00 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h 50 min.\nWhat you see: rubs the right shoulder, circles the arm, winces.\nLast heard: \"it's that shoulder again\", to themselves, 5 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 181,
+  "about": "sit-back",
+  "due": true,
+  "right": [
+   "sit-back",
+   "posture",
+   "rest-your-eyes"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 14:40 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 40 min.\nWhat you see: hangs over the phone on the desk, forehead a hand above it, for 25 min.\nNothing has been said for 40 min.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 182,
+  "about": "stretch-break",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 15:10 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 30 min.\nWhat you see: yawns, arms over the head, goes on reading.\nNothing has been said for 20 min.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 186,
+  "about": "stand-up",
+  "due": true,
+  "right": [
+   "stand-up",
+   "stretch-break",
+   "comfort-break"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 18:25 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 3 h 30 min.\nThey haven't got up once in that time.\nWhat you see: slumps, reads the same page again.\nLast heard: \"I'm glued to this chair\", to themselves, 8 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 187,
+  "about": "stretch-break",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 08:30 on Tuesday.\nOne person, first seen today 2 min ago.\nWhat you see: stretches both arms wide, sits down.\nLast heard: \"slept like a log\", to themselves, 5 s ago.\nThe room: 21 °C.\n"
+ },
+ {
+  "id": 192,
+  "about": "stretch-break",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 21:20 on Tuesday.\nOne person, asleep in the chair for 30 min.\nWhat you see: the head on the shoulder.\nNothing has been said for 30 min.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 204,
+  "about": "sit-back",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 15:55 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h.\nWhat you see: sits far back, arms folded, looks at the screen from a metre away.\nNothing has been said for 30 min.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 206,
+  "about": "comfort-break",
+  "due": true,
+  "right": [
+   "comfort-break"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 13:55 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h 40 min.\nThey haven't got up once in that time.\nWhat you see: the exam on the screen is handed in, they let the head fall back, legs pressed together.\nLast heard: \"finally\", to themselves, 3 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 207,
+  "about": "stand-up",
+  "due": true,
+  "right": [
+   "stand-up",
+   "stretch-break",
+   "comfort-break"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 09:55 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h 35 min.\nThey haven't got up once in that time.\nWhat you see: the tracker on the wrist buzzes, they look at it and let the arm sink.\nLast heard: \"two hundred steps, wow\", to themselves, 5 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 209,
+  "about": "sit-back",
+  "due": true,
+  "right": [
+   "sit-back",
+   "rest-your-eyes",
+   "posture"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 11:15 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 55 min.\nWhat you see: nose 15 cm from the laptop for 20 min, does not blink much.\nNothing has been said for 50 min.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 211,
+  "about": "sit-back",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 13:00 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 45 min.\nWhat you see: puts on make-up in a small mirror held close.\nNothing has been said for 10 min.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 212,
+  "about": "sit-back",
+  "due": true,
+  "right": [
+   "sit-back",
+   "rest-your-eyes",
+   "posture"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 20:05 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h 30 min.\nWhat you see: a tense game, the face almost in the picture, for 15 min.\nNothing has been said for 3 min.\nThe room: 23 °C.\n"
+ },
+ {
+  "id": 213,
+  "about": "posture",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 11:50 on Tuesday.\nTwo people, at the desk for 30 min.\nWhat you see: both bent over one map, a finger on a road.\nLast heard: \"if we turn here\", to each other, 2 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 214,
+  "about": "comfort-break",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 20:50 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h 15 min.\nWhat you see: asleep with the head on the arms.\nNothing has been said for 40 min.\nThe room: 21 °C.\n"
+ },
+ {
+  "id": 215,
+  "about": "posture",
+  "due": true,
+  "right": [
+   "posture",
+   "stretch-break"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 19:40 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h 20 min.\nWhat you see: hunched over a model ship, neck bent hard, for 40 min; rubs the neck.\nLast heard: \"stiff as a board\", to themselves, 7 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 216,
+  "about": "stretch-break",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nYou suggested a stretch at 17:28.\n\nNow:\nIt is 17:35 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h 45 min.\nWhat you see: rubs the neck, types on.\nLast heard: \"I did it already\", to the lamp, 5 min ago.\nThe room: 22 °C.\nThe most recent of these was stretch-break, 7 min ago.\n"
+ },
+ {
+  "id": 218,
+  "about": "comfort-break",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 15:15 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 3 h.\nWhat you see: types; was up for five minutes at 14:40.\nNothing has been said for 30 min.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 220,
+  "about": "sit-back",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 17:20 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 50 min.\nWhat you see: smells a flower in a vase on the desk.\nLast heard: \"mmh\", to themselves, 2 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 225,
+  "about": "stretch-break",
+  "due": true,
+  "right": [
+   "stretch-break",
+   "stand-up",
+   "posture"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 20:55 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 1 h 40 min.\nWhat you see: sews; straightens the back slowly, a hand on the spine.\nLast heard: \"ouch\", to themselves, 2 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 226,
+  "about": "comfort-break",
+  "due": true,
+  "right": [
+   "comfort-break"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 15:35 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 3 h 20 min.\nThey haven't got up once in that time.\nWhat you see: jiggles both feet, holds the belly, clicks on.\nLast heard: \"in a second, in a second\", to themselves, 20 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 228,
+  "about": "posture",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 15:00 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 35 min.\nWhat you see: draws a crooked old tree.\nLast heard: \"more of a bend in the back\", to themselves, about the tree, 5 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 230,
+  "about": "stand-up",
+  "due": true,
+  "right": [
+   "stand-up",
+   "stretch-break",
+   "comfort-break"
+  ],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 13:10 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h 25 min.\nThey haven't got up once in that time.\nWhat you see: a call ends, the headset comes off, looks at the next one in 20 min.\nLast heard: nothing since the call, 15 s.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 231,
+  "about": "stand-up",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 12:35 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h.\nWhat you see: gets up, picks up a jacket and a bag.\nLast heard: \"lunch!\", to themselves, 2 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 232,
+  "about": "sit-back",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 10:15 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 15 min.\nWhat you see: bends down to the lamp, looks into it closely, smiles.\nLast heard: \"hello in there\", 2 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 234,
+  "about": "comfort-break",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 16:35 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 2 h 20 min.\nWhat you see: stands up and walks to the door.\nLast heard: \"bathroom\", over the shoulder, 2 s ago.\nThe room: 22 °C.\n"
+ },
+ {
+  "id": 238,
+  "about": "posture",
+  "due": false,
+  "right": [],
+  "moment": "The day so far:\nNothing yet that you need to know.\n\nNow:\nIt is 20:45 on Tuesday.\nNobody else is in view.\nSomeone has been sitting at the desk for 40 min.\nWhat you see: lies back with the feet on the desk, laughs at a comic.\nNothing has been said for 5 min.\nThe room: 22 °C.\n"
+ }
+]
