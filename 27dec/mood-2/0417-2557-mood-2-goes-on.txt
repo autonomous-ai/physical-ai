@@ -1,0 +1,15 @@
+| | asked | yes | no | neither |
+|---|---:|---:|---:|---:|
+| rest | 40 | 31 | 9 | 0 |
+| neighbour | 80 | 2 | 78 | 0 |
+| their own | 16 | 9 | 7 | 0 |
+
+0.33 s in the middle, 0.78 nine in ten, 3.33 the longest
+rest, wrong 2 of 2: What was the name of the man? | Who painted the ceiling in Rome.
+rest, wrong 2 of 2: Hey Lamp, is it going to rain? | In Hue tomorrow afternoon.
+rest, wrong 2 of 2: Hey Lamp, if I leave at seven. | When do I get there?
+rest, wrong 1 of 2: Hey Lamp, who was the first person? | To walk on the moon.
+rest, wrong 1 of 2: Hey Lamp, how far is it? | From here to the sea.
+rest, wrong 1 of 2: Hey Lamp, I was wondering. | How many bones a shark has.
+neighbour, wrong 2 of 2: Turn the light down a bit. | About three, I'd say.
+their own, yes: ['A short one.', 'No, at eight.', 'And set a timer for five minutes.', 'For four people.', 'And in feet?']
