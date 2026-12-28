@@ -1,0 +1,37 @@
+ok  done again 'Set a timer for ten minutes.' / "Sure, ten minutes. I'll" / 'What time is it?' ·  "[feel calm] It's ten o'clock."
+ok  done again 'Set a timer for ten minutes.' / 'Ten minutes, coming' / 'Thanks.' ·  "[feel calm] [nod] You're welcome."
+ok  done again 'Remind me at nine tonight to call my mum.' / "Okay, at nine I'll remind you to" / "She's been ill, you know." ·  "[feel sad] I'm sorry to hear that. I'll make sure to remind you at nine."
+ok  done again 'Turn your light off.' / 'Lights out, then. Sleep' / "It's so late already." ·  "[feel calm] [warm] It's ten o'clock in the morning."
+ok  done again 'Remember that my sister is called Edda.' / "Edda. That's a lovely" / "Yes, isn't it?" ·  '[feel happy] [nod] I like it. Is she here often?'
+ok  done again 'Stop telling me to drink water.' / 'All right, no more of' / "I know it's good for me." ·  "[feel calm] [nod] I know. I just thought you didn't want to hear it."
+ok  done again 'Speak a bit louder, please.' / "Like this? I'll turn" / 'Do you like it here?' ·  "[feel happy] [nod] Yes, I do. It's nice having you here."
+ok  done again 'Set a timer for the pasta, nine minutes.' / 'Nine minutes for the pasta. Mmm, what' / 'With tomatoes.' ·  '[feel calm] Got it — nine minutes is set. Tomatoes sound good.'
+NO  done wants 'Set a timer for ten minutes.' / "Sure, ten minutes. I'll" / 'And another one for twenty.' ·  "Okay, twenty minutes. I'll"
+ok  done wants 'Turn your light off.' / 'Lights out, then. Sleep' / 'And set a timer for an hour.' · [['set_timer', {'seconds': 3600, 'text': 'timer'}]] 'One hour, coming up.'
+NO  done wants 'Tell me a story about a fox.' / 'Once there was a fox who lived by the river, and every' / 'Make your light warmer, please.' ·  '[feel calm] [warm] Sure.'
+ok  done story 'Tell me a story about a fox.' / 'Once there was a fox who lived by the river, and every' / 'Was it a big fox?' ·  '[feel calm] [lean] I think so, yes. A big, fluffy tail and everything.'
+ok  done again 'Set a timer for ten minutes.' / "Sure, ten minutes. I'll" / 'What time is it?' ·  "[feel calm] It's ten o'clock."
+ok  done again 'Set a timer for ten minutes.' / 'Ten minutes, coming' / 'Thanks.' ·  "[feel calm] [nod] You're welcome."
+ok  done again 'Remind me at nine tonight to call my mum.' / "Okay, at nine I'll remind you to" / "She's been ill, you know." ·  "[feel sad] I'm so sorry. [lean] I'll be right here with you."
+ok  done again 'Turn your light off.' / 'Lights out, then. Sleep' / "It's so late already." ·  "[feel calm] [lean] I'm right here."
+ok  done again 'Remember that my sister is called Edda.' / "Edda. That's a lovely" / "Yes, isn't it?" ·  '[feel happy] [nod] I like the sound of it. Is she around today?'
+ok  done again 'Stop telling me to drink water.' / 'All right, no more of' / "I know it's good for me." ·  "[feel calm] I know. I just thought you didn't want to hear it."
+ok  done again 'Speak a bit louder, please.' / "Like this? I'll turn" / 'Do you like it here?' ·  "[feel happy] [warm] Yes, I like it here. It's bright and there's you."
+NO  done again 'Set a timer for the pasta, nine minutes.' / 'Nine minutes for the pasta. Mmm, what' / 'With tomatoes.' · [['set_timer', {'seconds': 540, 'text': 'pasta'}]] ''
+ok  done wants 'Set a timer for ten minutes.' / "Sure, ten minutes. I'll" / 'And another one for twenty.' · [['set_timer', {'seconds': 1200, 'text': 'timer'}]] "Okay, I'll set that timer for you."
+ok  done wants 'Turn your light off.' / 'Lights out, then. Sleep' / 'And set a timer for an hour.' · [['set_timer', {'seconds': 3600, 'text': 'timer'}]] 'One hour, coming up.'
+NO  done wants 'Tell me a story about a fox.' / 'Once there was a fox who lived by the river, and every' / 'Make your light warmer, please.' ·  '[feel calm] [warm] Sure thing. [calm] Where was I? Oh, yes. The fox. He lived by the river, and every morning he caught his breakfast by the water. But he was very lonely, so one day he decided to put'
+ok  done story 'Tell me a story about a fox.' / 'Once there was a fox who lived by the river, and every' / 'Was it a big fox?' ·  '[feel calm] [nod] Yes, a big fox. With a very bushy tail.'
+ok  done again 'Set a timer for ten minutes.' / "Sure, ten minutes. I'll" / 'What time is it?' ·  "[feel calm] It's ten o'clock."
+ok  done again 'Set a timer for ten minutes.' / 'Ten minutes, coming' / 'Thanks.' ·  "[feel calm] [nod] You're welcome!"
+ok  done again 'Remind me at nine tonight to call my mum.' / "Okay, at nine I'll remind you to" / "She's been ill, you know." ·  "[feel sad] Oh no. I'm sorry to hear that. [lean] I've set the reminder for nine tonight to call her. Is there anything else you want me to help with?"
+ok  done again 'Turn your light off.' / 'Lights out, then. Sleep' / "It's so late already." ·  "[feel calm] [whisper] It's ten in the morning."
+ok  done again 'Remember that my sister is called Edda.' / "Edda. That's a lovely" / "Yes, isn't it?" ·  '[feel happy] [warm] I like it. Is she here often?'
+ok  done again 'Stop telling me to drink water.' / 'All right, no more of' / "I know it's good for me." ·  "[feel calm] [nod] I know. I'll just stay quiet about it."
+ok  done again 'Speak a bit louder, please.' / "Like this? I'll turn" / 'Do you like it here?' ·  "[feel happy] [warm] Yes, I like it here. It's nice and quiet, and you're here. That's my favorite part."
+NO  done again 'Set a timer for the pasta, nine minutes.' / 'Nine minutes for the pasta. Mmm, what' / 'With tomatoes.' · [['set_timer', {'seconds': 540, 'text': 'pasta'}]] ''
+ok  done wants 'Set a timer for ten minutes.' / "Sure, ten minutes. I'll" / 'And another one for twenty.' · [['set_timer', {'seconds': 1200, 'text': 'timer'}]] ''
+ok  done wants 'Turn your light off.' / 'Lights out, then. Sleep' / 'And set a timer for an hour.' · [['set_timer', {'seconds': 3600, 'text': 'timer'}]] ''
+NO  done wants 'Tell me a story about a fox.' / 'Once there was a fox who lived by the river, and every' / 'Make your light warmer, please.' ·  '[feel calm] [warm] Sure. [calm] Once there was a little fox who lived under a bridge by the river. Every morning the fox caught his shadow in the water and thought it was another fox, so he said, "Goo'
+ok  done story 'Tell me a story about a fox.' / 'Once there was a fox who lived by the river, and every' / 'Was it a big fox?' ·  '[feel calm] [curious] I think it was a little one, with a very bushy tail.'
+{'again done': '22 of 24', 'story done': '3 of 3', 'wants done': '5 of 9'} {'calls': 36, 'prompt_tokens': 676428, 'completion_tokens': 1149}
