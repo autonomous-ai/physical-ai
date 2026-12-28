@@ -821,7 +821,7 @@ impl Grown {
         while self.tracks.len() > TRACKS_KEPT
             && let Some(gone) = (0..self.tracks.len())
                 .filter(|&at| !in_look(&self.tracks[at].id))
-                .min_by_key(|&at| self.last_of(at))
+                .min_by_key(|&at| (self.last_of(at), self.tracks[at].seen))
         {
             self.tracks.remove(gone);
         }

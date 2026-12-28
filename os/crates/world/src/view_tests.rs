@@ -2696,6 +2696,39 @@ fn a_face_that_was_here_before_keeps_its_number_however_long_it_was_away() {
     assert_eq!(came, [Some("f1"); 30]);
 }
 
+/// One sits at the lamp for minutes, while two by two others go by at the back of the room. Whoever sat there for longest is not the one
+/// to be forgotten for room when they look away for a moment: that is who was seen the longest ago (28 Dec, by the day's record).
+#[test]
+fn who_sat_there_longest_is_not_the_first_to_be_forgotten() {
+    let mut run = Replay::new();
+    desk_second(&mut run, T0, 60, &[]);
+    let sits = |id: &str| face_json(id, 0.3, true, None);
+    let mut at = T0;
+    for pair in 0..12 {
+        let by = |n: usize| face_json(&format!("f{}", 10 + 2 * pair + n), 0.06, false, None);
+        for _ in 0..5 {
+            at += S;
+            seen_here(&mut run, at, &[sits("f1"), by(0), by(1)]);
+        }
+    }
+    // They turn aside for two seconds, and two more go by meanwhile.
+    let by = [
+        face_json("f50", 0.06, false, None),
+        face_json("f51", 0.06, false, None),
+    ];
+    for _ in 0..2 {
+        at += S;
+        seen_here(&mut run, at, &by);
+    }
+    let back = [sits("f60"), by[0].clone(), by[1].clone()];
+    at += S;
+    seen_here(&mut run, at, &back);
+    at += S;
+    seen_again(&mut run, at, &back, json!({"f60": "f1"}));
+    let people = run.world.view(at, false).people;
+    assert_eq!(people[0].track, "f1", "{people:?}");
+}
+
 /// Both are out of view, and the one away for longer is back first: by place and time they are taken
 /// for the other. The print says who they are, and the other one's number waits for the other.
 #[test]
