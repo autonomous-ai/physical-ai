@@ -1,0 +1,47 @@
+name: Moved timer on the virtual lamp
+on:
+  push:
+    branches: [devsh/moved-timer]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  calls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    env:
+      BUILD: "52310961067"
+      SOURCE: "59efbe54fa1b3ee7378522b56f42c4f91d0d5a36"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the prebuilt simulator
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" |
+            jq -e --arg sha "$SOURCE" --arg repo "$GITHUB_REPOSITORY" '
+              .head_sha == $sha and .head_repository.full_name == $repo and
+              .path == ".github/workflows/lampos-brain-v3-scenes.yml"'
+          echo "Virtual lamp from $SOURCE, run $BUILD"
+      - uses: actions/download-artifact@v4
+        with:
+          name: brain-v3-virtual-lamp
+          path: ${{ runner.temp }}
+          run-id: ${{ env.BUILD }}
+          github-token: ${{ github.token }}
+      - name: Check the old and new deadlines
+        working-directory: os
+        run: |
+          mkdir -p target/release
+          tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C target/release
+          if ldd target/release/pai-sim | grep "libasound.*not found"; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends libasound2t64
+          fi
+          set -o pipefail
+          mkdir -m 700 -p "$HOME/.p"
+          python3 -BI tools/brain-v3-acceptance/run-scene.py made-timer-moved --seed 1 --root "$HOME/.p" --no-build
