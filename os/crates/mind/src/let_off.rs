@@ -236,12 +236,16 @@ impl Mind {
             (!answer.trim().is_empty()).then(|| over(&answer, most))
         });
         // Who they are stays known behind a word nobody can tell the voice of: else the next one's line would be taken for theirs.
+        // By the newest that says it, face and voice together: a face they no longer show would part them from their own next word.
         let was = prior.as_ref().map(|one| (one.face.clone(), one.voice));
-        let (face, voice) = was.unwrap_or_default();
+        let (face, voice) = match (line.face.clone(), line.told_apart_by()) {
+            (None, None) => was.unwrap_or_default(),
+            now => now,
+        };
         open.push(Open {
             turn,
-            face: line.face.clone().or(face),
-            voice: line.told_apart_by().or(voice),
+            face,
+            voice,
             said,
             forgot_us,
             asking: asking.clone(),
