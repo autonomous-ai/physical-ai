@@ -144,7 +144,14 @@ impl Ear {
         }
         let from_us = (began_us.saturating_sub(NameHeard::SAID_BEFORE_US)).max(since_us);
         let Some(theirs) = self.turn.another(from_us) else {
-            return false;
+            // They called as it woke: nobody spoke before them, and all that is open is theirs.
+            let Some(from_us) = self.turn.from_us() else {
+                return false;
+            };
+            self.woke = Woke::No;
+            (self.began_us, self.whose_asked, self.asked) = (from_us, false, None);
+            self.began(from_us, self.turn.sound().to_vec());
+            return true;
         };
         self.woke = Woke::No;
         (self.began_us, self.whose_asked, self.asked) = (theirs.at_us, false, None);
