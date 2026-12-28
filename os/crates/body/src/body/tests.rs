@@ -76,6 +76,10 @@ struct Lamp {
     /// One servo stops this many counts short of any goal, as a real one
     /// does against its own friction.
     short: Option<(usize, f32)>,
+    /// A hand that takes hold where the joint is as it comes: `floor`, and `over` if given, go there.
+    grips: bool,
+    /// What that servo reads while it is short of its goal.
+    short_load: Option<u16>,
     /// One servo lifting a drooped head: while above this position and
     /// asked to go lower it stops this many counts short of its goal, and
     /// reads this load while it does, as lamp-52e6's head pitch did after a
@@ -262,6 +266,8 @@ fn folded(cancel_at: Duration) -> (Lamp, Clock) {
             floor_from: Duration::ZERO,
             over: None,
             short: None,
+            short_load: None,
+            grips: false,
             heavy: None,
             costs: None,
             weighs: None,
@@ -542,7 +548,27 @@ impl Lamp {
                     (false, _) => capped(load + pressed),
                 } as u16;
             }
+            if let Some((sticky, _)) = self.short
+                && sticky == index
+                && let Some(load) = self.short_load
+            {
+                // Pushing all the while it isn't where it is asked to be.
+                let pushes =
+                    servo.torque == 1 && (f32::from(servo.goal) - servo.position).abs() > 4.0;
+                servo.load = if pushes { load } else { 20 };
+            }
             servo.position += moved;
+            if self.grips
+                && let Some((rests, at, _)) = self.floor.as_mut()
+                && *rests == index
+                && now >= self.floor_from
+            {
+                self.grips = false;
+                *at = servo.position;
+                if let Some(over) = self.over.as_mut() {
+                    over.1 = servo.position + 8.0;
+                }
+            }
             for &(walled, at) in self.wall.iter().chain(&self.walls) {
                 if walled == index && servo.position > at {
                     servo.position = at;

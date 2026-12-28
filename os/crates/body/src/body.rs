@@ -55,6 +55,9 @@ const POLL: Duration = Duration::from_millis(1);
 /// A mood older than this is rest: a silent sender is not a reason to hold
 /// a pose. A skill that holds `Mood::Reading` says it again inside this.
 pub const MOOD_STALE: Duration = Duration::from_millis(1_500);
+/// The longest a body told to stop stays with an arm that somebody holds: longer than anybody holds a lamp they have told to turn
+/// off. `pai-body.service` gives it that long and the fold after it (`TimeoutStopSec`).
+const HELD_LEAVE: Duration = Duration::from_secs(120);
 /// The longest the head takes to ease home when asked to stop.
 const LEAVE: Duration = Duration::from_secs(3);
 /// How stiffly the commanded pose follows the wanted one, in radians a
@@ -6529,9 +6532,12 @@ struct KeptStop {
 #[derive(Clone, Copy)]
 struct HeldOnItsWay {
     at: [u16; 2],
+    /// Where it was a step before.
+    was: [u16; 2],
     wait: u16,
     lag: u16,
-    /// How far ahead of itself it feels: a little more at each try, so that a stiff joint is no hand for good.
+    /// How far ahead of itself it feels: twice as far as it was behind, and twice that at each further try. A stiff joint turns
+    /// once its goal is far enough off (13 degrees on the trial lamp, 28 Dec), and is a hand for no longer than that takes.
     lead: u16,
 }
 
@@ -6539,43 +6545,59 @@ impl HeldOnItsWay {
     /// Six degrees. Farther behind and not turning while its goal goes on, something holds it.
     const BEHIND: u16 = 6 * KeptStop::LEAD;
 
-    fn new(at: [u16; 2]) -> Self {
+    /// Of an arm at `at` of which `wanted` is wanted.
+    fn new(at: [u16; 2], wanted: [u16; 2]) -> Self {
+        let behind = (0..2).map(|index| at[index].abs_diff(wanted[index])).max();
         Self {
             at,
+            was: at,
             wait: EASE_STEPS,
             lag: 0,
-            lead: KeptStop::LEAD,
+            lead: behind.unwrap_or(0).max(KeptStop::LEAD),
         }
+        .again(at)
     }
 
     /// Given way to again, at `is`.
     fn again(self, is: [u16; 2]) -> Self {
         Self {
-            lead: (self.lead + KeptStop::LEAD).min(Standing::TRACKING),
-            ..Self::new(is)
+            at: is,
+            was: is,
+            wait: EASE_STEPS,
+            lag: 0,
+            lead: self.lead.saturating_mul(2).min(Standing::TRACKING),
         }
     }
 
-    /// One step of an arm at `is`, of which `wanted` is wanted: its goals now, and whether it is there.
-    fn step(&mut self, wanted: [u16; 2], is: [u16; 2]) -> ([u16; 2], bool) {
-        let behind = (0..2)
-            .map(|index| self.at[index].abs_diff(is[index]))
-            .max()
-            .unwrap_or(0);
+    /// One step of an arm at `is`, of which `wanted` is wanted, and which of its joints turn: its goals now, and what the way
+    /// down does meanwhile.
+    fn step(&mut self, wanted: [u16; 2], is: [u16; 2], turns: [bool; 2]) -> ([u16; 2], TheWay) {
+        let was = std::mem::replace(&mut self.was, is);
+        let behind = |index: usize, at: [u16; 2]| at[index].abs_diff(is[index]);
+        let most = behind(0, self.at).max(behind(1, self.at));
         if self.wait > 0 {
             self.wait -= 1;
             // The hand moves it: it goes along.
-            if behind > HAND_MOVED {
-                *self = Self::new(is);
+            if most > HAND_MOVED {
+                (self.at, self.wait) = (is, EASE_STEPS);
             }
-            return (self.at, false);
+            return (self.at, TheWay::Waits);
         }
-        if behind >= self.lead {
+        for index in 0..2 {
+            // Let go, it springs after its goal, quicker than that goes: the goal comes back to it.
+            if was[index].abs_diff(is[index]) > FOLLOW_NET
+                && behind(index, self.at) < self.at[index].abs_diff(was[index])
+            {
+                self.at[index] = is[index];
+            }
+        }
+        let most = behind(0, self.at).max(behind(1, self.at));
+        if most >= self.lead {
             self.lag += 1;
-            if self.lag >= KeptStop::PATIENCE || behind > self.lead + HAND_MOVED {
+            if self.lag >= KeptStop::PATIENCE || most > self.lead + HAND_MOVED {
                 *self = self.again(is);
             }
-            return (self.at, false);
+            return (self.at, TheWay::Waits);
         }
         self.lag = 0;
         for (at, wanted) in self.at.iter_mut().zip(wanted) {
@@ -6585,8 +6607,24 @@ impl HeldOnItsWay {
                 std::cmp::Ordering::Equal => *at,
             };
         }
-        (self.at, self.at == wanted)
+        // There, and each joint is, or follows as far behind as a stiff one does: nothing holds it.
+        let free = (0..2).all(|index| turns[index] || behind(index, self.at) <= KeptStop::LEAD);
+        let way = match (self.at == wanted, free) {
+            (true, true) => TheWay::GoesOn,
+            (true, false) => TheWay::Feels,
+            (false, _) => TheWay::Waits,
+        };
+        (self.at, way)
     }
+}
+
+/// What the way down does while something may hold the arm.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TheWay {
+    Waits,
+    /// A count at a time: the arm has come as far as it waits, and hasn't turned yet.
+    Feels,
+    GoesOn,
 }
 
 impl KeptStop {
@@ -8871,6 +8909,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut held_on_its_way: Option<HeldOnItsWay> = None;
     // Where the arm and its goals were over the last [`FOLLOW_STEPS`].
     let mut arm_was = [(arm_written, arm_written); FOLLOW_STEPS];
+    // Whether each of its joints turns: then nothing holds it, whatever it reads.
+    let mut arm_turns = [false; 2];
+    // The way down goes on a count at a time, as the arm feels whether anything still holds it.
+    let mut fold_feels = false;
+    // Once held on this way, down or up again: how far ahead of itself it felt its way and found nothing. No hand is taken for
+    // less from then on.
+    let mut arm_felt: Option<u16> = None;
     // What was wanted of each of its joints last, whether or not it stopped pushing.
     let mut arm_wanted = arm_written;
     let mut home_from_hand = false;
@@ -8927,6 +8972,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // (`Asked::missed_by_test`, `pai-body --miss-from`).
     let mut test_misses = 0u8;
     let mut leaving: Option<Duration> = None;
+    // When it was told to, also while a hand holds it up and `leaving` waits for that.
+    let mut told_to_leave: Option<Duration> = None;
     // What the run ends on once a lamp leaving for it is down: an arm too
     // warm, or unreadable, is folded first and let go folded.
     let mut leave_for = fold_for;
@@ -9988,27 +10035,33 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // The way down goes no further ahead of the arm than one may be that is where it should be: held, it went on without
             // the arm, which jumped after it as it was let go, 35 degrees in half a second. By what was wanted of it, not by the
             // goal last written: one that stops pushing is written where it is.
-            fold_waits_for_arm = wanted < stand
+            if let Some(last) = report.last {
+                arm_turns = std::array::from_fn(|index| {
+                    let is = last[ARM[index].index()].position;
+                    (arm_was.iter()).any(|(was, _)| was[index].abs_diff(is) >= FOLLOW_NET)
+                });
+            }
+            fold_waits_for_arm = (wanted < stand || wanted > stand && arm_felt.is_some())
                 && report.last.is_some_and(|last| {
                     (0..2).any(|index| {
                         let down = i32::from(up.folded[index]) - i32::from(up.pose[3 + index]);
+                        // Up again after it was held, the other way.
+                        let down = if wanted < stand { down } else { -down };
                         let is = i32::from(last[ARM[index].index()].position);
                         let ahead = (i32::from(arm_wanted[index]) - is) * down.signum();
                         // Its goal goes on and it doesn't turn: something holds it, however softly.
-                        let far = |turned: u16| turned >= FOLLOW_NET;
-                        let turns = arm_was.iter().any(|(was, _)| {
-                            far(was[index].abs_diff(last[ARM[index].index()].position))
-                        });
-                        let asked = arm_was
-                            .iter()
-                            .any(|(_, goal)| far(goal[index].abs_diff(arm_wanted[index])));
+                        let asked = (arm_was.iter())
+                            .any(|(_, goal)| goal[index].abs_diff(arm_wanted[index]) >= FOLLOW_NET);
                         ahead > i32::from(arm_astray(gesture_cooling))
-                            || ahead > i32::from(HeldOnItsWay::BEHIND)
+                            || ahead > i32::from(arm_felt.unwrap_or(0).max(HeldOnItsWay::BEHIND))
                                 && arm_came[index]
                                 && asked
-                                && !turns
+                                && !arm_turns[index]
                     })
                 });
+            if stand <= 0.0 || stand >= 1.0 {
+                arm_felt = None;
+            }
             if let Some(last) = report.last {
                 arm_was[report.steps as usize % FOLLOW_STEPS] =
                     (ARM.map(|joint| last[joint.index()].position), arm_wanted);
@@ -10022,6 +10075,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             {
                 held_on_its_way = Some(HeldOnItsWay::new(
                     ARM.map(|joint| last[joint.index()].position),
+                    arm_wanted,
                 ));
                 eprintln!(
                     "pai-body: step {}: something holds the arm on its way down: it stops pushing and waits",
@@ -10031,6 +10085,18 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             fold_waits_for_arm |= held_on_its_way.is_some();
             if fold_waits_for_arm {
                 stand_velocity = 0.0;
+                // Up as well, for somebody who calls it meanwhile.
+                if std::mem::take(&mut fold_feels) {
+                    let way = (0..2).map(|index| up.folded[index].abs_diff(up.pose[3 + index]));
+                    let counts = f32::from(way.max().unwrap_or(0)).max(1.0);
+                    let (lift, goes) = (smooth(stand), smooth(wanted));
+                    let farther = (goes - lift).clamp(-1.0 / counts, 1.0 / counts);
+                    stand = if (goes - lift).abs() <= 1.0 / counts {
+                        wanted
+                    } else {
+                        unsmooth(lift + farther)
+                    };
+                }
             }
             let was_folded = stand <= 0.0;
             awake_now = wanted > 0.0;
@@ -12942,9 +13008,16 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 true => last[ARM[index].index()].position,
                 false => held.at[index],
             });
-            let (goals, there) = held.step(arm_wanted, is);
+            let (goals, way) = held.step(arm_wanted, is, arm_turns);
             arm_goals = goals;
-            if there {
+            // Just given way: what it still reads is from before.
+            if held.wait >= EASE_STEPS - 1 {
+                (arm_over, arm_off) = ([0; 2], [0; 2]);
+            }
+            // At the end of the way there is nothing left to feel for: how an arm rests short of its fold is judged below.
+            fold_feels = way == TheWay::Feels && (smooth(stand) - going_to).abs() > 0.001;
+            if way == TheWay::GoesOn || way == TheWay::Feels && !fold_feels {
+                arm_felt = Some(held.lead);
                 held_on_its_way = None;
             }
         }
@@ -13899,25 +13972,35 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     None
                 };
                 let Some(why) = why else { continue };
-                // On its way down it is met by a hand: it gives way as above, and at once. What loads it still while it
-                // pushes at nothing is its own weight, and goes on below.
+                // On its way down it is met by a hand: it gives way as above, and at once. A joint that turns is held by nothing,
+                // and one that feels its way on may push as far as it feels. What loads it still while it pushes at nothing is
+                // its own weight, and goes on below.
+                let folds = held_on_its_way
+                    .map_or(going_to < smooth(stand) || arm_felt.is_some(), |held| {
+                        held.wait == 0
+                    });
                 if limits.give_way.is_some()
                     && stand > 0.0
+                    && folds
                     && arm_came == [true; 2]
                     && arm_over[index] >= limits.load_steps.max(1)
-                    && held_on_its_way.map_or(going_to < smooth(stand), |held| held.wait == 0)
                 {
                     let is = ARM.map(|joint| samples[joint.index()].position);
-                    held_on_its_way = Some(
-                        held_on_its_way
-                            .map_or_else(|| HeldOnItsWay::new(is), |held| held.again(is)),
-                    );
-                    (arm_over[index], arm_off[index]) = (0, 0);
-                    eprintln!(
-                        "pai-body: step {}: something is in the {joint}'s way down: it stops pushing ({why})",
-                        report.steps
-                    );
-                    continue;
+                    // As far as it has felt its way before, that load was a stiff joint's.
+                    let known = arm_felt.is_some_and(|felt| {
+                        samples[joint.index()].position.abs_diff(arm_wanted[index]) <= felt
+                    });
+                    if held_on_its_way.is_none() && !arm_turns[index] && !known {
+                        held_on_its_way = Some(HeldOnItsWay::new(is, arm_wanted));
+                        eprintln!(
+                            "pai-body: step {}: something is in the {joint}'s way down: it stops pushing ({why})",
+                            report.steps
+                        );
+                    }
+                    if held_on_its_way.is_some() || arm_turns[index] || known {
+                        (arm_over[index], arm_off[index]) = (0, 0);
+                        continue;
+                    }
                 }
                 // Over its load in a move, or on its way home from a hand, something may be in its way. It stops pushing
                 // first. A hand's load goes with that; its own weight's doesn't, and then it sits down, below (#12964).
@@ -15028,7 +15111,16 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 + standing.map_or(Duration::ZERO, |up| {
                     Duration::from_secs_f32(up.seconds * 2.0)
                 });
-            if settled || now.saturating_sub(since) >= allowed {
+            // A held arm is stayed with, watched as ever, and the fold has its own time from when the hand has gone. If that is
+            // too long, the end comes while it gives way, never while it feels its way on: what is written last stays written.
+            let told = *told_to_leave.get_or_insert(since);
+            if let Some(held) = held_on_its_way {
+                leaving = Some(now);
+                let long = now.saturating_sub(told);
+                if long >= HELD_LEAVE && (held.wait > 0 || long >= HELD_LEAVE + 2 * LEAVE) {
+                    break leave_for.take().unwrap_or(Stop::Cancelled);
+                }
+            } else if settled || now.saturating_sub(since) >= allowed {
                 break leave_for.take().unwrap_or(Stop::Cancelled);
             }
         }

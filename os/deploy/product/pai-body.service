@@ -82,8 +82,9 @@ Restart=on-failure
 RestartSec=15s
 KillMode=mixed
 KillSignal=SIGTERM
-# A standing lamp folds down before it leaves.
-TimeoutStopSec=25s
+# A standing lamp folds down before it leaves, and one that somebody holds only once they have let go: two minutes at most
+# (`HELD_LEAVE`), and the fold after it.
+TimeoutStopSec=150s
 StandardInput=null
 StandardOutput=journal
 StandardError=journal

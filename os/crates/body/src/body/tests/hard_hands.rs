@@ -1305,7 +1305,7 @@ fn held_as_it_folds(
 #[test]
 fn a_held_arm_goes_along_with_the_hand_and_never_ahead_of_it() {
     let wanted = [2_000, 2_000];
-    let mut held = HeldOnItsWay::new([2_600, 2_500]);
+    let mut held = HeldOnItsWay::new([2_600, 2_500], [2_560, 2_500]);
     let mut is = [2_600u16, 2_500u16];
     let mut goals = [2_600u16, 2_500u16];
     for step in 0..6_000u32 {
@@ -1314,20 +1314,17 @@ fn a_held_arm_goes_along_with_the_hand_and_never_ahead_of_it() {
             0..3_000 => is[0] = (2_600.0 + 120.0 * (step as f32 / 90.0).sin()) as u16,
             _ => is = std::array::from_fn(|index| goals[index].saturating_add(4)),
         }
-        let there;
+        let way;
         let was = goals;
-        (goals, there) = held.step(wanted, is);
+        (goals, way) = held.step(wanted, is, [true, true]);
         for index in 0..2 {
             let ahead = is[index].abs_diff(goals[index]);
-            assert!(
-                ahead <= HeldOnItsWay::BEHIND + HAND_MOVED,
-                "{step}: {ahead}"
-            );
+            assert!(ahead <= Standing::TRACKING + HAND_MOVED, "{step}: {ahead}");
             // By itself it goes a count at a time, down alone.
             let own = was[index].saturating_sub(goals[index]);
             assert!(step < 3_000 || own <= 1 + 4, "{step}: {own}");
         }
-        if there {
+        if way == TheWay::GoesOn {
             assert!(step > 3_000, "there with a hand on it");
             return;
         }
@@ -1341,21 +1338,23 @@ fn a_held_arm_goes_along_with_the_hand_and_never_ahead_of_it() {
 fn a_stiff_arm_still_comes_down() {
     for stiff in [20u16, 60, 120] {
         let (mut goals, mut is) = ([2_600u16; 2], [2_600u16; 2]);
-        let mut held = HeldOnItsWay::new(is);
+        let mut held = HeldOnItsWay::new(is, [2_540; 2]);
         let took = (0..6_000).find(|_| {
-            let there;
-            (goals, there) = held.step([2_400; 2], is);
+            // It turns once its goal is that far off.
+            let turns = [is[0].abs_diff(held.at[0]) >= stiff - 10, true];
+            let told;
+            (goals, told) = held.step([2_400; 2], is, turns);
             if is[0] - goals[0].min(is[0]) >= stiff {
                 is[0] = goals[0] + stiff - 10;
             }
             is[1] = goals[1];
-            there
+            told == TheWay::GoesOn
         });
         assert!(took.is_some(), "{stiff}: stays up at {is:?}");
     }
-    let mut held = HeldOnItsWay::new([2_600; 2]);
+    let mut held = HeldOnItsWay::new([2_600; 2], [2_540; 2]);
     for _ in 0..30_000 {
-        let (goals, _) = held.step([2_000; 2], [2_600; 2]);
+        let (goals, _) = held.step([2_000; 2], [2_600; 2], [false; 2]);
         assert!(2_600 - goals[0] <= Standing::TRACKING);
     }
 }
@@ -1368,9 +1367,10 @@ fn an_arm_held_as_the_body_is_stopped_is_not_let_go() {
     for hand in HANDS_ON_ITS_WAY {
         for arm in 0..2 {
             for (from, until, down) in [
-                (12_500, 60_000, false),
-                (14_500, 60_000, false),
+                (12_500, 400_000, false),
+                (14_500, 400_000, false),
                 (12_500, 16_000, true),
+                (12_500, 45_000, true),
             ] {
                 let (load, below, slow) = hand;
                 let (mut lamp, mut clock) = folded(ms(14_000));
@@ -1391,7 +1391,7 @@ fn an_arm_held_as_the_body_is_stopped_is_not_let_go() {
                 lamp.over = (!below).then_some((1 + arm, at + 8.0, load, ms(from), ms(until)));
                 let time = clock.time.clone();
                 // Held before the stop, it was folding already.
-                let folds = ms(if from > 14_000 { 60_000 } else { 11_500 });
+                let folds = ms(if from > 14_000 { 400_000 } else { 11_500 });
                 let report = run_arbitrated(
                     &mut lamp,
                     &mut clock,
@@ -1427,6 +1427,214 @@ fn an_arm_held_as_the_body_is_stopped_is_not_let_go() {
             }
         }
     }
+}
+
+/// Nobody touches it, and a joint is stiff: it stops that many counts short of any goal, as the elbow of the trial lamp did by up
+/// to 13 degrees (28 Dec, 114 readings). Folded for sleep or as the body is stopped, it comes down all the same, and a lamp that
+/// was stopped is let go folded.
+fn stiff_fold(
+    arm: usize,
+    short: f32,
+    load: Option<u16>,
+    stopped: bool,
+) -> (Stop, f32, [u8; 2], usize) {
+    let ms = Duration::from_millis;
+    let (mut lamp, mut clock) = folded(ms(if stopped { 14_000 } else { 40_000 }));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    (lamp.short, lamp.short_load) = (Some((1 + arm, short)), load);
+    let up = Standing::new(
+        [2_050, 2_047],
+        [1_900, 2_044, 2_015, 2_650, 2_600],
+        100,
+        6,
+        60,
+        [560; 2],
+    )
+    .unwrap();
+    let time = clock.time.clone();
+    let mut left = f32::MAX;
+    let report = run_arbitrated(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            give_way: Some(GiveWay::Return),
+            force: Some(600),
+            let_go_at_stop: true,
+            ..gesture_limits()
+        },
+        Some(HOME),
+        Some(up),
+        None,
+        || Some((Mood::Listening, 0)),
+        move || {
+            let asked = Asked {
+                asleep: !stopped && time.get() >= ms(14_000),
+                ..Asked::default()
+            };
+            (asked, Priority::Person)
+        },
+        |glimpse| left = f32::from(glimpse.arm_positions[arm]) - f32::from(up.folded[arm]),
+    );
+    let motors = ARM.map(|joint| lamp.servos[joint.index()].torque);
+    (report.stop, left, motors, report.retreats.len())
+}
+
+#[test]
+fn a_stiff_joint_is_no_hand() {
+    let mut wrong = Vec::new();
+    for arm in 0..2 {
+        for short in [0.0, 34.0, 80.0, 120.0, 149.0] {
+            for load in [None, Some(450), Some(600)] {
+                for stopped in [false, true] {
+                    let went = stiff_fold(arm, short, load, stopped);
+                    println!("STIFF {arm} {short} {load:?} stopped {stopped}: {went:?}");
+                    if went.1 > short + 12.0 {
+                        wrong.push((arm, short, load, stopped, went.1));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "still up: {wrong:?}");
+}
+
+/// One mix by its number: a joint that may be stiff, a hand that may come, stay and go on the way down, somebody who may call it
+/// meanwhile, and a body that is told to stop or not. What was wrong with how it ended, and how long the arm took to come down
+/// once nothing held it any more.
+fn mix(seed: u64) -> (Option<String>, Option<f32>) {
+    let ms = Duration::from_millis;
+    let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+    let mut draw = |below: u64| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 11) % below
+    };
+    let arm = draw(2) as usize;
+    let stiff = (draw(2) == 0).then(|| (1 + arm, draw(150) as f32));
+    let stiff_load = (draw(2) == 0).then(|| 100 + draw(520) as u16);
+    let hand = draw(3) > 0;
+    let from = 11_600 + draw(5_000);
+    let until = from + 100 + draw(20_000);
+    let (load, below) = (150 + draw(450) as u16, draw(2) == 0);
+    let stop_at = if draw(2) == 0 {
+        11_500 + draw(8_000)
+    } else {
+        90_000
+    };
+    let called = (draw(4) == 0).then(|| 12_000 + draw(6_000));
+    let (mut lamp, mut clock) = folded(ms(stop_at));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    (lamp.short, lamp.short_load) = (stiff, stiff_load);
+    let up = Standing::new(
+        [2_050, 2_047],
+        [1_900, 2_044, 2_015, 2_650, 2_600],
+        100,
+        4 + draw(3) as u8,
+        60,
+        [560; 2],
+    )
+    .unwrap();
+    if hand {
+        let at = 0.0;
+        lamp.grips = true;
+        lamp.floor = Some((1 + arm, at, load));
+        (lamp.floor_from, lamp.floor_until) = (ms(from), Some(ms(until)));
+        lamp.over = (!below).then_some((1 + arm, at + 8.0, load, ms(from), ms(until)));
+    }
+    let (time, now) = (clock.time.clone(), clock.time.clone());
+    let down_at = Rc::new(Cell::new(None::<Duration>));
+    let tells = down_at.clone();
+    let report = run_arbitrated(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            give_way: Some(GiveWay::Return),
+            force: Some(600),
+            let_go_at_stop: true,
+            ..gesture_limits()
+        },
+        Some(HOME),
+        Some(up),
+        None,
+        || Some((Mood::Listening, 0)),
+        move || {
+            let at = time.get();
+            let up_again = called.is_some_and(|call| at >= ms(call));
+            let asked = Asked {
+                asleep: at >= ms(11_500) && !up_again,
+                ..Asked::default()
+            };
+            (asked, Priority::Person)
+        },
+        |glimpse| {
+            let is = |index: usize| {
+                f32::from(glimpse.arm_positions[index]) - f32::from(up.folded[index])
+            };
+            let down = is(0).max(is(1)) <= stiff.map_or(0.0, |(_, by)| by) + 20.0;
+            if now.get() > ms(11_500) {
+                match (down, tells.get()) {
+                    (true, None) => tells.set(Some(now.get())),
+                    (false, Some(_)) => tells.set(None),
+                    _ => {}
+                }
+            }
+        },
+    );
+    let motors = ARM.map(|joint| lamp.servos[joint.index()].torque);
+    let is = ARM.map(|joint| lamp.servos[joint.index()].position);
+    let left = (0..2)
+        .map(|index| is[index] - f32::from(up.folded[index]))
+        .fold(0.0, f32::max);
+    // Under 14 degrees a hand and a stiff joint are one and the same to the body, and it ends as it always has.
+    let high = left > f32::from(Standing::TRACKING);
+    let ended = clock.time.get();
+    let tells = format!(
+        "{seed}: arm {arm} stiff {stiff:?} {stiff_load:?} hand {hand} {from}-{until} load {load} below {below} stop {stop_at} \
+         called {called:?}: {:?} left {left} {motors:?} at {ended:?} sat {:?}",
+        report.stop, report.retreats
+    );
+    let wrong = if high && motors != [1, 1] {
+        Some("let go with the arm up")
+    } else if high && (called.is_none() || stop_at < 90_000) {
+        Some("still up")
+    } else if ended > ms(stop_at.max(until) + 40_000) {
+        Some("took too long to end")
+    } else {
+        None
+    };
+    let free = ms(if hand { until.max(11_500) } else { 11_500 });
+    let took = down_at
+        .get()
+        .map(|at| at.saturating_sub(free).as_secs_f32());
+    (wrong.map(|wrong| format!("{wrong}: {tells}")), took)
+}
+
+#[test]
+fn random_hands_and_stiff_joints_never_leave_it_limp_or_standing() {
+    let many = std::env::var("PAI_MIXES").map_or(150, |many| many.parse().unwrap());
+    let mut wrong = Vec::new();
+    let mut took = Vec::new();
+    for seed in 1..=many {
+        let went = mix(seed);
+        wrong.extend(went.0);
+        took.extend(went.1);
+    }
+    took.sort_by(f32::total_cmp);
+    println!(
+        "MIX {} down after {:?} s in the middle, {:?} at most",
+        took.len(),
+        took[took.len() / 2],
+        took.last()
+    );
+    assert!(
+        wrong.is_empty(),
+        "{} of {many}:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
 }
 
 /// Somebody calls it while a hand holds it: it doesn't push up at the hand's place either, and stands once that is gone.
@@ -1528,8 +1736,8 @@ fn an_arm_held_as_it_folds_gives_way_and_is_never_let_go() {
                 let went = held_as_it_folds(arm, long, hand);
                 let (ahead, ran, stop, ends) = &went;
                 let went = format!("{hand:?} {arm} {long}, by itself {own_pace}: {went:?}");
-                assert!(*ahead <= f32::from(HeldOnItsWay::BEHIND) + 6.0, "{went}");
-                // What it is behind by then it makes up: seven degrees at most, however soft the hand.
+                assert!(*ahead <= f32::from(Standing::TRACKING) + 6.0, "{went}");
+                // What it is behind by then it makes up, but hardly quicker than it goes anyway.
                 assert!(*ran <= own_pace + ahead.min(80.0), "{went}");
                 assert_eq!((stop, *ends), (&Stop::Cancelled, 0.0), "{went}");
             }
