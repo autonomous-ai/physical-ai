@@ -216,6 +216,8 @@ def felt(folder):
                     on = laid.pop()[1:]
             elif not here and on is not None:
                 laid.append([place, on[0], min(at, rows[-1][0])])
+                if on[0] > rows[-1][0] - 300:
+                    laid.pop()  # the recording was full by then
                 on = None
     out, away, left = [], 0, dict(told)
     for place, at, off in laid:
@@ -254,6 +256,9 @@ def judge(folder):
         does = {x for _, b in on("expression/state") for x in b.get("behaviours") or []}
         told = next((line for line in asked["model"] if case.get("words") and case["words"] in line.lower()), "")
         bad, seen_ms = [], {}
+        if rows[-1][0] < end - 300:
+            out.append((name, None, {"pads": ["the recording was full before it"]}))
+            continue
 
         def want(yes, what):
             if not yes:
@@ -304,12 +309,13 @@ def judge(folder):
         if name in ("pushed at rest", "a hand in a dance's way"):
             # Pushed, or turned along with the hand (`yield`), which is over before `body/hand` says it.
             felt = sorted([t for t, b in on("body/hand") if b.get("pushed")]
-                          + [t for t, b in on("robot/outcome") if b.get("what") == "move.yield" and b.get("why") == "hand"])
+                          + [t for t, b in on("robot/outcome") + on("act/progress") if b.get("what") == "move.yield" and b.get("why") == "hand"])
             want(felt and felt[0] - at < 1500, f"felt after {felt[0] - at:.0f} ms" if felt else "not felt")
             want(any(((b.get("self") or {}).get("hand") or {}).get("pushed") or "yield" in json.dumps((b.get("self") or {}).get("last") or []) for b in world), "the world wasn't told")
         if name == "a hand in a dance's way":
             ends = [b for _, b in on("act/progress") if b.get("status") not in ("started", "waits") and "529" in str(b.get("what"))]
-            want([b.get("why") for b in ends][:1] == ["hand"], f"the dance ended {[(b.get('status'), b.get('why'), b.get('by')) for b in ends]}")
+            # It yields to the hand, and by that the dance is a person's to have ended.
+            want([(b.get("status"), b.get("by")) for b in ends][:1] == [("stopped", "person")], f"the dance ended {[(b.get('status'), b.get('why'), b.get('by')) for b in ends]}")
         if name == "a dance with nobody in its way":
             ends = [b.get("status") for _, b in on("act/progress") if b.get("status") not in ("started", "waits") and "529" in str(b.get("what"))]
             want(ends == ["done"], f"the dance ended {ends}"); want(not [1 for _, b in on("body/hand") if b.get("pushed")], "a hand nobody laid")
@@ -357,7 +363,7 @@ def main():
     for folder in args.folder:
         for name, bad, seen in judge(folder):
             if bad is None:
-                print(f"CASE none {name}: the computer lost the pads, not counted | {json.dumps(seen)}")
+                print(f"CASE none {name}: the computer lost the pads or the recording was over, not counted | {json.dumps(seen)}")
                 continue
             right.setdefault(name, []).append(not bad)
             print(f"CASE {'bad' if bad else 'ok'} {name}: {'; '.join(bad) or 'right'} | {json.dumps(seen)}")

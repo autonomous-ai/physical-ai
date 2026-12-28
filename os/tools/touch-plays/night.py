@@ -76,11 +76,13 @@ def judge(folder):
         if name.endswith("speak to it"):
             bad += ["it slept on"] * (not asleep or asleep[-1]) + ["no answer"] * (not said) + ["a waking act"] * ("waking" in acts)
         if name in ("a hand that stays", "the button"):
-            bad += ["it slept on"] * (not asleep or asleep[-1]) + [f"acts {acts}"] * bool(acts) + ["it spoke"] * bool(said)
+            # Only the button wakes it with a sound (27 Dec, in the evening).
+            wakes = ["waking"] if name == "the button" else []
+            bad += ["it slept on"] * (not asleep or asleep[-1]) + [f"acts {acts}"] * (acts != wakes) + ["it spoke"] * bool(said)
         ms = lambda t: f"{t - off:.0f} ms"
         seen = {"ears open": ms(ears[0]) if ears else None, "shut again": ms(shut[0]) if shut else None, "light": ms(lit[0]) if lit else None,
                 "answer": ms(said[0]) if said else None, "acts": acts, "stand": sorted(map(str, stand))}
-        out.append((name, None if lost else bad, seen))
+        out.append((name, None if lost or rows[-1][0] < end - 300 else bad, seen))
     return out
 
 
