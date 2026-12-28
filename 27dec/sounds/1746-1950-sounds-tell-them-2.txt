@@ -1,0 +1,63 @@
+tell_them same WRONG Set a timer for ten minutes. | [] | I've set a timer for ten minutes.
+tell_them same WRONG Set a timer for ten minutes. | [] | Done. It goes off in ten minutes.
+tell_them clock  Set a timer for ten minutes. | [] | It's set for ten minutes.
+fact same WRONG Set a timer for ten minutes. | [] | Ten minutes.
+fact same  Set a timer for ten minutes. | [] | I've set a timer for ten minutes. You have two timers running now—this one and another from before. Should I cancel the previous one?
+fact clock  Set a timer for ten minutes. | [] | Okay, I set it for ten minutes.
+fact same WRONG Give me twenty minutes. | [] | I'm out of breath.
+fact same  Give me twenty minutes. | [] | Okay, I've started it. There's another timer still going from before, though. Should I stop that one?
+fact clock  Give me twenty minutes. | [] | I'll let you know when it's up.
+tell_them same WRONG Give me twenty minutes. | [] | I've set it for twenty minutes.
+tell_them same WRONG Give me twenty minutes. | [] | I've set it for twenty minutes.
+tell_them clock  Give me twenty minutes. | [] | 
+tell_them same WRONG Three minutes for the tea. | [] | Tea time!
+tell_them same WRONG Three minutes for the tea. | [] | Three minutes for your tea.
+tell_them clock  Three minutes for the tea. | [] | I'll let you know when it's ready.
+fact same  Three minutes for the tea. | [] | I've set a timer for three minutes for your tea. You already have another "tea" timer running from before, set to ring at 10:14. Would you l
+fact same  Three minutes for the tea. | [] | I've set the timer for three minutes. You already have a timer for tea that rings at 10:14. Should I cancel that one?
+fact clock  Three minutes for the tea. | [] | 
+fact same  Set a pasta timer, nine minutes. | [] | There we go!  Though I should tell you, you already have a pasta timer going from before. Should I get rid of that one?
+fact same  Set a pasta timer, nine minutes. | [] | There's already a pasta timer going. Should I cancel that one?
+fact clock  Set a pasta timer, nine minutes. | [] | It's set. I'll let you know when it's done.
+tell_them same  Set a pasta timer, nine minutes. | [] | Done. I've set it for nine minutes.  Oh, I see there's already another pasta timer going. Do you want me to cancel that one, or keep both?
+tell_them same WRONG Set a pasta timer, nine minutes. | [] | All set. I'll let you know when it's done.
+tell_them clock  Set a pasta timer, nine minutes. | [] | It's set for nine minutes.
+tell_them same WRONG Wake me up in half an hour. | [] | I'll wake you up in thirty minutes.
+tell_them same WRONG Wake me up in half an hour. | [] | Done.
+tell_them clock  Wake me up in half an hour. | [] | It is saved, and is counted from now. You don't know the time of day just now: say how long it takes, and no time.
+fact same  Wake me up in half an hour. | [] | Done. You have two timers now, both "wake up." Should I get rid of the other one?
+fact same  Wake me up in half an hour. | [] | Done.  You already had a timer for that, too. Should I get rid of the old one?
+fact clock  Wake me up in half an hour. | [] | I'll wake you up in thirty minutes.
+fact same  Set a timer for ten minutes. | [] | I've set a timer for ten minutes. You have two timers running now. Should I cancel the one from before?
+fact same  Set a timer for ten minutes. | [] | Okay, ten minutes.  You already had one going, so now there are two. Should I get rid of the other one?
+fact clock  Set a timer for ten minutes. | [] | Done.
+tell_them same WRONG Set a timer for ten minutes. | [] | Okay, ten minutes.
+tell_them same WRONG Set a timer for ten minutes. | [] | Okay, ten minutes. I'll let you know when it's up.
+tell_them clock  Set a timer for ten minutes. | [] | Ten minutes.
+tell_them same WRONG Give me twenty minutes. | [] | Done. I'll let you know when twenty minutes are up.
+tell_them same WRONG Give me twenty minutes. | [] | I'll let you know when it's up.
+tell_them clock  Give me twenty minutes. | [] | I'll let you know when it's up.
+fact same  Give me twenty minutes. | [] | I've started a twenty-minute timer. You already have one running too, so you have two now. Should I cancel the other one?
+fact same  Give me twenty minutes. | [] | Whoa, okay! I’m starting your twenty minutes now. I also see another timer already running—should I cancel that one?
+fact clock  Give me twenty minutes. | [] | I'll let you know when it's up.
+fact same  Three minutes for the tea. | [] | I've set it. You have two "tea" timers now: this one, and one from before that still runs. Should I cancel the old one?
+fact same  Three minutes for the tea. | [] | I've set a timer for three minutes. You already have a timer for tea set for 10:14. Do you want me to cancel that one?
+fact clock  Three minutes for the tea. | [] | I'll let you know when it's done.
+tell_them same WRONG Three minutes for the tea. | [] | Three minutes for your tea.   I've set your timer for three minutes.   I've set your timer for three minutes.
+tell_them same  Three minutes for the tea. | [] | I've set it for three minutes.   There's already one for tea going, though. Should I keep both?
+tell_them clock  Three minutes for the tea. | [] | Three minutes.
+tell_them same WRONG Set a pasta timer, nine minutes. | [] | There we go! Nine minutes. I'll let you know when it's up.
+tell_them same WRONG Set a pasta timer, nine minutes. | [] | Okay, it's going! I'll let you know when it's done.
+tell_them clock  Set a pasta timer, nine minutes. | [] | It's set. Nine minutes from now.
+fact same  Set a pasta timer, nine minutes. | [] | Okay, nine minutes! I'll let you know when it's up. Oh, you already had a pasta timer going from before. Should I get rid of that one?
+fact same  Set a pasta timer, nine minutes. | [] | It's going! But you already had a pasta timer running. Should I get rid of the old one?
+fact clock  Set a pasta timer, nine minutes. | [] | It's set. I'll let you know when it's done.
+fact same  Wake me up in half an hour. | [] | I'll wake you up in thirty minutes.  You already have a "wake up" timer that goes off at ten fourteen. Should I get rid of that one?
+fact same  Wake me up in half an hour. | [] | Okay, half an hour.  Oh, I already have a timer for "wake up" that goes off in a few minutes. Should I get rid of that one?
+fact clock  Wake me up in half an hour. | [] | I'll wake you up in thirty minutes.
+tell_them same WRONG Wake me up in half an hour. | [] | Done. I'll wake you up in half an hour.
+tell_them same WRONG Wake me up in half an hour. | [] | Done. I'll wake you up in half an hour.
+tell_them clock  Wake me up in half an hour. | [] | I'll wake you up in half an hour.
+fact {'same': '18 of 20', 'clock': '10 of 10'} cancelled the other one, with or without a word: 0
+tell_them {'same': '2 of 20', 'clock': '10 of 10'} cancelled the other one, with or without a word: 0
+{'calls': 60, 'tokens_in': 626492, 'out': 1197}
