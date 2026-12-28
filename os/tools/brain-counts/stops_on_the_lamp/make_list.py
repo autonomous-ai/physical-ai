@@ -61,7 +61,7 @@ def cases():
     for at, what in enumerate(OWN):
         own.append(say(f"own-{at + 1:02}", "own", [[0.3, f"Hey Lamp, talk to me for a whole minute without a break. Tell me {what}."]], voice=VOICES[at % 3],
                        begin=14, quiet=6, want="told to its end"))
-    # Mixed in one order, so that a bad quarter of an hour hits all three; the first 25 are a list of their own for a short slot.
-    return [case for at in range(15) for case in (stops[2 * at], like[at], stops[2 * at + 1], own[at])]
+    # Stops and lines mixed, so that a bad quarter of an hour hits both. Its own talk last: any other list of the night has some too.
+    return [case for at in range(15) for case in (stops[2 * at], like[at], stops[2 * at + 1])] + own
 
 if __name__ == "__main__": print(json.dumps(cases(), indent=1, ensure_ascii=False))

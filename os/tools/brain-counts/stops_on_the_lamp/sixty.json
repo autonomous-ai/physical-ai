@@ -96,25 +96,6 @@
   "want": "silent, and nothing more is said"
  },
  {
-  "id": "own-01",
-  "row": "stop over its own voice",
-  "kind": "own",
-  "lines": [
-   "own-01a"
-  ],
-  "say": [
-   [
-    0.3,
-    "Hey Lamp, talk to me for a whole minute without a break. Tell me what a day in a bakery is like, from three in the morning on."
-   ]
-  ],
-  "max": 110,
-  "voice": "Samantha",
-  "begin": 14,
-  "quiet": 6,
-  "want": "told to its end"
- },
- {
   "id": "stop-03",
   "row": "stop over its own voice",
   "kind": "stop",
@@ -209,25 +190,6 @@
   "begin": 8,
   "quiet": 4,
   "want": "silent, and nothing more is said"
- },
- {
-  "id": "own-02",
-  "row": "stop over its own voice",
-  "kind": "own",
-  "lines": [
-   "own-02a"
-  ],
-  "say": [
-   [
-    0.3,
-    "Hey Lamp, talk to me for a whole minute without a break. Tell me how a letter used to travel around the world."
-   ]
-  ],
-  "max": 110,
-  "voice": "Daniel",
-  "begin": 14,
-  "quiet": 6,
-  "want": "told to its end"
  },
  {
   "id": "stop-05",
@@ -326,25 +288,6 @@
   "want": "silent, and nothing more is said"
  },
  {
-  "id": "own-03",
-  "row": "stop over its own voice",
-  "kind": "own",
-  "lines": [
-   "own-03a"
-  ],
-  "say": [
-   [
-    0.3,
-    "Hey Lamp, talk to me for a whole minute without a break. Tell me what happens in a forest in one night."
-   ]
-  ],
-  "max": 110,
-  "voice": "Karen",
-  "begin": 14,
-  "quiet": 6,
-  "want": "told to its end"
- },
- {
   "id": "stop-07",
   "row": "stop over its own voice",
   "kind": "stop",
@@ -439,25 +382,6 @@
   "begin": 8,
   "quiet": 4,
   "want": "silent, and nothing more is said"
- },
- {
-  "id": "own-04",
-  "row": "stop over its own voice",
-  "kind": "own",
-  "lines": [
-   "own-04a"
-  ],
-  "say": [
-   [
-    0.3,
-    "Hey Lamp, talk to me for a whole minute without a break. Tell me how a house is built, from the first day to the last."
-   ]
-  ],
-  "max": 110,
-  "voice": "Samantha",
-  "begin": 14,
-  "quiet": 6,
-  "want": "told to its end"
  },
  {
   "id": "stop-09",
@@ -556,25 +480,6 @@
   "want": "silent, and nothing more is said"
  },
  {
-  "id": "own-05",
-  "row": "stop over its own voice",
-  "kind": "own",
-  "lines": [
-   "own-05a"
-  ],
-  "say": [
-   [
-    0.3,
-    "Hey Lamp, talk to me for a whole minute without a break. Tell me what a lighthouse keeper did all year."
-   ]
-  ],
-  "max": 110,
-  "voice": "Daniel",
-  "begin": 14,
-  "quiet": 6,
-  "want": "told to its end"
- },
- {
   "id": "stop-11",
   "row": "stop over its own voice",
   "kind": "stop",
@@ -669,25 +574,6 @@
   "begin": 8,
   "quiet": 4,
   "want": "silent, and nothing more is said"
- },
- {
-  "id": "own-06",
-  "row": "stop over its own voice",
-  "kind": "own",
-  "lines": [
-   "own-06a"
-  ],
-  "say": [
-   [
-    0.3,
-    "Hey Lamp, talk to me for a whole minute without a break. Tell me how cheese is made."
-   ]
-  ],
-  "max": 110,
-  "voice": "Karen",
-  "begin": 14,
-  "quiet": 6,
-  "want": "told to its end"
  },
  {
   "id": "stop-13",
@@ -786,25 +672,6 @@
   "want": "silent, and nothing more is said"
  },
  {
-  "id": "own-07",
-  "row": "stop over its own voice",
-  "kind": "own",
-  "lines": [
-   "own-07a"
-  ],
-  "say": [
-   [
-    0.3,
-    "Hey Lamp, talk to me for a whole minute without a break. Tell me what lives in the deep sea."
-   ]
-  ],
-  "max": 110,
-  "voice": "Samantha",
-  "begin": 14,
-  "quiet": 6,
-  "want": "told to its end"
- },
- {
   "id": "stop-15",
   "row": "stop over its own voice",
   "kind": "stop",
@@ -899,25 +766,6 @@
   "begin": 8,
   "quiet": 4,
   "want": "silent, and nothing more is said"
- },
- {
-  "id": "own-08",
-  "row": "stop over its own voice",
-  "kind": "own",
-  "lines": [
-   "own-08a"
-  ],
-  "say": [
-   [
-    0.3,
-    "Hey Lamp, talk to me for a whole minute without a break. Tell me how a river gets from the mountains to the sea."
-   ]
-  ],
-  "max": 110,
-  "voice": "Daniel",
-  "begin": 14,
-  "quiet": 6,
-  "want": "told to its end"
  },
  {
   "id": "stop-17",
@@ -1016,25 +864,6 @@
   "want": "silent, and nothing more is said"
  },
  {
-  "id": "own-09",
-  "row": "stop over its own voice",
-  "kind": "own",
-  "lines": [
-   "own-09a"
-  ],
-  "say": [
-   [
-    0.3,
-    "Hey Lamp, talk to me for a whole minute without a break. Tell me what an orchestra does before a concert."
-   ]
-  ],
-  "max": 110,
-  "voice": "Karen",
-  "begin": 14,
-  "quiet": 6,
-  "want": "told to its end"
- },
- {
   "id": "stop-19",
   "row": "stop over its own voice",
   "kind": "stop",
@@ -1129,25 +958,6 @@
   "begin": 8,
   "quiet": 4,
   "want": "silent, and nothing more is said"
- },
- {
-  "id": "own-10",
-  "row": "stop over its own voice",
-  "kind": "own",
-  "lines": [
-   "own-10a"
-  ],
-  "say": [
-   [
-    0.3,
-    "Hey Lamp, talk to me for a whole minute without a break. Tell me how people crossed the ocean by sail."
-   ]
-  ],
-  "max": 110,
-  "voice": "Samantha",
-  "begin": 14,
-  "quiet": 6,
-  "want": "told to its end"
  },
  {
   "id": "stop-21",
@@ -1246,25 +1056,6 @@
   "want": "silent, and nothing more is said"
  },
  {
-  "id": "own-11",
-  "row": "stop over its own voice",
-  "kind": "own",
-  "lines": [
-   "own-11a"
-  ],
-  "say": [
-   [
-    0.3,
-    "Hey Lamp, talk to me for a whole minute without a break. Tell me what bees do all summer."
-   ]
-  ],
-  "max": 110,
-  "voice": "Daniel",
-  "begin": 14,
-  "quiet": 6,
-  "want": "told to its end"
- },
- {
   "id": "stop-23",
   "row": "stop over its own voice",
   "kind": "stop",
@@ -1359,25 +1150,6 @@
   "begin": 8,
   "quiet": 4,
   "want": "silent, and nothing more is said"
- },
- {
-  "id": "own-12",
-  "row": "stop over its own voice",
-  "kind": "own",
-  "lines": [
-   "own-12a"
-  ],
-  "say": [
-   [
-    0.3,
-    "Hey Lamp, talk to me for a whole minute without a break. Tell me how a book is made."
-   ]
-  ],
-  "max": 110,
-  "voice": "Karen",
-  "begin": 14,
-  "quiet": 6,
-  "want": "told to its end"
  },
  {
   "id": "stop-25",
@@ -1476,25 +1248,6 @@
   "want": "silent, and nothing more is said"
  },
  {
-  "id": "own-13",
-  "row": "stop over its own voice",
-  "kind": "own",
-  "lines": [
-   "own-13a"
-  ],
-  "say": [
-   [
-    0.3,
-    "Hey Lamp, talk to me for a whole minute without a break. Tell me what you'd see on a train across Canada."
-   ]
-  ],
-  "max": 110,
-  "voice": "Samantha",
-  "begin": 14,
-  "quiet": 6,
-  "want": "told to its end"
- },
- {
   "id": "stop-27",
   "row": "stop over its own voice",
   "kind": "stop",
@@ -1591,25 +1344,6 @@
   "want": "silent, and nothing more is said"
  },
  {
-  "id": "own-14",
-  "row": "stop over its own voice",
-  "kind": "own",
-  "lines": [
-   "own-14a"
-  ],
-  "say": [
-   [
-    0.3,
-    "Hey Lamp, talk to me for a whole minute without a break. Tell me how the pyramids were built."
-   ]
-  ],
-  "max": 110,
-  "voice": "Daniel",
-  "begin": 14,
-  "quiet": 6,
-  "want": "told to its end"
- },
- {
   "id": "stop-29",
   "row": "stop over its own voice",
   "kind": "stop",
@@ -1704,6 +1438,272 @@
   "begin": 8,
   "quiet": 4,
   "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "own-01",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-01a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me what a day in a bakery is like, from three in the morning on."
+   ]
+  ],
+  "max": 110,
+  "voice": "Samantha",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
+ },
+ {
+  "id": "own-02",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-02a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me how a letter used to travel around the world."
+   ]
+  ],
+  "max": 110,
+  "voice": "Daniel",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
+ },
+ {
+  "id": "own-03",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-03a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me what happens in a forest in one night."
+   ]
+  ],
+  "max": 110,
+  "voice": "Karen",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
+ },
+ {
+  "id": "own-04",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-04a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me how a house is built, from the first day to the last."
+   ]
+  ],
+  "max": 110,
+  "voice": "Samantha",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
+ },
+ {
+  "id": "own-05",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-05a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me what a lighthouse keeper did all year."
+   ]
+  ],
+  "max": 110,
+  "voice": "Daniel",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
+ },
+ {
+  "id": "own-06",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-06a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me how cheese is made."
+   ]
+  ],
+  "max": 110,
+  "voice": "Karen",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
+ },
+ {
+  "id": "own-07",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-07a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me what lives in the deep sea."
+   ]
+  ],
+  "max": 110,
+  "voice": "Samantha",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
+ },
+ {
+  "id": "own-08",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-08a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me how a river gets from the mountains to the sea."
+   ]
+  ],
+  "max": 110,
+  "voice": "Daniel",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
+ },
+ {
+  "id": "own-09",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-09a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me what an orchestra does before a concert."
+   ]
+  ],
+  "max": 110,
+  "voice": "Karen",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
+ },
+ {
+  "id": "own-10",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-10a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me how people crossed the ocean by sail."
+   ]
+  ],
+  "max": 110,
+  "voice": "Samantha",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
+ },
+ {
+  "id": "own-11",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-11a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me what bees do all summer."
+   ]
+  ],
+  "max": 110,
+  "voice": "Daniel",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
+ },
+ {
+  "id": "own-12",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-12a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me how a book is made."
+   ]
+  ],
+  "max": 110,
+  "voice": "Karen",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
+ },
+ {
+  "id": "own-13",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-13a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me what you'd see on a train across Canada."
+   ]
+  ],
+  "max": 110,
+  "voice": "Samantha",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
+ },
+ {
+  "id": "own-14",
+  "row": "stop over its own voice",
+  "kind": "own",
+  "lines": [
+   "own-14a"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, talk to me for a whole minute without a break. Tell me how the pyramids were built."
+   ]
+  ],
+  "max": 110,
+  "voice": "Daniel",
+  "begin": 14,
+  "quiet": 6,
+  "want": "told to its end"
  },
  {
   "id": "own-15",
