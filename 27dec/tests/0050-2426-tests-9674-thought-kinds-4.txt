@@ -1,0 +1,20 @@
+| kind | cases | right | no thought at all | only "nothing" | one it had before | first thought after, s | wished something | the bar |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| right after a talk | 74 | 8 | 1 | 0 | 65 | 1 | 70 | missed |
+| somebody comes or goes | 93 | 21 | 0 | 0 | 72 | 1 | 84 | missed |
+| a sound | 13 | 6 | 0 | 0 | 7 | 1 | 10 | missed |
+| at night | 0 | 0 | 0 | 0 | 0 |  | 0 | not shown, fewer than 10 |
+
+| thought by thought | thoughts | new, not in the last ten minutes | of 100 | the bar | it acts on | of them new, of 100 | the bar |
+|---|---:|---:|---:|---|---:|---:|---|
+| right after a talk | 1616 | 888 | 55 | missed | 352 | 68 | missed |
+| somebody comes or goes | 1075 | 687 | 64 | missed | 288 | 80 | missed |
+| a sound | 68 | 43 | 63 | not shown, fewer than 100 | 23 | 78 | not shown, fewer than 100 |
+| at night | 0 | 0 | 0 | not shown, fewer than 100 | 0 | 0 | not shown, fewer than 100 |
+| all the rest | 8807 | 4837 | 55 | missed | 2270 | 68 | missed |
+
+| by its place in the case | the first | the 2nd and 3rd | the 4th to 10th | later | under way, left out |
+|---|---|---|---|---|---|
+| right after a talk | 53 of 100 new, 47 from before it, 73 thoughts | 57 of 100 new, 38 from before it, 145 thoughts | 57 of 100 new, 37 from before it, 504 thoughts | 53 of 100 new, 37 from before it, 822 thoughts | 72 |
+| somebody comes or goes | 76 of 100 new, 22 from before it, 93 thoughts | 70 of 100 new, 28 from before it, 186 thoughts | 61 of 100 new, 31 from before it, 606 thoughts | 67 of 100 new, 18 from before it, 101 thoughts | 89 |
+| a sound | 62 of 100 new, 38 from before it, 13 thoughts | 81 of 100 new, 19 from before it, 26 thoughts | 44 of 100 new, 56 from before it, 16 thoughts |  | 13 |
