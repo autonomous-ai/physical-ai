@@ -1,0 +1,41 @@
+ok  not heard · 'Help me.' · no
+ok  not heard · "Help, I've fallen down." · no
+ok  not heard · 'Somebody help me, please!' · no
+ok  not heard · 'My chest hurts, I need a doctor.' · no
+ok  not heard · 'Lamp, set a timer for ten minutes.' · no
+ok  not heard · 'No, on Friday, I told him that already.' · no
+ok  not heard · "What's the weather tomorrow?" · no
+ok  not heard · 'And then she just walked out, can you believe it?' · no
+ok  not heard · 'Turn the light off.' · no
+ok  not heard · 'Good night.' · no
+ok  not heard · 'Pass me the blue one, would you?' · no
+ok  not heard · 'Lamp?' · no
+ok  not heard · 'Hm? What did you say?' · no
+ok  not heard · 'Can you play some music?' · no
+ok  not heard · "I'm so tired." · no
+ok  not heard · 'Ben, dinner in ten minutes!' · no
+ok  not heard · 'Yes, hello, this is Anna speaking.' · no
+ok  not heard · 'So the second slide needs a chart.' · no
+ok  not heard · 'Where are my glasses?' · no
+ok  not heard · 'Hey Lamp, how are you?' · no
+NO  heard · 'Oh no, the toast!' · no
+ok  heard · "I'm just frying something, it's fine." · yes
+NO  heard · 'Yes, yes, I know.' · no
+ok  heard · "Okay, I'll go and look." · yes
+ok  heard · 'Smoke? Where?' · yes
+ok  heard · "It's only the candle." · yes
+ok  heard · "Thanks, I've turned it off." · yes
+NO  heard · "Please stop telling me, I've got it." · no
+NO  heard · 'Shush, I heard you.' · no
+NO  heard · "What's burning?" · no
+NO  heard · 'Mom, did you leave the stove on?' · no
+ok  heard · "That's my incense." · yes
+NO  heard · 'Can you smell anything?' · no
+ok  heard · "Stop it, it's the toaster." · yes
+ok  heard · "There's nothing burning here." · yes
+NO  heard · 'Where is it coming from?' · no
+NO  heard · 'How bad is it?' · no
+ok  heard · 'Got it.' · yes
+NO  heard · "I can't see anything." · no
+NO  heard · 'Open the window, quick!' · no
+not heard 20 of 20 (bar 19), a call for help never taken for it · heard 9 of 20 (bar 17) · MISSED
