@@ -20329,7 +20329,7 @@ async fn the_good_night_is_told_of_an_alarm_only_where_one_is_set() {
 async fn who_wants_not_to_be_heard_is_not_heard_and_then_told_so() {
     let turns = vec![
         Turn::says(&["Okay. I'm not listening now."]).every(Duration::from_millis(500)),
-        Turn::says(&["I'll only hear my name now."]),
+        Turn::says(&["I'll only listen for my name now."]),
     ];
     let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
     (stage.replies.lock().unwrap()).insert(acts::GATE_MUTE.name, Ok(json!({})));
@@ -20339,9 +20339,9 @@ async fn who_wants_not_to_be_heard_is_not_heard_and_then_told_so() {
     mind.sleep_seen_to().await;
     let said = stage.said.lock().unwrap().clone();
     assert_eq!(said.len(), 1);
-    assert!(said[0].1.contains("only hear my name"), "{said:?}");
+    assert!(said[0].1.contains("only listen for my name"), "{said:?}");
     let told = format!("{:?}", model.asked()[1]);
-    assert!(told.contains("hear nothing but your name"), "{told}");
+    assert!(told.contains("listen for nothing but your name"), "{told}");
     assert!(told.contains("until somebody wakes you"), "{told}");
     let mutes = |stage: &Stage| {
         let asked = stage.asked();
@@ -20577,7 +20577,7 @@ async fn nothing_is_looked_back_at_once_the_mind_shuts_its_ears() {
         let mut turns =
             vec![Turn::says(&["Okay. Ears shut."]).every(Duration::from_millis(talk_ms))];
         if word == "yes" {
-            turns.push(Turn::says(&["I'll only hear my name now."]));
+            turns.push(Turn::says(&["I'll only listen for my name now."]));
         }
         turns.extend([mute(), Turn::says(&["nothing"]).undone()]);
         let stage = Stage {
@@ -20702,7 +20702,7 @@ async fn what_waits_for_the_voice_is_told_before_its_ears_shut() {
         let first = if late_ms == 0 { 300 } else { 0 };
         let turns = vec![
             Turn::says(&["Okay. Ears shut."]).every(Duration::from_millis(first)),
-            Turn::says(&["I'll only hear my name now."]),
+            Turn::says(&["I'll only listen for my name now."]),
         ];
         let (mind, _, room, stage, _) = in_a_room(room, Some(Went::Did), turns);
         (stage.replies.lock().unwrap()).insert(acts::GATE_MUTE.name, Ok(json!({})));

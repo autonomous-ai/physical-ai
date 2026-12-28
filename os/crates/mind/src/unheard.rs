@@ -75,7 +75,7 @@ fn ask(they: &str) -> Ask {
 }
 
 /// What the talk is told to say, once that is done.
-pub(crate) const GOOD_NIGHT: &str = "Tell them in one short sentence, in their language, that you sleep now and hear only your name, and that \
+pub(crate) const GOOD_NIGHT: &str = "Tell them in one short sentence, in their language, that you sleep now and only listen for your name, and that \
     saying it wakes you. Ask them nothing.";
 
 const WHAT: &str = "whether they want not to be heard";

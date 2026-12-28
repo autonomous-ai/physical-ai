@@ -3838,7 +3838,7 @@ impl Mind {
                 }
                 let mut sleeps = serde_json::json!({
                     "ok": true,
-                    "state": "you sleep once your answer is said, and then see nothing, and hear nothing but your name",
+                    "state": "you sleep once your answer is said, and then see nothing, and listen for nothing but your name",
                     "woken_by": "your name, a hand kept on your head, your button, or a tap on your head if they then speak to you",
                     "how_long": "until somebody wakes you, also when they named a time",
                 });
