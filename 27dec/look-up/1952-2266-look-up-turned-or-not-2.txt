@@ -1,0 +1,4 @@
+for others: 6 lines, 1 with somebody in view; whose face said it was known of 0, and only then is it told which way they were turned
+its own, with no name: 43 lines, 12 with somebody in view; whose face said it was known of 4, and only then is it told which way they were turned
+others: 1 of 1 answered both times. The lamp's when turned away 0, when facing 1; made its own by facing 1, lost by it 0 · bar at most 2: held
+its own: 12 of 12 answered both times. The lamp's when turned away 1, when facing 2; made its own by facing 1, lost by it 0
