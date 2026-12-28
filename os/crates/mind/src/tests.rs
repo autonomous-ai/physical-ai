@@ -6424,6 +6424,7 @@ fn an_answer(out: mpsc::Sender<String>) -> Answer {
         lookup_started: false,
         says_it_looks: None,
         handed_on: false,
+        apart: false,
         beside: Vec::new(),
         before: Vec::new(),
         context_forgot_us: 0,
@@ -21125,50 +21126,67 @@ async fn the_ears_shut_with_the_good_night_and_nothing_else_they_asked_is_lost()
     }
 }
 
-/// Called by its name while the talk is still at what else they asked, the lamp does that all the same, and once only. Where the
-/// talk broke off, their next answer is told so beside what was done: "Call me, and I'll tell you."
+/// Called while the talk is still at what else they asked, the lamp lets go of what isn't out yet: "Lamp, no, no timer!" (sim-2's,
+/// 29 Dec). Whichever answer comes then is told that it was at it, and where it broke off, "Call me, and I'll tell you."
 #[tokio::test]
-async fn a_newer_line_ends_nothing_they_asked_beside_the_good_night_and_is_told_what_broke_off() {
+async fn a_newer_line_ends_what_isnt_done_yet_beside_the_good_night_and_is_told_so() {
     use crate::model::End;
-    let wish = || json!({"text": "Speak slowly."});
-    for breaks_off in [false, true] {
-        let slow = Turn::says(&["", ""])
-            .every(Duration::from_millis(600))
-            .calling("from_now_on", wish());
+    let called_after =
+        |words: &[&str]| Turn::says(words).calling("from_now_on", json!({"text": "Speak slowly."}));
+    let keeps = || called_after(&[]);
+    let slowly = |turn: Turn| turn.every(Duration::from_millis(700));
+    // What the talk does behind the good night, how often the wish is kept, and what the next line is told of it.
+    for (what, behind, kept, told) in [
+        (
+            "not yet called",
+            vec![slowly(called_after(&["", ""]))],
+            0,
+            "while you were still at it",
+        ),
+        (
+            "called",
+            vec![keeps(), slowly(Turn::says(&["Kept."]))],
+            1,
+            "while you were still at it",
+        ),
+        (
+            "broke off",
+            vec![keeps(), Turn::says(&[]).ending(End::Failed)],
+            1,
+            "it broke off",
+        ),
+        ("through", vec![keeps(), Turn::says(&["Kept."])], 1, ""),
+    ] {
+        let through = !told.contains("still");
         let mut turns = vec![Turn::says(&["Okay."]).every(Duration::from_millis(500))];
-        turns.extend(match breaks_off {
-            false => vec![slow, Turn::says(&["Hello."]), Turn::says(&["Kept."])],
-            true => vec![
-                Turn::says(&[]).calling("from_now_on", wish()),
-                Turn::says(&[]).ending(End::Failed),
-                Turn::says(&["I kept it."]),
-            ],
-        });
+        turns.extend(behind);
+        turns.push(Turn::says(&["Mm-hm."]));
         let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
         {
             let mut replies = stage.replies.lock().unwrap();
             replies.insert(acts::GATE_MUTE.name, Ok(json!({})));
             replies.insert(acts::MEMORY_REMEMBER.name, Ok(json!({"ok": true, "id": 3})));
         }
-        let no = || Turn::says(&["no"]).unheard();
-        mind.thinks_first_with(Scripted::new(vec![Turn::says(&["yes"]).unheard(), no()]));
+        let no = Turn::says(&["no"]).unheard();
+        mind.thinks_first_with(Scripted::new(vec![Turn::says(&["yes"]).unheard(), no]));
         mind.hear_aloud(said_ago("h-1.2-3", "don't listen, and speak slowly", 1))
             .await;
-        mind.sleep_seen_to().await;
-        if breaks_off {
-            tokio::time::sleep(Duration::from_millis(800)).await;
+        if through {
+            mind.sleep_seen_to().await;
+            tokio::time::sleep(Duration::from_millis(2_500)).await;
         }
-        mind.hear_aloud(said_ago("h-1.2-4", "Hey Lamp, did you do it?", 0))
+        mind.hear_aloud(said_ago("h-1.2-4", "Lamp, no, not slowly!", 0))
             .await;
         tokio::time::sleep(Duration::from_millis(1_500)).await;
         let asked: Vec<_> = stage.asked().iter().map(|ask| ask.0).collect();
-        let kept = asked
-            .iter()
-            .filter(|ask| **ask == "memory/remember")
-            .count();
-        assert_eq!(kept, 1, "{breaks_off}: {asked:?}");
-        let told = format!("{:?}", model.asked());
-        assert_eq!(told.contains("broke off"), breaks_off, "{told}");
+        let keeps = asked.iter().filter(|ask| **ask == "memory/remember");
+        assert_eq!(keeps.count(), kept, "{what}: {asked:?}");
+        let asks = model.asked();
+        let next = asks.iter().find(|ask| ask.words.contains("not slowly"));
+        let next = format!("{next:?}");
+        for one in ["while you were still at it", "it broke off"] {
+            assert_eq!(next.contains(one), told == one, "{what}: {one}: {next}");
+        }
     }
 }
 

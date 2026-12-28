@@ -2,24 +2,29 @@
 //!
 //! The good night is an answer of its own ([`crate::unheard`]), and the ears shut at its last word: held open until the talk was
 //! through with the rest, for 8 s and more where its service hangs, they made that line untrue (the Lead, 29 Dec). So the
-//! rest is answered apart from it. Neither the sleep ends that nor a newer line, a name that wakes the lamp among them, and
-//! nobody waits for it. What it has to tell is said once the lamp sleeps, as a reminder is (contract 0.367).
+//! rest is answered apart from it, and what it has to tell is said once the lamp sleeps, as a reminder is (contract 0.367).
 //!
-//! They hear what was done, or that it wasn't: no timer is lost in silence (sim-2's cases, the same day).
+//! They hear what was done, or that it wasn't: no timer is lost in silence. The sleep doesn't end it. A newer line to the lamp
+//! does, as it ends any answer, unless the act is out already: "Lamp, no, no timer!" (sim-2's cases, the same day). That the
+//! lamp is at it is told from its beginning on, so whichever answer comes then knows what isn't done.
 
 use crate::model::Call;
 use crate::{Answer, MOST_ROUNDS, Mind, app_tools, marks, tasks, undone, unheard};
-use crate::{Line, acts, model::Ask, written_note};
+use crate::{Line, acts, ended, model::Ask, quiet, written_note};
 use serde_json::{Value, json};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use tokio::sync::mpsc;
 
-/// The turn of such an answer: no newer line ends it.
-pub(crate) const APART: u64 = u64::MAX;
-
-/// What the next answer is told where the talk failed at it.
-const BROKE_OFF: &str = "your answer to that broke off. What you did of it stands among what you did; the rest isn't done. You told \
-    them that you may not have done all, and that you tell them once they call you.";
+/// What each answer is told of it that comes before it is through.
+const AT_IT: &str = "they called you while you were still at it. Of that only what stands among what you did is done, and they don't know that yet.";
+/// Where the talk failed at it.
+const BROKE_OFF: &str = "it broke off. Of that only what stands among what you did is done. You told them that you may not have done all, \
+    and that you tell them once they call you.";
+/// Where a mute kept it silent, or somebody stopped it.
+const UNHEARD: &str = "nobody heard what you had to tell them of it: tell them when they ask.";
+/// What each of these is told of.
+const WHAT_ELSE: &str = "what else they asked in the breath in which they sent you to sleep";
 
 /// The function by which the talk says that they asked for nothing else. Offered here alone.
 const NOTHING_ELSE: &str = "nothing_else";
@@ -72,13 +77,14 @@ impl Mind {
         apart.work_read.clone_from(&answer.work_read);
         apart.places = std::mem::take(&mut answer.places);
         apart.held = answer.held;
-        let line = line.clone();
-        tokio::spawn(async move { mind.apart(line, ask, offers, apart, words).await });
+        apart.apart = true;
+        let (line, turn) = (line.clone(), self.newest.load(Ordering::SeqCst));
+        tokio::spawn(async move { mind.apart((turn, line), ask, offers, apart, words).await });
     }
 
     async fn apart(
         self: Arc<Self>,
-        line: Line,
+        (turn, line): (u64, Line),
         ask: Ask,
         offers: Offers,
         mut answer: Answer,
@@ -91,59 +97,71 @@ impl Mind {
             }
             all
         });
-        let over = self.rounds_apart(&line, ask, &offers, &mut answer).await;
-        if !over {
-            // "Call me, and I'll tell you": what was done the next answer is told as ever, and this beside it.
-            let id = answer.ask_id(0);
-            let what =
-                "what else they asked in the breath in which they sent you to sleep".to_owned();
-            self.held.acted(&line.line, (&id, id.clone()), what);
-            self.held
-                .not_done(&line.line, &id, "broke_off", Some(BROKE_OFF));
+        let id = format!("{}-rest", answer.id);
+        self.held
+            .acted(&line.line, (&id, id.clone()), WHAT_ELSE.to_owned());
+        let left_open = |why: &str, told| self.held.not_done(&line.line, &id, why, Some(told));
+        left_open("at_it", AT_IT);
+        let ended = (self.rounds_apart((turn, &line), ask, &offers, &mut answer)).await;
+        if ended == quiet::SUPERSEDED {
+            eprintln!(
+                "pai-mind: line {}: what else they asked: {ended}",
+                line.line
+            );
+            return self.rest_told(&line, answer).await;
+        }
+        if ended != ended::WHOLE {
+            left_open("broke_off", BROKE_OFF);
             self.send(&mut answer, self.broke_off(&line.line)).await;
         }
         answer.out = mpsc::channel(1).0;
         let words = heard.await.unwrap_or_default();
+        let words = words.trim();
         eprintln!(
-            "pai-mind: line {}: what else they asked: {} calls, {}{}",
+            "pai-mind: line {}: what else they asked: {ended}, {} calls, {} characters to tell",
             line.line,
             answer.called,
-            if words.trim().is_empty() {
-                "nothing to tell"
-            } else {
-                "told"
-            },
-            if over { "" } else { ", and the model failed" }
+            words.chars().count()
         );
-        let mut decision = answer.begun();
-        decision.said = !words.trim().is_empty()
-            && self
-                .say_asleep(&decision.id, &line, words.trim().to_owned())
-                .await;
-        if decision.said || !decision.acts.is_empty() {
-            self.told(
-                &answer.telling,
-                &decision,
-                crate::ended::WHOLE,
-                &answer.text,
-            );
-            self.publish(decision).await;
+        answer.said = false;
+        if words.is_empty() || self.say_asleep(&answer.id, &line, words.to_owned()).await {
+            answer.said = !words.is_empty();
+            if ended == ended::WHOLE {
+                self.held.done(&line.line, &id);
+            }
+        } else {
+            left_open("unheard", UNHEARD);
         }
+        self.rest_told(&line, answer).await;
     }
 
-    /// The rounds of it: whether the model came to an end.
+    /// What `answer` did and said, told as any answer's.
+    async fn rest_told(&self, line: &Line, answer: Answer) {
+        let mut decision = answer.begun();
+        decision.said = answer.said;
+        if decision.said || !decision.acts.is_empty() {
+            self.told(&answer.telling, &decision, ended::WHOLE, &answer.text);
+            self.publish(decision).await;
+        }
+        self.line_is(&line.line, crate::moment::LineEnd::Answered);
+    }
+
+    /// The rounds of it, and how they ended.
     async fn rounds_apart(
         &self,
-        line: &Line,
+        (turn, line): (u64, &Line),
         mut ask: Ask,
         (settings, skills, apps, paged): &Offers,
         answer: &mut Answer,
-    ) -> bool {
+    ) -> &'static str {
         for _ in 0..MOST_ROUNDS {
             answer.told = answer.text.len();
             answer.marks.offered(&ask.tools);
-            let Ok(asked) = self.round(APART, ask.clone(), None, answer, None).await else {
-                return false;
+            // Nothing of it is heard before it is through: a newer line ends it at once.
+            answer.heard = false;
+            let asked = match self.round(turn, ask.clone(), None, answer, None).await {
+                Ok(asked) => asked,
+                Err(code) => return code,
             };
             let beside = std::mem::take(&mut answer.beside);
             let asked: Vec<Call> = (asked.into_iter())
@@ -153,7 +171,7 @@ impl Mind {
                 self.send_bits(answer, beside).await;
                 let written = std::mem::take(&mut answer.written);
                 if written.is_empty() {
-                    return true;
+                    return ended::WHOLE;
                 }
                 ask.messages.push(written_note(&written, &ask.tools));
                 continue;
@@ -163,7 +181,7 @@ impl Mind {
                 .collect();
             let mut results = self
                 .act(
-                    APART,
+                    turn,
                     line,
                     (settings, apps, paged),
                     (&calls, &asked),
@@ -189,7 +207,7 @@ impl Mind {
                 self.send_bits(answer, beside).await;
                 self.whole_so_far(answer, from).await;
                 if !said.is_empty() && acts::said_already(&calls, &results) {
-                    return true;
+                    return ended::WHOLE;
                 }
             }
             for result in results.iter_mut().filter(|result| result.is_object()) {
@@ -200,7 +218,10 @@ impl Mind {
             }
             crate::told_back(&mut ask, said, (&calls, &asked), results, (answer, apps));
             answer.after_acts = true;
+            if self.newest.load(Ordering::SeqCst) != turn {
+                return quiet::SUPERSEDED;
+            }
         }
-        false
+        quiet::MODEL_FAILED
     }
 }

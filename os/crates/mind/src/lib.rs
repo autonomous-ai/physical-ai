@@ -2673,6 +2673,7 @@ impl Mind {
             lookup_started: false,
             says_it_looks: None,
             handed_on: false,
+            apart: false,
             beside: Vec::new(),
             names_it: false,
             pictures: Default::default(),
@@ -2705,11 +2706,6 @@ impl Mind {
                 (answer.ask_id(at), asked.clone(), kept)
             });
         (self.held).did(&line.line, line.said_us(), lasting.collect());
-    }
-
-    /// Whether no newer line has come since `turn`. One [`same_breath::APART`] goes by none.
-    fn is_newest(&self, turn: u64) -> bool {
-        turn == same_breath::APART || self.newest.load(Ordering::SeqCst) == turn
     }
 
     /// Whether the person cut in on words not yet told of, told now; the last answer learns it too.
@@ -2843,7 +2839,9 @@ impl Mind {
                 // One that had no answer leaves the question what they said of a skill as open as one that found nothing.
                 let calls = match undone {
                     Some(calls) => calls,
-                    None if self.is_newest(turn) && !answer.out.is_closed() => {
+                    None if self.newest.load(Ordering::SeqCst) == turn
+                        && !answer.out.is_closed() =>
+                    {
                         failed = true;
                         Vec::new()
                     }
@@ -2856,7 +2854,7 @@ impl Mind {
                 // What it found waits for whether the lamp goes to sleep, and a newer line for nothing.
                 if !calls.is_empty() {
                     let turned = self.turned.notified();
-                    let sleeps = match self.is_newest(turn) {
+                    let sleeps = match self.newest.load(Ordering::SeqCst) == turn {
                         true => tokio::select! {
                             () = turned => None,
                             sleeps = self.will_sleep_by_itself(&line.line) => Some(sleeps),
@@ -2927,7 +2925,7 @@ impl Mind {
                     looks = true;
                     continue;
                 }
-                if !self.is_newest(turn) {
+                if self.newest.load(Ordering::SeqCst) != turn {
                     return quiet::SUPERSEDED;
                 }
                 let said = answer.text[told..].trim();
@@ -3052,7 +3050,7 @@ impl Mind {
                 return ended::WHOLE;
             }
             answer.after_acts = true;
-            if !self.is_newest(turn) {
+            if self.newest.load(Ordering::SeqCst) != turn {
                 return if looks {
                     ended::WHOLE
                 } else {
@@ -3149,7 +3147,7 @@ impl Mind {
             let turned = self.turned.notified();
             // Woken by a newer line alone: with a model that gives nothing at all, that line waited until this one
             // gave up.
-            let mut woken = !self.is_newest(turn);
+            let mut woken = self.newest.load(Ordering::SeqCst) != turn;
             let piece = if answer.stopped.is_some() {
                 woken = false;
                 let by = *promised_by
@@ -3179,7 +3177,7 @@ impl Mind {
                     Some(Piece::Failed(_) | Piece::UsageLimit(_)) | None => {}
                 }
             }
-            if answer.stopped.is_none() && !self.is_newest(turn) {
+            if answer.stopped.is_none() && self.newest.load(Ordering::SeqCst) != turn {
                 // Words heard promise the acts that follow them: the rest of the round is read
                 // for its calls. None heard: nothing was promised, and it ends here. Words the
                 // voice had and never said were not heard.
@@ -3205,7 +3203,7 @@ impl Mind {
             }
             match piece {
                 Some(Piece::Text(_)) if answer.stopped.is_some() => {}
-                Some(Piece::Text(text)) if turn == same_breath::APART => {
+                Some(Piece::Text(text)) if answer.apart => {
                     answer.beside.extend(answer.marks.push(&text));
                 }
                 // Cut: the voice let it go, which a person's stop or touch does too, and it doesn't
@@ -3222,7 +3220,7 @@ impl Mind {
                 Some(Piece::Done) => {
                     let mut bits = answer.marks.finish();
                     // Whether there is anything to say is known at its end, and beside a call once that is done.
-                    if turn == same_breath::APART {
+                    if answer.apart {
                         answer.beside.append(&mut bits);
                     }
                     if let Some(from) = correction_of {
@@ -3294,7 +3292,7 @@ impl Mind {
         // Where neither model had an answer, that is told already.
         let told = match word {
             Some(word) => word,
-            None if !self.is_newest(turn) => "a newer line came first",
+            None if self.newest.load(Ordering::SeqCst) != turn => "a newer line came first",
             None if answer.out.is_closed() => "let go with its words",
             None => "not known",
         };
@@ -3361,7 +3359,7 @@ impl Mind {
     ) -> Option<&'static str> {
         for model in models {
             let turned = self.turned.notified();
-            if !self.is_newest(turn) {
+            if self.newest.load(Ordering::SeqCst) != turn {
                 return None;
             }
             let word = for_me::one_word(&**model, ask.clone());
@@ -3419,7 +3417,7 @@ impl Mind {
         let mut calls = Vec::new();
         loop {
             let turned = self.turned.notified();
-            if !self.is_newest(turn) {
+            if self.newest.load(Ordering::SeqCst) != turn {
                 return Err("ended by a newer line");
             }
             let piece = tokio::select! {
@@ -3762,7 +3760,7 @@ impl Mind {
                 clock::now_us(),
             )
         };
-        while self.is_newest(turn)
+        while self.newest.load(Ordering::SeqCst) == turn
             && !answer.out.is_closed()
             && began.elapsed() < NEWER_LINE_WAIT_MOST
             && pending()
@@ -3793,7 +3791,7 @@ impl Mind {
             answer.stopped.is_some() && !self.taken_back(turn) && !self.held.nobody_heard(cause);
         if !promised && answer.out.is_closed() {
             Some(rules::why::CUT)
-        } else if !promised && !self.is_newest(turn) {
+        } else if !promised && self.newest.load(Ordering::SeqCst) != turn {
             Some(rules::why::SUPERSEDED)
         } else {
             None
@@ -3937,7 +3935,7 @@ impl Mind {
                 (call.id.as_str(), answer.ask_id(at)),
                 format!("{} {}", call.name, call.args),
             );
-            if call.name == acts::GO_TO_SLEEP && turn == same_breath::APART {
+            if call.name == acts::GO_TO_SLEEP && answer.apart {
                 results.push(serde_json::json!({"ok": true, "state": "you are asleep"}));
                 continue;
             }
@@ -4368,7 +4366,7 @@ impl Mind {
         // skill. Let it through even while the body is still proving the fold.
         let folding = !ask_them.is_empty();
         let turned = self.turned.notified();
-        if !folding || self.is_newest(turn) {
+        if !folding || self.newest.load(Ordering::SeqCst) == turn {
             tokio::select! {
                 biased;
                 () = turned, if folding => {}
@@ -4387,7 +4385,7 @@ impl Mind {
         {
             self.held.done(cause, &calls[at].id);
         }
-        if folding && !self.is_newest(turn) {
+        if folding && self.newest.load(Ordering::SeqCst) != turn {
             answer.asks_first = None;
             answer.stopped = Some(quiet::SUPERSEDED);
             return results;
@@ -4631,7 +4629,7 @@ impl Mind {
                 let came = came.and_then(|(.., came)| came.as_ref());
                 return Yes::Already(asked_first::once_only(came));
             }
-            if answer.out.is_closed() || !self.is_newest(turn) {
+            if answer.out.is_closed() || self.newest.load(Ordering::SeqCst) != turn {
                 return Yes::Cut;
             }
             too_soon = match reply {
@@ -4724,7 +4722,7 @@ impl Mind {
             self.wait_on_newer_lines(turn, line, answer, true).await;
         }
         // Superseded, it brings nothing: the answer to both lines looks for itself.
-        if reply == Reply::Yes && self.is_newest(turn) {
+        if reply == Reply::Yes && self.newest.load(Ordering::SeqCst) == turn {
             let (senses, since_us) = (self.senses.clone(), line.oldest_us());
             let heard = blocking(move || Ok(senses.heard_since(since_us))).await;
             let heard = heard
@@ -4780,11 +4778,13 @@ impl Mind {
             // is asked about whole.
             (For::Work { id, .. }, Reply::TooSoon) => {
                 let told = tasks::not_all_heard(&will, &judging.missing);
-                (self.is_newest(turn)).then_some(Came::Agent(work::Answered { id, told }))
+                (self.newest.load(Ordering::SeqCst) == turn)
+                    .then_some(Came::Agent(work::Answered { id, told }))
             }
             (For::Work { id, .. }, Reply::HeldBack) => {
                 let told = tasks::HELD_BACK.to_owned();
-                (self.is_newest(turn)).then_some(Came::Agent(work::Answered { id, told }))
+                (self.newest.load(Ordering::SeqCst) == turn)
+                    .then_some(Came::Agent(work::Answered { id, told }))
             }
             (For::Work { id, word }, reply) => {
                 let brought = self.bring(turn, line, words, (id, word, reply), answer);
@@ -4809,7 +4809,7 @@ impl Mind {
             return None;
         }
         // They said more: that line has these words too, and is asked about whole.
-        if !self.is_newest(turn) {
+        if self.newest.load(Ordering::SeqCst) != turn {
             return None;
         }
         let tasks = self.tasks.clone()?;
@@ -6203,6 +6203,8 @@ struct Answer {
     /// A running program took its line in this round ([`app_phrases::START_APP`]): it answers, and
     /// only what else the line asked is told here.
     handed_on: bool,
+    /// It answers what else they asked in the breath of the good night ([`same_breath`]).
+    apart: bool,
     /// What the model wrote in this round of an answer apart, not said yet ([`same_breath`]).
     beside: Vec<marks::Bit>,
     /// This line asked memory to forget something, whatever memory answered. Kept, the line itself

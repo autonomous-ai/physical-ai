@@ -630,8 +630,8 @@ thinks first alone): do they want the lamp not to hear them from now on? Nobody 
 it. With a yes the mind itself calls `go_to_sleep`; the answer begun meanwhile is let go, and one whose first word is out is broken off as for a newer
 line. Then they hear one line, the same each time: "I'll sleep now and only listen for my name; say it, and I'm awake." It is among the lines said word for word
 (`msgs/src/word_for_word.rs`), in the language their line was read in where a home has two, else the lamp's own, and `pai-speak` has its sound ready. The ears shut at its end.
-**What else they asked in the same breath** ("and set a timer", "what time is it?") is answered apart from it (`same_breath.rs`): neither the sleep nor a newer line ends that, and
-nobody waits for it. The talk has all its functions there, and one more by which it says that there was nothing else (`nothing_else`). It is told that it is asleep and hears no answer, in the ask,
+**What else they asked in the same breath** ("and set a timer", "what time is it?") is answered apart from it (`same_breath.rs`): the sleep doesn't end that, and nobody waits for it. A newer line to
+the lamp ends it as it ends any answer, unless the act is out ("Lamp, no, no timer!"), and every answer that comes before it is through is told that the lamp was still at it. The talk has all its functions there, and one more by which it says that there was nothing else (`nothing_else`). It is told that it is asleep and hears no answer, in the ask,
 behind the functions that would have it ask what is missing, and beside what each call gives back. What it has to tell is said on the sleeping lamp, as a reminder is (0.367). Where its model
 fails, they hear "I may not have done everything you just asked. Call me, and I'll tell you.", whatever was done, and their next answer is told that it broke off. Where somebody has said something since, that is answered in the line's place. A speaker the first answer had
 muted sounds as before ("quieter" stays). Only a wish the talk would keep from now on waits for the question: with a yes it is let go, with a no
