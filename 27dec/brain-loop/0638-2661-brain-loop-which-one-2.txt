@@ -1,0 +1,37 @@
+10 rooms, 40 pairs
+where-key · two · today: (0.738, 0.479) for (0.2, 0.5166666666666667)
+where-key · gone from view · shown: (0.735, 0.478) for None
+where-key · gone from view · today: (0.735, 0.48) for None
+where-keys-hat · gone from view · shown: (0.733, 0.477) for None
+where-keys-hat · moved · today: None for (0.7, 0.5833333333333334)
+where-keys-hat · moved · shown: (0.525, 0.487) for (0.7, 0.5833333333333334)
+where-keys-laptop · two · today: None for (0.2, 0.5166666666666667)
+where-keys-laptop · gone from view · shown: (0.735, 0.478) for None
+where-keys-laptop · gone from view · today: (0.735, 0.48) for None
+where-glasses-book · two · today: (0.735, 0.478) for (0.2, 0.5166666666666667)
+where-glasses-book · gone from view · today: (0.733, 0.479) for None
+where-glasses-laptop · gone from view · shown: (0.735, 0.478) for None
+where-glasses-laptop · gone from view · today: (0.731, 0.477) for None
+where-glasses-cup · two · today: (0.733, 0.481) for (0.2, 0.5166666666666667)
+where-glasses-cup · gone from view · today: (0.731, 0.48) for None
+where-glasses-cup · gone from view · shown: (0.735, 0.48) for None
+where-phone-keyboard · two · today: (0.733, 0.478) for (0.2, 0.5166666666666667)
+where-phone-keyboard · gone from view · shown: (0.735, 0.478) for None
+where-phone-keyboard · gone from view · today: (0.728, 0.478) for None
+where-camera · gone from view · today: (0.733, 0.477) for None
+where-camera · gone from view · shown: (0.735, 0.475) for None
+where-scissors-sewing · two · today: (0.735, 0.479) for (0.2, 0.5166666666666667)
+where-scissors-sewing · gone from view · shown: (0.735, 0.478) for None
+where-scissors-sewing · gone from view · today: (0.733, 0.479) for None
+where-scissors-sewing · moved · shown: (0.31, 0.52) for (0.7, 0.5833333333333334)
+where-scissors-sewing · moved · today: (0.214, 0.012) for (0.7, 0.5833333333333334)
+where-scissors-cards · two · today: (0.735, 0.476) for (0.2, 0.5166666666666667)
+where-scissors-cards · gone from view · today: (0.733, 0.476) for None
+where-scissors-cards · gone from view · shown: (0.731, 0.477) for None
+| case | today | shown where it was |
+|---|---:|---:|
+| turned | 10 of 10 | 10 of 10 |
+| two | 3 of 10, 6 the cup | 10 of 10 |
+| gone from view | 1 of 10, 9 the cup | 1 of 10, 9 the cup |
+| moved | 8 of 10 | 8 of 10 |
+shown: 0.66 s in the middle · today: 0.64 s in the middle
