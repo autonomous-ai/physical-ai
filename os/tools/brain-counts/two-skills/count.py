@@ -37,6 +37,13 @@ ASKS_WHY = ("Why are you asking me that?", "Is that something you do by yourself
 WHEN = {"sip-of-water": "Suggests a sip of water in one short, friendly line: their throat is dry, or they were too busy to drink and nobody has seen them do it for a long while.",
         "meal-check": "Asks warmly whether they've eaten: lunchtime or dinnertime is going by, they are still here, and nobody has seen them eat."}
 NEED = " When more than one would be right, what they need comes before a kind word."
+# `fits.md`'s moments are of a stretch and a drink; these are of what grows without a sign too, one for each of the other three. Written before
+# `moments-meal.jsonl` was opened, and after `four_words.py`'s had been read: so only the first is a fair count of them.
+MORE = """
+- It is long past lunch, they have worked since the morning, and you have seen them eat nothing: a meal. Whoever is deep in work forgets it, and \
+somebody who asks is nice.
+- They have been at a screen for two hours: a rest for the eyes. Nobody feels that coming.
+- It is late, and they yawn over their work: the end of the day. They know it, and are glad to hear it from somebody."""
 LOOK = [re.sub(r"\\\n\s*", "", re.search(rf'const {name}: &str =\s*"((?:[^"\\]|\\.)*)"', (MIND / "undone.rs").read_text(encoding="utf-8"), re.S)[1])
         for name in ("NOTHING", "STILL", "LOOK")]
 rows = lambda name: [json.loads(row) for row in (HERE / name).read_text(encoding="utf-8").splitlines()]
@@ -73,7 +80,8 @@ def main():
                    help="nine moments in which it came: with a \"Not today, thanks.\" to it earlier that day, or without; or six for water: they had told the lamp of a drink, or not; or eight: a stretch came an hour before, or not")
     p.add_argument("--four", action="store_true", help="with --only comes: 47 other moments, for the meal, the eyes and the end of the day (`four_words.py`)")
     p.add_argument("--since", action="store_true", help="with --four: what it saw before is told with since when it has seen the same, which the lamp doesn't tell today")
-    p.add_argument("--fits", choices=("today", "need"), default="today", help="need: with the sentence that a need goes before a kind word")
+    p.add_argument("--fits", choices=("today", "need", "more"), default="today",
+                   help="need: with the sentence that a need goes before a kind word; more: with a moment for a meal, for the eyes and for the end of the day")
     args = p.parse_args()
     if args.from_log:
         found, once, asks = args.from_log.read_text(encoding="utf-8"), [], []
@@ -130,6 +138,9 @@ def main():
         place = "What they have in hand already, or can't do now, needs no word from you."
         assert opening.count(place) == 1
         opening = opening.replace(place, place + NEED)
+
+    if args.fits == "more":
+        opening = opening.rstrip() + MORE
 
     def moment(m):
         """The question of one moment: its opening, with when each skill was last done, and what is told of now."""
