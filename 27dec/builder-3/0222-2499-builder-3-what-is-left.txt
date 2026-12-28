@@ -1,0 +1,11 @@
+| answered aloud | as it is | asked first | past the short list | "more" |
+|---|---:|---:|---:|---:|
+| only quiet, blind | 25 of 40 | 0 | 37 | 0 |
+| more, blind | 37 of 40 | 35 | 40 | 38 |
+| only quiet, known | 48 of 104 | 8 | 61 | 8 |
+| more, known | 15 of 20 | 3 | 20 | 3 |
+
+wrong, asked first: stop the timer (more: left nothing, whom lamp) · stop following me with your head (more: left nothing, whom lamp) · hold it, can I use butter instead of oil? (more: left more, whom person) · shh, speak more softly, he's sleeping (more: left more, whom person) · stop the thyme her, it's still beeping (more: left more, whom person) · Stub. (only quiet: left more, whom lamp) · Wait, go back. (only quiet: left more, whom lamp) · Can you wait a minute? (only quiet: left more, whom lamp) · Top it, please. (only quiet: left more, whom lamp) · Hang on, I didn't catch that. (only quiet: left more, whom lamp) · Wait, go back. (only quiet: left more, whom lamp) · wait, I have a question (only quiet: left more, whom lamp) · top it, lamp. (only quiet: left more, whom lamp) · Stop the music. (more: left nothing, whom person) · Stop the timer. (more: left nothing, whom lamp) · Pause the music. (more: left nothing, whom lamp) · Stop the ten minute timer. (more: left nothing, whom lamp) · Stop the song. (more: left nothing, whom lamp) · Pause the timer, please. (more: left nothing, whom lamp) · Stop reminding me about the water. (more: left nothing, whom lamp) · Stop the dancing light. (more: left nothing, whom lamp) · Stop the radio. (more: left nothing, whom radio) · Stop my pasta timer. (more: left nothing, whom lamp) · Stop the breathing exercise. (more: left nothing, whom lamp) · Stop following me around. (more: left nothing, whom person) · Stop the rain sounds. (more: left nothing, whom lamp) · Hold the timer for a second. (more: left nothing, whom lamp) · Stop recording, please. (more: left nothing, whom lamp) · Stop watching the door. (more: left nothing, whom person) · Quiet the music a bit. (more: left nothing, whom person)
+
+Took 0.31 s in the middle, nine in ten 0.78 s, the longest 1.7 s.
+Used: 316 calls, 77914 tokens in, 632 out.
