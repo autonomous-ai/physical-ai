@@ -1,0 +1,52 @@
+**all with a near face, 310**
+
+| lips | the face | nobody in view | it didn't look | it can't tell | not in the record | together |
+|---|---:|---:|---:|---:|---:|---:|
+| none read, all turned away | 1 | 0 | 0 | 95 | 3 | 99 |
+| none read, though one was turned to it | 0 | 0 | 0 | 31 | 6 | 37 |
+| read, none fits | 8 | 4 | 0 | 59 | 1 | 72 |
+| one fits | 58 | 0 | 1 | 24 | 0 | 83 |
+| more than one fits | 4 | 0 | 0 | 15 | 0 | 19 |
+
+of those without a word from the world: none read, all turned away 95 (42%), none read, though one was turned to it 31 (14%), read, none fits 59 (26%), one fits 25 (11%), more than one fits 15 (7%)
+
+**one near face, 192**
+
+| lips | the face | nobody in view | it didn't look | it can't tell | not in the record | together |
+|---|---:|---:|---:|---:|---:|---:|
+| none read, all turned away | 1 | 0 | 0 | 82 | 3 | 86 |
+| none read, though one was turned to it | 0 | 0 | 0 | 26 | 6 | 32 |
+| read, none fits | 5 | 4 | 0 | 25 | 0 | 34 |
+| one fits | 32 | 0 | 0 | 8 | 0 | 40 |
+| more than one fits | 0 | 0 | 0 | 0 | 0 | 0 |
+
+of those without a word from the world: none read, all turned away 82 (58%), none read, though one was turned to it 26 (18%), read, none fits 25 (18%), one fits 8 (6%), more than one fits 0 (0%)
+
+**two or more, 118**
+
+| lips | the face | nobody in view | it didn't look | it can't tell | not in the record | together |
+|---|---:|---:|---:|---:|---:|---:|
+| none read, all turned away | 0 | 0 | 0 | 13 | 0 | 13 |
+| none read, though one was turned to it | 0 | 0 | 0 | 5 | 0 | 5 |
+| read, none fits | 3 | 0 | 0 | 34 | 1 | 38 |
+| one fits | 26 | 0 | 1 | 16 | 0 | 43 |
+| more than one fits | 4 | 0 | 0 | 15 | 0 | 19 |
+
+of those without a word from the world: none read, all turned away 13 (15%), none read, though one was turned to it 5 (6%), read, none fits 34 (40%), one fits 17 (20%), more than one fits 15 (18%)
+
+where the world names a face and one fits, it is the same one: 54 of 58
+
+**At which step the world ends, 345 lines with any face in view**
+
+| | lines |
+|---|---:|
+| a face without a read, all such small | 65 (19%) |
+| a near face without a read, turned away | 89 (26%) |
+| a near face without a read, turned to it | 37 (11%) |
+| somebody in passing, not read | 58 (17%) |
+| one between yes and no | 14 (4%) |
+| one fits, another nearly as well | 13 (4%) |
+| told: a face | 65 (19%) |
+| told: nobody in view | 4 (1%) |
+
+of those where only a small face had no read, by the near faces alone: no near face 39, told: a face 10, one between yes and no 6, somebody in passing, not read 5, told: nobody in view 4, one fits, another nearly as well 1
