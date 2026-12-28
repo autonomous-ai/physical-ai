@@ -559,7 +559,10 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         faced: state["facing_lamp"]
             .as_u64()
             .is_some_and(|facing| facing > 0),
-        nobody_here: state["here"]["someone"] == false,
+        // Somebody across the room is nobody who has come to the lamp (contract 0.539), and hasn't left either: a hello kept for
+        // them went with "they went without turning to you" while they stood in view.
+        nobody_here: state["here"]["someone"] == false
+            && state["people_in_view"].as_u64().unwrap_or(0) == 0,
         conversation_open: state["conversation_open"].as_bool().unwrap_or(false),
         picture: picture(state),
         now: Now::of(state),
@@ -3537,6 +3540,7 @@ impl Stream {
             posture: None,
             sits: None,
             unseen: None,
+            last_with: None,
             doing: Vec::new(),
             waiting: Vec::new(),
             light: self.persons_light.clone(),

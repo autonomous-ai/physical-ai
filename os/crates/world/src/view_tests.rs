@@ -1215,6 +1215,7 @@ fn here_and_turn_are_facts_and_the_picture_judges_no_moment() {
             felt_us: None,
             unseen_since_us: (!someone).then_some(T0 - 300 * S),
             last_sign_us: (!someone).then_some(T0 - 300 * S),
+            last_heard_us: None,
             seen_empty: false,
         })
     };
@@ -7196,6 +7197,46 @@ fn who_was_in_view_as_they_said_it_is_gone_as_they_leave() {
     assert!(silent.is_some());
     assert_eq!(gone_after(Some("yes")), silent);
     assert_eq!(gone_after(Some("unknown")), silent);
+}
+
+/// Said to the lamp without its name, by somebody it doesn't see, and then nobody: when that was stays told once they are no
+/// longer taken to be there, and a name heard in a line for somebody else is no such word.
+#[test]
+fn when_somebody_unseen_last_spoke_to_it_is_told_once_nobody_is_there() {
+    let mut run = Replay::new();
+    let see = |run: &mut Replay, second: u64| {
+        run.presence(T0 + second * S, false, 100 + second as u32);
+        run.world.view(T0 + second * S, false).here.unwrap()
+    };
+    let says = |run: &mut Replay, second: u64, id: &str, open: bool| {
+        let at = T0 + second * S;
+        let said = json!({"line": id, "final": true, "called": {"open": false}, "start_us": at, "words": "and a soft one"});
+        run.feed(Input::HearingLine, "voice", at, said);
+        run.feed(Input::Verdict, "mind", at, verdict(id, open, true, at));
+    };
+    assert_eq!(see(&mut run, 0).last_heard_us, None);
+    says(&mut run, 1, "l-1", true);
+    let here = see(&mut run, 2);
+    assert_eq!(
+        (here.someone, here.last_heard_us),
+        (true, None),
+        "they are there"
+    );
+    let gone: Vec<_> = (3..150).map(|second| see(&mut run, second)).collect();
+    // One of the two is told at every moment, and never both.
+    for (here, second) in gone.iter().zip(3..) {
+        let told = (here.heard_us.is_some(), here.last_heard_us.is_some());
+        assert_eq!(told, (second < 21, second >= 21), "{second} s: {here:?}");
+    }
+    let here = gone.last().unwrap();
+    assert_eq!((here.someone, here.heard_us), (false, None));
+    assert_eq!(here.last_heard_us, Some(T0 + S));
+    says(&mut run, 151, "l-2", false);
+    assert_eq!(
+        see(&mut run, 152).last_heard_us,
+        Some(T0 + S),
+        "for somebody else"
+    );
 }
 
 /// Ana asks from beside the lamp and goes, while Bo sits in view, face and body, all along: she is told

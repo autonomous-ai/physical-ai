@@ -572,6 +572,7 @@ fn the_picture_says_of_here_that_somebody_is_and_no_time() {
         felt_us: Some(6),
         unseen_since_us: Some(4),
         last_sign_us: Some(5),
+        last_heard_us: None,
         seen_empty: false,
     };
     let world = json!({"people_in_view": 0, "here": here});
@@ -9068,6 +9069,24 @@ async fn what_it_keeps_is_gone_when_they_leave_or_it_forgets() {
     }
 }
 
+/// Somebody walks in, and is still across the room: in view, and by the world's word not at the lamp yet (contract 0.539). A hello
+/// kept for them stays kept. Once nobody is in view either they went without turning to it.
+#[tokio::test]
+async fn a_hello_is_kept_for_somebody_who_is_still_across_the_room() {
+    let world = |in_view: u64| json!({"at_ms": 1_000, "people_in_view": in_view, "here": {"someone": false, "since_us": 1}});
+    for (in_view, kept) in [(1, true), (0, false)] {
+        let view = crate::stream::view(Some(&world(in_view)), Some(true));
+        let (model, mut stream, _) = keeping(&view).await;
+        stream.poll(3_000_000, &view, Fresh::default());
+        until_said(&mut stream, 4_000_000, &view).await;
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let last = model.asked().last().unwrap().words.clone();
+        assert_eq!(last.contains(KEPT_TOLD), kept, "{in_view}: {last}");
+        let let_go = all_told(&stream, &model).contains("they went without turning to you");
+        assert_eq!(let_go, !kept, "{in_view}");
+    }
+}
+
 /// What it chose is over once a word went between them, whoever said it, and at a person's stop or
 /// mute; they may turn to the lamp with it. What it chose after such a thing stays.
 #[tokio::test]
@@ -9144,13 +9163,16 @@ async fn a_word_a_stop_or_a_mute_ends_what_it_keeps() {
 #[test]
 fn the_view_says_whether_somebody_is_turned_to_the_lamp() {
     let faced = |facing: u8| {
-        let here = json!({"someone": facing > 0});
-        let world = json!({"people_in_view": 2, "facing_lamp": facing, "here": here});
-        let view = crate::stream::view(Some(&world), Some(true));
-        assert_eq!(view.nobody_here, facing == 0);
-        view.faced
+        let world = json!({"people_in_view": 2, "facing_lamp": facing, "here": {"someone": true}});
+        crate::stream::view(Some(&world), Some(true)).faced
     };
     assert!(!faced(0) && faced(1));
+    // Nobody at the lamp, and nobody in view either: who is seen across the room hasn't gone.
+    let nobody = |someone: bool, in_view: u8| {
+        let world = json!({"people_in_view": in_view, "here": {"someone": someone}});
+        crate::stream::view(Some(&world), Some(true)).nobody_here
+    };
+    assert!(nobody(false, 0) && !nobody(false, 1) && !nobody(true, 0));
     assert!(!crate::stream::view(Some(&json!({})), Some(true)).nobody_here);
 }
 

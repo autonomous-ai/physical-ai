@@ -14286,6 +14286,92 @@ fn a_new_lamp_is_told_what_it_has_not_met_yet() {
     );
 }
 
+/// Nobody has been with it for long, and people in the room talk to each other: with "someone last spoke here 9 s ago" alone
+/// it spoke to an empty chair three times in twenty minutes (an office, 28 Dec, #13038). Two of their lines it had taken as
+/// said to it, and those are told as that and not as company.
+#[test]
+fn with_nobody_with_it_the_talk_is_told_since_when_and_that_the_others_talk_to_each_other() {
+    const S: u64 = 1_000_000;
+    let world = |mut here: serde_json::Value,
+                 said: serde_json::Value,
+                 entries: serde_json::Value| {
+        // Its name heard says nothing of whom a line was for.
+        here["last_heard_us"] = said;
+        json!({"at_ms": 6_000_000, "here": here, "seen": {"face_ms_ago": 5_040_000}, "touch": {"ms_ago": 5_400_000},
+            "heard": {"spoke_ms_ago": 9_000, "called_ms_ago": 1_000}, "happened": {"n": 9, "entries": entries}})
+    };
+    let heard = |n: u64, at_s: u64, line: &str| {
+        json!({"n": n, "kind": "heard", "at_us": at_s * S, "since_us": at_s * S, "ref": line,
+            "heard": {"words": "pass me that one", "faced": false}})
+    };
+    let judged = |n: u64, line: &str, to: &str| {
+        json!({"n": n, "kind": "judged", "at_us": 5_992 * S, "since_us": 5_992 * S, "ref": line,
+            "judged": {"open": false}, "said_to": to})
+    };
+    let away = json!({"someone": false, "since_us": 1, "last_sign_us": 960 * S});
+    let said = "What you took as said to you 2 min ago came from nobody you saw.";
+    let others = "People have talked here since then, to each other or on the phone, not to you.";
+    let theirs = json!([heard(1, 5_991, "l-1"), judged(2, "l-1", "person")]);
+    for (said_us, entries, also) in [
+        (json!(null), theirs.clone(), others.to_owned()),
+        (json!(5_870 * S), theirs.clone(), format!("{said} {others}")),
+        (json!(5_870 * S), json!([]), said.to_owned()),
+        // They talked before that was said, and nobody since.
+        (
+            json!(5_995 * S),
+            theirs.clone(),
+            said.replace("2 min", "5 s"),
+        ),
+        // Said before it last saw them, it is no news of them.
+        (json!(900 * S), json!([]), String::new()),
+        (
+            json!(null),
+            json!([heard(1, 5_991, "l-1"), judged(2, "l-1", "phone")]),
+            others.to_owned(),
+        ),
+        // Nobody has said yet whom it was for, it was a radio, or it was before they left.
+        (json!(null), json!([heard(1, 5_991, "l-1")]), String::new()),
+        (
+            json!(null),
+            json!([heard(1, 5_991, "l-1"), judged(2, "l-1", "radio")]),
+            String::new(),
+        ),
+        (
+            json!(null),
+            json!([heard(1, 900, "l-1"), judged(2, "l-1", "person")]),
+            String::new(),
+        ),
+    ] {
+        let told = now_note(&world(away.clone(), said_us, entries.clone()));
+        let before = "Someone last spoke here 9 s ago. Someone last touched you 1 h ago.";
+        let line = if also.is_empty() {
+            also
+        } else {
+            format!("\n{also}")
+        };
+        assert!(
+            told.ends_with(&format!("{before}{line}")),
+            "{entries}: {told}"
+        );
+    }
+    // Somebody it heard or felt just now may still be there: no last sign is told.
+    let near = json!({"someone": true, "since_us": 1});
+    assert!(!now_note(&world(near, json!(5_995 * S), theirs)).contains("What you took as said"));
+    // It began to look in an empty room: no last sign, and nobody there all the same.
+    let mut began = world(
+        json!({"someone": false, "since_us": 1}),
+        json!(null),
+        json!([heard(1, 5_991, "l-1"), judged(2, "l-1", "person")]),
+    );
+    (began["seen"], began["touch"], began["watching_s"]) = (json!(null), json!(null), json!(180));
+    let told = now_note(&began);
+    assert!(
+        told.contains("You have seen no face since you began to watch, 3 min ago.")
+            && told.ends_with(others),
+        "{told}"
+    );
+}
+
 /// With nobody seen here the talker is told when it last saw a face, and when someone last spoke or
 /// touched it, so it neither says they are back nor that nobody is there (the PM's screen test, 24
 /// Dec: "back in their chair", to an empty chair).
@@ -25358,6 +25444,162 @@ async fn it_knows_for_a_whole_visit_what_they_answered() {
             asks.iter().all(|ask| !ask.words.contains("I do.")),
             "{what}"
         );
+    }
+}
+
+/// The thinking wishes to say something, and nobody is with it by the world's own word. Whether there is somebody here it is for is
+/// asked by itself, before it is put into words: with no, or no answer, it stays unsaid and isn't worded at all. What brings harm if nobody hears it is said.
+/// With somebody there, seen or heard, while the eyes can't tell, or for what somebody wished to be told, nobody asks.
+#[tokio::test]
+async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
+    struct ByQuestion {
+        is_for: Option<&'static str>,
+        harm: &'static str,
+        asked: std::sync::Mutex<Vec<model::Ask>>,
+    }
+    impl model::Model for ByQuestion {
+        fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+            let told = ask.messages[0]["content"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned();
+            self.asked.lock().unwrap().push(ask);
+            let answer = if told.contains("Is there somebody here it is for?") {
+                self.is_for
+            } else if told.contains("If nobody hears it now") {
+                Some(self.harm)
+            } else if told.contains("Answer with one word") {
+                Some("no")
+            } else {
+                Some("Where did it go?")
+            };
+            let (tx, rx) = mpsc::channel(2);
+            tokio::spawn(async move {
+                match answer {
+                    Some(answer) => {
+                        let _ = tx.send(model::Piece::Text(answer.to_owned())).await;
+                        let _ = tx.send(model::Piece::Done).await;
+                    }
+                    None => tokio::time::sleep(Duration::from_secs(60)).await,
+                }
+            });
+            rx
+        }
+    }
+    let nobody = json!({"someone": false, "since_us": 1});
+    let there = json!({"someone": true, "since_us": 1, "heard_us": 1});
+    let chosen = json!({"chosen_us": 1});
+    let unsaid = Some(moment::quiet::NOBODY);
+    for (what, here, args, is_for, asks, quiet) in [
+        ("nobody", nobody.clone(), &chosen, Some("no"), true, unsaid),
+        (
+            "somebody it is for",
+            nobody.clone(),
+            &chosen,
+            Some("Yes."),
+            true,
+            None,
+        ),
+        ("a danger", nobody.clone(), &chosen, Some("no"), true, None),
+        ("no answer", nobody.clone(), &chosen, None, true, unsaid),
+        (
+            "somebody behind it",
+            there,
+            &chosen,
+            Some("no"),
+            false,
+            None,
+        ),
+        (
+            "somebody across the room",
+            nobody.clone(),
+            &json!({"chosen_us": 1, "in_view": 1}),
+            Some("no"),
+            false,
+            None,
+        ),
+        (
+            "its eyes are shut",
+            json!(null),
+            &chosen,
+            Some("no"),
+            false,
+            None,
+        ),
+        (
+            "not the thinking's",
+            nobody.clone(),
+            &json!({}),
+            Some("no"),
+            false,
+            None,
+        ),
+        (
+            "what somebody wished to be told",
+            nobody.clone(),
+            &json!({"chosen_us": 1, "asked": pai_msgs::memory_asked::TakeBack::of(None, 1)}),
+            Some("no"),
+            false,
+            None,
+        ),
+    ] {
+        let model = Arc::new(ByQuestion {
+            is_for,
+            harm: if what == "a danger" { "yes" } else { "no" },
+            asked: Default::default(),
+        });
+        let room = Arc::new(Room::default());
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        });
+        let mind = Mind::new(
+            model.clone(),
+            room.clone(),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        *room.world.lock().unwrap() = Some(
+            json!({"at_ms": 100_000, "here": here, "people_in_view": args["in_view"].as_u64().unwrap_or(0),
+            "seen": {"face_ms_ago": 90_000}, "heard": {"spoke_ms_ago": 9_000}}),
+        );
+        let talk = json!({"id": "s-7-1", "what": "ask where it went", "args": args});
+        let talk: pai_msgs::MindTalk = serde_json::from_value(talk).unwrap();
+        let by = std::time::Instant::now() + Duration::from_millis(2_600);
+        let decision = mind.talk_by(mind.talk_of(&talk), by, |_| ()).await;
+        assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
+        let asked = model.asked.lock().unwrap();
+        let of = |words: &str| {
+            let of = |ask: &&model::Ask| {
+                ask.messages
+                    .iter()
+                    .any(|one| one.to_string().contains(words))
+            };
+            asked.iter().find(of)
+        };
+        assert_eq!(
+            of("Is there somebody here it is for?").is_some(),
+            asks,
+            "{what}"
+        );
+        assert_eq!(
+            of("What to say: ask where it went").is_some(),
+            quiet.is_none(),
+            "{what}: worded"
+        );
+        assert_eq!(
+            stage.said.lock().unwrap().is_empty(),
+            quiet.is_some(),
+            "{what}"
+        );
+        if let Some(ask) = of("Is there somebody here it is for?") {
+            let told = ask.messages[1]["content"].as_str().unwrap();
+            assert_eq!(
+                told,
+                "Who is with it:\nYou see no face now. The last one you saw was 1 min ago. Someone last spoke here 9 s ago.\n\
+                 What was said lately, oldest first:\n- nothing\nIt wishes to say: ask where it went"
+            );
+        }
     }
 }
 
