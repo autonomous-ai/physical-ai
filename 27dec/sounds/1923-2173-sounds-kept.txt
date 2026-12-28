@@ -1,0 +1,16 @@
+12 that nothing in the decision did
+
+| time | missing | done in that half minute (* asked for in this line) |
+|---|---|---|
+| 28 01:17:14 | light | light light.warm 8 |
+| 28 02:34:12 | light | light light.warm 6 |
+| 28 03:09:22 | turn_skills | light light.warm 6 |
+| 28 03:17:00 | turn_skills | light light.warm 10, setting turn_skills 2 |
+| 28 03:17:26 | turn_skills | light light.warm 6, setting turn_skills |
+| 28 03:19:45 | set_reminder | light light.warm 9, timer set_reminder |
+| 28 03:21:42 | cancel_reminder | light light.warm 7, timer cancel_reminder |
+| 28 03:42:32 | start_skill | light light.warm 4 |
+| 28 03:44:17 | start_skill | light light.warm 2 |
+| 28 03:49:35 | set_setting | light light.blue, skill run 3, light light.warm 6 |
+| 28 05:55:04 | set_setting | light light.warm 7, light light.blue 7, light light.brighter |
+| 28 06:06:25 | set_setting | light light.warm 6, skill run |
