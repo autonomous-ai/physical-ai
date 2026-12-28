@@ -11,7 +11,9 @@ me, from now on?" ten seconds after "you can talk again". Both are mended in c3f
 - over: with their word, 5 of 5
 - **asked behind it whether it was meant: never**
 - between, somebody asks the time (`stands`): it's answered, and the wish isn't ended by that
-JOURNAL is read for four of the program's own lines, with a line's id and no word. RECORD for which functions the talk called for that line. What has no trace is printed as such."""
+JOURNAL is read for four of the program's own lines, with a line's id and no word. RECORD for which functions the talk called for that line. What has no trace is printed as such.
+**In writing (`pai-mind type`):** the page of `asked_for.rs` says that a typed wish isn't asked about, as nothing can be misheard. By the code it is: a typed line comes on `hearing/line` as
+any other. JOURNAL says which: "a wish it kept:" stands there or it doesn't, and where it doesn't the table says "kept, and not asked about". Then only "kept" and "over" were shown."""
 import gzip
 import json
 import os
@@ -48,8 +50,21 @@ def rows(folder, name):
                 continue
 
 
+def as_typed(cases):
+    """A list given in writing has no `said`, as nothing was played: a part began where its line came. (`events` of each case, with `hearing/line` among them.)"""
+    for case in cases:
+        if not case.get("said"):
+            came = {}
+            for one in case.get("events") or []:
+                if one.get("t") == "hearing/line" and (one.get("b") or {}).get("opened") == "typed":
+                    came.setdefault(one["b"].get("line"), one["at"])
+            case = {**case, "said": [{"from": at, "to": at} for at in sorted(came.values())]}
+        if case["said"]:
+            yield case
+
+
 def score(cases, bus, journal, record):
-    cases = [case for case in cases if case["id"].startswith("until-")]
+    cases = [case for case in as_typed(cases) if case["id"].startswith("until-")]
     lines, late = [], []
     for row in bus:
         body = row.get("b") or {}
@@ -105,6 +120,8 @@ def test():
     assert [one[2:] for one in found] == [("they asked for it", "over", 0), ("longer than it can be", "still there", 1), ("no line heard", "no line heard", 0), ("no line heard", "no line heard", 0),
                                          ("they asked for it", "still there", 0), ("–", "over", 0)], found
     show(found)
+    typed = [{"id": case["id"], "kind": case["kind"], "events": [{**row, "b": {**row["b"], "opened": "typed"}} for row in bus if row["t"] == "hearing/line" and case["said"][0]["from"] <= row["at"] < case["said"][0]["from"] + 100]} for case in cases]
+    assert [one[2:] for one in score(typed, bus, journal, record)][:2] == [("they asked for it", "over", 0), ("longer than it can be", "still there", 1)]
 
 
 if __name__ == "__main__":
