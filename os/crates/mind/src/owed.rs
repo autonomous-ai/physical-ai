@@ -2380,18 +2380,29 @@ impl Mind {
             if (self.coming.lock()).is_ok_and(|coming| is_there(&coming, item)) {
                 continue;
             }
-            // What is due at the very same time is told in one sentence.
-            let together = (soon.iter()).filter(|other| other.due_unix_ms == item.due_unix_ms);
+            // What is due at the very same time is told in one sentence. The list has it to the second, the private answer whole.
+            let near = (soon.iter()).filter(|other| other.due_unix_ms == item.due_unix_ms);
+            let first = std::iter::once(item).chain(near.filter(|other| other.id != item.id));
             let mut store_id = String::new();
             let mut all = Vec::new();
-            for one in together {
+            let mut at = None;
+            for one in first {
                 let Ok(mut got) = self.schedule(&json!({"op": "get", "id": one.id})) else {
                     break;
                 };
                 store_id = got["store_id"].as_str().unwrap_or_default().to_owned();
-                let got = got["item"].take();
+                let mut got = got["item"].take();
+                // The list is on the clock its readers count by, a scene's too. The private answer is on the schedule's own.
+                let its = got["due_unix_ms"].as_i64();
+                got["due_unix_ms"] = json!(one.due_unix_ms);
+                let together = all.is_empty() || its == at;
                 // Changed since the list was made: the next one has it.
-                if known(&got, one) && got["you_do_it"] != true {
+                if together
+                    && known(&got, one)
+                    && got["text"] == one.text
+                    && got["you_do_it"] != true
+                {
+                    at = its;
                     all.push(got);
                 }
             }
@@ -3500,6 +3511,8 @@ mod tests {
         stands: Mutex<Stands>,
         /// When those are for, by the wall clock: long ago, if nothing else is said.
         due_ms: AtomicU64,
+        /// The cat's is due less than a second after the other: in the list that is the same second.
+        apart: AtomicBool,
         no_call: AtomicBool,
         unseen: AtomicBool,
         alerts: AtomicU64,
@@ -3620,7 +3633,7 @@ mod tests {
             let Stands(local, late_ms) = *self.0.stands.lock().unwrap();
             let item = |id: u64, text: &str| {
                 json!({"id": id, "delivery": 1, "kind": "reminder", "text": text,
-                    "due_unix_ms": self.0.due_ms.load(Ordering::SeqCst).max(1_000), "local": local, "late": late_ms != Some(0), "late_by_ms": late_ms})
+                    "due_unix_ms": (self.0.due_ms.load(Ordering::SeqCst) / 2).max(1_000), "local": local, "late": late_ms != Some(0), "late_by_ms": late_ms})
             };
             let (mut ana, mut cat) = (item(4, "call Ana"), item(5, "feed the cat"));
             if self
@@ -3632,6 +3645,9 @@ mod tests {
                 .any(|op| op["op"] == "rung")
             {
                 ana["rang"] = json!(true);
+            }
+            if self.0.apart.load(Ordering::SeqCst) {
+                cat["due_unix_ms"] = json!(cat["due_unix_ms"].as_u64().unwrap() + 400);
             }
             if self.0.wake.load(Ordering::SeqCst) {
                 ana["wake"] = json!(true);
@@ -3841,6 +3857,7 @@ mod tests {
     /// `ids` are set for `in_ms` from now, and the world tells of them.
     fn comes(room: &Room, ids: &[u64], in_ms: u64) {
         let due = clock::wall_ms().unwrap() + in_ms;
+        // The private answer counts on another clock than the list, as in a scene.
         room.due_ms.store(due, Ordering::SeqCst);
         let item = |id: &u64| {
             let text = if *id == 4 { "call Ana" } else { "feed the cat" };
@@ -4033,6 +4050,22 @@ mod tests {
         assert!(worded(&mind, &ask).await.said);
         assert_eq!(said(&room), ["Ana and the cat!"]);
         assert_eq!(model.asked().len(), 2);
+    }
+
+    /// Two less than a second apart are the same second in the list. Each falls due by itself, and has its own words by then.
+    #[tokio::test]
+    async fn two_that_are_nearly_due_together_are_worded_each_by_itself() {
+        let turn = || Turn::says(&["It is time."]);
+        let (room, mind, model) = lamp(vec![turn(), turn()]);
+        room.apart.store(true, Ordering::SeqCst);
+        comes(&room, &[4, 5], 5_000);
+        mind.word_coming(&Handle::current());
+        drafted(&mind, true).await;
+        assert_eq!(mind.coming.lock().unwrap().len(), 2);
+        mind.due(&one(1));
+        let ask = room.asked.lock().unwrap()[0].clone();
+        assert!(worded(&mind, &ask).await.said);
+        assert_eq!(model.asked().len(), 2, "no third is asked for");
     }
 
     /// On the phone it only rings, muted nothing is said, and without a voice no model's words can be: none are asked for.
