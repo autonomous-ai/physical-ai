@@ -34,7 +34,7 @@ fn socket() -> String {
     "[Socket]\nListenStream=/run/pai-skills-manage/manage.sock\nAccept=yes\n[Install]\nWantedBy=sockets.target\n".into()
 }
 
-fn product_eyes_unit() -> String {
+pub(super) fn product_eyes_unit() -> String {
     "[Service]\nExecStart=/opt/pai/eyes/current/pai-eyes --device /dev/video0\nRestart=on-failure\n"
         .into()
 }
@@ -63,7 +63,7 @@ fn with_product_eyes() -> Lamp {
 /// A lamp installed as the product: its eyes and its skills started through
 /// their links, no unit of its own, a managed updater, its users, and setup
 /// done (so `pai.target` runs).
-fn product_lamp() -> Lamp {
+pub(super) fn product_lamp() -> Lamp {
     let mut lamp = with_product_eyes();
     let hash = sha("skills 1");
     let folder = lamp.root.join(format!("opt/pai/skills/{hash}"));

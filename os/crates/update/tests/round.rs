@@ -71,6 +71,8 @@ mod auto_update;
 
 #[path = "round/cut_short.rs"]
 mod cut_short;
+#[path = "round/kept_no.rs"]
+mod kept_no;
 #[path = "round/product_adds.rs"]
 mod product_adds;
 #[path = "round/product_carrier.rs"]
