@@ -11,13 +11,22 @@ JOURNAL = [
     # Another waits with nothing told, and a third isn't late.
     f"111.500 lamp pai[1]: {LINE.format(id='b', first=1400, end=1500, asked=900, begun=1300)}",
     f"121.000 lamp pai[1]: {LINE.format(id='c', first=800, end=1000, asked=20, begun=700)}",
+    # Its waits are told. The last of them is the talk's own time and none.
+    f"131.500 lamp pai[1]: {LINE.format(id='d', first=1400, end=1500, asked=900, begun=900)}",
+    "131.501 lamp pai[1]: pai-mind: waits for d: the talk begun 0 ms, the same request 3 ms, their answer 0 ms, the rest 20 ms, not to be heard 877 ms",
+    # That question ends as the talk begins: it isn't what was waited for.
+    f"140.890 lamp pai[1]: {REST.replace('the rest', 'not to be heard').format(size=700, n=40, ms=800)}",
+    f"141.500 lamp pai[1]: {LINE.format(id='e', first=1400, end=1500, asked=880, begun=880)}",
     "-- Boot --",
 ]
 
 
 def test():
-    answers, asks = W.told(JOURNAL)
-    assert [(one[1], one[2], one[3]) for one in answers] == [("a", 4022, 4022), ("b", 900, 1300), ("c", 20, 700)]
+    answers, asks, waits = W.told(JOURNAL)
+    assert [(one[1], one[2], one[3]) for one in answers] == [("a", 4022, 4022), ("b", 900, 1300), ("c", 20, 700), ("d", 900, 900), ("e", 880, 880)]
+    assert waits == {"d": {"the talk begun": 0, "the same request": 3, "their answer": 0, "the rest": 20, "not to be heard": 877}}
+    during, last = W.waited_for(answers[4], asks)
+    assert (len(during), last) == (1, None)
     during, last = W.waited_for(answers[0], asks)
     assert [round(one[0] - answers[0][0]) for one in during] == [900, 4020, 4021]
     assert (last[1], last[2], last[3], last[4], last[5]) == ("whether they want the rest", 900, 3900, 310, False), last
