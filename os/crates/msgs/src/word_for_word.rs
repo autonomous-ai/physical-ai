@@ -8,9 +8,9 @@ use std::borrow::Cow;
 /// The languages of the tables, English first.
 const LANGUAGES: [&str; 8] = ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"];
 
-/// Each whole line, in the order of [`LANGUAGES`]: turning off (the body's fold), and the air
-/// (`skills/smoky-air`).
-const LINES: [[&str; 8]; 11] = [
+/// Each whole line, in the order of [`LANGUAGES`]: turning off (the body's fold), the air
+/// (`skills/smoky-air`), and the good night to who asks not to be heard (`pai-mind`).
+const LINES: [[&str; 8]; 12] = [
     [
         "My arm is folded. You can unplug me now.",
         "Mình gập tay xong rồi. Giờ bạn rút điện cho mình được rồi nhé.",
@@ -121,6 +121,16 @@ const LINES: [[&str; 8]; 11] = [
         "Det ligner røg i luften. Hvis noget brænder, så tjek det, tak.",
         "Parece que hay humo en el aire. Si algo se está quemando, revísalo, por favor.",
     ],
+    [
+        "I'll sleep now and only listen for my name; say it, and I'm awake.",
+        "Giờ mình ngủ đây, mình chỉ nghe tên mình thôi. Bạn gọi tên mình là mình dậy.",
+        "もう寝るね。自分の名前だけ聞いてるから、呼んでくれたら起きるよ。",
+        "我现在去睡了，只听自己的名字；叫我一声，我就醒。",
+        "이제 잘게요. 제 이름만 듣고 있을 테니, 이름을 부르면 깨어날게요.",
+        "Je m'endors et je n'écoute plus que mon nom ; dites-le, et je me réveille.",
+        "Jeg sover nu og lytter kun efter mit navn; sig det, så vågner jeg.",
+        "Ahora me duermo y solo escucho mi nombre; dilo y me despierto.",
+    ],
 ];
 
 /// What a timer and a reminder begin with when no model words them; the person's own words follow.
@@ -187,6 +197,7 @@ mod tests {
         let askers = [
             include_str!("../../../../skills/smoky-air/skill.toml"),
             include_str!("../../skills/src/lines.rs"),
+            include_str!("../../mind/src/unheard.rs"),
             // Older installed unplug skills still ask for the previous warning.
             include_str!("../../voice/src/language.rs"),
         ];

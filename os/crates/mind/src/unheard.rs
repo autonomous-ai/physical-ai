@@ -7,10 +7,12 @@
 //! That question found 34 of 34 wishes and took none of 44 other lines for one, Vietnamese among both (our Qwen, the
 //! same day).
 //!
-//! Nobody waits for it. A yes before the talk's first word goes first: the act is asked, the answer begun meanwhile is
-//! let go, and the talk is told what was done ([`Mind::unheard_first`]). A yes that comes later breaks that answer off: 13 of 34
-//! such answers asked them something and fell asleep, or never said how to wake it. The line is answered again, told what was
-//! done ([`Mind::good_night_late`]). With no answer to the question nothing is done, as before.
+//! Nobody waits for it. A yes before the talk's first word goes first: the act is asked, and the answer begun meanwhile is
+//! let go ([`Mind::unheard_first`]). A yes that comes later breaks that answer off: 13 of 34 such answers asked them something
+//! and fell asleep, or never said how to wake it ([`Mind::good_night_late`]). Either way they hear one line, the same each
+//! time ([`GOOD_NIGHT`]), at once. The talk is asked behind it for what else they wanted, and heard only where that failed.
+//! No answer is held back for the question: in a tenth of them the first sound comes 0.36 s after the first word, and
+//! the question takes longer (29 Dec). With no answer to the question nothing is done, as before.
 //!
 //! Only a wish the talk would keep from now on waits for the answer: nobody hears that. "While they're on that call I don't
 //! listen" would stand when the lamp is awake again. With a no, or none in time, it is kept.
@@ -20,6 +22,7 @@
 
 use crate::model::{A_WORD, Ask, Call, Model, Piece};
 use crate::{Line, Mind, PROMISED_WITHIN, acts, for_me};
+use pai_msgs::word_for_word::in_language;
 use serde_json::json;
 use std::sync::Arc;
 use tokio::sync::{mpsc, watch};
@@ -74,9 +77,13 @@ fn ask(they: &str) -> Ask {
     .of(WHAT, A_WORD)
 }
 
-/// What the talk is told to say, once that is done.
-pub(crate) const GOOD_NIGHT: &str = "Tell them in one short sentence, in their language, that you sleep now and only listen for your name, and that \
-    saying it wakes you. Ask them nothing.";
+/// What the lamp says once that is done, in their language ([`pai_msgs::word_for_word`]): `pai-speak` has its sound ready.
+pub(crate) const GOOD_NIGHT: &str =
+    "I'll sleep now and only listen for my name; say it, and I'm awake.";
+
+/// What the talk is told then: they have heard it, and what it writes beside it is said to nobody.
+pub(crate) const SAID: &str = "They hear this from you now: \"{said}\" Call what else they asked for in the same breath, if anything, and \
+    leave your voice, your volume and your ears as they are. Write nothing beside it. Should it fail, tell them so in one short sentence.";
 
 const WHAT: &str = "whether they want not to be heard";
 
@@ -101,6 +108,14 @@ pub(crate) fn call_of(line: &str) -> String {
 }
 
 impl Mind {
+    /// [`GOOD_NIGHT`] in the language `line` was spoken in, where its reader told it: in a home with two it reads each in both.
+    /// Else in the lamp's own.
+    pub(crate) fn good_night(&self, line: &str) -> String {
+        let theirs = (self.senses.heard_line(line)).and_then(|heard| heard.language);
+        let language = theirs.unwrap_or_else(|| self.senses.place().1);
+        in_language(GOOD_NIGHT, &language).into_owned()
+    }
+
     /// The mind's own call for `line`.
     fn unheard_call(line: &Line) -> Call {
         Call {

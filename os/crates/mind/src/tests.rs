@@ -6400,6 +6400,7 @@ fn an_answer(out: mpsc::Sender<String>) -> Answer {
         lookup_started: false,
         says_it_looks: None,
         handed_on: false,
+        unsaid: false,
         before: Vec::new(),
         context_forgot_us: 0,
         work_privacy: Default::default(),
@@ -20823,9 +20824,9 @@ async fn a_late_yes_says_good_night_and_leaves_nothing_behind() {
         ),
     ] {
         let mut turns = vec![Turn::says(&["Okay. Ears shut."]).calling(first.0, first.1)];
-        let good_night = "I sleep now. Say my name, and I'm awake.";
+        // What the talk writes behind the good night is said to nobody.
         if judge == "yes" {
-            turns.push(Turn::says(&[good_night]));
+            turns.push(Turn::says(&["Shall I do anything else?"]));
         }
         let changed =
             json!({"name": "volume", "value": now, "thing": "your volume", "was": 55, "now": now});
@@ -20865,17 +20866,166 @@ async fn a_late_yes_says_good_night_and_leaves_nothing_behind() {
         assert_eq!(done, asked, "{what}");
         let said = stage.said.lock().unwrap().clone();
         let last = said.last().unwrap().1.clone();
-        assert_eq!(
-            last.contains("Say my name"),
-            judge == "yes",
-            "{what}: {said:?}"
-        );
+        let good_night = last.trim() == crate::unheard::GOOD_NIGHT;
+        assert_eq!(good_night, judge == "yes", "{what}: {said:?}");
         assert_eq!(said.len(), if judge == "yes" { 2 } else { 1 }, "{what}");
     }
 }
 
 /// The talk calls the sleep itself while the question is still out: its answer says it, a yes behind that breaks nothing off,
 /// and the lamp sleeps once.
+/// The good night to who wants not to be heard is the lamp's own line, in their language, and goes out before the talk says a
+/// word: what else they asked for is called behind it. They hear of that only what failed, and a talk that hangs keeps
+/// nobody's ears open.
+#[tokio::test]
+async fn the_good_night_is_the_lamps_own_line_and_what_else_they_asked_is_done_behind_it() {
+    use crate::model::End;
+    // The language the lamp is set to, and the one the line was read in, where that is told.
+    struct Speaks(&'static str, Option<&'static str>);
+    impl Senses for Speaks {
+        fn world(&self) -> Option<Value> {
+            None
+        }
+        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn place(&self) -> (Option<String>, String) {
+            (None, self.0.to_owned())
+        }
+        fn heard_line(&self, line: &str) -> Option<pai_msgs::HearingLine> {
+            let heard = json!({"line": line, "start_us": 1, "final": true, "words": "w",
+                "called": {"open": true}, "language": self.1});
+            Some(serde_json::from_value(heard).unwrap())
+        }
+    }
+    let wish = || json!({"text": "Speak slowly."});
+    let failed = "I couldn't keep that you want me to speak slowly.";
+    let own = crate::unheard::GOOD_NIGHT;
+    // Whether the yes comes first; the lamp's language; what the talk does behind it; whether that is done, and what they hear.
+    for (what, first, language, turns, works, tells) in [
+        (
+            "first",
+            true,
+            ("en", None),
+            vec![Turn::says(&["Okay?"])],
+            true,
+            None,
+        ),
+        (
+            "late",
+            false,
+            ("en", None),
+            vec![Turn::says(&["Okay?"])],
+            true,
+            None,
+        ),
+        (
+            "the lamp's",
+            true,
+            ("vi", None),
+            vec![Turn::says(&["Okay?"])],
+            true,
+            None,
+        ),
+        (
+            "theirs",
+            true,
+            ("en", Some("vi")),
+            vec![Turn::says(&["Okay?"])],
+            true,
+            None,
+        ),
+        (
+            "theirs, late",
+            false,
+            ("vi", Some("en")),
+            vec![Turn::says(&["Okay?"])],
+            true,
+            None,
+        ),
+        (
+            "and a wish",
+            true,
+            ("en", None),
+            vec![
+                Turn::says(&["Kept."]).calling("from_now_on", wish()),
+                Turn::says(&["Anything else?"]),
+            ],
+            true,
+            None,
+        ),
+        (
+            "and one that failed",
+            true,
+            ("en", None),
+            vec![
+                Turn::says(&["Kept."]).calling("from_now_on", wish()),
+                Turn::says(&[failed]),
+            ],
+            false,
+            Some(failed),
+        ),
+        (
+            "and a talk that hangs",
+            true,
+            ("en", None),
+            vec![Turn::says(&[]).ending(End::Hang)],
+            true,
+            None,
+        ),
+        (
+            "and a talk that fails",
+            true,
+            ("en", None),
+            vec![Turn::says(&[]).ending(End::Failed)],
+            true,
+            None,
+        ),
+    ] {
+        let kept = match works {
+            true => Ok(json!({"ok": true, "id": 3})),
+            false => Err("failed".to_owned()),
+        };
+        let stage = Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        }
+        .answering(acts::MEMORY_REMEMBER, kept)
+        .answering(acts::GATE_MUTE, Ok(json!({})));
+        let stage = Arc::new(stage);
+        let begun = Turn::says(&["Okay. Ears shut."]);
+        let mut all = vec![match first {
+            true => begun.every(Duration::from_millis(500)),
+            false => begun,
+        }];
+        let wishes = turns.len() > 1;
+        all.extend(turns);
+        let mind = Mind::new(
+            Scripted::new(all),
+            Arc::new(Speaks(language.0, language.1)),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let word = Turn::says(&["yes"]).every(Duration::from_millis(if first { 0 } else { 400 }));
+        mind.thinks_first_with(Scripted::new(vec![word.unheard()]));
+        let line = said_ago("h-1.2-3", "don't listen now, and speak slowly", 1);
+        mind.hear_aloud(line).await;
+        mind.sleep_seen_to().await;
+        let said = stage.said.lock().unwrap().clone();
+        let spoken = language.1.unwrap_or(language.0);
+        let theirs = pai_msgs::word_for_word::in_language(own, spoken);
+        assert_eq!(theirs == own, spoken == "en");
+        let heard = [Some(theirs.as_ref()), tells];
+        let heard: Vec<&str> = heard.into_iter().flatten().collect();
+        assert_eq!(said.last().unwrap().1.trim(), heard.join(" "), "{what}");
+        assert_eq!(said.len(), if first { 1 } else { 2 }, "{what}: {said:?}");
+        let asked: Vec<_> = stage.asked().iter().map(|ask| ask.0).collect();
+        let kept = asked.iter().any(|ask| *ask == "memory/remember");
+        assert_eq!(kept, wishes, "{what}: {asked:?}");
+        assert_eq!(asked.last(), Some(&"gate/mute"), "{what}");
+    }
+}
+
 #[tokio::test]
 async fn a_late_yes_leaves_an_answer_that_sleeps_by_itself() {
     let turns = vec![
