@@ -94,7 +94,7 @@ impl Remembered {
             (whose, &person.asked)
         });
         let rooms = self.today.as_ref().map(|today| {
-            let whose = "Somebody asked, and you couldn't tell who:".to_owned();
+            let whose = "Somebody asked, and who it was isn't kept:".to_owned();
             (whose, &today.asked)
         });
         let (mut text, mut number) = (String::new(), 0);

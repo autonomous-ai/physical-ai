@@ -15,7 +15,8 @@
 //!   the owner's own lines alone. Wherever somebody else could be told them, the room's list among
 //!   those, stands only that somebody asked it to keep something to itself ([`Asked::for_others`]).
 //! - **Not to start at noises:** while one with `no_start` holds, whoever asked it, `memory/rules` says so and the
-//!   body stays still at a bang.
+//!   body stays still at a bang. Everybody in the room sees that, so it is the room's: each of them is told that somebody
+//!   asked it, and may take it back.
 //! - **Once, when something happens:** with `when`, the occasion in their words ("When I'm back"), `text` is that and
 //!   what is to be said or asked then ("When I'm back: call the bank"). It is no wish for how the lamp is: the thinking
 //!   sees whether it has happened, the voice says it, and once it was heard `pai-mind` takes it back (contract 0.433).
@@ -93,6 +94,9 @@ pub const NO_START: &str = "[no start] ";
 const ONCE: &str = "[once ";
 /// What others are told of such a one, in place of its words.
 pub const TO_ITSELF: &str = "Keep something they told you to yourself.";
+/// What others are told of a secret that has the body not start at noises: that much they see.
+pub const STILL_AND_TO_ITSELF: &str =
+    "Don't start at noises. What else they told you of it, keep to yourself.";
 /// Where the marks end and the words begin, in front of words that begin with a bracket themselves:
 /// so none of them is read as a mark. A direction mark, which [`crate::memory_note::one_line`] takes
 /// out of every wish: so it is in none, whenever that was kept.
@@ -154,8 +158,13 @@ impl Asked {
     pub fn for_others(id: u64, text: &str) -> Self {
         let asked = Self::of_kept(id, text);
         if asked.secret {
+            let told = if asked.no_start {
+                STILL_AND_TO_ITSELF
+            } else {
+                TO_ITSELF
+            };
             return Self {
-                text: TO_ITSELF.to_owned(),
+                text: told.to_owned(),
                 when: None,
                 ..asked
             };
@@ -237,9 +246,15 @@ impl Keep {
         Self { secret, ..self }
     }
 
-    /// The same, with the body still at a sudden noise for as long as it holds.
+    /// The same, with the body still at a sudden noise for as long as it holds: the room's then, whoever asks it. One
+    /// that waits for something stays theirs, as it says nothing of how the lamp is.
     pub fn no_start(self, no_start: bool) -> Self {
-        Self { no_start, ..self }
+        let rooms = no_start && self.when.is_none();
+        Self {
+            no_start,
+            person: self.person.filter(|_| !rooms),
+            ..self
+        }
     }
 
     /// The same, ending at `unix_ms`.
@@ -295,6 +310,9 @@ impl Keep {
         }
         if let Some(old) = &self.takes {
             old.check()?;
+        }
+        if self.no_start && self.when.is_none() && self.person.is_some() {
+            return crate::invalid("person: none, one with no_start is the room's".into());
         }
         check_person(self.person.as_deref())
     }
@@ -452,9 +470,26 @@ mod tests {
                     (back.until_unix_ms, back.secret, back.no_start),
                     (until, secret, true)
                 );
-                assert!(Asked::for_others(1, &keep.kept()).no_start);
+                let others = Asked::for_others(1, &keep.kept());
+                assert!(others.no_start);
+                assert_eq!(others.text == STILL_AND_TO_ITSELF, secret);
             }
         }
+        // Everybody sees it, so it is the room's whoever asks, and no other is.
+        let theirs = Keep::of(Some(PERSON), 7, "I don't start at noises.").unwrap();
+        assert_eq!(
+            theirs.clone().no_start(false).person.as_deref(),
+            Some(PERSON)
+        );
+        assert_eq!(theirs.clone().no_start(true).person, None);
+        let kept_for_one = Keep {
+            no_start: true,
+            ..theirs
+        };
+        assert!(kept_for_one.check().is_err());
+        let waits = Keep::once(Some(PERSON), 7, "When the baby is here", "don't jump").unwrap();
+        let waits = waits.no_start(true);
+        assert!(waits.person.is_some() && waits.check().is_ok());
         let said = Keep::of(None, 7, "[no start] at all").unwrap().kept();
         assert!(!Asked::of_kept(1, &said).no_start, "their own words");
     }

@@ -35,7 +35,7 @@ struct AsTold {
     forgot_us: u64,
 }
 
-/// A wish as memory has it, and whose it is there.
+/// A wish as memory has it, and who is taken to have asked for it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Of {
     pub person: Option<String>,
@@ -75,12 +75,12 @@ impl Mind {
         (one.forgot_us == forgot_us).then(|| one.told.clone())
     }
 
-    /// Asks beside the answer whether somebody asked for the wish that `call` of `line` has just kept, under memory's `id` on
-    /// the list of `person`, as `result` tells it. `asked_as` is that ask's own id: one line, or one answer, can have two wishes. Where nobody did, or no word comes, it is taken back and they are asked.
+    /// Asks beside the answer whether somebody asked for the wish that `call` of `line` has just kept for `person`, which
+    /// `back` takes back from the list it is on, as `result` tells it. `asked_as` is that ask's own id: one line, or one answer, can have two wishes. Where nobody did, or no word comes, it is taken back and they are asked.
     pub(crate) fn was_it_asked(
         &self,
         (line, asked_as): (&str, String),
-        (call, id, person): (&Call, u64, Option<String>),
+        (call, back, person): (&Call, TakeBack, Option<String>),
         result: &Value,
         answer: &Answer,
     ) {
@@ -136,7 +136,7 @@ impl Mind {
                 asking.len() < before
             });
             if counts && came != "they asked for it" && mind.senses.forgot_us() == forgot_us {
-                mind.let_go_of_wish((&line, &asked_as), (wish, id), args)
+                mind.let_go_of_wish((&line, &asked_as), (wish, back), args)
                     .await;
             }
         });
@@ -156,13 +156,12 @@ impl Mind {
     async fn let_go_of_wish(
         &self,
         (line, asked_as): (&str, &str),
-        (of, id): (Of, u64),
+        (of, back): (Of, TakeBack),
         args: Value,
     ) {
         let page = self.remembered(of.person.clone()).await;
         let wishes = page.takes_back(of.person.as_deref());
         // That very one: another list may have the same words under the same number.
-        let back = TakeBack::of(of.person.as_deref(), id);
         let Some(wish) =
             (wishes.into_iter()).find(|wish| wish.back == back && wish.text == of.kept)
         else {

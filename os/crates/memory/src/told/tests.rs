@@ -613,7 +613,7 @@ fn what_each_of_them_asked_is_on_one_page_for_a_room_with_nobody_in_it() {
         page(&mut lamp),
         [
             "- Ben: The light stays on when they are out.",
-            "- somebody you couldn't tell: No music at night.",
+            "- somebody here: No music at night.",
             "- somebody you have no name for: Hum.",
             "- the person you live with: Call me the person."
         ]
@@ -668,9 +668,46 @@ fn a_wish_not_to_start_at_noises_is_lost_behind_no_others() {
     assert!(still(&mut lamp, NOW));
     assert!(lamp.told.to_tell(&lamp.pages, NOW + 1_000));
     assert!(still(&mut lamp, NOW + 2_000), "it has no end");
-    let back = serde_json::to_value(TakeBack::of(Some(PERSON), id)).unwrap();
+    let back = serde_json::to_value(TakeBack::of(None, id)).unwrap();
     lamp.ask(crate::asked::take_back(&back).unwrap());
     assert!(!still(&mut lamp, NOW + 2_000), "the last that held");
+}
+
+/// A visitor asks it not to start at noises, and goes home. Whoever lives there is told that somebody asked it, not who,
+/// and takes it back.
+#[test]
+fn whoever_did_not_ask_it_not_to_start_at_noises_can_take_that_back() {
+    use pai_msgs::memory_asked::{Keep, TakeBack};
+    const BEN: &str = "p-fedcba9876543210";
+    let mut lamp = Lamp::new("anybody-ends-it");
+    let keep = |lamp: &mut Lamp, keep: Keep| {
+        let keep = serde_json::to_value(keep).unwrap();
+        lamp.ask(crate::asked::keep(&keep).unwrap());
+    };
+    let of = |text: &str| Keep::of(Some(PERSON), NOW, text).unwrap();
+    keep(&mut lamp, of("I hum for them."));
+    keep(&mut lamp, of("I don't start at noises.").no_start(true));
+    let told = |lamp: &mut Lamp, who| {
+        now(&lamp.pages, &mut lamp.store, Some(who), &Names::new(), NOW).unwrap()
+    };
+    let bens = told(&mut lamp, BEN);
+    assert!(bens.person.is_none_or(|person| person.asked.is_empty()));
+    let [one] = bens.today.asked.as_slice() else {
+        panic!("{:?}", bens.today.asked)
+    };
+    assert_eq!(
+        (one.text.as_str(), one.no_start),
+        ("I don't start at noises.", true)
+    );
+    // The one who asked is told it too, once, beside what is theirs alone.
+    let theirs = told(&mut lamp, PERSON);
+    assert_eq!(theirs.person.unwrap().asked.len(), 1);
+    assert_eq!(theirs.today.asked, bens.today.asked);
+    let back = serde_json::to_value(TakeBack::of(None, one.id)).unwrap();
+    lamp.ask(crate::asked::take_back(&back).unwrap());
+    lamp.tell(NOW);
+    let said: Rules = serde_json::from_value(lamp.said(Rules::TOPIC).unwrap().1).unwrap();
+    assert!(!said.no_start);
 }
 
 /// The room's wish is told on the page for the thinking until it is taken back or ends: "keep your light

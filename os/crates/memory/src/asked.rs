@@ -184,7 +184,7 @@ pub fn page_of_all(
         let whose: &str = match names.get(&id) {
             _ if own.contains(&id) => OWNER,
             Some(name) => name,
-            None if rules == "r-everyone" => "somebody you couldn't tell",
+            None if rules == "r-everyone" => "somebody here",
             None => "somebody you have no name for",
         };
         let person = (whose != OWNER && rules != "r-everyone").then_some(id.clone());

@@ -28564,7 +28564,10 @@ async fn a_wish_nobody_made_is_taken_back_and_they_are_asked() {
     let wish = json!({"text": "Speak only when asked."});
     let secret = json!({"text": "Speak only when asked.", "between_us": true});
     let changed = json!({"text": "Speak only when asked.", "number": 1});
+    // On the room's list, whoever asked it.
+    let still = json!({"text": "Speak only when asked.", "no_start_at_noises": true});
     for (args, heard, says, stays) in [
+        (&still, true, Some("no"), false),
         (&wish, true, Some("No."), false),
         (&wish, true, Some("perhaps"), false),
         (&wish, true, None, false),
@@ -28611,7 +28614,8 @@ async fn a_wish_nobody_made_is_taken_back_and_they_are_asked() {
         let mut want = vec![acts::MEMORY_REMEMBER.name];
         want.extend((!stays).then_some(acts::MEMORY_FORGET.name));
         assert_eq!(asked, want, "{args} {heard} {says:?}");
-        let back = json!(pai_msgs::memory_asked::TakeBack::of(Some(ANA), 1));
+        let list = (*args != still).then_some(ANA);
+        let back = json!(pai_msgs::memory_asked::TakeBack::of(list, 1));
         for (.., body) in stage.asked().iter().skip(1) {
             assert_eq!(*body, back);
         }
@@ -28948,6 +28952,7 @@ async fn not_to_start_at_noises_is_kept_as_that() {
             serde_json::from_value(stage.asked()[0].2.clone()).unwrap();
         assert_eq!(keep.check(), Ok(()));
         assert_eq!(keep.no_start, kept);
+        assert_eq!(keep.person.is_none(), kept, "everybody sees it: the room's");
     }
 }
 

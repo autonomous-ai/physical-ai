@@ -4023,11 +4023,11 @@ impl Mind {
                         answer.heeded |= result["ok"] == true;
                         let kept_as = (result.as_object_mut())
                             .and_then(|result| result.remove(acts::KEPT_AS))
-                            .and_then(|id| id.as_u64());
-                        if let Some(id) = kept_as {
+                            .and_then(|back| serde_json::from_value(back).ok());
+                        if let Some(back) = kept_as {
                             self.was_it_asked(
                                 (&line.line, answer.ask_id(at)),
-                                (&calls[at], id, whose),
+                                (&calls[at], back, whose),
                                 &result,
                                 answer,
                             );
