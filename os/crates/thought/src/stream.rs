@@ -1236,6 +1236,8 @@ struct Described {
     /// How the lamp stood then: beside a picture of another place all that stood there would be new.
     pose: Option<pai_msgs::head_settle::Pose>,
     who: Who,
+    /// Whether anybody was in view, also by their body alone.
+    somebody: bool,
 }
 
 /// Who is in view, each by the number of their face and by memory's id: the same one is who has either.
@@ -1265,6 +1267,12 @@ impl Who {
         !there.0.is_empty()
             && there.0.iter().all(known)
             && self.0.iter().any(|who| known(who) && !there.has(who))
+    }
+
+    /// Whether a picture of these is one of who has gone: somebody else is `there`, or nobody is here. `somebody`: whether anybody was in
+    /// it at all, also by their body alone, whom these don't know.
+    pub fn has_gone(&self, somebody: bool, there: &Self, nobody_here: bool) -> bool {
+        somebody && nobody_here || self.gave_way_to(there)
     }
 
     /// Whether somebody of these has gone and somebody else is `there`: a picture of these isn't shown on, beside one
@@ -4036,8 +4044,7 @@ impl Stream {
     fn keep_no_picture_of_who_has_gone(&mut self, view: &View) {
         let there = Who::of(&view.world);
         self.described.take_if(|described| {
-            let who = &described.who;
-            !who.0.is_empty() && (view.nobody_here || who.gave_way_to(&there))
+            (described.who).has_gone(described.somebody, &there, view.nobody_here)
         });
         self.keep_no_thing_by_who_has_gone(view);
     }
@@ -5776,6 +5783,7 @@ impl Stream {
                                         url,
                                         pose,
                                         who: running.who,
+                                        somebody: running.somebody,
                                     });
                                 }
                                 self.last_seeing = Some(notice(at_us, seeing));
@@ -6802,6 +6810,7 @@ mod stream_state {
             url: "data:,desk".into(),
             pose: pose(0.0),
             who: Who::default(),
+            somebody: false,
         });
         for (base_yaw, beside) in [(0.0, true), (1.5, false)] {
             stream.recent.clear();

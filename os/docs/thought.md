@@ -371,7 +371,7 @@ While it says the same again, that one stays, so whatever has come since is new 
 picture takes its place. By its words alone it wrote its last ones again: a red box stood on the desk for 39 minutes, and none of
 351 steps named it; with the two pictures 12 of 12 did (27 December, #13006). Also before the ten of a moment in which something moves (`11 pictures from
 your camera are attached: the one of 29 min ago, then the last 10, …`): of a hand that puts a thing down they tell the hand. It goes
-once somebody in it has left and somebody else is there, or nobody is, and with shut eyes, a forget or a refused picture; it
+once somebody in it has left and somebody else is there, or nobody is, also where they were seen by their body alone (`Who::has_gone`), and with shut eyes, a forget or a refused picture; it
 is in memory alone, one at most. A moment with a new picture never says "Nothing new". If nothing was heard or
 happened, it says `Nothing heard or happened since your last step (3 s ago); only the picture is
 new.` (the PM's 21:18 on #12464, item 1: "it doesn't start anything"; pictures held up to the

@@ -6602,12 +6602,38 @@ async fn the_picture_it_described_goes_with_the_newest() {
 /// or is out of view for a moment, ends nothing; an empty desk's picture stays for whoever comes with something.
 #[tokio::test]
 async fn no_picture_of_who_has_gone_goes_with_another() {
-    let view = |faces: &[u64], nobody_here: bool| View {
-        nobody_here,
-        world: json!({"people": faces.iter().map(|n| json!({"face": {"n": n}})).collect::<Vec<_>>()}),
-        ..awake()
+    // A face by its number; 0 is somebody seen by their body alone.
+    let view = |faces: &[u64], nobody_here: bool| {
+        let known: Vec<_> = (faces.iter().filter(|n| **n > 0))
+            .map(|n| json!({"face": {"n": n}}))
+            .collect();
+        let mut world = json!({"people": known});
+        if faces.contains(&0) {
+            world["signals"] = json!({"body": {"score": 0.8}});
+        }
+        View {
+            nobody_here,
+            people: known.len() as u8,
+            world,
+            ..awake()
+        }
     };
     for (what, first, then, nobody_here, kept) in [
+        ("a body alone, still there", vec![0], vec![0], false, true),
+        (
+            "a body alone, and nobody is here",
+            vec![0],
+            vec![],
+            true,
+            false,
+        ),
+        (
+            "an empty desk, and nobody is here",
+            vec![],
+            vec![],
+            true,
+            true,
+        ),
         ("the same one", vec![4], vec![4], false, true),
         ("somebody else", vec![4], vec![5], false, false),
         ("one joins them", vec![4], vec![4, 5], false, true),
