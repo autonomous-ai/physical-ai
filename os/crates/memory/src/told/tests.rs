@@ -676,10 +676,14 @@ fn the_rooms_wish_is_on_the_thinkings_page_for_as_long_as_it_holds() {
     let keep = Keep::of(Some(PERSON), NOW, "I don't start at noises.").unwrap();
     let keep = keep.until(Some(quiet_end)).no_start(true);
     let keep = serde_json::to_value(keep).unwrap();
-    lamp.ask(crate::asked::keep(&keep).unwrap());
+    let id = lamp.ask(crate::asked::keep(&keep).unwrap())["id"]
+        .as_u64()
+        .unwrap();
     assert!(still(&mut lamp, NOW));
     assert!(lamp.told.to_tell(&lamp.pages, quiet_end));
     assert!(!still(&mut lamp, quiet_end));
+    let back = serde_json::to_value(TakeBack::of(Some(PERSON), id)).unwrap();
+    lamp.ask(crate::asked::take_back(&back).unwrap());
 
     // For a time: past its end memory looks again by itself.
     let end = NOW + 60_000;

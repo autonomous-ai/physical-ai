@@ -1674,10 +1674,6 @@ mod unplug_tests {
             let mut joints = bus
                 .publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
                 .unwrap();
-            let mut heard = bus
-                .publisher_declared(SuddenSound::TOPIC, &SuddenSound::declaration(), "ears")
-                .unwrap();
-            let wall = unix_ms();
             for at_us in (1_000_000..=1_600_000).step_by(50_000) {
                 let still = JointState {
                     name: ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
@@ -1697,9 +1693,17 @@ mod unplug_tests {
                         short: true,
                         ago_ms: 10,
                     };
-                    heard.publish_json(at_us, &bang).unwrap();
+                    // The world tells it of the bang: it doesn't listen to the ears itself.
+                    let sudden = Some(pai_msgs::SaidAt { at_us, it: bang });
+                    Fixture::publish_world(
+                        &bus,
+                        WorldSignals {
+                            sudden,
+                            ..Default::default()
+                        },
+                    );
                 }
-                fixture.service.step(|| at_us, wall);
+                fixture.service.step(|| at_us, unix_ms());
             }
             let mut started = Vec::new();
             while let Some(message) = asked.recv(Duration::ZERO).unwrap() {
