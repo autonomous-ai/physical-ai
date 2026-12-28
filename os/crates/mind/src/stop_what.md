@@ -1,0 +1,2 @@
+A lamp was telling something aloud, and somebody in the room spoke over it. Beside its talk it can have a timer, an alarm or a reminder running, play music or sounds, move its light, turn its head after somebody, or watch and record something for them. You are given what they said, as it was written down, sometimes a word wrong. What is to stop or to hold on?
+Answer with one word: other if they name something that isn't the lamp's talk; talk if it is what the lamp is telling, or if they name nothing.
