@@ -1,8 +1,9 @@
 """A sip of water and a meal check: do they come when they should, are their words right, and does the talk do what somebody says of them?
+That last is asked of "rest your eyes" and "wind down" too.
 
     cd os && cargo test -p pai-mind --lib two_skills_asked -- --nocapture > LOG; python3 count.py --from-log LOG      takes the talk's questions anew
     python3 count.py --check                                                       no model is asked
-    LAMP_SENSOR_RELAY_KEY=… python3 count.py [--only comes|yours|words] [--told now|today]   one call at a time: 40 and one more for each meal, 20 to 60, 20
+    LAMP_SENSOR_RELAY_KEY=… python3 count.py [--only comes|yours|words] [--told now|today]   one call at a time: 40 and one more for each meal, 52 to 156, 20
 
 **comes**: `moments.jsonl`, twenty for each skill, ten where it is right and ten that only look so, written by somebody who knew neither the skills' texts
 nor the question. They go to the question whether a skill fits (`thought/fits.md`) with every skill that starts by itself, as the real stream
@@ -95,7 +96,7 @@ def main():
     if args.when == "new":
         skills |= WHEN
     assert not args.without or skills.pop(args.without)
-    assert kinds == {"yours": 20, "words": 20} and len(moments) == len(key) == 40 and set(OF.values()) <= set(skills)
+    assert kinds == {"yours": 40, "words": 20} and len(moments) == len(key) == 40 and set(OF.values()) <= set(skills)
     text = lambda name: (LAMP / "thought" / name).read_text(encoding="utf-8").strip()
     opening = text("fits.md").replace("SKILLS", "\n".join(f"- {name}: {when}" for name, when in skills.items()))
     lamp = {row["n"]: row for row in rows("lamp.jsonl")}

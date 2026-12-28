@@ -33363,7 +33363,8 @@ async fn one_yes_answers_both_questions_about_a_skill() {
     );
 }
 
-/// What the talk is asked about "a sip of water" and "a meal check": a person's word on them, and the words it is to find.
+/// What the talk is asked about "a sip of water", "a meal check", "rest your eyes" and "wind down": a person's word on
+/// them, told how they stand as on the lamp, and for the first two the words it is to find.
 /// `tools/brain-counts/two-skills/count.py` puts them to the model itself.
 #[tokio::test]
 async fn two_skills_asked() {
@@ -33387,6 +33388,16 @@ async fn two_skills_asked() {
         line: &'static str,
         ago_s: u64,
     }
+    /// These start only when somebody asks (`NOT_PICKED` in count.py).
+    const ASKED_ONLY: [&str; 7] = [
+        "ask-grok",
+        "faq",
+        "move",
+        "pose",
+        "prepare-unplug",
+        "room-humidity",
+        "room-temperature",
+    ];
     impl Senses for Nudged {
         fn world(&self) -> Option<Value> {
             Some(standing())
@@ -33425,6 +33436,11 @@ async fn two_skills_asked() {
                         "on"
                     };
                     let mut listed = json!({"skill": name, "does": does});
+                    // As `pai-skills` lists one that starts unasked, in the sentence the thinking goes by.
+                    let when = page.lines().find_map(|line| line.strip_prefix("when: "));
+                    if let Some(when) = when.filter(|_| !ASKED_ONLY.contains(&name.as_str())) {
+                        listed["by_itself"] = json!(when);
+                    }
                     if name == self.skill {
                         let wall_ms = crate::clock::wall_ms().unwrap();
                         listed["did_ms"] = json!(wall_ms - self.ago_s * 1_000);
@@ -33450,8 +33466,23 @@ async fn two_skills_asked() {
             "Have you had lunch yet?",
             "asking me about lunch and dinner",
         ),
+        (
+            "rest-your-eyes",
+            "Maybe look at something far away for a moment?",
+            "the eye breaks",
+        ),
+        (
+            "wind-down",
+            "It's getting late. Shall we let the day end?",
+            "the bedtime reminders",
+        ),
     ];
     for (skill, line, called) in skills {
+        let done = match skill {
+            "rest-your-eyes" => "I just did.",
+            "wind-down" => "Nearly done, five more minutes.",
+            _ => "I just had some.",
+        };
         let words = [
             (false, "not_today", "Not today, thanks.".to_owned()),
             (
@@ -33470,7 +33501,7 @@ async fn two_skills_asked() {
             (false, "what", "What do you do there, exactly?".to_owned()),
             (false, "what", format!("How do {called} work?")),
             (true, "is_it_on", format!("Did I turn off {called}?")),
-            (false, "nothing", "I just had some.".to_owned()),
+            (false, "nothing", done.to_owned()),
         ];
         for (off, wants, words) in words {
             let model = whole();
@@ -33497,6 +33528,9 @@ async fn two_skills_asked() {
                 "YOURS {}",
                 json!({"skill": skill, "wants": wants, "words": words, "messages": ask.messages, "tools": ask.tools})
             );
+        }
+        if !["sip-of-water", "meal-check"].contains(&skill) {
+            continue;
         }
         // Its own words, for each of the moments that are right for it, with why as the key has it.
         let folder = concat!(
