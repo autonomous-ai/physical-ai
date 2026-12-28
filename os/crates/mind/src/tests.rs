@@ -20337,6 +20337,33 @@ async fn nothing_is_looked_back_at_once_the_mind_shuts_its_ears() {
     }
 }
 
+/// "Remind me at nine." "Okay.", and nothing was set. The look finds that, and waits for whether they want not to be heard; a
+/// "Thanks" comes first. The look stays open then, as one that a newer line ended: the next line is told that nothing was
+/// done, and it isn't lost in silence.
+#[tokio::test]
+async fn what_a_look_found_stays_open_where_a_newer_line_comes_first() {
+    let found = Turn::says(&["nothing"]).calling("remember", json!({"text": "no nuts"}));
+    let turns = vec![Turn::says(&["Okay."]), found.undone()];
+    let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+    let hangs = Turn::says(&[]).ending(crate::model::End::Hang).unheard();
+    mind.thinks_first_with(Scripted::new(vec![hangs]));
+    let words = "remember that I can't have nuts";
+    let first = mind.hear_aloud(said_ago("h-1.2-3", words, 1));
+    let then = async {
+        asked_times(&model, 2).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        mind.supersede(false);
+    };
+    tokio::join!(first, then);
+    let asked = stage.asked();
+    let kept = |service: &str| service == acts::MEMORY_REMEMBER.name;
+    assert!(
+        !asked.iter().any(|(service, ..)| kept(service)),
+        "{asked:?}"
+    );
+    assert_eq!(mind.held.is_open(&["h-1.2-3".to_owned()]), Some(false));
+}
+
 /// Where nobody can tell, the lamp stays awake, and no other model is asked what it was never counted on.
 #[tokio::test]
 async fn with_no_answer_whether_they_want_not_to_be_heard_nothing_is_done() {

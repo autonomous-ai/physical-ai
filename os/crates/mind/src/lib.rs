@@ -2735,14 +2735,21 @@ impl Mind {
                 // What it found waits for whether the lamp goes to sleep, and a newer line for nothing.
                 if !calls.is_empty() {
                     let turned = self.turned.notified();
-                    let sleeps = self.newest.load(Ordering::SeqCst) != turn
-                        || tokio::select! {
-                            () = turned => true,
-                            sleeps = self.will_sleep_by_itself(&line.line) => sleeps,
-                        };
-                    if sleeps {
-                        self.held.looked_back(&line.line);
-                        return ended::WHOLE;
+                    let sleeps = match self.newest.load(Ordering::SeqCst) == turn {
+                        true => tokio::select! {
+                            () = turned => None,
+                            sleeps = self.will_sleep_by_itself(&line.line) => Some(sleeps),
+                        },
+                        false => None,
+                    };
+                    match sleeps {
+                        Some(false) => {}
+                        Some(true) => {
+                            self.held.looked_back(&line.line);
+                            return ended::WHOLE;
+                        }
+                        // The look stays open: the next line is told what was done, and what wasn't.
+                        None => return ended::WHOLE,
                     }
                 }
                 // Where nothing was left to do, a no to what a skill had it say can still have gone by.
