@@ -158,6 +158,8 @@ pub enum Why {
     /// The gate opened again on another face than the one it was kept for
     /// (another passing id not carried, or none known when it was kept).
     OtherFace,
+    /// It was open all the while, and by the world somebody else is there alone now.
+    HandedOn,
 }
 
 /// What to do with one thing kept this step.
@@ -224,6 +226,7 @@ impl Step {
             Step::Wiped(Why::OtherFace) => Some(format!(
                 "{what} wiped: the gate opened again on another face than the one it was kept for"
             )),
+            Step::Wiped(Why::HandedOn) => Some(format!("{what} wiped: somebody else is there now")),
             Step::Wiped(Why::Hard(hard)) => {
                 Some(format!("{what} wiped at once ({})", hard.as_str()))
             }
@@ -249,6 +252,10 @@ pub struct Away {
     carries: bool,
     /// This step's journal detail: a carry, or why another face wiped it.
     detail: Option<String>,
+    /// Kept since a new face took the place without the picture ever being empty, until the world says whose it is.
+    in_place: bool,
+    /// The world was asked whose a new face is and hasn't said: its falling silent since is no answer.
+    asked: bool,
 }
 
 impl Away {
@@ -296,12 +303,18 @@ impl Away {
             // What is kept about a person goes on for the very same passing id alone, whatever the world says.
             let whose = self.whose.as_deref().filter(|_| self.carries);
             let again = seen.again(whose);
+            let its_own = (face.zip(self.face.as_ref())).is_some_and(|(new, old)| new.id == old.id);
+            let unknown = again == Again::NotYet
+                || self.asked && again == Again::ByIdAlone && whose.is_some() && !its_own;
             if let Some(since) = self.since_us
-                && again == Again::NotYet
+                && unknown
                 && now_us.saturating_sub(since) < KEEP_US
             {
+                self.asked = true;
                 return Step::Kept;
             }
+            let in_place = std::mem::take(&mut self.in_place);
+            self.asked = false;
             if let Some(since) = self.since_us.take() {
                 if again == Again::Yes {
                     let theirs = self.whose.as_deref().and_then(|whose| seen.theirs(whose));
@@ -319,7 +332,10 @@ impl Away {
                 }
                 if again != Again::ByIdAlone {
                     self.detail = Some("by the world it is somebody else".to_owned());
-                    return Step::Wiped(Why::OtherFace);
+                    return Step::Wiped(match in_place {
+                        true => Why::HandedOn,
+                        false => Why::OtherFace,
+                    });
                 }
                 if !self.carries {
                     return Step::Wiped(Why::OtherFace);
@@ -343,8 +359,21 @@ impl Away {
                 self.detail = Some("the world took their number back".to_owned());
                 return Step::Wiped(Why::OtherFace);
             }
+            let number = face.and_then(|face| seen.number(&face.id));
+            let another = face.is_some_and(|face| id.is_some_and(|id| id != face.id));
+            // The picture is a moment ahead of the world: whose the new face is, it says with its next word (Rooms 16 on #13080, 29 Dec).
+            if another && again == Again::NotYet {
+                (self.since_us, self.in_place, self.asked) = (Some(now_us), true, true);
+                return Step::Began;
+            }
+            let handed_on = self.carries
+                && another
+                && (number.zip(self.whose.as_deref())).is_some_and(|(new, old)| new != old);
             if face.is_some() {
                 self.belongs_to(face, seen);
+            }
+            if handed_on {
+                return Step::Wiped(Why::HandedOn);
             }
             return Step::Open;
         }
@@ -521,7 +550,8 @@ impl Keep {
 /// Whether this step shows the chair emptied, so the next sitting never
 /// counts from before it: the sitting's timers wiped after 120 s closed
 /// ([`Why::Expired`]), or a held sitting ended on another face
-/// (`held_other_face`). The keep's own [`Why::OtherFace`] (the gate open
+/// (`held_other_face`). [`Why::HandedOn`] is [`Seat::step`]'s own, as nobody
+/// left the chair empty then. The keep's own [`Why::OtherFace`] (the gate open
 /// on a new id, most often the same person looking back up), a stand-up
 /// and a forget are not.
 pub fn chair_emptied(sitting: Step, held_other_face: bool) -> bool {
@@ -548,8 +578,14 @@ pub struct Begin {
 pub struct Seat {
     keep: Keep,
     sitting: Option<Sitting>,
-    /// When the chair last emptied ([`chair_emptied`]).
+    /// When the chair last emptied ([`chair_emptied`]), or went to somebody else ([`Why::HandedOn`]).
     emptied_us: Option<u64>,
+    /// When the sitting under way was last open, and since when it is kept unsaid, if it is.
+    open_us: u64,
+    held_us: Option<u64>,
+    /// The sittings of those whose place somebody else took, by the world's number, and when each was last open: theirs again if they are back
+    /// within [`KEEP_US`]. In memory only, and never said while set aside.
+    aside: Vec<(String, u64, Sitting)>,
 }
 
 impl Seat {
@@ -579,12 +615,46 @@ impl Seat {
     /// is at the desk (`now.desk`) and none is under way.
     pub fn step(&mut self, now: &Now<'_>, hold_notes: &[hold::Note], begin: &Begin) -> Plan {
         let held_other_face = hold::ended_on_other_face(hold_notes);
+        let whose = self.whose().map(str::to_owned);
         let plan = self.keep.step(now, self.sitting.is_some(), held_other_face);
         if chair_emptied(plan.sitting, held_other_face) {
             self.emptied_us = Some(now.now_us);
         }
+        if plan.sitting == Step::Wiped(Why::HandedOn) {
+            // `room/activity`'s arrival is the first one's. The new one sat down when the keeping began, if the world was late to say who they are.
+            self.emptied_us = Some(self.held_us.unwrap_or(now.now_us));
+        }
+        self.held_us = (plan.sitting.holds()).then(|| self.held_us.unwrap_or(now.now_us));
+        if plan.hard.is_some_and(Hard::ends_sitting) {
+            self.aside.clear();
+        }
+        (self.aside).retain(|(_, left_us, _)| now.now_us.saturating_sub(*left_us) < KEEP_US);
         if plan.sitting.wipes() {
-            self.sitting = None;
+            let theirs = self.sitting.take().zip(whose);
+            let taken = matches!(
+                plan.sitting,
+                Step::Wiped(Why::HandedOn) | Step::Wiped(Why::OtherFace)
+            );
+            if let Some((sitting, whose)) = theirs
+                && taken
+                && !held_other_face
+            {
+                self.aside.push((whose, self.open_us, sitting));
+            }
+        }
+        // Known again only a moment after they sat down: what was set aside for them is theirs, and not what began meanwhile.
+        if let Some(at) =
+            (self.aside.iter()).position(|(whose, ..)| Some(whose.as_str()) == self.whose())
+        {
+            self.sitting = Some(self.aside.swap_remove(at).2);
+        }
+        if now.desk.is_ok() && self.sitting.is_none() {
+            let there = (now.seen.track.as_ref()).and_then(|face| now.seen.number(&face.id));
+            let back = (self.aside.iter()).position(|(whose, ..)| Some(whose.as_str()) == there);
+            self.sitting = back.map(|at| self.aside.swap_remove(at).2);
+        }
+        if now.desk.is_ok() && !plan.sitting.holds() {
+            self.open_us = now.now_us;
         }
         if now.desk.is_ok() && self.sitting.is_none() {
             let begins = crate::sitting::begins_us(begin.arrived_us, self.emptied_us);
