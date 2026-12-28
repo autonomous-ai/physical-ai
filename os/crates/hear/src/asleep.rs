@@ -38,12 +38,14 @@ impl Slept {
 }
 
 /// The name that opened the ears, by the piece up to it read by itself.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum ByItself {
     /// It is being read.
     Read,
-    /// Whether the lamp's name is written in it.
-    Known(bool),
+    /// What is written in it with the lamp's name; none without that.
+    Known(Option<String>),
+    /// Nobody knows: the reader didn't answer in time, or the piece never came.
+    NotKnown,
 }
 
 pub struct Asleep {
@@ -127,18 +129,28 @@ impl Asleep {
         self.its_name = Some((hearing, ByItself::Read));
     }
 
-    /// Whether the lamp's name is written in the piece up to `hearing`. Of an earlier one nobody asks any more.
-    pub fn its_name_read(&mut self, hearing: u64, written: bool) {
+    /// What the reader made of the piece up to `hearing`. Of an earlier one nobody asks any more.
+    pub fn its_name_read(&mut self, hearing: u64, read: Read) {
         if let Some((of, by_itself)) = &mut self.its_name
             && *of == hearing
         {
-            *by_itself = ByItself::Known(written);
+            *by_itself = match read {
+                Read::Words(words) => ByItself::Known(Some(words).filter(|words| has_name(words))),
+                Read::Nothing => ByItself::Known(None),
+                Read::Early(_) | Read::Failed => ByItself::NotKnown,
+            };
         }
+    }
+
+    /// What was said before the ears opened didn't come, and with it the piece up to the name. So the line begins behind the name, and it is of
+    /// the one that has begun by when it was told.
+    pub fn its_name_never_came(&mut self) {
+        self.its_name = self.name.map(|(_, sent_us)| (sent_us, ByItself::NotKnown));
     }
 
     /// When the name's first sign was that opened the ears.
     pub fn its_name_us(&self) -> Option<u64> {
-        self.its_name.map(|(hearing, _)| hearing)
+        self.its_name.as_ref().map(|(hearing, _)| *hearing)
     }
 
     /// Whether `line` is over and had words, and the lamp's name wasn't among them. It is told so, without them: a line with no word at all
@@ -165,25 +177,30 @@ impl Asleep {
         let (Told::Read(read, _) | Told::Whole(read, _)) = told else {
             return false;
         };
-        let (Read::Words(words) | Read::Early(words)) = read else {
-            return false;
+        let words = match read {
+            Read::Words(words) | Read::Early(words) => Some(words.as_str()),
+            Read::Nothing | Read::Failed => None,
         };
-        if !self.stays_here() || self.has_it(line, with_it, Some(words)) {
+        if !self.stays_here() || self.has_it(line, with_it, words) {
             return false;
         }
-        let is_read = self
-            .its_name
-            .is_some_and(|(_, by_itself)| by_itself == ByItself::Read);
+        // Also without a word: a bare "Hey Lamp." is over so soon that the piece can have it where the line hasn't.
+        let is_read = matches!(self.its_name, Some((_, ByItself::Read)));
         let behind = |(_, name_us): &(String, u64)| *name_us < start_us;
-        with_it && is_read || self.unjudged.iter().any(behind)
+        with_it && is_read || words.is_some() && self.unjudged.iter().any(behind)
+    }
+
+    /// The words of the piece up to the name, if it is in this line and the name is written there.
+    fn piece(&self, with_it: bool) -> Option<&String> {
+        match &self.its_name {
+            Some((_, ByItself::Known(words))) if with_it => words.as_ref(),
+            _ => None,
+        }
     }
 
     fn has_it(&self, line: &str, with_it: bool, words: Option<&str>) -> bool {
-        let written = self
-            .its_name
-            .is_some_and(|(_, by_itself)| by_itself == ByItself::Known(true));
         self.named.iter().any(|known| known == line)
-            || with_it && written
+            || self.piece(with_it).is_some()
             || words.is_some_and(has_name)
     }
 
@@ -219,18 +236,35 @@ impl Asleep {
                 self.named.push(line.to_owned());
                 self.unjudged.push((line.to_owned(), start_us));
             }
-            return Some(told);
+            // What the piece has was said in this line. Where nobody has more of it, those are its words: "Hey Lamp."
+            let whole = |read: &Read| matches!(read, Read::Words(_));
+            let unnamed = !words.is_some_and(|words| has_name(words));
+            return Some(match (told, self.piece(with_it)) {
+                (Told::Read(read, _), Some(piece)) if unnamed && !whole(&read) => {
+                    Told::Read(Read::Words(piece.clone()), None)
+                }
+                (Told::Whole(read, _), Some(piece)) if unnamed && !whole(&read) => {
+                    Told::Whole(Read::Words(piece.clone()), None)
+                }
+                (told, _) => told,
+            });
         }
+        // Half of a line, or a piece that nobody has read: that the name isn't there isn't known, and so it is told.
+        let not_known = with_it && matches!(self.its_name, Some((_, ByItself::NotKnown)));
         match told {
+            Told::Read(Read::Early(_), _) => Some(Told::Read(Read::Failed, None)),
+            Told::Whole(Read::Early(_), _) => Some(Told::Whole(Read::Failed, None)),
+            Told::Read(Read::Words(_), _) if not_known => Some(Told::Read(Read::Failed, None)),
+            Told::Whole(Read::Words(_), _) if not_known => Some(Told::Whole(Read::Failed, None)),
             // They may go on, and say it: that there is no word so far isn't known.
             Told::Paused(since_us, Read::Words(_) | Read::Early(_), _) => {
                 Some(Told::Paused(since_us, Read::Failed, None))
             }
-            Told::Read(Read::Words(_) | Read::Early(_), _) => {
+            Told::Read(Read::Words(_), _) => {
                 self.without.push(line.to_owned());
                 Some(Told::Read(Read::Nothing, None))
             }
-            Told::Whole(Read::Words(_) | Read::Early(_), _) => {
+            Told::Whole(Read::Words(_), _) => {
                 self.without.push(line.to_owned());
                 Some(Told::Whole(Read::Nothing, None))
             }
@@ -306,4 +340,74 @@ impl Asleep {
 
 fn said(error: &io::Error) {
     log(&format!("{}: {error}", HearingItsName::SERVICE));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A sleeping lamp whose ears a name opened, and what is known of the piece up to it.
+    fn opened(piece: ByItself) -> Asleep {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static MADE: AtomicUsize = AtomicUsize::new(0);
+        let made = MADE.fetch_add(1, Ordering::Relaxed);
+        let root = std::env::temp_dir().join(format!("hear-asleep-{}-{made}", std::process::id()));
+        let bus = Bus::new(&root).unwrap();
+        let (name, of) = (HearingItsName::SERVICE, HearingItsName::TYPE);
+        let caller = pai_bus::caller::Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some("pai-name.service".into()),
+        };
+        let allowed = &[Writer::new("pai-name.service", "root")];
+        let asks = Server::bind_private_for_test(&bus, name, of, NAME, allowed, caller).unwrap();
+        // Nobody asks here: its socket isn't needed any more.
+        let _ = std::fs::remove_dir_all(&root);
+        let mut asleep = Asleep::new(asks);
+        asleep.opened(true);
+        asleep.its_name = Some((1, piece));
+        asleep
+    }
+
+    /// How a line ends, by what its reader made of it and what is known of the piece up to the name. Only where both are known to have no name
+    /// is it told that there were other words. What nobody knows is told as not known, and the piece's words are the line's where that one
+    /// has none of its own, or half of them.
+    #[test]
+    fn a_line_ends_by_what_is_known_of_it_and_of_the_piece_up_to_the_name() {
+        let words = |text: &str| Read::Words(text.to_owned());
+        let half = || Read::Early("Hey".to_owned());
+        let call = || ByItself::Known(Some("Hey Lamp.".to_owned()));
+        let none = || ByItself::Known(None);
+        for (read, piece, told, others) in [
+            (words("Hey man."), none(), Read::Nothing, true),
+            (words("Hey man."), call(), words("Hey man."), false),
+            (words("Hey man."), ByItself::NotKnown, Read::Failed, false),
+            (
+                words("Hey Lamp, hi."),
+                none(),
+                words("Hey Lamp, hi."),
+                false,
+            ),
+            (half(), none(), Read::Failed, false),
+            (half(), call(), words("Hey Lamp."), false),
+            (Read::Nothing, none(), Read::Nothing, false),
+            (Read::Nothing, call(), words("Hey Lamp."), false),
+            (Read::Failed, call(), words("Hey Lamp."), false),
+            (Read::Failed, none(), Read::Failed, false),
+        ] {
+            let mut asleep = opened(piece.clone());
+            let end = Told::Read(read.clone(), None);
+            assert!(!asleep.waits("l-1", true, 5, &end), "{read:?} {piece:?}");
+            let end = asleep.may_tell("l-1", true, 5, end);
+            assert_eq!(end, Some(Told::Read(told, None)), "{read:?} {piece:?}");
+            assert_eq!(asleep.had_others("l-1"), others, "{read:?} {piece:?}");
+        }
+        // While the piece is being read its line isn't over, with words or without; another one goes on without it.
+        let asleep = opened(ByItself::Read);
+        for read in [words("Hey man."), half(), Read::Nothing, Read::Failed] {
+            let end = Told::Read(read, None);
+            assert!(asleep.waits("l-1", true, 5, &end), "{end:?}");
+            assert!(!asleep.waits("l-2", false, 5, &end), "{end:?}");
+        }
+    }
 }

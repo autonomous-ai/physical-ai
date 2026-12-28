@@ -214,6 +214,8 @@ fn an_ear_that_is_given_nothing_hears_what_there_is() {
     thread::sleep(HearingHeard::LASTS);
     let line = room.over_in_quiet();
     assert!(line.start_us > until_us - 400_000);
+    // Its "Hey Lamp" never came, so whether the name was in it nobody knows: that is told, and no word.
+    assert!(line.words_unknown && line.words.is_none(), "{line:?}");
     // Awake by a hand, nobody is to give it anything.
     room.senses.lock().unwrap().by_its_name = false;
     room.senses(true);
