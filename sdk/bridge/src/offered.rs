@@ -817,13 +817,14 @@ mod tests {
     ];
 
     /// A name is on [`GONE`] only while no part of the lamp says it: the bridge doesn't look for a writer
-    /// ([`left_over`]), so a row too many would shut a living topic.
+    /// ([`left_over`]), so a row too many would shut a living topic. One that no program is to get any more
+    /// ([`never_offered`]) may live on there.
     #[test]
     fn no_part_of_the_lamp_says_a_topic_that_is_gone() {
         let code = named_in_the_code();
         let looked_at: BTreeMap<_, _> = NAMED_STILL.into_iter().collect();
         let mut found = Vec::new();
-        for (gone, ..) in GONE {
+        for (gone, ..) in GONE.iter().filter(|(gone, ..)| !never_offered(gone)) {
             let known = looked_at.get(gone).copied().unwrap_or_default();
             let files = named_by(gone, &code);
             found.extend(
