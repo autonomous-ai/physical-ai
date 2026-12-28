@@ -148,6 +148,10 @@ no stop: the person may want the rest.
     long ago its answer began, and with what was said since: is what they say now about one of those? So a line waits no
     longer for seven than for one. What they want before that rest is asked once it is the one they want, and then it goes
     as above.
+  - **And beside that, whether its words are still right to say** (`src/rest_still.md`): they are said word for word, and an
+    answer from minutes before may have been given anew since, or be so no more. It is told how long ago that answer began
+    and all that was said and done since, the newer answers that were cut among it. Without a yes the talk answers by itself,
+    and the rest is kept as before.
   - The rest of a sign-in's code is never asked of nor said: its tool gives the code again.
 - **The rest waits while somebody is there who came in since,** as nobody can tell which words are private: it isn't asked of, and
   the talk is told that it waits, without its words. It is looked at once more right before the rest is said. Where everybody may

@@ -22,6 +22,10 @@
 //!   since. Asked the first two of each, "can you hear me?" brought back a story from before a timer, and a line waited for
 //!   the slowest of up to twelve, 1.5 s in the middle, with the talk's first word there after 0.8 s (the lamp, 27 Dec). This
 //!   one was right in 102 of 102. What they want before that rest is asked once it is the one they want.
+//! - **And whether its words are still right to say,** beside that, as they are said word for word: with what was said since
+//!   it began, also in the newer answers that were cut. Which one they mean doesn't tell that. "Go ahead", with the volume
+//!   set anew since, was answered "back to full volume" from five and a half minutes before, and one reminder was told three
+//!   times in one answer (the lamp, 28 Dec). Without a yes the talk answers, and the rest is kept.
 //! - **The answer waits for that one too:** told that such a rest comes by itself behind its answer, the talk made it up in
 //!   most of 24 (28 Dec).
 //! - **They end with their answer:** a newer line, or a stop, leaves nothing running that nobody reads.
@@ -48,6 +52,8 @@ const WANTED: &str = include_str!("rest.md");
 const FIRST: &str = include_str!("rest_first.md");
 /// Which of those from before what was said last they want, if any.
 const LATER: &str = include_str!("rest_later.md");
+/// Whether the one they want of those can still be said as it stands.
+const STILL: &str = include_str!("rest_still.md");
 /// Told the talk where the rest is said behind its answer.
 const FOLLOWS: &str = "You had more to say, and they want it: it comes by itself right after your answer, word for \
 word as you had it. Your answer is only for what else they say now, and ends as a statement.";
@@ -194,6 +200,19 @@ fn ask_later(rests: &[Rest], since: &str, words: &str) -> Ask {
     a_word(LATER, &told)
 }
 
+/// Whether the words of `rest` are still right to say, by what was said `since` it began and by `words`.
+fn ask_still(rest: &Rest, since: &str, words: &str) -> Ask {
+    let told = [
+        ("{ago}", crate::ago(rest.began.elapsed())),
+        ("{about}", quoted(&rest.about)),
+        ("{heard}", quoted(&rest.heard)),
+        ("{unheard}", quoted(&rest.unheard)),
+        ("{since}", since.to_owned()),
+        ("{words}", quoted(words)),
+    ];
+    a_word(STILL, &told)
+}
+
 /// One word is asked for, with `told` in the question's places. Each is filled once: words that look like one stay words.
 fn a_word(question: &str, told: &[(&str, String)]) -> Ask {
     let (mut text, mut left) = (String::new(), question.trim_end());
@@ -266,11 +285,12 @@ async fn wanted_of(model: &dyn Model, rest: &Rest, words: &str) -> Option<Wants>
 
 /// The rest `words` want, and what they want of it: of the one cut `just` now, or else of those from `before` it, the
 /// newest first, by the one question `later` of them all. Both are asked at once. Where they want to hear once more what was
-/// cut just now, no older rest is said in its place: the talk has all the words for that. Dropped, nothing is asked any more.
+/// cut just now, no older rest is said in its place: the talk has all the words for that. Each from `before` has the question
+/// whether its words are still right to say, asked of the one they want alone. Dropped, nothing is asked any more.
 async fn wanted(
     model: Arc<dyn Model>,
     just: Option<Rest>,
-    (mut before, later): (Vec<Rest>, Option<Ask>),
+    (mut before, later): (Vec<(Rest, Ask)>, Option<Ask>),
     words: String,
 ) -> Option<(Rest, Wants)> {
     let later = later.map(|ask| whole_of(model.ask(ask)));
@@ -290,9 +310,18 @@ async fn wanted(
             None => "not known, it had no answer".to_owned(),
         }
     );
-    let rest = before.swap_remove(at.flatten()?);
-    let first = answer(model.as_ref(), FIRST, &rest, &words).await;
-    wants(Some("yes"), first.as_deref())
+    let (rest, still) = before.swap_remove(at.flatten()?);
+    let first = answer(model.as_ref(), FIRST, &rest, &words);
+    let (first, still) = tokio::join!(first, first_word_of(model.ask(still)));
+    eprintln!(
+        "pai-mind: whether the words of that rest are still right to say: {}",
+        match &still {
+            Ok(word) if word.eq_ignore_ascii_case("yes") => "yes",
+            Ok(_) => "no",
+            Err(_) => "not known, it had no answer",
+        }
+    );
+    wants(still.ok().as_deref(), first.as_deref())
         .filter(|wants| *wants != Wants::Again)
         .map(|wants| (rest, wants))
 }
@@ -323,6 +352,16 @@ impl Mind {
         if just.is_empty() && later.is_none() {
             return None;
         }
+        // Each is told all that came after it: an answer newer than it may have told the same, though that was cut too.
+        let still = |rest: &Rest| {
+            let since = self.since(rest, std::slice::from_ref(rest), line);
+            ask_still(rest, &since, &words)
+        };
+        let before = before.into_iter().map(|rest| {
+            let still = still(&rest);
+            (rest, still)
+        });
+        let before = before.collect();
         let just = just.into_iter().next();
         let task = tokio::spawn(wanted(model, just, (before, later), words.clone()));
         Some(Asking { rests, words, task })
