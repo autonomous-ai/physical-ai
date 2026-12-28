@@ -756,6 +756,9 @@ the day.
   office on 28 December 53 of 66 differences an hour were about somebody. In 18 an hour they only sat otherwise and nothing else was new, and in 31
   somebody came or went, in a busy room each time (#13080). Of somebody who comes in at the far end of a quiet room, or with their back to it,
   nothing else tells: the world's `arrived` is for who comes to the lamp, and holds in a busy room too.
+  *Counted on pairs of real pictures,* 320 wide (29 December, `os/tools/brain-counts/thing-or-somebody`, two runs of nine people each): somebody who only
+  moved asked for nothing in 16 of 18, for 4 of 18 before, and a thing that came or was lit was taken for one in 36 of 36. **A thing that is gone it
+  overlooks in 3 of 18:** then it isn't told of either.
 - **What the stream is told of it:** `new:` alone, what is different there, once, among what happened since
   the last moment, at the time its picture was taken and with how long before it had last looked there, also where that
   look found nothing new. A step's own older picture is of the same place as its newest too, or there is none. It is the lamp's own look: it
