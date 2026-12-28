@@ -1527,7 +1527,7 @@ impl Mind {
             None
         } else if night {
             let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
-            danger = ended && self.is_a_warning(&own_words, until).await;
+            danger = ended && self.may_be_a_warning(&own_words, until).await;
             (!danger).then_some(quiet::HELD)
         } else {
             // A known warning goes out even if the question about the room

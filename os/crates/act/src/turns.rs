@@ -3013,7 +3013,9 @@ fn unasked(request: &ActRequest) -> bool {
             false
         }
     };
-    by_itself && !by_a_person(request) && !request.answers_a_call() && !request.owed()
+    let wanted = by_a_person(request) || request.answers_a_call() || request.owed();
+    // The air reads like smoke: nobody asked, and it can't wait for anybody ([`ActRequest::warns`]).
+    by_itself && !wanted && !request.warns()
 }
 
 /// What the lamp's own minds and skills would say though nobody asked: a remark, a hello, a skill's line. A computer or a
@@ -3291,6 +3293,39 @@ mod tests {
             own("thought", "talk", "tell them that the pan is on fire"),
         ] {
             assert_eq!(held(&goes, &in_need), None, "{goes:?}");
+        }
+    }
+
+    /// The air reads like smoke at three in the morning, or as somebody lies on the floor: that is said (the laptop team, 28 Dec,
+    /// with the marks `pai-skills` puts on the smoke line). The same skill's remark waits.
+    #[test]
+    fn a_warning_is_said_whatever_the_night_or_somebodys_need() {
+        let mut smoke = req("a-1", "a", "skill", "talk", "The air smells of smoke.");
+        smoke.action.args = [ActRequest::RINGS, ActRequest::WARNS]
+            .map(|arg| (arg.to_owned(), json!(true)))
+            .into();
+        (smoke.action.args).insert("priority".into(), json!("safety"));
+        let mut remark = smoke.clone();
+        remark.action.args.remove(ActRequest::WARNS);
+        for (what, gate) in [
+            ("by day", open()),
+            (
+                "at night",
+                Gate {
+                    quiet_night: true,
+                    ..open()
+                },
+            ),
+            (
+                "in need",
+                Gate {
+                    in_need: true,
+                    ..open()
+                },
+            ),
+        ] {
+            assert_eq!(held(&smoke, &gate), None, "{what}");
+            assert_eq!(held(&remark, &gate).is_some(), what != "by day", "{what}");
         }
     }
 

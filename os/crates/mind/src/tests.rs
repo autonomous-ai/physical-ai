@@ -25839,24 +25839,58 @@ async fn beside_somebody_in_need_a_danger_is_said_and_no_secret() {
     }
 }
 
-/// In the quiet night its owner set, the lamp keeps what it would say by itself, a hello too, unless it warns of a danger;
-/// not known, it is kept. By day nobody asks. An answer is no such word.
+/// In the quiet night its owner set, the lamp keeps what it would say by itself, a hello too, unless it warns of a danger. With no
+/// answer to that it is asked once more, and with none again the words are said. By day nobody asks. An answer is no such word.
 #[tokio::test]
 async fn in_their_quiet_night_only_a_danger_is_said_unasked() {
     let word = |word: &str| Turn::says(&[word]);
+    let hangs = || word("").ending(crate::model::End::Hang);
     for (what, night, says, asked, said) in [
-        ("a hello", true, "Oh, hello!", word("no"), false),
-        ("a danger", true, "The pan is on fire!", word("yes"), true),
         (
-            "not known",
+            "a hello",
             true,
             "Oh, hello!",
-            word("").ending(crate::model::End::Hang),
+            [word("no"), word("no")],
             false,
         ),
-        ("by day", false, "Oh, hello!", word("no"), true),
+        (
+            "a danger",
+            true,
+            "The pan is on fire!",
+            [word("yes"), word("no")],
+            true,
+        ),
+        (
+            "a danger, known late",
+            true,
+            "The pan is on fire!",
+            [hangs(), word("yes")],
+            true,
+        ),
+        (
+            "a hello, known late",
+            true,
+            "Oh, hello!",
+            [hangs(), word("no")],
+            false,
+        ),
+        (
+            "a danger, never known",
+            true,
+            "The pan is on fire!",
+            [hangs(), hangs()],
+            true,
+        ),
+        (
+            "by day",
+            false,
+            "Oh, hello!",
+            [word("no"), word("no")],
+            true,
+        ),
     ] {
-        let turns = vec![Turn::says(&[says]), asked, word("no")];
+        let mut turns = vec![Turn::says(&[says])];
+        turns.extend(asked);
         let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
         *room.world.lock().unwrap() = Some(json!({"quiet_hours": night}));
         let talk = json!({"id": "s-7-1", "what": "say it"});

@@ -171,6 +171,10 @@ pub struct ScheduleNotice {
     /// On the lamp only: it sounded during a call, and its words wait for the talk (contract 0.511).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rang: bool,
+    /// On the lamp only: a wake-up call somebody set. It sounds as loud as they have the lamp by day, in their quiet night
+    /// too (contract 0.534).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wake: bool,
 }
 
 impl ScheduleNotice {
