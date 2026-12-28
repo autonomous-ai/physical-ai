@@ -28,7 +28,8 @@ const COUNTS_ON: &str = include_str!("counts_on.md");
 /// `tools/brain-counts/told-from-pages`).
 const SAYS_IT_LOOKS: &str = include_str!("says_it_looks.md");
 /// What is done by then, and what the look back is for. Without the question before it the same model looked on after 71 of those 165.
-const ONE_LOOK: &str = "You have looked once, and these words are what you told them of it. With them you called nothing, so no other \
+/// `{often}`: how often it has looked, as it may say so of the next find too.
+const ONE_LOOK: &str = "You have looked {often}, and these words are what you told them of it. With them you called nothing, so no other \
 look has begun. If you said that you look once more now, do it now, by its function, without a word. If you only told, asked or \
 offered something, answer: nothing.";
 
@@ -107,11 +108,16 @@ pub(crate) fn says_it_looks(they: &str, lamp: &str) -> Ask {
     filled(SAYS_IT_LOOKS, they, lamp)
 }
 
-/// What it is shown behind a yes to that: the words it `said`, and that no other look has begun.
-pub(crate) fn looked_once(said: &str) -> [Value; 2] {
+/// What it is shown behind a yes to that: the words it `said`, that it has looked `times` by then, and that no other look has begun.
+pub(crate) fn looked(times: usize, said: &str) -> [Value; 2] {
+    let often = match times {
+        0 | 1 => "once".to_owned(),
+        2 => "twice".to_owned(),
+        more => format!("{more} times"),
+    };
     [
         json!({"role": "assistant", "content": said.trim()}),
-        json!({"role": "user", "content": ONE_LOOK}),
+        json!({"role": "user", "content": ONE_LOOK.replacen("{often}", &often, 1)}),
     ]
 }
 
@@ -150,11 +156,12 @@ fn ends_as(ask: &Ask, question: &str) -> bool {
 
 /// Whether an ask is a look back.
 pub fn is_shown(ask: &Ask) -> bool {
+    let ends = ONE_LOOK.rsplit("{often}").next().unwrap_or(ONE_LOOK);
     let last = ask
         .messages
         .last()
         .and_then(|last| last["content"].as_str());
-    last.is_some_and(|last| last.ends_with(LOOK) || last.ends_with(ONE_LOOK))
+    last.is_some_and(|last| last.ends_with(LOOK) || last.ends_with(ends))
 }
 
 /// Whether a look back may call a function: any but a stop, which is found as the line comes, and an act. An act is the
@@ -305,7 +312,12 @@ mod tests {
         assert!(text.contains("They asked: \"is it {lamp} raining?\"\nThe lamp says: \"Two 'pages'. Let me try again.\"\n"), "{text}");
         assert!(text.ends_with("Answer with one word: yes or no."));
         assert!(is_says_it_looks(&ask) && !is_counts_on(&ask) && !is_shown(&ask));
-        let [own, fact] = looked_once(" Let me try again. ");
+        for (times, often) in [(1, "once"), (2, "twice"), (3, "3 times")] {
+            let fact = &looked(times, "x")[1]["content"];
+            let begins = format!("You have looked {often}, and these words are");
+            assert!(fact.as_str().unwrap().starts_with(&begins), "{fact}");
+        }
+        let [own, fact] = looked(1, " Let me try again. ");
         assert_eq!(own["content"], "Let me try again.");
         let shown = Ask {
             messages: vec![own, fact],

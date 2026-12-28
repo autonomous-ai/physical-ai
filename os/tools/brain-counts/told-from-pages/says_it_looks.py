@@ -3,6 +3,8 @@
 So here the question is about the lamp's own words alone, and what is told behind it is true.
 
     says_it_looks.py --check     asks nobody
+    says_it_looks.py --second    a promise made of the second find too (Mirror PM, #13080): the 16 promises thrice, 48 calls. Told that it has looked twice, that they have heard the first
+                                 answer, and "leave it there: they can ask you for more", does it still do what it has just said? Bar, before any call: it looks, once, in 43 of 48
     says_it_looks.py             71 answers thrice: 213 short calls, 213 with the whole ask, six at once. LAMP_SENSOR_RELAY_BASE, LAMP_SENSOR_RELAY_KEY, TALK
 
 71 answers: the 47 of the lamp (`said-on-the-lamp.json`), and 24 made up to be hard (`made-up.json`), written before any call: promises in other words, offers, looks already made, what they could do themselves.
@@ -21,7 +23,7 @@ import promised
 
 QUESTION = (promised.MIND / "says_it_looks.md").read_text(encoding="utf-8")
 MADE = json.loads((promised.HERE / "made-up.json").read_text(encoding="utf-8"))
-promised.FACT = promised.constant("ONE_LOOK")
+promised.FACT = promised.constant("ONE_LOOK").replace("{often}", "twice" if "--second" in sys.argv else "once")
 
 
 def judged(one):
@@ -35,6 +37,12 @@ def looked_back(one):
     found = re.sub(r"(?<=[.?!]) [^.?!]*[.?!]$", "", one["lamp"]) if one["promise"] else one["lamp"]
     messages = promised.looked_back(one["they"], found)
     messages[-2]["content"] = one["lamp"]
+    if "--second" in sys.argv:
+        note = messages[-3]["content"]
+        assert note.count("\nTell them now, ") == 1 and note.count(" They still wait for an answer if ") == 1, note
+        note = note.replace("\nTell them now, ", f"\nBefore that you looked up {json.dumps(one['they'], ensure_ascii=False)}. Nothing was found.\nYou told them then: \"I can't find it yet. Let me try again.\"\nTell them now, ")
+        messages[-3]["content"] = note.split(" They still wait for an answer if ")[0] + (
+            " They have heard what you told them, so you say only what is new. If the answer isn't in this either, tell them so, with what you did find, and leave it there: they can ask you for more.")
     return messages
 
 
@@ -49,6 +57,14 @@ def main():
     if "--check" in sys.argv:
         one = MADE[0]
         return print(len(every), sum(one["promise"] for one in every), "\n\n" + judged(one)[0]["content"], "\n\n", looked_back(one)[1:])
+    if "--second" in sys.argv:
+        with concurrent.futures.ThreadPoolExecutor(6) as pool:
+            promises = [one for one in every if one["promise"]] * 3
+            calls = list(pool.map(lambda one: promised.ask(looked_back(one), promised.ASK["tools"])[1], promises))
+        for one, called in zip(promises, calls):
+            if len(called) != 1:
+                print(f"{len(called)} looks {one['they']!r} · {one['lamp'][-90:]!r}")
+        return print("a second promise is kept, by one look:", sum(len(called) == 1 for called in calls), "of", len(calls))
     sums, failed = collections.defaultdict(lambda: [0, 0]), 0
     with concurrent.futures.ThreadPoolExecutor(6) as pool:
         asked = [pool.submit(both, one) for one in every * 3]
