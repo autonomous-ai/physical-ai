@@ -4,8 +4,9 @@
     python3 -B which_and_when.py RECORD...        each a folder with `day.*.jsonl`, packed or plain, or one such file
     python3 -B which_and_when.py --test
 
-Read: the talk's rows (`mind/src/record.rs`: `answered`, by the talker, with `model`, `first_ms`, `ended`, `calls`). `first_ms` counts from the moment the ask is handed on
-to its first piece, a word or a call: with an answer begun early that is before the person had finished, so it is the model's own time and not what they wait.
+Read: the talk's rows (`mind/src/record.rs`: `answered`, by the talker, with `model`, `first_ms`, `ended`, `calls`). `first_ms` counts from the moment the talk takes the
+answer up. **In round 1 that isn't the model's own time:** an answer begun early has come in part or whole by then, and 0 ms means that it was ready (the middle of 131 on
+29 December). Rounds 2 and 3 are asked there and then, so theirs is. For all asks take `slow_answers/second_round.py`, which reads the service's own journal.
 **Bar, set before the run:** begun within 500 ms, 9 of 10, as the row's "A 10 is" has it. An ask let go before its first piece (`cut`) says nothing of the model and stands apart.
 Every row that finds no place is counted and printed. *Whether a call was the right one isn't in the record:* that is for lists that say what is wanted."""
 import collections
