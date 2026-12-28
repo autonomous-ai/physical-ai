@@ -2518,6 +2518,7 @@ def skill_dance_test():
     expect("skill-dance-mind-gone: no person's stop fails", run(**left, gate=False), 1, "FAIL gate-stop")
     expect("skill-dance-mind-gone: played on to its end fails", run(**{**left, "ends": ("did", "did", "did")}), 1, "FAIL stopped-within-1s")
     expect("skill-dance-mind-gone: a mind that was there is no case", run(**left, judged=True), 1, "FAIL case-gone")
+    expect("skill-dance-stop: over by itself just as he said it is no case", run(**{**cut, "ends": ("did", "did", "did"), "over": ((13, 14), (14.1, 16), (16.1, 19.0))}), 1, "FAIL case-moving")
     expect("skill-dance-stop: over before he said it is no case", run(**{**cut, "over": ((13, 14), (14.1, 16), (16.1, 18))}), 1, "FAIL case-moving")
 
 

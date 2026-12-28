@@ -4622,7 +4622,8 @@ def scene_skill_dance_stop(messages, report, args, requests, word="dance"):
     if not made or not need(report, stops, "the-stop", "a heard \"stop\""):
         return
     stop = stops[0].at_us
-    under_way = [one for one in made if one[0] < stop < one[1] + 50_000]
+    # One that ended by itself just as he said it had nothing left to stop.
+    under_way = [one for one in made if one[0] < stop < one[1] + 50_000 and not (one[3] == "did" and one[1] - stop < 50_000)]
     if not report.check(len(under_way) == 1, "case-moving", f"{under_way[0][2]} was under way when he said stop" if len(under_way) == 1
                         else "no move of the script's was under way when he said stop: the scene's case never came"):
         return
