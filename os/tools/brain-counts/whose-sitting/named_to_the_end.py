@@ -7,7 +7,7 @@
 
 Rooms 16's stretch (29 Dec, #13080): somebody out of view talks for five seconds, a listener leads after four, nobody after the fifth. The world kept the first
 name. The day's record goes through this build's `pai-world replay` (`by_this_world.py`), and of each line it is counted what its entry said when it was first
-there and what it said last. FILE as there. Only counts are printed: no word, name, id or time of day.
+there and what it said last. Somebody found again under a new passing id is the same one, as the world's `track` says. FILE as there. Only counts are printed: no word, name, id or time of day.
 
 It can't tell who really spoke: nobody wrote that down. So it shows how much the mend changes, and not that each change is right.
 
@@ -26,9 +26,11 @@ SOON_US, KINDS = 2_500_000, ("a name stayed", "a name went", "another's name cam
 class Lines:
     """Of each line's entry: the face it named at first, the one it names now, and when that changed last."""
     def __init__(self):
-        self.kept = {}
+        self.kept, self.track = {}, {}
 
     def moment(self, at_us, state):
+        for one in state.get("people") or []:
+            self.track.update({name: one["track"] for name in one.get("ids") or [] if one.get("track")})
         for one in (state.get("happened") or {}).get("entries") or []:
             heard = one.get("heard")
             if not isinstance(heard, dict) or not one.get("ref"):
@@ -40,6 +42,7 @@ class Lines:
     def told(self):
         found, soon = collections.Counter(), collections.Counter()
         for first, began, last, changed in self.kept.values():
+            first, last = self.track.get(first, first), self.track.get(last, last)
             if first is None:
                 kind = KINDS[4] if last is None else KINDS[3]
             else:
@@ -80,13 +83,13 @@ def count(program, names, ends):
 
 def test():
     lines = Lines()
-    says = {"stays": "aaaaaa", "goes": "aa....", "other": "aabbbb", "late": "..aaaa", "never": "......", "slow": "aaaaa."}
+    says = {"stays": "aaaaaa", "goes": "aa....", "other": "aabbbb", "late": "..aaaa", "never": "......", "slow": "aaaaa.", "found again": "aacccc"}
     for n in range(6):
         entries = [{"ref": ref, "heard": {} if faces[n] == "." else {"face": faces[n]}} for ref, faces in says.items()]
-        lines.moment(n * 1_000_000, {"happened": {"entries": entries + [{"ref": "act"}]}})
+        lines.moment(n * 1_000_000, {"people": [{"track": "a", "ids": ["a", "c"]}], "happened": {"entries": entries + [{"ref": "act"}]}})
     lines.moment(9_000_000, {})
     found, soon = lines.told()
-    assert [found[kind] for kind in KINDS] == [1, 2, 1, 1, 1], found
+    assert [found[kind] for kind in KINDS] == [2, 2, 1, 1, 1], found
     assert [soon[kind] for kind in KINDS[1:4]] == [1, 1, 1], soon
     show(found, soon)
     print("the script's own test: green")
