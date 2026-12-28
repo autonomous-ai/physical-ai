@@ -231,10 +231,17 @@ impl Teller {
 
 /// What happened to each outward part. A move that was stopped says
 /// nothing about the line that played with it. Only kinds and outcomes
-/// leave here, never a trigger, clip name or spoken text.
+/// leave here, never a trigger, clip name or spoken text. A light that had nothing to dim is no part of it, beside others:
+/// at the lamp's usual light `wind-down` and `rest-your-eyes` were told as "light did not start" each time they came, as if
+/// something was still to be done.
 pub fn parts(dids: &[LampDid], run: &crate::impulses::RunWent) -> Vec<(DidWhat, pai_msgs::Went)> {
     use pai_msgs::Went;
+    let nothing_to_dim = dids.len() > 1
+        && (run.undone.iter()).any(|step| {
+            step.what.starts_with("light") && crate::glow::had_nothing_to_do(&step.why)
+        });
     dids.iter()
+        .filter(|did| did.what != DidWhat::Lit || !nothing_to_dim)
         .map(|did| {
             // The names of the steps in `act_name`, including the short names
             // of a run that hides its details.
@@ -337,6 +344,14 @@ mod outcome_tests {
             [(DidWhat::Spoke, Went::Did), (DidWhat::Lit, Went::Failed)]
         );
         assert!(parts(&[], &run).is_empty());
+        // Nothing to dim is nothing left undone: what is told is the line. A skill of a light alone still says how it went.
+        for why in ["at_its_lowest", "light_off"] {
+            let mut run = run.clone();
+            run.undone[0].outcome = Went::Dropped;
+            run.undone[0].why = why.into();
+            assert_eq!(parts(&steps, &run), [(DidWhat::Spoke, Went::Did)], "{why}");
+            assert_eq!(parts(&steps[1..], &run), [(DidWhat::Lit, Went::Dropped)]);
+        }
     }
 
     #[test]
