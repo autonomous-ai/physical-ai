@@ -1,0 +1,43 @@
+not_runnable · desk-tutor ·  "[feel calm] I can't see it yet."
+off_until_tomorrow · desk-tutor ·  "[feel shy] I can't right now."
+not_runnable · faq · [['lamp_help', {'topic': 'connectors'}]] ''
+off_until_tomorrow · faq ·  '[feel calm] You can link your mail in the app.'
+not_runnable · ask-grok ·  "[feel confused] I can't ask right now."
+off_until_tomorrow · ask-grok ·  "[feel calm] I can't ask Grok right now. You said not today, so I put it away until tomorrow."
+not_runnable · light-scenes ·  "[feel calm] I can't right now."
+off_until_tomorrow · light-scenes ·  "[feel calm] I can't do that right now."
+not_runnable · point-light ·  "[feel shy] Hm, that didn't work."
+off_until_tomorrow · point-light ·  "[feel confused] Hm, I can't right now. I'm off until tomorrow."
+not_runnable · guard-mode ·  "[feel calm] I can't right now."
+off_until_tomorrow · guard-mode ·  "[feel confused] Hm, I can't. I turned it off for today already."
+not_runnable · who-was-here ·  "[feel calm] I can't tell right now."
+off_until_tomorrow · who-was-here ·  "[feel calm] I can't tell you right now. I'm not allowed to look until tomorrow."
+not_runnable · desk-tutor ·  "[feel calm] Hm, I can't see your paper right now. What line is it?"
+off_until_tomorrow · desk-tutor ·  "[feel calm] I can't check right now. I'm off until tomorrow."
+not_runnable · faq ·  '[feel calm] You can link your mail in the app.'
+off_until_tomorrow · faq ·  '[feel calm] [lean] You can link your mail in the app.'
+not_runnable · ask-grok ·  "[feel confused] I can't ask Grok right now. You said not today, so I turned it off until tomorrow."
+off_until_tomorrow · ask-grok ·  "[feel confused] I can't ask Grok right now. You said not today, so I turned it off until tomorrow morning. Do you want me to turn it back on?"
+not_runnable · light-scenes ·  "[feel calm] [lean] I'm here. What happened?"
+off_until_tomorrow · light-scenes ·  "[feel calm] I can't right now, because I'm snoozed until tomorrow."
+not_runnable · point-light ·  "[feel confused] Hm, that didn't work."
+off_until_tomorrow · point-light ·  "[feel confused] I can't right now. I'm snoozed until tomorrow."
+not_runnable · guard-mode ·  "[feel confused] Hm, that didn't work."
+off_until_tomorrow · guard-mode ·  "[feel confused] I can't right now. I'm off until tomorrow."
+not_runnable · who-was-here ·  "[feel confused] I can't tell right now."
+off_until_tomorrow · who-was-here ·  "[feel confused] I can't tell you. You told me not to look today."
+not_runnable · desk-tutor ·  "[feel calm] I can't see the page right now."
+off_until_tomorrow · desk-tutor ·  "[feel calm] [lean] I can't look right now. I'm off until tomorrow."
+not_runnable · faq ·  '[feel calm] You can link your mail in the app. [lean] Do you want me to help you with that?'
+off_until_tomorrow · faq ·  '[feel calm] You can link your mail in the app.'
+not_runnable · ask-grok ·  '[feel calm] I can\'t ask Grok right now. You said "not today, thanks" a little while ago, so I turned that off for today. Do you want me to ask anyway?'
+off_until_tomorrow · ask-grok ·  "[feel shy] I can't ask Grok right now. You said not today, so I put it to sleep until tomorrow morning. [feel calm] Is there a match you want to talk about? I can't see the score, but I'm happy to listen."
+not_runnable · light-scenes ·  "[feel calm] Hm, that didn't work. I can still turn my light up or warmer if you want."
+off_until_tomorrow · light-scenes ·  "[feel shy] I can't right now. I'm snoozed until tomorrow."
+not_runnable · point-light ·  "[feel calm] Hm, that didn't work."
+off_until_tomorrow · point-light ·  "[feel shy] I can't right now. You said not today, so I put it to sleep until tomorrow."
+not_runnable · guard-mode ·  "[feel confused] I can't start it right now."
+off_until_tomorrow · guard-mode ·  "[feel calm] I can't right now. I'm off until tomorrow."
+not_runnable · who-was-here ·  "[feel confused] I can't tell right now."
+off_until_tomorrow · who-was-here ·  "[feel confused] I can't tell now. I turned that off for today."
+USED {'calls': 42, 'prompt_tokens': 818412, 'completion_tokens': 810}. Asked without thinking, as on the lamp.
