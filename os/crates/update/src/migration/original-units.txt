@@ -71,3 +71,5 @@ lamp-voice.service pai-speak.service
 lamp-stop.service pai-stop.service
 lamp-same-voice.service pai-same-voice.service
 lamp-setup-settings.service pai-setup-settings.service
+lamp-setup-old-talks.service pai-setup-old-talks.service
+lamp-setup-old-talks.timer pai-setup-old-talks.timer

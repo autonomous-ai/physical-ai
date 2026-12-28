@@ -63,6 +63,7 @@ fn each_shipped_template_socket_and_timer_belongs_to_its_part_or_none() {
         ("pai-keeper-restart@.service", None),
         ("pai-records.timer", current("records")),
         ("pai-selftest.timer", current("selftest")),
+        ("pai-setup-old-talks.timer", current("setup")),
         ("pai-setup-change.socket", current("setup")),
         ("pai-setup-change@.service", current("setup")),
         ("pai-setup-keys.socket", current("setup")),

@@ -1,0 +1,15 @@
+# Runs pai-setup-old-talks.service ten minutes after the lamp starts and once a day, while the lamp runs.
+[Unit]
+Description=lampOS, the old voice's records of talks, once a day
+PartOf=pai.target
+ConditionPathExists=!/var/lib/pai/voice/onboarding/old-talks-done
+ConditionPathExists=/var/lib/pai-setup/done
+
+[Timer]
+OnActiveSec=10min
+OnUnitActiveSec=1d
+AccuracySec=10min
+Unit=pai-setup-old-talks.service
+
+[Install]
+WantedBy=pai.target
