@@ -293,7 +293,7 @@ pub struct RingLight {
 
 /// A shown request's pattern, and its asker and light, so that only a new
 /// one starts it again, and since when on the ring's clock: none until a
-/// resting frame draws it.
+/// resting frame draws it, but for one that goes with an act's beat.
 struct Moving {
     source: String,
     light: Light,
@@ -640,7 +640,8 @@ impl RingLight {
                     source: source.to_owned(),
                     light: light.clone(),
                     pattern,
-                    since_us: None,
+                    // An act's beat runs on the head's time, also under the face of a voice that speaks.
+                    since_us: pattern.beat_ms.map(|_| now_us),
                 });
             }
             let light = shown.map(|request| &request.light);
@@ -1662,6 +1663,7 @@ mod tests {
                 kind,
                 period_ms,
                 low: 1,
+                beat_ms: None,
             });
             asked
         };
@@ -1690,6 +1692,17 @@ mod tests {
         at += TEST_HOLDS_US;
         looked(&mut ring, &mut at);
         assert_eq!(ring.pattern().unwrap().1, since);
+        // With an act's beat it goes from when it was asked, whatever face is over it: the head moves already.
+        let mut with_an_act = breath.clone();
+        with_an_act.pattern.as_mut().unwrap().beat_ms = Some(1_200);
+        glows.publish_json(4, &with_an_act).unwrap();
+        looked(&mut ring, &mut at);
+        ring.drew(at, false);
+        let (pattern, since) = ring.pattern().expect("under a voice too");
+        assert_eq!(pattern.beat_ms, Some(1_200));
+        looked(&mut ring, &mut at);
+        ring.drew(at, true);
+        assert_eq!(ring.pattern().unwrap().1, since, "and goes on at rest");
         // Given back: steady again.
         glows
             .publish_json(4, &with("skill:calm", 0, PatternKind::Breathe, 6_000))
@@ -2005,6 +2018,7 @@ mod tests {
             kind: PatternKind::Breathe,
             period_ms: 10_000,
             low: 2,
+            beat_ms: None,
         });
         glows.publish_json(2, &evening).unwrap();
         // Until the ring has taken the request off the bus, on the clock it

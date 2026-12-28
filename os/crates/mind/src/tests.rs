@@ -17657,6 +17657,7 @@ fn what_waits_for_the_voice_beside_an_answer_is_read_off_the_bus() {
         cause: None,
         what: None,
         since_us: 1,
+        beat: None,
     };
     let story = held("h-1.2-3", Some("h-1.2-3"));
     let part = held("d-1-s1", Some("h-1.2-3"));

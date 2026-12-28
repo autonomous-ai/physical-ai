@@ -357,14 +357,16 @@ fn arc(person: &Light, clock_id: &str, now_us: u64) -> Option<ActRequest> {
         kind: PatternKind::Pulse,
         period_ms: LightPattern::PULSE_DEFAULT_MS,
         low: 1,
+        beat_ms: None,
     };
     // At the lowest nobody would see it.
     let light = Light {
         level: person.level.max(LightPattern::PULSE_LEAST_LEVEL),
         ..person.clone()
     };
-    let id = glow::ask_id(CAUSE, clock_id, now_us);
-    let ask = glow::ask(id, CAUSE, now_us, &light, Some(pattern), None, ARC_US);
+    let cause = ActRequest::WAITS;
+    let id = glow::ask_id("waits", clock_id, now_us);
+    let ask = glow::ask(id, cause, now_us, &light, Some(pattern), None, ARC_US);
     person.on.then_some(ask)
 }
 
@@ -461,6 +463,7 @@ fn point(clock_id: &str, now_us: u64, standing: Option<&Light>) -> ActRequest {
         kind: PatternKind::Circle,
         period_ms: LightPattern::CIRCLE_DEFAULT_MS,
         low: 1,
+        beat_ms: None,
     };
     let id = glow::ask_id("thinks", clock_id, now_us);
     glow::ask(
@@ -904,6 +907,7 @@ mod tests {
         );
         assert_eq!(ask.action.args["level"], 2);
         assert_eq!(ask.action.args["pattern"]["kind"], "pulse");
+        assert_eq!(ask.cause.as_deref(), Some(ActRequest::WAITS));
         ask.check().unwrap();
         // They look up from their page, and get it for an answer; and as they come back.
         let here = |someone, joined| Presence {
@@ -948,6 +952,7 @@ mod tests {
         assert!(step(80 * S, &Said::default(), here(false, false), false).is_none());
         let (_, ask) = step(90 * S, &Said::default(), here(true, false), false).unwrap();
         assert!(!ask.action.args.contains_key("pattern"));
+        assert_eq!(ask.cause.as_deref(), Some(CAUSE));
     }
 
     /// Nothing of it over a light they put out, under a hold, or in an empty room; it is seen once that is over.

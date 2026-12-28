@@ -187,6 +187,7 @@ impl Feeling {
                     kind: PatternKind::Breathe,
                     period_ms,
                     low,
+                    beat_ms: None,
                 }),
             ),
             None => (low, None),

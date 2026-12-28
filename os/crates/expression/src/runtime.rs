@@ -781,6 +781,10 @@ impl Service {
             let around = crate::held::Around {
                 talks: says || self.engine.talks(began),
                 says,
+                acts: self
+                    .head
+                    .as_ref()
+                    .is_some_and(|head| head.beat(began).is_some()),
                 line: view.and_then(|view| {
                     let line =
                         crate::notice::call(view).or_else(|| crate::notice::line_for_it(view))?;
@@ -1026,7 +1030,8 @@ impl Service {
                 eprintln!("pai-expression: a feeling asks for {}", ask.action.what);
                 account(&mut self.counts, asks.publish_json(at_us, &ask));
             }
-            let may = if paused || self.unplug.as_ref().is_some_and(|unplug| unplug.latched) {
+            let latched = self.unplug.as_ref().is_some_and(|unplug| unplug.latched);
+            let may = if paused || latched {
                 crate::glow::May::default()
             } else {
                 self.engine.may_glow()
@@ -1037,6 +1042,7 @@ impl Service {
                 felt.map(|felt| felt.dials()),
                 may,
                 self.engine.person_light(),
+                self.head.as_ref().and_then(|head| head.beat(at_us)),
             ) {
                 account(&mut self.counts, asks.publish_json(at_us, &ask));
             }

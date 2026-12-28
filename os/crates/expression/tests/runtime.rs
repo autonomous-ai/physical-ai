@@ -1501,7 +1501,9 @@ mod feeling_light {
                 ask.check().unwrap();
                 if matches!(ask.action.kind, ActionKind::Act | ActionKind::Body) {
                     self.acts.push(ask);
-                } else if ask.cause.as_deref() == Some(notice::CAUSE) {
+                } else if [Some(notice::CAUSE), Some(ActRequest::WAITS)]
+                    .contains(&ask.cause.as_deref())
+                {
                     lifts += 1;
                 } else {
                     asks.push(ask);
@@ -1894,6 +1896,99 @@ mod feeling_light {
         assert!(!asked(&steps).is_empty() && steps.iter().all(|step| step.head.is_some()));
         lamp.run(4);
         assert!(asked(&lamp.run(3)).is_empty(), "its breath is over");
+    }
+
+    /// Through the program: somebody speaks into what it says. Its voice stands still for them, and as it says on no new move and
+    /// no second light is asked for.
+    #[test]
+    fn a_feeling_goes_on_with_the_words_it_was_said_with() {
+        let listens = |lamp: &mut Lamp| {
+            (lamp.state, lamp.still) = (Voice::Listening, true);
+            lamp.line_since = Some(lamp.now_us);
+            lamp.run(2);
+            (lamp.still, lamp.line_since) = (false, None);
+        };
+        // A light somebody works by was lifted for it before the words: not once more as they go on, nor after them.
+        let mut lamp = Lamp::new(NOON);
+        lamp.own_light = Some(Light::new(true, "white", 4).unwrap());
+        lamp.run(1);
+        let mut steps = lamp.feel(json!({"id": "t-1", "kind": "happy"}));
+        steps.extend(lamp.run(1));
+        assert_eq!(asked(&steps).len(), 1);
+        lamp.state = Voice::Speaking;
+        lamp.run(2);
+        listens(&mut lamp);
+        lamp.state = Voice::Speaking;
+        let mut steps = lamp.run(2);
+        assert_eq!(steps.last().unwrap().felt, Some(FeltKind::Happy));
+        lamp.state = Voice::Resting;
+        steps.extend(lamp.run(3));
+        assert!(asked(&steps).is_empty());
+    }
+
+    /// Through the program: an act with a beat has the head, and the feeling's light is asked for with that beat, for as long as
+    /// the act goes on. Then the light is the feeling's own again, or over.
+    #[test]
+    fn the_ring_goes_in_the_beat_of_the_act() {
+        let act = |beat: Option<u32>| {
+            let beat = beat.map(|every| json!({"every_ms": every, "since_us": 1}));
+            let mut held = json!({"id": "a-1", "from": "thought", "kind": "act", "what": "happy_wiggle", "since_us": 1});
+            if let Some(beat) = beat {
+                held["beat"] = beat;
+            }
+            let queue = json!({"now": held, "waiting": []});
+            serde_json::from_value::<ActNow>(
+                json!({"head": queue, "voice": {"now": null, "waiting": []},
+                "skills": {"now": null, "waiting": []}}),
+            )
+            .ok()
+        };
+        let beats = |steps: &[Step]| {
+            let of = |ask: &&ActRequest| {
+                ask.action
+                    .args
+                    .get("pattern")
+                    .map(|made| made["beat_ms"].clone())
+            };
+            asked(steps).iter().filter_map(of).collect::<Vec<_>>()
+        };
+        // Its own there-and-back; and a quick one's two to a beat.
+        for (every, told) in [(1_292, 1_292), (400, 800)] {
+            let mut lamp = Lamp::new(NOON);
+            lamp.run(1);
+            lamp.feel(json!({"id": "t-1", "kind": "happy"}));
+            assert!(beats(&lamp.run(1)).iter().all(Value::is_null), "no act yet");
+            lamp.turns = act(Some(every));
+            lamp.run(1);
+            let steps = lamp.run(8);
+            assert!(steps.iter().all(|step| step.felt == Some(FeltKind::Happy)));
+            let said = beats(&steps);
+            assert!(
+                said.len() >= 8 && said.iter().all(|beat| *beat == told),
+                "{said:?}"
+            );
+            lamp.turns = Some(ActNow::default());
+            lamp.run(1);
+            let after = lamp.run(3);
+            assert!(
+                after.iter().all(|step| step.felt.is_none()),
+                "it goes with the act"
+            );
+            assert!(asked(&after).is_empty());
+        }
+        // A sadness only breathes, at its own pace, and stays with the act all the same.
+        let mut lamp = Lamp::new(NOON);
+        lamp.turns = act(Some(1_760));
+        lamp.feel(json!({"id": "t-1", "kind": "sad"}));
+        let steps = lamp.run(12);
+        assert!(beats(&steps).iter().all(Value::is_null));
+        assert!(steps.last().unwrap().felt.is_some());
+        // One without a beat changes nothing.
+        let mut lamp = Lamp::new(NOON);
+        lamp.turns = act(None);
+        lamp.feel(json!({"id": "t-1", "kind": "happy"}));
+        assert!(beats(&lamp.run(3)).iter().all(Value::is_null));
+        assert!(lamp.run(6).last().unwrap().felt.is_none());
     }
 
     /// Through the program: work that waits for them is seen once, after the lamp's own words; and while it looks something

@@ -5,7 +5,7 @@
 use pai_bus::service::{Request, Server};
 use pai_bus::{Bus, Writer};
 use pai_msgs::{
-    FeelAsk, Felt, FeltKind, FeltStrength, Mood, MoodBreath, mood_pace, plain_breath_phase,
+    Dials, FeelAsk, Felt, FeltKind, FeltStrength, Mood, MoodBreath, mood_pace, plain_breath_phase,
 };
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -40,6 +40,8 @@ pub struct Around<'a> {
     pub talks: bool,
     /// It has begun to say something that isn't over: also between two phrases, and while it stands still for somebody.
     pub says: bool,
+    /// The head makes an act that has a beat, and brings no light of its own (`act/now`): the ring goes with it.
+    pub acts: bool,
     /// The newest line said to the lamp, by its id, and since when it is as it is: being said, or over (`hearing/turn`).
     pub line: Option<(&'a str, Option<u64>)>,
     /// Whether somebody is there. None: not known.
@@ -57,8 +59,10 @@ pub struct Held {
     waits: Option<FeelAsk>,
     /// What it last felt, once that has gone by itself: named again with nothing new, it is no new feeling.
     gone: Option<(FeltKind, FeltStrength)>,
-    /// The words the lamp says now are said calmly: that is its feeling, until they are over.
-    calm_words: bool,
+    /// The words the lamp says now are said calmly: that is its feeling until they are over. Until when, as a feeling's.
+    calm_words: Option<u64>,
+    /// While an act keeps it: when its own breath is over.
+    after_act_us: Option<u64>,
     /// When somebody began a line over the lamp's own words: it listens once they are over.
     begun_us: Option<u64>,
     /// The last line somebody said to the lamp, and whether somebody was there.
@@ -74,7 +78,8 @@ impl Held {
             of: None,
             waits: None,
             gone: None,
-            calm_words: false,
+            calm_words: None,
+            after_act_us: None,
             begun_us: None,
             line: None,
             someone: None,
@@ -113,7 +118,12 @@ impl Held {
             None => {
                 // A step doesn't end what a line named. What a line says calmly is calm in the ring too, whoever felt
                 // something before. A test may always clear it.
-                self.calm_words |= talk;
+                if talk {
+                    // A remark's calm is named before its first word, as its feeling is.
+                    self.calm_words = Some(
+                        now_us.saturating_add(crate::glow::breath_us(Dials::new(0.5, 0.0, 0.0))),
+                    );
+                }
                 if ask.id.is_some()
                     && !talk
                     && let Some(felt) = &self.felt
@@ -150,10 +160,10 @@ impl Held {
             .clone()
             .unwrap_or_else(|| format!("{}{now_us}", FeelAsk::STEP));
         let own = !talk && ask.id.is_some();
-        if own && self.calm_words {
+        if own && self.calm_words.is_some() {
             return Err(TOO_SOON);
         }
-        self.calm_words = false;
+        self.calm_words = None;
         if own
             && (self.gone).is_some_and(|(gone, strength)| gone == kind && ask.strength <= strength)
         {
@@ -222,14 +232,24 @@ impl Held {
         if line.is_some() || came {
             self.gone = None;
         }
-        self.calm_words &= around.talks;
+        self.calm_words = self.calm_words.and_then(|until_us| match until_us {
+            _ if around.talks => Some(NOT_YET_US),
+            NOT_YET_US => None,
+            until_us => (now_us < until_us).then_some(until_us),
+        });
         let Some(felt) = self.felt.as_mut() else {
             return;
         };
+        let breath_us = now_us.saturating_add(crate::glow::breath_us(felt.dials()));
         if around.talks {
+            (felt.until_us, self.after_act_us) = (NOT_YET_US, None);
+        } else if around.acts {
+            // Its breath runs on under the act, and it goes with the act where that is the longer.
+            let ends_us = Some(felt.until_us).filter(|until_us| *until_us != NOT_YET_US);
+            self.after_act_us = ends_us.or(self.after_act_us).or(Some(breath_us));
             felt.until_us = NOT_YET_US;
         } else if felt.until_us == NOT_YET_US {
-            felt.until_us = now_us.saturating_add(crate::glow::breath_us(felt.dials()));
+            felt.until_us = self.after_act_us.take().unwrap_or(breath_us).max(now_us);
         }
     }
 
@@ -399,6 +419,7 @@ mod tests {
     const TALKS: Around = Around {
         talks: true,
         says: true,
+        acts: false,
         line: None,
         someone: None,
     };
@@ -499,6 +520,52 @@ mod tests {
         }
     }
 
+    /// A calm remark is named before its first word too, and what the thinking feels waits for its last.
+    #[test]
+    fn a_calm_remark_is_calm_from_its_first_word() {
+        let mut held = Held::new(S);
+        assert_eq!(held.asked(&spoken("calm"), S), Ok(None));
+        goes_on(&mut held, (S, 3 * S), Around::default());
+        goes_on(&mut held, (3 * S, 10 * S), TALKS);
+        assert!(!mind(&mut held, "playful", "small", "t-1", 10 * S));
+        goes_on(&mut held, (10 * S, 20 * S), TALKS);
+        assert_eq!(kind(&held), None);
+        goes_on(&mut held, (20 * S, 21 * S), Around::default());
+        assert_eq!(kind(&held), Some(FeltKind::Playful));
+        // One that was named and never said holds nothing back for longer than a breath.
+        let mut held = Held::new(S);
+        held.asked(&spoken("calm"), S).unwrap();
+        assert!(!mind(&mut held, "playful", "small", "t-1", 2 * S));
+        goes_on(&mut held, (2 * S, 12 * S), Around::default());
+        assert!(held.calm_words.is_none());
+    }
+
+    /// An act with a beat goes on after the words: the feeling stays with it, and goes with its end, or a breath after the words
+    /// where that is later. A short act takes nothing away.
+    #[test]
+    fn a_feeling_stays_for_as_long_as_its_act() {
+        let acts = Around {
+            acts: true,
+            ..Around::default()
+        };
+        let breath = crate::glow::breath_us(FeltKind::Happy.dials());
+        for (act_us, ends_us) in [(9 * S, 9 * S), (2 * S, breath)] {
+            let mut held = Held::new(S);
+            held.asked(&spoken("happy"), S).unwrap();
+            goes_on(&mut held, (S, 10 * S), TALKS);
+            goes_on(&mut held, (10 * S, 10 * S + act_us), acts);
+            assert_eq!(kind(&held), Some(FeltKind::Happy), "{act_us}");
+            let over = 10 * S + ends_us;
+            if act_us < ends_us {
+                let until = (10 * S + act_us, over - S / 10);
+                goes_on(&mut held, until, Around::default());
+                assert_eq!(kind(&held), Some(FeltKind::Happy));
+            }
+            goes_on(&mut held, (over, over + S / 10), Around::default());
+            assert_eq!(kind(&held), None, "{act_us}");
+        }
+    }
+
     /// Somebody begins a line while the lamp speaks, and it says on: the words keep the feeling they are said with, and the
     /// thinking's own doesn't come between (55 of 75 times that one went in the middle of a reply, 28 Dec). With the last
     /// word it listens.
@@ -510,7 +577,7 @@ mod tests {
             talks: says,
             says,
             line: Some((id, Some(3 * S))),
-            someone: None,
+            ..Around::default()
         };
         goes_on(&mut held, (S, 3 * S), TALKS);
         goes_on(&mut held, (3 * S, 9 * S), line("l-2", true));
@@ -546,7 +613,7 @@ mod tests {
                 talks: says,
                 says,
                 line: Some(("l-2", Some(3 * S))),
-                someone: None,
+                ..Around::default()
             };
             goes_on(&mut held, (S, 3 * S), TALKS);
             goes_on(&mut held, (3 * S, 4 * S), over(true));
@@ -569,7 +636,7 @@ mod tests {
             talks: true,
             says: false,
             line: Some((id, Some(began))),
-            someone: None,
+            ..Around::default()
         };
         goes_on(&mut held, (5 * S, 6 * S), line("l-2", 3 * S));
         assert_eq!(kind(&held), Some(FeltKind::Happy));
