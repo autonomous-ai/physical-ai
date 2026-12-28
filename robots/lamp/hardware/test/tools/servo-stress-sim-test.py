@@ -189,6 +189,8 @@ check("   and it is up again before it folds", down(torq, pos), (torq, pos))
 rc, out, torq, pos = run("none", "6", {**FASTEST, "SERVO_STRESS_TALL": "straight"})
 top = [p for _, p in run.track if abs(p[2] - HOME[2] - 1064) < 40 and abs(p[3] - HOME[3] - 1239) < 40]
 check("   with the arm too: straight up, then the tall pose, and folded at the end", rc == 0 and len(top) > 200 and max(p[3] for _, p in run.track) >= HOME[3] + 1830 and down(torq, pos), (verdict(out), len(top)))
+rc, out, torq, pos = run("none", "4", {**FASTEST, "SERVO_STRESS_TALL": "straight", "SERVO_STRESS_RAMP": "1000:15,2000:30,3400:50", "SERVO_STRESS_RAMP_SECS": "40"})
+check("   in steps of one's own, slowly up to full speed", rc == 0 and "now 2000" in out and "now 3400" in out, verdict(out))
 for at in (95, 97, 99):      # the head is at another place of its nod each time
     rc, out, torq, pos = run("jam", "6", FASTEST, at=at)
     check(f"   the base meets something at {at} s: stops, folded and let go", rc == 1 and "on a full-range swing" in verdict(out) and down(torq, pos), (verdict(out), torq, pos))

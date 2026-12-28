@@ -878,6 +878,12 @@ def swing(at):
 
 
 ramp = [s for s in (600, 1200, 2000) if s < ALL_SPEED] + [ALL_SPEED] if FAST else [ALL_SPEED]
+# SERVO_STRESS_RAMP=1000:15,1400:20,...: speed:acceleration steps of one's own, SERVO_STRESS_RAMP_SECS each (kyle-aus, 28 Dec: "increase speed slowly
+# from mid speed to max speed, i will hold and watch")
+STEPS = [tuple(int(v) for v in x.split(":")) for x in os.environ.get("SERVO_STRESS_RAMP", "").split(",") if x] if FAST else []
+if STEPS:
+    ramp[:] = [s for s, _ in STEPS]; RAMP_SECS = float(os.environ.get("SERVO_STRESS_RAMP_SECS", "20"))
+ACC_AT = dict(STEPS)
 ramp_was = [ramp[0]]
 
 
@@ -893,11 +899,11 @@ def all_at_once(secs):
     def lift():
         step[0] = (step[0] + 1) % len(ALL_ARM); there.clear()
         for sid, up in zip((2, 3), ALL_ARM[step[0]]):
-            to[sid] = FOLD[sid] + up; goal(sid, to[sid], ramp[0], ALL_ACCEL); since[sid] = time.time(); was[sid] = (None, 0.0)
+            to[sid] = FOLD[sid] + up; goal(sid, to[sid], ramp[0], ACC_AT.get(ramp[0], ALL_ACCEL)); since[sid] = time.time(); was[sid] = (None, 0.0)
 
     def turn(sid):
         lo, hi = span[sid]; to[sid] = lo if to.get(sid) == hi else hi
-        goal(sid, to[sid], ramp[0], ALL_ACCEL); since[sid] = time.time(); was[sid] = (None, 0.0)
+        goal(sid, to[sid], ramp[0], ACC_AT.get(ramp[0], ALL_ACCEL)); since[sid] = time.time(); was[sid] = (None, 0.0)
     if ARM_STILL and 5 in span:    # up first: the way down is long, and the arm is at the high stand already
         to[5] = span[5][1]
     if cyc[0] % 2 and 1 in span:   # every other round the base starts to the other side, so the arm is up on both
