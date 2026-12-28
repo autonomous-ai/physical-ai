@@ -3,6 +3,7 @@
 some minutes. No model is asked, nothing is written, and no word of what the thing is is printed: times, degrees and reasons alone.
 
     python3 -B -I one_thing.py [--day YYYY-MM-DD] --from HH:MM --to HH:MM FILE...
+    python3 -B -I one_thing.py --sums [--day YYYY-MM-DD] --from HH:MM --to HH:MM FILE...      hours of it, as counts alone
     python3 -B -I one_thing.py --test
 
 FILE: `bus.jsonl` or `pai-bus record`, packed or not; of it `body/gaze_command` (what `pai-attention` tells the body: a thing, and which look at it), `mind/state` (`attends`),
@@ -14,6 +15,7 @@ thing that stands still has one direction in the room, however the head turns.
 What each would ask for, written before the run:
 - the direction in the room stays within 10 degrees, and the head goes to and fro between it and where it rests: it is let go of and taken up again (`pai-attention`, or who says `attends`)
 - the direction itself jumps by more than 10 degrees from look to look: it is found somewhere else each time (`where.md`, `find.rs`)
+  **Bar: of the looks more at one thing under one name, 1 in 20 at most lies elsewhere**
 - the direction stays, and the base goes elsewhere than there and home: the reckoning is wrong (`pai-body`, the acts team's)
 """
 import argparse, base64, bisect, collections, datetime, gzip, json, math, re  # noqa: E401
@@ -59,11 +61,11 @@ def story(rows):
     times = [at for at, _ in base]
     then = lambda at: base[max(bisect.bisect_right(times, at) - 1, 0)][1] if base else None  # noqa: E731
     commands = any(topic == GAZE for _, topic, _ in rows)
-    out, held, look, step, why = [], False, None, None, None
+    out, held, look, step, why, named = [], False, None, None, None, None
 
     def found(at, x, age):
         was = then(at - age)
-        out.append((at, "look", {"aside": x, "age": age, "base then": was, "base now": then(at)}))
+        out.append((at, "look", {"aside": x, "age": age, "base then": was, "base now": then(at), "of": named}))
     for at, topic, body in rows:
         if topic == GAZE:
             thing = body.get("thing")
@@ -75,6 +77,7 @@ def story(rows):
             held = bool(thing)
         elif topic == MIND:
             said = body.get("attends") or {}
+            named = said.get("step") if said.get("to") == "thing" else named
             now = (said.get("to"), said.get("step"))
             if now != step:
                 out.append((at, f"attends to {said.get('to') or 'nothing named'}", {"a new step": True}))
@@ -105,6 +108,35 @@ def sign(told):
         rooms = sorted(facts["base then"] + way * facts["aside"] * HALF for _, what, facts in told if what == "look" and facts["base then"] is not None)
         spread[way] = rooms[len(rooms) * 9 // 10] - rooms[len(rooms) // 10] if rooms else 0
     return min(spread, key=spread.get)
+
+
+def sums(told, way):
+    """Of the looks at a thing: how often it lies elsewhere in the room than at the look before, under the same name and under a new one; and how often it's let go of
+    and looked at again within three seconds."""
+    did, last, gone = collections.Counter(), None, None
+    for at, what, facts in told:
+        if what == "look" and facts["base then"] is not None:
+            room = facts["base then"] + way * facts["aside"] * HALF
+            did["looks"] += 1
+            did["let go of, and a look again within 3 s"] += gone is not None and at - gone <= 3000
+            if last and at - last[2] <= 30_000:
+                name = "under the same name" if last[1] == facts["of"] else "under a new name"
+                did[f"a look more {name}"] += 1
+                did[f"elsewhere in the room, {name}"] += abs(room - last[0]) > SAME
+            last, gone = (room, facts["of"], at), None
+        elif what == "let go":
+            gone = at
+            did["let go"] += 1
+        elif what == "turns":
+            did["turns of the base"] += 1
+    hours = max((told[-1][0] - told[0][0]) / 3.6e6, 1e-9) if told else 1
+    print(f"| in {hours:.1f} hours | times | an hour |\n|---|---:|---:|")
+    for what in ("looks", "let go", "let go of, and a look again within 3 s", "a look more under the same name", "elsewhere in the room, under the same name", "a look more under a new name",
+                 "elsewhere in the room, under a new name", "turns of the base"):
+        print(f"| {what} | {did[what]} | {did[what] / hours:.0f} |")
+    same, jumped = did["a look more under the same name"], did["elsewhere in the room, under the same name"]
+    print(f"\n- one thing under one name lies in another direction of the room at {jumped} of {same} looks more · bar 1 in 20: {'nothing to say' if same < 20 else 'held' if jumped * 20 <= same else '**missed**'}")
+    return did
 
 
 def show(told, way):
@@ -154,12 +186,21 @@ def test():
     told = story(play([20, -20, 20]))
     did = show(told, 1)
     assert (did["looks"], did["elsewhere than before"], did["let go"], did["turns"]) == (3, 2, 0, 3), did
+    # The same, and the sums: said by one step the thing lies elsewhere; by another it was named anew.
+    for steps, wants in ((("s-1", "s-1", "s-1"), (2, 0)), (("s-1", "s-2", "s-3"), (0, 2))):
+        rows = play([20, -20, 20])
+        rows += [(1_000_000 + n * 2000 + 850, MIND, {"at_us": 1, "attends": {"to": "thing", "step": step}}) for n, step in enumerate(steps)]
+        did = sums(story(sorted(rows, key=lambda one: one[0])), 1)
+        assert (did["elsewhere in the room, under the same name"], did["elsewhere in the room, under a new name"]) == wants, did
+    did = sums(story(play([20, 20, 20], letting_go=True)), 1)
+    assert (did["let go"], did["let go of, and a look again within 3 s"], did["elsewhere in the room, under the same name"]) == (3, 2, 0), did
     print("\ntest: green")
 
 
 def main():
     ask = argparse.ArgumentParser()
     ask.add_argument("--test", action="store_true")
+    ask.add_argument("--sums", action="store_true")
     ask.add_argument("--day")
     ask.add_argument("--from", dest="since")
     ask.add_argument("--to")
@@ -174,7 +215,7 @@ def main():
     told = story(rows)
     way = sign(told)
     print(f"To the right in the picture is {'more' if way > 0 else 'less'} of the base's degrees, as the directions lie closer together so.\n")
-    show(told, way)
+    (sums if args.sums else show)(told, way)
 
 
 if __name__ == "__main__":
