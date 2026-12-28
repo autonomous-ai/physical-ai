@@ -97,8 +97,13 @@ impl Kept {
 
 fn digest_of(sound: &[i16]) -> [u8; 32] {
     let mut digest = Sha256::new();
-    for &sample in sound {
-        digest.update(sample.to_le_bytes());
+    // In blocks: the same digest as two bytes at a time, without a call for each sample.
+    let mut bytes = [0u8; 1024];
+    for part in sound.chunks(bytes.len() / 2) {
+        for (to, sample) in bytes.chunks_exact_mut(2).zip(part) {
+            to.copy_from_slice(&sample.to_le_bytes());
+        }
+        digest.update(&bytes[..part.len() * 2]);
     }
     digest.finalize().into()
 }
