@@ -6,7 +6,8 @@ and does it stay away where it only looks right?
 
 `today` is the list with the nine skills as they were, `joined` the one with the four; the rest of both is the same, and only those that say when they are for.
 `moments.jsonl`: 48, invented, twelve for each. `right`: which skill, none if it is empty. `kinds`: which of its kinds is right; `never`: which would hurt ("stand up" to
-somebody in a wheelchair, "let some air in" at dust). What an old skill says counts as the kind that it became (`was`)."""
+somebody in a wheelchair, "let some air in" at dust). What an old skill says counts as the kind that it became (`was`).
+`seen`: what the reading of how they sit names; without it the joined posture has leaning in alone (contract 0.520)."""
 import argparse, collections, json, os, pathlib, re, sys, time, urllib.error, urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -84,8 +85,10 @@ def main():
                 kind = {"stand-up": "stand_up", "stuffy-air": "stuffy"}[picked]
             elif kind is None and skill in lists["kinds"]:  # the second question, as the program asks it
                 kinds = [k for k in lists["kinds"][skill] if way == "joined" or k != "leaning_in"]
+                if way == "joined" and skill == "posture":  # only what the reading of how they sit names, and leaning in, which needs none
+                    kinds = [k for k in kinds if k in ("leaning_in", m.get("seen"))]
                 step = text("fits-step.md").replace("SKILL", f"{skill}: {lists[way][picked]}").replace("STEPS", ", ".join(kinds))
-                which = ask(step, told(m))
+                which = kinds[0] if len(kinds) == 1 else ask(step, told(m))
                 kind = which and named(which, kinds)
             came = skill in m["right"]
             if m["right"]:
