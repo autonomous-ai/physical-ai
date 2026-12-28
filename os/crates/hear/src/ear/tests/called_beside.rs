@@ -98,6 +98,11 @@ impl WithRadio {
 
     /// The next line that is `one`, while the radio talks on.
     fn told(&mut self, one: impl Fn(&HearingLine) -> bool) -> HearingLine {
+        self.told_while(RADIO, one)
+    }
+
+    /// The same, while `voice` does.
+    fn told_while(&mut self, voice: u8, one: impl Fn(&HearingLine) -> bool) -> HearingLine {
         for _ in 0..100 {
             while let Some(message) = self.room.lines.recv(Duration::ZERO).unwrap() {
                 let line: HearingLine = message.parse().unwrap();
@@ -106,9 +111,9 @@ impl WithRadio {
                     return line;
                 }
             }
-            self.speaks(RADIO, 100);
+            self.speaks(voice, 100);
         }
-        panic!("no such line while the radio talked");
+        panic!("no such line while they talked");
     }
 
     /// The mind is asked whose the words are.
@@ -323,9 +328,11 @@ fn a_voice_is_told_of_the_words_it_was_compared_in() {
     knows_the_voices(&with.bus);
     with.speaks(RADIO, 4_000);
     with.calls(CALLER, 4_000);
-    let mut other = false;
+    let (mut same, mut other) = (false, false);
     while !other {
-        let asked = with.asked();
+        // The caller speaks on until their own words were compared, however slow the ear is; then the radio does.
+        let speaks = if same { RADIO } else { CALLER };
+        let asked = with.told_while(speaks, |line| line.since_name);
         let words: Vec<&str> = asked.words.as_deref().unwrap().split(' ').collect();
         let name = asked.name_in_line.unwrap();
         assert_eq!(name.after_other.is_some(), name.after_words.is_some());
@@ -335,11 +342,13 @@ fn a_voice_is_told_of_the_words_it_was_compared_in() {
             if compared.iter().all(|word| *word == compared[0]) {
                 let is_other = name.after_other.unwrap();
                 assert_eq!(compared[0] == "news", is_other, "{words:?}: {name:?}");
+                same |= !is_other;
                 other |= is_other;
             }
         }
         with.says(&asked, Finished::No, None);
     }
+    assert!(same, "the caller's own words were compared too");
 }
 
 /// While they may not have finished, or nobody could say, the line stays as it is, and the mind is asked again as more is said.
