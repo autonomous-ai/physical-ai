@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Does it answer like a good friend: small talk, a sad moment, a joke, a long talk? What was said and what the lamp answered, side by side, to be read by hand.
 
-    python3 -B sheet.py FOLDER... > sheet.txt      played `friend24.json` or `long40.json`: cases.jsonl.gz and bus.jsonl.gz (or lamp/voice_line.jsonl) in each
+    python3 -B sheet.py FOLDER... > sheet.txt      played `friend24.json` or `long40.json`: cases.jsonl and bus.jsonl or lamp/voice_line.jsonl in each, packed or not
     python3 -B sheet.py --count sheet.txt          what the marks add up to
 
 The lines are made up, so sheet and answers may be shown; a line of somebody in the room never gets into it: only what was played, and what the lamp said between
@@ -20,20 +20,27 @@ import os
 import sys
 
 
-def said(folder):
-    path = f"{folder}/lamp/voice_line.jsonl"
-    if os.path.exists(path):
-        for text in open(path):
-            one = json.loads(text)
-            if "payload_b64" in one:
-                yield one["header"]["at_unix_ms"], json.loads(base64.b64decode(one["payload_b64"])).get("text", "")
-        return
-    for text in gzip.open(f"{folder}/bus.jsonl.gz", "rt"):
-        one = json.loads(text)
-        if one.get("t") == "voice/line":
-            yield one["at"], one["b"].get("text", "")
-        elif one.get("header", {}).get("topic") == "voice/line":
-            yield one["header"]["at_unix_ms"], json.loads(base64.b64decode(one["payload_b64"])).get("text", "")
+def rows(folder, name):
+    """Each row of one file of the record, packed or not."""
+    path = f"{folder}/{name}"
+    with open(path) if os.path.exists(path) else gzip.open(path + ".gz", "rt") as file:
+        for text in file:
+            try:
+                yield json.loads(text)
+            except ValueError:
+                return  # The last row of a list that still plays.
+
+
+def told(folder, topic):
+    """When and what was said on `topic`: from its own file, or out of the whole bus."""
+    own = f"lamp/{topic.replace('/', '_')}.jsonl"
+    alone = any(os.path.exists(f"{folder}/{own}{end}") for end in ("", ".gz"))
+    for one in rows(folder, own if alone else "bus.jsonl"):
+        if "payload_b64" in one:
+            if alone or one["header"].get("topic") == topic:
+                yield one["header"]["at_unix_ms"], json.loads(base64.b64decode(one["payload_b64"]))
+        elif one.get("t") == topic:
+            yield one["at"], one["b"]
 
 
 def main(args):
@@ -47,8 +54,8 @@ def main(args):
             print(f"{kind}: {some['y']} of {sum(some.values())}  " + " ".join(f"{mark}:{many}" for mark, many in some.items() if mark != "y"))
         return
     for folder in args:
-        lines = sorted(said(folder))
-        cases = [json.loads(text) for text in gzip.open(f"{folder}/cases.jsonl.gz", "rt")]
+        lines = sorted((at, body.get("text", "")) for at, body in told(folder, "voice/line"))
+        cases = list(rows(folder, "cases.jsonl"))
         for case, after in zip(cases, cases[1:] + [None]):
             begins = case["said"][0]["from"]
             ends = after["said"][0]["from"] if after else case["z"]
