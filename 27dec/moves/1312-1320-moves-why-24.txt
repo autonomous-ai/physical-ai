@@ -1,0 +1,11 @@
+NO  1 · sip-of-water · right (long sitting, full glass untouched, natural pause) · 'quiet-focus: they\'ve just set down the mouse after finishing "the first half" and leaned back — a warm word on a chunk done, and a beat before the next, fits be'
+NO  3 · meal-check · right (dinner time, no food for hours, chapter finished) · 'quiet-focus: They\'ve just closed the textbook and capped the marker, head up from a long stretch — "one chapter down" is worth a warm word.'
+NO  11 · meal-check · right (dinner time, last food at 13:10, work finished) · 'quiet-focus: They\'ve just said "finally sent" and lifted their head from six and a half hours of work — that\'s the moment for a warm "nicely done," not another '
+ok  13 · meal-check · right (lunch time, no food all morning, has paused) · "meal-check: it's past one, you haven't seen them eat in almost five hours, and they've just remarked at how late it is — a good moment to ask warmly whether the"
+NO  18 · meal-check · right (dinner time, no food for over four hours, puzzle done) · "quiet-focus: They just set the last piece of a thousand-piece jigsaw and their head is up — that's the moment for a warm word about it well done."
+NO  21 · meal-check · right (lunch time, no gap since ten, calls over) · 'quiet-focus: their head has just come up off four calls with no gap, and that stretch is nicely done.'
+NO  34 · sip-of-water · right (over two hours without a drink, cards finished) · "quiet-focus: the last card is down, the stack squared, and they've said it all came out right — their head is up from a good long stretch, and it deserves a wor"
+NO  37 · meal-check · right (lunch time, no food all morning, both free now) · "comfort-break: the visitor's gone, papers are put away, and they've just said they're free until three — the work is done and a break is genuinely theirs now."
+sip-of-water {'comes': 0, 'comes of': 2, 'another just as right': 0}
+meal-check {'comes': 1, 'comes of': 6, 'another just as right': 0, 'which meal right': 1, 'which meal': 1}
+calls that failed: 0
