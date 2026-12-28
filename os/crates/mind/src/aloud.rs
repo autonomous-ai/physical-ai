@@ -219,6 +219,18 @@ pub(crate) fn leaves(mind: &Mind, heard: HearingLine) -> Option<String> {
     mind.leaves(&line, world.as_ref())
 }
 
+/// Has `asked` say whether `heard`, as it stands at a pause or at its end, is the rest of the line answered now
+/// ([`Mind::ask_if_it_is_the_rest`]). Blocking.
+pub(crate) fn ask_if_it_is_the_rest(
+    mind: &Arc<Mind>,
+    heard: HearingLine,
+    asked: (Arc<dyn crate::model::Model>, &tokio::runtime::Handle),
+) {
+    let world = mind.senses.world();
+    let line = line_with(cared(mind, heard), None, None);
+    mind.ask_if_it_is_the_rest(&line, world.as_ref(), asked);
+}
+
 /// The lines [`serve_harm`] reads, from here on. Begun before the mind shows itself (`mind/decision`):
 /// `pai-act` takes a line that comes after that for this mind's, and nobody else answers it.
 pub fn harm_lines(bus: &pai_bus::Bus) -> std::io::Result<pai_bus::Subscriber> {
@@ -767,6 +779,10 @@ impl Mind {
         }]);
         // A program's note is nobody's word: it waits for the end of what is being said.
         if !note && start_us > self.newest_start_us() {
+            // Judged as for the lamp's before that was known. It would come behind that answer meanwhile anyway.
+            while self.may_be_a_rest(&id) && self.answers_somebody() {
+                tokio::time::sleep(LOOK_EVERY).await;
+            }
             let world = match self.answers_somebody() {
                 true => self.world().await,
                 false => None,

@@ -49,6 +49,8 @@ const STOP_WORD: &str = include_str!("stop_word.md");
 const OWN_WORD: &str = include_str!("own_word.md");
 /// Whether they answer what the lamp asked ([`answers_it`]).
 pub const ANSWERS: &str = include_str!("answers.md");
+/// Whether a line goes on with the one before it ([`goes_on`]).
+const GOES_ON: &str = include_str!("goes_on.md");
 /// The question at a pause.
 pub const AT_A_PAUSE: &str = include_str!("at_a_pause.md");
 /// The same for the talk's model, in the order a listener goes by: are the words whole as they stand, and only if not,
@@ -921,6 +923,22 @@ pub async fn answers_it(model: &dyn Model, heard: &Heard) -> bool {
     yes_or_no(model, ask.of("whether it was answered", A_WORD))
         .await
         .is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
+}
+
+/// Asks whether the words `then` are the rest of `first`, a line that was ended at a pause. Only a yes is one.
+pub(crate) async fn goes_on(model: &dyn Model, first: &str, then: &str) -> bool {
+    let words = format!(
+        "First: {}\nRight behind it: {}",
+        quoted(first),
+        quoted(then)
+    );
+    let ask = Ask::line(GOES_ON.trim_end(), &words, Vec::new());
+    yes_or_no(
+        model,
+        ask.of("whether it goes on with the line before", A_WORD),
+    )
+    .await
+    .is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
 }
 
 /// Both at once: to whom, and whether it `answers` what the lamp asked. Such an answer is the lamp's, whoever else it was taken

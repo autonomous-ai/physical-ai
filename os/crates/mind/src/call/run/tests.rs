@@ -2259,6 +2259,63 @@ async fn a_word_it_cannot_use_is_no_model_out_of_reach() {
     assert_eq!((next.line.as_str(), next.finished), ("l-2", Finished::No));
 }
 
+/// Answers each question by what it is, whichever comes first, and keeps them.
+struct ByQuestion(&'static str, std::sync::Mutex<Vec<String>>);
+
+impl Model for ByQuestion {
+    fn ask(&self, ask: crate::model::Ask) -> tokio::sync::mpsc::Receiver<crate::model::Piece> {
+        let goes_on = ask.what == "whether it goes on with the line before";
+        let says = if goes_on { self.0 } else { "lamp" };
+        if goes_on {
+            self.1
+                .lock()
+                .unwrap()
+                .push(ask.messages[1]["content"].to_string());
+        }
+        Scripted::new(vec![Turn::says(&[says])]).ask(ask)
+    }
+}
+
+/// While the first half of a question is answered its rest comes as a line of its own, with no number for its voice. At its pause
+/// the words are asked, once, and at its end the voice is told that the answer stays only where they are no rest (29 Dec, #13080).
+#[tokio::test]
+async fn whether_a_line_is_the_rest_of_one_that_is_answered_is_known_by_its_end() {
+    for (says, words, stays) in [
+        ("yes", "to walk on the moon", None),
+        ("no", "the printer is out of paper", Some("l-1")),
+    ] {
+        let judge = Arc::new(ByQuestion(says, std::sync::Mutex::default()));
+        let talker = Scripted::new(vec![Turn::says(&["Neil Armstrong."])]);
+        let mut lamp =
+            Lamp::with_talker(&format!("rest-{says}"), Some(judge.clone()), Some(talker));
+        let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+        lamp.room();
+        let mind = lamp.mind.clone().unwrap();
+        let first = crate::Line {
+            start_us: 1,
+            ..crate::tests::line("l-1", "who was the first person?")
+        };
+        let _answers = mind.answers_to(&first);
+        paused_in(&mut lamp, &mut pauses, "l-2").await;
+        let asked = judge.1.lock().unwrap().len();
+        assert_eq!(asked, 1, "at the pause");
+        pause_with(&mut lamp, "l-2", None, words);
+        while judge.1.lock().unwrap().len() < 2 || mind.may_be_a_rest("l-2") {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        lamp.says("l-2", words);
+        assert!(lamp.settled("l-2").await.called.open);
+        let mut told = None;
+        while let Some(said) = pauses.recv(Duration::ZERO).unwrap() {
+            told = told.or(said.parse::<CallPause>().unwrap().leaves);
+        }
+        assert_eq!(told.as_deref(), stays, "{words}");
+        let asked = judge.1.lock().unwrap().clone();
+        assert_eq!(asked.len(), 2, "at its end it was known: {asked:?}");
+        assert!(asked[1].contains("who was the first person?") && asked[1].contains(words));
+    }
+}
+
 /// The line was over with the same words before the model failed on them: it is asked once more, with
 /// the line's own words.
 #[tokio::test]

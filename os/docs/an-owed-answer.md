@@ -40,7 +40,7 @@ It was made for one person who goes on: "What's the weather … in Hue, I mean."
 | **the same one goes on**, seen or known by their voice | is made anew for both, as today |
 | **somebody else**, seen or heard to be another | **stays.** Theirs is answered behind it, if it was for the lamp |
 | **nobody can tell, and they have heard some of the answer** | **gives way, as today.** A line over the lamp's own voice has no number, so whoever asked and now talks into its story is nearly always "nobody can tell". So does an answer that sounds when anybody calls the lamp by name (Mirror PM, 27 December) |
-| **nobody can tell, and no word was heard** | **stays, and theirs is answered behind it. But** where only one person is there and no other voice has been heard since they came, it was theirs |
+| **nobody can tell, and no word was heard** | **stays, and theirs is answered behind it. But** where only one person is there and no other voice has been heard since they came, it was theirs. **And where its words are the rest of the older line** ("Who was the first person?" "To walk on the moon.") they get one answer, to both (29 December, [#13080](https://github.com/autonomous-ai/physical-ai/issues/13080)) |
 | **nobody can tell, and it takes something back,** "No, don't!" | gives way, as today: a deed not done can be asked for again, one done can't be undone (core-loop-m2) |
 | somebody else *calls* it too | the same: both are answered, whoever asked first goes first |
 | **somebody calls it by name, and the answer has run out once** with no moment to begin (28 December, [#13038](https://github.com/autonomous-ai/physical-ai/issues/13038)) | gives way, and both get one answer: begun again just then, it kept the second caller waiting for 17.6 s |
@@ -53,6 +53,8 @@ It was made for one person who goes on: "What's the weather … in Hue, I mean."
 - **Behind it:** what is left of the other lines goes to the model as one, as today, and it is told what has been answered. It may find that nothing is left to say.
 
 **This evening's case by it,** worked out from the times and not played: the answer to line 24 begins about when line 25 is over, at 20.2, if its first words are made by then: 3.8 s after the question and not 12.8. Line 26 has no number either, so from 20.6 on it stands still, and gives way once line 26 is taken for the lamp's. The caller has heard that they were heard, and one answer to the rest follows.
+
+- **The rest of a question, by its words.** A question ended at a pause has a rest of 1 to 1.5 s, too short for a number. Its half was answered once the whole had been heard, "Hm, the first one what?", and the real answer came 7.6 s after the question. So the judge is asked one short question at the newer line's pause (`goes_on.md`). How soon the line came is no sign: a neighbour begins as soon. Nobody waits for it: not known by the end of the line, the answer stays as before, and one of which anybody has heard a word is never taken back by it.
 
 ## What could get worse
 
