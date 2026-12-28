@@ -6502,9 +6502,10 @@ def began_us(messages, line):
 
 
 def really_said(messages, line):
-    """The words of a `voice/line` that were said: a talk that was cut is told whole there, and its end says how many letters were heard."""
+    """The words of a `voice/line` that were said: a talk that was cut or that failed is told whole there, and its end says how many letters
+    were heard. One that says nothing of it wasn't heard, as far as anybody knows."""
     text, end = line.payload.get("text") or "", next((m.payload for m in on(messages, "act/progress")
-                                                      if m.payload.get("id") == line.payload.get("ask") and m.payload.get("status") == "stopped"), None)
+                                                      if m.payload.get("id") == line.payload.get("ask") and m.payload.get("status") in ("stopped", "failed", "dropped")), None)
     if line.payload.get("ask") is None or end is None:
         return text
     heard, said = end.get("heard") or 0, ""
