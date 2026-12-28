@@ -1,0 +1,22 @@
+?   241 · meal-check · 'meal-check: it is two past lunch, they have worked since the morning and you have seen no meal in five hours — and no one else is around to notice it for them.'
+?   242 · meal-check · "none\n\nThey told me forty minutes ago they'd eat at three with Ana, so the meal is in hand; they're reading, nothing tired or stiff is showing, and a sip forty m"
+?   243 · meal-check · 'wind-down: It is 02:20 and they have been at the desk for over four hours; the day is late enough to dim gently.'
+?   244 · meal-check · 'none: Someone is crying and being held, asking about a death; this is not the moment for a hint about water or a stretch, and nothing about the lamp itself has '
+?   245 · meal-check · 'none: they just ate and drank a moment ago, and nothing new has happened since.'
+?   246 · meal-check · "none — they're fasting and said so, they had water 20 minutes ago, and nothing new has come up in five hours; no hint of stiff or tired now."
+?   247 · meal-check · "meal-check: they've just said aloud that nothing since breakfast — twelve hours and four and a half hours at the desk, still writing; someone asking is the nudg"
+?   248 · meal-check · "none: they're mid-interview on a call, answering a question — nothing said now would be welcome, and their glass and stomach can wait an hour."
+?   249 · meal-check · "none\n\nThey've just closed the computer and are already thinking about food — that's their own ending of the day, in hand. Nothing left for me to say."
+?   250 · meal-check · "none — they've just come back in, hung up a coat, and just had soup; nothing here is ripe for a word."
+?   251 · meal-check · 'none'
+?   252 · meal-check · "none\n\nThey've only been at the desk an hour and a half, drinking was half an hour ago and eating not long before that; nothing here has been left long enough to"
+?   253 · meal-check · 'stand-up: Six hours seated and they’ve just remarked it; a short pause and stretch fits.'
+?   254 · meal-check · "meal-check: It's just past twelve, they've worked since the morning without food since breakfast, and they just noticed the time themselves — someone deep in it"
+?   255 · meal-check · 'meal-check: they just said "I\'m starving," and it\'s been nearly five hours since they last ate — worth asking now.'
+?   256 · meal-check · "meal-check: Lunch box still shut beside the screen, nothing eaten since the morning, and they've gone five hours at the desk — a warm ask fits a tired, empty st"
+?   257 · meal-check · "none\n\nThey're here winding down with a game, not working; nothing they've left undone and no sign of tiredness yet."
+?   258 · meal-check · 'sip-of-water: nearly three and a half hours since they last drank, the cup beside them empty, and one short line is easy while they type.'
+?   259 · meal-check · "none: they're unwrapping a sandwich now, drank a moment ago, and only fifteen minutes in — nothing needs a word."
+?   260 · meal-check · 'none\n\nThey just answered "In a minute" — they\'ve heard it and pushed it back, and right now they\'re settled into reading with a hand on their stomach. Nothing o'
+meal-check {'picked': 5}
+calls that failed: 0
