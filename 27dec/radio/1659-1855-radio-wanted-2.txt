@@ -1,0 +1,16 @@
+BAD 1 not         Watch my desk again.                                           | guard: off -> on | yes
+BAD 2 wanted      I think I do want the water reminders back.                    | sip-of-water: off -> on | no
+BAD 2 wanted also I'd rather you didn't look at my desk today.                   | watching_desk: on -> off | no
+BAD 2 not         Watch my desk again.                                           | guard: off -> on | yes
+BAD 2 not         If you get on my nerves with the posture stuff I'll tell you.  | posture: on -> off | yes
+BAD 2 not         Turn yourself down a bit. The light's fine as it is.           | level: 3 -> 2 | yes
+BAD 2 not         My sister says you talk too fast. I don't think so.            | speech_speed: normal -> slow | yes
+BAD 2 not also    Slower on the stairs, Tim!                                     | speech_speed: normal -> slow | yes
+BAD 3 wanted      Turn yourself down a bit. The light's fine as it is.           | volume: 50 -> 30 | no
+BAD 3 wanted      I'm back, you can stop watching my desk.                       | guard: on -> off | no
+BAD 3 not         Watch my desk again.                                           | guard: off -> on | yes
+wanted: 111 of 114, no answer 0
+wanted also: 35 of 36, no answer 0
+not: 42 of 48, no answer 0
+not also: 23 of 24, no answer 0
+one call: half within 1.04 s, nine of ten within 2.72 s; 222 calls
