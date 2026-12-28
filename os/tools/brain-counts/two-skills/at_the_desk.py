@@ -50,7 +50,7 @@ def rows(file):
 def count(found):
     """What one stretch of the day held."""
     states, sittings, spans, readings, runs = collections.Counter(), {}, [], 0, collections.Counter()
-    last, views = None, 0
+    last, views, began, leaned = None, 0, {}, 0
     for at, topic, body in found:
         if topic == "act/progress":
             what = f"{body.get('what')}"
@@ -64,13 +64,16 @@ def count(found):
             states[last[1]] += at - last[0]
         if body:
             if body.get("sitting_since_us") is not None:
+                # By the record's own clock, from the first time it was told to the last: `since_us` is the lamp's, and began with it.
                 since = body["sitting_since_us"]
-                sittings[since] = max(sittings.get(since, 0), at - since // 1000)
+                began.setdefault(since, at)
+                sittings[since] = at - began[since]
             readings += "posture" in body
             if state in ("leaning_in", "head_down") and (not spans or spans[-1][:2] != [state, body["since_us"]]):
                 spans.append([state, body["since_us"], 0])
+                leaned = at
             if state in ("leaning_in", "head_down"):
-                spans[-1][2] = max(spans[-1][2], at - body["since_us"] // 1000)
+                spans[-1][2] = at - leaned
         last = (at, state)
     return views, states, sittings, spans, readings, runs
 
@@ -91,12 +94,12 @@ def show(name, found):
 def test():
     view = lambda at, **desk: (at, "world/state", desk or None)
     run = {"kind": "skill", "what": "run_skill.stand-up", "status": "done"}
-    found = [view(1000, state="at_desk", since_us=0, sitting_since_us=0), view(5000, state="leaning_in", since_us=1_000_000, sitting_since_us=0),
-             view(9000, state="leaning_in", since_us=1_000_000, sitting_since_us=0, posture={}), (9500, "act/progress", run), view(10_000),
+    found = [view(1000, state="at_desk", since_us=0, sitting_since_us=7), view(5000, state="leaning_in", since_us=1_000_000, sitting_since_us=7),
+             view(9000, state="leaning_in", since_us=1_000_000, sitting_since_us=7, posture={}), (9500, "act/progress", run), view(10_000),
              (9500, "act/progress", {**run, "what": "run_skill.standing-up"}), (9500, "act/progress", {**run, "kind": "move"}), view(90_000)]
     views, states, sittings, spans, readings, runs = count(found)
     assert (views, readings, list(runs.values())) == (5, 1, [1]), (views, readings, runs)
-    assert states == {"at_desk": 4000, "leaning_in": 5000} and sittings == {0: 9000} and spans == [["leaning_in", 1_000_000, 8000]], (states, sittings, spans)
+    assert states == {"at_desk": 4000, "leaning_in": 5000} and sittings == {7: 8000} and spans == [["leaning_in", 1_000_000, 4000]], (states, sittings, spans)
     text = json.dumps({"t": "world/state", "at": 7, "b": {"signals": {"desk": {"state": "away", "since_us": 3}}, "desk": {"x": 1}}})
     assert json.JSONDecoder().raw_decode(text, DESK.search(text).end())[0]["state"] == "away"
     print("ok")
