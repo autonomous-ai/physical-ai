@@ -13,6 +13,7 @@ mod listening;
 mod open_line;
 pub mod read;
 pub mod replay;
+mod same_body;
 mod signals;
 mod speaker;
 mod talk;
@@ -113,6 +114,8 @@ pub struct World {
     /// Somebody the eyes see has come to the lamp since nobody was there: near it, or they said something to it or
     /// laid a hand on it. A face across the room alone hasn't (contract 0.539).
     came_to_it: bool,
+    /// The one body in view, while it is seen without a break.
+    same_body: same_body::SameBody,
     /// Somebody who said something to the lamp and wasn't seen saying it, or had a hand on it with
     /// nobody in view.
     unseen_here: Option<here::Unseen>,
@@ -200,7 +203,8 @@ impl World {
             self.came_to_it = true;
             self.who_is_here(at_us);
         }
-        self.grown.faces(faces, at_us);
+        (self.same_body).looked(at_us, self.signals.moved_us(at_us));
+        self.grown.faces(faces, at_us, &self.same_body);
         self.grown.named(&self.known_faces);
         self.mouths.look(faces, self.grown.mouths(), at_us);
         self.who_speaks(at_us);
@@ -295,7 +299,8 @@ impl World {
 
     /// A sure body is in view. The eyes tell of one at most: with somebody there by their word, it is
     /// theirs.
-    pub fn body_seen(&mut self, at_us: u64) {
+    pub fn body_seen(&mut self, body: &pai_msgs::Body, at_us: u64) {
+        (self.same_body).seen(body, at_us, self.signals.moved_us(at_us));
         let sees_nobody = (self.seen_here).is_some_and(|(_, unseen_since)| unseen_since.is_some());
         if let Some(unseen) = self.unseen_here.as_mut().filter(|_| sees_nobody) {
             unseen.body(at_us);
