@@ -1746,6 +1746,8 @@ mod tests {
             text.as_str().unwrap().contains("they hear while it looks")
         };
         assert_eq!((speaks(true), speaks(false)), (true, false));
+        let sees = crate::see::tool().unwrap()["function"]["description"].to_string();
+        assert!(sees.contains("they hear while you look"), "{sees}");
     }
 
     /// What came is worded while "let me look" is still being said, and only said once that is over: the
