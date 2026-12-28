@@ -1,0 +1,23 @@
+## five
+all: 1058 lines, 20 for the lamp
+| still open at | no word so far | of these for the lamp | (by its name) | words at its end after all | with words | of these for the lamp |
+|---|---:|---:|---:|---:|---:|---:|
+| 0.5 s | 475 | 9 | 3 | 272 | 582 | 11 |
+| 1.0 s | 163 | 2 | 0 | 61 | 661 | 17 |
+| 1.5 s | 110 | 1 | 0 | 31 | 554 | 17 |
+| 2.0 s | 71 | 1 | 0 | 12 | 466 | 16 |
+| 3.0 s | 48 | 1 | 0 | 6 | 343 | 13 |
+| 4.0 s | 34 | 0 | 0 | 4 | 266 | 12 |
+| 6.0 s | 21 | 0 | 0 | 4 | 162 | 10 |
+
+begun within 10.6 s behind a line for the lamp: 43 lines, 2 for the lamp
+| still open at | no word so far | of these for the lamp | (by its name) | words at its end after all | with words | of these for the lamp |
+|---|---:|---:|---:|---:|---:|---:|
+| 0.5 s | 42 | 2 | 1 | 10 | 0 | 0 |
+| 1.0 s | 22 | 1 | 0 | 5 | 6 | 1 |
+| 1.5 s | 19 | 1 | 0 | 5 | 6 | 1 |
+| 2.0 s | 14 | 1 | 0 | 4 | 6 | 1 |
+| 3.0 s | 10 | 1 | 0 | 3 | 5 | 1 |
+| 4.0 s | 4 | 0 | 0 | 1 | 4 | 0 |
+| 6.0 s | 4 | 0 | 0 | 1 | 4 | 0 |
+

@@ -1,0 +1,96 @@
+
+## 10:00 to 13:55
+
+Asked 3977 times. Apart: middle 1.9 s, longest 170.0 s, of 3976. With a face in view 109.
+How they ended: whole 2167 · moment_over 1806
+
+| what was different from the question before | in | alone | alone, in 100 |
+|---|---:|---:|---:|
+| a line heard | 1481 | 725 | 18 |
+| for whom a line was | 1415 | 668 | 17 |
+| nothing of these | 1294 | 1294 | 33 |
+| another minute | 230 | 76 | 2 |
+| the person's own light | 172 | 45 | 1 |
+| a face with another track | 150 | 96 | 2 |
+| somebody here or not, or since when | 66 | 0 | 0 |
+| the room busy or quiet | 44 | 0 | 0 |
+| at the desk | 36 | 15 | 0 |
+| a hand on it | 35 | 6 | 0 |
+| it happened: health | 34 | 17 | 0 |
+| it happened: arrived | 30 | 0 | 0 |
+| the air | 30 | 10 | 0 |
+| it happened: left | 29 | 0 | 0 |
+| it happened: conversation | 28 | 1 | 0 |
+| it happened: air | 28 | 5 | 0 |
+| it happened: conversation_over | 27 | 4 | 0 |
+| it happened: face_came | 27 | 0 | 0 |
+| it happened: face_gone | 22 | 5 | 0 |
+| it happened: room_busy | 20 | 0 | 0 |
+| it happened: room_quiet | 19 | 0 | 0 |
+| it happened: called | 18 | 2 | 0 |
+| it happened: facing | 14 | 0 | 0 |
+| it happened: hand_on | 14 | 0 | 0 |
+| it happened: hand_off | 14 | 0 | 0 |
+| it happened: near | 13 | 0 | 0 |
+| it happened: facing_away | 8 | 0 | 0 |
+| dark or light before its eyes | 7 | 4 | 0 |
+| it happened: touch | 4 | 3 | 0 |
+| it happened: laughed | 3 | 1 | 0 |
+| it happened: moved_back | 2 | 0 | 0 |
+| it happened: sign | 1 | 0 | 0 |
+| muted, private or quiet hours | 1 | 0 | 0 |
+| it happened: unmuted | 1 | 0 | 0 |
+
+**What ended the 1806 that were let go,** by what was different in the next, after middle 0.5 s, longest 7.4 s, of 1806: nothing of these 897 · a sentence alone 598 · several 138 · a face alone 96 · one other thing: another minute 20 · a sentence and a face 19 · one other thing: the person's own light 12 · one other thing: the air 6 · one other thing: at the desk 5 · one other thing: dark or light before its eyes 4 · one other thing: it happened: health 4 · one other thing: a hand on it 3 · one other thing: it happened: conversation_over 2 · one other thing: it happened: called 1 · one other thing: it happened: conversation 1
+
+**nothing of these, 1294 times: which other field of the world differed** (in, alone): `signals.faces.age_ms` 1066, 10 · `signals.listening.cannot` 873, 40 · `signals.mind.aware.what` 569, 0 · `signals.listening.since_us` 549, 0 · `signals.body.score` 505, 0 · `signals.body.keypoints[]` 505, 0 · `signals.mind.attends.at.y` 499, 0 · `signals.mind.attends.at.x` 484, 0 · `signals.mind.saw.what` 299, 0 · `signals.turn.since_us` 297, 0 · `turn.since_us` 266, 0 · `self.doing[]` 232, 0 · `signals.mind.attends.since_us` 232, 0 · `signals.mind.attends.step` 232, 0 · `signals.turn.state` 229, 0 · `turn.state` 226, 0 · `self.last[]` 216, 0 · `signals.mind.chose[]` 205, 0 · `someone_talking` 204, 0 · `signals.line.words` 197, 0 · `signals.line.sound.for_ms` 172, 0 · `signals.turn.line` 159, 0 · `signals.line.start_us` 154, 0 · `signals.line.opened` 154, 0 · no field at all 4
+
+**nothing of these, and it had ended the one before, 897 times: which other field of the world differed** (in, alone): `signals.listening.cannot` 741, 40 · `signals.faces.age_ms` 685, 10 · `signals.listening.since_us` 417, 0 · `signals.body.score` 302, 0 · `signals.body.keypoints[]` 302, 0 · `signals.mind.attends.at.y` 214, 0 · `signals.mind.aware.what` 206, 0 · `signals.mind.attends.at.x` 203, 0 · `signals.turn.since_us` 188, 0 · `turn.since_us` 179, 0 · `signals.turn.state` 155, 0 · `turn.state` 152, 0 · `signals.turn.words` 110, 0 · `signals.line.words` 108, 0 · `signals.line.sound.for_ms` 91, 0 · `signals.mind.saw.what` 89, 0 · `signals.line.sound.over_room_db` 75, 0 · `signals.turn.line` 74, 0 · `someone_talking` 72, 0 · `signals.line.sound.heard_by` 72, 0 · `signals.line.start_us` 69, 0 · `signals.line.opened` 69, 0 · `signals.line.line` 69, 0 · `signals.line.called.open` 69, 0 · no field at all 4
+
+`picks`, any skill, by what was different: nothing of these 9 · a line heard and for whom a line was 7 · for whom a line was 4 · three or more 3 · a line heard 2 · it happened: air and it happened: conversation_over 1 · a line heard and the person's own light 1 · a line heard and another minute 1 · another minute and for whom a line was 1
+
+## 13:55 to 16:16
+
+Asked 2834 times. Apart: middle 1.5 s, longest 66.5 s, of 2833. With a face in view 546.
+How they ended: moment_over 1625 · whole 1199 · failed 9
+
+| what was different from the question before | in | alone | alone, in 100 |
+|---|---:|---:|---:|
+| a line heard | 1021 | 386 | 14 |
+| for whom a line was | 972 | 349 | 12 |
+| nothing of these | 858 | 858 | 30 |
+| a face with another track | 379 | 286 | 10 |
+| the person's own light | 157 | 35 | 1 |
+| another minute | 140 | 53 | 2 |
+| it happened: facing | 45 | 5 | 0 |
+| it happened: facing_away | 43 | 4 | 0 |
+| somebody here or not, or since when | 39 | 0 | 0 |
+| at the desk | 36 | 16 | 1 |
+| it happened: conversation | 24 | 1 | 0 |
+| it happened: conversation_over | 24 | 2 | 0 |
+| it happened: health | 20 | 4 | 0 |
+| it happened: arrived | 19 | 0 | 0 |
+| it happened: left | 18 | 0 | 0 |
+| the room busy or quiet | 18 | 0 | 0 |
+| it happened: near | 18 | 1 | 0 |
+| it happened: face_came | 17 | 1 | 0 |
+| it happened: called | 17 | 0 | 0 |
+| it happened: face_gone | 15 | 5 | 0 |
+| a hand on it | 14 | 1 | 0 |
+| it happened: moved_back | 11 | 0 | 0 |
+| it happened: room_quiet | 8 | 0 | 0 |
+| it happened: room_busy | 8 | 0 | 0 |
+| it happened: hand_on | 6 | 0 | 0 |
+| it happened: hand_off | 6 | 0 | 0 |
+| just stood up | 4 | 3 | 0 |
+| dark or light before its eyes | 2 | 1 | 0 |
+| it happened: laughed | 1 | 0 | 0 |
+| it happened: sudden_sound | 1 | 0 | 0 |
+
+**What ended the 1624 that were let go,** by what was different in the next, after middle 0.5 s, longest 8.2 s, of 1624: nothing of these 656 · a sentence alone 485 · a face alone 285 · several 110 · a sentence and a face 41 · one other thing: another minute 22 · one other thing: the person's own light 10 · one other thing: at the desk 10 · one other thing: just stood up 2 · one other thing: it happened: conversation 1 · one other thing: a hand on it 1 · one other thing: dark or light before its eyes 1
+
+**nothing of these, 858 times: which other field of the world differed** (in, alone): `signals.faces.age_ms` 710, 3 · `signals.listening.cannot` 645, 18 · `signals.listening.since_us` 386, 0 · `signals.mind.aware.what` 302, 0 · `signals.body.score` 291, 0 · `signals.body.keypoints[]` 291, 0 · `signals.turn.since_us` 289, 0 · `turn.since_us` 279, 0 · `signals.mind.attends.at.y` 251, 0 · `signals.mind.attends.at.x` 247, 0 · `signals.turn.state` 228, 0 · `turn.state` 228, 0 · `signals.line.words` 204, 0 · `signals.mind.saw.what` 186, 0 · `self.doing[]` 142, 0 · `signals.line.sound.for_ms` 137, 0 · `self.last[]` 135, 0 · `someone_talking` 135, 0 · `signals.mind.attends.since_us` 135, 0 · `signals.mind.attends.step` 135, 0 · `signals.mind.chose[]` 130, 0 · `signals.line.sound.over_room_db` 118, 0 · `signals.line.sound.heard_by` 115, 0 · `signals.line.start_us` 111, 0 · no field at all 8
+
+**nothing of these, and it had ended the one before, 656 times: which other field of the world differed** (in, alone): `signals.listening.cannot` 570, 18 · `signals.faces.age_ms` 515, 3 · `signals.listening.since_us` 311, 0 · `signals.body.score` 211, 0 · `signals.body.keypoints[]` 211, 0 · `turn.since_us` 210, 0 · `signals.turn.since_us` 210, 0 · `signals.turn.state` 165, 0 · `turn.state` 165, 0 · `signals.line.words` 140, 0 · `signals.mind.aware.what` 124, 0 · `signals.mind.attends.at.y` 116, 0 · `signals.mind.attends.at.x` 115, 0 · `signals.line.sound.for_ms` 92, 0 · `signals.line.sound.over_room_db` 73, 0 · `signals.line.sound.heard_by` 70, 0 · `signals.turn.words` 70, 0 · `signals.mind.saw.what` 63, 0 · `signals.faces.faces[]` 59, 0 · `someone_talking` 56, 0 · `signals.line.seen_by` 54, 0 · `self.doing[]` 52, 0 · `signals.line.start_us` 52, 0 · `signals.line.opened` 52, 0 · no field at all 8
+
+`picks`, any skill, by what was different: a line heard and for whom a line was 6 · three or more 5 · a line heard 5 · for whom a line was 4 · a line heard and the person's own light 2 · nothing of these 1
