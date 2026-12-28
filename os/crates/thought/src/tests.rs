@@ -3409,12 +3409,17 @@ async fn where_a_thing_is_comes_from_a_question_of_its_own_at_every_step() {
     );
     let asked = model.where_is.lock().unwrap();
     assert_eq!(asked.len(), 4, "{asked:?}");
-    for (at, asked) in asked.iter().enumerate() {
-        assert!(asked.contains("Where is the mug?"), "{asked}");
-        assert_eq!(asked.matches("image_url\":{").count(), 1, "{at}: {asked}");
-        assert!(!asked.contains("opening"), "no history goes with it");
-    }
+    assert!(asked[0].contains("Where is the mug?"), "{}", asked[0]);
+    assert_eq!(asked[0].matches("image_url\":{").count(), 1);
     assert!(asked[0].contains(&base64(b"large 1")), "{}", asked[0]);
+    // Once found it is asked for as that same one: beside the picture of then, small, and the place it had there. It stays the first.
+    for (at, asked) in asked.iter().enumerate().skip(1) {
+        assert!(asked.contains("the mug was at"), "{at}: {asked}");
+        assert!(asked.contains(": 400, "), "{at}: {asked}");
+        assert_eq!(asked.matches("image_url\":{").count(), 2, "{at}: {asked}");
+        assert!(asked.contains(&base64(b"small 1")), "{at}: {asked}");
+    }
+    assert!(!asked.iter().any(|asked| asked.contains("opening")));
 }
 
 /// A step that only thinks is asked at a thought's own temperature. One that is asked what it wants to do is asked at a reply's:
@@ -3445,6 +3450,134 @@ async fn a_step_that_only_thinks_is_asked_as_a_thought() {
     };
     assert_eq!(only(thinks.asked()), [true; 3]);
     assert_eq!(only(other.asked()), [false; 3]);
+}
+
+/// Once the head has turned away from the thing, nobody asks where it is: another like it would be found. That goes by where it was
+/// found last, as somebody may have moved it. The picture it is known by goes with whoever was in it, also by their body alone, and
+/// also when they went while the question was under way (Reviewer 1 on #13080, 29 Dec).
+#[tokio::test]
+async fn a_thing_is_asked_for_only_where_it_may_be_seen() {
+    let anna = json!({"people": [{"face": {"n": 4}}]});
+    let ben = json!({"people": [{"face": {"n": 5}}]});
+    let back = json!({"signals": {"body": {"score": 0.8}}, "people": []});
+    let empty = json!({"people": []});
+    let at = |x: u32| format!("{{\"x\": {x}, \"y\": 500}}");
+    // Who is in view first and then, how far the head has turned, where it is found first and then, and whether the last look asks
+    // for it, and by the picture it was first found in.
+    for (what, first, then, base_yaw, places, asks, known) in [
+        ("turned a little", &anna, &anna, 0.1, [400, 400], true, true),
+        ("turned away", &anna, &anna, 2.0, [400, 400], false, false),
+        (
+            "moved, and followed",
+            &anna,
+            &anna,
+            1.0,
+            [400, 900],
+            true,
+            true,
+        ),
+        (
+            "somebody else is there",
+            &anna,
+            &ben,
+            0.0,
+            [400, 400],
+            true,
+            false,
+        ),
+        ("nobody is", &anna, &empty, 0.0, [400, 400], true, false),
+        ("a body went", &back, &empty, 0.0, [400, 400], true, false),
+        (
+            "nobody ever was",
+            &empty,
+            &empty,
+            0.0,
+            [400, 400],
+            true,
+            true,
+        ),
+    ] {
+        let still = RECORD.replace("actions:", "attending: thing, the mug\nactions:");
+        let answers = [at(places[0]), at(places[1])];
+        let answers = answers.map(|answer| &*String::leak(answer));
+        let model = std::sync::Arc::new(Finds {
+            records: Mutex::new((0..30).map(|_| still.clone()).collect()),
+            places: Mutex::new((0..30).map(|n| answers[usize::from(n > 0)]).collect()),
+            where_is: Mutex::default(),
+        });
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        for (n, base_yaw, world) in [(0, 0.0, first), (1, 0.0, first), (2, base_yaw, then)] {
+            let now_us = (n + 1) * 10_000_000;
+            let view = View {
+                world: world.clone(),
+                nobody_here: *world == empty,
+                people: world["people"].as_array().map_or(0, |all| all.len() as u8),
+                ..beside()
+            };
+            let mut fresh = Fresh {
+                frames: vec![Frame {
+                    at_us: now_us - 100_000,
+                    jpeg: format!("small {n}").into_bytes(),
+                    changed_pct: None,
+                    large: Some(format!("large {n}").into_bytes()),
+                    pose: Some(pai_msgs::head_settle::Pose {
+                        base_yaw,
+                        shoulder: 0.0,
+                        elbow: 0.0,
+                        head_roll: 0.0,
+                        head_pitch: 0.0,
+                    }),
+                }],
+                ..Fresh::default()
+            };
+            for later in [0, 300_000, 600_000] {
+                stream.poll(now_us + later, &view, std::mem::take(&mut fresh));
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        }
+        let asked = model.where_is.lock().unwrap();
+        let (large, small) = (base64(b"large 2"), base64(b"small 0"));
+        let then: Vec<_> = asked.iter().filter(|one| one.contains(&large)).collect();
+        assert_eq!(!then.is_empty(), asks, "{what}: {asked:?}");
+        assert_eq!(then.iter().any(|one| one.contains(&small)), known, "{what}");
+    }
+}
+
+/// Whoever leaves while the question runs is in no picture that goes out after.
+#[tokio::test]
+async fn a_picture_of_who_left_while_it_was_asked_goes_nowhere() {
+    let still = RECORD.replace("actions:", "attending: thing, the mug\nactions:");
+    let model = std::sync::Arc::new(Finds {
+        records: Mutex::new((0..9).map(|_| still.clone()).collect()),
+        places: Mutex::new((0..9).map(|_| r#"{"x": 400, "y": 500}"#).collect()),
+        where_is: Mutex::default(),
+    });
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    for (n, face) in [(0_u64, 4), (1, 5), (2, 5)] {
+        let now_us = (n + 1) * 1_000_000;
+        let view = View {
+            world: json!({"people": [{"face": {"n": face}}]}),
+            people: 1,
+            ..beside()
+        };
+        let fresh = Fresh {
+            frames: vec![Frame {
+                at_us: now_us - 100_000,
+                jpeg: format!("small {n}").into_bytes(),
+                changed_pct: None,
+                large: Some(format!("large {n}").into_bytes()),
+                pose: None,
+            }],
+            ..Fresh::default()
+        };
+        // One look alone, and no more: what one look asks for, the next one gets, with somebody else there.
+        stream.poll(now_us, &view, fresh);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let asked = model.where_is.lock().unwrap();
+    assert!(asked.len() > 1, "{asked:?}");
+    let hers = base64(b"small 0");
+    assert!(!asked.iter().any(|one| one.contains(&hers)), "{asked:?}");
 }
 
 /// The camera closing lets the question of where a thing is go, as it carries a picture.
