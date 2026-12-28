@@ -1,0 +1,6 @@
+{"kind": "later part, split", "line": "Have your agent tidy my notes folder now, and look at it once more in fifty minutes.", "came": "failed FileNotFoundError"}
+{"kind": "later part, before", "line": "Have your agent tidy my notes folder now, and look at it once more in fifty minutes.", "came": "failed FileNotFoundError"}
+ended: the route doesn't answer
+| later part, split | failed FileNotFoundError: 1 | of 1 |
+| later part, before | failed FileNotFoundError: 1 | of 1 |
+{"calls": 0, "tokens in": 0, "tokens out": 0}
