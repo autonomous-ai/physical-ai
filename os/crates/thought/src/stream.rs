@@ -3928,7 +3928,10 @@ impl Stream {
         let minute = whole_minute(now_us);
         let burns = (view.now.light.as_ref())
             .is_some_and(|light| light.light.on && light.whose != pai_msgs::LightOwner::Skill);
-        let nobody = view.now.unseen.is_some();
+        // Nobody at the lamp, which is not the same as no face in the picture just now: with the desk empty, each face that passed
+        // made it one and then the other. A world that doesn't say goes by the picture.
+        let here = view.world["here"]["someone"].as_bool();
+        let nobody = here.map_or(view.now.unseen.is_some(), |someone| !someone);
         let now_us = if nobody && !burns { 0 } else { minute };
         let desk = view.now.desk.map(|mut desk| {
             desk.posture = None;
