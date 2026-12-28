@@ -7956,6 +7956,23 @@ fn no_other_lampos_unit_can_write_lamp_controls_yes() {
     no_other_lampos_unit_can_write("/var/lib/pai-control", Some("pai-control"));
 }
 
+/// Every folder of the bus carries its group's bit on, and a unit with `RestrictSUIDSGID=yes` may not set it.
+/// So `pai-services` left its folders closed to all others, and no mail or calendar was ever read on a lamp.
+#[test]
+fn no_unit_on_the_bus_is_refused_the_groups_bit() {
+    for (name, text) in PRODUCT.iter() {
+        let service = section(text, "Service");
+        let has = |key: &str, what: &str| {
+            let mut lines = service.iter().filter_map(|line| line.split_once('='));
+            lines.any(|(k, value)| k == key && value.contains(what))
+        };
+        assert!(
+            !(has("RestrictSUIDSGID", "yes") && has("ReadWritePaths", "/run/pai-bus")),
+            "{name}"
+        );
+    }
+}
+
 /// The apps' socket folder (`/run/pai-apps`) is pai-control's to bind in:
 /// a unit that runs as `pai` and could write it (no `ProtectSystem=strict`)
 /// could remove `apps.sock` and bind its own, and every app would talk to it

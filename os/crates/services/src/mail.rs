@@ -82,6 +82,8 @@ pub const TEXT_MOST: usize = 3_000;
 pub const TOO_LONG: &str = "(the rest of this mail is too long to read here)";
 /// What stands in for a security mail.
 pub const SECURITY_LEFT_OUT: &str = "a security mail, left out";
+/// What stands in for one text of an item that is kept, an event's invitation.
+pub const SECURITY_TEXT_LEFT_OUT: &str = "a security text, left out";
 /// What stands in for a security item of any other service.
 pub const SECURITY_MESSAGE_LEFT_OUT: &str = "a security message, left out";
 
@@ -169,6 +171,39 @@ pub struct Outgoing {
     pub text: String,
 }
 
+/// That a list was longer than what was asked of it: a person who asks how many there are, or for all of
+/// a day, was told the ten that fitted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum More {
+    /// All there are, those given with them.
+    Of(usize),
+    /// More, and the service doesn't say how many.
+    Some,
+}
+
+impl More {
+    /// As the read's result has it.
+    pub fn told(self) -> Value {
+        match self {
+            Self::Of(all) => json!(all),
+            Self::Some => json!("more than these"),
+        }
+    }
+}
+
+/// The mails of one read, and whether there are more.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Mails {
+    pub items: Vec<MailItem>,
+    pub more: Option<More>,
+}
+
+impl From<Vec<MailItem>> for Mails {
+    fn from(items: Vec<MailItem>) -> Self {
+        Self { items, more: None }
+    }
+}
+
 /// What reads, sends and saves drafts of mail; a fake in tests.
 pub trait Mail {
     fn login(&self, user: &str, pass: &str) -> impl Future<Output = Result<(), Failure>>;
@@ -177,7 +212,7 @@ pub trait Mail {
         user: &str,
         pass: &str,
         ask: &MailAsk,
-    ) -> impl Future<Output = Result<Vec<MailItem>, Failure>>;
+    ) -> impl Future<Output = Result<Mails, Failure>>;
     fn send(
         &self,
         user: &str,
@@ -2136,6 +2171,12 @@ fn searched(found: &[Response]) -> Vec<u32> {
     uids
 }
 
+/// How many UIDs a `* SEARCH` line had before only its newest were kept ([`Newest::line`]).
+fn found_of(line: &str) -> Option<usize> {
+    let (_, of) = line.strip_prefix("* SEARCH")?.split_once("(OF ")?;
+    of.trim_end().strip_suffix(')')?.parse().ok()
+}
+
 /// The UID an APPEND's tagged OK names (`OK [APPENDUID 7 12] ...` gives
 /// 12), none when it names none.
 fn appended_uid(status: &str) -> Option<u32> {
@@ -2210,6 +2251,8 @@ struct Newest {
     kept: std::collections::BinaryHeap<std::cmp::Reverse<u32>>,
     /// The number being read, `None` between numbers.
     number: Option<u64>,
+    /// How many UIDs there were.
+    found: usize,
 }
 
 impl Newest {
@@ -2218,6 +2261,7 @@ impl Newest {
             keep,
             kept: std::collections::BinaryHeap::new(),
             number: None,
+            found: 0,
         }
     }
 
@@ -2241,6 +2285,7 @@ impl Newest {
     /// The number just read kept, when it is a UID among the highest.
     fn end_number(&mut self) {
         if let Some(uid) = self.number.take().and_then(|n| u32::try_from(n).ok()) {
+            self.found += 1;
             self.kept.push(std::cmp::Reverse(uid));
             if self.kept.len() > self.keep {
                 self.kept.pop();
@@ -2248,7 +2293,8 @@ impl Newest {
         }
     }
 
-    /// The line again: `* SEARCH` and the UIDs kept, oldest first.
+    /// The line again: `* SEARCH` and the UIDs kept, oldest first, and how many there were
+    /// ([`found_of`]), which reads as no UID.
     fn line(mut self) -> Vec<u8> {
         self.end_number();
         let mut uids: Vec<u32> = self.kept.into_iter().map(|uid| uid.0).collect();
@@ -2258,7 +2304,7 @@ impl Newest {
             line.push(' ');
             line.push_str(&uid.to_string());
         }
-        line.push_str("\r\n");
+        line.push_str(&format!(" (OF {})\r\n", self.found));
         line.into_bytes()
     }
 }
@@ -2654,8 +2700,12 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Imap<S> {
     /// UID SEARCH: the newest `most` UIDs found (the highest), oldest
     /// first. `words` are Gmail's own search (`X-GM-RAW`); none is every
     /// mail. However many it finds, only those are kept, even when the
-    /// answer is far longer than [`LINE_MOST`] ([`search_newest`]).
-    pub async fn search(&mut self, words: Option<&str>, most: usize) -> Result<Vec<u32>, Failure> {
+    /// answer is far longer than [`LINE_MOST`] ([`search_newest`]). With them, how many it found.
+    pub async fn search(
+        &mut self,
+        words: Option<&str>,
+        most: usize,
+    ) -> Result<(Vec<u32>, usize), Failure> {
         self.search_keep = Some(most);
         let found = match words {
             None => self.run("UID SEARCH ALL", None).await,
@@ -2683,7 +2733,10 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Imap<S> {
             .collect();
         uids.sort_unstable();
         uids.dedup();
-        Ok(uids.split_off(uids.len().saturating_sub(most)))
+        // One read on with only its newest kept says how many it had.
+        let all = found.iter().filter_map(|response| found_of(&response.text));
+        let all = all.max().unwrap_or(0).max(uids.len());
+        Ok((uids.split_off(uids.len().saturating_sub(most)), all))
     }
 
     /// UID FETCH of each mail's From, Subject and Date, and the first
@@ -2782,7 +2835,7 @@ pub async fn read_mail<S: AsyncRead + AsyncWrite + Unpin>(
     user: &str,
     pass: &str,
     ask: &MailAsk,
-) -> Result<Vec<MailItem>, Failure> {
+) -> Result<Mails, Failure> {
     read_mail_told(stream, user, pass, ask, WITHIN)
         .await
         .map_err(read_failed)
@@ -2802,7 +2855,7 @@ async fn read_mail_told<S: AsyncRead + AsyncWrite + Unpin>(
     pass: &str,
     ask: &MailAsk,
     within: Duration,
-) -> Result<Vec<MailItem>, (Failure, String)> {
+) -> Result<Mails, (Failure, String)> {
     let mut imap = Imap::new(stream);
     let read = tokio::time::timeout(within, read_on(&mut imap, user, pass, ask)).await;
     imap.told(read, within)
@@ -2846,19 +2899,22 @@ async fn read_on<S: AsyncRead + AsyncWrite + Unpin>(
     user: &str,
     pass: &str,
     ask: &MailAsk,
-) -> Result<Vec<MailItem>, Failure> {
+) -> Result<Mails, Failure> {
     imap.greet().await?;
     imap.login(user, pass).await?;
+    let mut there = 0;
     let mut items = match ask {
         MailAsk::Recent(most) => {
             imap.examine("INBOX").await?;
-            let newest = imap.search(None, *most).await?;
+            let (newest, found) = imap.search(None, *most).await?;
+            there = found;
             imap.fetch(&newest, PREVIEW_FETCH, PREVIEW_MOST).await?
         }
         MailAsk::Search(words, most) => {
             let all = imap.all_mail().await?;
             imap.examine(all.as_deref().unwrap_or("INBOX")).await?;
-            let newest = imap.search(Some(words), *most).await?;
+            let (newest, found) = imap.search(Some(words), *most).await?;
+            there = found;
             let mut items = imap.fetch(&newest, PREVIEW_FETCH, PREVIEW_MOST).await?;
             if all.is_some() {
                 for item in &mut items {
@@ -2870,7 +2926,8 @@ async fn read_on<S: AsyncRead + AsyncWrite + Unpin>(
         MailAsk::Drafts(most) => {
             let drafts = imap.drafts().await?;
             imap.examine(&drafts).await?;
-            let newest = imap.search(None, *most).await?;
+            let (newest, found) = imap.search(None, *most).await?;
+            there = found;
             let mut items = imap.fetch(&newest, PREVIEW_FETCH, PREVIEW_MOST).await?;
             for item in &mut items {
                 item.id = format!("{DRAFTS_ID}{}", item.id);
@@ -2905,7 +2962,8 @@ async fn read_on<S: AsyncRead + AsyncWrite + Unpin>(
         }
     }
     imap.logout().await;
-    Ok(items)
+    let more = (there > items.len()).then_some(More::Of(there));
+    Ok(Mails { items, more })
 }
 
 /// The whole of one draft's save up to APPEND's tagged OK, connecting
@@ -3345,6 +3403,14 @@ pub fn api_send_url() -> Result<String, String> {
 }
 
 /// A list's ids, newest first as Gmail gives them, at most [`LIST_MOST`].
+/// Whether a page of a list of Google's is not its last: it doesn't say how many more there are
+/// (`resultSizeEstimate` is a guess).
+pub fn api_more(text: &str) -> Option<More> {
+    let value: Value = serde_json::from_str(text).unwrap_or_default();
+    let next = value["nextPageToken"].as_str().unwrap_or_default();
+    (!next.is_empty()).then_some(More::Some)
+}
+
 pub fn api_ids(text: &str) -> Vec<String> {
     let value: Value = serde_json::from_str(text).unwrap_or_default();
     value["messages"]
@@ -3522,7 +3588,7 @@ impl Mail for Gmail {
         .map_err(|_| Failure::Unreached)?
     }
 
-    async fn read(&self, user: &str, pass: &str, ask: &MailAsk) -> Result<Vec<MailItem>, Failure> {
+    async fn read(&self, user: &str, pass: &str, ask: &MailAsk) -> Result<Mails, Failure> {
         read_over(|stream, within| read_mail_told(stream, user, pass, ask, within)).await
     }
 
@@ -3843,7 +3909,8 @@ pub(crate) mod tests {
         let (client, server) = duplex(1 << 16);
         run(async {
             let server = tokio::spawn(scripted(server, "* OK Gimap ready\r\n", replies));
-            let items = read_mail(client, "a@b.c", "pw", &ask).await;
+            let read = read_mail(client, "a@b.c", "pw", &ask).await;
+            let items = read.map(|mails| mails.items);
             (items, server.await.unwrap())
         })
     }
@@ -3960,6 +4027,7 @@ pub(crate) mod tests {
                 hold,
             ));
             let read = read_mail_told(client, "a@b.c", "pw", &ask, within).await;
+            let read = read.map(|mails| mails.items);
             (read, server.await.unwrap())
         })
     }
@@ -4032,7 +4100,44 @@ pub(crate) mod tests {
         );
         // Only the highest are kept, a number past a UID's none.
         let newest = Newest::new(2).taken(b" 9 4 12 7 4294967296 3");
-        assert_eq!(newest.line(), b"* SEARCH 9 12\r\n");
+        let line = newest.line();
+        assert_eq!(line, b"* SEARCH 9 12 (OF 5)\r\n");
+        assert_eq!(found_of(str::from_utf8(&line).unwrap()), Some(5));
+        assert_eq!(found_of("* SEARCH 9 12\r\n"), None);
+    }
+
+    /// Asked how many unread mails there are, the lamp said ten: the ten it had asked for.
+    #[test]
+    fn a_list_says_how_many_there_are_when_it_brings_fewer() {
+        let mails = |search: &str| {
+            let (client, server) = duplex(1 << 20);
+            let fetch = "* 1 FETCH (UID 9 BODY[HEADER.FIELDS (FROM)] {13}\r\nFrom: a@b.c\r\n BODY[TEXT]<0> {2}\r\nHi)\r\nA4 OK\r\n";
+            let replies = [
+                "A1 OK\r\n",
+                "* 3 EXISTS\r\nA2 OK\r\n",
+                search,
+                fetch,
+                "A5 OK\r\n",
+            ]
+            .map(str::to_owned)
+            .to_vec();
+            run(async {
+                let server = tokio::spawn(scripted(server, "* OK Gimap ready\r\n", replies));
+                let read = read_mail(client, "a@b.c", "pw", &MailAsk::Recent(1)).await;
+                server.await.unwrap();
+                read.unwrap()
+            })
+        };
+        let few = mails("* SEARCH 3 7 9\r\nA3 OK\r\n");
+        assert_eq!((few.items.len(), few.more), (1, Some(More::Of(3))));
+        let long = format!("* SEARCH {}9\r\nA3 OK\r\n", "1 2 3 4 ".repeat(20_000));
+        assert_eq!(mails(&long).more, Some(More::Of(80_001)));
+        let all = mails("* SEARCH 9\r\nA3 OK\r\n");
+        assert_eq!((all.items.len(), all.more), (1, None));
+        // Google's own lists say only that there is a next page.
+        assert_eq!(api_more(r#"{"messages": []}"#), None);
+        let next = r#"{"messages": [], "nextPageToken": "n", "resultSizeEstimate": 90}"#;
+        assert_eq!(api_more(next), Some(More::Some));
     }
 
     /// Each way a read fails says to the journal which step and why: the
@@ -4700,7 +4805,7 @@ pub(crate) mod tests {
             .await;
             (items, server.await.unwrap())
         });
-        let items = items.unwrap();
+        let items = items.unwrap().items;
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].id, "41");
         assert_eq!(items[0].subject, "Dinner");

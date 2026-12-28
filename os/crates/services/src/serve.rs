@@ -1648,7 +1648,7 @@ impl<H: Http, M: Mail> Services<H, M> {
         service: &catalog::Service,
         entry: &Entry,
         ask: &MailAsk,
-    ) -> Result<Vec<MailItem>, String> {
+    ) -> Result<mail::Mails, String> {
         // The step running, for the journal when the read fails.
         let step = std::cell::Cell::new("the list");
         let read = async {
@@ -1656,18 +1656,18 @@ impl<H: Http, M: Mail> Services<H, M> {
                 self.call(service, entry, Method::Get, url, None, false)
                     .await
             };
+            let mut more = None;
+            let mut list = async |words: Option<&String>, most: usize| {
+                let page = get(mail::api_list_url(words.map(String::as_str), most)?).await?;
+                more = mail::api_more(&page);
+                Ok::<_, String>(mail::api_ids(&page))
+            };
             let (ids, whole) = match ask {
                 MailAsk::Message(id) => (vec![id.clone()], true),
                 // `reads::plan` gives a sign-in no drafts read.
                 MailAsk::Drafts(_) => return Err(writes::NO_DRAFTS.into()),
-                MailAsk::Recent(most) => (
-                    mail::api_ids(&get(mail::api_list_url(None, *most)?).await?),
-                    false,
-                ),
-                MailAsk::Search(words, most) => (
-                    mail::api_ids(&get(mail::api_list_url(Some(words), *most)?).await?),
-                    false,
-                ),
+                MailAsk::Recent(most) => (list(None, *most).await?, false),
+                MailAsk::Search(words, most) => (list(Some(words), *most).await?, false),
             };
             let mut items = Vec::new();
             let gone = format!("{} has no such item", service.name);
@@ -1696,7 +1696,7 @@ impl<H: Http, M: Mail> Services<H, M> {
             }
             // Their fields are scrubbed where they are returned
             // (`scrub_mail`).
-            Ok(items)
+            Ok(mail::Mails { items, more })
         };
         let read = tokio::time::timeout(mail::WITHIN, read)
             .await
@@ -1860,7 +1860,7 @@ impl<H: Http, M: Mail> Services<H, M> {
     ) -> Result<Value, String> {
         match plan {
             Plan::Mail(ask) => {
-                let mut items = if entry.oauth() {
+                let mail::Mails { mut items, more } = if entry.oauth() {
                     self.gmail_api_read(service, entry, &ask).await?
                 } else {
                     self.mail
@@ -1871,7 +1871,7 @@ impl<H: Http, M: Mail> Services<H, M> {
                 scrub_mail(&mut items, entry);
                 // The owner's own read says a security mail masked; a made
                 // skill's leaves it out, as before.
-                Ok(match asker {
+                let quoted = match asker {
                     Asker::Owner => reads::owner_mails_quoted(
                         service.name,
                         &items,
@@ -1884,7 +1884,8 @@ impl<H: Http, M: Mail> Services<H, M> {
                         };
                         quoted(service.name, items.iter().map(reads::mail_item).collect())
                     }
-                })
+                };
+                Ok(reads::with_more(quoted, more))
             }
             // One attachment's text: the mail's security check first, then
             // why the pick read nothing, else the attachment as quoted data.
@@ -1913,7 +1914,8 @@ impl<H: Http, M: Mail> Services<H, M> {
                     "grokbot" => reads::grok_items(&text),
                     _ => reads::items(&text),
                 };
-                Ok(reads::quoted(service.name, items))
+                let quoted = reads::quoted(service.name, items);
+                Ok(reads::with_more(quoted, mail::api_more(&text)))
             }
         }
     }
@@ -1981,7 +1983,8 @@ impl<H: Http, M: Mail> Services<H, M> {
                     &MailAsk::Message(id.to_owned()),
                 )
                 .await
-                .map_err(|failure| failure.words().to_owned())?;
+                .map_err(|failure| failure.words().to_owned())?
+                .items;
             scrub_mail(&mut current, &entry);
             let current = current.first().ok_or(writes::DRAFT_GONE)?;
             writes::Pending {
@@ -2757,10 +2760,10 @@ pub(crate) mod tests {
             user: &str,
             pass: &str,
             ask: &MailAsk,
-        ) -> Result<Vec<MailItem>, Failure> {
+        ) -> Result<mail::Mails, Failure> {
             self.login(user, pass).await?;
             self.asked.lock().unwrap().push(ask.clone());
-            Ok(self.inbox.clone())
+            Ok(self.inbox.clone().into())
         }
         async fn send(&self, user: &str, pass: &str, out: &Outgoing) -> Result<(), Failure> {
             self.login(user, pass).await?;
@@ -6460,7 +6463,7 @@ pub(crate) mod tests {
         async fn login(&self, _: &str, _: &str) -> Result<(), Failure> {
             Ok(())
         }
-        async fn read(&self, _: &str, _: &str, _: &MailAsk) -> Result<Vec<MailItem>, Failure> {
+        async fn read(&self, _: &str, _: &str, _: &MailAsk) -> Result<mail::Mails, Failure> {
             Err(Failure::Unreached)
         }
         async fn send(&self, _: &str, _: &str, _: &Outgoing) -> Result<(), Failure> {
