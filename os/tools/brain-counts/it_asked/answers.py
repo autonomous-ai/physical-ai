@@ -3,15 +3,19 @@
 a line was said to (`for_me_yours.md`).
 
   answers.py dry      sends nothing: prints two asks
-  answers.py [OUT]    160 short calls, one at a time, 80 with ROUNDS=1. LOOK_READ_URL, LOOK_READ_KEY and TALK as for `count.py`.
+  answers.py [OUT]    210 short calls, one at a time, 105 with ROUNDS=1. LOOK_READ_URL, LOOK_READ_KEY and TALK as for `count.py`.
 
 The talk's own model, which says whom a line was said to, let 16 of 40 replies go to somebody else and took none of 60 other lines
 (28 Dec, 16:11). Our Qwen, asked the same, missed 3 of 40 and took 2 of 40. So the talk's model keeps its question, and where the
 lamp waits for an answer this one is asked of the stream's model at the same time; a yes makes the line the lamp's.
 The fifty lines of `count.py`, and thirty new ones written with this question, before any call.
 
-Bars, over two rounds: replies 68 of 70, lines to somebody else 45 of 50, the late ones 36 of 40. The new lines alone: replies 29 of 30,
-the others 27 of 30."""
+The first count, 28 Dec at 16:31, with the lamp's question only in the list: replies 64 of 70, lines to somebody else 47 of 50, late
+ones 34 of 40: three of four bars missed. Now it stands behind the list by itself, with how long ago it was and how much was said since,
+and twenty-five more lines were written before the second count.
+
+Bars, over two rounds: replies 87 of 90, lines to somebody else 54 of 60, the late ones 54 of 60. The fresh ones alone: replies 19 of
+20, the others 27 of 30."""
 import json
 import os
 import pathlib
@@ -63,18 +67,61 @@ NEW_LATE = (
 )
 
 
+# Written after the first count, before the second.
+SHOP = ((150, "voice A", "Is the shop still open?"), (143, "voice B", "Until eight."), (70, "voice A", "Then let's go at seven."), (12, "voice B", "Do we need bread?"))
+FRESH_REPLY = (
+    (ONE, (), "Are you hungry? You skipped lunch.", 6, "voice A", "I eat already.", ()),
+    (TWO, TABLE, "Shall I dim the light for the film?", 4, "voice A", "Leave it.", ()),
+    (ONE + AWAY, (), "Where did you grow up?", 9, "voice A", "Small town, near the sea.", ()),
+    (ONE, (), "Do you want the window tip I read about?", 5, "voice A", "Sure, why not.", ()),
+    (TWO, LUNCH, "Who made that cake?", 7, "voice B", "She did.", ()),
+    (ONE, (), "How is your back today?", 13, "voice A", "Better better.", ()),
+    (TWO + AWAY, (), "Are you two going out tonight?", 5, "voice A", "Too tired.", ()),
+    (ONE, (), "What are you reading?", 16, "somebody", "Is a book about bees.", ()),
+    (ONE + AWAY, (), "Want me to count down with you?", 3, "voice A", "I can do it alone.", ()),
+    (TWO, (), "Is it your first day here?", 10, "voice B", "Second.", ()),
+)
+FRESH_OTHER = (
+    (TWO, LUNCH, "How is your back today?", 5, "voice B", "I'll bring you a sandwich then.", ()),
+    (TWO, TABLE, "What are you reading?", 6, "voice B", "That we're too expensive.", ()),
+    (ONE + AWAY, (), "Are you hungry? You skipped lunch.", 8, "voice A", "Good afternoon, I'd like to change my booking.", ()),
+    (TWO, (), "Where did you grow up?", 7, "voice A", "Could you close the door behind you?", ()),
+    (ONE, (), "Shall I dim the light for the film?", 9, "somebody", "Stay with us, we're back after the break.", ()),
+)
+FRESH_LATE = (
+    (TWO, (), "Are you hungry? You skipped lunch.", 160, "voice A", "Yes, and milk.", SHOP),
+    (TWO + AWAY, (), "Shall I dim the light for the film?", 170, "voice A", "I think there's some left.", SHOP),
+    (TWO, (), "Where did you grow up?", 180, "voice A", "Two, if they have the dark one.", SHOP),
+    (TWO, (), "How is your back today?", 200, "voice A", "No, we have enough.", SHOP),
+    (TWO, (), "Are you two going out tonight?", 155, "voice A", "Only for the weekend.", SHOP),
+    (TWO, TABLE, "Who made that cake?", 65, "voice B", "Leave it by the stairs.", MORNING),
+    (TWO + AWAY, (), "Want me to count down with you?", 80, "voice B", "It isn't heavy.", MORNING),
+    (TWO, (), "Is it your first day here?", 145, "voice A", "Thursday week, then.", PLANS),
+    (TWO, (), "What are you reading?", 190, "voice A", "Thanks, and copy me in.", PLANS),
+    (ONE, (), "Do you want the window tip I read about?", 210, "somebody", "Tonight at eight, a film for the whole family.", PLANS),
+)
+
+
+def told(case):
+    """As the judge is told, and behind it what the lamp had asked."""
+    _, before, asked, ago, *_ = case
+    since = sum(at < ago for at, *_ in (*before, *case[6]))
+    others = f", and {since} line{'s' if since > 1 else ''} said since {'were' if since > 1 else 'was'} for others." if since else ""
+    return f'{count.told(case, "now")}\n\nYou had asked, {ago} s ago: "{asked}"{others}\nAre the words just said the answer to that?'
+
+
 def main(argv):
     if argv == ["dry"]:
-        print(count.QUESTION, count.told(NEW_REPLY[1], "now"), count.told(NEW_LATE[7], "now"), sep="\n\n")
+        print(count.QUESTION, told(NEW_REPLY[1]), told(NEW_LATE[7]), sep="\n\n")
         return
     url, key = os.environ["LOOK_READ_URL"], os.environ["LOOK_READ_KEY"]
-    kinds = (("reply", count.REPLY), ("reply, new", NEW_REPLY), ("other", count.OTHER), ("other, new", NEW_OTHER), ("late", count.LATE), ("late, new", NEW_LATE))
+    kinds = (("reply", count.REPLY), ("reply, new", NEW_REPLY), ("other", count.OTHER), ("other, new", NEW_OTHER), ("late", count.LATE), ("late, new", NEW_LATE), ("reply, fresh", FRESH_REPLY), ("other, fresh", FRESH_OTHER), ("late, fresh", FRESH_LATE))
     asks = [(kind, case) for _ in range(count.ROUNDS) for kind, cases in kinds for case in cases]
     rows, used, late, lost, took = [], [0, 0], 0, 0, []
     for at, (kind, case) in enumerate(asks):
         began = time.monotonic()
         try:
-            said, into, out = count.ask(url, key, count.told(case, "now"), 20 if at else 60)
+            said, into, out = count.ask(url, key, told(case), 20 if at else 60)
         except urllib.error.HTTPError as error:
             print("refused:", error.code)
             break
@@ -90,7 +137,7 @@ def main(argv):
         late, used[0], used[1] = 0, used[0] + into, used[1] + out
         word = "".join(c for c in said.strip().split()[0] if c.isalpha()).lower() if said.strip() else ""
         rows.append({"kind": kind, "words": case[5], "said": said, "right": (word == "yes") == kind.startswith("reply")})
-        print("ok " if rows[-1]["right"] else "BAD", kind.ljust(10), case[5].ljust(46), repr(said[:20]), flush=True)
+        print("ok " if rows[-1]["right"] else "BAD", kind.ljust(12), case[5].ljust(46), repr(said[:20]), flush=True)
     print("\n| | right |\n|---|---:|")
     for kind, _ in kinds:
         mine = [row["right"] for row in rows if row["kind"] == kind]
