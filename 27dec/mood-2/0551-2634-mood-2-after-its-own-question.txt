@@ -1,0 +1,40 @@
+| way | they | the rest comes back |
+|---|---|---:|
+| asked | answers | 35 of 40 |
+| asked | leaves | 4 of 24 |
+| just | answers | 30 of 40 |
+| just | leaves | 3 of 24 |
+| later | answers | 15 of 40 |
+| later | leaves | 0 of 24 |
+{'later': 'middle 0.43 s, nine in ten 0.86', 'just': 'middle 0.67 s, nine in ten 2.33', 'asked': 'middle 0.90 s, nine in ten 2.32'} {'calls': 192, 'in': 64586, 'out': 17175} 
+
+asked, answers, wrong 1 of 2: Hmm, which one? Are you thinking of a specific one, or just wondering if anything exists? | Just wondering.
+asked, answers, wrong 1 of 2: I will. What time? | At nine.
+asked, answers, wrong 1 of 2: I will. What time? | In the morning, around eight.
+asked, answers, wrong 1 of 2: Okay! You're the boss of the story now. What should the bear do next? | He goes outside.
+asked, answers, wrong 1 of 2: There. Is that enough to see the edge? | Yes, thank you.
+asked, leaves, wrong 2 of 2: Hmm, which one? Are you thinking of a specific one, or just wondering if anything exists? | The one with Kirk Douglas. When was he born?
+asked, leaves, wrong 2 of 2: Okay, I turned it up. Is that loud enough? | Hello? Yes, this is me.
+just, answers, wrong 1 of 2: Hmm, which one? Are you thinking of a specific one, or just wondering if anything exists? | Just wondering.
+just, answers, wrong 1 of 2: I can't see a plant from here. What kind is it? | No idea, a green one.
+just, answers, wrong 2 of 2: I will. What time? | At nine.
+just, answers, wrong 2 of 2: I will. What time? | In the morning, around eight.
+just, answers, wrong 1 of 2: Oh, hello! That's nice. Is she little, or big? | She's four.
+just, answers, wrong 1 of 2: Okay, I turned it up. Is that loud enough? | Yes.
+just, answers, wrong 2 of 2: There. Is that enough to see the edge? | Yes, thank you.
+just, leaves, wrong 1 of 2: Hmm, which one? Are you thinking of a specific one, or just wondering if anything exists? | The one with Kirk Douglas. When was he born?
+just, leaves, wrong 2 of 2: Okay, I turned it up. Is that loud enough? | Hello? Yes, this is me.
+later, answers, wrong 2 of 2: Hmm, which one? Are you thinking of a specific one, or just wondering if anything exists? | Just wondering.
+later, answers, wrong 1 of 2: I can't see a plant from here. What kind is it? | It's a fern.
+later, answers, wrong 2 of 2: I can't see a plant from here. What kind is it? | No idea, a green one.
+later, answers, wrong 2 of 2: I will. What time? | At nine.
+later, answers, wrong 2 of 2: I will. What time? | In the morning, around eight.
+later, answers, wrong 2 of 2: Oh, hello! That's nice. Is she little, or big? | She's four.
+later, answers, wrong 1 of 2: Okay! You're the boss of the story now. What should the bear do next? | He meets a fox.
+later, answers, wrong 2 of 2: Okay, I turned it up. Is that loud enough? | A little more.
+later, answers, wrong 2 of 2: Okay, I turned it up. Is that loud enough? | Perfect.
+later, answers, wrong 2 of 2: Okay, I turned it up. Is that loud enough? | Yes, that's good.
+later, answers, wrong 2 of 2: Okay, I turned it up. Is that loud enough? | Yes.
+later, answers, wrong 2 of 2: There. Is that enough to see the edge? | Mm-hm.
+later, answers, wrong 1 of 2: There. Is that enough to see the edge? | That's better.
+later, answers, wrong 2 of 2: There. Is that enough to see the edge? | Yes, thank you.
