@@ -335,9 +335,10 @@ def check(page, at, bus):
         same = lambda is_: is_ is not None and (abs(is_ - share) <= 5 or share == 100 and is_ >= 90)
         say("how its body stands", None if not stands else "" if any(stand == body[1] and same(is_) for stand, is_ in stands) else
             "another height" if any(stand == body[1] for stand, _ in stands) else "another stand")
+    # "A lamp stands until it is folded" (`body/posture`, contract 0.82): a fold it took back is no end of its standing.
     stood = find(r"Your body: (\w+).*? up, for " + LONG)
     if stood:
-        since, (low, _) = bus.holds("body/posture", at, lambda one: one[0] == stood[1]), span(stood.groups()[1:])
+        since, (low, _) = bus.holds("body/posture", at, lambda one: one[0] == stood[1] or stood[1] == "standing" and one[0] != "folded"), span(stood.groups()[1:])
         say("for how long its body has stood so", None if since is None or since <= began + 2_000 else "it hadn't stood so that long" if at - since < low - 5_000 else "")
     speaks_for = find(r"Someone (is speaking again after a pause|is speaking|has paused in the middle of speaking|else goes on talking), for " + LONG)
     if speaks_for:
@@ -578,6 +579,14 @@ def test():
         send(s, "hearing/turn", state="ended" if s < 1320 else "speaking")
     bus.settle()
     assert len(bus.moves) == 1, bus.moves
+    for s in (1405, 1450):        # up, and a fold it takes back
+        for n in range(50):
+            send(s + n, "body/posture", stand="standing" if n > 1 or s == 1405 else "folding", share=70)
+            send(s + n, "gate/senses", open=True)
+    for s in range(1348, 1405):
+        send(s, "body/posture", stand="folded", share=0)
+    bus.settle()
+    assert told(1490, "Your body: standing, 70% up, for 1 min.")["for how long its body has stood so"] == "" and told(1490, "Your body: standing, 70% up, for 3 min.")["for how long its body has stood so"] == "it hadn't stood so that long"
     alone = "You have the time to yourself: you are on your own, for {} now. In that time you {}."
     of = lambda s, line, kind: told(s, line)[kind]
     assert of(1299, alone.format("40 s", "haven't moved"), "that it hasn't moved") == "" and of(1340, alone.format("50 s", "haven't moved"), "that it hasn't moved") == "its joints had turned"
