@@ -6,8 +6,8 @@
 //! one who has just talked with it unseen, as whoever cooks behind it. With them there the model lost remarks that were theirs, and
 //! that they are there is no question. While the eyes can't tell, nobody asks either.
 //!
-//! It is one question, a danger in it. Whether the wish is of a danger, asked by itself beside it, took 10 of 44 remarks to nobody for
-//! one, mostly on the air, and opened the door again that this one shuts (Builder 3).
+//! A danger is for everybody who can hear it, and this question doesn't see that: with it in its own words it said no to nine dangers of
+//! ten. It wants a question of its own beside it, which isn't here yet.
 use crate::guest::Answer;
 use crate::{Mind, now};
 use serde_json::Value;
@@ -17,7 +17,8 @@ const IS_FOR: &str = include_str!("is_for.md");
 
 /// Who is with it, what was said lately, and `wish`. None where somebody is there, or nobody can say.
 fn told(wish: &str, lately: &str, world: &Value) -> Option<String> {
-    if world["here"]["someone"] != false {
+    // Somebody in view is in view, also across the room, where they haven't come to the lamp (contract 0.539).
+    if world["here"]["someone"] != false || world["people_in_view"].as_u64().unwrap_or(0) > 0 {
         return None;
     }
     let with = now::nobody_with_it(world);

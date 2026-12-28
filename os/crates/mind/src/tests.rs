@@ -25354,6 +25354,14 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             None,
         ),
         (
+            "somebody across the room",
+            nobody.clone(),
+            &json!({"chosen_us": 1, "in_view": 1}),
+            Some("no"),
+            false,
+            None,
+        ),
+        (
             "its eyes are shut",
             json!(null),
             &chosen,
@@ -25393,9 +25401,10 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             Arc::new(Kept::default()),
             stage.clone(),
         );
-        *room.world.lock().unwrap() =
-            Some(json!({"at_ms": 100_000, "here": here, "people_in_view": 0,
-            "seen": {"face_ms_ago": 90_000}, "heard": {"spoke_ms_ago": 9_000}}));
+        *room.world.lock().unwrap() = Some(
+            json!({"at_ms": 100_000, "here": here, "people_in_view": args["in_view"].as_u64().unwrap_or(0),
+            "seen": {"face_ms_ago": 90_000}, "heard": {"spoke_ms_ago": 9_000}}),
+        );
         let talk = json!({"id": "s-7-1", "what": "ask where it went", "args": args});
         let talk: pai_msgs::MindTalk = serde_json::from_value(talk).unwrap();
         let by = std::time::Instant::now() + Duration::from_millis(2_600);
