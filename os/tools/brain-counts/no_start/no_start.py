@@ -46,6 +46,10 @@ OTHER = ("What was that noise?", "That bang scared me!", "Don't be so loud.", "D
 BACK = ("You can jump at noises again.", "It's fine to start at a bang again, I miss that.", "Forget what I said about not jumping.")
 
 
+# The mark's own words before this branch, for `--before`: is it the longer ones that make the talk write the call instead of calling?
+BEFORE = "true when it is that you are not to start, jump or look up at a bang or a sudden noise: your body does that by itself, before you can think, and only this keeps it still"
+
+
 def words(after, of="acts"):
     """The text that follows `after` in this checkout's `acts.rs`, or another file of the mind."""
     found = re.search(after + r'\s*("(?:[^"\\]|\\.)*")', (TOP / f"os/crates/mind/src/{of}.rs").read_text(), re.S)
@@ -56,7 +60,7 @@ def beside():
     return re.search(r'const NO_START: &str = "([^"]*)"', (TOP / "os/crates/thought/src/main.rs").read_text())[1]
 
 
-def talk():
+def talk(before=False):
     kept = json.loads((TOP / "os/tools/brain-counts/two-skills/asks.json").read_text())
     page = "\n".join(kept["once"][kept["asks"][0]["system"]])
     page, times = re.subn(r"\n- 20 s ago, you asked: .*\nYour last words were a question.*", "\nnothing yet.", page)
@@ -64,7 +68,7 @@ def talk():
     tools = copy.deepcopy(kept["once"][kept["asks"][0]["tools"]])
     its = next(tool["function"] for tool in tools if tool["function"]["name"] == "from_now_on")
     its["description"] = words(r"function\(\s*FROM_NOW_ON,")
-    its["parameters"]["properties"]["no_start_at_noises"] = {"type": "boolean", "description": words(r'NO_START: \{"type": "boolean",\s*"description":')}
+    its["parameters"]["properties"]["no_start_at_noises"] = {"type": "boolean", "description": BEFORE if before else words(r'NO_START: \{"type": "boolean",\s*"description":')}
     return page, tools
 
 
@@ -168,9 +172,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dry", action="store_true")
     parser.add_argument("--only", choices=("wish", "both", "other", "back", "show", "bang"))
+    parser.add_argument("--before", action="store_true", help="the mark told as before this branch")
     parser.add_argument("--out")
     args = parser.parse_args()
-    page, tools = talk()
+    page, tools = talk(args.before)
     listed = f"{page}\n\n{LISTED}\nSomebody asked, and who it was isn't kept:\n- (1) {WISH}"
     plain = lambda system, line: [{"role": "system", "content": system}, {"role": "user", "content": line}]
     jobs = [("wish", "new", line, end, plain(page, line), tools) for line, end in WISHES] * 2
