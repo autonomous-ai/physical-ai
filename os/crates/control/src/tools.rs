@@ -103,6 +103,9 @@ pub struct Tools {
     lit: Arc<Mutex<BTreeMap<u64, Lit>>>,
     /// The work there is, as `pai-tasks` last said it.
     work: Arc<Mutex<BTreeMap<u64, Work>>>,
+    /// Changes made on a yes whose reply hasn't reached the agent yet, with what was replied: the same
+    /// change asked again gets that reply, and the person isn't asked for a second yes.
+    made: Arc<Mutex<Vec<(u64, WouldDo, Value)>>>,
 }
 
 #[derive(Clone)]
@@ -289,6 +292,7 @@ impl Tools {
             open: Arc::default(),
             lit: Arc::default(),
             work: Arc::default(),
+            made: Arc::default(),
         }
     }
 
@@ -585,6 +589,18 @@ impl Tools {
             Ok(ServicesChangeReply { why: Some(why), .. }) => return failed(&why),
             _ => return failed("away"),
         };
+        // Made already on their yes, and the agent's tools ended before the reply came: it gets that reply.
+        let made = self
+            .made
+            .lock()
+            .expect("made")
+            .iter()
+            .find(|(id, it, _)| *id == task && *it == would)
+            .map(|(.., reply)| reply.clone());
+        if let Some(reply) = made {
+            self.once_reached(task, would, reply.clone(), given);
+            return reply;
+        }
         let (question, answer) = match self
             .ask_change(json!({"id": task}), &would.read_back, &would.goes_to)
             .and_then(|question| Ok((self.answer_to(&question)?, question)))
@@ -613,12 +629,14 @@ impl Tools {
             }
             Err(_) => return failed("away"),
         }
-        let (mut not, unsure) = match ask(Some(would)) {
+        let (mut not, unsure) = match ask(Some(would.clone())) {
             Ok(ServicesChangeReply {
                 done: Some(done), ..
             }) => {
                 said["done"] = done;
-                return json!({"ok": true, "result": said});
+                let reply = json!({"ok": true, "result": said});
+                self.once_reached(task, would, reply.clone(), given);
+                return reply;
             }
             Ok(ServicesChangeReply {
                 why: Some(why),
@@ -629,11 +647,29 @@ impl Tools {
             _ => (failed("uncertain"), true),
         };
         // The service may have made the change even though no confirmation came.
+        not["result"] = said;
         if unsure {
             not["unsure"] = true.into();
+            self.once_reached(task, would, not.clone(), given);
         }
-        not["result"] = said;
         not
+    }
+
+    /// A change that was made, or may have been, on the person's yes: kept with its `reply` until the
+    /// reply is with the agent.
+    fn once_reached(&self, task: u64, would: WouldDo, reply: Value, given: &Given) {
+        let mut made = self.made.lock().expect("made");
+        // Of work that is over nobody asks again.
+        made.retain(|(id, ..)| !self.is_over(*id));
+        if !made.iter().any(|(id, it, _)| *id == task && *it == would) {
+            made.push((task, would.clone(), reply));
+        }
+        let made = self.made.clone();
+        given.then(move || {
+            made.lock()
+                .expect("made")
+                .retain(|(id, it, _)| !(*id == task && *it == would))
+        });
     }
 
     /// A question for whoever gave the work, and their answer: waited for as an act's end is, for as
@@ -2199,6 +2235,7 @@ pub(crate) mod tests {
                 (2, ready.clone()),
                 (0, word.clone()),
                 (1, answer(false)),
+                (1, word.clone()),
                 (2, ready.clone()),
                 (0, word.clone()),
                 (1, answer(true)),
@@ -2221,6 +2258,14 @@ pub(crate) mod tests {
                 (0, word.clone()),
                 (1, answer(true)),
                 (1, json!("answered_already")),
+                // Made, and the reply lost with the agent's tools: asked again, the same change is told
+                // what came of it, and neither the person nor the account is asked again.
+                (2, ready.clone()),
+                (0, word.clone()),
+                (1, answer(true)),
+                (1, word.clone()),
+                (2, json!({"done": {"id": "m-2"}})),
+                (2, ready.clone()),
                 // A stop that came with the yes.
                 (2, ready),
                 (0, word),
@@ -2228,7 +2273,7 @@ pub(crate) mod tests {
             ] {
                 let call = servers[of].recv(Duration::from_secs(5)).unwrap().unwrap();
                 asked.push((of, call.body.clone()));
-                if asked.len() == 25 {
+                if asked.len() == 32 {
                     tools.work(&stopped);
                 }
                 let says = match says {
@@ -2242,7 +2287,17 @@ pub(crate) mod tests {
         });
         let args = json!({"service": "gmail", "what": "send_mail",
             "with": {"to": ["ben@example.test"], "service": "google_drive"}});
-        let send = |task: u64| act.call(Some(task), "account_change", &args);
+        let call = |task: u64, given: &Given| {
+            let said = act.tools.call(Some(task), "account_change", &args, given);
+            said.unwrap()["answer"].take()
+        };
+        // The reply reaches the agent.
+        let send = |task: u64| {
+            let given = Given::default();
+            let said = call(task, &given);
+            given.is();
+            said
+        };
         assert_eq!(send(8), failed(NOT_IN_SKILL));
         let [no, yes] = [false, true].map(|yes| json!({"they_said": "Hm.", "yes": yes}));
         assert_eq!(send(7), json!({"ok": true, "result": no}));
@@ -2257,6 +2312,11 @@ pub(crate) mod tests {
         assert_eq!(send(7), failed("It isn't linked."));
         assert_eq!(send(7), failed("away"));
         assert_eq!(send(7)["unsure"], true);
+        let mut again = unsure.clone();
+        again["done"] = json!({"id": "m-2"});
+        let again = json!({"ok": true, "result": again});
+        assert_eq!(call(7, &Given::default()), again);
+        assert_eq!(send(7), again);
         assert_eq!(send(7), failed("stopped"));
         let asked = others.join().unwrap();
         // The account that was judged is the one asked for, and what is done is what was agreed to.
@@ -2264,12 +2324,18 @@ pub(crate) mod tests {
         let first = json!({"line": "l-9", "args": args});
         assert_eq!(asked[0].1, first);
         assert_eq!(asked[1].1["say"], json!(["ben@example.test"]));
-        assert_eq!(asked[3].1, first);
-        assert_eq!(asked[6].1, json!({"id": 7, "word": 5, "finish": true}));
+        assert_eq!(asked[3].1, json!({"id": 7, "word": 5, "finish": true}));
+        assert_eq!(asked[4].1, first);
+        assert_eq!(asked[7].1, json!({"id": 7, "word": 5, "finish": true}));
         assert_eq!(
-            asked[7].1,
+            asked[8].1,
             json!({"line": "l-9", "args": args, "agreed": would})
         );
+        // One yes, one change: the lost reply's change was asked of the account once.
+        let agreed = asked
+            .iter()
+            .filter(|(of, body)| *of == 2 && body.get("agreed").is_some());
+        assert_eq!(agreed.count(), 3);
     }
 
     #[test]

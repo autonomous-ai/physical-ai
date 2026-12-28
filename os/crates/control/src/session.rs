@@ -124,7 +124,9 @@ pub enum Reply {
 /// What is said once a reply is with whoever asked, and never of one that found nobody: the part sets it as
 /// it answers.
 #[derive(Clone, Default)]
-pub struct Given(Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>);
+pub struct Given(Arc<Mutex<Option<Say>>>);
+
+type Say = Box<dyn FnOnce() + Send>;
 
 impl Given {
     pub(crate) fn then(&self, say: impl FnOnce() + Send + 'static) {
