@@ -1,0 +1,18 @@
+0 asks of the talk, 45 answers with two rounds or more
+
+| the talk's ask | asks | without a count | tokens | new to the service, middle | nine in ten | headers, ms | begun, middle ms | nine in ten |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| first | 0 | 0 | – | – | – | – | – | – |
+| second | 0 | 0 | – | – | – | – | – | – |
+| more | 0 | 0 | – | – | – | – | – | – |
+| look back | 0 | 0 | – | – | – | – | – | – |
+
+| new to the service | first asks | begun, middle ms | second asks | begun, middle ms |
+|---|---:|---:|---:|---:|
+| 0 to 500 | 0 | – | 0 | – |
+| 500 to 2,000 | 0 | – | 0 | – |
+| 2,000 to 8,000 | 0 | – | 0 | – |
+| 8,000 to 16,000 | 0 | – | 0 | – |
+| 16,000 to all | 0 | – | 0 | – |
+
+**no second round, or no count of its tokens**
