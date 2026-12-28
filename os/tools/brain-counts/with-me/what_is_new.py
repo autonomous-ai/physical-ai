@@ -28,6 +28,11 @@ for gone in ("a face", "itself", "a line between others", "the picture"):
     WAYS[f"… without {gone}"] = set(list(WAYS.values())[-1]) - {gone}
 
 
+# As Quiet 2 built it (`weigh.rs`, 9ce4adb086): none of these three, but while the world says that nobody is there each sentence counts.
+BUILT, WAYS_BUILT = "as built, 28 December, 21:33", {"somebody", "the room", "the picture"}
+WAYS[BUILT] = WAYS_BUILT
+
+
 def kind_of(entry):
     kind = entry.get("kind")
     if kind in ("heard", "judged"):
@@ -70,6 +75,8 @@ def thoughts(folder, since, until):
             if now - seen:
                 new.add("the picture")
             last_n, seen = newest, now
+            if of(world, "here", "someone") is False:
+                new.add("nobody is there, says the world")
             asked[name] = (row["at_ms"], where(world), new)
         elif what == "answered" and name in asked:
             at, place, new = asked.pop(name)
@@ -85,11 +92,13 @@ def count(found):
             hours[last[1]] += (at - last[0]) / 3_600_000
         last = (at, place)
         move, talk = any(one in MOVES for one in wished), any(one in ("talk", "when they turn to me") for one in wished)
-        for kind in new or {"nothing"}:
+        alone = "nobody is there, says the world" in new
+        sums["alone", place] += alone
+        for kind in new - {"nobody is there, says the world"} or {"nothing"}:
             kinds[place, kind] += 1
             kinds[place, kind, "move"] += move
         for way, counts in WAYS.items():
-            if counts is None or new & counts:
+            if counts is None or new & counts or way == BUILT and alone and "a line between others" in new:
                 sums[way, place, "asked"] += 1
                 sums[way, place, "move"] += move
                 sums[way, place, "talk"] += talk
@@ -105,6 +114,7 @@ def show(found):
         print(f"\n## {place}: {60 * h:.0f} min\n\n| it is asked for | times an hour | moves left, an hour | talks left, an hour |\n|---|---:|---:|---:|")
         for way in WAYS:
             print(f"| {way} | {sums[way, place, 'asked'] / h:.0f} | {sums[way, place, 'move'] / h:.0f} | {sums[way, place, 'talk'] / h:.1f} |")
+        print(f"\nOf its {sums[list(WAYS)[0], place, 'asked']} thoughts {sums['alone', place]} came while the world said that nobody is there.")
         its = {kind: n for (one, kind, *more), n in kinds.items() if one == place and not more}
         print("\nNew, of its thoughts, and with a move of 100: " + " · ".join(f"{kind} {n} ({100 * kinds[place, kind, 'move'] / n:.0f})" for kind, n in sorted(its.items(), key=lambda one: -one[1])))
 
@@ -112,7 +122,7 @@ def show(found):
 def test():
     assert [kind_of(one) for one in ({"kind": "heard", "to_the_lamp": True}, {"kind": "heard"}, {"kind": "outcome"}, {"kind": "arrived"}, {"kind": "face_gone"}, {"kind": "air"})] == \
         ["somebody", "a line between others", "itself", "somebody", "a face", "the room"]
-    assert changes('- 5 s ago, you looked where the cup is: different there now: "a cup"\n') == {"a cup"} and list(WAYS)[-1] == "… without the picture" and WAYS["… without the picture"] == {"somebody", "the room"}
+    assert changes('- 5 s ago, you looked where the cup is: different there now: "a cup"\n') == {"a cup"} and list(WAYS)[-2] == "… without the picture" and WAYS["… without the picture"] == {"somebody", "the room"}
     import pathlib, tempfile  # noqa: E401
     day = [{"what": "part", "is": "p", "text": json.dumps({"n": 1, "kind": "heard"})}, {"what": "part", "is": "q", "text": json.dumps({"n": 2, "kind": "outcome"})}]
     for n, (entries, act) in enumerate(((["p"], ""), (["p", "q"], "\n- act: nod"), (["p", "q"], "\n- look: left"))):
@@ -126,6 +136,8 @@ def test():
     assert [(new, wished) for _, _, new, wished in found] == [(set(), []), ({"itself"}, ["act"]), (set(), ["look"])], found
     _, sums, _ = count(found)
     assert (sums["every thought, as today", "in the room", "move"], sums["the list as it stands", "in the room", "move"], sums["… without itself", "in the room", "move"]) == (2, 1, 0)
+    talk = [(0, "in the room", {"a line between others", "nobody is there, says the world"}, ["act"]), (1_000, "in the room", {"a line between others"}, ["act"])]
+    assert count(talk)[1][BUILT, "in the room", "asked"] == 1 and count(talk)[1]["alone", "in the room"] == 1
     show(found)
 
 
