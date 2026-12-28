@@ -1,12 +1,12 @@
 //! What it does at once for a hand on its head: a "hm?" to a tap, a breath while a hand that stays puts
-//! it to sleep, a sound of its waking to the button. Each is an act of the library, asked of `pai-act` as every
+//! it to sleep, a "hm?" as a hand wakes it. Each is an act of the library, asked of `pai-act` as every
 //! act is; its file says what it is. How it holds its head meanwhile, looking up or sinking, is
 //! [`crate::alive`]'s.
 //!
 //! It goes by what `world/state` tells. A person did it, so the ask names the hand: no hold on the
 //! lamp's own acts is on it. It answers now or not at all, so it is asked only while nothing else has
 //! the head. Who puts it to sleep or wakes it from elsewhere, by a word, the app or the slide, gets no
-//! sound, nor does a hand on its head that wakes it: somebody had sent it to sleep (contract 0.470).
+//! sound.
 use pai_msgs::{
     ActFrom, ActRequest, ActionKind, HEAD_SLEEP_US, OwnSound, SlideSaid, StepAction, TouchEvent,
     TouchGesture, TouchIntent, TouchSource, VoiceMute, WorldView,
@@ -53,9 +53,16 @@ impl Told {
     }
 }
 
-/// Whether `touch` is the button that lifts a sleep, as `pai-controls` asks it: a short press.
+/// Whether `touch` lifts a sleep, as `pai-controls` asks it: a tap, a hand kept a second on the head,
+/// or a short press of the button.
 fn wakes(touch: &TouchEvent) -> bool {
-    touch.source == TouchSource::Primary && touch.when_quiet == TouchIntent::Stop
+    match (touch.source, touch.gesture) {
+        (TouchSource::Head, gesture) => {
+            matches!(gesture, TouchGesture::Tap | TouchGesture::Stroke)
+        }
+        (TouchSource::Primary, _) => touch.when_quiet == TouchIntent::Stop,
+        _ => false,
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -64,7 +71,7 @@ pub struct Reflexes {
     touch_us: Option<u64>,
     /// Whether a person put the lamp to sleep. None before the first word of it.
     asleep: Option<bool>,
-    /// When the button was pressed that lifts the sleep it is in.
+    /// When the hand came that lifts the sleep it is in.
     woken_by_us: Option<u64>,
     /// When it was last woken.
     woken_us: Option<u64>,
@@ -227,11 +234,6 @@ mod tests {
 
         /// The hand came at `began_us`.
         fn hand(&mut self, gesture: &str, began_us: u64) -> Option<String> {
-            self.touch(gesture, began_us);
-            self.step()
-        }
-
-        fn touch(&mut self, gesture: &str, began_us: u64) {
             let at = self.now_us;
             let tap = gesture == "tap";
             self.view["signals"]["touch"] = json!({
@@ -243,14 +245,6 @@ mod tests {
                 "released_us": if tap { json!(at) } else { Value::Null }, "active_mask": 0,
                 "active_names": [], "position": null, "toward_pad": null, "distance": 0.0,
                 "speed": 0.0});
-        }
-
-        /// The button on its base, pressed and let go.
-        fn button(&mut self, began_us: u64) -> Option<String> {
-            self.touch("tap", began_us);
-            let touch = &mut self.view["signals"]["touch"];
-            (touch["source"], touch["name"]) = (json!("primary"), json!("primary"));
-            touch["when_quiet"] = json!("stop");
             self.step()
         }
 
@@ -364,7 +358,7 @@ mod tests {
         woken.until(came + S);
         assert_eq!(woken.hand("stroke", came), None);
         woken.mute(false, false);
-        assert_eq!(woken.step(), None);
+        assert_eq!(woken.step().as_deref(), Some(WAKING));
         let held = woken.view["signals"]["held"].take();
         woken.view["signals"]["held"] = json!([]);
         woken.step();
@@ -386,10 +380,8 @@ mod tests {
         assert_eq!(button.until(came + 5 * S), []);
     }
 
-    /// The button is somebody's plain wish that it be awake, and gets a sound. A hand that woke it gets none, however long it
-    /// stays, nor does anybody who wakes it from elsewhere: somebody had sent it to sleep (contract 0.470).
     #[test]
-    fn the_button_that_wakes_it_gets_one_sound_and_nobody_else_does() {
+    fn a_hand_that_wakes_it_gets_one_sound_and_nobody_else_does() {
         let asleep = || {
             let mut lamp = Lamp::new();
             lamp.mute(true, true);
@@ -398,42 +390,30 @@ mod tests {
         };
         let mut lamp = asleep();
         let began_us = lamp.now_us;
-        assert_eq!(lamp.button(began_us), None, "not awake yet");
+        assert_eq!(lamp.hand("tap", began_us), None, "not awake yet");
         lamp.mute(false, false);
         assert_eq!(lamp.step().as_deref(), Some(WAKING));
         assert_eq!(lamp.step(), None);
-        assert_eq!(lamp.button(began_us), None);
+        assert_eq!(lamp.hand("tap", began_us), None);
         // Told in one picture with its waking.
         let mut lamp = asleep();
         let began_us = lamp.now_us;
         lamp.mute(false, false);
-        assert_eq!(lamp.button(began_us).as_deref(), Some(WAKING));
-        // By a hand on its head, short or staying. It has its answer by that, and the next one gets its "hm?" again.
-        for gesture in ["tap", "stroke"] {
-            let mut lamp = asleep();
-            let began_us = lamp.now_us;
-            assert_eq!(lamp.hand(gesture, began_us), None, "asleep");
-            lamp.mute(false, false);
-            assert_eq!(lamp.step(), None, "{gesture}: awake");
-            assert_eq!(lamp.hand("tap", began_us), None, "{gesture}: the same hand");
-            lamp.now_us += S;
-            assert_eq!(lamp.hand("tap", lamp.now_us).as_deref(), Some(HM));
-        }
+        assert_eq!(lamp.hand("tap", began_us).as_deref(), Some(WAKING));
         // By the app, or by a word of the gate's alone.
         let mut lamp = asleep();
         lamp.mute(false, false);
         assert_eq!(lamp.step(), None);
-        // By the slide, also after a press that could not wake it.
+        // By the slide, also after a tap that could not wake it.
         let mut lamp = asleep();
         lamp.view["signals"]["slide"] = json!("closed");
         let began_us = lamp.now_us;
-        assert_eq!(lamp.button(began_us), None);
+        assert_eq!(lamp.hand("tap", began_us), None);
         lamp.view["signals"]["slide"] = json!("open");
         lamp.mute(false, false);
         assert_eq!(lamp.step(), None);
         // Muted in the sleep's place it isn't awake.
         let mut lamp = asleep();
-        lamp.button(lamp.now_us);
         lamp.mute(true, false);
         assert_eq!(lamp.step(), None);
         lamp.mute(false, false);
