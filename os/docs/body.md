@@ -1292,8 +1292,9 @@ Both joints then stop where they are and carry themselves, and go along if the h
 feels its way on, a count a step and at first one degree ahead of itself, a degree more at each try, up to those 14: so a
 stiff joint comes down too. Once the hand is gone it is back on its way and folds as before. The run goes on: it ended
 after two seconds and let the arm go, up, in that hand. A joint whose reading jumped is in no hand (`arm_came`). What loads
-it still while it pushes at nothing is its own weight, and it sits down as below. As it is stopped (`leaving`) a held arm
-still ends the run after two seconds (`an_arm_held_as_it_folds_gives_way_and_is_never_let_go`,
+it still while it pushes at nothing is its own weight, and it sits down as below. Told to stop while it is held, it
+does the same, and an arm that isn't down in the time a stop has is left as it is, its motors on
+(`an_arm_held_as_the_body_is_stopped_is_not_let_go`, `an_arm_held_as_it_folds_gives_way_and_is_never_let_go`,
 `a_stiff_arm_still_comes_down`).
 
 A shoulder or an elbow that reads over its load bound (`--arm-load`, 950

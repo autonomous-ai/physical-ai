@@ -7115,7 +7115,17 @@ fn a_held_lean_folds_with_the_arm_without_a_jump() {
     for until in [ms(11_500), ms(15_000)] {
         let (report, seen) = held_lean_run(ms(11_000), &[(6_000, 12_000)], elbow(until, false));
         assert_eq!(report.stalls[4], 1, "{report:?}");
-        let largest = largest_arm_step_between(&seen, ms(10_000), Duration::MAX);
+        // Giving way only takes the goal to where the joint is, and that moves nothing.
+        let late: Vec<_> = seen.iter().filter(|step| step.0 >= ms(10_000)).collect();
+        let largest = (late.windows(2))
+            .flat_map(|pair| {
+                let (was, is) = (&pair[0].1, &pair[1].1);
+                (0..2)
+                    .filter(|&index| is.arm_goals[index].abs_diff(was.arm_positions[index]) > 2)
+                    .map(|index| is.arm_goals[index].abs_diff(was.arm_goals[index]))
+            })
+            .max()
+            .unwrap();
         assert!(largest <= unheld, "{largest} against {unheld} with no hand");
     }
     // Pushed hard enough to retreat, the hand gone at 9.3 s.

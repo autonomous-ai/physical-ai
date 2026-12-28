@@ -1360,6 +1360,75 @@ fn a_stiff_arm_still_comes_down() {
     }
 }
 
+/// The body is told to stop while a hand holds the arm, or takes hold just after: no motor goes off with the arm up. Once the
+/// hand is gone in time it folds and ends as ever.
+#[test]
+fn an_arm_held_as_the_body_is_stopped_is_not_let_go() {
+    let ms = Duration::from_millis;
+    for hand in HANDS_ON_ITS_WAY {
+        for arm in 0..2 {
+            for (from, until, down) in [
+                (12_500, 60_000, false),
+                (14_500, 60_000, false),
+                (12_500, 16_000, true),
+            ] {
+                let (load, below, slow) = hand;
+                let (mut lamp, mut clock) = folded(ms(14_000));
+                lamp.arm_moves = true;
+                lamp.overload_clears = 1;
+                let up = Standing::new(
+                    [2_050, 2_047],
+                    [1_900, 2_044, 2_015, 2_650, 2_600],
+                    100,
+                    slow,
+                    60,
+                    [560; 2],
+                )
+                .unwrap();
+                let at = f32::from(up.pose[3 + arm]) - if from > 14_000 { 20.0 } else { 60.0 };
+                lamp.floor = Some((1 + arm, at, load));
+                (lamp.floor_from, lamp.floor_until) = (ms(from), Some(ms(until)));
+                lamp.over = (!below).then_some((1 + arm, at + 8.0, load, ms(from), ms(until)));
+                let time = clock.time.clone();
+                // Held before the stop, it was folding already.
+                let folds = ms(if from > 14_000 { 60_000 } else { 11_500 });
+                let report = run_arbitrated(
+                    &mut lamp,
+                    &mut clock,
+                    Limits {
+                        give_way: Some(GiveWay::Return),
+                        force: Some(600),
+                        ..gesture_limits()
+                    },
+                    Some(HOME),
+                    Some(up),
+                    None,
+                    || Some((Mood::Listening, 0)),
+                    move || {
+                        let asked = Asked {
+                            asleep: time.get() >= folds,
+                            ..Asked::default()
+                        };
+                        (asked, Priority::Person)
+                    },
+                    |_| {},
+                );
+                let went = format!("{hand:?} {arm} {from} {until}: {:?}", report.stop);
+                assert_eq!(report.stop, Stop::Cancelled, "{went}");
+                let is = ARM.map(|joint| lamp.servos[joint.index()].position);
+                let folded = (0..2).all(|index| is[index] - f32::from(up.folded[index]) <= 20.0);
+                assert_eq!(folded, down, "{went} {is:?}");
+                if !down {
+                    let motors = ARM.map(|joint| lamp.servos[joint.index()].torque);
+                    assert_eq!(motors, [1; 2], "{went} {is:?}");
+                    let pushes = f32::from(lamp.servos[1 + arm].goal) - is[arm];
+                    assert!(pushes.abs() <= 80.0, "{went}: goes on pushing by {pushes}");
+                }
+            }
+        }
+    }
+}
+
 /// Somebody calls it while a hand holds it: it doesn't push up at the hand's place either, and stands once that is gone.
 #[test]
 fn a_lamp_called_while_it_is_held_stands_up_once_the_hand_is_gone() {

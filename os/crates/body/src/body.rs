@@ -6524,7 +6524,8 @@ struct KeptStop {
 /// An arm that something holds on its way down: it stands where it is and carries itself, pushing at nothing, for
 /// [`EASE_STEPS`], as a head that gave way does. Then it feels its way on to where the way down waits for it, a little ahead of
 /// itself: a hand that let go is followed down slowly, and one that is still there is given way to again. The run goes on
-/// meanwhile: ended, it let the arm go in that hand (the laptop team's holds, #13006).
+/// meanwhile: ended, it let the arm go in that hand (the laptop team's holds, #13006). Told to stop, it does the same, and one
+/// that isn't down in time is left as it is, its motors on, as any that isn't.
 #[derive(Clone, Copy)]
 struct HeldOnItsWay {
     at: [u16; 2],
@@ -10017,7 +10018,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // A reading that jumped there is no hand (`arm_came`).
                 && arm_came == [true; 2]
                 && limits.give_way.is_some()
-                && leaving.is_none()
                 && let Some(last) = report.last
             {
                 held_on_its_way = Some(HeldOnItsWay::new(
@@ -13902,7 +13902,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // On its way down it is met by a hand: it gives way as above, and at once. What loads it still while it
                 // pushes at nothing is its own weight, and goes on below.
                 if limits.give_way.is_some()
-                    && leaving.is_none()
                     && stand > 0.0
                     && arm_came == [true; 2]
                     && arm_over[index] >= limits.load_steps.max(1)
