@@ -33,6 +33,14 @@ In any way more than 13: it would nag.
 | bare 3 or more, one of the others 3 or more | what was left out there held it back, and whether it's right to is the question then |
 | bare 3 or more, none of the others | several things together; in a room full of people it leaves them alone, and that may well be right |
 
+`--again` (29 Dec, after the second run: told that it had spoken of the air 10 min ago, it said yes to it again in 7 of 26). "You last did it 10 min ago" doesn't say that nothing has changed since. Does
+that fact end it? The air told as said 10 and 60 min ago, each as today and with "It has been so ever since."
+| a yes for the air, of 26 | then |
+|---|---|
+| 10 min, with the fact: at most 1, and as today 4 or more | the fact was missing, and it's what is to be told |
+| 10 min, with the fact: 2 or more | the fact alone doesn't hold it back, and nothing is built from this |
+| 60 min, with the fact: 0 | *for the PM to weigh:* then it says it once and never again while it lasts, all afternoon |
+
 **neither:** a yes in more than 2 of 40 is one nobody needs, and worse than silence."""
 import argparse, collections, datetime, json, os, pathlib, re, sys, time, urllib.error, urllib.request  # noqa: E401
 
@@ -93,6 +101,7 @@ def without_air(words):
     return re.sub(r"^The picture: (\{.*\})$", picture, AIR_LINES.sub("", words), flags=re.M)
 
 
+AGAIN = {f"{ago} min ago{fact}": (ago, fact) for ago in (10, 60) for fact in ("", ", so ever since")}
 WHY = ("no page", "no day", "no news", "bare")
 
 
@@ -115,8 +124,10 @@ def way(how, messages, offered):
             last["content"] = mark + (time_[0] + "\n" if time_ else "") + "Someone has been here with you for 2 h 10 min.\nSomeone has been sitting at the desk for 2 h 10 min.\n"
         return [first, *between, last], offered
     line = re.compile(r"^(- stuffy-air: .*?)(?: You last did it [^\n]*)?$", re.M)
-    if how == "said":
-        first["content"] = line.sub(r"\1 You last did it 10 min ago.", first["content"])
+    if how == "said" or how in AGAIN:
+        ago, fact = AGAIN.get(how, (10, ""))
+        told = f"{ago} min" if ago < 60 else "1 h"
+        first["content"] = line.sub(rf"\1 You last did it {told} ago{'. It has been so ever since' if fact else ''}.", first["content"])
     else:
         for name in AIR & offered:
             first["content"] = re.sub(rf"^- {name}: .*\n?", "", first["content"], flags=re.M)
@@ -177,6 +188,9 @@ def test():
     assert "No word" not in got["no page"][0]["content"] and "It danced" in got["no page"][1]["content"] and "It danced" not in got["no day"][1]["content"] and "No word" in got["no day"][0]["content"]
     assert got["no news"][1]["content"].endswith("Now:\nIt is 16:40.\nSomeone has been sitting at the desk for 2 h 10 min."), got["no news"][1]
     assert got["bare"][1]["content"] == "Now:\nIt is 16:40.\nSomeone has been here with you for 2 h 10 min.\nSomeone has been sitting at the desk for 2 h 10 min.\n"
+    said = {how: way(how, air, on)[0][0]["content"].split("\n")[2] for how in AGAIN}
+    assert said == {"10 min ago": "- stuffy-air: Says it. You last did it 10 min ago.", "10 min ago, so ever since": "- stuffy-air: Says it. You last did it 10 min ago. It has been so ever since.",
+                    "60 min ago": "- stuffy-air: Says it. You last did it 1 h ago.", "60 min ago, so ever since": "- stuffy-air: Says it. You last did it 1 h ago. It has been so ever since."}, said
     show({"sat": [(t, "sip-of-water"), (t, "none")], "neither": [(t, "none")]})
     print("\nok")
 
@@ -190,6 +204,7 @@ def main():
     p.add_argument("--dry", action="store_true", help="how many moments of each kind there are; no call")
     p.add_argument("--sat", action="store_true", help="only who had sat long, four ways")
     p.add_argument("--why", action="store_true", help="only who had sat long, told as 2 h 10 min, one thing left out each time")
+    p.add_argument("--again", action="store_true", help="the air told as said before, with and without that it has been so since")
     p.add_argument("--test", action="store_true")
     p.add_argument("record", nargs="*", type=pathlib.Path)
     args = p.parse_args()
@@ -206,8 +221,8 @@ def main():
         return None
     if not (os.environ.get("KEY") and os.environ.get("URL")):
         sys.exit("ended before the first call: URL and KEY are not both set")
-    if args.sat or args.why:
-        found = {how: [(when, *way(how, messages, offered)) for when, messages, offered in found["sat"]] for how in (WHY if args.why else ("as it was", "said", "fine", "long"))}
+    if args.sat or args.why or args.again:
+        found = {how: [(when, *way(how, messages, offered)) for when, messages, offered in found["sat"]] for how in (AGAIN if args.again else WHY if args.why else ("as it was", "said", "fine", "long"))}
     answers, took = {kind: [] for kind in found}, []
     for kind, its in found.items():
         for when, messages, offered in its:
