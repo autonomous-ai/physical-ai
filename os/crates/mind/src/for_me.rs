@@ -134,6 +134,9 @@ pub struct Heard {
     pub sounds: Sounds,
     /// How sure the ears are that a person spoke in it, in hundredths (`hearing/line`'s `person_sure`).
     pub person_sure: Option<u8>,
+    /// How sure the ear is by their voice alone that they had finished, in hundredths (`hearing/line`'s `sound.finished`). Only
+    /// for the question whether they have.
+    pub sounded_finished: Option<u8>,
     /// Length of speech in the sound, if measured.
     pub speech_ms: Option<u32>,
     /// What the lamp itself was saying as the line was heard: its last words aren't among those before until it is over.
@@ -359,6 +362,7 @@ impl Heard {
             before: before.collect(),
             who,
             sounds: Sounds::default(),
+            sounded_finished: line.sound.as_ref().and_then(|sound| sound.finished),
             speech_ms: line.sound.map(|sound| sound.for_ms),
             person_sure: line.person_sure,
             saying: None,
@@ -685,6 +689,14 @@ pub struct Quiet {
 pub fn told_at_a_pause(heard: &Heard, waited: &[Duration], quiet: Quiet) -> String {
     let mut text = told(heard);
     if waited.is_empty() {
+        // Words broken off can read like a whole sentence, and hardly ever sound like one: told both, the model let 9 of 80 go
+        // and not 19, and knew 78 of 80 whole ones where it had known 77 (#13080, 29 Dec).
+        if let Some(sure) = heard.sounded_finished {
+            let _ = write!(
+                text,
+                "\nHow they sounded as they stopped, by the melody of their voice alone and not by the words: {sure} of 100 that they had finished."
+            );
+        }
         return text;
     }
     if let Some(sound) = quiet.sound {
@@ -1150,6 +1162,7 @@ mod tests {
             ],
             sounds: Sounds::default(),
             person_sure: None,
+            sounded_finished: None,
             speech_ms: None,
             saying: None,
             asking: false,
@@ -1762,6 +1775,7 @@ mod tests {
             before: vec![before(4, Who::Lamp, "Shall I dim the light a little?")],
             sounds: Sounds::default(),
             person_sure: None,
+            sounded_finished: None,
             speech_ms: None,
             saying: None,
             asking: false,
@@ -2233,6 +2247,23 @@ mod tests {
             assert_eq!(asked.words, told(&logo()) + silence);
             assert!(asked.tools.is_empty());
         }
+        // How they sounded stands behind the line at the first look, word for word as it was counted (`and_its_sound.py`), and
+        // no more once the silence itself is told.
+        let sounded = Heard {
+            sounded_finished: Some(12),
+            ..logo()
+        };
+        assert_eq!(
+            told_at_a_pause(&sounded, first, quiet(None)),
+            told(&logo())
+                + "\nHow they sounded as they stopped, by the melody of their voice alone and not by the words: \
+                   12 of 100 that they had finished."
+        );
+        assert_eq!(told(&sounded), told(&logo()));
+        assert_eq!(
+            told_at_a_pause(&sounded, then, quiet(None)),
+            told(&logo()) + silence
+        );
         // Its word is the answer, though the end of its stream never comes.
         let model = Scripted::new(vec![Turn::says(&["done"]).ending(End::Hang)]);
         let taken: Taken = Arc::new(|_: &str| {});

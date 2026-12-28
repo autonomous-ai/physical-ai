@@ -149,6 +149,7 @@ impl Told {
             heard_by: Some(self.by),
             early: false,
             voice: self.voice,
+            finished: None,
         }
     }
 

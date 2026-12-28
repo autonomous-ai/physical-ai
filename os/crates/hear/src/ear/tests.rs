@@ -32,6 +32,39 @@ mod in_a_room;
 /// Smart Turn isn't there: 600 ms of quiet end a line.
 struct NoJudge;
 
+/// It is, and says at each pause that they hardly sounded as if they had finished.
+#[derive(Default)]
+struct Hardly(Option<Token>);
+
+impl Classifier for Hardly {
+    fn submit(&mut self, token: Token, _: &[i16]) -> Submit {
+        self.0 = Some(token);
+        Submit::Accepted
+    }
+    fn poll(&mut self) -> Option<Outcome> {
+        let token = self.0.take()?;
+        let result = Ok(pai_turn_end_wire::Verdict {
+            probability: 0.12,
+            ..Default::default()
+        });
+        Some(Outcome {
+            token,
+            worker: 1,
+            request: 1,
+            result,
+        })
+    }
+    fn availability(&self) -> Availability {
+        Availability::Ready
+    }
+    fn cancel(&mut self) {
+        self.0 = None;
+    }
+}
+
+/// The room in which that one listens.
+const HARDLY: &str = "hardly";
+
 impl Classifier for NoJudge {
     fn submit(&mut self, _: Token, _: &[i16]) -> Submit {
         Submit::Unavailable
@@ -446,7 +479,10 @@ impl Room {
         let turns = bus.subscribe(topics.turn, "test").unwrap();
         let ear = {
             let (bus, stop, handle) = (bus.clone(), stop.clone(), runtime.handle().clone());
-            let turn = Turn::new(Box::new(NoJudge));
+            let turn = Turn::new(match name {
+                HARDLY => Box::<Hardly>::default(),
+                _ => Box::new(NoJudge),
+            });
             thread::spawn(move || {
                 serve(&bus, topics, "run".into(), services, turn, &handle, &stop).unwrap();
             })
@@ -1380,6 +1416,30 @@ fn what_is_said_over_the_lamps_voice_is_read_where_the_person_is_kept() {
     room.hears(1_000, true);
     room.hears(700, false);
     assert_eq!(room.over().words.as_deref(), Some("words over its voice"));
+}
+
+/// Whoever judges whether they have finished is told how it sounded, with the words at the pause. The line itself goes without:
+/// then it is over anyhow. Where nobody listens to that, nothing is said of it.
+#[test]
+fn how_they_sounded_goes_with_the_words_at_a_pause() {
+    for (name, sounded) in [(HARDLY, Some(12)), ("nobody-says", None)] {
+        let mut room = Room::new(name);
+        let bus = Bus::new(&room.root).unwrap();
+        let _judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
+        room.senses(true);
+        room.hears(1_000, true);
+        room.hears(1_000, false);
+        let line = loop {
+            let line = room.line().expect("the words at the pause");
+            if line.until_us.is_some() {
+                break line;
+            }
+        };
+        assert_eq!(line.check(), Ok(()));
+        assert_eq!(line.sound.unwrap().finished, sounded, "{name}");
+        room.hears(1_000, false);
+        assert_eq!(room.over().sound.unwrap().finished, None, "{name}");
+    }
 }
 
 /// The ears are asked of each line's sound. What they say goes with its words, at the pause and at its end; without
