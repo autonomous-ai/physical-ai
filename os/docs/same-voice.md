@@ -128,6 +128,27 @@ the voices that weren't in the talk; with the built-in ones, from all six, it is
 onnxruntime then divides an incomplete last piece of 100 frames by 100. A voice's print changes with the length of the sound that
 way (1.5 s and 1.8 s of one voice: 0.43 alike). tract, which the lamp uses, divides by what the piece holds (0.97). Set it to 0.
 
+**Two at once** (28 December 2026, [contract 0.532](contract/0.532.md)). With somebody else as loud beside them, the caller's next line
+gets the other's number. That print isn't a bad one of the caller, it is a good one of the other person. So it doesn't help to trust
+it less: taken as less certain it goes to the wrong voice more often still (34.5 → 39.7 in 100). What helps is to ask whether
+it is the other's alone or both of theirs: a print of two lies between their voices, and is shorter. The model gives it a length, and
+until then that was only made 1.
+
+Counted on the lamp's own `mic2` with six computer voices, laid over each other two at a time, everything learnt on three and
+counted on the other three, 5,000 a row. The caller has been heard six times before; their line is told as another person's, in 100:
+
+| The caller goes on | By the numbers | Where the print isn't short | **Where it isn't both of theirs** |
+|---|---:|---:|---:|
+| alone | 0.4 | 0.3 | **0.2** |
+| beside a voice 6 dB softer | 7.8 | 1.2 | **0.8** |
+| beside one as loud | 33.8 | 6.4 | **4.4** |
+| *somebody else goes on: found* | *90.7* | *80.1* | ***83.5*** |
+
+48 people who read aloud, each in a computed room, from public recordings: 39.5 → 15.0 beside one as loud, 15.1 → 5.4 beside a softer
+one, 96.4 → 83.8 found. For people in a room it lies somewhere between the two. What stands in `lately.rs` for it (`TWO`, `PARTS`,
+`ROUND_TWO`) has to be learnt on the same microphone as `APART` and `AROUND`: mixed from two, it found 37 in place of 84.
+`tools/brain-counts/two-voices/alone_or_both.py` counts it and says them.
+
 Whether a line got a number, or why none, stands in the program's journal, once for each ask and with the line's id: how many voices
 were held, and how many earlier lines were told anew; or that there was no print of it. No voice's number is in it. It isn't
 in the `diagnostics`, which an installed program may be given: how many people were heard is nothing for it.

@@ -1118,6 +1118,21 @@ pub struct WhoseVoice {
     /// heard since, where another number was told of it, or none (contract 0.512).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub changed: Vec<VoiceOf>,
+    /// Who else is in what was asked about, as two people can speak at once (contract 0.532): of this one, and of those before
+    /// where it isn't as it was told. Said of each that has a number, also when nobody else is; of one it says nothing of, it
+    /// isn't known.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub beside: Vec<BesideOf>,
+}
+
+/// The voices that are likelier in something than not, beside the one whose it is ([`VoiceOf`]). Two lines with two numbers
+/// are two people's only where this is said of both and neither has the other's number here.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BesideOf {
+    /// What the asker called it.
+    pub of: String,
+    /// Their numbers, as [`HeardSound::voice`]. Empty where it is likelier the one voice's alone.
+    pub voices: Vec<u64>,
 }
 
 /// Whose voice something heard before is, as it is known now (contract 0.512).
