@@ -17,14 +17,18 @@ JOURNAL = [
     # That question ends as the talk begins: it isn't what was waited for.
     f"140.890 lamp pai[1]: {REST.replace('the rest', 'not to be heard').format(size=700, n=40, ms=800)}",
     f"141.500 lamp pai[1]: {LINE.format(id='e', first=1400, end=1500, asked=880, begun=880)}",
+    # The rest of a story, said as it was written: no model is asked in it. One that said nothing is no answer.
+    "153.900 lamp pai[1]: pai-mind: line f: whole; first words 3300 ms, the end 3900 ms after it came; 0 acts",
+    "153.901 lamp pai[1]: pai-mind: waits for f: the talk begun 0 ms, the rest 3250 ms",
+    "160.000 lamp pai[1]: pai-mind: line g: superseded; first words none, the end 300 ms after it came; 0 acts",
     "-- Boot --",
 ]
 
 
 def test():
     answers, asks, waits = W.told(JOURNAL)
-    assert [(one[1], one[2], one[3]) for one in answers] == [("a", 4022, 4022), ("b", 900, 1300), ("c", 20, 700), ("d", 900, 900), ("e", 880, 880)]
-    assert waits == {"d": {"the talk begun": 0, "the same request": 3, "their answer": 0, "the rest": 20, "not to be heard": 877}}
+    assert [(one[1], one[2], one[3]) for one in answers] == [("a", 4022, 4022), ("b", 900, 1300), ("c", 20, 700), ("d", 900, 900), ("e", 880, 880), ("f", None, None)]
+    assert waits == {"d": {"the talk begun": 0, "the same request": 3, "their answer": 0, "the rest": 20, "not to be heard": 877}, "f": {"the talk begun": 0, "the rest": 3250}}
     during, last = W.waited_for(answers[4], asks)
     assert (len(during), last) == (1, None)
     during, last = W.waited_for(answers[0], asks)
@@ -44,6 +48,17 @@ def test_shown():
     assert told.count(" ms  ") == 3 and "-line-7: nothing" in told, told
 
 
+def test_table():
+    import contextlib, io, sys, tempfile
+    with tempfile.NamedTemporaryFile("w", suffix=".txt") as file, contextlib.redirect_stdout(io.StringIO()) as out:
+        file.write("\n".join(JOURNAL))
+        file.flush()
+        sys.argv = ["waited_for.py", "--journal", file.name]
+        W.main()
+    assert "2 answers whose waits the journal says, 1 of them" in out.getvalue() and "| the rest | 1 | 50.0 | 3250 |" in out.getvalue(), out.getvalue()
+
+
 test()
 test_shown()
+test_table()
 print("ok")

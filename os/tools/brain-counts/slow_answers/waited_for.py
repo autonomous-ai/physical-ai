@@ -3,6 +3,9 @@
 
     python3 -B -I waited_for.py --journal FILE... [--late MS] [--line END]...        FILE as for slow.py: `journalctl` of `pai-mind`, or of all
 
+An answer in which no model was asked, the rest of a story said as it was written, counts too where the journal says its waits. Without that nothing tells how long it waited:
+such are only counted.
+
 "model 1: asked at" is when the answer turns to its first piece, not when the model was asked: a talk begun beside the question whom the line was for
 has been asked long before. In between the answer may wait for a question of its own (do they want the rest of what was cut? what is this to the
 question that is open?). Each question tells itself in the journal as it ends, by its name, so nothing new has to be written down to see it.
@@ -18,6 +21,8 @@ import argparse, collections, datetime, gzip, re
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 LINE = re.compile(r"pai-mind: line (\S+): [a-z_ ]+; first words (?:\d+ ms|none), the end (\d+) ms after it came; \d+ acts.*?; model 1: asked at (\d+) ms(?:, begun at (\d+) ms)?")
+# As above without a model asked in it: what was said is what stood written already, the rest of a story.
+WRITTEN = re.compile(r"pai-mind: line (\S+): [a-z_ ]+; first words \d+ ms, the end (\d+) ms after it came; \d+ acts(?!.*; model 1: )")
 ASK = re.compile(r"pai-mind: an ask: (?:([a-z][^,;]*), )?told (\d+) bytes.*?; headers at \d+ ms, (?:begun at (\d+) ms|not begun)")
 THOUGHT = re.compile(r"(\d+) in the answer")
 WAITS = re.compile(r"pai-mind: waits for (\S+): (.+)$")
@@ -36,7 +41,7 @@ def when(text):
 
 
 def told(texts):
-    """The answers, (came, line, went on after, first piece after), and the questions that ended, (at, name, bytes told, ms it took, tokens, given up)."""
+    """The answers, (came, line, went on after, first piece after; both none if no model was asked in it), and the questions that ended, (at, name, bytes told, ms it took, tokens, given up)."""
     answers, asks, waits = {}, set(), {}
     for text in texts:
         if "pai-mind: " not in text or (at := when(text)) is None:
@@ -44,6 +49,8 @@ def told(texts):
         if found := LINE.search(text):
             line, end, asked, begun = found.groups()
             answers.setdefault(line, (at - int(end), line, int(asked), int(begun) if begun else None))
+        elif found := WRITTEN.search(text):
+            answers.setdefault(found[1], (at - int(found[2]), found[1], None, None))
         elif found := WAITS.search(text):
             waits.setdefault(found[1], {name: int(ms) for name, ms in re.findall(r"([a-z' ]+?) (\d+) ms", found[2])})
         elif found := ASK.search(text):
@@ -73,7 +80,7 @@ def shown(texts, ending):
         return print(f"\n## {ending}: nothing in the journal names it")
     line = named[0][1]
     its = re.compile(rf"{re.escape(line)}(?!\d)")
-    over = [at - int(found[2]) for at, text in texts if (found := LINE.search("pai-mind: " + text)) and found[1] == line]
+    over = [at - int(found[2]) for at, text in texts if (found := LINE.search("pai-mind: " + text) or WRITTEN.search("pai-mind: " + text)) and found[1] == line]
     came, until = over[0] if over else named[0][0], max(at for at, one in named if one == line)
     print(f"\n## {datetime.datetime.fromtimestamp(came / 1000, ZONE):%H:%M:%S}  {line[-22:]}, its times from " + ("when it came" if over else "the first that names it: the journal has no end of an answer to it"))
     for at, text in texts:
@@ -105,7 +112,7 @@ def main():
     real = lambda line: {name: ms for name, ms in says[line].items() if name != NO_WAIT}
     in_words = [one for one in answers if one[1] in says]
     if in_words:
-        print(f"{len(in_words)} answers whose waits the journal says\n\n| waited {args.late} ms or more for | answers | of 100 | the longest, ms |\n|---|---:|---:|---:|")
+        print(f"{len(in_words)} answers whose waits the journal says, {sum(one[2] is None for one in in_words)} of them with no model asked in it\n\n| waited {args.late} ms or more for | answers | of 100 | the longest, ms |\n|---|---:|---:|---:|")
         for name in sorted({name for one in in_words for name in real(one[1])}):
             some = [real(one[1])[name] for one in in_words if real(one[1]).get(name, 0) >= args.late]
             print(f"| {name} | {len(some)} | {100 * len(some) / len(in_words):.1f} | {max(some, default=0)} |")
@@ -119,6 +126,9 @@ def main():
         print(f"\n{len(answers)} answers whose waits it doesn't say")
         if not answers:
             return
+    if written := [one for one in answers if one[2] is None]:
+        print(f"{len(written)} said as they were written, no model asked: how long they waited isn't told")
+        answers = [one for one in answers if one[2] is not None]
     late = [one for one in answers if one[2] >= args.late]
     clock = lambda at: datetime.datetime.fromtimestamp(at / 1000, ZONE).strftime("%H:%M:%S")
     print(f"{len(answers)} answers, {len(questions)} questions to a model; went on {args.late} ms or more after they came: {len(late)}")
