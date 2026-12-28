@@ -4072,6 +4072,24 @@ async fn its_light_is_told_with_the_hour_it_was_seen_at_and_the_sound() {
     );
 }
 
+/// A step in the empty room is told that its light is out by its own will, and only then: not of another light of its own that is off.
+#[test]
+fn a_step_knows_that_it_let_its_light_go_out() {
+    let told = "You let your light go out yourself until somebody is there, and nobody is.\n";
+    for (light, ask, says) in [
+        (LET_OUT, "run-9-light-0", true),
+        (LET_OUT, "run-9-0", false),
+        (PERSONS, "run-9-light-0", false),
+    ] {
+        let (_, mut view) = empty_place(1_200, 60, true, light, false, None);
+        view.world["self"]["light"]["ask"] = json!(ask);
+        view.now = pai_mind::now::Now::of(&view.world);
+        assert_eq!(crate::own_light::beside_it(&view) == told, says, "{ask}");
+        view.nobody_here = false;
+        assert_eq!(crate::own_light::beside_it(&view), "");
+    }
+}
+
 /// Somebody comes in while it is asked, or its light goes out by another hand: what it answers then is of a moment that is over.
 #[tokio::test]
 async fn an_answer_about_its_light_counts_for_the_moment_it_was_asked_of() {

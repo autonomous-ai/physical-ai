@@ -113,6 +113,18 @@ fn at_the_clock(view: &View, ago_us: u64) -> String {
     format!(", at {:02}:{:02}", at / 60, at % 60)
 }
 
+/// What a step is told beside that its light is off, while it had let it go out: told only "off", it wished for light 55 times in two
+/// hours alone (Builder 3, 28 Dec).
+pub(crate) fn beside_it(view: &View) -> &'static str {
+    let out = |light: &pai_msgs::WorldLight| {
+        !light.light.on && light.ask.as_ref().is_some_and(|ask| ask.ends_with(ASK))
+    };
+    match view.nobody_here && view.now.light.as_ref().is_some_and(out) {
+        true => "You let your light go out yourself until somebody is there, and nobody is.\n",
+        false => "",
+    }
+}
+
 /// The question: `asked` is what everybody asked of it, and `moment` its day and how things are.
 pub(crate) fn ask(light: &Light, asked: &str, moment: &str) -> Ask {
     let mut told = PROMPT
@@ -168,6 +180,9 @@ pub fn again_us(said: &str) -> Option<u64> {
     let number = number.parse::<f64>().ok().filter(|number| *number > 0.0)?;
     Some((number * unit_us) as u64)
 }
+
+/// How the ask of its light ends, by which `world/state` tells it from any other light of its own.
+pub(crate) const ASK: &str = "-light-0";
 
 /// When it is asked, and what of it is answered.
 #[derive(Default)]

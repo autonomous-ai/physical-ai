@@ -396,6 +396,27 @@ fn a_light_for_a_while_is_answered_at_once_and_handed_on() {
     assert_eq!(told["ok"], true);
     let lit = rig.calls.for_a_while().unwrap();
     assert_eq!((lit.seconds, lit.until), (None, Some(jobs::Until::Someone)));
+    // The lamp's own thought asks for the same, and a minute of light, each by its own name: the one doesn't take the other's place.
+    for (id, args, source) in [
+        (
+            "own-1",
+            json!({"to": "off", "until": "someone"}),
+            LightRequest::AWAY,
+        ),
+        (
+            "own-2",
+            json!({"to": "blue", "seconds": 60}),
+            LightRequest::OWN,
+        ),
+    ] {
+        let answer = rig.send(
+            id,
+            json!({"op": "call", "name": jobs::LIGHT, "args": args, "id": id,
+                "claim": {"source": ACT, "priority": "conversation"}}),
+        );
+        assert_eq!(rig.until(|_, _| answer.try_recv().ok())["ok"], true);
+        assert_eq!(rig.calls.for_a_while().unwrap().source, source);
+    }
 
     rig.someone = Some(true);
     // A steady light with neither a deadline nor a person's spoken request.

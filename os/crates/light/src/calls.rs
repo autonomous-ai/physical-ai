@@ -346,6 +346,8 @@ impl Calls {
         // idea of the lamp's own: theirs stays on top.
         let mind = if said_us.is_some() {
             LightRequest::THEIRS
+        } else if asked.until == Some(jobs::Until::Someone) {
+            LightRequest::AWAY
         } else {
             LightRequest::OWN
         };

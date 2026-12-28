@@ -70,15 +70,21 @@ struct Here {
     in_view: bool,
 }
 
+impl Here {
+    /// Light is for whoever is in the room: who sits down across it has not come to the lamp, and doesn't count as `someone`
+    /// (contract 0.539), but they would sit in the dark (Light, 28 Dec).
+    fn in_the_room(self) -> bool {
+        self.someone || self.in_view
+    }
+}
+
 impl ForAWhile {
     /// Whether it is over by who is `here`. While that isn't known it errs on the person's side: none stays out on
     /// one the lamp doesn't see, and none grows bright on one who may still be there.
     fn over(&mut self, here: Option<Here>) -> bool {
         match self.until {
             None => false,
-            // Light is for whoever is in the room: who sits down across it has not come to the lamp, and no longer counts as
-            // `someone` (contract 0.539), but they would sit in the dark (Light, 28 Dec).
-            Some(Until::Someone) => here.is_none_or(|here| here.someone || here.in_view),
+            Some(Until::Someone) => here.is_none_or(|here| here.in_the_room()),
             Some(Until::Nobody) => here.is_some_and(|here| {
                 // Who asked from their bed never was in the place: that it is empty says nothing of them.
                 self.was_seen |= here.in_view;
@@ -228,7 +234,7 @@ impl Asks {
     /// One the ring never shows lapses with its first claim.
     pub fn light_for(&mut self, lit: Lit, now_us: u64) {
         let goes_out = lit.until == Some(Until::Someone) && !lit.light.on;
-        let someone = self.here.map(|(here, _)| here.someone);
+        let someone = self.here.map(|(here, _)| here.in_the_room());
         let empty = self.here.is_some_and(|(here, _)| here.seen_empty);
         let late = (lit.until)
             .is_some_and(|until| until.for_no_one(someone, !lit.light.on, empty).is_some());
@@ -328,7 +334,7 @@ impl Asks {
         Above {
             lives_by: self.lives_by(now_us),
             light: self.requests.over_theirs(now_us).cloned(),
-            someone: self.here.map(|(here, _)| here.someone),
+            someone: self.here.map(|(here, _)| here.in_the_room()),
             seen_empty: self.here.is_some_and(|(here, _)| here.seen_empty),
         }
     }
@@ -1262,6 +1268,67 @@ mod tests {
             [over("blue", Went::Dropped), over("green", Went::Did)]
         );
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Out until somebody is there, and in that room an idea of its own for ten seconds: that shows, and then it is out again. Under one
+    /// name the idea ended it for good, and the light burned on for no one (Light and Builder 3, 28 Dec).
+    #[test]
+    fn an_idea_of_its_own_ends_no_light_that_is_out_for_nobody() {
+        let root = std::path::PathBuf::from(format!("/tmp/pl-away-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut asks = Asks::on(&bus, "boot").unwrap();
+        let lit = |source: &str, on, seconds, until| Lit {
+            id: source.into(),
+            source: source.into(),
+            cause: None,
+            light: Light::new(on, "warm", 3).unwrap(),
+            pattern: None,
+            seconds,
+            priority: Priority::Conversation,
+            said_us: None,
+            until,
+        };
+        let mut seen = Vec::new();
+        for at in 1..=60 {
+            asks.here = Some((unseen(false, true), (at + 5) * S));
+            if at == 2 {
+                asks.light_for(
+                    lit(LightRequest::AWAY, false, None, Some(Until::Someone)),
+                    at * S,
+                );
+            }
+            if at == 20 {
+                asks.light_for(lit(LightRequest::OWN, true, Some(10), None), at * S);
+            }
+            asks.look(at * S);
+            if let Some(shown) = asks.requests.shown(at * S) {
+                let (source, light) = (shown.claim.source.clone(), shown.light.clone());
+                asks.requests.reached(&source, &light);
+                seen.push((at, light.on));
+            }
+        }
+        let on = |at: u64| seen.iter().find(|(then, _)| *then == at).map(|(_, on)| *on);
+        assert_eq!(
+            [on(10), on(25), on(45), on(60)],
+            [Some(false), Some(true), Some(false), Some(false)],
+            "{seen:?}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Somebody across the room is somebody for a light (contract 0.539): none goes out for nobody, and one until they have gone is taken.
+    #[test]
+    fn who_is_seen_across_the_room_is_somebody_for_a_light() {
+        let sofa = Here {
+            in_view: true,
+            ..unseen(false, false)
+        };
+        let there = Some(sofa.in_the_room());
+        assert!(Until::Nobody.for_no_one(there, false, false).is_none());
+        assert!(Until::Someone.for_no_one(there, true, false).is_some());
+        assert!(Until::Someone.for_no_one(there, false, false).is_some());
     }
 
     /// The same for its twin: a light for while nobody is there, asked with somebody there.

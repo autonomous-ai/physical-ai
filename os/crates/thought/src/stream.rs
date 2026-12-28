@@ -3144,6 +3144,7 @@ impl Stream {
         }
         let now = view.now.clone().without_the_touch(&view.world);
         text.push_str(&now.words_with_gate(now_us, !view.closed));
+        text.push_str(crate::own_light::beside_it(view));
         text.push_str(&pai_mind::now::hand_told(&view.world, now_us));
         text.push_str(&self.under_way(view, now_us));
         text.push_str(&in_need(view, now_us));
@@ -3489,6 +3490,7 @@ impl Stream {
         }
         text.push_str(&what_a_skill_needs(view));
         text.push_str(&view.now.words_with_gate(now_us, !view.closed));
+        text.push_str(crate::own_light::beside_it(view));
         text.push_str(&of_the_desk(view, now_us, true));
         text.push_str(&as_they_sit(view, now_us));
         text.push_str(&self.under_way(view, now_us));
@@ -3872,6 +3874,7 @@ impl Stream {
     fn turn_own_light(&mut self, asking: LightAsking) -> pai_msgs::ActRequest {
         let cause = self.light_id();
         let id = format!("{cause}-0");
+        debug_assert!(id.ends_with(crate::own_light::ASK));
         let to = if asking.light.burns { "off" } else { "on" };
         self.asked
             .push_back((id.clone(), format!("light {to} until somebody is there")));
