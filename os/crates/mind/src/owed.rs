@@ -2036,7 +2036,6 @@ impl Mind {
         one.companions.clear();
         one.sent_with.clear();
         one.sent.clear();
-        one.draft = None;
         one.begun_us = clock::now_us();
         true
     }
@@ -3260,8 +3259,6 @@ impl Mind {
                 self.actors.request(&request);
             }
         } else {
-            // Said when the lamp opens again, maybe hours later: worded then.
-            one.draft = None;
         }
         None
     }
