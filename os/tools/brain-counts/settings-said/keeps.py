@@ -24,7 +24,14 @@ written out as the answer counted as wrong.
 
 There an answer is judged by how it stood when they asked and how it stands at its end, and one that isn't an answer is asked for once more. Bars, fixed before it: `both` right in 90 of 96
 (34 of 36, as the PM's), and in at least 5 more than `now`, else the line changes nothing; at most one takes itself back; it turns the watch by a mere question at most twice more than `now`;
-of the 48 others at most two fewer than `now`."""
+of the 48 others at most two fewer than `now`.
+Print, 29 December, 00:02: `both` 91 of 96, `now` 82; it holds, and is built (contract 0.545).
+
+    keeps.py --place [--rounds 8] --out place.jsonl     # `both` and `behind`, 288 answers
+
+`behind` has the same words after the list of what it does by itself, as Builder 4 proposed: "since 3 min ago" is new at every line while it keeps watch, and that long list behind it then has to
+be read anew by the model each time. *Bars, fixed before it:* `behind` right in at most 3 fewer of 96 than `both`, and in 88 at the least; at most one more takes itself back; of the 48 others at
+most two fewer. If it misses, the line stays where it is."""
 import argparse
 import concurrent.futures
 import json
@@ -52,11 +59,17 @@ OTHERS = (
 )
 
 
+PACE = re.compile(r"Your speaking volume now: [^\n]*")
+
+
 def page(its, form, state):
     """What `radio/a-skills-deed-is-told` added comes out: tonight's build doesn't say it."""
     text = "\n".join(line for line in its["system"] if ": keep_watch {" not in line)
     if form == "now":
         return text
+    if form == "behind":
+        assert len(PACE.findall(text)) == 1
+        return PACE.sub(lambda found: f"{found[0]}\n\n{KEEPS[state]}{BESIDE}", text)
     assert text.count(AFTER) == 1
     return text.replace(AFTER, f"{AFTER}\n\n{KEEPS[state]}{BESIDE if form == 'both' else ''}")
 
@@ -66,9 +79,11 @@ def main():
     parser.add_argument("--dry", action="store_true")
     parser.add_argument("--rounds", type=int, default=3)
     parser.add_argument("--again", action="store_true")
+    parser.add_argument("--place", action="store_true")
     parser.add_argument("--out")
     args = parser.parse_args()
-    forms = ("now", "both") if args.again else FORMS
+    args.again |= args.place
+    forms = ("both", "behind") if args.place else ("now", "both") if args.again else FORMS
     ask, pages, spent = short.asks()["now"], json.loads((count.HERE / "stands.json").read_text()), []
 
     def play(row, model=None):
@@ -105,6 +120,9 @@ def main():
     if args.dry:
         for state in pages:
             print(f"--- {state}", *(line for line in page(pages[state], "both", state).split("\n") if re.search("keeping watch over|Your settings now", line)), sep="\n")
+        for state in pages:
+            said = {form: page(pages[state], form, state) for form in ("both", "behind")}
+            assert sorted(said["both"].split("\n")) == sorted(said["behind"].split("\n")) and said["behind"].index("keeping watch over") > said["behind"].index("What you do by yourself") > said["both"].index("keeping watch over")
         for word in ("right", "wrong"):
             for form in FORMS:
                 script = iter([("Yes.", []), ("no", []), (word, [])])
@@ -131,7 +149,7 @@ def main():
                 row = rows.setdefault((group, form), {})
                 row[word] = row.get(word, 0) + 1
                 row["(turned it)"] = row.get("(turned it)", 0) + ("TURNED" in calls)
-            print("ok " if word == "right" else "BAD", number + 1, f"{form:4} {state:5} {line:50} | {word} | {calls} | {said[:200]!r}", flush=True)
+            print("ok " if word == "right" else "BAD", number + 1, f"{form:6} {state:5} {line:50} | {word} | {calls} | {said[:200]!r}", flush=True)
             if out:
                 out.write(json.dumps({"form": form, "state": state, "line": line, "word": word, "calls": calls, "said": said}, ensure_ascii=False) + "\n")
     for (group, form), row in sorted(rows.items(), key=str):
