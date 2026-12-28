@@ -511,6 +511,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13006: a failed fold warns people to keep their hands clear in prepare-unplug.
         // #13006: bedtime-morning holds the light at two fifths of the day's.
         // #13038: the body owns the guarded fold. No installable files for it remain in the bundle.
+        // #13038: posture comes with sit-back as one of its kinds, and the FAQ names both so.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
             "c908753eadc47d2c338271dd6860ba7047262bb334b072071aa922085958b6b8",
@@ -551,9 +552,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Contract 0.341 lets an agent page declare its own local [schedule], and 0.358 any skill on its chosen days.
         // Contract 0.383: each linked service by its one name.
         // Contract 0.328: a skill done by its page may have `"write"` in an account.
+        // #13038: `[was]`, `[seen]` and `[does]`, a skill's kinds with a switch, a fact and a line each.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "3b99dd832a80b740955efdd88f4e8dec7239ac61ae11118477f181503eaaba73",
+            "ea5b84d71505e46847a9b83c310abcd46aca817a9b95497122b1233d7906ecd2",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).

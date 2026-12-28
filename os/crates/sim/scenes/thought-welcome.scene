@@ -1,5 +1,5 @@
 # A skill for somebody who came back, the stream's own pick: someone sits, leaves for five and a half minutes and sits down
-# again. The hello is the step's own; what the question picks here is `sit-back`. The stream asks its model whether
+# again. The hello is the step's own; what the question picks here is `posture`, and of its kinds leaning in. The stream asks its model whether
 # a skill fits the moment, and it names this one (`thought-welcome.thought.json`). They answer its line without the lamp's name, so the judge
 # asks the model whom it was said to. Run it with `run-scene.py thought-welcome`.
 0:05 arrive

@@ -389,6 +389,15 @@ struct SkillFile {
     /// `pai_services::skill_secrets`): only beside a `do.task`, never a
     /// value. pai-tasks reads them through pai-services, not here.
     secrets: Option<Vec<String>>,
+    /// The switch of each of its steps by name (`on`): what the step was called as a skill of its own once.
+    #[serde(default)]
+    was: BTreeMap<String, String>,
+    /// The fact that tells one of its steps by name is so, by its path in `world/state`: it says that name then.
+    #[serde(default)]
+    seen: BTreeMap<String, String>,
+    /// What one of its steps by name does for somebody, in the words a person would use.
+    #[serde(default)]
+    does: BTreeMap<String, String>,
     #[serde(rename = "do", default)]
     steps: Vec<StepFile>,
 }
@@ -675,6 +684,8 @@ pub const CARRIED_FILE: &str = "carried";
 /// to `posture` too, once: the name is then kept in [`CARRIED_FILE`], so
 /// `posture` turned on again stays on.
 pub const CARRIED_POSTURE: &str = "posture";
+/// Behind a skill's name in [`CARRIED_FILE`]: it was looked at, as it first came with others in it, whether they were off.
+const KINDS_SEEN: &str = "-kinds";
 /// The skill whose stops [`CARRIED_POSTURE`] carries from.
 const CARRIED_POSTURE_FROM: &str = "sit-back";
 /// What the owner's [`SEEN_MORE_FILE`] yes gives: tiredness, desk work and
@@ -2571,6 +2582,14 @@ pub struct Skill {
     /// An agent does it by its page (`page = true`): it has no step, trigger
     /// or function of its own, so `skills/run` can't run it.
     pub page: bool,
+    /// The switch of each of its kinds, by the step's name (contract 0.520): what it was called as a skill of its own, the
+    /// first of them as the skill itself. Whoever turned one off keeps it off. Empty for a skill that is turned as one.
+    pub was: BTreeMap<String, String>,
+    /// The fact by which each of its kinds is known to be so, where one is: its path in `world/state`, which says
+    /// the kind's name then. Without it that kind isn't offered.
+    pub seen: BTreeMap<String, String>,
+    /// What each of its kinds does for somebody, in the words a person would use for it.
+    pub does: BTreeMap<String, String>,
     /// Its own local time, while the skill is on: `[schedule]`, or a lone trigger that is a time and
     /// nothing else ([`moment::set_time`]).
     pub schedule: Option<pai_msgs::SkillTime>,
@@ -5516,6 +5535,35 @@ fn manifest(
             ));
         }
     }
+    if let Some(on) = file
+        .was
+        .keys()
+        .chain(file.seen.keys())
+        .chain(file.does.keys())
+        .find(|on| !names.contains(on))
+    {
+        return Err(format!(
+            "[was], [seen] or [does]: {on:?} names none of the skill's steps"
+        ));
+    }
+    if let Some(old) = file.was.values().find(|old| !plain_name(old)) {
+        return Err(format!("[was]: {old:?} is no skill's name"));
+    }
+    if let Some(does) = (file.does.values()).find(|does| !pai_msgs::SkillKindListed::fits(does)) {
+        return Err(format!(
+            "[does]: {does:?} is not one line of 1 to 300 bytes"
+        ));
+    }
+    // A name turned off long ago says what it said then, so the skill's own has to be one of them.
+    if !file.was.is_empty()
+        && (names.iter().any(|on| !file.was.contains_key(*on))
+            || !file.was.values().any(|old| *old == name))
+    {
+        return Err(
+            "[was] gives each of the skill's steps a switch, one of them the skill's own name"
+                .into(),
+        );
+    }
     let any_on = file.steps.iter().any(|step| step.on.is_some());
     // A tool alone starts it: a person asked, so what it does may be kept
     // or played as they asked, never on its own (#1679).
@@ -6324,6 +6372,9 @@ fn manifest(
         kind,
         version: file.version,
         page: file.page,
+        was: file.was,
+        seen: file.seen,
+        does: file.does,
         schedule: file.schedule,
         permissions: file.permissions,
         triggers,
@@ -6888,6 +6939,7 @@ fn retired(folder: &Path) -> bool {
         "seen-eat",
         "seen-tired",
         "sip-of-water",
+        "sit-back",
         "stand-up",
         "stretch-break",
         "stuffy-air",
@@ -7215,6 +7267,22 @@ pub fn made_by_ask(skill: &Skill, folder: &Path) -> bool {
         && package::installed_from(folder).is_some_and(|installed| !installed.from_store)
 }
 
+/// Whether the skill in `folder` is one that somebody had the lamp make, wrote in the app or added as a file: its card says so.
+fn somebodys_own(folder: &Path) -> bool {
+    let card = fs::read_to_string(folder.join("SKILL.md")).unwrap_or_default();
+    let front = (card.strip_prefix("---\n")).and_then(|rest| rest.split_once("\n---"));
+    front.is_some_and(|(front, _)| {
+        front.lines().map(str::trim).any(|mark| {
+            [
+                "made: here",
+                crate::installed::ADDED_FROM_FILE,
+                crate::installed::WRITTEN_MARK,
+            ]
+            .contains(&mark)
+        })
+    })
+}
+
 /// With `PAI_MADE_SKILL_LOOSE=on` (`crate::installed::loose_on`),
 /// the two limits the switch no longer writes on a new make, ignored as a
 /// skill made before it loads ([`made_by_ask`]), never written to its
@@ -7313,6 +7381,22 @@ pub fn load_each_among(
             (folder, skill)
         })
         .collect();
+    // A skill that is a kind of another now gives way to it, wherever that one is on the lamp.
+    let within: BTreeSet<String> = (loaded.iter())
+        .filter_map(|(_, skill)| skill.as_ref().ok().filter(|skill| skill.enabled))
+        .flat_map(|skill| {
+            skill
+                .was
+                .values()
+                .filter(|old| **old != skill.name)
+                .cloned()
+        })
+        .collect();
+    // Somebody's own only happens to have that name, and stays.
+    loaded.retain(|(folder, _)| {
+        let name = folder.file_name().and_then(|name| name.to_str());
+        name.is_none_or(|name| !within.contains(name)) || somebodys_own(folder)
+    });
     let here = loaded.len();
     // The `[budget]` groups the skills under `root` use: a pushed skill
     // never joins one, so it can't spend a group's hour (the Reviewer-lead's
@@ -8725,7 +8809,48 @@ impl Engine {
         });
         journal::hide(self.seen_more.iter().map(String::as_str));
         self.carry_posture_once(dir);
+        self.new_beside_what_was_off();
         Ok(self.off.iter().cloned().collect())
+    }
+
+    /// A skill of the lamp's own that took another in and comes with an update for the first time: what it does itself is new here, and
+    /// begins as the skill it took in stands. Whoever had turned that off would find the new one on (Look-up on #13038). One put on from
+    /// the Store is looked at as it is put on (`package::moved_in`). Looked at once for each, kept in [`CARRIED_FILE`].
+    fn new_beside_what_was_off(&mut self) {
+        let Some(file) = self
+            .off_file
+            .as_ref()
+            .map(|off| off.with_file_name(CARRIED_FILE))
+        else {
+            return;
+        };
+        let joined: Vec<(String, BTreeSet<String>)> = (self.skills.iter())
+            .filter(|skill| skill.kind == SkillKind::Core && !skill.was.is_empty())
+            .map(|skill| (skill.name.clone(), self.switches(&skill.name)))
+            .collect();
+        if joined.is_empty() {
+            return;
+        }
+        let Ok(mut carried) = read_names(&file) else {
+            return;
+        };
+        for (name, mut taken_in) in joined {
+            let mark = format!("{name}{KINDS_SEEN}");
+            if carried.contains(&mark) {
+                continue;
+            }
+            taken_in.remove(&name);
+            let off = !taken_in.is_empty() && taken_in.is_subset(&self.off);
+            // Not kept, it is looked at again at the next start.
+            if off && self.off.insert(name.clone()) && !self.keep_off([name.as_str()]) {
+                eprintln!("pai-skills: {name} is off as what it took in was, and that is not kept");
+                continue;
+            }
+            carried.insert(mark);
+            if let Err(error) = keep_names(&file, &carried) {
+                eprintln!("pai-skills: {}: {error}", file.display());
+            }
+        }
     }
 
     /// The [`CARRIED_POSTURE`] carry, made once for a state folder: when
@@ -8990,20 +9115,92 @@ impl Engine {
         kept.is_ok()
     }
 
-    /// Whether `skill` is snoozed at `now_us` or turned off.
-    pub fn stopped(&self, skill: &str, now_us: u64) -> bool {
-        self.off.contains(skill) || self.snoozed.get(skill).is_some_and(|until| now_us < *until)
+    /// The switches `name` turns. A skill with kinds has one for each, and its own name is all of them: the first one alone is
+    /// `NAME-alone`. Any other name is its own.
+    fn switches(&self, name: &str) -> BTreeSet<String> {
+        let kinds = |name: &str| {
+            let skill = self.skills.iter().find(|skill| skill.name == name)?;
+            let its = skill.was.values().filter(|old| !self.taken(skill, old));
+            (!skill.was.is_empty()).then(|| its.cloned().collect::<BTreeSet<_>>())
+        };
+        if let Some(all) = kinds(name) {
+            return all;
+        }
+        match name.strip_suffix(pai_msgs::SkillKindListed::ALONE) {
+            Some(own) if kinds(own).is_some() => BTreeSet::from([own.to_owned()]),
+            _ => BTreeSet::from([name.to_owned()]),
+        }
     }
 
-    /// How `skill` stands at `now_us`: on, turned off, or off until tomorrow.
+    /// Whether another skill on the lamp has `skill`'s old name for one of its kinds: somebody's own, as the one that became the
+    /// kind gave way. The switch is that one's then, and the kind leaves the moment to it.
+    pub fn taken(&self, skill: &Skill, switch: &str) -> bool {
+        switch != skill.name && self.skills.iter().any(|other| other.name == switch)
+    }
+
+    /// Whether one switch is off now, for good or for a while.
+    fn switched_off(&self, switch: &str, now_us: u64) -> bool {
+        self.off.contains(switch)
+            || self
+                .snoozed
+                .get(switch)
+                .is_some_and(|until| now_us < *until)
+    }
+
+    /// Whether `skill` is snoozed at `now_us` or turned off: with kinds, each of them.
+    pub fn stopped(&self, skill: &str, now_us: u64) -> bool {
+        (self.switches(skill).iter()).all(|switch| self.switched_off(switch, now_us))
+    }
+
+    /// What each switch of `name` turns, in words, and the switch: a skill with several says which kinds.
+    fn switches_in_words(&self, name: &str) -> Vec<(String, String)> {
+        let switches = self.switches(name);
+        let skill = self.skills.iter().find(|skill| skill.name == name);
+        let words = |switch: &String| match skill.filter(|_| switches.len() > 1) {
+            None => format!("{name} skill"),
+            Some(skill) => {
+                let kinds = (skill.step_names().into_iter())
+                    .filter(|on| skill.was.get(*on) == Some(switch))
+                    .map(|on| on.replace('_', " "));
+                format!("{name} skill ({})", kinds.collect::<Vec<_>>().join(", "))
+            }
+        };
+        (switches.iter())
+            .map(|switch| (words(switch), switch.clone()))
+            .collect()
+    }
+
+    /// How one switch stands.
+    fn switch_turned(&self, switch: &str, now_us: u64) -> pai_msgs::SkillTurn {
+        if self.off.contains(switch) {
+            pai_msgs::SkillTurn::Off
+        } else if self.switched_off(switch, now_us) {
+            pai_msgs::SkillTurn::OffUntilTomorrow
+        } else {
+            pai_msgs::SkillTurn::On
+        }
+    }
+
+    /// How `skill` stands at `now_us`: on, turned off, or off until tomorrow. On as long as one of its kinds is.
     pub fn turned(&self, skill: &str, now_us: u64) -> pai_msgs::SkillTurn {
-        if self.off.contains(skill) {
+        if self.switches(skill).is_subset(&self.off) {
             pai_msgs::SkillTurn::Off
         } else if self.stopped(skill, now_us) {
             pai_msgs::SkillTurn::OffUntilTomorrow
         } else {
             pai_msgs::SkillTurn::On
         }
+    }
+
+    /// The kinds of `skill` that may come now, by its steps' names: none that somebody turned off.
+    pub fn kinds_on<'a>(&self, skill: &'a Skill, now_us: u64) -> Vec<&'a str> {
+        let off = |on: &str| {
+            (skill.was.get(on))
+                .is_some_and(|old| self.switched_off(old, now_us) || self.taken(skill, old))
+        };
+        let mut kinds = skill.step_names();
+        kinds.retain(|on| !off(on));
+        kinds
     }
 
     /// `skills/turn` (contract 0.296): the skills a person meant, turned as they want them, or only
@@ -9015,8 +9212,13 @@ impl Engine {
     ) -> Result<pai_msgs::SkillsTurnReply, &'static str> {
         use pai_msgs::{Effect, SkillSwitch, SkillTurn, SkillsTurnReply};
         for name in &ask.skills {
-            let skill = (self.skills.iter().find(|skill| skill.name == *name))
-                .ok_or(SkillsTurnReply::NO_SKILL)?;
+            let its = name.strip_suffix(pai_msgs::SkillKindListed::ALONE);
+            let named = |skill: &&Skill| {
+                skill.name == *name
+                    || skill.was.values().any(|old| old == name)
+                    || (!skill.was.is_empty() && its == Some(skill.name.as_str()))
+            };
+            let skill = (self.skills.iter().find(named)).ok_or(SkillsTurnReply::NO_SKILL)?;
             if ask.to.is_some() && package::cannot_turn_off(name, &skill.permissions).is_some() {
                 return Err(SkillsTurnReply::PART_OF_THE_ROBOT);
             }
@@ -9045,8 +9247,28 @@ impl Engine {
             });
         };
         let was = states(self);
+        // Each switch by itself: a skill with one kind on was on, and turned on whole it isn't so already.
+        let each: Vec<(String, String, SkillTurn)> = (was.keys())
+            .flat_map(|name| self.switches_in_words(name))
+            .map(|(thing, switch)| {
+                let before = self.switch_turned(&switch, now_us);
+                (thing, switch, before)
+            })
+            .fold(
+                Vec::new(),
+                |mut each: Vec<(String, String, SkillTurn)>, one| {
+                    // Named beside the skill it is a part of, it is one switch all the same.
+                    if !each.iter().any(|(_, switch, _)| *switch == one.1) {
+                        each.push(one);
+                    }
+                    each
+                },
+            );
         let mut write = false;
-        for skill in was.keys().filter(|skill| !stays(skill)) {
+        let switches: BTreeSet<String> = (was.keys().filter(|skill| !stays(skill)))
+            .flat_map(|skill| self.switches(skill))
+            .collect();
+        for skill in &switches {
             self.snoozed.remove(skill);
             self.done_until.remove(skill);
             match to {
@@ -9059,46 +9281,48 @@ impl Engine {
                 }
             }
         }
-        self.keep_tomorrow(was.keys().map(String::as_str), now_us);
+        self.keep_tomorrow(switches.iter().map(String::as_str), now_us);
         // A second explicit request retries that switch even if its
         // effective state already matches. Never overwrite an unreadable file.
         let retry = verified
             && to != SkillTurn::OffUntilTomorrow
-            && was
-                .keys()
+            && (switches.iter())
                 .any(|name| self.saved_off.contains(name) != self.off.contains(name));
         let until_restart =
-            (write || retry) && (!verified || !self.keep_off(was.keys().map(String::as_str)));
+            (write || retry) && (!verified || !self.keep_off(switches.iter().map(String::as_str)));
         let skills = states(self);
+        let same = (each.iter())
+            .filter(|(_, switch, before)| self.switch_turned(switch, now_us) == *before)
+            .count();
         let effect = if until_restart {
             None
         } else if (skills.iter()).any(|(name, now)| stays(name) && *now == SkillTurn::On) {
             // Never "it was so already": what was to go off is on.
             Some(Effect::Partly)
-        } else if was == skills {
+        } else if same == each.len() {
             Some(Effect::Already)
-        } else if was.iter().any(|(name, before)| skills[name] == *before) {
+        } else if same > 0 {
             Some(Effect::Partly)
         } else {
             Some(Effect::Changed)
         };
-        let changes = was
+        let changes = each
             .into_iter()
-            .map(|(name, was)| {
-                let now = skills[&name];
+            .map(|(thing, switch, was)| {
+                let now = self.switch_turned(&switch, now_us);
                 // Only permanent off is stored. If one write failed, an unchanged
                 // neighbour may still be safely on disk, as read before the ask.
                 let kept = if now == SkillTurn::OffUntilTomorrow {
                     None
                 } else if verified {
-                    Some(self.saved_off.contains(&name) == (now == SkillTurn::Off))
+                    Some(self.saved_off.contains(&switch) == (now == SkillTurn::Off))
                 } else if (was == SkillTurn::Off) != (now == SkillTurn::Off) {
                     Some(false)
                 } else {
                     None
                 };
                 SkillSwitch {
-                    thing: format!("{name} skill"),
+                    thing,
                     was,
                     now,
                     kept,
@@ -9385,6 +9609,10 @@ impl Engine {
         } else {
             ""
         };
+        // Each by its switches from here on.
+        let targets: Vec<String> = (targets.iter())
+            .flat_map(|skill| self.switches(skill))
+            .collect();
         // What the app turned since is kept: read again before writing.
         let verified = matches!(how, Some("off" | "on")) && self.refresh_off().is_some();
         let note = match how {
@@ -9924,10 +10152,17 @@ impl Engine {
     pub fn skill_rest(&self, skill: &Skill, now_us: u64) -> Option<pai_msgs::SkillRest> {
         use pai_msgs::{SkillRest, SkillRestReason};
         let name = &skill.name;
-        if self.off.contains(name) {
-            return None;
-        }
-        let snooze = self.snoozed.get(name).copied().filter(|end| *end > now_us);
+        // The first of its kinds to come again.
+        let ends = (self.switches(name).iter())
+            .filter(|switch| !self.off.contains(*switch))
+            .map(|switch| {
+                self.snoozed
+                    .get(switch)
+                    .copied()
+                    .filter(|end| *end > now_us)
+            })
+            .min()?;
+        let snooze = ends;
         if let Some(until_us) = self.resting_until(name, now_us)
             && Some(until_us) > snooze
         {
@@ -10248,6 +10483,7 @@ impl Engine {
             before.is_some() && before == condition(new, name, *index)
         });
         self.restore_holds();
+        self.new_beside_what_was_off();
         ends
     }
 
@@ -12291,6 +12527,15 @@ impl Engine {
             .find(|skill| skill.name == name)
             .ok_or("it isn't on the lamp now")?;
         if self.stopped(name, now_us) {
+            return Err("it is turned off or snoozed".into());
+        }
+        // With one kind left there is nothing to choose. One that is off is off by whatever way it is asked for.
+        let kinds = self.kinds_on(skill, now_us);
+        let on = on.or(match kinds.as_slice() {
+            [only] if !skill.was.is_empty() => Some(*only),
+            _ => None,
+        });
+        if on.is_some_and(|on| skill.step_names().contains(&on) && !kinds.contains(&on)) {
             return Err("it is turned off or snoozed".into());
         }
         // A trigger by the name asked for, else its steps by that name.
@@ -14424,7 +14669,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 35);
+        assert_eq!(all.len(), 32);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14464,7 +14709,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 35);
+        assert_eq!(skills.len(), 32);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus

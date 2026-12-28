@@ -8558,6 +8558,19 @@ kind = "posture"`, với `[stop] group = "wellbeing"`, nên nó dùng chung
 `posture_reads_the_posture_alone_and_names_a_region_never_a_condition`, và
 ca `a-bad-posture-alone-is-let-be` của Ngồi thẳng lại.
 
+**Một kỹ năng trở thành một loại của kỹ năng khác (hợp đồng 0.520).** Hai kỹ năng cho cùng một lúc giành nhau, và lời từ chối cái này thì
+một giờ sau cái kia lại nhắc. Vì vậy giờ đây cái này là một loại của cái kia: một bước có tên (`on`), được chọn bằng câu hỏi thứ hai.
+- **Mỗi loại có một công tắc riêng** (`[was]` trong `skill.toml`), theo tên cũ khi nó còn là kỹ năng riêng, kể cả loại đầu tiên: `stand_up =
+  "stand-up"`, `stretch = "stretch-break"`. Vì vậy `DIR/off` vẫn nói đúng như trước khi gộp, không phải chuyển gì.
+- **Tên của kỹ năng là tất cả các loại,** bằng giọng nói (`skills/turn`) và trong ứng dụng; nó tắt khi mọi loại đều tắt. Riêng phần nó từng
+  là, không kèm các loại khác, là `stand-up-alone`.
+- **Một loại chỉ được đưa ra khi có dữ kiện của nó** (`[seen]`): cổ, lưng, vai và cẳng tay của Posture theo `signals.desk.posture.region`. Không có
+  số đo đó thì chỉ còn việc chồm tới gần, và nếu việc ấy cũng tắt thì không hỏi tới Posture.
+- **Thư mục cũ nhường chỗ** khi kỹ năng mới cũng có trên đèn, và ở lại khi không có. Kỹ năng do chính người dùng tạo mà trùng tên đó thì vẫn ở lại,
+  với công tắc của riêng nó, và loại kia nhường lượt cho nó.
+- **Một loại đến cùng bản cập nhật** của một kỹ năng đang tắt, mà trước đó chưa có trên đèn, thì bắt đầu ở trạng thái tắt. Phần riêng của một
+  kỹ năng lõi cũng vậy, khi nó đến cùng bản cập nhật bên cạnh kỹ năng mà nó đã gộp vào và đang tắt (`DIR/carried`, `NAME-kinds`, chỉ xem một lần).
+
 Một lệnh dừng nói ra trước khi Tư thế thành kỹ năng riêng được chuyển sang nó
 một lần (P2 của Reviewer-lead trên #8377): trước đó "posture" và "slouch" là
 từ dừng của Ngồi thẳng lại, nên ai đã nói "stop the posture nudges" thì

@@ -140,7 +140,7 @@ topic = "reminders"
 holds = ["every week on a day you name"]
 
 [[ask]]
-said = "How do I stop the sit-back nudges?"
+said = "How do I stop the posture nudges?"
 topic = "nudges"
 holds = ["not today", "snooze it until tomorrow morning"]
 
@@ -156,7 +156,7 @@ said = "Why do you keep telling me to stretch?"
 topic = "nudges"
 holds = ["if installed", "stretch after a long sit", "stop all the nudges"]
 never = ["50 minutes", "one wellbeing nudge an hour", "six a day"]
-missing = "stretch-break"
+missing = "stand-up"
 
 [[ask]]
 said = "How do I turn on guard mode?"

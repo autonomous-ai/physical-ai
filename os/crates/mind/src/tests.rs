@@ -8401,6 +8401,65 @@ async fn the_reminder_list_has_the_same_listener_as_the_upcoming_timers() {
     }
 }
 
+/// Each kind of a skill has a switch of its own (contract 0.520), and the talk is told so where it is told what the lamp does by
+/// itself: each on a line of its own, with what it does and how it stands, and that the skill's name is all of them.
+#[test]
+fn a_kind_of_a_skill_is_turned_by_itself_and_told_beside_it() {
+    let listed = acts::Listed::of(&json!({"skills": [
+        {"skill": "posture", "does": "Says how to sit easier.", "turned": "on", "by_itself": "Says how to sit easier.",
+         "on": ["neck", "upper_arm"], "kinds": [
+            {"kind": "leaning_in", "skill": "sit-back", "turned": "off", "does": "Says to sit back."},
+            {"kind": "neck", "skill": "posture-alone", "turned": "on", "does": "Says to lift a bent head."},
+            {"kind": "upper_arm", "skill": "posture-alone", "turned": "on"}]}]}));
+    let names: Vec<_> = (listed.turnable.iter())
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert_eq!(names, ["posture", "sit-back", "posture-alone"]);
+    let function = &acts::turn_skills(&listed.turnable, &listed.by_itself).unwrap()["function"];
+    assert_eq!(
+        function["parameters"]["properties"]["skills"]["items"]["enum"],
+        json!(names)
+    );
+    // Said once: not in the function too.
+    let told = function["description"].as_str().unwrap();
+    assert!(!told.contains("sit-back"), "{told}");
+    let note = acts::skill_note(&listed.states, &listed.by_itself, 1, None);
+    let lines = "\n- posture (on): Says how to sit easier. This name is all of it. Its parts can each be off or on by \
+         themselves: sit-back, posture-alone.\
+         \n- sit-back (off until turned back on): A part of posture. Says to sit back.\
+         \n- posture-alone (on): A part of posture. Says to lift a bent head. Its upper arm.";
+    assert!(note.ends_with(lines), "{note}");
+}
+
+/// A part that only a reading tells of is on and can't come without it, and the talk knows: also of several under one switch.
+#[test]
+fn a_part_without_its_reading_is_told_so() {
+    let kind = |kind: &str, skill: &str, seen: Option<&str>| {
+        let mut kind = json!({"kind": kind, "skill": skill, "turned": "on", "does": "Says so."});
+        if let Some(seen) = seen {
+            kind["seen"] = json!(seen);
+        }
+        kind
+    };
+    let region = Some("signals.desk.posture.region");
+    let listed = acts::Listed::of(&json!({"skills": [
+        {"skill": "posture", "does": "Says how to sit.", "turned": "on", "by_itself": "Says how to sit.", "kinds": [
+            kind("leaning_in", "sit-back", None), kind("neck", "posture-alone", region), kind("trunk", "posture-alone", region)]}]}));
+    let blind = |world: Option<Value>| -> Vec<String> {
+        let told = listed.by_itself_now(world.as_ref()).into_iter();
+        told.filter(|(_, does)| does.contains("no reading"))
+            .map(|(name, _)| name)
+            .collect()
+    };
+    assert_eq!(blind(None), ["posture-alone"]);
+    assert_eq!(
+        blind(Some(json!({"signals": {"desk": {}}}))),
+        ["posture-alone"]
+    );
+    let read = json!({"signals": {"desk": {"posture": {"region": "neck"}}}});
+    assert!(blind(Some(read)).is_empty());
+}
+
 /// "Do you remind me to drink?" reads the list of reminders, which is empty: its answer says what the lamp does by itself,
 /// so that the talk isn't told of nothing (the real lamp, 28 Dec).
 #[tokio::test]

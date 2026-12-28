@@ -5763,7 +5763,7 @@ def main():
 
     def welcome(pick=True, early=False, said=1, back=True, turn="given", answer_s=375, why="for_me"):
         r = Recording()
-        event = {"skill": "sit-back", "why": "", "allowed": None}
+        event = {"skill": "posture", "why": "", "allowed": None}
         r.add(1, "world/events", {"kind": "left", "at_us": S})
         if early:
             r.add(2, "skills/events", {**event, "stage": "triggered"})
@@ -5771,7 +5771,7 @@ def main():
             r.add(360, "world/events", {"kind": "arrived", "at_us": 360 * S})
         if pick:
             r.add(365.4, "act/request", {"id": "s1-0", "cause": "s1", "from": "thought", "at_us": int(365.4 * S),
-                                         "action": {"kind": "skill", "what": "sit-back"}})
+                                         "action": {"kind": "skill", "what": "posture"}})
             r.add(365.5, "act/turns", {"id": "s1-0", "from": "thought", "kind": "skill", "turn": turn, "why": None,
                                        "at_us": int(365.5 * S)})
         for n in range(said):
