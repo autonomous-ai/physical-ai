@@ -33906,3 +33906,28 @@ async fn whose_line_it_was_stands_at_the_line() {
         assert_eq!(held.skill_of(&own.of).as_deref(), skill, "{own:?}");
     }
 }
+
+/// The virtual lamp has a plain answer to each small question, or a new one eats a scene's turn. `pai-sim` checks that by the
+/// whole text; here only the name is looked for, as whoever adds a question runs these tests and not those: three in one
+/// afternoon learnt it an hour later, from the build (28 Dec).
+#[test]
+fn every_small_question_is_known_to_the_virtual_lamp() {
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let list = std::fs::read_to_string(crates.join("sim/src/brain.rs")).unwrap();
+    let mut unknown = Vec::new();
+    for file in std::fs::read_dir(crates.join("mind/src")).unwrap() {
+        let file = file.unwrap().path();
+        if file.extension().is_none_or(|kind| kind != "md") {
+            continue;
+        }
+        let name = file.file_stem().unwrap().to_str().unwrap().to_owned();
+        let known = [format!("/mind/src/{name}.md\""), format!("\"{name}\",")];
+        if !known.iter().any(|known| list.contains(known)) {
+            unknown.push(name);
+        }
+    }
+    assert!(
+        unknown.is_empty(),
+        "say in SMALL_QUESTIONS of sim/src/brain.rs what the virtual lamp answers, or name it in ELSEWHERE: {unknown:?}"
+    );
+}
