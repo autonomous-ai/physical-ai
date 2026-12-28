@@ -1,0 +1,32 @@
+## 14:42:31 to 15:05:48: 4 answers, the middle 3.2 s, nine in ten 6.1 s, over 4 s: 1
+(the mind's journal for 0 of them, the voice's for 0)
+
+| ms | settled | reread | whom | memory | model | acts | waits | maker |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| the others, middle | 821 | 0 | 13 | 0 | 0 | 522 | 475 | 0 |
+| the others, nine in ten | 1281 | 18 | 14 | 0 | 0 | 1995 | 766 | 0 |
+| the slow ones, middle | 1166 | 0 | 32 | 0 | 0 | 2670 | 2279 | 0 |
+
+what made the slow ones slow: acts 1
+the voice's service a second late: 0 of 0, 0 of them slow answers
+  14:51:34  6.1 s  acts +2.1 s  (somebody else spoke while it waited)   settled 1166 whom 32 acts 2670 waits 2279   2bf53447b83b1-line-292
+
+## 15:12:20 to 16:43:22: 14 answers, the middle 4.9 s, nine in ten 10.6 s, over 4 s: 7
+(the mind's journal for 0 of them, the voice's for 0)
+
+| ms | settled | reread | whom | memory | model | acts | waits | maker |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| the others, middle | 921 | 0 | 29 | 0 | 0 | 812 | 471 | 0 |
+| the others, nine in ten | 2390 | 598 | 541 | 0 | 0 | 2562 | 596 | 0 |
+| the slow ones, middle | 1517 | 0 | 21 | 0 | 0 | 1036 | 1244 | 0 |
+
+what made the slow ones slow: waits 3, acts 2, reread 1, settled 1
+the voice's service a second late: 0 of 0, 0 of them slow answers
+  15:12:20  6.0 s  acts +2.2 s  (somebody else spoke while it waited)   settled 1819 whom 428 acts 3025 waits 750   b727fee113acf8-line-42
+  15:13:39  6.2 s  reread +2.6 s  (somebody else spoke while it waited)   settled 1517 reread 2595 whom 14 acts 1202 waits 920   b727fee113acf8-line-55
+  15:13:51  4.9 s  waits +2.8 s  (somebody else spoke while it waited)   settled 1043 whom 19 acts 618 waits 3257   b727fee113acf8-line-58
+  15:13:56  7.3 s  acts +2.7 s  (somebody else spoke while it waited)   settled 1803 whom 785 acts 3465 waits 1244   b727fee113acf8-line-59
+  16:31:46  10.3 s  waits +7.4 s  (somebody else spoke while it waited)   settled 801 whom 782 acts 825 waits 7867   727fee113acf8-line-700
+  16:33:29  15.2 s  settled +12.8 s   settled 13716 whom 5 acts 1036 waits 488   727fee113acf8-line-707
+  16:43:22  10.6 s  waits +7.4 s  (somebody else spoke while it waited)   settled 1319 reread 540 whom 21 acts 874 waits 7865   727fee113acf8-line-738
+

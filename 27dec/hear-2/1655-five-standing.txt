@@ -1,0 +1,20 @@
+| what ended it | lines | called | stood, ms: middle | nine in ten | longest | over 4 s |
+|---|---:|---:|---:|---:|---:|---:|
+| the judge | 357 | 16 | 699 | 1099 | 6787 | 2 |
+| no word | 186 | 1 | 400 | 1001 | 1303 | 0 |
+| nobody's | 142 | 0 | 980 | 1300 | 3020 | 0 |
+| the sound | 364 | 2 | 701 | 1300 | 5081 | 1 |
+| still asked | 1 | 0 | 2019 | 2019 | 2019 | 0 |
+| beside a call | 1 | 0 | 0 | 0 | 0 | 0 |
+| something else | 7 | 1 | 0 | 0 | 0 | 0 |
+| all | 1058 | 20 | 680 | 1299 | 6787 | 3 |
+
+Open longer than 4 s in all, somebody talking counted in: 301 of 1058.
+
+Each that stood over 4 s:
+
+| run | began, s | open, s | stood, s | small sounds in it | "no" said | ended by | called | words at its last pause | in its final reading |
+|---|---:|---:|---:|---:|---:|---|---|---:|---:|
+| five | 1798451063 | 77.3 | 6.8 | 0 | 41 | the judge | no | ? | 0 |
+| five | 1798447600 | 7.2 | 5.1 | 2 | 0 | the sound | no | 4 | 4 |
+| five | 1798447933 | 5.1 | 4.1 | 1 | 0 | the judge | no | 1 | 1 |

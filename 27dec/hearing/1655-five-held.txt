@@ -1,0 +1,30 @@
+read: {'call/verdict': 7323, 'hearing/line': 17274, 'call/pause': 11743, 'act/progress': 11857, 'mind/decision': 468, 'hearing/turn': 50312}; answered aloud 60, 18 of them with how their line ended
+## 14:36 to the last: 18 answers, over 4 s: 8; over 4 s from the line's first pause: 14
+
+| ms | went_on | words | judged | held | read | all, as slow.py |
+|---|---:|---:|---:|---:|---:|---:|
+| the others, middle | 1700 | 0 | 0 | 922 | 0 | 2896 |
+| the others, nine in ten | 17543 | 0 | 0 | 2392 | 1 | 3875 |
+| the slow ones, middle | 10592 | 0 | 0 | 1504 | 57 | 7298 |
+| the slow ones, nine in ten | 19083 | 0 | 0 | 12821 | 896 | 15245 |
+
+| how the line came to its end | yes | no | not_known | sound |
+|---|---:|---:|---:|---:|
+| the others | 0 | 0 | 0 | 10 |
+| the slow ones | 0 | 0 | 0 | 8 |
+
+somebody spoke on after the first pause in 16 of 18, 8 of them slow ones; of that first pause the mind had said: nothing 10, yes 3, not_known 2, no 1
+  14:51:06  3.2 s, 7.5 from the first of 7 pauses (yes)   went_on 4301 held 742   by sound   2bf53447b83b1-line-283
+  14:51:34  6.1 s, 7.8 from the first of 3 pauses (not_known)   went_on 1610 held 1164 read 2   by sound   2bf53447b83b1-line-292
+  15:05:48  2.5 s, 10.6 from the first of 12 pauses (not_known)   went_on 8031 held 1283   by sound   2bf53447b83b1-line-426
+  15:12:20  6.0 s, 16.6 from the first of 13 pauses (yes)   went_on 10592 held 1764 read 57   by sound   b727fee113acf8-line-42
+  15:13:39  6.2 s, 18.9 from the first of 13 pauses (nothing)   went_on 12642 held 1514 read 5   by sound   b727fee113acf8-line-55
+  15:13:51  4.9 s, 7.1 from the first of 2 pauses (nothing)   went_on 2170 held 1042   by sound   b727fee113acf8-line-58
+  15:13:56  7.3 s, 9.1 from the first of 6 pauses (nothing)   went_on 1800 held 1504 read 299   by sound   b727fee113acf8-line-59
+  15:31:35  2.9 s, 20.4 from the first of 18 pauses (nothing)   went_on 17543 held 1135   by sound   727fee113acf8-line-237
+  15:41:56  3.9 s, 20.7 from the first of 14 pauses (nothing)   went_on 16853 held 1544   by sound   727fee113acf8-line-319
+  15:59:17  3.1 s, 4.8 from the first of 3 pauses (yes)   went_on 1700 held 2392   by sound   727fee113acf8-line-503
+  16:00:25  3.8 s, 4.4 from the first of 2 pauses (no)   went_on 540 held 902   by sound   727fee113acf8-line-508
+  16:31:46  10.3 s, 29.4 from the first of 11 pauses (nothing)   went_on 19083 held 504 read 297   by sound   727fee113acf8-line-700
+  16:33:29  15.2 s, 21.4 from the first of 4 pauses (nothing)   went_on 6128 held 12821 read 896   by sound   727fee113acf8-line-707
+  16:43:22  10.6 s, 22.1 from the first of 12 pauses (nothing)   went_on 11432 held 1322   by sound   727fee113acf8-line-738
