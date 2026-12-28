@@ -489,6 +489,105 @@ fn nobody_is_no_hand_and_a_firm_one_is_felt_at_any_moment() {
     );
 }
 
+/// As the head goes in the lamp's own `scanning`: slowly up, and then 385 counts down at 1,100 a second.
+static QUICK_DOWN: Clip = Clip {
+    name: "quick_down",
+    step_ms: 50,
+    frames: &[
+        [0, 0, 0, 0, 0],
+        [-10, 0, 0, 0, 0],
+        [-20, 0, 0, 0, 0],
+        [-30, 0, 0, 0, 0],
+        [-40, 0, 0, 0, 0],
+        [-50, 0, 0, 0, 0],
+        [-60, 0, 0, 0, 0],
+        [-70, 0, 0, 0, 0],
+        [-80, 0, 0, 0, 0],
+        [-90, 0, 0, 0, 0],
+        [-100, 0, 0, 0, 0],
+        [-110, 0, 0, 0, 0],
+        [-120, 0, 0, 0, 0],
+        [-130, 0, 0, 0, 0],
+        [-140, 0, 0, 0, 0],
+        [-150, 0, 0, 0, 0],
+        [-160, 0, 0, 0, 0],
+        [-170, 0, 0, 0, 0],
+        [-180, 0, 0, 0, 0],
+        [-190, 0, 0, 0, 0],
+        [-200, 0, 0, 0, 0],
+        [-200, 0, 0, 0, 0],
+        [-200, 0, 0, 0, 0],
+        [-200, 0, 0, 0, 0],
+        [-200, 0, 0, 0, 0],
+        [-200, 0, 0, 0, 0],
+        [-200, 0, 0, 0, 0],
+        [-200, 0, 0, 0, 0],
+        [-200, 0, 0, 0, 0],
+        [-145, 0, 0, 0, 0],
+        [-90, 0, 0, 0, 0],
+        [-35, 0, 0, 0, 0],
+        [20, 0, 0, 0, 0],
+        [75, 0, 0, 0, 0],
+        [130, 0, 0, 0, 0],
+        [185, 0, 0, 0, 0],
+        [185, 0, 0, 0, 0],
+        [185, 0, 0, 0, 0],
+        [185, 0, 0, 0, 0],
+        [185, 0, 0, 0, 0],
+        [185, 0, 0, 0, 0],
+        [185, 0, 0, 0, 0],
+        [185, 0, 0, 0, 0],
+        [185, 0, 0, 0, 0],
+        [185, 0, 0, 0, 0],
+        [175, 0, 0, 0, 0],
+        [165, 0, 0, 0, 0],
+        [155, 0, 0, 0, 0],
+        [145, 0, 0, 0, 0],
+        [135, 0, 0, 0, 0],
+        [125, 0, 0, 0, 0],
+        [115, 0, 0, 0, 0],
+        [105, 0, 0, 0, 0],
+        [95, 0, 0, 0, 0],
+        [85, 0, 0, 0, 0],
+        [75, 0, 0, 0, 0],
+        [65, 0, 0, 0, 0],
+        [55, 0, 0, 0, 0],
+        [45, 0, 0, 0, 0],
+        [35, 0, 0, 0, 0],
+        [25, 0, 0, 0, 0],
+        [15, 0, 0, 0, 0],
+        [5, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+    ],
+};
+
+/// The head's quick way down, on a head that carries 80, as the trial lamp's does (28 Dec): nobody is no hand, and one that
+/// holds it there is felt as before.
+#[test]
+fn nobody_is_no_hand_on_a_quick_way_down() {
+    for carries in [30.0, 80.0, 130.0] {
+        let mut case = Case {
+            name: "nobody",
+            clip: &QUICK_DOWN,
+            costs: (carries, 0.29, 0.0175),
+            hand: None,
+            ..cases()[0].clone()
+        };
+        let went = play(&case, None);
+        assert!(went.felt.is_none(), "{carries}: {went:?}");
+        // The way down begins 1.4 s after the move.
+        case.hand = Some((1_550, 2_000, 150.0, 0.0));
+        let went = play(&case, Some(300.0));
+        assert!(
+            went.felt.is_some_and(|ms| (0..=300).contains(&ms)),
+            "{carries}: {went:?}"
+        );
+    }
+}
+
 /// A hand holds a joint for a second at each fifth of a second of ten moves and goes away: how long is it still said?
 #[test]
 #[ignore = "says how each went"]
