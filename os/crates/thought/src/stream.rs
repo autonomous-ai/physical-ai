@@ -524,13 +524,14 @@ pub struct View {
 }
 
 impl View {
-    /// Whether the eyes can tell of everybody in view which way they are turned: not with the slide shut, nor of a face in the dark.
+    /// Whether the eyes can tell which way those who are here are turned: not with the slide shut, not of somebody who is in no
+    /// picture, and not of a face too small, cut off, in the dark or turned so that its marks can't be read.
     fn turn_seen(&self) -> bool {
-        let people = self.world["people"].as_array().into_iter().flatten();
-        !self.closed
-            && !people
-                .clone()
-                .any(|one| one["facing"] == false && one["turned"].is_null())
+        let people = self.world["people"]
+            .as_array()
+            .map_or(&[][..], Vec::as_slice);
+        let unread = |one: &Value| one["facing"] == false && one["turned"].is_null();
+        !self.closed && !people.is_empty() && !people.iter().any(unread)
     }
 
     /// Whether anybody is with the lamp, and not only in the room: turned to it, in a talk with it (its name just said is one), waiting
@@ -3948,8 +3949,9 @@ impl Stream {
             .filter(|(at_us, what)| !self.once.contains(what) && !self.is_across(*at_us, what))
     }
 
-    /// Notes who of those in view has come to the lamp: whoever has been near it, or whose face it knows. They have for as long as
-    /// their visit lasts, also from across the room, as `pai-world` has it of somebody who is here (contract 0.539). Whoever only
+    /// Notes who of those in view has come to the lamp: whoever has been near it (`people[].near`, a nearer bar than the one by
+    /// which `pai-world` tells that somebody arrived: whoever comes alone and stays in between is news by that), or whose face it
+    /// knows. They have for as long as their visit lasts, also from across the room, as `pai-world` has it of somebody who is here (contract 0.539). Whoever only
     /// passes at the edge of the picture hasn't, and is no reason to think of a skill: a face came or went behind nine in ten of its questions
     /// in an afternoon in an office, and alone behind four (Echo on #13038, 28 Dec).
     fn sees_who_came(&mut self, view: &View) {

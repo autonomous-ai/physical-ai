@@ -7761,7 +7761,11 @@ async fn each_moment_carries_how_long_in_words() {
 async fn a_moment_says_whose_time_it_is_and_how_often_it_has_moved() {
     let model = Scripted::new(vec![Turn::says(&[RECORD]); 48]);
     let mut stream = Stream::new(model.clone(), "opening".into());
-    let busy = awake();
+    // Seen, and turned away.
+    let busy = View {
+        world: json!({"people": [{"track": "f1", "facing": false, "turned": "away"}]}),
+        ..awake()
+    };
     let alone = View {
         nobody_here: true,
         ..awake()
@@ -7789,18 +7793,18 @@ async fn a_moment_says_whose_time_it_is_and_how_often_it_has_moved() {
         moved: vec![at_us],
         ..Fresh::default()
     };
-    // Somebody is there, and no eye sees which way they are turned.
+    // Somebody is there, and no eye sees which way they are turned: they are in no picture, or their face can't be read.
+    let beside = View {
+        world: json!({"people": []}),
+        ..awake()
+    };
     let dark = View {
         world: json!({"people": [{"track": "f1", "facing": false}]}),
         ..awake()
     };
     let shut = View {
         closed: true,
-        ..awake()
-    };
-    let away = View {
-        world: json!({"people": [{"track": "f1", "facing": false, "turned": "away"}]}),
-        ..awake()
+        ..busy.clone()
     };
     let unseen = "You have the time to yourself: nobody here is talking with you, and you can't see whether anybody is turned to you";
     const S: u64 = 1_000_000;
@@ -7869,9 +7873,15 @@ async fn a_moment_says_whose_time_it_is_and_how_often_it_has_moved() {
         ),
         (
             136,
-            &away,
+            &busy,
             Fresh::default(),
             own(among, "36 s", "you have moved once, last 16 s ago"),
+        ),
+        (
+            138,
+            &beside,
+            Fresh::default(),
+            own(unseen, "38 s", "you have moved once, last 18 s ago"),
         ),
         (140, &owed, Fresh::default(), None),
     ] {
