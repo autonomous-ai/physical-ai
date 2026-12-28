@@ -11,7 +11,8 @@ skills that suggest something put on. For each line it is told how the lamp stan
 Each call changes that state as its program does (`does`), and answers what that program answers. An answer goes on as in `pai-mind`: a call that is only
 written is told back, what a function brought is told, and once its words are out it is asked whether they count on it and shown what it has done.
 
-- `night`   the five of `j1-settings` that went wrong on 28 December, 05:54 to 06:00
+- `night`   the five of `j1-settings` that went wrong on 28 December, 05:54 to 06:00, as they were said. Only the fourth went wrong in the talk
+            (Pipeline, #13038): the others were another lamp's line, two cuts and a word read wrong. They are here as rows that have to hold
 - `change`  twenty in which one thing is to change
 - `leave`   twenty with something that must not: said along with a change, or all of it
 
@@ -104,8 +105,8 @@ THINGS = {"volume": "your volume", "speech_speed": "how fast you speak", "voice"
 
 
 # Which of the two "watch my desk" is: in `skills/guard-mode/SKILL.md`, and in the setting's own line (`setting.rs`).
-DESK = (("keep_watch", 'while I\'m out\", \"watch my desk\")', 'while I\'m out\", \"watch my desk while I\'m gone\")'),
-        ("set_setting", 'until someone asks for \"on\".', 'until someone asks for \"on\": \"watch my desk again\", \"you can look again\".'))
+DESK = (("keep_watch", "while I'm out\", \"watch my desk\")", "while I'm out\", \"watch my desk while I'm gone\")"),
+        ("set_setting", 'until someone asks for "on".', 'until someone asks for "on": "watch my desk again", "you can look again".'))
 ABOUT_DESK = re.compile(r"desk|looking at me|watching me|look at what", re.I)
 
 
@@ -311,7 +312,6 @@ def main():
     if args.desk:
         for name, old, new in DESK:
             its = next(tool["function"] for tool in ask["tools"] if tool["function"]["name"] == name)
-            old, new = json.loads(f'"{old}"'), json.loads(f'"{new}"')
             assert its["description"].count(old) == 1, name
             its["description"] = its["description"].replace(old, new)
     if args.check:
