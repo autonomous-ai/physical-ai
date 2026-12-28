@@ -1,0 +1,22 @@
+00:41:39 to 01:41:39, 60.0 min
+never said in it: act/request, voice/state
+contacts: 10 (head 10)
+taken for: touch 9, tap 1
+wrong: none
+told after: middle 20 ms, nine in ten 21 ms, longest 21 ms
+over its words: 0, of these a stop asked 0; not known: 10; in the quiet: 0
+stop asked after: none
+stops by a touch with no hand to them: 0
+words said and not in the record: 0; out of their order: 0
+    00:56:08 head: touch, 21 ms
+    00:56:28 head: tap, 186 ms
+    00:56:31 head: touch, 20 ms
+    00:57:03 head: touch, 20 ms
+    00:58:20 head: touch, 20 ms
+    00:59:18 head: touch, 20 ms
+    01:00:11 head: touch, 20 ms
+    01:00:53 head: touch, 20 ms
+    01:00:59 head: touch, 20 ms
+    01:01:26 head: touch, 21 ms
+10 contacts: too few for a verdict, 20 are needed
+ROW | hands told, once, at once, with their stop | 10 of 10 | virtual 0, lamp 10

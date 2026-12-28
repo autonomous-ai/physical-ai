@@ -1,0 +1,2 @@
+lines with words, begun at its own turn: 9; two seconds later still somebody 7, nobody 0, another spoke since 2, not told 0: 04:47:13, 04:47:19, 04:47:45, 04:47:49, 04:48:06, 04:48:13, 04:48:30
+lines with words, begun while it stood: 4; two seconds later still somebody 2, nobody 0, another spoke since 2, not told 0
