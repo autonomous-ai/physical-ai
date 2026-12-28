@@ -3165,7 +3165,7 @@ impl Mind {
         if !offered || deeds.iter().any(did) {
             return None;
         }
-        let own = self.last_lines(&[line.line.clone()]).await;
+        let own = self.last_lines(std::slice::from_ref(&line.line)).await;
         let last = (own.iter().rev().filter(|own| own.lamps())).min_by_key(|own| own.ago);
         let its_words = last.and_then(|own| Some((self.held.skill_of(&own.of)?, own.text.clone())));
         let (skill, before) = match its_words {
@@ -3192,7 +3192,7 @@ impl Mind {
         Some(Call {
             id: format!("{}-no", line.line),
             name: acts::TURN_SKILLS.to_owned(),
-            args: serde_json::json!({"skills": [skill], "to": a_no::to(&word)?}),
+            args: serde_json::json!({"skills": [skill], "to": a_no::to(word)?}),
         })
     }
 

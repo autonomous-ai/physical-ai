@@ -1,3 +1,4 @@
+mind/a_no.rs WORDS	plumbing	The four words the model may answer the question of a_no.md with; none is looked for in what a person says.
 mind/acts.rs FACE_LIMIT	plumbing	pai-act's wait for the eyes to learn a face, and the answer's way back
 mind/acts.rs If the person's words give no time, never choose one:	plumbing	the words of pai-schedule's description that the one above stands in for
 mind/acts.rs What happens anywhere else (\"when I'm at the shop\") you would never notice:	plumbing	what the function can't do, a fact about the lamp's eyes and ears
