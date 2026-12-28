@@ -67,6 +67,7 @@ SCENES += ("thought-hello-waits",)
 SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
+SCENES += ("thought-no-room",)
 SCENES += ("due-no-model", "made-unnamed")
 SCENES += ("skill-light-scenes", "skill-point-light", "skill-light-out")
 SCENES += ("made-one-gone", "made-world-gap")
@@ -4274,6 +4275,30 @@ def scene_thought_gave_way(messages, report, args, requests):
                  else "the thinking was never told why its words weren't said")
     if report.check(len(remark) == 1, "said-after", f"the remark was heard {len(remark)} time(s) after his question"):
         report.check(True, "said-after-s", f"{(remark[0].at_us - asked[0].at_us) / 1e6:.1f} s after his question was heard")
+
+
+NO_ROOM = "green umbrella"   # the remark of thought-no-room
+
+
+def scene_thought_no_room(messages, report, args, requests):
+    """A remark that isn't said as others are talking is kept: wished for once, told so, and heard once when they are through."""
+    theirs = heard_lines(messages)
+    wished = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and (m.payload.get("action") or {}).get("kind") == "talk"]
+    if not need(report, theirs, "the-talk", "a line of theirs") or not need(report, wished, "wished", "a remark of the thinking's"):
+        return
+    first, last = wished[0].payload["id"], theirs[-1].at_us
+    no_room = [m for m in on(messages, "act/progress") if m.payload.get("id") == first and m.payload.get("why") == "others_are_talking"]
+    report.check(bool(no_room), "no-room", "it wasn't said, as they were talking" if no_room else "nothing says that others were talking as it was let go")
+    anew = [m for m in wished[1:] if not m.payload["id"].startswith(first + "-again-")]
+    report.check(not anew, "wished-once", f"its voice was asked {len(wished)} time(s) for one wish" if not anew else f"wished for anew at {ns(anew)}")
+    told = [r for r in (args.thought_requests or []) if "you keep this until there is room for it" in " ".join(texts(r, newest=True))]
+    report.check(bool(told), "told-it-keeps-it", f"{len(told)} moment(s) say that it keeps it")
+    lines = [m for m in on(messages, "voice/line") if m.payload.get("text")]
+    early = [m for m in lines if m.at_us <= last]
+    report.check(not early, "not-into-their-talk", "nothing was said while they talked" if not early else f"said at {ns(early)}")
+    heard = [m for m in lines if NO_ROOM in m.payload["text"].lower()]
+    if report.check(len(heard) == 1, "said-once-there-is-room", f"it was heard {len(heard)} time(s)"):
+        report.check(True, "after-them-s", f"{(heard[0].at_us - last) / 1e6:.1f} s after their last line")
 
 
 WAITED = "walk in the forest"          # the remark of thought-waited, as the thinking chose it
