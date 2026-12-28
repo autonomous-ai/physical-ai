@@ -118,8 +118,8 @@ impl Ear {
             let open = self.lines.open();
             self.more_said.retain(|line| Some(line.as_str()) != open);
         }
-        // Each call is cut out in its turn, the first one first.
-        if self.called {
+        // Each call is cut out in its turn, the first one first. Asleep the better reader isn't asked, and the room's has no word's time.
+        if self.called || self.services.asleep.stays_here() {
             return;
         }
         let beside = self.lines.is_beside();
@@ -193,6 +193,7 @@ impl Ear {
     /// By the words at a pause, somebody else has spoken on after whoever called the lamp in this line (contract 0.450).
     pub(super) fn others_follow(&mut self) {
         if !self.called
+            && !self.services.asleep.stays_here()
             && let Some(name_us) = self.calls.first().map(|call| call.began_us)
         {
             self.hears_whole(name_us, None);
