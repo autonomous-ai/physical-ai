@@ -20,11 +20,7 @@ October 2026: a library, a command to measure with, and since 16 October
 the voice's child (below, "In the voice"). Nothing on the lamp runs it
 until its model is put there and the voice is told where.
 
-- **The model since 29 December 2026:** its sister, `3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx` (28,281,165 bytes, SHA-256
-  `53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b`), of the same build, licence and source, learnt on more people in two
-  languages. Its print has 192 numbers. "The same people, another model" below has why. It is in our release `models-2026-12-29`, at
-  `/opt/pai/same-voice/current/`.
-- **The model until then,** still the old voice's: CAM++ from 3D-Speaker (Apache-2.0), as sherpa-onnx exports
+- **The model:** CAM++ from 3D-Speaker (Apache-2.0), as sherpa-onnx exports
   it (`3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx`, 29,596,978
   bytes, SHA-256
   `357a834f702b80161e5b981182c038e18553c1f2ca752ed6cec2052365d4129b`, from
@@ -92,9 +88,9 @@ and all prints it holds are put in groups anew with each line (`lately.rs`, [con
 voice go when the gate says that the senses are shut, or says nothing any more.
 
 **How they are grouped.** Each print begins alone, and the two groups go together that gain most by it, as long as they fit one
-voice better than two. What that is measured by: how far one voice's lines lie round it (0.00279 a number of the print), how far
-voices lie apart (0.00263), how many numbers there really are, as they go together (103 of the 192), and that about four voices are
-in the 64 lines it holds (1.0). All four are of people at their meetings (below; until 29 December 0.00114, 0.000706, 101 of 512). No number says from where on two
+voice better than two. What that is measured by: how far one voice's lines lie round it (0.00114 a number of the print), how far
+voices lie apart (0.000706), how many numbers there really are, as they go together (101 of the 512), and that about four voices are
+in the 64 lines it holds (1.0). All four are of 34 people at their meetings (below). No number says from where on two
 lines are alike. Before, there were two such bars, 0.30 and 0.45, and a line kept the number it got at first.
 
 **Whose spreads** (28 December 2026). Until then the first three were of six computer voices, near and clear (0.000758, 0.00119, 78). A
@@ -147,38 +143,16 @@ heard in the ten lines before:
 Of those who hadn't been heard there, 28 to 41 of 100 have another's. The spreads are those at 20 dB, also for the other rows. Under half a second it is told too
 often what isn't so: of another's lines, up to 48 of 100.
 
-**The same people, another model** (29 December 2026). All of the rows above are of the model until then. Its sister costs the lamp the same: 200 prints in 8.0 s
-in place of 8.1 on a Mac, with a little less memory. The same nine meetings, as a line is heard, before and now:
-
-| People louder than the room by | One person, one number | Two people under one | A short word, 0.5 to 0.8 s: its own number | another's | 0.8 to 1.2 s: its own | another's |
-|---|---:|---:|---:|---:|---:|---:|
-| 20 dB | 96 → 97% | 1.2 → 2.7% | 86 → 87% | 8 → 9% | 95 → 94% | 3 → 3% |
-| 10 dB | 95 → 97% | 4.0 → 3.0% | 84 → 84% | 8 → 9% | 89 → 90% | 5 → 4% |
-| **as loud** | **79 → 84%** | **8.0 → 5.3%** | **63 → 77%** | **15 → 11%** | **65 → 76%** | **11 → 7%** |
-
-By how loud a line is at its loudest over the room (`over_room_db`): from 12 dB on 92 → 94% have one number and 5.2 → 3.7% are mixed up, from 6 to 11 dB 76 → 85%
-and 4.7 → 2.6%. Of the lines taken for the lamp among people 40 of 58 had 12 dB and more, of all lines 326 of 1,193. Under 6 dB nobody has counted. Somebody's very first
-line is under another's number a little more often where they are near (10 → 16 of 26).
-
-Its figures: how far lines lie round their voice and voices apart is of 135 other meetings, and then moved by one step (1.3 apart, its root less round), the smallest
-at which those others, as loud as the room, had at most 10 of 100 mixed up. The nine were counted once with it. By length it is of the nine, and either half gives
-nearly the same. Two at once are 5,304 pairs from the other meetings, one voice laid over another at the same table. For the model until then the same way gives 0.47 and 0.77 with 0.18
-where 0.43 and 0.68 with 0.21 stood, so it finds what was found before. Where two spoke at once, 54 of 100 were
-told as two at 20 dB and 66 as loud (before 42 and 60); of lines of one alone 13 and 50 wrongly (before 10 and 50).
-
-**How sure a number is** (`sure` in the answer, in hundredths, [contract 0.549](contract/0.549.md)). The odds of a line's voice against all others held and somebody new were worked out and thrown
-away. They mean what they say well enough at the top, and not below. The nine meetings, a line under another's number, in the moment:
+**How sure a number is** (`sure` in the answer, in hundredths, [contract 0.549](contract/0.549.md), 29 December 2026). The odds of a line's voice against all others held and
+somebody new were worked out and thrown away. They mean what they say well enough at the top, and not below. The nine meetings, a line under another's number, in the moment:
 
 | How sure | 1.2 s and more: 20 dB | 10 dB | as loud | 0.5 to 1.2 s: 20 dB | 10 dB | as loud |
 |---|---:|---:|---:|---:|---:|---:|
-| **99** | **13 of 697** | **8 of 637** | **8 of 239** | **23 of 538** | **16 of 529** | **20 of 301** |
-| 50 to 98 | 7 of 19 | 10 of 36 | 13 of 38 | 39 of 120 | 49 of 168 | 72 of 244 |
-| not said: the voice had no number before this line | 3 of 26 | 4 of 27 | 3 of 38 | – | – | – |
+| **99** | **16 of 696** | **14 of 617** | **14 of 193** | **22 of 516** | **16 of 457** | **14 of 195** |
+| 50 to 98 | 8 of 17 | 7 of 38 | 11 of 68 | 43 of 135 | 81 of 237 | 85 of 286 |
+| not said: the voice had no number before this line | 6 of 29 | 11 of 34 | 7 of 44 | – | – | – |
 
-Of somebody's very first line, long or short, 24 of 80 had another's number, and 7 of 80 with 99. How many lines a voice had before this one says next to nothing (2 to 22 of 100 wrong, in no order).
-
-Tried and no better: both models together (84% and 5.3% as loud); a learned layer over either print, from 153 people in noise (86.6 → 86.5 of 100 told right of two); more of a line than its first
-1.8 s; the room's steady noise taken out before the print, which makes the print worse (60 in place of 65 of its own at 5 of 100 others); six other models alone, of which one doesn't run here.
+Of somebody's very first line, long or short, 23 of 80 had another's number, and 7 of 80 with 99. How many lines a voice had before this one says next to nothing.
 
 *What follows, up to the next bold line, was counted with those bars.*
 

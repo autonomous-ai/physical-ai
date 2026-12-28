@@ -17,7 +17,7 @@ pub const DETECTOR: &str = "face_detection_yunet_2023mar.onnx";
 pub const MESH: &str = "face_mesh_v2.onnx";
 pub const SFACE: &str = pai_eyes::who::MODEL_FILE;
 /// The voice's same-voice model (CAM++, 3D-Speaker).
-pub const SAME_VOICE: &str = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx";
+pub const SAME_VOICE: &str = "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx";
 
 #[derive(serde::Deserialize)]
 struct Pins {

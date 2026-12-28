@@ -179,10 +179,10 @@ mod tests {
     /// The sound of a voice is its first sample here, and what is the line's own is its second.
     fn print(samples: &[f32]) -> Result<Vec<f32>, String> {
         let number = |sample: f32| (sample * 32_768.0).round() as usize;
-        let mut print = vec![0.0; 192];
+        let mut print = vec![0.0; 512];
         // As long as one of a voice alone.
-        print[number(samples[0])] = 7.8 * 0.6_f32.sqrt();
-        print[100 + number(samples[1])] = 7.8 * 0.4_f32.sqrt();
+        print[number(samples[0])] = 23.5 * 0.6_f32.sqrt();
+        print[100 + number(samples[1])] = 23.5 * 0.4_f32.sqrt();
         Ok(print)
     }
 

@@ -9,7 +9,7 @@ PartOf=pai.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/pai-setup/done
 # A model comes by itself, so it may not be there yet: then no line has a voice's number, and nothing else changes.
-ConditionPathExists=/opt/pai/same-voice/current/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx
+ConditionPathExists=/opt/pai/same-voice/current/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx
 After=pai-gate.service
 StartLimitIntervalSec=0
 
@@ -23,7 +23,7 @@ Nice=10
 Environment=PAI_BUS_ROOT=/run/pai-bus
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
-ExecStart=/opt/pai/same-voice/current/pai-same-voice whose /opt/pai/same-voice/current/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx
+ExecStart=/opt/pai/same-voice/current/pai-same-voice whose /opt/pai/same-voice/current/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx
 Restart=on-failure
 RestartSec=5s
 StandardInput=null
