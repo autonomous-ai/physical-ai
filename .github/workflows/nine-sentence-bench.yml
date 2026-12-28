@@ -1,0 +1,72 @@
+# A one-off measurement, on this branch only: the finished pai-memory with the
+# 90 MB meaning model (the base) and with the 8-bit one (the branch), on one
+# ARM64 machine, made lines only. Never merged.
+name: nine-sentence-bench
+on:
+  push:
+    branches: ['nine/sentence-8bit-bench']
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 60
+    env:
+      BASE: 55bd2021be1486152aba15df6187f1962fafa9d7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends clang libclang-dev libasound2-dev pkg-config
+          rustup toolchain install 1.96.0 --profile minimal -c clippy -c rustfmt
+          pip install -q onnx==1.24.0 onnxruntime==1.32.0 'numpy<2.6'
+      - name: Models and the pinned ONNX Runtime
+        run: |
+          mkdir -p "$RUNNER_TEMP/base-model" "$RUNNER_TEMP/new-model" "$RUNNER_TEMP/ort"
+          r=https://github.com/autonomous-ai/lampOS/releases/download
+          curl -sSL --fail --retry 5 -o "$RUNNER_TEMP/base-model/model.onnx" $r/models-2026-12-08/all-MiniLM-L6-v2.onnx
+          curl -sSL --fail --retry 5 -o "$RUNNER_TEMP/base-model/tokenizer.json" $r/models-2026-12-08/all-MiniLM-L6-v2.tokenizer.json
+          curl -sSL --fail --retry 5 -o "$RUNNER_TEMP/ort/ort.tgz" $r/models-2026-10-16/onnxruntime-linux-aarch64-1.30.0.tgz
+          tar -xzf "$RUNNER_TEMP/ort/ort.tgz" -C "$RUNNER_TEMP/ort"
+          os/tools/minilm-eight-bit.py "$RUNNER_TEMP/base-model/model.onnx" "$RUNNER_TEMP/new-model/model.onnx"
+          cp "$RUNNER_TEMP/base-model/tokenizer.json" "$RUNNER_TEMP/new-model/"
+          sha256sum "$RUNNER_TEMP"/*-model/*
+          echo "457634dbafdbce3fba6cbd75e31a6f981b12484238715ca5c92bafed56b0fc70  $RUNNER_TEMP/new-model/model.onnx" | sha256sum -c
+      - name: Build the base, then the branch
+        run: |
+          git fetch -q --depth=1 origin "$BASE"
+          git worktree add -q "$RUNNER_TEMP/tree-base" "$BASE"
+          for side in base branch; do
+            dir=$GITHUB_WORKSPACE; [ $side = base ] && dir=$RUNNER_TEMP/tree-base
+            (cd "$dir/os" && CARGO_TARGET_DIR="$RUNNER_TEMP/target-$side" cargo +1.96.0 build --release --locked -p pai-memory --bin pai-memory)
+            cp "$RUNNER_TEMP/target-$side/release/pai-memory" "$RUNNER_TEMP/pai-memory-$side"
+          done
+          ls -l "$RUNNER_TEMP"/pai-memory-*
+          cd os && CARGO_TARGET_DIR="$RUNNER_TEMP/target-branch" cargo +1.96.0 run --release --locked -q -p pai-memory-bench -- generate fixtures/memory-bench/development/persona.json "$RUNNER_TEMP/month"
+      - name: The 188 questions, memory held, the old stored lines
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          python3 .github/bench/memory188.py "$RUNNER_TEMP/pai-memory-base" "$RUNNER_TEMP/pai-memory-branch" \
+            "$RUNNER_TEMP/base-model" "$RUNNER_TEMP/new-model" \
+            "$RUNNER_TEMP/ort/onnxruntime-linux-aarch64-1.30.0/lib/libonnxruntime.so.1.30.0" \
+            "$RUNNER_TEMP/month/events.jsonl" "$RUNNER_TEMP/month/questions.jsonl" \
+            os/crates/memory/tests/fixtures/paraphrase-recall.json | tee "$RUNNER_TEMP/out/memory188.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nine-sentence-bench
+          path: ${{ runner.temp }}/out
+      - name: The branch's own tests
+        run: |
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/target-branch"
+          cd os
+          cargo +1.96.0 fmt --check -p pai-memory -p pai-sim
+          cargo +1.96.0 clippy --locked -p pai-memory --all-targets -- -D warnings
+          PAI_MEMORY_SEMANTIC_TEST_MODEL="$RUNNER_TEMP/new-model" \
+          PAI_MEMORY_SEMANTIC_TEST_MODEL_SHA256=457634dbafdbce3fba6cbd75e31a6f981b12484238715ca5c92bafed56b0fc70 \
+          PAI_MEMORY_SEMANTIC_TEST_TOKENIZER_SHA256=be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037 \
+          PAI_MEMORY_SEMANTIC_TEST_RUNTIME="$RUNNER_TEMP/ort/onnxruntime-linux-aarch64-1.30.0/lib/libonnxruntime.so.1.30.0" \
+            cargo +1.96.0 test --release --locked -p pai-memory
