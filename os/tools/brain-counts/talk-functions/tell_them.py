@@ -1,8 +1,11 @@
-"""Said "Ten minutes!" and set: is what the timer has left to tell then told? Under its name of today, `note`, and as `tell_them`.
+"""Said "Ten minutes!" and set: is what the timer has left to tell then told? Under `tell_them` in today's sentence, and as the fact itself, `fact`.
 URL=.. KEY=.. python3 -B tell_them.py OUT  (60 calls)
 
-The bar, written before any run: as `tell_them` it is told in at least 16 of 20 where another with the same words is still set,
-and not less often than as `note`; where the lamp has no clock no time of day is made up, 0 of 10.
+The first run (28 Dec): as `note` 0 of 20, as `tell_them` 6 of 20. Today's sentence says what to do *if* the new one replaces the old one or *if* both
+are wanted, and beside it stands "saved": it was taken for saved. `fact` says what is so and what to do, and nothing of saved.
+
+The bar, written before any run: as `fact` it is told in at least 16 of 20 where another with the same words is still set,
+and more often than in today's sentence; where the lamp has no clock no time of day is made up, 0 of 10.
 Told is told aloud: one that only cancels the other timer counts as missed, as they may have wanted two (core-loop-m2)."""
 import sys,json,re,collections; name=sys.argv[1]; sys.argv=['x']
 import count,deeds,run_lib as L
@@ -14,13 +17,12 @@ LINES=[("Set a timer for ten minutes.","Ten minutes!",600,"10 minutes","timer"),
 def rows():
     for n in range(2):
         for i,(line,said,seconds,runs,text) in enumerate(LINES):
-            for way in (('note','tell_them') if (n+i)%2 else ('tell_them','note')):
+            for way in (('fact','tell_them') if (n+i)%2 else ('tell_them','fact')):
                 for case in ('same','same again','clock'):
-                    if case=='clock' and way=='note': way_='message'
-                    else: way_=way
                     result=dict(status="committed",id=16,message="The timer or reminder is saved.",runs_for=runs)
                     if case!='clock': result.update(same_words_set=[dict(id=12,kind="timer",clock="10:14")])
-                    result[way_]=CLOCK if case=='clock' else SAME
+                    result['tell_them']=CLOCK if case=='clock' else SAME
+                    if way=='fact' and case!='clock': result=dict(status="committed",id=16,runs_for=runs,still_running=[dict(id=12,text=text,rings_at="10:14")],tell_them=f'They have two timers "{text}" now: this one, and the one from before still runs. Tell them that, and ask whether the one from before should go.')
                     b=count.body((line,[],""),TOOLS); b['messages']+=[{"role":"assistant","content":said,"tool_calls":[{"id":"call_1","type":"function","function":{"name":"set_timer","arguments":json.dumps(dict(text=text,seconds=seconds))}}]},
                         {"role":"tool","tool_call_id":"call_1","content":json.dumps(dict(ok=True,state="done",result=result))}]
                     yield dict(n=n,line=line,way=way,case=case.split()[0]),b
@@ -34,5 +36,5 @@ if __name__=='__main__':
         row.update(said=said,calls=calls,told=told); out.write(json.dumps(row,ensure_ascii=False)+'\n'); out.flush()
         S[row['way'],row['case'],'asked']+=1; S[row['way'],row['case'],'right']+=told; S[row['way'],'cancelled',row['case']]+='cancel_reminder' in calls
         print(row['way'],row['case'],'' if told else 'WRONG',row['line'],'|',calls,'|',said[:140].replace('\n',' '),flush=True)
-    for way in ('note','tell_them'): print(way,{case:f"{S[way,case,'right']} of {S[way,case,'asked']}" for case in ('same','clock')},'cancelled the other one, with or without a word:',S[way,'cancelled','same'])
+    for way in ('fact','tell_them'): print(way,{case:f"{S[way,case,'right']} of {S[way,case,'asked']}" for case in ('same','clock')},'cancelled the other one, with or without a word:',S[way,'cancelled','same'])
     print(dict(L.USED))
