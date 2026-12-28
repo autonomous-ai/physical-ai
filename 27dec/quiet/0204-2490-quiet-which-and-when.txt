@@ -1,0 +1,58 @@
+## the day of the 28th
+The talk's rows: ended 565, asked 521, answered 521, facts 495, part 124, result 5. Answers read: 521.
+
+| by model | asks | with a first piece | begun within 500 ms | the middle, ms | nine in ten |
+|---|---:|---:|---:|---:|---:|
+| deepseek-flash | 508 | 498 | 218 (44 of 100) | 535 | 872 |
+| not told | 13 | 0 | – | – | – |
+
+| by what it called first | asks | with a first piece | begun within 500 ms | the middle, ms | nine in ten |
+|---|---:|---:|---:|---:|---:|
+| words alone | 516 | 493 | 217 (44 of 100) | 533 | 865 |
+| sees | 3 | 3 | 0 (0 of 100) | 676 | 1160 |
+| acts and light | 2 | 2 | 1 (50 of 100) | 644 | 644 |
+
+| by round | asks | with a first piece | begun within 500 ms | the middle, ms | nine in ten |
+|---|---:|---:|---:|---:|---:|
+| round 1 | 494 | 471 | 218 (46 of 100) | 522 | 820 |
+| round 2 | 22 | 22 | 0 (0 of 100) | 896 | 1361 |
+| round 3 | 5 | 5 | 0 (0 of 100) | 988 | 1612 |
+
+| by what began it | asks | with a first piece | begun within 500 ms | the middle, ms | nine in ten |
+|---|---:|---:|---:|---:|---:|
+| moment | 425 | 402 | 171 (43 of 100) | 536 | 825 |
+| line | 96 | 96 | 47 (49 of 100) | 533 | 1201 |
+
+Ended: whole 495, cut 26
+Called: see 3, look 1, light 1
+
+## tonight on c456126940
+The talk's rows: asked 200, answered 200, ended 171, facts 145, part 70, result 20. Answers read: 200.
+
+| by model | asks | with a first piece | begun within 500 ms | the middle, ms | nine in ten |
+|---|---:|---:|---:|---:|---:|
+| deepseek-flash | 196 | 195 | 122 (63 of 100) | 190 | 728 |
+| not told | 4 | 0 | – | – | – |
+
+| by what it called first | asks | with a first piece | begun within 500 ms | the middle, ms | nine in ten |
+|---|---:|---:|---:|---:|---:|
+| words alone | 182 | 177 | 105 (59 of 100) | 392 | 728 |
+| looks up | 7 | 7 | 6 (86 of 100) | 0 | 1039 |
+| timers and reminders | 4 | 4 | 4 (100 of 100) | 174 | 188 |
+| acts and light | 3 | 3 | 3 (100 of 100) | 0 | 166 |
+| another function | 3 | 3 | 3 (100 of 100) | 163 | 326 |
+| sees | 1 | 1 | 1 (100 of 100) | 0 | 0 |
+
+| by round | asks | with a first piece | begun within 500 ms | the middle, ms | nine in ten |
+|---|---:|---:|---:|---:|---:|
+| round 1 | 136 | 131 | 115 (88 of 100) | 0 | 533 |
+| round 2 | 55 | 55 | 7 (13 of 100) | 632 | 887 |
+| round 3 | 9 | 9 | 0 (0 of 100) | 609 | 889 |
+
+| by what began it | asks | with a first piece | begun within 500 ms | the middle, ms | nine in ten |
+|---|---:|---:|---:|---:|---:|
+| line | 168 | 168 | 109 (65 of 100) | 0 | 728 |
+| moment | 32 | 27 | 13 (48 of 100) | 504 | 728 |
+
+Ended: whole 195, cut 5
+Called: web_search 8, light 3, cancel_reminder 2, set_timer 1, set_reminder 1, start_skill 1, remember 1, see 1, recall 1
