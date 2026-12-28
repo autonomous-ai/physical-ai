@@ -198,7 +198,7 @@ pub fn asking_how_long(mut catalog: Vec<Function>, on: bool) -> Vec<Function> {
 /// for, its words are fixed and name the timer, so the voice's reply lends
 /// the asked line's length (`reminders::asked_gave_when` in pai-voice; the
 /// Reviewer-lead's P2 on #8274).
-const SET_TIMER_ASKS: &str = "Set a timer or a reminder from now (\"in two hours\"). They gave no length: never choose one, ask \"For how long?\"";
+const SET_TIMER_ASKS: &str = "Set a timer or a reminder from now (\"in two hours\"). A time of day (\"at eleven\") is set_reminder's. They gave no length: never choose one, ask \"For how long?\"";
 
 /// `set_reminder`'s with the switch on: off's, and to ask for a time the
 /// words did not give, and what it is for in fixed words, as `set_timer`'s.
