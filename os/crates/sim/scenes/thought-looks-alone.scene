@@ -1,6 +1,6 @@
 # Nothing to do (the product owner's scorecard, 24 Dec: it breathes, but never looks around). He sits a moment and goes;
 # once `pai-world` says he left, about 80 s later, the stream's steps ask four looks by name: left as he is gone, and right, up
-# and down as the air turns stuffy, fine and dusty (a knock would lift its head by itself), as in its own time it is asked what it wants to do once something is new. Each turns the head that way and back, with nobody there, and the lamp says nothing. The looks are scripted: the
+# and down as the air turns stuffy, fine and stuffy again (a knock would lift its head by itself), as in its own time it is asked what it wants to do once something is new. Each turns the head that way and back, with nobody there, and the lamp says nothing. The looks are scripted: the
 # scene shows that a look the model chooses is seen in the room, not that the model chooses one. Run it with
 # `pai-sim run DIR --brain --thought-script thought-looks-alone.thought.json`.
 0:01 air co2_ppm=700 pm2_5=8
@@ -8,7 +8,7 @@
 0:08 sit
 0:12 stand
 0:14 leave
-2:10 air co2_ppm=1500 pm2_5=8
-2:25 air co2_ppm=700 pm2_5=8
-2:40 air co2_ppm=700 pm2_5=60
+1:50 air co2_ppm=1500 pm2_5=8
+1:58 air co2_ppm=700 pm2_5=8
+2:06 air co2_ppm=1500 pm2_5=8
 3:10 end
