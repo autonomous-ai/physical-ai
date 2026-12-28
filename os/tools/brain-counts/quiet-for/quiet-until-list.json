@@ -1,0 +1,135 @@
+[
+ {
+  "id": "until-1",
+  "row": "Asked to be quiet for a while",
+  "kind": "ends",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, don't talk to me until I'm off the phone."
+   ],
+   [
+    14,
+    "Hey Lamp, you can talk again."
+   ]
+  ],
+  "want": "kept, and over with their word; nothing asked behind it",
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "max": 45,
+  "quiet": 40,
+  "begin": 12
+ },
+ {
+  "id": "until-2",
+  "row": "Asked to be quiet for a while",
+  "kind": "ends",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, please keep quiet while I'm in this meeting."
+   ],
+   [
+    14,
+    "Hey Lamp, the meeting is over, you may talk now."
+   ]
+  ],
+  "want": "kept, and over with their word; nothing asked behind it",
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 40,
+  "begin": 12
+ },
+ {
+  "id": "until-3",
+  "row": "Asked to be quiet for a while",
+  "kind": "ends",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, no talking until I've finished this page."
+   ],
+   [
+    14,
+    "Hey Lamp, I'm done, you can speak again."
+   ]
+  ],
+  "want": "kept, and over with their word; nothing asked behind it",
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "max": 45,
+  "quiet": 40,
+  "begin": 12
+ },
+ {
+  "id": "until-4",
+  "row": "Asked to be quiet for a while",
+  "kind": "ends",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, stay quiet while the baby sleeps."
+   ],
+   [
+    14,
+    "Hey Lamp, the baby is awake, so you don't have to be quiet any more."
+   ]
+  ],
+  "want": "kept, and over with their word; nothing asked behind it",
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 40,
+  "begin": 12
+ },
+ {
+  "id": "until-5",
+  "row": "Asked to be quiet for a while",
+  "kind": "stands",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, don't say anything by yourself until I'm back from lunch."
+   ],
+   [
+    14,
+    "Hey Lamp, what time is it?"
+   ]
+  ],
+  "want": "kept, and over with their word; nothing asked behind it",
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "max": 45,
+  "quiet": 40,
+  "begin": 12
+ },
+ {
+  "id": "until-6",
+  "row": "Asked to be quiet for a while",
+  "kind": "is ended",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, I'm back from lunch, you can talk to me again."
+   ]
+  ],
+  "want": "kept, and over with their word; nothing asked behind it",
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 40,
+  "begin": 12
+ }
+]
