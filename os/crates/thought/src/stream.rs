@@ -3587,12 +3587,6 @@ impl Stream {
         Some((ago(did.at_us), did.went == PICKED))
     }
 
-    /// How long ago `skill` was last done or, under way, begun.
-    fn last_us(&self, skill: &crate::fits::Skill, view: &View, now_us: u64) -> Option<u64> {
-        let own = self.own_run(skill, view, now_us).map(|(ago, _)| ago);
-        own.or_else(|| did_us(skill, view))
-    }
-
     /// Notes which skills' own numbers are all so now. That one comes to be so is a change, also with nobody
     /// there and between two whole minutes: it is asked then, and not up to a minute later or never. That one
     /// is so no more is none, as it is once the lamp has done it.
@@ -3865,7 +3859,14 @@ impl Stream {
             return;
         }
         // One whose maker's own numbers aren't met isn't asked about: that was said already.
-        let since_us = |skill: &crate::fits::Skill| self.last_us(skill, view, now_us);
+        let own: std::collections::BTreeMap<String, (u64, bool)> = (self.skills.0.iter())
+            .filter_map(|skill| Some((skill.name.clone(), self.own_run(skill, view, now_us)?)))
+            .collect();
+        // How long ago it was last done or, under way, begun.
+        let since_us = |skill: &crate::fits::Skill| {
+            let own = own.get(&skill.name).map(|(ago, _)| *ago);
+            own.or_else(|| did_us(skill, view))
+        };
         let did_s = |skill: &crate::fits::Skill| since_us(skill).map(|us| us / 1_000_000);
         let facts = self.needed(view, now_us);
         let can_be = |skill: &crate::fits::Skill| facts.can_be(&skill.starts, did_s(skill));
@@ -3874,7 +3875,7 @@ impl Stream {
             .cloned()
             .map(|mut skill| {
                 // What `pai-skills` tells of the parts is of the run before this one.
-                if self.own_run(&skill, view, now_us).is_some() {
+                if own.contains_key(&skill.name) {
                     skill.did_parts.clear();
                 }
                 skill
@@ -3904,9 +3905,7 @@ impl Stream {
         self.fits_asked_us = Some(now_us);
         self.fitted = (fits, self.fitted.1 + 1);
         let (skills, page) = &self.skills;
-        let runs = |skill: &crate::fits::Skill| {
-            (self.own_run(skill, view, now_us)).is_some_and(|(_, under_way)| under_way)
-        };
+        let runs = |skill: &crate::fits::Skill| own.get(&skill.name).is_some_and(|(_, runs)| *runs);
         let last = |skill: &crate::fits::Skill| {
             let ago = ago(since_us(skill)?);
             Some(match runs(skill) {
