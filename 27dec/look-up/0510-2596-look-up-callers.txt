@@ -1,0 +1,17 @@
+| taken by | the world says | nobody | small faces alone | a near one, turned away | a near one, turned to it | no look | together |
+|---|---|---:|---:|---:|---:|---:|---:|
+| for_me | a face | 0 | 0 | 1 | 6 | 0 | 7 |
+| for_me | it can't tell | 0 | 0 | 3 | 1 | 0 | 4 |
+| for_me | nobody in view said it | 3 | 0 | 0 | 0 | 0 | 3 |
+| for_me | not in the record | 32 | 0 | 0 | 1 | 0 | 33 |
+| its name, by the sound | a face | 0 | 0 | 0 | 1 | 0 | 1 |
+| its name, by the sound | it can't tell | 0 | 1 | 0 | 2 | 0 | 3 |
+| its name, by the sound | not in the record | 12 | 0 | 0 | 0 | 0 | 12 |
+| its name, written too | a face | 0 | 0 | 0 | 1 | 0 | 1 |
+| its name, written too | it can't tell | 0 | 0 | 0 | 1 | 0 | 1 |
+| its name, written too | nobody in view said it | 1 | 0 | 0 | 0 | 0 | 1 |
+| its name, written too | not in the record | 8 | 0 | 0 | 0 | 0 | 8 |
+| touch | not in the record | 2 | 0 | 0 | 0 | 0 | 2 |
+
+of 1 calls by name with "nobody in view said it": nobody 1, small faces alone 0, a near one, turned away 0, a near one, turned to it 0, no look 0
+too few for a verdict
