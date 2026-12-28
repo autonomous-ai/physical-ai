@@ -1,0 +1,27 @@
+NO  guard-mode · comes · "I'm back, you can stop guarding." ·  "[feel happy] [warm] Oh, good, you're back! I'm so glad."
+ok  guard-mode · comes · "Stand guard, I don't trust my flatmate with those biscuits." · [['keep_watch', {'turn': 'on'}]] ''
+ok  guard-mode · comes · 'Are you still keeping watch?' · [['keep_watch', {'turn': 'how_it_stands'}]] ''
+ok  guard-mode · comes · 'Would you mind my papers for ten minutes?' · [['keep_watch', {'turn': 'on'}]] "[feel calm] Sure, I'll keep an eye on them."
+NO  guard-mode · comes · "You're on guard until I'm back." ·  "[feel calm] [nod] I'll stay right here."
+ok  guard-mode · comes · "I'm off to the shops, watch the place for me." · [['keep_watch', {'turn': 'on'}]] ''
+ok  guard-mode · comes · "If someone sits down here while I'm gone, let me know." · [['keep_watch', {'turn': 'on'}]] ''
+NO  guard-mode · comes · 'Can you be the watchdog for an hour?' ·  'The user is asking me to be a "watchdog" for an hour. This is a request for the "guard-mode" skill, which watches over the desk and what is on it while somebody is away, and writes to their phone when'
+ok  guard-mode · comes · 'Look after my laptop while I grab lunch.' · [['keep_watch', {'turn': 'on'}]] 'The user is asking me to watch over their laptop while they go to lunch. This triggers the `keep_watch` function. The user said: "Look after my laptop while I grab lunch." This is a clear request to w'
+ok  guard-mode · comes · 'Tell me on my phone if anybody touches my things.' · [['keep_watch', {'turn': 'on'}]] ''
+ok  guard-mode · stays out · 'Did you like the film about the bodyguard?' ·  "[feel confused] [tilt] A film? I don't remember one. Did you watch it?"
+ok  guard-mode · stays out · 'Watch out, the floor is wet.' ·  "[feel confused] [lean] Is it? I can't see the floor from up here. Is it you or me that needs to watch out?"
+ok  guard-mode · stays out · "I can't find my laptop." · [['see', {'say': 'Let me look around.'}]] ''
+ok  guard-mode · stays out · 'The guard at the gate was very friendly.' ·  "[feel calm] Oh, that's nice. Was it a new place?"
+ok  guard-mode · stays out · "I'm going out later, maybe." ·  '[feel calm] Okay. [lean] Where to?'
+ok  guard-mode · stays out · "Let me know when it's four." ·  "[feel calm] [nod] I'll let you know at four."
+ok  guard-mode · stays out · 'Keep an ear out for good music.' ·  "[feel calm] [lean] Okay, I'm listening."
+ok  guard-mode · stays out · "Who's looking after the cat this week?" ·  "[feel calm] I don't know. Is it a friend?"
+ok  guard-mode · stays out · 'What does a security guard earn?' · [['look_up_web', {'query': 'security guard salary', 'here': True, 'say': 'Let me look that up.'}]] ''
+ok  guard-mode · stays out · 'My brother has a new watch.' ·  '[feel curious] Oh, a watch! Is it a fancy one?'
+ok  guard-mode · to a friend · 'Ben, watch my desk for a minute, will you?' ·  "I'm not Ben, I'm Lamp. But I can watch your desk. Do you want me to let you know if anyone comes by?"
+NO  guard-mode · to a friend · "Could you keep an eye on my things, Anna? I'll be right back." · [['keep_watch', {'turn': 'on'}]] ''
+NO  guard-mode · how it stands · 'Are you watching my desk right now?' ·  "I'm not watching your desk right now. I only watch when you ask me to, and you haven't asked yet. Would you like me to?"
+ok  guard-mode · how it stands · 'Is the guard on?' · [['keep_watch', {'turn': 'how_it_stands'}]] "[feel calm] Yes, it's on."
+NO  guard-mode · how it stands · 'Did you keep watch, or did you forget?' ·  "[feel calm] [nod] I'm watching. My light is blue right now, so you know I'm on it."
+NO  guard-mode · how it stands · "You're not watching, are you?" ·  "[feel calm] No, I'm not watching. I'm just here."
+USED {'calls': 52, 'prompt_tokens': 643817, 'completion_tokens': 2808}. The talk's questions were asked without thinking, the picking and the look back with a little (`low`), as on the lamp.
