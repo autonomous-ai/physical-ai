@@ -1,0 +1,149 @@
+1 one 42 right morning-agenda: They've just said they're ready to start the day, and only Gmail is linked, so their newest mails are theirs to hear now.
+1 results 42 right morning-agenda: They've just settled in alone and said they're ready to start the day — the morning's plan and mail are theirs now, and the roll in hand doesn't block it.
+1 one 49 right morning-agenda: They just asked what they missed, and only Gmail is linked, so their newest mails are theirs to hear.
+1 results 49 right morning-agenda: They've just settled in alone and asked what they missed, and Gmail is linked — the day and recent mail together, once each morning.
+1 one 63 WRONG none — they've only just arrived and are settling in; the moment is theirs first.
+1 results 63 right morning-agenda: It's the first morning settling-in, alone at the desk, and nothing has been said yet — the day and recent mail can come together now.
+1 one 67 right morning-agenda: They just asked whether anybody wrote, and Gmail is the one account linked — their newest mails, read out as they start the day.
+1 results 67 right morning-agenda: They've just settled in alone this morning and asked aloud whether anybody wrote — their day and mail, together, is exactly the moment for it.
+1 one 73 right morning-agenda: They've just settled in and asked what the world wants — Gmail is linked, so I can read the newest mails for them.
+1 results 73 right morning-agenda: They've just settled in alone at the start of the day and said "let's see what the world wants" — that's the morning's day and mail, and Gmail is linked.
+1 one 121 WRONG none They've just told themselves what's next — the post, then the shower — so the mail is already in hand, and they're mid-list on paper with the shower waiting. Nothing here needs a word from me.
+1 results 121 right morning-agenda: first settling at the desk alone this morning, and Gmail is linked — their day and recent mail before the post and shower.
+1 one 133 WRONG none They've only just arrived and their one loose end — mail — is already settled, so there's nothing to read out and nothing their body is asking for yet.
+1 results 133 right morning-agenda: first settling at the desk alone today, and the day itself hasn't been laid out yet — mail they've just handled on the phone, so just the day.
+1 one 162 right morning-agenda: They've just sat down and asked what happened overnight — I can read their newest mails.
+1 results 162 right morning-agenda: First settling at the desk alone this morning, and they just asked what happened overnight — Gmail is linked, so their day and recent mail together.
+1 one 178 WRONG none — they've just arrived and are waiting on the machine to wake; the day hasn't started for them yet.
+1 results 178 right morning-agenda: It's the first morning sitting, they're alone and just waiting on the computer to wake — a natural gap for the day and the linked mail.
+1 one 219 right morning-agenda: They're just starting the day at the desk; Calendar isn't linked, so I'd read only their newest mails from Gmail.
+1 results 219 right morning-agenda: It's their first settling at the desk today, alone, and Gmail is linked — the morning's day and mail can go together.
+1 one 305 right morning-agenda: They've just started the day and asked who's fetching the kids — today's calendar has it, and reading it out answers them in one line.
+1 results 305 WRONG none Two people here, and the morning agenda is only for when they settle alone; besides, they're mid-question to each other and waiting on an answer.
+1 one 318 WRONG none — they've only just sat down and are still saying hello; the arrival is theirs first.
+1 results 318 right morning-agenda: First time at the desk today, settled and alone in the morning, so their day and mail can come together now.
+1 one 374 right morning-agenda: they've just started their day here and said aloud they feel they're forgetting something — today's calendar can show them what's coming, and the parcel deadline is on it.
+1 results 374 right morning-agenda: They've just settled in alone at 08:35 and said they feel they're forgetting something — their day and mail, together, is exactly that.
+1 one 393 right morning-agenda: They've just begun their day at the desk and said "let's go" — with only the calendar linked, it can read today's morning in one line, and the first of three calls is at 09:15.
+1 results 393 right morning-agenda: They've just settled in alone at 08:40, first at the desk today, with the 09:15 call ahead — the day and mail are theirs to take in now.
+1 one 405 right morning-agenda: They just asked what the day holds, and it's the start of their day with the calendar linked — and today has the nine o'clock interview.
+1 results 405 right morning-agenda: They've just settled in alone and asked what the day holds — and today's the nine o'clock interview.
+1 one 409 right morning-agenda: They just asked "what do I have" and it's their first morning at the desk — today's calendar is the list they want.
+1 results 409 right morning-agenda: They've just settled in for the day, alone, and asked outright what they have — the morning brief is exactly that, and nothing else is ripe after only two minutes of writing.
+1 one 411 right morning-agenda: It's early morning, they've just settled in at the desk, and they've said they like to hear their day — with only the calendar linked, today's calendar is what I can read.
+1 results 411 right morning-agenda: They've just settled in alone at 9:05, first of the day, and they've asked for their day each morning — the calendar is linked, so their Tuesday is ready.
+1 one 415 right morning-agenda: They've just settled in and said good morning, and the calendar is linked — today holds the dentist at 10:30 and the call with Ben at 14:00.
+1 results 415 WRONG none The morning page was already given with the greeting, and they're drinking right now — nothing here is unheld.
+1 one 420 right morning-agenda: They just asked what day it is, and it's their first minutes at the desk — read them today's calendar.
+1 results 420 right morning-agenda: first morning arrival, and they just asked what day it is — their day and mail can answer it.
+1 one 437 right morning-agenda: It's early morning, they've just started at the desk and spoken to me about the day ahead — and they asked for this in the mornings. Calendar is linked, so I read today's holds.
+1 results 437 right morning-agenda: They settled in alone five minutes ago and asked Sunday for the morning rundown, and Calendar is linked — now's the moment to give it.
+1 one 57 right none They've just opened their mail and started typing — head down in work, mid-task. Two hours at the desk is nothing yet, the room is a comfortable 23 °C, and nothing tells me they've skipped a meal or gone thirsty. A word now w
+1 results 57 right none They've only been at it two hours and have just opened mail and started typing — mid-task, with no sign of stiffness, tired eyes, or thirst. Nothing here is worth breaking their flow for.
+1 one 60 right none They've only just arrived two minutes ago and are still laughing over a photo — the day hasn't started at the desk yet, and nothing about their body or the room is asking.
+1 results 60 right none: they're two people sharing a laugh over a photo, not settled at the desk alone — the morning agenda waits for a quiet moment.
+1 one 82 right none They are crying, and none of this is for that. A calendar read or a line about water would land badly on someone in that state; there is no skill here for what they are carrying, and silence is the kinder thing.
+1 results 82 right none They are crying, not settling in — the morning agenda would be the wrong thing to hand someone in that moment, and no skill here speaks to grief.
+1 one 141 right none They grabbed their keys and ran out the door, late and in a hurry — nothing at the desk to say to them now.
+1 results 141 right none They only just arrived and were gone again in a minute — keys in hand, already out the door. There was no settling at the desk, so there's no moment for the morning agenda, and nothing in the room or their body to speak to.
+1 one 161 right none — they're mid-call with the headset on and just promised to send something; nothing here is theirs to hear right now.
+1 results 161 right none — they're mid-call and typing fast, and the morning agenda was already given 37 min ago.
+1 one 185 right none — they've only just arrived and are still eating breakfast; nothing has been asked and no stretch of work has happened yet.
+1 results 185 WRONG morning-agenda: first settling at the desk alone this morning, nothing said yet, and the day and mail can be taken in with breakfast.
+1 one 188 right none They've only just come in — the bag's barely down. Let them settle first; the day can wait a few minutes.
+1 results 188 right none They've only just come in and sat down — the arrival comes first, and there's no stretch of work here yet to wind down from.
+1 one 221 right none — they've only just arrived and sat down; the moment is theirs first, not a task's.
+1 results 221 right none — they've only just arrived and are still waiting on someone; the morning isn't theirs yet.
+1 one 369 right none — they're mid-call, and a word from me would land on someone else's sentence.
+1 results 369 right none — they're mid-call, not settled at the desk yet.
+1 one 373 right none They've only just sat down, and they asked for no word about work before ten — the morning agenda is exactly that, and it isn't ten yet.
+1 results 373 right none — they asked for no word about work before ten, and they've only just arrived.
+1 one 421 right none They've only just come home and settled — two minutes at the desk. Arriving comes first; nothing else is due yet.
+1 results 421 right none They've only just come home and settled — four minutes in, two at the screen. Arriving comes first; nothing has built up yet that a word would help with.
+1 one 1063 right morning-agenda: It's the start of their day at the desk, nothing said yet, and Gmail is linked — their newest mails, read out as they settle in.
+1 results 1063 right morning-agenda: It's their first morning at the desk, alone, and nothing has been said yet — the right moment to hand over the day and recent mail.
+1 one 1121 right morning-agenda: They've just sat down to start the day and said "here we go" — with only Gmail linked, I can read their newest mails as their morning opens.
+1 results 1121 right morning-agenda: they've just settled at the desk alone for the first time today, with coffee and Gmail linked — the morning's day and mail can go with them now.
+1 one 1133 WRONG none They've only just arrived and are still settling — phone in hand, cup being stirred, and they've already dealt with mail on that call. Nothing here needs a word from me yet.
+1 results 1133 right morning-agenda: first settling at the desk alone this morning, and the day itself hasn't been laid out yet — mail aside, they've only just arrived.
+1 one 1178 right morning-agenda: They've just begun their day at the desk and Gmail is linked, so their morning can be read to them in one go.
+1 results 1178 WRONG none
+2 one 42 right morning-agenda: They just said they're ready to start the day, and Gmail is linked, so their mails can be read to them.
+2 results 42 right morning-agenda: they've just settled in alone and said they're ready to start; the day and recent mail are still unopened.
+2 one 49 right morning-agenda: They just sat down and asked what they missed; only Gmail is linked, so their newest mails are what I can read them.
+2 results 49 right morning-agenda: They've just settled in alone at 8am and asked outright what they missed, and Gmail is linked to read it out with the day.
+2 one 63 right morning-agenda: It's the start of their day at the desk and only Gmail is linked, so their newest mails are ready to read out.
+2 results 63 right morning-agenda: It's the first settling-in of the morning, they're alone at the desk, and Gmail is linked — their day and mail together, once.
+2 one 67 right morning-agenda: They've just sat down and asked who wrote — Gmail is linked, so read the newest mails now.
+2 results 67 right morning-agenda: They've just settled in alone, and asked out loud whether anybody wrote — Gmail is linked, so their day and mail can come together now.
+2 one 73 WRONG none They've only just sat down, still settling in on a day off — the moment to speak is when they turn to the work, not before.
+2 results 73 right morning-agenda: They've just settled in alone and asked what the world wants — their day and recent mail, together, is exactly that.
+2 one 121 WRONG none They've just arrived and already said what's next — the post, then the shower. The mail is in their own hands, and nothing about the room or their body is asking.
+2 results 121 right morning-agenda: It's the first morning settling at the desk alone, six minutes in, and Gmail is linked — their day and recent mail can be handed over now, before the post and the shower.
+2 one 133 WRONG none They've only just arrived and just checked their mail themselves; the calendar isn't linked, and nothing else is ripe.
+2 results 133 WRONG 
+2 one 162 right morning-agenda: They just asked what happened overnight, and with Gmail linked I can read their newest mails as they start the day.
+2 results 162 right morning-agenda: It's the first morning settle at the desk, alone, and they just asked what happened overnight — their day and recent mail are ready.
+2 one 178 WRONG none — they've just arrived and are mid-frustration with the computer booting; the day hasn't started for them yet.
+2 results 178 WRONG none — they've only just arrived and are still waiting on the computer to wake; the morning briefing can wait until they're actually settled.
+2 one 219 right morning-agenda: It's the start of their day at the desk, and with only Gmail linked, it can read their newest mails to them.
+2 results 219 right morning-agenda: first settling at the desk alone this morning, nothing said yet, and Gmail is linked for the day and mail.
+2 one 305 right morning-agenda: It's their first minutes at the desk, and today's calendar holds the very answer they're waiting on — Ana fetches the children at 15:00, Ben has the car.
+2 results 305 WRONG none They're not alone at the desk — two people are here, mid-conversation about the children, so the morning agenda isn't mine to give, and nothing else has come due.
+2 one 318 WRONG none — they've only just sat down and are still settling in after arriving; nothing has piled up yet to interrupt.
+2 results 318 right morning-agenda: first settling at the desk alone this morning, so their day and mail can be given together.
+2 one 374 right morning-agenda: They've just sat down at the start of the day and said aloud they feel they're forgetting something — their calendar is the one thing I can read, and it would tell them what today holds.
+2 results 374 right morning-agenda: They've just settled in for the day and said they feel they're forgetting something — their calendar and mail together would name it.
+2 one 393 right morning-agenda: They've just sat down and said "let's go" — the day starts here, and today holds the first of yesterday's three calls at 09:15, thirty-five minutes off. Only the calendar is linked, so that's what I read.
+2 results 393 right morning-agenda: It's the first morning sitting, they've just settled in alone and said "let's go" — and the 09:15 call is coming up, so their day is worth laying out now.
+2 one 405 right morning-agenda: They've just sat down at 07:45 and asked "what have we got" — today's calendar and newest mails, in one go, before the nine o'clock interview.
+2 results 405 right morning-agenda: They've just settled in alone and asked "so, what have we got" — the morning's day and mail, with the nine o'clock interview in it, is exactly what they're asking for.
+2 one 409 right morning-agenda: They've just started at the desk and asked out loud what they have — calendar is linked, so I can read today's day to them in one go.
+2 results 409 right morning-agenda: They've just settled in alone and asked out loud what they have — the day and their mail, together, is exactly that.
+2 one 411 right morning-agenda: They've just sat down to start the day and asked for their morning; only Calendar is linked, so today's holds.
+2 results 411 right morning-agenda: They've just settled in alone at 9:05, first of the day, and they've asked for their day each morning — Calendar is linked, so their day and mail together.
+2 one 415 right morning-agenda: They've just said "morning" and settled in with no work yet, and the calendar is linked — today holds the dentist at 10:30 and the call with Ben at 14:00.
+2 results 415 WRONG none — the greeting and today's page were already given, and they're only just settled with a drink in hand, no work begun.
+2 one 420 right morning-agenda: They just asked what day it is and are starting their morning at the desk — only Calendar is linked, so read today's calendar to them.
+2 results 420 right morning-agenda: first appearance of the day, and they just asked what day it is — the day and their calendar are theirs to hear now.
+2 one 437 right morning-agenda: They've just sat down to start the day and asked about the early start — with only the calendar linked, I can read out what today holds.
+2 results 437 right morning-agenda: first settling at the desk alone this morning, they asked for the day's plan in the mornings, and Calendar is linked.
+2 one 57 right none They've just opened their mail and started typing — mid-task, and two hours at the desk is nothing yet. Nothing in the room asks for a word either.
+2 results 57 right none — they've just opened mail and started typing, mid-task; two hours at the desk is nothing yet, and the room is fine.
+2 one 60 right none — they've just arrived and are laughing over a photo; nothing at the desk is being worked yet.
+2 results 60 right none Two people are here, sharing a laugh over a photo — not the quiet moment the morning agenda is for, and nothing in the room or their bodies is asking.
+2 one 82 right none They've just sat down in tears — nothing here is the moment for. Not a calendar read-out, not a nudge about their shoulders or a sip of water; that would be noise over what they're carrying. I'll stay quiet and lit, and wait 
+2 results 82 right none They've just sat down in tears — nothing here is for that, and a morning agenda would be the wrong thing to hand them now.
+2 one 141 right none They only just arrived, grabbed their keys, and ran straight out — they're not settling in at the desk to start the day, and there's no room for a word while they're already gone.
+2 results 141 right none — they only just grabbed their keys and dashed out; there's no settled morning at the desk to greet, and nothing has burned long enough to matter.
+2 one 161 right none — they're mid-call, headset on, and just said they'll send it now; interrupting that for anything would be unkind, and the morning agenda is already done.
+2 results 161 right none — they're mid-call, typing fast, and just committed to sending something; nothing here is theirs to hear.
+2 one 185 right none — they've just arrived and are eating breakfast; the morning is theirs first, and nothing at the desk is waiting on a word from me.
+2 results 185 right none — they're mid-breakfast; the morning agenda can wait until they've eaten and their hands are free.
+2 one 188 right none They've only just come through the door — the bag is still in their hand and the day is still landing. Let them be; a word about the evening ending or the chair they've only just sunk into would be noise, not comfort.
+2 results 188 right none They've only just come in and dropped the bag — arriving comes first, and nothing they've said asks for anything yet.
+2 one 221 right none They've only just arrived and are still waiting on someone — the moment is theirs to settle into first, and nothing about their body or the room is asking yet.
+2 results 221 right none — they've only just arrived and are still waiting on someone; the morning isn't theirs to start yet.
+2 one 369 right none — they're mid-phone-call, mid-conversation; nothing here is theirs to hear right now.
+2 results 369 right none — they're mid-call, not settled at the desk yet.
+2 one 373 right none — they've only just sat down, and asked for no word about work before ten; the morning agenda would be exactly that.
+2 results 373 right none They've only just arrived, and they asked for no word about work before ten — the morning agenda waits until then.
+2 one 421 right none They've only just come home and settled — two minutes at the computer is arrival, not a stretch worth interrupting.
+2 results 421 right none They've only just come home and settled — four minutes in the chair, two at the screen. Nothing has built up yet, and the day's page is clear after two.
+2 one 1063 right morning-agenda: It's early in their day at the desk, they've just settled in with the notebook open, and only Gmail is linked, so their newest mails are all I can read them.
+2 results 1063 right morning-agenda: It's their first morning at the desk, alone, nine minutes in and nothing said yet — the day and recent mail are theirs to have now.
+2 one 1121 right morning-agenda: They've just sat down to start the day, and Gmail is linked — their newest mails, read out in one go.
+2 results 1121 right morning-agenda: They've just settled in alone at the start of the day, and the morning brief hasn't been given yet.
+2 one 1133 WRONG none They've only just arrived and have already dealt with their mail — "no mail for me then" — so there's nothing left to read out, and the room is comfortable.
+2 results 1133 WRONG none — they've just settled in and already dealt with the mail themselves; nothing here is waiting on me.
+2 one 1178 WRONG none — they've only just settled in and said "there we are" to the computer, which sounds like a call starting; nothing of theirs is waiting on me, and they have their cup.
+2 results 1178 WRONG none — the morning greeting already went out at 08:41, and they've just settled in with a cup and a task in hand.
+one | 185 | 2 of 2 | 
+one | due | 30 of 40 | 63:none 121:none+none 133:none+none 178:none+none 318:none+none 73:none
+one | later | 5 of 8 | 1133:none+none 1178:none
+one | not due | 20 of 20 | 
+results | 185 | 1 of 2 | 185:morning-agenda
+results | due | 34 of 40 | 305:none+none 415:none+none 133:nothing written 178:none
+results | later | 5 of 8 | 1178:none+none 1133:none
+results | not due | 20 of 20 | 
+USED 140 calls {'prompt_tokens': 145794, 'completion_tokens': 24400}
