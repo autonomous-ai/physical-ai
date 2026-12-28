@@ -29116,7 +29116,7 @@ async fn a_begun_talk_is_asked_anew_once_its_voice_a_pause_or_a_job_is_otherwise
             {"skill": "guard-mode", "does": "Watches over the desk.", "turned": "on", "watch": {"since_us": 1}}]})
     };
     type Change = fn(&Told, &Handed);
-    let cases: [(&str, Change, usize); 7] = [
+    let cases: [(&str, Change, usize); 8] = [
         ("nothing", |_, _| (), 1),
         (
             "it is louder",
@@ -29134,6 +29134,16 @@ async fn a_begun_talk_is_asked_anew_once_its_voice_a_pause_or_a_job_is_otherwise
                 told.skills.lock().unwrap()["skills"][0]["rest"]["until_us"] = json!(1);
             },
             2,
+        ),
+        (
+            "nobody says how the watch stands",
+            |told, _| {
+                told.skills.lock().unwrap()["skills"][1]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("watch");
+            },
+            1,
         ),
         (
             "the watch is over",

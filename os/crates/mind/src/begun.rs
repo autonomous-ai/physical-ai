@@ -286,6 +286,12 @@ struct Around {
     watch: Option<pai_msgs::SkillWatch>,
 }
 
+/// Whether the watch began, was paused or ended in between. Where either isn't known, as the list of skills didn't come in time, that is
+/// no news of it.
+fn turned(then: &Option<pai_msgs::SkillWatch>, now: &Option<pai_msgs::SkillWatch>) -> bool {
+    (then.as_ref().zip(now.as_ref())).is_some_and(|(then, now)| then != now)
+}
+
 impl Around {
     /// What of it is no longer so, `now`, as the journal names it.
     fn told_otherwise(&self, now: &Self) -> Option<&'static str> {
@@ -299,7 +305,7 @@ impl Around {
             Some("something_done")
         } else if self.jobs != now.jobs {
             Some("a_job")
-        } else if self.paused != now.paused || self.watch != now.watch {
+        } else if self.paused != now.paused || turned(&self.watch, &now.watch) {
             Some("a_skill")
         } else {
             self.room.told_otherwise(&now.room)
