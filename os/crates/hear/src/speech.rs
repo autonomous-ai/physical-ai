@@ -37,6 +37,7 @@ struct Silero {
     /// It judges 32 ms at a time: a block has what was said of the last ones that are whole.
     waits: Vec<f32>,
     score: f32,
+    begins: f32,
 }
 
 pub struct Speech {
@@ -61,8 +62,22 @@ impl Speech {
                 vad,
                 waits: Vec::with_capacity(WINDOW + BLOCK),
                 score: 0.0,
+                begins: BEGINS,
             })),
         })
+    }
+
+    /// For counting alone: another bar for who begins.
+    pub fn begins_at(mut self, bar: f32) -> Self {
+        if let Some(silero) = &mut self.silero {
+            silero.begins = bar;
+        }
+        self
+    }
+
+    /// How sure Silero is by now.
+    pub fn sure(&self) -> f32 {
+        self.silero.as_ref().map_or(0.0, |silero| silero.score)
     }
 
     pub fn of(&mut self, block: &[i16; BLOCK]) -> Said {
@@ -82,7 +97,7 @@ impl Speech {
         }
         Said {
             older,
-            begins: silero.score >= BEGINS,
+            begins: silero.score >= silero.begins,
             goes_on: older && silero.score >= GOES_ON,
         }
     }
