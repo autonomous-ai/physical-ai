@@ -1,0 +1,80 @@
+"""python3 -B -I test_promised.py"""
+import contextlib, http.server, importlib.util, io, json, os, sys, tempfile, threading, unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location("promised", os.path.join(HERE, "promised.py"))
+P = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(P)
+START = 1_798_000_000_000
+
+
+class Model(http.server.BaseHTTPRequestHandler):
+    """Names a function where nothing was called for a promise of a reminder; to the lamp's own question it says no."""
+
+    knows = False
+
+    def log_message(self, *_):
+        pass
+
+    def do_POST(self):
+        text = json.loads(self.rfile.read(int(self.headers["content-length"])))["messages"][0]["content"]
+        if "Do they now count on it" in text:
+            word = "no"
+        elif "a picture" in text:
+            word = "see"
+        elif "hard to say" in text and not Model.knows:
+            word = ""
+        else:
+            word = "set_reminder" if "I'll remind you" in text and "called for that: nothing" in text else "none"
+        body = json.dumps({"choices": [{"message": {"content": word}}], "usage": {"prompt_tokens": 1, "completion_tokens": 1}}).encode()
+        self.send_response(200)
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def said(n, they, lamp, acts=(), **more):
+    """One line and its answer; the decision is told twice, the second time whole, as the mind tells it."""
+    at, line = START + n * 60_000, f"l-{n}"
+    acts = [dict(zip(("actor", "verb"), act.split()), looked_back=back) for act, back in acts]
+    decision = {"id": f"d-{n}", "cause": "line", "cause_id": line, **more}
+    return [(at, "hearing/line", {"line": line, "final": True, "words": they}), (at + 500, "call/verdict", {"line": line, "settled": True, "called": {"open": True}}),
+            (at + 900, "mind/decision", {**decision, "acts": [act for act in acts if not act["looked_back"]]}),
+            (at + 3_000, "voice/line", {"text": lamp, "answers": line}), (at + 5_000, "mind/decision", {**decision, "acts": acts})]
+
+
+class Promised(unittest.TestCase):
+    def test_what_is_said_and_not_done_is_found(self):
+        told = (said(1, "remind me at nine", "Okay, I'll remind you at nine.", [("schedule set_reminder", False)])
+                + said(2, "remind me at ten", "I'll remind you at ten.") + said(3, "remind me at noon", "Sure, I'll remind you.", [("schedule set_reminder", True)])
+                + said(4, "a secret", "I'll remind you of it.", withheld="between_us") + said(5, "hello", "Hi there!") + said(6, "a picture", "Let me look.") + said(7, "hard to say", "Hm."))
+        server = http.server.HTTPServer(("127.0.0.1", 0), Model)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        os.environ.update(LAMP_SENSOR_RELAY_BASE=f"http://127.0.0.1:{server.server_port}/", LAMP_SENSOR_RELAY_KEY="x", TALK="t")
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as printed:
+            with open(os.path.join(folder, "day.1.jsonl"), "w") as file:
+                file.writelines(json.dumps({"t": topic, "at": at, "b": body}) + "\n" for at, topic, body in told)
+            out = os.path.join(folder, "out.jsonl")
+            sys.argv = ["promised.py", "--out", out, folder]
+            P.main()
+            kept = [json.loads(text) for text in open(out)]
+            Model.knows = True
+            before = len(printed.getvalue())
+            sys.argv = ["promised.py", "--again", out, "--out", out + ".2"]
+            P.main()
+        text, later = printed.getvalue()[:before], printed.getvalue()[before:]
+        self.assertIn("the judge had no answer: 1. It names one that leaves no act in the record, so nobody can tell: 1, see 1", text)
+        self.assertIn("4 answers judged, said and not done: 1", text)
+        self.assertIn("the judge had no answer: 0.", later)
+        self.assertIn("5 answers judged, said and not done: 1", later)
+        self.assertIn("6 answers to a line", text)
+        self.assertIn("its look back did something in 1, 1 of them where nothing had been called", text)
+        self.assertIn("said and not done: 1", text)
+        self.assertRegex(text, r"\| set_reminder \| – \| – \| no \| 58 \| l-2 \|")
+        self.assertEqual([one["missing"] for one in kept], ["none", "set_reminder", "none", "none", "see", "no-answer"])
+        for words in ("remind you", "secret", "Hi there"):
+            self.assertNotIn(words, text)
+        self.assertEqual(P.USED["calls"], 6 + 3 + 1)
+
+
+unittest.main()
