@@ -1237,7 +1237,11 @@ executive's and the services' catalogs stay in their own folders. Beside `tools`
 the file's `body` names the tools whose skill asks for the body
 (`[permissions] body`), when any does: a text from the Autonomous app never
 runs one (#1673, [messages.md](messages.md)). The file's `skills` gives, by tool, the name of the
-skill it runs, when any does: `pai-mind` offers its model these functions and asks for the skill by
+skill it runs, when any does, and its `looks` the tools whose skill has a look step (contract 0.499): `pai-mind` answers
+such a call with a picture, taken once the head has come to rest where the skill put it, and without one tells the model
+that nothing was seen, in place of the skill's note. A skill with a `look.md` has that picture asked its question first,
+unheard, and the talk is told the one sentence that came out; Desk tutor checks a page so, line by line, before a word
+is said of it. `pai-mind` offers its model these functions and asks for the skill by
 that name on `skills/run` ([mind.md](mind.md)). Primary declared tools of disabled
 skills, and requested-audio tools while their switch is off, enter neither
 `tools`, `body` nor `core`. The optional `core` list gives emitted primary
@@ -11093,7 +11097,7 @@ in [Bedtime and Morning](bedtime-morning.md).
 | Dusty air (#1684) | Picked by the thinking from its `when` sentence and the dust fact in the world | One short spoken line about dust at the desk | No timed trigger |
 | Room temperature (#9608) | Picked by the thinking from its `when` sentence | One short, casual sentence that the air has turned warm, or cool. Installed off | No timed trigger |
 | Room humidity (#9608) | Picked by the thinking from its `when` sentence | One short, casual sentence that the air has turned humid, or dry. Installed off | No timed trigger |
-| Desk tutor (the owner, 09:45) | "Lamp, check my work" or "I'm stuck" | Tips its head over the page and brightens it, takes one full-resolution still, tutors by voice (a hint or a question, never the answer), a small nod where a step is right, a curious tilt where it is wrong, then faces the person again when the page's 2-minute light ends | Built: `skills/desk-tutor` (#1002, the look #1125, the reading pose #1011/#1098) and its marks, `skills/desk-tutor-marks` (the nod or the tilt, by the model's `show_verdict`, #941); the camera stays at 1280×960 (#987) |
+| Desk tutor (the owner, 09:45) | "Lamp, check my work" or "I'm stuck" | Tips its head over the page and brightens it, takes one full-resolution still, tutors by voice (a hint or a question, never the answer), a small nod where a step is right, a curious tilt where it is wrong, then faces the person again when the page's 2-minute light ends | Built: `skills/desk-tutor` (#1002, the look #1125, the reading pose #1011/#1098), which nods or tilts its head with its words, and checks the page in a question of its own before it says any (`look.md`, contract 0.499); the camera stays at 1280×960 (#987) |
 | Light out when you leave (#1677, the owner, 19 Oct 07:2x, a core skill) | Picked by the thinking from its `when` sentence | The light goes out as something falling asleep, and is the person's again as somebody comes (`until = "someone"`, asked of `pai-light` once) | No timed trigger |
 | Guard mode (#1685, the first builder's design, 19 Oct 12:08; installable) | Its tool, `keep_watch(turn)`, when the person asks out loud ("keep an eye on things while I'm out") | A faint blue mark on the ring while on; once the desk is empty, one text on `messages/out` when a visit ends, at most one in 10 minutes ("Someone was at your desk at 14:31, for about 2 minutes."), known or not and never a name; ends on "stop", `guard.off` from the app, or the asker's own face back (saying "I'm off guard"); the privacy switch closed ends it with one text; with #2562's switches, arrivals by a door or footsteps followed by a face or speech, `guard.on` from the owner's app, and one turn of the head to an arrival ([guard-mode.md](guard-mode.md)) | New: the watch (`[watch]`), the `messages` and `known_faces` permissions, `--known-file` (since #10152 the eyes' answer, waited for on the bus's `eyes/known`) and `messages/out` were added for it. Not in the product (`NOT_PRODUCT_SKILLS`). Its cases are written by a script; it has not run on a lamp |
 
