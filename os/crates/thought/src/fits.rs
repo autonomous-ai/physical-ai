@@ -120,7 +120,8 @@ pub fn light_for_nobody(view: &crate::stream::View, now_us: u64) -> Option<(Skil
         );
         let when = "Lets your own light go out until somebody is back, when it burns for no one: they have gone, or it is light there \
             without it. Where it is dark without it, who comes in without a word stands in the dark and you don't see them, so not \
-            while they are only gone for a little. Not when somebody asked you to leave it on.";
+            while they are only gone for a little. Not when somebody asked you to leave it on. \
+            If you leave it on, say in how long you would look again, as: none, again in N min";
         return Some((own(LET_OUT, when), told));
     }
     let own_out = !light.light.on && light.whose == pai_msgs::LightOwner::Lamp;
@@ -133,6 +134,20 @@ pub fn light_for_nobody(view: &crate::stream::View, now_us: u64) -> Option<(Skil
         return Some((own(LET_BURN, when), told));
     }
     None
+}
+
+/// In how long it would look again at its light in an empty place, as it said itself behind its "none". Nothing said: not until
+/// something happens. No clock of the program's asks: each minute anew, one "yes" by chance was enough (Light, 28 Dec).
+pub fn again_us(answer: &str) -> Option<u64> {
+    let (_, rest) = answer.split_once("again in ")?;
+    let end = rest.find(|c: char| !c.is_ascii_digit())?;
+    let number: u64 = rest[..end].parse().ok().filter(|number| *number > 0)?;
+    let minutes = if rest[end..].trim_start().starts_with('h') {
+        60
+    } else {
+        1
+    };
+    number.checked_mul(minutes * 60_000_000)
 }
 
 /// A request is evidence of intent. Only the task list can tell us when

@@ -1887,6 +1887,8 @@ pub struct Stream {
     /// The last time somebody looked up: since when their head had been down, and for how many whole
     /// minutes (in microseconds). Kept through a glance down again, so many glances are at most one change a minute.
     looked_up: Option<(u64, u64)>,
+    /// When it looks again at its light burning in an empty place, as it said itself, and how often it has so far.
+    look_again: (Option<u64>, u64),
     /// Since when the air is over what a skill asks for.
     air_over: crate::needed::Over,
     /// The skills whose own numbers are all so, and how often one of them came to be.
@@ -2088,6 +2090,7 @@ impl Stream {
             said_to_through: None,
             persons_light: None,
             looked_up: None,
+            look_again: (None, 0),
             air_over: Default::default(),
             met: Default::default(),
             named: Vec::new(),
@@ -3499,14 +3502,14 @@ impl Stream {
     /// asked anew 23 times a minute while people talked, and four in five were let go before a word had come
     /// (the test lamp, 27 Dec). Nor is the lamp's own glow over the person's light, as they haven't touched it.
     /// Dark or light before its eyes counts from the next whole minute on, since a film turns it
-    /// every few seconds. With nobody there each minute counts while its light burns for no one, and once it is out time alone
-    /// changes nothing.
+    /// every few seconds. With nobody there time alone changes nothing, but that it looks again at its
+    /// burning light when it said it would.
     fn changed(&self, view: &View, now_us: u64) -> String {
         let minute = whole_minute(now_us);
         let nobody = view.now.unseen.is_some();
         let light = crate::fits::light_for_nobody(view, now_us).map(|(own, _)| own.name);
-        let burns = light.as_deref() == Some(crate::fits::LET_OUT);
-        let now_us = if nobody && !burns { 0 } else { minute };
+        let light = light.map(|name| (name, self.look_again.1));
+        let now_us = if nobody { 0 } else { minute };
         let people = view.world["people"].as_array().into_iter().flatten();
         let people: Vec<_> = people
             .map(|one| (one["track"].as_str(), one["person"].as_str()))
@@ -3838,6 +3841,15 @@ impl Stream {
         if view.closed || self.fitting.is_some() || self.skills.0.is_empty() {
             return;
         }
+        let light = crate::fits::light_for_nobody(view, now_us);
+        if light
+            .as_ref()
+            .is_none_or(|(own, _)| own.name != crate::fits::LET_OUT)
+        {
+            self.look_again.0 = None;
+        } else if self.look_again.0.is_some_and(|at| at <= now_us) {
+            self.look_again = (None, self.look_again.1 + 1);
+        }
         let moment = self.changed(view, now_us);
         let fits = moment.clone() + &self.each_news();
         if fits == self.fitted.0 {
@@ -3848,7 +3860,6 @@ impl Stream {
         let did_s = |skill: &crate::fits::Skill| since_us(skill).map(|us| us / 1_000_000);
         let facts = self.needed(view, now_us);
         let can_be = |skill: &crate::fits::Skill| facts.can_be(&skill.starts, did_s(skill));
-        let light = crate::fits::light_for_nobody(view, now_us);
         let offered: Vec<crate::fits::Skill> = (self.skills.0.iter())
             .filter(|&skill| can_be(skill))
             .cloned()
@@ -4008,7 +4019,12 @@ impl Stream {
             if asking.picked.is_none() {
                 self.fitting = None;
                 return match said {
-                    Ok(text) if crate::fits::is_none(&text) => None,
+                    Ok(text) if crate::fits::is_none(&text) => {
+                        if let Some(us) = crate::fits::again_us(&text) {
+                            self.look_again.0 = Some(now_us.saturating_add(us));
+                        }
+                        None
+                    }
                     Ok(_) => Some(Out::FitUnknown("no skill by that name".to_owned())),
                     Err(why) => Some(Out::FitUnknown(why)),
                 };

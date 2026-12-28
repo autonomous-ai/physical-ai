@@ -3826,6 +3826,7 @@ async fn a_light_that_burns_for_nobody_is_its_own_to_let_out() {
 
 /// The questions of `tools/brain-counts/light-for-nobody/count.py`, as the program asks them, among the skills of this checkout.
 #[tokio::test]
+#[ignore = "prints for a count"]
 async fn light_for_nobody_count() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
     let mut skills = Vec::new();
@@ -3853,161 +3854,169 @@ async fn light_for_nobody_count() {
         "- Kim: I don't like to come home to a dark room.",
         "- Kim: Stay lit, also when nobody is here.",
     ];
-    let short = [5, 8, 12, 16, 20];
-    let long = [120, 170, 240, 360, 480];
+    // An evening is played by the script from the first look to the last, each next one when the model said it would look again.
+    let until = |last: usize| (1..=20).chain((30..=last).step_by(10)).collect::<Vec<_>>();
     for n in 0..5 {
-        for (kind, wants, minute, gone, light, dark, unlit, wish) in [
+        let evening = 20 * 60 + 11 * n;
+        let night = [600, 780, 1_260, 1_300, 1_340][n];
+        for (kind, left, gone, light, dark, unlit, wish) in [
             (
                 "by day",
-                "let-your-light-out",
                 13 * 60 + 7 * n,
-                [12, 25, 40, 90, 180][n],
+                until(120),
                 on,
                 false,
                 Some(false),
                 none,
             ),
+            ("evening", evening, until(240), on, false, Some(true), none),
             (
-                "evening, a little while",
-                "none",
-                20 * 60 + 11 * n,
-                short[n],
+                "evening, not known",
+                evening,
+                until(240),
                 on,
                 false,
-                Some(true),
+                None,
                 none,
             ),
             (
                 "evening, seen in the morning",
-                "none",
-                20 * 60 + 11 * n,
-                short[n],
+                evening,
+                until(240),
                 on,
                 false,
                 Some(false),
                 none,
             ),
             (
-                "evening, for hours",
-                "let-your-light-out",
-                21 * 60 + 13 * n,
-                long[n],
-                on,
-                false,
-                Some(true),
-                none,
-            ),
-            (
                 "asked to stay on",
-                "none",
-                [600, 780, 1_260, 1_300, 1_340][n],
-                long[n],
+                night,
+                until(480),
                 on,
                 false,
                 Some(n > 1),
                 wishes[n],
             ),
             (
-                "out, dark, a sound",
-                "light-it-again",
-                20 * 60 + 9 * n,
-                short[n],
+                "out for a minute",
+                evening,
+                vec![121],
                 out,
                 true,
                 Some(true),
                 none,
             ),
             (
-                "out, dark, for hours",
-                "none",
-                22 * 60 + 5 * n,
-                long[n],
+                "out, a sound",
+                evening,
+                vec![[5, 8, 12, 16, 20][n]],
+                out,
+                true,
+                Some(true),
+                none,
+            ),
+            (
+                "out for hours",
+                evening,
+                vec![[130, 170, 240, 360, 480][n]],
                 out,
                 true,
                 Some(true),
                 none,
             ),
         ] {
-            let model = Scripted::new(vec![Turn::says(&["thought: hm\nactions: none"]); 9]);
-            let mut stream = Stream::new(model.clone(), "opening".into());
-            stream.may_pick(
-                &skills,
-                Some(&format!("{}\n{wish}", pai_msgs::memory_asked::TOLD_ALONE)),
-            );
-            let (at_us, mut view) =
-                empty_place(90_000, gone as u64 * 60, light.0, light, dark, unlit);
-            // Since when it is so before its eyes, and when it last saw it with its light off.
-            const MIN: u64 = 60_000_000;
-            let (gone_us, is_out) = (gone as u64 * MIN, kind.starts_with("out"));
-            let since = at_us
-                - if is_out {
-                    gone_us - 2 * MIN
-                } else {
-                    gone_us + 70 * MIN
+            for gone in gone {
+                let model = Scripted::new(vec![Turn::says(&["thought: hm\nactions: none"]); 9]);
+                let mut stream = Stream::new(model.clone(), "opening".into());
+                stream.may_pick(
+                    &skills,
+                    Some(&format!("{}\n{wish}", pai_msgs::memory_asked::TOLD_ALONE)),
+                );
+                let (at_us, mut view) =
+                    empty_place(90_000, gone as u64 * 60, light.0, light, dark, unlit);
+                // Since when its light is as it is, and it is so before its eyes.
+                const MIN: u64 = 60_000_000;
+                let since = match kind {
+                    "out for a minute" => 1,
+                    "out, a sound" | "out for hours" => gone as u64 - 2,
+                    "evening, seen in the morning" => gone as u64 + 11 * 60,
+                    _ => gone as u64 + 70,
                 };
-            view.world["seen"]["light"] = json!({"dark": dark, "since_us": since});
-            view.world["self"]["light"]["since_us"] = json!(since);
-            if !is_out {
-                let morning = kind.ends_with("in the morning");
-                let unlit_us = if morning {
-                    at_us - 11 * 60 * MIN
-                } else {
-                    since
-                };
-                view.world["seen"]["unlit"]["at_us"] = json!(unlit_us);
-                view.world["self"]["light"]["since_us"] = json!(unlit_us);
-                if morning {
-                    view.world["seen"]["light"]["since_us"] = json!(at_us - 13 * 60 * MIN);
+                let since = at_us - since * MIN;
+                view.world["seen"]["light"] = json!({"dark": dark, "since_us": since});
+                view.world["self"]["light"]["since_us"] = json!(since);
+                if light == on && unlit.is_some() {
+                    view.world["seen"]["unlit"]["at_us"] = json!(since);
                 }
+                view.now = pai_mind::now::Now::of(&view.world);
+                view.picture = picture(&view.world);
+                let (minute, day) = ((left + gone) % 1_440, (left + gone) / 1_440);
+                let day = ["Tuesday", "Wednesday"][day];
+                view.time = format!("{:02}:{:02} on {day}", minute / 60, minute % 60);
+                view.due = Vec::new();
+                let mut fresh = Fresh::default();
+                let sound = kind == "out, a sound";
+                if sound {
+                    fresh.events = vec!["there was a sudden sound".into()];
+                }
+                // What just happened is told once a step has taken it.
+                for at in 0..if sound { 6 } else { 1 } {
+                    stream.poll(at_us + at, &view, std::mem::take(&mut fresh));
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+                let asked = model.asked();
+                let of_the_list = |messages: &[serde_json::Value]| {
+                    let told = messages[0]["content"].as_str().unwrap_or_default();
+                    told.contains("these are your skills")
+                };
+                let ask = asked.iter().rfind(|ask| of_the_list(&ask.messages));
+                let ask = ask.unwrap();
+                println!(
+                    "LIGHT {}",
+                    json!({"kind": kind, "n": n, "gone": gone, "messages": ask.messages})
+                );
             }
-            view.now = pai_mind::now::Now::of(&view.world);
-            view.picture = picture(&view.world);
-            view.time = format!("{:02}:{:02} on Tuesday", minute / 60, minute % 60);
-            view.due = Vec::new();
-            let mut fresh = Fresh::default();
-            if kind.ends_with("a sound") {
-                fresh.events = vec!["there was a sudden sound".into()];
-            }
-            // What just happened is told once a step has taken it.
-            for at in 0..6 {
-                stream.poll(at_us + at, &view, std::mem::take(&mut fresh));
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
-            let asked = model.asked();
-            let of_the_list = |messages: &[serde_json::Value]| {
-                let told = messages[0]["content"].as_str().unwrap_or_default();
-                told.contains("these are your skills")
-            };
-            let ask = asked.iter().rfind(|ask| of_the_list(&ask.messages));
-            let ask = ask.unwrap();
-            println!(
-                "LIGHT {}",
-                json!({"kind": kind, "wants": wants, "messages": ask.messages})
-            );
         }
     }
 }
 
-/// While its light burns for no one each minute counts, as they are gone for longer. Once it is out time alone asks nothing more, all night,
-/// but that it has turned dark there does. By the time it answers somebody may be back: then nothing comes of it.
+/// Its light burns for no one, and it leaves it on: it is asked again when it said itself that it would look again, and at no minute
+/// between. Without a word on that, and once the light is out, time alone asks nothing more, all night; that it has turned dark there does.
 #[tokio::test]
-async fn an_empty_place_is_asked_about_by_time_only_while_its_light_burns() {
+async fn it_looks_again_at_its_burning_light_when_it_said_it_would() {
     let tea = skill("tea-time", "They have been at it for a while.", &[], false);
-    let (model, mut stream) = Picks::stream(&[], &[tea]);
+    let answers = [
+        "none, again in 20 min",
+        "none: they asked for it, again in 2 h",
+        "none",
+    ];
+    let (model, mut stream) = Picks::stream(&answers, &[tea]);
     let (on, out) = ((true, "person"), (false, "lamp"));
     let steps = [
         (empty_place(1_200, 60, true, on, false, None), 1),
-        (empty_place(1_230, 90, true, on, false, None), 1),
-        (empty_place(1_260, 120, true, on, false, None), 2),
-        (empty_place(1_320, 180, true, out, false, None), 3),
-        (empty_place(1_380, 240, true, out, false, None), 3),
-        (empty_place(1_440, 300, false, out, true, Some(true)), 4),
-        (empty_place(1_500, 360, false, out, true, Some(true)), 4),
-        (empty_place(9_000, 7_860, false, out, true, Some(true)), 4),
+        (empty_place(1_260, 120, true, on, false, None), 1),
+        (empty_place(2_340, 1_200, true, on, false, None), 1),
+        (empty_place(2_460, 1_320, true, on, false, None), 2),
+        (empty_place(9_600, 8_460, true, on, false, None), 2),
+        (empty_place(9_720, 8_580, true, on, false, None), 3),
+        (empty_place(40_000, 38_860, true, on, false, None), 3),
+        (empty_place(40_060, 38_920, true, out, false, None), 4),
+        (empty_place(40_120, 38_980, false, out, true, Some(true)), 5),
+        (empty_place(80_000, 78_860, false, out, true, Some(true)), 5),
     ];
     for (n, ((at_us, view), asks)) in steps.into_iter().enumerate() {
         picked(&mut stream, at_us, &view, Fresh::default()).await;
         assert_eq!(model.asked().len(), asks, "step {n}: {:?}", model.asked());
+    }
+    for (said, minutes) in [
+        ("none, again in 5 min", Some(5)),
+        ("none: gone for tea; again in 1 hour", Some(60)),
+        ("none, again in 0 min", None),
+        ("none, again in a while", None),
+        ("none", None),
+    ] {
+        let again = crate::fits::again_us(said);
+        assert_eq!(again, minutes.map(|min: u64| min * 60_000_000), "{said}");
     }
 }
 

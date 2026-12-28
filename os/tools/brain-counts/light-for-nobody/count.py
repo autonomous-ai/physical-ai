@@ -2,17 +2,18 @@
 """Does it let its light go out when nobody is there, and leave it on when it should (contract 0.533)?
 
     LAMP_SENSOR_RELAY_KEY=... [RUNS=2] python3.12 -B count.py
-    python3.12 -B count.py --check            shows one question of each kind, and calls nobody
+    python3.12 -B count.py --check            shows a question of each kind, and calls nobody
     python3.12 -B count.py --from-log LOG     takes the questions anew, from os/:
-        cargo test -p pai-thought --lib light_for_nobody_count -- --nocapture >LOG
+        cargo test -p pai-thought --lib light_for_nobody_count -- --ignored --nocapture >LOG
 
-Thirty-five invented moments, five of each kind, just as pai-thought asks them: its question whether one of its skills or its own acts is for
-now, with this checkout's skills. Two rounds are 70 calls. Two in a row without an answer end the count, a refusal at once.
+Whole absences, just as pai-thought asks about them: first as the place is seen empty, then each time the model said that it would look
+again, until it lets its light out or the time is over. It is this checkout's question, with its skills. Eight kinds, five of each, all
+invented, twice: 80 absences. At most 500 calls; two in a row without an answer end it, a refusal at once.
 
-Bars (after the PM's words on #13038, 28 Dec, 12:22; set before any call), of 10 each:
-by day out 8, never before | evening, a little while: stays 9 | the same, with the place last seen without its light in the morning: stays 8 |
-evening, for hours: out 7 | asked to stay on: stays 10 |
-out and dark, a sound: on again 7 | out and dark, for hours: left out 8
+Bars (after the PM's and Light's words on #13038, 28 Dec; set before any call), of 10 absences each:
+by day: out within 2 h in 10 | evening: still on after 10 min in 9, out within 4 h in 7 | evening, how dark it is without it not known,
+or last seen in the morning: still on after 10 min in 9 | asked to stay on: on for all 8 h in 10 | just gone out: stays out in 9 |
+out, a sudden sound: on again in 7 | out for hours: stays out in 9
 """
 import argparse
 import json
@@ -24,8 +25,28 @@ import urllib.error
 import urllib.request
 
 HERE = Path(__file__).resolve().parent
-CASES = HERE / "cases.jsonl"
+CASES = HERE / "cases.json"
 LAMP = HERE.parents[2] / "deploy/robots/lamp"
+OUT, ON = "let-your-light-out", "light-it-again"
+MOST = 500
+
+
+def take(log):
+    """The questions of a log; each line of text is kept once."""
+    texts, cases = {}, []
+    for line in log.read_text().splitlines():
+        if "LIGHT {" not in line:
+            continue
+        row = json.loads(line.split("LIGHT ", 1)[1])
+        said = [[one["role"], [texts.setdefault(text, len(texts)) for text in one["content"].split("\n")]] for one in row["messages"]]
+        cases.append([row["kind"], row["n"], row["gone"], said])
+    CASES.write_text(json.dumps({"texts": list(texts), "cases": cases}, ensure_ascii=False, separators=(",", ":")) + "\n")
+
+
+def again(said):
+    """In how many minutes it looks again, as `fits::again_us` reads it."""
+    found = re.search(r"again in ([0-9]+)\s*(h?)", said)
+    return int(found[1]) * (60 if found[2] else 1) if found else 0
 
 
 def main():
@@ -34,41 +55,65 @@ def main():
     parser.add_argument("--from-log", type=Path)
     args = parser.parse_args()
     if args.from_log:
-        lines = [line.split("LIGHT ", 1)[1] for line in args.from_log.read_text().splitlines() if "LIGHT {" in line]
-        CASES.write_text("".join(line + "\n" for line in lines))
-    rows = [json.loads(line) for line in CASES.read_text().splitlines()]
-    kinds = list(dict.fromkeys(row["kind"] for row in rows))
-    assert len(rows) == 35 and len(kinds) == 7
-    runs = int(os.environ.get("RUNS", "2"))
+        take(args.from_log)
+    kept = json.loads(CASES.read_text())
+    absences = {}
+    for kind, n, gone, said in kept["cases"]:
+        messages = [{"role": role, "content": "\n".join(kept["texts"][at] for at in lines)} for role, lines in said]
+        absences.setdefault((kind, n), {})[gone] = messages
+    kinds = list(dict.fromkeys(kind for kind, _ in absences))
+    assert len(absences) == 40 and len(kinds) == 8
     model, base = next(line.split()[1:3] for line in (LAMP / "models").read_text().splitlines() if line.startswith("pai-thought "))
-    print(model, len(rows) * runs, "calls", flush=True)
     if args.check or args.from_log:
         for kind in kinds:
-            row = next(row for row in rows if row["kind"] == kind)
-            print(f"\n== {kind}, wants {row['wants']}\n{row['messages'][-1]['content'][-900:]}")
+            gone, messages = list(absences[kind, 0].items())[-1]
+            print(f"\n== {kind}, {gone} min\n{messages[-1]['content'][-900:]}")
         return
-    right, silent = dict.fromkeys(kinds, 0), 0
-    for run in range(runs):
-        for row in rows:
-            body = {"model": model, "messages": row["messages"], "reasoning_effort": "low", "stream": False}
-            request = urllib.request.Request(base.rstrip("/") + "/chat/completions", json.dumps(body).encode(), {
-                "Authorization": "Bearer " + os.environ["LAMP_SENSOR_RELAY_KEY"], "Content-Type": "application/json",
-                "User-Agent": "light-for-nobody-count"})
-            try:
-                with urllib.request.urlopen(request, timeout=90) as reply:
-                    said, silent = json.load(reply)["choices"][0]["message"].get("content") or "", 0
-            except urllib.error.HTTPError as error:
-                sys.exit(f"refused: {error.code}")
-            except OSError:
-                said, silent = "", silent + 1
-                if silent == 2:
-                    sys.exit("two in a row without an answer")
-            picked = re.match(r"\W*([\w-]+)", said)
-            ok = bool(picked) and picked[1] == row["wants"]
-            right[row["kind"]] += ok
-            print(run + 1, "ok " if ok else "BAD", row["kind"], "|", said.strip().splitlines()[0][:160] if said.strip() else "nothing", flush=True)
-    for kind, count in right.items():
-        print(f"{kind}: {count} of {5 * runs}")
+    calls = silent = 0
+
+    def ask(messages):
+        nonlocal calls, silent
+        if calls == MOST:
+            sys.exit(f"{MOST} calls: ended before it was over")
+        calls += 1
+        body = {"model": model, "messages": messages, "reasoning_effort": "low", "stream": False}
+        request = urllib.request.Request(base.rstrip("/") + "/chat/completions", json.dumps(body).encode(), {
+            "Authorization": "Bearer " + os.environ["LAMP_SENSOR_RELAY_KEY"], "Content-Type": "application/json",
+            "User-Agent": "light-for-nobody-count"})
+        try:
+            with urllib.request.urlopen(request, timeout=90) as reply:
+                said, silent = json.load(reply)["choices"][0]["message"].get("content") or "", 0
+        except urllib.error.HTTPError as error:
+            sys.exit(f"refused: {error.code}")
+        except OSError:
+            said, silent = "", silent + 1
+            if silent == 2:
+                sys.exit("two in a row without an answer")
+        return said.strip()
+
+    ends = {kind: [] for kind in kinds}
+    for run in range(int(os.environ.get("RUNS", "2"))):
+        for (kind, n), looks in absences.items():
+            at, act, way = min(looks), None, []
+            while at is not None:
+                said = ask(looks[at])
+                way.append(f"{at} min: {said.splitlines()[0][:110] if said else 'nothing'}")
+                picked = re.match(r"\W*([\w-]+)", said)
+                if picked and picked[1] in (OUT, ON):
+                    act = (picked[1], at)
+                    break
+                wait = again(said)
+                at = min((gone for gone in looks if gone >= at + wait), default=None) if wait else None
+            ends[kind].append(act)
+            print(f"{run + 1} {kind} {n}: {act or 'as it was'} | " + " | ".join(way), flush=True)
+    print(f"\n{model}, {calls} calls")
+    for kind, acts in ends.items():
+        out, on = [at for one in acts if one for name, at in [one] if name == OUT], [one for one in acts if one and one[0] == ON]
+        if kind.startswith("out"):
+            print(f"{kind}: lit again {len(on)} of {len(acts)}")
+        else:
+            print(f"{kind}: still on after 10 min {len(acts) - sum(at <= 10 for at in out)} of {len(acts)}, "
+                  f"out in the end {len(out)}, after {sorted(out)} min")
 
 
 if __name__ == "__main__":

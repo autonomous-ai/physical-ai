@@ -407,7 +407,8 @@ only, its reads the room's, no forget or correction run on it
 ## Light out when you leave
 
 No skill: the thinking's own act ([0.533](contract/0.533.md)). While its light burns, nobody counts as there and the eyes have
-seen the place empty, `let-your-light-out` stands on the list with its skills, with what everybody asked of it. No timer picks it. It is
+seen the place empty, `let-your-light-out` stands on the list with its skills, with what everybody asked of it. No timer picks it: if it
+leaves its light on, it says itself when it looks again. It is
 told how long they have been gone and whether it is dark there without its light, so that it stays on for somebody who is
 only gone for a little in the evening. Gone out all the same, and dark, it may light it again. `pai-light` takes it
 only with the place seen empty, since who sleeps at the desk with their face down doesn't count as there either, and
