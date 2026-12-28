@@ -1358,9 +1358,9 @@ impl Act {
             }
             // Whoever's words the voice has. A long talk's turn has run out while the voice still says
             // it: the voice has it until its end is told.
-            turns::Withdrawn::Holds(turns::Device::Voice | turns::Device::BetweenSentences)
-                if turns::has_its_words(request.from) || self.pieces.sent(id) =>
-            {
+            turns::Withdrawn::Holds(
+                turns::Device::Voice | turns::Device::BetweenSentences | turns::Device::Warning,
+            ) if turns::has_its_words(request.from) || self.pieces.sent(id) => {
                 self.parts.send(turns::Ask::Hush {
                     id: request.id.clone(),
                     of: id.to_owned(),
@@ -3920,6 +3920,44 @@ mod tests {
         assert_eq!(lit(&act), ["a8"]);
         assert_eq!(asks(&mut act, "a5", "next", "talk"), "withdrawn");
         assert_eq!(asks(&mut act, "a6", "somebodys", "talk"), "goes");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The skill that called a warning ends it while it is said, by its own ask's name, and nobody else does.
+    /// The next one, begun once that is over, is ended by its own name and never by the first one's.
+    #[test]
+    fn a_warning_being_said_is_ended_by_who_called_it() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-warns-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| ())).unwrap();
+        let now = pai_ipc::monotonic_us();
+        let calls = |act: &mut Act, id: &str| {
+            (act.may_say_at, act.hold_at) = (Some((now, all())), Some((now, Vec::new())));
+            let smoke: ActRequest = serde_json::from_value(json!({"id": id, "at_us": now,
+                "from": "skill", "asked_by": "run-1", "action": {"kind": "talk", "what": "say",
+                    "args": {"source": "skill:smoky-air", ActRequest::RINGS: true, ActRequest::WARNS: true}},
+                "piece": {"talk": id, "n": 1, "text": "The air reads like smoke.", "ended": "whole"}}))
+            .unwrap();
+            let taken = act.weigh(&smoke, &act.gate(now), now);
+            assert!(matches!(taken, turns::Taken::Given(_)), "{id}: {taken:?}");
+            act.taken(&smoke, taken, now);
+        };
+        let ends = |act: &mut Act, of: &str, from: &str| {
+            let back: ActRequest = serde_json::from_value(json!({"id": "back", "at_us": now,
+                "from": from, "asked_by": "run-1", "action": {"kind": "withdraw", "what": of,
+                    "args": {"source": "skill:smoky-air"}}}))
+            .unwrap();
+            act.withdraw(&back, now)
+        };
+        calls(&mut act, "smoke-1");
+        assert_eq!(ends(&mut act, "smoke-1", "thought"), Err("over"));
+        assert_eq!(ends(&mut act, "smoke-1", "skill"), Ok(true));
+        let _ = (act.turns).outcome("smoke-1", &Went::Cut, &act.gate(now), now);
+        calls(&mut act, "smoke-2");
+        assert_eq!(ends(&mut act, "smoke-1", "skill"), Err("over"));
+        assert_eq!(ends(&mut act, "smoke-2", "skill"), Ok(true));
         let _ = std::fs::remove_dir_all(&root);
     }
 

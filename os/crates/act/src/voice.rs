@@ -18,6 +18,8 @@ pub(crate) struct Voice {
     client: Option<Client>,
     talk: Option<Talk>,
     between: Option<Talk>,
+    /// The warning it was asked last, which goes into the talk and leaves it its place.
+    warning: Option<(String, String)>,
     sounds: Vec<(String, String)>,
     sounds_of: Option<String>,
 }
@@ -83,7 +85,12 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
                 .chain(&voice.between)
                 .map(|talk| (&talk.ask, &talk.goal));
             let sounds = voice.sounds.iter().map(|(ask, goal)| (ask, goal));
-            let Some((_, goal)) = talk.chain(sounds).find(|(ask, _)| **ask == of) else {
+            let warning = voice.warning.iter().map(|(ask, goal)| (ask, goal));
+            let Some((_, goal)) = talk
+                .chain(warning)
+                .chain(sounds)
+                .find(|(ask, _)| **ask == of)
+            else {
                 return Replied::refused("over");
             };
             let goal = goal.clone();
@@ -174,7 +181,9 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
             match voice.goal(bus, &id, &body) {
                 Ok(Ok(goal)) => {
                     // One with nothing to say is never the talk under way.
-                    if !piece.has_nothing() && !warns {
+                    if warns {
+                        voice.warning = Some((id, goal));
+                    } else if !piece.has_nothing() {
                         let slot = if between {
                             &mut voice.between
                         } else {
@@ -270,7 +279,8 @@ mod tests {
     }
 
     /// What `asks` are answered by a voice that takes `slow` only after the asker gave up, and the
-    /// goals it was asked and the stops it got: none, when it no longer `stops`.
+    /// goals it was asked and the stops it got: none, when it no longer `stops`. A goal `w…` is a warning:
+    /// it goes into the talk, and lasts until the next one begins.
     fn with_a_voice_slow_on(
         slow: &str,
         stops: bool,
@@ -296,22 +306,34 @@ mod tests {
         let (slow, (done, over)) = (slow.to_owned(), mpsc::channel::<()>());
         let speaks = thread::spawn(move || {
             let (mut heard, mut talk) = (Vec::new(), None);
+            let mut warning = None;
             while over.try_recv() == Err(mpsc::TryRecvError::Empty) {
                 if let Ok(Some(goal)) = voice.recv_goal(Duration::from_millis(2)) {
                     heard.push(goal.call_id.clone());
                     if goal.call_id == slow {
                         thread::sleep(ACT_WAIT + Duration::from_millis(100));
                     }
+                    let warns = goal.call_id.starts_with('w').then(|| goal.call_id.clone());
                     let id = voice.accept(goal).unwrap();
-                    if talk.is_none() {
+                    if let Some(call) = warns {
+                        if let Some((_, before)) = warning.replace((call, id)) {
+                            let said = json!({"outcome": "said"});
+                            let _ = voice.finish(&before, Outcome::Succeeded, &said);
+                        }
+                    } else if talk.is_none() {
                         talk = Some(id);
                     } else {
                         let _ = voice.finish(&id, Outcome::Succeeded, &json!({"outcome": "taken"}));
                     }
                 }
                 if stops && let Ok(Some(cancel)) = voice.recv_cancel(Duration::ZERO) {
-                    assert_eq!(Some(&cancel.goal_id), talk.as_ref());
-                    heard.push("stopped".to_owned());
+                    let its = warning.take_if(|(_, goal)| *goal == cancel.goal_id);
+                    if let Some((call, _)) = its {
+                        heard.push(format!("stopped {call}"));
+                    } else {
+                        assert_eq!(Some(&cancel.goal_id), talk.as_ref());
+                        heard.push("stopped".to_owned());
+                    }
                     let cut = json!({"outcome": "cut"});
                     let _ = voice.finish(&cancel.goal_id, Outcome::Cancelled, &cut);
                 }
@@ -345,6 +367,49 @@ mod tests {
         let (said, heard) = with_a_voice_slow_on("neither", true, vec![first(), other, stop]);
         assert_eq!(said, ["", "", ""]);
         assert_eq!(heard, ["p1", "other", "stopped"]);
+    }
+
+    /// A warning goes into the talk, and either of them can be taken back. Of two warnings the one that is
+    /// asked for ends: the second, begun once the first was over, and never by the first one's name.
+    #[test]
+    fn a_warning_is_taken_back_and_the_talk_it_went_into_too() {
+        let warning = |call: &str| {
+            let mut warning = first();
+            if let turns::Ask::Say {
+                id, piece, whose, ..
+            } = &mut warning
+            {
+                *id = call.into();
+                piece.talk = call.into();
+                *whose = Some(turns::Whose {
+                    skill: "smoky-air".into(),
+                    by: None,
+                    private_read: false,
+                    file: None,
+                    voice: None,
+                    warns: true,
+                });
+            }
+            warning
+        };
+        let stop = |of: &str| turns::Ask::Hush {
+            id: "stop".into(),
+            of: of.into(),
+        };
+        for (calls, of, why, ends) in [
+            (&["w1"][..], "w1", "", Some("stopped w1")),
+            (&["w1"], "p1", "", Some("stopped")),
+            (&["w1", "w2"], "w2", "", Some("stopped w2")),
+            (&["w1", "w2"], "p1", "", Some("stopped")),
+            (&["w1", "w2"], "w1", "over", None),
+        ] {
+            let warnings = calls.iter().map(|call| warning(call));
+            let asks = [first()].into_iter().chain(warnings).chain([stop(of)]);
+            let (said, heard) = with_a_voice_slow_on("neither", true, asks.collect());
+            assert_eq!(said.last().unwrap(), why, "{of} of {calls:?}");
+            let asked = ["p1"].iter().chain(calls).copied();
+            assert_eq!(heard, asked.chain(ends).collect::<Vec<_>>(), "{of}");
+        }
     }
 
     /// The voice had the piece after all: it isn't left with a talk whose rest never comes.
