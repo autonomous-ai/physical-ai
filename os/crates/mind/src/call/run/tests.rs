@@ -856,6 +856,8 @@ async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
     lamp.says("l-0", "Hey Lamp.");
     lamp.settled("l-0").await;
     while lamp.verdicts.recv(Duration::ZERO).unwrap().is_some() {}
+    // The word's sound begins behind that line: nobody speaks in it.
+    let from_us = monotonic_us();
     for (word_us, words, kind) in [
         (
             story_us + 1_900_000,
@@ -870,7 +872,7 @@ async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
         let heard = json!({"score": 0.9, "ago_ms": 0, "word_us": word_us, "over": {"words": true}});
         stops.publish_json(monotonic_us(), &heard).unwrap();
         tokio::time::sleep(Duration::from_millis(100)).await;
-        let around = json!({"word_us": word_us, "from_us": story_us, "until_us": story_us + 2_000_000, "words": words});
+        let around = json!({"word_us": word_us, "from_us": from_us, "until_us": story_us + 2_000_000, "words": words});
         read.publish_json(monotonic_us(), &around).unwrap();
         until(&mut known, word_us).await;
         // Said on another topic than that the word is known, so it may come a moment later.
