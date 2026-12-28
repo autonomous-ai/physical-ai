@@ -55,7 +55,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
 SCENES += ("reminder-asked", "asked-while-writing", "light-at-its-lowest")
-SCENES += ("made-asleep", "made-timers-whole")
+SCENES += ("made-asleep", "made-timers-whole", "made-timers-prompt")
 SCENES += ("yours-later", "made-promises")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("see-says", "see-unwatched")
@@ -6336,6 +6336,52 @@ def scene_made_timers(messages, report, args, requests):
         one_case(report, name, wrong, f"told once, {late[-1]:.1f} s after its time" if told else "")
     if late:
         report.say("INFO", "told-after", f"middle {sorted(late)[len(late) // 2]:.1f} s, longest {max(late):.1f} s")
+
+
+TOLD_ON_THE_SECOND_US = 300_000
+
+
+def scene_made_timers_prompt(messages, report, args, requests):
+    """Each timer is told once and at its time: its words begin within 0.3 s. In the model's own words where it answers at all, and asked of it once.
+    Called off in the last seconds, it is never told."""
+    lines, late, dues = lines_of_its_own(messages), [], {}
+    nexts = [(m, item) for m in on(messages, "schedule/next") for item in m.payload.get("items") or []]
+    for m in on(messages, "schedule/due"):
+        notice = m.payload.get("oldest") or {}
+        if notice.get("late_by_ms") is not None:
+            dues.setdefault(notice["id"], m.at_us - notice["late_by_ms"] * 1000)
+    asked_of = [request_text(r).replace('\\"', '"') for r in requests or []]
+    for case in the_cases(report, args):
+        name, wrong = case["timer"], []
+        kept = [item["id"] for _, item in nexts if item.get("text") == name]
+        told = [m for m in lines if name in m.payload["text"].lower() and really_said(messages, m)]
+        if not kept:
+            one_case(report, name, ["never set"], "")
+            continue
+        if case["off"]:
+            left = max(m.at_us for m, item in nexts if item.get("text") == name)
+            first = min(m.at_us for m, item in nexts if item.get("text") == name)
+            before = case["seconds"] - (left - first) / 1e6
+            if kept[0] in dues or told:
+                wrong.append(f"called off, and told {len(told)} time(s)")
+            one_case(report, name, wrong, f"called off {before:.1f} s before its time, and never told")
+            continue
+        due_us = dues.get(kept[0])
+        if due_us is None or len(told) != 1:
+            wrong.append(f"told {len(told)} time(s)" if due_us else "never due")
+        if told and due_us:
+            words, after = told[0].payload["text"], (began_us(messages, told[0]) - due_us) / 1e6
+            late.append(after)
+            if not 0 <= after * 1e6 <= TOLD_ON_THE_SECOND_US:
+                wrong.append(f"told {after:.2f} s after its time")
+            if case["answers"] and f"your {name} timer is done" not in words.lower():
+                wrong.append(f"not in the model's words: {words!r}")
+            times = sum(f'"text":"{name}"' in text and "is due now" in text for text in asked_of)
+            if case["answers"] and times != 1:
+                wrong.append(f"the model was asked {times} time(s) for its words")
+        one_case(report, name, wrong, f"told {late[-1]:.2f} s after its time: {told[0].payload['text']!r}" if told and late else "")
+    if late:
+        report.say("INFO", "told-after", f"middle {sorted(late)[len(late) // 2]:.2f} s, longest {max(late):.2f} s")
 
 
 def began_us(messages, line):

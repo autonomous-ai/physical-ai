@@ -368,6 +368,7 @@ SCENES = {
     "made-updates": dict(made="updates", at="10:00", speed=1, run=LOOP),
     "made-promises": dict(made="promises", at="10:00", speed=1, run=LOOP + ("--tasks",)),
     "made-timers-whole": dict(made="timers-whole", at="10:00", speed=1, run=LOOP),
+    "made-timers-prompt": dict(made="timers-prompt", at="10:00", speed=1, run=LOOP),
     "made-timers-restarted": dict(made="timers-restarted", at="10:00", speed=1, run=LOOP),
     "made-forgets-restarted": dict(made="forgets-restarted", at="10:00", speed=1, record=True, pages=True,
                                    run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
