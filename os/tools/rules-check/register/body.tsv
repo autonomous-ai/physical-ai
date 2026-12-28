@@ -1,5 +1,6 @@
 body/aim.rs ORDER	plumbing	the order a drawn move has the joints in; not a limit
 body/aim_run.rs looks::LOOKS	plumbing	the looks made so far, each with the one begun from the pose; not a limit
+body/body.rs HELD_LEAVE	plumbing	how long a body told to stop stays with an arm somebody holds; the unit's own stop time is longer
 body/body.rs HeldOnItsWay::BEHIND	signal	how far an arm that does not turn is behind its goal before something is known to hold it, in counts
 body/body.rs STARTING_COST	signal	What gaining speed costs each motor, measured with nobody near: taken off a reading before it is judged, as TURNING_COST is; it decides nothing
 body/body.rs TURNING_COST	signal	What turning costs a joint's own motor for each count a second, measured on lamp-dbda with nobody near (#12964): taken off its load before a hand is judged

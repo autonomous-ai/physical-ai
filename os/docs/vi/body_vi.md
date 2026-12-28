@@ -35,11 +35,12 @@ Hai loại tải là của chính thân đèn, không bao giờ là tay người
 - **Tay đèn bị giữ khi đang hạ xuống.** Dù gập vì lý do gì, với `--give-way` tay đèn nhường khi có gì giữ nó (`HeldOnItsWay`). Bị giữ là:
   quá giới hạn tải sáu bước liền; hoặc chậm sáu độ (72 bước đếm) mà không xoay trong một phần mười giây dù đích vẫn đi tiếp; hoặc chậm quá
   `Standing::TRACKING` (160 bước đếm, 14 độ; 260 trong nửa giây sau một động tác). Khi đó cả hai khớp dừng ngay tại chỗ, tự đỡ trọng lượng của mình,
-  và đi theo nếu bàn tay dịch nó. Cứ hai giây tay đèn dò đường đi tiếp, mỗi bước một đơn vị đếm, lúc đầu chỉ đi trước mình một độ, mỗi lần thử thêm một
-  độ, nhiều nhất là 14 độ: nhờ vậy khớp cứng cũng hạ xuống được. Khi bàn tay đã rời đi, nó trở lại đường cũ và gập như thường. Lượt chạy vẫn tiếp tục:
+  và đi theo nếu bàn tay dịch nó. Khớp nào đang xoay thì không bị gì giữ, dù tải đọc được là bao nhiêu.
+  Cứ hai giây tay đèn dò đường đi tiếp, mỗi bước một đơn vị đếm, đi trước mình gấp đôi khoảng đã chậm, và mỗi lần thử lại gấp đôi nữa, nhiều nhất 14 độ:
+  nhờ vậy khớp cứng cũng hạ xuống được, và điều nó dò ra có giá trị cho cả đoạn đường còn lại. Nếu bàn tay buông ra trong lúc đó, đích quay về chỗ tay đèn. Khi bàn tay đã rời đi, nó trở lại đường cũ và gập như thường. Lượt chạy vẫn tiếp tục:
   trước đây nó kết thúc sau hai giây và thả tay đèn đang giơ ngay trong bàn tay đó. Khớp có số đọc bị nhảy thì không phải do bàn tay
   (`arm_came`). Tải vẫn còn khi nó không đẩy vào gì là trọng lượng của chính nó, và đèn ngồi xuống như dưới đây. Khi chương trình bị dừng trong lúc
-  tay đèn đang bị giữ, nó cũng nhường như vậy, và nếu tay đèn chưa xuống kịp trong thời gian cho phép thì để nguyên tại chỗ, động cơ vẫn giữ.
+  tay đèn đang bị giữ, nó ở lại với tay đèn, vẫn theo dõi nhiệt và tải, và gập khi bàn tay đã buông. Sau hai phút (`HELD_LEAVE`) nó kết thúc, tay đèn để nguyên tại chỗ, động cơ vẫn giữ.
 - **Tải do đế và trục nghiêng (roll) tự xoay, và do nâng đầu đèn.** Động cơ chạy càng nhanh thì càng tốn lực, nên mỗi đơn vị (count) một giây mà
   khớp thật sự xoay về phía đích được trừ 0,25 trước khi xét tải (`left_over`, `TURNING_COST`). Với trục gật (pitch), khi đi lên
   thì trừ đủ, vì phải nâng trọng lượng của đầu đèn. Khi đi xuống, trọng lượng tự xoay nó, nên chỉ trừ phần vượt quá tải mà nó mang khi đứng yên: ở 850 count một giây

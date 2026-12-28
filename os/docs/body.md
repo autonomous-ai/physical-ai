@@ -1288,12 +1288,15 @@ and then it sits down as below (`an_arm_that_meets_a_hand_stops_and_does_not_sit
 On its way down, whatever it folds for, an arm that something holds gives way under `--give-way` (`HeldOnItsWay`). Held is
 one over its load bound for six steps; one six degrees behind (72 counts) that hasn't turned for a tenth of a second while its
 goal went on; and any that is more than `Standing::TRACKING` behind (160 counts, 14 degrees; 260 for half a second after a move).
-Both joints then stop where they are and carry themselves, and go along if the hand moves them. Every two seconds the arm
-feels its way on, a count a step and at first one degree ahead of itself, a degree more at each try, up to those 14: so a
-stiff joint comes down too. Once the hand is gone it is back on its way and folds as before. The run goes on: it ended
+Both joints then stop where they are and carry themselves, and go along if the hand moves them. A joint that turns is
+held by nothing, whatever it reads. Every two seconds the arm feels its way on, a count a step, twice as far ahead of itself
+as it was behind and twice that at each further try, up to those 14 degrees: so a joint that stops short comes down too
+(`a_stiff_joint_is_no_hand`), and what it found out counts for the rest of the way. If the hand lets go meanwhile, the goal
+comes back to the arm. Then it folds as before. Up to 14 degrees above its fold a hand and a stiff joint are the same to it. The run goes on: it ended
 after two seconds and let the arm go, up, in that hand. A joint whose reading jumped is in no hand (`arm_came`). What loads
-it still while it pushes at nothing is its own weight, and it sits down as below. Told to stop while it is held, it
-does the same, and an arm that isn't down in the time a stop has is left as it is, its motors on
+it still while it pushes at nothing is its own weight, and it sits down as below. Told to stop while it is held, the
+body stays with it, watching heat and load as ever, and folds once the hand is gone. After two minutes (`HELD_LEAVE`;
+`TimeoutStopSec` of `pai-body.service` is longer than that and the fold) it ends with the arm where it is, its motors on
 (`an_arm_held_as_the_body_is_stopped_is_not_let_go`, `an_arm_held_as_it_folds_gives_way_and_is_never_let_go`,
 `a_stiff_arm_still_comes_down`).
 
