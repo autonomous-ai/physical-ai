@@ -791,7 +791,6 @@ impl Ear {
             self.addresses.push((id.clone(), whole.address.clone()));
         }
         let line = id.clone();
-        let better = self.services.talk.clone();
         let task = self.runtime.spawn(async move {
             let live = match by {
                 HeardBy::Nova => talk.line(&service, also.as_deref()).await,
@@ -799,7 +798,6 @@ impl Ear {
                     at_pauses: kept_or_open(next, service).await,
                     in_one: None,
                     second: None,
-                    better,
                 },
             };
             let tell = |told| {

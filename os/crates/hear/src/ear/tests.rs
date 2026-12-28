@@ -188,8 +188,9 @@ fn language_of(asked: &str) -> String {
 
 /// Speech to text that hears each piece as "words", and as "words over its voice" when all of it is from `mic2/over_voice`.
 async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, slow: bool) {
+    let once = Arc::new(Mutex::new(false));
     while let Ok((socket, _)) = listener.accept().await {
-        let opened = opened.clone();
+        let (opened, broke) = (opened.clone(), once.clone());
         tokio::spawn(async move {
             let (mut language, mut timed) = (String::new(), false);
             // The refusal it never gives is the library's own type.
@@ -219,7 +220,10 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, s
                         }
                         // As Parakeet does: 0.12 s of each message, and the rest is dropped.
                         let kept = &sound[..sound.len().min(3_840)];
-                        if timed && kept.contains(&called_beside::BREAKS_OFF) {
+                        if timed
+                            && kept.contains(&called_beside::BREAKS_OFF)
+                            && !std::mem::replace(&mut broke.lock().unwrap(), true)
+                        {
                             return;
                         }
                         samples += kept.len() as u32 / 2;
@@ -417,15 +421,6 @@ impl Room {
 
     /// In a home where `also` is spoken too.
     fn with(name: &str, topics: Topics, also: Option<&str>, slow: bool) -> Self {
-        Self::reading(name, topics, true, also, slow)
-    }
-
-    /// As [`Room::new`], and the better reader takes no line as it is said.
-    fn read_whole(name: &str) -> Self {
-        Self::reading(name, FOR_THE_LAMP, false, None, false)
-    }
-
-    fn reading(name: &str, topics: Topics, as_said: bool, also: Option<&str>, slow: bool) -> Self {
         // A socket's path is short, and a Mac's own folder for such files is not.
         let short = Some(std::env::temp_dir()).filter(|at| at.as_os_str().len() < 32);
         let root = short.unwrap_or("/tmp".into());
@@ -473,11 +468,7 @@ impl Room {
             door: Door::new(door.unwrap()),
             live: service(format!("ws://{at}/listen")),
             by: HeardBy::Parakeet,
-            // Nobody is at port 9: what would be read as it is said is read whole.
-            talk: Some(service(match as_said {
-                true => format!("ws://{at}/called"),
-                false => "ws://127.0.0.1:9/called".into(),
-            })),
+            talk: Some(service(format!("ws://{at}/called"))),
             whole: service(format!("http://{read_at}/listen")),
         };
         let stop = Arc::new(AtomicBool::new(false));
@@ -925,7 +916,7 @@ fn a_pause_is_judged_by_who_reads_the_words() {
 /// and it begins anew at the next one; the line that ends there waits for that one and asks for no third.
 #[test]
 fn a_line_called_already_is_read_again_from_its_pause_on() {
-    let mut room = Room::read_whole("ahead");
+    let mut room = Room::new("ahead");
     room.senses(true);
     room.hears(500, true);
     let line = room.line().unwrap().line;
@@ -978,41 +969,6 @@ fn a_line_called_already_is_read_again_from_its_pause_on() {
         (Some(ReadAgain::Better), Some("better words and more"))
     );
     assert!(room.asked.try_recv().is_err(), "read a third time");
-}
-
-/// The same, read as it is said: the better reader has the line from its beginning, is asked at each pause, and nobody reads it whole.
-#[test]
-fn a_called_line_has_its_better_words_at_each_pause_as_it_is_said() {
-    let mut room = Room::new("as-said");
-    room.senses(true);
-    room.hears(500, true);
-    let line = room.line().unwrap().line;
-    let called = serde_json::json!({"line": line, "called": {"open": true, "why": "name"}, "waited_ms": 1,
-        "at_us": monotonic_us(), "settled": false});
-    room.verdicts.publish_json(monotonic_us(), &called).unwrap();
-    for words in ["words", "words words"] {
-        room.hears(1_000, true);
-        room.hears(300, false);
-        let better = loop {
-            let line = room.line().expect("the better words at the pause");
-            if line.again.is_some() {
-                break line;
-            }
-        };
-        assert_eq!(better.check(), Ok(()));
-        assert_eq!(
-            (better.again, better.words.as_deref(), better.r#final),
-            (Some(ReadAgain::Better), Some(words), false)
-        );
-        assert_eq!(better.sound.unwrap().heard_by, Some(HeardBy::Nova));
-    }
-    room.hears(1_000, false);
-    assert_eq!(room.over().again, Some(ReadAgain::Coming));
-    let better = room.over();
-    assert_eq!(
-        (better.again, better.words.as_deref()),
-        (Some(ReadAgain::Better), Some("words words"))
-    );
 }
 
 /// The old voice hears for the lamp: the mind reads its lines and is asked nothing of this one's, which nobody but
@@ -1162,7 +1118,7 @@ fn a_talks_lines_are_heard_by_the_better_reader() {
 #[test]
 fn a_line_called_in_its_pause_has_its_better_words_there() {
     for (at, named) in [("late", false), ("held", true)] {
-        let mut room = Room::read_whole(at);
+        let mut room = Room::new(at);
         let bus = Bus::new(&room.root).unwrap();
         let mut names = bus
             .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
@@ -1218,7 +1174,7 @@ fn a_weak_hearing_of_the_name_begins_the_better_reading_and_calls_nothing() {
 }
 
 fn weakly_named(judged: bool) {
-    let mut room = Room::read_whole(if judged { "weak-judged" } else { "weak" });
+    let mut room = Room::new(if judged { "weak-judged" } else { "weak" });
     let bus = Bus::new(&room.root).unwrap();
     let _judge = judged.then(|| bus.subscribe(HearingLine::TOPIC, "call").unwrap());
     let mut names = bus
