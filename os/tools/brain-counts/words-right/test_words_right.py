@@ -41,6 +41,7 @@ class Words(unittest.TestCase):
             told = io.StringIO()
             with redirect_stdout(told):
                 w.main([folder])
+        self.assertIn("| right, and wrong in the end | the last by parakeet, at its end | 1 |", told.getvalue())
         self.assertIn("right at a pause and longer at the end: 1, too long at the pause already: 0, never told before the end: 0", told.getvalue())
 
     def test_what_was_too_many(self):
@@ -88,6 +89,7 @@ class Words(unittest.TestCase):
                 w.main([folder])
             self.assertIn("| all | 3 | 2 (66)", told.getvalue())
             self.assertIn("| 1 of 1 | 1 | 0.85 s", told.getvalue())
+            self.assertNotIn("and wrong in the end |", told.getvalue())
             self.assertIn("| one 2 | Karen | a word or two | 0 | thank you | 0 | - | - |", told.getvalue())
             self.assertIn("of 1 calls by name: judged a stop or a wait 1, answered aloud 1, that answer broken off 1", told.getvalue())
             self.assertNotIn("light down", told.getvalue())
