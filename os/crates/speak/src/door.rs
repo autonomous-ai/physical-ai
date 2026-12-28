@@ -249,7 +249,7 @@ pub(crate) fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Re
         rings,
         ring,
         warns,
-        loud: warns && unit != MIND,
+        loud: warns && unit == ACT,
         between: (unit == ACT && body.get("between").and_then(Value::as_bool) == Some(true))
             || (answers_nobody && whose == ActFor::Person),
         speech: sound.is_none(),

@@ -1306,9 +1306,10 @@ impl ActRequest {
         }
     }
 
-    /// Whether it is a warning ([`Self::WARNS`]): it waits for no turn. A skill's or a part's alone.
+    /// Whether it is a warning ([`Self::WARNS`]): it waits for no turn. `pai-skills` alone asks for one, of the smoke skill
+    /// that came with the lamp.
     pub fn warns(&self) -> bool {
-        matches!(self.from, ActFrom::Skill | ActFrom::Part)
+        self.from == ActFrom::Skill
             && self.action.kind == ActionKind::Talk
             && (self.action.args.get(Self::WARNS))
                 .is_some_and(|warns| *warns == serde_json::json!(true))
