@@ -1,0 +1,10 @@
+from 10:07:00 to 18:16:59, 8.2 h: 59590 messages, 56985 windows with scores; it said it can't: {'privacy': 1617, 'warming_up': 951, 'device_gap': 29, 'overloaded': 8}; the record keeps the bus's numbers: no
+1. windows missing: 2 of 56987 (held, bar 1 in 1,000); never sent, by the bus's numbers: 0; {'while it did something': 2}
+2. longest without a break: 3.01 h from 15:16:27 (MISSED, bar 8 h); breaks: 6
+   10:45:46  nothing for 4.5 s, windows missing 0, then: warming_up
+   12:03:00  nothing for 4.0 s, windows missing 0, then: warming_up
+   13:54:23  nothing for 3.2 s, windows missing 0, then: warming_up
+   15:08:12  nothing for 3.0 s, windows missing 0, then: warming_up
+   12:54:51  nothing for 1.0 s, windows missing 1, then: it goes on
+   15:16:26  nothing for 1.0 s, windows missing 1, then: it goes on
+3. laughs the ears heard while the lamp was quiet: 11, told by the world within 1 s: 11 (held, bar 19 of 20); told with none heard: 0 of 11; windows left out, the lamp spoke near them: 4
