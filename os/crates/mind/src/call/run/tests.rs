@@ -192,6 +192,12 @@ impl Lamp {
     }
 }
 
+/// Of a message told once. On the lamp the speaker tells every 20 ms what it played, and each counts for 200 ms: one that stood
+/// for a whole answer was too old on a busy machine before the judge had read it, and the lamp hadn't been speaking then.
+fn told_whole(declared: pai_bus::Declaration) -> pai_bus::Declaration {
+    declared.lasting(Duration::from_secs(10))
+}
+
 impl Drop for Lamp {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
@@ -837,7 +843,11 @@ async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
     let mut hearing = says(HearingHeard::TOPIC, &HearingHeard::declaration(), "hear");
     let mut read = says(HearingWord::TOPIC, &HearingWord::declaration(), "hear");
     let mut saying = says(VoiceSaying::TOPIC, &VoiceSaying::declaration(), "speak");
-    let mut played = says(SpeakerPlayed::TOPIC, &SpeakerPlayed::declaration(), "sound");
+    let mut played = says(
+        SpeakerPlayed::TOPIC,
+        &told_whole(SpeakerPlayed::declaration()),
+        "sound",
+    );
     let story_us = monotonic_us();
     let piece = json!({"of": "say-1", "at": 0, "words": "and then the little fox", "from": 0, "to": 48_000});
     saying.publish_json(story_us, &piece).unwrap();
@@ -908,9 +918,17 @@ async fn its_voice_that_began_behind_the_last_sound_of_a_line_is_asked_about() {
         let says = |topic: &str, of: &pai_bus::Declaration, who: &str| {
             bus.publisher_declared(topic, of, who).unwrap()
         };
-        let mut turns = says(HearingTurn::TOPIC, &HearingTurn::declaration(), "hear");
+        let mut turns = says(
+            HearingTurn::TOPIC,
+            &told_whole(HearingTurn::declaration()),
+            "hear",
+        );
         let mut saying = says(VoiceSaying::TOPIC, &VoiceSaying::declaration(), "speak");
-        let mut played = says(SpeakerPlayed::TOPIC, &SpeakerPlayed::declaration(), "sound");
+        let mut played = says(
+            SpeakerPlayed::TOPIC,
+            &told_whole(SpeakerPlayed::declaration()),
+            "sound",
+        );
         let start_us = monotonic_us() - 2_500_000;
         let turn = |state: &str, since_us: u64| json!({"line": "l-1", "state": state, "since_us": since_us});
         turns
@@ -969,9 +987,17 @@ async fn its_voice_that_went_on_behind_the_last_sound_is_asked_about_whole() {
         let says = |topic: &str, of: &pai_bus::Declaration, who: &str| {
             bus.publisher_declared(topic, of, who).unwrap()
         };
-        let mut turns = says(HearingTurn::TOPIC, &HearingTurn::declaration(), "hear");
+        let mut turns = says(
+            HearingTurn::TOPIC,
+            &told_whole(HearingTurn::declaration()),
+            "hear",
+        );
         let mut saying = says(VoiceSaying::TOPIC, &VoiceSaying::declaration(), "speak");
-        let mut played = says(SpeakerPlayed::TOPIC, &SpeakerPlayed::declaration(), "sound");
+        let mut played = says(
+            SpeakerPlayed::TOPIC,
+            &told_whole(SpeakerPlayed::declaration()),
+            "sound",
+        );
         let start_us = monotonic_us() - 2_500_000;
         let turn = |state: &str, since_us: u64| json!({"line": "l-1", "state": state, "since_us": since_us});
         turns
@@ -2257,6 +2283,70 @@ async fn a_word_it_cannot_use_is_no_model_out_of_reach() {
     assert_eq!(other.finished, Finished::NotKnown);
     let (_, next) = paused_in(&mut lamp, &mut pauses, "l-2").await;
     assert_eq!((next.line.as_str(), next.finished), ("l-2", Finished::No));
+}
+
+/// Answers each question by what it is, whichever comes first, and keeps them.
+struct ByQuestion(&'static str, std::sync::Mutex<Vec<String>>);
+
+impl Model for ByQuestion {
+    fn ask(&self, ask: crate::model::Ask) -> tokio::sync::mpsc::Receiver<crate::model::Piece> {
+        let goes_on = ask.what == "whether it goes on with the line before";
+        let says = if goes_on { self.0 } else { "lamp" };
+        if goes_on {
+            self.1
+                .lock()
+                .unwrap()
+                .push(ask.messages[1]["content"].to_string());
+        }
+        Scripted::new(vec![Turn::says(&[says])]).ask(ask)
+    }
+}
+
+/// While the first half of a question is answered its rest comes as a line of its own, with no number for its voice. At its pause
+/// the words are asked, once, and at its end the voice is told that the answer stays only where they are no rest (29 Dec, #13080).
+#[tokio::test]
+async fn whether_a_line_is_the_rest_of_one_that_is_answered_is_known_by_its_end() {
+    for (says, words, stays) in [
+        ("yes", "to walk on the moon", None),
+        ("no", "the printer is out of paper", Some("l-1")),
+    ] {
+        let judge = Arc::new(ByQuestion(says, std::sync::Mutex::default()));
+        let talker = Scripted::new(vec![Turn::says(&["Neil Armstrong."])]);
+        // Counted on the judge's own model, it is asked of that one and not of the talk's.
+        let talks = Arc::new(ByQuestion("perhaps", std::sync::Mutex::default()));
+        let mut lamp = Lamp::judged_by(
+            &format!("rest-{says}"),
+            Some(judge.clone()),
+            Some(talks.clone()),
+            Some(talker),
+        );
+        let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+        lamp.room();
+        let mind = lamp.mind.clone().unwrap();
+        let first = crate::Line {
+            start_us: 1,
+            ..crate::tests::line("l-1", "who was the first person?")
+        };
+        let _answers = mind.answers_to(&first);
+        paused_in(&mut lamp, &mut pauses, "l-2").await;
+        let asked = judge.1.lock().unwrap().len();
+        assert_eq!(asked, 1, "at the pause");
+        pause_with(&mut lamp, "l-2", None, words);
+        while judge.1.lock().unwrap().len() < 2 || mind.may_be_a_rest("l-2") {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        lamp.says("l-2", words);
+        assert!(lamp.settled("l-2").await.called.open);
+        let mut told = None;
+        while let Some(said) = pauses.recv(Duration::ZERO).unwrap() {
+            told = told.or(said.parse::<CallPause>().unwrap().leaves);
+        }
+        assert_eq!(told.as_deref(), stays, "{words}");
+        let asked = judge.1.lock().unwrap().clone();
+        assert_eq!(asked.len(), 2, "at its end it was known: {asked:?}");
+        assert!(asked[1].contains("who was the first person?") && asked[1].contains(words));
+        assert!(talks.1.lock().unwrap().is_empty());
+    }
 }
 
 /// The line was over with the same words before the model failed on them: it is asked once more, with

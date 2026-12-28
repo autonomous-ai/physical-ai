@@ -140,7 +140,8 @@ Then the line is open since before the call and grows quiet for nobody, so no pa
 
 **A "middle" about words that the line won't have.** The lines of a talk are heard twice at the same time: in pieces, asked at each
 pause, for whoever needs words there, and in one piece, asked once at the end, whose words are the line's if they went on after a
-pause. A noise can have a word in the pieces and none in one piece. Then the judge may say "in the middle" again and again of
+pause. Where nobody speaks again after a pause, the words are those of that pause: what a reader that says no times has behind it, it made of a
+noise. A noise can have a word in the pieces and none in one piece. Then the judge may say "in the middle" again and again of
 words that will be gone (13 times in 7 s on the lamp, 27 Dec, and an answer stood still for it). So after its "no" the line is
 held no longer once the reading in one piece has listened up to their last speech and never had a word, not even one that went
 again: how it sounded decides, as where there are no words. A reader that isn't there yet says nothing of it, and the line is held

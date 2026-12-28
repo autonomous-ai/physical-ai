@@ -882,6 +882,19 @@ fn tell_pause(pauses: &mut Publisher, asking: Option<&Asking>, said: &CallPause,
     let _ = pauses.publish_json(now_us, said);
 }
 
+/// Asks whether `line` is the rest of the one that is being answered ([`crate::behind`]).
+fn ask_if_it_is_the_rest(
+    asking: Option<&Asking>,
+    answering: Option<&Answering>,
+    line: &HearingLine,
+) {
+    if let Some((asking, (mind, _))) = asking.zip(answering) {
+        // Counted on the judge's own model, not on the talk's.
+        let asked = (Arc::clone(&asking.model), &asking.runtime);
+        aloud::ask_if_it_is_the_rest(mind, line.clone(), asked);
+    }
+}
+
 /// Tells the voice whose answer `line`, which is over, leaves alone, if one is under way ([`crate::behind`]).
 fn tell_what_it_leaves(
     pauses: &mut Publisher,
@@ -1520,6 +1533,8 @@ pub fn serve(
         }
         for pause in call.pauses_to_ask() {
             let (line, until_us) = (&as_seen(bus, pause.line.clone()), pause.until_us);
+            // By its end it is known then, and nobody waits for it.
+            ask_if_it_is_the_rest(asking, answering, line);
             let sounds = call.sounds(&line.line);
             let (from_us, to_us) = said_from(line, now_us);
             let saying = own.between(from_us, to_us);
@@ -1640,6 +1655,7 @@ pub fn serve(
         }
         // Before anybody has judged whom it was for: an answer owed to somebody else waits for that no longer.
         for line in over.iter().filter(|line| line.r#final) {
+            ask_if_it_is_the_rest(asking, answering, line);
             tell_what_it_leaves(&mut pauses, answering, line, now_us);
         }
         settled.coming.retain(|(line, _)| call.knows(&line.line));
