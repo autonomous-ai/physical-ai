@@ -16,13 +16,14 @@ This text (28 Dec, 03:24): 20, 19 and 6 of 8, 0.61 s in the middle, 2.1 nine tim
 
 `asked`: 20 real wishes, half of them without its name, some put as a question or a complaint, some badly heard.
 `nobody asked`: 20 lines that sound like one. The first three are like those of the lamp. All lines are invented.
-The model thinks a little first (THINKS=none: not at all). 64 calls, one word each; ONLY=while: the sixteen for a while, three times each. Their bars, set before the run: asked 27 of 30, not asked 16 of 18. Two in a row without an answer end the count, a refusal
+The model thinks a little first (THINKS=none: not at all). 64 calls, one word each; `did_they_ask.py while`: the sixteen for a while, three times each. Their bars, set before the run: asked 27 of 30, not asked 16 of 18. Two in a row without an answer end the count, a refusal
 at once. Bars: asked 19 of 20 (a no costs them one question back), nobody asked 18 of 20 (a yes stays for good), and all of the first three; of the eight
 fresh ones 7."""
 import json
 import os
 import re
 import signal
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -30,7 +31,7 @@ from pathlib import Path
 
 QUESTION = (Path(__file__).parents[3] / "crates/mind/src/asked_for.md").read_text().rstrip()
 THINKS = os.environ.get("THINKS", "low")
-ONLY = os.environ.get("ONLY", "")
+ONLY = sys.argv[1] if len(sys.argv) > 1 else ""
 FIRST_S, WITHIN_S, MOST_OUT = 60, 20, 20 if THINKS == "none" else 1_500
 USED = {"calls": 0, "in": 0, "out": 0}
 L = "you"
