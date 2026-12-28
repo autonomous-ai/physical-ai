@@ -7,7 +7,7 @@ D,OUT,PIECE,UNTIL=sys.argv[1]+'/',sys.argv[2],sys.argv[3],sys.argv[4]; Q=r.Q; QN
 M=[m for m in json.load(open(D+'plan.json')) if m['piece']==PIECE]; random.Random(1228).shuffle(M); n=collections.Counter(); C=[]
 for m in M:
     if n[m['voice']]<25 and 'libri' not in m['voice']: n[m['voice']]+=1; C.append(m)
-J=[(m,w,h) for m in C for w,h in(('nova',1),('nova',0),('parakeet',1))]
+J=[(m,w,h) for m in C for w,h in(('nova',1),('nova',0),('parakeet',1)) if h or PIECE=='2.03']
 done={(x['file'],x['who'],x['hint']) for x in map(json.loads,open(OUT))} if os.path.exists(OUT) else set()
 import urllib.parse
 def one(j):
