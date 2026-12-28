@@ -881,6 +881,46 @@ async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
     );
 }
 
+/// "Stop" by the quicker reader's words ends the story, and the better reading that follows asks nothing more.
+#[tokio::test]
+async fn a_stop_word_is_known_by_its_first_reading() {
+    let model = Scripted::new(vec![Turn::says(&["stop"])]);
+    let mut lamp = Lamp::new("first", Some(model.clone()));
+    lamp.room();
+    let bus = lamp.bus.clone();
+    let says = |topic: &str, of: &pai_bus::Declaration, who: &str| {
+        bus.publisher_declared(topic, of, who).unwrap()
+    };
+    let mut known = bus.subscribe(StopSettled::TOPIC, "test").unwrap();
+    let mut stops = says(StopHeard::TOPIC, &StopHeard::declaration(), "stop");
+    let mut hearing = says(HearingHeard::TOPIC, &HearingHeard::declaration(), "hear");
+    let mut read = says(HearingWord::TOPIC, &HearingWord::declaration(), "hear");
+    let word_us = monotonic_us();
+    hearing
+        .publish_json(monotonic_us(), &json!({"until_us": word_us - 1}))
+        .unwrap();
+    let heard = json!({"score": 0.9, "ago_ms": 0, "word_us": word_us, "over": {"words": true}});
+    stops.publish_json(monotonic_us(), &heard).unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let mut around = json!({"word_us": word_us, "from_us": word_us - 2_000_000, "until_us": word_us,
+        "words": "little stop fox", "first": true});
+    read.publish_json(monotonic_us(), &around).unwrap();
+    until(&mut known, word_us).await;
+    let said = lamp.verdicts.recv(Duration::ZERO).unwrap().unwrap();
+    let said = said.parse::<CallVerdict>().unwrap();
+    assert_eq!(
+        (said.kind, said.ended_us),
+        (Some(CallKind::Stop), Some(word_us))
+    );
+    around["first"] = false.into();
+    around["words"] = "little top fox".into();
+    lamp.room();
+    read.publish_json(monotonic_us(), &around).unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(model.asked().len(), 1);
+    assert!(lamp.verdicts.recv(Duration::ZERO).unwrap().is_none());
+}
+
 /// The better words at a pause aren't how the line's second reading went: more may be said, and it is over later.
 #[test]
 fn better_words_at_a_pause_end_no_line() {

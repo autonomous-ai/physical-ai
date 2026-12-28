@@ -406,9 +406,11 @@ pub(crate) fn waits(
     };
     let before = || list.iter().rev().filter(|entry| entry.at_us <= over_us);
     let (asked_us, said) = before().find_map(|entry| Some((entry.at_us, entry.said.as_ref()?)))?;
-    // A line that had begun as the lamp was still asking says nothing to its question.
+    // A line that had begun as the lamp was still asking says nothing to its question. Nor does one begun after `line`: that is
+    // asked about once more when its better words are there, and somebody else has often spoken by then.
     let somebody_spoke = before().any(|entry| {
         entry.since_us >= asked_us
+            && entry.since_us < line.start_us
             && entry.r#ref.as_ref() != Some(&line.line)
             && (entry.heard.as_ref()).is_some_and(|heard| heard.words.is_some())
             && !nobodys(&entry.r#ref)
@@ -1399,6 +1401,7 @@ mod tests {
             line
         };
         let itself = heard(101, "l-9", open.clone());
+        let after_it = heard(102, "l-10", serde_json::json!({"open":false}));
         let answered = heard(95, "l-1", open);
         let spoke = asked("Here is one. Listen.", false);
         let cut = asked("Which tale would you like?", true);
@@ -1416,6 +1419,12 @@ mod tests {
                 Some(Some(12)),
             ),
             (serde_json::json!([question, itself]), None, Some(Some(12))),
+            (
+                serde_json::json!([question, after_it]),
+                None,
+                Some(Some(12)),
+            ),
+            (serde_json::json!([question, others, after_it]), None, None),
             (
                 serde_json::json!([question, its_own, itself]),
                 None,

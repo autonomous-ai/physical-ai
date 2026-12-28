@@ -1014,7 +1014,7 @@ pub fn turn_skills(skills: &[(String, String)], by_itself: &[(String, String)]) 
                 "skills": {"type": "array", "items": {"type": "string", "enum": names},
                     "description": "all that fit"},
                 "to": {"type": "string", "enum": pai_msgs::SkillTurn::WORDS,
-                    "description": "left out to see how it stands"},
+                    "description": "off_until_tomorrow for \"not today\"; left out to see how it stands"},
             }, "required": ["skills"]}),
         )
     })

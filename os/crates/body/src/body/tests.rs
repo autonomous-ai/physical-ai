@@ -23018,6 +23018,16 @@ fn held_lift_run_with(
     clip: Option<&'static Clip>,
     prepare: impl FnOnce(&mut Lamp),
 ) -> (BodyReport, Vec<LiftStep>) {
+    held_lift_run_at(&[Duration::from_secs(10)], limits, clip, prepare)
+}
+
+/// The same, the clip asked at each of `asks`.
+fn held_lift_run_at(
+    asks: &[Duration],
+    limits: Limits,
+    clip: Option<&'static Clip>,
+    prepare: impl FnOnce(&mut Lamp),
+) -> (BodyReport, Vec<LiftStep>) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(30));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
@@ -23029,7 +23039,7 @@ fn held_lift_run_with(
     };
     let time = clock.time.clone();
     let seen_at = clock.time.clone();
-    let mut asked_once = false;
+    let mut asked = 0;
     let mut seen = Vec::new();
     let report = run_alive(
         &mut lamp,
@@ -23040,8 +23050,8 @@ fn held_lift_run_with(
         None,
         || Some((Mood::Resting, 0)),
         move || {
-            let due = !asked_once && time.get() >= Duration::from_secs(10);
-            asked_once |= due;
+            let due = asks.get(asked).is_some_and(|at| time.get() >= *at);
+            asked += usize::from(due);
             Asked {
                 gesture: due.then_some(clip).flatten(),
                 ..Asked::default()
@@ -23164,6 +23174,160 @@ fn a_hand_in_a_move_is_still_given_way_to_and_said() {
         assert!(step.2[2].abs_diff(held_at) <= STALL_SLACK, "{step:?}");
         assert!(step.2[0].abs_diff(pose) <= STOOD_JITTER, "{step:?}");
     }
+}
+
+/// A nod: down 110 counts, then up 90, and back.
+static NOD_BOTH_WAYS: Clip = Clip {
+    name: "nod_both_ways",
+    step_ms: 200,
+    frames: &[
+        [0; 5],
+        [40, 0, 0, 0, 0],
+        [80, 0, 0, 0, 0],
+        [110, 0, 0, 0, 0],
+        [80, 0, 0, 0, 0],
+        [40, 0, 0, 0, 0],
+        [0; 5],
+        [-40, 0, 0, 0, 0],
+        [-70, 0, 0, 0, 0],
+        [-90, 0, 0, 0, 0],
+        [-70, 0, 0, 0, 0],
+        [-40, 0, 0, 0, 0],
+        [0; 5],
+    ],
+};
+
+/// The most the pitch's goal may change in one step of these moves: their
+/// steepest frame is 40 counts in 200 ms, 4 a step, and the pose under them
+/// eases at 120 a second, 2.4 a step.
+const NO_JUMP: u16 = 8;
+
+/// A standing head that ends 30 counts short of the pose asked of it is told
+/// to stop pushing at rest, and held there. A move is laid over that place: on
+/// a standing lamp on 28 December every nod of 15 acts was lost for 25
+/// minutes, the pitch's goal not changing by one count. After it the head is
+/// held where it was, and has not been pushed at its end again.
+#[test]
+fn a_head_held_at_rest_still_nods_and_is_held_there_again() {
+    let end = 1_930;
+    let (report, moved) = move_over_a_rest_hold(&NOD_BOTH_WAYS, end);
+    assert_eq!(report.stalls[0], 1, "{report:?}");
+    let goals = || moved.iter().map(|step| step.1[0]);
+    let (low, high) = (goals().min().unwrap(), goals().max().unwrap());
+    assert!(high >= end + 100, "never nodded down: {low}..{high}");
+    assert!(low <= end - 80, "never asked up: {low}..{high}");
+    assert!(
+        moved.iter().any(|step| step.2[0] >= end + 90),
+        "the head itself never went"
+    );
+}
+
+/// A move that holds the head up past its end is told to stop pushing there,
+/// and the hold made at rest is kept under that one: on the move's return the
+/// goal eases back to it, with no jump and no third push.
+#[test]
+fn a_move_that_presses_at_the_end_leaves_the_rest_hold_as_it_was() {
+    let end = 1_930;
+    let (report, moved) = move_over_a_rest_hold(&HELD_LIFT, end);
+    assert!(
+        moved.iter().any(|step| step.1[0] <= end - 80),
+        "never asked up"
+    );
+    let pressed = moved
+        .iter()
+        .filter(|step| step.1[0] + STALL_SLACK < end)
+        .count();
+    assert!(
+        pressed <= usize::from(STALL_STEPS) * 2,
+        "{pressed}: {report:?}"
+    );
+}
+
+/// `clip` over a standing head told at rest to stop pushing at `end`, where it
+/// can lift no farther: the report and the move's steps. Checked for any clip:
+/// held at `end` before it and again from a second after it, and no jump of
+/// the goal in between but the one a stall in the move makes, to where the
+/// head is.
+fn move_over_a_rest_hold(clip: &'static Clip, end: u16) -> (BodyReport, Vec<LiftStep>) {
+    // The first ask stands the lamp up; the head then pushes at its end.
+    let asks = [10, 22].map(Duration::from_secs);
+    let (report, seen) = held_lift_run_at(&asks, gesture_limits(), Some(clip), |lamp| {
+        lamp.heavy = None;
+        lamp.floor = Some((PITCH, f32::from(end), 130));
+    });
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let first = seen
+        .iter()
+        .position(|step| step.0 >= asks[1] && step.4.is_some())
+        .unwrap();
+    let last = seen.iter().rposition(|step| step.4.is_some()).unwrap();
+    assert!(seen[first - 1].4.is_none(), "still in the first move");
+    assert_eq!(seen[first - 1].1[0], end, "held before the move");
+    let running = seen
+        .iter()
+        .rposition(|step| step.0 < Duration::from_secs(30))
+        .unwrap();
+    for pair in seen[first - 1..running].windows(2) {
+        let told_to_stop = pair[1].1[0] == end;
+        assert!(
+            told_to_stop || pair[0].1[0].abs_diff(pair[1].1[0]) <= NO_JUMP,
+            "{pair:?}"
+        );
+    }
+    let settled = seen[last].0 + Duration::from_secs(1);
+    for step in seen[..running].iter().filter(|step| step.0 > settled) {
+        assert_eq!(step.1[0], end, "{step:?}");
+    }
+    (report, seen[first..=last].to_vec())
+}
+
+/// A hold made at rest has a move laid over it, and outlasts it; so has one a
+/// hand made in an earlier move, but not in the move the hand stopped. One made
+/// in a move ends with it, and leaves the rest's.
+#[test]
+fn a_move_is_laid_over_a_hold_made_before_it() {
+    let at = |position: u16, load: u16| Sample {
+        position,
+        load,
+        temperature: 40,
+        status: 0,
+    };
+    let wake = WAKE_COUNTS as u16;
+    let mut stall = Stall::default();
+    let press = |stall: &mut Stall, goal: u16, moving: Option<u16>| {
+        (0..=STALL_STEPS).any(|_| stall.step(goal, at(1_652, 130), 1_637, moving))
+    };
+    assert!(press(&mut stall, 1_637, None));
+    assert_eq!(stall.holding(1_637, None), Some(1_652));
+    assert!(stall.pins());
+    assert_eq!(stall.way(1_637, false), None);
+    // A move: the way stays at the hold, and the goal is the move's.
+    assert_eq!(stall.way(1_637, true), Some(1_652));
+    assert_eq!(stall.holding(1_637, Some(1_737)), Some(1_652));
+    assert!(!stall.pins());
+    // The move presses at the end and is held there itself.
+    assert!(press(&mut stall, 1_552, Some(1_537)));
+    assert!(stall.with_move && stall.pins());
+    assert_eq!(stall.holding(1_637, Some(1_537)), Some(1_652));
+    // Let go on its return, onto the hold made at rest, which it eases to.
+    assert_eq!(stall.holding(1_637, Some(1_537 + wake)), Some(1_652));
+    assert!(!stall.with_move && !stall.pins());
+    assert_eq!(stall.way(1_637, false), Some(1_652));
+    // Until something else is wanted of the pose.
+    assert_eq!(stall.way(1_637 + wake, true), None);
+    assert_eq!(stall.holding(1_637 + wake, None), None);
+    // Stopped by a hand in a move: that move is not laid over it, the next is.
+    let mut stall = Stall::default();
+    for _ in 0..50 {
+        assert!(!stall.step(2_044, at(2_044, 30), 2_044, Some(2_044)));
+    }
+    assert!((0..=STALL_STEPS).any(|_| stall.step(2_044, at(2_030, 120), 2_044, Some(2_104))));
+    assert!(stall.carried);
+    assert_eq!(stall.way(2_044, true), None);
+    assert_eq!(stall.holding(2_044, Some(2_000)), Some(2_030));
+    assert!(stall.pins());
+    assert_eq!(stall.holding(2_044, None), Some(2_030));
+    assert_eq!(stall.way(2_044, true), Some(2_030));
 }
 
 /// A stall with no move is held on what is wanted of the joint alone, as

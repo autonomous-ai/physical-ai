@@ -335,6 +335,11 @@ fn private_timer_receipt_without_a_wall_clock_knows_the_duration_only() {
     let two = a.call("set_timer", json!({"text":"Toast","seconds":60}));
     let next = two["result"][tools::TELL_THEM].as_str().unwrap();
     assert!(next.contains(tools::NO_CLOCK), "{two}");
+    let before = &two["result"][tools::STILL_RUNNING][0];
+    assert!(
+        before["id"].is_u64() && before["rings_at"].is_null(),
+        "{two}"
+    );
     let list = a.call("list_reminders", json!({}));
     assert!(list["result"]["items"][0].get("set_unix_ms").is_none());
 }
@@ -1971,25 +1976,32 @@ fn a_timer_retry_is_scoped_to_its_line_and_what_that_line_asked_for() {
         caller(Some(BO), false),
     );
     assert_eq!(bo["result"]["status"], "committed", "{bo}");
-    // Another length: set, with the first named beside it.
+    // Another length in the same line: they want both, and nothing is told as left over.
     let other = ask("a-3", "Drink water", 120);
     assert_eq!(other["result"]["status"], "committed", "{other}");
+    for none in [tools::STILL_RUNNING, tools::TELL_THEM] {
+        assert!(other["result"][none].is_null(), "{other}");
+    }
+    // From another line it is told, each with what runs from before.
+    let later_line = |line: &str, seconds: u64| {
+        let set = actions.raw(json!({
+            "op":"call","name":"set_timer","cause":line,"caller":ann,"id":line,
+            "args":{"text":"Eggs","seconds":seconds}
+        }));
+        set["result"].clone()
+    };
+    let eggs = later_line("l-2", 300);
+    assert!(eggs[tools::TELL_THEM].is_null(), "{eggs}");
+    let two = later_line("l-3", 60);
+    assert_eq!(two[tools::STILL_RUNNING][0]["id"], eggs["id"], "{two}");
     assert_eq!(
-        other["result"][tools::STILL_RUNNING][0]["id"],
-        first["result"]["id"],
-        "{other}"
-    );
-    assert_eq!(
-        other["result"][tools::TELL_THEM],
-        "They have two timers \"Drink water\" now: this one, and the one from before still runs. Tell them that, and ask \
+        two[tools::TELL_THEM],
+        "They have two timers \"Eggs\" now: this one, and the one from before still runs. Tell them that, and ask \
          whether the one from before should go."
     );
-    assert!(
-        other["result"]["message"].is_null(),
-        "not only saved: {other}"
-    );
-    let third = ask("a-4", "Drink water", 60);
-    let told = third["result"][tools::TELL_THEM].as_str().unwrap();
+    assert!(two["message"].is_null(), "not only saved: {two}");
+    let three = later_line("l-4", 30);
+    let told = three[tools::TELL_THEM].as_str().unwrap();
     assert!(told.starts_with("They have 3 timers"), "{told}");
     // No cause means there is no evidence of a retry.
     let later = actions.call_as(

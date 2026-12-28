@@ -42,8 +42,10 @@ pub enum Sound {
     },
     /// They went on.
     Speaks,
-    /// The lamp was called while somebody else talks: each word of the line is told with its time.
+    /// The lamp was called while somebody else talks: each word of the line is told with its time. `call`: where in its sound that call
+    /// began, when it was just now.
     Beside {
+        call: Option<usize>,
         service: Service,
     },
     /// The line is over, its last speech at `spoke` seconds of its sound.
@@ -283,9 +285,9 @@ pub async fn read(
                         since_name = Some(SinceName::new(service, from));
                         true
                     }
-                    Some(Sound::Beside { service }) => {
+                    Some(Sound::Beside { call, service }) => {
                         following = false;
-                        since_name = Some(SinceName::beside(service, whole.clone(), sound.clone()));
+                        since_name = Some(SinceName::beside(service, whole.clone(), sound.clone(), call));
                         true
                     }
                     Some(Sound::Called) => {
@@ -478,6 +480,32 @@ pub async fn whole_read(whole: &Whole, sound: &[i16]) -> ReadWhole {
         Ok(None) => (Read::Nothing, None, None),
         Err(error) => (Read::Failed, None, Some(error.to_string())),
     }
+}
+
+/// The words of a short piece of `sound` by a live reader that is given all of it at once. None when it has none, or not in the time
+/// that last words are waited for.
+pub async fn read_at_once(service: &Service, sound: &[i16]) -> Option<String> {
+    let by = Instant::now() + LAST_WORDS;
+    let mut live = timeout_at(by, Stream::open(service)).await.ok()?.ok()?;
+    if !live.start_with(sound) {
+        return None;
+    }
+    let mut words = Words::default();
+    let mut rest = Rest::ask(&mut live, &words, sound.len() as f64 / 16_000.0)?;
+    while rest.is == Is::Asked {
+        let Ok(Some(Said::Heard(heard))) = timeout_at(by, live.said()).await else {
+            return None;
+        };
+        let (to, asked_for) = (heard.to, heard.asked_for);
+        words.add(heard);
+        rest.heard(&mut live, &words, to, asked_for);
+    }
+    // Half of what was said can be another word than all of it.
+    if rest.is == Is::Missed {
+        return None;
+    }
+    live.close();
+    words.settled().map(str::to_owned)
 }
 
 /// The words since the lamp's name, when there are more; none when they are heard no longer. Uncalled, never.
