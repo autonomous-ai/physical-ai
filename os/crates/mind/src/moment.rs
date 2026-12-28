@@ -1539,7 +1539,7 @@ impl Mind {
                 Words::Again => Ok(Some(quiet::ASKED_BEFORE)),
                 Words::Unknown => Ok(Some(quiet::MODEL)),
                 // It isn't what it said already: a warning waits for no other question.
-                Words::New | Words::Another if open.danger => Err(Warning),
+                Words::New | Words::Another if open.danger || open.worry => Err(Warning),
                 Words::New | Words::Another => Ok(None),
             }
         };

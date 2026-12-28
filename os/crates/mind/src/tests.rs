@@ -25446,6 +25446,98 @@ async fn a_small_worry_they_left_open_is_not_asked_again() {
     }
 }
 
+/// While two others talk it wishes to "mention the pan", and "somebody may be hurt" is said of that; the wish can wait and tells of no
+/// danger, its finished words do. Being a small worry holds back a repeat of what they left open and nothing else: the fire is a
+/// warning, and a first word about the air is said at their next pause.
+#[tokio::test]
+async fn a_small_worry_said_for_the_first_time_is_not_held_back() {
+    struct Says(&'static str);
+    impl model::Model for Says {
+        fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+            let asked = |n: usize| ask.messages[n]["content"].as_str().unwrap_or_default();
+            let is = |question: &str| asked(0) == question.trim_end();
+            let fire = asked(1).contains("on fire");
+            let answer = if ask.what == "a moment's words" {
+                self.0
+            } else if is(include_str!("may_be_hurt.md"))
+                || is(include_str!("guest.md"))
+                || is(include_str!("need-danger.md")) && fire
+            {
+                "yes"
+            } else if is(include_str!("same_again.md")) {
+                "the bag: no"
+            } else {
+                "no"
+            };
+            let (tx, rx) = mpsc::channel(2);
+            for piece in [model::Piece::Text(answer.into()), model::Piece::Done] {
+                let _ = tx.try_send(piece);
+            }
+            rx
+        }
+    }
+    struct SaidBefore(Value);
+    impl Senses for SaidBefore {
+        fn world(&self) -> Option<Value> {
+            Some(self.0.clone())
+        }
+        fn own_remarks(&self, _: u64) -> Vec<Own> {
+            self.own_lines()
+        }
+        fn own_lines(&self) -> Vec<Own> {
+            vec![Own {
+                ago: Duration::from_secs(600),
+                theirs: false,
+                by: Sayer::default(),
+                text: "Nice bag.".into(),
+                cut: false,
+                as_is: false,
+                of: vec!["s-1".into()],
+                unheard: String::new(),
+            }]
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+    }
+    for (wish, words, heard, warns) in [
+        (
+            "mention the pan",
+            "The pan is on fire!",
+            "Look, the pan!",
+            true,
+        ),
+        (
+            "ask about the air",
+            "Is it stuffy in here?",
+            "My back is sore.",
+            false,
+        ),
+    ] {
+        let at = crate::clock::now_us();
+        let world = json!({"happened": {"n": 7, "entries": [{
+            "kind": "heard", "n": 7, "at_us": at, "since_us": at, "ref": "h-1.2-3", "to_the_lamp": false,
+            "heard": {"words": heard, "faced": false, "called": {"open": false}}
+        }]}});
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        });
+        let mind = Mind::new(
+            Arc::new(Says(words)),
+            Arc::new(SaidBefore(world)),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let talk = json!({"id": "s-7-1", "what": wish});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        let decision = mind.talk_by(talk, by, |_| {}).await;
+        assert!(decision.said, "{wish}: {:?}", decision.quiet);
+        assert_eq!(*stage.said_warns.lock().unwrap(), [warns], "{wish}");
+    }
+}
+
 /// A change in the room can make the same words timely again even without speech.
 #[tokio::test]
 async fn a_room_event_breaks_an_exact_repeat_only_after_the_remark() {
