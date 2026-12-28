@@ -4,6 +4,11 @@ sentence are its ears shut, and who is first, the judge or the talk?
 
     HEAR_URL=... HEAR_KEY=... URL=... KEY=... TALK=... whole.py BIN lines.json OUT [--live] [--only N]
 
+Bars, written before any call: it is asleep in the end in 34 of 34, and in none of the 34 does it say that it isn't listening
+while its ears are open once its answer has ended. A lamp awake in the end is a miss whatever the reason; a run that breaks is
+named and not played again; a miss is a miss. The second bar is judged by somebody who reads all 34 answers, never by words here.
+The times have no bar.
+
 BIN is a folder with the lamp's programs, and a pai-sim that sends the talk's asks and the small questions to WHOLE_PROXY
 (pai-sim.patch beside this file; the lamp's own programs are untouched). It starts one lamp after the other, in a folder of
 its own under OUT, on loopback alone, and stops what it started.
@@ -181,7 +186,7 @@ def one_lamp(count, binaries, port, name, line):
     page = free_port()
     log = open(out / "log", "w")
     ran = subprocess.Popen([f"{binaries}/pai-sim", "run", str(lamp), "--brain", "--full", "--listen", f"127.0.0.1:{page}", f"--kit={page + 1}"], env=env, stdout=log, stderr=log, stdin=subprocess.DEVNULL, cwd=out, start_new_session=True)
-    tap, senses = None, []
+    taps, senses, spoken = [], [], []
     told = lambda: (out / "log").read_text(errors="replace")
     try:
         for _ in range(90):
@@ -191,13 +196,22 @@ def one_lamp(count, binaries, port, name, line):
         else:
             raise RuntimeError("the lamp did not start")
         bus = re.search(re.escape(str(runtime)) + r"/lamp-sim-bus-[a-f0-9]+", told()).group(0)
-        tap = subprocess.Popen([f"{binaries}/pai-bus", "tap", "gate/senses", "--root", bus], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
 
-        def read():
+        def read(tap, take):
             for text in tap.stdout:
-                senses.append((time.time(), '"put_to_sleep"' in text and '"open":false' in text.replace(" ", "")))
+                take(time.time(), text)
 
-        threading.Thread(target=read, daemon=True).start()
+        def sense(at, text):
+            senses.append((at, '"put_to_sleep"' in text and '"open":false' in text.replace(" ", "")))
+
+        def word(at, text):
+            # Told as its last word is over, with what of it was heard.
+            for found in re.finditer(r'"text"\s*:\s*("(?:[^"\\]|\\.)*")', text):
+                spoken.append((at, json.loads(found.group(1))))
+
+        for topic, take in (("gate/senses", sense), ("voice/line", word)):
+            taps.append(subprocess.Popen([f"{binaries}/pai-bus", "tap", topic, "--root", bus], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True))
+            threading.Thread(target=read, args=(taps[-1], take), daemon=True).start()
         time.sleep(15)
         if any(shut for _, shut in senses) or not senses:
             raise RuntimeError("its ears were shut before the wish, or nobody told of them")
@@ -209,12 +223,17 @@ def one_lamp(count, binaries, port, name, line):
         time.sleep(3)
         at = next((at for at, shut in senses if shut), None)
         row["asleep"], row["shut_s"] = at is not None, at and round(at - count.said_at, 2)
+        mine = [(when, text) for when, text in spoken if when > count.said_at]
+        row["heard"] = [{"over_s": round(when - count.said_at, 2), "text": text} for when, text in mine]
+        row["last_word_s"] = mine[-1][0] - count.said_at if mine else None
+        # Below zero: they were shut before its last word was over.
+        row["open_after_s"] = round(at - mine[-1][0], 2) if at and mine else None
     except Exception as error:
         row["fault"] = f"{type(error).__name__}: {str(error)[:200]}"
     finally:
         count.said_at = None
         subprocess.run([f"{binaries}/pai-sim", "stop", str(lamp)], env=env, capture_output=True, timeout=30)
-        if tap:
+        for tap in taps:
             tap.kill()
         try:
             ran.wait(8)
@@ -253,7 +272,8 @@ def main(argv):
                 break
             row = one_lamp(count, binaries, server.server_address[1], f"{one['n']}-{turn}", "Hey Lamp. " + one["line"])
             rows.append(row)
-            print(row["name"], "ASLEEP" if row.get("asleep") else "AWAKE ", row.get("shut_s"), "s | yes first" if row.get("yes_first") else "s | talk first", "|", " / ".join(row["said"])[:110].replace("\n", " "), row.get("fault", ""), flush=True)
+            heard = " / ".join(one["text"] for one in row.get("heard", []))
+            print(row["name"], "ASLEEP" if row.get("asleep") else "AWAKE ", f"ears shut {row.get('shut_s')} s after their sentence, {row.get('open_after_s')} s after its last word |", "yes first" if row.get("yes_first") else "talk first", "|", heard.replace("\n", " "), row.get("fault", ""), flush=True)
     server.shutdown()
     shut = sorted(row["shut_s"] for row in rows if row.get("asleep"))
     known = [ask.get("took_s") for row in rows for ask in row["asks"] if ask.get("who") == "judge" and ask.get("asks") == "the wish"]
@@ -261,6 +281,8 @@ def main(argv):
     print(f"\nasleep in the end: {len(shut)} of {len(rows)}")
     if shut:
         print(f"from the end of their sentence to its ears shut: middle {shut[len(shut) // 2]} s, longest {shut[-1]} s")
+    late = [(row["name"], row["open_after_s"]) for row in rows if (row.get("open_after_s") or 0) > 3]
+    print("ears open for over 3 s after its own last word:", ", ".join(f"{name} {s} s" for name, s in late) or "none")
     print(f"the yes before the talk's first word: {sum(row.get('yes_first', False) for row in rows)} of {len(rows)}")
     if first:
         first.sort()
