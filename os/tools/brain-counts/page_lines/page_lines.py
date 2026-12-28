@@ -71,6 +71,7 @@ def span(found, coarse=False):
 class Bus:
     def __init__(self):
         self.at, self.what = collections.defaultdict(list), collections.defaultdict(list)
+        self.by_joint = collections.defaultdict(list)       # when each joint turned so
         self.joints, self.moves = collections.deque(), []       # the last second of them; and [from, to] of each time one turned by `TURNED` within a second
 
     def take(self, line):
@@ -100,7 +101,11 @@ class Bus:
         self.what["body/joint_states"].append(True)
         while self.joints and not at - 1_000 <= self.joints[0][0] <= at:
             self.joints.popleft()
-        by = max(((abs(a - b), n) for _, one in list(self.joints)[:1] if len(one) == len(stand) for n, (a, b) in enumerate(zip(one, stand))), default=(0, 0))
+        each = [(abs(a - b), n) for _, one in list(self.joints)[:1] if len(one) == len(stand) for n, (a, b) in enumerate(zip(one, stand))]
+        by = max(each, default=(0, 0))
+        for far, joint in each:
+            if far >= TURNED:
+                self.by_joint[joint].append(at)
         if by[0] >= TURNED:
             if self.moves and 0 <= at - self.moves[-1][1] < NEAR_MS:
                 self.moves[-1][1:] = at, max(self.moves[-1][2], by)
@@ -110,6 +115,10 @@ class Bus:
 
     def moved(self, since, until):
         return any(since < begun and ended < until for begun, ended, _ in self.moves)
+
+    def turned_since(self, since, until):
+        """Which joints turned in that time, numbered from 0 as `body/joint_states` has them."""
+        return {joint for joint, times in self.by_joint.items() if bisect.bisect_right(times, since) < bisect.bisect_left(times, until)}
 
     def turned(self):
         """Each turn of a joint: when, how long, how far within a second and which joint, and the act that was under way or had just ended. No act: nobody told it to, and the page, which counts acts, can't know."""
@@ -385,6 +394,12 @@ def check(page, at, bus):
     if ears:
         gates = bus.around("gate/senses", at, 2_000)
         say("that it can't make out sounds", None if not gates else "" if not all(gates) else no_ears(ears[4], span(ears.groups())[0], at, bus))
+    for _, low, says in amiss(page):
+        # The body leaves such a joint alone for two seconds and doesn't say which of its three it was (29 Dec, 5:53: "My arm's stuck"). All three turned since: it can't be so any more.
+        if "resistance" not in says:
+            continue
+        known = low >= 3_000 and bus.around("body/joint_states", at) and at - low >= began
+        say("that a joint met resistance", None if not known or not MET <= bus.turned_since(at - low + 2_000, at) else "each joint it can mean had turned since")
     broken = find(r"Not working in you now: (.*)")
     if broken:
         for part, *told in re.findall(r"(?:^|; )([a-z_ ]+), for " + LONG, broken[1]):
@@ -471,6 +486,31 @@ def pages(record):
     return out, answered
 
 
+MET = {0, 3, 4}        # base yaw, head roll, head pitch: `pai-body` says of these alone that one met resistance
+
+
+def amiss(page):
+    """[(part, for how many ms, its own words)] of what is told as working, but not as it should."""
+    line = next((one.split(": ", 1)[1] for one in page.split("\n") if one.startswith("Working in you, but not as it should: ")), "")
+    for told in re.split(r"; (?=\w+, for \d)", line):
+        found = re.match(r"(\w+), for " + LONG + r"(?:: (.*?))?\.?$", told)
+        if found:
+            yield found[1], span(found.groups()[1:4])[0], found[5] or ""
+
+
+def told_amiss(mine, bus, shift):
+    """Each telling once, by its last page: from when to when, and which joints had turned meanwhile."""
+    last = {}
+    for at, _, text in mine:
+        for part, low, says in amiss(text):
+            begun = next((key for key in last if key[0] == part and abs(key[1] - (at - low)) < 5_000 + low // 10), (part, at - low))
+            pages = last[begun][0] + 1 if begun in last else 1
+            last[begun] = pages, at, low, says
+    for (part, _), (pages, at, low, says) in last.items():
+        joints = sorted(joint + 1 for joint in bus.turned_since(at + shift - low + 2_000, at + shift))
+        yield at, part, low // 1000, pages, re.sub(r"\d+", "N", says)[:90], ", ".join(map(str, joints)) or "none"
+
+
 def show(name, mine, bus, shift):
     seen, wrong, open_, stretch, bad = collections.Counter(), collections.defaultdict(collections.Counter), collections.Counter(), collections.defaultdict(list), 0
     unrecorded = sum(bus.recorded(at + shift) is None for at, _, _ in mine)
@@ -507,6 +547,10 @@ def show(name, mine, bus, shift):
     if down:
         print("\n| told as not working, and was at work | part | for | in its own words | what it last said of itself | what the whole's health last said of it | its topic had been coming for |\n|---|---|---|---|---|---|---|")
         print("\n".join(down[:40]))
+    off = list(told_amiss(mine, bus, shift))
+    if off:
+        print("\n| told as not as it should be, last at | part | s | pages | in its own words | joints that turned meanwhile (1 base, 4 roll, 5 pitch of the head) |\n|---|---|---:|---:|---|---|")
+        print("\n".join(f"| {clock(at)}:{at // 1000 % 60:02} | {part} | {long} | {pages} | {says} | {joints} |" for at, part, long, pages, says, joints in off[:40]))
     print(f"\n**Bars:** wrong more than 5 in 100: {', '.join(sorted(over, key=share, reverse=True)) or 'none'}. Pages with at least one wrong line: {bad} of {len(mine) - unrecorded}, "
           f"{'met' if bad * 5 <= len(mine) - unrecorded else 'MISSED'} (1 in 5).")
 
@@ -623,6 +667,17 @@ def test():
     near = list(closer("x\nYour body: folded, 0% up, for 1 min.\nYou spoke last, 5 min ago, and nobody has answered yet.", t + 1_340_000, bus))
     assert near == ["| for 1 min | folded since 30.0 s ← before that standing |", "| last, 5 min | played `d` from 1145.0 to 1145.0 s before; its line: never told |"], near
     show("a test", [(t + 1_100_000, "r-1", "A new moment (clock).\nSomeone has been here with you for 18 min.")] * 60, bus, 0)
+    # Its base, roll and pitch turn in turns behind 1410 s: by 1418 s none of them can be stuck since 1408 s; at 1413 s one still can.
+    for n in range(300):
+        s_ = 1400 + n / 10
+        send(s_, "body/joint_states", position=[0.4 * (s_ > 1411), 0, 0, 0.4 * (s_ > 1414), 0.4 * (s_ > 1416)])
+        send(s_, "gate/senses", open=True)
+    met = "Working in you, but not as it should: body, for {} s: a joint met resistance and stopped pushing, 1 time in the last minute; memory, for 2 min."
+    bus.settle()
+    assert list(amiss(met.format(9))) == [("body", 9_000, "a joint met resistance and stopped pushing, 1 time in the last minute"), ("memory", 120_000, "")]
+    assert of(1418, met.format(10), "that a joint met resistance") == "each joint it can mean had turned since" and of(1413, met.format(5), "that a joint met resistance") is None
+    pages_ = [(t + 1_413_000, 0, met.format(5)), (t + 1_418_000, 0, met.format(10))]
+    assert [(part, long, count, joints) for _, part, long, count, _, joints in told_amiss(pages_, bus, 0)] == [("body", 10, 2, "1, 4, 5"), ("memory", 120, 2, "1, 4, 5")], list(told_amiss(pages_, bus, 0))
     print("\nok")
 
 
