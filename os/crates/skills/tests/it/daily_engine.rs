@@ -80,7 +80,7 @@ fn disabled_skills_are_validated_but_never_started_or_offered() {
 
 #[test]
 fn core_bedtime_manifest_is_enabled_and_has_no_model_function() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/bedtime-morning");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/bedtime-morning");
     let skill = load(&path).unwrap();
     // On in the product since #5753.
     assert!(skill.enabled);
@@ -727,7 +727,7 @@ fn relative_lights_and_resettles_are_checked_at_load() {
 /// Synthetic presentation for the generic daily and yields_to engine tests.
 /// The product now supplies only limits.
 fn bedtime_morning(root: &Path) -> Skill {
-    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/bedtime-morning");
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/bedtime-morning");
     let folder = root.join("bedtime-morning");
     fs::create_dir_all(&folder).unwrap();
     fs::copy(from.join("SKILL.md"), folder.join("SKILL.md")).unwrap();

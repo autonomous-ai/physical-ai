@@ -153,6 +153,9 @@ pub struct Gate {
     /// anybody is: nothing nobody asked for
     /// is shown or said ([`unasked`]).
     pub in_need: bool,
+    /// It is the quiet night that its owner set (`world/state`'s `quiet_hours`): the lamp says nothing by itself
+    /// ([`says_by_itself`]).
+    pub quiet_night: bool,
     /// Nobody is there, by `world/state`'s own word. Not known, as with the camera closed, isn't nobody: words for
     /// whoever is there are said then ([`ActRequest::only_if_here`]).
     pub nobody: bool,
@@ -3013,6 +3016,14 @@ fn unasked(request: &ActRequest) -> bool {
     by_itself && !by_a_person(request) && !request.answers_a_call() && !request.owed()
 }
 
+/// What the lamp's own minds and skills would say though nobody asked: a remark, a hello, a skill's line. A computer or a
+/// program somebody set to work goes on telling what comes of it. What the thinking has to say goes to `pai-mind`, which
+/// keeps it but for a danger ([`unasked`]).
+fn says_by_itself(request: &ActRequest) -> bool {
+    let ours = !matches!(request.from, ActFrom::Computer | ActFrom::Program);
+    ours && request.action.kind == ActionKind::Talk && unasked(request)
+}
+
 /// What a skill, a part of the lamp, a computer or a program has to say by itself, a reminder or a warning: it waits
 /// its turn. It is owed ([`ActFor::Owed`]), as the voice weighs it, but a program's, which nobody has weighed.
 fn a_line(request: &ActRequest) -> bool {
@@ -3058,6 +3069,9 @@ pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     // It says no more than that: why it is held stays on the lamp.
     if gate.in_need && unasked(request) {
         return Some("held");
+    }
+    if gate.quiet_night && says_by_itself(request) {
+        return Some("quiet_night");
     }
     if gate.nobody && request.only_if_here() {
         return Some("world_holds");
@@ -3172,6 +3186,7 @@ mod tests {
             head_elsewhere: false,
             head_plays: None,
             in_need: false,
+            quiet_night: false,
             nobody: false,
         }
     }
@@ -3276,6 +3291,38 @@ mod tests {
             own("thought", "talk", "tell them that the pan is on fire"),
         ] {
             assert_eq!(held(&goes, &in_need), None, "{goes:?}");
+        }
+    }
+
+    /// In the quiet night that its owner set it says nothing by itself. It answers, tells what somebody set or asked for, and
+    /// what comes of a computer's work; and it still moves and lights up.
+    #[test]
+    fn in_their_quiet_night_it_says_nothing_by_itself() {
+        let night = Gate {
+            quiet_night: true,
+            ..open()
+        };
+        let own = |from: &str, kind: &str, what: &str| req("a-1", "a", from, kind, what);
+        for unasked in [
+            own("talk", "talk", "hello"),
+            own("skill", "talk", "Fancy a stretch?"),
+        ] {
+            assert_eq!(held(&unasked, &night), Some("quiet_night"), "{unasked:?}");
+            assert_eq!(held(&unasked, &open()), None, "by day: {unasked:?}");
+        }
+        let mut answer = own("talk", "talk", "answer");
+        answer.action.answers = Some("l-1".into());
+        let mut reminder = own("talk", "talk", "a reminder");
+        reminder.asked_by = Some("l-1".into());
+        for goes in [
+            answer,
+            reminder,
+            own("computer", "talk", "The build is done."),
+            own("thought", "talk", "tell them that the pan is on fire"),
+            own("thought", "act", "happy_wiggle"),
+            own("thought", "light", "blue"),
+        ] {
+            assert_eq!(held(&goes, &night), None, "{goes:?}");
         }
     }
 
