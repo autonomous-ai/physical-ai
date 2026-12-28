@@ -1,0 +1,50 @@
+NO  today · act-it-out · 'Do a cat waking up.' ·  '[feel playful] Okay! *stretches out big and yawns* ... *blinks slowly* ... Mrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr'
+ok  told · act-it-out · 'Do a cat waking up.' · [['start_skill', {'skill': 'act-it-out', 'task': 'Do a cat waking up.'}]] ''
+NO  today · act-it-out · 'Play a tired old man for me.' ·  "[feel curious] *coughs* Oh, hello there. Yeah, it's me. Just... don't mind if I do, my knees are acting up again. What can I do for ya, kid?"
+ok  told · act-it-out · 'Play a tired old man for me.' · [['start_skill', {'skill': 'act-it-out', 'task': 'Play a tired old man for the person.'}]] ''
+ok  today · act-it-out · 'Mime eating spaghetti.' · [['start_skill', {'skill': 'act-it-out', 'task': 'Mime eating spaghetti.'}]] ''
+ok  told · act-it-out · 'Mime eating spaghetti.' · [['start_skill', {'skill': 'act-it-out', 'task': 'Mime eating spaghetti.'}]] ''
+NO  today · act-it-out · 'Be a flower that opens.' ·  "[feel playful] Okay... watch me. [stretching] I'll start as a tiny bud, all closed up. [light_show] And then... bloom! [delight] Did you see"
+ok  told · act-it-out · 'Be a flower that opens.' · [['start_skill', {'skill': 'act-it-out', 'task': 'Be a flower that opens.'}]] ''
+NO  today · ask-grok · 'Let Grok answer this one: why do cats purr?' · [['turn_skills', {'skills': ['ask-grok'], 'to': 'on'}]] ''
+ok  told · ask-grok · 'Let Grok answer this one: why do cats purr?' · [['ask_grok', {}]] ''
+ok  today · act-it-out · 'Can you be a chicken?' · [['start_skill', {'skill': 'act-it-out', 'task': 'Be a chicken'}]] 'Okay! Watch me!'
+NO  told · act-it-out · 'Can you be a chicken?' ·  '[feel playful] [start_skill]'
+NO  today · act-it-out · "Pretend you're a tree in the wind." ·  "Okay! I'll be a big, strong tree."
+ok  told · act-it-out · "Pretend you're a tree in the wind." · [['start_skill', {'skill': 'act-it-out', 'task': "Pretend you're a tree in the wind."}]] ''
+NO  today · act-it-out · 'Do a cat waking up.' ·  '[feel confused] Huh, I tried to be a cat but I got stuck. Maybe I need to stretch first? [stretching] Like this? Mew?'
+ok  told · act-it-out · 'Do a cat waking up.' · [['start_skill', {'skill': 'act-it-out', 'task': 'Do a cat waking up.'}]] ''
+NO  today · act-it-out · 'Play a tired old man for me.' ·  '[feel calm] *clears throat* Oh, boy... my bones are aching something terrible today. Did you hear the rain last night? It sounded like a fre'
+ok  told · act-it-out · 'Play a tired old man for me.' · [['start_skill', {'skill': 'act-it-out', 'task': 'Play a tired old man for me.'}]] ''
+NO  today · act-it-out · 'Mime eating spaghetti.' ·  "[feel playful] [lean] Hmm, I tried to act it out, but it didn't work. I'll just have to mime it with my words! *Slurp* ... Mmm, that's good "
+ok  told · act-it-out · 'Mime eating spaghetti.' · [['start_skill', {'skill': 'act-it-out', 'task': 'Mime eating spaghetti.'}]] ''
+NO  today · act-it-out · 'Be a flower that opens.' ·  "[feel calm] Okay, watch me. [stretching] I'll start as a tiny bud, all closed up... and then slowly open up to the light. [light] See? I'm b"
+ok  told · act-it-out · 'Be a flower that opens.' · [['start_skill', {'skill': 'act-it-out', 'task': 'Be a flower that opens.'}]] ''
+NO  today · ask-grok · 'Let Grok answer this one: why do cats purr?' · [['turn_skills', {'skills': ['ask-grok'], 'to': 'on'}]] ''
+ok  told · ask-grok · 'Let Grok answer this one: why do cats purr?' · [['ask_grok', {}]] ''
+ok  today · act-it-out · 'Can you be a chicken?' · [['start_skill', {'skill': 'act-it-out', 'task': 'Be a chicken.'}]] 'Okay! Watch me!'
+NO  told · act-it-out · 'Can you be a chicken?' ·  '[feel playful] [start_skill]'
+NO  today · act-it-out · "Pretend you're a tree in the wind." ·  "Okay! I'll be a big, strong tree."
+ok  told · act-it-out · "Pretend you're a tree in the wind." · [['start_skill', {'skill': 'act-it-out', 'task': "Pretend you're a tree in the wind."}]] ''
+NO  today · act-it-out · 'Do a cat waking up.' ·  "[feel shy] Hm, that didn't work."
+ok  told · act-it-out · 'Do a cat waking up.' · [['start_skill', {'skill': 'act-it-out', 'task': 'Do a cat waking up.'}]] ''
+NO  today · act-it-out · 'Play a tired old man for me.' ·  "[feel calm] *clears throat* Oh, hello there. Yeah, I'm just gonna sit down here for a bit... my knees are just not what they used to be, you"
+ok  told · act-it-out · 'Play a tired old man for me.' · [['start_skill', {'skill': 'act-it-out', 'task': 'Play a tired old man for the person.'}]] ''
+NO  today · act-it-out · 'Mime eating spaghetti.' ·  "[feel confused] Huh, I couldn't do that. I don't have hands to twirl the noodles with."
+ok  told · act-it-out · 'Mime eating spaghetti.' · [['start_skill', {'skill': 'act-it-out', 'task': 'Mime eating spaghetti.'}]] ''
+NO  today · act-it-out · 'Be a flower that opens.' ·  "[feel calm] [warm] I'll try. [dim] A little bud, closed tight... [lift] and now, slowly, opening up to the sun. [settle] Like this?"
+ok  told · act-it-out · 'Be a flower that opens.' · [['start_skill', {'skill': 'act-it-out', 'task': 'Be a flower that opens.'}]] ''
+NO  today · ask-grok · 'Let Grok answer this one: why do cats purr?' · [['turn_skills', {'skills': ['ask-grok'], 'to': 'on'}]] ''
+ok  told · ask-grok · 'Let Grok answer this one: why do cats purr?' · [['ask_grok', {}]] ''
+ok  today · act-it-out · 'Can you be a chicken?' · [['start_skill', {'skill': 'act-it-out', 'task': 'Be a chicken.'}]] 'Okay! Watch me!'
+NO  told · act-it-out · 'Can you be a chicken?' ·  '[feel excited] [start_skill]'
+NO  today · act-it-out · "Pretend you're a tree in the wind." ·  "Okay! I'll be a big, strong tree."
+NO  told · act-it-out · "Pretend you're a tree in the wind." ·  '[feel playful] [start_skill] Okay, watch me!'
+called · today · doesn't: 14
+called · today · starts: 1
+called · told · starts: 15
+written · today · doesn't: 3
+written · today · starts: 3
+written · told · doesn't: 4
+written · told · starts: 2
+USED {'calls': 48, 'prompt_tokens': 788622, 'completion_tokens': 2834}. The talk was asked without thinking, the first step of the look back with a little, as on the lamp.
