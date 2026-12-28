@@ -613,15 +613,12 @@ pub fn without(text: &str, left_out: &[usize]) -> String {
 /// has to say, which its voice weighs and which may be a danger that nothing else has told of. The rest is taken out, and its eyes stay on
 /// what they were on, if it `looks` at anything yet. The lines of those taken out, for [`without`].
 pub fn only_thinks(record: &mut Record, looks: bool) -> Vec<usize> {
-    let stays = |act: &Action| {
-        let thinks = [Kind::Note, Kind::Search, Kind::Intention, Kind::Talk];
-        thinks.contains(&act.kind) || act.answers.is_some()
-    };
+    let thinks = [Kind::Note, Kind::Search, Kind::Intention, Kind::Talk];
     let mut lines = std::mem::take(&mut record.lines).into_iter();
     let mut out = Vec::new();
     record.actions.retain(|act| {
         let written = lines.next();
-        let stays = stays(act);
+        let stays = thinks.contains(&act.kind);
         match stays {
             true => record.lines.extend(written),
             false => out.extend(written),

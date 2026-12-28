@@ -271,8 +271,9 @@ thought of the clock's. With the same before it, what it chose last still stands
 - **In its own time only** (`View::with_it`). With somebody there it is asked every time, as before, and to wake somebody who hasn't stirred.
 - **New is** what somebody or something did: who came, left, turned, came near, touched it or spoke to it, a sudden sound, the air, the
   slide, a mute, a part of it that fails, work that has ended, and of what people say to each other only that the room gets busy or
-  quiet. Beside that what its eyes tell as different where it looked before, what it looked up, a routine as it falls due, and in an
-  empty room anything that happens. **Never what it did itself**, nor a face that came or went by its number alone.
+  quiet. Beside that what its eyes tell as different where it looked before, what it looked up, a routine as it falls due, and a
+  voice where nobody is, until the room is `busy`: that nobody is there says only that nobody is at the lamp, and it was so for two thirds
+  of a day in an office full of voices. **Never what it did itself**, nor a face that came or went by its number alone.
 - **It stays new until a step that was asked about it has answered.** One that failed has weighed nothing.
 - **Asked** in its own time, the moment says `Something is new since you last chose what to do.`, and the cat's lines have it lift its head for that.
 - **Not asked,** the moment says `You have weighed all that came, and what you chose stands: …`, and what the step writes to do with its

@@ -4925,12 +4925,14 @@ impl Stream {
             }
             own
         });
-        // A line for it, what it looked up, what its eyes tell as different there, a routine that is due now, and in an empty room
-        // whoever speaks or does anything.
+        // A line for it, what it looked up, what its eyes tell as different there, a routine that is due now, and a voice where nobody
+        // is. That nobody is there says no more than that nobody is at the lamp: it was so for two thirds of a day in an office, in a
+        // room full of voices (Quiet on #13038, 28 Dec). In a talk that goes on a sentence is nothing new.
         let called = fresh.called.iter().any(|(_, called)| called.open);
         let due = view.due.iter().any(|due| !self.due_before.contains(due));
         let seen = !fresh.looked.is_empty() || !fresh.found.is_empty();
-        if fresh.new || called || due || seen || fresh.stirred && (self.alone || view.nobody_here) {
+        let nobody = (self.alone || view.nobody_here) && view.world["room"] != "busy";
+        if fresh.new || called || due || seen || fresh.worded && nobody {
             self.weigh.comes();
         }
         self.due_before.clone_from(&view.due);
@@ -5244,13 +5246,11 @@ impl Stream {
                     // the step's move and light would go with its talk.
                     let mut theirs = Vec::new();
                     let record = record.map(|mut record| {
-                        match running.asked_of {
-                            Some(asked) => self.weigh.answered(asked),
-                            None => {
-                                theirs = record::only_thinks(&mut record, self.attends.is_some());
-                            }
+                        if let Some(asked) = running.asked_of {
+                            self.weigh.answered(asked);
                         }
-                        let not_asked = std::mem::take(&mut theirs);
+                        let mut lines = std::mem::take(&mut record.lines);
+                        record.lines.clone_from(&lines);
                         let called = |line: &str| {
                             let mut lines = self.called.iter();
                             lines.any(|(id, called)| id == line && called.open)
@@ -5262,6 +5262,14 @@ impl Stream {
                             .filter(|_| running.line_ids.is_empty());
                         let (mut record, left_out, talks) =
                             its_own(record, said.as_ref(), called, looked_for, before);
+                        // Only now: what somebody said to the lamp is the talk's by now, and a line between others was only beside
+                        // what it thought of by itself (Moves, 28 Dec).
+                        let mut not_asked = Vec::new();
+                        if running.asked_of.is_none() {
+                            lines.retain(|line| !left_out.contains(line));
+                            record.lines = lines;
+                            not_asked = record::only_thinks(&mut record, self.attends.is_some());
+                        }
                         // Still about a line that an earlier moment told: the talk knows what became of it.
                         if matches!(said, Some(Listened::ForMe(_)))
                             && running.line_ids.is_empty()
