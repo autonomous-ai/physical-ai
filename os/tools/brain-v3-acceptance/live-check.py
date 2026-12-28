@@ -307,7 +307,7 @@ def done_bar(messages, steps, rows):
     t = lambda m: m.recv_us
 
     # "Hey Lamp" answered within 3 s: from each call (name/heard, pieces within 4 s one call) to the first answer:
-    # `pai-talk`'s turn given, the voice's outcome less its time, or the voice speaking.
+    # `pai-mind`'s turn given, the voice's outcome less its time, or the voice speaking.
     calls = groups([t(m) for m in check.its_name(messages)], CALL_PIECES_US)
     answers = sorted([t(m) for m in check.on(messages, "act/turns") if m.payload.get("from") == "talk" and m.payload.get("turn") == "given"]
                      + [t(m) - 1000 * int(m.payload.get("took_ms") or 0) for m in check.on(messages, "robot/outcome")

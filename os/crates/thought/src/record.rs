@@ -464,9 +464,9 @@ pub(crate) fn offered_work(act: &Action) -> bool {
     act.kind == Kind::Task && !act.args.contains_key(pai_msgs::ActRequest::SKILL)
 }
 
-/// The package a talk hands `pai-talk` (contract 0.97; the PM's 22:46 on #12464, point 2): when
+/// The package a talk hands `pai-mind` (contract 0.97; the PM's 22:46 on #12464, point 2): when
 /// a step speaks, its moves, its light and its feeling go in the talk's own `args` (`moves`,
-/// `light`, `feeling`), and no longer as acts of their own, so nothing plays twice and `pai-talk`
+/// `light`, `feeling`), and no longer as acts of their own, so nothing plays twice and `pai-mind`
 /// has the last say. What the talker has no mark for, a light's `level` too, stays the step's own
 /// act, so it still plays, and so does a move or a light a person asked for (`answers`): a mark in
 /// the lamp's words is the lamp's own idea. A step with no talk keeps its acts, and so does one

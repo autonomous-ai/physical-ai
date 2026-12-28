@@ -7562,7 +7562,7 @@ Who asks for an act on `ActRequest`: the lamp's own minds, which `pai-act` ranks
 | `thought` | The stream's step (`pai-thought`). |
 | `attention` | Turning to someone (`pai-attention`). |
 | `expression` | The body's own feeling and breath (`pai-expression`). |
-| `talk` | The talker's words (`pai-talk`). |
+| `talk` | The talker's words (`pai-mind`). |
 | `app` | A person's own app: what they tap is theirs, as what they say is (`pai-cloud`). |
 | `computer` | A program on a paired computer (`pai-control`). |
 | `skill` | A step of a skill's run, its `cause` the run's id (stage 1, seam 1). |
