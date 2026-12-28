@@ -3480,13 +3480,13 @@ def made_timers_test():
 
 def made_timers_behind_test():
     """Tea is due at 34.0 and told from 34.1 to 37.0; cake is due in the middle of that, and soup alone."""
-    def run(scene, cake, cake_due=35.0):
+    def run(scene, cake, cake_due=35.0, soup=(50.2, 50.0)):
         cases = [{"timer": name, "seconds": 20, "set_s": at, "off": False, "answers": False} for name, at in (("tea", 14), ("cake", 15), ("soup", 30))]
-        r, dues = Recording().world(4.0), {"tea": 34.0, "cake": cake_due, "soup": 50.0}
+        r, dues = Recording().world(4.0), {"tea": 34.0, "cake": cake_due, "soup": soup[1]}
         for n in range(14, 70):
             r.add(float(n), "schedule/next", {"items": [{"id": i, "text": name, "set_unix_ms": 0, "due_unix_ms": 20000} for i, name in enumerate(dues, 1)
                                                         if dues[name] - 20 <= n < dues[name]], "more": 0})
-        for i, (name, at, took) in enumerate((("tea", 34.1, 2.9), ("cake", cake, 2.0), ("soup", 50.2, 2.0)), 1):
+        for i, (name, at, took) in enumerate((("tea", 34.1, 2.9), ("cake", cake, 2.0), ("soup", soup[0], 2.0)), 1):
             r.add(max(at - 0.05, dues[name]), "schedule/due", {"pending": 1, "revision": i, "oldest": {
                 "id": i, "late_by_ms": int((max(at - 0.05, dues[name]) - dues[name]) * 1000)}})
             r.add(at + took, "voice/line", {"text": f"Your {name} timer is done.", "by": "lamp", "ask": f"d-{i}"})
@@ -3499,6 +3499,12 @@ def made_timers_behind_test():
     expect("made-timers: due after the other's end is alone", run("made-timers", 37.4, cake_due=37.2), 0, "3 of 3 within 0.3 s")
     expect("made-timers-prompt: right behind another in time passes", run("made-timers-prompt", 37.4), 0, "CASE ok cake: told 0.40 s after the one before it")
     expect("made-timers-prompt: over half a second behind another is bad", run("made-timers-prompt", 37.6), 1, "CASE bad cake: told 0.60 s after the one before it")
+    expect("made-timers-prompt: due together, the second waits for the first", run("made-timers-prompt", 37.4, cake_due=34.05), 0, "CASE ok cake: told 0.40 s after the one before it")
+    expect("made-timers-prompt: due in a silence, and the later one told first, is late", run("made-timers-prompt", 37.4, cake_due=33.95), 1, "CASE bad cake: told 3.45 s after its time")
+    expect("made-timers-prompt: due long before the other began is late", run("made-timers-prompt", 37.4, cake_due=29.0), 1, "CASE bad cake: told 8.40 s after its time")
+    expect("made-timers-prompt: due as the other ends is alone", run("made-timers-prompt", 37.4, cake_due=37.0), 1, "CASE bad cake: told 0.40 s after its time")
+    expect("made-timers-prompt: the third waits for the first two", run("made-timers-prompt", 37.4, soup=(39.8, 35.5)), 0, "CASE ok soup: told 0.40 s after the one before it")
+    expect("made-timers-prompt: the third, after a silence, is late", run("made-timers-prompt", 37.4, soup=(41.0, 35.5)), 1, "CASE bad soup: told 1.60 s after the one before it")
     expect("made-timers-prompt: alone it keeps its own bar", run("made-timers-prompt", 37.6, cake_due=37.2), 1, "CASE bad cake: told 0.40 s after its time")
 
 

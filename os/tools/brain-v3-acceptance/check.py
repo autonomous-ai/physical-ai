@@ -6345,7 +6345,12 @@ def scene_made_timers(messages, report, args, requests):
         return [m for m in lines if (alone(m, name) or any(words in text(m) for words in its)) and really_said(messages, m)]
     # The mind has it said word for word, as a skill does: an app that says the same word tells nobody of a timer.
     alone = lambda m, name: text(m) == name and m.payload.get("app") in (None, "mind")
-    said = [(case["timer"], *said_from_to(messages, m)) for case in cases for m in tells(case["timer"])]
+    due_of = {}
+    for case in cases:
+        first = next(((m, item) for m in nexts for item in m.payload.get("items") or [] if item.get("text") == case["timer"]), None)
+        if first:
+            due_of[case["timer"]] = dues.get(first[1].get("id"), first[0].at_us + case["seconds"] * 1_000_000)
+    said = [(case["timer"], *said_from_to(messages, m), due_of.get(case["timer"], float("inf"))) for case in cases for m in tells(case["timer"])]
     for case in cases:
         name, wrong = case["timer"], never_begun_again(messages, case)
         kept = [(m, item) for m in nexts for item in m.payload.get("items") or [] if item.get("text") == name]
@@ -6358,7 +6363,7 @@ def scene_made_timers(messages, report, args, requests):
         length = (item.get("due_unix_ms", 0) - item.get("set_unix_ms", 0)) / 1000
         if abs(length - case["seconds"]) > 1:
             wrong.append(f"set for {length:g} s, not {case['seconds']}")
-        due_us = dues.get(item.get("id"), first.at_us + case["seconds"] * 1_000_000)
+        due_us = due_of[name]
         if case["off"]:
             if kept[-1][0].at_us > due_us - 2_000_000:
                 wrong.append("called off, and it ran on to its end")
@@ -6414,9 +6419,15 @@ def said_from_to(messages, line):
 
 
 def behind_another(said, name, begun, due_us):
-    """The end of the other timer's words that were still being said as this one fell due or waited, if there were any."""
-    ends = [end for other, _, end in said if other != name and due_us < end <= begun]
-    return max(ends, default=None)
+    """The end of the other timers' words this one had to wait for, if there were any: one that was being told as it fell due, or was
+    due before it and begun in its own time, and then each that followed that one at once. A silence in between is no wait."""
+    until, waited = due_us, None
+    for other, start, end, other_due in sorted(said, key=lambda one: one[1]):
+        room = TOLD_ON_THE_SECOND_US if waited is None else TOLD_BEHIND_ANOTHER_US
+        in_turn = start <= until or (other_due <= due_us and start <= until + room)
+        if other != name and in_turn and until < end <= begun:
+            until = waited = end
+    return waited
 
 
 def scene_made_timers_prompt(messages, report, args, requests):
@@ -6427,7 +6438,8 @@ def scene_made_timers_prompt(messages, report, args, requests):
     asked_of = [request_text(r).replace('\\"', '"') for r in requests or []]
     cases = list(the_cases(report, args))
     tells = lambda name: [m for m in lines if name in m.payload["text"].lower() and really_said(messages, m)]
-    said = [(case["timer"], *said_from_to(messages, m)) for case in cases for m in tells(case["timer"])]
+    due_of = {item.get("text"): dues[item["id"]] for _, item in reversed(nexts) if item["id"] in dues}
+    said = [(case["timer"], *said_from_to(messages, m), due_of.get(case["timer"], float("inf"))) for case in cases for m in tells(case["timer"])]
     for case in cases:
         name, wrong = case["timer"], []
         kept = [item["id"] for _, item in nexts if item.get("text") == name]
