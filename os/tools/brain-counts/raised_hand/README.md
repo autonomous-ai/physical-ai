@@ -101,3 +101,18 @@ same result. The program asserts these controls before printing the counts.
 This run keeps the product's six looks at both rates. Only the video
 comparison above also keeps elapsed time unchanged. The control cannot
 tell us how often a real hand was small, moving or missed.
+
+## How many searches actually started?
+
+If the saved journal is available, run
+`python3 -B -I journal.py < saved-journal.txt` on one plain text copy.
+The minute counters in `hands_look.rs` omit intervals with no searches
+or gestures. Count only the reports present. A search is an entry into
+`search`, which can end before any accelerator call. Failures include
+requests skipped when the circuit breaker was open or time had run out.
+
+Each search keeps up to two palms. Ten palms across ten searches can
+mean zero to five searches without a palm. The script bounds that
+number separately in each report and adds the bounds. It does the same
+for hands with landmarks. People in the room may have had no hand
+raised. These totals by themselves cannot measure recall.
