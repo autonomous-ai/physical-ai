@@ -22,6 +22,8 @@ CALLED = re.compile(r"pai-call: line (\S+) settled: called by")
 PARTS = ("the ear", "the way", "the model", "the tail")
 # The two lines of one ask are written this close to each other: the longest its stream is read on after the word.
 NEAR_MS = 2_000
+# Two answers are of one silence if their last word was the same: told to the millisecond, by two clocks of the journal.
+SAME_MS = 150
 
 
 def rows(names):
@@ -57,6 +59,11 @@ def lay_out(told):
             ask = min(fits, key=lambda ask: one["took"] - ask[2] + abs(ask[0] - one["at"]))
             asks.remove(ask)
             one["parts"] = (one["quiet"], ask[1], ask[2] - ask[1], max(one["took"] - ask[2], 0))
+        before, word = last.get(one["line"]), one["at"] - one["took"] - one["quiet"]
+        same = before is not None and abs(before["word"] - word) <= SAME_MS
+        # What it said of this silence before: how often, and how long it had lasted at the first of them.
+        one["word"], one["noes"] = word, (before["noes"] + (not before["yes"]) if same else 0)
+        one["first"] = before["first"] if same else one["quiet"] + one["took"]
         last[one["line"]] = one
     out = [{**one, "all": one["quiet"] + one["took"], "pauses": pauses[line], "called": line in called} for line, one in last.items() if one["yes"]]
     return out, len(said), len(said) - sum("parts" in one for one in said)
@@ -72,6 +79,11 @@ def tell(name, some):
         return [f"## {name}: none", ""]
     out = [f"## {name}: {len(some)} lines, told as finished after {at([one['all'] for one in some], .5)} ms in the middle, {at([one['all'] for one in some], .9)} at nine in ten",
            f"asked once: {sum(one['pauses'] == 1 for one in some)}, more than once: {sum(one['pauses'] > 1 for one in some)}; within 700 ms {sum(one['all'] <= 700 for one in some)}, over 1,200 ms {sum(one['all'] > 1200 for one in some)}", ""]
+    for noes, which in (("yes at once in its last silence", [one for one in some if not one["noes"]]), ("another answer first, in the same silence", [one for one in some if one["noes"]])):
+        if which:
+            out.append(f"{noes}: {len(which)}, told after {at([one['all'] for one in which], .5)} ms in the middle, {at([one['all'] for one in which], .9)} at nine in ten"
+                       + (f"; the first answer after {at([one['first'] for one in which], .5)}; so many before the yes: {dict(sorted(collections.Counter(one['noes'] for one in which).items()))}" if which[0]["noes"] else ""))
+    out.append("")
     split = [one for one in some if "parts" in one]
     if split:
         out += [f"| of the {len(split)} whose ask was found, ms | the middle | nine in ten | the most | told after, without it: the middle | nine in ten |", "|---|---:|---:|---:|---:|---:|"]
@@ -107,6 +119,9 @@ def test():
     got = {one["line"]: (one["all"], one["pauses"], one["called"], one.get("parts")) for one in some}
     assert got == {"a": (930, 1, True, (450, 170, 130, 180)), "b": (1250, 2, False, (900, 150, 190, 10)), "d": (1400, 1, False, None)}, got
     assert (answers, alone) == (5, 2), (answers, alone)
+    assert {one["line"]: (one["noes"], one["first"]) for one in some} == {"a": (0, 930), "b": (0, 1250), "d": (0, 1400)}
+    twice, _, _ = lay_out([said(5000, "b", 400, "No", 400), said(5450, "b", 850, "Yes", 400)])
+    assert [(one["noes"], one["first"], one["all"]) for one in twice] == [(1, 800, 1250)], twice
     text = "\n".join(tell("every line", some))
     assert "3 lines" in text and "| the tail | 180 |" in text, text
     print("ok")
