@@ -11,7 +11,9 @@ What each answer means, written before any run:
     No louder: what opens them is in the head's microphone alone, or too soft for the base.
   - the same first kind of sound in over half of all windows, in lines and between: a steady noise, and a line has nothing of its own.
   - a kind much more often in lines than between them: that is what they are.
-  - half of the beginnings within 0.2 s of one fixed beat: a machine. Else none.
+  - a pace that comes again: a clock outside keeps its beat whatever the ear does, so a late begin is made up by the next one (one interval against
+    the next: near -0.5), and ten of them together are no less even than one. The ear's own round, opened anew each time by a noise that never
+    ends, forgets when it was late: near 0, and ten together are some 3 times less even. A sound outside that is only roughly even looks like that too.
   - the arm: its joints quicker in the half second before a line begins than at moments taken evenly, by half and more: the lamp hears itself.
     And if its own rhythm (how the joints' speed comes again) is the lines' rhythm, that is said twice over. Else it isn't the arm.
   - a line begins as soon as the last is over (the gap between them within 0.5 s in over half): one noise cut in pieces, no single sounds."""
@@ -73,6 +75,26 @@ def beat(starts):
         share = most / len(starts) - 400 / ms
         best = max(best, (share, ms))
     return best
+
+
+def pace(starts, say):
+    """Whether what paces the lines keeps a beat of its own or begins anew with each line. Only stretches with no line left out."""
+    gaps = [b - a for a, b in zip(starts, starts[1:])]
+    if len(gaps) < 40:
+        return None
+    usual = statistics.median(gaps)
+    even = [abs(gap - usual) <= 0.25 * usual for gap in gaps]
+    pairs = [(a - usual, b - usual) for a, b, x, y in zip(gaps, gaps[1:], even, even[1:]) if x and y]
+    kept = [gap for gap, x in zip(gaps, even) if x]
+    tens = [sum(gaps[i:i + 10]) for i in range(len(gaps) - 9) if all(even[i:i + 10])]
+    if len(pairs) < 30:
+        return None
+    ma, mb = (sum(pair[k] for pair in pairs) / len(pairs) for k in (0, 1))
+    with_next = sum((a - ma) * (b - mb) for a, b in pairs) / max(1e-9, (sum((a - ma) ** 2 for a, _ in pairs) * sum((b - mb) ** 2 for _, b in pairs)) ** 0.5)
+    one, ten = statistics.pstdev(kept), statistics.pstdev(tens) if len(tens) > 9 else None
+    say(f"- the pace: {len(kept)} of {len(gaps)} intervals within a quarter of {usual:.0f} ms, they differ by {one:.0f} ms; one against the next {with_next:+.2f}; "
+        + (f"ten together differ by {ten:.0f} ms, {ten / max(one, 1e-9):.1f} times one" if ten else "too few tens in a row"))
+    return with_next, ten and ten / max(one, 1e-9)
 
 
 def arm(by, starts, since, until, say):
@@ -149,7 +171,10 @@ def told(by, since, until, say):
     gone = sorted(b - a for a, b in zip(starts, starts[1:]))
     if len(gone) >= 10:
         say("- those, at 10, 25, 50, 75, 90 of 100: " + ", ".join(str(gone[len(gone) * part // 100]) for part in (10, 25, 50, 75, 90)) + " ms")
+    pace(starts, say)
     arm(by, starts, since, until, say)
+    acts = collections.Counter(str(body.get("kind")) for at, body in by["act/progress"] if since <= at < until and body.get("status") == "started")
+    say("- acts begun: " + (", ".join(f"{kind} {n} ({n / minutes:.1f} a minute)" for kind, n in acts.most_common()) or "none"))
     moves = [at for at, body in by["act/progress"] if since <= at < until]
     if moves:
         say(f"- a line that began within 1 s of an act's word: {sum(any(-200 <= a - m <= 1000 for m in moves) for a in starts)} of {len(starts)}")
@@ -189,6 +214,13 @@ def trying():
     times, rhythm = arm(by, [t0 + n * 3000 for n in range(1, 60)], t0, t0 + 180_000, quiet)
     assert times > 1.5 and 30 in rhythm, (times, rhythm)
     import random
+    r = random.Random(2)
+    beaten = pace([t0 + n * 2681.3 + r.gauss(0, 60) for n in range(700)], quiet)
+    at, anew = t0, []
+    for _ in range(700):
+        anew.append(at); at += 2681 + r.gauss(0, 85)
+    anew = pace(anew, quiet)
+    assert beaten[0] < -0.4 and beaten[1] < 1.3 and abs(anew[0]) < 0.12 and anew[1] > 2.2, (beaten, anew)
     r, at, loose = random.Random(1), 0, []
     for n in range(200):
         loose += [turn(n, at, "speaking"), turn(n, at + 400, "over")]; at += 1000 + int(r.random() * 4000)
