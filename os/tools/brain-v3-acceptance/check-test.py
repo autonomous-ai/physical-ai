@@ -4572,6 +4572,11 @@ def same_ask_test():
            "FAIL told-its-own-line")
     expect("seam-same-ask: a step not told that it waits fails", run(after='{ago} s ago, you said: "do you like the tea?"'), 1,
            "FAIL told-unanswered")
+    speaks = 'What you are doing now: speaking (voice, for 1 s).\n'
+    untold = '{ago} s ago, you said: "do you like the tea?"'
+    expect("seam-same-ask: one sent while it speaks needn't be told that, passes", run(beside=[ask(21.0, speaks + untold.format(ago=11))]), 0, "each of 3 is told")
+    expect("seam-same-ask: the same while it only nods fails", run(beside=[ask(21.0, "What you are doing now: nod (body, for 1 s).\n" + untold.format(ago=11))]), 1, "FAIL told-unanswered: 1 of 4")
+    expect("seam-same-ask: with it speaking in every step nothing is shown", run(after=speaks + untold), 1, "FAIL told-unanswered")
     expect("seam-same-ask: a step before the words, told nothing of its ask, fails", run(between="nothing new since your last step"), 1,
            "FAIL told-not-said-yet: of 1 steps sent between its ask and the words, 1 are told nothing of it and 0 only")
     expect("seam-same-ask: nor is one told only that something waits", run(between="asked for and still waiting for its turn: something to say (your own idea, for 1 s)"), 1,
