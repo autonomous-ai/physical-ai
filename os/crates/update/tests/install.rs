@@ -1541,7 +1541,7 @@ fn a_legacy_lamp_without_robot_or_markers_can_start_every_hardware_unit_after_an
     // by which voices are told apart, which a round fetches.
     for path in [
         "var/lib/pai-setup/done",
-        "opt/pai/same-voice/current/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",
+        "opt/pai/same-voice/current/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
         "etc/pai/voice/credential",
         "etc/pai/voice/own/phonon.voice",
     ] {
@@ -4356,7 +4356,7 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
     assert_eq!((models.len(), notices.len()), (15, 6));
     let release = "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-10-16/";
     let same_voice_release =
-        "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-12-29/";
+        "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-11-04/";
     for model in &all {
         assert!(model.path.starts_with("/opt/pai/"), "{}", model.path);
         assert_eq!(model.sha256.len(), 64);
@@ -4364,7 +4364,7 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
     }
     let yamnet_release =
         "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-11-11/";
-    let campplus = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx";
+    let campplus = "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx";
     let name_release =
         "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-12-01/";
     let name_path = "/opt/pai/name/models/name.onnx";
@@ -4405,11 +4405,11 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
         format!("/opt/pai/same-voice/current/{campplus}")
     );
     assert_eq!(same_voice.url, format!("{same_voice_release}{campplus}"));
-    assert_eq!(same_voice.bytes, 28_281_165);
+    assert_eq!(same_voice.bytes, 29_596_978);
     assert!(same_voice.archive.is_none());
     assert_eq!(
         same_voice.sha256,
-        "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b"
+        "357a834f702b80161e5b981182c038e18553c1f2ca752ed6cec2052365d4129b"
     );
     let update_unit = include_str!("../../../deploy/product/lamp-update.service");
     assert!(!update_unit.contains("Environment=PAI_SAME_VOICE_MODEL"));

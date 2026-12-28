@@ -3915,8 +3915,8 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   2 Dec 2026 it is heylamp-7 (`d09ea533…`, 124,135 bytes), from its own
   release `models-2026-12-01` with its source and credit lines beside it
   (#8907, #9226); the October one was `1d238ca7…`. The same-voice
-  check's CAM++ (`3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx`,
-  `53cab20b…`, 28,281,165 bytes, Apache-2.0) is in `models-2026-12-29`
+  check's CAM++ (`3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx`,
+  `357a834f…`, 29,596,978 bytes, Apache-2.0) is in `models-2026-11-04`
   with its licence beside it, placed beside `pai-same-voice` through
   `current/` ([same-voice.md](same-voice.md)). The voice's five
   recorded lines and their manifest are in `notices-2026-11-03`, placed in
@@ -3940,7 +3940,7 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   `models-2026-12-11`, placed in `/opt/pai/eyes/models`, the paths
   `asd::HEAD_FILE` and `own_speech::MODEL_FILE` read. Every release named
   above but `models-2026-12-11` is published: `models-2026-10-16` (26 Oct),
-  `notices-2026-11-03` and `models-2026-11-04` (4 Nov), `models-2026-12-29` (29 Dec), `models-2026-11-11`
+  `notices-2026-11-03` and `models-2026-11-04` (4 Nov), `models-2026-11-11`
   (12 Nov), `models-2026-12-01` (1 Dec) and `models-2026-12-08` (8 Dec), UTC
   (lampos-promote refuses a model whose release or asset is absent). **`models-2026-12-11` must be
   published before the change listing it merges into `main`:** a
