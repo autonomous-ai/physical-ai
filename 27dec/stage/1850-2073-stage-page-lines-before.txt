@@ -1,0 +1,52 @@
+11001 pages; the clocks laid on each other by 4264 steps, 0.0 s apart, nine in ten within 0.0 s
+
+## 10:03 to 13:54: 5713 pages
+
+| the line says | checked | wrong | in 100 | and how | clock of the first and the last | couldn't be checked |
+|---|---:|---:|---:|---|---|---:|
+| that nothing has been said | 9 | 6 | 66.7 | somebody was speaking just then 6 | 10:22 to 12:40 | 0 |
+| that a part doesn't work: eyes | 3 | 1 | 33.3 | it was at work 1 | 13:54 to 13:54 | 0 |
+| **that somebody is here** | 1386 | 204 | 14.7 | no face and no word to it for over 100 s 204 | 10:03 to 13:40 | 0 |
+| **that a part doesn't work: body** | 119 | 7 | 5.9 | it was at work 7 | 10:45 to 13:54 | 0 |
+| which light it shows | 5642 | 48 | 0.9 | another light 48 | 10:22 to 13:43 | 71 |
+| how long ago somebody spoke | 5505 | 41 | 0.7 | it was longer ago 36 · it was later 5 | 10:18 to 13:35 | 57 |
+| that a part doesn't work: tasks | 5713 | 0 | 0.0 |  |  | 0 |
+| that nobody has answered it | 340 | 0 | 0.0 |  |  | 0 |
+| that it sees no face | 5513 | 0 | 0.0 |  |  | 59 |
+| how its body stands | 5577 | 0 | 0.0 |  |  | 21 |
+| for how long somebody has been here | 1182 | 0 | 0.0 |  |  | 0 |
+| for how long somebody has sat there | 110 | 0 | 0.0 |  |  | 13 |
+| how long ago the last face was | 5412 | 0 | 0.0 |  |  | 58 |
+| how many are in view | 32 | 0 | 0.0 |  |  | 1 |
+| that it can't make out sounds | 134 | 0 | 0.0 |  |  | 0 |
+| that a part doesn't work: attention | 1 | 0 | 0.0 |  |  | 0 |
+| that a part doesn't work: another | 0 | – | – | | | 163 |
+| that it is speaking | 0 | – | – | | | 59 |
+| that somebody is speaking | 0 | – | – | | | 1212 |
+
+**Bars:** wrong more than 5 in 100: that somebody is here, that a part doesn't work: body. Pages with at least one wrong line: 306 of 5713, met (1 in 5).
+
+## 13:55 to 17:55: 5285 pages
+
+| the line says | checked | wrong | in 100 | and how | clock of the first and the last | couldn't be checked |
+|---|---:|---:|---:|---|---|---:|
+| **that nothing has been said** | 752 | 592 | 78.7 | somebody was speaking just then 590 · somebody spoke, or it did 2 | 15:00 to 17:55 | 0 |
+| **that it can't make out sounds** | 165 | 79 | 47.9 | the gate was open and the microphone heard 79 | 16:00 to 17:54 | 0 |
+| that a part doesn't work: body | 21 | 2 | 9.5 | it was at work 2 | 15:07 to 15:07 | 0 |
+| which light it shows | 5282 | 197 | 3.7 | another light 197 | 13:57 to 17:51 | 3 |
+| how long ago somebody spoke | 3005 | 12 | 0.4 | it was longer ago 12 | 14:45 to 14:46 | 0 |
+| how many are in view | 2010 | 8 | 0.4 | told of fewer 6 · told of more than there were 2 | 16:00 to 16:42 | 2 |
+| that somebody is here | 3265 | 9 | 0.3 | no face and no word to it for over 100 s 9 | 15:07 to 15:07 | 0 |
+| how its body stands | 5262 | 3 | 0.1 | another height 3 | 14:45 to 16:00 | 3 |
+| how long ago the last face was | 2489 | 1 | 0.0 | it was longer ago 1 | 16:00 to 16:00 | 0 |
+| that it sees no face | 3006 | 0 | 0.0 |  |  | 0 |
+| that a part doesn't work: tasks | 5285 | 0 | 0.0 |  |  | 0 |
+| for how long somebody has been here | 3256 | 0 | 0.0 |  |  | 0 |
+| that nobody has answered it | 408 | 0 | 0.0 |  |  | 0 |
+| that somebody is speaking | 2352 | 0 | 0.0 |  |  | 123 |
+| for how long somebody has sat there | 2073 | 0 | 0.0 |  |  | 0 |
+| that a part doesn't work: eyes | 1 | 0 | 0.0 |  |  | 0 |
+| that it is speaking | 58 | 0 | 0.0 |  |  | 55 |
+| that a part doesn't work: another | 0 | – | – | | | 1 |
+
+**Bars:** wrong more than 5 in 100: that nothing has been said, that it can't make out sounds. Pages with at least one wrong line: 771 of 5285, met (1 in 5).
