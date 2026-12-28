@@ -1368,9 +1368,10 @@ The line and setter stay out of the list shown to the model.
   heard as a line, had set the same reminder a second time (27 Dec).
 - With no line id, there is no evidence of a retry. An agent's own work
   keeps its existing request id prefix.
-- A different duration on the same line can set another timer. The first
-  page still supplies `still_running` for matching labels. To change the
-  end of an existing timer, use `change_timer`.
+- A different duration on the same line can set another timer: they want
+  both, and nothing is told of it. Set from another line, it is told with
+  those of the same label on the first page (`still_running`, `tell_them`).
+  To change the end of an existing timer, use `change_timer`.
 
 The Schedule service tests in `crates/schedule/tests/it/tools.rs` cover
 a second egg, a delayed retry, a timer beyond the first page and requests
