@@ -1014,16 +1014,6 @@ pub trait Senses: Send + Sync + 'static {
     fn set_now(&self) -> Vec<(&'static str, bool)> {
         Vec::new()
     }
-    /// The voice's line with a place to turn, and whether it says it now (`voice/care`): none by
-    /// default, before the voice has said it, and once the voice is gone. Then the mind's own answer
-    /// ends with the line ([`care`]).
-    fn care(&self) -> Option<pai_msgs::VoiceCare> {
-        None
-    }
-    /// The voice's line with a place to turn as it said it last, and when: none by default.
-    fn care_said(&self) -> Option<(String, std::time::Instant)> {
-        None
-    }
     /// Whether the internet can be reached (`robot/online`): none by default, and while nobody knows.
     fn online(&self) -> Option<bool> {
         None
