@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: 1aaf6d3e12692e1015a72184560b9a38dc5b34c4
+          ref: 1f67d1e7bb9286d05441568cd6e5402b34cd7936
       - name: system packages and Rust
         run: |
           sudo timeout -k 10 180 apt-get update >/dev/null
@@ -32,4 +32,18 @@ jobs:
         with:
           name: pages
           path: pages.patch
+          retention-days: 7
+      - name: the asks
+        working-directory: os
+        env:
+          CARGO_INCREMENTAL: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+        run: |
+          set -o pipefail
+          cargo test -q --locked -p pai-mind --lib about_itself_asked -- --nocapture > asked.log
+          grep -cE 'ITSELF ' asked.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: asked
+          path: os/asked.log
           retention-days: 7
