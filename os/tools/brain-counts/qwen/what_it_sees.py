@@ -93,7 +93,9 @@ def count(found):
         if not there:
             told = re.search(r'^What you saw [^"\n]*: "([^"\n]*)"', moment, re.M)
             pictures = "no picture" if "No picture from your camera" in moment else "an older picture too" if "the one of" in moment else "the newest alone"
-            for row in (f"a face was in view {since_face(world)}", f"with it went: {pictures}", f"its own words before: {'none' if not told else 'somebody' if somebody(told[1]) else 'nobody named'}",
+            asked = "only thinks" if "You have weighed all that came" in moment else "is asked"
+            heard = "a line heard in it" if "Heard since the last moment:" in moment else "nothing heard in it"
+            for row in (f"nobody there: it {asked}", f"nobody there: it {asked}, {heard}", f"a face was in view {since_face(world)}", f"with it went: {pictures}", f"its own words before: {'none' if not told else 'somebody' if somebody(told[1]) else 'nobody named'}",
                         f"{pictures}, and its words before: {'none' if not told else 'somebody' if somebody(told[1]) else 'nobody named'}"):
                 left[row, "of"] += 1
                 left[row, "saw"] += saw
@@ -146,6 +148,7 @@ def test():
         pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, rows)))
         left, again, took = count(thoughts(folder, 0, 10**13))
     assert (left["nobody there", "of"], left["nobody there", "saw"]) == (3, 2), left
+    assert left["nobody there: it is asked, nothing heard in it", "of"] == 3, left
     assert left["an older picture too, and its words before: somebody", "saw"] == 2, left
     assert (again["all", "of"], again["all", "same"]) == (3, 1), again
     assert alike(bag("the cup is red and big"), bag("a big red cup")) and not alike(bag("a cup"), bag("a sky"))
