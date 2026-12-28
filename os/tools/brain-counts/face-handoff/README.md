@@ -73,3 +73,23 @@ the face message precedes the print for that look. The probe packages
 number, track and `visit.id` at the first matched look and at the end.
 No phase is counted as a separate sitting. See the CSV for individual
 results. A blank separation time means the visit never split.
+
+## Did the new measurement reach Eyes?
+
+Run `cargo test` here. The test uses the same four gaps that kept one camera
+ID, each of eight sampling phases, with four print opportunities on each
+side. It queries the existing private `Ids::print_of` on the two periods
+and across both. These boundaries are known to the probe only.
+
+| Synthetic evidence under one ID | Before | After | Both together | Visit |
+|---|---|---|---|---|
+| A then A | A | A | A | kept |
+| A then B four times | A | B | no answer | kept |
+| A then one outlier followed by A | A | no answer | no answer | kept |
+| No readings | no answer | no answer | no answer | kept |
+
+All 128 trials agree. The four B readings reach the recent observations
+in Eyes. They do not enter the old aggregate, and the visit never splits.
+A failed combined query alone cannot distinguish a change of occupant from
+a poor reading. This checks where information is lost, with no print or
+identifier logged and no change to the message contract.

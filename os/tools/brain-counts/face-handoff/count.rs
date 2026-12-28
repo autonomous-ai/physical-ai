@@ -174,3 +174,78 @@ fn main() {
         }
     }
 }
+
+#[cfg(test)]
+mod readback {
+    use super::*;
+    use pai_eyes::who::{RECOGNISE_EVERY, SaidBy};
+
+    // A second person can take the box without an empty look, or after
+    // 1, 3 or 5 empty looks. Only the time of the *print* changes with phase.
+    #[test]
+    fn what_survives_within_one_box() {
+        let every = RECOGNISE_EVERY.as_micros() as u64 / STEP;
+        for gap in [0, 1, 3, 5] {
+            for phase in 0..every {
+                for label in ["same", "one_bad", "different", "none"] {
+                    let mut desk = Desk::new();
+                    let mut still = None;
+                    let first = desk.at + STEP;
+                    for i in 0..(4 * every) {
+                        let due = i % every == phase && label != "none";
+                        still = desk.look(Some(150.), due.then_some(0));
+                    }
+                    let a = still.unwrap();
+                    let end = desk.at;
+                    for _ in 0..gap {
+                        desk.look(None, None);
+                    }
+                    let back = desk.at + STEP;
+                    // Keep the sampling clock running through the empty views.
+                    let mut samples = 0;
+                    for i in 0..(4 * every) {
+                        let due = (i + gap) % every == phase && label != "none";
+                        let n = usize::from(
+                            label == "different" || (label == "one_bad" && samples == 0),
+                        );
+                        samples += usize::from(due);
+                        let b = desk.look(Some(150.), due.then_some(n)).unwrap();
+                        assert_eq!(a.camera, b.camera);
+                        assert_eq!(a.visit, b.visit);
+                        assert!(!b.unlike);
+                    }
+                    // Exercise the existing private query. No print is written out.
+                    let read = |from_us, to_us| {
+                        desk.eyes.print_of(&SaidBy {
+                            face: a.camera.clone(),
+                            from_us,
+                            to_us,
+                        })
+                    };
+                    let before = read(first, end);
+                    let after = read(back, desk.at);
+                    let both = read(first, desk.at);
+                    match label {
+                        "different" => {
+                            assert_eq!(samples, 4);
+                            assert_eq!(before.unwrap()[0], 1.);
+                            assert_eq!(after.unwrap()[1], 1.);
+                            assert!(both.is_none());
+                        }
+                        "same" => {
+                            assert!(before.is_some());
+                            assert_eq!(before, after);
+                            assert_eq!(before, both);
+                        }
+                        "one_bad" => {
+                            assert!(before.is_some());
+                            assert!(after.is_none());
+                            assert!(both.is_none());
+                        }
+                        _ => assert!(before.is_none() && after.is_none() && both.is_none()),
+                    }
+                }
+            }
+        }
+    }
+}
