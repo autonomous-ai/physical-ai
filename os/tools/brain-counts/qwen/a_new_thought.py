@@ -14,6 +14,7 @@ Real moments begun by the clock, spread over the day, each asked in every way, i
 - `both`
 - `comes`: something that happened earlier comes to its mind, another one each time: a line of its own history, which it is sent already, put beside what it sees now
 - `leads`: `comes` and `lead`
+- `t0.7`, `t1.0`: `now` at that temperature, and `comes0.7` the same with `comes`. The thinking has the 0.3 of a reply to a person (`REPLY_TEMPERATURE`): nobody chose it for thoughts, and at 0.3 the same scene gives nearly the same words
 - `told`: with the last twenty different thoughts of its last ten minutes, as what they are
 *New* is a thought that shares less than most of its words with each of the last ten minutes (`what_it_sees.alike`). *Of what is there*: it shares a word with the moment or what it sees.
 **Bars, before any run:** new in 9 of 10 · of what is there no fewer than `now`, less 1 in 20 · moves and words no more than `now`, plus 1 in 20.
@@ -21,7 +22,8 @@ Real moments begun by the clock, spread over the day, each asked in every way, i
 
 **`--chain`:** the model writes again what it sees it wrote: sent its own records it had one thought for 855 steps (25 Dec, #12964), and no single moment shows that. So from four real moments, spread over the day,
 it goes on by itself: the moment stays as it is, and each step gets the notes of the step before it. **Bar: new in 9 of 10, and in no chain under 8 of 10.**
-**Read, 29 Dec 00:29,** 100 steps each: new in 52 with `now`, 51 `lead`, 49 `nonote`, 61 `both`. In a scene that stays as it is it runs out of thoughts, however it is asked. So `comes`."""
+**Read, 29 Dec 00:29,** 100 steps each: new in 52 with `now`, 51 `lead`, 49 `nonote`, 61 `both`. In a scene that stays as it is it runs out of thoughts, however it is asked. So `comes`.
+**Read, 00:49:** 66 with `comes`, 62 `leads`, 55 `now`: eleven better, and far from 90. So `t0.7` and `t1.0`."""
 import argparse
 import collections
 import datetime
@@ -34,7 +36,7 @@ import urllib.error
 import what_it_sees
 from what_it_sees import with_me
 
-WAYS = ("now", "lead", "nonote", "both", "comes", "leads", "told")
+WAYS = ("now", "lead", "nonote", "both", "comes", "leads", "t0.7", "t1.0", "comes0.7", "told")
 COMES = "\nNothing new is here, and something from earlier comes to your mind: {}"
 THOUGHT = "\nthought: ...\n"
 LEAD = "\nthought: ... (where what you see or hear takes you: what it is for, how it came to be there, what it is like, what may come of it)\n"
@@ -44,6 +46,11 @@ NOTE = re.compile(r'\n?Your notes from your last step: "[^"]*"')
 def told(before):
     different = list(dict.fromkeys(words for words in before if words))[-20:]
     return "\nWhat you have thought in the last ten minutes: " + " · ".join(f'"{words}"' for words in different) if different else ""
+
+
+def at_its_heat(ask, messages, model, way):
+    heat = re.search(r"[0-9.]+$", way)
+    return ask(messages, model, float(heat[0])) if heat else ask(messages, model)
 
 
 def earlier(one):
@@ -58,7 +65,7 @@ def asked(one, way, was, new):
         return None
     if way == "told":
         messages[-1]["content"] += told(one["before"])
-    if way in ("comes", "leads"):
+    if way in ("comes", "leads", "comes0.7"):
         past = earlier(one)
         if past:
             messages[-1]["content"] += COMES.format(past[(7 * len(one["before"]) + one["at"]) % len(past)])
@@ -93,7 +100,7 @@ def run(picked, ways, was, new, ask=with_me.call):
             way = ways[(n + at) % len(ways)]
             began = time.monotonic()
             try:
-                text = ask(asked(one, way, was, new), one["model"])
+                text = at_its_heat(ask, asked(one, way, was, new), one["model"], way)
                 late = 0
             except (OSError, ValueError, KeyError) as why:
                 late += 1
@@ -125,11 +132,11 @@ def tell(sums, took, ways):
 
 def chain(picked, ways, steps, was, new, ask=with_me.call):
     """The same moment on and on, with its own notes and thoughts of before."""
-    print("| | chain | steps | a new thought | moves or says something |\n|---|---:|---:|---:|---:|")
+    print("| | chain | steps | a whole answer | a new thought | of what is there | moves or says something |\n|---|---:|---:|---:|---:|---:|---:|")
     out = collections.Counter()
     for n, one in enumerate(picked):
         for way in ways:
-            had, notes, news, does, of = [], None, 0, 0, 0
+            had, notes, news, does, of, whole, there = [], None, 0, 0, 0, 0, 0
             for _ in range(steps):
                 here = {**one, "before": had}
                 messages = asked(here, way, was, new)
@@ -137,7 +144,7 @@ def chain(picked, ways, steps, was, new, ask=with_me.call):
                     for message in messages[1:]:
                         message["content"] = re.sub(r'Your notes from your last step: "[^"]*"', lambda _: f'Your notes from your last step: "{notes}"', message["content"])
                 try:
-                    text = ask(messages, one["model"])
+                    text = at_its_heat(ask, messages, one["model"], way)
                 except (OSError, ValueError, KeyError) as why:
                     print(f"call failed: {type(why).__name__} {getattr(why, 'code', '')}: this chain ends", flush=True)
                     if isinstance(why, urllib.error.HTTPError) and why.code < 500:
@@ -146,12 +153,15 @@ def chain(picked, ways, steps, was, new, ask=with_me.call):
                 thought = what_it_sees.field(text, "thought").replace('"', "'")
                 notes = what_it_sees.field(text, "my notes").replace('"', "'")
                 of += 1
-                news += judged(here, thought)[0]
+                whole += with_me.wishes(text) is not None
+                is_new, of_there = judged(here, thought)
+                news += is_new
+                there += of_there
                 does += any(kind in (*with_me.MOVES, "talk", "when they turn to me") for kind in with_me.wishes(text) or ())
                 had.append(thought)
             out[way, "new"] += news
             out[way, "of"] += of
-            print(f"| {way} | {n + 1} | {of} | {news} | {does} |", flush=True)
+            print(f"| {way} | {n + 1} | {of} | {whole} | {news} | {there} | {does} |", flush=True)
     print(" · ".join(f"{way}: new in {out[way, 'new']} of {out[way, 'of']}" for way in ways))
     return out
 
@@ -165,11 +175,15 @@ def test():
     past = {**one, "before": [], "messages": [one["messages"][0], ("user", "At ten:\n  - they said: \"the train was late again\""), one["messages"][1]]}
     assert asked(past, "comes", was, new)[-1]["content"].endswith('to your mind: they said: "the train was late again"') and COMES[:20] not in asked(past, "now", was, new)[-1]["content"]
     assert "Your notes" in asked(noted, "lead", was, new)[1]["content"] and asked(noted, "both", was, new)[1]["content"] == "At ten:"
-    sums = run([one] * 4, list(WAYS), was, new, lambda messages, _: "thought: " + ("the cup casts a long shadow" if LEAD in messages[0]["content"] else "is that red cup new") + "\nactions: none")
-    assert [sums[way, "new"] for way in WAYS] == [0, 4, 0, 4, 0, 4, 0] and sums["lead", "there"] == 4 and sums["now", "whole"] == 4, sums
+    sums = run([one] * 4, list(WAYS), was, new, lambda messages, *_: "thought: " + ("the cup casts a long shadow" if LEAD in messages[0]["content"] else "is that red cup new") + "\nactions: none")
+    assert [sums[way, "new"] for way in WAYS] == [0, 4, 0, 4, 0, 4, 0, 0, 0, 0] and sums["lead", "there"] == 4 and sums["now", "whole"] == 4, sums
     turns = iter(["the cup casts a long shadow", "why is the window open", "why is the window open"])
-    out = chain([{**one, "before": []}], ["lead"], 3, was, new, lambda messages, _: f"thought: {next(turns)}\nmy notes: x\nactions: none")
+    out = chain([{**one, "before": []}], ["lead"], 3, was, new, lambda messages, *_: f"thought: {next(turns)}\nmy notes: x\nactions: none")
     assert (out["lead", "new"], out["lead", "of"]) == (2, 3), out
+    heats = []
+    for way in ("now", "t1.0", "comes0.7"):
+        at_its_heat(lambda *given: heats.append(given[2:]), [], "m", way)
+    assert heats == [(), (1.0,), (0.7,)], heats
     print("ok")
 
 

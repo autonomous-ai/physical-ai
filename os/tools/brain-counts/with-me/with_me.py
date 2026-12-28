@@ -191,11 +191,11 @@ def asks(one, way, was, new):
     return messages if messages[0]["role"] == "system" else None
 
 
-def call(messages, model):
+def call(messages, model, temperature=0.3):
     """Asked as the stream asks (`pai-mind`'s `route.rs`): no reasoning of its own, at 0.3."""
     line = next(line.split() for line in (LAMP / "models").read_text(encoding="utf-8").splitlines() if line.startswith("pai-thought "))
     base = (os.environ.get("URL") or line[2]).rstrip("/").removesuffix("/chat/completions")
-    body = {"model": os.environ.get("MODEL") or model or line[1], "stream": False, "reasoning_effort": "none", "temperature": 0.3, "max_tokens": 800, "messages": messages}
+    body = {"model": os.environ.get("MODEL") or model or line[1], "stream": False, "reasoning_effort": "none", "temperature": temperature, "max_tokens": 800, "messages": messages}
     request = urllib.request.Request(base + "/chat/completions", json.dumps(body).encode(),
                                      {"Authorization": "Bearer " + os.environ["KEY"], "Content-Type": "application/json", "User-Agent": "lamp-count/1"})
     with urllib.request.urlopen(request, timeout=60) as response:
