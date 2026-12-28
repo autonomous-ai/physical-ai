@@ -1,0 +1,12 @@
+512 remarks of its own; their ends: others_are_talking 290, held 62, on_a_call 51, the_talks 26, already_said 26, heard 22, their_turn 14, none told 10, asked_before 7, superseded 2, late 1, user_interrupted 1
+after one was let go for others' talk, the next wish came 12.2 s later in the middle, 132 of 290 within 10 s; it was the same thing 169, another 121
+different things among them: 24; of these never heard later either: 16
+rows without one heard: 20; how many remarks in each, the longest first: [52, 44, 40, 31, 20, 18, 17, 13, 13, 13, 5, 5, 5, 4, 4]
+  16:55:45 to 17:43:36: 52, 9 different things
+  16:13:05 to 16:33:29: 44, 10 different things
+  17:45:30 to 17:52:10: 40, 1 different things
+  15:16:27 to 16:00:21: 31, 8 different things
+  14:30:46 to 14:49:49: 20, 6 different things
+nobody in view: a step wishes to talk right behind such an end 28 of 205, 14 of 100; else 94 of 2156, 4 of 100
+one: a step wishes to talk right behind such an end 34 of 138, 25 of 100; else 130 of 1162, 11 of 100
+two and more: a step wishes to talk right behind such an end 54 of 213, 25 of 100; else 76 of 847, 9 of 100
