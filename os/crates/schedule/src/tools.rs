@@ -202,8 +202,7 @@ const SET_TIMER_ASKS: &str = "Set a timer or a reminder from now (\"in two hours
 
 /// `set_reminder`'s with the switch on: off's, and to ask for a time the
 /// words did not give, and what it is for in fixed words, as `set_timer`'s.
-const SET_REMINDER_ASKS: &str =
-    "Set one reminder at a clock time. They gave no time: never choose one, ask \"What time?\"";
+const SET_REMINDER_ASKS: &str = "Set one reminder at a clock time. A time from now (\"in two hours\") is set_timer's. They gave no time: never choose one, ask \"What time?\"";
 
 /// [`catalog`] with a reminder every so often (`every`), as a lamp has it, or
 /// without, for a test.
@@ -230,7 +229,7 @@ pub fn catalog_with(every: bool) -> Vec<Function> {
         function(
             NAMES[0],
             "Set a timer or a relative reminder only when asked. For a duration from now, such as 'in two minutes', 'in ten minutes', or 'in an hour', use this tool with the requested label and whole seconds (120, 600, or 3600 respectively); never round to a clock time. Confirm the returned time only after durable success. If the outcome is unknown, list current reminders before asking again.",
-            json!({"text":text,"wake":wake,"seconds":theirs,"remind":{"type":"boolean","description":"true if they want to be told of something then (\"remind me in ten minutes to call Ana\"), not for a plain timer"}}),
+            json!({"text":text,"wake":wake,"seconds":theirs,"remind":{"type":"boolean","description":"true if they want to be told of something then (\"remind me in ten minutes to call Ana\"), not for a length to be counted (\"eight minutes for the rice\")"}}),
             json!(["text"]),
         ),
         function(

@@ -4,8 +4,8 @@
     LOOK_READ_URL=… LOOK_READ_KEY=… TALK=… python3 -B count.py [--rounds 2] --out told.jsonl
     python3 -B count.py --check        # no model
 
-`request.json` is the talk's whole question as the virtual lamp of this branch sends it, `set_timer`'s `remind` in it. The line takes the last one's
-place. One call each, one at a time; what is judged is the first thing it calls.
+`request.json` is the talk's whole question as the virtual lamp of this branch sends it, `set_timer`'s `remind` in it, and Echo's sentence of
+`echo/work-for-now` in `set_timer`, which joins with it. The line takes the last one's place. One call each, one at a time; what is judged is the first thing it calls.
 
 - `told`    twelve that want to be told of something: `set_timer` with `remind` true and that length
 - `timer`   twelve that want a length counted, most of them with a name for it: `set_timer` without it, and that length
@@ -58,12 +58,20 @@ def judged(kind, seconds, calls):
     return "" if bool(args.get("remind")) == (kind == "told") else f"remind is {args.get('remind')}"
 
 
+def same_time(seconds, calls):
+    """`set_reminder` at the clock time that length comes to: told all the same, as long as the lamp has a clock. It stays a miss, and is said beside."""
+    name, args = calls[0] if calls else (None, {})
+    then = 10 * 60 + seconds // 60   # the question's own clock says 10:00
+    return name == "set_reminder" and args.get("time") == f"{then // 60:02}:{then % 60:02}"
+
+
 def check(body):
     timer = next(tool["function"] for tool in body["tools"] if tool["function"]["name"] == "set_timer")
     source = (HERE.parents[2] / "crates/schedule/src/tools.rs").read_text()
     about = timer["parameters"]["properties"]["remind"]["description"]
     assert about.replace('"', '\\"') in source, "the question has another text than this branch"
-    assert body["messages"][-1]["role"] == "user"
+    assert body["messages"][-1]["role"] == "user" and "It is 10:00 in the morning" in json.dumps(body["messages"])
+    assert same_time(300, [("set_reminder", {"time": "10:05"})]) and not same_time(1800, [("set_reminder", {"time": "10:32"})])
     for kind, _, seconds in LINES:
         args = {"text": "x", "seconds": seconds}
         assert bool(judged(kind, seconds, [("set_timer", args)])) == (kind == "told")
@@ -83,6 +91,7 @@ def main():
     if args.check:
         return
     out, count, tokens, failed = open(args.out, "w") if args.out else None, {"told": [0, 0], "timer": [0, 0]}, 0, 0
+    clocked = 0
     for number in range(args.rounds):
         for kind, line, seconds in LINES:
             sent = json.loads(json.dumps(body)) | {"model": os.environ["TALK"], "stream": False}
@@ -106,6 +115,7 @@ def main():
                 wrong = f"no answer: {type(error).__name__} {getattr(error, 'code', '')}".strip()
             count[kind][0] += not wrong
             count[kind][1] += 1
+            clocked += same_time(seconds, calls)
             print(f"{'BAD' if wrong else 'ok '} {number + 1} {kind:5} {line[:76]:76} | {calls} | {wrong} | {said[:120]!r} | {time.monotonic() - began:.1f} s", flush=True)
             if out:
                 out.write(json.dumps({"round": number + 1, "kind": kind, "line": line, "calls": calls, "said": said, "wrong": wrong}, ensure_ascii=False) + "\n")
@@ -116,6 +126,7 @@ def main():
                 time.sleep(60)
     for kind, (right, of) in count.items():
         print(f"{kind}: {right} of {of} right")
+    print(f"of the misses, a reminder set at the clock time it comes to: {clocked}")
     print(f"{sum(of for _, of in count.values())} calls, {tokens} tokens in")
 
 
