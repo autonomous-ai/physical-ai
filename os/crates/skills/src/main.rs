@@ -9965,7 +9965,7 @@ mod tests {
             folder.join("skill.toml"),
             "[trigger]\ntopic = \"air/indoor\"\nfield = \"co2\"\nabove = 1000\n\
              [ask]\npolicy = \"nudge\"\n[stop]\ntool = \"stuffy_nudges\"\nabout = \"To stop them.\"\n\
-             [[do]]\nlight = { colour = \"warm\", for = \"5s\" }\n",
+             [[do]]\nlight = { colour = \"warm\", for = \"5s\" }\n[permissions]\ntopics = [\"air/indoor\"]\nlight = true\n",
         )
         .unwrap();
         let engine = Engine::new(vec![pai_skills::load(&folder).unwrap()]);
