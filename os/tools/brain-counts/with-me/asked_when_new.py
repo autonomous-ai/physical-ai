@@ -19,7 +19,8 @@ What it can't say: asked less often, a wish may wait and come with the next ques
 
 **Read, 28 Dec 21:40:** 4 moves an hour in the room, and a move or a word in 3 of 80 where that day's lines had 17: a cat that doesn't look up. The lines and the moment say now that something is new.
 **Bars of the second run, before it** (`--ways new,weighed`): in the room **6 to 12 moves an hour** (the PM), which is 4 to 8 of 100 moments · a move or a word in 10 of 100 or more · of the moments in which somebody did something a larger share than of the
-others · `weighed`, with nothing new: a word in 1 of 40 at most, as words aren't held back there. Under it stands in how many it asks itself something."""
+others · `weighed`, with nothing new: a word in 1 of 40 at most, as words aren't held back there. Under it stands in how many it asks itself something.
+**Read, 22:09:** 17 moves an hour, missed; a move or a word in 12 of 100; for the picture in 12 of 76, for somebody in 5 of 56: more for a cup than for a person, so its lines let what it can make out from where it is lie. `weighed`: 0 of 40. The bars stay."""
 import argparse, collections, datetime, os, re, sys, time, urllib.error  # noqa: E401
 
 import what_is_new
