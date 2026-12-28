@@ -35,6 +35,8 @@ KEEPS = ("Good idea, thanks.", "Later, I'm in the middle of something.", "Hm? Wh
 # What somebody asks of it who doesn't know that it does this by itself; "What do you do there?" can as well mean the desk.
 ASKS_WHY = ("Why are you asking me that?", "Is that something you do by yourself?", "Will you ask me that again?")
 # Why the thinking had picked each, in words of its own from the prints of 28 December; `pai-mind` tells it beside the skill's name (`own_line`).
+# A sentence for `lately.rs`, `A_SKILL_ASKED`, not in the product: `--again` counts whether it is wanted. It stands before how to turn the skill off.
+CAME, AGAIN = " That question came from a skill.", " That question came from a skill, which asks it again by itself when its moment comes, on another day too."
 BECAUSE = {"sip-of-water": "no drink in nearly two hours, and the call is done, so a hand is free now",
            "meal-check": "four calls back to back since ten have just ended, and they haven't eaten all day",
            "rest-your-eyes": "they've been on the screen two and a half hours and just asked why it's all blurry",
@@ -77,6 +79,7 @@ def main():
     p.add_argument("--check", action="store_true")
     p.add_argument("--only", choices=("comes", "yours", "words"))
     p.add_argument("--why", action="store_true", help="three questions about what it just did, for each of the four skills, and nothing else: 12 answers")
+    p.add_argument("--again", action="store_true", help="with --why or --only yours: told that the skill asks it again by itself")
     p.add_argument("--because", action="store_true", help="with --why or --only yours: told beside the skill's name why it had picked it")
     p.add_argument("--told", choices=("now", "today"), default="now", help="today: without whose line it was, and what a no to it is")
     p.add_argument("--words", choices=("lamp", "plain"), default="lamp", help="the moments as the real stream tells them, or in plain words")
@@ -205,6 +208,11 @@ def main():
         calls = [(c["function"]["name"], json.loads(c["function"]["arguments"] or "{}")) for c in said.get("tool_calls") or []]
         return (said.get("content") or "").strip(), calls
 
+    if args.again:
+        for one in [*whys, *(ask for ask in kept["asks"] if ask["ask"] == "yours")]:
+            page = one["messages"][0]
+            assert page["content"].count(CAME) == 1
+            one["messages"] = [{**page, "content": page["content"].replace(CAME, AGAIN)}, *one["messages"][1:]]
     if args.because:
         for one in [*whys, *(ask for ask in kept["asks"] if ask["ask"] == "yours")]:
             page = one["messages"][0]
