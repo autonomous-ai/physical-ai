@@ -1,0 +1,10 @@
+# "Morning agenda", whole, with an invented calendar (tools/brain-v3-acceptance/account.py). Somebody else is there as the skill is
+# picked, so it waits. Alone, they hear what is ahead of them: what is over is left out, and one under way has its end. Somebody
+# comes in meanwhile, and goes: the rest is told then, once, as it had said.
+0:05 arrive
+0:08 sit
+0:09 another arrives
+1:30 another leaves
+1:44 another arrives
+2:40 another leaves
+3:40 end

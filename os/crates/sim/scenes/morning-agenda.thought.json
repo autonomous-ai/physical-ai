@@ -1,0 +1,23 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "first": "these are your skills, each with what it is for",
+      "again": true,
+      "first_ms": 400,
+      "say": "morning-agenda: they sit down and the day begins"
+    },
+    {
+      "first": "You are about to use one of your skills, morning-agenda",
+      "again": true,
+      "first_ms": 300,
+      "say": "none"
+    },
+    {
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: nobody\nlistening: nothing\nthe people: none\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+    }
+  ]
+}

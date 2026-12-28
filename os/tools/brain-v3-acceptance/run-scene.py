@@ -225,6 +225,13 @@ FIRST_JOKE = os.path.join(SCENE_FILES, "first-joke.model.json")
 
 # Each scene: its file, the hour its clock is made at (the doc's step 0: a waking hour), the speed it plays at (1 where the answer is timed or the host's own
 # time counts), and what `pai-sim run` starts with.
+def reads(name, at, skill):
+    """A scene in which `skill` reads the calendar out. `{FOLDER}` is the run's own."""
+    return dict(file=name + ".scene", at=at, speed=1, puts_on=(skill,), beside=("account.py", "calendar.json"),
+                env={"PAI_SKILL_READS": "on", "PAI_PRIVATE_ROOM": "on", "PAI_SKILLS_SERVICES_SOCKET": "{FOLDER}/account/tools/call.sock"},
+                run=LOOP + ("--mind-script", SEAM_NOBODY_MIND, "--thought-script", os.path.join(SCENE_FILES, skill + ".thought.json")))
+
+
 SCENES = {
     "line": dict(file="line.scene", at="10:00", speed=1, run=("--brain",)),
     "posture": dict(file="posture.scene", at="10:00", speed=1, run=("--brain",)),
@@ -422,6 +429,10 @@ SCENES = {
     "skill-light-out": dict(file="skill-light-out.scene", at="10:00", speed=1, puts_on=("light-out",),
                             run=LOOP + ("--mind-script", os.path.join(SCENE_FILES, "skill-light-out.model.json"),
                                         "--thought-script", os.path.join(SCENE_FILES, "skill-light-out.thought.json"))),
+    # A day's calendar told, with an invented account behind the real `pai-services` (account.py).
+    "reads-morning": reads("reads-morning", "08:45", "morning-agenda"),
+    "reads-evening": reads("reads-evening", "18:10", "tomorrows-plan"),
+    "reads-somebody-else": reads("reads-somebody-else", "18:10", "tomorrows-plan"),
     "unplug-asks": dict(file="unplug-asks.scene", at="10:00", speed=1, env={"PAI_UNPLUG": "on", "PAI_UNPLUG_OFF_SOCKET": "/nowhere/change.sock"},
                         run=LOOP + ("--mind-script", UNPLUG_MIND, "--thought-script", SEAM_NOBODY_THOUGHT)),
     # What it remembers is recalled, put right by its number, and forgotten (contract 0.239).
@@ -754,6 +765,10 @@ def build(release_dir):
     say("building with --features " + FEATURES)
     if subprocess.run(commands[0], cwd=OS).returncode != 0:
         raise Failed("the build failed")
+    # The invented account, which only a scene of a linked service needs, among the programs.
+    if subprocess.run(["cargo", "build", "--release", "--locked", "-p", "pai-services", "--example", "stand_in"], cwd=OS).returncode != 0:
+        raise Failed("the invented account did not build")
+    shutil.copy2(os.path.join(release_dir, "examples", "stand_in"), os.path.join(release_dir, "pai-stand-in-account"))
     if subprocess.run(commands[1], cwd=OS).returncode != 0:
         raise Failed("the built-in skills could not be made (lamp-update product-skills)")
 
@@ -833,7 +848,7 @@ def run(arguments):
         # One of the repository's own that no lamp has from the product, as if its owner had put it on.
         shutil.copytree(os.path.join(os.path.dirname(OS), "skills", skill), os.path.join(folder, "skills", skill),
                         ignore=shutil.ignore_patterns("tests"))
-    environment = child_environment(release_dir) | spec.get("env", {})
+    environment = child_environment(release_dir) | {name: value.replace("{FOLDER}", folder) for name, value in spec.get("env", {}).items()}
     recording = os.path.join(folder, "rec.jsonl")
     pids = Pids(folder)
     loads = [os.getloadavg()[0]]

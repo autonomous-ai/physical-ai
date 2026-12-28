@@ -133,6 +133,8 @@ class Table(unittest.TestCase):
                  "made-new-lamp", "made-world-gap", "made-one-gone", "made-room", "made-room-night", "made-airs", "made-skill-lines",
                  "made-touches", "made-slide", "made-company", "made-stops", "made-beside"),
             "the update waits for the product owner's word": ("made-updates",),
+            "they need the invented account, and are played by hand until it is in the trunk":
+                ("reads-morning", "reads-evening", "reads-somebody-else"),
         }
         with open(against.WORKFLOW) as text:
             played = {scene.split()[0] for scene in against.asked_for(text.read())}
@@ -226,7 +228,9 @@ class Table(unittest.TestCase):
         hours = {"made-room-night": "02:10", "sleep-night": "23:00", "sleep-afternoon": "14:00", "sleep-wakes": "14:00",
                  "sleep-muted": "14:00", "alone-awake": "14:00", "night-rest": "23:00",
                  # On the computer's own day: the memory's pages go by that.
-                 "memory-put-right": "00:05"}
+                 "memory-put-right": "00:05",
+                 # A day's plan is told at the hours it is for.
+                 "reads-morning": "08:45", "reads-evening": "18:10", "reads-somebody-else": "18:10"}
         for name, spec in runner.SCENES.items():
             self.assertEqual(spec["at"], hours.get(name, "10:00"), name)
 

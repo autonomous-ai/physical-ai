@@ -1,0 +1,84 @@
+{
+  "events": [
+    {
+      "day": "today",
+      "at": "07:00",
+      "minutes": 30,
+      "title": "Swimming"
+    },
+    {
+      "day": "today",
+      "at": "08:30",
+      "minutes": 60,
+      "title": "Stand-up",
+      "with": [
+        "Mia",
+        "Tom"
+      ]
+    },
+    {
+      "day": "today",
+      "at": "11:00",
+      "minutes": 45,
+      "title": "Design review",
+      "with": [
+        "Mia",
+        "Ravi",
+        "Jonas"
+      ],
+      "where": "Room 4",
+      "zoom": true
+    },
+    {
+      "day": "today",
+      "at": "15:00",
+      "minutes": 30,
+      "title": "Call with the bank"
+    },
+    {
+      "day": "today",
+      "at": "18:30",
+      "minutes": 90,
+      "title": "Dinner with Ana",
+      "where": "Trattoria Sole"
+    },
+    {
+      "day": "tomorrow",
+      "at": "08:30",
+      "minutes": 60,
+      "title": "Train to Lyon",
+      "text": "Platform 7, carriage 12"
+    },
+    {
+      "day": "tomorrow",
+      "at": "10:30",
+      "minutes": 50,
+      "title": "Call with Berlin",
+      "with": [
+        "Jonas",
+        "Greta"
+      ],
+      "zoom": true
+    },
+    {
+      "day": "tomorrow",
+      "at": "12:30",
+      "minutes": 60,
+      "title": "Lunch with Sam",
+      "where": "Cafe Orbit"
+    },
+    {
+      "day": "tomorrow",
+      "at": "15:00",
+      "minutes": 30,
+      "title": "Dentist"
+    },
+    {
+      "day": "tomorrow",
+      "at": "17:00",
+      "minutes": 60,
+      "title": "Yoga"
+    }
+  ],
+  "mails": []
+}

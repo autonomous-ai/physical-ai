@@ -22,7 +22,7 @@ use pai_services::{
 use serde_json::{Value, json};
 use std::{
     fs,
-    io::{self, Write as _},
+    io::{self, BufRead as _, Write as _},
     os::unix::{fs::PermissionsExt as _, net::UnixListener},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -385,11 +385,17 @@ fn over_the_bus(read: Value) -> Result<Value, Box<dyn std::error::Error>> {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (mut store, mut run, mut invented) = (None, None, None);
+    let mut for_skills = false;
     let mut asked = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         if arg == "--ask" {
             asked = args.next();
+            continue;
+        }
+        // With no units to tell a skill's program by, as on the virtual lamp: the tools' door answers as it does `pai-skills` alone.
+        if arg == "--for-skills" {
+            for_skills = true;
             continue;
         }
         if arg == "--ask-bus" {
@@ -427,7 +433,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         links.keep(&Entry::from_set(code, &link, Timestamp::now().as_second())?)?;
     }
     let google = Google::new(&invented, store.join("done.jsonl"));
-    let services = Arc::new(Services::new(links, google, NoImap, None).in_private_room(true));
+    let services = Arc::new(
+        Services::new(links, google, NoImap, None)
+            .in_private_room(true)
+            .with_skill_reads(true),
+    );
     // One read by hand, to see what comes of it: `--ask '{"service": "gmail", "what": "recent"}'`.
     if let Some(read) = asked {
         let read: Value = serde_json::from_str(&read)?;
@@ -445,6 +455,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let calls = bind(&doors.join(tools::CALL_SOCKET))?;
     tools::write(&doors)?;
     eprintln!("stand-in: AN INVENTED ACCOUNT answers in {}", run.display());
+    if for_skills {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
+        for stream in calls.incoming() {
+            let stream = stream?;
+            let mut line = String::new();
+            io::BufReader::new(&stream).read_line(&mut line)?;
+            let answer = runtime.block_on(services.skill_tool(&line));
+            eprintln!(
+                "stand-in: a skill asked {} and was told {answer}",
+                line.trim()
+            );
+            writeln!(&stream, "{answer}")?;
+        }
+        return Ok(());
+    }
     linked_asked::start(services.clone(), true);
     read_asked::start(services.clone(), true);
     serve::serve(calls, services, serve::Door::Tools);
