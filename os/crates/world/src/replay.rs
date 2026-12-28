@@ -25,6 +25,7 @@ use crate::{PUBLISHER, World};
 use pai_bus::{Header, Message};
 use pai_msgs::WorldState;
 use serde_json::Value;
+use std::collections::HashMap;
 use std::io::{self, BufRead};
 
 /// One moment pai-world said, and what the replay gives for it.
@@ -42,6 +43,9 @@ pub struct Moment {
     /// messages the recording never saw, so the replay cannot give it and
     /// it is not compared.
     pub before: bool,
+    /// The lines heard whose entry in `happened` is new in the replay or names another face than at the moment before:
+    /// each with that face, by the eyes' own id. `happened` itself is left out of `replayed`.
+    pub said_by: Vec<(String, Option<String>)>,
 }
 
 impl Moment {
@@ -154,6 +158,28 @@ fn comparable(mut state: Value) -> Value {
     state
 }
 
+/// Whose face each line heard was said by, as `happened` has it in `view`, where that isn't what `told` has; and from now on it
+/// has it.
+fn said_by(
+    view: &Value,
+    told: &mut HashMap<String, Option<String>>,
+) -> Vec<(String, Option<String>)> {
+    let entries = view["happened"]["entries"].as_array();
+    let heard = entries.into_iter().flatten().filter_map(|entry| {
+        let heard = entry["heard"].as_object()?;
+        let face = heard.get("face").and_then(Value::as_str);
+        Some((entry["ref"].as_str()?.to_owned(), face.map(str::to_owned)))
+    });
+    let now: HashMap<_, _> = heard.collect();
+    let mut other: Vec<_> = (now.iter())
+        .filter(|(line, face)| told.get(*line) != Some(*face))
+        .map(|(line, face)| (line.clone(), face.clone()))
+        .collect();
+    other.sort();
+    *told = now;
+    other
+}
+
 /// The gone and back notices of one look, as read: each topic's last one
 /// decides, as in [`read::look`].
 #[derive(Default)]
@@ -200,6 +226,7 @@ pub fn replay(lines: impl BufRead) -> io::Result<Replay> {
     // The quiet hours pai-world last said: the moments between are taken
     // with them.
     let mut quiet = false;
+    let mut told = HashMap::new();
     let mut notices = Notices::default();
     for (index, text) in lines.lines().enumerate() {
         let number = index + 1;
@@ -267,15 +294,17 @@ pub fn replay(lines: impl BufRead) -> io::Result<Replay> {
             quiet = live["quiet_hours"].as_bool().unwrap_or(quiet);
             let view = world.view(header.at_us, quiet);
             // By way of its bytes, as the live one came: a number reads back as it was written.
-            let replayed = serde_json::to_vec(&view)
+            let replayed: Value = serde_json::to_vec(&view)
                 .and_then(|bytes| serde_json::from_slice(&bytes))
                 .map_err(io::Error::other)?;
+            let said_by = said_by(&replayed, &mut told);
             done.moments.push(Moment {
                 n,
                 at_us: header.at_us,
                 live: comparable(live),
                 replayed: comparable(replayed),
                 before: header.at_us < made.recv_us,
+                said_by,
             });
             continue;
         }

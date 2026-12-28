@@ -271,6 +271,7 @@ fn replay(args: &[String]) -> ExitCode {
             "differs": moment.differences(),
             "live": moment.live,
             "replayed": moment.replayed,
+            "said_by": moment.said_by,
         });
         println!("{line}");
     }

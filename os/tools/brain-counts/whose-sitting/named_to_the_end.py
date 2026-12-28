@@ -3,7 +3,7 @@
 
     cargo build --release --locked -p pai-world     (from os/)
     python3 -B -I named_to_the_end.py PAI_WORLD [--day YYYY-MM-DD] [--from HH:MM] [--to HH:MM] FILE...
-    python3 -B -I named_to_the_end.py --test
+    python3 -B -I named_to_the_end.py --test [PAI_WORLD]      with it, a short day made up here goes all the way through the program
 
 Rooms 16's stretch (29 Dec, #13080): somebody out of view talks for five seconds, a listener leads after four, nobody after the fifth. The world kept the first
 name. The day's record goes through this build's `pai-world replay` (`by_this_world.py`), and of each line it is counted what its entry said when it was first
@@ -28,16 +28,12 @@ class Lines:
     def __init__(self):
         self.kept, self.track = {}, {}
 
-    def moment(self, at_us, state):
+    def moment(self, at_us, state, said_by):
         for one in state.get("people") or []:
             self.track.update({name: one["track"] for name in one.get("ids") or [] if one.get("track")})
-        for one in (state.get("happened") or {}).get("entries") or []:
-            heard = one.get("heard")
-            if not isinstance(heard, dict) or not one.get("ref"):
-                continue
-            face = heard.get("face")
-            first, began, last, changed = self.kept.get(one["ref"], (face, at_us, face, at_us))
-            self.kept[one["ref"]] = first, began, face, at_us if face != last else changed
+        for line, face in said_by:
+            first, began, last, changed = self.kept.get(line, (face, at_us, face, at_us))
+            self.kept[line] = first, began, face, at_us if face != last else changed
 
     def told(self):
         found, soon = collections.Counter(), collections.Counter()
@@ -53,6 +49,8 @@ class Lines:
 
 
 def show(found, soon):
+    if not sum(found.values()):
+        sys.exit("**No line heard came through the replay: this is no count.**")
     print("| of the lines heard | all | within 2.5 s |\n|---|---:|---:|")
     for kind in KINDS:
         print(f"| {kind} | {found[kind]} | {soon[kind] if kind in KINDS[1:4] else ''} |")
@@ -74,20 +72,49 @@ def count(program, names, ends):
             run = subprocess.Popen([program, "replay", str(recording)], stdout=subprocess.PIPE, stderr=why, text=True)
             for text in run.stdout:
                 one = json.loads(text)
-                lines.moment(one["at_us"], one["replayed"])
+                if "said_by" not in one:
+                    sys.exit("**This pai-world's replay doesn't tell who said a line: build it at this script's head.**")
+                lines.moment(one["at_us"], one["replayed"], one["said_by"])
             if run.wait():
                 why.seek(0)
                 sys.exit("pai-world: " + why.read()[-300:])
     show(*lines.told())
+    return lines.told()[0]
+
+
+def through(program):
+    """Rooms 16's five seconds, and five in which one of the two speaks to the end, through the program itself."""
+    listen = [(-1.164, -0.956), (-0.820, -0.508), (-0.864, 0.628), (-0.234, 0.907), (-0.249, -1.671)]
+    rows, start = [], 1_800_000_000_000
+    for line, fits in (("l-1", listen), ("l-2", [(-3.0, 1.0)] * 5)):
+        rows.append((start + 5_100, "hearing/line", {"line": line, "final": True, "called": {"open": False}, "start_us": start * 1000, "opened": "person",
+                                                     "words": "x", "sound": {"for_ms": 5000}}))
+        for ms in range(0, 9000, 200):
+            read, faces = min(ms // 1000 - 2, 4), []
+            for n in (0, 1):
+                speaking = {"state": "unknown", "score": 0.0}
+                if read >= 0:
+                    speaking["lips"] = {"fit": fits[read][n], "end_us": (start + (read + 1) * 1000) * 1000}
+                faces.append({"id": f"f{n + 1}", "xmin": 0.3, "ymin": 0.1, "xmax": 0.5, "ymax": 0.4 - 0.01 * n, "confidence": 0.9, "yaw": None, "facing": True,
+                              "speaking": speaking})
+            rows += [(start + ms, "room/presence", {"someone": True, "someone_now": True, "nobody_s": 0}), (start + ms + 1, "humans/faces/tracked", {"faces": faces}),
+                     (start + ms + 150, "world/state", {"people": [], "quiet_hours": False})]
+        start += 40_000
+    with tempfile.TemporaryDirectory(prefix="made-up-") as folder:
+        day = pathlib.Path(folder) / "bus.jsonl"
+        day.write_text("".join(json.dumps({"t": topic, "at": at, "b": body}) + "\n" for at, topic, body in sorted(rows, key=lambda row: row[0])))
+        found = count(program, [str(day)], [None, None])
+    assert (found[KINDS[0]], found[KINDS[1]], sum(found.values())) == (1, 1, 2), found
+    print("through the program itself: green")
 
 
 def test():
     lines = Lines()
     says = {"stays": "aaaaaa", "goes": "aa....", "other": "aabbbb", "late": "..aaaa", "never": "......", "slow": "aaaaa.", "found again": "aacccc"}
     for n in range(6):
-        entries = [{"ref": ref, "heard": {} if faces[n] == "." else {"face": faces[n]}} for ref, faces in says.items()]
-        lines.moment(n * 1_000_000, {"people": [{"track": "a", "ids": ["a", "c"]}], "happened": {"entries": entries + [{"ref": "act"}]}})
-    lines.moment(9_000_000, {})
+        now = [(line, None if faces[n] == "." else faces[n]) for line, faces in says.items() if n == 0 or faces[n] != faces[n - 1]]
+        lines.moment(n * 1_000_000, {"people": [{"track": "a", "ids": ["a", "c"]}]}, now)
+    lines.moment(9_000_000, {}, [])
     found, soon = lines.told()
     assert [found[kind] for kind in KINDS] == [2, 2, 1, 1, 1], found
     assert [soon[kind] for kind in KINDS[1:4]] == [1, 1, 1], soon
@@ -96,8 +123,9 @@ def test():
 
 
 def main():
-    if sys.argv[1:] == ["--test"]:
-        return test()
+    if sys.argv[1:2] == ["--test"]:
+        test()
+        return through(sys.argv[2]) if sys.argv[2:] else None
     ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ask.add_argument("program")
     ask.add_argument("--day", default=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7))).strftime("%Y-%m-%d"))
