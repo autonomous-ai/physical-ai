@@ -2594,11 +2594,18 @@ impl Cropper {
     /// `None` with no line ([`Job::line`]). Each face's seconds that came due
     /// before it was known, and end after it began, are read now: their
     /// frames, waiting undecoded, are decoded first, in order, the same
-    /// crops as each decoded as it was cropped ([`Cropper::lazy`]). Nothing
-    /// unless lazy.
+    /// crops as each decoded as it was cropped ([`Cropper::lazy`]). One that
+    /// began within the line known before goes on with it. Nothing unless
+    /// lazy.
     pub fn line(&mut self, line: Option<u64>, seen_us: u64, sound: &Sound) -> Vec<Ask> {
         let Some(began) = line.filter(|_| self.lazy) else {
             return Vec::new();
+        };
+        // Two tell of one voice, the eyes' own ears and the ear ([`Job::line`]): where the second takes over within what was
+        // heard already, the voice began when the first said so, and a second due just then is still that line's.
+        let began = match self.line {
+            Some((before, seen)) if began <= seen => before.min(began),
+            _ => began,
         };
         self.line = Some((began, seen_us));
         let wanted = |end: u64| end > began && end <= seen_us + LINE_TAIL_US;
