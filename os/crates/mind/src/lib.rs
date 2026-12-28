@@ -2415,11 +2415,6 @@ impl Mind {
             self.held.whole(&answer.id);
             let at = answer.sent_chars;
             self.ask_marked(&mut answer, at, false);
-            if answer.said
-                && let Some(mark) = &answer.feeling
-            {
-                self.ask_feeling(&answer.id, &answer.cause_id, mark);
-            }
         }
         // Timing and how it ended, for the journal: never the words.
         eprintln!(
@@ -3225,8 +3220,8 @@ impl Mind {
         true
     }
 
-    /// The last feeling of a spoken line stays with it. Small adds no move
-    /// of its own: the voice already has the gesture at its word.
+    /// A feeling with no word to go with, asked at once: a calm before the first word, of which the voice is told
+    /// nothing, or one after the last. Small adds no move of its own: the voice already has the gesture at its word.
     fn ask_feeling(&self, id: &str, cause: &str, mark: &marks::Marked) {
         if let Some(request) = mark.request(format!("{id}-feel"), cause, None) {
             self.actors.request(&request);
@@ -3245,15 +3240,41 @@ impl Mind {
         let mut made = None;
         if let Some((mark, act)) = marks::at_word(&mut waiting, acts, worded, &mut answer.held) {
             made = act;
-            let heard = mark.heard(answer.feels + 1, at, answer.feels == 0);
-            answer.feeling = Some(mark);
+            // Its mark has one name for the voice and for `pai-act`, and no other answer has it.
+            let heard = (mark.heard(answer.feels + 1, at, answer.feels == 0)).map(|heard| {
+                let id = format!("{}-{}", answer.id, heard.id);
+                pai_msgs::WordMark { id, ..heard }
+            });
+            // One that goes on is told to the voice again, and is no new feeling.
+            let new = answer.feeling.as_ref() != Some(&mark);
+            let first = answer.feeling.is_none();
+            let asked = if worded { new } else { first };
             if worded
                 && answer.said
                 && let Some(heard) = heard
-                && let Some(Ok(mut out)) = answer.marks_out.as_ref().map(|out| out.lock())
             {
+                // It goes with its words, as a move does (contract 0.96, 0.517), or at once where nobody says them.
+                let out = answer.marks_out.as_ref();
+                let when = out.map(|_| pai_msgs::ActPhrase {
+                    of: answer.cause_id.clone(),
+                    mark: heard.id.clone(),
+                });
+                let request = new
+                    .then(|| mark.request(heard.id.clone(), &answer.cause_id, when))
+                    .flatten();
                 answer.feels += 1;
-                out.push((heard, None));
+                if let Some(Ok(mut out)) = out.map(|out| out.lock()) {
+                    out.push((heard, request.clone()));
+                }
+                if let Some(request) = request {
+                    self.actors.request(&request);
+                }
+            } else if answer.said && asked {
+                self.ask_feeling(&answer.id, &answer.cause_id, &mark);
+            }
+            // After the last word nothing is said in it: what the words were said with goes on, and ends by itself.
+            if worded || first {
+                answer.feeling = Some(mark);
             }
         }
         for mark in waiting {
@@ -5689,7 +5710,7 @@ struct Answer {
     marks: marks::Marks,
     /// The marks whose phrase has not come yet.
     waiting: Vec<marks::Marked>,
-    /// One feeling for the whole line. Its movement depends on what the line already asked.
+    /// The feeling it is in by now.
     feeling: Option<marks::Marked>,
     /// The feeling the lamp holds: by the world as this line came, then by this answer's own marks.
     held: Option<pai_msgs::FeltKind>,

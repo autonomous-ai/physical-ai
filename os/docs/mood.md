@@ -37,7 +37,8 @@ head, the ring and the arm breathe as one with nothing said for each breath.
   10 s for sad and shy. Words that begin within that breath take it on.
 - **One that the thinking names with no words around it** is one breath too, and 5 s at the least (`FELT_STAYS_US`), the
   time of its move. Before those 5 s neither another nor `calm` takes its place.
-- **Somebody who begins to speak to the lamp ends it.** The lamp listens. One the world tells
+- **Somebody who begins to speak to the lamp ends it.** The lamp listens. Over the lamp's own words
+  it does so once they are over, and they aren't while its voice stands still for that line (`voice/state`, `holds`): they keep the feeling they are said with ([0.517](contract/0.517.md)). One the world tells
   late, that was over before the feeling came, is what the lamp feels something about, and ends nothing.
 - **The same name again keeps nothing alive**, and begins nothing once it has gone (`felt_already`). It is a new feeling
   after a line somebody said to the lamp, after somebody came, after `calm` or another feeling, or when it is stronger.

@@ -130,10 +130,50 @@ pub fn voices(words: &str, marks: &[(Marked, usize)], goes_on: Option<&Marked>) 
         if told.last().is_some_and(|last| last.at as usize == at) {
             told.pop();
         }
-        let first = told.is_empty();
+        // A calm that ends what the words before were said with is heard, though this ask has told nothing yet.
+        let first = told.is_empty() && goes_on.and_then(Marked::felt).is_none();
         told.extend(mark.heard(told.len() + 1, u32::try_from(at).unwrap_or(u32::MAX), first));
     }
     told
+}
+
+/// What `pai-act` is asked of the feelings in `marks`, in words the voice says as `of`: each with the phrase it begins
+/// in, by its mark in `told`. One that goes on from `goes_on` or from the one before is no new feeling. No request with it:
+/// it has no phrase and is asked at once, a calm before any other, or one after the last word where the line had none.
+pub fn feelings(
+    (of, cause): (&str, &str),
+    words: &str,
+    marks: &[(Marked, usize)],
+    told: &[WordMark],
+    goes_on: Option<&Marked>,
+) -> Vec<(Marked, Option<ActRequest>)> {
+    let end = words.trim_end().chars().count();
+    let mut made: Vec<(Marked, Option<ActRequest>)> = Vec::new();
+    let feels = marks
+        .iter()
+        .filter(|(mark, _)| matches!(mark, Marked::Feel(_)));
+    let mut feels = feels.peekable();
+    while let Some((mark, at)) = feels.next() {
+        // Of two before the same word the last counts, as for the voice.
+        if feels.peek().is_some_and(|(_, next)| next == at) {
+            continue;
+        }
+        let before = made.last().map(|(mark, _)| mark).or(goes_on);
+        let late = *at >= end && before.is_some();
+        if late || before == Some(mark) {
+            continue;
+        }
+        let heard = told.iter().find(|heard| heard.at as usize == *at);
+        let request = heard.filter(|_| *at < end).and_then(|heard| {
+            let when = ActPhrase {
+                of: of.to_owned(),
+                mark: heard.id.clone(),
+            };
+            mark.request(heard.id.clone(), cause, Some(when))
+        });
+        made.push((mark.clone(), request));
+    }
+    made
 }
 
 impl Marked {
@@ -183,7 +223,8 @@ impl Marked {
         nearest.first().map(|name| Self::Act((*name).to_owned()))
     }
 
-    /// Only acts and lights go with a voice cue. A feeling has no phrase to wait for.
+    /// Acts and lights go with a voice cue of their own. A feeling goes with the one that tells the voice how to say its
+    /// words ([`Self::heard`]).
     pub fn timed(&self) -> bool {
         matches!(self, Self::Act(_) | Self::Light(_))
     }
@@ -228,7 +269,7 @@ impl Marked {
                 answers: None,
                 args: Default::default(),
             },
-            when: when.filter(|_| self.timed()).map(ActWhen::Phrase),
+            when: when.map(ActWhen::Phrase),
             withheld: None,
             forgot_us: None,
             drawn: None,

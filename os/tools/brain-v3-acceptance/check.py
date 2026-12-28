@@ -8150,13 +8150,21 @@ def scene_seam_stand_fold(messages, report, args, requests):
 
 
 JOKE_WORDS = "trust atoms"
+JOKE_FEELINGS = ("amused", "curious")   # what `first-joke.model.json` says its answer with, in turn
+FELT_WITHIN_US = 500_000       # a feeling is held this soon after its phrase begins
 MARKED_WITHIN_US = 1_000_000   # a marked move ends no later than its own length and this after its phrase begins
+
+
+def sounds_us(phrase):
+    """When a phrase's sound begins, by receipt: the voice tells it up to 0.25 s before (`VoicePhrase::AHEAD_US`), on its own clock."""
+    return phrase.recv_us + int(phrase.payload["at_us"]) - phrase.at_us
 
 
 def scene_first_joke(messages, report, args, requests):
     """A laugh the talker marks in its words plays: its mark is asked of `pai-act` with the phrase it goes with, the voice
     tells the phrase as it begins (`voice/phrase`), the turn is given, and the body did it as the phrase began. The nod at
-    a later sentence goes the same way. No mark is ever spoken."""
+    a later sentence goes the same way, and each of the two feelings is held from its own words on, never before them
+    (0.517). No mark is ever spoken."""
     lines = [m for m in heard_lines(messages) if JOKE_WORDS in m.payload["text"].lower()]
     if not need(report, lines, "the-joke", "his joke"):
         return
@@ -8188,12 +8196,27 @@ def scene_first_joke(messages, report, args, requests):
             continue
         # By receipt: the body's outcome and the voice's phrase may be on different clocks in a scene.
         starts = ends[0].recv_us - int(ends[0].payload.get("took_ms") or 0) * 1000
-        after = starts - (began[0].recv_us if when else ask.recv_us)
+        after = starts - (sounds_us(began[0]) if when else ask.recv_us)
         on_time = abs(after) <= MARKED_WITHIN_US * args.speed if when or word == "laugh" else True   # an unphrased nod follows the laugh
         report.check(ends[0].payload.get("outcome") == "did" and on_time, f"{word}-played",
                      f"the {word} {ends[0].payload.get('outcome')}, begun {after / 1000:.0f} ms after {'its phrase' if when else 'it was asked'}")
+    felt = [m for m in felt_changes(messages) if m.recv_us >= lines[0].recv_us]
+    for name in JOKE_FEELINGS:
+        ask = next((m for m in on(messages, "act/request") if m.at_us >= t0 and m.payload.get("from") == "talk"
+                    and act_kind(m) == "feel" and act_what(m) == name), None)
+        if not need(report, [ask] if ask else [], f"{name}-asked", f"the talker's {name} on `act/request`"):
+            continue
+        when = ask.payload.get("when") or {}
+        began = [m for m in phrases if m.payload.get("mark") and (m.payload["mark"], m.payload.get("of")) == (when.get("mark"), when.get("of"))]
+        if not need(report, began, f"{name}-phrase", f"`voice/phrase` for the words it is {name} in"):
+            continue
+        held = [m for m in felt if m.payload["felt"] == name]
+        if need(report, held, f"{name}-held", f"{name} in `expression/state`"):
+            after = held[0].recv_us - sounds_us(began[0])
+            report.check(-ROUNDING_US <= after <= FELT_WITHIN_US * args.speed, f"{name}-with-its-words",
+                         f"it is {name} {after / 1000:.0f} ms after those words begin")
     spoken = [m for m in on(messages, "voice/said") if m.at_us >= t0 and m.payload.get("text")]
-    marks = [m for m in spoken if re.search(r"[\[<](laugh|nod)|\b(laugh|nod)[\]>]", m.payload["text"])]
+    marks = [m for m in spoken if re.search(r"[\[<](feel|laugh|nod)|\b(laugh|nod)[\]>]", m.payload["text"])]
     if need(report, spoken, "answered", "the lamp's words after the joke"):
         report.check(not marks, "no-mark-spoken", "no mark is in the words spoken" if not marks else f"a mark is spoken at {ns(marks)}")
 
