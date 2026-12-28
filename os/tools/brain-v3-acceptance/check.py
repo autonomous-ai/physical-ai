@@ -67,7 +67,7 @@ SCENES += ("thought-hello-waits",)
 SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
-SCENES += ("due-no-model", "made-unnamed")
+SCENES += ("due-no-model", "made-unnamed", "made-afternoon")
 SCENES += ("skill-light-scenes", "skill-point-light", "skill-light-out")
 SCENES += ("made-one-gone", "made-world-gap")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
@@ -7323,6 +7323,53 @@ def scene_made_unnamed(messages, report, args, requests):
         elif after:
             wrong.append(f"the lamp spoke {len(after)} time(s) after it")
         one_case(report, f"unnamed-{number}", [f"{case['how']}: {what}" for what in wrong], f"{case['how']}: {'answered once' if case['answer'] else 'left alone'}")
+
+
+# From when a face has a new number, how long whatever is told of somebody who came may be of it.
+NEW_NUMBER_US = 3_000_000
+
+
+def scene_made_afternoon(messages, report, args, requests):
+    """Six people who talk to each other, and now and then to the lamp. Whoever calls it is answered once, whether or not others talk on in the same
+    line; it says nothing to the talk that isn't for it; and a face that only got a new number of the eyes' is nobody new."""
+    lines, spoken = on(messages, "hearing/line"), lines_of_its_own(messages)
+    cases = the_cases(report, args)
+    calls = [case for case in cases if "call" in case]
+    answers = set()
+    for number, case in enumerate(calls, 1):
+        how, wrong, took = case["how"], [], None
+        its = next((m for m in lines if (m.payload.get("words") or "").startswith(case["call"])), None)
+        if its is None:
+            one_case(report, f"{number}-{how}", ["never heard, so nothing is shown"], "")
+            continue
+        its_id, answer = its.payload["line"], case["answer"].rstrip(".")
+        whole = next((m for m in lines if m.payload["line"] == its_id and m.payload.get("final")), None)
+        told = [m for m in spoken if m.at_us > its.at_us and answer in m.payload["text"]]
+        answers.update(m.n for m in told)
+        if len(told) != 1:
+            wrong.append(f"answered {len(told)} times" if told else "never answered")
+        if how == "among" and whole and whole.payload.get("words") != case["call"]:
+            wrong.append("their words were never told from the others'")
+        if told:
+            took = (told[0].at_us - (its.payload.get("start_us") or its.at_us)) / 1e6
+        apart = "" if how == "alone" else f", {case['talks_on_s']} s of others' talk behind it, told apart by the ear: {'yes' if case['told_apart'] else 'never'}"
+        one_case(report, f"{number}-{how}", [f"{what}{apart}" for what in wrong], f"answered {took:.1f} s after they began{apart}" if took is not None else "")
+    for case in cases:
+        if case["how"] == "beside":
+            more = [m for m in spoken if m.n not in answers]
+            one_case(report, "beside", [f"it spoke {len(more)} time(s) for nobody, in {case['asides']} lines that weren't for it"] if more else [],
+                     f"{case['asides']} lines that weren't for it, and it said nothing to them")
+        elif case["how"] == "same face":
+            first = {}
+            for look in on(messages, "humans/faces/tracked"):
+                for face in look.payload.get("faces") or []:
+                    first.setdefault(str(face.get("id")), look.at_us)
+            anew = [at for face, at in first.items() if re.fullmatch(r"guest\d+-[1-9]\d*", face)]
+            came = [at for face, at in first.items() if face.endswith("-0") or face.startswith("scene")]
+            news = [m for m in events(messages, "arrived", "face_came")]
+            told = [at for at in anew if any(at <= m.at_us < at + NEW_NUMBER_US for m in news) and not any(at - NEW_NUMBER_US < one <= at + NEW_NUMBER_US for one in came)]
+            wrong = ["no face got a new number, so nothing is shown"] if not anew else [f"{len(told)} of {len(anew)} new numbers told as somebody who came"] if told else []
+            one_case(report, "same-face", wrong, f"{len(anew)} new numbers, and nobody new was told")
 
 
 # What the talk is told of who set it and who is there as it is due (`pai-mind`, timers.rs).

@@ -4140,6 +4140,40 @@ def made_unnamed_test():
     expect("made-unnamed: a word to somebody else's line is bad", run(after=True), 1, "to another: the lamp spoke 1 time(s) after it")
 
 
+def made_afternoon_test():
+    """Two calls, one with somebody talking on behind it, a line for nobody, and a face with a new number."""
+    cases = [{"how": "alone", "call": "Hey Lamp, what do bees make?", "answer": "Honey."},
+             {"how": "among", "call": "Hey Lamp, what is seven times eight?", "answer": "Fifty six.", "talks_on_s": 14, "told_apart": False},
+             {"how": "beside", "asides": 1}, {"how": "same face", "turned": 1}]
+
+    def run(first=12.0, second=(33.0,), cut=True, more=None, came=None, turned=True):
+        r = Recording().world(4.0)
+        for n in range(5, 60, 5):
+            r.add(float(n), "humans/faces/tracked", {"faces": [{"id": "guest1-1" if turned and n >= 45 else "guest1-0"}]}, source="eyes")
+        r.add(10.0, "hearing/line", {"line": "l0", "final": True, "words": cases[0]["call"], "start_us": int(8 * S)})
+        if first:
+            r.add(first, "voice/line", {"text": "Honey.", "by": "lamp"})
+        whole = cases[1]["call"]
+        r.add(26.0, "hearing/line", {"line": "l1", "final": False, "words": whole + " and then", "start_us": int(24 * S)})
+        r.add(32.0, "hearing/line", {"line": "l1", "final": True, "words": whole if cut else whole + " and then the shelf", "start_us": int(24 * S)})
+        for at in second:
+            r.add(at, "voice/line", {"text": "Fifty six.", "by": "lamp"})
+        if came:
+            r.add(came, "world/events", {"kind": "face_came", "at_us": int(came * S), "ref": "guest1-1"})
+        if more:
+            r.add(more, "voice/line", {"text": "Nice bag.", "by": "lamp"})
+        r.files = {"cases.json": json.dumps({"cases": cases})}
+        return r.world(60.0).run("made-afternoon", "--cases", "{dir}/cases.json")
+
+    expect("made-afternoon: both answered, nothing beside, nobody new passes", run(), 0, "CASE ok 2-among: answered 9.0 s after they began, 14 s of others' talk behind it")
+    expect("made-afternoon: a call never answered is bad", run(first=None), 1, "CASE bad 1-alone: never answered")
+    expect("made-afternoon: answered twice is bad", run(second=(33.0, 36.0)), 1, "CASE bad 2-among: answered 2 times")
+    expect("made-afternoon: the caller's words never told from the others' is bad", run(cut=False), 1, "their words were never told from the others'")
+    expect("made-afternoon: a word to talk that isn't for it is bad", run(more=50.0), 1, "CASE bad beside: it spoke 1 time(s) for nobody")
+    expect("made-afternoon: a new number told as somebody new is bad", run(came=45.5), 1, "CASE bad same-face: 1 of 1 new numbers told as somebody who came")
+    expect("made-afternoon: with no new number nothing is shown", run(turned=False), 1, "no face got a new number")
+
+
 def made_stops_test():
     def run(how="word", quiet=20.3, again=None, speaking=True, on_at=27.5, heard=True):
         r = Recording().world(4.0)
@@ -5492,6 +5526,7 @@ def main():
     made_new_lamp_test()
     made_beside_test()
     made_unnamed_test()
+    made_afternoon_test()
     made_stops_test()
     made_touches_test()
     made_slide_test()

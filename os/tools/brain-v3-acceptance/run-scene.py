@@ -394,6 +394,8 @@ SCENES = {
     "made-company": dict(made="company", at="10:00", speed=1, owner="Ana", run=LOOP),
     "made-stops": dict(made="stops", at="10:00", speed=1, run=LOOP),
     "made-beside": dict(made="beside", at="10:00", speed=1, run=LOOP),
+    # Six people around it who talk to each other, as on 28 December.
+    "made-afternoon": dict(made="afternoon", at="10:00", speed=1, run=LOOP),
     "made-unnamed": dict(made="unnamed", at="10:00", speed=1, run=LOOP),
     "made-forgets": dict(made="forgets", at="10:00", speed=1, record=True, run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
     "made-forgets-more": dict(made="forgets-more", at="10:00", speed=1, record=True, pages=True, run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
