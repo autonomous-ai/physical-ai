@@ -1,8 +1,10 @@
 //! For a count (`tools/brain-counts/two-skills`), after Quiet 2's `fits_asked.rs`: what the lamp is asked when it looks whether one of its skills fits, written by the
 //! real stream from a few steps before it. No model is asked: the steps' answers are given, and the question is printed.
+//! `tools/brain-counts/three-airs/empty_chair.py` gives it the air too, and moments with nobody in view.
 use pai_mind::model::{Ask, Model, Piece};
 use pai_thought::stream::{Frame, Fresh, Heard, Said, Stream, view};
 use serde_json::{Value, json};
+use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 
@@ -13,6 +15,7 @@ const WALL_MS: u64 = 1_798_000_000_000;
 #[derive(Default)]
 struct Given {
     sees: Mutex<String>,
+    empty: std::sync::atomic::AtomicBool,
     asked: Mutex<Vec<Value>>,
 }
 
@@ -24,12 +27,18 @@ impl Model for Given {
                 self.asked.lock().unwrap().push(json!(ask.messages));
                 "none".to_owned()
             }
-            "a step" => format!(
-                "seeing: {}\nlistening: nothing\nthe people: one, at the desk\nthe mood: still\nawareness: quiet\nthought: all is quiet\n\
-                 attending: person, the one at the desk\nhabits: nothing\naction selection: no action\nlearning: nothing\nmy notes: \
-                 nothing\nactions: none",
-                self.sees.lock().unwrap()
-            ),
+            "a step" => {
+                let (people, attending) = match self.empty.load(Relaxed) {
+                    false => ("one, at the desk", "person, the one at the desk"),
+                    true => ("nobody at the desk", "nothing"),
+                };
+                format!(
+                    "seeing: {}\nlistening: nothing\nthe people: {people}\nthe mood: still\nawareness: quiet\nthought: all is quiet\n\
+                     attending: {attending}\nhabits: nothing\naction selection: no action\nlearning: nothing\nmy notes: \
+                     nothing\nactions: none",
+                    self.sees.lock().unwrap()
+                )
+            }
             _ => return from,
         };
         let _ = to.try_send(Piece::Text(said));
@@ -77,16 +86,41 @@ async fn main() {
                 json!({"track": format!("scene{n}"), "here_s": (now_us - since) / 1_000_000, "near": true, "facing": false,
                     "speaking": false, "known": false})
             };
-            let world = json!({
+            // Nobody in view for so long: `null` where no face was seen since the lamp began to look, `sat` ago.
+            let empty = moment.get("empty");
+            let face_us = empty.map(|ago| minutes(ago).map(|ago| NOW - ago));
+            // Somebody out of view is here while they have just said something to the lamp.
+            let someone = empty.is_none() || moment["heard"]["to_lamp"] == true;
+            model.empty.store(empty.is_some(), Relaxed);
+            let mut world = json!({
                 "at_ms": now_us / 1_000, "muted": false, "quiet_hours": false, "privacy": "open", "hold": [],
                 "people": (0..people).map(person).collect::<Vec<_>>(),
                 "people_in_view": people, "facing_lamp": 0, "known_in_view": 0, "conversation_open": false, "someone_talking": false,
-                "here": {"someone": true, "since_us": since},
+                "here": {"someone": someone, "since_us": since},
                 "self": {"posture": {"stand": "standing", "share": 70, "since_us": 1_000_000}},
                 "signals": {"camera": true, "desk": {"state": "at_desk", "since_us": since, "sitting_since_us": since,
                     "last_seen": {"since_us": since, "watched_s": watched, "drank_us": when(&moment["drank"]),
                         "ate_us": when(&moment["ate"])}}},
             });
+            if let Some(face_us) = face_us {
+                world["signals"]["desk"] = json!({"state": "away", "for_s": (now_us - since) / 1_000_000, "sitting_s": 0, "baseline": false});
+                world["seen"] = json!({"face_ms_ago": face_us.map(|at| now_us.saturating_sub(at) / 1_000)});
+                world["watching_s"] = json!((now_us - since) / 1_000_000);
+            }
+            if let Some(ms) = moment["voices_ms"].as_u64() {
+                world["heard"] = json!({"spoke_ms_ago": ms});
+            }
+            if let Some(light) = moment.get("light") {
+                world["self"]["light"] = light.clone();
+            }
+            if let Some(air) = moment.get("air") {
+                world["air"] = air.clone();
+                for since in ["since_us", "stuffy_since_us"] {
+                    if let Some(ago) = minutes(&air[since]) {
+                        world["air"][since] = json!(NOW - ago);
+                    }
+                }
+            }
             let minute = clock - ago;
             let mut seen = view(Some(&world), Some(true));
             seen.wall_ms = Some(WALL_MS - ago * 60_000);
@@ -104,6 +138,7 @@ async fn main() {
                 .collect();
             // What they do now was so for the last minute; before that they were at their desk.
             model.sees.lock().unwrap().clone_from(&match ago {
+                _ if empty.is_some() => moment["sees"].as_str().unwrap().to_owned(),
                 0 | 1 => moment["sees"].as_str().unwrap().to_owned(),
                 _ => "somebody at the desk".to_owned(),
             });
