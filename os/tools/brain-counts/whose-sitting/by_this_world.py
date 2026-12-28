@@ -13,7 +13,11 @@ A day's record holds what the world said then, so a mend in the world can't show
 nothing. Beginning anew for somebody else is right, if they come for the first time. Whoever sat there less than 120 s ago would find their times again, had each
 number its own.
 
+`--near` asks what comes of it if only somebody the world calls `near` takes a sitting from whoever has it.
+
 First run (29 Dec, 0:16, the day of the 28th): 142 of 472 anew, by the lamp's own world 159 of 464. The bar of 1 in 10 was missed.
+`--why` (0:31): of 141, 121 the eyes never compared, 60 of them with a face a tenth of the picture high or more; 15 the same person by the eyes, 5 somebody
+else. Its own times for each number would have saved 20; the bar was 47, so that wasn't built.
 
 FILE as in `whose_sitting.py`, but with every topic `pai-world` reads: the count names those that are missing. The recording lies in a folder of its own that
 only this user can open, and is deleted at the end: people's words are in it. Only counts are printed.
@@ -110,8 +114,16 @@ def by_world(program, recording, ahead, folder):
     return [((one["at_us"] + ahead) // 1000, whose(one["replayed"])) for one in moments], run.stderr.strip()
 
 
+class Whose(dict):
+    """Whose each passing id is; and which of them are within reach of the lamp, as the world says."""
+    near = frozenset()
+
+
 def whose(state):
-    return {name: one["track"] for one in state.get("people") or [] if one.get("track") for name in one.get("ids") or []}
+    people = [one for one in state.get("people") or [] if one.get("track")]
+    names = Whose({name: one["track"] for one in people for name in one.get("ids") or []})
+    names.near = frozenset(name for one in people if one.get("near") for name in one.get("ids") or [])
+    return names
 
 
 def count(program, names, ends, reasons):
@@ -134,6 +146,8 @@ def count(program, names, ends, reasons):
         for what, n in way.did.most_common():
             print(f"- {what}: {n}")
         print()
+    if reasons == "near":
+        return near(*why(again), *why(again, ByReach()))
     if reasons:
         return tell(*why(again))
     word = lambda ok: "held" if ok else "**missed**"  # noqa: E731
@@ -168,6 +182,20 @@ class Why(ws.ByNumber):
         super().begin(whose, face)
 
 
+class ByReach(Why):
+    """`Why`, where only somebody within reach takes a sitting from whoever has it: another number further off is passed over, as if nobody were in view."""
+    def __init__(self):
+        super().__init__()
+        self.passed = 0
+
+    def step(self, now, faces, closed, whose):
+        if self.whose:
+            at_the_lamp = [face for face in faces if whose.get(face["id"], self.whose) == self.whose or face["id"] in getattr(whose, "near", ())]
+            self.passed += len(at_the_lamp) < len(faces)
+            closed, faces = closed or not at_the_lamp, at_the_lamp
+        super().step(now, faces, closed, whose)
+
+
 def one_person(rows):
     """What the eyes said of the passing ids by their print, over the whole day: the same as, and somebody else than."""
     up, unlike = {}, set()
@@ -185,9 +213,9 @@ def one_person(rows):
     return top, {(top(a), top(b)) for a, b in unlike} | {(top(b), top(a)) for a, b in unlike}
 
 
-def why(rows):
+def why(rows, way=None):
     """What the sittings begun anew for another number are: somebody else, or the same person under a new number."""
-    way = Why()
+    way = way or Why()
     faces, looked, someone, held, whose = [], 0, False, False, {}
     for at, topic, body in rows:            # as `whose_sitting.replay`
         if topic == ws.FACES:
@@ -233,6 +261,24 @@ def tell(way, table):
         print(f"\n- would have kept their own times, had each number its own: {back} of {len(way.anew)}")
 
 
+def near(way, table, reach, its):
+    """The bars of `--near`, set on 29 Dec before the run."""
+    tell(way, table)
+    tell(reach, its)
+    opened = lambda one: sum(one.did.values()) - one.did["over 120 s"]  # noqa: E731
+    word = lambda ok: "held" if ok else "**missed**"  # noqa: E731
+    was, now, went = ws.anew(way), ws.anew(reach), reach.did["the same number"]
+    print(f"\n**Only somebody within reach takes the sitting:** opened again {opened(reach)} times, began anew {now} · before {was} of {opened(way)} · looks with "
+          f"somebody further off passed over: {reach.passed}")
+    print(f"- at least 47 fewer begun anew: {was - now}, {word(was - now >= 47)}")
+    print(f"- at most 1 in 10 anew: {word(now * 10 <= opened(reach))}")
+    print(f"- over 120 s without the one who sits there, at most 5 more: {way.did['over 120 s']} and {reach.did['over 120 s']}, "
+          f"{word(reach.did['over 120 s'] <= way.did['over 120 s'] + 5)}")
+    print(f"- went on for one who had been beside them, at most 1 in 20: {reach.wrong} of {went}, {word(reach.wrong * 20 <= went)}")
+    back = reach.took_back["after it went on for them"]
+    print(f"- went on by a number that was taken back, at most 1 in 20: {back} of {went}, {word(back * 20 <= went)}")
+
+
 def test_why():
     def face(name):
         return {"id": name, "xmin": 0.4, "xmax": 0.5, "ymin": 0.3, "ymax": 0.5}
@@ -248,6 +294,18 @@ def test_why():
     assert play([a, a, away, away, b, b], unlike={"f2": ["f1"]})["somebody else, by the eyes"]["back"] == 0, "somebody else sits there now"
     assert play([a, a, away, away, b, b], again={"f2": "f1"})["the same person, by the eyes"]["all"] == 1, "the world has split them"
     assert play([a, a] + [away] * 8 + [again]) == {}, "the same number is no sitting begun anew"
+
+    def by_reach(looks):
+        rows = []
+        for n, (seen, names, close) in enumerate(looks):
+            at, whose_ = 1_000_000 + n * 1000, Whose(names)
+            whose_.near = frozenset(close)
+            rows += [(at, ws.PRESENCE, {"someone": bool(seen), "nobody_s": 0 if seen else 3}), (at + 1, ws.WORLD, whose_), (at + 2, ws.FACES, {"faces": seen})]
+        return ws.anew(why(rows)[0]), ws.anew(why(rows, ByReach())[0])
+    sits, gone, far, takes = (*a, ["f1"]), (*away, []), (*b, []), (*b, ["f2"])
+    assert by_reach([sits, sits, gone, gone, far, far, gone, (*again, ["f3"])]) == (2, 0), "somebody at the back of the room takes nobody's place"
+    assert by_reach([sits, sits, gone, gone, takes, takes]) == (1, 1), "whoever comes to the lamp does"
+    assert by_reach([sits, sits, gone, gone, (*again, []), (*again, [])]) == (0, 0), "whoever sits there may lean back"
     print("test of why: green")
 
 
@@ -272,6 +330,7 @@ def main():
     ask.add_argument("program")
     ask.add_argument("--test", action="store_true")
     ask.add_argument("--why", action="store_true", help="what the sittings begun anew for another number are")
+    ask.add_argument("--near", action="store_const", const="near", dest="why", help="and what comes of it if only somebody within reach takes the sitting")
     ask.add_argument("--from", dest="since")
     ask.add_argument("--to")
     ask.add_argument("--day")
