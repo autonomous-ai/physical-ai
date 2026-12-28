@@ -791,6 +791,10 @@ fn in_words(
         return (old && !said.text.trim().is_empty())
             .then(|| format!("{you} said{it}: \"{}\"{cut}", quoted(&said.text)));
     }
+    if let Some(sign) = &entry.sign {
+        let lasted = Duration::from_micros(entry.at_us.saturating_sub(entry.since_us));
+        return crate::sign::over(sign.what, &sign.looks, lasted);
+    }
     if let Some(act) = &entry.went {
         return act_in_words(act, told).filter(|_| !told.deeds_apart);
     }
@@ -907,7 +911,7 @@ fn act_in_words(act: &HappenedAct, told: &Told<'_>) -> Option<String> {
 
 /// A sign the ring gave over its light, and what it was for. None of any other act.
 fn sign_in_words(act: &HappenedAct) -> Option<String> {
-    use pai_msgs::{ActRequest, Actor};
+    use pai_msgs::{ActRequest, Actor, SignMoves};
     let cause = act.cause.as_deref().filter(|_| act.who == Actor::Light)?;
     let sign = match cause {
         ActRequest::CALLED => "your ring got brighter, as somebody called you",
@@ -917,8 +921,14 @@ fn sign_in_words(act: &HappenedAct) -> Option<String> {
         ActRequest::THINKS => "a point of light went round your ring, as you were thinking",
         _ => return None,
     };
+    // At its brightest it has nowhere to go but down, and says so itself.
+    let darker = (act.looks.as_ref()).is_some_and(|looks| looks.moves == SignMoves::Darker);
+    let sign = match darker {
+        true => sign.replace("got brighter", "got darker"),
+        false => sign.to_owned(),
+    };
     Some(match act.outcome {
-        Went::Did | Went::Cut => sign.to_owned(),
+        Went::Did | Went::Cut => sign,
         Went::Failed | Went::Dropped => format!("{sign}, but it didn't show"),
     })
 }
@@ -1110,6 +1120,18 @@ mod tests {
         note(own, &told)
     }
 
+    /// "What was that red light?", minutes later: how the ring looked, for how long and why, by the program that drew it.
+    #[test]
+    fn a_sign_that_is_over_is_told_with_how_it_looked_and_why() {
+        let entry = json!({"n": 1, "kind": "sign", "at_us": 700 * S, "since_us": 520 * S,
+            "sign": {"what": "slide", "looks": {"colour": "red", "moves": "breathes"}}});
+        let world = json!({"at_us": 1_000 * S, "happened": {"n": 1, "entries": [entry]}});
+        WorldHappened::deserialize(&world["happened"]).unwrap();
+        let text = told(&[], &world, &[], 0);
+        let red = "your ring slowly breathed red, for 3 min, as your privacy slide was shut, so you could neither hear nor see";
+        assert!(text.contains(red), "{text}");
+    }
+
     /// A sign is told by what it was for, and a move of the thinking's own by what it thought: neither as a bare name.
     /// A reason from before a forget is told to nobody, and an act somebody asked for is theirs.
     #[test]
@@ -1157,6 +1179,13 @@ mod tests {
             assert_eq!(light(cause, "did"), told);
         }
         assert!(light(ActRequest::NOTICED, "dropped").ends_with(", but it didn't show"));
+        // At its brightest the ring can only go down for a call, and the program that drew it says so.
+        let darker = json!({"who": "light", "what": "light.warm", "outcome": "did", "cause": ActRequest::CALLED,
+            "looks": {"moves": "darker"}});
+        assert_eq!(
+            words(darker, 0),
+            "your ring got darker, as somebody called you"
+        );
         let lean =
             json!({"who": "body", "what": "move.lean_in", "outcome": "did", "cause": "r1-4"});
         assert_eq!(
