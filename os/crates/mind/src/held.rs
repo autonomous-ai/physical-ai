@@ -259,6 +259,8 @@ struct Paused {
     offered: bool,
     /// It is what the line answered now cut, or came right after: nothing else was said since.
     just_cut: bool,
+    /// What the lamp asked them in place of going on with it, and the line whose answer that was: it waits for their reply.
+    asked: Option<(String, String)>,
     /// The line whose answer has said it, as it was written, until the voice tells how that ended ([`Held::said`]).
     by: Option<String>,
 }
@@ -280,6 +282,7 @@ impl Paused {
             at_us,
             offered: true,
             just_cut: true,
+            asked: None,
             by: None,
         })
     }
@@ -1330,6 +1333,18 @@ impl Held {
         offered(&kept.unwrap_or_default())
     }
 
+    /// The rest of `decision`'s words waits: the answer to `line` has `asked` them something.
+    pub(crate) fn waits_for_a_reply(&self, decision: &str, asked: &str, line: &str) {
+        if let Ok(mut paused) = self.paused.lock() {
+            for one in paused
+                .iter_mut()
+                .filter(|one| one.told.decision == decision)
+            {
+                one.asked = Some((asked.to_owned(), line.to_owned()));
+            }
+        }
+    }
+
     /// The rests whose decision is `one` of those are let go.
     pub fn no_more_of(&self, one: impl Fn(&String) -> bool) {
         if let Ok(mut paused) = self.paused.lock() {
@@ -1535,6 +1550,9 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
         let mut paused = self.paused.lock().ok()?.clone();
         paused.retain_mut(|paused| {
             paused.just_cut = false;
+            // What they say now is their reply only right after it.
+            let asked = paused.asked.take();
+            paused.asked = asked.filter(|(_, of)| last_one.is_some_and(|last| last.line == *of));
             // Cut in the middle of what an answer before had left, it has the rest of that.
             if let Some(newer) = newer.as_mut().filter(|newer| newer.told.says(paused)) {
                 newer.told.about.clone_from(&paused.told.about);
@@ -1640,6 +1658,7 @@ fn offered(paused: &[Paused]) -> Vec<Rest> {
             decision: paused.told.decision.clone(),
             line: paused.told.line.clone(),
             just_cut: paused.just_cut,
+            asked: paused.asked.as_ref().map(|(asked, _)| asked.clone()),
             about: paused.told.about.clone(),
             heard: heard.to_owned(),
             unheard: unheard.to_owned(),

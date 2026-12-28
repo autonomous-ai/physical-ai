@@ -633,7 +633,23 @@ fn is_question(line: &Own) -> bool {
 
 /// Whether the lamp's words `said` end by asking something.
 pub(crate) fn ends_in_a_question(said: &str) -> bool {
-    said.trim_end().ends_with('?')
+    its_question(said).is_some()
+}
+
+/// The question the lamp's words `said` end with, its last sentence; none where they end otherwise.
+pub(crate) fn its_question(said: &str) -> Option<&str> {
+    let asks = |c: char| matches!(c, '?' | '？' | '؟');
+    let said = said.trim();
+    // `"What about "Tom?"` and `Really?!` ask too.
+    let open = said.trim_end_matches(['"', '”', '’', '\'', '»', ')', '!']);
+    let words = open.strip_suffix(asks)?.trim_end_matches(asks);
+    let ends = |(at, c): (usize, char)| {
+        let after = at + c.len_utf8();
+        let over = matches!(c, '.' | '!' | '…') || asks(c);
+        (over && words[after..].starts_with(char::is_whitespace)).then_some(after)
+    };
+    let from = words.char_indices().rev().find_map(ends).unwrap_or(0);
+    Some(said[from..].trim())
 }
 
 fn own_line(line: &Own, told: &Told<'_>, mind: Option<&Mind>) -> String {

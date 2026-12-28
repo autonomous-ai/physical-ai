@@ -2412,11 +2412,13 @@ impl Mind {
             && answer.asks_first.is_none()
             && answer.which.is_none()
             && !answer.forgot
-            // Asked something, they are to answer it: the rest is kept, and what they say then decides of it.
-            && !lately::ends_in_a_question(&answer.text)
-            && let Err(code) = self.say_rest(turn, &rest, &mut answer).await
         {
-            ended = code;
+            // Asked something, they are to answer it: the rest is kept, and what they say then decides of it.
+            if let Some(asked) = lately::its_question(&answer.text) {
+                (self.held).waits_for_a_reply(&rest.decision, asked, &line.line);
+            } else if let Err(code) = self.say_rest(turn, &rest, &mut answer).await {
+                ended = code;
+            }
         }
         // A sign-in's code went on with this line, or not at all: after it only its own tool gives it again.
         (self.held).no_more_of(|decision| self.untold([decision]).is_some());

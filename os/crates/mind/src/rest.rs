@@ -64,6 +64,8 @@ pub struct Rest {
     pub line: String,
     /// Nothing else was said since it was cut.
     pub just_cut: bool,
+    /// What the lamp has just asked them in place of going on with it.
+    pub asked: Option<String>,
     /// What the person had said to it.
     pub about: String,
     pub heard: String,
@@ -176,8 +178,15 @@ fn ask_later(rests: &[Rest], since: &str, words: &str) -> Ask {
         n => format!("{n} answers, the newest first"),
     };
     let told = rests.iter().zip(1..).map(|(rest, n)| {
+        // Not told so, "Tom" is nothing of the story's.
+        let asked = rest.asked.as_deref().map_or_else(String::new, |asked| {
+            format!(
+                "\n   It stopped there by itself to ask them something, and goes on with it once they have answered: {}",
+                quoted(asked)
+            )
+        });
         format!(
-            "{n}. {}. They had said: {}\n   They heard: {}\n   They have not heard yet: {}",
+            "{n}. {}. They had said: {}\n   They heard: {}\n   They have not heard yet: {}{asked}",
             crate::ago(rest.began.elapsed()),
             quoted(&rest.about),
             quoted(&rest.heard),
@@ -443,6 +452,7 @@ mod tests {
             decision: "d-1".to_owned(),
             line: "l-1".to_owned(),
             just_cut: true,
+            asked: None,
             about: "a story".to_owned(),
             heard: "One \"two\".".to_owned(),
             unheard: "Three {words}.".to_owned(),
@@ -466,6 +476,7 @@ mod tests {
             decision: "d-1".to_owned(),
             line: "l-1".to_owned(),
             just_cut: false,
+            asked: None,
             about: about.to_owned(),
             heard: heard.to_owned(),
             unheard: unheard.to_owned(),
@@ -515,6 +526,7 @@ mod tests {
             decision: "d-1".to_owned(),
             line: "l-1".to_owned(),
             just_cut: true,
+            asked: None,
             about: "a story".to_owned(),
             heard: "One day.".to_owned(),
             unheard: "Then a whale came.".to_owned(),

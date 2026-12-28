@@ -14851,16 +14851,15 @@ async fn the_rest_of_an_answer_comes_alone_or_once_what_was_asked_is_done() {
     }
 }
 
-/// "What was the keeper's name?", over a story. "What should we call him?", and it told on at once (the PM, 28 Dec, #13038).
-/// Where its answer asks them something, the rest waits, and follows once they have answered.
+/// The rest that waited comes behind the answer to their reply.
 #[tokio::test]
-async fn the_rest_waits_where_its_answer_asks_them_something() {
+async fn the_rest_comes_once_they_have_answered_its_question() {
     let begun = || Turn::says(&["Hm."]).ending(End::Hang);
     let (mind, _, _, _) = acting(
         vec![
             Turn::says(&["Once upon a time. ", "Then a ship came."]),
             begun(),
-            Turn::says(&["I hadn't got to that. What should we call him?"]),
+            Turn::says(&["What should we call him?"]),
             begun(),
             Turn::says(&["Tom it is."]),
         ],
@@ -14869,6 +14868,50 @@ async fn the_rest_waits_where_its_answer_asks_them_something() {
     let answers = ["yes", "first", "1", "first"].map(|word| Turn::says(&[word]));
     mind.thinks_first_with(Scripted::new(answers.into()));
     hear(&mind, line("l-1", "tell me a story")).await;
+    hear(&mind, over("l-2", "what was the keeper's name?", "l-1", 14)).await;
+    let (_, came) = hear(&mind, line("l-3", "Tom")).await;
+    assert_eq!(came.concat().trim(), "Tom it is. Then a ship came.");
+}
+
+#[test]
+fn what_it_asks_is_its_last_sentence() {
+    for (said, asks) in [
+        (
+            "I hadn't got to that. What should we call him?",
+            Some("What should we call him?"),
+        ),
+        ("Better? \n", Some("Better?")),
+        ("Oh! Really?!", Some("Really?!")),
+        ("Shall we say \"Tom?\"", Some("Shall we say \"Tom?\"")),
+        ("叫什么？", Some("叫什么？")),
+        ("ما اسمه؟", Some("ما اسمه؟")),
+        ("Better? There.", None),
+        ("Okay!", None),
+        ("", None),
+    ] {
+        assert_eq!(lately::its_question(said), asks, "{said}");
+    }
+}
+
+/// "What was the keeper's name?", over a story. "What should we call him?", and it told on at once (the PM, 28 Dec, #13038).
+/// Where its answer asks them something, the rest waits for their reply, and whoever decides of it then is told so.
+#[tokio::test]
+async fn the_rest_waits_where_its_answer_asks_them_something() {
+    let begun = || Turn::says(&["Hm."]).ending(End::Hang);
+    let (mind, _, _, _) = acting(
+        vec![
+            Turn::says(&["Once upon a time. ", "Then a ship came."]),
+            begun(),
+            Turn::says(&["I hadn't got to that. What should we call him?"]),
+            Turn::says(&["Nice name."]),
+            Turn::says(&["It's three."]),
+        ],
+        Stage::default(),
+    );
+    let answers = ["yes", "first", "none", "none"].map(|word| Turn::says(&[word]));
+    let thinks = Scripted::new(answers.into());
+    mind.thinks_first_with(thinks.clone());
+    hear(&mind, line("l-1", "tell me a story")).await;
     let over = over("l-2", "what was the keeper's name?", "l-1", 14);
     let (_, came) = hear(&mind, over).await;
     assert_eq!(
@@ -14876,8 +14919,16 @@ async fn the_rest_waits_where_its_answer_asks_them_something() {
         "I hadn't got to that. What should we call him?"
     );
     assert_eq!(mind.held.rests().len(), 1, "it is kept");
-    let (_, came) = hear(&mind, line("l-3", "Tom")).await;
-    assert_eq!(came.concat().trim(), "Tom it is. Then a ship came.");
+    hear(&mind, line("l-3", "Tom")).await;
+    hear(&mind, line("l-4", "what time is it?")).await;
+    // The question of the rest is told what it waits for, and only for the line right after.
+    let told: Vec<bool> = (thinks.asked().iter())
+        .map(|ask| {
+            ask.words
+                .contains("once they have answered: \"What should we call him?\"")
+        })
+        .collect();
+    assert_eq!(told, [false, false, true, false]);
 }
 
 /// The talk's own answer is whole before the question's: that is no "no". One that fails leaves the talk's answer, and the
