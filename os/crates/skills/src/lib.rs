@@ -4812,11 +4812,12 @@ fn manifest(
                 if choice.default.is_none() && {
                     let mut values = choice.one_of.clone();
                     values.sort();
-                    values == ["off", "on"]
+                    values.retain(|value| value != watch::STANDS);
+                    values == [watch::OFF, watch::ON]
                 } => {}
             _ => {
                 return Err(
-                    "a watch's tool has one [choice] of exactly \"on\" and \"off\", with no default"
+                    "a watch's tool has one [choice] of exactly \"on\" and \"off\", and \"how_it_stands\" if it can be asked, with no default"
                         .into(),
                 );
             }
@@ -13012,8 +13013,7 @@ pub fn tools_file(skills: &[Skill]) -> Value {
 /// Body and core metadata follow the same enabled/media filters and first
 /// emitted name as the tools; an omitted definition cannot add a body grant
 /// or core priority.
-/// Guard mode's `keep_watch` is described by [`watch::WORDS_V2_DESCRIPTION`]
-/// and [`watch::WORDS_V2_TURN`] (#2827). `"when"` maps each tool that has
+/// `"when"` maps each tool that has
 /// one to it (#6218): a skill's tool to its `SKILL.md`'s, a `[stop]`
 /// function to the `[stop]` `when` of the skill it was taken from (the
 /// first in order, as its `about`), and `stay_plugged_in` to
@@ -13062,23 +13062,12 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
                     json!({"note": note, "walk": search.walk, "looked": search.looked, "default": default}),
                 );
             }
-            let reworded = skill.name == watch::GUARD;
-            let description = if reworded {
-                watch::WORDS_V2_DESCRIPTION
-            } else {
-                skill.description.as_str()
-            };
-            let mut tool = json!({"name": name, "description": description});
+            let mut tool = json!({"name": name, "description": skill.description});
             let mut properties = serde_json::Map::new();
             if let Some(choice) = &skill.choice {
-                let about = if reworded {
-                    watch::WORDS_V2_TURN
-                } else {
-                    choice.about.as_str()
-                };
                 properties.insert(
                     choice.name.clone(),
-                    json!({"type": "string", "enum": choice.one_of, "description": about}),
+                    json!({"type": "string", "enum": choice.one_of, "description": choice.about}),
                 );
             }
             if let Some(flag) = &skill.flag {
@@ -13676,7 +13665,10 @@ pub fn replay_watch(
         }
     };
     let mut known_now: Option<&str> = None;
+    // A recording has no line's name: a call in it answers what was heard before it, if anything was.
+    let mut aloud = false;
     for (at, _, event) in events {
+        aloud |= matches!(&event, Event::Message(message) if message.header.topic == "voice/heard");
         let outs = match event {
             // What the ring says of the mark, as the program takes it.
             Event::Message(message) => match ring_said(message) {
@@ -13704,7 +13696,7 @@ pub fn replay_watch(
                 } else {
                     serde_json::to_value(&tool.args).map_err(|error| error.to_string())?
                 };
-                match watches.tool(&tool.name, &args, at, known_now, true) {
+                match watches.tool(&tool.name, &args, aloud, at, known_now, true) {
                     Some(Ok((_, _, outs))) => outs,
                     _ => Vec::new(),
                 }
