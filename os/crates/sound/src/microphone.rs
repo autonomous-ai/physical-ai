@@ -27,26 +27,58 @@ const PACE: Duration = Duration::from_millis(2);
 /// An open microphone that brings nothing for so long is opened anew: a USB one can stop without a word.
 const SILENT: Duration = Duration::from_secs(1);
 
-/// Whether the senses are open: until when, on the host's monotonic clock, and shut again if nobody says so anew.
+/// Whether the senses are open, or shut and the lamp's name may be listened for: until when, on the host's monotonic
+/// clock, and shut again if nobody says so anew.
 #[derive(Default)]
-pub struct Gate(AtomicU64);
+pub struct Gate {
+    open: AtomicU64,
+    name: AtomicU64,
+}
 
 impl Gate {
     pub fn open_until(&self, at_us: u64) {
-        self.0.store(at_us, Ordering::Release);
+        self.name.store(0, Ordering::Release);
+        self.open.store(at_us, Ordering::Release);
+    }
+
+    pub fn for_its_name_until(&self, at_us: u64) {
+        self.open.store(0, Ordering::Release);
+        self.name.store(at_us, Ordering::Release);
     }
 
     pub fn shut(&self) {
-        self.0.store(0, Ordering::Release);
+        self.open.store(0, Ordering::Release);
+        self.name.store(0, Ordering::Release);
     }
 
     pub fn is_open(&self) -> bool {
-        monotonic_us() < self.0.load(Ordering::Acquire)
+        monotonic_us() < self.open.load(Ordering::Acquire)
     }
+
+    /// Whom what is heard now is for. None: the microphone is closed.
+    pub fn hears(&self) -> Option<Hears> {
+        let now_us = monotonic_us();
+        let until = |of: &AtomicU64| now_us < of.load(Ordering::Acquire);
+        match (until(&self.open), until(&self.name)) {
+            (true, _) => Some(Hears::All),
+            (false, true) => Some(Hears::ItsName),
+            (false, false) => None,
+        }
+    }
+}
+
+/// Whom the microphone's sound is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hears {
+    All,
+    /// Put to sleep: for `pai-name` alone.
+    ItsName,
 }
 
 /// 10 ms of the microphone.
 pub struct Block {
+    /// Whom it is for, as it was heard: what a sleeping lamp heard is for nobody else once it wakes.
+    pub hears: Hears,
     /// When its last sample was read, on the host's monotonic clock.
     pub at_us: u64,
     pub sound: CaptureBlock,
@@ -150,11 +182,12 @@ pub fn run<D: CaptureDevice>(
     let mut microphone: Option<Microphone<D>> = None;
     let mut tried: Option<Instant> = None;
     let mut why = String::new();
+    let mut heard_for: Option<Hears> = None;
     while !stop.load(Ordering::Relaxed) {
         while let Ok(said) = from_card.try_recv() {
             reference.from_card(said);
         }
-        if !gate.is_open() {
+        if gate.hears().is_none() {
             // Closed, and not only silent: the device itself is let go.
             if microphone.take().is_some() {
                 counts.open.store(false, Ordering::Relaxed);
@@ -206,6 +239,16 @@ pub fn run<D: CaptureDevice>(
             }
         };
         let at_us = monotonic_us();
+        // Shut meanwhile: it is for nobody.
+        let Some(hears) = gate.hears() else {
+            continue;
+        };
+        if heard_for
+            .replace(hears)
+            .is_some_and(|before| before != hears)
+        {
+            open.begins = true;
+        }
         while let Ok(said) = from_card.try_recv() {
             reference.from_card(said);
         }
@@ -215,6 +258,7 @@ pub fn run<D: CaptureDevice>(
             Some(late) => {
                 let sound = echo.capture(&raw, late)?;
                 Block {
+                    hears,
                     at_us,
                     sound,
                     over_voice: echo.over_voice().copied().unwrap_or(sound),
@@ -226,6 +270,7 @@ pub fn run<D: CaptureDevice>(
             None => {
                 counts.uncancelled.fetch_add(1, Ordering::Relaxed);
                 Block {
+                    hears,
                     at_us,
                     sound: raw,
                     over_voice: raw,
@@ -242,7 +287,7 @@ pub fn run<D: CaptureDevice>(
             why.clear();
         }
         // The gate may have shut meanwhile.
-        if gate.is_open() {
+        if gate.hears() == Some(hears) {
             heard(block);
         }
     }

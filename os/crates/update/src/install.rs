@@ -310,8 +310,8 @@ pub const EXIT_NOTE: &str = include_str!("../../../deploy/product/exit-note.conf
 /// Each ships enabled, with its own defaults. Trial skills and optional
 /// nudges stay outside both install and the signed bundle.
 /// Every behaviour that has a skill runs as the skill (the owner, 19 Oct):
-/// the voice's own hello is off in `lamp-voice.service`. Prepare-to-unplug is installed but hidden and
-/// inactive unless `LAMP_UNPLUG=on`, which the product's units set (#5747).
+/// the voice's own hello is off in `lamp-voice.service`. The guarded fold is
+/// built into the lamp and no longer needs files here.
 pub const PRODUCT_SKILLS: &[&str] = &[
     // Done by the agent, by its page alone, with the robot's own tools (#12831).
     "act-it-out",
@@ -321,7 +321,6 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // A failed part shown as a creature a little unwell (#1681): row 8 on
     // lamp-52e6 with the lead, 20 Oct 11:35, read it as unwell, not broken.
     "not-feeling-well",
-    "prepare-unplug",
     // The startle (#2822): Expression's glance at a sudden sound, its move
     // read from this skill's file when Expression starts.
     "startle",
@@ -521,8 +520,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("not-feeling-well", "skill.toml"),
     skill_file!("not-feeling-well", "SKILL.md"),
     // Core skill #1674 is installed but not advertised until LAMP_UNPLUG=on (set in the product, #5747).
-    skill_file!("prepare-unplug", "skill.toml"),
-    skill_file!("prepare-unplug", "SKILL.md"),
     skill_file!("startle", "skill.toml"),
     skill_file!("startle", "SKILL.md"),
     skill_file!("sit-back", "skill.toml"),

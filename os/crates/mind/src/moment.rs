@@ -1671,6 +1671,11 @@ impl Mind {
             }
             self.found_said(&ids, &sent);
         }
+        if self.found_is_over(&ids).await {
+            self.let_go(&ids);
+            let decision = decide(false, Some(quiet::UNSAID));
+            return self.quiet(reply, nothing, decision).await;
+        }
         // So does one made while this was worded, and these words are kept.
         if self.owed_waits(&ids) || self.found_waits(&ids).await {
             self.let_go(&ids);
@@ -1740,7 +1745,9 @@ impl Mind {
         let first_over = to == SaidFor::Own
             && (self.actors.outcome(&say_id(id, 1), Instant::now()))
                 .is_some_and(|end| end.outcome != pai_msgs::Went::Did);
-        if current() && !first_over {
+        let left = !words.is_empty() && current() && !first_over;
+        let rest_waits = left && self.found_rest_waits(&ids, &sent).await;
+        if current() && !first_over && !rest_waits && !self.found_is_over(&ids).await {
             let within = Duration::from_millis(ASK_MS);
             let worded = !words.is_empty();
             let more = words.clone();
@@ -1782,7 +1789,9 @@ impl Mind {
             // the yes to what these words asked.
             whole = false;
         }
-        self.look_again(&ids, again, &calls, &sent);
+        if !rest_waits {
+            self.look_again(&ids, again, &calls, &sent);
+        }
         let mut decision = decide(true, None);
         decision.acts.extend(acts);
         decision.says = says;

@@ -3,18 +3,24 @@
 //! directory, which no other program can enter.
 //!
 //! Each hour has a file, so the oldest goes whole and nothing is written again. A long text that
-//! seldom changes ([`Part`]) is written once in each hour's file that names it. The rows hold
+//! seldom changes ([`Part`]) is written once in each file that names it. The rows hold
 //! people's words and are never logged.
+//!
+//! **Packed as it is written** (gzip), each row whole on the disk before the next: what a thought was told is
+//! nearly what the one before it was, and written out plain a day's room was full after three hours (28 Dec,
+//! #13006). A file is written by one run alone and never opened again to be added to, so one that a power loss
+//! cut reads up to its last whole row, and what follows has a file of its own.
 //!
 //! **A forget takes them all, before the store forgets** ([`DayRecord::forget`]): nothing can tell
 //! which text held it, and a stop in between leaves nothing behind. Words of an answer begun before a
 //! forget aren't kept after it, only its ids and times. Nor are the words of a row told from facts
 //! that didn't know of that forget yet, whenever it began ([`Row::forgot_us`]).
+use flate2::{Compression, write::GzEncoder};
 use pai_msgs::memory_record::{Part, Row, Withheld};
 use serde_json::{Map, Value, json};
 use std::collections::{HashSet, VecDeque};
 use std::fs::{self, DirBuilder, File, OpenOptions};
-use std::io::{self, Read as _, Seek as _, SeekFrom, Write as _};
+use std::io::{self, Write as _};
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
@@ -98,21 +104,43 @@ fn write(day: &Mutex<Day>, rows: &Receiver<(&'static str, Row)>, log: fn(&str)) 
     }
 }
 
-/// The hour being written.
+/// The file being written.
 struct Now {
     hour: u64,
-    file: File,
+    name: String,
+    file: GzEncoder<File>,
+    /// What it takes on the disk.
     bytes: u64,
     /// The parts in it, by their hash.
     had: HashSet<String>,
+}
+
+/// A file that nothing is added to any more.
+struct Kept {
+    /// When its first row was, on the wall clock.
+    at_ms: u64,
+    name: String,
+    bytes: u64,
+}
+
+impl Kept {
+    fn hour(&self) -> u64 {
+        self.at_ms / HOUR_MS
+    }
+}
+
+/// The file whose first row is at `at_ms`. An older build takes the number for an hour, and one long past: put back on, it
+/// lets these files go at its first look, so nothing of them outlives a forget that it is told of.
+fn named(at_ms: u64) -> String {
+    format!("day.{at_ms:013}.jsonl")
 }
 
 struct Day {
     dir: PathBuf,
     most: u64,
     now: Option<Now>,
-    /// The other hours, the oldest first, and their bytes.
-    old: VecDeque<(u64, u64)>,
+    /// The other files, the oldest first.
+    old: VecDeque<Kept>,
     /// When this began, and when something was last forgotten, on the host's clock.
     opened_us: u64,
     forgot_us: u64,
@@ -147,26 +175,32 @@ impl Day {
         Ok(day)
     }
 
-    fn file(&self, hour: u64) -> PathBuf {
-        self.dir.join(format!("day.{hour:010}.jsonl"))
-    }
-
-    /// Reads which hours have a file; none is being written after it.
+    /// Reads which files there are; none is being written after it.
     fn list(&mut self) -> io::Result<()> {
         self.now = None;
         let mut old = Vec::new();
         for entry in fs::read_dir(&self.dir)? {
             let entry = entry?;
-            let hour = entry
-                .file_name()
-                .to_str()
-                .and_then(|name| name.strip_prefix("day.")?.strip_suffix(".jsonl"))
-                .and_then(|hour| hour.parse().ok());
-            if let Some(hour) = hour {
-                old.push((hour, entry.metadata()?.len()));
+            let Ok(name) = entry.file_name().into_string() else {
+                continue;
+            };
+            let number = (name
+                .strip_prefix("day.")
+                .and_then(|name| name.strip_suffix(".jsonl")))
+            .and_then(|number| number.parse::<u64>().ok());
+            if let Some(number) = number {
+                old.push(Kept {
+                    // A build before this one named its file, a plain one, by the hour.
+                    at_ms: match number < HOUR_MS {
+                        true => number * HOUR_MS,
+                        false => number,
+                    },
+                    bytes: entry.metadata()?.len(),
+                    name,
+                });
             }
         }
-        old.sort_unstable();
+        old.sort_unstable_by_key(|kept| kept.at_ms);
         self.old = old.into();
         Ok(())
     }
@@ -177,7 +211,7 @@ impl Day {
         }
         let hour = row.at_ms / HOUR_MS;
         if self.now.as_ref().is_none_or(|now| now.hour != hour) {
-            self.begin(hour)?;
+            self.begin(row.at_ms)?;
             self.tidy(row.at_ms)?;
         }
         // Whether a forget came as an answer under way when memory began isn't known here, so its
@@ -217,53 +251,66 @@ impl Day {
         let Some(now) = &mut self.now else {
             return Ok(());
         };
-        if let Err(error) = now.file.write_all(&text) {
-            // Listed and opened again for the next row, which then starts on a line of its own.
-            self.list()?;
-            return Err(error);
-        }
-        now.bytes += text.len() as u64;
-        now.had.extend(new.iter().map(|part| part.is.clone()));
-        Ok(())
-    }
-
-    /// Makes `hour` the one being written. A last line cut by a power loss is ended first.
-    fn begin(&mut self, hour: u64) -> io::Result<()> {
-        self.list()?;
-        let mut file = OpenOptions::new()
-            .read(true)
-            .append(true)
-            .create(true)
-            .mode(0o600)
-            .open(self.file(hour))?;
-        let mut bytes = file.metadata()?.len();
-        if bytes > 0 {
-            let mut last = [0];
-            file.seek(SeekFrom::End(-1))?;
-            file.read_exact(&mut last)?;
-            if last != *b"\n" {
-                file.write_all(b"\n")?;
-                bytes += 1;
+        // Whole on the disk before the next one, and not kept in the packer.
+        let written = (now.file.write_all(&text))
+            .and_then(|()| now.file.flush())
+            .and_then(|()| now.file.get_ref().metadata());
+        match written {
+            Ok(file) => {
+                now.bytes = file.len();
+                now.had.extend(new.iter().map(|part| part.is.clone()));
+                Ok(())
+            }
+            Err(error) => {
+                // The next row begins another file; one without a row is not left behind.
+                let empty = (now.bytes == 0).then(|| now.name.clone());
+                self.list()?;
+                if let Some(empty) = empty {
+                    gone(&self.dir.join(&empty))?;
+                    self.old.retain(|kept| kept.name != empty);
+                }
+                Err(error)
             }
         }
-        self.old.retain(|(old, _)| *old != hour);
+    }
+
+    /// Begins the file of the hour that `at_ms` is in, by the time of its first row.
+    fn begin(&mut self, at_ms: u64) -> io::Result<()> {
+        self.list()?;
+        let mut first_ms = at_ms;
+        let (name, file) = loop {
+            let name = named(first_ms);
+            let made = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(self.dir.join(&name));
+            match made {
+                Ok(file) => break (name, file),
+                // Never added to: another run's, or this one's from before a clock was set back.
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => first_ms += 1,
+                Err(error) => return Err(error),
+            }
+        };
         self.now = Some(Now {
-            hour,
-            file,
-            bytes,
+            hour: at_ms / HOUR_MS,
+            name,
+            file: GzEncoder::new(file, Compression::default()),
+            bytes: 0,
             had: HashSet::new(),
         });
         Ok(())
     }
 
-    /// The oldest hours go until `more` bytes fit. An hour that alone fills the room takes no more.
+    /// The oldest files go until `more` bytes fit, which is what a row takes at most. An hour that alone fills the room
+    /// takes no more.
     fn room_for(&mut self, more: u64) -> io::Result<()> {
         let now = self.now.as_ref().map_or(0, |now| now.bytes);
-        while now + more + self.old.iter().map(|(_, bytes)| bytes).sum::<u64>() > self.most {
-            let Some((hour, _)) = self.old.front().copied() else {
+        while now + more + self.old.iter().map(|kept| kept.bytes).sum::<u64>() > self.most {
+            let Some(oldest) = self.old.front() else {
                 return Err(io::Error::other("no more room this hour"));
             };
-            gone(&self.file(hour))?;
+            gone(&self.dir.join(&oldest.name))?;
             self.old.pop_front();
         }
         Ok(())
@@ -285,9 +332,9 @@ impl Day {
         while let Some(at) = self
             .old
             .iter()
-            .position(|(hour, _)| now.abs_diff(*hour) >= HOURS)
+            .position(|kept| now.abs_diff(kept.hour()) >= HOURS)
         {
-            gone(&self.file(self.old[at].0))?;
+            gone(&self.dir.join(&self.old[at].name))?;
             self.old.remove(at);
         }
         Ok(())
@@ -321,8 +368,8 @@ impl Day {
 
     fn take_all(&mut self) -> io::Result<()> {
         self.list()?;
-        while let Some((hour, _)) = self.old.front().copied() {
-            gone(&self.file(hour))?;
+        while let Some(kept) = self.old.front() {
+            gone(&self.dir.join(&kept.name))?;
             self.old.pop_front();
         }
         self.settle()?;
@@ -366,6 +413,22 @@ fn gone(file: &Path) -> io::Result<()> {
     }
 }
 
+/// The rows in `file` as text: of a packed one, up to its last whole row where its end is missing.
+#[cfg(test)]
+pub(crate) fn unpacked(file: &Path) -> String {
+    use std::io::Read as _;
+    let bytes = fs::read(file).unwrap_or_default();
+    if !bytes.starts_with(&[0x1f, 0x8b]) {
+        return String::from_utf8_lossy(&bytes).into_owned();
+    }
+    let (mut text, mut some) = (Vec::new(), [0; 4096]);
+    let mut packed = flate2::read::GzDecoder::new(&bytes[..]);
+    while let Ok(read @ 1..) = packed.read(&mut some) {
+        text.extend_from_slice(&some[..read]);
+    }
+    String::from_utf8_lossy(&text).into_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -392,7 +455,7 @@ mod tests {
             files
                 .iter()
                 .flat_map(|file| {
-                    let text = fs::read_to_string(file).unwrap();
+                    let text = unpacked(file);
                     text.lines()
                         .filter_map(|line| serde_json::from_str(line).ok())
                         .collect::<Vec<_>>()
@@ -556,7 +619,7 @@ mod tests {
         let mut day = Day::open(&folder.0, u64::MAX, 1).unwrap();
         day.add("talker", &row("d-1", NOON, 5, &[])).unwrap();
         // A directory in the place of an hour's file can't be removed as one.
-        let stuck = day.file(3);
+        let stuck = folder.0.join(named(3 * HOUR_MS));
         fs::create_dir(&stuck).unwrap();
         assert!(day.forget(10).is_err());
         assert!(day.add("talker", &row("d-2", NOON, 11, &[])).is_err());
@@ -586,7 +649,7 @@ mod tests {
         assert_eq!(folder.ids(), ["d-2", "d-3"]);
         day.most = 1_000;
         let mut lost = 0;
-        for n in 0..50 {
+        for n in 0..200 {
             let row = row(&format!("e-{n}"), NOON + 23 * HOUR_MS, 5, &[]);
             lost += usize::from(day.add("act", &row).is_err());
         }
@@ -604,19 +667,73 @@ mod tests {
         assert_eq!(ids[0], "d-3");
     }
 
-    /// A last line cut by a power loss costs that line alone.
+    /// A row cut by a power loss costs that row alone: each one before it was whole on the disk, with no end written to the
+    /// file, and what comes next has a file of its own, also in the same hour and at the same moment.
     #[test]
-    fn a_cut_line_does_not_join_the_next() {
+    fn a_cut_row_costs_itself_alone() {
         let folder = Folder::new("cut");
         let mut day = Day::open(&folder.0, u64::MAX, 1).unwrap();
+        let file = folder.0.join(named(NOON));
+        let size = || fs::metadata(&file).unwrap().len();
         day.add("act", &row("d-1", NOON, 5, &[])).unwrap();
-        let mut file = OpenOptions::new()
-            .append(true)
-            .open(day.file(NOON / HOUR_MS))
+        let first = size();
+        day.add("act", &row("d-2", NOON + 1, 5, &[&lamp()]))
             .unwrap();
-        file.write_all(b"{\"id\": \"d-2").unwrap();
+        let both = size();
+        assert_eq!(folder.ids(), ["d-1", "d-2"]);
+        // As with the power gone: nothing more is written to it.
+        std::mem::forget(day);
+        let cut = OpenOptions::new().write(true).open(&file).unwrap();
+        cut.set_len(first + (both - first) / 2).unwrap();
         let mut day = Day::open(&folder.0, u64::MAX, 1).unwrap();
         day.add("act", &row("d-3", NOON, 5, &[])).unwrap();
         assert_eq!(folder.ids(), ["d-1", "d-3"]);
+    }
+
+    /// What each thought was told is nearly what the one before it was: packed, it takes a small part of its room, and it
+    /// is on the disk row by row.
+    #[test]
+    fn what_hardly_changes_takes_little_room() {
+        let folder = Folder::new("packed");
+        let mut day = Day::open(&folder.0, u64::MAX, 1).unwrap();
+        let mut told: Vec<String> = (0..100_u64)
+            .map(|n| format!("{:x}", n.wrapping_mul(0x9e37_79b9_7f4a_7c15)))
+            .collect();
+        let mut plain = 0;
+        for n in 0..50 {
+            told.remove(0);
+            told.push(format!("something new, the {n}th"));
+            let mut row = row(&format!("s-{n}"), NOON + n, 5, &[]);
+            row.words.insert("world".into(), json!(told));
+            plain += serde_json::to_vec(&row).unwrap().len() as u64;
+            day.add("stream", &row).unwrap();
+        }
+        let rows = folder.rows();
+        assert_eq!(rows.len(), 50);
+        assert_eq!(rows[49]["words"]["world"], json!(told));
+        let packed = fs::metadata(folder.0.join(named(NOON))).unwrap().len();
+        assert!(packed * 8 < plain, "{packed} of {plain}");
+    }
+
+    /// The files of a build before this one, plain and named by the hour, are aged and forgotten as this one's are. And put
+    /// back on, that build takes this one's for hours long past, which it lets go at once.
+    #[test]
+    fn neither_build_leaves_the_others_files_behind() {
+        let folder = Folder::new("builds");
+        let hour = NOON / HOUR_MS;
+        let older = |hour: u64| folder.0.join(format!("day.{hour:010}.jsonl"));
+        let mut day = Day::open(&folder.0, u64::MAX, 1).unwrap();
+        fs::write(older(hour - 1), "{\"id\": \"o-1\"}\n").unwrap();
+        fs::write(older(hour), "{\"id\": \"o-2\"}\n").unwrap();
+        day.add("act", &row("d-1", NOON, 5, &[])).unwrap();
+        assert_eq!(folder.ids(), ["o-1", "o-2", "d-1"]);
+        day.tidy(NOON + 23 * HOUR_MS).unwrap();
+        assert_eq!(folder.ids(), ["o-2", "d-1"]);
+        day.forget(10).unwrap();
+        assert!(folder.rows().is_empty());
+        let name = named(NOON);
+        let its = name.strip_prefix("day.").unwrap();
+        let its: u64 = its.strip_suffix(".jsonl").unwrap().parse().unwrap();
+        assert!(its.abs_diff(hour) >= HOURS);
     }
 }

@@ -13,6 +13,8 @@ import math
 import os
 import sys
 import tempfile
+import types
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -2914,6 +2916,12 @@ def giver_test():
     r.outcome(5.5, "s0-1", "s0", who="light", what="light.warm", took_ms=1_300)
     expect("all-through-act: one begun in the recording is judged, and named by its ask", run(r), 1,
            "done with no turn: light light.warm 1 (light.warm is ask s0-1, cause s0)")
+    def nodding(at):
+        r = giver_scene().add(at, "act/now", {"head": {"now": {"id": "s0-1", "from": "thought", "kind": "act", "cause": "s0", "what": "nod"}, "waiting": []}}, source="act")
+        return r.outcome(16.0, "s0-1", "s0", who="body", what="act.nod")
+    expect("all-through-act: a nod under way as the recording began had its turn before it", run(nodding(0.0)), 0, "PASS all-through-act")
+    expect("all-through-act: a nod that began inside the recording had none, also when no turn stands before it", run(nodding(4.25)), 1, "done with no turn: body act.nod 1")
+    expect("all-through-act: what `act/now` says after the first turn is no turn of its own", run(nodding(15.5)), 1, "done with no turn: body act.nod 1")
     expect("all-through-act: words with no turn are no act of the body", run(giver_scene(free=("d1-a1",))), 1, "PASS all-through-act")
     r = giver_scene()
     r.add(20.0, "light/request", {"id": "l-1"}, source="act").add(21.0, "light/request", {"id": "l-2"}, source="skills")
@@ -3664,34 +3672,36 @@ def made_skill_lines_test():
 
 def made_airs_test():
     note, smoke = "Say that the air has turned stuffy", check.SMOKE_LINE
+    called = tuple(range(120, 192, 12))
 
-    def run(by="skill", stuffy="The air is stuffy.", smoky=(smoke, smoke), over=True, at_s=110.0, heard=None):
+    def run(by="skill", stuffy="The air is stuffy.", calls=called, lifts=None, words=(), ended=True, talks=None):
         r = Recording().world(0.5).add(1.0, "air/state", {"co2_ppm": 700})
         r.add(24.5, "act/request", {"id": "s-1", "from": "thought", "action": {"kind": "skill", "what": "stuffy-air"}})
         r.add(26.0, "voice/line", {"text": stuffy, "by": by}).outcome(28.0, "a-1", "s-1", who="body", what="act.sleepy", outcome="did")
         r.outcome(28.1, "l-1", "s-1", who="light", what="light.warm", outcome="did").outcome(29.0, "s-1", "s-1", who="skills", what="say", outcome="did")
-        for n, words in enumerate(smoky):
-            r.add(at_s + 12 * n, "voice/line", {"text": words, "by": by})
-        r.outcome(130.0, "a-2", "w-1", who="body", what="act.curious", outcome="did")
-        for ident, kind, cause in (("a-1", "act", "s-1"), ("l-1", "light", "s-1"), ("a-2", "act", "smoky-air-1"), ("l-2", "light", "smoky-air-1")):
-            r.add(24.6 if cause == "s-1" else 110.1, "act/turns", {"id": ident, "cause": cause, "from": "skill", "kind": kind, "turn": "given"})
-        if heard:
-            r.add(heard, "voice/heard", {"text": "Oh, the toast.", "finished": True})
-        if over:
-            r.outcome(130.1, "l-2", "w-1", who="light", what="light.warm", outcome="did").outcome(131.0, "w-1", "w-1", who="skills", what="say", outcome="did")
+        told = [(at, "voice/line", {"text": smoke, "by": by}) for at in calls] + [(at, "voice/line", {"text": other, "by": "lamp"}) for at, other in words]
+        ends = [(at + 8.4, f"a-{at}", "body", "act.curious") for at in (calls if lifts is None else lifts)]
+        ends += [(195.0, "l-2", "light", "light.warm"), (196.0, "w-1", "skills", "say")] if ended else []
+        for at, topic, end in sorted([(at, topic, body) for at, topic, body in told] + [(at, None, end) for at, *end in ends], key=lambda one: one[0]):
+            if topic:
+                r.add(at, topic, end)
+            else:
+                r.outcome(at, end[0], "w-1", who=end[1], what=end[2], outcome="did")
         r.files = {"cases.json": json.dumps({"cases": [{"skill": "stuffy-air", "at_s": 24, "line": "The air is stuffy.", "note": note, "parts": ["movement", "light"]},
-                                                       {"skill": "smoky-air", "at_s": 80, "top": 400, "talks_until_s": 152}]}),
+                                                       {"skill": "smoky-air", "at_s": 80, "top": 400, "talks_s": talks, "heard_s": 192}]}),
                    "asked.jsonl": json.dumps({"body": {"messages": [{"role": "user", "content": note}]}, "scene_us": 25_000_000}) + "\n"}
         return r.world(230.0).run("made-airs", "--cases", "{dir}/cases.json", "--asked", "{dir}/asked.jsonl")
     expect("made-airs: each said, and the warning until somebody has heard it", run(), 0, "CASE ok smoky-air")
-    expect("made-airs: a warning that nobody answers goes on, and is right", run(over=False), 0, "CASE ok smoky-air")
-    expect("made-airs: one that goes on once they have answered is bad", run(over=False, heard=128.0), 1, "CASE bad smoky-air: its line ended nowhere")
-    expect("made-airs: one said once, and with no end, is bad", run(over=False, smoky=(smoke,)), 1, "CASE bad smoky-air: its line ended nowhere")
-    expect("made-airs: one that waits for their talk to be over is bad", run(at_s=158.0), 1, "CASE bad smoky-air: said only after 78 s")
+    expect("made-airs: the warning into their talk is right", run(talks=[105, 175]), 0, "CASE ok smoky-air")
+    expect("made-airs: one lift for all its calls is bad", run(lifts=called[:1]), 1, "1 of 6 calls with a lift")
+    expect("made-airs: one that goes on once they have answered is bad", run(calls=(*called, 204)), 1, "said 1 more time(s) after his word")
+    expect("made-airs: one that has no end is bad", run(ended=False), 1, "CASE bad smoky-air: its line ended nowhere")
+    expect("made-airs: one that waits for their talk to be over is bad", run(calls=(158, 170, 182), talks=[105, 155]), 1, "it waited for the end of his talk")
     expect("made-airs: told as the lamp's own words is right too", run(by="lamp"), 0, "CASE ok stuffy-air")
     expect("made-airs: other words in its place are bad", run(stuffy="Okay."), 1, "CASE bad stuffy-air: said ['Okay.']")
-    expect("made-airs: a warning never said is bad", run(smoky=()), 1, "CASE bad smoky-air: said []")
-    expect("made-airs: other words beside the warning are bad", run(smoky=(smoke, "Okay.")), 1, "CASE bad smoky-air")
+    expect("made-airs: a warning never said is bad", run(calls=()), 1, "CASE bad smoky-air: never said")
+    expect("made-airs: other words beside the warning are bad", run(words=[(140, "Okay.")]), 1, "said ['Okay.'] beside it")
+    expect("made-airs: its answer to what they said is right", run(words=[(200, "Good.")]), 0, "CASE ok smoky-air")
 
 
 def made_skills_test():
@@ -5190,19 +5200,24 @@ def record_kept():
 
 
 def record_test():
-    def run(rows, folder_mode=0o700, file_mode=0o600):
+    def run(rows, folder_mode=0o700, file_mode=0o600, packed=False):
         with tempfile.TemporaryDirectory() as root:
             folder = os.path.join(root, "Record")
             os.mkdir(folder)
             if rows is not None:
                 path = os.path.join(folder, "day.0000000001.jsonl")
-                with open(path, "w") as out:
-                    out.write("".join(json.dumps(row) + "\n" for row in rows) + '{"cut')
+                kept = ("".join(json.dumps(row) + "\n" for row in rows) + '{"cut').encode()
+                if packed:   # as `pai-memory` writes it, and with no end: it is still being written
+                    packs = zlib.compressobj(wbits=31)
+                    kept = packs.compress(kept) + packs.flush(zlib.Z_SYNC_FLUSH)
+                with open(path, "wb") as out:
+                    out.write(kept)
                 os.chmod(path, file_mode)
             os.chmod(folder, folder_mode)
             return record_scene().run("seam-record", "--thought-asked", os.path.join(root, "none"), "--record", folder)
     without = lambda what, name=None: [row for row in record_kept() if row["what"] != what or name not in (None, row.get("id"))]
     expect("seam-record: everything in it, and a last line cut, passes", run(record_kept()), 0, "PASS way-back")
+    expect("seam-record: the same, packed as it is written, passes", run(record_kept(), packed=True), 0, "PASS way-back")
     early = [{**r, "id": "1", "at_us": int(2 * S), "at_ms": 2000} for r in record_kept() if r.get("id") == "40" and r["what"] != "facts"]
     expect("seam-record: a step before any world has no facts, passes", run(early + record_kept()), 0, "PASS asked-with-facts")
     piece = lambda cause: [{"id": "act-9-0", "what": "turn", "by": "act", "at_ms": 20_000, "at_us": 20 * S, "words": {},
@@ -5910,6 +5925,23 @@ def main():
     expect("task: decisions on another clock are still placed by the recording's order",
            (0 if "PASS run-on-the-asking" in printed and "PASS task-did" in printed else 1, printed), 0)
 
+    # The smoke warning's calls, each with a lift of its own: one before the first call stood in for the last one's (Results, 28 Dec).
+    def smoke(calls, lifts, talks=None):
+        at = lambda s, **told: types.SimpleNamespace(at_us=s * 1e6, payload=told)
+        said = types.SimpleNamespace(check=lambda good, name, words: seen.append((good, words)))
+        seen = []
+        wrong = check.smoke_calls(said, {"at_s": 0, "talks_s": talks, "heard_s": 112}, 0, [at(s) for s in calls],
+                                  [at(s, what="act.curious", outcome="did") for s in lifts])
+        good = not wrong and all(good for good, _ in seen)
+        return (0 if good else 1, " ".join([*wrong, *(words for _, words in seen)]))
+    calls = [48, 60, 72, 84, 96, 108]
+    lifts = [s + 2 for s in calls]
+    expect("smoke: called each breath until heard, with a lift each, passes", smoke(calls, lifts, [25, 95]), 0)
+    expect("smoke: a lift before the first call is none of the last one's", smoke(calls, [32, *lifts[:-1]]), 1, "5 of 6 calls")
+    expect("smoke: one lift for six calls fails", smoke(calls, lifts[:1]), 1, "1 of 6 calls")
+    expect("smoke: called on after his word fails", smoke([*calls, 120], [*lifts, 122]), 1, "after his word")
+    expect("smoke: said once and left fails", smoke(calls[:1], lifts[:1]), 1, "not said again")
+    expect("smoke: kept back until his talk is over fails", smoke([97, 109], [99, 111], [25, 95]), 1, "waited for the end")
     print(f"{len(FAILED)} failed")
     return 1 if FAILED else 0
 

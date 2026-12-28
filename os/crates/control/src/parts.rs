@@ -667,6 +667,7 @@ impl Lamp {
                 period_ms: LightPattern::default_ms(kind),
                 low: 1,
                 beat_ms: None,
+                high_us: None,
             }
         });
         if let Some(pattern) = &pattern {
@@ -1670,6 +1671,7 @@ impl Parts for Lamp {
                 period_ms: LightPattern::PULSE_DEFAULT_MS,
                 low: 1,
                 beat_ms: None,
+                high_us: None,
             }),
             fade_ms: None,
             pixels: None,

@@ -25,6 +25,7 @@ hear/turn.rs LONGEST	plumbing	a line's most sound in memory, two minutes; what f
 hear/turn.rs NO	signal	the end-of-turn model's score that means not done, as pai-voice's
 hear/turn.rs NONE_ENDS	reflex	quiet that ends a line when neither the mind nor the model judges it, as pai-voice's
 hear/turn.rs NO_ENDS	reflex	quiet that ends a line the model calls unfinished when the mind says nothing, as pai-voice's
+hear/turn.rs PAUSE_US	signal	no new number: the pause this program has had all along (ASKED_AT), in microseconds; a sentence that began before one was begun while the lamp slept
 hear/turn.rs SPEECH	signal	the speech detector's score for speech, as pai-voice's
 hear/turn.rs SURE	signal	the speech detector's score for sure speech, as pai-voice's
 hear/turn.rs YES	signal	the end-of-turn model's score that means done, as pai-voice's

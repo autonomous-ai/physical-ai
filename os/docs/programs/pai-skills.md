@@ -29,7 +29,6 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | `body/hand` | – | `pai-body` |
 | `body/limits` | – | `pai-body` |
 | `body/now` | – | `pai-body` |
-| `body/unplug_cancel` | – | `pai-skills` |
 | `body/unplug_request` | – | `pai-skills` |
 | `body/unplug_state` | – | `pai-body` |
 | `clock/local` | – | – |
@@ -65,7 +64,7 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | `act/holds/skills` | – | `pai-act` |
 | `act/progress` | event | `pai-act`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `agent/step` | – | `pai-bridge`, `pai-control` |
-| `body/unplug_cancel` | – | `pai-body`, `pai-skills` |
+| `body/unplug_cancel` | – | `pai-body` |
 | `body/unplug_request` | – | `pai-body`, `pai-expression`, `pai-light`, `pai-skills` |
 | `expression/rest_request` | – | `pai-expression` |
 | `messages/out` | – | `pai-cloud` |

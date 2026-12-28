@@ -1,4 +1,6 @@
 ---
+group: Your day
+position: 4
 name: tomorrows-plan
 description: Once an evening, as your day at the desk comes to its end, the lamp reads you tomorrow's Google Calendar, how many events and then each time and title. Needs Google Calendar linked in the app and your face known to the lamp.
 when: Reads the person it lives with tomorrow's Google Calendar, as their day at the desk comes to its end.

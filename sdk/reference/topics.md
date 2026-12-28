@@ -858,7 +858,7 @@ What the lamp hears, sees and feels: microphones, sounds, its name, touch, butto
 | [`mic1/audio`](#topic-mic1-audio) | `pai_msgs/Audio` | event | at least every 20 ms | not seen on the lamp read | A block's header: sample rate, channels, sample format, the block's count. |
 | [`mic2/audio`](#topic-mic2-audio) | `pai_msgs/Audio` | event | at least every 20 ms | 49 a second | A block's header: sample rate, channels, sample format, the block's count. |
 | [`mic2/over_voice`](#topic-mic2-over_voice) | `pai_msgs/Audio` | event | at least every 20 ms | not seen on the lamp read | Microphone 2 at the same moment as `mic2/audio`, block for block, cleaned so that a person who speaks while the lamp does is kept. |
-| [`mic2/sleep_audio`](#topic-mic2-sleep_audio) | `pai_msgs/Audio` | event | at least every 20 ms | off on a product lamp | Legacy audio topic. |
+| [`mic2/sleep_audio`](#topic-mic2-sleep_audio) | `pai_msgs/Audio` | event | at least every 20 ms | off on a product lamp | Microphone 2 of a lamp put to sleep, from `pai-sound` to `pai-name` alone, for its name (0.521). |
 | [`name/heard`](#topic-name-heard) | `pai_msgs/NameHeard` | event | as it happens | none in 4 s | Something like the lamp's name was heard in what its microphone hears (contract 0.342): `hearing`, which one it is, `score`, how sure `pai-name` is, from 0 to 1, how many milliseconds before this w… |
 | [`stop/heard`](#topic-stop-heard) | `pai_msgs/StopHeard` | event | as it happens | off on a product lamp | A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, `word_us` (0.338), when that was o… |
 | [`stop/settled`](#topic-stop-settled) | `pai_msgs/StopSettled` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Up to which stop word `pai-mind`, its one writer (`WRITERS`), knows what each was (0.338): `until_us`, a `StopHeard.word_us`; 0 before any. |
@@ -1678,7 +1678,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/Audio` v1 · **Kind** event · **Rate** at least every 20 ms · **Seen** off on a product lamp: reserved for compatibility, with no sleep capture publisher
 
-Legacy audio topic. Current voice and name services neither publish nor consume it.
+Microphone 2 of a lamp put to sleep, from `pai-sound` to `pai-name` alone, for its name (0.521). With another listener there nothing is said.
 
 Fields of `Audio` (`crates/msgs/src/lib.rs`):
 
@@ -3121,7 +3121,7 @@ Fields of `VoiceMute` (`crates/msgs/src/lib.rs`):
 | `reason` | one of `sleep` (may be absent) | — | Only while muted; absent is the mute's present meaning. |
 | `muted_by` | one of `sleep`, `button`, `restart_guard`, `unreadable` (may be absent) | — | Only while muted: who or what muted it (#4332). |
 | `control` | boolean (may be absent) | — | Only while muted: a paired computer holds a mute through pai-control (`listen.set false`, `docs/control.md`), alone or under the person's. |
-| `hears_name` | boolean (may be absent) | — | Legacy sleep status. |
+| `hears_name` | boolean (may be absent) | — | Put to sleep, it listens for its name alone (`gate/senses`' `name`). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -4949,7 +4949,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/Rules` v1 · **Kind** latest · **Rate** as it happens · **Seen** 1 in 4 s
 
-What the people at the lamp asked of it from then on, as a count (contract 0.263): `rules`, how many of the room's wishes hold. `person` is always `everyone`. In `quiet`, `quiet_mornings`, `hello`, `news` (`Unprompted`) and `keep_light_on`, which stay for released programs, `false`, null or absent means "not known", not that nobody asked: what was asked is told to the talk and the stream in its words, and to no program. Said by `pai-memory` at its start and whenever a wish is kept, taken back, forgotten or ends; kept until the next. Never a wish's words
+What the people at the lamp asked of it from then on, as a count (contract 0.263): `rules`, how many of the room's wishes hold. `person` is always `everyone`. In `quiet`, `quiet_mornings`, `hello`, `news` (`Unprompted`) and `keep_light_on`, which stay for released programs, `false`, null or absent means "not known", not that nobody asked: what was asked is told to the talk and the stream in its words, and to no program. `no_start` (contract 0.502): somebody's wish that it doesn't start at noises holds, whoever's it is; the start's head and ring and the thinking go by it. Said by `pai-memory` at its start and whenever a wish is kept, taken back, forgotten or ends; kept until the next. Never a wish's words
 
 Fields of `Rules` (`crates/msgs/src/lib.rs`):
 
@@ -4962,6 +4962,7 @@ Fields of `Rules` (`crates/msgs/src/lib.rs`):
 | `hello` | object, see [`Unprompted`](#type-unprompted) (may be absent) | — | The greeting on arrival (#883), from rules about it. |
 | `news` | object, see [`Unprompted`](#type-unprompted) (may be absent) | — | News the lamp brings unasked: progress and results of work (#765). |
 | `keep_light_on` | boolean (may be absent) | — | Asked to keep the light on (#1677): the light does not go out when nobody is there. |
+| `no_start` | boolean (may be absent) | — | Asked not to start at a sudden noise (contract 0.502): the body stays still at a bang. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -4983,7 +4984,8 @@ Example values (made up from the type, not from a lamp):
     "not_from_minute": 1,
     "not_while_talking": true
   },
-  "keep_light_on": true
+  "keep_light_on": true,
+  "no_start": true
 }
 ```
 
@@ -5019,6 +5021,7 @@ Example values (made up from the type, not from a lamp):
       "text": "example",
       "until_unix_ms": 1,
       "secret": true,
+      "no_start": true,
       "when": "example"
     }
   ],
@@ -5358,6 +5361,10 @@ Example values (made up from the type, not from a lamp):
   "skills": [
     {
       "skill": "example",
+      "section": {
+        "group": "Your day",
+        "order": 2
+      },
       "does": "example",
       "when": "example",
       "by_itself": "example",
@@ -6855,7 +6862,8 @@ Example values (made up from the type, not from a lamp):
       "since_us": 1,
       "beat": {
         "every_ms": 1,
-        "since_us": 1
+        "since_us": 1,
+        "high_us": 1
       }
     },
     "waiting": [
@@ -6869,7 +6877,8 @@ Example values (made up from the type, not from a lamp):
         "since_us": 1,
         "beat": {
           "every_ms": 1,
-          "since_us": 1
+          "since_us": 1,
+          "high_us": 1
         }
       }
     ]
@@ -6885,7 +6894,8 @@ Example values (made up from the type, not from a lamp):
       "since_us": 1,
       "beat": {
         "every_ms": 1,
-        "since_us": 1
+        "since_us": 1,
+        "high_us": 1
       }
     },
     "waiting": [
@@ -6899,7 +6909,8 @@ Example values (made up from the type, not from a lamp):
         "since_us": 1,
         "beat": {
           "every_ms": 1,
-          "since_us": 1
+          "since_us": 1,
+          "high_us": 1
         }
       }
     ]
@@ -6915,7 +6926,8 @@ Example values (made up from the type, not from a lamp):
       "since_us": 1,
       "beat": {
         "every_ms": 1,
-        "since_us": 1
+        "since_us": 1,
+        "high_us": 1
       }
     },
     "waiting": [
@@ -6929,7 +6941,8 @@ Example values (made up from the type, not from a lamp):
         "since_us": 1,
         "beat": {
           "every_ms": 1,
-          "since_us": 1
+          "since_us": 1,
+          "high_us": 1
         }
       }
     ]
@@ -6944,7 +6957,8 @@ Example values (made up from the type, not from a lamp):
     "since_us": 1,
     "beat": {
       "every_ms": 1,
-      "since_us": 1
+      "since_us": 1,
+      "high_us": 1
     }
   }
 }
@@ -7562,7 +7576,7 @@ Fields of `VoiceMute` (`crates/msgs/src/lib.rs`):
 | `reason` | one of `sleep` (may be absent) | — | Only while muted; absent is the mute's present meaning. |
 | `muted_by` | one of `sleep`, `button`, `restart_guard`, `unreadable` (may be absent) | — | Only while muted: who or what muted it (#4332). |
 | `control` | boolean (may be absent) | — | Only while muted: a paired computer holds a mute through pai-control (`listen.set false`, `docs/control.md`), alone or under the person's. |
-| `hears_name` | boolean (may be absent) | — | Legacy sleep status. |
+| `hears_name` | boolean (may be absent) | — | Put to sleep, it listens for its name alone (`gate/senses`' `name`). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -7590,13 +7604,15 @@ Fields of `GateSenses` (`crates/msgs/src/brain_world.rs`):
 |---|---|---|---|
 | `open` | boolean | — | — |
 | `why` | string (may be absent) | — | Why, as a short code; always given when shut. |
+| `name` | boolean (may be absent) | — | Shut, but its own name may be listened for: a lamp put to sleep, by a word or a hand. |
 
 Example values (made up from the type, not from a lamp):
 
 ```json
 {
   "open": true,
-  "why": "example"
+  "why": "example",
+  "name": true
 }
 ```
 
@@ -8743,6 +8759,7 @@ One thing asked of the lamp, as it is on the list.
 | `text` | string | — | — |
 | `until_unix_ms` | integer (may be absent) | ms since 1970 | When it ends, where they said for how long. |
 | `secret` | boolean (may be absent) | — | Whether it is about something of theirs that stays between the two of them: so is the one that takes its place. |
+| `no_start` | boolean (may be absent) | — | Whether it is that the lamp isn't to start at a sudden noise (`crate::Rules::no_start`). |
 | `when` | string (may be absent) | — | What has to happen first, for one that is to be done once, then: `text` begins with it. |
 
 <a id="type-askedstand"></a>
@@ -9281,6 +9298,7 @@ A light's movement: its kind, its time (a breath's, a candle's wander, the pulse
 | `period_ms` | integer | ms | — |
 | `low` | integer | — | — |
 | `beat_ms` | integer (may be absent) | ms | A breath that beats as often as this, for the act the head makes meanwhile (`act/now`'s `beat`): in place of its own beats, and all the while. |
+| `high_us` | integer (may be absent) | µs | A moment when the head is high in that beat, on the lamp's one clock: there the light is at its brightest. |
 
 <a id="type-lightrequest"></a>
 
@@ -9687,6 +9705,7 @@ One skill in the stream's list: its name, what it does, the steps a `skills/run`
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `skill` | string | — | — |
+| `section` | object, see [`SkillSection`](#type-skillsection) (may be absent) | — | — |
 | `does` | string | bytes | One line of at most `SkillsBriefReply::BRIEF_MOST` bytes. |
 | `when` | string (may be absent) | bytes | When it is for, for whoever picks its moment (contract 0.326): its author's own line, else what it does and then its triggers in words. |
 | `by_itself` | string (may be absent) | bytes | What it does unasked, in the words a person would use for it, whoever starts it: the thinking, the skill itself, its set time or another program (contract 0.513). |
@@ -10282,12 +10301,13 @@ A call of a turn that did what it was for or did not: the skill ran, the memory 
 
 ### `ActBeat`
 
-The beat of a move (`crate::DrawnMove::beat_ms`), so that what goes with it can go in time.
+The beat of a move (`crate::DrawnMove::beat`), so that what goes with it can go in time.
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `every_ms` | integer | ms | — |
 | `since_us` | integer | µs | Since when the body plays the move, on the lamp's one clock. |
+| `high_us` | integer (may be absent) | µs | The first moment after that when the head is high in the beat. |
 
 <a id="type-agentstate"></a>
 
@@ -10444,6 +10464,17 @@ A temporary pause of a skill's own initiative.
 |---|---|---|---|
 | `until_us` | integer | µs | End on the lamp's monotonic clock, in microseconds. |
 | `reason` | one of `snoozed`, `done`, `unnoticed` | — | — |
+
+<a id="type-skillsection"></a>
+
+### `SkillSection`
+
+Presentation only.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `group` | string | — | — |
+| `order` | `NonZeroU16` | — | — |
 
 <a id="type-skillstart"></a>
 

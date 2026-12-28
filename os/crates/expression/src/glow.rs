@@ -75,6 +75,7 @@ pub fn over(felt: Dials, person: &Light) -> Option<(Light, Option<LightPattern>)
         period_ms: breath_ms(felt),
         low: person.level.min(level - 1),
         beat_ms: None,
+        high_us: None,
     });
     (light != *person || pattern.is_some()).then_some((light, pattern))
 }
@@ -94,6 +95,7 @@ fn in_time(pattern: LightPattern, felt: Dials, beat: Option<ActBeat>) -> LightPa
             every * LightPattern::BREATHE_MS.start().div_ceil(every)
         }),
         beat_ms: every_ms,
+        high_us: every_ms.and(beat).and_then(|beat| beat.high_us),
         ..pattern
     }
 }
@@ -327,6 +329,7 @@ mod tests {
         let beat = Some(ActBeat {
             every_ms: 900,
             since_us: 1,
+            high_us: Some(1),
         });
         let glad = Some(pai_msgs::FeltKind::Happy.dials());
         let person = |level| Light {
