@@ -530,6 +530,9 @@ const PHOTO: &str = "photo";
 /// The `kind` of one that is a wish nobody may have made, its `text` as the lamp had kept it.
 const WISH: &str = "wish";
 const STOPPED: &str = "stopped";
+/// How the ids of their turns begin ([`Mind::asks_about_a_wish`]).
+const MEANT: &str = "meant-";
+const STILL: &str = "still-";
 
 /// The words of an item, as they stand between quotation marks.
 fn quoted(item: &Value) -> String {
@@ -1502,8 +1505,22 @@ impl Mind {
             .is_ok_and(|all| all.iter().any(|one| one.request.id == id))
     }
 
+    /// Whether `id` is the turn of a question about a wish of theirs: did they mean the lamp, or should it still. Its id says
+    /// so, as nothing is owed any more once they have said the wish again.
+    pub(crate) fn asks_about_a_wish(id: &str) -> bool {
+        id.starts_with(MEANT) || id.starts_with(STILL)
+    }
+
+    /// Whether that question has its answer, the turn already theirs: they said the wish again while its words were made.
+    pub(crate) fn wish_is_settled(&self, ids: &[String]) -> bool {
+        self.let_go_of_done();
+        ids.iter().any(|id| Self::asks_about_a_wish(id))
+            && !ids.iter().any(|id| self.tells_owed(id))
+    }
+
     /// How to word the talk `id`, if it is the one that is due.
     pub(crate) async fn owed_wording(&self, id: &str, own: &[crate::Own]) -> Option<Wording> {
+        self.let_go_of_done();
         let senses = self.senses.clone();
         let (may, away, world, private, call) = tokio::task::spawn_blocking(move || {
             (
@@ -2663,7 +2680,7 @@ impl Mind {
             args,
         };
         if let Ok(mut owed) = self.owed.lock() {
-            owed.push(Owed::new(of, format!("meant-{asked_as}-"), item));
+            owed.push(Owed::new(of, format!("{MEANT}{asked_as}-"), item));
         }
     }
 
@@ -2696,7 +2713,7 @@ impl Mind {
             call,
         };
         if let Ok(mut owed) = self.owed.lock() {
-            owed.push(Owed::new(of, format!("still-{asked_as}-"), item));
+            owed.push(Owed::new(of, format!("{STILL}{asked_as}-"), item));
         }
     }
 
@@ -4221,6 +4238,63 @@ mod tests {
         room.forgot_us.store(u64::MAX, Ordering::SeqCst);
         mind.whether_meant();
         assert!(mind.owed.lock().unwrap().is_empty(), "forgotten");
+    }
+
+    /// They say it again once the turn of the question is theirs, before its words or while they are made: it isn't asked. On the
+    /// virtual lamp it was done at 15.3 s, and "Shall I still?" came at 19.0 (the first join of 29 Dec).
+    #[tokio::test]
+    async fn a_question_whose_wish_is_settled_meanwhile_is_not_asked() {
+        let off = crate::model::Call {
+            id: "c1".into(),
+            name: acts::SET_SETTING.into(),
+            args: json!({"name": "watching_desk", "value": "off"}),
+        };
+        let wish = crate::asked_for::Of {
+            person: Some(ANA.into()),
+            kept: "Stay quiet.".into(),
+        };
+        let pause = Duration::from_millis;
+        // How long after the turn began they said it again, if they did.
+        for stopped in [true, false] {
+            for again in [None, Some(pause(0)), Some(pause(100))] {
+                let words = Turn::says(&["Shall I ", "still?"]).every(pause(300));
+                let (room, mind, _) = lamp(vec![words]);
+                ana_there(&room);
+                if stopped {
+                    let who = (Some(ANA.to_owned()), clock::now_us());
+                    mind.owe_whether_still("d-1-a1", who, "Stop watching.", off.clone());
+                } else {
+                    mind.owe_whether_meant("d-1-a1", wish.clone(), json!({"text": "Stay quiet."}));
+                }
+                mind.whether_meant();
+                let ask = room.asked.lock().unwrap()[0].clone();
+                let settle = || match stopped {
+                    true => {
+                        let came = json!({"ok": true, "state": "done"});
+                        let done = vec![("d-2-a1".to_owned(), off.clone(), came)];
+                        (mind.held).did("l-2", clock::now_us(), done);
+                    }
+                    false => assert!(mind.owes_no_more(&wish)),
+                };
+                if again.is_some_and(|after| after.is_zero()) {
+                    settle();
+                }
+                let (asked, ()) = tokio::join!(worded(&mind, &ask), async {
+                    if let Some(after) = again.filter(|after| !after.is_zero()) {
+                        tokio::time::sleep(after).await;
+                        settle();
+                    }
+                });
+                let row = format!("stopped: {stopped}, said again: {again:?}");
+                assert_eq!(asked.said, again.is_none(), "{row}");
+                let open = mind.asked_first.lock().unwrap().len();
+                assert_eq!(
+                    open,
+                    usize::from(again.is_none()),
+                    "{row}: nothing waits for a yes"
+                );
+            }
+        }
     }
 
     /// Bo's is owed first, and Bo is away: Ana is asked hers, and Bo's waits (Arena on #13006, 28 Dec).
