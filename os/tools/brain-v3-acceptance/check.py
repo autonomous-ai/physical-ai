@@ -68,7 +68,7 @@ SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("due-no-model", "made-unnamed")
-SCENES += ("skill-light-scenes", "skill-light-out")
+SCENES += ("skill-light-scenes", "skill-point-light", "skill-light-out")
 SCENES += ("made-one-gone", "made-world-gap")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.

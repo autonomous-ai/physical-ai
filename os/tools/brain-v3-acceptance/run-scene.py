@@ -417,6 +417,8 @@ SCENES = {
     # The owner's word on the skills (27 Dec): two of them whole, with the model that picks them scripted.
     "skill-light-scenes": dict(file="skill-light-scenes.scene", at="10:00", speed=1,
                                run=LOOP + ("--mind-script", os.path.join(SCENE_FILES, "skill-light-scenes.model.json"), "--thought-script", SEAM_NOBODY_THOUGHT)),
+    "skill-point-light": dict(file="skill-point-light.scene", at="10:00", speed=1,
+                              run=LOOP + ("--mind-script", os.path.join(SCENE_FILES, "skill-point-light.model.json"), "--thought-script", SEAM_NOBODY_THOUGHT)),
     "skill-light-out": dict(file="skill-light-out.scene", at="10:00", speed=1, puts_on=("light-out",),
                             run=LOOP + ("--mind-script", os.path.join(SCENE_FILES, "skill-light-out.model.json"),
                                         "--thought-script", os.path.join(SCENE_FILES, "skill-light-out.thought.json"))),

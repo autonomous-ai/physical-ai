@@ -32382,6 +32382,12 @@ async fn a_look_that_finds_it_off_to_the_side_turns_before_a_word_is_said() {
         ),
         ("ahead", look(Value::Null), false, vec!["ahead"]),
         (
+            "ahead, by its word",
+            look(json!({"toward": "ahead"})),
+            false,
+            vec!["ahead"],
+        ),
+        (
             "ahead, in the shape",
             look(json!({"toward": null})),
             false,

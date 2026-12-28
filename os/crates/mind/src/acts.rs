@@ -1057,6 +1057,11 @@ pub const LOOKS: &str = "looks";
 pub(crate) fn has_a_look(call: &Call) -> bool {
     call.args[LOOKS].is_object()
 }
+/// Whether `args` ask for anything that `call`, a skill's run, wasn't given.
+pub(crate) fn runs_otherwise(call: &Call, args: &serde_json::Map<String, Value>) -> bool {
+    args.iter()
+        .any(|(name, value)| call.args["args"][name] != *value)
+}
 /// `call`, a skill's run, as it is made once more with `args` over its own.
 pub(crate) fn once_more(call: &Call, args: serde_json::Map<String, Value>) -> Call {
     let mut call = call.clone();
