@@ -147,7 +147,7 @@ memory/forget_calls: started_us duration_us result
 memory/forgot: person
 memory/forgot_one: forgot
 memory/pages: run pages forgot at_us
-memory/rules: person quiet quiet_mornings rules hello news keep_light_on
+memory/rules: person quiet quiet_mornings rules hello news keep_light_on no_start
 mind/moment/reply: taken said why say
 mind/moment/request: impulses opening deadline_ms talk
 name/heard: hearing score ago_ms rising

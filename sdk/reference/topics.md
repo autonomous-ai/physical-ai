@@ -4962,7 +4962,6 @@ Fields of `Rules` (`crates/msgs/src/lib.rs`):
 | `hello` | object, see [`Unprompted`](#type-unprompted) (may be absent) | — | The greeting on arrival (#883), from rules about it. |
 | `news` | object, see [`Unprompted`](#type-unprompted) (may be absent) | — | News the lamp brings unasked: progress and results of work (#765). |
 | `keep_light_on` | boolean (may be absent) | — | Asked to keep the light on (#1677): the light does not go out when nobody is there. |
-| `no_start` | boolean (may be absent) | — | Asked not to start at a sudden noise (contract 0.502): the body stays still at a bang. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -4984,8 +4983,7 @@ Example values (made up from the type, not from a lamp):
     "not_from_minute": 1,
     "not_while_talking": true
   },
-  "keep_light_on": true,
-  "no_start": true
+  "keep_light_on": true
 }
 ```
 
