@@ -35,9 +35,9 @@ impl super::Run<'_, '_> {
             .unwrap_or_default()
     }
 
-    /// The first step, after the switch to the new voice is kept: no more
-    /// links, every file stays. The state it sets is saved by the caller.
-    pub(super) fn old_voice_off(&mut self, state: &mut State, manifest: &Manifest) {
+    /// What the switch to the new voice owes, saved with the switch itself.
+    /// Nothing on the lamp changes here: the switch can still be put back.
+    pub(super) fn old_voice_owed(&mut self, state: &mut State, manifest: &Manifest) {
         let unit = format!("{}/{}", crate::added::UNITS, question::FORMER);
         if !self.config.on(&unit).exists() {
             return;
@@ -58,6 +58,41 @@ impl super::Run<'_, '_> {
             self.say("the old voice stays: this boot cannot be told from a later one");
             return;
         };
+        state.old_voice = Some(OldVoice {
+            sequence: manifest.sequence,
+            boot,
+        });
+    }
+
+    /// The first step, once the switch is kept: no more links, every file
+    /// stays. Can be run again, as a later round does.
+    pub(super) fn old_voice_off(&mut self, state: &State) {
+        if state.old_voice.is_none() {
+            return;
+        }
+        let links: Vec<_> = self
+            .old_voice_links()
+            .iter()
+            .map(|link| self.config.on(link))
+            .filter(|link| link.symlink_metadata().is_ok())
+            .collect();
+        if links.is_empty() {
+            return;
+        }
+        // What the state says is not enough: a switch cut as it was kept is
+        // put back with the state already naming its build.
+        let there = question::PARTS.iter().all(|part| {
+            let unit = format!("{}/pai-{part}.service", crate::added::UNITS);
+            self.config.on(&unit).is_file()
+        });
+        if let Err(why) = self.check_voice(false, 0) {
+            self.say(&format!("the old voice stays: {why}"));
+            return;
+        }
+        if !there {
+            self.say("the old voice stays: the new voice's units are not all here");
+            return;
+        }
         let drop_in = self
             .config
             .on(&format!("{}/{DROP_IN}", crate::added::UNITS));
@@ -66,9 +101,9 @@ impl super::Run<'_, '_> {
             .map_or(Ok(()), fs::create_dir_all)
             .and_then(|()| fs::write(&drop_in, GRANT))
             .and_then(|()| {
-                self.old_voice_links()
+                links
                     .iter()
-                    .try_for_each(|link| gone(fs::remove_file(self.config.on(link))))
+                    .try_for_each(|link| gone(fs::remove_file(link)))
             });
         if let Err(error) = off {
             self.say(&format!("the old voice stays: {error}"));
@@ -79,10 +114,6 @@ impl super::Run<'_, '_> {
                 "the old voice's links are gone, not yet read: {why}"
             ));
         }
-        state.old_voice = Some(OldVoice {
-            sequence: manifest.sequence,
-            boot,
-        });
         self.say("the old voice is switched off; its files stay until a later boot");
     }
 
@@ -92,7 +123,15 @@ impl super::Run<'_, '_> {
         let (Some(off), Some(manifest)) = (state.old_voice.clone(), self.seen.clone()) else {
             return;
         };
-        if let Err(why) = self.may_retire(state, &off, &manifest) {
+        let kept = state.installed.as_ref().is_some_and(|installed| {
+            installed.sequence == manifest.sequence && installed.commit == manifest.commit
+        });
+        if !kept || !question::needed(&manifest) || carries(&manifest, question::FORMER) {
+            return;
+        }
+        // A switch cut short after it was kept still has the links.
+        self.old_voice_off(state);
+        if let Err(why) = self.may_retire(&off, &manifest) {
             self.say(&format!("the old voice's files stay: {why}"));
             return;
         }
@@ -107,22 +146,10 @@ impl super::Run<'_, '_> {
         }
     }
 
-    fn may_retire(
-        &mut self,
-        state: &State,
-        off: &OldVoice,
-        manifest: &Manifest,
-    ) -> Result<(), String> {
+    fn may_retire(&mut self, off: &OldVoice, manifest: &Manifest) -> Result<(), String> {
         let boot = crate::own::boot_id(&self.config.root).ok_or("this boot is not known")?;
         if boot == off.boot {
             return Err("waiting for a later boot".into());
-        }
-        let installed = state.installed.as_ref().ok_or("no kept build")?;
-        if installed.sequence != manifest.sequence || installed.commit != manifest.commit {
-            return Err("the kept build's manifest is not at hand".into());
-        }
-        if !question::needed(manifest) || carries(manifest, question::FORMER) {
-            return Err("the kept build has the old voice".into());
         }
         match fs::read(self.config.on(FORGET)) {
             Ok(bytes) if bytes.trim_ascii().is_empty() => {}

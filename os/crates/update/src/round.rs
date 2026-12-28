@@ -4407,7 +4407,7 @@ impl Run<'_, '_> {
         // A finished switch ends any count of cut-shorts (#6266).
         state.cut_short = None;
         if let Some(kept) = self.seen.clone() {
-            self.old_voice_off(state, &kept);
+            self.old_voice_owed(state, &kept);
         }
         if !self.placings.is_empty() {
             let mut before = state.models.clone();
@@ -4431,6 +4431,7 @@ impl Run<'_, '_> {
                 "switched, and the state cannot be written: {error}"
             ));
         }
+        self.old_voice_off(state);
         self.start_recover_if_enabled();
         self.start_added(&backs, build.sequence);
         self.prune(state);
@@ -4870,6 +4871,14 @@ impl Run<'_, '_> {
                     build.sequence
                 ));
             }
+        }
+        // What the switch owed the old voice goes with it.
+        if state
+            .old_voice
+            .as_ref()
+            .is_some_and(|off| off.sequence == build.sequence)
+        {
+            state.old_voice = None;
         }
         if let Err(error) = self
             .records
