@@ -1,0 +1,290 @@
+[
+{
+"id": "plain-01",
+"row": "plain",
+"kind": "asks",
+"lines": [
+"plain-01"
+],
+"say": [
+[
+45.0,
+"Hey Lamp, what is the capital of New Zealand?"
+]
+],
+"voice": "Samantha",
+"max": 45,
+"quiet": 2,
+"rest": true
+},
+{
+"id": "plain-02",
+"row": "plain",
+"kind": "asks",
+"lines": [
+"plain-02"
+],
+"say": [
+[
+45.0,
+"Hey Lamp, how far away is the moon?"
+]
+],
+"voice": "Daniel",
+"max": 45,
+"quiet": 2,
+"rest": true
+},
+{
+"id": "plain-03",
+"row": "plain",
+"kind": "asks",
+"lines": [
+"plain-03"
+],
+"say": [
+[
+45.0,
+"Hey Lamp, who painted the Mona Lisa?"
+]
+],
+"voice": "Rishi",
+"max": 45,
+"quiet": 2,
+"rest": true
+},
+{
+"id": "plain-04",
+"row": "plain",
+"kind": "asks",
+"lines": [
+"plain-04"
+],
+"say": [
+[
+45.0,
+"Hey Lamp, how many minutes are in a day?"
+]
+],
+"voice": "Samantha",
+"max": 45,
+"quiet": 2,
+"rest": true
+},
+{
+"id": "plain-05",
+"row": "plain",
+"kind": "asks",
+"lines": [
+"plain-05"
+],
+"say": [
+[
+45.0,
+"Hey Lamp, what's the tallest mountain in Japan?"
+]
+],
+"voice": "Karen",
+"max": 45,
+"quiet": 2,
+"rest": true
+},
+{
+"id": "plain-06",
+"row": "plain",
+"kind": "asks",
+"lines": [
+"plain-06"
+],
+"say": [
+[
+45.0,
+"Hey Lamp, which planet has the most moons?"
+]
+],
+"voice": "Rishi",
+"max": 45,
+"quiet": 2,
+"rest": true
+},
+{
+"id": "plain-07",
+"row": "plain",
+"kind": "asks",
+"lines": [
+"plain-07"
+],
+"say": [
+[
+45.0,
+"Hey Lamp, how do you say good morning in Spanish?"
+]
+],
+"voice": "Daniel",
+"max": 45,
+"quiet": 2,
+"rest": true
+},
+{
+"id": "plain-08",
+"row": "plain",
+"kind": "asks",
+"lines": [
+"plain-08"
+],
+"say": [
+[
+45.0,
+"Hey Lamp, what is seventeen times three?"
+]
+],
+"voice": "Karen",
+"max": 45,
+"quiet": 2,
+"rest": true
+},
+{
+"id": "plain-09",
+"row": "plain",
+"kind": "asks",
+"lines": [
+"plain-09"
+],
+"say": [
+[
+45.0,
+"Hey Lamp, why is the sky blue?"
+]
+],
+"voice": "Samantha",
+"max": 45,
+"quiet": 2,
+"rest": true
+},
+{
+"id": "plain-10",
+"row": "plain",
+"kind": "asks",
+"lines": [
+"plain-10"
+],
+"say": [
+[
+45.0,
+"Hey Lamp, who wrote Pride and Prejudice?"
+]
+],
+"voice": "Daniel",
+"max": 45,
+"quiet": 2,
+"rest": true
+},
+{
+"id": "pause-01-500",
+"row": "with a pause",
+"kind": "asks",
+"lines": [
+"pause-01-500"
+],
+"say": [
+[
+45.0,
+"Hey Lamp, which river runs through Vienna [[slnc 500]] and where does it end?"
+]
+],
+"voice": "Karen",
+"max": 45,
+"quiet": 2,
+"rest": true
+},
+{
+"id": "pause-02-700",
+"row": "with a pause",
+"kind": "asks",
+"lines": [
+"pause-02-700"
+],
+"say": [
+[
+45.0,
+"Hey Lamp, I was wondering [[slnc 700]] how many bones a shark has."
+]
+],
+"voice": "Daniel",
+"max": 45,
+"quiet": 2,
+"rest": true
+},
+{
+"id": "pause-03-900",
+"row": "with a pause",
+"kind": "asks",
+"lines": [
+"pause-03-900"
+],
+"say": [
+[
+45.0,
+"Hey Lamp, what's the difference [[slnc 900]] between a crocodile and an alligator?"
+]
+],
+"voice": "Samantha",
+"max": 45,
+"quiet": 2,
+"rest": true
+},
+{
+"id": "pause-04-600",
+"row": "with a pause",
+"kind": "asks",
+"lines": [
+"pause-04-600"
+],
+"say": [
+[
+45.0,
+"Hey Lamp, if I leave at seven [[slnc 600]] and drive for ninety minutes, when do I arrive?"
+]
+],
+"voice": "Rishi",
+"max": 45,
+"quiet": 2,
+"rest": true
+},
+{
+"id": "pause-05-1100",
+"row": "with a pause",
+"kind": "asks",
+"lines": [
+"pause-05-1100"
+],
+"say": [
+[
+45.0,
+"Hey Lamp, tell me [[slnc 1100]] what the word serendipity means."
+]
+],
+"voice": "Karen",
+"max": 45,
+"quiet": 2,
+"rest": true
+},
+{
+"id": "pause-06-800",
+"row": "with a pause",
+"kind": "asks",
+"lines": [
+"pause-06-800"
+],
+"say": [
+[
+45.0,
+"Hey Lamp, who was the first person [[slnc 800]] to walk on the moon?"
+]
+],
+"voice": "Daniel",
+"max": 45,
+"quiet": 2,
+"rest": true
+}
+]
