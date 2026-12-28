@@ -105,7 +105,7 @@ tell us how often a real hand was small, moving or missed.
 ## How many searches actually started?
 
 If the saved journal is available, run
-`python3 -B -I journal.py < saved-journal.txt` on one plain text copy.
+`python3 -B -I journal.py PATH` on one plain or gzipped text copy.
 The minute counters in `hands_look.rs` omit intervals with no searches
 or gestures. Count only the reports present. A search is an entry into
 `search`, which can end before any accelerator call. Failures include

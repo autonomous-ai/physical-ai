@@ -1,5 +1,8 @@
-"""Read a saved pai-eyes journal on stdin. Print totals for reporting intervals only."""
+"""Read a saved pai-eyes journal from a file or stdin. Print totals for reporting intervals only."""
+import argparse
 from collections import Counter
+import gzip
+from pathlib import Path
 import re
 import sys
 
@@ -54,8 +57,18 @@ def total(lines):
     return counts
 
 
+def from_file(path):
+    with path.open("rb") as stream:
+        packed = stream.read(2) == b"\x1f\x8b"
+    with (gzip.open if packed else open)(path, "rt", encoding="utf-8", errors="replace") as lines:
+        return total(lines)
+
+
 if __name__ == "__main__":
-    result = total(sys.stdin)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("journal", type=Path, nargs="?")
+    path = parser.parse_args().journal
+    result = from_file(path) if path is not None else total(sys.stdin)
     if not result["reports"]:
         sys.exit("no readable pai-eyes hand reports")
     for key, value in result.items():

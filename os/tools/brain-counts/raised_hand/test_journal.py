@@ -1,6 +1,9 @@
+import gzip
+from pathlib import Path
+import tempfile
 import unittest
 
-from journal import total
+from journal import from_file, total
 
 
 def report(palms, hands, said="none", failures="none"):
@@ -16,6 +19,14 @@ class Journal(unittest.TestCase):
         self.assertEqual((c["palm out of time"], c["hand busy"]), (1, 2))
         self.assertEqual((c["searches without palm min"], c["searches without palm max"]), (3, 3))
         self.assertEqual((c["searches without hand min"], c["searches without hand max"]), (3, 4))
+
+    def test_saved_journal(self):
+        data = (report(1, 1) + "\n").encode()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "journal"
+            for raw in (data, gzip.compress(data)):
+                path.write_bytes(raw)
+                self.assertEqual(from_file(path)["hands"], 1)
 
     def test_other_and_damaged(self):
         c = total(["unrelated", "pai-eyes: hands: truncated", report(9, 3), report(1, 2),
