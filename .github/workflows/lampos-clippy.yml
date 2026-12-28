@@ -39,6 +39,9 @@ on:
       - 'skills/**'
       - 'models/**'
       - 'sdk/bridge/**'
+      # What `gen.py --check` below compares: the reference's pages and the JS library's catalog.
+      - 'sdk/reference/**'
+      - 'sdk/js/**'
       - 'sdk/product/**'
       - 'sdk/apps/mirror/dist/**'
       - 'sdk/python/pyproject.toml'
@@ -71,6 +74,9 @@ on:
       - 'skills/**'
       - 'models/**'
       - 'sdk/bridge/**'
+      # What `gen.py --check` below compares: the reference's pages and the JS library's catalog.
+      - 'sdk/reference/**'
+      - 'sdk/js/**'
       - 'sdk/product/**'
       - 'sdk/apps/mirror/dist/**'
       - 'sdk/python/pyproject.toml'
