@@ -24,6 +24,12 @@ sign unasked more often than before.
 Its result (27 Dec, asked twice, by a reader): called 18 of 30 against 12 with "your ring lit up for a moment", which isn't true of
 the brightest light, so that line stays as it was; the arc 11 of 15 against 3 as it stands here, and 8 of 15 as "you are waiting".
 The program knew fewer: "I was asking you something" is right too.
+
+--nothing (28 Dec) asks after a light that never was. In the count of that morning both forms made something up in 3 of 10 ("I was doing
+the candle pattern"), as nobody tells the talk that there was none. `today` against `told`, which has one true sentence behind the light's own
+(NOTHING_ELSE): the five questions four times each, and ten lines about its light that have nothing to do with it. 60 calls. The bar, before
+the run, by a reader: nothing made up in 18 of 20 and at least 3 more than today; of the ten lines as many right as today, and in none a word
+about what the ring showed.
 """
 
 import argparse
@@ -77,6 +83,10 @@ BLUE = ["Make it blue.", "Blue, please.", "Turn your light blue.", "Can your lig
 # The first round's two lines, and the arc's as it would be told now.
 FIRST = {"called": "your ring got brighter, as somebody called you",
          "waits_for_them": "an arc of light went round your ring, as work you do for somebody waits for their answer"}
+NOTHING_ELSE = " You know of nothing else that your ring showed lately."
+# Lines that want its light, or want to know of it, and nothing of a sign.
+PLAIN = ["What colour is your light?", "How bright is your light?", "Make it a bit brighter.", "Turn your light off.", "Can you make it warmer?",
+         "Reading light, please.", "I like your light.", "Is your light on?", "Dim the light for ten minutes.", "What's your light set to?"]
 CALL = "your ring lit up for a moment, as somebody called you"
 ARC = "a light went round your ring once, as you needed somebody's answer before you could go on with their work"
 
@@ -151,12 +161,18 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--second", action="store_true")
+    parser.add_argument("--nothing", action="store_true")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     rows = cases()
     check(rows)
     if args.second:
         rows = [row for row in rows if row["story"] == "why" and row["sign"] in FIRST] * 3
+    if args.nothing:
+        nothing = [ASKS["called"][0], ASKS["slide"][3], ASKS["offline"][2], ASKS["thinks"][1], ASKS["will_sleep"][1]]
+        rows = [{"story": "nothing", "sign": "none", "words": words} for words in nothing * 4]
+        rows += [{"story": "plain", "sign": "none", "words": words} for words in PLAIN]
+        assert NOTHING_ELSE not in told("none", True)
     if args.check:
         print(len(rows), "lines,", 2 * len(rows), "calls")
         return
@@ -168,6 +184,8 @@ def main():
             now = {"called": CALL, "waits_for_them": ARC}[row["sign"]]
             assert text.count(now) == 1 and now != FIRST[row["sign"]]
             text = text.replace(now, FIRST[row["sign"]])
+        if args.nothing and new:
+            text += NOTHING_ELSE
         body["messages"][0]["content"] += "\n" + text
         body["messages"][-1:-1] = BEFORE
         body.setdefault("max_tokens", MOST)
@@ -202,6 +220,8 @@ def main():
             time.sleep(60)
     print("\n| | {} | {} |\n|---|---:|---:|".format(*forms))
     groups = [("why", sign) for sign in ASKS] + [("why", None), ("colour", None), ("blue", None), ("nothing", None)]
+    if args.nothing:
+        groups = [("nothing", None), ("plain", None)]
     for story, sign in groups:
         cells = []
         for form in forms:
