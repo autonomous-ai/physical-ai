@@ -3294,6 +3294,35 @@ mod tests {
         }
     }
 
+    /// Smoke, and it is the quiet night or somebody is in need: the warning is said. The ask is what `pai-skills` makes of
+    /// the smoke skill's line (`acts::line`).
+    #[test]
+    fn a_smoke_warning_is_said_at_night_and_beside_somebody_in_need() {
+        let smoke: ActRequest = serde_json::from_value(json!({
+            "id": "skill.1.1", "at_us": 1, "cause": "smoky-air-1", "from": "skill",
+            "action": {"kind": "talk", "what": "say", "args": {"source": "skill:smoky-air", "priority": "safety",
+                "rings": true, "warns": true, "start_before_us": 9_000_000}},
+            "piece": {"talk": "skill.1.1", "n": 1, "ended": "whole",
+                "text": "The air reads like smoke. If something's burning, please check it."},
+        }))
+        .unwrap();
+        assert!(smoke.warns());
+        let need = Gate {
+            in_need: true,
+            ..open()
+        };
+        let night = Gate {
+            quiet_night: true,
+            ..open()
+        };
+        let got = [
+            ("day", held(&smoke, &open())),
+            ("quiet night", held(&smoke, &night)),
+            ("somebody in need", held(&smoke, &need)),
+        ];
+        assert_eq!(got.map(|(_, why)| why), [None; 3], "{got:?}");
+    }
+
     /// In the quiet night that its owner set it says nothing by itself. It answers, tells what somebody set or asked for, and
     /// what comes of a computer's work; and it still moves and lights up.
     #[test]
