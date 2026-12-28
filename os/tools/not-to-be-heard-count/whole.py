@@ -294,7 +294,7 @@ def one_lamp(count, binaries, port, name, line):
     row["yes_first"] = any("known before the talk's first word" in text for text in journal)
     row["asks"] = count.asks
     # What it writes at a look back is never said, nor an answer let go for a yes.
-    talk = [one for one in count.asks if one.get("who") == "talk" and one.get("said") and one["asks"] != "a look back"]
+    talk = [one for one in count.asks if one.get("who") == "talk" and one.get("said") and one["asks"].startswith("Hey Lamp")]
     row["said"] = [one["said"] for one in talk][1 if row["yes_first"] else 0:]
     row["words_before"], row["yes_after_first_word_s"] = before_the_yes(row)
     judge = next((ask for ask in row["asks"] if ask.get("asks") == "the wish" and "took_s" in ask), None)
