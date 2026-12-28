@@ -1366,3 +1366,48 @@ fn a_touch_and_its_name_in_one_sleep() {
     let senses = gate.senses(13 * S + 80_000);
     assert!(!senses.open && !senses.name, "{senses:?}");
 }
+
+/// Whoever speaks to it after a touch may be answered from their first word on, before the gate knows that it is awake. A cough,
+/// and a line for somebody else, take that back.
+#[test]
+fn it_may_answer_whoever_speaks_to_it_after_a_touch() {
+    let may = |gate: &mut Gate, at_us| gate.may_say(at_us).unwrap().may;
+    for (ends, after) in [
+        ("cough", MaySay::Set),
+        ("others", MaySay::Set),
+        ("lamp", MaySay::All),
+    ] {
+        let mut gate = touched_asleep();
+        let slept = gate.may_say(10 * S + 90_000).unwrap();
+        assert_eq!(slept.may, MaySay::Set, "nobody speaks yet");
+        gate.turn(&turn("l-1", "speaking", None), 11 * S);
+        gate.controls(&pressed(1, true), 11 * S);
+        assert_eq!(may(&mut gate, 11 * S), MaySay::All, "{ends}: they speak");
+        let mut verdict = judged("l-1", None, 12 * S);
+        (verdict.called.open, verdict.settled) = (ends == "lamp", true);
+        match ends {
+            "cough" => gate.turn(&turn("l-1", "ended", Some(false)), 12 * S),
+            _ => {
+                gate.verdict(&verdict, 12 * S);
+            }
+        }
+        // As the program does with it, in the same pass.
+        if gate.spoken_awake() {
+            gate.muted(Mute::Open);
+        }
+        gate.controls(&pressed(1, true), 12 * S);
+        assert_eq!(may(&mut gate, 12 * S), after, "{ends}");
+        if after == MaySay::Set {
+            // An alarm that began to ring meanwhile isn't from before the sleep.
+            assert_eq!(gate.may_say(12 * S).unwrap(), slept, "{ends}");
+        }
+    }
+    let mut both = touched_asleep();
+    both.muted(Mute::PutToSleepAndMuted);
+    both.turn(&turn("l-1", "speaking", None), 11 * S);
+    assert_eq!(
+        may(&mut both, 11 * S),
+        MaySay::Set,
+        "beside a computer's mute"
+    );
+}

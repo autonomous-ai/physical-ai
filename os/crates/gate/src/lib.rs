@@ -369,6 +369,11 @@ impl Gate {
         }
     }
 
+    /// Whether somebody is in the middle of a line, or it isn't known yet whom it was for, after a touch in its sleep.
+    fn spoken_to_asleep(&self) -> bool {
+        self.ajar.as_ref().is_some_and(|ajar| ajar.line.is_some())
+    }
+
     /// Whether the ears of a lamp put to sleep are open at `now_us`.
     fn listens_asleep(&self, now_us: u64) -> bool {
         let open = |ajar: &Ajar| ajar.line.is_some() || self.ear_until_us > now_us;
@@ -475,6 +480,13 @@ impl Gate {
             _ => Some(now_us.max(1)),
         };
         self.wanted = Some((wanted, since));
+        // Somebody is speaking to it after a touch in its sleep: it may answer them, however soon its answer is there. Waiting
+        // for the word that this wakes it, an answer that is quicker than that was passed over for good (Sounds, Pipeline: one
+        // in twelve is there within 150 ms of the settled word, the first after 2). A cough takes it back, and the sleep is as
+        // old as it was, so that nothing that rings meanwhile ends by it.
+        if self.mute == Some(Mute::PutToSleep) && wanted == MaySay::Set && self.spoken_to_asleep() {
+            return Some(GateMaySay::of(MaySay::All));
+        }
         let deaf = wanted == MaySay::All && !self.senses(now_us).open;
         Some(GateMaySay {
             may: if deaf { MaySay::Set } else { wanted },
