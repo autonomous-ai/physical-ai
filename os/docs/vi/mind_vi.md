@@ -556,3 +556,9 @@ lượt cùng lúc, của ai trước và lượt chậm dừng khi nào là do 
 Để thay nhà cung cấp tìm kiếm, hãy triển khai `Provider` trong `pai-search` và chọn
 bản triển khai đó trong mã khởi động. Nhà cung cấp trả về JSON theo cấu trúc SearXNG
 và phải hủy truy vấn khi tác vụ bị bỏ. Dịch vụ áp dụng thời hạn và lọc kết quả cho mọi bên gọi.
+
+**Lời từ chối việc đèn tự làm** (`a_no.rs`): "Uống ngụm nước nhé?" "Hôm nay thôi, cảm ơn." "Ừ.", rồi một giờ sau đèn lại hỏi. Lần nhìn lại coi đó
+là câu trả lời cho lời mời và không thấy gì để làm. Vì vậy, khi lần nhìn lại không làm gì, hoặc không ai trông vào câu trả lời, đèn hỏi thêm một
+câu, chỉ dựa vào lời nói (`a_no.md`): họ bảo để hôm nay thôi, thôi hẳn, làm lại, hay không phải các ý đó? Từ trả lời sẽ tắt kỹ năng
+(`turn_skills`). Chỉ hỏi ngay sau lời của chính kỹ năng. Việc bật lại là của cuộc trò chuyện: hỏi ở đây thì câu "Nói lại đi" cũng bị hiểu là bật lại. Riêng một phần của kỹ
+năng thì câu hỏi này không phân biệt được; việc đó vẫn thuộc về cuộc trò chuyện.
