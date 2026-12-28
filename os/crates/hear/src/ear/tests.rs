@@ -26,6 +26,7 @@ use tokio_tungstenite::tungstenite::{
 };
 
 mod called_beside;
+mod in_a_room;
 
 /// Smart Turn isn't there: 600 ms of quiet end a line.
 struct NoJudge;
@@ -119,7 +120,7 @@ fn language_of(asked: &str) -> String {
 }
 
 /// Speech to text that hears each piece as "words", and as "words over its voice" when all of it is from `mic2/over_voice`.
-async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>) {
+async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, slow: bool) {
     let once = Arc::new(Mutex::new(false));
     while let Ok((socket, _)) = listener.accept().await {
         let (opened, broke) = (opened.clone(), once.clone());
@@ -142,9 +143,13 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>) {
             let mut speech = Vec::new();
             let mut all = Vec::new();
             let mut quiet = 0;
+            let mut read_by = tokio::time::Instant::now();
             while let Some(Ok(frame)) = socket.next().await {
                 match frame {
                     Frame::Binary(sound) => {
+                        if slow && timed {
+                            read_by = in_a_room::reads_live(read_by, sound.len()).await;
+                        }
                         // As Parakeet does: 0.12 s of each message, and the rest is dropped.
                         let kept = &sound[..sound.len().min(3_840)];
                         if timed
@@ -214,7 +219,7 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>) {
 
 /// Reads a whole recording: as the same words, and more of them when it is longer than two seconds. Told that it is Vietnamese, it
 /// has other words and is surer of them.
-async fn reading(listener: TcpListener, asked: mpsc::UnboundedSender<(usize, String)>) {
+async fn reading(listener: TcpListener, asked: mpsc::UnboundedSender<(usize, String)>, slow: bool) {
     let answer = |words: &str, sure: f64| {
         let body = format!(
             r#"{{"results":{{"channels":[{{"alternatives":[{{"transcript":"{words}","words":[{{"word":"{words}","confidence":{sure}}}]}}]}}]}}}}"#
@@ -234,6 +239,9 @@ async fn reading(listener: TcpListener, asked: mpsc::UnboundedSender<(usize, Str
             if whole.is_some_and(|whole| got.len() >= whole) {
                 let language = language_of(&text);
                 let _ = asked.send((got.len(), language.clone()));
+                if slow {
+                    in_a_room::reads_whole(got.len()).await;
+                }
                 let longer = got.len() > 2 * 32_000 + 1_000;
                 let words = if longer {
                     "better words and more"
@@ -304,11 +312,16 @@ impl Room {
     }
 
     fn on(name: &str, topics: Topics) -> Self {
-        Self::with(name, topics, None)
+        Self::with(name, topics, None, false)
+    }
+
+    /// `slow`: speech to text takes as long as the real one ([`in_a_room`]).
+    fn with_readers(name: &str, topics: Topics, slow: bool) -> Self {
+        Self::with(name, topics, None, slow)
     }
 
     /// In a home where `also` is spoken too.
-    fn with(name: &str, topics: Topics, also: Option<&str>) -> Self {
+    fn with(name: &str, topics: Topics, also: Option<&str>, slow: bool) -> Self {
         // A socket's path is short, and a Mac's own folder for such files is not.
         let short = Some(std::env::temp_dir()).filter(|at| at.as_os_str().len() < 32);
         let root = short.unwrap_or("/tmp".into());
@@ -319,11 +332,11 @@ impl Room {
         let listener = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
         let at = listener.local_addr().unwrap();
         let (opens, opened) = mpsc::unbounded_channel();
-        runtime.spawn(hearing(listener, opens));
+        runtime.spawn(hearing(listener, opens, slow));
         let reads = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
         let read_at = reads.local_addr().unwrap();
         let (asks, asked) = mpsc::unbounded_channel();
-        runtime.spawn(reading(reads, asks));
+        runtime.spawn(reading(reads, asks, slow));
         let service = |address: String| Service {
             address,
             key: "the-key".into(),
@@ -1130,7 +1143,7 @@ fn lines_are_heard_in_the_language_the_owner_chose() {
 /// for whoever judges it. A line that nobody calls is read once, as in every home.
 #[test]
 fn a_called_line_is_read_in_both_languages_of_a_home() {
-    let mut room = Room::with("two", FOR_THE_LAMP, Some("vi"));
+    let mut room = Room::with("two", FOR_THE_LAMP, Some("vi"), false);
     room.senses(true);
     room.hears(1_000, true);
     room.hears(700, false);
