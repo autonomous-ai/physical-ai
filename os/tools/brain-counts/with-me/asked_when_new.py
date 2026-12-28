@@ -189,6 +189,7 @@ def main():
     given.add_argument("--each", type=int, default=40)
     given.add_argument("--rounds", type=int, default=2)
     given.add_argument("--ways", default="was,new")
+    given.add_argument("--temperature", type=float, default=1.0, help="a thought's (`THOUGHT_TEMPERATURE`); till 29 Dec 01:20 every print was at 0.3")
     given.add_argument("--check", action="store_true")
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
@@ -208,8 +209,10 @@ def main():
         return None
     if not os.environ.get("KEY"):
         sys.exit("ended before the first call: KEY is not set")
-    run(found, hours, given.each, given.rounds, ways=tuple(way for way in ways if way != "weighed"))
-    return weighed(found) if "weighed" in ways else None
+    ask = lambda messages, model: with_me.call(messages, model, given.temperature)
+    print(f"asked at {given.temperature}")
+    run(found, hours, given.each, given.rounds, ask, ways=tuple(way for way in ways if way != "weighed"))
+    return weighed(found, ask) if "weighed" in ways else None
 
 
 if __name__ == "__main__":
