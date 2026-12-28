@@ -2548,7 +2548,7 @@ impl ImpulseSide {
             Ok(made) => made,
             Err(why) => {
                 eprintln!("pai-skills: skill:{skill}: not run for skills/run: {why}");
-                return refuse(not_run(engine, skill, now_us));
+                return refuse(not_run(engine, skill, args["on"].as_str(), now_us));
             }
         };
         // The choice or the mind asked, not the person's voice.
@@ -2642,7 +2642,7 @@ impl ImpulseSide {
                 return refuse("not_runnable");
             };
             if !by_function || act != ActFor::Person || engine.stopped(skill, now_us) {
-                return refuse(not_run(engine, skill, now_us));
+                return refuse(not_run(engine, skill, None, now_us));
             }
             let answer = match turn_watch(tool, &args, out, runner) {
                 Ok(answer) => answer,
@@ -3227,10 +3227,10 @@ fn refused_before_a_run(
     None
 }
 
-/// Why `skill` isn't run: it is off, in the words `skills/turn` has for that, or it can't be. Told only that it can't be, the talk
+/// Why `skill`, or its kind `on`, isn't run: it is off, in the words `skills/turn` has for that, or it can't be. Told only that it can't be, the talk
 /// said "Hm, that didn't work" to somebody who had said "not today" themselves (2 of 21 told them so; 16 with the word, 28 Dec).
-fn not_run(engine: &Engine, skill: &str, now_us: u64) -> &'static str {
-    match engine.turned(skill, now_us) {
+fn not_run(engine: &Engine, skill: &str, on: Option<&str>, now_us: u64) -> &'static str {
+    match engine.turned_for(skill, on, now_us) {
         pai_msgs::SkillTurn::On => "not_runnable",
         pai_msgs::SkillTurn::Off => "off",
         pai_msgs::SkillTurn::OffUntilTomorrow => "off_until_tomorrow",

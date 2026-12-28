@@ -1065,7 +1065,7 @@ fn a_skill_that_is_off_is_refused_as_off() {
         .tempdir_in("/tmp")
         .unwrap();
     let root = dir.path();
-    for skill in ["faq", "guard-mode"] {
+    for skill in ["faq", "guard-mode", "stand-up"] {
         let ours = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         copy(&ours.join(skill), &root.join("skills").join(skill));
     }
@@ -1129,6 +1129,14 @@ fn a_skill_that_is_off_is_refused_as_off() {
     let answer = run("d-9-a1", "faq", json!({"topic": "abilities"}));
     assert_eq!(answer["accepted"], true, "{answer}");
     let answer = run("d-10-a1", "guard-mode", json!({"turn": "sideways"}));
+    assert_eq!(answer["why"], "not_runnable", "{answer}");
+
+    // One kind of a skill is off, and just that one is asked for (Welcome, 28 Dec). The skill itself is on.
+    let one = json!({"skills": ["stretch-break"], "to": "off_until_tomorrow"});
+    ask(turn, pai_msgs::SkillsTurnRequest::STEM, "t-one", &one);
+    let answer = run("d-11-a1", "stand-up", json!({"on": "stretch"}));
+    assert_eq!(answer["why"], "off_until_tomorrow", "{answer}");
+    let answer = run("d-12-a1", "stand-up", json!({"on": "nothing-of-its"}));
     assert_eq!(answer["why"], "not_runnable", "{answer}");
 }
 
