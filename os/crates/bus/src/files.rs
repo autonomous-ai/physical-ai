@@ -273,6 +273,13 @@ fn is_fresh(now: (i64, i64), changed: (i64, i64)) -> bool {
     now <= changed
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Run once between the two questions of [`Stamp::of`]: where a look is
+    /// put off the processor.
+    pub(crate) static BETWEEN: std::cell::Cell<Option<Box<dyn FnOnce()>>> = const { std::cell::Cell::new(None) };
+}
+
 /// Which folder has a name, and when a name was last put in it or taken out. Two that are equal are the
 /// same folder with the same files, each as it was put there: what is written in place shows in neither.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -288,6 +295,10 @@ impl Stamp {
     /// says whether to look, so it is asked by the path.
     pub(crate) fn of(path: &Path) -> io::Result<Option<Self>> {
         let now = folders_clock();
+        #[cfg(test)]
+        if let Some(between) = BETWEEN.take() {
+            between();
+        }
         let stat = match rustix::fs::lstat(path) {
             Ok(stat) => stat,
             Err(rustix::io::Errno::NOENT) => return Ok(None),
