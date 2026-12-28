@@ -395,6 +395,9 @@ struct SkillFile {
     /// The fact that tells one of its steps by name is so, by its path in `world/state`: it says that name then.
     #[serde(default)]
     seen: BTreeMap<String, String>,
+    /// What one of its steps by name does for somebody, in the words a person would use.
+    #[serde(default)]
+    does: BTreeMap<String, String>,
     #[serde(rename = "do", default)]
     steps: Vec<StepFile>,
 }
@@ -2588,6 +2591,8 @@ pub struct Skill {
     /// The fact by which each of its kinds is known to be so, where one is: its path in `world/state`, which says
     /// the kind's name then. Without it that kind isn't offered.
     pub seen: BTreeMap<String, String>,
+    /// What each of its kinds does for somebody, in the words a person would use for it.
+    pub does: BTreeMap<String, String>,
     /// Its own local time, while the skill is on: `[schedule]`, or a lone trigger that is a time and
     /// nothing else ([`moment::set_time`]).
     pub schedule: Option<pai_msgs::SkillTime>,
@@ -5511,14 +5516,20 @@ fn manifest(
         .was
         .keys()
         .chain(file.seen.keys())
+        .chain(file.does.keys())
         .find(|on| !names.contains(on))
     {
         return Err(format!(
-            "[was] or [seen]: {on:?} names none of the skill's steps"
+            "[was], [seen] or [does]: {on:?} names none of the skill's steps"
         ));
     }
     if let Some(old) = file.was.values().find(|old| !plain_name(old)) {
         return Err(format!("[was]: {old:?} is no skill's name"));
+    }
+    if let Some(does) = (file.does.values()).find(|does| !pai_msgs::SkillKindListed::fits(does)) {
+        return Err(format!(
+            "[does]: {does:?} is not one line of 1 to 300 bytes"
+        ));
     }
     // A name turned off long ago says what it said then, so the skill's own has to be one of them.
     if !file.was.is_empty()
@@ -6339,6 +6350,7 @@ fn manifest(
         page: file.page,
         was: file.was,
         seen: file.seen,
+        does: file.does,
         schedule: file.schedule,
         permissions: file.permissions,
         triggers,

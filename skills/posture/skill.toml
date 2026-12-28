@@ -36,6 +36,14 @@ upper_arm = "signals.desk.posture.region"
 lower_arm = "signals.desk.posture.region"
 general = "signals.desk.posture.region"
 
+[does]
+leaning_in = "Says to sit back when they have leaned in close."
+neck = "Says to lift a bent head."
+trunk = "Says to let the chair hold a bent back."
+upper_arm = "Says to let raised shoulders drop."
+lower_arm = "Says to rest the forearms."
+general = "Says to sit up tall."
+
 [[do]]
 on = "leaning_in"
 body = { look_at = "face" }

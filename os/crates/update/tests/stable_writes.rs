@@ -514,7 +514,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13038: posture comes with sit-back as one of its kinds, and the FAQ names both so.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "713ab19b8378c0578a4d371b9f11ec2e3fd5d298959c17d2536347f7a628b896",
+            "e6a99e7df6dbb39881c9a60c7bf7b4dc4b1c5ec3d0aee52b69d9bd3597705dcc",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -552,10 +552,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Contract 0.341 lets an agent page declare its own local [schedule], and 0.358 any skill on its chosen days.
         // Contract 0.383: each linked service by its one name.
         // Contract 0.328: a skill done by its page may have `"write"` in an account.
-        // #13038: `[was]` and `[seen]`, a skill's kinds with a switch and a fact each.
+        // #13038: `[was]`, `[seen]` and `[does]`, a skill's kinds with a switch, a fact and a line each.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "a4fe25d85f392a85a7df15f117e111295e82c40a9dbdebe32fd7bb1e3726794d",
+            "c32242bb0d9aaf1b873ba6ba8cf3ffe5fc1bbc2ecb7005f4e99195e7f650cb56",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).

@@ -910,9 +910,18 @@ pub struct SkillKindListed {
     /// leaves it out without that. Absent for one that no such fact tells.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen: Option<String>,
+    /// What it does for somebody, in the words a person would use for it. One line of at most
+    /// [`SkillsBriefReply::BRIEF_MOST`] bytes. Absent where its author says nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub does: Option<String>,
 }
 
 impl SkillKindListed {
+    /// Whether `does` is a line of [`Self::does`].
+    pub fn fits(does: &str) -> bool {
+        one_line(does, SkillsBriefReply::BRIEF_MOST)
+    }
+
     /// Behind a skill's own name, what it was before it had kinds, without the others: its name by itself is all of it.
     pub const ALONE: &str = "-alone";
 }
@@ -1031,6 +1040,9 @@ impl SkillListed {
         }
         for kind in &self.kinds {
             check_skill(&kind.skill)?;
+            if !kind.does.as_deref().is_none_or(SkillKindListed::fits) {
+                return invalid(format!("{}: what a kind does is one line", kind.skill));
+            }
         }
         if (self.kinds.iter()).any(|kind| !one_line(&kind.kind, 64))
             || self.on.iter().any(|on| !one_line(on, 64))

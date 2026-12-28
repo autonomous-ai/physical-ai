@@ -26,6 +26,11 @@ stand_up = "stand-up"
 stretch = "stretch-break"
 pause = "comfort-break"
 
+[does]
+stand_up = "Invites them to get up and move about."
+stretch = "Stretches, and invites them to stretch too."
+pause = "Says it's a good moment for a short break."
+
 [[do]]
 on = "stand_up"
 body = { look_at = "face" }

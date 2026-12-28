@@ -240,6 +240,17 @@
         "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
       }
     },
+    "does": {
+      "description": "What one of the skill's steps by name does for somebody, in the words a person would use for it.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "pattern": "^[^\\u0000-\\u001f\\u007f]*$"
+      }
+    },
     "most_a_day": {
       "type": "integer",
       "minimum": 1,

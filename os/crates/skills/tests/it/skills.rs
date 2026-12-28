@@ -10117,6 +10117,10 @@ fn a_skill_that_became_a_kind_keeps_its_own_switch() {
             "{off}"
         );
     }
+    // The talk is told what each of them does.
+    for skill in start(tempfile::tempdir().unwrap().path()).skills() {
+        assert!(skill.does.keys().eq(skill.was.keys()), "{}", skill.name);
+    }
     let state = tempfile::tempdir().unwrap();
     let mut engine = start(state.path());
     // "Get me up no more, but do stretch with me."

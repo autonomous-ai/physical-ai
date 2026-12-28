@@ -10,6 +10,11 @@ version = "1.2.0"
 stuffy = "stuffy-air"
 dusty = "dusty-air"
 
+# What each does for somebody, for the talk.
+[does]
+stuffy = "Says that the air has turned stuffy, with a sleepy droop."
+dusty = "Says that the air has turned dusty."
+
 # Each is offered only while the world says that it is so: with one off, the other is not said in its place.
 [seen]
 stuffy = "air.feel"
