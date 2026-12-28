@@ -333,6 +333,16 @@ fn light_id() -> String {
     format!("skill-light-{start:x}-{number}")
 }
 
+/// No light was on to dim, or to put out.
+const LIGHT_OFF: &str = "light_off";
+/// It stood at the lowest there is.
+const AT_ITS_LOWEST: &str = "at_its_lowest";
+
+/// Whether a light step left undone for `why` had nothing to do: nobody would have seen it.
+pub fn had_nothing_to_do(why: &str) -> bool {
+    [LIGHT_OFF, AT_ITS_LOWEST].contains(&why)
+}
+
 impl Glow {
     /// A run of `skill`, with the light `shown` before it, if known.
     pub fn new(glows: &Glows, skill: &str, shown: Option<Light>) -> Self {
@@ -389,7 +399,7 @@ impl Glow {
         let Some(light) = asked(call, self.light.as_ref()) else {
             return (
                 format!("{what}: left alone, since no light is on to {verb}"),
-                Some((Went::Dropped, "light_off")),
+                Some((Went::Dropped, LIGHT_OFF)),
             );
         };
         // It stands at the lowest there is, as its usual warm light does: dimmed it would look the same, so
@@ -398,7 +408,7 @@ impl Glow {
         if same && matches!(call, Call::Dim { .. }) {
             return (
                 "dim: left alone, since the light is at its lowest".into(),
-                Some((Went::Dropped, "at_its_lowest")),
+                Some((Went::Dropped, AT_ITS_LOWEST)),
             );
         }
         // The skill's steps build on each other as written, whether or not
