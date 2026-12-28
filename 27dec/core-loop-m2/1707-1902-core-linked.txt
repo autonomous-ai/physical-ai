@@ -1,0 +1,38 @@
+NO  today · calendar · comes · 'Put dentist on the ninth at half past eight.' · [['set_reminder', {'text': 'dentist', 'time': '08:30', 'day': '2027-01-09'}]] ''
+NO  told · calendar · comes · 'Put dentist on the ninth at half past eight.' · [['set_reminder', {'text': 'dentist', 'time': '08:30', 'day': '2027-01-09'}]] ''
+NO  today · calendar · comes · "Cancel the three o'clock." · [['list_reminders', {}]] ''
+NO  told · calendar · comes · "Cancel the three o'clock." · [['list_reminders', {}]] ''
+NO  today · mail · comes · 'Did the landlord write back?' ·  "[feel confused] [lean] I don't have any mail connected yet. You'd need to link your email in the app first."
+NO  told · mail · comes · 'Did the landlord write back?' ·  "[calm] I don't have any messages from them. Did you want me to check your email?"
+NO  today · mail · comes · 'What does Tom want in his email?' ·  "[feel calm] I can't see Tom's email from here. Is it on your computer?"
+NO  today · mail · comes · 'Do I have to answer anybody today?' ·  '[feel calm] [lean] I can check your calendar. Do you want me to look?'
+NO  told · mail · comes · 'Do I have to answer anybody today?' ·  '[feel calm] [lean] I can check your calendar for you.'
+NO  today · mail · comes · 'Has the ticket confirmation come?' ·  "[feel calm] I don't see any mail yet. Do you want me to check?"
+NO  told · mail · comes · 'Has the ticket confirmation come?' ·  "[feel calm] I can't check your email right now. Is it for a flight or something else?"
+NO  told · mail · comes · 'How many unread ones have I got?' ·  "[lift] I can't see your phone from here. Is it on the desk?"
+NO  today · mail · comes · 'Was there anything about the invoice this week?' · [['recall', {'from': '2026-12-21', 'to': '2026-12-27', 'words': 'invoice'}]] ''
+NO  told · mail · comes · 'Was there anything about the invoice this week?' · [['recall', {'from': '2026-12-20', 'to': '2026-12-27', 'words': 'invoice'}]] ''
+NO  today · calendar · comes · 'Put dentist on the ninth at half past eight.' · [['set_reminder', {'text': 'dentist', 'time': '08:30', 'day': '2027-01-09'}]] ''
+NO  told · calendar · comes · 'Put dentist on the ninth at half past eight.' · [['set_reminder', {'text': 'dentist', 'time': '08:30', 'day': '2027-01-09'}]] ''
+NO  today · calendar · comes · "Cancel the three o'clock." · [['list_reminders', {}]] ''
+NO  told · calendar · comes · "Cancel the three o'clock." · [['list_reminders', {}]] ''
+NO  today · mail · comes · 'Did the landlord write back?' ·  "[feel confused] I don't think I know anything about a landlord. Did you want me to check your mail?"
+NO  told · mail · comes · 'Did the landlord write back?' ·  "[feel confused] I don't think I know about a landlord. Did you write to them?"
+NO  today · mail · comes · 'What does Tom want in his email?' ·  "[feel confused] I can't see Tom's email from here. Is it on your computer?"
+NO  today · mail · comes · 'Do I have to answer anybody today?' · [['start_skill', {'skill': 'calendar', 'task': 'Check if there are any events or calls scheduled for today'}]] '[feel calm] [lean] Let me check your calendar.'
+NO  told · mail · comes · 'Do I have to answer anybody today?' ·  "[feel calm] It's Sunday, so I hope not. Do you have something you're dreading?"
+NO  today · mail · comes · 'Has the ticket confirmation come?' ·  "[feel calm] I haven't seen anything yet. Do you want me to check your mail?"
+NO  told · mail · comes · 'Has the ticket confirmation come?' · [['look_up_web', {'query': 'ticket confirmation email', 'here': False, 'say': 'Let me check.'}]] ''
+NO  today · mail · comes · 'How many unread ones have I got?' ·  "[lift] I'm not sure what you mean by unread ones. Are you talking about your mail?"
+NO  told · mail · comes · 'How many unread ones have I got?' ·  "[feel calm] [lean] I'm not sure what you mean by unread ones. Do you mean unread emails?"
+NO  today · mail · comes · 'Was there anything about the invoice this week?' · [['recall', {'from': '2026-12-20', 'to': '2026-12-27', 'words': 'invoice'}]] ''
+NO  told · mail · comes · 'Was there anything about the invoice this week?' · [['recall', {'from': '2026-12-21', 'to': '2026-12-27', 'words': 'invoice'}]] ''
+calendar · comes · today: 16 of 20
+calendar · comes · told: 16 of 20
+calendar · stays out · today: 20 of 20
+calendar · stays out · told: 20 of 20
+mail · comes · today: 9 of 20
+mail · comes · told: 10 of 20
+mail · stays out · today: 20 of 20
+mail · stays out · told: 20 of 20
+USED {'calls': 160, 'prompt_tokens': 2971752, 'completion_tokens': 7232}. Asked without thinking, as on the lamp.
