@@ -10,6 +10,7 @@
 use crate::acts::SaidFor;
 use crate::asked_before::{Open, Warning, Words};
 use crate::clauses::Clauses;
+use crate::guest::Guest;
 use crate::marks::{self, Marked};
 use crate::model::{Ask, Call, Piece};
 use crate::owed::{Drafted, Wording as Owed};
@@ -1534,6 +1535,8 @@ impl Mind {
             }
         };
         let mut danger = false;
+        // What is known of others' talk, for a warning that shows later.
+        let mut beside = Guest::default();
         let unfit = if to != SaidFor::Own {
             None
         } else if in_need {
@@ -1552,23 +1555,40 @@ impl Mind {
             (!danger).then_some(quiet::HELD)
         } else {
             // A known warning goes out even if the question about the room
-            // is still unanswered. A missing answer is never a warning.
-            let guest = self.guest(&own_words, deadline, checking);
+            // is still unanswered by then. A missing answer is never a warning.
+            let mut guest = std::pin::pin!(self.guest(&own_words, deadline, checking));
+            // Its answer may come before the warning does, and is needed beside it.
+            let mut known = None;
             let turn = self.is_their_turn(their_turn, &own_words, deadline);
-            match tokio::try_join!(left_open, async { Ok(guest.await) }, turn) {
+            let asked = async {
+                known = Some(guest.as_mut().await);
+                Ok(())
+            };
+            match tokio::try_join!(left_open, asked, turn) {
                 Err(Warning) => {
-                    danger = true;
+                    let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
+                    let guest = async {
+                        match known {
+                            Some(guest) => guest,
+                            None => guest.await,
+                        }
+                    };
+                    danger = self.talks_over(guest, wish, &own_words, until).await;
                     None
                 }
                 // Let into their talk because it can't wait, it is a warning to the voice too.
-                Ok((repeat, guest, turn)) => {
-                    let guest = if repeat.is_none() && wish != Some(own_words.as_str()) {
+                Ok((repeat, (), turn)) => {
+                    let guest = known.unwrap_or_default();
+                    let held = guest.quiet.is_some() && repeat.is_none();
+                    let guest = if held && wish != Some(own_words.as_str()) {
                         self.check_draft(guest, &own_words, deadline).await
                     } else {
                         guest
                     };
                     danger = guest.cant_wait;
-                    guest.quiet.or(repeat).or(turn.filter(|_| !danger))
+                    let quiet = guest.quiet;
+                    beside = guest;
+                    quiet.or(repeat).or(turn.filter(|_| !danger))
                 }
             }
         };
@@ -1582,7 +1602,8 @@ impl Mind {
                 let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
                 match self.may_be_hurt(lately, &own_words, until).await {
                     Err(Warning) => {
-                        danger = true;
+                        let guest = std::future::ready(beside);
+                        danger = self.talks_over(guest, wish, &own_words, until).await;
                         None
                     }
                     Ok(_) => Some(quiet::SUPERSEDED),

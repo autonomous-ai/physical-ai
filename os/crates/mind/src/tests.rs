@@ -26241,6 +26241,38 @@ async fn a_remark_from_before_their_words_is_left_out_and_a_danger_is_not() {
     }
 }
 
+/// Two people talk about a sore back, and "somebody may be hurt" is said of the lamp's "Who is that?" as well. It goes over
+/// their words only if it can't wait. If it can, by the wish and by the finished words, it is a remark, and the voice waits for
+/// a pause. Without an answer it stays a warning.
+#[tokio::test]
+async fn somebody_may_be_hurt_is_no_leave_to_talk_over_others() {
+    let hangs = || Turn::says(&[""]).ending(crate::model::End::Hang);
+    let says = |word| Turn::says(&[word]);
+    // Whether the wish can't wait, and the finished words; whether it is a warning to the voice.
+    for (what, wish, words, warns) in [
+        ("both can wait", says("no"), Some(says("no")), false),
+        ("the words can't", says("no"), Some(says("yes")), true),
+        ("nobody says of the words", says("no"), Some(hangs()), true),
+        ("the wish can't", says("yes"), None, true),
+        ("nobody says of the wish", hangs(), None, true),
+    ] {
+        let mut turns = vec![says("Who is that?"), says("yes"), wish, says("yes")];
+        turns.extend(words);
+        let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        let at = crate::clock::now_us();
+        *room.world.lock().unwrap() = Some(json!({"happened": {"n": 7, "entries": [{
+            "kind": "heard", "n": 7, "at_us": at, "since_us": at, "ref": "h-1.2-3", "to_the_lamp": false,
+            "heard": {"words": "My back is killing me.", "faced": false, "called": {"open": false}}
+        }]}}));
+        let talk = json!({"id": "s-7-1", "what": "ask who that is"});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(1);
+        let decision = mind.talk_by(talk, by, |_| {}).await;
+        assert!(decision.said, "{what}: {:?}", decision.quiet);
+        assert_eq!(*stage.said_warns.lock().unwrap(), [warns], "{what}");
+    }
+}
+
 /// "Mention the pan" gives away no danger. The words about to be spoken do.
 #[tokio::test]
 async fn a_warning_may_first_appear_in_the_draft() {
