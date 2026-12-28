@@ -6,7 +6,7 @@ a reason to decide someone has finished. All elapsed times below are in ms.
 """
 import argparse
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 from statistics import median
 
@@ -85,10 +85,46 @@ def inspect(events):
     return result
 
 
+def evidence(events):
+    """Audit missing stamps. A yes is observable separately, never a proxy for an end."""
+    final = next(((t, b) for t, topic, b in events
+                  if topic == "hearing/line" and b.get("final")), None)
+    if not final or "for_ms" not in (final[1].get("sound") or {}):
+        return {"match": "no first final with duration"}
+    sent, b = final
+    last = b["start_us"] + b["sound"]["for_ms"] * 1000
+    turns = [turn for _, topic, turn in events if topic == "hearing/turn"]
+    end = next((turn for turn in turns if turn["state"] == "ended"), None)
+    if not turns:
+        reason = "no turns"
+    elif not end:
+        reason = "turns without ended"
+    elif not end.get("since_us"):
+        reason = "no close stamp"
+    elif end["since_us"] < last:
+        reason = "close before last speech"
+    else:
+        reason = "both"
+    result = {"match": reason}
+    decisions = [(t, d) for t, topic, d in events if t < sent and topic == "call/pause"
+                 and last <= d["until_us"] < last + 1000 and d["finished"] == "yes"]
+    if decisions:
+        at, yes = decisions[0]
+        result["last to yes"] = (yes["at_us"] - yes["until_us"]) / 1000
+        result["yes to final"] = sent - at
+        times = [t for t, topic, line in events if t <= at and topic == "hearing/line"
+                 and not line.get("final") and not line.get("since_name") and words(line)
+                 and line.get("until_us") == yes["until_us"]]
+        if times:
+            result["text to yes"] = at - times[0]
+    return result
+
+
 def summary(label, rows):
     print(label, "n", len(rows))
     for k in ("baseline", "open", "read", "to pause", "pause to close",
-              "pause to words", "words before close", "after decision"):
+              "pause to words", "words before close", "after decision",
+              "last to yes", "text to yes", "yes to final"):
         data = [r[k] for r in rows if k in r]
         if data:
             print("  %-19s n %d median %.1f p90 %.1f" %
@@ -102,6 +138,10 @@ def report(events):
     for row in events:
         if row[1] in ("hearing/turn", "hearing/line", "call/pause"):
             lines[row[2]["line"]].append(row)
+    checks = [evidence(lines[a["line"]]) for a in answers]
+    print("turn coverage", dict(Counter(r["match"] for r in checks)))
+    summary("independent of end stamp", checks)
+    summary("missing end or duration", [r for r in checks if r["match"] != "both"])
     rows = []
     for answer in answers:
         one = inspect(lines[answer["line"]])

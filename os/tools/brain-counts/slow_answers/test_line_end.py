@@ -2,7 +2,7 @@ import contextlib
 import io
 import unittest
 
-from line_end import inspect, report
+from line_end import evidence, inspect, report
 
 
 def row(ms, topic, **data):
@@ -71,6 +71,22 @@ class Wait(unittest.TestCase):
         seq = events()
         seq[6][2].update(since_name=True)
         self.assertNotIn("words before close", inspect(seq))
+
+    def test_yes_is_measurable_without_an_end_and_does_not_replace_it(self):
+        seq = events()
+        del seq[9]
+        self.assertIsNone(inspect(seq))
+        self.assertEqual(evidence(seq), {"match": "turns without ended",
+                                         "last to yes": 850, "text to yes": 350,
+                                         "yes to final": 250})
+        self.assertEqual(evidence([e for e in seq if e[1] != "hearing/turn"])["match"],
+                         "no turns")
+
+    def test_unrelated_or_late_decisions_are_not_a_match(self):
+        seq = events()
+        seq[8][2]["until_us"] -= 1
+        seq.append(row(3210, "call/pause", at_us=3210000, until_us=2000000, finished="yes"))
+        self.assertEqual(evidence(seq), {"match": "both"})
 
     def test_same_cohort_counts_no_words(self):
         buf = io.StringIO()
