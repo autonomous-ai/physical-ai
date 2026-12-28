@@ -49,6 +49,7 @@ jobs:
       - name: The 188 questions, memory held, the old stored lines
         run: |
           mkdir -p "$RUNNER_TEMP/out"
+          set -o pipefail
           python3 .github/bench/memory188.py "$RUNNER_TEMP/pai-memory-base" "$RUNNER_TEMP/pai-memory-branch" \
             "$RUNNER_TEMP/base-model" "$RUNNER_TEMP/new-model" \
             "$RUNNER_TEMP/ort/onnxruntime-linux-aarch64-1.30.0/lib/libonnxruntime.so.1.30.0" \

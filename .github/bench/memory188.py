@@ -45,8 +45,20 @@ class Memory:
         self.f = self.s.makefile("rb")
 
     def ask(self, **request):
-        self.s.sendall(json.dumps(request).encode() + b"\n")
-        answer = json.loads(self.f.readline())
+        line = json.dumps(request).encode() + b"\n"
+        try:
+            self.s.sendall(line)
+            got = self.f.readline()
+        except OSError:
+            got = b""
+        if not got:
+            # Memory closes a connection left quiet; a new one, as its callers do.
+            self.s = socket.socket(socket.AF_UNIX)
+            self.s.connect(self.path)
+            self.f = self.s.makefile("rb")
+            self.s.sendall(line)
+            got = self.f.readline()
+        answer = json.loads(got)
         assert answer.get("ok"), (request, answer)
         return answer
 
@@ -194,7 +206,7 @@ for _ in range(1200):
     if list(have) == [m.tag] and have[m.tag] >= len(said) - 1:
         done = time.time() - began
         break
-print(f"with nothing asked: vectors {tags(folder)} after {done if done is None else round(done, 1)} s; held {m.held()}")
+print(f"after that one question and nothing more: vectors {tags(folder)} after {done if done is None else round(done, 1)} s; held {m.held()}")
 after = vectors(folder)
 alike = sorted(sum(x * y for x, y in zip(before[r], after[r])) for r in before if r in after)
 print(f"one line's old number beside its new one (cosine, {len(alike)} lines): lowest {alike[0]:.3f}, "
