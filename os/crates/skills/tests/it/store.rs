@@ -30,6 +30,11 @@ fn skills_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills")
 }
 
+/// Desk tutor as one that somebody puts on: the lamp's own is core, and no package.
+fn a_tutor_to_put_on() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/skills/desk-tutor")
+}
+
 /// A core skill of the tests' own.
 fn a_core_skill() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/skills/curtsy")
@@ -123,7 +128,7 @@ fn skills(dir: &Path) -> PathBuf {
 /// Desk tutor's folder, installable, in `dir`.
 fn tutor(dir: &Path) -> PathBuf {
     let skill = dir.join("desk-tutor");
-    copy(&skills_root().join("desk-tutor"), &skill);
+    copy(&a_tutor_to_put_on(), &skill);
     skill
 }
 
@@ -763,7 +768,7 @@ fn a_store_package_never_replaces_a_skill_of_the_owners_with_its_name() {
     let bytes = packed(dir.path(), Some(&channel));
     // The owner's own desk-tutor, with no Store record, its camera yes kept.
     let own = skills.join("desk-tutor");
-    copy(&skills_root().join("desk-tutor"), &own);
+    copy(&a_tutor_to_put_on(), &own);
     fs::write(
         own.join("SKILL.md"),
         "---\nname: desk-tutor\ndescription: Mine.\n---\n",

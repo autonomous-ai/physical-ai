@@ -14,8 +14,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
-fn skills_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills")
+/// Desk tutor as one that somebody puts on: the lamp's own is core, and no package.
+fn a_tutor_to_put_on() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/skills/desk-tutor")
 }
 
 fn copy(from: &Path, to: &Path) {
@@ -50,7 +51,7 @@ fn fingerprint(key: &Ed25519KeyPair) -> String {
 fn packed(dir: &Path, key: Option<&Ed25519KeyPair>, version: &str, author: bool) -> Vec<u8> {
     let at = dir.join(format!("src-{version}-{author}-{}", key.is_some()));
     let skill = at.join("desk-tutor");
-    copy(&skills_root().join("desk-tutor"), &skill);
+    copy(&a_tutor_to_put_on(), &skill);
     let toml = fs::read_to_string(skill.join("skill.toml")).unwrap();
     fs::write(
         skill.join("skill.toml"),
