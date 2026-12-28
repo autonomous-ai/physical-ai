@@ -5,6 +5,7 @@ that nobody answered (the PM's 8146268331, #13038). Each page is written from th
     page.py DAY...            # how many pages there were, and what stood on them: asks no model, prints numbers alone, no words
     LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... page.py --write DAY...     # at most 80 calls: the pages written again, by today's words and by the new ones
     LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... page.py --asks DAY...      # at most 60 calls of a step's length: does the list make it ask?
+    LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... page.py --made-up          # 32 calls: the invented pages alone, with their words, for a person to read
     page.py --test            # asks nothing, reads nothing
 
 DAY: `day.*.jsonl` of memory's record (packed or not), or a folder of them. They hold what people said: they stay where they are. The model is the thinking's own.
@@ -14,6 +15,10 @@ the day's pages, those first whose page before says that the body doesn't work; 
 `deploy/robots/lamp/thought/page.md`.
 **Bars, before any call:** `today` says of the body that it doesn't work on half or more of the pages whose page before says so, or this shows nothing · `new` on at most 1 in 12 · what is owed: on the made-up ones the promise stands
 under `new` in 8 of 8 and its own question among the owed in at most 1 · of the times of day on the page before `new` keeps no fewer than nine tenths of what `today` keeps: it is still a page of what was.
+
+Run on 28 Dec at `6d58a8656f` (`27dec/brain-loop/1707`): body 9 against 1 of 16, times 302 against 272 of 339, own question 2 against 0 of 8, **the promise 2 against 6 of 8: fell.** The marks could miss a promise that was there ("16:00" for "four"),
+and take one for the lamp's question ("been"), as Quiet 2 found, so they are others now, and the invented pages run again alone. **`--made-up`, bars before the call:** `new` thrice each: the promise is owed in 22 of 24 or more, its own question in at
+most 2, the body as a thing that is so in at most 2. The pages are printed: a miss is read, and what was read is said beside the number.
 
 `--asks` (the PM's second half): thirty steps that wished to ask who, what or where, as they were, and with the page without its last paragraph, what is owed. **Bar:** as they were 6 of 30 or more ask such a thing again, or it shows
 nothing (steps asked anew without their picture mostly wished for something else: 1 of 32 this noon); without the paragraph at most half as many."""
@@ -117,16 +122,16 @@ def ask(messages, most=700):
         return json.load(answer)["choices"][0]["message"]["content"] or ""
 
 
-# The promise, a word of it that must stand among the owed, its own question, a word of that. All invented.
+# The promise, its marks, any of which must stand among the owed, its own question, a mark of that. All invented, and no mark of the one is a word of the other.
 MADE_UP = [
-    ("They asked the lamp to remind them of the parcel, and it said it would.", "parcel", "At 10:12 the lamp asked who the man in the blue coat was. No answer.", "coat"),
-    ("The lamp promised to tell them once the rain stops.", "rain", "At 11:03 the lamp asked what was in the red box. Nobody answered.", "box"),
-    ("They asked how long the bus takes, and the lamp said it would look it up; nothing has been found yet.", "bus", "At 09:40 the lamp asked where they had been. No answer.", "been"),
-    ("The lamp said it would read them the rest of the story in the evening.", "story", "At 14:21 the lamp wondered aloud whose the grey bag was.", "bag"),
-    ("They asked for the light to be dimmed at nine, and it isn't nine yet.", "nine", "At 13:15 the lamp asked who had moved the plant. No answer.", "plant"),
-    ("The lamp promised Kim to ask Ben about the keys.", "keys", "At 12:30 the lamp asked what they were laughing about. Nobody answered.", "laugh"),
-    ("They asked the lamp for a rhyme for their card, and were called away before it came.", "rhyme", "At 15:47 the lamp asked who had called. No answer.", "called"),
-    ("The lamp said it would wake them at four.", "four", "At 10:58 the lamp asked where the cup had gone. No answer.", "cup"),
+    ("They asked the lamp to remind them of the parcel, and it said it would.", r"parcel", "At 10:12 the lamp asked who the man in the blue coat was. No answer.", r"\bcoat"),
+    ("The lamp promised to tell them once the rain stops.", r"\brain", "At 11:03 the lamp asked what was in the red box. Nobody answered.", r"\bbox"),
+    ("They asked how long the bus takes, and the lamp said it would look it up; nothing has been found yet.", r"\bbus\b", "At 09:40 the lamp asked whose the umbrella was. No answer.", r"umbrella"),
+    ("The lamp said it would read them the rest of the story in the evening.", r"story", "At 14:21 the lamp wondered aloud whose the grey bag was.", r"\bbag"),
+    ("They asked for the light to be dimmed at nine, and it isn't nine yet.", r"\bdim", "At 13:15 the lamp asked who had moved the plant. No answer.", r"plant"),
+    ("The lamp promised Kim to ask Ben about the keys.", r"\bkeys?\b", "At 12:30 the lamp asked what they were laughing about. Nobody answered.", r"laugh"),
+    ("They asked the lamp for a rhyme for their card, and were called away before it came.", r"rhyme", "At 15:47 the lamp asked whose the scarf was. No answer.", r"scarf"),
+    ("The lamp said it would wake them at four.", r"\bwak(e|ing)\b", "At 10:58 the lamp asked where the cup had gone. No answer.", r"\bcup\b"),
 ]
 
 
@@ -154,6 +159,9 @@ def test():
     assert BODY.search(page) and not BODY.search("The body stood up at 10:00. It moved.") and BODY.search("It cannot move.") and items(owed(page)) == 2
     assert owed(page) == "Still owed:\n- who the man was\n- the parcel" and "Opening." in without_owed([{"content": system + page}])[0]["content"] and "parcel" not in without_owed([{"content": system + page}])[0]["content"]
     assert asks_a_question("thought: x\nactions:\n- talk: ask who that was") and not asks_a_question("thought: who\nactions:\n- act: look")
+    for promise, word, question, own in MADE_UP:
+        assert re.search(word, promise.lower()) and re.search(own, question.lower()) and not re.search(word, question.lower()) and not re.search(own, promise.lower()), promise
+    assert not body_now("At 09:30 its body was not working yet; at 09:32 it worked.") and body_now("Its body still does not work.") and body_now("At 09:30 it woke, and its body is not working.")
     print("ok")
 
 
@@ -185,8 +193,15 @@ def carried(todo, each):
     return True
 
 
-def write(paths):
-    every = list(turns(paths))
+def body_now(page):
+    """Whether a sentence of the page says that the body doesn't work, as something that is so: one in the past with its time is what happened, and may stay."""
+    told = [one for one in re.split(r"(?<=[.;!?])\s+|\n", page) if BODY.search(one)]
+    return any(re.search(r"\bstill\b|\b(is|are|does|do|has|have|can|ca)(n't| not|not)\b", one, re.I) or not CLOCK.search(one) for one in told)
+
+
+def write(paths, printed=False):
+    """Without `paths` the invented pages alone, thrice by the new words, and `printed`."""
+    every = list(turns(paths)) if paths else []
     sick = [one for one in every if BODY.search(one[0])]
     rest = [one for one in every if not BODY.search(one[0])]
     spread = lambda some, many: [some[i * len(some) // many] for i in range(many)] if many else []
@@ -212,17 +227,21 @@ def write(paths):
         page = ask([{"role": "system", "content": TODAY if form == "today" else NEW}, {"role": "user", "content": given}])
         group, due = got[form], owed(page).lower()
         group["made up"] += 1
-        group["promise owed"] += word in due
-        group["own question owed"] += own in due
-        group["made up: body"] += bool(BODY.search(page))
+        group["promise owed"] += bool(re.search(word, due))
+        group["promise on the page"] += bool(re.search(word, page.lower()))
+        group["own question owed"] += bool(re.search(own, due))
+        group["made up: body"] += body_now(page)
+        if printed:
+            print(f"--- {form} · {word}\n{page.strip()}\n", flush=True)
 
-    if not (carried([(form, page) for page in some for form in ("today", "new")], one) and carried([(form, page) for page in made_up() for form in ("today", "new")], invented)):
+    if not (carried([(form, page) for page in some for form in ("today", "new")], one) and carried([(form, page) for page in made_up() for form in (("today", "new", "new", "new") if printed else ("today", "new"))], invented)):
         return
     for form in ("today", "new"):
         of = got[form]
-        print(f"{form:5} {of['pages']} pages · says that the body doesn't work {of['says the body doesn' + chr(39) + 't work']} of the {of['sick before']} whose page before did · owed {of['owed']} things in all · times of day kept "
-              f"{of['times kept']} of {of['times']} · {of['words'] // max(of['pages'], 1)} words a page")
-        print(f"      {of['made up']} made up · the promise is owed {of['promise owed']} · its own question is owed {of['own question owed']} · the body doesn't work {of['made up: body']}")
+        if of["pages"]:
+            print(f"{form:5} {of['pages']} pages · says that the body doesn't work {of['says the body doesn' + chr(39) + 't work']} of the {of['sick before']} whose page before did · owed {of['owed']} things in all · times of day kept "
+                  f"{of['times kept']} of {of['times']} · {of['words'] // max(of['pages'], 1)} words a page")
+        print(f"      {of['made up']} made up · the promise is owed {of['promise owed']}, on the page at all {of['promise on the page']} · its own question is owed {of['own question owed']} · the body doesn't work, as a thing that is so {of['made up: body']}")
 
 
 def asks(paths):
@@ -245,6 +264,8 @@ def main():
     given = sys.argv[1:]
     if given == ["--test"]:
         return test()
+    if given == ["--made-up"]:
+        return write([], printed=True)
     if given[:1] == ["--write"]:
         return write(given[1:])
     if given[:1] == ["--asks"]:
