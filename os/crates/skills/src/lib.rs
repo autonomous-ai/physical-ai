@@ -1229,7 +1229,7 @@ struct StepFile {
     propose: Option<ProposeFile>,
     /// A read of one of the owner's linked services, said to them alone
     /// ([`service_read`], #5288).
-    read: Option<service_read::ReadFile>,
+    read: Option<service_read::Lists>,
     /// A fixed write to one of the owner's linked services, sent only as
     /// the owner said yes to it ([`service_write`], #6066).
     write: Option<service_write::WriteFile>,
@@ -2108,7 +2108,10 @@ impl Permissions {
             // A read is said aloud: it needs its service listed as a read,
             // and the voice.
             Call::ServiceRead(read) => {
-                if self.uses(&read.service) != Some("read") {
+                if let Some(read) = std::iter::once(read.as_ref())
+                    .chain(read.also.as_deref())
+                    .find(|part| self.uses(&part.service) != Some("read"))
+                {
                     return Some(format!(
                         "read of {0} needs services = {{ {0} = \"read\" }} in [permissions], which it does not give",
                         read.service
@@ -2989,12 +2992,15 @@ impl Skill {
             || steps.any(|(_, step)| matches!(step, Step::Call(call) if call.held_until_ends()))
     }
 
-    /// Whether its run is a read of a linked service, its only step (#5288).
+    fn service_read(&self) -> Option<&service_read::ReadStep> {
+        match self.steps.as_slice() {
+            [(_, Step::Call(Call::ServiceRead(read)))] => Some(read),
+            _ => None,
+        }
+    }
+
     fn reads_a_service(&self) -> bool {
-        matches!(
-            self.steps.as_slice(),
-            [(_, Step::Call(Call::ServiceRead(_)))]
-        )
+        self.service_read().is_some()
     }
 
     /// Whether its run is a write to a linked service, its only step
@@ -5489,19 +5495,44 @@ fn manifest(
             ));
         }
     }
-    for (on, old) in &file.was {
-        if !names.contains(&on) {
-            return Err(format!("was.{on} names none of the skill's steps"));
-        }
-        if !plain_name(old)
-            || *old == name
-            || file.was.values().filter(|other| *other == old).count() > 1
+    // The two services in one private turn have switches, but the
+    // picker never has to choose between them. Only a picked read
+    // goes through run_now_on before the account requests.
+    if let [step] = file.steps.as_slice()
+        && let Some(lists) = &step.read
+        && !file.was.is_empty()
+    {
+        let Some([first, second]) = lists.services() else {
+            return Err("[was] on a read needs a pair of lists".into());
+        };
+        if !picked
+            || file.was.len() != 2
+            || file.was.get(first) != Some(&name)
+            || !file
+                .was
+                .get(second)
+                .is_some_and(|other| plain_name(other) && *other != name)
         {
-            return Err(format!("was.{on} = {old:?} is not another skill's name"));
+            return Err(
+                "[was] needs the picked read's two services and the first keeps the skill's name"
+                    .into(),
+            );
         }
-    }
-    if !file.was.is_empty() && names.iter().all(|on| file.was.contains_key(*on)) {
-        return Err("[was] names all of the skill's steps: with each of them off it would be on and do nothing".into());
+    } else {
+        for (on, old) in &file.was {
+            if !names.contains(&on) {
+                return Err(format!("was.{on} names none of the skill's steps"));
+            }
+            if !plain_name(old)
+                || *old == name
+                || file.was.values().filter(|other| *other == old).count() > 1
+            {
+                return Err(format!("was.{on} = {old:?} is not another skill's name"));
+            }
+        }
+        if !file.was.is_empty() && names.iter().all(|on| file.was.contains_key(*on)) {
+            return Err("[was] names all of the skill's steps: with each of them off it would be on and do nothing".into());
+        }
     }
     let any_on = file.steps.iter().any(|step| step.on.is_some());
     // A tool alone starts it: a person asked, so what it does may be kept
@@ -7296,6 +7327,7 @@ pub fn load_each_among(
     // A skill that is a kind of another now gives way to it, wherever that one is on the lamp.
     let within: BTreeSet<String> = (loaded.iter())
         .filter_map(|(_, skill)| skill.as_ref().ok().filter(|skill| skill.enabled))
+        .filter(|skill| !skill.reads_a_service())
         .flat_map(|skill| skill.was.values().cloned())
         .collect();
     loaded.retain(|(folder, _)| {
@@ -8930,6 +8962,40 @@ impl Engine {
     /// Whether `skill` is snoozed at `now_us` or turned off.
     pub fn stopped(&self, skill: &str, now_us: u64) -> bool {
         self.off.contains(skill) || self.snoozed.get(skill).is_some_and(|until| now_us < *until)
+    }
+
+    /// The original installable package remains on disk. An independent
+    /// schedule or different read is still a separate skill.
+    pub fn included_in_agenda(&self, skill: &Skill) -> bool {
+        if skill.schedule.is_some() || !skill.triggers.is_empty() {
+            return false;
+        }
+        let Some(old) = skill.service_read() else {
+            return false;
+        };
+        self.skills.iter().any(|agenda| {
+            agenda.was.get(&old.service) == Some(&skill.name)
+                && agenda.service_read().and_then(|step| step.also.as_deref()) == Some(old)
+        })
+    }
+
+    /// The picker can offer a paired read while either list is on. Turn
+    /// requests still see each saved switch separately.
+    pub fn listed_turn(&self, skill: &Skill, now_us: u64) -> pai_msgs::SkillTurn {
+        use pai_msgs::SkillTurn::{Off, OffUntilTomorrow, On};
+        let first = self.turned(&skill.name, now_us);
+        if !skill.reads_a_service() || skill.was.is_empty() {
+            return first;
+        }
+        let mut whole = Off;
+        for name in skill.was.values() {
+            match self.turned(name, now_us) {
+                On => return On,
+                OffUntilTomorrow => whole = OffUntilTomorrow,
+                Off => {}
+            }
+        }
+        whole
     }
 
     /// How `skill` stands at `now_us`: on, turned off, or off until tomorrow.
@@ -12206,12 +12272,17 @@ impl Engine {
     /// step's `on` calls it) for a skill with several: the stream's `skills/run` `args.on`
     /// (contract 0.36). None: its one trigger's steps, or those that name none.
     pub fn run_now_on(&mut self, name: &str, on: Option<&str>, now_us: u64) -> Result<Run, String> {
+        // A newly installed read may already be visible before the
+        // next refresh of the switches saved by the Store helper.
+        if name == "morning-agenda" && self.off_file.is_some() && self.refresh_off().is_none() {
+            return Err("I couldn't check your morning settings".into());
+        }
         let skill = self
             .skills
             .iter()
             .find(|skill| skill.name == name)
             .ok_or("it isn't on the lamp now")?;
-        if self.stopped(name, now_us) {
+        if self.listed_turn(skill, now_us) != pai_msgs::SkillTurn::On {
             return Err("it is turned off or snoozed".into());
         }
         // With one kind left there is nothing to choose. One that is off is off by whatever way it is asked for.
@@ -12222,6 +12293,9 @@ impl Engine {
         });
         if on.is_some_and(|on| skill.step_names().contains(&on) && !kinds.contains(&on)) {
             return Err("it is turned off or snoozed".into());
+        }
+        if self.included_in_agenda(skill) {
+            return Err("morning-agenda already includes this read".into());
         }
         // A trigger by the name asked for, else its steps by that name.
         let trigger = match (on, skill.triggers.as_slice()) {
@@ -12235,7 +12309,7 @@ impl Engine {
             return Err("it has no step by that name".into());
         }
         let on = on.or_else(|| trigger?.name.as_deref());
-        let calls = calls_on(
+        let mut calls = calls_on(
             seen!(self, skill),
             &self.picked,
             skill,
@@ -12243,6 +12317,32 @@ impl Engine {
             now_us,
             &Value::Null,
         );
+        // A combined read speaks every enabled list in one turn, rather
+        // than asking the picker to choose one. Remove a disabled list
+        // before any account is asked for data.
+        if let [Call::ServiceRead(read)] = calls.as_mut_slice()
+            && !skill.was.is_empty()
+            && let Some(other) = read.also.take()
+        {
+            let first = &skill.was[&read.service];
+            let second = &skill.was[&other.service];
+            let independent = self
+                .skills
+                .iter()
+                .any(|old| old.name == *second && !self.included_in_agenda(old));
+            match (
+                self.stopped(first, now_us),
+                self.stopped(second, now_us) || independent,
+            ) {
+                (true, true) => return Err("it is turned off or snoozed".into()),
+                (true, false) => {
+                    *read = other;
+                    read.paired = true;
+                }
+                (false, false) => read.also = Some(other),
+                (false, true) => {}
+            }
+        }
         if calls.is_empty() {
             return Err("it has nothing to do but at its own moment".into());
         }
@@ -14344,7 +14444,8 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 36);
+        let bundled = all.len();
+        assert_eq!(bundled, 35);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14384,7 +14485,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 36);
+        assert_eq!(skills.len(), bundled);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus

@@ -2878,6 +2878,53 @@ fn put_in(
     }
 }
 
+/// Replacing the original calendar-only Store package must not opt its
+/// owner into spoken mail. Record the missing choice before making the
+/// new folder visible. An existing mail reader keeps its own switch.
+/// A reinstall of the pair must not undo an explicit yes given since.
+fn keep_morning_choice(
+    skills: &Path,
+    target: &Path,
+    state: Option<&Path>,
+    skill: &Skill,
+) -> Result<(), String> {
+    if skill.name != "morning-agenda" {
+        return Ok(());
+    }
+    let Some(mail) = skill
+        .service_read()
+        .and_then(|step| step.also.as_deref())
+        .filter(|part| part.service == "gmail")
+    else {
+        return Ok(());
+    };
+    if load(target)
+        .is_ok_and(|old| old.service_read().and_then(|step| step.also.as_deref()) == Some(mail))
+        || load(&skills.join("morning-mail")).is_ok_and(|old| {
+            old.enabled
+                && old.schedule.is_none()
+                && old.triggers.is_empty()
+                && old.service_read() == Some(mail)
+        })
+    {
+        return Ok(());
+    }
+    let file = state
+        .ok_or("not installed: no place to keep Morning mail off")?
+        .join(super::OFF_FILE);
+    let failed = |error: io::Error| {
+        format!(
+            "not installed: couldn't keep Morning mail off in {}: {error}",
+            file.display()
+        )
+    };
+    let mut off = super::read_names(&file).map_err(failed)?;
+    if off.insert("morning-mail".into()) {
+        super::keep_names(&file, &off).map_err(failed)?;
+    }
+    Ok(())
+}
+
 /// The skill put together in `folder` loaded, checked against what it
 /// replaces, and moved into `skills`.
 fn moved_in(
@@ -2988,6 +3035,9 @@ fn moved_in(
         if !from_store {
             forget_seen_more(state, name).map_err(|why| format!("not installed: {why}"))?;
         }
+    }
+    if replaced.is_some() {
+        keep_morning_choice(skills, &target, state, &skill)?;
     }
     let failed = |error: io::Error| format!("not installed: {}: {error}", target.display());
     match &replaced {

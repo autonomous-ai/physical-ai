@@ -1,16 +1,19 @@
-# Morning agenda: today's Google Calendar read to its owner, how many events, then each time and
-# title. The read and its gate are docs/services.md's "A made skill's read" (`PAI_SKILL_READS`).
-# When, is its `when` in SKILL.md: the lamp picks it (docs/skills.md).
+# One private turn, with whichever lists are available.
 needs = ["eyes", "voice"]
 kind = "installable"
-version = "1.1.0"
+version = "2.0.0"
 
-# What it may read and use, and nothing more.
 [permissions]
 speak = true
-services = { google_calendar = "read" }
+services = { google_calendar = "read", gmail = "read" }
 
-# The read's own gate holds it until the owner is alone in view and nobody
-# has spoken for a minute, for up to an hour, then lets the day go.
+# One switch per list. Keep the names saved by the separate packages.
+[was]
+google_calendar = "morning-agenda"
+gmail = "morning-mail"
+
 [[do]]
-read = { service = "google_calendar", what = "events", day = "today" }
+read = [
+    { service = "google_calendar", what = "events", day = "today" },
+    { service = "gmail", what = "recent", count = 5 },
+]

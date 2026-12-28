@@ -166,7 +166,7 @@ outside ASCII can pass the schema and still be too long on the lamp.
 | `still` | 1 to 256 bytes | with `tool`: what the model is told while a run that holds no pose is under way |
 | `brief` | one line of 1 to 300 bytes | Brain v3 (contract 0.7): how the mind words this skill's impulses; `pai-skills` gives it to `pai-mind` alone on the private `skills/brief` (the four seen reactions have one) |
 | `asks` | list of at most 8 strings | with a `tool` that has no `[choice]` and no `[flag]`: the phrases that ask for the skill, each 2 to 8 words of letters, digits and apostrophes with one space between, none listed twice whatever its case, and none whose shape is ordinary speech: a negation or a question, a stop, the lamp's own words or its first-round rules' phrases, or only words said around an ask (`pai_voice::skill_named::ask_refused`); one that holds another skill's name is left out of the tools file. A made skill never gives it, unless `PAI_MADE_SKILL_ASKS=on`: then a skill made here (`made: here`, never one from the Store, pushed or added from a file) may give at most 3, with no tool and with or without a trigger, the words the person named to start it (each with two words of its own past a greeting or a "please", never another skill's ask or holding another skill's name, `made_skill::made_asks`, `made_skill::asks_taken`); pai-skills lists them in its tools file as `made_asks`, by the skill's name, and a heard line that is one runs the skill now through the voice's run now (`pai_voice::made_run`). An uploaded `SKILL.md`'s trigger phrases are its tool's asks with the same switch. A heard line that is one of them, said plainly ("take a photo", "Lamp, can you take a photo?"), calls the tool in code with `PAI_SKILL_NAMED=on`, as its name said does ([skills.md](skills.md), #6772) |
-| `[was]` | a step's name (`on`) = a skill's name | steps that were a skill of their own once: whoever turned that one off keeps the step off, and turns it by that name still. Never all the steps |
+| `[was]` | a step's name (`on`) = a skill's name | steps that were a skill of their own once: whoever turned that one off keeps the step off, and turns it by that name still. For a paired read the service names identify the two lists |
 | `most_a_day` | 1 to 24 | the most runs it starts itself in a local day |
 | `[permissions]` | table | what it may read and do: see "Permissions" |
 | `[trigger]`, `[[trigger]]` | table, or a list of them | when it starts itself |
@@ -385,10 +385,18 @@ read = { service = "google_calendar", what = "events", day = "tomorrow" }
   `query` out. An order ("order by modifiedTime desc", "sorted by", `desc`)
   or the latest alone ("newest", "my recent files") is refused
   (`service_read::ordering`), so a skill made by voice is asked again.
-- `[permissions] services` lists its service as `"read"`, and only
+- A pair of fixed lists from different services can share one private
+  turn. Use `read = [{ ... }, { ... }]` with the fields above in each
+  table. Each service needs its own read permission. The lamp speaks the
+  available lists in order, skipping any that it cannot read. A pair
+  started by its `when` sentence can use `[was]` to give each service
+  its own switch. Name both services and keep the skill's own name
+  for the first. The picker still starts the pair in one go. See
+  [Morning agenda](../../skills/morning-agenda/skill.toml).
+- `[permissions] services` lists each service as `"read"`, and only
   `"read"`: a skill never writes.
 
-The schema says every key but three rules, which `pai-skills` alone holds:
+The loader also checks that a pair names different services. It rejects
 a whole text or a free-form `what`, a calendar's `events` with no
 `day`, and a `query` that is an order. What is said is the
 count, then each event's time and title, each mail's sender and subject,

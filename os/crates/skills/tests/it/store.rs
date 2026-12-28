@@ -378,6 +378,102 @@ fn refused(answer: &serde_json::Value) -> &str {
         .unwrap_or_else(|| panic!("not refused: {answer}"))
 }
 
+/// The old Store package only read Calendar. A Gmail link for questions
+/// is not a request for automatic mail. Install both versions through the
+/// same Store helper as the app, then load the new folder and switches.
+#[test]
+fn a_calendar_only_upgrade_keeps_the_new_mail_read_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let channel = key(1);
+    let key_file = key_file(root, &channel);
+    let old = root.join("src/morning-agenda");
+    fs::create_dir_all(&old).unwrap();
+    fs::write(
+        old.join("SKILL.md"),
+        "---\nname: morning-agenda\ndescription: Your calendar.\nwhen: As your day begins.\n---\n",
+    )
+    .unwrap();
+    fs::write(
+        old.join("skill.toml"),
+        r#"kind = "installable"
+version = "1.1.0"
+needs = ["eyes", "voice"]
+[permissions]
+speak = true
+services = { google_calendar = "read" }
+[[do]]
+read = { service = "google_calendar", what = "events", day = "today" }
+"#,
+    )
+    .unwrap();
+    let packed = |folder: &Path| {
+        let path = package::pack_signed(folder, &root.join("out"), Some(&channel)).unwrap();
+        fs::read(path).unwrap()
+    };
+    let legacy = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/legacy/morning-mail");
+    let prior = packed(&old);
+    let separate = packed(&legacy);
+    let new = packed(&skills_root().join("morning-agenda"));
+    for (label, packages, mail_off) in [
+        ("fresh", vec![&new], false),
+        ("calendar", vec![&prior, &new, &new], true),
+        ("both", vec![&prior, &separate, &new], false),
+        ("mail-off", vec![&prior, &separate, &new], true),
+    ] {
+        let skills = skills(&root.join(label));
+        let state = skills.with_extension("state");
+        let off = state.join(pai_skills::OFF_FILE);
+        fs::write(
+            &off,
+            if label == "mail-off" {
+                "morning-mail\nother\n"
+            } else {
+                "other\n"
+            },
+        )
+        .unwrap();
+        let mut engine = pai_skills::Engine::new(Vec::new());
+        engine.keep_off_in(&state).unwrap();
+        for bytes in packages {
+            let (port, _) = serve(vec![ok(bytes)]);
+            let (answer, done) = ask(&skills, &key_file, port, install(URL));
+            assert!(done, "{label}: {answer}");
+        }
+        let saved = pai_skills::read_names(&off).unwrap();
+        assert!(saved.contains("other"));
+        assert_eq!(saved.contains("morning-mail"), mail_off, "{label}");
+        let (all, errors) = pai_skills::load_all(&skills);
+        assert!(errors.is_empty(), "{errors:?}");
+        // As if the folder changed immediately after the running
+        // engine read the switches, before its next periodic refresh.
+        engine.replace(all);
+        let run = engine.run_now("morning-agenda", 1_000_000).unwrap();
+        let [pai_skills::Call::ServiceRead(read)] = run.calls.as_slice() else {
+            panic!("no morning read")
+        };
+        assert_eq!(read.service, "google_calendar");
+        assert_eq!(read.also.is_none(), mail_off, "{label}");
+    }
+    // With nowhere to save the new off, the previous package stays.
+    let skills = skills(&root.join("no-save"));
+    let (port, _) = serve(vec![ok(&prior)]);
+    let (answer, done) = ask(&skills, &key_file, port, install(URL));
+    assert!(done, "{answer}");
+    fs::create_dir(skills.with_extension("state").join(pai_skills::OFF_FILE)).unwrap();
+    let (port, _) = serve(vec![ok(&new)]);
+    let (answer, done) = ask(&skills, &key_file, port, install(URL));
+    assert!(!done, "{answer}");
+    assert!(refused(&answer).contains("Morning mail"), "{answer}");
+    assert_eq!(
+        pai_skills::load(&skills.join("morning-agenda"))
+            .unwrap()
+            .version
+            .as_deref(),
+        Some("1.1.0")
+    );
+}
+
 #[test]
 fn a_package_signed_with_the_store_key_installs_and_is_listed() {
     let dir = tempfile::tempdir().unwrap();

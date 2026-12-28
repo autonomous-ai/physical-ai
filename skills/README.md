@@ -268,7 +268,7 @@ it's already watching. I'll compare the first calls with 4/10 and 10/10.”
 | Skill | Comes | Stays out | Does it | It's yours | Report | Free · ask |
 | --- | ---: | ---: | ---: | ---: | --- | --- |
 | [desk-tutor-marks](desk-tutor-marks/) | 3/10 | 8/10 | 0/2 | 3/5 | [Look-up](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8122695082) | — |
-| [morning-mail](morning-mail/) | 0/10 | 10/10 | 10/10 | 4/5 | [Results](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123721588) | — |
+| Morning mail (now part of [Morning agenda](morning-agenda/)) | 0/10 | 10/10 | 10/10 | 4/5 | [Results](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123721588) | — |
 | [prepare-unplug](prepare-unplug/) | 7/10 | 10/10 | 0/10 | 4/5 | [Rebrand](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123759779) | — |
 | [startle](startle/) | 0/20 | — | 40/40 | — | [Moves](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123641780) | — |
 | [act-it-out](act-it-out/) | 1/10 | 10/10 | 10/10 | 4/5 | [Moves](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123641780) | **Free** · Moves |
@@ -295,7 +295,7 @@ it's already watching. I'll compare the first calls with 4/10 and 10/10.”
 | [ask-grok](ask-grok/) | 10/10 | 9/10 | 7/10 | 3/5 | [Arena](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123024677) | — |
 | [calendar](calendar/) | 6/10 | 10/10 | 10/10 | 4/5 | [Results](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123721588) | — |
 | [mail](mail/) | 6/10 | 10/10 | 10/10 | 5/5 | [Results](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123721588) | — |
-| [morning-agenda](morning-agenda/) | 6/10 | 10/10 | 10/10 | 4/5 | [Results](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123721588) | — |
+| [morning-agenda](morning-agenda/) (calendar alone before the merge) | 6/10 | 10/10 | 10/10 | 4/5 | [Results](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123721588) | — |
 | [smoky-air](smoky-air/) | 10/10 | 10/10 | 6/10 | 6/10 | [Stage](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123774530) | — |
 | [stand-up](stand-up/) | 3/4 | 2/2 | 10/10 | 3/5 | [Builder 3](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123641871) | — |
 | [light-scenes](light-scenes/) | 22/30 | 30/30 | 10/10 | 10/12 | [Light](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123218148) | **Free** · Mood 2 |

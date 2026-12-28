@@ -273,6 +273,39 @@ pub struct ReadFile {
     workspace: Option<String>,
 }
 
+/// One fixed list, or two independently authorised lists in one private turn.
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+pub(crate) enum Lists {
+    One(Box<ReadFile>),
+    Pair(Box<[ReadFile; 2]>),
+}
+
+impl Lists {
+    pub(crate) fn services(&self) -> Option<[&String; 2]> {
+        match self {
+            Self::Pair(pair) => Some([&pair[0].service, &pair[1].service]),
+            Self::One(_) => None,
+        }
+    }
+
+    pub(crate) fn step(self, quiet: Option<(u16, u16)>) -> Result<ReadStep, String> {
+        match self {
+            Self::One(file) => file.step(quiet),
+            Self::Pair(pair) => {
+                let [first, second] = *pair;
+                if first.service == second.service {
+                    return Err("read: paired lists need different services".into());
+                }
+                let mut step = first.step(quiet)?;
+                step.paired = true;
+                step.also = Some(Box::new(second.step(quiet)?));
+                Ok(step)
+            }
+        }
+    }
+}
+
 /// A read step as loaded.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReadStep {
@@ -290,6 +323,11 @@ pub struct ReadStep {
     /// Whether the folder's `query` was an order or the latest alone
     /// ([`ordering`]), left out so the read gives the latest.
     pub order_read_as_none: bool,
+    /// A paired briefing stays silent if unavailable, even when the
+    /// other list is switched off or was already heard.
+    pub paired: bool,
+    /// Another service in the same private turn. Never nested.
+    pub also: Option<Box<ReadStep>>,
 }
 
 impl ReadFile {
@@ -358,6 +396,8 @@ impl ReadFile {
             }
         }
         Ok(ReadStep {
+            paired: false,
+            also: None,
             service,
             what,
             day,
@@ -373,7 +413,12 @@ impl ReadStep {
     /// ([`QUERY_NOT_AN_ORDER`]); `None` if it may be. A skill already on
     /// the lamp is never held to it: it loads, its order read as none.
     pub fn made_refuses(&self) -> Option<&'static str> {
-        self.order_read_as_none.then_some(QUERY_NOT_AN_ORDER)
+        (self.order_read_as_none
+            || self
+                .also
+                .as_ref()
+                .is_some_and(|other| other.order_read_as_none))
+        .then_some(QUERY_NOT_AN_ORDER)
     }
 
     /// The step as its skill names it: service, what, day and its keys.
@@ -384,7 +429,10 @@ impl ReadStep {
         if let Some(day) = &self.day {
             named.insert("day".into(), json!(day));
         }
-        Value::Object(named)
+        match &self.also {
+            Some(other) => json!([named, other.named()]),
+            None => Value::Object(named),
+        }
     }
 
     /// The `service_read` arguments, for a lamp whose local time is
@@ -901,29 +949,95 @@ fn wait_for_gate_within<R: Room>(
     Ok(taken)
 }
 
+/// A segue for two lists. Counts come from the speakable items only.
+fn heading(step: &ReadStep, count: usize, first: bool, ordinary: &str) -> String {
+    match (
+        step.service.as_str(),
+        step.what.as_str(),
+        step.day.as_deref(),
+    ) {
+        ("google_calendar", "events", Some("today")) => match count {
+            0 => "Your calendar’s clear today.".into(),
+            1 => "You’ve got one thing on your calendar today.".into(),
+            n => format!("You’ve got {n} things on your calendar today."),
+        },
+        ("gmail", "recent", _) => {
+            let start = if first { "Here" } else { "And here" };
+            match count {
+                0 if first => "There’s no recent mail.".into(),
+                0 => "And there’s no recent mail.".into(),
+                1 => format!("{start}’s your latest email."),
+                n => format!("{start} are your {n} latest emails."),
+            }
+        }
+        _ => ordinary.to_owned(),
+    }
+}
+
 /// A read whose gate opened, with the lamp's turn: the read itself and
 /// its lines, each behind the gate again.
 fn speak(step: &ReadStep, room: &mut impl Room) -> (String, RunWent) {
-    let args = match step.args(room.local()) {
-        Ok(args) => args,
-        Err(why) => return (format!("not read: {why}"), RunWent::not_made("not_read")),
-    };
-    let answer = match room.read(&args) {
-        Ok(answer) => answer,
-        Err(why) => {
-            let went = RunWent::over(Went::Failed, "not_read", None);
-            return (not_read(step, room, &why), went);
+    let mut lines = Vec::new();
+    let mut items = 0;
+    let mut read = 0;
+    let mut failed = None;
+    for (index, part) in std::iter::once(step)
+        .chain(step.also.as_deref())
+        .enumerate()
+    {
+        // A slow first answer may have outlasted our privacy. Check again
+        // before asking for the other list, and before every spoken line.
+        if index > 0
+            && let Err(why) = judge_through_blinks(room)
+        {
+            return (
+                format!("stopped: {} before a word", why.words()),
+                RunWent::over(Went::Dropped, why.code(), None),
+            );
         }
-    };
-    // Read: linked again, so a link lost later is told again.
-    if room.link_note() == Some(true) {
+        let args = match part.args(room.local()) {
+            Ok(args) => args,
+            Err(why) if !step.paired => {
+                return (format!("not read: {why}"), RunWent::not_made("not_read"));
+            }
+            Err(_) => {
+                failed = Some(part.service.as_str());
+                continue;
+            }
+        };
+        let answer = match room.read(&args) {
+            Ok(answer) => answer,
+            Err(why) if !step.paired => {
+                let went = RunWent::over(Went::Failed, "not_read", None);
+                return (not_read(step, room, &why), went);
+            }
+            Err(_) => {
+                // An unavailable account is not an empty list. Never read
+                // its error aloud or discard the other account's answer.
+                failed = Some(part.service.as_str());
+                continue;
+            }
+        };
+        let mut section = part.lines(&answer);
+        let count = section.len() - 1;
+        if step.paired {
+            let first = lines.is_empty();
+            section[0] = heading(part, count, first, &section[0]);
+        }
+        items += count;
+        lines.extend(section.into_iter().enumerate());
+    }
+    if lines.is_empty() {
+        return (
+            "not read: no list available".into(),
+            RunWent::over(Went::Failed, "not_read", None),
+        );
+    }
+    // A single-service skill can give the owner's one-time link note.
+    if !step.paired && room.link_note() == Some(true) {
         room.keep_link_note(false);
     }
-    let lines = step.lines(&answer);
-    let items = lines.len() - 1;
-    for (at, line) in lines.iter().enumerate() {
-        // Judged again before each line: the count's, then each item's.
-        let read = at.saturating_sub(1);
+    for (at, (item, line)) in lines.iter().enumerate() {
         let went = |went, why| RunWent {
             begun: at > 0,
             ..RunWent::over(went, why, None)
@@ -949,12 +1063,16 @@ fn speak(step: &ReadStep, room: &mut impl Room) -> (String, RunWent) {
             let words = format!("stopped: a line was not said ({why}), {read} of {items} read");
             return (words, went(Went::Failed, "unsaid"));
         }
+        if *item != 0 {
+            read += 1;
+        }
     }
     let went = RunWent {
         begun: true,
         ..RunWent::default()
     };
-    (format!("read {items}"), went)
+    let note = failed.map_or_else(String::new, |service| format!(" (without {service})"));
+    (format!("read {items}{note}"), went)
 }
 
 /// A read `pai-services` refused, `why`, for the journal. Refused because
@@ -1070,6 +1188,7 @@ mod tests {
         looked: usize,
         now: u64,
         answer: Result<Value, String>,
+        second: Option<Result<Value, String>>,
         reads: Vec<Value>,
         said: Vec<String>,
         /// The look at which the room changes to `then`, counted from the
@@ -1100,6 +1219,7 @@ mod tests {
                 looked: 0,
                 now: 1_000,
                 answer: Ok(answer),
+                second: None,
                 reads: Vec::new(),
                 said: Vec::new(),
                 after_read: None,
@@ -1156,6 +1276,11 @@ mod tests {
         }
         fn read(&mut self, args: &Value) -> Result<Value, String> {
             self.reads.push(args.clone());
+            if self.reads.len() == 2
+                && let Some(answer) = self.second.take()
+            {
+                return answer;
+            }
             self.answer.clone()
         }
         fn say(&mut self, text: &str) -> Result<(), String> {
@@ -1684,6 +1809,283 @@ mod tests {
             {"summary": "Offsite", "start": {"date": "2026-11-05"}},
             "a security message, left out",
         ]})
+    }
+
+    fn morning() -> crate::Skill {
+        crate::load(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../../skills/morning-agenda"),
+        )
+        .unwrap()
+    }
+
+    fn briefing(engine: &mut crate::Engine) -> Box<ReadStep> {
+        let run = engine.run_now("morning-agenda", 1_000_000).unwrap();
+        let mut calls = run.calls.into_iter();
+        let Some(crate::Call::ServiceRead(read)) = calls.next() else {
+            panic!("no read")
+        };
+        assert!(calls.next().is_none());
+        read
+    }
+
+    #[test]
+    fn the_morning_is_one_private_turn_with_either_list_or_both() {
+        let step = briefing(&mut crate::Engine::new(vec![morning()]));
+        let mail = json!({"quoted":[{"from":"Ari","subject":"Lunch", "text":"Never say this"}, "security mail"]});
+        let empty = json!({"quoted":[]});
+        for calendar in [None, Some(empty.clone()), Some(events())] {
+            for inbox in [None, Some(empty.clone()), Some(mail.clone())] {
+                let mut room = Lamp::new(vec![alone()], Value::Null);
+                room.turns = Some(Box::leak(Box::new(Turns::new())));
+                room.noted = Some(false);
+                room.answer = calendar.clone().ok_or_else(|| NOT_LINKED.into());
+                room.second = Some(inbox.clone().ok_or_else(|| "send only".into()));
+                let (journal, went) = run(&step, &mut room);
+                assert_eq!(room.reads.len(), 2);
+                assert_eq!(room.reads[0]["service"], "google_calendar");
+                assert_eq!(room.reads[0]["from"], "2026-11-03T17:00:00Z");
+                assert_eq!(
+                    room.reads[1],
+                    json!({"service":"gmail","what":"recent","count":5})
+                );
+                let mut expected = Vec::new();
+                if let Some(day) = &calendar {
+                    if day == &empty {
+                        expected.push("Your calendar’s clear today.");
+                    } else {
+                        expected.extend([
+                            "You’ve got 2 things on your calendar today.",
+                            "At 9:30, Team standup.",
+                            "All day, Offsite.",
+                        ]);
+                    }
+                }
+                if let Some(mails) = &inbox {
+                    if mails == &empty {
+                        expected.push(if calendar.is_some() {
+                            "And there’s no recent mail."
+                        } else {
+                            "There’s no recent mail."
+                        });
+                    } else {
+                        expected.push(if calendar.is_some() {
+                            "And here’s your latest email."
+                        } else {
+                            "Here’s your latest email."
+                        });
+                        expected.push("From Ari: Lunch.");
+                    }
+                }
+                assert_eq!(room.said, expected);
+                assert_eq!(went.begun, !expected.is_empty());
+                assert_eq!(went.cut.is_some(), expected.is_empty());
+                assert!(!journal.contains("Ari") && !journal.contains("Offsite"));
+                assert!(!room.turns.unwrap().free(room.now));
+                assert_eq!(room.noted, Some(false));
+            }
+        }
+    }
+
+    #[test]
+    fn a_guest_stops_the_morning_between_accounts_or_between_lines() {
+        let step = briefing(&mut crate::Engine::new(vec![morning()]));
+        for after in [0, 1, 3, 4] {
+            let mut room = Lamp::new(vec![alone()], events());
+            room.second = Some(Ok(json!({"quoted":[{"from":"Ari","subject":"Lunch"}]})));
+            room.after_read = Some((after, private_two()));
+            let (journal, went) = run(&step, &mut room);
+            assert!(went.cut.is_some());
+            assert_eq!(room.reads.len(), if after == 0 { 1 } else { 2 });
+            if after == 0 {
+                assert!(room.said.is_empty());
+            } else {
+                assert_eq!(room.said.last().unwrap(), STOP_LINE);
+                assert_eq!(room.said.len(), after + 1);
+                assert!(!room.said.concat().contains("Lunch"));
+                if after == 4 {
+                    assert!(journal.contains("2 of 3 read"), "{journal}");
+                }
+            }
+        }
+    }
+
+    /// The new Store folder alone is enough to switch each list by its
+    /// old name. No second folder, second picker choice or second turn.
+    #[test]
+    fn either_morning_list_can_rest_independently_on_a_fresh_install() {
+        use SkillTurn::{Off, OffUntilTomorrow, On};
+        use pai_msgs::{SkillTurn, SkillsTurnRequest};
+        let dir = tempfile::tempdir().unwrap();
+        let make = || {
+            let mut engine = crate::Engine::new(vec![morning()]);
+            engine.keep_off_in(dir.path()).unwrap();
+            engine.clock(420, 0, 1_798_335_000_000);
+            engine
+        };
+        let mut engine = make();
+        let calendar = "morning-agenda";
+        let mail = "morning-mail";
+        for (index, (change, to, first, second)) in [
+            (mail, Off, Some("google_calendar"), false),
+            (calendar, Off, None, false),
+            (mail, On, Some("gmail"), false),
+            (calendar, On, Some("google_calendar"), true),
+            (calendar, OffUntilTomorrow, Some("gmail"), false),
+            (mail, OffUntilTomorrow, None, false),
+            (calendar, On, Some("google_calendar"), false),
+            (mail, On, Some("google_calendar"), true),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let now = (index as u64 + 1) * 10_000_000;
+            let ask = SkillsTurnRequest {
+                skills: vec![change.into()],
+                to: Some(to),
+            };
+            let answer = engine.turn(&ask, now).unwrap();
+            assert_eq!(answer.skills[change], to);
+            if index < 4 {
+                engine = make();
+            }
+            let run = engine.run_now("morning-agenda", now);
+            let Some(first) = first else {
+                assert!(run.is_err());
+                continue;
+            };
+            let run = run.unwrap();
+            let [crate::Call::ServiceRead(read)] = run.calls.as_slice() else {
+                panic!("one turn")
+            };
+            assert_eq!(read.service, first);
+            assert_eq!(read.also.is_some(), second);
+            let mut room = Lamp::new(vec![alone()], json!({"quoted":[]}));
+            super::run(read, &mut room);
+            assert_eq!(room.reads.len(), if second { 2 } else { 1 });
+            assert_eq!(room.reads[0]["service"], first);
+            if second {
+                assert_eq!(room.reads[1]["service"], "gmail");
+            } else {
+                let mut unavailable = Lamp::new(vec![alone()], Value::Null);
+                unavailable.noted = Some(false);
+                unavailable.answer = Err(NOT_LINKED.into());
+                super::run(read, &mut unavailable);
+                assert!(unavailable.said.is_empty());
+                assert_eq!(unavailable.noted, Some(false));
+            }
+        }
+    }
+
+    #[test]
+    fn morning_mail_is_not_read_twice_or_turned_back_on() {
+        let old = crate::load(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/legacy/morning-mail"),
+        )
+        .unwrap();
+        let mut both = crate::Engine::new(vec![morning(), old]);
+        assert!(briefing(&mut both).also.is_some());
+        assert!(both.run_now("morning-mail", 1_000_000).is_err());
+        let folder = tempfile::tempdir().unwrap();
+        both.keep_off_in(folder.path()).unwrap();
+        both.clock(420, 0, 1_798_335_000_000);
+        use pai_msgs::{SkillTurn, SkillsTurnRequest};
+        for (i, (name, to)) in [
+            ("morning-mail", SkillTurn::OffUntilTomorrow),
+            ("morning-mail", SkillTurn::On),
+            ("morning-agenda", SkillTurn::Off),
+            ("morning-agenda", SkillTurn::On),
+            ("morning-mail", SkillTurn::Off),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let now = (i as u64 + 1) * 10_000_000;
+            both.turn(
+                &SkillsTurnRequest {
+                    skills: vec![name.into()],
+                    to: Some(to),
+                },
+                now,
+            )
+            .unwrap();
+            both.reread_off();
+            assert_eq!(both.turned(name, now), to);
+            if name == "morning-agenda" && to == SkillTurn::Off {
+                assert!(both.run_now("morning-mail", now).is_err());
+                assert_eq!(briefing(&mut both).service, "gmail");
+            } else {
+                assert_eq!(briefing(&mut both).also.is_some(), to == SkillTurn::On);
+                assert!(both.run_now("morning-mail", now).is_err());
+            }
+        }
+        let state = tempfile::tempdir().unwrap();
+        let mut engine = crate::Engine::new(vec![morning()]);
+        for name in ["morning-mail", "morning-agenda"] {
+            std::fs::write(state.path().join(crate::OFF_FILE), format!("{name}\n")).unwrap();
+            engine.keep_off_in(state.path()).unwrap();
+            if name == "morning-mail" {
+                assert!(briefing(&mut engine).also.is_none());
+            } else {
+                assert_eq!(briefing(&mut engine).service, "gmail");
+            }
+        }
+    }
+
+    #[test]
+    fn morning_switches_need_both_service_names_and_distinct_skills() {
+        let shipped =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/morning-agenda");
+        let text = std::fs::read_to_string(shipped.join("skill.toml")).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("morning-agenda");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::copy(shipped.join("SKILL.md"), folder.join("SKILL.md")).unwrap();
+        for bad in [
+            text.replace(r#"gmail = "morning-mail""#, ""),
+            text.replace(r#"gmail = "morning-mail""#, r#"drive = "morning-mail""#),
+            text.replace("morning-mail", "morning-agenda"),
+            text.replace("morning-agenda", "another-skill"),
+        ] {
+            std::fs::write(folder.join("skill.toml"), bad).unwrap();
+            assert!(crate::load(&folder).is_err_and(|why| why.contains("[was]")));
+        }
+    }
+
+    #[test]
+    fn each_list_needs_its_own_read_permission_and_fixed_fields() {
+        let mut skill = morning();
+        let paired = briefing(&mut crate::Engine::new(vec![morning()]));
+        let call = crate::Call::ServiceRead(paired);
+        assert_eq!(call.named().1[1]["service"], "gmail");
+        assert!(skill.permissions.refuses(&call).is_none());
+        skill.permissions.services.remove("gmail");
+        assert!(
+            skill
+                .permissions
+                .refuses(&call)
+                .unwrap()
+                .contains("read of gmail")
+        );
+        #[derive(Deserialize)]
+        struct Plan {
+            read: Lists,
+        }
+        for other in [
+            r#"{service="gmail",what="message",id="mail"}"#,
+            r#"{service="gmail",what="recent"}, {service="google_drive",what="files"}"#,
+            r#"{service="google_calendar",what="events",day="today"}"#,
+        ] {
+            let plan = format!(
+                r#"read = [{{service="google_calendar",what="events",day="today"}}, {other}]"#
+            );
+            assert!(
+                toml::from_str::<Plan>(&plan)
+                    .map_err(|e| e.to_string())
+                    .and_then(|p| p.read.step(None))
+                    .is_err()
+            );
+        }
     }
 
     /// The ruling's words: a calendar's count, then each event's time and

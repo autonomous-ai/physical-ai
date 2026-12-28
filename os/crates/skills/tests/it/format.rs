@@ -601,8 +601,7 @@ fn a_read_step_is_the_same_in_the_schema_and_the_loader() {
     let mut sorted = readable.clone();
     sorted.sort();
     assert_eq!(granted, sorted);
-    let named: Vec<String> = schema()["$defs"]["step"]["properties"]["read"]["oneOf"][1]
-        ["properties"]["service"]["enum"]
+    let named: Vec<String> = schema()["$defs"]["read"]["oneOf"][1]["properties"]["service"]["enum"]
         .as_array()
         .unwrap()
         .iter()

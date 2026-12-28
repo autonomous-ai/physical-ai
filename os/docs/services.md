@@ -1928,6 +1928,30 @@ read = { service = "google_calendar", what = "events", day = "tomorrow" }  # or 
 # read = { service = "google_drive", what = "files", count = 3 }
 ```
 
+For two lists in the same turn, Morning agenda declares both services
+as reads. It uses one step with a pair of fixed lists.
+
+```toml
+[permissions]
+speak = true
+services = { google_calendar = "read", gmail = "read" }
+[was]
+google_calendar = "morning-agenda"
+gmail = "morning-mail"
+[[do]]
+read = [
+    { service = "google_calendar", what = "events", day = "today" },
+    { service = "gmail", what = "recent", count = 5 },
+]
+```
+
+The second list needs its own service and the same checks as the first.
+The two switches keep their earlier names, even on a lamp with only
+Morning agenda installed. A disabled list is never requested. The gate
+is checked again before the second request and each spoken line. An unavailable list is omitted.
+An empty one is counted as empty. Neither list available means silence,
+without a link reminder. Both share a single turn and a single daily run.
+
 `read` is its skill's only step, alone in it (no `on`, `after` or
 `if_choice`), in a skill a trigger starts, with no `each` and no tool, and
 it needs `[permissions] services` to list its service as `"read"` and

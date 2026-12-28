@@ -427,13 +427,7 @@ pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
     // read needs that owner's own linked account.
     (
         "morning-agenda",
-        "an installable skill from the Skills Store: today's Google Calendar read once a morning, \
-         which needs its owner's calendar linked",
-    ),
-    (
-        "morning-mail",
-        "an installable skill from the Skills Store: the newest mail's senders and subjects read \
-         once a morning, which needs its owner's Gmail linked",
+        "an installable skill from the Skills Store for today's calendar and recent mail, with either readable account or both",
     ),
     (
         "tomorrows-plan",
