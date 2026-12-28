@@ -1,0 +1,14 @@
+| kind | cases | right | no thought at all | only "nothing" | one it had before | first thought after, s | wished something | the bar |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| right after a talk | 74 | 8 | 1 | 0 | 65 | 1 | 70 | missed |
+| somebody comes or goes | 93 | 21 | 0 | 0 | 72 | 1 | 84 | missed |
+| a sound | 13 | 6 | 0 | 0 | 7 | 1 | 10 | missed |
+| at night | 0 | 0 | 0 | 0 | 0 |  | 0 | not shown, fewer than 10 |
+
+| thought by thought | thoughts | new, not in the last ten minutes | of 100 | the bar |
+|---|---:|---:|---:|---|
+| right after a talk | 1616 | 888 | 55 | missed |
+| somebody comes or goes | 1075 | 687 | 64 | missed |
+| a sound | 68 | 43 | 63 | not shown, fewer than 100 |
+| at night | 0 | 0 | 0 | not shown, fewer than 100 |
+| all the rest | 8807 | 4837 | 55 | missed |
