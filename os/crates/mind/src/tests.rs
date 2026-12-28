@@ -31106,6 +31106,70 @@ async fn a_line_that_goes_on_is_asked_with_the_one_before_it() {
     }
 }
 
+/// Nobody in view: the voice that was known stays known behind a "No." whose number is only a guess. So who speaks next, in another voice,
+/// is asked by themselves, and lets the first one's wishes stand.
+#[tokio::test]
+async fn a_guessed_word_leaves_the_question_with_whoever_began_it() {
+    for (next, theirs) in [(5, true), (9, false)] {
+        let (mind, _, _, _) = remembering(vec![Turn::says(&["Sure!"]); 3], Stage::default());
+        let thinks = Scripted::new(vec![Turn::says(&[]).ending(End::Hang); 3]);
+        mind.thinks_first_with(thinks.clone());
+        let said = [
+            ("You can talk to me again.", 5, 99),
+            ("No.", 7, 60),
+            ("Turn the light down.", next, 99),
+        ];
+        for (n, (words, voice, sure)) in said.into_iter().enumerate() {
+            let line = Line {
+                line: format!("l-{}", n + 1),
+                face: None,
+                voice: Some(voice),
+                sure: Some(sure),
+                ..from("7", words)
+            };
+            hear(&mind, line).await;
+            asked_times(&thinks, n + 1).await;
+        }
+        let words = thinks.asked()[2].words.clone();
+        assert!(words.contains("Turn the light down."), "{words}");
+        assert_eq!(
+            words.contains("You can talk to me again."),
+            theirs,
+            "{words}"
+        );
+        mind.let_off_open.lock().unwrap().clear();
+    }
+}
+
+/// Seen as they began and out of view since, known by their voice: their next word is still theirs, whether it is a "No." nobody can tell the
+/// voice of, behind a line out of view, or a line by the known voice, behind such a "No." that they were seen to say.
+#[tokio::test]
+async fn a_face_out_of_view_does_not_part_them_from_their_own_no() {
+    for (second, third) in [
+        (("I mean it.", None, 5, 99), ("No.", None, 7, 60)),
+        (("No.", Some("f1"), 7, 60), ("I mean it.", None, 5, 99)),
+    ] {
+        let (mind, _, _, _) = remembering(vec![Turn::says(&["Sure!"]); 3], Stage::default());
+        let thinks = Scripted::new(vec![Turn::says(&[]).ending(End::Hang); 3]);
+        mind.thinks_first_with(thinks.clone());
+        let first = ("You can talk to me again.", Some("f1"), 5, 99);
+        for (n, (words, face, voice, sure)) in [first, second, third].into_iter().enumerate() {
+            let line = Line {
+                line: format!("l-{}", n + 1),
+                face: face.map(str::to_owned),
+                voice: Some(voice),
+                sure: Some(sure),
+                ..from("7", words)
+            };
+            hear(&mind, line).await;
+            asked_times(&thinks, n + 1).await;
+        }
+        let words = thinks.asked()[2].words.clone();
+        assert!(words.contains("You can talk to me again."), "{words}");
+        mind.let_off_open.lock().unwrap().clear();
+    }
+}
+
 /// They go on, or have something forgotten, before the question is answered: it is closed at the model too, where it would
 /// have thought on for up to a minute and a half beside the one that counts.
 #[tokio::test]
