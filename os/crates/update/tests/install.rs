@@ -3704,8 +3704,8 @@ fn a_blank_lamp_runs_every_product_skill_as_the_skill() {
 fn an_install_puts_a_core_skills_changed_file_back_and_says_so() {
     let mut lamp = Lamp::new(189, &[]);
     lamp.install().unwrap();
-    let path = "/var/lib/pai/skills/pose/skill.toml";
-    let ours = fs::read(skills_root().join("pose/skill.toml")).unwrap();
+    let path = "/var/lib/pai/skills/posture/skill.toml";
+    let ours = fs::read(skills_root().join("posture/skill.toml")).unwrap();
     fs::write(lamp.on(path), "enabled = false\n").unwrap();
     lamp.said.clear();
     lamp.install().unwrap();
