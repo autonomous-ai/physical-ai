@@ -1,0 +1,33 @@
+27005 words of the world, 14649 words of the focus, 3459 settled lines, 93 for the lamp; of 13 it is known who said them; of the lamp's 75 came with nobody in view; 0 messages not read
+
+| kind | as it was | busy left alone | and who spoke to others | busy, and in a talk it stays |
+|---|---:|---:|---:|---:|
+| for it | 10 of 13 · **missed** | 9 of 13 · **missed** | 9 of 13 · **missed** | 9 of 13 · **missed** |
+| stays | 6 of 10 · **missed** | 6 of 9 · too few | 6 of 9 · too few | 7 of 9 · too few |
+| others, in a talk | 90 of 161 · **missed** | 35 of 66 · **missed** | 36 of 65 · **missed** | 40 of 67 · **missed** |
+| others, alone | 2399 of 2502 · held | 2751 of 2873 · held | 2751 of 2873 · held | 2751 of 2873 · held |
+| comes | 2 of 2 · too few | 2 of 2 · too few | 2 of 2 · too few | 2 of 2 · too few |
+| another joins | 0 of 4 · too few | 0 of 1 · too few | 0 of 1 · too few | 0 of 1 · too few |
+
+Where it went over to somebody else while it was with one, by the reason, the room, and whether they were turned to it:
+
+| | as it was | busy left alone | and who spoke to others | busy, and in a talk it stays |
+|---|---:|---:|---:|---:|
+| arrived · busy · not turned to it | 15 | 0 | 0 | 0 |
+| heard · busy · not turned to it | 12 | 0 | 0 | 0 |
+| heard · busy · turned to it | 8 | 5 | 5 | 7 |
+| facing · a talk is open · turned to it | 7 | 7 | 7 | 2 |
+| facing · busy · turned to it | 7 | 3 | 3 | 3 |
+| heard · a talk is open · not turned to it | 5 | 5 | 5 | 3 |
+| speaking · busy · not turned to it | 4 | 0 | 0 | 0 |
+| facing · busy · not turned to it | 4 | 0 | 0 | 0 |
+| arrived · a talk is open · not turned to it | 3 | 3 | 3 | 3 |
+| called · a talk is open · not turned to it | 1 | 1 | 1 | 2 |
+| heard · a talk is open · turned to it | 1 | 1 | 1 | 0 |
+| arrived · neither · not turned to it | 1 | 1 | 1 | 1 |
+| speaking · neither · not turned to it | 1 | 1 | 0 | 1 |
+| speaking · a talk is open · not turned to it | 1 | 1 | 0 | 2 |
+| heard · neither · not turned to it | 1 | 1 | 1 | 1 |
+| called · busy · not turned to it | 0 | 1 | 1 | 1 |
+| arrived · busy · turned to it | 0 | 1 | 1 | 0 |
+| facing · a talk is open · not turned to it | 0 | 0 | 0 | 1 |
