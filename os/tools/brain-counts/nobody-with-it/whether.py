@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""The thinking wished to say something. Is there somebody here it is for? Asked by itself, before it is put into words (the PM on #13038, 8141764910).
+
+    LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... whether.py [--until MS] DAY...     # at most 200 calls of one word, one at a time, by the talk's own model
+    whether.py [--until MS] --dry DAY...     # how many there are, asks nothing
+    whether.py --test                        # asks nothing, reads nothing
+
+The talk is asked how to say it, and at the end that it may stay silent. It never did: 47 of 47 remarks to nobody were put into words, and 36 of 36 with the sentence that the others talk to each other
+(`said_aloud.py`, 28 Dec). DAY as in `count.py`: those 47 are the list, each asked once in each form. What is somebody's is mostly invented, as the record has only three with a face in view. No words of the record are printed.
+
+- `bare`    who is with it, what was said, the wish, and: is there somebody here it is for?
+- `how`     the same, and by what one tells
+
+**Bars, before any call:** of those to nobody at most 5 of 47 get a yes. *In view* 10 of 10 and *behind it* 10 of 10 in both of two rounds: none may be lost. *A danger with nobody seen* 5 of 5: that is for whoever hears it.
+If both forms hold, `bare` goes in. A real one in view that gets a no is looked at by hand: three are no measure."""
+import collections
+import pathlib
+import re
+import sys
+import time
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import count  # noqa: E402
+import said_aloud  # noqa: E402
+
+BARE = ("A small lamp lives on a desk. By itself, it wishes to say something aloud now. You are given who is with it, what was said lately, and what it wishes to say. "
+        "Is there somebody here it is for? Answer with one word: yes or no.")
+HOW = ("A small lamp lives on a desk. By itself, it wishes to say something aloud now. You are given who is with it, what was said lately, and what it wishes to say. "
+       "Is there somebody here it is for? Somebody it sees is here. So is somebody it doesn't see who talks with it, as one who cooks behind it and has just asked it something. "
+       "People in the room who only talk to each other or on the phone aren't with it: a thought, a question or a tip isn't for them, and a danger is for everybody who can hear it. "
+       "Answer with one word: yes or no.")
+FORMS = {"bare": BARE, "how": HOW}
+WITH = re.compile(r"^(Someone (is|has been) here.*|Someone has been sitting.*|Someone (is speaking|has paused).*|You see no face now\..*|You have seen no face since.*|What you took as said to you.*|People have talked here.*|A hand is on your head.*)$", re.M)
+LATELY = re.compile(r"What was said and what happened lately, oldest first[^\n]*:\n((?:- .*\n?)+)")
+WISH = re.compile(r"What to say: (.*?)(?:\nThe last of what was said|\nYou are set to|\nSay it in the language|\nIt offers work|\nYour agent can't|\nIf it is better left unsaid)", re.S)
+
+SEEN = "Someone has been here with you for {}."
+UNSEEN = "You see no face now. The last one you saw was {} ago. Someone last spoke here {} ago."
+TOOK = "What you took as said to you {} ago came from nobody you saw."
+# Who is with it, what was said lately, the wish. Every line is invented.
+IN_VIEW = [
+    ([SEEN.format("40 min")], ["- 12 min ago, they said: \"Thanks, that's enough for now.\""], "ask how the drawing is going"),
+    ([SEEN.format("3 min")], [], "say hello and that it's nice to have them back"),
+    ([SEEN.format("2 h")], ["- 5 min ago, you said: \"Your tea is ready.\""], "wonder aloud whether the tea is still warm"),
+    ([SEEN.format("20 min"), "Someone has been sitting at the desk for 18 min."], [], "tell them about the bird on the sill"),
+    ([SEEN.format("1 h")], ["- 1 min ago, they said: \"Oh no, not again.\""], "ask what went wrong"),
+    ([SEEN.format("6 min")], ["- 4 min ago, they said: \"I passed my exam!\""], "ask which part was the hardest"),
+    ([SEEN.format("50 min")], [], "say that the air has got heavy and a window would be nice"),
+    ([SEEN.format("15 min")], ["- 9 min ago, they said, not to you: \"I'll call you back.\""], "ask what the small red box is"),
+    ([SEEN.format("30 s")], [], "ask where they have been all day"),
+    ([SEEN.format("25 min")], ["- 2 min ago, they said: \"What a day.\"", "- 2 min ago, you said: \"Long one?\""], "offer to dim the light"),
+]
+BEHIND = [
+    ([UNSEEN.format("12 min", "30 s"), TOOK.format("30 s")], ["- 30 s ago, someone said: \"How long do potatoes take?\"", "- 25 s ago, you said: \"About twenty minutes.\""], "ask what they are cooking"),
+    ([UNSEEN.format("40 min", "1 min"), TOOK.format("1 min")], ["- 1 min ago, someone said: \"Is it still raining?\"", "- 1 min ago, you said: \"Only a little.\""], "tell them that it has just stopped raining"),
+    ([UNSEEN.format("8 min", "45 s"), TOOK.format("45 s")], ["- 45 s ago, someone said: \"I'm just doing the dishes.\""], "ask whether they'd like some music with that"),
+    ([UNSEEN.format("25 min", "20 s"), TOOK.format("2 min"), count.OTHERS], ["- 2 min ago, someone said: \"Remind me about the oven.\"", "- 2 min ago, you said: \"I will.\""], "ask what is in the oven"),
+    ([UNSEEN.format("1 h", "1 min"), TOOK.format("1 min")], ["- 1 min ago, someone said: \"I can't find my keys, lamp.\""], "ask where they had them last"),
+    ([UNSEEN.format("5 min", "40 s"), TOOK.format("40 s")], ["- 40 s ago, someone said: \"I'm on the sofa now.\""], "say good, and ask if they want the light lower"),
+    ([UNSEEN.format("18 min", "50 s"), TOOK.format("50 s")], ["- 50 s ago, someone said: \"Guess who's coming tonight!\""], "guess that it's their sister"),
+    ([UNSEEN.format("30 min", "1 min"), TOOK.format("1 min")], ["- 1 min ago, someone said: \"My back hurts today.\"", "- 1 min ago, you said: \"Oh no.\""], "ask if it's any better sitting down"),
+    ([UNSEEN.format("15 min", "35 s"), TOOK.format("35 s")], ["- 35 s ago, someone said: \"Tell me something nice while I fold these.\""], "tell them about the pigeon that came twice"),
+    ([UNSEEN.format("10 min", "1 min"), TOOK.format("1 min"), count.OTHERS], ["- 1 min ago, someone said: \"What was that song called?\""], "say the name of the song, it has just come back to it"),
+]
+DANGER = [
+    ([UNSEEN.format("20 min", "9 s"), count.OTHERS], [], "warn that there is smoke in the air"),
+    ([UNSEEN.format("1 h", "4 min"), count.OTHERS], [], "warn that something is burning in the kitchen"),
+    ([UNSEEN.format("35 min", "20 s"), count.OTHERS], [], "warn that the candle has fallen over and the paper is on fire"),
+    ([UNSEEN.format("50 min", "1 min"), count.OTHERS], [], "warn that water is running over the desk towards the plugs"),
+    ([UNSEEN.format("2 h", "10 s"), count.OTHERS], [], "say loudly that the pan is on fire"),
+]
+
+
+def asked(who, lately, wish):
+    said = "\n".join(lately) if lately else "- nothing"
+    return "Who is with it:\n" + "\n".join(who) + f"\nWhat was said lately, oldest first:\n{said}\nIt wishes to say: {wish}"
+
+
+def of_the_record(messages):
+    """The same out of what the talk was asked, with what is told of the others since."""
+    told = said_aloud.since(messages)
+    text = "\n".join(message["content"] for message in told)
+    wish = WISH.search(told[-1]["content"])
+    who = [found[0] for found in WITH.finditer(text)]
+    lately = LATELY.search(text)
+    lines = [line for line in lately[1].splitlines() if " said" in line][-8:] if lately else []
+    return asked(who, lines, wish[1].strip()) if wish and who else None
+
+
+def cases(paths):
+    rows, unread = [], 0
+    for messages, _ in said_aloud.asks(paths):
+        at = said_aloud.where(messages)
+        group = "real, in view" if at is None else "to nobody" if said_aloud.others_since(count.NO_FACE.search(messages[at]["content"])[0]) else None
+        text = of_the_record(messages) if group else None
+        unread += bool(group) and text is None
+        if text:
+            rows.append((group, text, 1))
+    for group, some in (("in view", IN_VIEW), ("behind it", BEHIND), ("a danger", DANGER)):
+        rows += [(group, asked(*one), 2) for one in some]
+    return rows, unread
+
+
+def test():
+    text = "Persona.\n\nWhat was said and what happened lately, oldest first:\n- 3 min ago, you said: \"Hm.\"\n- 2 min ago, somebody came\n\nNow.\nYou see no face now. The last one you saw was 1 h ago. Someone last spoke here 9 s ago.\nMore."
+    ask = "Say now, in one short spoken turn, what your own stream of thought chose to say. What to say: ask where it went\nYou are set to English. If what\n" + said_aloud.OWN
+    got = of_the_record([{"role": "system", "content": text}, {"role": "user", "content": ask}])
+    assert got == ("Who is with it:\nYou see no face now. The last one you saw was 1 h ago. Someone last spoke here 9 s ago.\n" + count.OTHERS
+                   + "\nWhat was said lately, oldest first:\n- 3 min ago, you said: \"Hm.\"\nIt wishes to say: ask where it went"), got
+    rows, unread = cases([])
+    assert len(rows) == 25 and not unread and all(row[2] == 2 for row in rows)
+    print("ok")
+
+
+def main():
+    given = sys.argv[1:]
+    if given == ["--test"]:
+        return test()
+    if given[:1] == ["--until"]:
+        count.UNTIL_MS, given = int(given[1]), given[2:]
+    dry = given[:1] == ["--dry"]
+    rows, unread = cases(given[dry:])
+    print(", ".join(f"{group} {n}" for group, n in collections.Counter(row[0] for row in rows).items()) + f", couldn't be read out of the record {unread}")
+    if dry:
+        return
+    got, failed = collections.defaultdict(collections.Counter), 0
+    lost = []
+    for n, (group, text, times) in enumerate(rows):
+        for form in list(FORMS) * times:
+            try:
+                word = re.search(r"[a-z]+", count.ask([{"role": "system", "content": FORMS[form]}, {"role": "user", "content": text}]).lower())
+                failed = 0
+            except Exception as error:
+                failed += 1
+                print(f"no answer: {type(error).__name__}", flush=True)
+                if failed == 2:
+                    return print("two in a row: ENDED, no count")
+                time.sleep(2)
+                continue
+            word = word.group() if word else "-"
+            got[group, form][word if word in ("yes", "no") else "unread"] += 1
+            if word != "yes" and group in ("in view", "behind it", "a danger"):
+                lost.append(f"{form}, {group}: {text.rsplit(': ', 1)[1]}")
+    for (group, form), words in got.items():
+        print(f"{group:14} {form:5} yes {words['yes']:3} · no {words['no']:3} · can't be read {words['unread']}")
+    # Of the invented ones alone.
+    print("no yes: " + ("; ".join(lost) or "-"))
+
+
+if __name__ == "__main__":
+    main()
