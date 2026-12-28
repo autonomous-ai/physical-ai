@@ -57,6 +57,7 @@
     "/var/lib/pai/light",
     "/var/lib/pai-journal",
     "/var/lib/pai/voice/mute",
+    "/var/lib/pai-gate",
     "/run/pai-voice/thread.json",
     "/etc/pai/voice/credential",
     "/etc/pai/voice/own",
