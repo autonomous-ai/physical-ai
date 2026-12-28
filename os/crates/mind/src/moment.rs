@@ -767,7 +767,10 @@ impl Mind {
                 Owed::Absent
             };
             (Some(call), None)
-        } else if self.tells_owed(&talk.id) || talk.id.starts_with(pai_msgs::ArmSeat::NOTICE) {
+        } else if self.tells_owed(&talk.id)
+            || Self::asks_about_a_wish(&talk.id)
+            || talk.id.starts_with(pai_msgs::ArmSeat::NOTICE)
+        {
             self.owed_as_it_is().await;
             let recent = self.last_lines(&[]).await;
             let owed = self.owed_wording(&talk.id, &recent).await;
@@ -1695,6 +1698,11 @@ impl Mind {
         }
         let within = by.saturating_duration_since(Instant::now());
         let mut sent = words.clone();
+        if self.wish_is_settled(&ids) {
+            self.let_go(&ids);
+            let decision = decide(false, Some(quiet::UNSAID));
+            return self.quiet(reply, nothing, decision).await;
+        }
         if matches!(to, SaidFor::Due { .. }) {
             self.owed_words(&ids, id, &sent, whole);
             // With a call, what it wrote isn't all it did: it is asked again.
