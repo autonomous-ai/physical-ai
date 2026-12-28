@@ -1784,7 +1784,8 @@ who is in the room. Called off or changed, it takes its words with it. When some
 So they are when it only rang, as they were on the phone, or when its turn comes later than they were early: then the model
 is told how long ago it was.
 Muted, on the phone or with no voice service none are asked for. On the virtual lamp the words of a quick model began 0.66 s
-after the time before that, and with a slow one it was the plain ones after 3.05 s (`made-timers-prompt`, 28 Dec).
+after the time before that, and with a slow one it was the plain ones after 3.05 s. Now they begin within 0.07 s, whether it
+is quick, slow or never there (`made-timers-prompt`, 36 of 36, 28 Dec).
 
 When the model has no words by then, or keeps quiet, it is said in the person's own: "Close the window." While the internet is
 away, or when the voice couldn't make those, it is said in the plain ones ("You have a reminder." or "Your timer is done.",
