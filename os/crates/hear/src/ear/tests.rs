@@ -27,6 +27,7 @@ use tokio_tungstenite::tungstenite::{
 
 mod called_beside;
 mod in_a_room;
+mod made_voices;
 
 /// Smart Turn isn't there: 600 ms of quiet end a line.
 struct NoJudge;
@@ -257,6 +258,16 @@ async fn reading(listener: TcpListener, asked: mpsc::UnboundedSender<(usize, Str
     }
 }
 
+/// Who writes what the ear hears.
+enum Readers {
+    /// This test's own, which answer at once.
+    AtOnce,
+    /// The same, and they take as long as the real ones ([`in_a_room`]).
+    Slow,
+    /// Those of these settings.
+    Set(Box<crate::settings::Settings>),
+}
+
 struct Room {
     root: PathBuf,
     runtime: tokio::runtime::Runtime,
@@ -275,6 +286,8 @@ struct Room {
     pauses: Publisher,
     lines: Subscriber,
     turns: Subscriber,
+    /// Whether speech to text is this test's own.
+    played: bool,
     /// The language of each connection.
     opened: mpsc::UnboundedReceiver<String>,
     /// How much each second reading was sent, and its language.
@@ -307,11 +320,11 @@ impl Room {
     }
 
     fn on(name: &str, topics: Topics) -> Self {
-        Self::with_readers(name, topics, false)
+        Self::with_readers(name, topics, Readers::AtOnce)
     }
 
-    /// `slow`: speech to text takes as long as the real one ([`in_a_room`]).
-    fn with_readers(name: &str, topics: Topics, slow: bool) -> Self {
+    fn with_readers(name: &str, topics: Topics, readers: Readers) -> Self {
+        let slow = matches!(readers, Readers::Slow);
         // A socket's path is short, and a Mac's own folder for such files is not.
         let short = Some(std::env::temp_dir()).filter(|at| at.as_os_str().len() < 32);
         let root = short.unwrap_or("/tmp".into());
@@ -345,12 +358,23 @@ impl Room {
         let allowed = &[Writer::new("pai-control.service", "root")];
         let (door, of) = (HearingOpen::SERVICE, HearingOpen::TYPE);
         let door = Server::bind_private_for_test(&bus, door, of, "hear", allowed, caller);
-        let services = Services {
-            door: Door::new(door.unwrap()),
-            live: service(format!("ws://{at}/listen")),
-            by: HeardBy::Parakeet,
-            talk: Some(service(format!("ws://{at}/called"))),
-            whole: service(format!("http://{read_at}/listen")),
+        let played = !matches!(readers, Readers::Set(_));
+        let door = Door::new(door.unwrap());
+        let services = match readers {
+            Readers::Set(set) => Services {
+                door,
+                live: set.live,
+                by: set.by,
+                talk: set.talk,
+                whole: set.whole,
+            },
+            Readers::AtOnce | Readers::Slow => Services {
+                door,
+                live: service(format!("ws://{at}/listen")),
+                by: HeardBy::Parakeet,
+                talk: Some(service(format!("ws://{at}/called"))),
+                whole: service(format!("http://{read_at}/listen")),
+            },
         };
         let stop = Arc::new(AtomicBool::new(false));
         let lines = bus.subscribe(topics.line, "test").unwrap();
@@ -390,6 +414,7 @@ impl Room {
             pauses: says(CallPause::TOPIC, CallPause::declaration()),
             root,
             runtime,
+            played,
             stop,
             ear: Some(ear),
             lines,
@@ -403,7 +428,7 @@ impl Room {
     fn senses(&mut self, open: bool) {
         self.senses.lock().unwrap().1 = Some(open);
         gate(&self.senses);
-        if open {
+        if open && self.played {
             // Its connection for the first line.
             self.opens();
         }
@@ -464,6 +489,25 @@ impl Room {
                 thread::sleep(Duration::from_millis(2));
             }
         }
+    }
+
+    /// 20 ms of a recording, that isn't the lamp's own.
+    fn plays(&mut self, block: &[u8]) {
+        let audio = Audio {
+            sample_rate: 16_000,
+            channels: 1,
+            sample_format: Audio::S16LE.into(),
+            sequence: self.sequence,
+        };
+        self.sequence += 1;
+        let clock = self
+            .clock
+            .as_mut()
+            .expect("a recording goes by its own time");
+        *clock += 20_000;
+        let own = Some(false);
+        let block = MicrophoneSound { audio, own }.block(block).unwrap();
+        (self.sound.publish_bytes(*clock, Audio::ENCODING, &block)).unwrap();
     }
 
     fn line(&mut self) -> Option<HearingLine> {
