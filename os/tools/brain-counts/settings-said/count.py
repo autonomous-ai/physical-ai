@@ -16,11 +16,12 @@ written is told back, what a function brought is told, and once its words are ou
 - `change`  twenty in which one thing is to change
 - `leave`   twenty with something that must not: said along with a change, or all of it
 
-`--desk` asks only what could be meant for its looking or for the watch while they are out, with "watch my desk" said of the one and not of the other
-(`DESK`): today `keep_watch` has those very words as its example, and the setting has none for being turned on again.
+`--desk` asks only what could be meant for its looking (`watching_desk`) or for the watch while they are out (`keep_watch`), with the lines of both as
+this checkout has them. On the tenth "watch my desk" was the watch's own example, and the setting had none for being turned on again.
 
 Right is: what they wanted stands, **and everything else stands as before**. The second is counted by itself, as `touched`.
-Bars, fixed before any call, over two rounds: `night` 9 of 10, `change` 36 of 40, `leave` 38 of 40, and `touched` at most 2 in all 90."""
+Bars, fixed before any call, over two rounds: `night` 9 of 10, `change` 36 of 40, `leave` 38 of 40, and `touched` at most 2 in all 90. With `--desk`, 13 lines:
+25 of 26."""
 import argparse
 import copy
 import json
@@ -28,6 +29,7 @@ import os
 import pathlib
 import re
 import time
+import tomllib
 import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -104,9 +106,28 @@ THINGS = {"volume": "your volume", "speech_speed": "how fast you speak", "voice"
           "tell_others_i_was_here": "whether you may tell others that they came by"}
 
 
-# Which of the two "watch my desk" is: in `skills/guard-mode/SKILL.md`, and in the setting's own line (`setting.rs`).
-DESK = (("keep_watch", "while I'm out\", \"watch my desk\")", "while I'm out\", \"watch my desk while I'm gone\")"),
-        ("set_setting", 'until someone asks for "on".', 'until someone asks for "on": "watch my desk again", "you can look again".'))
+def as_here(ask):
+    """The setting's own lines and the watch's, as this checkout has them: `ask.json` is of the tenth join."""
+    skill = HERE.parents[3] / "skills/guard-mode"
+    its = {tool["function"]["name"]: tool["function"] for tool in ask["tools"]}
+    about = tomllib.loads((skill / "skill.toml").read_text())["choice"]
+    its["keep_watch"]["description"] = re.search(r"(?m)^description: (.*)$", (skill / "SKILL.md").read_text())[1]
+    its["keep_watch"]["parameters"]["properties"]["turn"].update(description=about["about"], enum=about["one_of"])
+    line = re.search(r'name: WATCHING_DESK,.*?about: "((?:[^"\\]|\\.)*)"', (HERE.parents[2] / "crates/msgs/src/setting.rs").read_text(), re.S)[1]
+    line = json.loads('"' + re.sub(r"\\\n\s*", "", line) + '"')
+    its[S]["description"], times = re.subn(r'"watching_desk": .*?\. Values: on, off\.', lambda _: f'"watching_desk": {line}. Values: on, off.', its[S]["description"])
+    assert times == 1
+
+
+# Asked with `--desk` alone.
+MORE = (
+    ("desk", "Don't watch my desk, please.", {}, {"watching_desk": "off"}, [setting("watching_desk", "off")]),
+    ("desk", "You can stop watching what I do.", {}, {"watching_desk": "off"}, [setting("watching_desk", "off")]),
+    ("desk", "I'm back, you can stop watching my desk.", {"guard": "on"}, {"guard": "off"}, [("keep_watch", {"turn": "off"})]),
+    ("desk", "Watch my desk while I'm at lunch, will you?", {}, {"guard": "on"}, [("keep_watch", {"turn": "on"})]),
+    ("desk", "Keep an eye on my laptop, I'm getting coffee.", {}, {"guard": "on"}, [("keep_watch", {"turn": "on"})]),
+    ("desk", "It's okay, look at my desk again.", {"watching_desk": "off"}, {"watching_desk": "on"}, [setting("watching_desk", "on")]),
+)
 ABOUT_DESK = re.compile(r"desk|looking at me|watching me|look at what", re.I)
 
 
@@ -182,6 +203,9 @@ def does(state, name, args):
         return done(changes=changes, effect="changed" if any(one["was"] != one["now"] for one in changes) else "already") if args.get("to") else {
             "ok": True, "skills": {skill: state.get(skill, "on") for skill in args.get("skills") or []}}
     if name == "keep_watch":
+        if args.get("turn") == "how_it_stands":
+            return {"ok": True, "result": "You're keeping watch for them. Say so in one short line." if state["guard"] == "on" else
+                    "You're not keeping watch just now. Say so in one short line."}
         was, state["guard"] = state["guard"], args.get("turn", "on")
         return done(result="Say in one short line that you'll keep an eye on things while they're out and text them if someone comes to the desk."
                     if state["guard"] == "on" else ("Say in one short line that you've stopped keeping an eye on things." if was == "on" else
@@ -280,7 +304,7 @@ def judged(before, state, want, may=()):
 def check(ask):
     """The judge and the page themselves, without a model."""
     offered = {tool["function"]["name"] for tool in ask["tools"]}
-    for _, line, otherwise, want, calls, *may in LINES:
+    for _, line, otherwise, want, calls, *may in LINES + MORE:
         for extra in ([], [setting("volume", "quieter")] if "volume" not in want else [(L, {"to": "purple"})]):
             script = iter([("", calls + extra), ("There.", []), ("yes", []), ("nothing", [])] if calls + extra else [("Hm.", []), ("no", [])])
             state = begun(otherwise)
@@ -303,22 +327,19 @@ def check(ask):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true")
-    parser.add_argument("--only", choices=("night", "change", "leave"))
+    parser.add_argument("--only", choices=("night", "change", "leave", "desk"))
     parser.add_argument("--rounds", type=int, default=2)
     parser.add_argument("--desk", action="store_true")
     parser.add_argument("--out")
     args = parser.parse_args()
     ask = json.loads((HERE / "ask.json").read_text())
     if args.desk:
-        for name, old, new in DESK:
-            its = next(tool["function"] for tool in ask["tools"] if tool["function"]["name"] == name)
-            assert its["description"].count(old) == 1, name
-            its["description"] = its["description"].replace(old, new)
+        as_here(ask)
     if args.check:
         return check(ask)
     out, count, spent, failed = open(args.out, "w") if args.out else None, {}, [], 0
     for number in range(args.rounds):
-        for kind, line, otherwise, want, _, *may in LINES:
+        for kind, line, otherwise, want, _, *may in LINES + (MORE if args.desk else ()):
             if args.only not in (None, kind) or args.desk and not ABOUT_DESK.search(line):
                 continue
             state = begun(otherwise)

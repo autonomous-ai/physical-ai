@@ -126,9 +126,10 @@ pub const SETTINGS: [Setting; 9] = [
         words: &["on", "off"],
         in_app: &[],
         level: false,
-        about: "whether you look at the people here by yourself: \"off\" for \"stop looking at me\" \
-                or \"stop watching\", and you take no pictures of your own until someone asks for \
-                \"on\". One that a person asks for, as with \"what is this?\", you still take. None \
+        about: "whether you look at the people here and what they do by yourself: \"off\" for \"stop looking at \
+                me\" or \"stop watching my desk\", and you take no pictures of your own until someone asks for \
+                \"on\", as with \"watch my desk again\" or \"you can look again\". It has nothing to do with \
+                looking after things while they are away. One that a person asks for, as with \"what is this?\", you still take. None \
                 at all are taken while the slide over your camera is shut or you are muted. \
                 Your head may still turn to a voice. Turning your head away is a move",
     },
