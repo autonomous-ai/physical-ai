@@ -301,8 +301,10 @@ pub fn reply(
             }
             let mut data = identity.data(now, &kind, &answered);
             // A page built from chat (`crate::build`): a failure's code as
-            // `data.why` too.
+            // `data.why` too, and never a reply past what the broker
+            // certainly carries.
             crate::build::with_why(&mut data, &kind, &answered);
+            crate::build::carried(&mut data, &kind);
             // Harness's sign-in from the app (#5198): a refusal carries
             // plain words the app shows as is, beside its code.
             if let Err(why) = &answered

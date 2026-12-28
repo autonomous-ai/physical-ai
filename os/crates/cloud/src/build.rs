@@ -23,7 +23,8 @@
 //!   [`UNREACHED`].
 //! - `build.made` (`{"request_id"}`): `{"request_id", "state"}`, `making`,
 //!   `done` with `files: [{"path": "index.html", "text"}]` and `note`,
-//!   `failed` with `why`, or `unknown`.
+//!   `failed` with `why`, or `unknown`; `failed` with `too_large` in place
+//!   of a page whose reply would be past [`MOST_REPLY_BYTES`] ([`carried`]).
 //!
 //! A failure's code is said as V1's `error` and as `data.why` ([`with_why`]).
 use serde_json::{Map, Value, json};
@@ -33,9 +34,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-/// The kinds, in `can`'s order: `build.get` and `build.set` whenever the
-/// lamp has the part; `build.make` and `build.made` only while it is on
-/// and ready.
+/// The kinds, in `can`'s order: `build.get`, `build.set` and `build.made`
+/// whenever the lamp has the part, so a page already built is still
+/// fetched once the switch is off or a readiness poll was missed;
+/// `build.make` only while it is on and ready.
 pub const KINDS: [&str; 4] = ["build.get", "build.set", "build.make", "build.made"];
 
 /// The owner's switch: answered `starting`, then its result.
@@ -62,6 +64,14 @@ pub const MOST_TOLD_BYTES: usize = 6 * MOST_PAGE_BYTES + 64 * 1024;
 
 /// The most bytes of any other answer of pai-tasks'.
 const MOST_SHORT_BYTES: usize = 8_192;
+
+/// The most bytes of a `build.made` reply as it is sent: what the broker
+/// certainly carries. rumqttc holds what it sends to the broker's own
+/// CONNACK maximum, unknown here, and a publish past it drops the link:
+/// the reply lost and, with `clean_start`, every later poll's again. The
+/// app's photo packets, about 1.37 MB, are the largest known carried.
+/// The topic and the packet's header add well under 1 KiB.
+pub const MOST_REPLY_BYTES: usize = 1 << 20;
 
 /// How often pai-cloud asks pai-tasks whether a build is on and ready
 /// ([`watch`]), for `can`.
@@ -239,7 +249,7 @@ pub fn made(socket: &Path, data: &Value) -> Result<Option<Value>, String> {
                 .filter(|files| files.len() == 1)
                 .and_then(|files| files[0].as_object())
                 .filter(|file| file.len() == 2 && file.get("path") == Some(&json!("index.html")))
-                .and_then(|file| file["text"].as_str())
+                .and_then(|file| file.get("text").and_then(Value::as_str))
                 .filter(|text| text.len() <= MOST_PAGE_BYTES)
                 .ok_or(UNREACHED)?;
             said["files"] = json!([{"path": "index.html", "text": text}]);
@@ -259,6 +269,26 @@ pub fn with_why(reply: &mut Value, kind: &str, result: &Result<Option<Value>, St
     {
         reply["data"]["why"] = json!(why);
     }
+}
+
+/// `build.made`'s `reply`, as it is to be sent, kept within
+/// [`MOST_REPLY_BYTES`]: past it, `failed` with `too_large` in place of
+/// the page (a page of at most [`MOST_PAGE_BYTES`] escaped past it, as
+/// quotes or control characters are). Any other reply as it is.
+pub fn carried(reply: &mut Value, kind: &str) {
+    if kind != KINDS[3] || reply["data"]["state"] != "done" {
+        return;
+    }
+    let bytes = reply.to_string().len();
+    if bytes <= MOST_REPLY_BYTES {
+        return;
+    }
+    let id = reply["data"]["request_id"].clone();
+    eprintln!(
+        "pai-cloud: building a page: request_id {} told too_large, its reply {bytes} bytes",
+        id.as_str().unwrap_or("?")
+    );
+    reply["data"] = json!({"request_id": id, "state": "failed", "why": "too_large"});
 }
 
 /// The journal's line for what pai-tasks said.
@@ -281,8 +311,8 @@ fn ready_line(said: &Result<Value, String>) -> String {
 }
 
 /// Asks pai-tasks at once and every [`READY_EVERY`] on a thread of its
-/// own, so `can` names `build.make` and `build.made` only while it is on
-/// and ready. The journal says each change, never more.
+/// own, so `can` names `build.make` only while it is on and ready. The
+/// journal says each change, never more.
 pub fn watch(socket: PathBuf) {
     let spawned = std::thread::Builder::new()
         .name("lamp-cloud-build-ready".into())
@@ -310,6 +340,14 @@ pub fn watch(socket: PathBuf) {
 pub mod tests {
     use super::*;
     use std::os::unix::net::UnixListener;
+
+    /// Held by each test that has pai-tasks say a state, so none reads
+    /// [`is_on`] and [`is_ready`] while another stores them.
+    pub fn said() -> std::sync::MutexGuard<'static, ()> {
+        static SAID: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        SAID.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
 
     /// A stand-in pai-tasks on a short path: each line asked, and the
     /// canned answers in turn.
@@ -410,6 +448,7 @@ pub mod tests {
 
     #[test]
     fn each_kind_is_handed_to_pai_tasks_and_its_answer_told() {
+        let _said = said();
         let page = "<!doctype html><p>Soon</p>".repeat(1000);
         let (socket, seen) = tasks(
             "kinds",
@@ -425,6 +464,8 @@ pub mod tests {
                 json!({"request_id": "build-003", "state": "unknown"}),
                 json!({"request_id": "build-004", "state": "done",
                     "files": [{"path": "../etc/passwd", "text": "x"}], "note": ""}),
+                json!({"request_id": "build-005", "state": "done",
+                    "files": [{"path": "index.html", "body": "x"}], "note": ""}),
             ],
         );
         assert_eq!(
@@ -476,7 +517,47 @@ pub mod tests {
             made(&socket, &json!({"request_id": "build-004"})),
             Err(UNREACHED.to_owned())
         );
+        // Its one file with no text: refused, never a panic.
+        assert_eq!(
+            made(&socket, &json!({"request_id": "build-005"})),
+            Err(UNREACHED.to_owned())
+        );
         let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+    }
+
+    /// A reply past what the broker certainly carries is never sent: the
+    /// page in it is told `failed`, `too_large`. One within, as it is.
+    #[test]
+    fn a_page_whose_reply_is_past_a_mebibyte_is_told_too_large() {
+        let reply = |text: &str| {
+            json!({"cmd": "data", "kind": "build.made", "status": "success",
+                "data": {"request_id": "build-big", "state": "done",
+                    "files": [{"path": "index.html", "text": text}], "note": "n"}})
+        };
+        // Plain bytes: the largest page fits.
+        let mut fits = reply(&"a".repeat(MOST_PAGE_BYTES));
+        let was = fits.clone();
+        carried(&mut fits, "build.made");
+        assert_eq!(fits, was);
+        // Quotes escape to two bytes each, control characters to six: past.
+        for text in [
+            "\"".repeat(MOST_PAGE_BYTES),
+            "\u{1}".repeat(MOST_PAGE_BYTES / 2),
+        ] {
+            let mut past = reply(&text);
+            assert!(past.to_string().len() > MOST_REPLY_BYTES);
+            carried(&mut past, "build.made");
+            assert_eq!(
+                past["data"],
+                json!({"request_id": "build-big", "state": "failed", "why": "too_large"})
+            );
+            assert!(past.to_string().len() < 1024);
+        }
+        // Only `build.made`'s page.
+        let mut other = reply(&"\"".repeat(MOST_PAGE_BYTES));
+        let was = other.clone();
+        carried(&mut other, "build.get");
+        assert_eq!(other, was);
     }
 
     /// The largest page, each byte escaped at worst, still fits what is

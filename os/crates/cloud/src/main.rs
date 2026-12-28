@@ -423,7 +423,7 @@ fn main() -> ExitCode {
     if let Some(socket) = &lamp.make_skill {
         pai_cloud::make_skill::watch(socket.clone());
     }
-    // `can` names build.make and build.made only while it is on and ready.
+    // `can` names build.make only while it is on and ready.
     if let Some(socket) = &lamp.page_builds {
         pai_cloud::build::watch(socket.clone());
     }

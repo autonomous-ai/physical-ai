@@ -514,7 +514,7 @@ pub const KINDS: [(&str, Switch); 98] = [
     (crate::build::KINDS[0], BUILD),
     (crate::build::KINDS[1], BUILD),
     (crate::build::KINDS[2], BUILD_MAKE),
-    (crate::build::KINDS[3], BUILD_MAKE),
+    (crate::build::KINDS[3], BUILD),
     (crate::share::KINDS[0], SHARE),
     (crate::share::KINDS[1], SHARE),
     (crate::share::KINDS[2], SHARE),
@@ -579,10 +579,12 @@ const WIFI: Switch = |lamp| lamp.changes().is_some_and(|c| c.wifi_on());
 /// The switch, and a computer to make the skill on (fourteen-P15).
 const MAKE_SKILL: Switch = |lamp| lamp.make_skill().is_some() && lamp.make_skill_ready();
 /// pai-tasks' make socket and the settings change, for `build.set`'s
-/// second answer.
+/// second answer: `build.get`, `build.set`, and `build.made`, so a page
+/// already built is fetched after a switch-off or a missed poll.
 const BUILD: Switch = |lamp| build_part(lamp).is_some();
 /// The part, the owner's switch on, and Hermes ready to build, as
-/// pai-tasks said them last: the same rule as [`MAKE_SKILL`].
+/// pai-tasks said them last: the same rule as [`MAKE_SKILL`], for
+/// `build.make`.
 const BUILD_MAKE: Switch = |lamp| BUILD(lamp) && lamp.page_builds_on() && lamp.page_builds_ready();
 
 /// The build's socket, while `build.set` can be answered twice.
@@ -2517,18 +2519,21 @@ pub mod tests {
             Err(not_here("build.get"))
         );
         lamp.changes = Some(changes());
+        // `build.made` with the part alone: a page already built is still
+        // fetched once switched off or a poll missed.
         let all = ["build.get", "build.set", "build.make", "build.made"];
+        let part = ["build.get", "build.set", "build.made"];
         for (switched, ready, wanted) in [
-            (false, false, &all[..2]),
-            (true, false, &all[..2]),
-            (false, true, &all[..2]),
+            (false, false, &part[..]),
+            (true, false, &part[..]),
+            (false, true, &part[..]),
             (true, true, &all[..]),
         ] {
             lamp.page_builds_on = switched;
             lamp.page_builds_ready = ready;
             assert_eq!(named(&mut lamp), wanted, "on {switched}, ready {ready}");
             assert_eq!(switched && ready, on(&lamp, "build.make"));
-            assert_eq!(switched && ready, on(&lamp, "build.made"));
+            assert!(on(&lamp, "build.made"));
         }
         lamp.page_builds_on = false;
         // Not named, still asked of pai-tasks, here unreached.
@@ -2547,6 +2552,7 @@ pub mod tests {
     /// `error` and `data.why`; then `{"on"}` once kept.
     #[test]
     fn the_owners_build_switch_is_answered_twice_and_refused_on_while_not_ready() {
+        let _said = crate::build::tests::said();
         let (socket, seen) = crate::build::tests::tasks(
             "set",
             vec![
@@ -2600,6 +2606,61 @@ pub mod tests {
         let kept = result(&changes);
         assert_eq!(kept.result, Ok(Some(json!({"on": true}))));
         assert_eq!(kept.reply(&me, "t")["data"], json!({"on": true}));
+        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+    }
+
+    /// `build.made` as it is sent on `fd_channel`: a page within 512 KiB
+    /// whose reply escapes past 1 MiB is told `failed`, `too_large`, in a
+    /// small reply; one within is sent whole.
+    #[test]
+    fn a_built_pages_reply_is_never_past_what_the_broker_carries() {
+        let most = crate::build::MOST_PAGE_BYTES;
+        let done = |id: &str, text: String| {
+            json!({"request_id": id, "state": "done",
+                "files": [{"path": "index.html", "text": text}], "note": "n"})
+        };
+        let (socket, _seen) = crate::build::tests::tasks(
+            "reply",
+            vec![
+                done("build-big", "\"".repeat(most)),
+                done("build-fit", "a".repeat(most)),
+            ],
+        );
+        let mut lamp = Fake {
+            page_builds: Some(socket.clone()),
+            changes: Some(crate::settings::Changes::new(
+                "/nowhere/change.sock",
+                std::time::Duration::from_millis(50),
+            )),
+            ..lamp()
+        };
+        let me = crate::wire::Identity::default();
+        let made = |lamp: &mut Fake, id: &str| {
+            crate::online::reply(
+                &me,
+                lamp,
+                json!({"cmd": "data", "kind": "build.made", "data": {"request_id": id}})
+                    .to_string()
+                    .as_bytes(),
+                "t",
+            )
+            .unwrap()
+        };
+        let big = made(&mut lamp, "build-big");
+        assert!(big.len() < 1024, "{}", big.len());
+        let big: Value = serde_json::from_str(&big).unwrap();
+        assert_eq!(big["status"], "success");
+        assert_eq!(
+            big["data"],
+            json!({"request_id": "build-big", "state": "failed", "why": "too_large"})
+        );
+        let fit = made(&mut lamp, "build-fit");
+        assert!(fit.len() <= crate::build::MOST_REPLY_BYTES);
+        let fit: Value = serde_json::from_str(&fit).unwrap();
+        assert_eq!(
+            fit["data"]["files"][0]["text"].as_str().unwrap().len(),
+            most
+        );
         let _ = std::fs::remove_dir_all(socket.parent().unwrap());
     }
 
