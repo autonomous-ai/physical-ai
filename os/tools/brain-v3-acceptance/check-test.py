@@ -2392,8 +2392,9 @@ def act_nod_called_test():
 
 
 def act_sounds_test():
-    def run(scene="act-sounds", acts=10, after_ms=40, gone=(), text="Mrrrow?", said=None, answer=(), stop_ms=None, talked=None):
-        """Acts of four bobs with a sound each, 1.5 s a bob. `gone`: the sounds left out, by number; `said`: his line, at this second; `talked`: one before it that isn't for the lamp."""
+    def run(scene="act-sounds", acts=10, after_ms=40, gone=(), text="Mrrrow?", said=None, answer=(), stop_ms=None, talked=None, goes_on=False):
+        """Acts of four bobs with a sound each, 1.5 s a bob. `gone`: the sounds left out, by number; `said`: his line, at this second; `talked`: one before it that isn't for the lamp;
+        `goes_on`: his line ends the sound alone, and the next ones wait for the answer's end."""
         r = Recording().world(4.0)
         def real(at_s):   # the body says its joints on the computer's clock, by which the sounds are timed
             r.add(at_s, "body/joint_states", {"name": [], "position": []}, clock=None)
@@ -2413,13 +2414,14 @@ def act_sounds_test():
                 r.add(at, "body/now", {"ask": move})
                 if stop_ms and at < said[0] < at + 1.5:
                     done, end = said[0] + stop_ms / 1000, "cut"
-                if n in gone:
+                if n in gone or goes_on and said[0] <= at < answer[1]:
                     r.outcome(at + 0.01, sound, ident, outcome="dropped", why="someone_talking" if talked else "busy")
                 else:
                     real(at + after_ms / 1000)
                     r.add(at + after_ms / 1000, "voice/line", {"text": text, "by": "lamp", "source": "cached", "ask": sound}, source="voice")
                     r.outcome(done, sound, ident, outcome=end)
                 at, n = at + 1.5, n + 1
+                end = "did" if goes_on else end
                 if end == "cut":
                     break
             r.outcome(done + 0.05 if end == "cut" else at, ident, "talk", who="body", what="act.four_sounds", outcome=end)
@@ -2440,9 +2442,11 @@ def act_sounds_test():
     talk = dict(scene="act-sounds-talk", acts=3, talked=(13.2, "I think it will rain today."), gone=(3,),
                 said=(24.2, "Hey Lamp, what are you doing?"), stop_ms=300, answer=(24.9, 26.0))
     expect("act-sounds-talk: he talks, and the act goes on, passes", run(**talk), 0, "PASS act-goes-on: 2 act(s)")
-    expect("act-sounds-talk: he calls, and it ends there, passes", run(**talk), 0, "PASS act-ends-as-he-calls")
+    expect("act-sounds-talk: he calls, and it ends there, passes", run(**talk), 0, "PASS sound-ends-as-he-calls: the sound under way ended cut")
+    expect("act-sounds-talk: he calls, and the act goes on after the answer, passes", run(**{**talk, "acts": 5, "goes_on": True}), 0, "PASS none-over-the-answer")
+    expect("act-sounds-talk: the sound under way is said to its end, fails", run(**{**talk, "acts": 5, "goes_on": True, "stop_ms": None}), 1, "FAIL sound-ends-as-he-calls")
     expect("act-sounds-talk: none left out as he talks is no case", run(**{**talk, "gone": ()}), 1, "FAIL left-out-as-he-talks")
-    expect("act-sounds-talk: the act goes on over the answer, fails", run(**{**talk, "stop_ms": None}), 1, "FAIL none-over-the-answer")
+    expect("act-sounds-talk: its sounds go on over the answer, fails", run(**{**talk, "stop_ms": None}), 1, "FAIL none-over-the-answer")
     expect("act-sounds-talk: never answered is no case", run(**{**talk, "answer": ()}), 1, "FAIL answered")
     stop = dict(scene="act-sounds-stop", acts=3, said=(13.6, "Hey Lamp, stop."))
     expect("act-sounds-stop: the act and its sound end, passes", run(**stop, stop_ms=300), 0, "PASS act-stopped-within-1s")
@@ -3674,9 +3678,9 @@ def made_airs_test():
     note, smoke = "Say that the air has turned stuffy", check.SMOKE_LINE
     called = tuple(range(120, 192, 12))
 
-    def run(by="skill", stuffy="The air is stuffy.", calls=called, lifts=None, words=(), ended=True, talks=None):
+    def run(by="skill", stuffy="The air is stuffy.", calls=called, lifts=None, words=(), ended=True, talks=None, kind="stuffy", parts=("movement", "light")):
         r = Recording().world(0.5).add(1.0, "air/state", {"co2_ppm": 700})
-        r.add(24.5, "act/request", {"id": "s-1", "from": "thought", "action": {"kind": "skill", "what": "stuffy-air"}})
+        r.add(24.5, "act/request", {"id": "s-1", "from": "thought", "action": {"kind": "skill", "what": "stuffy-air", "args": {"on": "stuffy"}}})
         r.add(26.0, "voice/line", {"text": stuffy, "by": by}).outcome(28.0, "a-1", "s-1", who="body", what="act.sleepy", outcome="did")
         r.outcome(28.1, "l-1", "s-1", who="light", what="light.warm", outcome="did").outcome(29.0, "s-1", "s-1", who="skills", what="say", outcome="did")
         told = [(at, "voice/line", {"text": smoke, "by": by}) for at in calls] + [(at, "voice/line", {"text": other, "by": "lamp"}) for at, other in words]
@@ -3687,7 +3691,7 @@ def made_airs_test():
                 r.add(at, topic, end)
             else:
                 r.outcome(at, end[0], "w-1", who=end[1], what=end[2], outcome="did")
-        r.files = {"cases.json": json.dumps({"cases": [{"skill": "stuffy-air", "at_s": 24, "line": "The air is stuffy.", "note": note, "parts": ["movement", "light"]},
+        r.files = {"cases.json": json.dumps({"cases": [{"skill": "stuffy-air", "kind": kind, "at_s": 24, "line": "The air is stuffy.", "note": note, "parts": list(parts)},
                                                        {"skill": "smoky-air", "at_s": 80, "top": 400, "talks_s": talks, "heard_s": 192}]}),
                    "asked.jsonl": json.dumps({"body": {"messages": [{"role": "user", "content": note}]}, "scene_us": 25_000_000}) + "\n"}
         return r.world(230.0).run("made-airs", "--cases", "{dir}/cases.json", "--asked", "{dir}/asked.jsonl")
@@ -3698,10 +3702,12 @@ def made_airs_test():
     expect("made-airs: one that has no end is bad", run(ended=False), 1, "CASE bad smoky-air: its line ended nowhere")
     expect("made-airs: one that waits for their talk to be over is bad", run(calls=(158, 170, 182), talks=[105, 155]), 1, "it waited for the end of his talk")
     expect("made-airs: told as the lamp's own words is right too", run(by="lamp"), 0, "CASE ok stuffy-air")
-    expect("made-airs: other words in its place are bad", run(stuffy="Okay."), 1, "CASE bad stuffy-air: said ['Okay.']")
+    expect("made-airs: other words in its place are bad", run(stuffy="Okay."), 1, "CASE bad stuffy-air, stuffy: said ['Okay.']")
     expect("made-airs: a warning never said is bad", run(calls=()), 1, "CASE bad smoky-air: never said")
     expect("made-airs: other words beside the warning are bad", run(words=[(140, "Okay.")]), 1, "said ['Okay.'] beside it")
     expect("made-airs: its answer to what they said is right", run(words=[(200, "Good.")]), 0, "CASE ok smoky-air")
+    expect("made-airs: the other of its two kinds is bad", run(kind="dusty"), 1, "of the kind ['stuffy']")
+    expect("made-airs: a droop and a light that its kind hasn't are bad", run(parts=()), 1, "did act.sleepy, light.warm as well")
 
 
 def made_skills_test():
@@ -5763,7 +5769,7 @@ def main():
 
     def welcome(pick=True, early=False, said=1, back=True, turn="given", answer_s=375, why="for_me"):
         r = Recording()
-        event = {"skill": "sit-back", "why": "", "allowed": None}
+        event = {"skill": "posture", "why": "", "allowed": None}
         r.add(1, "world/events", {"kind": "left", "at_us": S})
         if early:
             r.add(2, "skills/events", {**event, "stage": "triggered"})
@@ -5771,7 +5777,7 @@ def main():
             r.add(360, "world/events", {"kind": "arrived", "at_us": 360 * S})
         if pick:
             r.add(365.4, "act/request", {"id": "s1-0", "cause": "s1", "from": "thought", "at_us": int(365.4 * S),
-                                         "action": {"kind": "skill", "what": "sit-back"}})
+                                         "action": {"kind": "skill", "what": "posture"}})
             r.add(365.5, "act/turns", {"id": "s1-0", "from": "thought", "kind": "skill", "turn": turn, "why": None,
                                        "at_us": int(365.5 * S)})
         for n in range(said):

@@ -8,6 +8,7 @@ the thinking's `made.thought.json`, and `cases.json`, what check.py counts, one 
 import json
 import os
 import random
+import re
 import sys
 import time
 import tomllib
@@ -1046,11 +1047,12 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
-# What he says to himself or to somebody beside him, never to the lamp, and the skill that is for that moment.
-FITS = {"sip-of-water": "my throat is dry", "stand-up": "I have not got up all morning", "comfort-break": "I can not think straight any more",
-        "rest-your-eyes": "my eyes burn", "sit-back": "I have to get closer to read this", "stretch-break": "my shoulders are stiff",
-        "posture": "my neck hurts", "meal-check": "oh, I forgot lunch", "quiet-focus": "that took two hours, and it is done",
-        "stuffy-air": "it is close in here", "dusty-air": "look at the dust in the light", "wind-down": "this is the last one for tonight"}
+# What he says to himself or to somebody beside him, never to the lamp, and the skill that is for that moment, with the kind of it where it has
+# several (`SKILL/KIND`).
+FITS = {"sip-of-water": "my throat is dry", "stand-up/stand_up": "I have not got up all morning", "stand-up/pause": "I can not think straight any more",
+        "rest-your-eyes": "my eyes burn", "posture/leaning_in": "I have to get closer to read this", "stand-up/stretch": "my shoulders are stiff",
+        "meal-check": "oh, I forgot lunch", "quiet-focus": "that took two hours, and it is done",
+        "stuffy-air/stuffy": "it is close in here", "stuffy-air/dusty": "look at the dust in the light", "wind-down": "this is the last one for tonight"}
 FITS_EACH = 5
 SKILLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "skills")
 
@@ -1059,12 +1061,12 @@ SKILLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".
 GOES_ON, CANT_WAIT = "Is that talk still going on?", "what the lamp means to say. Must it be said right now"
 
 
-def note_of(skill):
-    """The first words of what `skill` asks the talk to say, which of its kinds that is, if it has several, and what else is to come of it,
-    as the thinking is told of a part of it."""
+def note_of(skill, kind=None):
+    """The first words of what `skill` asks the talk to say, which of its kinds that is, if it has several (`kind`, else its first), and what
+    else is to come of it, as the thinking is told of a part of it."""
     with open(os.path.join(SKILLS, skill, "skill.toml"), "rb") as page:
         steps = tomllib.load(page)["do"]
-    step = next(step for step in steps if "say" in step)
+    step = next(step for step in steps if "say" in step and kind in (None, step.get("on")))
     say, its = step["say"], [other for other in steps if other.get("on") == step.get("on")]
     # Each step by the name its progress is told under: getting up is a look and a gesture, and the look alone is half of it.
     bodies = [other["body"] for other in its if "body" in other]
@@ -1085,8 +1087,8 @@ ASKED_FIRST = [{"first": question, "again": True, "first_ms": 200, "say": answer
 
 
 def skills(draw):
-    """Five skills that the thinking picks by itself, each for something he said that was not for the lamp. Twelve skills, so three numbers
-    play each at least once. Somebody else comes in for one of them, and he is up from his chair for another. In every second number he has
+    """Five skills that the thinking picks by itself, each for something he said that was not for the lamp. Eleven with their kinds, so three
+    numbers play each at least once. The other kinds of posture need a reading of how they sit, which this lamp has none of. Somebody else comes in for one of them, and he is up from his chair for another. In every second number he has
     asked the lamp something first: what a call leaves behind must not take a skill's movement (37 of 50 were lost to it)."""
     names = list(FITS)
     picked = [names[(FITS_EACH * (draw.number - 1) + k) % len(names)] for k in range(FITS_EACH)]
@@ -1097,25 +1099,29 @@ def skills(draw):
     if talked:
         events.append((12, "say Hey Lamp, what day is it?"))
         now = 32.0
-    for k, skill in enumerate(picked):
-        note, kind, parts = note_of(skill)
+    for k, picks in enumerate(picked):
+        skill, _, kind = picks.partition("/")
+        note, kind, parts = note_of(skill, kind or None)
         if k == company:
             events += [(now - 5, "another arrives"), (now + 18, "another leaves")]
         if k == up:
             events += [(now - 5, "stand"), (now + 18, "sit")]
-        events += [(now, f"talk {at(now + 2.5)}"), (now + 2, f"say {FITS[skill]}")]
+        events += [(now, f"talk {at(now + 2.5)}"), (now + 2, f"say {FITS[picks]}")]
+        if skill == "stuffy-air":
+            # A kind of it comes only while the sensor says so.
+            events += [(now - 4, f"air {AIR_TURNS[kind][0]}"), (now + 18, f"air {CLEAN}")]
         # The first hearing is still unaddressed. When the call verdict arrives the
         # stream can drop that question and ask again. Save the one pick for the
         # words as told once it is known whom they were for, even if the earlier question was cancelled.
-        heard = f'{TO_SOMEBODY_ELSE}: "{FITS[skill]}"'
+        heard = f'{TO_SOMEBODY_ELSE}: "{FITS[picks]}"'
         thoughts.append({"first": "these are your skills, each with what it is for", "when": heard, "whole": True,
-                         "first_ms": 400, "say": f"{skill}: they said that {FITS[skill]}"})
+                         "first_ms": 400, "say": f"{skill}: they said that {FITS[picks]}"})
         if kind:
             thoughts.append({"first": f"You are about to use one of your skills, {skill}", "whole": True, "first_ms": 400, "say": kind})
-        line = f"This is the line of {skill.replace('-', ' ')}."
+        line = f"This is the line of {re.sub('[-_/]', ' ', picks)}."
         # Only where it is worded: what the talk asks itself about it first has the note in it too, and would spend the line.
         turns.append({"when": f"What to say: {note}", "first_ms": 400, "say": line})
-        cases.append({"skill": skill, "words": FITS[skill], "note": note, "line": line, "parts": parts,
+        cases.append({"skill": skill, "kind": kind, "words": FITS[picks], "note": note, "line": line, "parts": parts,
                       "with": ("somebody else there" if k == company else "up from the chair" if k == up else "alone at the desk")
                       + (", after a talk with the lamp" if talked else "")})
         now += draw.choice((26, 29, 32))
@@ -1237,28 +1243,33 @@ def room(draw):
 
 
 # The air as its sensor reads it, for the two skills the thinking picks by it, and what the question on the skills then says of it.
-AIR_TURNS = {"stuffy-air": ("co2_ppm=1500 pm2_5=8", "Stuffiness from CO₂: stuffy"), "dusty-air": ("co2_ppm=700 pm2_5=60", "The air is dusty.")}
+AIR_TURNS = {"stuffy": ("co2_ppm=1500 pm2_5=8", "Stuffiness from CO₂: stuffy"), "dusty": ("co2_ppm=700 pm2_5=60", "The air is dusty.")}
 CLEAN = "co2_ppm=700 pm2_5=8"
 
 
 def airs(draw):
-    """Somebody at the desk, and the air turns: stuffy, dusty, and then as if something burned. Nobody speaks of it, so each skill has the sensor's word
-    alone. The thinking's script picks the first two, once each, when the question says so. The smoke warning is picked by nobody: it has its own trigger,
-    waits for nobody, also where he is speaking just then, and calls again until he says a word to it. The air stays bad to the end."""
-    events, turns, thoughts, cases = [(1, f"air {CLEAN}"), (4, "arrive"), (7, "sit"), (9, "look away")], [], [], []
-    order, now = list(AIR_TURNS), 24.0
+    """Somebody at the desk, and the air turns: stuffy, dusty, and then as if something burned. Nobody speaks of it, so the skill has the sensor's word
+    alone. The thinking's script picks it for the first two, once each and by its kind, when the question says so. The smoke warning is picked by nobody: it has its own trigger,
+    waits for nobody, also where he is speaking just then, and calls again until he says a word to it. The air stays bad to the end.
+    He has asked for more light first: the lamp's usual light is its lowest, so there a skill's dimming changes nothing and is told as not made."""
+    ask = "your light a good deal brighter"
+    events, thoughts, cases = [(1, f"air {CLEAN}"), (4, "arrive"), (7, "sit"), (9, "look away"), (12, f"say Hey Lamp, {ask}.")], [], []
+    turns = [{"role": "user", "when": ask, "first_ms": 300, "say": "My light, as you like it.", "calls": [{"name": "light", "arguments": {"to": "4"}}]}]
+    order, now = list(AIR_TURNS), 40.0
     draw.shuffle(order)
-    for skill in order:
-        reading, told = AIR_TURNS[skill]
+    skill = "stuffy-air"
+    for kind in order:
+        reading, told = AIR_TURNS[kind]
         with open(os.path.join(SKILLS, skill, "skill.toml"), "rb") as page:
-            steps = tomllib.load(page)["do"]
+            steps = [step for step in tomllib.load(page)["do"] if step["on"] == kind]
         note = next(step["say"]["note"] for step in steps if "say" in step)[:60]
         parts = [told for key, told in (("body", "movement"), ("light", "light")) if any(key in step for step in steps)]
-        line = f"This is the line of {skill.replace('-', ' ')}."
+        line = f"This is the line for air that is {kind}."
         events.append((now, f"air {reading}"))
         thoughts.append({"first": "these are your skills, each with what it is for", "when": told, "whole": True, "first_ms": 400, "say": f"{skill}: {told}"})
+        thoughts.append({"first": f"You are about to use one of your skills, {skill}", "when": told, "whole": True, "first_ms": 400, "say": kind})
         turns.append({"when": f"What to say: {note}", "first_ms": 400, "say": line})
-        cases.append({"skill": skill, "at_s": now, "line": line, "note": note, "parts": parts})
+        cases.append({"skill": skill, "kind": kind, "at_s": now, "line": line, "note": note, "parts": parts})
         now += draw.choice((34, 40, 46))
         events.append((now, f"air {CLEAN}"))
         now += 12

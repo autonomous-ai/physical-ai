@@ -214,8 +214,8 @@ the voice's loop
 The PM readings inform two skills (#1684, `docs/skills.md`). Smoky air
 (`skills/smoky-air`), installed but off until measured
 (`install::PRODUCT_SKILLS_OFF`), says one exact line when PM2.5 jumps by
-100 µg/m³ within three minutes to 150 or more. Dusty air
-(`skills/dusty-air`) is available separately. Its `when` sentence asks
+100 µg/m³ within three minutes to 150 or more. Stuffy air
+(`skills/stuffy-air`) speaks of dust too. Its `when` sentence asks
 the thinking to pick a useful moment for somebody at the desk. The world
 passes on the sensor's word for dust independently of CO2. A dust reading
 alone starts no speech and there is no dust timer or shared pause.
@@ -226,16 +226,16 @@ which fresh flame makes.
 
 Their words never say fire, alarm or smoke alarm: Smoky air's line is
 "The air reads like smoke. If something's burning, please check it.", and
-Dusty air asks for one short sentence about the fine dust at the desk.
+Stuffy air asks for one short sentence about the fine dust at the desk.
 Neither has a `[stop]`, so a passing "stop"
 said to the lamp cannot snooze them (#1837's P3). Smoky air's numbers are
 provisional: four of its cases (kettle steam, toast, a candle blown
 out, a match) are placeholders, to be replaced by the real recording
 (#1684), and the numbers are set again from those traces.
 
-### Smoky air and Dusty air on a trial lamp
+### Smoky air on a trial lamp
 
-Smoky air is off unless put on. Dusty air is available separately.
+Smoky air is off unless put on.
 `lamp-update install` and a round write it disabled, `enabled = false`
 above its `skill.toml` (`install::PRODUCT_SKILLS_OFF`), and there is no
 switch to turn on. It says `kind = "core"`, so `pai-skills install`
@@ -266,7 +266,7 @@ not recordings.
 **In the tests** (`cargo test -p pai-skills air_traces`) each is replayed
 through both shipped skills in virtual time. With the present numbers:
 
-| Trace | Smoky air | Dusty air |
+| Trace | Smoky air | Stuffy air, dust |
 |---|---|---|
 | Smoke: 12 µg/m³ up to 480 within a minute, 5 minutes there | Speaks once, 230 s in | No sensor trigger |
 | Dust: up to 180 over 20 minutes, 65 minutes there | Nothing | No sensor trigger |
