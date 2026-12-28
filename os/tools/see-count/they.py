@@ -29,12 +29,28 @@ HERE = pathlib.Path(__file__).resolve().parent
 SOURCE = (HERE.parents[1] / "crates/mind/src/see.rs").read_text(encoding="utf-8")
 FACT = json.loads('"' + re.search(r'(?m)^\s*"somebody": "((?:[^"\\]|\\.)*)",$', SOURCE)[1] + '"')
 WAYS = ("Hey Lamp, who is that over there?", "Hey Lamp, tell me who you see.", "Hey Lamp, what's going on over there?")
+# The same photos at their authors' pages: the other address refused all of them on the counting Mac (28 Dec, 19:48), and ten photos became two.
+THERE = {
+    "doing-drink": ("162/351842817_7945eefdf3_z.jpg", "14d5c0a960acb27ebd5355413a0a58a11848c671e91e8aeb12d5805e88c06c45"),
+    "doing-eat": ("2603/5768196388_909a473b91_z.jpg", "c79d8418e195973c4584c6dda3b4447cb51584c9bf043d93739bb98c8399b78e"),
+    "doing-read": ("2615/4240056336_88670d07eb_b.jpg", "d79c174b8d33556f5038a3c73b15c797c450d328af75b1c0a10a0a9223cb4e80"),
+    "doing-violin": ("2741/4252395282_d0c00e303f_b.jpg", "4cdd8d2a7e2dee8f3657596320e53c7946f909fa1b855ae7ca63e185a5c79b50"),
+    "doing-piano": ("5512/10019561865_7041390b03_b.jpg", "3d8d5de6c91d86dd3565fa712c9b8b5ed7e00b50440af38470d6c707fa8cc890"),
+    "doing-cook": ("5254/5459936916_579f949560_b.jpg", "612305a451ea0d373db2412471d4ac0c2f7ff009dd0a78f395bfd874888a357d"),
+    "doing-chess": ("7247/7858820626_abfb7590c0_c.jpg", "914477ae9fd8569f9cf0d6ce135a754fd9350d140fe0227451f91e6862a7722a"),
+    "doing-write": ("8627/15730146463_0cb11ef288_b.jpg", "0a535b76fc4887ff8a6e7e12adea4b1aefb87391ae610c452281770b6f4ba7e3"),
+    "colour-chair": ("1312/886733713_488a345237_b.jpg", "dd1c70a9a24caf6ef2346cd82fd6e4b0972478307e46d85e454b7032981ce91c"),
+}
 SAYS = re.compile(r"\b(man|men|woman|women|boys?|girls?|guys?|lady|ladies|gentlem[ae]n|he|she|him|his|her|hers|himself|herself)\b", re.I)
 PEOPLE = re.compile(r"\b(someone|somebody|person|people|they|them|their|anybody|nobody)\b", re.I)
 
 
 def rows():
     all_of = json.loads((HERE / "questions.json").read_text(encoding="utf-8"))
+    for one in all_of:
+        if one["id"] in THERE:
+            at, whole = THERE[one["id"]]
+            one["picture"] |= {"url": "https://live.staticflickr.com/" + at, "sha256": whole}
     seen = [one for one in all_of if one["kind"] == "doing" and one["people"]]
     without = [one for one in all_of if one["kind"] == "colour" and not one["people"]][:6]
     return [("people", one, way) for one in seen for way in WAYS] + [("none there", one, WAYS[2]) for one in without]
@@ -60,13 +76,16 @@ def main():
         return
     folder, used, late, done = pathlib.Path(tempfile.mkdtemp(prefix="they-")), {"calls": 0, "in": 0, "out": 0}, 0, []
     heads = {"Content-Type": "application/json", "User-Agent": "brain-counts/1.0", "Authorization": "Bearer " + os.environ["LOOK_READ_KEY"]}
+    seen = {}
+    for one in {one["id"]: one for _, one, _ in rows()}.values():
+        try:
+            seen[one["id"]] = pictures.as_the_lamp_sees(one, folder, longest=1280)[0]
+        except (OSError, ValueError) as error:
+            sys.exit(f"nothing asked: no picture for {one['id']}: {error}")
+    print(len(seen), "photos are there", flush=True)
     with open(sys.argv[1], "w", encoding="utf-8") as out:
         for kind, one, way in rows():
-            try:
-                jpeg, _ = pictures.as_the_lamp_sees(one, folder, longest=1280)
-            except (OSError, ValueError) as error:
-                print("no picture:", one["id"], type(error).__name__, flush=True)
-                continue
+            jpeg = seen[one["id"]]
             for fact in (False, True):
                 request = urllib.request.Request(os.environ["LOOK_READ_URL"], json.dumps(asked(second, way, jpeg, fact)).encode(), heads)
                 try:
