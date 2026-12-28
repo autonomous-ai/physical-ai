@@ -1,0 +1,24 @@
+
+the judge had no answer: 14. It names one that leaves no act in the record, so nobody can tell: 41, see 21, web_search 12, remind_when 3, remember 2, not_any_more 1, the_calendar 1, from_now_on 1
+
+345 answers judged, said and not done: 12
+
+| time | missing | called with it | its look back did | counts on it? | the next line for it, s after | line |
+|---|---|---|---|---|---:|---|
+| 28 01:17:14 | light | – | – | yes | 10 | 7ade5ed41-line-186 |
+| 28 02:34:12 | light | body move tilt | – | yes | 13 | b3e4a0b4d-line-126 |
+| 28 03:09:22 | turn_skills | body move curious | – | no | 13 | 554f7eb941-line-80 |
+| 28 03:17:00 | turn_skills | – | – | yes | 6 | 54f7eb941-line-119 |
+| 28 03:17:26 | turn_skills | – | – | yes | 73 | 54f7eb941-line-123 |
+| 28 03:19:45 | set_reminder | body move nod, body move nod | schedule list_reminders | yes | 10 | 54f7eb941-line-129 |
+| 28 03:21:42 | cancel_reminder | body move nod | – | yes | 5 | 54f7eb941-line-144 |
+| 28 03:42:32 | start_skill | body move curious, body move tilt | – | yes | 12 | 54f7eb941-line-263 |
+| 28 03:44:17 | start_skill | tasks run not_there, body move droop | – | no | 14 | 54f7eb941-line-266 |
+| 28 03:49:35 | set_setting | body move nod | skills run guard-mode | yes | 13 | 54f7eb941-line-294 |
+| 28 05:55:04 | set_setting | – | – | yes | 7 | 54f7eb941-line-786 |
+| 28 06:06:25 | set_setting | – | – | yes | 6 | 54f7eb941-line-874 |
+
+missing: turn_skills 3, set_setting 3, light 2, start_skill 2, set_reminder 1, cancel_reminder 1
+
+asked: yes 10, no 2
+{'calls': 103, 'tokens in': 44250, 'tokens out': 271667}
