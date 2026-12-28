@@ -50,7 +50,8 @@ def differences(folder, since, until):
         elif row.get("by") != "stream":
             continue
         elif what == "facts":
-            worlds[name] = where(of(row, "words", "world") or {})
+            world = of(row, "words", "world") or {}
+            worlds[name] = where(world), of(world, "room") == "busy"
         elif what == "asked" and row["facts"].get("round") == 1 and row["facts"].get("cause") in ("clock", "change"):
             messages, at = of(row, "words", "messages") or [], row["at_ms"]
             now = what_is_new.changes(told(messages[-1].get("content"), parts) or "") if messages else set()
@@ -59,9 +60,9 @@ def differences(folder, since, until):
                 before.popleft()
             kinds = [kind(text, [one for _, one in before]) for text in sorted(fresh)]
             before.extend((at, words(text)) for text in fresh)
-            asked[name] = (at, worlds.pop(name, None), kinds)
+            asked[name] = (at, *worlds.pop(name, (None, False)), kinds)
         elif what == "answered" and name in asked:
-            at, place, kinds = asked.pop(name)
+            at, place, busy, kinds = asked.pop(name)
             wished = wishes(of(row, "words", "text"))
             if wished is None or not since <= at < until:
                 continue
@@ -70,14 +71,14 @@ def differences(folder, since, until):
             last = (at, place)
             if place == "in the room" and kinds:
                 new = others.get(at, set()) & what_is_new.WAYS[what_is_new.BUILT]
-                out.append((kinds, any(one in MOVES for one in wished), new <= {"the picture"}))
+                out.append((kinds, any(one in MOVES for one in wished), new <= {"the picture"}, busy))
     return out, hours
 
 
 def show(found, hours):
     hours = max(hours, 1e-9)
     sums = collections.Counter()
-    for kinds, moved, alone in found:
+    for kinds, moved, alone, busy in found:
         # One with a difference told for the first time counts as that, and one about a thing as that.
         first = "for the first time" if any(one[0] == "for the first time" for one in kinds) else "again"
         whom = next(whom for whom in WHOM if any(one[1] == whom for one in kinds))
@@ -85,10 +86,11 @@ def show(found, hours):
             sums[key] += 1
             sums[key, "moved"] += moved
             sums[key, "alone"] += alone
-    print(f"in the room, {60 * hours:.0f} min\n\n| told as different | | thoughts an hour | of 100 | wished a move, of 100 | nothing else was new, an hour |\n|---|---|---:|---:|---:|---:|")
+            sums[key, "busy"] += alone and busy
+    print(f"in the room, {60 * hours:.0f} min\n\n| told as different | | thoughts an hour | of 100 | wished a move, of 100 | nothing else was new, an hour | and the room is busy, an hour |\n|---|---|---:|---:|---:|---:|---:|")
     for key in [(first, whom) for first in ("for the first time", "again") for whom in WHOM] + [("all", "")]:
         n = sums[key]
-        print(f"| {key[0]} | {key[1]} | {n / hours:.0f} | {100 * n / max(len(found), 1):.0f} | {100 * sums[key, 'moved'] / n if n else 0:.0f} | {sums[key, 'alone'] / hours:.0f} |")
+        print(f"| {key[0]} | {key[1]} | {n / hours:.0f} | {100 * n / max(len(found), 1):.0f} | {100 * sums[key, 'moved'] / n if n else 0:.0f} | {sums[key, 'alone'] / hours:.0f} | {sums[key, 'busy'] / hours:.0f} |")
     return sums
 
 
@@ -102,14 +104,14 @@ def test():
     day = []
     for n, (text, act) in enumerate((("", ""), (saw.format("a red cup near the lamp"), "\n- act: nod"), (saw.format("a red cup near the lamp"), ""), (saw.format("no red cup near lamp"), ""), (saw.format("his hand on the table"), "\n- look: left"))):
         ask = {"by": "stream", "id": f"s-{n}", "at_ms": 1_000 * n}
-        day += [{**ask, "what": "facts", "words": {"world": {"people_in_view": 1}}}, {**ask, "what": "asked", "facts": {"round": 1, "cause": "clock"}, "words": {"messages": [{"role": "user", "content": text}]}},
+        day += [{**ask, "what": "facts", "words": {"world": {"people_in_view": 1, "room": "busy" if n == 4 else "quiet"}}}, {**ask, "what": "asked", "facts": {"round": 1, "cause": "clock"}, "words": {"messages": [{"role": "user", "content": text}]}},
                 {**ask, "what": "answered", "facts": {"ended": "whole"}, "words": {"text": "seeing: x\nactions:" + (act or " none")}}]
     with tempfile.TemporaryDirectory() as folder:
         pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, day)))
         found, hours = differences(folder, 0, 10_000)
     sums = show(found, hours)
     assert (sums["all", ""], sums["for the first time", "a thing or the light"], sums["for the first time", "somebody sits otherwise"], sums[("all", ""), "moved"]) == (3, 1, 1, 2), sums
-    assert sums["again", "a thing or the light"] == 1 and sums[("all", ""), "alone"] == 3, sums
+    assert sums["again", "a thing or the light"] == 1 and sums[("all", ""), "alone"] == 3 and sums[("all", ""), "busy"] == 1, sums
 
 
 def main():
