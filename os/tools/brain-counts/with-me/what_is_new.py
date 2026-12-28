@@ -78,7 +78,9 @@ def thoughts(folder, since, until):
             if now - seen:
                 new.add("the picture")
             last_n, seen = newest, now
-            if of(world, "here", "someone") is False:
+            # As `View::nobody_here` has it: nobody at the lamp, and nobody in view either. Until 02:45 on 29 December the second half was missing here,
+            # and "nobody is there" was counted in two thirds of a day among people.
+            if of(world, "here", "someone") is False and not (world.get("people_in_view") or 0):
                 new.add("nobody is there, says the world")
                 if of(world, "room") == "busy":
                     new.add("and the room is busy")
