@@ -77,12 +77,14 @@ impl Lately {
         let groups = grouped(&self.heard);
         let numbers = self.numbers(&groups, now_us);
         let voices: Vec<Voice> = groups.iter().map(|group| self.voice_of(group)).collect();
+        // As they were told until now: a number that is only given up for another is still somebody's here.
+        let held: BTreeSet<u64> = self.heard.iter().filter_map(|heard| heard.voice).collect();
         let mut whose = Whose::default();
         let last = self.heard.len() - 1;
         for (own, group) in groups.iter().enumerate() {
             let voice = numbers[own];
             for &at in group {
-                let beside = self.beside(at, own, &voices, &numbers);
+                let beside = self.beside(at, own, &voices, &numbers, &held);
                 let heard = &mut self.heard[at];
                 let before = std::mem::replace(&mut heard.voice, voice);
                 if at == last {
@@ -107,6 +109,7 @@ impl Lately {
         own: usize,
         voices: &[Voice],
         numbers: &[Option<u64>],
+        held: &BTreeSet<u64>,
     ) -> Option<Vec<u64>> {
         numbers[own]?;
         let heard = &self.heard[at];
@@ -117,7 +120,7 @@ impl Lately {
         let both = known.filter(|(_, voice)| heard.is_of_both(&alone, voice));
         // A voice none of whose lines is held any more takes nothing back: that it isn't in this one is no longer known.
         let gone = heard.beside.iter().flatten().copied();
-        let gone = gone.filter(|before| !numbers.contains(&Some(*before)));
+        let gone = gone.filter(|before| !held.contains(before));
         Some(gone.chain(both.map(|(number, _)| number)).collect())
     }
 
@@ -340,6 +343,28 @@ mod tests {
         let short = said(2, 6, 0.6).iter().map(|one| one * 0.7).collect();
         let short = known().hear("short", short, 200).beside;
         assert_eq!(short, [("short".to_owned(), Vec::new())]);
+    }
+
+    /// Two numbers turn out to be one person's, whose lines are all still held: the piece is theirs alone then, and that is told.
+    /// The number they gave up isn't a voice that has dropped off.
+    #[test]
+    fn a_number_given_up_for_another_is_taken_back() {
+        let mut lately = Lately::default();
+        for line in 0..12 {
+            lately.hear(
+                &line.to_string(),
+                said(1 + line % 2, line, 0.6),
+                100 + line as u64,
+            );
+        }
+        // As while two of the second voice's lines still stood apart, under a number of their own.
+        for at in [1, 3] {
+            lately.heard[at].voice = Some(999);
+        }
+        lately.heard[5].beside = Some(vec![999]);
+        let more = lately.hear("more", said(2, 40, 0.6), 300);
+        assert!(more.beside.contains(&("5".to_owned(), vec![])), "{more:?}");
+        assert_eq!(lately.heard[5].beside, Some(vec![]));
     }
 
     /// The caller's lines drop off the list as the other talks on. That theirs was in it, too, isn't taken back by that, nor told
