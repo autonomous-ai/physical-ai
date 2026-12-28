@@ -6,7 +6,10 @@ use futures_util::stream;
 use reqwest::{Body, header::HeaderValue};
 use std::{
     io,
-    sync::{Arc, OnceLock},
+    sync::{
+        Arc, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -113,6 +116,8 @@ pub struct Whole {
     pub(crate) address: Address,
     client: reqwest::Client,
     service: Service,
+    /// Nobody has spoken to the sleeping lamp yet: no sound goes out from any of its clones.
+    stays_here: Arc<AtomicBool>,
 }
 
 impl Whole {
@@ -132,7 +137,13 @@ impl Whole {
             address: Address::default(),
             client,
             service: service.clone(),
+            stays_here: Arc::default(),
         })
+    }
+
+    /// Whether sound stays on the lamp for now. Asked at the one place where it would leave.
+    pub fn stays_here(&self, stays: bool) {
+        self.stays_here.store(stays, Ordering::Relaxed);
     }
 
     /// The words of `sound`, 16 kHz mono: none when it was read and there were none in it. The nearer
@@ -171,6 +182,9 @@ impl Whole {
         took: &Arc<Took>,
     ) -> io::Result<Option<String>> {
         let failed = |why: &str| io::Error::other(format!("speech to text, a whole line: {why}"));
+        if self.stays_here.load(Ordering::Relaxed) {
+            return Err(failed("asleep, nothing is read outside"));
+        }
         let sound = wav(sound)?;
         let asked = (self.client.post(url(service)?))
             .header("authorization", signed(service)?)

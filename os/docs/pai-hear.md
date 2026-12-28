@@ -88,6 +88,22 @@ doesn't tell its last words, is a live reading that failed, as in 6. Each time i
 been asked again. Only the relay's own address gives way to it, never one the settings pin elsewhere. How a program
 reads `relay/near` and leaves a server that failed is one piece for all three that use it (`pai_ipc::near`).
 
+## Asleep
+
+Something like its name opens a sleeping lamp's ears (`gate/senses`, `like_its_name`, [0.543](contract/0.543.md)). What was said until then
+comes from `pai-name` (`hearing/its_name`, [asleep.rs](../crates/hear/src/asleep.rs)) and is heard first; the microphone's sound waits for
+it, for 1 s at most. So "Hey Lamp" alone is a line, too. **Until a line was for the lamp, only the room's own reader hears it:** the lock is
+in the one place where sound would leave to be read whole (`Whole::stays_here`), and no connection to the better reader is chosen. After a
+settled "for the lamp" that is no stop, the line is read again as any.
+
+## Asleep
+
+Something like its name opens a sleeping lamp's ears (`gate/senses`, `like_its_name`, [0.543](contract/0.543.md)). What was said until then
+comes from `pai-name` (`hearing/its_name`, [asleep.rs](../crates/hear/src/asleep.rs)) and is heard first; the microphone's sound waits for
+it, for 1 s at most. So "Hey Lamp" alone is a line, too. **Until a line was for the lamp, only the room's own reader hears it:** the lock is
+in the one place where sound would leave to be read whole (`Whole::stays_here`), and no connection to the better reader is chosen. After a
+settled "for the lamp" that is no stop, the line is read again as any.
+
 ## Called beside a radio, or while others talk
 
 Then the line is open since before the call and grows quiet for nobody, so no pause ends what the caller says (contract
