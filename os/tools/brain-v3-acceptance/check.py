@@ -2811,10 +2811,15 @@ def scene_due_no_model(messages, report, args, requests):
         report.check(len(told) == 1, f"told-once-{name}", f"told {len(told)} time(s)" + (f", {late:.1f} s after it was due" if told else ""))
         if told:
             report.check(0 <= late <= 10, f"told-soon-{name}", f"its words began {late:.1f} s after it was due")
-    wrong = any("timer is done" in low(m) for m in named["stretch"])
-    report.check(not wrong, "says-what-for", "what they wanted to be told of is called a timer that is done" if wrong else "what they wanted to be told of isn't called a timer")
-    unlike = [m for m in named["rice"] if "timer is done" not in low(m) and re.sub(r"\W", "", low(m)) != "rice"] + [m for m in bare if "timer is done" not in low(m)]
-    report.check(not unlike, "says-a-timer", f"{len(unlike)} of the timers' lines neither say that a timer is done nor are its name alone" if unlike else "both timers are timers that are done, or the name alone")
+    # The lamp's own fixed words for it and nothing else, and all of them heard: a talk that was cut is told whole on `voice/line`.
+    words = lambda m: re.sub(r"\W+", " ", really_said(messages, m).lower()).strip()
+    unlike = lambda those, wanted: [m for m in those if m.payload.get("by") != "skill" or m.payload.get("app") not in (None, "mind") or words(m) not in wanted]
+    wish = unlike(named["stretch"], ("stretch", "you have a reminder stretch"))
+    report.check(not wish, "says-what-for", "what they wanted to be told of is called a timer, or wasn't said whole in the lamp's own words" if wish
+                 else "what they wanted to be told of is said whole, and isn't called a timer")
+    timers = unlike(named["rice"], ("rice", "your timer is done rice")) + unlike(bare, ("your timer is done",))
+    report.check(not timers, "says-a-timer", f"{len(timers)} of the timers' lines aren't the lamp's own words for it, said whole" if timers
+                 else "both timers are said whole: that a timer is done, or the name alone")
     legs = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and "eight legs" in low(m)] if last else []
     report.check(len(legs) == 1, "answered-after", f"the question after it was answered {len(legs)} time(s)")
 
