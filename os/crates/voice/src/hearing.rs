@@ -274,6 +274,7 @@ impl Hearing {
                     since_us: waiting.since_us,
                     request: Some(request),
                     words: Some(any_words(text)),
+                    began_after: false,
                 });
             }
         } else if text.trim().is_empty() {
@@ -453,6 +454,7 @@ impl Hearing {
                 since_us: open.since_us,
                 request: Some(open.request),
                 words: None,
+                began_after: false,
             });
         }
     }
@@ -518,6 +520,7 @@ impl Hearing {
             since_us,
             request: Some(open.request),
             words,
+            began_after: false,
         });
         let for_ms = open.spoken_at.saturating_sub(open.start_us) / 1_000;
         self.wait(Waiting {

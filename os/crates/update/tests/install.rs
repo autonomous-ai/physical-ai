@@ -3564,13 +3564,7 @@ fn every_skill_folder_is_in_the_product_or_says_why_not() {
 }
 
 /// Trial folders stay available to the development harness only.
-const PARKED: &[&str] = &[
-    "posture",
-    "light-out",
-    "smoky-air",
-    "room-temperature",
-    "room-humidity",
-];
+const PARKED: &[&str] = &["light-out", "smoky-air"];
 
 #[test]
 fn the_product_skills_are_exactly_the_unparked_core_skills() {
@@ -3761,9 +3755,9 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     assert!(
         installed
             .iter()
-            .any(|skill| skill.name == "sit-back" && skill.enabled)
+            .any(|skill| skill.name == "posture" && skill.enabled)
     );
-    assert!(!root.join("posture").exists());
+    assert!(!root.join("sit-back").exists());
     let bedtime = installed
         .iter()
         .find(|skill| skill.name == "bedtime-morning")

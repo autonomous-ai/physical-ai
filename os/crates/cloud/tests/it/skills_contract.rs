@@ -44,7 +44,7 @@ fn state_served(root: &Path, folder: &Path) -> PathBuf {
         pai_skills::kept::SKILLS_STATE,
         pai_skills::kept::SKILLS_STATE_TYPE,
     );
-    pai_skills::kept::serve(state, root.to_path_buf()).unwrap();
+    pai_skills::kept::serve(state, root.to_path_buf(), root.join("skills")).unwrap();
     let catalog = bound(
         pai_skills::catalog::SKILLS_CATALOG,
         pai_skills::catalog::SKILLS_CATALOG_TYPE,

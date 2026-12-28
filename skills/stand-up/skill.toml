@@ -1,8 +1,8 @@
-# Stand up: after a very long sitting, a curious tilt and one friendly line to stand and move
-# about. When, is its `when` in SKILL.md: the lamp picks it (docs/skills.md).
+# A break from sitting, in three kinds: get up and move about, stretch as the lamp stretches, or
+# just pause. When, is its `when` in SKILL.md: the lamp picks it, and then which kind (docs/skills.md).
 needs = ["eyes", "body", "voice"]
 kind = "installable"
-version = "1.1.0"
+version = "2.0.0"
 
 # What it may read and use, and nothing more.
 [permissions]
@@ -20,8 +20,38 @@ about = "Snooze an installed wellbeing nudge until tomorrow morning, turn it off
 # wellbeing skill, so whichever is first in folder order says it.
 when = "When asked to snooze a wellbeing nudge (a break for now or today), turn it off (for good) or on again, or told they already did what it suggested. Use cancel_reminder for their own reminders."
 
+# Each kind's switch, by the name it had as a skill of its own: whoever turned one of them off keeps it off.
+[was]
+stand_up = "stand-up"
+stretch = "stretch-break"
+pause = "comfort-break"
+
+[does]
+stand_up = "Invites them to get up and move about."
+stretch = "Stretches, and invites them to stretch too."
+pause = "Says it's a good moment for a short break."
+
 [[do]]
+on = "stand_up"
 body = { look_at = "face" }
 [[do]]
+on = "stand_up"
 body = { gesture = "curious" }      # a small tilt toward them: shall we?
 say = "In one short, friendly line, suggest standing up and moving about for a minute."
+
+# A warm glow with the stretch waits for the light to be given back after it
+# (the third's arbitration and leases, #940): until then a light step would
+# change the person's own light for good.
+[[do]]
+on = "stretch"
+body = { look_at = "face" }
+[[do]]
+on = "stretch"
+body = { gesture = "stretching" }
+say = "In one short, playful line, suggest a quick stretch, as the lamp stretches too."
+
+# It names no place and no reason, so it may be said with others in view.
+[[do]]
+on = "pause"
+body = { look_at = "face" }
+say = "In one short, light line, the way a friend would, say it's a good moment for a short break. Say only a short break: name no place and no reason, and nothing about health."

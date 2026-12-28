@@ -884,7 +884,9 @@ pub enum TurnState {
     Resumed,
     /// Somebody speaks who did so already before the line that was just cut out of the same sound: a radio, or people in
     /// a talk of their own (contract 0.331). Said until that line ends, in its pauses too. Whoever asked the lamp has
-    /// finished, and nobody who asks waits for this voice.
+    /// finished, and nobody who asks waits for this voice. Also somebody who begins while an answer is owed and whose voice is
+    /// another than that of whoever asked (contract 0.531); `speaking` again once they call the lamp, or nobody is owed one
+    /// any more.
     GoesOn,
 }
 
@@ -909,6 +911,10 @@ pub struct HearingTurn {
     /// known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<bool>,
+    /// With `goes_on`: this voice wasn't there before whoever is owed an answer spoke. It began behind them, and is another's by
+    /// its sound (contract 0.531).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub began_after: bool,
 }
 
 impl HearingTurn {
@@ -940,6 +946,9 @@ impl HearingTurn {
         let goes_on = !matches!(self.state, TurnState::Pausing | TurnState::Ended);
         if goes_on && self.words == Some(false) {
             return invalid("nobody knows in the middle of a line that it has no words".into());
+        }
+        if self.began_after && self.state != TurnState::GoesOn {
+            return invalid("began_after is of a voice that goes on".into());
         }
         Ok(())
     }
@@ -1117,6 +1126,21 @@ pub struct WhoseVoice {
     /// heard since, where another number was told of it, or none (contract 0.512).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub changed: Vec<VoiceOf>,
+    /// Who else is in what was asked about, as two people can speak at once (contract 0.532): of this one, and of those before
+    /// where it isn't as it was told. Said of each that has a number, also when nobody else is; of one it says nothing of, it
+    /// isn't known.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub beside: Vec<BesideOf>,
+}
+
+/// The voices that are likelier in something than not, beside the one whose it is ([`VoiceOf`]). Two lines with two numbers
+/// are two people's only where this is said of both and neither has the other's number here.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BesideOf {
+    /// What the asker called it.
+    pub of: String,
+    /// Their numbers, as [`HeardSound::voice`]. Empty where it is likelier the one voice's alone.
+    pub voices: Vec<u64>,
 }
 
 /// Whose voice something heard before is, as it is known now (contract 0.512).

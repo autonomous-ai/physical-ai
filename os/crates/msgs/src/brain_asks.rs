@@ -986,12 +986,45 @@ pub struct SkillListed {
     /// Current pause, more precise than the switch alone. No pause on older lists is reported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rest: Option<SkillRest>,
+    /// Its kinds by name, for `skills/run` `args.on`: those that aren't off.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on: Vec<String>,
+    /// Its kinds with a switch of their own (contract 0.520), also those that are off.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kinds: Vec<SkillKindListed>,
     /// What `skills/run` takes in `args` for it, checked there as listed
     /// here; none for a skill that takes nothing.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub takes: Vec<SkillTakes>,
+}
+
+/// One kind of a skill that can be off by itself (contract 0.520).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillKindListed {
+    /// Its name among the skill's steps.
+    pub kind: String,
+    /// The name `skills/turn` takes for it alone: what it was called as a skill of its own, or the skill's own name with
+    /// [`Self::ALONE`]. Several kinds may be turned by one.
+    pub skill: String,
+    pub turned: crate::SkillTurn,
+    /// The fact that tells it is so: a path in `world/state` that says this kind's name then. Whoever picks a kind
+    /// leaves it out without that. Absent for one that no such fact tells.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<String>,
+    /// What it does for somebody, in the words a person would use for it. One line of at most
+    /// [`SkillsBriefReply::BRIEF_MOST`] bytes. Absent where its author says nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub does: Option<String>,
+}
+
+impl SkillKindListed {
+    /// Whether `does` is a line of [`Self::does`].
+    pub fn fits(does: &str) -> bool {
+        one_line(does, SkillsBriefReply::BRIEF_MOST)
+    }
+
+    /// Behind a skill's own name, what it was before it had kinds, without the others: its name by itself is all of it.
+    pub const ALONE: &str = "-alone";
 }
 
 /// One way a skill starts, as far as its file says it in numbers (contract 0.489).
@@ -1113,7 +1146,15 @@ impl SkillListed {
                 Self::WHEN_MOST
             ));
         }
-        if self.on.iter().any(|on| !one_line(on, 64)) {
+        for kind in &self.kinds {
+            check_skill(&kind.skill)?;
+            if !kind.does.as_deref().is_none_or(SkillKindListed::fits) {
+                return invalid(format!("{}: what a kind does is one line", kind.skill));
+            }
+        }
+        if (self.kinds.iter()).any(|kind| !one_line(&kind.kind, 64))
+            || self.on.iter().any(|on| !one_line(on, 64))
+        {
             return invalid(format!(
                 "{}: a step's name is 1 to 64 bytes, one line",
                 self.skill

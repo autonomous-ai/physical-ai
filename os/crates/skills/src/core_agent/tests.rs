@@ -48,7 +48,7 @@ fn only_exact_pilot_folders_are_pre_approved() {
     }
     let root = core_only("sip-of-water");
     assert!(!pre_approved(&root.path().join("sip-of-water")));
-    let (_root, folder) = whole("stretch-break");
+    let (_root, folder) = whole("sip-of-water");
     fs::write(folder.join(RUN), "print(\"Say what you like.\")\n").unwrap();
     assert!(!pre_approved(&folder));
     let (_root, folder) = whole("desk-tutor");
