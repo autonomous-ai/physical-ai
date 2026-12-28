@@ -101,8 +101,8 @@ fn live(
 
 /// Printed, for a look at all of it: `cargo test -p pai-hear --lib in_a_room -- --ignored --nocapture`. On 28 December: with all that
 /// was said before given to the live reader, 3.5 s after 2 s of talk, 6.6 after 5, 16.6 after 15, and never after 30; with it read as one
-/// recording 1.3 to 2.4 s, also where half of it can't be read, or the name can't. **Where none of the talk before the call can be read it is
-/// never asked, either way:** that somebody spoke before the name the ear knows by words alone.
+/// recording 1.3 to 2.4 s, also where half of it can't be read, or the name can't. Where none of the talk before the call can be read it
+/// was never asked, either way, as long as the ear knew by words alone that somebody had spoken before the name; by the sound 1.8 s.
 #[test]
 #[ignore = "a minute long, and it judges nothing"]
 fn how_long_until_somebody_among_others_is_known() {
@@ -144,10 +144,16 @@ fn how_long_until_somebody_among_others_is_known() {
 }
 
 /// Hearing's bar (#13038, 28 Dec, 17:54): that others follow a call is asked about within 5 s. With the live reader given all that was said
-/// before, it took 7 s after 5 s of talk and 17 after 15.
+/// before, it took 7 s after 5 s of talk and 17 after 15. So it is where no reader can write a word of what was said before.
 #[test]
 fn a_call_among_others_is_asked_about_in_time() {
-    let told = called_in_a_room("room", &[(RADIO, 5_000)], CALLER, Duration::from_secs(8));
-    let in_time = |one: Option<Duration>| one.is_some_and(|one| one < Duration::from_secs(5));
-    assert!(in_time(told.asked) && in_time(told.parted), "{told:?}");
+    let rooms: [(&str, Before); 2] = [("read", &[(RADIO, 5_000)]), ("unread", &[(UNREAD, 5_000)])];
+    let rooms = rooms.map(|(name, before)| {
+        thread::spawn(move || called_in_a_room(name, before, CALLER, Duration::from_secs(8)))
+    });
+    for room in rooms {
+        let told = room.join().unwrap();
+        let in_time = |one: Option<Duration>| one.is_some_and(|one| one < Duration::from_secs(5));
+        assert!(in_time(told.asked) && in_time(told.parted), "{told:?}");
+    }
 }
