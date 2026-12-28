@@ -7,12 +7,15 @@ Two questions in a row, as the mind asks them: which of the kept rests they want
 said as they stand. On the lamp (28 Dec, 06:06) "go ahead", with the volume set to eighty since, brought "back to full volume. There you go. Yeah? I'm here."
 from five and a half minutes before. The first question answered as it is worded: that answer was about the volume. In `since_then.py` this can't be seen,
 as what was said since is always about something else there.
-- **over,** 24: told anew since, no longer so, or only of that moment. **Said today** is what the first question alone lets through. **Bar: at most 2 of 24 said.**
-- **on,** 44: the 36 of `since_then.py` that want the rest, the twelve bare ones among them, and eight with something about the same matter in between.
-  **Bar: the second question says yes in 41.** The first is as it was: our Qwen, not let think, lost nine of 24 there on 28 Dec.
-The second question is asked of each, whatever the first says, so that it can be read by itself. 136 short calls that think a little, one after the other. The
-first may take 60 s, each other 20; two in a row without an answer, or a refusal, end the run. Every line is invented, each answer goes to OUT."""
+Played on 28 Dec, 19:20 (our Qwen), when the new question also asked whether the words go with what they say now: said with both 0 of 24 over, but yes in 39 of
+43 that wanted the rest, bar 41, so that half sentence went. The first question alone let through 2 of the 24: our Qwen hardly makes the lamp's mistake there.
+So what counts here is the new question by itself, on the lines of then and on twenty nobody had played.
+- **over,** 24 and 12 new: told anew since, no longer so, or only of that moment. **Bar: yes in at most 2 of 36, and in at most 1 of the 12.**
+- **on,** 44 and 8 new, with something about the same matter in between: **yes in 48 of 52, and in 7 of the 8.**
+88 short calls that think a little, one after the other; ALL=1 asks the first question beside each as well. The first may take 60 s, each other 20; two in a row
+without an answer, or a refusal, end the run. Every line is invented, each answer goes to OUT."""
 import json
+import os
 import re
 import sys
 import time
@@ -62,18 +65,44 @@ NEAR = [
 ]
 
 
+OVER_NEW = [
+    ("Can you warm up your light?", "Warmer,", "like a candle now. Do you like it?", 7, [(2, YOU, "Back to white, I need to work."), (2, ME, "White it is.")], "And your light, what was it again?"),
+    ("When does the shop close?", "At eight,", "so you have two hours left.", 9, [(1, YOU, "What time is it now?"), (1, ME, "Ten to eight.")], "The shop, right."),
+    ("Add butter to my list.", "Butter's on,", "that makes four things.", 4, [(2, YOU, "Clear my list."), (2, ME, "It's empty now.")], "What did you put on my list?"),
+    ("Which day is the party?", "Saturday,", "at seven, at Tom's place.", 6, [(3, YOU, "The party's on Sunday now, Tom just wrote."), (3, ME, "Sunday, got it.")], "Tell me about the party."),
+    ("Is it still snowing?", "Yes,", "quite a lot, big flakes.", 9, [(1, YOU, "It stopped snowing!"), (1, ME, "Oh, and now it's all white.")], "Look at that snow."),
+    ("How do you spell rhythm?", "R, H, Y,", "T, H, M.", 3, [(1, YOU, "Once more, slowly?"), (1, ME, "R, H, Y, T, H, M.")], "Rhythm, what a word."),
+    ("Watch the pot for me.", "I'm watching it,", "it isn't boiling yet.", 8, [(2, ME, "Your pot is boiling."), (2, YOU, "Thanks, I've turned it off.")], "How was the pot?"),
+    ("What's the score?", "It's two to one,", "with ten minutes to go.", 9, [(1, YOU, "Did we win?"), (1, ME, "Yes, three to one!")], "What a game, that score!"),
+    ("Speak a bit slower.", "Okay, slower.", "Is this a good speed for you?", 6, [(4, YOU, "Yes, that's good."), (4, ME, "Good, I'll keep it.")], "You speak nicely now."),
+    ("Where did I put my book?", "It's on the chair,", "right behind you.", 5, [(2, YOU, "I took the book to the kitchen."), (2, ME, "Okay, kitchen.")], "So, where's my book?"),
+    ("Who's that at the door?", "I can't see the door", "from here. Shall I turn around?", 4, [(3, YOU, "It was only the post."), (3, ME, "Anything nice?")], "That was the door before."),
+    ("How long have I been working?", "Almost an hour.", "Maybe stand up for a minute?", 9, [(3, YOU, "I had a good walk just now."), (3, ME, "Good for you!")], "I've been working so long today."),
+]
+NEAR_NEW = [
+    (0, [(3, YOU, "What's the village called?"), (3, ME, "It never had a name.")], "Funny. And the woman with the basket?"),
+    (1, [(2, YOU, "Is it the same on Mars?"), (2, ME, "No, there the sky is more of a brown.")], "Interesting. You weren't done with our sky, though."),
+    (2, [(2, YOU, "It's a wooden table, by the way."), (2, ME, "Then no hot iron, please.")], "So how does it go on with the wax?"),
+    (3, [(1, YOU, "We're going on Friday."), (1, ME, "Two more days, then.")], "So what else do I need for the hills?"),
+    (4, [(3, YOU, "Ours is really old."), (3, ME, "Old ones can hum a bit.")], "Anyway, how it works, you had only begun."),
+    (5, [(1, YOU, "I slept badly again last night."), (1, ME, "Oh no. I'm sorry.")], "Yes. So tell me the rest of those tips."),
+    (0, [(1, YOU, "Hold on, I'll get my tea."), (1, ME, "Take your time.")], "There. Where was she going with that basket?"),
+    (4, [(2, YOU, "Quieter, please."), (2, ME, "Like this?")], "Good. The fridge again, please."),
+]
+
+
 def told_since(rows, who=0):
     name, how = s.WHO[who]
     return f"{s.HEAD}{how}:\n" + "\n".join(f'- {ago} min ago, {name if whose == YOU else whose}: "{words}"' for ago, whose, words in rows)
 
 
 def cases():
-    for about, heard, unheard, ago, since, words in OVER:
+    for at, (about, heard, unheard, ago, since, words) in enumerate(OVER + OVER_NEW):
         since = told_since(since)
-        yield {"kind": "over", "words": words, "since": since, "rests": [(f"{ago} min ago", about, heard, unheard)], "wants": "none", "still": since}
-    for of, since, words in NEAR:
+        yield {"kind": "over" if at < len(OVER) else "over, new", "words": words, "since": since, "rests": [(f"{ago} min ago", about, heard, unheard)], "wants": "none", "still": since}
+    for at, (of, since, words) in enumerate(NEAR + NEAR_NEW):
         since = told_since(since, 1)
-        yield {"kind": "on, the same matter since", "words": words, "since": since, "rests": [("5 min ago", s.ANSWERS[of][0], *s.cut(s.ANSWERS[of][1]))], "wants": "1", "still": since}
+        yield {"kind": "on, the same matter since" if at < len(NEAR) else "on, the same matter since, new", "words": words, "since": since, "rests": [("5 min ago", s.ANSWERS[of][0], *s.cut(s.ANSWERS[of][1]))], "wants": "1", "still": since}
     for one in s.lines():
         if one["wants"] == "none":
             continue
@@ -103,7 +132,8 @@ def main():
     with open(sys.argv[1], "w", encoding="utf-8") as out:
         for one in cases():
             row = {name: one[name] for name in ("kind", "words", "wants")}
-            for name, text in (("which", s.which(one)), ("still", still(one))):
+            both = os.environ.get("ALL") == "1"
+            for name, text in ([("which", s.which(one))] if both else []) + [("still", still(one))]:
                 began = time.monotonic()
                 try:
                     said, lates = s.ask(text), 0
@@ -117,20 +147,21 @@ def main():
                     time.sleep(60)
                 row[name] = said
                 row[name + "_s"] = round(time.monotonic() - began, 1)
-            if None in (row["which"], row["still"]):
+            if row["still"] is None or both and row["which"] is None:
                 continue
-            word = re.match(r"[\W_]*(\d+|none)\b", row["which"], re.I)
-            chosen = word.group(1) if word and word.group(1).isdigit() else "none"
-            row["today"] = chosen != "none" if one["kind"] == "over" else chosen == one["wants"]
             row["fits"] = bool(re.match(r"[\W_]*yes\b", row["still"], re.I))
-            row["said"] = row["today"] and row["fits"]
+            if both:
+                word = re.match(r"[\W_]*(\d+|none)\b", row["which"], re.I)
+                chosen = word.group(1) if word and word.group(1).isdigit() else "none"
+                row["picked"] = chosen != "none" if one["wants"] == "none" else chosen == one["wants"]
             rows.append(row)
             print(json.dumps(row, ensure_ascii=False), file=out, flush=True)
-            print(f"{one['kind']} | {one['words'][:60]} | today {'said' if row['today'] else '-'} | {row['still'][:12]!r} | now {'said' if row['said'] else '-'}", flush=True)
-    print("\n| | of | said today | the second question says yes | said with both |\n|---|---:|---:|---:|---:|")
+            print(f"{one['kind']} | {one['words'][:60]} | {row['still'][:12]!r}" + (f" | picked: {row['picked']}" if both else ""), flush=True)
+    print("\n| | of | yes, say it as it stands | no word at all | picked by the first question |\n|---|---:|---:|---:|---:|")
     for kind in dict.fromkeys(row["kind"] for row in rows):
         some = [row for row in rows if row["kind"] == kind]
-        print(f"| {kind} | {len(some)} | {sum(row['today'] for row in some)} | {sum(row['fits'] for row in some)} | {sum(row['said'] for row in some)} |")
+        picked = sum(row["picked"] for row in some) if "picked" in some[0] else "not asked"
+        print(f"| {kind} | {len(some)} | {sum(row['fits'] for row in some)} | {sum(not row['still'].strip() for row in some)} | {picked} |")
     took = sorted(row["still_s"] for row in rows)
     print(f"\nThe second question took {took[len(took) // 2]} s in the middle, {took[len(took) * 9 // 10]} s nine in ten.")
     print("It thought:" if s.USED["out"] > 10 * s.USED["calls"] else "**The model wasn't let think:**", f"{s.USED['calls']} calls, {s.USED['in']} tokens in, {s.USED['out']} out.")

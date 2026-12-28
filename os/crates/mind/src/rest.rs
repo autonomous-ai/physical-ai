@@ -25,7 +25,8 @@
 //! - **And whether its words are still right to say,** beside that, as they are said word for word: with what was said since
 //!   it began, also in the newer answers that were cut. Which one they mean doesn't tell that. "Go ahead", with the volume
 //!   set anew since, was answered "back to full volume" from five and a half minutes before, and one reminder was told three
-//!   times in one answer (the lamp, 28 Dec). Without a yes the talk answers, and the rest is kept.
+//!   times in one answer (the lamp, 28 Dec). Without a yes the talk answers, and the rest is kept. Asked in it once more
+//!   whether it goes with what they say now, it said no to 4 of 43 that wanted the rest: that is the other question's.
 //! - **The answer waits for that one too:** told that such a rest comes by itself behind its answer, the talk made it up in
 //!   most of 24 (28 Dec).
 //! - **They end with their answer:** a newer line, or a stop, leaves nothing running that nobody reads.
