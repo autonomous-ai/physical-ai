@@ -6,7 +6,7 @@ from pai_act.flow import Flow, glow
 
 
 async def bob(robot, size=1.0, speed=1.0):
-    """Skips from side to side, a little higher each time, and ends with its chin up: a small, happy dance."""
+    """Skips from side to side, a little higher each time, and ends with its chin up: happy, it can't keep still."""
     side = random.choice((-1, 1))
 
     # She turns to the other side with every jump, and each one goes higher. The arm can't jump as quickly as she does,
