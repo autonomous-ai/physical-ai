@@ -4,6 +4,7 @@
 //!
 //! **Each line stands for itself.** One that is over waits here for its words while the next is already open, and the
 //! next is never kept waiting for them.
+use crate::whole::OfTwo;
 use pai_msgs::{
     Called, HeardBy, HeardSound, HearingLine, HearingTurn, OpenLine, OpenedBy, ReadAgain, TurnState,
 };
@@ -96,6 +97,8 @@ impl Told {
             harm: false,
             cut_answer: false,
             words_unknown: false,
+            language: None,
+            other_reading: None,
             again: None,
         }
     }
@@ -148,6 +151,15 @@ impl Told {
         };
         (line, turn)
     }
+}
+
+/// `line`'s words are of one of two languages, where both were asked.
+pub(crate) fn read_in(line: &mut HearingLine, of_two: Option<OfTwo>) {
+    let of_two = of_two.filter(|_| line.words.is_some());
+    (line.language, line.other_reading) = match of_two {
+        Some(OfTwo { language, other }) => (Some(language), other),
+        None => (None, None),
+    };
 }
 
 /// `words` as a message may carry them: none for blanks, and no more than fit.
@@ -339,7 +351,7 @@ impl Lines {
 
     /// The same, read again by the better reader, or by it in one piece. What it grew by stays the first reader's: this is told once more, whole,
     /// when the line is over.
-    pub fn better(&self, until_us: u64, words: &str) -> Option<HearingLine> {
+    pub fn better(&self, until_us: u64, words: &str, of_two: Option<OfTwo>) -> Option<HearingLine> {
         let told = self.open.as_ref()?;
         if told.state != TurnState::Pausing || told.since_us != until_us {
             return None;
@@ -348,14 +360,16 @@ impl Lines {
             heard_by: Some(HeardBy::Nova),
             ..told.sound(until_us)
         };
-        Some(HearingLine {
+        let mut line = HearingLine {
             until_us: Some(until_us),
             person_sure: told.person_sure,
             words: Some(kept(words)?),
             sound: Some(sound),
             again: Some(ReadAgain::Better),
             ..told.line()
-        })
+        };
+        read_in(&mut line, of_two);
+        Some(line)
     }
 
     /// They pause since `since_us`, or went on at it.

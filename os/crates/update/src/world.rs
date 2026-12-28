@@ -506,7 +506,7 @@ impl Systemd for Systemctl {
                 "json",
                 "--output-fields=_SYSTEMD_UNIT,_PID,MESSAGE",
                 "-n",
-                "50",
+                JOURNAL_LINES,
                 "--no-pager",
                 "-q",
             ]);
@@ -631,6 +631,10 @@ pub const RESTART_WITHIN: Duration = Duration::from_secs(120);
 /// The longest `journalctl` has to say a unit's last line: a put-back waits
 /// for it, and must never wait without end.
 pub const JOURNAL_WITHIN: Duration = Duration::from_secs(5);
+
+/// The most lines `journalctl` gives for a unit's last line: the same for
+/// every such read.
+pub const JOURNAL_LINES: &str = "50";
 
 /// The complete UTF-8 response, at most 1 MiB, if `command` ends successfully
 /// within `within`; otherwise none, never a truncated or partial response.

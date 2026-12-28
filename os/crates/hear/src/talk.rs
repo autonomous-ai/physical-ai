@@ -6,7 +6,7 @@
 //! of its own, whose times begin with the line.
 use crate::{
     ear::log,
-    reading::Live,
+    reading::{Live, Second},
     stream::{Service, Stream},
 };
 use std::sync::Arc;
@@ -20,19 +20,47 @@ pub(crate) type Turn = OwnedMutexGuard<Option<Arc<Stream>>>;
 pub struct Talk {
     at_pauses: Reader,
     in_one: Reader,
+    /// In the second language of a home, where there is one.
+    second: Reader,
+}
+
+/// `service` told that it hears `language`.
+fn told(service: &Service, language: &str) -> Service {
+    Service {
+        language: language.to_owned(),
+        ..service.clone()
+    }
 }
 
 impl Talk {
     /// Opens them, unless they are there.
-    pub async fn ready(&self, service: &Service) {
-        tokio::join!(self.at_pauses.ready(service), self.in_one.ready(service));
+    pub async fn ready(&self, service: &Service, also: Option<&str>) {
+        let second = async {
+            if let Some(also) = also {
+                self.second.ready(&told(service, also)).await;
+            }
+        };
+        tokio::join!(
+            self.at_pauses.ready(service),
+            self.in_one.ready(service),
+            second
+        );
     }
 
     /// The next line's parts. They wait until all of the line before has gone in, so no two lines' sound mix.
-    pub async fn line(&self, service: &Service) -> Live {
+    pub async fn line(&self, service: &Service, also: Option<&str>) -> Live {
+        // Not waited for: the line is read in the first language, whatever becomes of the second.
+        let second = also.map(|also| {
+            let (reader, service) = (self.second.clone(), told(service, also));
+            Second::new(also.to_owned(), async move { reader.line(&service).await })
+        });
         let (at_pauses, in_one) =
             tokio::join!(self.at_pauses.line(service), self.in_one.line(service));
-        Live { at_pauses, in_one }
+        Live {
+            at_pauses,
+            in_one,
+            second,
+        }
     }
 }
 

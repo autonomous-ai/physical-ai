@@ -414,8 +414,9 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         Input::Bodies => message.parse::<Bodies>().map(|v| {
             if v.check().is_ok() {
                 world.signals.bodies(&v, at);
-                if v.bodies.iter().any(pai_msgs::Body::shows_somebody) {
-                    world.body_seen(at);
+                let sure = v.bodies.iter().filter(|body| body.shows_somebody());
+                if let Some(body) = sure.max_by(|a, b| a.score.total_cmp(&b.score)) {
+                    world.body_seen(body, at);
                 }
             }
         }),

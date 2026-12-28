@@ -86,6 +86,7 @@ fn run(args: &Args) -> io::Result<()> {
         .nearer(|| Near::follow(&bus, ear::NAME, near::Service::Listening));
     let services = Services {
         asleep: Asleep::bind(&bus)?,
+        also: set.also,
         live: set.live,
         by: set.by,
         talk: set.talk,
