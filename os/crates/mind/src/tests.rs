@@ -21020,7 +21020,7 @@ async fn the_good_night_is_the_lamps_own_line_and_what_else_they_asked_is_done_b
         assert_eq!(said.last().unwrap().1.trim(), heard.join(" "), "{what}");
         assert_eq!(said.len(), if first { 1 } else { 2 }, "{what}: {said:?}");
         let asked: Vec<_> = stage.asked().iter().map(|ask| ask.0).collect();
-        let kept = asked.iter().any(|ask| *ask == "memory/remember");
+        let kept = asked.contains(&"memory/remember");
         assert_eq!(kept, wishes, "{what}: {asked:?}");
         assert_eq!(asked.last(), Some(&"gate/mute"), "{what}");
     }
