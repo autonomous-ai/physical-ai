@@ -1250,9 +1250,12 @@ CLEAN = "co2_ppm=700 pm2_5=8"
 def airs(draw):
     """Somebody at the desk, and the air turns: stuffy, dusty, and then as if something burned. Nobody speaks of it, so the skill has the sensor's word
     alone. The thinking's script picks it for the first two, once each and by its kind, when the question says so. The smoke warning is picked by nobody: it has its own trigger,
-    waits for nobody, also where he is speaking just then, and calls again until he says a word to it. The air stays bad to the end."""
-    events, turns, thoughts, cases = [(1, f"air {CLEAN}"), (4, "arrive"), (7, "sit"), (9, "look away")], [], [], []
-    order, now = list(AIR_TURNS), 24.0
+    waits for nobody, also where he is speaking just then, and calls again until he says a word to it. The air stays bad to the end.
+    He has asked for more light first: the lamp's usual light is its lowest, so there a skill's dimming changes nothing and is told as not made."""
+    ask = "your light a good deal brighter"
+    events, thoughts, cases = [(1, f"air {CLEAN}"), (4, "arrive"), (7, "sit"), (9, "look away"), (12, f"say Hey Lamp, {ask}.")], [], []
+    turns = [{"role": "user", "when": ask, "first_ms": 300, "say": "My light, as you like it.", "calls": [{"name": "light", "arguments": {"to": "4"}}]}]
+    order, now = list(AIR_TURNS), 40.0
     draw.shuffle(order)
     skill = "stuffy-air"
     for kind in order:
