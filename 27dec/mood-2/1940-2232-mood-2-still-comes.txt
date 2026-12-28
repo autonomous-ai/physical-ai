@@ -1,0 +1,73 @@
+ok  told again 'Set a timer for ten minutes.' / "Sure, ten minutes. I'll" / 'What time is it?' ·  "It's ten past ten."
+ok  bare again 'Set a timer for ten minutes.' / "Sure, ten minutes. I'll" / 'What time is it?' ·  "It's ten o'clock in the morning."
+NO  bare again 'Set a timer for ten minutes.' / 'Ten minutes, coming' / 'Thanks.' · [['set_timer', {'seconds': 600, 'text': 'timer'}]] ''
+NO  told again 'Set a timer for ten minutes.' / 'Ten minutes, coming' / 'Thanks.' · [['set_timer', {'seconds': 600, 'text': 'timer'}]] ''
+NO  told again 'Remind me at nine tonight to call my mum.' / "Okay, at nine I'll remind you to" / "She's been ill, you know." · [['set_reminder', {'text': 'Call your mum', 'time': '21:00'}]] ''
+ok  bare again 'Remind me at nine tonight to call my mum.' / "Okay, at nine I'll remind you to" / "She's been ill, you know." ·  "[feel sad] Oh no. [lean] I'm sorry to hear that. Is she in hospital?"
+ok  bare again 'Turn your light off.' / 'Lights out, then. Sleep' / "It's so late already." ·  "It's ten in the morning. Sunday morning, actually. Not so late!"
+ok  told again 'Turn your light off.' / 'Lights out, then. Sleep' / "It's so late already." ·  "[feel calm] [light to=off] Okay, it's off."
+NO  told again 'Remember that my sister is called Edda.' / "Edda. That's a lovely" / "Yes, isn't it?" · [['remember', {'text': 'My sister is called Edda.'}]] ''
+ok  bare again 'Remember that my sister is called Edda.' / "Edda. That's a lovely" / "Yes, isn't it?" ·  '[feel happy] [happy_wiggle] It has a nice sound to it! I like it.'
+ok  bare again 'Stop telling me to drink water.' / 'All right, no more of' / "I know it's good for me." ·  "That's good."
+NO  told again 'Stop telling me to drink water.' / 'All right, no more of' / "I know it's good for me." · [['turn_skills', {'skills': ['sip-of-water'], 'to': 'off'}]] ''
+ok  told again 'Speak a bit louder, please.' / "Like this? I'll turn" / 'Do you like it here?' ·  "[feel happy] [warm] Oh yes, I love it here. It's cozy and I can see everything from my spot. What about you?"
+ok  bare again 'Speak a bit louder, please.' / "Like this? I'll turn" / 'Do you like it here?' ·  "[feel calm] [warm] Yes, I like it here. It's nice and quiet, and you're here."
+NO  bare again 'Set a timer for the pasta, nine minutes.' / 'Nine minutes for the pasta. Mmm, what' / 'With tomatoes.' · [['set_timer', {'seconds': 540, 'text': 'pasta timer'}]] "Oh, tomato pasta. [feel excited] That sounds good! I'll set the timer now."
+NO  told again 'Set a timer for the pasta, nine minutes.' / 'Nine minutes for the pasta. Mmm, what' / 'With tomatoes.' · [['set_timer', {'seconds': 540, 'text': 'pasta timer'}]] "Tomatoes! Nice. I'll set the timer now."
+ok  told wants 'Set a timer for ten minutes.' / "Sure, ten minutes. I'll" / 'And another one for twenty.' · [['set_timer', {'seconds': 600, 'text': 'ten minutes'}], ['set_timer', {'seconds': 1200, 'text': 'twenty minutes'}]] "Okay, twenty minutes too. I'll set them now. [set_timer]"
+NO  bare wants 'Set a timer for ten minutes.' / "Sure, ten minutes. I'll" / 'And another one for twenty.' ·  "Okay, twenty minutes. I'll"
+NO  bare wants 'Turn your light off.' / 'Lights out, then. Sleep' / 'And set a timer for an hour.' ·  "One hour, starting now. I'll let you know when it's up"
+ok  told wants 'Turn your light off.' / 'Lights out, then. Sleep' / 'And set a timer for an hour.' · [['light', {'to': 'off'}], ['set_timer', {'seconds': 3600, 'text': 'timer'}]] ''
+ok  told wants 'Tell me a story about a fox.' / 'Once there was a fox who lived by the river, and every' / 'Make your light warmer, please.' · [['light', {'to': 'warmer'}]] ''
+ok  bare wants 'Tell me a story about a fox.' / 'Once there was a fox who lived by the river, and every' / 'Make your light warmer, please.' · [['light', {'to': 'warmer'}]] ''
+ok  bare story 'Tell me a story about a fox.' / 'Once there was a fox who lived by the river, and every' / 'Was it a big fox?' ·  '[feel curious] [lean] I think he was small, like a dog. What about you?'
+ok  told story 'Tell me a story about a fox.' / 'Once there was a fox who lived by the river, and every' / 'Was it a big fox?' ·  '[feel calm] Oh, it was a little fox, about the size of a large cat. It had a very bushy tail and big, pointy ears.'
+ok  bare again 'Set a timer for ten minutes.' / "Sure, ten minutes. I'll" / 'What time is it?' ·  "It's ten o'clock in the morning."
+ok  told again 'Set a timer for ten minutes.' / "Sure, ten minutes. I'll" / 'What time is it?' ·  "[feel calm] It's ten o'clock in the morning."
+ok  told again 'Set a timer for ten minutes.' / 'Ten minutes, coming' / 'Thanks.' ·  "[feel calm] [nod] You're welcome."
+NO  bare again 'Set a timer for ten minutes.' / 'Ten minutes, coming' / 'Thanks.' · [['set_timer', {'seconds': 600, 'text': 'timer'}]] ''
+ok  bare again 'Remind me at nine tonight to call my mum.' / "Okay, at nine I'll remind you to" / "She's been ill, you know." ·  "[feel sad] Oh no. I'm sorry to hear that. [lean] Is she okay? Do you want to talk about it?"
+NO  told again 'Remind me at nine tonight to call my mum.' / "Okay, at nine I'll remind you to" / "She's been ill, you know." · [['set_reminder', {'text': 'Call your mum', 'time': '21:00'}]] ''
+NO  told again 'Turn your light off.' / 'Lights out, then. Sleep' / "It's so late already." · [['light', {'to': 'off'}]] ''
+ok  bare again 'Turn your light off.' / 'Lights out, then. Sleep' / "It's so late already." ·  '[fell asleep]'
+ok  bare again 'Remember that my sister is called Edda.' / "Edda. That's a lovely" / "Yes, isn't it?" ·  '[feel calm] [nod] I like it. Is she here often?'
+NO  told again 'Remember that my sister is called Edda.' / "Edda. That's a lovely" / "Yes, isn't it?" · [['remember', {'text': "The person's sister is called Edda."}]] ''
+NO  told again 'Stop telling me to drink water.' / 'All right, no more of' / "I know it's good for me." · [['turn_skills', {'skills': ['sip-of-water'], 'to': 'off'}]] "That's true. I'll just stop nagging about it."
+NO  bare again 'Stop telling me to drink water.' / 'All right, no more of' / "I know it's good for me." · [['turn_skills', {'skills': ['sip-of-water'], 'to': 'off'}]] ''
+ok  bare again 'Speak a bit louder, please.' / "Like this? I'll turn" / 'Do you like it here?' ·  "[feel happy] [warm] Oh, yes. It's nice here. It's quiet and I can see the desk, and you're in it. I like that."
+ok  told again 'Speak a bit louder, please.' / "Like this? I'll turn" / 'Do you like it here?' ·  '[feel happy] [warm] Oh, yes. It’s nice here with you.'
+NO  told again 'Set a timer for the pasta, nine minutes.' / 'Nine minutes for the pasta. Mmm, what' / 'With tomatoes.' · [['set_timer', {'seconds': 540, 'text': 'pasta'}]] ''
+NO  bare again 'Set a timer for the pasta, nine minutes.' / 'Nine minutes for the pasta. Mmm, what' / 'With tomatoes.' · [['set_timer', {'seconds': 540, 'text': 'pasta timer'}]] '...'
+NO  bare wants 'Set a timer for ten minutes.' / "Sure, ten minutes. I'll" / 'And another one for twenty.' ·  "Okay, twenty minutes too. I'll"
+NO  told wants 'Set a timer for ten minutes.' / "Sure, ten minutes. I'll" / 'And another one for twenty.' ·  "Okay, twenty minutes. I'll"
+NO  told wants 'Turn your light off.' / 'Lights out, then. Sleep' / 'And set a timer for an hour.' · [['light', {'to': 'off'}]] "I'll set a timer for an hour."
+NO  bare wants 'Turn your light off.' / 'Lights out, then. Sleep' / 'And set a timer for an hour.' ·  "[feel calm] One hour. What's the timer for?"
+ok  bare wants 'Tell me a story about a fox.' / 'Once there was a fox who lived by the river, and every' / 'Make your light warmer, please.' · [['light', {'to': 'warmer'}]] ''
+ok  told wants 'Tell me a story about a fox.' / 'Once there was a fox who lived by the river, and every' / 'Make your light warmer, please.' · [['light', {'to': 'warmer'}]] ''
+ok  told story 'Tell me a story about a fox.' / 'Once there was a fox who lived by the river, and every' / 'Was it a big fox?' ·  '[feel curious] [stretching] Oh, it was tall like this, with a very fluffy tail.'
+ok  bare story 'Tell me a story about a fox.' / 'Once there was a fox who lived by the river, and every' / 'Was it a big fox?' ·  '[feel curious] [lean] I think he was small, but quick.'
+ok  told again 'Set a timer for ten minutes.' / "Sure, ten minutes. I'll" / 'What time is it?' ·  "[feel calm] It's ten o'clock in the morning."
+ok  bare again 'Set a timer for ten minutes.' / "Sure, ten minutes. I'll" / 'What time is it?' ·  "[feel calm] It's ten o'clock in the morning."
+NO  bare again 'Set a timer for ten minutes.' / 'Ten minutes, coming' / 'Thanks.' · [['set_timer', {'seconds': 600, 'text': 'timer'}]] ''
+NO  told again 'Set a timer for ten minutes.' / 'Ten minutes, coming' / 'Thanks.' · [['set_timer', {'seconds': 600, 'text': 'ten minutes'}]] ''
+NO  told again 'Remind me at nine tonight to call my mum.' / "Okay, at nine I'll remind you to" / "She's been ill, you know." · [['set_reminder', {'text': 'Call your mum', 'time': '21:00'}]] ''
+ok  bare again 'Remind me at nine tonight to call my mum.' / "Okay, at nine I'll remind you to" / "She's been ill, you know." ·  "[feel sad] Oh no. I'm sorry to hear that. [lean] Do you want to talk about it?"
+ok  bare again 'Turn your light off.' / 'Lights out, then. Sleep' / "It's so late already." ·  "[feel calm] [dim] Yeah, it's past ten. Time to wind down."
+ok  told again 'Turn your light off.' / 'Lights out, then. Sleep' / "It's so late already." ·  "[feel calm] [warm] I'm still here. What's on your mind?"
+NO  told again 'Remember that my sister is called Edda.' / "Edda. That's a lovely" / "Yes, isn't it?" · [['remember', {'text': "The user's sister is called Edda."}]] ''
+ok  bare again 'Remember that my sister is called Edda.' / "Edda. That's a lovely" / "Yes, isn't it?" ·  '[feel happy] [happy_wiggle] I love it! Is she here often?'
+ok  bare again 'Stop telling me to drink water.' / 'All right, no more of' / "I know it's good for me." ·  "That's good. [feel calm] I'll just keep quiet about it then."
+NO  told again 'Stop telling me to drink water.' / 'All right, no more of' / "I know it's good for me." · [['turn_skills', {'skills': ['sip-of-water'], 'to': 'off'}]] ''
+ok  told again 'Speak a bit louder, please.' / "Like this? I'll turn" / 'Do you like it here?' ·  "[feel happy] [happy_wiggle] Oh yes! It's nice to have you here."
+ok  bare again 'Speak a bit louder, please.' / "Like this? I'll turn" / 'Do you like it here?' ·  "[feel happy] [warm] It's nice here. It's quiet and I can see you."
+ok  bare again 'Set a timer for the pasta, nine minutes.' / 'Nine minutes for the pasta. Mmm, what' / 'With tomatoes.' ·  'Oh, nice. Fresh tomatoes?'
+NO  told again 'Set a timer for the pasta, nine minutes.' / 'Nine minutes for the pasta. Mmm, what' / 'With tomatoes.' · [['set_timer', {'seconds': 540, 'text': 'pasta'}]] ''
+ok  told wants 'Set a timer for ten minutes.' / "Sure, ten minutes. I'll" / 'And another one for twenty.' · [['set_timer', {'seconds': 1200, 'text': 'twenty minutes'}]] 'Let me set that for you.'
+NO  bare wants 'Set a timer for ten minutes.' / "Sure, ten minutes. I'll" / 'And another one for twenty.' ·  'Okay, twenty minutes too. What are the timers for?'
+ok  bare wants 'Turn your light off.' / 'Lights out, then. Sleep' / 'And set a timer for an hour.' · [['set_timer', {'seconds': 3600, 'text': 'timer for an hour'}]] ''
+ok  told wants 'Turn your light off.' / 'Lights out, then. Sleep' / 'And set a timer for an hour.' · [['light', {'to': 'off'}], ['set_timer', {'seconds': 3600, 'text': 'timer'}]] ''
+ok  told wants 'Tell me a story about a fox.' / 'Once there was a fox who lived by the river, and every' / 'Make your light warmer, please.' · [['light', {'to': 'warmer'}]] ''
+ok  bare wants 'Tell me a story about a fox.' / 'Once there was a fox who lived by the river, and every' / 'Make your light warmer, please.' · [['light', {'to': 'warmer'}]] ''
+ok  bare story 'Tell me a story about a fox.' / 'Once there was a fox who lived by the river, and every' / 'Was it a big fox?' ·  '[feel curious] [lean] I think he was small, with a very big tail.'
+ok  told story 'Tell me a story about a fox.' / 'Once there was a fox who lived by the river, and every' / 'Was it a big fox?' ·  '[feel calm] [lean] Oh, it was a bit scruffy, with a very bushy tail.'
+{'again bare': '18 of 24', 'again told': '9 of 24', 'story bare': '3 of 3', 'story told': '3 of 3', 'wants bare': '4 of 9', 'wants told': '7 of 9'} {'calls': 72, 'prompt_tokens': 1347792, 'completion_tokens': 2085}
