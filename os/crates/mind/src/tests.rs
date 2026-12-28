@@ -23282,6 +23282,15 @@ async fn a_no_to_a_skill_turns_it_where_the_look_back_found_nothing() {
             1,
         ),
         ("yes", "**ever**", "skill:sip-of-water", Some("off"), 1),
+        // Its look back has no answer.
+        (
+            "yes, fails",
+            "today",
+            "skill:sip-of-water",
+            Some("off_until_tomorrow"),
+            1,
+        ),
+        ("yes, fails", "nothing", "skill:sip-of-water", None, 1),
         ("yes", "nothing", "skill:sip-of-water", None, 1),
         ("yes", "today", "l-0", None, 0),
     ] {
@@ -23294,7 +23303,15 @@ async fn a_no_to_a_skill_turns_it_where_the_look_back_found_nothing() {
             None,
         );
         let stage = Arc::new(stage);
-        let talk = Scripted::new(vec![Turn::says(&["Okay."]); 3]);
+        let mut talk = vec![Turn::says(&["Okay."]); 3];
+        let (counted, fails) = match counted.split_once(',') {
+            Some((counted, _)) => (counted, true),
+            None => (counted, false),
+        };
+        if fails {
+            talk.insert(1, Turn::says(&[]).ending(End::Failed).undone());
+        }
+        let talk = Scripted::new(talk);
         // Its own answer to this line is over by the time that is asked, and told as its newest.
         let okay = Own {
             ago: Duration::ZERO,
