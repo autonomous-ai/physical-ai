@@ -206,6 +206,96 @@ fn a_kept_score_never_outlives_a_shut_microphone() {
     }
 }
 
+/// eighth's: lines cut, gone on, quiet around the gain's window, knocked late, two at once. The score is a
+/// digest of the patch's features, so that a patch left out or heard at another gain shows.
+#[test]
+fn eighths_pieces_are_answered_as_the_whole() {
+    let frontend = Frontend::new();
+    let marked = |features: &[f32]| {
+        let mut h = 0xcbf2_9ce4_8422_2325_u64;
+        for &x in features {
+            h = (h ^ u64::from(x.to_bits())).wrapping_mul(0x100_0000_01b3);
+        }
+        Ok(((h >> 40) as f32) / 16_777_216.0)
+    };
+    let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+    let mut next = move |n: u64| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed % n
+    };
+    let (mut asks, mut unequal, mut reused) = (0, 0, 0);
+    for round in 0..1_500 {
+        let mut lines: Vec<Vec<i16>> = (0..2)
+            .map(|_| {
+                noise(
+                    16_000 + next(120_000) as usize,
+                    [30, 55, 70, 90, 110, 130, 3_000, 30_000][next(8) as usize],
+                )
+            })
+            .collect();
+        if next(3) == 0 {
+            // The two begin alike.
+            let same = next(lines[0].len().min(lines[1].len()) as u64) as usize;
+            let head = lines[0][..same].to_vec();
+            lines[1][..same].copy_from_slice(&head);
+        }
+        let mut lately = Lately::default();
+        let mut end = [0_usize; 2];
+        for step in 0..12 {
+            let which = if next(5) == 0 { 1 } else { 0 };
+            let line = &mut lines[which];
+            end[which] = match next(10) {
+                0 => next(line.len() as u64) as usize,
+                1 => end[which].saturating_sub(next(9_000) as usize),
+                2 => end[which],
+                3 => 15_712 + next(3) as usize - 1,
+                4 => end[which] + 8_000,
+                5 => end[which] + 8_000 * (1 + next(3) as usize) + next(3) as usize - 1,
+                _ => end[which] + next(20_000) as usize,
+            }
+            .min(line.len());
+            if next(12) == 0 && end[which] > 100 {
+                // A knock at the newest end, or a sample changed far back.
+                let at = if next(2) == 0 {
+                    end[which] - 50
+                } else {
+                    next(end[which] as u64) as usize
+                };
+                line[at] = [32_767, -32_768, 17_000, 1][next(4) as usize];
+            }
+            let sound = &line[..end[which]];
+            let mut looks = 0;
+            let new = lately
+                .surest(&frontend, sound, |f| {
+                    looks += 1;
+                    marked(f)
+                })
+                .unwrap();
+            let mut all = 0;
+            let whole = surest(&frontend, sound, |f| {
+                all += 1;
+                marked(f)
+            })
+            .unwrap();
+            asks += 1;
+            reused += u32::from(looks < all);
+            if new.to_bits() != whole.to_bits() {
+                unequal += 1;
+                if unequal < 6 {
+                    println!(
+                        "UNEQUAL round {round} step {step} end {} {new} {whole}",
+                        end[which]
+                    );
+                }
+            }
+        }
+    }
+    println!("EIGHTH {asks} asks, {reused} heard less than the whole, {unequal} unequal");
+    assert_eq!(unequal, 0);
+}
+
 #[test]
 fn a_model_that_fails_gives_no_answer() {
     let failed = surest(&Frontend::new(), &[0; 16_000], |_| Err("x".into()));

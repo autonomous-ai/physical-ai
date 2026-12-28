@@ -1,0 +1,38 @@
+# This branch only, never merged.
+name: eighth-nine-read
+on:
+  push:
+    branches: ['eighth/ears-new-sound-read']
+permissions:
+  contents: read
+jobs:
+  pieces:
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev pkg-config espeak-ng python3-numpy >/dev/null
+          rustup toolchain install 1.96.0 --profile minimal
+          cd os
+          cargo +1.96.0 test --release --locked -p pai-ears --lib somebody -- --nocapture
+  real:
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev pkg-config espeak-ng python3-numpy >/dev/null
+          rustup toolchain install 1.96.0 --profile minimal
+          mkdir -p /tmp/model /tmp/lines
+          gh release download models-2026-11-11 -p 'yamnet.*' -D /tmp/model
+          git fetch -q --depth 1 origin nine/ears-new-sound-bench
+          git show FETCH_HEAD:.github/bench/pauses.py > /tmp/p.py
+          python3 /tmp/p.py /tmp/lines
+          rm /tmp/lines/*-060s-* /tmp/lines/*-120s-*
+          cd os
+          cargo +1.96.0 run --release --locked -p pai-ears --example somebody_pauses -- /tmp/model/yamnet.onnx /tmp/lines/*.raw | grep -v '^[a-z]*-[0-9]*s-' 
