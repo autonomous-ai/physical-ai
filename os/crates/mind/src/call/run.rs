@@ -826,8 +826,16 @@ impl Asking {
                 let (heard, waited, taken) = (&heard, &waited, Arc::clone(&taken));
                 async move { for_me::finished(&*model, first, heard, waited, silence, taken).await }
             };
+            // The talk's model is asked the first question afresh as well: only for it was that counted.
+            let of_the_talk = |talks: Arc<dyn Model>| {
+                let (heard, waited, taken) = (&heard, &waited, Arc::clone(&taken));
+                let first = for_me::AT_A_PAUSE_YOURS;
+                async move {
+                    for_me::finished_by_now(&*talks, first, heard, waited, silence, taken).await
+                }
+            };
             let said = match talks {
-                Some(talks) => match ask(talks, for_me::AT_A_PAUSE_YOURS).await {
+                Some(talks) => match of_the_talk(talks).await {
                     Err(why) if !why.in_reach() => {
                         eprintln!(
                             "pai-call: line {line} at a pause: {}: the judge's own model is asked",
