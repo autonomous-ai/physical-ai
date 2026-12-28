@@ -115,6 +115,21 @@ class Bench(unittest.TestCase):
 
 
 class Table(unittest.TestCase):
+    def test_a_change_to_any_program_of_the_scenes_plays_them(self):
+        # `pai-act` was in none of the two lists, and a change to it alone played nothing.
+        with open(os.path.join(HERE, "..", "..", "..", ".github", "workflows", "lampos-brain-v3-scenes.yml"), encoding="utf-8") as workflow:
+            lists = re.findall(r"\n    paths:\n((?:      - .*\n)+)", workflow.read())
+        self.assertEqual(len(lists), 2)
+        self.assertEqual(*lists)
+        # A scene builds these too, and what it holds the lamp to isn't theirs.
+        beside = {"lamp-bridge", "pai-control", "pai-controls", "pai-setup", "pai-update"}
+        for package in set(runner.PACKAGES) | {"pai-act", "pai-speak", "pai-thought"}:
+            if package not in beside:
+                self.assertIn(f"'os/crates/{package.removeprefix('pai-')}/**'", lists[0])
+        for crate in re.findall(r"'(os/crates/[a-z-]+)/\*\*'", lists[0]):
+            there = subprocess.run(["git", "-C", HERE, "cat-file", "-e", f"HEAD:{crate}"], capture_output=True).returncode
+            self.assertEqual(there, 0, crate)
+
     def test_every_scene_the_checker_knows_has_a_row_and_nothing_else(self):
         self.assertEqual(set(runner.SCENES), set(checker.SCENES))
 
