@@ -153,6 +153,10 @@ rec() {
   chmod 0644 "$REC"
 }
 fail() { rec "RESULT_${MODE^^}=FAIL: $*" "RESULT_${MODE^^}_AT=$(date '+%F %T %z')"; status "FAIL $MODE: $*"; speak factory_failed; exit 1; }
+# A stop that is no fault: the lamp restarts and bench/frun.sh starts the run again. The record and the API say partly tested, and the lamp says that
+# it restarts, not that a step failed (the lead, 28 Dec, about "FAIL: REBOOTING for the fan's pwm5 overlay": "what is this?"). The status keeps its
+# FAIL, so whoever follows the run stops on it; frun.sh knows the word REBOOTING.
+again() { rec "RESULT_${MODE^^}=PARTLY TESTED: $*" "RESULT_${MODE^^}_AT=$(date '+%F %T %z')"; status "FAIL $MODE: $*"; speak factory_restart; exit 1; }
 # steps.sh under factory-voice: spoken, and each question answered after "Starting in five seconds".
 steps() { python3 "$HOME_DIR/factory-voice.py" --auto "$@" </dev/null; }
 # 4i, the card (kyle-aus, 17 Dec): lamp-1dd6's card held the image with 97 files
@@ -731,7 +735,7 @@ if [[ $HAT == v2 ]]; then
     rec "${ov#RECORD }" "FAN_TEST=NOT RUN: pwm5 written now, live after the reboot" "PWM5_REBOOT=$(date '+%F %T %z')"
     sync; systemd-run --on-active=10 --unit=factory-pwm5-reboot /bin/systemctl reboot >/dev/null 2>&1 \
       || fail "the fan's pwm5 overlay was written, but the reboot could not be started: reboot the lamp, then factory env again"
-    fail "REBOOTING for the fan's pwm5 overlay (written now, read only at boot); factory env again after the boot (nothing else was tested)"
+    again "REBOOTING for the fan: its setting was written just now and works after a restart. No fault, nothing was tested yet; the test starts again by itself"
   fi
 fi
 

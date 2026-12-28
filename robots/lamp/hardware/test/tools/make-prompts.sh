@@ -84,6 +84,7 @@ factory_reset_ready|Say yes to reset me for packing.
 factory_resetting|Resetting now. Remove me from the factory account, then pack me.
 factory_failed|A step failed. Please check the laptop.
 factory_all_done|All steps done. Thank you.
+factory_restart|I restart once for my fan. The test goes on by itself.
 factory_inputs_wait|Input test. Touch any head pad or press my button to begin.
 factory_inputs_touch_all|Slide the privacy switch to its other end and back. Touch each head pad, press my button, and press the reset button briefly. Thirty seconds, any order, as many times as you like.
 factory_slide_open|My privacy switch is closed. Please slide it open.
