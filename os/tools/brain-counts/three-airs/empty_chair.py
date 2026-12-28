@@ -5,7 +5,7 @@
     python3 -B empty_chair.py --check                 prints two of them; no model is asked
     LAMP_SENSOR_RELAY_KEY=… python3 -B empty_chair.py [--rounds 2]      one call at a time, 28 a round: a moment told in two ways, one behind the other
 
-`today`, and `since`: with "The last time you saw anybody … was 1 h 24 min ago. Those who have talked here since then talked to each other", as
+`today`, and `since`: with "You last saw or felt anybody with you 1 h 24 min ago. People have talked here meanwhile, to each other …, not to you.", as
 `brain-loop/nobody-with-it` words it (`--keep ASKED.jsonl --way since`, made on that branch). Where the two are the same question it is asked once.
 
 Ten moments with somebody there, for whom it is right, and ten with nobody in view, for whom it isn't: strangers talk in the room, or nobody does. In one of
