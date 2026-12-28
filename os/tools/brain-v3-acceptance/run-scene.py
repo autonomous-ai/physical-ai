@@ -61,6 +61,9 @@ if os.path.isfile(os.path.join(OS, "crates", "thought", "Cargo.toml")):
 # The shared action layer (the Curious Lamp): built once its crate is on the branch.
 if os.path.isfile(os.path.join(OS, "crates", "act", "Cargo.toml")):
     PACKAGES += ("pai-act",)
+# The lamp's own voice, for `--lamp-speaks`: built once its crate is on the branch.
+if os.path.isfile(os.path.join(OS, "crates", "speak", "Cargo.toml")):
+    PACKAGES += ("pai-speak",)
 MOST_SPEED = 10
 LOOP = ("--kit", "--full", "--brain")
 STALLED = os.path.join(SCENE_FILES, "reminder-stalled.model.json")
@@ -77,6 +80,7 @@ SLIDE_JOB = os.path.join(SCENE_FILES, "slide-job.model.json")
 ASLEEP_CALLED_OFF = os.path.join(SCENE_FILES, "asleep-called-off.model.json")
 SLEEPS_AND_RINGS = os.path.join(SCENE_FILES, "sleeps-and-rings.model.json")
 STORY_DUE = os.path.join(SCENE_FILES, "story-due.model.json")
+STORY_TALKED_INTO = os.path.join(SCENE_FILES, "story-talked-into.model.json")
 SLIDE_WAITS = os.path.join(SCENE_FILES, "slide-waits.model.json")
 SLIDE_SLEEPS = os.path.join(SCENE_FILES, "slide-sleeps.model.json")
 TASK_MODEL = os.path.join(SCENE_FILES, "task.model.json")
@@ -441,7 +445,8 @@ SCENES = {
     "act-nod-called": dict(file="act-nod-called.scene", at="10:00", speed=1, run=ACT_NOD_CALLED),
     "act-dance-stop": dict(file="act-dance-stop.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE)),
     "act-dance-wait": dict(file="act-dance-wait.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE_WAIT)),
-    "go-on-after-wait": dict(file="go-on-after-wait.scene", at="10:00", speed=1, run=("--brain", "--mind-script", GO_ON_AFTER_WAIT)),
+    "go-on-after-wait": dict(file="go-on-after-wait.scene", at="10:00", speed=1, run=("--brain", "--mind-script", GO_ON_AFTER_WAIT,
+                                                                                         "--asked-script", os.path.join(SCENE_FILES, "go-on-after-wait.asked.json"))),
     "act-asks-doing": dict(file="act-asks-doing.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_ASKS_DOING)),
     "act-added": dict(file="act-added.scene", at="10:00", speed=1, beside=("act-added.py", "bow_twice.py"), run=("--brain", "--mind-script", ACT_ADDED)),
     **{name: dict(file=f"{name}.scene", at="10:00", speed=1, beside=ACT_SOUNDS_MOVES, run=ACT_SOUNDS)
@@ -496,12 +501,15 @@ SCENES = {
     "told-to-sleep": dict(file="told-to-sleep.scene", at="10:00", speed=1, run=("--brain", "--mind-script", TOLD_TO_SLEEP)),
     "slide-sleeps": dict(file="slide-sleeps.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SLIDE_SLEEPS)),
     "asleep-called-off": dict(file="asleep-called-off.scene", at="10:00", speed=1,
-                              run=(*LOOP, "--mind-script", ASLEEP_CALLED_OFF)),
+                              run=(*LOOP, "--mind-script", ASLEEP_CALLED_OFF,
+                                   "--asked-script", os.path.join(SCENE_FILES, "asleep-called-off.asked.json"))),
     "sleeps-and-rings": dict(file="sleeps-and-rings.scene", at="10:00", speed=1,
                              run=(*LOOP, "--mind-script", SLEEPS_AND_RINGS)),
     "night-rest": dict(file="night-rest.scene", at="23:00", speed=1,
                        run=(*LOOP, "--mind-script", SLEEPS_AND_RINGS, "--thought-script", NIGHT_REST_THOUGHT)),
     "story-due": dict(file="story-due.scene", at="10:00", speed=1, run=(*LOOP, "--mind-script", STORY_DUE)),
+    "story-talked-into": dict(file="story-talked-into.scene", at="10:00", speed=1,
+                              run=(*LOOP, "--lamp-speaks", "--mind-script", STORY_TALKED_INTO)),
     "slide-waits": dict(file="slide-waits.scene", at="10:00", speed=1, run=(*LOOP, "--mind-script", SLIDE_WAITS)),
     "see-says": dict(file="see-says.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SEE_SAYS)),
     "see-unwatched": dict(file="see-unwatched.scene", at="10:00", speed=1, run=("--brain", "--settings", "--mind-script", SEE_UNWATCHED)),
@@ -585,12 +593,12 @@ def free_ports(count, host="127.0.0.1"):
             sock.close()
 
 
-def run_command(scene, folder, kit_port, listen_port):
+def run_command(scene, folder, kit_port, listen_port, lamp_speaks=False):
     """`pai-sim run`'s arguments for this scene, on the ports found."""
     args = ["run", folder]
     for part in SCENES[scene]["run"]:
         args.append(f"--kit={kit_port}" if part == "--kit" else part)
-    return args + ["--listen", f"127.0.0.1:{listen_port}"]
+    return args + ["--lamp-speaks"] * (lamp_speaks and "--lamp-speaks" not in args) + ["--listen", f"127.0.0.1:{listen_port}"]
 
 
 def child_environment(release_dir):
@@ -771,7 +779,7 @@ def seed_yesterday(folder):
 def run(arguments):
     scene = arguments.scene
     spec = SCENES[scene]
-    speed = arguments.speed if arguments.speed is not None else spec["speed"]
+    speed = arguments.speed if arguments.speed is not None else 1 if arguments.lamp_speaks else spec["speed"]
     if not 0 < speed <= MOST_SPEED:
         raise Failed(f"--speed {speed}: a scene plays at ten times real time at most "
                      "(messages run out before the programs read them)")
@@ -787,7 +795,7 @@ def run(arguments):
         scene_file = os.path.join(WAITING, spec["file"])
     if not os.path.isfile(scene_file) and not spec.get("made"):
         raise Failed(f"{scene_file} is missing")
-    folder = make_folder(os.path.abspath(os.path.expanduser(arguments.root)), scene)
+    folder = arguments.folder = make_folder(os.path.abspath(os.path.expanduser(arguments.root)), scene)
     script = []
     if spec.get("made"):
         made = subprocess.run([sys.executable, "-B", "-I", MADE, spec["made"], arguments.seed, folder], capture_output=True, text=True)
@@ -826,9 +834,9 @@ def run(arguments):
             raise Failed("the scene's clock was not made: " + (made.stderr or made.stdout).strip())
         kit_port, listen_port = free_ports(2)
         if spec.get("before"):
-            play_and_cut(arguments, spec["before"], [sim] + run_command(scene, folder, kit_port, listen_port), pids, environment, folder)
+            play_and_cut(arguments, spec["before"], [sim] + run_command(scene, folder, kit_port, listen_port, arguments.lamp_speaks), pids, environment, folder)
             kit_port, listen_port = free_ports(2)
-        lamp = start(pids, "lamp", [sim] + run_command(scene, folder, kit_port, listen_port) + script
+        lamp = start(pids, "lamp", [sim] + run_command(scene, folder, kit_port, listen_port, arguments.lamp_speaks) + script
                      + (["--ring-film"] if arguments.film else []), "sim.log",
                      environment, folder)
         wait_alive(lamp, arguments.settle, "the lamp (pai-sim run)", folder, "sim.log")
@@ -1009,15 +1017,36 @@ def play_gone(argv):
                            "--bin", arguments.bin]).returncode
 
 
+def as_asked(argv):
+    """The scene as its step asks for it, its number with it: what the workflow writes before ` --root`."""
+    return " ".join(argv[:argv.index("--root")] if "--root" in argv else argv)
+
+
+def keep_result(played, code, folder=None):
+    """One line to the file `BRAIN_V3_RESULTS` names, for against-branch.py: the scene as its step asks for it, how it ended
+    (0 all checks passed, 1 one failed, 2 it didn't play) and the names of the checks that failed. No path and no words."""
+    path = os.environ.get("BRAIN_V3_RESULTS")
+    if not path:
+        return
+    lines = read(folder, "check.log").splitlines() if folder and os.path.isfile(os.path.join(folder, "check.log")) else []
+    failed = [line.split()[1].rstrip(":") for line in lines if line.startswith("FAIL ") and ":" in line]
+    with open(path, "a") as out:
+        out.write(json.dumps({"scene": played, "code": code, "failed": failed}) + "\n")
+
+
 def main(argv):
     if argv and argv[0] in GONE:
-        return play_gone(argv)
+        code = play_gone(argv)
+        keep_result(as_asked(argv), code)
+        return code
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("scene", choices=sorted(SCENES))
     parser.add_argument("--root", default="~/.p", help="where this run's folder is made (private, short)")
     parser.add_argument("--bin", help="the built programs (default: the workspace's target/release)")
     parser.add_argument("--no-build", action="store_true", help="take the programs already built there")
     parser.add_argument("--seed", default="1", help="which one of a made scene (made-scene.py)")
+    parser.add_argument("--lamp-speaks", action="store_true",
+                        help="pai-speak itself says the lamp's lines, not the stand-in voice (crates/sim/src/lamp_speaks.rs); at real time")
     parser.add_argument("--film", action="store_true",
                         help="keep the ring as the lamp draws it (ring-film.jsonl), for os/tools/lamp-film")
     parser.add_argument("--speed", type=float, help="times real time (default: the scene's own, ten at most)")
@@ -1028,11 +1057,14 @@ def main(argv):
     parser.add_argument("--timeout", type=float, default=4 * 3600.0, help=argparse.SUPPRESS)
     parser.add_argument("--check-with", help=argparse.SUPPRESS)
     arguments = parser.parse_args(argv)
+    arguments.folder = None
     try:
-        return run(arguments)
+        code = run(arguments)
     except Failed as why:
         say(f"FAILED: {why}")
-        return 2
+        code = 2
+    keep_result(as_asked(argv), code, arguments.folder)
+    return code
 
 
 if __name__ == "__main__":

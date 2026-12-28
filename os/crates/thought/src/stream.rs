@@ -447,6 +447,8 @@ pub struct View {
     pub rang: Option<(u64, String)>,
     /// The lamp's local time ([`time_told`]), "09:32 on Tuesday 22 December 2026"; empty when the clock isn't set.
     pub time: String,
+    /// The same as numbers: the local minute and the weekday (0 is Monday).
+    pub clock: Option<(u16, usize)>,
     /// The routines on the person's page due now (`day::due`), told after the time.
     pub due: Vec<String>,
     /// What was asked of the lamp, and holds ([`crate::day::holds`]).
@@ -507,6 +509,12 @@ pub fn time_told(unix_ms: u64, zone: &pai_local_time::LocalTime) -> String {
     }
 }
 
+/// How long ago `skill` was last done; none for one that wasn't.
+fn did_us(skill: &crate::fits::Skill, view: &View) -> Option<u64> {
+    let (at_ms, now_ms) = skill.did_ms.zip(view.wall_ms)?;
+    now_ms.checked_sub(at_ms)?.checked_mul(1_000)
+}
+
 /// The local minute, weekday (0 is Monday) and calendar day since 1970-01-01 at `unix_ms`; none before the clock
 /// was set ([`CLOCK_SET_MS`]).
 pub fn clock(unix_ms: u64, zone: &pai_local_time::LocalTime) -> Option<(u16, usize, i64)> {
@@ -554,6 +562,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         timers: String::new(),
         rang: None,
         time: String::new(),
+        clock: None,
         due: Vec::new(),
         asked: Vec::new(),
         once: Vec::new(),
@@ -1827,6 +1836,10 @@ pub struct Stream {
     /// The last time somebody looked up: since when their head had been down, and for how many whole
     /// minutes (in microseconds). Kept through a glance down again, so many glances are at most one change a minute.
     looked_up: Option<(u64, u64)>,
+    /// Since when the air is over what a skill asks for.
+    air_over: crate::needed::Over,
+    /// The skills whose own numbers are all so, and how often one of them came to be.
+    met: (Vec<String>, u64),
     /// The lines a step was told of whose words are others now ([`Again`]), each with when that came and
     /// its words: told in the next moment.
     again: Vec<(u64, String, Option<String>)>,
@@ -2021,6 +2034,8 @@ impl Stream {
             said_to_through: None,
             persons_light: None,
             looked_up: None,
+            air_over: Default::default(),
+            met: Default::default(),
             named: Vec::new(),
             answered: Vec::new(),
             again: Vec::new(),
@@ -3470,7 +3485,8 @@ impl Stream {
             ..view.now.clone()
         };
         format!(
-            "{people:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{}{}{}{}{}",
+            "{people:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{}{}{}{}{}",
+            self.met.1,
             self.looked_up,
             nobody.then_some(now_us),
             view.due,
@@ -3481,6 +3497,29 @@ impl Stream {
             crate::linked::told(view.linked.as_deref()),
             self.asked_work(view, minute)
         )
+    }
+
+    fn needed<'a>(&'a self, view: &'a View, now_us: u64) -> crate::needed::Facts<'a> {
+        crate::needed::Facts {
+            world: &view.world,
+            now_us,
+            clock: view.clock,
+            over: &self.air_over,
+        }
+    }
+
+    /// Notes which skills' own numbers are all so now. That one comes to be so is a change, also with nobody
+    /// there and between two whole minutes: it is asked then, and not up to a minute later or never. That one
+    /// is so no more is none, as it is once the lamp has done it.
+    fn numbers_met(&mut self, view: &View, now_us: u64) {
+        let facts = self.needed(view, now_us);
+        let met = self.skills.0.iter().filter(|skill| {
+            let did_s = did_us(skill, view).map(|us| us / 1_000_000);
+            (skill.starts.iter()).any(|start| facts.met(start, did_s))
+        });
+        let met: Vec<String> = met.map(|skill| skill.name.clone()).collect();
+        let new = met.iter().filter(|name| !self.met.0.contains(name)).count();
+        self.met = (met, self.met.1 + new as u64);
     }
 
     /// The work under way that a person asked for. What the lamp began by itself is its own doing: with its
@@ -3735,6 +3774,18 @@ impl Stream {
         if fits == self.fitted.0 {
             return;
         }
+        // One whose maker's own numbers aren't met isn't asked about: that was said already.
+        let since_us = |skill: &crate::fits::Skill| did_us(skill, view);
+        let did_s = |skill: &crate::fits::Skill| since_us(skill).map(|us| us / 1_000_000);
+        let facts = self.needed(view, now_us);
+        let can_be = |skill: &crate::fits::Skill| facts.can_be(&skill.starts, did_s(skill));
+        let offered: Vec<crate::fits::Skill> = (self.skills.0.iter())
+            .filter(|&skill| can_be(skill))
+            .cloned()
+            .collect();
+        if offered.is_empty() {
+            return;
+        }
         let mut text = String::new();
         if let Some(page) = &self.conversation.summary {
             text.push_str(&format!("{}\n\n", page.told()));
@@ -3756,11 +3807,10 @@ impl Stream {
         self.fits_asked_us = Some(now_us);
         self.fitted = (fits, self.fitted.1 + 1);
         let (skills, page) = &self.skills;
-        let since_us = |skill: &crate::fits::Skill| {
-            let (at_ms, now_ms) = skill.did_ms.zip(view.wall_ms)?;
-            now_ms.checked_sub(at_ms)?.checked_mul(1_000)
-        };
-        let told = crate::fits::opening(skills, |skill| since_us(skill).map(ago), page);
+        let last = |skill: &crate::fits::Skill| since_us(skill).map(ago);
+        let facts = self.needed(view, now_us);
+        let now = |skill: &crate::fits::Skill| facts.told(&skill.starts, did_s(skill));
+        let told = crate::fits::opening(&offered, last, now, page);
         for skill in skills.iter().filter(|skill| skill.page) {
             text.push_str(&crate::fits::page_history(
                 &skill.name,
@@ -3806,7 +3856,15 @@ impl Stream {
         }
         let public = seen.occasion(&facts);
         let n = self.fitted.1;
-        let (fitting, ask) = crate::fits::Fitting::ask(&self.picks, &told, page, text, public, n);
+        let (fitting, ask) = crate::fits::Fitting::ask(
+            &self.picks,
+            &told,
+            page,
+            text,
+            public,
+            n,
+            offered.into_iter().map(|skill| skill.name).collect(),
+        );
         let forgot_us = view.forgot_us();
         let about = self.given(&self.fit_id(n), "skills", view, now_us, &ask);
         let events = (self.past.iter()).filter(|past| matches!(past.what, What::World(_)));
@@ -4124,6 +4182,9 @@ impl Stream {
         if let Some((since, until)) = down.and_then(|down| Some((down.since_us, down.until_us?))) {
             self.looked_up = Some((since, whole_minute(until.saturating_sub(since))));
         }
+        let starts = self.skills.0.iter().flat_map(|skill| &skill.starts);
+        self.air_over.seen(starts, &view.world, now_us);
+        self.numbers_met(view, now_us);
         let mut out = self.step(now_us, view, fresh);
         if view.awake {
             self.fit_passed(view);

@@ -58,6 +58,8 @@ pub const SCENE_CLOCK_PARTS: &[&str] = &[
     "pai-act",
     // What a new lamp has met (`--new`), whose times are the scene's.
     "pai-setup",
+    // The lamp's own voice (`--lamp-speaks`): what it says and when; its asks' times stay the host's.
+    "pai-speak",
 ];
 /// `pai-skills` on a scene's clock: its own pair of flags, since its `--boot-id` names the boot a light's claim is on, which
 /// stays the host's (`docs/skills.md`, "On a scene's clock").
@@ -259,6 +261,7 @@ pub fn model(
         None => pai_model_standin::Script::parse(DEFAULT_ASKED_SCRIPT),
     }
     .map_err(io::Error::other)?;
+    let script = small_questions(script);
     let name = script.model.clone();
     let record = folder.join("asked.asked.jsonl");
     let _ = std::fs::remove_file(&record);
@@ -305,7 +308,7 @@ impl ScriptedFiles {
         token: "model.token",
         asked: "model.asked.jsonl",
         settings: "second.json",
-        also: Some(nothing_is_open),
+        also: Some(small_questions),
     };
     /// The stream's (`pai-thought`): `thought.token`, `thought.asked.jsonl` and `thought.json`.
     const THOUGHT: Self = Self {
@@ -440,17 +443,21 @@ fn no_skill_fits(mut script: pai_model_standin::Script) -> pai_model_standin::Sc
     script
 }
 
-/// The mind's question after each answer, what it waits for from them now (`mind/waits_new.md`), is answered nothing unless
-/// the script answers it itself. It quotes their words and the lamp's, so a scene's turns for a talk fitted it: the lamp then
-/// waited for "Okay", and the turn was gone when the talk came.
-fn nothing_is_open(mut script: pai_model_standin::Script) -> pai_model_standin::Script {
-    let its_own = |turn: &pai_model_standin::Turn| {
+/// The mind asks its models small questions beside a talk: may somebody be hurt, do they count on something, do they want the
+/// rest of what was cut? A script that knows nothing of one gives its plain answer here, in either model. They quote their words
+/// and the lamp's, so a scene's turns for the talk fitted them: the turn was spent when the talk came, or the lamp waited for
+/// "Okay". And "person", what the model asked whom a line was said to says to everything else, is no answer to them, so the
+/// mind asked the talk's model as well. What a scene answers itself, by the question's own words, goes first.
+fn small_questions(mut script: pai_model_standin::Script) -> pai_model_standin::Script {
+    let known = |whole: &str, turn: &pai_model_standin::Turn| {
         (turn.first.as_ref())
-            .is_some_and(|first| WAITS_ASKED.to_lowercase().contains(&first.to_lowercase()))
+            .is_some_and(|first| whole.to_lowercase().contains(&first.to_lowercase()))
     };
-    if !script.turns.iter().any(its_own) {
-        script.turns.insert(0, always(WAITS_ASKED, "nothing"));
-    }
+    let (own, talk): (Vec<_>, Vec<_>) = (script.turns.into_iter())
+        .partition(|turn| SMALL_QUESTIONS.iter().any(|(whole, ..)| known(whole, turn)));
+    script.turns = own;
+    (script.turns).extend((SMALL_QUESTIONS.iter()).map(|(_, asked, plain)| always(asked, plain)));
+    script.turns.extend(talk);
     script
 }
 
@@ -466,9 +473,89 @@ fn always(first: &str, say: &str) -> pai_model_standin::Turn {
     }
 }
 
-/// What only that question's opening says.
-const WAITS_ASKED: &str =
-    "Is something open between you now that can't go on until they do their part";
+/// The small questions of the mind: each whole, the words that only it says, and its plain answer.
+const SMALL_QUESTIONS: [(&str, &str, &str); 16] = [
+    (
+        include_str!("../../mind/src/waits_new.md"),
+        "Is something open between you now that can't go on until they do their part",
+        "nothing",
+    ),
+    (
+        include_str!("../../mind/src/may_be_hurt.md"),
+        "May somebody there be hurt, ill, frightened or in danger",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/same_again.md"),
+        "Write what that is about, in one or two words",
+        "this: no",
+    ),
+    (
+        include_str!("../../mind/src/guest.md"),
+        "You are given what was said last in a room",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/guest-wait.md"),
+        "or when they are about to miss what they said they must not",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/counts_on.md"),
+        "Do they now count on it that the lamp has done something for them",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/rest.md"),
+        "should it go on with what they haven't heard yet",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/rest_first.md"),
+        "What do they want of it before it goes on",
+        "nothing",
+    ),
+    (
+        include_str!("../../mind/src/rest_later.md"),
+        "Do they also want to hear how one of those answers went on",
+        "none",
+    ),
+    (
+        include_str!("../../mind/src/same_job.md"),
+        "Is the person asking for a job already in progress or queued",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/still_on.md"),
+        "Is that for the very thing they had it forget",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/own_words.md"),
+        "yes if what was heard are your own words, come back",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/turn-belongs.md"),
+        "or asks whether they still want to go on with it",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/turn-now.md"),
+        "or when somebody has just come in and is to be greeted",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/turn-still.md"),
+        "Once they have let it be, the lamp needn't hold itself back for it",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/asked_for.md"),
+        "you are about to keep something for good, as what somebody asked of you",
+        "yes",
+    ),
+];
 
 /// What only that question's opening says.
 const SKILLS_ASKED: &str = "these are your skills, each with what it is for";
@@ -1705,20 +1792,81 @@ mod tests {
         assert_eq!(said, ["sit-back", "none", "not yet", "a step"]);
     }
 
-    /// Nor is a talk's turn on what the lamp waits for after it.
+    /// A new question of the mind's quotes what was said, so it eats the turns of scenes it has nothing to do with, and
+    /// they turn red. Whoever adds one says here what the virtual lamp answers it.
     #[test]
-    fn a_scene_that_plays_no_game_is_answered_nothing() {
-        assert!(include_str!("../../mind/src/waits_new.md").contains(WAITS_ASKED));
+    fn every_question_of_the_minds_has_its_place_here() {
+        // Whom a line was said to, which the asked script answers; and those a scene that comes to them answers itself.
+        const ELSEWHERE: [&str; 20] = [
+            "asks_them",
+            "at_a_longer_pause",
+            "at_a_pause",
+            "at_a_pause_yours",
+            "caller_words",
+            "for_me",
+            "for_me_yours",
+            "has_changed",
+            "heard_all",
+            "job-selection",
+            "let_off",
+            "need-danger",
+            "need-somebody",
+            "same_thing",
+            "same_words",
+            "still_sleep",
+            "taken_up",
+            "they_said",
+            "waits_over",
+            "waits_still",
+        ];
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../mind/src");
+        let mut nowhere = Vec::new();
+        for file in std::fs::read_dir(folder).unwrap() {
+            let file = file.unwrap().path();
+            if file.extension().is_none_or(|kind| kind != "md") {
+                continue;
+            }
+            let name = file.file_stem().unwrap().to_str().unwrap().to_owned();
+            let text = std::fs::read_to_string(&file).unwrap();
+            if !ELSEWHERE.contains(&name.as_str())
+                && SMALL_QUESTIONS.iter().all(|(whole, ..)| *whole != text)
+            {
+                nowhere.push(name);
+            }
+        }
+        assert!(
+            nowhere.is_empty(),
+            "no plain answer in SMALL_QUESTIONS, nor a name in ELSEWHERE: {nowhere:?}"
+        );
+    }
+
+    /// Nor is a talk's turn on a small question of the mind's; a scene's own answer to one comes first.
+    #[test]
+    fn a_small_question_never_spends_a_scenes_turn() {
+        for (at, (_, asked, _)) in SMALL_QUESTIONS.iter().enumerate() {
+            let says: Vec<usize> = (SMALL_QUESTIONS.iter().enumerate())
+                .filter(|(_, (whole, ..))| whole.contains(asked))
+                .map(|(file, _)| file)
+                .collect();
+            assert_eq!(says, [at], "{asked}");
+        }
         let said = |script: &str| -> Vec<String> {
-            let script = nothing_is_open(pai_model_standin::Script::parse(script).unwrap());
+            let script = small_questions(pai_model_standin::Script::parse(script).unwrap());
             script.turns.into_iter().map(|turn| turn.say).collect()
         };
+        let plain: Vec<&str> = SMALL_QUESTIONS.iter().map(|(.., plain)| *plain).collect();
         assert_eq!(
             said(r#"{"turns": [{"when": "hey", "say": "Hi."}]}"#),
-            ["nothing", "Hi."]
+            [plain.clone(), vec!["Hi."]].concat()
         );
-        let game = r#"{"turns": [{"first": "is something open", "say": "their guess"}]}"#;
-        assert_eq!(said(game), ["their guess"]);
+        let game = r#"{"turns": [{"when": "hey", "say": "Hi."}, {"first": "is something open", "say": "their guess"}]}"#;
+        assert_eq!(
+            said(game),
+            [vec!["their guess"], plain.clone(), vec!["Hi."]].concat()
+        );
+        // By any words of the question, not only by those the table knows it by.
+        let busy = r#"{"turns": [{"when": "hey", "say": "Hi."}, {"first": "Is that talk still going on?", "say": "yes"}]}"#;
+        assert_eq!(said(busy), [vec!["yes"], plain, vec!["Hi."]].concat());
     }
 
     #[test]
@@ -1866,6 +2014,7 @@ mod tests {
             ),
             ("pai-act", include_str!("../../act/src/main.rs")),
             ("pai-setup", include_str!("../../setup/src/main.rs")),
+            ("pai-speak", include_str!("../../speak/src/main.rs")),
         ];
         // In any order: each part's change adds its own line to both.
         let mut checked = sources.map(|(name, _)| name);

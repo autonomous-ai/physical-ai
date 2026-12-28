@@ -174,13 +174,17 @@ impl Mouths {
     pub fn told_late(&mut self, whose: impl Fn(&str, u64) -> String) -> Vec<String> {
         let mut told = Vec::new();
         for (line, start_us, end_us) in std::mem::take(&mut self.unnamed) {
+            // What was seen of it goes from here on: what was told of it stays, or nobody in view becomes nobody looked.
+            let from_us = start_us.saturating_sub(pai_msgs::FACED_BEFORE_US);
+            if (self.looks.back()).is_some_and(|look| look.at_us.saturating_sub(from_us) > KEPT_US)
+            {
+                continue;
+            }
             let by = self.by(start_us, end_us, &whose);
             let is_named = matches!(by, SaidBy::Face { .. });
             // Nothing said after it has been read yet: more of its own may come, for as long as what was seen
             // of it is kept.
-            let more = !(self.reads.iter()).any(|read| read.lips.end_us > end_us + SECOND_US)
-                && (self.looks.back())
-                    .is_some_and(|look| look.at_us.saturating_sub(start_us) <= KEPT_US);
+            let more = !(self.reads.iter()).any(|read| read.lips.end_us > end_us + SECOND_US);
             if self.said_by(&line) != Some(&by) {
                 self.said(&line, by);
                 told.push(line.clone());
@@ -425,6 +429,23 @@ mod tests {
             SaidBy::Unseen(Vec::new())
         );
         assert_eq!(Mouths::default().told(10 * S, 12 * S), SaidBy::NotLooked);
+    }
+
+    /// Two words with nobody in view, and one look in them: what is told of them stays when that look is let go.
+    #[test]
+    fn what_was_seen_of_a_line_is_judged_only_while_it_is_kept() {
+        let (start_us, end_us) = (114 * S / 10, 116 * S / 10);
+        let mut mouths = seen([&[]; 5]);
+        mouths.over("l1", start_us, end_us, whose);
+        let nobody = SaidBy::Unseen(Vec::new());
+        assert_eq!(mouths.said_by("l1"), Some(&nobody));
+        let none = Faces { faces: Vec::new() };
+        for after_us in (1..40 * S).step_by(S as usize / 5) {
+            mouths.look(&none, Vec::new(), end_us + 3 * S + after_us);
+            assert!(mouths.told_late(whose).is_empty(), "{after_us}");
+        }
+        assert_eq!(mouths.said_by("l1"), Some(&nobody));
+        assert!(mouths.unnamed.is_empty());
     }
 
     /// Two take turns with no pause between their lines: each is told by its own seconds, though the
