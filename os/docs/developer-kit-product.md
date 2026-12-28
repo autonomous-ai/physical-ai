@@ -6,7 +6,8 @@ After setup the robot serves the public SDK on port 8765 on its own network.
 Any computer on that network can use the SDK and deploy programs without a
 pairing code, approval or an app step. Use a trusted network. While connected, such a computer can
 get what the camera sees and what the lamp hears, unless the slide is shut or
-the lamp is muted. Run `pai robot ls`
+somebody has muted the lamp. From a lamp that was sent to sleep it gets neither,
+except that a touch opens the lamp's ears for a moment, and not its eyes. Run `pai robot ls`
 and `pai robot doctor` from a computer on it. The separate TLS listener on port 7731
 also starts by default and still requires pairing and grants.
 
