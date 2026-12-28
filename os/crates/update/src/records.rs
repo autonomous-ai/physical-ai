@@ -159,10 +159,21 @@ pub struct State {
     /// recorded stays. Absent from a state written before: no part.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parts: Vec<String>,
+    /// The old voice switched off and not yet removed: where the switch was
+    /// kept. Its program goes at a later boot (`round/retire.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub old_voice: Option<OldVoice>,
     /// Fields a later build wrote that this one does not know: kept as
     /// they were across a save, for that build to read again (#1505).
     #[serde(flatten)]
     pub later: BTreeMap<String, serde_json::Value>,
+}
+
+/// The build and the boot the old voice was switched off in.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OldVoice {
+    pub sequence: u64,
+    pub boot: String,
 }
 
 impl State {
@@ -1265,6 +1276,7 @@ mod tests {
             .into(),
             cut_short: None,
             held_retried: Vec::new(),
+            old_voice: None,
             startup: None,
             spent_through: None,
             parts: vec!["hat-v2".into()],

@@ -446,7 +446,11 @@ mod tests {
                         || (l.starts_with("LoadCredential=") && l.contains(":/etc/pai/voice/"))
                 })
                 .collect();
-            assert_eq!(carried.trim().lines().collect::<Vec<_>>(), declared, "{part}");
+            assert_eq!(
+                carried.trim().lines().collect::<Vec<_>>(),
+                declared,
+                "{part}"
+            );
         }
     }
 
