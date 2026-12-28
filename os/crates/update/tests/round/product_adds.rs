@@ -1976,7 +1976,7 @@ fn the_old_voice_loses_its_links_at_the_switch_and_its_files_only_after_a_later_
 #[test]
 fn the_old_voices_files_stay_while_anything_is_missing() {
     type Spoil = (&'static str, fn(&Lamp));
-    let spoil: [Spoil; 4] = [
+    let spoil: [Spoil; 3] = [
         ("no answer", |lamp| {
             fs::remove_file(lamp.root.join("question-fixture")).unwrap()
         }),
@@ -1985,11 +1985,6 @@ fn the_old_voices_files_stay_while_anything_is_missing() {
         }),
         ("a replaced program", |lamp| {
             fs::write(lamp.root.join("opt/pai/hear/current/pai-hear"), "other").unwrap()
-        }),
-        ("a delete not sent", |lamp| {
-            let at = lamp.root.join("var/lib/pai/voice/history-forget.json");
-            fs::create_dir_all(at.parent().unwrap()).unwrap();
-            fs::write(at, "{\"ids\":[\"a\"]}").unwrap();
         }),
     ];
     for (name, spoil) in spoil {
@@ -2100,20 +2095,19 @@ fn nothing_is_taken_off_on_a_lamp_that_keeps_the_old_voice() {
     }
 }
 
-/// Nothing is taken off while a delete the person asked for waits, and it is
-/// once the delete has gone.
+/// What waits to be sent is the old voice's data, not one of its programs:
+/// it stays, and it holds nothing back.
 #[test]
-fn nothing_is_taken_off_while_a_forget_waits() {
+fn a_waiting_forget_is_still_there_after_the_old_programs_have_gone() {
     let mut lamp = switched_from_the_old_voice();
-    let forget = lamp.root.join("var/lib/pai/voice/history-forget.json");
-    fs::create_dir_all(forget.parent().unwrap()).unwrap();
-    fs::write(&forget, "{\"ids\":[\"a\"]}").unwrap();
+    put(&lamp, FORGET_FILE, "waiting");
     next_boot(&lamp);
-    lamp.round();
-    assert!(old_files_are_there(&lamp), "{:?}", lamp.said);
-    fs::remove_file(&forget).unwrap();
-    lamp.round();
-    assert!(!lamp.root.join(OLD).exists(), "{:?}", lamp.said);
+    assert_eq!(lamp.round(), Outcome::UpToDate(2), "{:?}", lamp.said);
+    assert!(!old_files_are_there(&lamp), "{:?}", lamp.said);
+    assert_eq!(
+        fs::read_to_string(lamp.root.join(FORGET_FILE)).unwrap(),
+        "waiting"
+    );
 }
 
 /// Power lost after the state names the new build and before the journal is
@@ -2521,8 +2515,6 @@ fn a_newer_build_is_taken_while_the_new_voice_fails_later() {
 fn a_later_switch_keeps_no_way_back_and_makes_nothing_wait() {
     let mut lamp = switched_from_the_old_voice();
     next_boot(&lamp);
-    // Answered, and the old voice's files stay while a forget waits.
-    put(&lamp, FORGET_FILE, "waiting");
     assert_eq!(lamp.round(), Outcome::UpToDate(2), "{:?}", lamp.said);
     publish_newer_voice(&mut lamp);
     assert_eq!(lamp.round(), Outcome::Switched(3), "{:?}", lamp.said);
@@ -2820,4 +2812,58 @@ fn a_unit_the_new_build_still_carries_is_left() {
         "{:?}",
         lamp.said
     );
+}
+
+/// The retired programs' own records go with them, each kind of them: when
+/// their files do, not at the switch, and a lamp that has gone back before
+/// that still has them all.
+#[test]
+fn the_retired_programs_own_records_go_with_them() {
+    const RECORDS: [&str; 3] = [
+        "var/lib/pai-policy/decisions-2026-10-14.jsonl",
+        "var/lib/pai-policy/outcomes-2026-10-14.jsonl",
+        "var/lib/pai-policy/pictures-2026-10-14.jsonl",
+    ];
+    for back in [false, true] {
+        let mut lamp = question_lamp();
+        let unit = "[Service]\nExecStart=/opt/pai/policy/current/pai-policy\n[Install]\nWantedBy=pai.target\n";
+        for (path, text) in [
+            (
+                OLD,
+                "[Service]\nExecStart=/opt/pai/voice/current/pai-voice\n[Install]\nWantedBy=pai.target\n",
+            ),
+            (OLD_LINK, ""),
+            ("etc/systemd/system/pai-policy.service", unit),
+            ("etc/systemd/system/pai.target.wants/pai-policy.service", ""),
+            (BOOT, "first\n"),
+        ] {
+            put(&lamp, path, text);
+        }
+        for path in RECORDS {
+            put(&lamp, path, "kept");
+        }
+        put(
+            &lamp,
+            &format!("opt/pai/policy/{OLD_BUILD}/pai-policy"),
+            "old",
+        );
+        std::os::unix::fs::symlink(OLD_BUILD, lamp.root.join("opt/pai/policy/current")).unwrap();
+        assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+        next_boot(&lamp);
+        if back {
+            new_voice_dies(&mut lamp);
+        }
+        for path in RECORDS {
+            assert!(lamp.root.join(path).exists(), "{path}: {:?}", lamp.said);
+        }
+        lamp.round();
+        for path in RECORDS {
+            assert_eq!(
+                lamp.root.join(path).exists(),
+                back,
+                "{back} {path}: {:?}",
+                lamp.said
+            );
+        }
+    }
 }
