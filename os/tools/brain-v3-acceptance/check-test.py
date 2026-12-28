@@ -5452,7 +5452,34 @@ def thought_laugh_test():
            "FAIL picture-heard")
 
 
+def moved_timer_test():
+    def play(sound=64.1, old=False, word="Your tea timer is done.", asked=(34.5, 54.5), changed=40, due=64):
+        r = Recording()
+        for ident, at, end in [(1, 14, 44), (2, changed, 64)]:
+            r.add(at, "schedule/next", {"items": [{"text": "tea", "kind": "timer", "id": ident, "due_unix_ms": end * 1000}]})
+            r.rows[-1]["header"]["at_unix_ms"] = at * 1000
+        for at in range(44, 64):
+            r.add(at, "voice/state", {"state": "speaking" if old and at == 44 else "resting"})
+        r.add(due, "schedule/due", {"oldest": {"id": 2, "late_by_ms": 0}})
+        r.add(sound, "voice/state", {"state": "speaking"})
+        r.add(sound + 1, "voice/line", {"by": "lamp", "text": word})
+        case = {"timer": "tea", "old": "Old tea timer.", "new": "Your tea timer is done."}
+        r.files = {"cases.json": json.dumps({"cases": [case]}),
+                   "asked": "".join(json.dumps({"scene_us": int(t * S), "messages": [{"content": "Tea is due now"}]}) + "\n"
+                                    for t in asked)}
+        return r.run("made-timer-moved", "--cases", "{dir}/cases.json", "--asked", "{dir}/asked")
+
+    expect("moved timer: at the new deadline", play(), 0, "PASS on-time")
+    expect("moved timer: sounded at the old deadline", play(old=True), 1, "FAIL old-silent")
+    expect("moved timer: old draft at new deadline", play(word="Old tea timer."), 1, "FAIL fresh-once")
+    expect("moved timer: moved too early", play(changed=32), 1, "FAIL last-seconds")
+    expect("moved timer: never drafted before the move", play(asked=(54.5,)), 1, "FAIL worded-twice")
+    expect("moved timer: due at the old deadline", play(due=44), 1, "FAIL new-due-only")
+    expect("moved timer: late", play(sound=64.31), 1, "FAIL on-time")
+
+
 def main():
+    moved_timer_test()
     by_time_test()
 
     def unplug(repeat, warning="I couldn't fold my arm. Please keep your hands clear. My arm could drop if I lose power."):

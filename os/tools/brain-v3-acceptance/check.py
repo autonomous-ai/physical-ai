@@ -6349,26 +6349,26 @@ def scene_made_timer_moved(messages, report, args, requests):
     case = cases[0]
     seen = [(m, i) for m in on(messages, "schedule/next") for i in m.payload.get("items", [])
             if i.get("text") == case["timer"] and i.get("kind") == "timer"]
-    times = {}
+    # change_timer replaces the item, rounding its remaining duration to the nearest second.
+    starts = {}
     for m, item in seen:
-        times.setdefault(item["due_unix_ms"], m)
-    if not report.check(len(times) == 2 and {item["id"] for _, item in seen} == {1}, "moved-once",
-                        f"one timer, {len(times)} deadlines"):
+        starts.setdefault(item["id"], (m, item["due_unix_ms"]))
+    if not report.check(len(starts) == 2, "moved-once", f"timer IDs {list(starts)}"):
         return
-    first, second = times
-    changed = times[second]
+    before, after = starts
+    (_, first), (changed, second) = starts.values()
     old = changed.at_us + (first - changed.unix_ms) * 1000
-    report.check(second - first == 20_000 and 0 < old - changed.at_us <= 5_000_000,
+    new = changed.at_us + (second - changed.unix_ms) * 1000
+    report.check(abs(second - first - 20_000) <= 500 and 0 < old - changed.at_us <= 5_000_000,
                  "last-seconds", f"moved by {(second-first)/1000:g} s with {(old-changed.at_us)/1e6:.3f} s left")
     drafts = [r.get("scene_us") for r in requests or [] if "is due now" in request_text(r)]
-    report.check(len(drafts) == 2 and all(drafts) and drafts[0] + 500_000 < changed.at_us < drafts[1] < old + 20_000_000,
+    report.check(len(drafts) == 2 and all(drafts) and drafts[0] + 500_000 < changed.at_us < drafts[1] < new,
                  "worded-twice", f"requests relative to move (s) {[round((t-changed.at_us)/1e6, 3) for t in drafts if t]}")
-    due = [m.at_us - i["late_by_ms"] * 1000 for m in on(messages, "schedule/due")
-           if (i := m.payload.get("oldest") or {}).get("id") == 1]
-    report.check(bool(due) and all(abs(t - old - 20_000_000) <= 200_000 for t in due),
+    notices = [(m, i) for m in on(messages, "schedule/due") if (i := m.payload.get("oldest"))]
+    due = [m.at_us - i["late_by_ms"] * 1000 for m, i in notices if i.get("id") == after]
+    report.check(not any(i.get("id") == before for _, i in notices) and bool(due) and abs(due[0] - new) <= 200_000,
                  "new-due-only", f"first due after old time {(min(due)-old)/1e6 if due else None} s")
-    states = on(messages, "voice/state")
-    quiet = [m for m in states if old - 500_000 <= m.at_us < old + 19_800_000]
+    quiet = [m for m in on(messages, "voice/state") if old - 500_000 <= m.at_us < new - 200_000]
     report.check(bool(quiet) and not any(m.payload.get("state") == "speaking" for m in quiet),
                  "old-silent", f"{len(quiet)} voice states around and after the old deadline")
     lines = [m for m in lines_of_its_own(messages) if m.at_us >= old - 500_000 or case["old"] in m.payload["text"]]
