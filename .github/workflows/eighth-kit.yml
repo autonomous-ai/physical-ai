@@ -1,0 +1,41 @@
+# This branch only, never merged.
+name: eighth-kit
+on:
+  push:
+    branches: ['eighth/say-usual-voice-kit']
+permissions:
+  contents: read
+jobs:
+  kit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      PYTHONNOUSERSITE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/k"; git archive HEAD README.md os skills sdk models team/builders environments | tar -x -C "$RUNNER_TEMP/k"
+          export KIT_ROOT="$RUNNER_TEMP/k" CARGO_TARGET_DIR="$RUNNER_TEMP/target"
+          python -m venv "$RUNNER_TEMP/v"; export PATH="$RUNNER_TEMP/v/bin:$PATH" PAI_PYTHON="$RUNNER_TEMP/v/bin/python"
+          python -m pip install -q build pytest jsonschema "setuptools>=77"
+          python -m build -q --wheel "$GITHUB_WORKSPACE/sdk/python" --outdir "$RUNNER_TEMP/dist" >/dev/null
+          python -m pip install -q "$RUNNER_TEMP"/dist/*.whl
+          cd "$RUNNER_TEMP"
+          run() { n=$1; shift; "$@" > "$n.log" 2>&1; echo "PART $n exit=$?"; grep -E "^FAILED|^not ok|passed|failed|^# (pass|fail)" "$n.log" | tail -15; }
+          set +e
+          run python python -I -m pytest -q -p no:cacheprovider "$KIT_ROOT/sdk/python/tests"
+          python -m pip install -q "$KIT_ROOT/sdk/mcp[test]"
+          run mcp python -I -m pytest -q -p no:cacheprovider "$KIT_ROOT/sdk/mcp/tests"
+          run examples env PAI_PYTHON_SOURCE="$KIT_ROOT/sdk/python" python -I -m pytest -q -p no:cacheprovider "$KIT_ROOT/sdk/examples/tests"
+          rustup toolchain install 1.96.0 --profile minimal >/dev/null 2>&1
+          (cd "$KIT_ROOT/os" && cargo +1.96.0 build --locked -q -p lamp-bridge --bin pai-bridge)
+          run client env PAI_BRIDGE_BIN="$RUNNER_TEMP/target/debug/pai-bridge" python -I -m pytest -q -p no:cacheprovider "$KIT_ROOT/sdk/tests/test_bridge_client.py"
+          (cd "$KIT_ROOT/sdk/js" && run js node --test --test-timeout=60000 test/*.test.js)
+          true
