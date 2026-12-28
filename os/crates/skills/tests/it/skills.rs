@@ -1075,14 +1075,20 @@ fn a_format_1_look_still_gives_the_picture_and_camera_is_its_own_grant() {
         .collect();
     skills.iter_mut().for_each(|skill| skill.enabled = true);
     let file = pai_skills::tools_file(&skills);
-    // The page is checked in a question of its own before anybody speaks; where the light points there is nothing to check.
+    // Both ask their picture before anybody speaks: whether the work is right, and where the thing is that they want light on.
     let looks = file["looks"].as_object().unwrap();
     assert_eq!(
         looks.keys().collect::<Vec<_>>(),
         ["check_my_work", "point_light"]
     );
     let first = looks["check_my_work"].as_str().unwrap();
-    assert!(first.contains("`tell`") && looks["point_light"].is_null());
+    assert!(first.contains("`tell`"));
+    let finds = looks["point_light"].as_str().unwrap();
+    assert!(
+        ["{asked}", "\"again\"", "`tell`"]
+            .iter()
+            .all(|part| finds.contains(part))
+    );
     // Such a question belongs to a skill that looks, and says something.
     let own = tempfile::tempdir().unwrap();
     let copied = |name: &str, first: &str| {

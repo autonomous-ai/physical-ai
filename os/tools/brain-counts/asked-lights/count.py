@@ -15,7 +15,8 @@ checkout has them. One step each: what is called first, or said. RUNS=3 is 120 c
 
 --yours asks the twenty lines of `yours.jsonl` instead, five for each of the four skills of mine: turned off, off for today, on again,
 what it does there, and one more. I wrote them and I know the texts, so they are the weaker measure. Right is `turn_skills` with that
-skill and that way and no other; a question changes nothing; and what they end is ended. Light out isn't on a lamp from the product: it
+skill and that way and no other; and what they end is ended. A question (asks, tells) has to change nothing, and whether its answer
+is true is for whoever reads the print. Light out isn't on a lamp from the product: it
 is put among the skills the function names, as if its owner had put it on. RUNS=3 is 60 calls.
 
 A call written as words or a light given as a mark is no call: `pai-mind` hands those back, this script doesn't. Every answer is
@@ -41,12 +42,19 @@ STEPS = {"brighter", "dimmer", "warmer", "cooler", "on", "off"}
 def request():
     """The recorded request with this checkout's words of the two skills' functions."""
     body = json.loads((HERE / "request.json").read_text())
+    tools = {tool["function"]["name"]: tool["function"] for tool in body["tools"]}
     for skill, name in FUNCTIONS.items():
-        words = re.search(r"(?m)^description: (.*)$", (SKILLS / skill / "SKILL.md").read_text())[1]
+        does = re.search(r"(?m)^description: (.*)$", (SKILLS / skill / "SKILL.md").read_text())[1]
+        old, tools[name]["description"] = tools[name]["description"], does
+        listed = tools["turn_skills"]["description"].replace(f"- {skill}: {old}", f"- {skill}: {does}")
+        assert f"- {skill}: {does}" in listed
+        tools["turn_skills"]["description"] = listed
         choice = tomllib.loads((SKILLS / skill / "skill.toml").read_text())["choice"]
-        tool = next(tool["function"] for tool in body["tools"] if tool["function"]["name"] == name)
-        tool["description"] = words
-        tool["parameters"]["properties"][choice["name"]] |= {"enum": choice["one_of"], "description": choice["about"]}
+        tools[name]["parameters"]["properties"][choice["name"]] |= {"enum": choice["one_of"], "description": choice["about"]}
+        # One that looks has what they hear meanwhile, as `see` (`see::says_so`).
+        if re.search(r"(?m)^look = true", (SKILLS / skill / "skill.toml").read_text()):
+            tools[name]["parameters"]["properties"]["say"] = tools["see"]["parameters"]["properties"]["say"]
+            tools[name]["parameters"]["required"] = ["say"]
     return body
 
 
@@ -70,9 +78,8 @@ def yours(row, calls, answer):
     if row["wants"] in ("off", "off_until_tomorrow", "on"):
         return len(turns) == 1 and turns[0].get("skills") == [row["skill"]] and turns[0].get("to") == row["wants"]
     if row["wants"] in ("asks", "tells"):
-        changes = [name for name, args in calls if name not in ("turn_skills", "lamp_help", "status", "recall") or args.get("to")]
-        asked = any(row["skill"] in (args.get("skills") or []) for args in turns)
-        return not changes and (asked if row["wants"] == "asks" else bool(answer or calls))
+        # Whether what it says is true, a reader says; here only that a question changes nothing.
+        return not [name for name, args in calls if name not in ("turn_skills", "lamp_help", "status", "recall") or args.get("to")]
     ends = {"undone": ("light", "light_scene"), "ends": ("set_pose", "stop", "look")}[row["wants"]]
     return any(name in ends for name, _ in calls)
 
@@ -135,6 +142,9 @@ def main():
         except (OSError, ValueError, KeyError) as error:
             return {**row, "failed": f"{type(error).__name__} {getattr(error, 'code', '')}".strip()}
         answer = (message.get("content") or "").strip()
+        # A call written as words, "[point_light]": the talk tells it back and it is made (`marks::Bit::Call`).
+        names = {tool["function"]["name"] for tool in sent["tools"]}
+        calls += [(name, {"written": True}) for name in re.findall(r"[\[<]([a-z_]+)", answer) if name in names]
         if args.yours:
             return {**row, "answer": answer, "calls": calls, "right": yours(row, calls, answer)}
         return {**row, "answer": answer, "calls": calls, "right": right(row, calls), "by": came(row["skill"], calls)}

@@ -7524,6 +7524,25 @@ def scene_skill_light_scenes(messages, report, args, requests):
                      + (f"; not done: {lost}" if lost else ""))
 
 
+def scene_skill_point_light(messages, report, args, requests):
+    """Point the light: their light is a clear white, its look turns it left once before a word, and the head is up again after two minutes."""
+    runs = skill_runs(messages)
+    if not report.check(len(runs) >= 2, "two", f"the look ahead and the turn: {len(runs)} runs"):
+        return
+    (ahead, last, lost), (left, *_rest) = runs[:2]
+    lit = last or runs[1][1]
+    report.check(lit == "white at level 4 of 5" and not lost, "white", f"their light: {lit}" + (f"; not done: {lost}" if lost else ""))
+    report.check(len(runs) == 2 and ahead.get("why") == "superseded" and left.get("why") != "under_way", "turns-once",
+                 f"ahead ended {ahead.get('status')} {ahead.get('why')}, left {left.get('status')} {left.get('why') or ''}, {len(runs)} runs")
+    asked = [r.get("body", r)["messages"] for r in requests or []]
+    looks = [one for one in asked if "image_url" in json.dumps(one[-1]) and "light my book" in json.dumps(one[0]) and len(one) == 2]
+    report.check(len(looks) == 1, "sees-it", f"the picture was asked {len(looks)} times where the book is, with their words")
+    report.check(any("your light is on it" in json.dumps(one[-1]) for one in asked if one[-1]["role"] == "tool"), "told-what-was-found",
+                 "the talk is told what the look found, once the light had turned")
+    took = left.get("took_ms", 0) / 1000
+    report.check(left.get("status") == "done" and 118 < took < 125, "head-comes-up", f"the turn lasted {took:.0f} s")
+
+
 def scene_skill_light_out(messages, report, args, requests):
     """Light out: once nobody is there the ring goes out, without a word; as somebody comes it is the light it was."""
     shown = drawn_lights(messages)

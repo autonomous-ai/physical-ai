@@ -511,9 +511,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13006: a failed fold warns people to keep their hands clear in prepare-unplug.
         // #13006: bedtime-morning holds the light at two fifths of the day's.
         // #13038: the body owns the guarded fold. No installable files for it remain in the bundle.
+        // #13038: point-light's look finds the thing and turns to it once (`look.md`), and its page says that it looks itself.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "c908753eadc47d2c338271dd6860ba7047262bb334b072071aa922085958b6b8",
+            "34818a889d5c257ab01ba1b414759be0a5d6cccd52e4d3d7be69b7cba4f8d6bf",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
