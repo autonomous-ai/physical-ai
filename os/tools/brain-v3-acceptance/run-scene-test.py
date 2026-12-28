@@ -138,6 +138,14 @@ class Table(unittest.TestCase):
             played = {scene.split()[0] for scene in against.asked_for(text.read())}
         self.assertEqual(sorted(scene for scene in runner.SCENES if scene not in played), sorted(name for names in why.values() for name in names))
 
+    def test_every_check_has_its_scene(self):
+        # `scene_skill_point_light` stood in the checker, on 28 Dec, and no scene of that name could be played.
+        checks = {name.removeprefix("scene_").replace("_", "-") for name in vars(checker) if name.startswith("scene_")}
+        self.assertGreater(len(checks), 100)
+        waiting = {*checker.WAITING, "sleep-quiet"}  # The last one is part of another's.
+        no_scenes = {"at", "end"}
+        self.assertEqual(sorted((checks | set(checker.SCENES)) - set(runner.SCENES) - waiting - no_scenes), [])
+
     def test_no_scene_turns_a_part_red_by_itself(self):
         # Whether a change broke it is the last job's to say, beside the branch's own run.
         with open(os.path.join(HERE, "..", "..", "..", ".github", "workflows", "lampos-brain-v3-scenes.yml"), encoding="utf-8") as workflow:
