@@ -1025,7 +1025,7 @@ fn over(result: &mut Value) {
 }
 
 /// Beside a wish not to start at noises, which is kept without the rest of its sentence.
-const REST_OF_STILL: &str = "only what stands under now is kept of what you wrote. Asked for something else as well, such as how you speak: from_now_on once more, with that alone. Held to a condition that is no time: it holds until somebody ends it, tell them so. Else tell them in a few words that you will.";
+const REST_OF_STILL: &str = "only what stands under now is kept of what you wrote. Asked for something else as well: from_now_on once more, with that alone. Held to a condition that is no time: it holds until somebody ends it, tell them so. Else tell them in a few words that you will.";
 
 /// Where it is told that an old one was to go, and holds.
 const STILL_HOLDS: &str = "the_old_one";

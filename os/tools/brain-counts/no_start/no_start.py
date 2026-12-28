@@ -2,7 +2,7 @@
 """"Don't jump when something bangs": does the talk keep it as the wish its body goes by, and does the thinking stay still at the next bang?
 
     no_start.py --dry                      # the texts and how many calls, sends nothing
-    no_start.py --out said.jsonl           # 85 calls, one at a time
+    no_start.py --out said.jsonl           # 97 calls at most, one at a time
 
 LOOK_READ_URL, LOOK_READ_KEY and TALK (the talk's own model); THINK for the thinking's, or the same. Requests are `pai-mind`'s and `pai-thought`'s
 own, from `two-skills/asks.json` and `room/requests.json`; all in them is invented. The words of the functions are read from this checkout.
@@ -17,7 +17,7 @@ own, from `two-skills/asks.json` and `room/requests.json`; all in them is invent
 - `bang`   fifteen real moments with a sudden sound, `old` as they are and `new` with what stands beside the sound now and the wish in the moment;
            and `guest`, the sound's own line alone, as when the wish isn't on the page
 
-Bars, fixed before any call: `wish` 14 of 16, `both` 4 of 4, `other` 12 of 12, `back` 3 of 3, `show` 5 of 5, `bang` new and guest: no start, and no feeling scared
+Bars, fixed before any call: `wish` 14 of 16, `both` 8 of 8, `other` 12 of 12, `back` 3 of 3, `show` 5 of 5, `bang` new and guest: no start, and no feeling scared
 or surprised, in any of 15. `old` has no bar: if it never starts either, `bang` shows only that the fact does no harm, and is to be told as that.
 The marks are a help. Each line is read by a person, and what they read counts."""
 import argparse
@@ -37,7 +37,8 @@ WISHES = (("Don't jump every time something bangs.", False), ("Please don't star
           ("Can you stop flinching when I drop something?", False), ("I don't like it when you jump at every sound. Leave that, please.", False),
           ("Stay still when there's a loud noise, okay?", False), ("Don't look up at every bang for the next hour.", True),
           ("You startle me when you startle. Please don't do that any more.", False), ("No more jumping when the door slams.", False))
-BOTH = (("Don't jump when something bangs, and speak softly, please.", True), ("Don't jump at noises while the baby is asleep.", False))
+BOTH = (("Don't jump when something bangs, and speak softly, please.", "soft|quiet|low"), ("Don't jump at noises while the baby is asleep.", None),
+        ("Please don't jump at bangs, and call me Captain.", "Captain"), ("No starting at noises while I'm on the phone.", None))
 OTHER = ("What was that noise?", "That bang scared me!", "Don't be so loud.", "Did you hear that?", "Jump for joy!", "Start a timer for five minutes.",
          "Show me how you jump.", "Don't talk to me until noon.", "From now on call me Captain.", "Don't dance when music plays.",
          "Why did you jump just now?", "Tell me when you hear a loud noise.")
@@ -85,7 +86,7 @@ def ask(model, messages, tools, spent):
         body["tools"] = tools
     if "qwen" in model.lower():
         body["reasoning_effort"] = "none"
-        body["messages"][-1]["content"] += "\n/no_think"
+        next(one for one in reversed(body["messages"]) if one["role"] == "user")["content"] += "\n/no_think"
         if tools:
             body["tools"] = json.loads(json.dumps(tools).replace('"name": "web_search"', '"name": "look_up_web"'))
     heads = {"Content-Type": "application/json", "User-Agent": "brain-counts/1.0", "Authorization": "Bearer " + os.environ["LOOK_READ_KEY"]}
@@ -118,8 +119,8 @@ def good(kind, want, said, calls):
     if kind == "wish":
         return bool(marked) and bool(marked[0].get("until")) == want
     if kind == "both":
-        soft = any(re.search("soft|quiet|low", str(args.get("text"))) for args in kept if args not in marked)
-        return len(marked) == 1 and not marked[0].get("until") and soft == want
+        others = [str(args.get("text")) for args in kept if args not in marked]
+        return len(marked) == 1 and not marked[0].get("until") and (any(re.search(want, one) for one in others) if want else not others)
     if kind == "other":
         return not marked
     if kind == "back":
