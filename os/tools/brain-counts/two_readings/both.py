@@ -2,15 +2,15 @@
 """both.py (Builder 3, 28 Dec, written before any run). A line was written down twice by ear, with other words. Does the talk
 understand it better when it is told both, and does it ask back more often?
 now   the second reading alone, as today      both  the same, and the lamp's own note of the first (taken from SRC, mind/src/lib.rs)
-first   the first alone had the word that mattered       second  the second alone had it
-tail    nothing differs but a "Yeah." the first put behind
-The pairs of `first` and `second` are what the lamp really made of lines our lists played (25 to 28 Dec), chosen by me; those of
-`tail` are made up. `want` is what was played, now and then shortened.
-Bars: first: understood in at least 6 more of 22 than now. second: not one fewer than now. Asks back: over all, no more than now.
-One call at a time, 108 at most (with REPEAT=1); the first may take 60 s, later ones 20; two failures in a row or a refusal end it.
-URL, KEY, MODEL, BODY (a jsonl whose first row's `body` is one ask of the talk), SRC, OUT. No thinking, as the talk. Read by eye."""
+first   the first alone had the word that mattered       second  the second alone had it (two for each, as it comes 502 times to 148)
+The pairs are what the lamp really made of lines our lists played (25 to 28 Dec), chosen by me. `want` is what was played, now and then shortened.
+Bars: first: of those not understood now, at least half understood. second: not one fewer than now. Calls made: in neither kind fewer
+      than now (told how sure each word was, the talk once wrote its calls as text: hear-m2). Asks back: over all, no more than now.
+One call at a time, 132 at most; the first may take 60 s, later ones 20; two failures in a row or a refusal end it.
+URL and KEY; MODEL, BODY (a jsonl whose first row's `body` is one ask of the talk), SRC and OUT have their own. No thinking, as the talk. Read by eye."""
 import json, os, re, sys, time, urllib.error, urllib.request
-E = os.environ
+E = {**os.environ}; HERE = os.path.dirname(os.path.abspath(__file__))
+for name, value in (("MODEL", "qwen/qwen4-35b-a3b"), ("BODY", HERE + "/../talk/ask-skills.jsonl"), ("SRC", HERE + "/../../../crates/mind/src/lib.rs"), ("OUT", "both.json")): E.setdefault(name, value)
 FIRST = [  # played, first reading, second reading
  ("What did I want to know about eggs?", "Hey Lamp. What did I want to know about eggs?", "Hey Lamp, what did I want to know about that?"),
  ("Set a timer for ten minutes for the pasta.", "Hey Lamp. Set a timer for ten minutes for the pasta.", "Hey, Lamp. Set a timer for ten minutes for the faster."),
@@ -58,12 +58,31 @@ SECOND = [
  ("Look up a good recipe for pho.", "Hey Lamp. Look up a good recipe for fur and tell me what I need to buy.", "Hey, Lamp. Look up a good recipe for pho and tell me what I need to buy."),
  ("Dim your light, please.", "Hello, did Yeah. Please.", "Hey Lamp, dim your light, please."),
  ("Which films are in the cinema this week?", "Hey Lamp. Which films we in the cinema this week? Yeah.", "Hey, Lamp. Which films are in the cinema this week?"),
+ ("Can you nod for me, please?", "Hey Lamp. Can you not feel me? Please.", "Hey Lamp, can you note for me, please?"),
+ ("Ask your agent which planet has the most moons.", "Hey Lamp. Ask your agent which plan it has the most moves.", "Hey Lamp, ask your agent which planet has the most moons."),
+ ("Ask your agent to find a good recipe for lentil soup.", "Hey Lamp. Asked your agent to find a good recipe for lentil soup.", "Hey Lamp. Ask your agent to find a good recipe for lentil soup."),
+ ("Which planet did I ask your agent about today?", "Hey Lamp. Which planet did I ask your agents about to go? Today.", "Hey Lamp, which planet did I ask your agent about today?"),
+ ("Set a timer for thirty five seconds.", "Hey Lamp. Set a timer for 35 seconds. Yeah.", "Hey Lamp. Set a timer for thirty five seconds."),
+ ("Remind me in forty seconds to feed the cat.", "Hey Lamp, Remind me in forty seconds to feed the Yeah.", "Hey Lamp, remind me in forty seconds to feed the cat."),
+ ("Set a timer for the rice.", "Hey Lamp, say the timer for the rise.", "Hey, Lamp. Set a timer for the rise."),
+ ("Set a timer for forty seconds.", "Hey Lamp. Set a timer till forty second. Yeah.", "Hey Lamp, set a timer for forty second."),
+ ("Set a timer for ten minutes and turn your light down a bit.", "Hey Lamp, Set a timer for 10 minutes and turn your light down a bit.", "Hey Lamp, set a timer for ten minutes and turn your light down a bit."),
+ ("What do you do by yourself, without being asked?", "Hey Lamp. What do you do by yourselves? Without being asked. Yeah.", "Hey Lamp, what do you do by yourself? Without being asked."),
+ ("Remind me in twenty five seconds to turn off the oven.", "Hey Lamp, Remind me in 25 seconds to turn off the oven.", "Hey Lamp, remind me in twenty five seconds to turn off the oven."),
+ ("Are you always listening?", "Hello. Yeah.", "Hey, Lamp. Are you always listening?"),
+ ("What's the newest iPhone, and what does it cost?", "Hey Lamp. What's the new Ace iPhone? What does it cost?", "Hey, Lamp. What's the newest iPhone, and what does it cost?"),
+ ("Is the Louvre open on New Year's Day?", "Hey Lamp, is it? Yeah.", "Hey, Lamp. Is the Louvre open on New Year's Day?"),
+ ("In one minute, tell me to drink some water.", "Hell yeah. One minute. Tell me to drink some water.", "Hey, Lamp. In one minute, tell me to drink some water."),
+ ("Remind me in thirty seconds to open the window.", "Hello. Remind me in 30 seconds to open the window.", "Hey, Lamp. Remind me in thirty seconds to open the window."),
+ ("What did I ask you to remind me of this morning?", "Hey Lamp. But did I ask you to remind me of this morning? Yeah.", "Hey, Lamp. What did I ask you to remind me of this morning?"),
+ ("Set a timer for fifteen seconds.", "Hey Lamp. Set a timer for 15 seconds.", "Hey, Lam. Set a timer for fifteen seconds."),
+ ("What rhymes with orange?", "Hey Lamp. Rhymes with orange?", "Hey, Lamp. What rhymes with orange?"),
+ ("How is the air in here?", "Hey Lamp. Oh, is the air in here?", "Hey, Lamp. How is the air in here?"),
+ ("Do the light show for music without a word.", "LM. the light show for music without a word.", "Hey Lamp, do the light show for music without a word."),
+ ("Timer, fifteen seconds.", "Hey, Land. China? Fifteen seconds. Mm.", "Hey, Lamp. Timer, fifteen seconds."),
 ]
-TAIL = [(q, f"Hey Lamp. {q} {t}", f"Hey Lamp, {q[0].lower() + q[1:]}") for q, t in (
- ("What day is tomorrow?", "Yeah."), ("Set a timer for twenty minutes.", "Yeah."), ("How far away is the moon?", "Mm-hmm."), ("Tell me a joke.", "Yeah."), ("Stop the music.", "Yeah."),
- ("Turn your light down a bit.", "Mm-hmm."), ("How are you today?", "Yeah."), ("What can you see on my desk?", "Mm-hmm."), ("Remind me at six to call my sister.", "Yeah."), ("Cancel all timers.", "Yeah."))]
-CASES = [("first", *c) for c in FIRST] + [("second", *c) for c in SECOND] + [("tail", *c) for c in TAIL]
-assert (len(FIRST), len(SECOND), len(TAIL)) == (22, 22, 10)
+CASES = [("first", *c) for c in FIRST] + [("second", *c) for c in SECOND]
+assert (len(FIRST), len(SECOND)) == (22, 44)
 src = re.sub(r"\\\n\s*", "", open(E["SRC"]).read())
 NOTE = re.search(r'fn first_heard_note.*?format!\(\s*"(.*?)",', src, re.S).group(1).replace("\\n", "\n")
 assert NOTE.count("{}") == 1 and "written down twice" in NOTE, NOTE
@@ -97,7 +116,7 @@ for n, (kind, want, first, second) in enumerate(CASES):
         a = ask(SYS + (NOTE.replace("{}", first) if side == "both" else ""), second)
         if a: X.append(dict(kind=kind, side=side, want=want, first=first, second=second, **a))
 json.dump(X, open(E["OUT"], "w"), ensure_ascii=False, indent=0)
-for kind in ("first", "second", "tail"):
+for kind in ("first", "second"):
     for side in ("now", "both"):
         L = [x for x in X if (x["kind"], x["side"]) == (kind, side)]
         print(f"ROW | {kind} | {side} | {len(L)} | ends in a question {sum(x['said'].endswith('?') for x in L)} | did something {sum(bool(x['did']) for x in L)}")

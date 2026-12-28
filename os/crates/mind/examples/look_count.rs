@@ -205,6 +205,7 @@ async fn asked(
         care: false,
         was: None,
         early: false,
+        first_heard: None,
         voice: None,
     };
     let (out, mut pieces) = mpsc::channel(16);
