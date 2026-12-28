@@ -20,10 +20,6 @@ impl Drop for Running {
     }
 }
 
-fn skills_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills")
-}
-
 /// A core skill of the tests' own.
 fn a_core_skill() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/skills/curtsy")
