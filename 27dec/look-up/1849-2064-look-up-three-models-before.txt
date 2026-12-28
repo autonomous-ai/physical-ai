@@ -1,0 +1,31 @@
+60970 looks, 1193 lines of a second or more, 0 not read.
+
+## Whose lips fit (Light-ASD)
+
+- lines by how many near faces there were at most: none 884, one 192, two 100, more 17
+- a second was read, of lines with a near face turned to it: 113 of 150 (75%) · bar at least 80%: **missed**
+- the same, with a near face and none of them turned: 60 of 159 (38%)
+- the first of them by half a second after the line's end: 102 of 113 (90%) · bar at least 80%: held
+  - the first came, against the line's end: middle -5.4 s, nine in ten by +0.3 s
+- one face read, and its lips fit: 57 of 113 (50%)
+- two or more read, and just one fits: 26 of 60 (43%)
+- two or more read, and more than one fits: 18 of 60 (30%) · bar at most 10%: **missed**
+
+## Where they look (XGaze)
+
+- said of the largest face, turned to it: 1987 of 2865 (69%) · bar at least 70%: **missed**
+- the same, turned aside or not known how: 11891 of 16523 (72%)
+- eyes and head say the same: 5826 of 13509 (43%)
+  - the head is turned to it and the eyes aren't: 7670; the eyes are and the head isn't: 13
+- it changed back within a second: 83 times in 56.3 minutes with one face, 1.5 a minute · bar at most 2: held
+- the speaker looked at it for half of the line or more, of lines for the lamp (by the judge): 1 of 7 (14%) · bar at least 70%: too few
+- the speaker looked at it for half of the line or more, of lines for others (by the judge): 1 of 58 (2%)
+
+## The same voice again (CAM++)
+
+- has a number, of lines with 1.2 s or more: 369 of 1075 (34%) · bar at least 80%: **missed**
+- the number was told otherwise later: 258 of 1193 (22%)
+- 104 numbers in all, 35 of them for one line only; the most lines of one: 31
+- two lines after each other of one face by the lips, one number: 6 of 27 (22%) · bar at least 80%: **missed**
+- two faces that were in view together, one number: 1 of 16 (6%) · bar at most 10%: too few
+  - *one face*: under one number of the world's. Where that broke, a person is two here, and nothing is counted of them wrongly.
