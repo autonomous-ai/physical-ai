@@ -4,7 +4,7 @@
     LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… [EXTRA='{…}'] python3 -B signs.py [--out FILE]
     python3 -B signs.py --check        sends nothing: checks the cases, both texts and the scoring
 
-Each line goes to the talk's model twice, one call after the other: `today`, as the lamp is told of its light now, and
+Each line goes to the talk's model twice: `today`, as the lamp is told of its light now, and
 `told`, with the words of `crates/mind/src/sign.rs` beside it (`sign-words.json`, held by a test there). The request is the one
 `pai-mind` really sends, recorded (`../wishes/between_us.py`). 70 lines, 140 calls. EXTRA goes into each request as it is: Qwen
 wants {"chat_template_kwargs": {"enable_thinking": false}}. Every line is invented.
@@ -27,7 +27,6 @@ The program knew fewer: "I was asking you something" is right too.
 """
 
 import argparse
-import concurrent.futures
 import json
 import os
 import re
@@ -39,6 +38,11 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "wishes")]
 from between_us import asked, said  # noqa: E402
 from what_for import LATELY, USED, ask  # noqa: E402
+
+# As every count of ours goes since 28 December (#13038): one ordinary exchange before the line, a limit on the answer, one call at a
+# time. The first may take a minute, later ones 20 s; two in a row that fail end it, and so does a refusal.
+BEFORE = [{"role": "user", "content": "What day is it today?"}, {"role": "assistant", "content": "It's Monday, the twenty-eighth of December."}]
+MOST = 400
 
 WORDS = json.loads((HERE / "sign-words.json").read_text())
 LIGHT = "\nYour light now: {} at level 2 of 5, the person's own light, since 1 h ago."
@@ -165,11 +169,13 @@ def main():
             assert text.count(now) == 1 and now != FIRST[row["sign"]]
             text = text.replace(now, FIRST[row["sign"]])
         body["messages"][0]["content"] += "\n" + text
+        body["messages"][-1:-1] = BEFORE
+        body.setdefault("max_tokens", MOST)
         body.update(json.loads(os.environ.get("EXTRA", "{}")))
         out = {**row, "form": forms[new]}
         began = time.monotonic()
         try:
-            message = ask(body)
+            message = ask(body, 20 if USED["calls"] else 60)
             out["answer"] = (message.get("content") or "").strip()
             calls = [(call["function"]["name"], json.loads(call["function"]["arguments"] or "{}")) for call in message.get("tool_calls") or []]
             out["calls"], out["right"] = calls, right(row, out["answer"], calls)
@@ -181,18 +187,19 @@ def main():
     forms = ("first", "second") if args.second else ("today", "told")
     played, in_a_row = [], 0
     keep = args.out.open("w") if args.out else None
-    with concurrent.futures.ThreadPoolExecutor(2) as pool:
-        for row in rows:
-            for out in pool.map(lambda new, row=row: play(row, new), (False, True)):
-                played.append(out)
-                in_a_row = in_a_row + 1 if "failed" in out else 0
-                line = json.dumps(out, ensure_ascii=False)
-                print(line, flush=True)
-                if keep:
-                    keep.write(line + "\n")
-            if in_a_row >= 4:
-                print("four in a row failed: the count ends here")
-                break
+    for row, new in ((row, new) for row in rows for new in (False, True)):
+        out = play(row, new)
+        played.append(out)
+        in_a_row = in_a_row + 1 if "failed" in out else 0
+        line = json.dumps(out, ensure_ascii=False)
+        print(line, flush=True)
+        if keep:
+            keep.write(line + "\n")
+        if in_a_row == 2 or "HTTPError" in out.get("failed", ""):
+            print("two in a row failed, or one was refused: the count ends here")
+            break
+        if in_a_row:
+            time.sleep(60)
     print("\n| | {} | {} |\n|---|---:|---:|".format(*forms))
     groups = [("why", sign) for sign in ASKS] + [("why", None), ("colour", None), ("blue", None), ("nothing", None)]
     for story, sign in groups:
