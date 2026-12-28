@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Lively with somebody who is with it, and a cat on a windowsill else: do new lines of the thinking's opening do that? The same moments of one real day, asked with
 the lines the lamp had then and with this checkout's (`deploy/robots/lamp/thought/`), and with what the moment tells beside them since: whose time it is, for how long, and how often it has moved in it
-(`Stream::whose_time`, `stream.rs`). `fact` is the whole mend, as the lamp will have it; `new` is its lines alone. `still` is `fact` told of a lamp that has sat still for long: every moment of this day is of one that had just moved, so with the others alone nobody knows whether it ever stirs. `soon` is the same three minutes after its last move. Both are asked only of its own time.
+(`Stream::whose_time`, `stream.rs`). **Until 21:00 on 28 Dec `fact` told nearly every moment nothing of its own time, or that somebody was turned to it,** as an entry for a hand was taken for one: what was read of it till then is of the lines alone. `fact` is the whole mend, as the lamp will have it; `new` is its lines alone. `still` is `fact` told of a lamp that has sat still for long: every moment of this day is of one that had just moved, so with the others alone nobody knows whether it ever stirs. `soon` is the same three minutes after its last move. Both are asked only of its own time.
 
     URL=… KEY=… python3 -B with_me.py RECORD [--from 10:07] [--each 20] [--rounds 1] [--ways was,new,fact,soon,still] [--day YYYY-MM-DD]
     python3 -B with_me.py RECORD --check       asks no model: how many moments there are of each kind, and how often the lamp moved in them
@@ -26,7 +26,7 @@ So `was` must first show that this works: **if with the old lines it moves in fe
 - *the same*, begun by something that happened: a move in at least half as many as with the old lines. *A cat looks up*
 - *with me*: moves, and talks, in at least 9 of 10 of what the old lines give
 - `still`, *nobody* and *in the room* together, by the clock (28 Dec, 20:10, before its first run): told that it has the time to itself for 40 min and moved once, 20 min ago, it moves in 3 of 68 at least and 17 at most: a cat that
-  stretches, and not a stone. *Read at 20:14: 0 of 67.* The lines give it a reason to now, stiff joints
+  stretches, and not a stone
 - `soon`, the same moments told 3 min ago (20:35, before its first run): at most 7 of 68. It thinks some twenty times a minute, so what it does in one of ten it does every half minute
 - one move fewer or more of twenty says nothing: with one round, only what is missed by more than one counts as missed"""
 import argparse, collections, datetime, glob, json, os, pathlib, re, sys, time, urllib.error, urllib.request, zlib  # noqa: E401
@@ -99,7 +99,13 @@ def wishes(text):
 
 def with_it(world):
     """As `View::with_it` has it, as far as a `world/state` shows it: its own time ends with it."""
-    return bool(world.get("conversation_open") or (world.get("facing_lamp") or 0) > 0 or of(world, "self", "hand") or of(world, "signals", "head", "hand") is True or of(world, "signals", "in_need_us"))
+    return bool(world.get("conversation_open") or (world.get("facing_lamp") or 0) > 0 or of(world, "self", "hand", "pushed") is True or of(world, "signals", "head", "hand") is True or of(world, "signals", "in_need_us"))
+
+
+def turn_seen(world):
+    """Whether the eyes can tell of everybody here which way they are turned (`View::turn_seen`)."""
+    people = world.get("people") or []
+    return bool(people) and not world.get("muted") and not any(one.get("facing") is False and one.get("turned") is None for one in people)
 
 
 def moments(folder, since, until):
@@ -114,12 +120,12 @@ def moments(folder, since, until):
         elif what == "facts":
             world = of(row, "words", "world") or {}
             turned = bool(world.get("conversation_open") or (world.get("facing_lamp") or 0) > 0)
-            worlds[name] = (where(world), with_it(world), turned, (world.get("people_in_view") or 0) > 0 or of(world, "here", "someone") is not False)
+            worlds[name] = (where(world), with_it(world), turned, turn_seen(world), (world.get("people_in_view") or 0) > 0 or of(world, "here", "someone") is not False)
         elif what == "asked" and row["facts"].get("round") == 1 and row["facts"].get("cause") in ("clock", "change"):
             messages = [(one.get("role"), told(one.get("content"), parts)) for one in of(row, "words", "messages") or []]
             asked[name] = (row["at_ms"], row["facts"]["cause"], row["facts"].get("model"), messages)
         elif what == "answered" and name in asked:
-            (at, cause, model, messages), (place, busy, turned, here) = asked.pop(name), worlds.pop(name, (None, False, False, False))
+            (at, cause, model, messages), (place, busy, turned, seen, here) = asked.pop(name), worlds.pop(name, (None, False, False, False, False))
             # When its own time began, how often it has moved in it, and when last.
             own = None if busy else own or (at, 0, None)
             text = of(row, "words", "text")
@@ -128,7 +134,7 @@ def moments(folder, since, until):
                 continue
             seeing = re.search(r"^seeing: *(.+)", text, re.M)
             if place and seeing and messages and all(words is not None for _, words in messages) and since <= at < until:
-                found.append({"at": at, "cause": cause, "model": model, "messages": messages, "where": place, "seeing": seeing[1], "wished": wished, "own": own, "turned": turned, "here": here})
+                found.append({"at": at, "cause": cause, "model": model, "messages": messages, "where": place, "seeing": seeing[1], "wished": wished, "own": own, "turned": turned, "seen": seen, "here": here})
             if own and any(one in MOVES for one in wished):
                 own = (own[0], own[1] + 1, at)
     return found
@@ -159,7 +165,8 @@ def fact(one):
         return "Somebody is turned to you or talking with you now."
     if one["own"] is None:
         return ""
-    who = "the people here are busy without you, none of them turned to you or talking with you" if one["here"] else "you are on your own"
+    who = "you are on your own" if not one["here"] else "the people here are busy without you, none of them turned to you or talking with you" if one["seen"] else \
+        "nobody here is talking with you, and you can't see whether anybody is turned to you"
     since, times, last = one["own"]
     moved = f"you have moved {'once' if times == 1 else f'{times} times'}, last {long(one['at'] - last)} ago." if times else "you haven't moved."
     return f"You have the time to yourself: {who}, for {long(one['at'] - since)} now. In that time {moved}"
@@ -232,12 +239,16 @@ def verdict(sums, ways):
 def test():
     was = {name: f"{name} old" for name in FILES}
     new = {name: f"{name} new" for name in FILES}
-    one = {"at": 10 * MINUTE, "messages": [("system", "character old steps old\n\nmanners old\nthe day\n\nrecord old"), ("user", "It is ten.")], "seeing": "a cup", "own": (4 * MINUTE, 2, 10 * MINUTE - 20_000), "turned": False, "here": True}
+    one = {"at": 10 * MINUTE, "messages": [("system", "character old steps old\n\nmanners old\nthe day\n\nrecord old"), ("user", "It is ten.")], "seeing": "a cup", "own": (4 * MINUTE, 2, 10 * MINUTE - 20_000), "turned": False, "seen": True, "here": True}
     assert asks(one, "was", was, new)[0]["content"].endswith("record old") and "the day\n\nrecord new" in asks(one, "new", was, new)[0]["content"]
     assert "or talking with you, for 6 min now. In that time you have moved 2 times, last 20 s ago." in asks(one, "fact", was, new)[-1]["content"] and '"a cup"' in asks(one, "was", was, new)[-1]["content"]
     assert asks({**one, "messages": [("system", "another"), ("user", "x")]}, "was", was, new) is None
     assert [where(world) for world in ({"conversation_open": True}, {"facing_lamp": 1}, {"heard": {"called_ms_ago": 5_000}}, {"people_in_view": 2, "facing_lamp": 0}, {"heard": {"spoke_ms_ago": 90_000}},
                                        {"heard": {"spoke_ms_ago": 900_000}})] == ["with me"] * 3 + ["in the room"] * 2 + ["nobody"]
+    # The record always has a `hand`, and it says whether it pushes: taken for one, nearly every moment of a day was somebody's (28 Dec).
+    assert not with_it({"self": {"hand": {"pushed": False, "since_us": 1}}, "facing_lamp": 0}) and with_it({"self": {"hand": {"pushed": True, "since_us": 1}}})
+    assert [turn_seen(world) for world in ({}, {"people": []}, {"people": [{"facing": False, "turned": "away"}]}, {"people": [{"facing": False}]})] == [False, False, True, False]
+    assert "can't see whether" in fact({**one, "seen": False})
     assert wishes("seeing: x\nactions: none") == [] and wishes("actions:\n- act: scanning\n- light: warm {}") == ["act", "light"] and wishes("no record") is None
     assert spread(list(range(10)), 5) == [1, 3, 5, 7, 9] and fact({"at": 0, "own": (0, 0, None), "turned": False, "here": False}).endswith("for 0 s now. In that time you haven't moved.")
     assert "for 40 min now. In that time you have moved once, last 20 min ago." in asks(one, "still", was, new)[-1]["content"]
@@ -245,12 +256,12 @@ def test():
     import tempfile
     with tempfile.TemporaryDirectory() as folder:
         ask = {"by": "stream", "id": "s-1", "at_ms": 5}
-        day = [{"what": "part", "is": "p", "text": one["messages"][0][1]}, {**ask, "what": "facts", "words": {"world": {"people_in_view": 1}}},
+        day = [{"what": "part", "is": "p", "text": one["messages"][0][1]}, {**ask, "what": "facts", "words": {"world": {"people_in_view": 1, "self": {"hand": {"pushed": False, "since_us": 1}}}}},
                {**ask, "what": "asked", "facts": {"round": 1, "cause": "clock"}, "words": {"messages": [{"role": "system", "content": {"part": "p"}}, {"role": "user", "content": [{"type": "text", "text": "Now."}]}]}},
                {**ask, "what": "answered", "facts": {"ended": "whole"}, "words": {"text": "seeing: a cup\nactions:\n- look: left"}}]
         pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, day)))
         (found,) = moments(folder, 0, 10)
-    assert (found["where"], found["wished"], found["messages"][1]) == ("in the room", ["look"], ("user", "Now.")), found
+    assert (found["where"], found["wished"], found["messages"][1], found["own"]) == ("in the room", ["look"], ("user", "Now."), (5, 0, None)), found
     texts(HERE / "was"), texts(LAMP / "thought")
     print("ok")
 
@@ -282,7 +293,8 @@ def main():
         clock = [one for one in its if one["cause"] == "clock"]
         print(f"| {kind} | {len(its)} | {move(its)} | {len(clock)} | {move(clock)} |")
     picked, sums, late = chosen(known, given.each), collections.Counter(), 0
-    print(f"\n{len(picked)} moments: " + " · ".join(f"{kind} {sum(one['where'] == kind for one in picked)}" for kind in KINDS))
+    print(f"\nIts own time by `View::with_it`: {sum(one['own'] is not None for one in picked)} of these moments, somebody turned to it or in a talk: {sum(one['turned'] for one in picked)}.")
+    print(f"{len(picked)} moments: " + " · ".join(f"{kind} {sum(one['where'] == kind for one in picked)}" for kind in KINDS))
     if given.check or not picked:
         return None
     if not os.environ.get("KEY"):

@@ -7761,7 +7761,15 @@ async fn each_moment_carries_how_long_in_words() {
 async fn a_moment_says_whose_time_it_is_and_how_often_it_has_moved() {
     let model = Scripted::new(vec![Turn::says(&[RECORD]); 48]);
     let mut stream = Stream::new(model.clone(), "opening".into());
-    let busy = awake();
+    let busy = View {
+        world: json!({"people": [{"track": "f1", "facing": false, "turned": "away"}]}),
+        ..awake()
+    };
+    // Somebody is there and out of the picture.
+    let beside = View {
+        world: json!({"people": []}),
+        ..awake()
+    };
     let alone = View {
         nobody_here: true,
         ..awake()
@@ -7872,6 +7880,12 @@ async fn a_moment_says_whose_time_it_is_and_how_often_it_has_moved() {
             &away,
             Fresh::default(),
             own(among, "36 s", "you have moved once, last 16 s ago"),
+        ),
+        (
+            138,
+            &beside,
+            Fresh::default(),
+            own(unseen, "38 s", "you have moved once, last 18 s ago"),
         ),
         (140, &owed, Fresh::default(), None),
     ] {

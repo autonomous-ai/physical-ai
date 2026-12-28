@@ -180,8 +180,7 @@ impl Talk {
 
 /// A time in which nobody is with the lamp ([`View::with_it`]): since when, how often its body has moved in it, by whoever's wish,
 /// and when last. Told, or it doesn't know how restless it has been: on 28 December it moved some 1,900 times among people who were
-/// busy with each other. Counted since the last talk and through every glance the number grew so large that it didn't stir at all, in
-/// 0 of 68 moments (`os/tools/brain-counts/with-me`).
+/// busy with each other. A glance ends that time, and the count with it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct OwnTime {
     since_us: u64,
@@ -524,13 +523,15 @@ pub struct View {
 }
 
 impl View {
-    /// Whether the eyes can tell of everybody in view which way they are turned: not with the slide shut, nor of a face in the dark.
+    /// Whether the eyes can tell of everybody here which way they are turned: not with the slide shut, nor of a face they can't read,
+    /// nor of somebody who is out of the picture.
     fn turn_seen(&self) -> bool {
-        let people = self.world["people"].as_array().into_iter().flatten();
+        let people = self.world["people"].as_array();
         !self.closed
-            && !people
-                .clone()
-                .any(|one| one["facing"] == false && one["turned"].is_null())
+            && people.is_some_and(|people| {
+                !people.is_empty()
+                    && !(people.iter()).any(|one| one["facing"] == false && one["turned"].is_null())
+            })
     }
 
     /// Whether anybody is with the lamp, and not only in the room: turned to it, in a talk with it (its name just said is one), waiting
