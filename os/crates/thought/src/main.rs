@@ -447,6 +447,7 @@ fn why_not_said(code: &str) -> Option<&'static str> {
             Some("not said: it was taken back meanwhile, or somebody else had come in")
         }
         "others_are_talking" => Some("not said: they are talking with each other"),
+        quiet::NOBODY => Some("not said: nobody is here it is for"),
         "their_turn" => {
             Some("not said: you had asked them something, and it was still theirs to answer")
         }
@@ -507,6 +508,10 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
     let of_its_voice = own && outcome.who == Actor::Voice && what == "talk";
     if let Some(why) = (outcome.why.as_deref().filter(|_| of_its_voice)).and_then(why_not_said) {
         went = why.to_owned();
+        use pai_mind::moment::quiet::{ON_A_CALL, OTHERS_TALK};
+        if (outcome.why.as_deref()).is_some_and(|why| [OTHERS_TALK, ON_A_CALL].contains(&why)) {
+            fresh.no_room.push(outcome.ask.clone());
+        }
     }
     // What a skill keeps for them alone. Its code read as over and done: with them alone again, none of 24
     // picked it once more, 10 of 16 told so, and none of 8 with the other one still there (Qwen, 27 Dec).
@@ -1485,6 +1490,9 @@ fn run(args: Args) -> Result<(), String> {
             }
             let heard = take(&mut skills_said).into_iter().rev();
             let heard = heard.filter_map(|said| said.parse::<SkillsChanged>().ok()).next();
+            if let Some(said) = &heard {
+                stream.skills_run(&said.run);
+            }
             if let Some(mark) = heard.map(|said| (said.run, said.n))
                 && skills_asking.is_none()
                 && skills_had.moved(&mark)
@@ -1678,6 +1686,9 @@ fn run(args: Args) -> Result<(), String> {
                 pai_thought::handover::Choices::install(&mut view, language, current, alone);
             }
             view.who = pai_thought::who::told(&view.world, clock, |person| people.of(person));
+            if let Some((wall_ms, _)) = clock {
+                stream.they_left(people.last_lines(), wall_ms, now);
+            }
             if let Some(note) = learned.ready().await {
                 view.who.push(note.to_owned());
             }
@@ -2437,6 +2448,12 @@ mod tests {
             let talk = ended("run-5-3", "voice", "talk", "dropped", Some(why));
             outcome_told(&talk, "run", 9, &mut fresh);
             assert_eq!(fresh.did.pop().unwrap().went, told);
+            let kept = ["others_are_talking", "on_a_call"].contains(&why);
+            assert_eq!(
+                std::mem::take(&mut fresh.no_room).len(),
+                usize::from(kept),
+                "{why}"
+            );
             // Whatever it is told as, nobody heard it: what was asked for once waits on. Said to them already, it is done.
             let over = why == "already_said";
             assert_eq!(fresh.ended.pop().unwrap(), ("run-5-3".into(), over));

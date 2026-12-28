@@ -35,7 +35,7 @@ The voice keeps mic2 to itself; the two parts never share a device.
 |---|---|---|---|
 | `ears/level` | `RoomSound` | latest, every 100 ms | The last 100 ms in dBFS; the room's quiet (the tenth percentile of the last 30 s heard while the lamp was not speaking; none for the first two seconds); whether the lamp's own voice is in it |
 | `ears/sudden` | `SuddenSound` | event | Its loudest 20 ms, the quiet it rose out of, how long it stayed 10 dB over the quiet in the 300 ms it was watched, whether that was under 200 ms ("short": a knock, a clap) or not (a voice, a chair, music), and how long ago it began |
-| `diagnostics` | `Diagnostic` | every second | `ears`: ok, or an error with why the microphone does not open; the quiet now, how many sudden sounds, overruns. With `PAI_PRIVACY_CONTROLS=on` (the product's), always ok, "microphone observed open" or "closed", with `privacy_controls`, `capture_open_observed`, `capture_observed_us`, `capture_clock_id` and `capture_failures` (`privacy_runtime.rs`) |
+| `diagnostics` | `Diagnostic` | every second | `ears`: ok, or an error with why the microphone does not open; the quiet now, how many sudden sounds, overruns. With `PAI_PRIVACY_CONTROLS=on` (the product's), always ok, "microphone observed open" or "closed", or "microphone closed: not permitted" when the last word of the gate says somebody shut it (slide, muted, put to sleep), or "microphone closed: the gate keeps it shut" when it is shut with nobody asking or no word of the gate is left that holds (1.5 s, `GateSenses::LASTS`, counted to when the words were last read), in neither case after an opening that failed (the self-test then does not judge the room microphone), with `privacy_controls`, `capture_open_observed`, `capture_observed_us`, `capture_clock_id` and `capture_failures` (`privacy_runtime.rs`) |
 | `ears/classes` | `SoundClasses` | latest, every 500 ms | Only with `PAI_PRIVACY_CONTROLS=on`, or `no-slide` while the person's yes holds on `consent/state` ([privacy-switch.md](privacy-switch.md)): speech, music, laughter, door and footsteps scores (#2562) of the last patch, or why there are none (below, and [sound-events.md](sound-events.md)) ; `own_voice` `present` for a window the lamp spoke into, else `unknown` ([sound-events.md](sound-events.md)) |
 
 **When a sound is sudden.** A 20 ms block at least 30 dB over the quiet
@@ -124,6 +124,9 @@ an error; it does not merely stop publishing levels. This closes software captur
 not microphone electrical power. Device setup and driver calls still need native
 latency qualification; a late return is checked before any sound is used.
 
+That tick also says the permission again for whoever hands sound on (`PublicationGate`): while it is the same
+opening only its end moves, in one step, and it is never none in between.
+
 One separate Bus pump performs filesystem/socket I/O. Input and metadata-output
 queues each hold at most 16 items, drained at most 16 per tick. PCM never enters
 these queues; the optional PCM handoff below uses a separate single slot. Input loss, queue overflow, source restart and failed pump work
@@ -199,8 +202,7 @@ Taken: level and onset now; a classifier only when a behaviour needs one.
   in general: one half hour with people (above) separated the owner at the
   desk from people farther off, and not from someone at the desk talking to
   someone else.
-- Any reaction: Expression's startle (#2822, played from an installed
-  skill's file) and Mood read `ears/sudden`, and `pai-world` tells a short one to the stream as
+- Any reaction: Expression's startle and Mood read `ears/sudden`, and `pai-world` tells a short one to the stream as
   `sudden_sound` on `world/events` (0.106).
 - The thresholds: chosen, then to be set from what the lamp hears in the
   office.

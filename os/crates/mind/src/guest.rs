@@ -63,10 +63,14 @@ impl Talk {
 pub(crate) struct Guest {
     /// Why they are left unsaid.
     pub(crate) quiet: Option<&'static str>,
-    /// They can't wait, by the model's clear word: a warning, and no remark.
+    /// They can't wait, by the model's clear word.
     pub(crate) cant_wait: bool,
-    /// What the question about the wish heard, if the draft can still change its answer.
-    recheck: Option<String>,
+    /// They can wait, by its clear word. Without one nobody knows, and a warning stays one.
+    can_wait: bool,
+    /// What others said, as the questions were told it.
+    said: String,
+    /// Asked of the wish alone: the finished words can still change the answer.
+    of_wish: bool,
 }
 
 /// Both answers belong to the same conversation. With no wish yet, ask about urgency when the words are ready.
@@ -211,8 +215,8 @@ impl Mind {
             (Some("yes"), Some("no")) => Some(quiet::OTHERS_TALK),
             _ => Some(quiet::MODEL),
         };
-        let recheck =
-            (asked_of_wish && why.is_some() && cant_wait.as_deref() == Some("no")).then_some(told);
+        let can_wait = cant_wait.as_deref() == Some("no");
+        let said = told;
         let told = |word: &Option<String>| word.clone().unwrap_or_else(|| "not known".into());
         eprintln!(
             "pai-mind: others talked near it: their talk goes on: {}, its own words can't wait: {}: they are {} (asked, {} ms)",
@@ -220,7 +224,7 @@ impl Mind {
             told(&cant_wait),
             if why.is_none() {
                 "allowed"
-            } else if recheck.is_some() {
+            } else if asked_of_wish && can_wait {
                 "held for the draft"
             } else {
                 "left unsaid"
@@ -230,24 +234,27 @@ impl Mind {
         Guest {
             quiet: why,
             cant_wait: cant_wait.as_deref() == Some("yes"),
-            recheck,
+            can_wait,
+            said,
+            of_wish: asked_of_wish,
         }
     }
 
     /// Only a remark held for their conversation can gain anything here.
     /// The draft may name a danger that the wish left out.
     pub(crate) async fn check_draft(&self, mut guest: Guest, words: &str, until: Instant) -> Guest {
-        if let Some(said) = guest.recheck.take()
-            && Instant::now() < until
-        {
-            let answer = Self::guest_word(self.urgency(&said, words), until).await;
+        if std::mem::take(&mut guest.of_wish) && guest.can_wait && Instant::now() < until {
+            let answer = Self::guest_word(self.urgency(&guest.said, words), until).await;
             match answer.as_deref() {
                 Some("yes") => {
-                    guest.cant_wait = true;
+                    (guest.cant_wait, guest.can_wait) = (true, false);
                     guest.quiet = None;
                 }
                 Some("no") => {}
-                _ => guest.quiet = Some(quiet::MODEL),
+                _ => {
+                    guest.can_wait = false;
+                    guest.quiet = Some(quiet::MODEL);
+                }
             }
             eprintln!(
                 "pai-mind: the finished words can't wait: {}",
@@ -255,6 +262,38 @@ impl Mind {
             );
         }
         guest
+    }
+
+    /// Somebody may be hurt, as another question has it. Whether that goes over whatever others say to each other: not if
+    /// it can wait, as the `wish` has it and the finished `words` where they are others. Then it is said at their next
+    /// pause. That other question is asked of what people said too, and somebody's sore back made a warning of "Who is
+    /// that?": six of fifteen remarks went into the middle of a talk (28 Dec, the first day among people). Without an
+    /// answer by `until` it is a warning.
+    pub(crate) async fn talks_over(
+        &self,
+        guest: impl Future<Output = Guest>,
+        wish: Option<&str>,
+        words: &str,
+        until: Instant,
+    ) -> bool {
+        let guest = async {
+            let guest = guest.await;
+            if guest.can_wait && wish != Some(words) {
+                self.check_draft(guest, words, until).await
+            } else {
+                guest
+            }
+        };
+        let known = tokio::time::timeout_at(until.into(), guest).await;
+        !known.is_ok_and(|guest| guest.can_wait)
+    }
+
+    /// The other way round: they can't wait. Over what others say goes only what may hurt somebody as well, by the finished
+    /// `words`: "The light over there flickers." couldn't wait either. Each of the two alone called one remark in sixty a
+    /// warning, both together none of 240 (Builder 4's count, 28 Dec). Without an answer by `until` it is a warning.
+    pub(crate) async fn may_hurt(&self, guest: &Guest, words: &str, until: Instant) -> bool {
+        let hurt = self.may_be_hurt(&guest.said, words, until).await;
+        !matches!(hurt, Ok(Some(word)) if word == "no")
     }
 
     /// Whether the lamp's own `words`, all of them, may be said beside somebody in need: they are of a danger, and

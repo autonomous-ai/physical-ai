@@ -18,6 +18,7 @@ on:
       - 'os/crates/act/**'
       - 'os/crates/expression/**'
       - 'os/crates/memory/**'
+      - 'os/crates/learn/**'
       - 'os/crates/schedule/**'
       - 'os/crates/skills/**'
       - 'os/crates/speak/**'
@@ -47,6 +48,7 @@ on:
       - 'os/crates/act/**'
       - 'os/crates/expression/**'
       - 'os/crates/memory/**'
+      - 'os/crates/learn/**'
       - 'os/crates/schedule/**'
       - 'os/crates/skills/**'
       - 'os/crates/speak/**'
@@ -704,6 +706,10 @@ jobs:
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-gave-way --root "$HOME/.p" --no-build
         continue-on-error: true
+      - name: "a remark that finds no room while others talk is kept, and said once when they are through"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-no-room --root "$HOME/.p" --no-build
+        continue-on-error: true
       - name: "a remark that waited is worded knowing what was said since (fails until the wording is told it)"
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-waited --root "$HOME/.p" --no-build
@@ -772,9 +778,17 @@ jobs:
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py yours-later --root "$HOME/.p" --no-build
         continue-on-error: true
-      - name: "three timers fall due while no model answers: each is told once, soon and with what it was for (fails until a wish isn't called a timer)"
+      - name: "three timers fall due while no model answers: each is told once, soon and with what it was for "
         if: matrix.part == 6 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py due-no-model --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "on the phone only the sound of a reminder or a timer comes, and off it they are told what each was for"
+        if: matrix.part == 6 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py rings-on-the-phone --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "on the phone a question of theirs is answered at once, and the news of their work and the lamp's own remark aren't told into the call"
+        if: matrix.part == 6 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py news-on-the-phone --root "$HOME/.p" --no-build
         continue-on-error: true
       - name: "a reminder asked of as it falls due is told once, by the answer"
         if: matrix.part == 5 && (success() || failure())

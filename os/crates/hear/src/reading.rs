@@ -38,9 +38,8 @@ pub enum Sound {
     },
     /// They went on.
     Speaks,
-    /// The lamp was called while somebody else talks: from the sample at `from` on, each word is told with its time.
+    /// The lamp was called while somebody else talks: each word of the line is told with its time.
     Beside {
-        from: usize,
         service: Service,
     },
     /// The line is over, its last speech at `spoke` seconds of its sound.
@@ -63,6 +62,8 @@ pub enum Told {
     Grew(String),
     /// Every word since the lamp's name with its time, those too that may still change.
     SinceName(Vec<Word>),
+    /// What followed the lamp's name isn't heard any more.
+    NotFollowed,
     /// How the reading of all that was said by the pause since then went: no words in it, and none told in time, are two
     /// things.
     Paused(u64, Read),
@@ -241,9 +242,9 @@ pub async fn read(
                         since_name = Some(SinceName::new(service, from));
                         true
                     }
-                    Some(Sound::Beside { from, service }) => {
+                    Some(Sound::Beside { service }) => {
                         following = false;
-                        since_name = Some(SinceName::new(service, from));
+                        since_name = Some(SinceName::beside(service, whole.clone(), sound.clone()));
                         true
                     }
                     Some(Sound::Called) => {
@@ -294,7 +295,7 @@ pub async fn read(
                 Some(words) => told(Told::SinceName(words)),
                 None => {
                     since_name = None;
-                    told(Told::Broke("what followed the lamp's name isn't heard".into()));
+                    told(Told::NotFollowed);
                 }
             },
             Some(read) = ahead.join_next(), if ahead_of.is_some() => {

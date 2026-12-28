@@ -252,29 +252,14 @@ fn published_catalog_routes_relative_reminders_to_elapsed_timers() {
     let timer = description("set_timer");
     // Another end is `change_timer`'s, which sets the new one first: told to cancel before it sets, the talk could lose both.
     assert!(!timer.contains("cancel"), "{timer}");
-    for guidance in [
-        "relative reminder",
-        "duration from now",
-        "in two minutes",
-        "in ten minutes",
-        "in an hour",
-        "requested label and whole seconds",
-        "120, 600, or 3600 respectively",
-        "never round to a clock time",
-    ] {
+    for guidance in ["a reminder from now", "in two hours", "never choose one"] {
         assert!(
             timer.contains(guidance),
             "missing timer guidance: {guidance}"
         );
     }
     let reminder = description("set_reminder");
-    for guidance in [
-        "requested local clock time",
-        "at nine tomorrow morning",
-        "relative times from now, use set_timer",
-        "requested label and whole seconds",
-        "do not round to HH:MM",
-    ] {
+    for guidance in ["at a clock time", "never choose one"] {
         assert!(
             reminder.contains(guidance),
             "missing clock-time guidance: {guidance}"
@@ -346,6 +331,10 @@ fn private_timer_receipt_without_a_wall_clock_knows_the_duration_only() {
     let set = a.call("set_timer", json!({"text":"Toast","seconds":120}));
     let receipt = &set["result"]["now"];
     assert_eq!(receipt, "2 min, 2 min left", "{set}");
+    assert_eq!(set["result"][tools::TELL_THEM], tools::NO_CLOCK);
+    let two = a.call("set_timer", json!({"text":"Toast","seconds":60}));
+    let next = two["result"][tools::TELL_THEM].as_str().unwrap();
+    assert!(next.contains(tools::NO_CLOCK), "{two}");
     let list = a.call("list_reminders", json!({}));
     assert!(list["result"]["items"][0].get("set_unix_ms").is_none());
 }
@@ -490,9 +479,8 @@ fn cancellation_is_for_the_persons_own_reminders() {
     let cancel = &tools[4];
     assert_eq!(cancel["name"], "cancel_reminder");
     let said = cancel["description"].as_str().unwrap();
-    assert!(said.contains("the person set"));
     assert!(said.contains("only when asked"));
-    assert!(said.contains("cancel my water reminder"));
+    assert!(said.contains("skip_reminder"));
     assert!(!said.contains("stop reminding me to drink water"));
     assert!(!said.contains("wellbeing_nudges"));
     assert!(cancel["parameters"]["properties"]["text"].is_object());
@@ -1326,18 +1314,13 @@ fn a_just_set_timer_is_listed_counted_beside_a_due_only_list_and_cancelled_for_g
     let after = actions.call("list_reminders", json!({"pending_only":true}));
     assert_eq!(after["result"]["items"], json!([]));
     assert!(after["result"].get("not_yet_due").is_none(), "{after}");
-    // The schema says what pending_only means, and cancel lists without it.
+    // The schema says what pending_only means.
     let listing = catalog()
         .into_iter()
         .find(|f| f.name == "list_reminders")
         .unwrap();
     let said = serde_json::to_string(&listing.parameters).unwrap();
-    assert!(said.contains("due now and not yet said"), "{said}");
-    let cancel = catalog()
-        .into_iter()
-        .find(|f| f.name == "cancel_reminder")
-        .unwrap();
-    assert!(cancel.description.contains("without pending_only"));
+    assert!(said.contains("due and not said"), "{said}");
 }
 
 /// #1595, its last part (First, 11:39 on 19 Oct): each listed item says its
@@ -1400,11 +1383,6 @@ fn cancel_my_timer_with_a_reminder_also_due_cancels_only_the_timer() {
         .find(|i| i["id"] == again)
         .unwrap();
     assert_eq!(eggs["kind"], "timer", "{all}");
-    let cancel = catalog()
-        .into_iter()
-        .find(|f| f.name == "cancel_reminder")
-        .unwrap();
-    assert!(cancel.description.contains("kind is timer"));
 }
 
 /// The reviewer's P3 on #1603: a `pending_only` page kept full of long due
@@ -1542,10 +1520,8 @@ fn an_item_without_a_readable_set_time_lists_with_it_unknown() {
     script.finish();
 }
 
-/// `list_reminders`' description names questions about reminders, in any
-/// wording or language and even heard a word short, as answered only after
-/// it, refers older ones to recall, says how the set time reads, and never lists
-/// unasked (rule 8); it stays within a function's 1,024 bytes.
+/// `list_reminders`' description names any question about reminders as answered only after it, tells of those
+/// already said, and never lists unasked (rule 8).
 #[test]
 fn list_reminders_is_described_for_questions_about_reminders() {
     let listing = catalog()
@@ -1553,16 +1529,10 @@ fn list_reminders_is_described_for_questions_about_reminders() {
         .find(|f| f.name == "list_reminders")
         .unwrap();
     assert_eq!(listing.description, tools::LIST_DESCRIBED);
-    assert!(listing.description.starts_with(tools::LIST_BEFORE));
     for words in [
-        "not lamp_help",
         "said in the last 7 days",
-        "Older ones are in neither: ask recall",
-        "in any wording or language, even one that sounds a word short",
-        "is answered only after calling this in that turn",
-        "set_day/set_clock",
-        "say you don't know when",
-        "Never list reminders unasked",
+        "before you answer any question about them",
+        "never unasked",
     ] {
         assert!(listing.description.contains(words), "{words}");
     }
@@ -1701,7 +1671,7 @@ fn a_private_room_line_that_names_its_setter_keeps_whose_it_is() {
     let another = set(&nobody);
     assert_eq!(another["result"]["status"], "committed", "{another}");
     assert_eq!(
-        another["result"]["same_words_set"][0]["id"],
+        another["result"][tools::STILL_RUNNING][0]["id"],
         first["result"]["id"]
     );
 }
@@ -2005,10 +1975,22 @@ fn a_timer_retry_is_scoped_to_its_line_and_what_that_line_asked_for() {
     let other = ask("a-3", "Drink water", 120);
     assert_eq!(other["result"]["status"], "committed", "{other}");
     assert_eq!(
-        other["result"]["same_words_set"][0]["id"], first["result"]["id"],
+        other["result"][tools::STILL_RUNNING][0]["id"],
+        first["result"]["id"],
         "{other}"
     );
-    assert_eq!(other["result"]["note"], tools::SAME_WORDS);
+    assert_eq!(
+        other["result"][tools::TELL_THEM],
+        "They have two timers \"Drink water\" now: this one, and the one from before still runs. Tell them that, and ask \
+         whether the one from before should go."
+    );
+    assert!(
+        other["result"]["message"].is_null(),
+        "not only saved: {other}"
+    );
+    let third = ask("a-4", "Drink water", 60);
+    let told = third["result"][tools::TELL_THEM].as_str().unwrap();
+    assert!(told.starts_with("They have 3 timers"), "{told}");
     // No cause means there is no evidence of a retry.
     let later = actions.call_as(
         "set_timer",

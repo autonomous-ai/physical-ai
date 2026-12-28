@@ -235,6 +235,84 @@ async fn the_talks_model_is_asked_once() {
     }
 }
 
+/// The lamp asked something by itself, and a real person's short answers went to somebody else, twice (#13038, 28 Dec). Whether it
+/// was answered is asked beside whom the line was said to, of the judge's own model. A no leaves the line where it was, and once
+/// somebody has answered nobody asks any more.
+#[tokio::test]
+async fn an_answer_to_what_the_lamp_asked_by_itself_is_for_it() {
+    let at = monotonic_us() - 9_000_000;
+    let asked = json!({"kind":"said", "n":1, "at_us":at, "since_us":at, "ref":"d-1-s0",
+        "said":{"by":"lamp", "text":"Which tale would you like, a funny one or a sad one?"}});
+    let answered = json!({"kind":"heard", "n":2, "at_us":at + 1_000_000, "since_us":at, "ref":"l-0",
+        "heard":{"faced":false, "words":"A sad one.", "called":{"open":true, "why":"for_me"}}});
+    for (name, entries, says, called, asks) in [
+        ("waits-yes", vec![asked.clone()], "yes", true, 1),
+        ("waits-no", vec![asked.clone()], "no", false, 1),
+        ("waits-over", vec![asked, answered], "yes", false, 0),
+    ] {
+        let own = Scripted::new(vec![Turn::says(&[says])]);
+        let talks = Scripted::new(vec![Turn::says(&["person"])]);
+        let (model, first) = (
+            Some(own.clone() as Arc<dyn Model>),
+            Some(talks.clone() as Arc<dyn Model>),
+        );
+        let mut lamp = Lamp::judged_by(name, model, first, None);
+        lamp.room_after(Some(json!({"n":entries.len(), "entries":entries})));
+        lamp.says("l-1", "No tale now.");
+        let verdict = lamp.settled("l-1").await;
+        assert_eq!(verdict.called.open, called, "{name}: {verdict:?}");
+        let own = own.asked();
+        assert_eq!((talks.asked().len(), own.len()), (1, asks), "{name}");
+        for one in own {
+            assert_eq!(one.system, crate::for_me::ANSWERS.trim_end());
+            assert!(one.words.contains("a funny one or a sad one?"));
+        }
+    }
+}
+
+/// What was said of their words at the last pause stands as the line ends with the same ones: nobody is asked again, while the lamp waits
+/// for an answer as otherwise.
+#[tokio::test]
+async fn an_answer_known_at_the_pause_is_known_at_the_end() {
+    let at = monotonic_us() - 9_000_000;
+    for (name, text, own_asks) in [
+        ("carries-asked", "Which tale would you like?", 1),
+        ("carries-said", "Here is one. Listen.", 0),
+    ] {
+        let own = Scripted::new(vec![Turn::says(&["yes"]); 3]);
+        let talks = Scripted::new(vec![
+            Turn::says(&["person"]),
+            Turn::says(&["yes"]),
+            Turn::says(&["person"]),
+        ]);
+        let (model, first) = (
+            Some(own.clone() as Arc<dyn Model>),
+            Some(talks.clone() as Arc<dyn Model>),
+        );
+        let mut lamp = Lamp::judged_by(name, model, first, None);
+        lamp.room_after(Some(
+            json!({"n":1, "entries":[{"kind":"said", "n":1, "at_us":at, "since_us":at,
+            "ref":"d-1-s0", "said":{"by":"lamp", "text":text}}]}),
+        ));
+        pause_with(&mut lamp, "l-1", None, "No tale now.");
+        let asks = || (own.asked().len(), talks.asked().len());
+        let by = Instant::now() + Duration::from_secs(10);
+        while asks() != (own_asks, 2) {
+            assert!(Instant::now() < by, "{name}: {:?}", asks());
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        // And what they said has come.
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        lamp.says("l-1", "No tale now.");
+        assert_eq!(
+            lamp.settled("l-1").await.called.open,
+            own_asks == 1,
+            "{name}"
+        );
+        assert_eq!(asks(), (own_asks, 2), "{name}");
+    }
+}
+
 /// The talk's model gives no answer: the judge's own is asked the same at once, in the words counted for that one, whom the line
 /// was said to and whether they have finished.
 #[tokio::test]
@@ -409,12 +487,7 @@ async fn twenty_calls(room: &str, why: CalledWhy) {
 
 #[tokio::test]
 async fn a_name_heard_but_left_out_takes_no_other_word_with_it() {
-    // With no word that may be the name, whom it was said to is asked; behind a greeting, whether that word is the name.
-    let model = Scripted::new(
-        ["lamp", "lamp", "no", "unclear"]
-            .map(|word| Turn::says(&[word]))
-            .to_vec(),
-    );
+    let model = Scripted::new(vec![Turn::says(&["no"]), Turn::says(&["unclear"])]);
     let talker = Scripted::new((0..6).map(|_| Turn::says(&["Okay."])).collect());
     let mut lamp = Lamp::with_talker("omitted", Some(model.clone()), Some(talker.clone()));
     let mut names = lamp
@@ -425,17 +498,17 @@ async fn a_name_heard_but_left_out_takes_no_other_word_with_it() {
             "name",
         )
         .unwrap();
-    for (id, words, questions, why) in [
-        ("l-1", "Louder.", 1, CalledWhy::ForMe),
-        ("l-2", "Yes.", 2, CalledWhy::ForMe),
-        ("l-3", "Hey, no, the other one.", 3, CalledWhy::Name),
-        ("l-4", "Hey, play.", 4, CalledWhy::Name),
+    for (id, words, questions) in [
+        ("l-1", "Louder.", 0),
+        ("l-2", "Yes.", 0),
+        ("l-3", "Hey, no, the other one.", 1),
+        ("l-4", "Hey, play.", 2),
     ] {
         heard_the_name(&mut names).await;
         lamp.room();
         lamp.says(id, words);
         let verdict = lamp.settled(id).await;
-        assert_eq!(verdict.called.why, Some(why));
+        assert_eq!(verdict.called.why, Some(CalledWhy::Name));
         assert_eq!(model.asked().len(), questions);
         let mind = lamp.mind.as_ref().unwrap();
         let line = aloud::line_of(mind.senses.heard_line(id).unwrap(), &verdict).unwrap();
@@ -456,7 +529,7 @@ async fn a_name_heard_but_left_out_takes_no_other_word_with_it() {
         ]
     );
     assert!(
-        model.asked()[2]
+        model.asked()[0]
             .words
             .contains("Proposed word after the greeting: \"no\"")
     );
@@ -597,7 +670,7 @@ async fn a_stop_written_as_another_word_is_asked_about_and_told_as_it_sounded() 
 
 /// Put to sleep it wakes at its name. It listens, and who the next line is for is asked: a television's is
 /// nobody's call, and theirs needs no second "Hey Lamp" (Hear 2, 28 Dec: the news was answered, and nobody had been asked).
-/// Its name once more is told with the question. A name from before its sleep, with a hand that wakes it, opens nothing here:
+/// Its name once more is a call. A name from before its sleep, with a hand that wakes it, opens nothing here:
 /// that hand asks by itself.
 #[tokio::test]
 async fn woken_by_its_name_it_listens_and_asks_who_the_next_line_is_for() {
@@ -605,7 +678,6 @@ async fn woken_by_its_name_it_listens_and_asks_who_the_next_line_is_for() {
         Turn::says(&["radio"]),
         Turn::says(&["lamp"]),
         Turn::says(&["person"]),
-        Turn::says(&["lamp"]),
     ]);
     let mut lamp = Lamp::new("woken", Some(model.clone()));
     lamp.room();
@@ -660,17 +732,16 @@ async fn woken_by_its_name_it_listens_and_asks_who_the_next_line_is_for() {
         assert_eq!(called.why.filter(|_| called.open), why, "{words}");
     }
     assert_eq!(model.asked().len(), 3);
-    // Called once more, with a line behind it that has no name in it: the judge is told of the sound, and has the word.
+    // Called once more it is their call, as ever, and nobody is asked.
     names.publish_json(monotonic_us(), &name).unwrap();
     wait().await;
     lamp.room();
     lamp.says("l-4", "What time is it?");
     let called = lamp.settled("l-4").await.called;
-    let asked = model.asked();
-    assert_eq!((called.why, asked.len()), (Some(CalledWhy::ForMe), 4));
-    let told = "much like your name: 96 of 100";
-    let told: Vec<bool> = asked.iter().map(|ask| ask.words.contains(told)).collect();
-    assert_eq!(told, [false, false, false, true]);
+    assert_eq!(
+        (called.why, model.asked().len()),
+        (Some(CalledWhy::Name), 3)
+    );
 }
 
 /// Two hands while the voice says that it speaks. The gate asks a stop for the first, and it calls nothing. It asks none
@@ -1269,8 +1340,12 @@ struct AtAPause {
 
 impl Model for AtAPause {
     fn ask(&self, ask: crate::model::Ask) -> tokio::sync::mpsc::Receiver<crate::model::Piece> {
-        use crate::for_me::{AT_A_LONGER_PAUSE, AT_A_PAUSE, AT_A_PAUSE_YOURS};
+        use crate::for_me::{ANSWERS, AT_A_LONGER_PAUSE, AT_A_PAUSE, AT_A_PAUSE_YOURS};
         let asks = |question: &str| ask.messages[0]["content"] == question.trim_end();
+        // Where the lamp waits for an answer: none of these lines is one.
+        if asks(ANSWERS) {
+            return Scripted::new(vec![Turn::says(&["no"])]).ask(ask);
+        }
         let of_the_pause = [AT_A_PAUSE, AT_A_PAUSE_YOURS, AT_A_LONGER_PAUSE]
             .into_iter()
             .any(asks);
@@ -2390,4 +2465,53 @@ async fn a_call_whose_words_are_lost_silences_nobody() {
     let (settled, heard) = listen(&mut lamp, 1_500);
     assert_eq!(settled, Some(true), "they did call");
     assert_eq!(heard, 4_800, "the alarm");
+}
+
+/// "Hey Lamp, what day is it today?" was read as "Taylor. …", its name nearly heard, and let go before the better words were there (the
+/// lamp, 28 Dec, 15:11). Where the ear says that they come, a call is one by them. A line that stays somebody else's is answered by nobody,
+/// and the ear is told that its second reading is had, or it would say it for ever.
+#[tokio::test]
+async fn a_name_nearly_heard_is_judged_once_the_better_words_are_there() {
+    for (name, better, called) in [
+        ("near-call", "Hey Lamp, what day is it today?", true),
+        ("near-other", "Taylor, what day is it today?", false),
+        ("near-same", "Taylor. What day is it today?", false),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&["person"]), Turn::says(&["person"])]);
+        let talker = Scripted::new(vec![Turn::says(&["Monday."])]);
+        let mut lamp = Lamp::with_talker(name, Some(model), Some(talker.clone()));
+        let _talk = lamp.answering();
+        lamp.room();
+        let mut names = (lamp.bus)
+            .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+            .unwrap();
+        let near = json!({"hearing": monotonic_us(), "score": 0.84, "ago_ms": 0});
+        names.publish_json(monotonic_us(), &near).unwrap();
+        lamp.reads("l-1", Some("Taylor. What day is it today?"), Some("coming"));
+        // The judge has long said "a person" of the first words.
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        let by = Instant::now() + Duration::from_secs(10);
+        let had = loop {
+            assert!(Instant::now() < by, "{name}: never had");
+            lamp.reads("l-1", Some(better), Some("better"));
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            let mut all = std::iter::from_fn(|| lamp.verdicts.recv(Duration::ZERO).unwrap())
+                .map(|message| message.parse::<CallVerdict>().unwrap());
+            if let Some(had) = all.find(|verdict| verdict.again.is_some()) {
+                break had;
+            }
+        };
+        assert!(had.settled && had.called.open == called, "{name}: {had:?}");
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        // As for any line, an answer is begun beside the question whose it is. For somebody else it is let go, with all that was read.
+        let mind = lamp.mind.as_ref().unwrap();
+        assert!(!mind.has_a_talk_begun("l-1"), "{name}");
+        if called {
+            assert_eq!(
+                talker.asked().last().map(|ask| ask.words.as_str()),
+                Some(better)
+            );
+        }
+        assert_eq!(mind.readings_waiting(), (0, 0), "{name}");
+    }
 }

@@ -52,58 +52,31 @@ pub mod why {
 
 /// How the model is told the function. Of 100 questions (26 Dec), five about "now" were asked with no
 /// date and got pages 30 to 53 days old or with none; four about who holds an office weren't looked up.
-pub const DESCRIPTION: &str = "Look something up on the web that you cannot know yourself: the \
-weather, today's news, a score, opening hours, a price, who holds an office. One short query, with \
-the place when it matters. The search doesn't know what day it is: \"now\" and \"today\" mean \
-nothing to it, so for how things stand now the query needs the day, the month and the year. It \
-doesn't know where you are either: for what differs from country to country, like a price, the \
-query names the country. Asked for such a thing you search at once, and don't offer to. The one \
-thing you ask first is which place they mean, when you can't tell: never search a place you guessed. \
-What it finds comes about a second later, and you tell it then.";
-
-/// What is added to [`DESCRIPTION`] while an area is set (`setup/place`). The area's name isn't told:
-/// it goes to the model with a search that is about here, and with no other line.
-pub const HERE: &str = " A person has set in the app which area you stand in, so nobody has to tell \
-you. With `here` the search looks there: for the weather, what is near, or anything else about here \
-with no other place named.";
-
-/// What is added to [`DESCRIPTION`] where the call says itself what they hear meanwhile ([`say_of`]).
-/// The words and the call were two things of the model's: of 20 look-ups by voice it said 12 times that it
-/// looks, and in 5 of those it had called nothing (the test lamp, 26 Dec).
-pub const SAYS: &str = " The few words that go with this call are its `say`, which they hear while it \
-looks, so you write none beside it: words that you are looking, with no call, look nothing up.";
+pub const DESCRIPTION: &str = "Look up on the web what you cannot know yourself: weather, news, a score, opening hours, a price, who holds an office. At once, with no offer; ask only which place, if you can't tell.";
 
 /// How the model is to tell what was found.
 pub const TELLING: &str = "Say what you found in a sentence or two. A price you find may be out of \
 date: say so. For Autonomous's own products, give only the price autonomous.ai's own product page \
 shows; if someone looking at the page sees another, believe them and never argue.";
 
-/// The function as the model is given it. `placed`: the app has supplied an area. `says`:
-/// it is offered on a person's line, and the call has the words they hear meanwhile.
-pub fn tool(placed: bool, says: bool) -> Value {
+/// The function as the model is given it, the same whether an area is set or not. `says`: it is offered on a
+/// person's line, and the call has the words they hear meanwhile.
+pub fn tool(says: bool) -> Value {
     let mut properties = json!({"query": {"type": "string",
-        "description": "What to search for, in a few words."}});
-    let mut description = DESCRIPTION.to_owned();
+        "description": "a few words, with the place. For how things stand now add day, month and year; for a price, the country"}});
     // What the person means is independent of whether the app knows the area.
-    let here = if placed {
-        description.push_str(HERE);
-        "True when it is about where you stand: the area is added to the query."
-    } else {
-        "True when they mean the area where you stand and haven't named a place."
-    };
-    properties["here"] = json!({"type": "boolean", "description": here});
+    properties["here"] = json!({"type": "boolean", "description": "true for where you stand"});
     let mut required = vec!["query", "here"];
     if says {
-        description.push_str(SAYS);
+        // The words and the call were two things of the model's: of 20 look-ups by voice it said 12 times that it
+        // looks, and in 5 of those it had called nothing (the test lamp, 26 Dec). So the call has them.
         properties["say"] = json!({"type": "string",
-            "description": "What they hear meanwhile: two to four words of yours. More than that is \
-                still being said when you have the answer, and holds it up. Nothing is found yet, so no \
-                answer and no guess."});
+            "description": "two to four words they hear meanwhile, no answer yet"});
         required.push("say");
     }
     json!({"type": "function", "function": {
         "name": NAME,
-        "description": description,
+        "description": DESCRIPTION,
         "parameters": {"type": "object", "properties": properties, "required": required},
     }})
 }
@@ -112,7 +85,7 @@ pub fn tool(placed: bool, says: bool) -> Value {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Query {
     pub words: String,
-    /// It is about where the lamp stands ([`HERE`]).
+    /// It is about where the lamp stands (`here`).
     pub here: bool,
 }
 

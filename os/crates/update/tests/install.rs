@@ -3745,7 +3745,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         .iter()
         .map(|name| pai_skills::load(&root.join(name)).unwrap())
         .collect();
-    assert_eq!(installed.len(), 11);
+    assert_eq!(installed.len(), 10);
     assert!(!root.join("prepare-unplug").exists());
     assert!(!root.join("bedtime-morning").exists());
     assert!(
@@ -3755,7 +3755,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     assert!(!root.join("sit-back").exists());
     let inventory = pai_skills::load_each(&root);
-    assert_eq!(inventory.len(), 11);
+    assert_eq!(inventory.len(), 10);
     assert!(inventory.iter().all(|(_, skill)| skill.is_ok()));
     let listed = pai_skills::package::list(&root).unwrap();
     assert!(
@@ -3770,7 +3770,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     let (live, errors) = pai_skills::load_all(&root);
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(live.len(), 11);
+    assert_eq!(live.len(), 10);
     assert!(installed.iter().all(|skill| skill.enabled));
     assert_eq!(
         pai_skills::tools_file(&installed),
@@ -7954,6 +7954,23 @@ fn developer_kit_install_defaults_on_and_reinstall_preserves_the_owner_choice() 
 #[test]
 fn no_other_lampos_unit_can_write_lamp_controls_yes() {
     no_other_lampos_unit_can_write("/var/lib/pai-control", Some("pai-control"));
+}
+
+/// Every folder of the bus carries its group's bit on, and a unit with `RestrictSUIDSGID=yes` may not set it.
+/// So `pai-services` left its folders closed to all others, and no mail or calendar was ever read on a lamp.
+#[test]
+fn no_unit_on_the_bus_is_refused_the_groups_bit() {
+    for (name, text) in PRODUCT.iter() {
+        let service = section(text, "Service");
+        let has = |key: &str, what: &str| {
+            let mut lines = service.iter().filter_map(|line| line.split_once('='));
+            lines.any(|(k, value)| k == key && value.contains(what))
+        };
+        assert!(
+            !(has("RestrictSUIDSGID", "yes") && has("ReadWritePaths", "/run/pai-bus")),
+            "{name}"
+        );
+    }
 }
 
 /// The apps' socket folder (`/run/pai-apps`) is pai-control's to bind in:

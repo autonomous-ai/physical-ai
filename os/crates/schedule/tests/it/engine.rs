@@ -1,4 +1,4 @@
-use pai_msgs::{ClockStamp, ScheduleDue};
+use pai_msgs::{ClockStamp, ScheduleDue, ScheduledKind};
 use pai_schedule::{
     engine::{Engine, MAX_ITEMS, Persistence},
     protocol::{Asker, Guard, MAX_REPLY_BYTES, Request},
@@ -258,7 +258,7 @@ fn a_ring_cannot_settle_a_wake_call_or_a_snoozed_occurrence() {
 }
 
 #[test]
-fn a_phone_call_does_not_hide_the_next_alert_or_consume_a_reminders_words() {
+fn a_phone_call_does_not_hide_the_next_alert_or_consume_anybodys_words() {
     let disk = Disk::default();
     let mut e = open(disk.clone(), &now(0));
     create(
@@ -298,17 +298,32 @@ fn a_phone_call_does_not_hide_the_next_alert_or_consume_a_reminders_words() {
         delivery: 1,
     };
     e.answer(timer.clone(), &later).unwrap();
+    // A build from before 0.538 refuses a store with a timer that `rang`, or with the receipt of its bell, and no reminder
+    // sounds there any more. It passes over a name it doesn't know.
+    let bytes = disk.0.lock().unwrap().bytes.clone().unwrap();
+    let kept: Value = serde_json::from_slice(&bytes).unwrap();
+    let pending = |n: usize| &kept["items"][n]["pending"];
+    assert_eq!(
+        (&pending(0)["rang"], &pending(1)["rang"]),
+        (&json!(true), &Value::Null)
+    );
+    assert_eq!(pending(1)["timer_rang"], true);
+    assert!(kept["last_receipt"].is_null());
     let mut e = open(disk, &later);
     assert_eq!(e.answer(timer, &later).unwrap()["rung"], true);
+    // A timer's sound says no more of what it was for than a reminder's: both are still owed, the older first.
     let state = due(&e, &later);
-    assert_eq!(state.oldest.unwrap().id, 1);
-    assert_eq!(state.told.len(), 1);
-    assert!(state.told[0].ring_only);
+    let oldest = state.oldest.unwrap();
+    assert_eq!((oldest.id, oldest.rang, state.pending), (1, true, 2));
+    assert!(state.told.is_empty());
     ack(&mut e, &later, 1, 1);
+    let oldest = due(&e, &later).oldest.unwrap();
+    assert_eq!((oldest.id, oldest.rang), (2, true));
+    assert_eq!(oldest.words.unwrap().kind, ScheduledKind::Timer);
+    ack(&mut e, &later, 2, 1);
     let state = due(&e, &later);
-    assert_eq!(state.pending, 0);
-    assert_eq!(state.told.len(), 2);
-    assert!(!state.told[1].ring_only);
+    assert_eq!((state.pending, state.told.len()), (0, 2));
+    assert!(state.told.iter().all(|one| !one.ring_only));
 }
 
 #[test]

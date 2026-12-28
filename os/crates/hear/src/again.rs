@@ -33,8 +33,8 @@ pub struct Again {
 
 impl Again {
     /// `line` is over, with its first words, and `sound` is all of it. As it goes out, with its
-    /// sound when it is to be read again now.
-    pub fn over(&mut self, line: HearingLine, sound: Vec<i16>) -> Coming {
+    /// sound when it is to be read again now: it was called, or its second reading has `begun` already.
+    pub fn over(&mut self, line: HearingLine, sound: Vec<i16>, begun: bool) -> Coming {
         let called = self.called.iter().position(|called| *called == line.line);
         if let Some(at) = called {
             self.called.swap_remove(at);
@@ -51,7 +51,7 @@ impl Again {
             line: line.clone(),
             sound,
         });
-        if called.is_some() {
+        if called.is_some() || begun {
             let coming = self.begins(self.over.len() - 1);
             // With nothing to read, that is told after the line itself ([`Self::told`]).
             return coming.unwrap_or(Coming {
@@ -214,7 +214,7 @@ mod tests {
     fn a_line_called_is_read_again_and_told_until_the_mind_has_it() {
         let mut again = Again::default();
         let first = line(1, HeardBy::Parakeet, "Play some jas.");
-        let said = again.over(first.clone(), vec![1; 160]);
+        let said = again.over(first.clone(), vec![1; 160], false);
         assert_eq!((said.line, said.sound.len()), (first, 0));
         let coming = again.judged(&verdict(1, true, false), false).unwrap();
         coming.line.check().unwrap();
@@ -241,10 +241,10 @@ mod tests {
         let mut again = Again::default();
         assert_eq!(again.judged(&verdict(1, true, false), true), None);
         let first = line(1, HeardBy::Parakeet, "Hey Lamp.");
-        let coming = again.over(first, vec![1; 160]);
+        let coming = again.over(first, vec![1; 160], false);
         assert_eq!(coming.line.again, Some(ReadAgain::Coming));
         // The next one wasn't called.
-        let next = again.over(line(2, HeardBy::Parakeet, "Yes."), vec![1]);
+        let next = again.over(line(2, HeardBy::Parakeet, "Yes."), vec![1], false);
         assert_eq!(next.line.again, None);
     }
 
@@ -257,7 +257,7 @@ mod tests {
         ] {
             let mut again = Again::default();
             let first = line(1, HeardBy::Parakeet, "Yeah.");
-            again.over(first, vec![1; 160]);
+            again.over(first, vec![1; 160], false);
             again.judged(&verdict(1, true, false), false).unwrap();
             let line = again.read("run-line-1", read).unwrap();
             line.check().unwrap();
@@ -270,9 +270,9 @@ mod tests {
     #[test]
     fn what_the_better_reader_heard_or_nobody_called_is_kept_by_nobody() {
         let mut again = Again::default();
-        again.over(line(1, HeardBy::Nova, "Hi."), vec![1]);
+        again.over(line(1, HeardBy::Nova, "Hi."), vec![1], false);
         assert_eq!(again.judged(&verdict(1, true, false), false), None);
-        again.over(line(2, HeardBy::Parakeet, "Hi."), vec![1]);
+        again.over(line(2, HeardBy::Parakeet, "Hi."), vec![1], false);
         again.judged(&verdict(2, false, true), false);
         assert_eq!(again.judged(&verdict(2, true, true), false), None);
         assert!(again.over.is_empty() && again.called.is_empty());
@@ -289,7 +289,7 @@ mod tests {
             if called_first {
                 assert_eq!(again.judged(&verdict(1, true, false), true), None);
             }
-            let out = again.over(empty.clone(), vec![1; 100]);
+            let out = again.over(empty.clone(), vec![1; 100], false);
             assert_eq!((out.line, out.sound.len()), (empty.clone(), 0));
             if !called_first {
                 assert_eq!(again.told().count(), 0, "nobody called it");
@@ -306,7 +306,7 @@ mod tests {
         let mut again = Again::default();
         let mut empty = line(1, HeardBy::Nova, "x");
         empty.words = None;
-        again.over(empty, vec![1; 100]);
+        again.over(empty, vec![1; 100], false);
         again.judged(&verdict(1, false, true), false);
         assert!(!again.keeps("run-line-1") && again.over.is_empty());
     }
@@ -316,7 +316,7 @@ mod tests {
         let mut again = Again::default();
         for n in 1..=3 {
             let sound = vec![1; KEPT / 2];
-            again.over(line(n, HeardBy::Parakeet, "Hi."), sound);
+            again.over(line(n, HeardBy::Parakeet, "Hi."), sound, false);
         }
         assert_eq!(again.over.len(), 2);
         assert_eq!(again.judged(&verdict(1, true, true), false), None);
@@ -328,7 +328,7 @@ mod tests {
         let mut again = Again::default();
         for n in 1..=2 {
             let first = line(n, HeardBy::Parakeet, "Hi.");
-            again.over(first, vec![1; 160]);
+            again.over(first, vec![1; 160], false);
         }
         again.judged(&verdict(1, true, false), false).unwrap();
         let unread = again.shut();
@@ -350,7 +350,7 @@ mod tests {
             let mut again = Again::default();
             let mut first = line(1, HeardBy::Parakeet, "Play some");
             first.sound.as_mut().unwrap().early = true;
-            again.over(first, vec![1; 160]);
+            again.over(first, vec![1; 160], false);
             let coming = again.judged(&verdict(1, true, false), false).unwrap();
             assert!(coming.line.sound.unwrap().early);
             let line = again.read("run-line-1", read).unwrap();

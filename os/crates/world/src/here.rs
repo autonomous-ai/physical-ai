@@ -30,20 +30,21 @@ impl Laid {
     }
 }
 
-/// Somebody the lamp heard or felt and didn't see.
+/// Somebody the lamp heard or felt and didn't see, or doesn't see any more.
 #[derive(Clone, Copy, Debug)]
 pub struct Unseen {
     /// When they last said something to it.
     heard_us: Option<u64>,
     /// When a hand was last on it.
     felt_us: Option<u64>,
-    /// Their last sign: one of the two, or their body since.
+    /// Their last sign: one of the two, their body since, or what one seen across the room said to it.
     last_us: u64,
 }
 
 impl Unseen {
-    /// With a sign of them at `at_us`. Whoever was there before and is gone has nothing to do with it.
-    fn sign(was: Option<Self>, at_us: u64) -> Self {
+    /// With a sign of them at `at_us`, and no more: they were seen, and aren't now. Whoever was there before and is gone has nothing
+    /// to do with it.
+    pub fn sign(was: Option<Self>, at_us: u64) -> Self {
         let was = was.filter(|was| was.here(at_us));
         Self {
             heard_us: was.and_then(|was| was.heard_us),
@@ -52,10 +53,12 @@ impl Unseen {
         }
     }
 
+    /// They said something to the lamp, settled at `at_us`. Who said an earlier line may be known after a later one's: the newest stays.
     pub fn heard(was: Option<Self>, at_us: u64) -> Self {
+        let sign = Self::sign(was, at_us);
         Self {
-            heard_us: Some(at_us),
-            ..Self::sign(was, at_us)
+            heard_us: sign.heard_us.max(Some(at_us)),
+            ..sign
         }
     }
 

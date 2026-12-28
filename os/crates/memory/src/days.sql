@@ -109,6 +109,14 @@ CREATE TABLE IF NOT EXISTS speakers (
     speaker TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS speakers_by ON speakers(speaker);
+-- The exchanges in which the lamp asked somebody something and they left it
+-- there (contract 0.527), as `pai-learn` says it (`Days::left_there`): told
+-- with their last lines, so that it isn't brought up as they come back. Never
+-- a word. Its row goes with the entry. Older builds pass this table over;
+-- `user_version` stays 1.
+CREATE TABLE IF NOT EXISTS left_there (
+    rid INTEGER PRIMARY KEY REFERENCES entries(rid) ON DELETE CASCADE
+);
 -- The reviewer-three's P1 on #4479: a kept thing's or an observation's
 -- source exchanges by id in its scope, kept past those exchanges' expiry,
 -- so a talk note (which never expires) still goes with a forget of a fact

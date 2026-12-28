@@ -133,11 +133,14 @@ impl Ear {
         // What was said before the name is what came before its first sign, not before the ear was sure of it.
         let first_us = heard.first_us(sent_us).saturating_sub(self.began_us);
         let first = address.is_some_and(|a| a.heard(first_us));
+        // Somebody spoke before the name, whether or not a reader could write it: of half a minute in a language it wasn't told it had
+        // no word, and whose words follow was never asked (Echo's room on #13038, 28 Dec).
         // Said once more, others may have spoken since: what the first call asked for is cut out before it.
         if beside
             || others_spoke
             || self.calls.len() > 1
             || address.is_some_and(|a| a.words_before_name())
+            || !self.opened_by_a_call()
         {
             self.hears_whole(self.calls[0].began_us);
         } else if first
@@ -206,7 +209,6 @@ impl Ear {
         (self.called, self.asked_whose) = (true, None);
         self.asks_of(name_us);
         self.give(Sound::Beside {
-            from: 0,
             service: (self.services.talk.as_ref())
                 .unwrap_or(&self.services.live)
                 .clone(),

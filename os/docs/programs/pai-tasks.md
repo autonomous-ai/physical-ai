@@ -99,7 +99,7 @@ The `tasks/` service list includes operations available only with app support or
 - **On a lamp:** `os/deploy/product/pai-tasks.service`
 - **Tests:** beside the code and in `os/crates/tasks/tests`
 - From `os/` run `cargo test --locked -p pai-tasks --lib bus_tasks::`.
-- **Scenes that check a topic it writes:** `act-two-marks`, `light-at-its-lowest`, `skill-light-out`, `story-talked-into`, `task-long`, `task-long-talk`, `thought-gave-way`, `thought-pale`, `thought-skill-twice`
+- **Scenes that check a topic it writes:** `act-two-marks`, `light-at-its-lowest`, `news-on-the-phone`, `skill-light-out`, `story-talked-into`, `task-long`, `task-long-talk`, `thought-gave-way`, `thought-no-room`, `thought-pale`, `thought-skill-twice`
 
 <!-- /facts -->
 

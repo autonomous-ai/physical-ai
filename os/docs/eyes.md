@@ -2638,7 +2638,8 @@ nearest. That print says whether the face was here before
 (`bus_out::Ids::printed`): the one most alike of those out of view, when the
 two are one person's by `SAME_PERSON` (0.363). `humans/faces/tracked` then has
 `"again":{"f7":"f3"}` beside `faces`, from the next look on and while the new
-id is kept.
+id is kept. The id it names was told before: a face found in one look alone is
+printed and never told, so the last one that was stands for them (`Here::told`).
 
 **Somebody else, by all their prints** (#13006, contract [0.504](contract/0.504.md)).
 One print often fails, and the eyes read a face again every few seconds. Each
@@ -2658,7 +2659,8 @@ eyes can't tell, and say nothing.
   small or too turned for a print is told as nobody's.
 - **Not `follows`:** no name hangs on it, no line waits for it, and the hold
   above never carries over it. It is for who counts people.
-- **In memory only,** one sum a person and at most 16 (`PRINTED_IDS_KEPT`),
+- **In memory only,** one sum a person and at most 16 (`PRINTED_IDS_KEPT`): for one
+  more, whoever was seen longest ago goes, never who sits there while others pass,
   never written, said or compared with the people kept. They go when the
   camera closes, and all of them when somebody asks to be forgotten.
 

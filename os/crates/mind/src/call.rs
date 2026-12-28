@@ -2063,9 +2063,8 @@ impl Call {
             .reduce(|best, next| if next.1 > best.1 { next } else { best })
     }
 
-    /// The sound alone can mean an address that the reader missed, or words that sounded like it: with no word there, it
-    /// calls. With words and nothing in them that may stand for the name, or a lamp mentioned in the sentence, ask whom they
-    /// meant.
+    /// The sound alone can mean an address that the reader missed. A lamp
+    /// mentioned in the sentence explains that sound too: ask whom they meant.
     fn is_named(&self, line: &Line) -> bool {
         !line.opening.mention
             && (line.opening.names

@@ -26,6 +26,7 @@ use tokio_tungstenite::tungstenite::{
 };
 
 mod called_beside;
+mod in_a_room;
 
 /// Smart Turn isn't there: 600 ms of quiet end a line.
 struct NoJudge;
@@ -92,6 +93,23 @@ fn so_far(speech: &[u8], timed: bool) -> Option<String> {
     })
 }
 
+/// How many bytes of sound a request with a WAV file has.
+fn spoken_in(request: &[u8]) -> usize {
+    let at = request.windows(4).position(|four| four == b"data");
+    at.and_then(|at| request.get(at + 4..at + 8))
+        .map_or(0, |size| {
+            u32::from_le_bytes(size.try_into().unwrap()) as usize
+        })
+}
+
+/// What the live reading says of a sound, as the answer to a whole recording.
+fn read_whole(said: &str) -> String {
+    let said: serde_json::Value = serde_json::from_str(said).unwrap();
+    let body = serde_json::json!({"results": {"channels": [said["channel"]]}}).to_string();
+    let length = body.len();
+    format!("HTTP/1.1 200 OK\r\ncontent-length: {length}\r\nconnection: close\r\n\r\n{body}")
+}
+
 /// The language a request asks for.
 fn language_of(asked: &str) -> String {
     let language = asked.split("language=").nth(1).unwrap_or_default();
@@ -102,9 +120,10 @@ fn language_of(asked: &str) -> String {
 }
 
 /// Speech to text that hears each piece as "words", and as "words over its voice" when all of it is from `mic2/over_voice`.
-async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>) {
+async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, slow: bool) {
+    let once = Arc::new(Mutex::new(false));
     while let Ok((socket, _)) = listener.accept().await {
-        let opened = opened.clone();
+        let (opened, broke) = (opened.clone(), once.clone());
         tokio::spawn(async move {
             let (mut language, mut timed) = (String::new(), false);
             // The refusal it never gives is the library's own type.
@@ -124,11 +143,21 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>) {
             let mut speech = Vec::new();
             let mut all = Vec::new();
             let mut quiet = 0;
+            let mut read_by = tokio::time::Instant::now();
             while let Some(Ok(frame)) = socket.next().await {
                 match frame {
                     Frame::Binary(sound) => {
+                        if slow && timed {
+                            read_by = in_a_room::reads_live(read_by, sound.len()).await;
+                        }
                         // As Parakeet does: 0.12 s of each message, and the rest is dropped.
                         let kept = &sound[..sound.len().min(3_840)];
+                        if timed
+                            && kept.contains(&called_beside::BREAKS_OFF)
+                            && !std::mem::replace(&mut broke.lock().unwrap(), true)
+                        {
+                            return;
+                        }
                         samples += kept.len() as u32 / 2;
                         let words = all.len() / 16_000;
                         all.extend_from_slice(kept);
@@ -189,7 +218,7 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>) {
 }
 
 /// Reads a whole recording: as the same words, and more of them when it is longer than two seconds.
-async fn reading(listener: TcpListener, asked: mpsc::UnboundedSender<(usize, String)>) {
+async fn reading(listener: TcpListener, asked: mpsc::UnboundedSender<(usize, String)>, slow: bool) {
     let answer = |words: &str| {
         let body = format!(
             r#"{{"results":{{"channels":[{{"alternatives":[{{"transcript":"{words}"}}]}}]}}}}"#
@@ -208,13 +237,20 @@ async fn reading(listener: TcpListener, asked: mpsc::UnboundedSender<(usize, Str
             });
             if whole.is_some_and(|whole| got.len() >= whole) {
                 let _ = asked.send((got.len(), language_of(&text)));
+                if slow {
+                    in_a_room::reads_whole(got.len()).await;
+                }
                 let longer = got.len() > 2 * 32_000 + 1_000;
                 let words = if longer {
                     "better words and more"
                 } else {
                     "better words"
                 };
-                let _ = socket.write_all(answer(words).as_bytes()).await;
+                // Voices that are told apart by their words have a time for each, as live.
+                let speech = &got[got.len() - spoken_in(&got)..];
+                let answer =
+                    so_far(speech, true).map_or_else(|| answer(words), |said| read_whole(&said));
+                let _ = socket.write_all(answer.as_bytes()).await;
                 break;
             }
         }
@@ -271,6 +307,11 @@ impl Room {
     }
 
     fn on(name: &str, topics: Topics) -> Self {
+        Self::with_readers(name, topics, false)
+    }
+
+    /// `slow`: speech to text takes as long as the real one ([`in_a_room`]).
+    fn with_readers(name: &str, topics: Topics, slow: bool) -> Self {
         // A socket's path is short, and a Mac's own folder for such files is not.
         let short = Some(std::env::temp_dir()).filter(|at| at.as_os_str().len() < 32);
         let root = short.unwrap_or("/tmp".into());
@@ -281,11 +322,11 @@ impl Room {
         let listener = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
         let at = listener.local_addr().unwrap();
         let (opens, opened) = mpsc::unbounded_channel();
-        runtime.spawn(hearing(listener, opens));
+        runtime.spawn(hearing(listener, opens, slow));
         let reads = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
         let read_at = reads.local_addr().unwrap();
         let (asks, asked) = mpsc::unbounded_channel();
-        runtime.spawn(reading(reads, asks));
+        runtime.spawn(reading(reads, asks, slow));
         let service = |address: String| Service {
             address,
             key: "the-key".into(),
@@ -981,11 +1022,19 @@ fn a_line_called_in_its_pause_has_its_better_words_there() {
 }
 
 /// Something like the lamp's name, far under the bar: the better reading begins at the pause and is told to nobody while
-/// nothing calls the line. Called once it is over, its better words are there without another reading.
+/// nothing calls the line. As the line is over it is said that one comes, and it does, for whoever judges whose line it is. With
+/// nobody there who judges, only a call brings it. It is read once.
 #[test]
 fn a_weak_hearing_of_the_name_begins_the_better_reading_and_calls_nothing() {
-    let mut room = Room::new("weak");
+    for judged in [false, true] {
+        weakly_named(judged);
+    }
+}
+
+fn weakly_named(judged: bool) {
+    let mut room = Room::new(if judged { "weak-judged" } else { "weak" });
     let bus = Bus::new(&room.root).unwrap();
+    let _judge = judged.then(|| bus.subscribe(HearingLine::TOPIC, "call").unwrap());
     let mut names = bus
         .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
         .unwrap();
@@ -1004,10 +1053,13 @@ fn a_weak_hearing_of_the_name_begins_the_better_reading_and_calls_nothing() {
         assert!(line.again.is_none(), "nobody called it");
     }
     room.hears(1_000, false);
-    let first = room.over();
-    assert_eq!((first.line.as_str(), first.again), (line.as_str(), None));
-    room.called(&line);
-    assert_eq!(room.over().again, Some(ReadAgain::Coming));
+    if !judged {
+        let first = room.over();
+        assert_eq!((first.line.as_str(), first.again), (line.as_str(), None));
+        room.called(&line);
+    }
+    let coming = room.over();
+    assert_eq!((coming.line, coming.again), (line, Some(ReadAgain::Coming)));
     assert_eq!(room.over().again, Some(ReadAgain::Better));
     assert!(room.asked.try_recv().is_err(), "read a second time");
 }

@@ -16,6 +16,10 @@ once its words are in. (The product owner, 24 Dec, #12831: the model decides, in
 after the lamp's words, the 15 s after a call and the 14 s wait for the stream.) The voice sends every line to
 be transcribed, so those words are there to ask about.
 
+**While the lamp waits for an answer,** a second question goes out beside that one, to the stream's model: does this line answer what the
+lamp asked ([mind.md](mind.md#was-it-said-to-me))? It waits from a question of its own, said to the end, until somebody says something or it speaks again; no time
+ends it. A yes calls the line. What the first question takes for the lamp's isn't held up by the second.
+
 **On a lamp, it says which lines are answered:** the voice follows it (below),
 and it holds a step's answer to a line. Its
 unit is `deploy/product/pai-mind.service`, user `pai`: `pai-act` takes
@@ -89,9 +93,9 @@ A line is called, in this order:
    or up to 1.5 s before it. A caller can enter a radio's line at any time.
    When hearing separates the two, the sound belongs to the line that
    contains it, even if the earlier line was reported over much later.
-   With no word read, or a greeting and a word that may stand for the name ("Hey, mom"), the sound calls. With words
-   and nothing in them that may be the name, the sound and the words say two different things: the ordinary judge is
-   told both and decides. So it is with a mention such as "I bought a new lamp". Or the line's words open with
+   An address or a name missed by the reader can call the lamp. A mention
+   such as "I bought a new lamp" goes to the ordinary judge, even if the
+   detector fired. Or the line's words open with
    "Hey Lamp", "Hi Lamp" or "Hello Lamp" ("lamb" and "lam" count), when
    the detector missed it. **Or both nearly have it:** a hearing of 0.8 or
    more in the same place, and words that open with "hey", "hi" or "hello" and
