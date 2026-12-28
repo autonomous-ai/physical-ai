@@ -19146,6 +19146,95 @@ async fn the_rest_of_a_question_takes_the_answer_to_its_half_along() {
     }
 }
 
+/// At its pause nobody could tell whose the line was, and its words were taken for the rest. By its end the ears know the voice:
+/// another's takes nothing along, whatever its words say. So do other words at the end, until they are asked about
+/// (Builder 4, 29 Dec, #13080).
+#[tokio::test]
+async fn a_rest_by_its_words_is_none_of_a_voice_known_since_nor_of_other_words() {
+    let again = "To walk on the moon?";
+    for (what, voice, words, stays) in [
+        ("another's by its end", Some(8), again, true),
+        ("theirs by its end", Some(7), again, false),
+        ("nobody can tell still", None, again, false),
+        ("other words", None, "to walk to the station", true),
+    ] {
+        let (mind, _, _, _, _) = in_a_room(Room::default(), None, Vec::new());
+        let world = json!({"here": {"someone": true}, "people": []});
+        let _answers = mind.answers_to(&Line {
+            voice: Some(7),
+            ..said_ago("h-1.2-3", "who was the first person?", 3)
+        });
+        let rest = said_ago("h-1.2-4", "to walk on the moon", 1);
+        let judge = Scripted::new(vec![Turn::says(&["yes"])]);
+        let runtime = tokio::runtime::Handle::current();
+        mind.ask_if_it_is_the_rest(&rest, Some(&world), (judge.clone(), &runtime));
+        while mind.may_be_a_rest(&rest.line) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let line = Line {
+            voice,
+            words: words.into(),
+            ..rest
+        };
+        if words == again {
+            mind.ask_if_it_is_the_rest(&line, Some(&world), (judge.clone(), &runtime));
+            assert_eq!(
+                judge.asked().len(),
+                1,
+                "{what}: other marks are no other words"
+            );
+        }
+        let left = mind.leaves(&line, Some(&world));
+        assert_eq!(left.is_some(), stays, "{what}");
+    }
+}
+
+/// A line that takes the older answer back at once does so while the judge is still thinking, for as long as it may.
+#[tokio::test]
+async fn whoever_takes_an_answer_back_anyway_waits_for_no_judge() {
+    for (what, voice, words, asked) in [
+        ("it takes something back", None, "No, don't!", 0),
+        (
+            "the same voice, known by the end",
+            Some(7),
+            "to walk on the moon",
+            1,
+        ),
+    ] {
+        let turns = vec![
+            Turn::says(&["", "", "", "", "", "", "", "", "", "The first one what?"])
+                .every(Duration::from_millis(200)),
+            Turn::says(&["Okay."]),
+        ];
+        let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        let world = json!({"here": {"someone": true}, "people": []});
+        *room.world.lock().unwrap() = Some(world.clone());
+        let judge = Scripted::new(vec![Turn::says(&["", "no"]).every(Duration::from_secs(60))]);
+        let first = Line {
+            voice: Some(7),
+            ..said_ago("h-1.2-3", "who was the first person?", 3)
+        };
+        let next = async {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            let at_the_pause = said_ago("h-1.2-4", words, 1);
+            let runtime = tokio::runtime::Handle::current();
+            mind.ask_if_it_is_the_rest(&at_the_pause, Some(&world), (judge.clone(), &runtime));
+            let began = std::time::Instant::now();
+            let second = Line {
+                voice,
+                ..at_the_pause
+            };
+            mind.hear_aloud(second).await;
+            began.elapsed()
+        };
+        let (_, took) = tokio::join!(mind.hear_aloud(first), next);
+        assert!(took < Duration::from_secs(1), "{what}: {took:?}");
+        assert_eq!(judge.asked().len(), asked, "{what}");
+        let answers = stage.said_answers.lock().unwrap().clone();
+        assert_eq!(answers, [Some("h-1.2-4".to_owned())], "{what}");
+    }
+}
+
 /// What they have begun to hear isn't taken back by it, as late as it may be known.
 #[tokio::test]
 async fn a_rest_known_late_takes_nothing_back_that_is_heard() {

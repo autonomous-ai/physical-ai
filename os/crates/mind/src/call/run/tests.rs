@@ -2286,8 +2286,14 @@ async fn whether_a_line_is_the_rest_of_one_that_is_answered_is_known_by_its_end(
     ] {
         let judge = Arc::new(ByQuestion(says, std::sync::Mutex::default()));
         let talker = Scripted::new(vec![Turn::says(&["Neil Armstrong."])]);
-        let mut lamp =
-            Lamp::with_talker(&format!("rest-{says}"), Some(judge.clone()), Some(talker));
+        // Counted on the judge's own model, it is asked of that one and not of the talk's.
+        let talks = Arc::new(ByQuestion("perhaps", std::sync::Mutex::default()));
+        let mut lamp = Lamp::judged_by(
+            &format!("rest-{says}"),
+            Some(judge.clone()),
+            Some(talks.clone()),
+            Some(talker),
+        );
         let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
         lamp.room();
         let mind = lamp.mind.clone().unwrap();
@@ -2313,6 +2319,7 @@ async fn whether_a_line_is_the_rest_of_one_that_is_answered_is_known_by_its_end(
         let asked = judge.1.lock().unwrap().clone();
         assert_eq!(asked.len(), 2, "at its end it was known: {asked:?}");
         assert!(asked[1].contains("who was the first person?") && asked[1].contains(words));
+        assert!(talks.1.lock().unwrap().is_empty());
     }
 }
 

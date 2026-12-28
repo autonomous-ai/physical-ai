@@ -107,8 +107,12 @@ impl Mind {
             }
             return None;
         }
-        // Its rest, by its words. This too may be known only after the voice was told.
-        if self.is_the_rest(&line.line, &stays) && !self.some_was_heard(&stays) {
+        // Its rest, by its words, where still nobody can tell whose it is. This too may be known only after the voice was told.
+        let theirs = answered.last().map(|one| Same::of(one, line, world));
+        if theirs == Some(Same::Unknown)
+            && self.is_the_rest(line, &stays)
+            && !self.some_was_heard(&stays)
+        {
             if let Ok(mut leaves) = self.behind.leaves.lock() {
                 leaves.retain(|(newer, _)| *newer != line.line);
             }
@@ -172,6 +176,7 @@ impl Mind {
                 && !line.is_note()
                 && !line.care
                 && !crate::call::opening(&line.words).names
+                && !crate::repair::takes_back(&line.words)
                 && !self.has_left(&line.line, &first.line)
                 && !self.some_was_heard(&first.line)
                 && !self.only_one_is_there(world)
@@ -181,7 +186,8 @@ impl Mind {
         if let Ok(mut rests) = self.behind.rests.lock() {
             // With the same words as at its pause it is known by its end.
             if (rests.iter()).any(|rest| {
-                (&rest.newer, &rest.words, &rest.of) == (&line.line, &line.words, &first.line)
+                (&rest.newer, &rest.of) == (&line.line, &first.line)
+                    && same_words(&rest.words, &line.words)
             }) {
                 return;
             }
@@ -208,10 +214,12 @@ impl Mind {
         });
     }
 
-    /// Whether the line `newer` is known to be the rest of `of`, by its words.
-    fn is_the_rest(&self, newer: &str, of: &str) -> bool {
+    /// Whether `line` is known to be the rest of `of`, by the words it has now.
+    fn is_the_rest(&self, line: &Line, of: &str) -> bool {
         (self.behind.rests.lock()).is_ok_and(|rests| {
-            (rests.iter()).any(|rest| rest.newer == newer && rest.of == of && rest.is == Some(true))
+            (rests.iter())
+                .filter(|rest| rest.newer == line.line && rest.of == of)
+                .any(|rest| rest.is == Some(true) && same_words(&rest.words, &line.words))
         })
     }
 
@@ -258,6 +266,18 @@ impl Mind {
             && (self.behind.voices.lock())
                 .is_ok_and(|voices| voices.visit != visit || !voices.another)
     }
+}
+
+/// Whether both are the same words: a line's end puts other marks and capitals than its pause.
+fn same_words(one: &str, other: &str) -> bool {
+    let bare = |words: &str| -> Vec<String> {
+        let words = words.split_whitespace().map(|word| {
+            let letters = word.chars().filter(|c| c.is_alphanumeric());
+            letters.flat_map(char::to_lowercase).collect()
+        });
+        words.filter(|word: &String| !word.is_empty()).collect()
+    };
+    bare(one) == bare(other)
 }
 
 /// The visit of whoever is there alone (contract 0.481).

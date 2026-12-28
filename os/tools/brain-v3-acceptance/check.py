@@ -1174,7 +1174,7 @@ def aims_the_focus(messages, report, speed=1.0):
 SMALL_QUESTIONS = ("waits_new", "waits_over", "waits_still", "may_be_hurt", "same_again", "guest", "guest-wait", "counts_on",
                    "rest", "rest_first", "rest_later", "same_job", "still_on", "own_words", "own_word", "stop_word",
                    "turn-belongs", "turn-now", "turn-still", "asked_for", "a_no", "is_for", "harm", "answers",
-                   "taken_back", "unheard")
+                   "taken_back", "unheard", "goes_on")
 
 
 def talk_requests(requests):

@@ -889,8 +889,8 @@ fn ask_if_it_is_the_rest(
     line: &HearingLine,
 ) {
     if let Some((asking, (mind, _))) = asking.zip(answering) {
-        let judge = asking.talks.as_ref().unwrap_or(&asking.model);
-        let asked = (Arc::clone(judge), &asking.runtime);
+        // Counted on the judge's own model, not on the talk's.
+        let asked = (Arc::clone(&asking.model), &asking.runtime);
         aloud::ask_if_it_is_the_rest(mind, line.clone(), asked);
     }
 }

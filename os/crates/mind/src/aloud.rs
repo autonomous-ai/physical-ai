@@ -779,15 +779,19 @@ impl Mind {
         }]);
         // A program's note is nobody's word: it waits for the end of what is being said.
         if !note && start_us > self.newest_start_us() {
-            // Judged as for the lamp's before that was known. It would come behind that answer meanwhile anyway.
-            while self.may_be_a_rest(&id) && self.answers_somebody() {
-                tokio::time::sleep(LOOK_EVERY).await;
-            }
             let world = match self.answers_somebody() {
                 true => self.world().await,
                 false => None,
             };
-            if self.leaves(&line, world.as_ref()).is_none() {
+            let mut stays = self.leaves(&line, world.as_ref()).is_some();
+            if stays && self.may_be_a_rest(&id) {
+                // Judged as for the lamp's before that was known. Meanwhile it only waits behind that answer, as it would anyway.
+                while self.may_be_a_rest(&id) && self.answers_somebody() {
+                    tokio::time::sleep(LOOK_EVERY).await;
+                }
+                stays = self.leaves(&line, world.as_ref()).is_some();
+            }
+            if !stays {
                 self.supersede(takes_back);
             }
         }

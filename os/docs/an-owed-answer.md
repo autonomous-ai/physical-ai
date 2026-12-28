@@ -54,7 +54,7 @@ It was made for one person who goes on: "What's the weather … in Hue, I mean."
 
 **This evening's case by it,** worked out from the times and not played: the answer to line 24 begins about when line 25 is over, at 20.2, if its first words are made by then: 3.8 s after the question and not 12.8. Line 26 has no number either, so from 20.6 on it stands still, and gives way once line 26 is taken for the lamp's. The caller has heard that they were heard, and one answer to the rest follows.
 
-- **The rest of a question, by its words.** A question ended at a pause has a rest of 1 to 1.5 s, too short for a number. Its half was answered once the whole had been heard, "Hm, the first one what?", and the real answer came 7.6 s after the question. So the judge is asked one short question at the newer line's pause (`goes_on.md`). How soon the line came is no sign: a neighbour begins as soon. Nobody waits for it: not known by the end of the line, the answer stays as before, and one of which anybody has heard a word is never taken back by it.
+- **The rest of a question, by its words.** A question ended at a pause has a rest of 1 to 1.5 s, too short for a number. Its half was answered once the whole had been heard, "Hm, the first one what?", and the real answer came 7.6 s after the question. So the judge is asked one short question at the newer line's pause (`goes_on.md`). How soon the line came is no sign: a neighbour begins as soon. A yes counts for those words alone, and only while nobody can tell whose they are: known by the end to be another's voice, the line takes nothing along. Nobody waits for it: not known by the end of the line, the answer stays as before, and one of which anybody has heard a word is never taken back by it.
 
 ## What could get worse
 
