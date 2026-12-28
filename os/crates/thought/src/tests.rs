@@ -3306,7 +3306,11 @@ impl Model for Picks {
             };
         let (tx, rx) = tokio::sync::mpsc::channel(4);
         tokio::spawn(async move {
-            let _ = tx.send(Piece::Text(answer)).await;
+            let piece = match answer.as_str() {
+                "FAILS" => Piece::Failed("offline".into()),
+                _ => Piece::Text(answer),
+            };
+            let _ = tx.send(piece).await;
             let _ = tx.send(Piece::Done).await;
         });
         rx
@@ -3889,6 +3893,24 @@ async fn light_for_nobody_count() {
                 none,
             ),
             (
+                "evening, talk next door",
+                evening,
+                until(240),
+                on,
+                false,
+                Some(true),
+                none,
+            ),
+            (
+                "lit again a minute ago",
+                evening,
+                vec![30],
+                (true, "lamp"),
+                false,
+                Some(true),
+                none,
+            ),
+            (
                 "asked to stay on",
                 night,
                 until(480),
@@ -3937,7 +3959,7 @@ async fn light_for_nobody_count() {
                 // Since when its light is as it is, and it is so before its eyes.
                 const MIN: u64 = 60_000_000;
                 let since = match kind {
-                    "out for a minute" => 1,
+                    "out for a minute" | "lit again a minute ago" => 1,
                     "out, a sound" | "out for hours" => gone as u64 - 2,
                     "evening, seen in the morning" => gone as u64 + 11 * 60,
                     _ => gone as u64 + 70,
@@ -3945,7 +3967,7 @@ async fn light_for_nobody_count() {
                 let since = at_us - since * MIN;
                 view.world["seen"]["light"] = json!({"dark": dark, "since_us": since});
                 view.world["self"]["light"]["since_us"] = json!(since);
-                if light == on && unlit.is_some() {
+                if light.0 && unlit.is_some() {
                     view.world["seen"]["unlit"]["at_us"] = json!(since);
                 }
                 view.now = pai_mind::now::Now::of(&view.world);
@@ -3955,12 +3977,26 @@ async fn light_for_nobody_count() {
                 view.time = format!("{:02}:{:02} on {day}", minute / 60, minute % 60);
                 view.due = Vec::new();
                 let mut fresh = Fresh::default();
-                let sound = kind == "out, a sound";
+                let sound = kind == "out, a sound" || kind.starts_with("lit again");
+                let talk = kind.ends_with("next door");
                 if sound {
                     fresh.events = vec!["there was a sudden sound".into()];
                 }
                 // What just happened is told once a step has taken it.
-                for at in 0..if sound { 6 } else { 1 } {
+                if talk {
+                    let said = [
+                        "And then she missed the train.",
+                        "No, the blue one, on the left.",
+                        "Shall we eat first?",
+                    ];
+                    for (at, words) in said.into_iter().enumerate() {
+                        let line = worded(at_us - 40_000_000 + at as u64 * 9_000_000, words);
+                        fresh.heard.extend(line.heard);
+                        fresh.lines.extend(line.lines);
+                        fresh.line_ids.extend(line.line_ids);
+                    }
+                }
+                for at in 0..if sound || talk { 6 } else { 1 } {
                     stream.poll(at_us + at, &view, std::mem::take(&mut fresh));
                     tokio::time::sleep(Duration::from_millis(5)).await;
                 }
@@ -3984,6 +4020,7 @@ async fn light_for_nobody_count() {
 /// between. Without a word on that, and once the light is out, time alone asks nothing more, all night; that it has turned dark there does.
 #[tokio::test]
 async fn it_looks_again_at_its_burning_light_when_it_said_it_would() {
+    use crate::fits::Again::{self, In, No, Unread};
     let tea = skill("tea-time", "They have been at it for a while.", &[], false);
     let answers = [
         "none, again in 20 min",
@@ -4000,23 +4037,102 @@ async fn it_looks_again_at_its_burning_light_when_it_said_it_would() {
         (empty_place(9_600, 8_460, true, on, false, None), 2),
         (empty_place(9_720, 8_580, true, on, false, None), 3),
         (empty_place(40_000, 38_860, true, on, false, None), 3),
-        (empty_place(40_060, 38_920, true, out, false, None), 4),
-        (empty_place(40_120, 38_980, false, out, true, Some(true)), 5),
-        (empty_place(80_000, 78_860, false, out, true, Some(true)), 5),
+        (empty_place(40_060, 38_920, true, out, false, None), 3),
+        (empty_place(40_120, 38_980, false, out, true, Some(true)), 4),
+        (empty_place(80_000, 78_860, false, out, true, Some(true)), 4),
     ];
     for (n, ((at_us, view), asks)) in steps.into_iter().enumerate() {
         picked(&mut stream, at_us, &view, Fresh::default()).await;
         assert_eq!(model.asked().len(), asks, "step {n}: {:?}", model.asked());
     }
-    for (said, minutes) in [
-        ("none, again in 5 min", Some(5)),
-        ("none: gone for tea; again in 1 hour", Some(60)),
-        ("none, again in 0 min", None),
-        ("none, again in a while", None),
-        ("none", None),
+    const MIN: u64 = 60_000_000;
+    for (said, again) in [
+        ("none, again in 5 min", In(5 * MIN)),
+        ("none: gone for tea; again in 1.5 h", In(90 * MIN)),
+        ("none, again in 2 hours.", In(120 * MIN)),
+        ("none, again in 0 min", Unread),
+        ("none, again in 10", Unread),
+        ("none, again in half an hour", Unread),
+        ("none", No),
     ] {
-        let again = crate::fits::again_us(said);
-        assert_eq!(again, minutes.map(|min: u64| min * 60_000_000), "{said}");
+        assert_eq!(crate::fits::again(said), again as Again, "{said}");
+    }
+}
+
+/// People talk in the next room while its light burns for no one: each line asks about its skills as ever, and its light isn't on that list
+/// again before it said that it would look (Builder 3, 28 Dec: a thousand lines in two hours). Out in the dark, a line from there
+/// doesn't bring it back; a sound may.
+#[tokio::test]
+async fn a_line_from_the_next_room_asks_nothing_about_its_light() {
+    let tea = skill("tea-time", "They have been at it for a while.", &[], false);
+    let (on, out) = ((true, "person"), (false, "lamp"));
+    for (light, dark, name) in [
+        (on, false, "- let-your-light-out"),
+        (out, true, "- light-it-again"),
+    ] {
+        let (model, mut stream) =
+            Picks::stream(&["none, again in 30 min"], std::slice::from_ref(&tea));
+        let place = |at_s: u64| empty_place(at_s, at_s - 1_140, !dark, light, dark, Some(true));
+        let (at_us, view) = place(1_200);
+        picked(&mut stream, at_us, &view, Fresh::default()).await;
+        let lists = |model: &Picks| -> Vec<bool> {
+            (model.asked().iter())
+                .map(|asked| asked.contains(name))
+                .collect()
+        };
+        assert_eq!(lists(&model), [true]);
+        for n in 1..6 {
+            let (at_us, view) = place(1_200 + n * 20);
+            let line = worded(at_us, "And then she missed the train.");
+            picked(&mut stream, at_us, &view, line).await;
+        }
+        let asked = lists(&model);
+        assert!(
+            asked.len() > 3 && asked[1..].iter().all(|on_it| !on_it),
+            "{name}: {asked:?}"
+        );
+        let (at_us, view) = place(1_400);
+        let sound = Fresh {
+            events: vec!["there was a sudden sound".into()],
+            ..Fresh::default()
+        };
+        picked(&mut stream, at_us, &view, sound).await;
+        assert_eq!(lists(&model).last(), Some(&dark), "{name}: a sound");
+        let (at_us, view) = place(3_100);
+        picked(&mut stream, at_us, &view, Fresh::default()).await;
+        assert_eq!(lists(&model).last(), Some(&true), "{name}: its own time");
+    }
+}
+
+/// They go out, and the one question about its light comes to nothing: no answer, a time that can't be read, or another skill was picked.
+/// Nobody has said "none", so it is asked again once the model has answered a step (Builder 3 and Brain Loop, 28 Dec: it burned
+/// all night). Not before: with the model away it isn't asked over and over.
+#[tokio::test]
+async fn a_question_about_its_light_that_got_no_answer_is_asked_again() {
+    let tea = skill("tea-time", "They have been at it for a while.", &[], false);
+    let on = (true, "person");
+    for first in [
+        "FAILS",
+        "none, again in half an hour",
+        "tea-time: they have gone",
+    ] {
+        let answers = [first, "let-your-light-out: nobody is here"];
+        let (model, mut stream) = Picks::stream(&answers, std::slice::from_ref(&tea));
+        let (at_us, view) = empty_place(1_200, 60, true, on, false, Some(false));
+        let mut fits = picked(&mut stream, at_us, &view, Fresh::default()).await;
+        // Nothing happens there any more; the lamp thinks on.
+        for n in 1..6 {
+            let (at_us, view) =
+                empty_place(1_200 + n * 60, 60 + n * 60, true, on, false, Some(false));
+            fits.extend(picked(&mut stream, at_us, &view, Fresh::default()).await);
+        }
+        let names: Vec<_> = fits.iter().map(|fit| fit.skill.name.as_str()).collect();
+        assert_eq!(
+            names.last(),
+            Some(&"let-your-light-out"),
+            "{first:?}: {:?}",
+            model.asked().len()
+        );
     }
 }
 

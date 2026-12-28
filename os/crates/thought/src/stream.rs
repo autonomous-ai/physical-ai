@@ -1887,8 +1887,7 @@ pub struct Stream {
     /// The last time somebody looked up: since when their head had been down, and for how many whole
     /// minutes (in microseconds). Kept through a glance down again, so many glances are at most one change a minute.
     looked_up: Option<(u64, u64)>,
-    /// When it looks again at its light burning in an empty place, as it said itself, and how often it has so far.
-    look_again: (Option<u64>, u64),
+    about_the_light: crate::fits::AboutTheLight,
     /// Since when the air is over what a skill asks for.
     air_over: crate::needed::Over,
     /// The skills whose own numbers are all so, and how often one of them came to be.
@@ -1944,6 +1943,8 @@ struct Asking {
     withheld: Option<Withheld>,
     forgot_us: u64,
     about: Option<About>,
+    /// Its own light, if that stood on the list too.
+    light: Option<crate::fits::Asked>,
     /// The skill it picked, until nobody is in the middle of a line.
     picked: Option<Box<crate::fits::Pick>>,
 }
@@ -2090,7 +2091,7 @@ impl Stream {
             said_to_through: None,
             persons_light: None,
             looked_up: None,
-            look_again: (None, 0),
+            about_the_light: Default::default(),
             air_over: Default::default(),
             met: Default::default(),
             named: Vec::new(),
@@ -3507,8 +3508,7 @@ impl Stream {
     fn changed(&self, view: &View, now_us: u64) -> String {
         let minute = whole_minute(now_us);
         let nobody = view.now.unseen.is_some();
-        let light = crate::fits::light_for_nobody(view, now_us).map(|(own, _)| own.name);
-        let light = light.map(|name| (name, self.look_again.1));
+        let light = self.about_the_light.times;
         let now_us = if nobody { 0 } else { minute };
         let people = view.world["people"].as_array().into_iter().flatten();
         let people: Vec<_> = people
@@ -3555,7 +3555,7 @@ impl Stream {
             ..view.now.clone()
         };
         format!(
-            "{light:?}\n{people:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{}{}{}{}{}",
+            "{light}\n{people:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{}{}{}{}{}",
             self.met.1,
             // Why it can't make out sounds; for how long is no change.
             view.now.listening.and_then(|now| now.cannot),
@@ -3841,15 +3841,11 @@ impl Stream {
         if view.closed || self.fitting.is_some() || self.skills.0.is_empty() {
             return;
         }
+        let without = view.world["seen"]["unlit"]["dark"].as_bool();
+        let events = (self.past.iter()).filter(|past| matches!(past.what, What::World(_)));
+        let happened_us = events.map(|past| past.at_us).max();
         let light = crate::fits::light_for_nobody(view, now_us);
-        if light
-            .as_ref()
-            .is_none_or(|(own, _)| own.name != crate::fits::LET_OUT)
-        {
-            self.look_again.0 = None;
-        } else if self.look_again.0.is_some_and(|at| at <= now_us) {
-            self.look_again = (None, self.look_again.1 + 1);
-        }
+        let light = (self.about_the_light).due(light, without, happened_us, now_us);
         let moment = self.changed(view, now_us);
         let fits = moment.clone() + &self.each_news();
         if fits == self.fitted.0 {
@@ -3863,7 +3859,7 @@ impl Stream {
         let offered: Vec<crate::fits::Skill> = (self.skills.0.iter())
             .filter(|&skill| can_be(skill))
             .cloned()
-            .chain(light.iter().map(|(own, _)| own.clone()))
+            .chain(light.iter().map(|(_, own, _)| own.clone()))
             .collect();
         if offered.is_empty() {
             return;
@@ -3885,7 +3881,7 @@ impl Stream {
             text.push_str(&format!("It is {}.\n", view.time));
         }
         text.push_str(&self.facts(view, now_us, &view.asked));
-        text.push_str(light.as_ref().map_or("", |(_, told)| told));
+        text.push_str(light.as_ref().map_or("", |(_, _, told)| told));
         text.push_str(&self.just_now(now_us, self.fits_asked_us));
         self.fits_asked_us = Some(now_us);
         self.fitted = (fits, self.fitted.1 + 1);
@@ -3962,6 +3958,7 @@ impl Stream {
             withheld: self.withheld,
             forgot_us,
             about,
+            light: light.map(|(asked, _, _)| asked),
             picked: None,
         });
     }
@@ -4015,16 +4012,15 @@ impl Stream {
                 };
                 crate::day_rows::came_back(&about, now_us, took_ms, how, text, why);
             }
+            if let Some(light) = asking.light.take() {
+                let said = said.as_deref().ok();
+                (self.about_the_light).answered(light, picked.is_some(), said, now_us);
+            }
             asking.picked = picked;
             if asking.picked.is_none() {
                 self.fitting = None;
                 return match said {
-                    Ok(text) if crate::fits::is_none(&text) => {
-                        if let Some(us) = crate::fits::again_us(&text) {
-                            self.look_again.0 = Some(now_us.saturating_add(us));
-                        }
-                        None
-                    }
+                    Ok(text) if crate::fits::is_none(&text) => None,
                     Ok(_) => Some(Out::FitUnknown("no skill by that name".to_owned())),
                     Err(why) => Some(Out::FitUnknown(why)),
                 };
@@ -4580,6 +4576,7 @@ impl Stream {
             }
             match said {
                 Ok(text) => {
+                    self.about_the_light.answers_again();
                     if std::mem::take(&mut self.once_missed) {
                         self.waited.0.clear();
                     }

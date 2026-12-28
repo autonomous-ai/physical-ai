@@ -136,18 +136,109 @@ pub fn light_for_nobody(view: &crate::stream::View, now_us: u64) -> Option<(Skil
     None
 }
 
-/// In how long it would look again at its light in an empty place, as it said itself behind its "none". Nothing said: not until
-/// something happens. No clock of the program's asks: each minute anew, one "yes" by chance was enough (Light, 28 Dec).
-pub fn again_us(answer: &str) -> Option<u64> {
-    let (_, rest) = answer.split_once("again in ")?;
-    let end = rest.find(|c: char| !c.is_ascii_digit())?;
-    let number: u64 = rest[..end].parse().ok().filter(|number| *number > 0)?;
-    let minutes = if rest[end..].trim_start().starts_with('h') {
-        60
-    } else {
-        1
+/// When it would look again, as it said itself behind its "none".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Again {
+    /// It said nothing of it: not until something is new.
+    No,
+    In(u64),
+    /// It would, and when can't be read: that is no answer.
+    Unread,
+}
+
+/// Reads [`Again`] in an answer: "none, again in 20 min", "again in 1.5 h".
+pub fn again(answer: &str) -> Again {
+    let Some((_, rest)) = answer.split_once("again in") else {
+        return Again::No;
     };
-    number.checked_mul(minutes * 60_000_000)
+    let rest = rest.trim_start();
+    let end = rest.find(|c: char| !(c.is_ascii_digit() || c == '.'));
+    let (number, unit) = rest.split_at(end.unwrap_or(rest.len()));
+    let unit_us = match unit.trim_start().chars().next() {
+        Some('m') => 60e6,
+        Some('h') => 3_600e6,
+        _ => return Again::Unread,
+    };
+    match number.parse::<f64>() {
+        Ok(number) if number > 0.0 => Again::In((number * unit_us) as u64),
+        _ => Again::Unread,
+    }
+}
+
+/// When it is asked about its light in an empty place: once something about that is new, or as it said itself that it would look
+/// again, and until it has answered. Not with whatever else is asked about its skills: each line from the next room was one more
+/// chance for a yes (Builder 3, 28 Dec), as each minute had been (Light).
+#[derive(Default)]
+pub(crate) struct AboutTheLight {
+    /// What it last answered about: which act, how dark it is without it, and the newest thing that happened there.
+    answered: Option<Asked>,
+    again_us: Option<u64>,
+    /// It is to be asked, and how often that came to be: a question anew each time.
+    due: bool,
+    pub times: u64,
+    /// It had its turn and came to no answer: none came, another skill was picked, or what it picked may not come to be.
+    missed: bool,
+}
+
+/// What a question about its light was asked of.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Asked {
+    name: String,
+    dark: Option<bool>,
+    happened_us: Option<u64>,
+}
+
+impl AboutTheLight {
+    /// The light as it is to be asked about now, if it is. What happened in the room (`happened_us`) may bring its light back;
+    /// a line said there to somebody else doesn't.
+    pub fn due(
+        &mut self,
+        light: Option<(Skill, String)>,
+        dark: Option<bool>,
+        happened_us: Option<u64>,
+        now_us: u64,
+    ) -> Option<(Asked, Skill, String)> {
+        let Some((own, told)) = light else {
+            *self = Self {
+                times: self.times,
+                ..Self::default()
+            };
+            return None;
+        };
+        let asked = Asked {
+            happened_us: happened_us.filter(|_| own.name == LET_BURN),
+            name: own.name.clone(),
+            dark,
+        };
+        if self.answered.as_ref() != Some(&asked) || self.again_us.is_some_and(|at| at <= now_us) {
+            self.times += u64::from(!self.due);
+            self.due = true;
+        }
+        self.due.then_some((asked, own, told))
+    }
+
+    /// What came of the question that it stood in, as `picked` or said.
+    pub fn answered(&mut self, asked: Asked, picked: bool, said: Option<&str>, now_us: u64) {
+        let again = match said.filter(|said| !picked && is_none(said)).map(again) {
+            None | Some(Again::Unread) => {
+                self.missed = true;
+                return;
+            }
+            Some(Again::No) => None,
+            Some(Again::In(us)) => Some(now_us.saturating_add(us)),
+        };
+        *self = Self {
+            answered: Some(asked),
+            again_us: again,
+            times: self.times,
+            ..Self::default()
+        };
+    }
+
+    /// The model has answered something else: what had no answer is asked again.
+    pub fn answers_again(&mut self) {
+        self.times += u64::from(std::mem::take(&mut self.missed));
+    }
 }
 
 /// A request is evidence of intent. Only the task list can tell us when

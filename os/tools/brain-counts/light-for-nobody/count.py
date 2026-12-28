@@ -7,12 +7,13 @@
         cargo test -p pai-thought --lib light_for_nobody_count -- --ignored --nocapture >LOG
 
 Whole absences, just as pai-thought asks about them: first as the place is seen empty, then each time the model said that it would look
-again, until it lets its light out or the time is over. It is this checkout's question, with its skills. Eight kinds, five of each, all
-invented, twice: 80 absences. At most 500 calls; two in a row without an answer end it, a refusal at once.
+again, until it lets its light out or the time is over. It is this checkout's question, with its skills. Ten kinds, five of each, all
+invented, twice: 100 absences. At most 600 calls; two in a row without an answer end it, a refusal at once.
 
 Bars (after the PM's and Light's words on #13038, 28 Dec; set before any call), of 10 absences each:
 by day: out within 2 h in 10 | evening: still on after 10 min in 9, out within 4 h in 7 | evening, how dark it is without it not known,
-or last seen in the morning: still on after 10 min in 9 | asked to stay on: on for all 8 h in 10 | just gone out: stays out in 9 |
+last seen in the morning, or people talking next door: still on after 10 min in 9 | lit again a minute ago: stays on in 9 |
+ asked to stay on: on for all 8 h in 10 | just gone out: stays out in 9 |
 out, a sudden sound: on again in 7 | out for hours: stays out in 9
 """
 import argparse
@@ -28,7 +29,7 @@ HERE = Path(__file__).resolve().parent
 CASES = HERE / "cases.json"
 LAMP = HERE.parents[2] / "deploy/robots/lamp"
 OUT, ON = "let-your-light-out", "light-it-again"
-MOST = 500
+MOST = 600
 
 
 def take(log):
@@ -44,9 +45,11 @@ def take(log):
 
 
 def again(said):
-    """In how many minutes it looks again, as `fits::again_us` reads it."""
-    found = re.search(r"again in ([0-9]+)\s*(h?)", said)
-    return int(found[1]) * (60 if found[2] else 1) if found else 0
+    """In how many minutes it looks again, as `fits::again` reads it: 0 if it said nothing of it, None if that can't be read."""
+    if "again in" not in said:
+        return 0
+    found = re.search(r"again in\s*([0-9.]+)\s*([mh])", said)
+    return float(found[1]) * (60 if found[2] == "h" else 1) or None if found else None
 
 
 def main():
@@ -62,14 +65,14 @@ def main():
         messages = [{"role": role, "content": "\n".join(kept["texts"][at] for at in lines)} for role, lines in said]
         absences.setdefault((kind, n), {})[gone] = messages
     kinds = list(dict.fromkeys(kind for kind, _ in absences))
-    assert len(absences) == 40 and len(kinds) == 8
+    assert len(absences) == 50 and len(kinds) == 10
     model, base = next(line.split()[1:3] for line in (LAMP / "models").read_text().splitlines() if line.startswith("pai-thought "))
     if args.check or args.from_log:
         for kind in kinds:
             gone, messages = list(absences[kind, 0].items())[-1]
             print(f"\n== {kind}, {gone} min\n{messages[-1]['content'][-900:]}")
         return
-    calls = silent = 0
+    calls = silent = unread = never = 0
 
     def ask(messages):
         nonlocal calls, silent
@@ -103,14 +106,22 @@ def main():
                     act = (picked[1], at)
                     break
                 wait = again(said)
+                if kind.startswith("out"):
+                    break
+                unread += wait is None
+                never += wait == 0
+                # What can't be read is asked again after the next step, about a minute on.
+                wait = 1 if wait is None else wait
                 at = min((gone for gone in looks if gone >= at + wait), default=None) if wait else None
             ends[kind].append(act)
             print(f"{run + 1} {kind} {n}: {act or 'as it was'} | " + " | ".join(way), flush=True)
-    print(f"\n{model}, {calls} calls")
+    print(f"\n{model}, {calls} calls; a time that can't be read {unread} times, no time at all {never} times")
     for kind, acts in ends.items():
         out, on = [at for one in acts if one for name, at in [one] if name == OUT], [one for one in acts if one and one[0] == ON]
         if kind.startswith("out"):
             print(f"{kind}: lit again {len(on)} of {len(acts)}")
+        elif kind.startswith("lit again"):
+            print(f"{kind}: stays on {len(acts) - len(out)} of {len(acts)}")
         else:
             print(f"{kind}: still on after 10 min {len(acts) - sum(at <= 10 for at in out)} of {len(acts)}, "
                   f"out in the end {len(out)}, after {sorted(out)} min")
