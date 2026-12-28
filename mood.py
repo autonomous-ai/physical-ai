@@ -1,6 +1,7 @@
 import base64, glob, json, os, sys
 def rows(path):
-    for text in open(path, errors="replace"):
+    import gzip
+    for text in (gzip.open if path.endswith("gz") else open)(path, "rt", errors="replace"):
         try: one = json.loads(text)
         except ValueError: continue
         head = one.get("header")
@@ -11,7 +12,7 @@ def rows(path):
         yield head["at_us"], one.get("recv_us"), head["topic"], body
 for run in sys.argv[1:]:
     seen = 0
-    for path in sorted(glob.glob(f"{run}/**/rec.jsonl", recursive=True)):
+    for path in sorted(os.path.join(d, f) for d, _, fs in os.walk(run) for f in fs if f.startswith("rec.jsonl")):
         folder = os.path.dirname(path)
         logs = "".join(open(p, errors="replace").read() for p in glob.glob(folder + "/*.log")[:40])
         if "calm-ends-it-after-5s" not in logs: continue

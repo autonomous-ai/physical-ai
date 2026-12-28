@@ -18,4 +18,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           for r in 52383008769 52384879286 52381081939; do (gh run download $r -R "$GITHUB_REPOSITORY" -p 'brain-v3-scenes-[0-9]' -D $r || echo "$r: some not there") & done; wait
+          find . -path ./.git -prune -o -type f -print | sed 's/[0-9]\{6,\}/N/g' | awk -F/ '{print $2"/"$3"/../"$NF}' | sort | uniq -c | sort -rn | head -25
           python3 -B -I mood.py 52383008769 52384879286 52381081939
