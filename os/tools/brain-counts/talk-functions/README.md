@@ -25,3 +25,5 @@ one line for an answer that is wrong and one for the total; the first argument i
 `limits.py OUT`: when a function is *not* to be called, the limits that went from the shorter texts, one by one: today's, the shorter ones, and those with two limits put back. 114 calls.
 
 `said_with.py OUT`: do words come with the call of a timer, a setting, a skill or work handed over: the functions as they are, and with the words in the call. At most 156 calls.
+
+`tell_them.py OUT`: words first and the timer set: is what it has left to tell told, as `note` and as `tell_them`? 60 calls.
