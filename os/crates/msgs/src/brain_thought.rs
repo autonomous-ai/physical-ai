@@ -1665,7 +1665,7 @@ mod tests {
         }
         for unit in (crate::ActAskReply::PARTS.into_iter()).chain([
             crate::ActAskReply::UPDATER,
-            "pai-seen.service",
+            "pai-eyes.service",
             "pai-cloud.service",
         ]) {
             assert!(crate::ActAskReply::may_ask(Some(unit), ActFrom::Part));
