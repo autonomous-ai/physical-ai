@@ -378,13 +378,18 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
             }
         });
         any |= take(&mut verdicts, &mut counts, |message| {
-            match message.parse::<CallVerdict>() {
-                Ok(verdict) if verdict.check().is_ok() => {
+            let verdict =
+                (message.parse::<CallVerdict>().ok()).filter(|verdict| verdict.check().is_ok());
+            if message.gap > 0 || message.publisher_restarted {
+                gate.missed_a_verdict(verdict.as_ref());
+            }
+            match verdict {
+                Some(verdict) => {
                     let now = clock_now();
                     say_stop(gate.verdict(&verdict, now), now);
                     true
                 }
-                _ => false,
+                None => false,
             }
         });
         if gate.spoken_awake() {

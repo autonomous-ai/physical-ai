@@ -1600,3 +1600,49 @@ fn a_sound_like_its_name_opens_no_muted_lamp_and_a_touch_goes_before_it() {
         "the line begun before the touch counts"
     );
 }
+
+/// What the mind made of the line was lost on the way. The next line it judges was said into the same open ears: a call wakes the lamp,
+/// anything else shuts them, and no ears stay open for a word that never comes.
+#[test]
+fn a_lost_verdict_leaves_no_ears_open_and_no_call_unheard() {
+    let lost = || {
+        let mut gate = pricks_up_its_ears(0.55);
+        gate.turn(&turn("l-1", "speaking", None), 10 * S + 900_000);
+        gate.turn(&turn("l-1", "ended", Some(true)), 11 * S);
+        gate.listened(&listened(11 * S, None), 11 * S);
+        gate.controls(&pressed(1, true), 11 * S);
+        assert!(gate.senses(11 * S).open, "its verdict is still to come");
+        gate
+    };
+    let said = |line: &str, open: bool, settled: bool| {
+        let mut verdict = judged(line, None, 11 * S);
+        (verdict.called.open, verdict.settled) = (open, settled);
+        verdict
+    };
+    for calls in [true, false] {
+        let mut gate = lost();
+        for settled in [false, true] {
+            let verdict = said("l-2", calls, settled);
+            if !settled {
+                gate.missed_a_verdict(Some(&verdict));
+            }
+            gate.verdict(&verdict, 11 * S);
+            assert_eq!(gate.senses(11 * S).open, !settled, "{calls}");
+        }
+        assert_eq!(gate.spoken_awake(), calls);
+        assert!(gate.senses(11 * S).name);
+    }
+    // Only its first word was lost, or one that can't be read came after it.
+    let mut gate = lost();
+    let its_own = said("l-1", true, true);
+    gate.missed_a_verdict(Some(&its_own));
+    gate.verdict(&its_own, 11 * S);
+    assert!(gate.spoken_awake());
+    let mut gate = lost();
+    gate.missed_a_verdict(None);
+    assert!(!gate.senses(11 * S).open && gate.senses(11 * S).name);
+    // Before anybody spoke none is awaited.
+    let mut gate = pricks_up_its_ears(0.55);
+    gate.missed_a_verdict(Some(&said("l-0", false, true)));
+    assert!(gate.senses(10 * S + 600_000).open);
+}

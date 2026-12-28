@@ -414,6 +414,18 @@ impl Gate {
         (self.ear_us).is_some_and(|at_us| now_us.saturating_sub(at_us) < lasts)
     }
 
+    /// Something the mind said was lost before `next`, or it is another mind than before: whom the awaited line was for may have been
+    /// that, and it is said once (Welcome, 28 Dec: the ears stayed open for hours, and no call woke it). The line that `next` is about
+    /// was said into the same open ears, so it is the one that is awaited now. None: `next` can't be read.
+    pub fn missed_a_verdict(&mut self, next: Option<&CallVerdict>) {
+        if let Some(ajar) = &mut self.ajar
+            && ajar.line.is_some()
+        {
+            ajar.line = next.map(|next| next.line.clone());
+            self.name_alone_shuts();
+        }
+    }
+
     /// Ears that only a sound like its name opened: nothing is awaited any more, they shut.
     fn name_alone_shuts(&mut self) {
         (self.ajar).take_if(|ajar| ajar.by != OpenedAsleep::Hand && ajar.line.is_none());
