@@ -12,7 +12,8 @@ Each of see-count's photos of somebody who does something, with a step's own ope
 - `none`: no picture · `320`, `512`, `800`: the newest alone in that size · `two`: 800 with one of 320 before it, as today in a quiet room
 Printed: the seconds to the first word and to the whole answer, the tokens in and out, the bytes sent, and in how many the record says what they do (`right`, the photo's own words).
 **Bars, before any run,** for a smaller one: the whole answer sooner than at 800 by 0.3 s or more in the middle, and what they do named no less often than at 800, less 1 of 20. Both, or nothing is built.
-*It can't show* the lamp's own way to the model, which is slower for more bytes, nor a dim room."""
+*It can't show* the lamp's own way to the model, which is slower for more bytes, nor a dim room.
+**Read, 29 Dec 04:05: missed, and nothing is built.** The whole after 1.18 s at 320, 1.16 at 512, 1.47 at 800, but 1.23 with 320 and 800 together, as it is today: most of the 1.47 was chance. 0.72 with none. On the lamp today's form takes 2.0: `where_the_time_goes.py`."""
 import argparse
 import base64
 import collections
