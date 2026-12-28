@@ -15293,9 +15293,18 @@ mod tests {
     fn a_pause_in_the_brief_uses_the_skills_own_deadline_and_cause() {
         use pai_msgs::{SkillRest, SkillRestReason, SkillTurn};
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
-        let mut engine = Engine::new(vec![
-            pai_skills::load_with(&root.join("sip-of-water"), true).unwrap(),
-        ]);
+        // With a rest of its own (`[stop.done]`), as somebody's skill may have one.
+        let dir = tempfile::tempdir().unwrap();
+        let own = dir.path().join("sip-of-water");
+        std::fs::create_dir(&own).unwrap();
+        for file in ["SKILL.md", "agent.toml"] {
+            std::fs::copy(root.join("sip-of-water").join(file), own.join(file)).unwrap();
+        }
+        let page = std::fs::read_to_string(root.join("sip-of-water/skill.toml")).unwrap();
+        let done =
+            "[stop.done]\nhow = \"just_drank\"\nfor = \"30m\"\nabout = \"they had a drink\"\n";
+        std::fs::write(own.join("skill.toml"), format!("{page}\n{done}")).unwrap();
+        let mut engine = Engine::new(vec![pai_skills::load_with(&own, true).unwrap()]);
         let now = clock::now_us();
         let minute = 60_000_000;
         engine.clock(0, now, (14 * 60 + 30) * 60_000);

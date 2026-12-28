@@ -64,7 +64,8 @@ def main():
     p.add_argument("--words", choices=("lamp", "plain"), default="lamp", help="the moments as the real stream tells them, or in plain words")
     p.add_argument("--when", choices=("today", "new"), default="today", help="the two skills' own sentences on when they are for")
     p.add_argument("--without", default="", help="a skill that isn't there to pick")
-    p.add_argument("--after", choices=("", "no", "nothing"), default="", help="nine moments in which it came: with a \"Not today, thanks.\" to it earlier that day, or without")
+    p.add_argument("--after", choices=("", "no", "nothing", "drank", "dry"), default="",
+                   help="nine moments in which it came: with a \"Not today, thanks.\" to it earlier that day, or without; or six for water: they had told the lamp of a drink, or not")
     p.add_argument("--fits", choices=("today", "need"), default="today", help="need: with the sentence that a need goes before a kind word")
     args = p.parse_args()
     if args.from_log:
@@ -103,9 +104,9 @@ def main():
     lamp = {row["n"]: row for row in rows("lamp.jsonl")}
     assert set(lamp) == set(key)
     if args.after:
-        after = {row["n"]: row for row in rows("lamp-after-no.jsonl")}
+        after = {row["n"]: row for row in rows("lamp-after-no.jsonl" if args.after in ("no", "nothing") else "lamp-after-drank.jsonl")}
         moments = [m for m in moments if m["n"] in after]
-        lamp = after if args.after == "no" else lamp
+        lamp = after if args.after in ("no", "drank") else lamp
     if args.fits == "need":
         place = "What they have in hand already, or can't do now, needs no word from you."
         assert opening.count(place) == 1

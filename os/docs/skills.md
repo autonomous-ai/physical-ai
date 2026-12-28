@@ -222,27 +222,20 @@ and Stretch break hold after a real stand-up, even one back within the
 trigger's 2-minute gap, and no longer after a stretch at the desk. Case:
 Stretch break's `quiet-after-a-stand-up`.
 
-**"I just had water"** (the first builder's c6972988862: "'I just had water'
-snoozes the water nudge for 30 minutes through `wellbeing_nudges`"). A drink
-is seen only for a person who said yes in the app, so for everyone else A
-sip of water's `drank_s_ago` hold can't help. Its `[stop.done]` (`how =
-"just_drank"`, `for = "30m"`) gives the wellbeing group's one
-`wellbeing_nudges` a fourth way, `just_drank`, which the model is told
-means "they say they already had a drink (water, tea, anything), not a
-question or plan ("not yet", "later"): no water nudge for 30 minutes, the
-others as before". The wellbeing skills' shared `when`, what
-the model sees first, tells a snooze (a break for now or today) from off
+**"I just had water"** rests nothing by a clock (since 28 Dec): the thinking is
+told what they said with the rest of the day, and goes by it as by a drink it
+saw. Until then A sip of water had a `[stop.done]` (`how = "just_drank"`,
+`for = "30m"`), a fourth way of the group's `wellbeing_nudges`. Only the voice
+before Brain v3 could ask for it, so its page promised a rest nobody gave.
+A skill of somebody's own may still have one: called so, it starts nothing
+itself for that long, a snooze as `snooze`'s, in memory, kept through a short
+restart beside the holds and forgotten at a reboot. A chance that comes during
+the rest is kept, not spent: it comes once the rest ends, while the sitting
+holds (the reviewer's P2 on #7753). The group's others are as they were, with
+or without `all`, and a longer snooze already there is kept. The wellbeing
+skills' shared `when`, what the model sees first, tells a snooze (a break for now or today) from off
 (for good) (#10682: "a break from the posture hints today" was turned off):
-"When asked to snooze a wellbeing nudge (a break for now or today), turn it off (for good) or on again, or told they already did what it suggested. Use cancel_reminder for their own reminders." Called so, A sip of water
-starts nothing itself for 30 minutes, a snooze as `snooze`'s, in memory,
-kept through a short restart beside the holds and forgotten at a reboot.
-A chance that comes during the rest is kept, as in the quiet hours, not
-spent: it comes once the rest ends, while the sitting holds, so with
-`rearm = "leaves"` "I just had water" a minute into a sitting moves that
-sitting's sip to 31 minutes rather than losing it (the reviewer's P2 on
-#7753). The other wellbeing nudges are as they were, with or without
-`all`, and a longer snooze already there is kept (and then spends a
-chance, as a snooze does). Tests
+"When asked to snooze a wellbeing nudge (a break for now or today), turn it off (for good) or on again, or told they already did what it suggested. Use cancel_reminder for their own reminders." Tests
 `wellbeing_nudges_takes_just_drank_for_the_water_nudge_alone`,
 `just_drank_rests_the_water_nudge_30_minutes_and_no_other`, and
 `a_just_drank_rest_keeps_its_chance_across_a_restart`

@@ -8586,6 +8586,8 @@ Vì vậy Đứng dậy và Vươn vai giữ lời nhắc sau một lần thật
 khi quay lại trong khoảng trống 2 phút của trigger, và không còn giữ sau một
 lần vươn vai tại bàn. Ca: `quiet-after-a-stand-up` của Vươn vai.
 
+**Từ 28/12 Uống ngụm nước không còn `[stop.done]`:** lời "tôi vừa uống nước" được kể cho dòng suy nghĩ như mọi điều đã nói trong ngày, không còn lúc nghỉ 30 phút. Phần dưới tả cơ chế, mà kỹ năng của riêng ai đó vẫn dùng được.
+
 **"Tôi vừa uống nước"** (c6972988862 của người xây dựng đầu tiên: "'I just
 had water' snoozes the water nudge for 30 minutes through
 `wellbeing_nudges`"). Việc uống chỉ được thấy với người đã đồng ý trong ứng
