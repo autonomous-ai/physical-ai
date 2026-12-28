@@ -1020,7 +1020,10 @@ impl Owed {
     /// `at_act`: the asks `pai-act` still has.
     fn before(mut self, world: &Value, at_act: &[String]) -> Self {
         for end in kept(world, &self.begins) {
-            if !self.said {
+            // It rang without a word, and `pai-schedule` has noted that: nothing was told, and nothing went wrong.
+            let its_ring =
+                self.item["rang"] == true && end.outcome == Went::Did && end.heard == Some(0);
+            if !self.said && !its_ring {
                 self.ended(&end);
             }
         }
@@ -1101,7 +1104,9 @@ impl Owed {
             // Only while they were its own words: a model asked for a reading may have said it otherwise.
             let bare = |words: &str| words.replace(char::is_whitespace, "");
             let left = self.to_read();
-            let left = left.filter(|left| bare(left).starts_with(&bare(&self.sent)));
+            // What a mind before this one sent nobody knows here: letters of it count off nothing.
+            let left = left
+                .filter(|left| !self.sent.is_empty() && bare(left).starts_with(&bare(&self.sent)));
             if let Some(from) = left
                 .zip(end.heard)
                 .and_then(|(left, heard)| goes_on_from(left, heard))
@@ -1211,8 +1216,9 @@ impl Owed {
             ));
         }
         if self.item["rang"] == true {
+            let what = self.item["kind"].as_str().unwrap_or("reminder");
             return Some(format!(
-                "A reminder rang without words. They are still owed {}. {AFTER}",
+                "A {what} rang without words. They are still owed {}. {AFTER}",
                 self.item["text"]
             ));
         }
@@ -2245,7 +2251,7 @@ impl Mind {
         }
     }
 
-    /// A timer is done when it sounds. Schedule keeps a reminder pending
+    /// It has rung, and nobody was told what for. Schedule keeps it pending, a timer too,
     /// under the same identity until its words have also been heard.
     fn rung(&self, due: &ScheduleDue, ask: &str) {
         let Some(notice) = &due.oldest else { return };
@@ -2254,7 +2260,6 @@ impl Mind {
         if self.schedule(&receipt).is_ok()
             && let Ok(mut all) = self.owed.lock()
             && let Some(one) = all.iter_mut().find(|one| one.request.id == ask)
-            && one.item["kind"] == "reminder"
         {
             one.item["rang"] = json!(true);
             one.rang_us = clock::now_us();
@@ -3250,6 +3255,7 @@ mod tests {
         private: AtomicBool,
         unfinished: AtomicBool,
         named_reminders: AtomicBool,
+        timers: AtomicBool,
         wake: AtomicBool,
         recent: Mutex<Vec<crate::Own>>,
         /// The voice's service can't be reached.
@@ -3415,6 +3421,9 @@ mod tests {
             if self.0.unfinished.load(Ordering::SeqCst) {
                 ana["you_do_it"] = json!(true);
                 ana["text"] = json!("check the train");
+            }
+            if self.0.timers.load(Ordering::SeqCst) {
+                ana["kind"] = json!("timer");
             }
             if self.0.named_reminders.load(Ordering::SeqCst) {
                 ana["person"] = json!(ANA);
@@ -5355,10 +5364,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_call_gets_one_sound_and_the_reminder_waits_for_an_answer_or_a_change_of_activity() {
-        for asked in [false, true] {
+    async fn a_call_gets_one_sound_and_its_words_wait_for_an_answer_or_a_change_of_activity() {
+        for (asked, timer) in [(false, false), (true, false), (false, true), (true, true)] {
             let (room, mind, model) =
                 lamp(vec![Turn::says(&[if asked { "yes" } else { "Call Ana." }])]);
+            room.timers.store(timer, Ordering::SeqCst);
             room.no_call.store(false, Ordering::SeqCst);
             mind.due(&one(1));
             let first = room.asked.lock().unwrap()[0].clone();
@@ -5403,6 +5413,86 @@ mod tests {
             mind.due(&one(1));
             assert_eq!(acks(&room), 1);
         }
+    }
+
+    /// How the ask of a mind that ran before this one ended is read from the world. What that one had sent nobody knows here, so letters
+    /// heard of it count nothing off a result that is read out. A ring is no telling; a stop is one, also before the first sound.
+    #[test]
+    fn the_end_of_an_ask_from_before_says_no_more_than_it_does() {
+        let of = Of::Work {
+            store_id: "s".into(),
+            id: 12,
+            word: 3,
+            refused_ask: None,
+            cause: None,
+            person: None,
+            for_person: None,
+        };
+        let text = "First comes this. Then comes that. And here is the last of it.";
+        let item =
+            json!({"kind": WORK, "text": text, "delivery": "Read the result word for word."});
+        let ended = |outcome: &str, by: Option<&str>, heard: u32| {
+            json!({"self": {"last": [{"ask": "due-1-100", "act": "talk", "outcome": outcome, "by": by,
+                "why": by.map(|_| RobotOutcome::STOPPED), "heard": heard}]}})
+        };
+        let cut = ended("cut", None, 30);
+        let read = Owed::new(of, "due-1-".into(), item).before(&cut, &[]);
+        assert_eq!(
+            (read.cut, read.said, read.to_read()),
+            (1, false, Some(text))
+        );
+
+        let rang = json!({"kind": "reminder", "text": "call Ana", "rang": true});
+        for (world, said) in [
+            (ended("did", None, 0), false),
+            (ended("cut", Some("person"), 0), true),
+            (ended("did", None, 9), true),
+        ] {
+            let one = Owed::new(Of::Schedule, "due-1-".into(), rang.clone()).before(&world, &[]);
+            assert_eq!((one.said, one.plain), (said, false), "{world}");
+        }
+    }
+
+    /// Another falls due and rings in the same call. The first is taken up anew after it, and its ring is still no telling.
+    #[tokio::test]
+    async fn a_reminder_that_rang_in_a_call_is_told_after_it_whatever_else_rang() {
+        let (room, mind, model) = lamp(vec![Turn::says(&["Call Ana."])]);
+        room.no_call.store(false, Ordering::SeqCst);
+        let mut last = Vec::new();
+        for due in [one(1), several(5, 2)] {
+            mind.due(&due);
+            let ask = room.asked.lock().unwrap().last().unwrap().clone();
+            assert!(worded(&mind, &ask).await.said);
+            *room.end.lock().unwrap() = Some((Went::Did, None));
+            *room.heard.lock().unwrap() = Some(0);
+            mind.due(&due);
+            last.push(json!({"ask": ask.id, "cause": ask.id, "act": "talk", "outcome": "did", "heard": 0}));
+            *room.world.lock().unwrap() = json!({"self": {"last": last}});
+        }
+        assert_eq!(room.alerts.load(Ordering::SeqCst), 2);
+        *room.end.lock().unwrap() = None;
+        *room.heard.lock().unwrap() = None;
+        mind.due(&one(1));
+        assert_eq!(acks(&room), 0, "a ring told them nothing");
+        assert_eq!(
+            room.asked.lock().unwrap().len(),
+            2,
+            "they are still on the phone"
+        );
+
+        room.no_call.store(true, Ordering::SeqCst);
+        mind.due(&one(1));
+        let told = room.asked.lock().unwrap().last().unwrap().clone();
+        assert!(worded(&mind, &told).await.said);
+        assert_eq!(
+            model.asked().len(),
+            1,
+            "the model words it, as it does after one ring"
+        );
+        assert_eq!(room.alerts.load(Ordering::SeqCst), 2);
+        *room.end.lock().unwrap() = Some((Went::Did, None));
+        mind.due(&one(1));
+        assert_eq!(acks(&room), 1);
     }
 
     #[tokio::test]

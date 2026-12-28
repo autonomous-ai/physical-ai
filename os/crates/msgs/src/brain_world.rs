@@ -187,6 +187,10 @@ pub struct LastAct {
     pub by: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by_ask: Option<String>,
+    /// How many letters of its words were heard, as the voice says at its end; absent for anything else. 0 is a sound alone:
+    /// a timer that rang while they were on the phone (contract 0.538).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heard: Option<u32>,
 }
 
 /// The lamp's posture, as `body/posture` last said it.
