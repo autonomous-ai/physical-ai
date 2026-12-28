@@ -1046,7 +1046,7 @@ impl HearingWord {
 }
 
 /// The sound a sleeping lamp was called in, given to be read (private service `hearing/its_name`, contract 0.536): `pai-name`
-/// attaches the 2.03 s that a sure score is made of (16 kHz, one channel, S16LE). Taken only while the gate lets the name be
+/// attaches the 2.03 s that a sure score is made of and the 0.5 s behind them (16 kHz, one channel, S16LE). Taken only while the gate lets the name be
 /// heard; read once, and kept nowhere. What came of it is on `hearing/named`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HearingItsName {

@@ -548,7 +548,7 @@ impl Ear {
         }
     }
 
-    /// Whether its name woke it: surely heard, and begun since it was put to sleep. Else a hand did.
+    /// Whether its name woke it: it was called since it was put to sleep, by its sound and by its words. Else a hand did.
     fn name_woke_it(&self) -> bool {
         (self.named_us.zip(self.slept_us)).is_some_and(|(named_us, slept_us)| named_us >= slept_us)
     }
@@ -1227,7 +1227,9 @@ pub fn serve(
         }
         ear.services.door.look(open);
         let named = named_until.is_some_and(|until| now < until);
-        ear.services.witness.look(named, runtime);
+        if let Some(called_us) = ear.services.witness.look(named, runtime) {
+            ear.named_us = Some(called_us);
+        }
         match &message {
             // Nothing is heard of it, and so nobody spoke in it.
             Some(message) if !open => ear.heard_us = message.header.at_us,
@@ -1322,7 +1324,6 @@ pub fn serve(
             {
                 ear.begins_better();
                 if heard.score >= NameHeard::ITS_NAME {
-                    ear.named_us = Some(heard.first_us(message.header.at_us));
                     ear.named(heard, message.header.at_us);
                 }
             }
