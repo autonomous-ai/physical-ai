@@ -734,6 +734,33 @@ async fn woken_by_its_name_it_listens_and_asks_who_the_next_line_is_for() {
     );
 }
 
+/// Whoever called it awake and says no more is answered as anyone who calls and says nothing else: the talk is told that it slept, and
+/// chooses its words, or none (contract 0.530). Nobody is asked whom that was for.
+#[tokio::test]
+async fn whoever_called_it_awake_and_waits_is_the_talks_to_answer() {
+    let model = Scripted::new(Vec::new());
+    let talker = Scripted::new(vec![Turn::says(&["Mm-hm?"])]);
+    let mut lamp = Lamp::with_talker("awake", Some(model.clone()), Some(talker.clone()));
+    let _talk = lamp.answering();
+    lamp.room();
+    let line = json!({"line": "l-1", "final": true, "called": {"open": false, "why": null}, "who": null,
+        "start_us": monotonic_us(), "opened": "person", "woke": true});
+    lamp.lines.publish_json(monotonic_us(), &line).unwrap();
+    let called = lamp.settled("l-1").await.called;
+    assert_eq!((called.open, called.why), (true, Some(CalledWhy::Name)));
+    let by = Instant::now() + Duration::from_secs(10);
+    while talker.asked().is_empty() {
+        assert!(Instant::now() < by, "the talk was never asked");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let told = &talker.asked()[0].words;
+    assert!(
+        told.contains("you were asleep, and your name woke you") && told.contains("[quiet]"),
+        "{told}"
+    );
+    assert!(model.asked().is_empty());
+}
+
 /// Two hands while the voice says that it speaks. The gate asks a stop for the first, and it calls nothing. It asks none
 /// for the second, for its words were over as it read that hand: it stopped nothing, and calls the next line.
 #[tokio::test]

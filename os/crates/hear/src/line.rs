@@ -66,6 +66,23 @@ impl Told {
         }
     }
 
+    fn began(line: String, spoke_us: u64, by: HeardBy, opened: OpenedBy) -> Self {
+        Self {
+            line,
+            start_us: spoke_us,
+            spoke_us,
+            state: TurnState::Speaking,
+            since_us: spoke_us,
+            words: None,
+            worded: None,
+            by,
+            person_sure: None,
+            voice: None,
+            over_room_db: None,
+            opened,
+        }
+    }
+
     fn line(&self) -> HearingLine {
         HearingLine {
             name_in_line: None,
@@ -93,6 +110,7 @@ impl Told {
             care: false,
             harm: false,
             cut_answer: false,
+            woke: false,
             words_unknown: false,
             again: None,
         }
@@ -182,6 +200,17 @@ impl Lines {
         format!("{}-line-{}", self.run, self.count + 1)
     }
 
+    /// Somebody called at `called_us`, which woke the lamp, and now they wait: a line of its own, over, with none of their words.
+    pub fn woke(&mut self, called_us: u64) -> HearingLine {
+        let line = HearingLine {
+            r#final: true,
+            woke: true,
+            ..Told::began(self.next(), called_us, HeardBy::Nova, OpenedBy::Person).line()
+        };
+        self.count += 1;
+        line
+    }
+
     /// Somebody began to speak at `spoke_us`; `by` hears it. `opened`: who opened the line for them.
     pub fn began(
         &mut self,
@@ -189,20 +218,7 @@ impl Lines {
         by: HeardBy,
         opened: OpenedBy,
     ) -> (HearingLine, HearingTurn) {
-        let mut told = Told {
-            line: self.next(),
-            start_us: spoke_us,
-            spoke_us,
-            state: TurnState::Speaking,
-            since_us: spoke_us,
-            words: None,
-            worded: None,
-            by,
-            person_sure: None,
-            voice: None,
-            over_room_db: None,
-            opened,
-        };
+        let mut told = Told::began(self.next(), spoke_us, by, opened);
         for (end_us, over_db) in &self.levels {
             told.level(*end_us, *over_db);
         }

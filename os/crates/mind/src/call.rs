@@ -357,6 +357,8 @@ struct Line {
     heard: bool,
     /// It is over and no word was in it: a sound, not something said.
     wordless: bool,
+    /// It is the call that woke the lamp, whose words nobody heard ([`HearingLine::woke`]).
+    woke: bool,
     settled: bool,
     /// It was said, early, that only the model can still call it, and the model is asked.
     waits: bool,
@@ -521,6 +523,7 @@ impl Call {
             called: None,
             heard: false,
             wordless: false,
+            woke: false,
             settled: false,
             waits: false,
             named: false,
@@ -1495,6 +1498,7 @@ impl Call {
         let pause = line.pause.take();
         let Some(words) = heard.words.as_deref() else {
             line.wordless = true;
+            line.woke = heard.woke;
             // There was no word in it, so no stop either: after a click the answer never went on
             // (the test lamp, 25 Dec 19:06). Where that is not known, what the model heard stands.
             if line.unsure && !heard.words_unknown {
@@ -2110,7 +2114,7 @@ impl Call {
             Some(CalledWhy::Computer)
         } else if tapped || line.opened == Some(OpenedBy::Touch) {
             Some(CalledWhy::Touch)
-        } else if self.is_named(line) {
+        } else if line.woke || self.is_named(line) {
             Some(CalledWhy::Name)
         } else if line.waits_for_others() {
             return None;

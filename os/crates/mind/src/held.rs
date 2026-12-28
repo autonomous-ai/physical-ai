@@ -1918,6 +1918,12 @@ pub(crate) fn speech_duration(for_ms: u32) -> String {
 /// `hearing/line` told of it (`line`), and what the lamp was at (`was`). Empty when nothing is.
 pub fn sound(line: Option<&HearingLine>, was: Option<&LineWas>) -> String {
     let mut known = Vec::new();
+    if line.is_some_and(|line| line.woke) {
+        known.push(
+            "you were asleep, and your name woke you; whatever they said with it you couldn't hear yet, and they have said nothing since"
+                .to_owned(),
+        );
+    }
     if let Some(sound) = line.and_then(|line| line.sound.as_ref()) {
         known.push(speech_duration(sound.for_ms));
         if let Some(over) = sound.over_room_db {

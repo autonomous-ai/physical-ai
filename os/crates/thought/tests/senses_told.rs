@@ -534,6 +534,7 @@ fn line(at_us: u64, id: &str, words: Option<&str>) -> HearingLine {
         care: false,
         harm: false,
         cut_answer: false,
+        woke: false,
         words_unknown: false,
         again: None,
     }

@@ -7667,6 +7667,7 @@ Fields of `HearingLine` (`crates/msgs/src/brain_v3.rs`):
 | `care` | boolean (may be absent) | — | It belongs to a care turn (contract 0.121): its words say a person might harm themselves, or ask who they can call soon after such words. |
 | `harm` | boolean (may be absent) | — | Its own words say a person might harm themselves (contract 0.153): it is answered at once, whoever it was said to, so no reader waits for `call/verdict`. |
 | `cut_answer` | boolean (may be absent) | — | Of a sound with no words (contract 0.153): it ended the mind's answer part way, and the voice holds a turn open for what the mind says now. |
+| `woke` | boolean (may be absent) | — | Somebody called the sleeping lamp by its name and that woke it, and now they wait (contract 0.530): a final line with no `words`, begun as they called. |
 | `words_unknown` | boolean (may be absent) | — | Speech to text failed on it, so what was said is not known (contract 0.165): a final line with no `words`, which is not one with none in it. |
 | `again` | one of `coming`, `better`, `none`, `not_read` (may be absent) | — | Whether its words are being read a second time, and how that went (contract 0.265). |
 
@@ -7720,6 +7721,7 @@ Example values (made up from the type, not from a lamp):
   "care": true,
   "harm": true,
   "cut_answer": true,
+  "woke": true,
   "words_unknown": true,
   "again": "coming"
 }

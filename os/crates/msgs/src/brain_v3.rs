@@ -1325,6 +1325,11 @@ pub struct HearingLine {
     /// holds a turn open for what the mind says now.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cut_answer: bool,
+    /// Somebody called the sleeping lamp by its name and that woke it, and now they wait (contract 0.530): a final line with no
+    /// `words`, begun as they called. What else they said with it was not heard. Said by `pai-hear` once, and not where a line
+    /// has begun since.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub woke: bool,
     /// Speech to text failed on it, so what was said is not known (contract
     /// 0.165): a final line with no `words`, which is not one with none in it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1513,6 +1518,9 @@ impl HearingLine {
         }
         if self.harm && !self.care {
             return invalid("words of harm belong to a care turn".into());
+        }
+        if self.woke && (!self.r#final || self.words.is_some()) {
+            return invalid("woke is of a call that is over, whose words were not heard".into());
         }
         if self.cut_answer && (!self.r#final || self.words.is_some()) {
             return invalid("cut_answer is of a sound that is over and had no words".into());

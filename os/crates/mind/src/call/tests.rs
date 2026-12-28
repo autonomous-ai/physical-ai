@@ -682,6 +682,7 @@ fn final_line(line: &str, words: &str, start_us: u64) -> HearingLine {
         care: false,
         harm: false,
         cut_answer: false,
+        woke: false,
         words_unknown: false,
         again: None,
     }
@@ -749,6 +750,7 @@ fn a_stop_belongs_to_the_line_first_said_with_its_words() {
             care: false,
             harm: false,
             cut_answer: false,
+            woke: false,
             words_unknown: false,
             again: None,
         };
@@ -1114,6 +1116,7 @@ fn a_stop_heard_in_a_sound_with_no_words_was_none() {
         call.voice(Voice::Listening, 100 * S + 200 * MS);
         let line = HearingLine {
             cut_answer,
+            woke: false,
             words_unknown,
             again: None,
             ..no_words("l-1", 100 * S)
@@ -1595,6 +1598,7 @@ fn a_typed_line_is_called_at_once() {
             care: false,
             harm: false,
             cut_answer: false,
+            woke: false,
             words_unknown: false,
             again: None,
         };

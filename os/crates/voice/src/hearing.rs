@@ -628,6 +628,7 @@ impl Hearing {
             care: care.turn && !words.is_empty(),
             harm: care.harm && !words.is_empty(),
             cut_answer,
+            woke: false,
             words_unknown: words.is_empty() && take_unknown(waiting.request),
             again: None,
         });
@@ -693,6 +694,7 @@ impl Hearing {
             opened: None,
             harm: false,
             cut_answer: false,
+            woke: false,
             until_us,
             voices: Vec::new(),
             person_sure: None,

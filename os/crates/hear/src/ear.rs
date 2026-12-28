@@ -13,7 +13,7 @@ use crate::{
     somebody::{Asked, Asker, Of},
     stream::{Service, Stream},
     talk::Talk,
-    turn::{BLOCK, BLOCK_US, LEAD, PAUSE_US, Step, Turn},
+    turn::{BLOCK, BLOCK_US, ENDS_US, LEAD, PAUSE_US, Step, Turn},
     whole::Whole,
     word::OverVoice,
 };
@@ -123,27 +123,43 @@ enum Woke {
     MidSentence(u64),
 }
 
+/// What a step is of, once the lamp woke.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OnceAwake {
+    /// A line as any other, or none.
+    Line,
+    /// A sentence that began in its sleep.
+    Half,
+    /// Nobody speaks on: whoever woke it waits.
+    Waits,
+}
+
 impl Woke {
-    /// The next step, at `at_us`; whether it is of a sentence that began in its sleep.
-    fn hears(&mut self, at_us: u64, step: &Step) -> bool {
+    /// The next step, at `at_us`.
+    fn hears(&mut self, at_us: u64, step: &Step) -> OnceAwake {
         if *self == Self::Now {
             *self = Self::Since(at_us);
         }
         match (*self, step) {
             (Self::Since(since_us), Step::Began { spoke_us, .. }) => {
-                let on = *spoke_us < since_us + PAUSE_US;
-                *self = if on {
-                    Self::MidSentence(since_us)
-                } else {
-                    Self::No
-                };
-                on
+                if *spoke_us < since_us + PAUSE_US {
+                    *self = Self::MidSentence(since_us);
+                    return OnceAwake::Half;
+                }
+                *self = Self::No;
+                OnceAwake::Line
+            }
+            // Their name said and nothing since, for as long as ends any line that nobody can judge by its sound.
+            (Self::Since(since_us), Step::Quiet) if at_us >= since_us + ENDS_US => {
+                *self = Self::No;
+                OnceAwake::Waits
             }
             (Self::MidSentence(_), Step::Ended { .. }) => {
                 *self = Self::No;
-                true
+                OnceAwake::Waits
             }
-            (woke, _) => matches!(woke, Self::MidSentence(_)),
+            (Self::MidSentence(_), _) => OnceAwake::Half,
+            _ => OnceAwake::Line,
         }
     }
 }
@@ -215,6 +231,9 @@ struct Ear {
     turn_said: Instant,
     /// Until when it has heard the microphone.
     heard_us: u64,
+    /// Put to sleep since when, by the gate, and since when its name was surely heard last.
+    slept_us: Option<u64>,
+    named_us: Option<u64>,
     /// The lamp slept and has just woken: what is being said already began while it did.
     woke: Woke,
     /// Who says up to where it has listened; none beside the old voice, which hears for the lamp.
@@ -415,8 +434,10 @@ impl Ear {
         }
         let step = self.turn.hear(at_us, block, own);
         let read = self.is_read(at_us, block);
-        if self.woke.hears(at_us, &step) {
-            return;
+        match self.woke.hears(at_us, &step) {
+            OnceAwake::Line => {}
+            OnceAwake::Half => return,
+            OnceAwake::Waits => return self.waits_awake(),
         }
         if self.sound.is_some() && step != Step::Resumed {
             self.give(Sound::Heard(read.to_vec()));
@@ -450,6 +471,18 @@ impl Ear {
                     self.say_turn(&turn);
                 }
             }
+        }
+    }
+
+    /// Whoever woke it says no more. By its name, it is told that they called, and that none of what they said is known: a hand
+    /// that woke it asks for nothing but to be heard.
+    fn waits_awake(&mut self) {
+        let slept_us = self.slept_us.take();
+        if let Some((called_us, slept_us)) = self.named_us.zip(slept_us)
+            && called_us >= slept_us
+        {
+            let line = self.lines.woke(called_us);
+            self.say_line(&line);
         }
     }
 
@@ -965,6 +998,8 @@ pub fn serve(
         .then(|| bus.publisher_declared(HearingHeard::TOPIC, &HearingHeard::declaration(), NAME))
         .transpose()?;
     let mut ear = Ear {
+        slept_us: None,
+        named_us: None,
         woke: Woke::No,
         runtime: runtime.clone(),
         language: services.live.language.clone(),
@@ -1032,6 +1067,9 @@ pub fn serve(
                 let until = Instant::now() + GateSenses::LASTS;
                 open_until = (says.open && !message.expired).then_some(until);
                 if !says.open {
+                    if says.name && !slept {
+                        ear.slept_us = Some(message.header.at_us);
+                    }
                     slept = says.name;
                 }
             }
@@ -1160,6 +1198,7 @@ pub fn serve(
             {
                 ear.begins_better();
                 if heard.score >= NameHeard::ITS_NAME {
+                    ear.named_us = Some(heard.first_us(message.header.at_us));
                     ear.named(heard, message.header.at_us);
                 }
             }

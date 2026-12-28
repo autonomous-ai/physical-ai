@@ -1265,6 +1265,7 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
                     care: false,
                     harm: false,
                     cut_answer: false,
+                    woke: false,
                     words_unknown: false,
                     again: None,
                 },

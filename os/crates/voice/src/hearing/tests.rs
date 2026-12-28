@@ -1686,6 +1686,7 @@ fn when_a_line_began_is_known_by_its_id() {
         care: false,
         harm: false,
         cut_answer: false,
+        woke: false,
         words_unknown: false,
         again: None,
     };

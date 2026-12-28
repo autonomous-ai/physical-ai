@@ -40,6 +40,8 @@ const YES_ENDS: u16 = 40;
 const BETWEEN_ENDS: u16 = 120;
 const NO_ENDS: u16 = 150;
 const NONE_ENDS: u16 = 60;
+/// The same: they have finished, where nobody judges how it sounded.
+pub(crate) const ENDS_US: u64 = NONE_ENDS as u64 * BLOCK_US;
 /// How many quiet blocks the mind's word is good for that it is asking.
 const ASKS_FOR: u16 = (CallPause::LASTS.as_micros() as u64 / BLOCK_US) as u16;
 /// The longest line kept, in samples: two minutes. Sound that never pauses goes on as the next line.

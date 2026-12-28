@@ -111,6 +111,7 @@ fn line_of(words: String, at_us: u64) -> HearingLine {
         care: harm,
         harm,
         cut_answer: false,
+        woke: false,
         words_unknown: false,
         again: None,
     }

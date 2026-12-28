@@ -744,3 +744,69 @@ fn a_name_told_ahead_of_its_sound_does_not_give_the_televisions_words() {
     });
     assert!(!line.words.unwrap().starts_with("news news news"));
 }
+
+/// The one line that is the call that woke it, of all told within `ms` of silence, and how many others were told.
+fn told_awake(with: &mut WithRadio, ms: u64) -> (Vec<HearingLine>, usize) {
+    let (mut woke, mut others) = (Vec::new(), 0);
+    for _ in 0..ms / 100 {
+        with.room.hears(100, false);
+        thread::sleep(Duration::from_millis(10));
+    }
+    while let Some(message) = with.room.lines.recv(Duration::from_millis(300)).unwrap() {
+        let line: HearingLine = message.parse().unwrap();
+        line.check().unwrap();
+        if line.woke {
+            woke.push(line);
+        } else {
+            others += 1;
+        }
+    }
+    (woke, others)
+}
+
+/// Asleep, called or not at `called`, and awake. Gives when the call was.
+fn wakes(name: &str, called: bool) -> (WithRadio, u64) {
+    let mut with = WithRadio::new(name);
+    with.room.senses.lock().unwrap().2 = true;
+    with.room.senses(false);
+    thread::sleep(Duration::from_millis(100));
+    // By the room's own clock, as the gate's word is.
+    with.room.clock = Some(monotonic_us());
+    let called_us = with.room.clock.unwrap();
+    if called {
+        with.name(called_us, false);
+        thread::sleep(Duration::from_millis(50));
+    }
+    with.room.senses(true);
+    (with, called_us)
+}
+
+/// Called awake, whoever called says no more, or was in the middle of a sentence and has ended it: they wait, and the mind is told
+/// once that they called, with none of their words. A hand that woke it asks for nothing (contract 0.530).
+#[test]
+fn whoever_called_it_awake_and_waits_is_told_once() {
+    for (name, called, on_ms) in [
+        ("silent", true, 0),
+        ("half", true, 1_500),
+        ("hand", false, 0),
+        ("hand-half", false, 1_500),
+    ] {
+        let (mut with, called_us) = wakes(&format!("awake-{name}"), called);
+        with.speaks(CALLER, on_ms);
+        let (woke, others) = told_awake(&mut with, 4_000);
+        assert_eq!((woke.len(), others), (usize::from(called), 0), "{name}");
+        if let Some(line) = woke.first() {
+            assert_eq!((line.start_us, line.r#final), (called_us, true), "{name}");
+        }
+    }
+}
+
+/// "Hey Lamp", half a second, "what time is it?" (Quiet 2, 28 Dec): their line alone, and no other that says that they wait.
+#[test]
+fn who_speaks_on_after_half_a_second_gets_no_second_answer() {
+    let (mut with, _) = wakes("awake-on", true);
+    with.room.hears(500, false);
+    with.speaks(CALLER, 1_500);
+    let (woke, others) = told_awake(&mut with, 4_000);
+    assert!(woke.is_empty() && others > 0, "{woke:?}, {others}");
+}

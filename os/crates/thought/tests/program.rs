@@ -227,6 +227,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
                 care: false,
                 harm: false,
                 cut_answer: false,
+                woke: false,
                 words_unknown: false,
                 again: None,
             },
@@ -418,6 +419,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             care: false,
             harm: false,
             cut_answer: false,
+            woke: false,
             words_unknown: false,
             again: None,
         };

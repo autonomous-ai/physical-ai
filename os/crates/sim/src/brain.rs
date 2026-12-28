@@ -1076,6 +1076,7 @@ pub fn heard_line(
         care: false,
         harm: false,
         cut_answer: false,
+        woke: false,
         words_unknown: false,
         again: None,
     }
