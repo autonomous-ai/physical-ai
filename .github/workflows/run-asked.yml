@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: 5851caedd9607cd3dd1fde858b256ec313e95738
+          ref: 63dd59aead822160629384472dd046780b8c7047
           fetch-depth: 0
       - uses: actions/checkout@v4
         with:
@@ -38,5 +38,3 @@ jobs:
           git checkout -q HEAD -- crates/world/src
           echo "== with it"; cargo build --locked -p pai-world 2>&1 | grep -E '^error|^ *-->' || true
           python3 -B -I $S --test target/debug/pai-world 2>&1 | tail -14
-          echo "== tests and Clippy"; cargo test --locked -p pai-world 2>&1 | grep -E 'FAILED|test result|panicked|^error|^ *-->' | tail -20
-          cargo clippy --locked -p pai-world --all-targets -- -D warnings 2>&1 | grep -E '^error|^warning|^ *-->|Finished' | tail
