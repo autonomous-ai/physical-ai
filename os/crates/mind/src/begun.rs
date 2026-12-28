@@ -15,8 +15,8 @@ use crate::remembered::{Found, Remembered};
 use crate::whose::Several;
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, all_said, app_tools, aware_note,
-    care, clock, early_note, over_note, person_of, prompt_remembering, repair, rules, set_note,
-    sign_in, status, tasks, timed, timers, who_note, work,
+    care, clock, early_note, over_note, person_of, prompt_now, repair, rules, set_note, sign_in,
+    status, tasks, timed, timers, who_it_is, who_note, work,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -1075,14 +1075,9 @@ impl Mind {
         ];
         let world = read.world.as_ref();
         let acts = self.senses.acts();
-        let mut system = prompt_remembering(
-            &acts,
-            self.senses.character().as_deref(),
-            &read.remembered,
-            world,
-            time.as_deref(),
-            &read.recalled.lines,
-        );
+        let who = who_it_is(&acts, self.senses.character().as_deref(), &read.remembered);
+        let stays = who.len();
+        let mut system = prompt_now(who, world, time.as_deref(), &read.recalled.lines);
         let person = read.person.clone();
         let to = match self.senses.private_room() {
             true => timers::To::Room,
@@ -1385,6 +1380,7 @@ impl Mind {
         // The last of it, next to the line itself, and read anew before a look back ([`crate::lately::renew`]).
         system.push_str(&deeds);
         let mut ask = Ask::line(&system, &words, tools).of("the talk", A_TALK);
+        ask.stays = stays;
         // Between the system message and the line itself.
         ask.messages.splice(1..1, as_talk);
         First {

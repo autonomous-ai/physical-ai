@@ -53,6 +53,8 @@ pub struct Ask {
     pub what: &'static str,
     /// The most tokens its answer can be, thinking included ([`Self::of`]). None: whoever asks gives it up by the clock.
     pub most: Option<u32>,
+    /// How much of its system message, in bytes from the front, is the same at the next line too. 0: nobody says.
+    pub stays: usize,
 }
 
 /// The most tokens of an answer that is a word, with what may stand behind it.
@@ -548,6 +550,9 @@ impl ChatModel {
     /// 14 of 42, and side by side with `/no_think` there in 0 and 2.
     fn in_its_names(&self, ask: &Ask) -> (Vec<Value>, Vec<Value>) {
         let (mut messages, mut tools) = (ask.messages.clone(), ask.tools.clone());
+        if self.lamps_own {
+            cut_where_it_moves(&mut messages, ask.stays);
+        }
         for (ours, theirs) in &self.manner.names {
             let offered = |tool: &Value| tool["function"]["name"] == ours.as_str();
             if tools.iter().any(offered) {
@@ -1066,6 +1071,22 @@ impl Words {
         let rest = std::mem::take(&mut self.held);
         (!rest.is_empty()).then_some(Piece::Text(rest))
     }
+}
+
+/// The system message in two, where it `stays` the same and where it moves from line to line. A service puts the functions
+/// behind the first, and a model reads anew all that stands after the first change: so with one message the functions,
+/// most of what the talk is told, were read anew for every line (28 Dec: 19 of a hundred tokens known from before).
+fn cut_where_it_moves(messages: &mut Vec<Value>, stays: usize) {
+    let told = messages.first().and_then(|first| first["content"].as_str());
+    let Some((same, moves)) = told.and_then(|told| told.split_at_checked(stays)) else {
+        return;
+    };
+    let moves = moves.trim_start();
+    if same.is_empty() || moves.is_empty() {
+        return;
+    }
+    let both = [same, moves].map(|part| json!({"role": "system", "content": part}));
+    messages.splice(..1, both);
 }
 
 /// An ask by the size of its parts, for the journal: never a word of it. The first message is what the

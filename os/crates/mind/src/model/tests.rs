@@ -775,6 +775,34 @@ fn only_the_lamps_own_service_is_asked_how_many_tokens_it_took() {
     );
 }
 
+/// What is new at every line stands behind the functions, or they are read anew each time: no word of it is lost or moved,
+/// and the lines come after. A person's own service may refuse a second system message.
+#[test]
+fn what_moves_from_line_to_line_stands_behind_the_functions() {
+    let system = |text: &str| json!({"role": "system", "content": text});
+    let line = json!({"role": "user", "content": WORDS});
+    let who = "You are Lamp, größer than you look.";
+    let mut asked = Ask::line(&format!("{who}\n\nIt is ten."), WORDS, Vec::new());
+    let whole = json!([system(&format!("{who}\n\nIt is ten.")), line]);
+    let (theirs, ours) = (over_http2(1), over_http2(1).the_lamps_own());
+    assert_eq!(ours.body(&asked)["messages"], whole);
+    asked.stays = who.len();
+    assert_eq!(
+        ours.body(&asked)["messages"],
+        json!([system(who), system("It is ten."), line])
+    );
+    assert_eq!(theirs.body(&asked)["messages"], whole);
+    // Nothing behind it, or no place to cut at: it stays whole.
+    for stays in [
+        asked.messages[0]["content"].as_str().unwrap().len(),
+        17,
+        9_999,
+    ] {
+        asked.stays = stays;
+        assert_eq!(ours.body(&asked)["messages"], whole, "{stays}");
+    }
+}
+
 /// The count comes in a chunk of its own, after the one that says why the answer stopped: that is no part of the answer.
 #[tokio::test]
 async fn the_count_of_tokens_after_the_answer_leaves_the_answer_as_it_is() {
