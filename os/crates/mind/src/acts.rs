@@ -1150,7 +1150,8 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
              behave with them, what you are to leave out, or what of theirs you are to keep between \
              the two of you. Playing along in one answer keeps nothing: without this you have \
              forgotten it by the next. Not for this one answer, and not for something about them, \
-             which is remember. For a time is for good until then: \
+             which is remember. Nor for what one of your settings or skills holds: changed there it stays so by \
+             itself, and nothing of it is kept here. For a time is for good until then: \
              asked to be quiet for an hour or until seven, saying nothing now is not enough, you \
              would speak again at the next thing you notice. When it changes one they asked before, \
              give that one's number: this takes its place, and without it the old one still holds. \

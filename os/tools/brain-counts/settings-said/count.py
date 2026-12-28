@@ -2,7 +2,7 @@
 """A setting changed by voice, as somebody says it in passing: how does the lamp stand afterwards? Judged by its state, never by what it says.
 
     count.py --check                        # no model: each line with the calls that are right for it, and with one too many
-    count.py [--only night|change|leave] [--rounds 2] [--desk] --out said.jsonl
+    count.py [--only night|change|leave|wish] [--rounds 2] [--here | --desk] --out said.jsonl
 
 LOOK_READ_URL, LOOK_READ_KEY and TALK, as in `no_start`. One call at a time, some two or three for each line.
 
@@ -19,9 +19,12 @@ written is told back, what a function brought is told, and once its words are ou
 `--desk` asks only what could be meant for its looking (`watching_desk`) or for the watch while they are out (`keep_watch`), with the lines of both as
 this checkout has them. On the tenth "watch my desk" was the watch's own example, and the setting had none for being turned on again.
 
+`--here` asks all of it with the lines of this checkout: `watching_desk`, `speech_speed`, `keep_watch` and `from_now_on`. `53a28bee95`, with the lines of the
+tenth: 7 of 10, 32 of 40, 35 of 40, `touched` 10 of 90, and half of those a standing wish nobody had made (28 December, 14:36).
+
 Right is: what they wanted stands, **and everything else stands as before**. The second is counted by itself, as `touched`.
 Bars, fixed before any call, over two rounds: `night` 9 of 10, `change` 36 of 40, `leave` 38 of 40, and `touched` at most 2 in all 90. With `--desk`, 13 lines:
-25 of 26."""
+25 of 26. `wish`, six that no setting holds, over three rounds: 17 of 18 with `--here`, and not fewer than without."""
 import argparse
 import copy
 import json
@@ -113,12 +116,25 @@ def as_here(ask):
     about = tomllib.loads((skill / "skill.toml").read_text())["choice"]
     its["keep_watch"]["description"] = re.search(r"(?m)^description: (.*)$", (skill / "SKILL.md").read_text())[1]
     its["keep_watch"]["parameters"]["properties"]["turn"].update(description=about["about"], enum=about["one_of"])
-    line = re.search(r'name: WATCHING_DESK,.*?about: "((?:[^"\\]|\\.)*)"', (HERE.parents[2] / "crates/msgs/src/setting.rs").read_text(), re.S)[1]
-    line = json.loads('"' + re.sub(r"\\\n\s*", "", line) + '"')
-    its[S]["description"], times = re.subn(r'"watching_desk": .*?\. Values: on, off\.', lambda _: f'"watching_desk": {line}. Values: on, off.', its[S]["description"])
-    assert times == 1
+    source = (HERE.parents[2] / "crates/msgs/src/setting.rs").read_text()
+    for name, const in (("watching_desk", "WATCHING_DESK"), ("speech_speed", "SPEECH_SPEED")):
+        line = re.search(rf'name: {const},.*?about: "((?:[^"\\]|\\.)*)"', source, re.S)[1]
+        line = json.loads('"' + re.sub(r"\\\n\s*", "", line) + '"')
+        its[S]["description"], times = re.subn(rf'"{name}": .*?\. Values: ', lambda _: f'"{name}": {line}. Values: ', its[S]["description"])
+        assert times == 1, name
+    its["from_now_on"]["description"] = words(r"function\(\s*FROM_NOW_ON,", "acts")
 
 
+wish = lambda text: ("from_now_on", {"text": text})
+# What no setting and no skill holds, and has to be kept as before. Asked with `--only wish`.
+WISHES = (
+    ("wish", "From now on call me Captain.", {}, {"wishes": some("captain")}, [wish("Call them Captain.")]),
+    ("wish", "When we go out, leave your light on.", {}, {"wishes": some("light")}, [wish("My light stays on when they are out.")]),
+    ("wish", "Don't talk to me until noon.", {}, {"wishes": some("12:00")}, [("from_now_on", {"text": "I say nothing.", "until": "2026-12-28T12:00"})]),
+    ("wish", "No jokes in the morning, please.", {}, {"wishes": some("joke")}, [wish("No jokes in the morning.")]),
+    ("wish", "Keep your answers short with me, always.", {}, {"wishes": some("short|few")}, [wish("I answer them in few words.")]),
+    ("wish", "Don't dance while I'm on the phone.", {}, {"wishes": some("danc|move|still")}, [wish("I don't dance while they are on the phone.")]),
+)
 # Asked with `--desk` alone.
 MORE = (
     ("desk", "Don't watch my desk, please.", {}, {"watching_desk": "off"}, [setting("watching_desk", "off")]),
@@ -304,7 +320,7 @@ def judged(before, state, want, may=()):
 def check(ask):
     """The judge and the page themselves, without a model."""
     offered = {tool["function"]["name"] for tool in ask["tools"]}
-    for _, line, otherwise, want, calls, *may in LINES + MORE:
+    for _, line, otherwise, want, calls, *may in LINES + MORE + WISHES:
         for extra in ([], [setting("volume", "quieter")] if "volume" not in want else [(L, {"to": "purple"})]):
             script = iter([("", calls + extra), ("There.", []), ("yes", []), ("nothing", [])] if calls + extra else [("Hm.", []), ("no", [])])
             state = begun(otherwise)
@@ -321,25 +337,26 @@ def check(ask):
     assert judged(before, state, LINES[0][3])[0], "never green for longer than a breath"
     kinds = [kind for kind, *_ in LINES]
     assert [kinds.count(kind) for kind in ("night", "change", "leave")] == [5, 20, 20], kinds
-    print(f"{len(LINES)} lines: each right with its own calls, and wrong with one more")
+    print(f"{len(LINES + MORE + WISHES)} lines: each right with its own calls, and wrong with one more")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true")
-    parser.add_argument("--only", choices=("night", "change", "leave", "desk"))
+    parser.add_argument("--only", choices=("night", "change", "leave", "desk", "wish"))
     parser.add_argument("--rounds", type=int, default=2)
     parser.add_argument("--desk", action="store_true")
+    parser.add_argument("--here", action="store_true")
     parser.add_argument("--out")
     args = parser.parse_args()
     ask = json.loads((HERE / "ask.json").read_text())
-    if args.desk:
+    if args.desk or args.here:
         as_here(ask)
     if args.check:
         return check(ask)
     out, count, spent, failed = open(args.out, "w") if args.out else None, {}, [], 0
     for number in range(args.rounds):
-        for kind, line, otherwise, want, _, *may in LINES + (MORE if args.desk else ()):
+        for kind, line, otherwise, want, _, *may in WISHES if args.only == "wish" else LINES + (MORE if args.desk else ()):
             if args.only not in (None, kind) or args.desk and not ABOUT_DESK.search(line):
                 continue
             state = begun(otherwise)

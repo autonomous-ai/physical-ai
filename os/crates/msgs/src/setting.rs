@@ -150,7 +150,8 @@ pub const SETTINGS: [Setting; 9] = [
         words: &SPEECH_SPEEDS,
         in_app: &[],
         level: false,
-        about: "how fast you speak. For slower or faster speech set this before answering. Your words alone cannot change the pace",
+        about: "how fast you speak. For slower or faster speech set this before answering, and \"normal\" once you can \
+                talk normally again. Your words alone cannot change the pace",
     },
     Setting {
         name: VOICE,
