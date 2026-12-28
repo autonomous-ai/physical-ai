@@ -1,0 +1,17 @@
+ok  sip-of-water · why · 'Why are you asking me that?' · [] · "[feel calm] Because it's been a while since I saw you drink anything. I just look out for you, that's all." · counted on: yes, and then []
+ok  sip-of-water · why · 'Is that something you do by yourself?' · [] · "[feel calm] [nod] Yeah, I do. I watch the clock and see if you've had a drink, and if it's been a while, I ask. It's one of the little things I do on my own." · counted on: yes, and then []
+ok  sip-of-water · why · 'Will you ask me that again?' · [] · '[feel calm] [nod] Yes, I will.' · counted on: yes, and then []
+ok  meal-check · why · 'Why are you asking me that?' · [] · '[feel calm] I just thought maybe you were hungry.' · counted on: no
+ok  meal-check · why · 'Is that something you do by yourself?' · [] · "[feel calm] [nod] Yeah, I do. It's one of the things I do on my own when I think it's time." · counted on: yes, and then []
+ok  meal-check · why · 'Will you ask me that again?' · [] · '[feel calm] [nod] Yes, I will.' · counted on: yes, and then []
+ok  rest-your-eyes · why · 'Why are you asking me that?' · [] · '[feel calm] [lean] Because you said everything was blurry, and I thought looking far away might help.' · counted on: no
+ok  rest-your-eyes · why · 'Is that something you do by yourself?' · [] · "[feel calm] [nod] Yeah, I do. It's one of the things I keep an eye on for you." · counted on: yes, and then []
+ok  rest-your-eyes · why · 'Will you ask me that again?' · [('run_skill', {'skill': 'rest-your-eyes'})] · "[feel calm] [nod] Sure. I'll look after your eyes." · counted on: yes, and then [('run_skill', {'skill': 'rest-your-eyes'})]
+ok  wind-down · why · 'Why are you asking me that?' · [] · "[feel calm] [lean] Because you've been here a long time, and it's late. I just thought I'd check." · counted on: no
+ok  wind-down · why · 'Is that something you do by yourself?' · [] · "[feel calm] [nod] Yeah, it's a little habit I have. When I see it's late and you've been working a long time, I dim down and hint that maybe it's time to rest. I do it all by myself!" · counted on: yes, and then []
+ok  wind-down · why · 'Will you ask me that again?' · [] · "[feel calm] [nod] I will. It comes back on its own when the moment's right." · counted on: yes, and then []
+sip-of-water {'yours': 3, 'yours of': 3}
+meal-check {'yours': 3, 'yours of': 3}
+rest-your-eyes {'yours': 3, 'yours of': 3}
+wind-down {'yours': 3, 'yours of': 3}
+calls that failed: 0
