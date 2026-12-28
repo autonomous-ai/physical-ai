@@ -145,17 +145,18 @@ pub struct Ran {
     pub forget_waits: Option<String>,
 }
 
+/// Posts one delete to the account.
+pub type Send<'a> = dyn FnMut(&str, &str, &[u8]) -> Result<(), String> + 'a;
+
 /// One run. `send` posts one delete to the account: the address, the lamp's
 /// key and the body; `Ok` only when the server took it.
-pub fn run(
-    root: &Path,
-    now: SystemTime,
-    send: &mut dyn FnMut(&str, &str, &[u8]) -> Result<(), String>,
-) -> io::Result<Ran> {
+pub fn run(root: &Path, now: SystemTime, send: &mut Send<'_>) -> io::Result<Ran> {
     let at = |path: &str| root.join(path.trim_start_matches('/'));
     let voice = at(VOICE);
-    let mut ran = Ran::default();
-    ran.keep = Keep::ask(&at(KEEP));
+    let mut ran = Ran {
+        keep: Keep::ask(&at(KEEP)),
+        ..Ran::default()
+    };
     ran.forget_waits = forget(root, &voice.join(FORGET), send).err();
     if ran.keep.is_some() || ran.forget_waits.is_some() {
         // Only for the journal: a folder that cannot be read counts none.
@@ -188,11 +189,7 @@ pub fn run(
 }
 
 /// Sends what waits, one call at a time, and keeps the file at what is left.
-fn forget(
-    root: &Path,
-    file: &Path,
-    send: &mut dyn FnMut(&str, &str, &[u8]) -> Result<(), String>,
-) -> Result<(), String> {
+fn forget(root: &Path, file: &Path, send: &mut Send<'_>) -> Result<(), String> {
     let bytes = match fs::read(file) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),

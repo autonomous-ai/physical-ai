@@ -343,10 +343,6 @@ fn a_reset_stops_wipes_removes_the_marker_and_reboots_in_that_order() {
     assert_eq!(
         *fake.calls.borrow(),
         [
-    (
-        "/var/lib/pai/voice/keep-talks",
-        "put by hand on a lamp whose owner agreed to no deletion; names no person",
-    ),
             "sync",
             "list-units",
             "show",
@@ -1693,6 +1689,10 @@ ExecStart=/bin/tool InaccessiblePaths=/var/lib/argument-store
 /// What a crate's code keeps under `/var/lib` and the reset leaves, each
 /// for a reason (#7771).
 const KEPT_IN_CODE: [(&str, &str); 10] = [
+    (
+        "/var/lib/pai/voice/keep-talks",
+        "put by hand on a lamp whose owner agreed to no deletion; names no person",
+    ),
     // The failure lines a moved lamp's voice says (#2943), software.
     (
         "/var/lib/pai/voice/notices",
