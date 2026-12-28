@@ -32,6 +32,9 @@
 //!   `guest N new`: the eyes have a new number for the same face, as when it turns. `guest N looks away`, `guest N looks
 //!   back`. `guest N talks UNTIL`: their mouth moves, and no line comes of it. `guest N speaks UNTIL TEXT`: a line of
 //!   theirs, as `speak` is the first one's.
+//!   `guest N talks on UNTIL KNOWN TEXT`: in the line somebody else says to the lamp just then (a `speak` that ends in this
+//!   span), they talk on behind the caller until then, so it isn't over with the caller. From `KNOWN` on the ear can tell
+//!   that it's another's voice, or `never` (`among.rs`).
 //! - `known ID`, `known nobody`: the eyes know their face as the person's with that id in memory from now on, or as nobody's
 //!   (`eyes/known`). `another known ID`, `another known nobody`: the second face's.
 //! - `photo NAME`: somebody has added the first face's from a photo, as `NAME`. The eyes answer for it as on a lamp
@@ -120,6 +123,7 @@
 //! [`LOOK_EVERY`] (faces and, while someone is in view, `eyes/near`),
 //! `room/presence` and `room/activity` once a second and at once when they
 //! change. Played as fast as it can go, ten minutes take a few seconds.
+use crate::among;
 use crate::stimuli;
 use pai_bus::service::{Client, Request, Server};
 use pai_bus::{Bus, Publisher, Subscriber, Writer};
@@ -462,6 +466,8 @@ pub enum Act {
     Guest(u8, GuestDoes),
     /// A guest's line until this scene time: their mouth has a [`GuestDoes::Talks`] of its own.
     GuestSpeaks(Duration, String),
+    /// Somebody talks on behind whoever calls, until this scene time; from when the ear can tell; their words.
+    TalksOn(Duration, Option<Duration>, String),
     Sit,
     Say(String),
     /// The stop model hears a stop or a pause in the sound, and which, when it can tell.
@@ -626,6 +632,33 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
                 let Some(number) = number else {
                     return Err(bad("guest takes a number from 1 to 9 and what they do"));
                 };
+                if let Some(on) = does.trim().strip_prefix("talks on ") {
+                    let words: Vec<&str> = on.splitn(3, char::is_whitespace).collect();
+                    let known = |word: &str| match word {
+                        "never" => Some(None),
+                        time => time_of(time).map(Some),
+                    };
+                    let on = match words[..] {
+                        [until, from, text] if !text.trim().is_empty() => (time_of(until))
+                            .filter(|until| *until > at)
+                            .and_then(|until| Some((until, known(from)?, text.trim().to_owned()))),
+                        _ => None,
+                    };
+                    let Some((until, from, text)) = on else {
+                        return Err(bad(
+                            "a guest talks on UNTIL KNOWN TEXT, KNOWN a time or never",
+                        ));
+                    };
+                    events.push(Event {
+                        at,
+                        act: Act::Guest(number, GuestDoes::Talks(until)),
+                    });
+                    events.push(Event {
+                        at,
+                        act: Act::TalksOn(until, from, text),
+                    });
+                    continue;
+                }
                 let line = (does.trim().strip_prefix("speaks "))
                     .and_then(|line| line.trim().split_once(char::is_whitespace));
                 match line.and_then(|(until, text)| Some((time_of(until)?, text.trim()))) {
@@ -1134,6 +1167,8 @@ struct Out {
     ears: Publisher,
     /// `stop/heard`, only for a scene with a `stop sound`.
     stop: Option<Publisher>,
+    /// For the stand-in voice alone, only for a scene with a `guest N talks on`.
+    among: Option<Publisher>,
     /// `ears/sudden`, only for a scene with a `knock`.
     sudden: Option<Publisher>,
     /// `air/state`, only for a scene with an `air`.
@@ -1264,6 +1299,7 @@ impl Out {
                 "voice",
             ))?,
             stop: None,
+            among: None,
             sudden: None,
             air: None,
             touch: None,
@@ -1665,6 +1701,13 @@ fn play_paced(
             "stop",
         ))?);
     }
+    if (events.iter()).any(|event| matches!(event.act, Act::TalksOn(..))) {
+        out.among = Some(stamped(bus.publisher_declared(
+            among::TOPIC,
+            &pai_bus::Declaration::new(among::TYPE, 1, pai_bus::Kind::Event),
+            "sim",
+        ))?);
+    }
     if events.iter().any(|event| event.act == Act::Knock) {
         out.sudden = Some(stamped(bus.publisher_declared(
             SuddenSound::TOPIC,
@@ -1742,6 +1785,7 @@ fn play_paced(
     } else {
         None
     };
+    let mut talks_on: Option<among::TalksOn> = None;
     let mut guests = std::collections::BTreeMap::<u8, Guest>::new();
     std::thread::sleep(warmup);
     let start = clock.read()?;
@@ -1796,6 +1840,16 @@ fn play_paced(
                     person.arrived_us = Some(now_us);
                 }
                 Act::Another(here) => person.another = *here,
+                Act::TalksOn(until, known, words) => {
+                    talks_on = Some(among::TalksOn {
+                        from: event.at,
+                        until: *until,
+                        known: *known,
+                        words: words.clone(),
+                        call: None,
+                        told: None,
+                    });
+                }
                 Act::Guest(number, does) => (guests.entry(*number).or_default())
                     .does(*does, |until| start_us + until.as_micros() as u64),
                 Act::Sit => {
@@ -1870,6 +1924,12 @@ fn play_paced(
                 Act::Say(text) => {
                     // Of a line with a length the name was heard while it was said.
                     let told = named.take().as_ref() == Some(text);
+                    let behind = (talks_on.as_mut()).filter(|on| {
+                        on.call.is_none()
+                            && calls_the_lamp(text)
+                            && on.from <= event.at
+                            && event.at < on.until
+                    });
                     if calls_the_lamp(text) && !told && clock.slide() != Slide::Closed {
                         out.name.publish_json(now_us, &name_heard())?;
                         played.names += 1;
@@ -1880,7 +1940,13 @@ fn play_paced(
                         locale: Some("en_US".to_owned()),
                         request: None,
                     };
-                    out.heard.publish_json(now_us, &line)?;
+                    match behind {
+                        // It isn't over with the caller's words: whoever talks on ends it.
+                        Some(on) => on.call = Some((text.clone(), event.at)),
+                        None => {
+                            out.heard.publish_json(now_us, &line)?;
+                        }
+                    }
                     played.lines += 1;
                     person.last_us = Some(now_us);
                 }
@@ -2076,6 +2142,14 @@ fn play_paced(
             update.publish_json(now_us, &updater(None, 0))?;
             if telling.status.is_none() {
                 let _ = ask_act(bus, format!("{}-back", telling.id), Some(&telling.id));
+            }
+        }
+        if let (Some(on), Some(out)) = (talks_on.as_mut(), out.among.as_mut())
+            && let Some(line) = on.now(Duration::from_micros(now_us.saturating_sub(start_us)))
+        {
+            out.publish_json(now_us, &line)?;
+            if line.over {
+                talks_on = None;
             }
         }
         // The real body's pose before the look, so that a place in the room is seen from where the head points now.
@@ -3229,6 +3303,8 @@ mod tests {
             "0 guest 1 arrives 20 130",
             "0:05 guest 1 talks 0:04",
             "0:05 guest 1 speaks 0:07",
+            "0:05 guest 1 talks on 0:07 maybe Yes.",
+            "0:05 guest 1 talks on 0:07 never",
         ] {
             assert!(parse(bad).is_err(), "{bad}");
         }
