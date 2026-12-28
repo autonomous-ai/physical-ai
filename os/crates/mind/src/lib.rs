@@ -1009,6 +1009,10 @@ pub trait Senses: Send + Sync + 'static {
     fn time(&self) -> Option<String> {
         None
     }
+    /// The same as it will be at `unix_ms`, for words written before they are said.
+    fn time_at(&self, _unix_ms: u64) -> Option<String> {
+        self.time()
+    }
     /// How loud and fast the speaker is set to talk, when their owners say.
     fn speech_settings(&self) -> String {
         String::new()
@@ -5471,12 +5475,14 @@ impl Mind {
         Some(world)
     }
 
-    async fn time(&self) -> Option<String> {
+    async fn time(&self, at: Option<u64>) -> Option<String> {
         let senses = self.senses.clone();
-        tokio::task::spawn_blocking(move || senses.time())
-            .await
-            .ok()
-            .flatten()
+        tokio::task::spawn_blocking(move || {
+            at.map_or_else(|| senses.time(), |at| senses.time_at(at))
+        })
+        .await
+        .ok()
+        .flatten()
     }
     /// The words of a line heard lately, by its id: none once it is older than [`LINES_KEPT`]. One
     /// the voice never handed the mind, or handed it empty, by the voice's own telling of it: the

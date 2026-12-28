@@ -1026,7 +1026,8 @@ impl Mind {
             had,
             found,
         ) = tokio::join!(
-            self.time(),
+            // Written for its time, it is told that time: "at nine" would be asked at one minute to nine.
+            self.time(if ahead { self.comes_at(&talk.id) } else { None }),
             own,
             self.remembered_and(
                 person.clone(),

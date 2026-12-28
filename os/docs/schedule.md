@@ -1778,7 +1778,7 @@ remark; a person asked for it, so it ranks as theirs. The mind words it and
 the voice says it, as any talk.
 
 **It is worded before its time and told at it.** Up to ten seconds before (as long as a model may take to begin, and its few
-words), the mind has the model write what it will say, asked as it would be asked then. Nothing is said and no turn is asked for
+words), the mind has the model write what it will say, asked as it would be asked then and told the time it is for. Nothing is said and no turn is asked for
 until `schedule/due` names it: then the words are there, and the model isn't asked again. They are for that item, that time and
 who is in the room. Called off or changed, it takes its words with it. When somebody else has come in, they are written anew.
 Muted, on the phone or with no voice service none are asked for. On the virtual lamp the words of a quick model began 0.66 s

@@ -2412,6 +2412,13 @@ impl Mind {
         }
     }
 
+    /// When what the talk `id` words is due, by the wall clock (ms), if it is still to come.
+    pub(crate) fn comes_at(&self, id: &str) -> Option<u64> {
+        let coming = self.coming.lock().ok()?;
+        let one = coming.iter().find(|one| id == ahead_of(&one.begins))?;
+        one.item["due_unix_ms"].as_u64()
+    }
+
     /// Whether the talk `id` only words what is still to come ([`Self::word_coming`]).
     pub(crate) fn words_coming(&self, id: &str) -> bool {
         self.coming
@@ -3520,6 +3527,12 @@ mod tests {
         fn forgot_us(&self) -> u64 {
             self.0.forgot_us.load(Ordering::SeqCst)
         }
+        fn time(&self) -> Option<String> {
+            Some("It is now.".into())
+        }
+        fn time_at(&self, unix_ms: u64) -> Option<String> {
+            Some(format!("It is {unix_ms}."))
+        }
         fn voice_away(&self) -> bool {
             self.0.away.load(Ordering::SeqCst)
         }
@@ -3879,6 +3892,12 @@ mod tests {
         assert_eq!(asked.len(), 1);
         let ahead = asked[0].messages.last().unwrap()["content"].clone();
         assert!(ahead.as_str().unwrap().starts_with(ASK), "{ahead}");
+        let told = asked[0].messages[0]["content"].to_string();
+        let then = format!("It is {}.", room.due_ms.load(Ordering::SeqCst));
+        assert!(
+            told.contains(&then) && !told.contains("It is now."),
+            "{told}"
+        );
 
         // With no words from before, its turn asks the very same.
         let (room, mind, model) = lamp(vec![Turn::says(&["Time to call Ana."])]);
