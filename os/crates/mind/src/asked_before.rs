@@ -843,6 +843,22 @@ mod tests {
         }
     }
 
+    /// Ana leaves, and somebody the lamp doesn't know is taken for her for some seconds. Her name isn't theirs once the world has
+    /// taken that back, and when she is there again she has heard all she had heard before.
+    #[test]
+    fn who_was_taken_for_ana_doesnt_keep_her_name_from_her() {
+        let ana = |age: u64| json!({"face":{"n":1},"track":"f1","here_s":age,"person":ANA});
+        let other = |t: &str, age: u64| json!({"face":{"n":2},"track":t,"here_s":age});
+        let mut company = Company::default();
+        company.observe(&json!({"people":[ana(0)]}), 10 * S, 0);
+        company.observe(&json!({"people":[ana(90)]}), 100 * S, 0);
+        company.observe(&json!({"people":[]}), 101 * S, 0);
+        company.observe(&json!({"people":[other("f1", 92)]}), 102 * S, 0);
+        company.observe(&json!({"people":[other("f2", 6)]}), 108 * S, 0);
+        company.observe(&json!({"people":[ana(0), other("f2", 12)]}), 114 * S, 0);
+        assert_eq!(company.since_us, 10 * S, "she can still hear a repeat");
+    }
+
     #[test]
     fn the_eyes_recognize_somebody_back_from_coffee_after_the_first_look() {
         let face = |n, person: Option<&str>| json!({"people":[{"face":{"n":n},"person":person,"here_s":0}]});
