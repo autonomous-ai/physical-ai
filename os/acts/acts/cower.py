@@ -8,7 +8,7 @@ from pai_act.flow import Flow, glow
 
 
 async def cower(robot, size=1.0, speed=1.0):
-    """Folds low and away, trembles under a pale light and creeps back out, still scared."""
+    """Sinks low and away, hangs its head, then peeks back, ashamed."""
     side = random.choice((-1, 1))
     shell = {"shoulder": -4, "elbow": -30, "nod": -17, "turn": 21 * side}
     quiver = shell | {"turn": 13 * side, "nod": -11, "elbow": -27}

@@ -6,7 +6,7 @@ from pai_act.flow import Flow, glow
 
 
 async def bob(robot, size=1.0, speed=1.0):
-    """Bounces up three times, head tipped, the middle one highest, like a little cheer."""
+    """Bobs gently in place, attentive."""
     side = random.choice((-1, 1))
     # Her knees catch her every 1.04 s. One hand up, both up, one last skip across the bed.
     spring = {"shoulder": -5, "elbow": -4, "nod": 1}

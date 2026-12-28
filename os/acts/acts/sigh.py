@@ -8,7 +8,7 @@ VOICE = "sighs"
 
 
 async def sigh(robot, size=1.0, speed=1.0):
-    """Draws one long breath, holds it a moment, then sinks with its head resting to one side."""
+    """Looks up, then tilts its head to one side, wondering."""
     side = random.choice((-1, 1))
     full = {"shoulder": 16, "elbow": 23, "nod": 5, "tilt": 3 * side, "turn": 4 * side}
     spent = {"shoulder": -7, "elbow": -21, "nod": 7, "tilt": 18 * side, "turn": 12 * side}

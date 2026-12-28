@@ -5,7 +5,7 @@ from pai_act.flow import Flow, breathe, glow, over, run, twinkle
 
 
 async def delight(robot, size=1.0, speed=1.0):
-    """Rocks its head from side to side as it rises, then beams up high in a golden sparkle: delighted."""
+    """Perks up and looks up, surprised, as if at an idea."""
     side = random.choice((-1, 1))
     # Each pull of the fists is a rock of the head, a step higher than the last. Then one long lift of the chin.
     def rock(way, **arm):

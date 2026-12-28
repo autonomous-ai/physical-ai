@@ -7,7 +7,7 @@ from pai_act.flow import Flow, burst, glow
 
 
 async def recoil(robot, size=1.0, speed=1.0):
-    """Flinches straight back in surprise, hangs there watching, then eases forward again."""
+    """Looks up with a start, then settles: surprised."""
     side = random.choice((-1, 1))
     back = {"shoulder": -17, "elbow": 16, "nod": -8, "turn": 2 * side}
 
