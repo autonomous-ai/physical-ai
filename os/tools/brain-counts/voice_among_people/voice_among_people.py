@@ -33,6 +33,7 @@ def rows(name):
         # All of it: beside a `bus.jsonl` some topics may lie in files of their own, and what lies in both is one message.
         names = sorted(glob.glob(os.path.join(name, "**", "*.jsonl*"), recursive=True))
     for name in names:
+        here = set()
         with (gzip.open if name.endswith(".gz") else open)(name, "rt", encoding="utf-8", errors="replace") as file:
             for text in file:
                 if not any(topic in text[:600] for topic in TOPICS):
@@ -45,13 +46,14 @@ def rows(name):
                     else:
                         topic, at, body = one["t"], one["at"], one["b"]
                     if topic in TOPICS and isinstance(body, dict):
-                        # Two records may stamp it a little apart; its own words and times are the same.
-                        same = (topic, at // 1000, json.dumps(body, sort_keys=True))
-                        if same not in seen and (topic, at // 1000 - 1, same[2]) not in seen and (topic, at // 1000 + 1, same[2]) not in seen:
-                            seen.add(same)
+                        # In one file what comes twice was said twice. In two it is one message, which they may stamp a little apart.
+                        said = json.dumps(body, sort_keys=True)
+                        here.add((topic, at // 1000, said))
+                        if not any((topic, at // 1000 + near, said) in seen for near in (-1, 0, 1)):
                             yield at, topic, body
                 except (ValueError, KeyError, TypeError):
                     continue
+        seen |= here
 
 
 def spoken(told):
