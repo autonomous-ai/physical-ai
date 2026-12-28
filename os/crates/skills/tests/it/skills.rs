@@ -10123,6 +10123,38 @@ fn a_skill_that_became_a_kind_stays_off_by_its_old_name() {
     assert_eq!(names(), ["stand-up"]);
 }
 
+/// Whoever turned off the one skill and kept the other keeps the other, now that both have one name; and one that is turned on by its
+/// old name comes, or the answer doesn't say that it is on.
+#[test]
+fn what_was_on_beside_a_skill_that_was_off_still_comes() {
+    use pai_msgs::{SkillTurn, SkillsTurnRequest};
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+    let mut faults = Vec::new();
+    for (off, kept, on) in [
+        ("posture", "sit-back", "leaning_in"),
+        ("stand-up", "stretch-break", "stretch"),
+    ] {
+        let state = tempfile::tempdir().unwrap();
+        fs::write(state.path().join(pai_skills::OFF_FILE), format!("{off}\n")).unwrap();
+        let mut engine = Engine::new(vec![load(&shipped.join(off)).unwrap()]);
+        engine.keep_off_in(state.path()).unwrap();
+        if engine.run_now_on(off, Some(on), 1).is_err() {
+            faults.push(format!(
+                "{off} was off and {kept} on: {on} never comes again"
+            ));
+        }
+        let ask = SkillsTurnRequest {
+            skills: vec![kept.to_owned()],
+            to: Some(SkillTurn::On),
+        };
+        let told = engine.turn(&ask, 2).unwrap().skills[kept];
+        if told == SkillTurn::On && engine.run_now_on(off, Some(on), 3).is_err() {
+            faults.push(format!("{kept} is said to be on, and {on} doesn't come"));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
 /// `[was]` names a step of the skill's own and another skill, each once, and never all it does.
 #[test]
 fn what_a_kind_was_is_checked_as_it_loads() {
