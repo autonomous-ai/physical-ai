@@ -1358,7 +1358,15 @@ impl Call {
             // One forgotten since is judged long ago.
             line.is_some_and(|line| word.at_us > line.words_known_us && !line.word_is_known())
         });
-        let oldest = self.words.iter().map(|word| word.at_us).min();
+        // Its name, in a line that is settled: nothing waits for what is still asked about that sound. An answer with a stop in it
+        // counts all the same ("Hey" held the arm for 9.9 s, as one question got no answer: the test lamp, 29 Dec).
+        let was_the_name = |word: &Word| {
+            let settled =
+                |id: &String| (self.lines.iter()).any(|line| line.id == *id && line.settled);
+            word.line.as_ref().is_some_and(settled) && self.is_the_name(word.at_us)
+        };
+        let open = self.words.iter().filter(|word| !was_the_name(word));
+        let oldest = open.map(|word| word.at_us).min();
         oldest.map_or(self.newest_word_us, |at_us| at_us.saturating_sub(1))
     }
 

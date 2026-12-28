@@ -187,7 +187,8 @@ by a model, with the words as backup, and `pai-call` decides.
   itself. Its words go on until it is known to be a stop ([0.403](contract/0.403.md)). The line's words then say it once: a
   stop, a pause for a "wait", or a line like any other. Such a verdict has `stop_sound`.
   The hold ends once the word is known, which this judge says on `stop/settled` (contract
-  [0.338](contract/0.338.md)), however long that takes. A line that goes on, beside a radio,
+  [0.338](contract/0.338.md)), however long that takes. A sound that was the name, in a line that is settled, is known: what is
+  still asked about it holds nothing, and a stop in that answer counts all the same. A line that goes on, beside a radio,
   needn't be over for it: at its next pause the model is asked whom the words so far were said to, told of the sound, and what it
   says of the word counts there and then. Where `hearing/heard` says that no line has it, nobody spoke, and
   it is known at once. A word nobody can judge any more (`pai-hear` is gone, or the gate holds for one that was never read
