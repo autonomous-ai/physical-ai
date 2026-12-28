@@ -268,7 +268,7 @@ claim}`, and answers its asker with what comes back
   `nobody`: it stays until they have left the place and the eyes have seen it empty (`here.seen_empty`). Asleep at the
   desk or in bed, in the dark, with the camera shut or the world silent it stays, so none grows bright on them. A person's stop leaves
   it too. While it shows, a step, a level or a colour they ask for goes from it and not from their own light under it.
-  One asked for when it is for no one never shows (`dropped`): `someone` with somebody there, `nobody` with nobody. It counts nothing itself: whether a light is for them, and when, is
+  One asked for when it is for no one is refused, with the reason: `someone` with somebody there or nobody known, `nobody` with nobody. It counts nothing itself: whether a light is for them, and when, is
   the thinking's.
 - **An agent's is its work's own** (`claim.source` `agent:<task>`), so it never takes the place of one a
   person asked for. `pai-act` takes it back here (`op: "withdraw"`) when the agent does, by its id, and

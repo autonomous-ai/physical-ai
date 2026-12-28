@@ -223,14 +223,8 @@ impl Asks {
     /// One the ring never shows lapses with its first claim.
     pub fn light_for(&mut self, lit: Lit, now_us: u64) {
         let goes_out = lit.until == Some(Until::Someone) && !lit.light.on;
-        // For no one: for whoever is there, with nobody there, it would stand until they come and go again; for while
-        // nobody is there, with somebody there or nobody known, it would be over in the first look.
         let someone = self.here.map(|(here, _)| here.someone);
-        let late = match lit.until {
-            None => false,
-            Some(Until::Someone) => someone != Some(false),
-            Some(Until::Nobody) => someone == Some(false),
-        };
+        let late = (lit.until).is_some_and(|until| until.for_no_one(someone).is_some());
         let request = LightRequest {
             claim: Claim {
                 source: lit.source,
@@ -327,6 +321,7 @@ impl Asks {
         Above {
             lives_by: self.lives_by(now_us),
             light: self.requests.over_theirs(now_us).cloned(),
+            someone: self.here.map(|(here, _)| here.someone),
         }
     }
 
