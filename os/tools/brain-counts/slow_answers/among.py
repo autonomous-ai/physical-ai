@@ -172,7 +172,7 @@ def lay_out(told):
         others = covered([one for other, some in talk.items() if other != name for one in some], marks[-2], sound)
         parts[-1:] = [others, parts[-1] - others]
         at = bisect.bisect_right(seen, own) - 1
-        said.append({"at": own, "line": name, "all": sound - own, "most": sound - first_pause, "view": views[at][1] if at >= 0 else None, "ask": marks[-2], "thinks_from": marks[-3], "other": line["other"] is not None,
+        said.append({"at": own, "from": line["start"], "until": line["end"], "line": name, "all": sound - own, "most": sound - first_pause, "view": views[at][1] if at >= 0 else None, "ask": marks[-2], "thinks_from": marks[-3], "other": line["other"] is not None,
                      "among": line["other"] is not None or covered([one for other, some in talk.items() if other != name for one in some], line["start"], sound) > 0,
                      "did": sorted({act[2] for act in ahead}), **dict(zip(PARTS, parts))})
     # For the lamp, and never answered aloud: they are in no time here.
