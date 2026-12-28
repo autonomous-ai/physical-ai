@@ -1,0 +1,19 @@
+
+| the nod's goal stood still from | for | the head off its goal | what played in it |
+|---|---:|---:|---|
+| 10:06:56 | 76 s | 0 counts | act.listening 1 |
+| 10:08:24 | 74 s | 0 counts | act.curious 1 |
+| 10:11:01 | 11 s | 2 counts | nothing |
+| 10:14:03 | 11 s | 0 counts | nothing |
+| 10:17:21 | 11 s | 0 counts | nothing |
+| 10:18:01 | 11 s | 0 counts | nothing |
+| 10:20:40 | 21 s | 0 counts | act.listening 2 · move.look_at_face 1 |
+| 10:21:11 | 11 s | 0 counts | nothing |
+| 10:22:04 | 14 s | 0 counts | nothing |
+| 10:25:32 | 93 s | 2 counts | act.listening 1 |
+
+| nobody told, began | size | fastest | since the last act ended | that act |
+|---|---:|---:|---:|---|
+| 10:08:21 | 6 cm | 2 cm/s | 7.3 s | move.look_at_face by attention |
+| 10:27:36 | 19 cm | 35 cm/s | 0.9 s | move, one of somebody's own by thought |
+| 10:28:18 | 19 cm | 36 cm/s | 1.5 s | move, one of somebody's own by thought |
