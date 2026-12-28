@@ -31593,6 +31593,25 @@ async fn a_fold_waits_for_its_warning_only_while_the_same_skill_process_is_here(
     }
 }
 
+/// The skills gave no answer in time, so a refusal of theirs is lost, and no end ever comes: they are still told to keep
+/// their hands clear, and not left waiting until they say something more.
+#[tokio::test]
+async fn a_fold_nobody_answered_for_is_not_waited_for_without_an_end() {
+    let stage = fold_stage().answering(SKILLS_RUN, Err("no_answer".to_owned()));
+    let turns = vec![
+        Turn::says(&[]).calling("prepare_to_unplug", json!({})),
+        Turn::says(&["Keep your hands clear."]),
+    ];
+    let (mind, model, _, _) = remembering(turns, stage);
+    let answer = hear(&mind, from("7", "I'm unplugging you."));
+    tokio::time::timeout(Duration::from_secs(20), answer)
+        .await
+        .expect("it answers");
+    let last = json!(model.asked()[1].messages.last().unwrap()).to_string();
+    assert!(last.contains("hands clear"), "{last}");
+    assert!(mind.asked_first.lock().unwrap().is_empty());
+}
+
 /// The two lines must pass through the same spoken-turn lock. Keep the first
 /// outcome back until the second call arrives, including on the failing path.
 #[tokio::test]

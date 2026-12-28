@@ -3965,9 +3965,10 @@ impl Mind {
                         if !goes_on {
                             at_once.push((results.len(), answer.ask_id(at)));
                         }
+                        // Only a run that was taken is sure to end. One nobody answered for may have been refused.
                         if let Some((_, _, _, writer)) = ask_them
                             .last()
-                            .filter(|(index, ..)| *index == results.len())
+                            .filter(|(index, ..)| *index == results.len() && result["ok"] == true)
                         {
                             runs.push((results.len(), answer.ask_id(at), writer.clone()));
                         } else {
