@@ -584,8 +584,8 @@ mod tests {
              and the asked_number of correct alone: never say it. \
              Each stands, also after you have said okay, until you call not_any_more with its \
              number: when they let you go back to how you were, call it.\n\
-             Ana asked:\n- (1) never tell me the weather\nSomebody asked, and you couldn't tell \
-             who:\n- (2) speak softly"
+             Ana asked:\n- (1) never tell me the weather\nSomebody asked, and who it was \
+             isn't kept:\n- (2) speak softly"
         );
         // Both are memory's number 7: each is taken back as whose it is.
         assert_eq!(
