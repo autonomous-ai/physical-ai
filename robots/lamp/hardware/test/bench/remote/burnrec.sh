@@ -13,5 +13,7 @@ P bash /home/orangepi/factory-run.sh note "$ID" "BURN_IN=$v" "BURN_IN_PEAK_C=$pk
 g(){ P grep -m1 "^$1=" $E | cut -d= -f2-; }
 P jq -c --arg w "$(g MAC_WLAN0)" --arg e "$(g MAC_END0)" --arg b "$(g BUILD)" '{MAC_WLAN0:$w, MAC_END0:$e, BUILD:$b, mode:"quick", verdict, memory:.memory.status, mismatches:.memory.mismatches, storage:.storage.status, thermal}' $J > /tmp/bi.json
 ov=pass; [ "$v" = PASS ] || ov=fail
-sent=$(P env DEVICE_TESTS_BUILD="$(g BUILD)" bash /tmp/dt.sh check burn-in $ov /tmp/bi.json 2>&1 | tail -1 | cut -c1-60)
+# its own start and end (started_at from 28 Dec on; before that only its end is known)
+t1=$(P jq -r '.finished_at // empty' $J); t1=$(date -d "${t1:-now}" +%s); t0=$(P jq -r '.started_at // empty' $J); t0=$(date -d "${t0:-@$t1}" +%s)
+sent=$(P env DEVICE_TESTS_BUILD="$(g BUILD)" DEVICE_TESTS_ENDED=$t1 bash /tmp/dt.sh check burn-in $ov /tmp/bi.json $t0 2>&1 | tail -1 | cut -c1-60)
 echo "BURNREC|$kind|$v|$pk|$m|$s|$t|$sent"

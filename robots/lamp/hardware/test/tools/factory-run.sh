@@ -258,6 +258,8 @@ report() {
     PASS) overall=pass ;;
     "PARTLY TESTED"*) overall=partial ;;
   esac
+  # with the record itself: what is noted later is sent with the whole record once more, and those rows had no time (the lead, 28 Dec)
+  rec "RESULT_${MODE^^}_STARTED=$(date -d "@$began_run" '+%F %T %z')" "RESULT_${MODE^^}_TOOK_S=$(( $(date +%s) - began_run ))"
   if [[ -f $HOME_DIR/device-tests.sh ]]; then
     out=$(bash "$HOME_DIR/device-tests.sh" "$MODE" "$overall" "$began_run" 2>&1)
     say "$out"; [[ $out == DEVICE_TESTS_SENT=* ]] && rec "$(tail -1 <<<"$out")"

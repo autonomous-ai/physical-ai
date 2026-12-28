@@ -27,7 +27,8 @@
 #
 # NAME a short word (head-pads, servo-stress, speaker), OVERALL pass, fail or
 # partial, PAYLOAD.json a JSON object with the details ({"name": NAME} is
-# added). The note is `check NAME`, or DEVICE_TESTS_NOTE. It runs on the lamp
+# added). STARTED when the check began (epoch seconds, DEVICE_TESTS_ENDED its end): give it, or the row shows
+# 0 s and the time it was sent, and its note says so (28 Dec: 462 of 669 rows did). The note is `check NAME`, or DEVICE_TESTS_NOTE. It runs on the lamp
 # (key in /run/lamp-test) or on the Mac (key in ~/.factory-lamp), where
 # DEVICE_TESTS_MAC=lamp-1a2b names the lamp and DEVICE_TESTS_BUILD its build.
 set -uo pipefail
@@ -50,6 +51,7 @@ if [[ $MODE == check ]]; then
     || { echo "DEVICE_TESTS_SENT=no ($PAYLOAD_FILE is not a JSON object) $(now)"; exit 0; }
   build=${DEVICE_TESTS_BUILD:-$( [[ -s $REC ]] && sed -n 's/^BUILD=//p' "$REC" | tail -1 )}
   note=${DEVICE_TESTS_NOTE:-check $NAME}; MODE="check $NAME"
+  [[ -n ${5:-} ]] || note+=" (not timed: the time is when it was sent)"
 else
   [[ -s $REC ]] || { echo "DEVICE_TESTS_SENT=no (no $REC) $(now)"; exit 0; }
   payload=$(jq -Rn '[inputs | capture("^(?<key>[A-Z][A-Z0-9_]*)=(?<value>.*)$")?] | from_entries' <"$REC") \

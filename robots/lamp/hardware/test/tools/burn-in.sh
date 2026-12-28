@@ -216,6 +216,7 @@ head2 "AUTONOMOUS BURN-IN v${VERSION}"
 say "host        $(hostname)"
 say "device      ${DEVICE_TYPE:-unknown}  id=${DEVICE_ID:-unknown}"
 say "kernel      $(uname -r)  $(uname -m)"
+STARTED_AT=$(date -Is)
 say "started     $(date '+%Y-%m-%d %H:%M:%S %Z')"
 say "plan        RAM ${RAM_MB} MB x${PASSES} pass · SD ${IO_MB} MB at ≤${IO_MBPS} MB/s · soak ${SOAK_S}s x${CPU_WORKERS} · root ${ROOT_DEV}"
 say "guard       pause ${PAUSE_C}°C · resume ${RESUME_C}°C · stop ${ABORT_C}°C · pass under ${TEMP_LIMIT_C}°C · now $(hottest_c)°C"
@@ -253,6 +254,7 @@ write_result() {
   "version": "${VERSION}",
   "verdict": "${verdict}",
   "quick": $([ "$QUICK" -eq 1 ] && echo true || echo false),
+  "started_at": "${STARTED_AT}",
   "finished_at": "$(date -Is)",
   "device_id": "${DEVICE_ID}",
   "device_type": "${DEVICE_TYPE}",

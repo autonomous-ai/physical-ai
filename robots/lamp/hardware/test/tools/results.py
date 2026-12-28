@@ -163,7 +163,7 @@ def records_here(lamp):
     out = []
     hist = os.path.join(base, "history")
     for d in sorted(os.listdir(hist)) if os.path.isdir(hist) else []:
-        m = re.fullmatch(r"\d{8}-\d{6}-(unset|selftest)-(pass|fail)", d)
+        m = re.fullmatch(r"\d{8}-\d{6}-(unset|selftest)-(pass|partial|fail)", d)
         if m:
             try:
                 began = int(open(os.path.join(hist, d, "began")).read())
@@ -172,6 +172,23 @@ def records_here(lamp):
             out.append((os.path.join(hist, d, "factory.env"), m[1], began))
     out.append((os.path.join(base, "factory.env"), None, None))
     return [r for r in out if read_env(r[0])]
+
+
+def run_times(lamp, record, entries):
+    """(start, end) of the run a record is about, or None: from the record itself (kit of 28 Dec on), from the run's own copy
+    here, or from the row the run sent itself. With no start known, its end twice: the right day, and 0 s."""
+    done = last_mode(record)
+    if not done or not done[2]:
+        return None
+    key, end = f"RESULT_{done[0].upper()}", done[2]
+    start = epoch(record.get(f"{key}_STARTED"))
+    for path, mode, began in ([] if start else records_here(lamp)):
+        if began and mode == done[0] and read_env(path).get(f"{key}_AT") == record.get(f"{key}_AT"):
+            start = began
+    for e in ([] if start else entries):
+        if (e.get("duration_s") or 0) > 1 and (e.get("payload") or {}).get(f"{key}_AT") == record.get(f"{key}_AT"):
+            start = epoch(e.get("started_at"))
+    return (start if start and start <= end else end), end
 
 
 def send_missing(lamp):
@@ -197,6 +214,11 @@ def send_missing(lamp):
                 json.dump(same(record), f)
                 f.flush()
                 args = ["check", "record", overall, f.name]
+                when = run_times(lamp, record, entries)
+                if when:                    # the times of the run it is about, not of this sending
+                    args.append(str(when[0]))
+                    env["DEVICE_TESTS_ENDED"] = str(when[1])
+                    env["DEVICE_TESTS_NOTE"] = "check record: the run of " + time.strftime("%Y-%m-%d %H:%M", time.localtime(when[0])) + " again, with what was noted since"
             r = subprocess.run(["bash", os.path.join(HERE, "device-tests.sh"), *args],
                                capture_output=True, text=True, env=env)
         line = (r.stdout.strip().split("\n") or [""])[-1]
