@@ -23,6 +23,10 @@ pub const FORGET: &str = "history-forget.json";
 /// Where the old voice's second route has the account's address and the file
 /// with the lamp's key.
 pub const ACCOUNT: &str = "/etc/pai/voice/second.json";
+/// Put by hand on a lamp whose owner has not agreed to any deletion (the test
+/// lamp), before it takes a build with this job: while it is there, or can't
+/// be asked about, no record is removed. A waiting forget still goes out.
+pub const KEEP: &str = "/var/lib/pai/voice/keep-talks";
 pub const DONE: &str = "/var/lib/pai/voice/onboarding/old-talks-done";
 
 /// With one run a day, gone by 14 days of age.
@@ -110,10 +114,33 @@ pub async fn post(url: &str, key: &str, body: Vec<u8>) -> Result<(), String> {
     }
 }
 
+/// Why [`KEEP`] keeps every record.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Keep {
+    /// The file is there.
+    There,
+    /// It could not be asked about. Said at every run: on a lamp at home this
+    /// would otherwise stay unseen for months.
+    Unknown(String),
+}
+
+impl Keep {
+    /// Only "not found" lets the two weeks go on.
+    fn ask(path: &Path) -> Option<Self> {
+        match fs::symlink_metadata(path) {
+            Ok(_) => Some(Self::There),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+            Err(error) => Some(Self::Unknown(error.to_string())),
+        }
+    }
+}
+
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Ran {
     pub removed: usize,
     pub left: usize,
+    /// Set when [`KEEP`] stopped the run: nothing was removed.
+    pub keep: Option<Keep>,
     /// Why a waiting forget could not be sent; nothing was removed then.
     pub forget_waits: Option<String>,
 }
@@ -128,9 +155,11 @@ pub fn run(
     let at = |path: &str| root.join(path.trim_start_matches('/'));
     let voice = at(VOICE);
     let mut ran = Ran::default();
-    if let Err(why) = forget(root, &voice.join(FORGET), send) {
-        ran.forget_waits = Some(why);
-        ran.left = records(&voice)?.len();
+    ran.keep = Keep::ask(&at(KEEP));
+    ran.forget_waits = forget(root, &voice.join(FORGET), send).err();
+    if ran.keep.is_some() || ran.forget_waits.is_some() {
+        // Only for the journal: a folder that cannot be read counts none.
+        ran.left = records(&voice).map_or(0, |records| records.len());
         return Ok(ran);
     }
     for (path, folder) in records(&voice)? {

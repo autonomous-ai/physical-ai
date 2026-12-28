@@ -2014,15 +2014,27 @@ fn old_talks() -> Result<bool, Box<dyn std::error::Error>> {
         std::time::SystemTime::now(),
         &mut |url, key, body| runtime.block_on(old_talks::post(url, key, body.to_vec())),
     )?;
-    match ran.forget_waits {
+    match &ran.keep {
+        Some(old_talks::Keep::There) => eprintln!(
+            "pai-setup: old-talks: {} is there: no record of the old voice is removed",
+            old_talks::KEEP
+        ),
+        Some(old_talks::Keep::Unknown(why)) => eprintln!(
+            "pai-setup: old-talks: {} cannot be asked about ({why}): kept as if it were there, no record is removed",
+            old_talks::KEEP
+        ),
+        None => {}
+    }
+    match &ran.forget_waits {
         Some(why) => eprintln!(
             "pai-setup: old-talks: a forget still waits ({why}); none of the {} records is removed",
             ran.left
         ),
-        None => eprintln!(
+        None if ran.keep.is_none() => eprintln!(
             "pai-setup: old-talks: {} of the old voice's records removed, {} kept",
             ran.removed, ran.left
         ),
+        None => {}
     }
     Ok(true)
 }

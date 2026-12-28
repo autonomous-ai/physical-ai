@@ -197,6 +197,62 @@ fn a_waiting_forget_goes_out_first_and_without_a_network_nothing_is_removed() {
 }
 
 #[test]
+fn with_the_keep_file_nothing_is_removed_and_it_is_asked_at_each_run() {
+    let mut lamp = Lamp::new();
+    lamp.session(&format!("sessions/{OLD_RUN}"), 40);
+    lamp.put("first-output/first-output-1-1.jsonl", "heard", 40);
+    lamp.put("keep-talks", "", 40);
+    let ran = lamp.run(true);
+    assert_eq!((ran.removed, ran.left, ran.keep), (0, 2, Some(Keep::There)));
+    assert!(!lamp.done());
+    fs::remove_file(lamp.voice("keep-talks")).unwrap();
+    // A link to nowhere is there all the same.
+    symlink("/no/such/file", lamp.voice("keep-talks")).unwrap();
+    assert_eq!(lamp.run(true).keep, Some(Keep::There));
+    // Really not there: the two weeks go on.
+    fs::remove_file(lamp.voice("keep-talks")).unwrap();
+    let ran = lamp.run(true);
+    assert_eq!((ran.removed, ran.keep), (2, None));
+}
+
+#[test]
+fn a_keep_file_that_cannot_be_asked_about_keeps_every_record_and_says_so_each_run() {
+    let mut lamp = Lamp::new();
+    // A broken folder: the voice's folder is a plain file, so asking fails
+    // and not with "not found".
+    fs::create_dir_all(lamp.at("/var/lib/pai")).unwrap();
+    fs::write(lamp.at(VOICE), "").unwrap();
+    for _ in 0..2 {
+        let ran = lamp.run(true);
+        assert!(matches!(ran.keep, Some(Keep::Unknown(_))), "{ran:?}");
+        assert_eq!(ran.removed, 0);
+        assert!(!lamp.done());
+    }
+}
+
+#[test]
+fn no_right_to_ask_for_the_keep_file_keeps_every_record() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut lamp = Lamp::new();
+    let record = format!("sessions/{OLD_RUN}");
+    lamp.session(&record, 40);
+    let mode =
+        |mode| fs::set_permissions(lamp.voice(""), fs::Permissions::from_mode(mode)).unwrap();
+    mode(0o000);
+    // Root may ask whatever the mode says.
+    let barred = fs::symlink_metadata(lamp.voice("keep-talks"))
+        .is_err_and(|error| error.kind() == io::ErrorKind::PermissionDenied);
+    let ran = run(lamp.root.path(), lamp.now, &mut |_, _, _| Ok(()));
+    mode(0o700);
+    if barred {
+        let ran = ran.unwrap();
+        assert!(matches!(ran.keep, Some(Keep::Unknown(_))), "{ran:?}");
+        assert!(lamp.voice(&record).exists());
+    }
+    lamp.sent.clear();
+}
+
+#[test]
 fn a_forget_that_cannot_be_read_keeps_every_record() {
     let mut lamp = Lamp::new();
     lamp.session(&format!("sessions/{OLD_RUN}"), 40);
