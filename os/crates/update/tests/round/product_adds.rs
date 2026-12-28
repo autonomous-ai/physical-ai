@@ -2368,3 +2368,89 @@ fn the_old_voices_guard_is_not_taken_for_a_persons_mute() {
             .exists()
     );
 }
+
+/// The disk as a cut between keeping the way back and clearing the journal
+/// leaves it, before or after the state was saved.
+fn cut_as_the_switch_was_kept(lamp: &Lamp, state_saved: bool) {
+    let way: serde_json::Value =
+        serde_json::from_slice(&fs::read(lamp.records().join("way-back.json")).unwrap()).unwrap();
+    fs::write(
+        lamp.records().join("journal.json"),
+        way["journal"].to_string(),
+    )
+    .unwrap();
+    // The old voice's links go only after the journal.
+    put(lamp, OLD_LINK, "");
+    if !state_saved {
+        let path = lamp.records().join("state.json");
+        let mut state: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        state["installed"] = way["installed"].clone();
+        state.as_object_mut().unwrap().remove("old_voice");
+        fs::write(path, state.to_string()).unwrap();
+    }
+}
+
+#[test]
+fn a_cut_between_keeping_the_way_back_and_clearing_the_journal_puts_the_switch_back() {
+    for state_saved in [false, true] {
+        let mut lamp = switched_from_the_old_voice();
+        let before = lamp.state();
+        assert_eq!(before["installed"]["sequence"], 2);
+        cut_as_the_switch_was_kept(&lamp, state_saved);
+        let outcome = lamp.round();
+        assert!(
+            matches!(outcome, Outcome::RolledBack { sequence: 2, .. }),
+            "{state_saved}: {outcome:?} {:?}",
+            lamp.said
+        );
+        let state = lamp.state();
+        assert_ne!(state["installed"]["sequence"], 2, "{state_saved}: {state}");
+        assert!(state["old_voice"].is_null(), "{state}");
+        assert!(!way_back(&lamp));
+        assert!(!lamp.records().join("journal.json").exists());
+        assert!(lamp.root.join(OLD_LINK).symlink_metadata().is_ok());
+        assert!(old_files_are_there(&lamp));
+        assert!(
+            !lamp
+                .root
+                .join("etc/systemd/system/pai-hear.service")
+                .exists()
+        );
+        assert!(!lamp.root.join(YIELD).exists());
+    }
+}
+
+#[test]
+fn a_put_back_that_cannot_write_keeps_its_record_and_is_finished_later() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut lamp = switched_from_the_old_voice();
+    next_boot(&lamp);
+    new_voice_dies(&mut lamp);
+    let wants = lamp.root.join("etc/systemd/system/pai.target.wants");
+    let mode = |mode| fs::set_permissions(&wants, fs::Permissions::from_mode(mode)).unwrap();
+    mode(0o555);
+    let outcome = lamp.round();
+    mode(0o755);
+    assert!(
+        lamp.records().join("journal.json").exists(),
+        "{outcome:?} {:?}",
+        lamp.said
+    );
+    assert!(way_back(&lamp));
+    let outcome = lamp.round();
+    assert!(
+        matches!(outcome, Outcome::RolledBack { sequence: 2, .. }),
+        "{outcome:?} {:?}",
+        lamp.said
+    );
+    assert!(!way_back(&lamp));
+    assert!(!lamp.records().join("journal.json").exists());
+    assert!(lamp.root.join(OLD_LINK).symlink_metadata().is_ok());
+    assert!(
+        !lamp
+            .root
+            .join("etc/systemd/system/pai-hear.service")
+            .exists()
+    );
+}
