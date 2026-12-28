@@ -228,7 +228,7 @@ cp "$REPO/os/crates/update/src/install.rs" "$G/os/crates/update/src/"
 mkdir -p "$G/os/crates/skills/src/core_agent"
 cp -R "$REPO/os/crates/skills/src/core_agent/briefs" "$G/os/crates/skills/src/core_agent/"
 git -C "$REPO" archive HEAD skills ':(exclude,glob)skills/*/tests/**' | tar -x -C "$G"
-echo junk >"$G/skills/startle/._x" && echo junk >"$G/skills/startle/.DS_Store"
+echo junk >"$G/skills/faq/._x" && echo junk >"$G/skills/faq/.DS_Store"
 git -C "$G" init -q && git -C "$G" add -A && git -C "$G" -c user.name=t -c user.email=t@t commit -qm t
 # A Mac's tar reads a `._x` entry as metadata for the next file and stops (Fourteen on #3184):
 # a stand-in tar that fails to unpack any archive holding one, as macOS bsdtar does.
@@ -243,8 +243,8 @@ chmod +x "$T/bin/tar"
 mkdir -p "$T/fromrepo"
 out=$(PATH=$T/bin:$PATH "$G/os/deploy/sync-skills.sh" --apply --dir "$T/fromrepo" --state-dir "$S" 2>&1); code=$?
 rm "$T/bin/tar"
-check "a source tree with ._x syncs through a Mac's tar" '[[ $code -eq 0 && -f $T/fromrepo/startle/skill.toml ]]'
-check "a source tree's ._x and .DS_Store are not carried" '[[ ! -e $T/fromrepo/startle/._x && ! -e $T/fromrepo/startle/.DS_Store ]]'
+check "a source tree with ._x syncs through a Mac's tar" '[[ $code -eq 0 && -f $T/fromrepo/faq/skill.toml ]]'
+check "a source tree's ._x and .DS_Store are not carried" '[[ ! -e $T/fromrepo/faq/._x && ! -e $T/fromrepo/faq/.DS_Store ]]'
 
 # The defaults follow the lamp's layout (Reviewer 4 on #11593). A lamp not yet moved has only the
 # old OS's folders: written there, its `on` read there, and the new folder never made (the move
@@ -254,7 +254,7 @@ mkdir -p "$R/var/lib/lampOS/skills" "$R/var/lib/lampos-skills-state"
 echo bedtime-morning >"$R/var/lib/lampos-skills-state/on"
 out=$(SYNC_SKILLS_ROOT=$R "$SYNC" --rev 43db5a8f15^ --apply 2>&1); code=$?
 check "a lamp not yet moved is said so" '[[ $code -eq 0 && $out == *"this lamp is not yet moved"* ]]'
-check "a lamp not yet moved gets its skills in the old OS's folder" '[[ -f $R/var/lib/lampOS/skills/startle/skill.toml ]]'
+check "a lamp not yet moved gets its skills in the old OS's folder" '[[ -f $R/var/lib/lampOS/skills/faq/skill.toml ]]'
 check "a lamp not yet moved gets no new skills folder" '[[ ! -e $R/var/lib/pai ]]'
 check "a lamp not yet moved has on read from the old OS's state" '[[ $out == *"kept on: bedtime-morning (named in $R/var/lib/lampos-skills-state/on"* ]]'
 # A moved lamp: the new folders, even with the old ones still there.
@@ -262,7 +262,7 @@ R=$T/root-moved
 mkdir -p "$R/var/lib/pai/skills" "$R/var/lib/pai-skills-state" "$R/var/lib/lampOS/skills"
 out=$(SYNC_SKILLS_ROOT=$R "$SYNC" --apply 2>&1); code=$?
 check "a moved lamp is said so" '[[ $code -eq 0 && $out == *"this lamp is moved to the new names"* ]]'
-check "a moved lamp gets its skills in the new folder" '[[ -f $R/var/lib/pai/skills/startle/skill.toml && ! -e $R/var/lib/lampOS/skills/startle ]]'
+check "a moved lamp gets its skills in the new folder" '[[ -f $R/var/lib/pai/skills/faq/skill.toml && ! -e $R/var/lib/lampOS/skills/faq ]]'
 # Neither folder: refused, nothing made.
 R=$T/root-none
 mkdir -p "$R"

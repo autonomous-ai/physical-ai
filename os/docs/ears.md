@@ -192,8 +192,7 @@ Taken: level and onset now; a classifier only when a behaviour needs one.
   in general: one half hour with people (above) separated the owner at the
   desk from people farther off, and not from someone at the desk talking to
   someone else.
-- Any reaction: Expression's startle (#2822, played from an installed
-  skill's file) and Mood read `ears/sudden`, and `pai-world` tells a short one to the stream as
+- Any reaction: Expression's startle and Mood read `ears/sudden`, and `pai-world` tells a short one to the stream as
   `sudden_sound` on `world/events` (0.106).
 - The thresholds: chosen, then to be set from what the lamp hears in the
   office.

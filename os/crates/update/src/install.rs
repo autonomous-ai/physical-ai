@@ -322,9 +322,6 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // lamp-52e6 with the lead, 20 Oct 11:35, read it as unwell, not broken.
     "not-feeling-well",
     "prepare-unplug",
-    // The startle (#2822): Expression's glance at a sudden sound, its move
-    // read from this skill's file when Expression starts.
-    "startle",
     // Sit back (#3694, #5208): V1's posture reminder brought back, a core
     // skill since its played check with a person on lamp-9adf (4 Nov). It
     // shares the wellbeing nudges' function, in no budget.
@@ -527,8 +524,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     // Core skill #1674 is installed but not advertised until LAMP_UNPLUG=on (set in the product, #5747).
     skill_file!("prepare-unplug", "skill.toml"),
     skill_file!("prepare-unplug", "SKILL.md"),
-    skill_file!("startle", "skill.toml"),
-    skill_file!("startle", "SKILL.md"),
     skill_file!("sit-back", "skill.toml"),
     skill_file!("sit-back", "SKILL.md"),
     skill_file!("sit-back", "agent.toml"),

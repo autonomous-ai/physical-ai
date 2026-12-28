@@ -236,9 +236,8 @@ or cues at most once a run. Its `[[do]]` steps all start together, never one
 after another: a light's `for` holds that light and does not wait. Colours in
 turn are a light show (`show`), or a `task` step's code.
 
-**The lamp's own tables.** `[unplug]` and `[startle]`
-need a core grant (`prepare_unplug`, `startle`), so only a
-`kind = "core"` skill may have them. `[limits]` (needs `output_limits`),
+**The lamp's own tables.** `[unplug]` needs a core grant
+(`prepare_unplug`), so only a `kind = "core"` skill may have it. `[limits]` (needs `output_limits`),
 `[news]` (with its `say = { from = "tasks" }`) are used
 only by the lamp's own skills today. Each is checked by the part that reads
 it, and the schema doesn't look inside them. They aren't part of the public
@@ -498,7 +497,7 @@ Format 1 also has, beyond the protocol's six:
 - `say = "quoted"`: an add-on's grant only, with `propose` naming `say`, for a proposed say's words;
 - `propose`: an add-on's acts;
 - `services`: a read step's linked service, as `"read"` ("Reading a linked service", above); for a skill the agent does by its `page`, the accounts its work reads in, or with `"write"` changes too, each change once the person said yes to it (contracts [0.311](contract/0.311.md) and [0.328](contract/0.328.md));
-- `core`: `own_move`, `prepare_unplug` and `startle`, for core skills only.
+- `core`: `own_move` and `prepare_unplug`, for core skills only.
 
 ### The gaps
 
