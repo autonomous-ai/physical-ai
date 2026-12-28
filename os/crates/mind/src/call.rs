@@ -246,6 +246,16 @@ impl Pause {
             && first.is_some_and(|first| same_words(first, words))
     }
 
+    /// How the first reader's words open at this pause, if with the lamp's name, for a line that ends in it with `words`,
+    /// the better ones: that reader is worse at the name.
+    fn named_first(&self, words: &str) -> Option<asked::Opening> {
+        let better = self.heard.again == Some(ReadAgain::Better)
+            && same_words(self.heard.words.as_deref().unwrap_or_default(), words);
+        let first = self.readings[0].as_ref().filter(|_| better && !self.over)?;
+        let opening = asked::opening_at(first.words.as_deref()?, first.words_before_name);
+        (opening.names && !opening.mention).then_some(opening)
+    }
+
     /// The final line can repeat the first reading while the second one is on
     /// its way. Keep the reply already begun for that second reading too.
     fn answered_words(&self, end: &HearingLine) -> bool {
@@ -1526,6 +1536,8 @@ impl Call {
         };
         line.over = Some((heard.clone(), until_us));
         line.better_comes = heard.again == Some(ReadAgain::Coming);
+        // A name that the first reader had at this very pause stands, though the end has the better words alone.
+        let named_first = pause.as_ref().and_then(|pause| pause.named_first(words));
         line.better_known |=
             line.better_comes && pause.as_ref().is_some_and(|p| p.read_better(words));
         // Removing the pause also keeps an answer still in flight from settling
@@ -1616,6 +1628,11 @@ impl Call {
             }
             (None, None) => line.opening = asked::opening_at(words, heard.words_before_name),
         }
+        if let Some(first) = named_first
+            && line.asked.is_none()
+        {
+            line.opening = first;
+        }
         self.was_another_name(index);
         self.nobody_can_say(index, now_us);
     }
@@ -1646,6 +1663,8 @@ impl Call {
             && same_words(over.words.as_deref().unwrap_or_default(), words)
         {
             *over = heard.clone();
+            // The better reader may know better what was said before the name.
+            line.opening = asked::opening_at(words, heard.words_before_name);
             return true;
         }
         line.answer = None;

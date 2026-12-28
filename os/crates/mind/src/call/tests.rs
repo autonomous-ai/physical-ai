@@ -782,6 +782,50 @@ fn the_better_words_take_no_name_back() {
     assert!(call.to_ask().is_empty());
 }
 
+/// The ear says such a line's end once, with the better words of its last pause. The name that only the first reader had there
+/// called it, and stands. With more said since, the end has its own words.
+#[test]
+fn a_name_the_first_reader_had_at_the_last_pause_stands() {
+    let better = "Hey, ma'am. What day is it?";
+    for (end, named) in [(better, true), ("Ma'am, what day is it now?", false)] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        for (words, again) in [
+            ("Hey Lamp, what day is it?", None),
+            (better, Some(ReadAgain::Better)),
+        ] {
+            let heard = HearingLine {
+                r#final: false,
+                until_us: Some(101 * S),
+                again,
+                ..final_line("l-1", words, 100 * S)
+            };
+            call.words(&heard, 101 * S + 200 * MS);
+        }
+        words(&mut call, "l-1", end, 102 * S);
+        let verdicts = call.take(102 * S);
+        let settled = verdicts.iter().find(|verdict| verdict.settled);
+        let why = settled.and_then(|verdict| verdict.called.why);
+        assert_eq!(why, named.then_some(CalledWhy::Name), "{end}");
+        assert_eq!(call.to_ask().is_empty(), named, "{end}");
+    }
+}
+
+/// The two readers have the same words, and only the better one knows that nothing was said before the name, which was
+/// clearly heard.
+#[test]
+fn the_same_words_with_nothing_before_the_name_are_called_by_it() {
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    call.heard(0.95, 100 * S, 0);
+    let words = "Look to your left, please.";
+    read_as(&mut call, words, true, ReadAgain::Coming);
+    assert!(call.take(102 * S).iter().all(|said| !said.settled));
+    read_as(&mut call, words, false, ReadAgain::Better);
+    let told = settled_of(&mut call, 102 * S);
+    assert_eq!(told.called.why, Some(CalledWhy::Name));
+}
+
 /// The better words were there at the pause the line ended at: nobody is asked about the first ones again, unless whoever
 /// reads the line better is gone.
 #[test]
