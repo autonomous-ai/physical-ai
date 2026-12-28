@@ -1,0 +1,10 @@
+let go at the first look: 4 of 40. Of the other 36, spoken into by
+
+| | 0.9 s | 1.4 s | 1.9 s | 2.4 s | 2.9 s | 3.4 s | 3.9 s | 4.4 s | 4.9 s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| today | 0 | 1 | 1 | 3 | 3 | 7 | 8 | 8 | 12 |
+| **the mend** | 2 | 3 | 3 | 4 | 4 | 8 | 9 | 9 | 13 |
+
+spoken into: Maybe we could. (sound 25; today 3.9 s ask; the mend 3.9 s ask) · Not the left one but the. (sound 40; today 4.9 s ask; the mend 4.9 s ask) · Switch the light off when. (sound 10; today 1.4 s ask; the mend 1.4 s ask) · Tell me when it's. (sound 10; today 3.4 s ask; the mend 3.4 s ask) · Tonight we're having pasta with. (sound 22; today 4.9 s ask; the mend 4.9 s ask) · Hey Lamp, cancel the timer that I. (sound 27; today 4.9 s ask; the mend 4.9 s ask) · All I wanted to know is whether. (sound 13; today 3.4 s ask; the mend 3.4 s ask) · Let me know as soon as. (sound 4; today 2.4 s ask; the mend 0.9 s done, afresh) · Hey Lamp, it's too dark in here to. (sound 38; today 2.4 s ask; the mend 2.4 s ask) · I'd rather have the blue light than. (sound 26; today 4.9 s ask; the mend 4.9 s ask) · Hey Lamp, how do you say in Japanese that you. (sound 94; today not; the mend 0.9 s done, afresh) · Was that the sound of. (sound 6; today 3.4 s ask; the mend 3.4 s ask) · I don't think it's what he. (sound 30; today 3.4 s ask; the mend 3.4 s ask)
+
+641 calls, 0 asked twice
