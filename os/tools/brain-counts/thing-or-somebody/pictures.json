@@ -1,0 +1,104 @@
+{
+ "from": "Wikimedia Commons, the Wikitongues recordings, CC BY-SA 4.0; who recorded each stands on its page there. Stills of a second, for this count alone.",
+ "stills": [
+  {
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/26/WIKITONGUES-_Chengxi_speaking_Hanghzounese.webm/960px-seek%3D{at}-WIKITONGUES-_Chengxi_speaking_Hanghzounese.webm.jpg",
+   "at": [
+    12,
+    34
+   ],
+   "sha256": [
+    "a162131e6735709d15b064caf65c1fd555e621af52f006166ea353d350160fd6",
+    "48fbaaebdab0463b2f7efaa81dda65cecc8395705728f55cde26420b711afd16"
+   ]
+  },
+  {
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/16/WIKITONGUES-_Gerard_speaking_Bildts.webm/960px-seek%3D{at}-WIKITONGUES-_Gerard_speaking_Bildts.webm.jpg",
+   "at": [
+    12,
+    34
+   ],
+   "sha256": [
+    "99b2120841a68c713aee4516ccc4446d2766b32ed574b0cd17aa35b68c84300f",
+    "728c1a533068c791e595a23af64a86b96aa19d1e18befca4348a1d01fc942f5b"
+   ]
+  },
+  {
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/10/WIKITONGUES-_Hanbid_speaking_Korean.webm/960px-seek%3D{at}-WIKITONGUES-_Hanbid_speaking_Korean.webm.jpg",
+   "at": [
+    12,
+    34
+   ],
+   "sha256": [
+    "30f36533fc19f87cf97ff083878f20eeb095bd936ac549627dea8fe9a9d87859",
+    "8c9896765d4e58ea1b0fb6998685e94655b086359a5bd9fec9a9e6c8179a259c"
+   ]
+  },
+  {
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8d/WIKITONGUES-_Jacopo_speaking_Lombard.webm/960px-seek%3D{at}-WIKITONGUES-_Jacopo_speaking_Lombard.webm.jpg",
+   "at": [
+    12,
+    34
+   ],
+   "sha256": [
+    "dfd4b8485eec9ed9ccc0a705c531f27c0353262c5aa7b6e7e28a72074f999efd",
+    "e228bbeb1aae02ef741d024c57914e92c51bb57ac1afd6bfd671859af25d7c3f"
+   ]
+  },
+  {
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/28/WIKITONGUES-_John_speaking_Armenian.webm/960px-seek%3D{at}-WIKITONGUES-_John_speaking_Armenian.webm.jpg",
+   "at": [
+    12,
+    34
+   ],
+   "sha256": [
+    "22361f04d2be325fff9a1ed5997f5067264e1cf2d0c95ce5cf7d47c27685a3f0",
+    "a30113c5b7c92e6ce747fce807b48ed9ad390edd488bb48ffe4d0cfdf269ebc3"
+   ]
+  },
+  {
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a3/WIKITONGUES-_Keshav_speaking_Maithili.webm/960px-seek%3D{at}-WIKITONGUES-_Keshav_speaking_Maithili.webm.jpg",
+   "at": [
+    12,
+    34
+   ],
+   "sha256": [
+    "4de26714958a7e7cf817c185603734505a569ed0b6c282f5e6bc69bbf8449f42",
+    "b2476889f0e04ead5503a1c6d1289014900b207d5c4ed2c2d5785c2eb16792e4"
+   ]
+  },
+  {
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e1/WIKITONGUES-_Kumudini_speaking_Kannada.webm/960px-seek%3D{at}-WIKITONGUES-_Kumudini_speaking_Kannada.webm.jpg",
+   "at": [
+    12,
+    34
+   ],
+   "sha256": [
+    "b3cadd30e858d14bfa8cc5d825b510258159a25feac4adc2c3b741f1fbd1f505",
+    "d6187d5c8052d9f4729662beaa16fb40bed51768b1adcdb73fb1f95747d21a83"
+   ]
+  },
+  {
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/86/WIKITONGUES-_Martin_speaking_Twents.webm/960px-seek%3D{at}-WIKITONGUES-_Martin_speaking_Twents.webm.jpg",
+   "at": [
+    12,
+    34
+   ],
+   "sha256": [
+    "e9cec996f092c97aa6e2790bed8a464793e98271cffad6fee4427e8c460abe29",
+    "f4ce4cfd58c15ef69cb6bd8b34afbbf82503c5b1ee4ea85d7705740e8bc31b9b"
+   ]
+  },
+  {
+   "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/15/WIKITONGUES-_Matteo_speaking_Lombard.webm/960px-seek%3D{at}-WIKITONGUES-_Matteo_speaking_Lombard.webm.jpg",
+   "at": [
+    12,
+    34
+   ],
+   "sha256": [
+    "04002f051e9d339508768da1e430c307da2f31939e8199a149c3eb4885181439",
+    "e970c8d72290878e014b9ccfefad74a84824d6245c276b241481c8c8740a2a5d"
+   ]
+  }
+ ]
+}
