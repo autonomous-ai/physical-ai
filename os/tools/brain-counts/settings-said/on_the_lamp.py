@@ -5,9 +5,10 @@
     on_the_lamp.py --facts RECORD...                         no model: how many answers are asked about, and which states the record has
     on_the_lamp.py --show said.jsonl                         no model: the words of those found, FOR PLAYED LISTS ALONE, never for people
     on_the_lamp.py --two [--from HH:MM] [--to HH:MM] RECORD...  no model: answers that switched two lasting things or more, by their names
-    on_the_lamp.py --out said.jsonl [--from HH:MM] [--to HH:MM] RECORD...
+    on_the_lamp.py --out said.jsonl [--day YYYY-MM-DD] [--from HH:MM] [--to HH:MM] RECORD...
+    on_the_lamp.py --try                                     no model: the two forms of RECORD, and that nothing read is no zero
 
-RECORD as in `../promised/promised.py` (Sounds), whose pairs of a line and its answer these are; it wants the states too: `speaker/volume`, `setup/voice`,
+RECORD: a played list's folder with `cases.jsonl`, or as in `../promised/promised.py` (Sounds), whose pairs of a line and its answer these are; it wants the states too: `speaker/volume`, `setup/voice`,
 `setup/language`, `consent/state`, `reports/state`. The model as there: LAMP_SENSOR_RELAY_BASE, LAMP_SENSOR_RELAY_KEY, TALK.
 
 `promised.py` goes by what was called, and four of nine it had missed were kept. Here the state decides: a short question names the setting that the answer says is
@@ -22,10 +23,12 @@ import argparse
 import bisect
 import collections
 import datetime
+import gzip
 import importlib.util
 import json
 import pathlib
 import re
+import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("promised", HERE.parent / "promised/promised.py")
@@ -92,17 +95,84 @@ def around(kept, begun, ended):
     return value(first), value(last), last > first
 
 
+def rows(name):
+    """As [`P.rows`]; of a played list what each of its cases kept from the bus, once."""
+    path = next((one for one in (pathlib.Path(name) / "cases.jsonl", pathlib.Path(name) / "cases.jsonl.gz") if one.exists()), None)
+    if path is None:
+        yield from P.rows(name)
+        return
+    had = set()
+    with (gzip.open if path.suffix == ".gz" else open)(path, "rt", encoding="utf-8") as cases:
+        for case in map(json.loads, filter(str.strip, cases)):
+            for one in case.get("events") or []:
+                key = (one.get("at"), one.get("t"), json.dumps(one.get("b"), sort_keys=True))
+                if one.get("t") in P.TOPICS and isinstance(one.get("b"), dict) and key not in had:
+                    had.add(key)
+                    yield one["at"], one["t"], one["b"]
+
+
+def read(names):
+    """All of them in order. With no line and no answer in it, nothing was read, and that is no result."""
+    told = sorted((row for name in names for row in rows(name)), key=lambda one: one[0])
+    has = collections.Counter(topic for _, topic, _ in told)
+    print("read: " + (", ".join(f"{topic} {count}" for topic, count in has.most_common()) or "nothing"))
+    for topic in ("hearing/line", "voice/line", "mind/decision"):
+        if not has[topic]:
+            raise SystemExit(f"NO RESULT: not one {topic} in what was read. Is it the right folder?")
+    unsaid = [name for name, (topic, _) in STATES.items() if not has[topic]]
+    if unsaid:
+        print("of these nothing was told in it, so nobody can say whether they changed: " + ", ".join(unsaid))
+    return told
+
+
+def try_out():
+    """A list's folder and a record's, each with one answer that turned it up, and one that only said so."""
+    events = []
+    for n, (they, lamp, volume) in enumerate((("Louder, please.", "Okay.", 70), ("And slower.", "I speak slower now.", None))):
+        at = 1_766_950_000_000 + n * 60_000
+        events += [(at, "hearing/line", {"line": f"l-{n}", "final": True, "words": they}), (at + 900, "voice/line", {"line": f"v-{n}", "answers": f"l-{n}", "text": lamp})]
+        events.append((at + 950, "mind/decision", {"id": f"d-{n}", "cause": "line", "cause_id": f"l-{n}", "acts": []}))
+        if volume:
+            events.append((at + 800, "speaker/volume", {"volume": volume, "muted": False}))
+    with tempfile.TemporaryDirectory() as folder:
+        list_, record, empty = (pathlib.Path(folder) / name for name in ("list", "record", "empty"))
+        for one in (list_, record, empty):
+            one.mkdir()
+        lines = [{"at": at, "t": topic, "b": body} for at, topic, body in events]
+        # The next case began before the last one's bus was over: what both kept counts once.
+        (list_ / "cases.jsonl").write_text("".join(json.dumps({"id": str(n), "events": some}) + "\n" for n, some in enumerate((lines[:4], lines[2:]))))
+        (record / "day.1.jsonl").write_text("".join(json.dumps(one) + "\n" for one in lines))
+        assert read([list_]) == read([str(record)]) and len(read([list_])) == len(events)
+        kept = states(read([list_]))
+        answers = P.pairs(read([list_]))
+        assert [one["lamp"] for one in answers] == ["Okay.", "I speak slower now."]
+        assert around(kept["volume"], events[0][0], answers[0]["at"]) == ("not told", [70, False], True)
+        assert around(kept["volume"], answers[1]["at"], answers[1]["at"])[2] is False
+        try:
+            read([str(empty)])
+        except SystemExit as said_so:
+            assert "NO RESULT" in str(said_so)
+        else:
+            raise AssertionError("an empty folder passed for a result")
+    print("ok")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--judge", action="store_true")
     parser.add_argument("--facts", action="store_true")
     parser.add_argument("--show")
     parser.add_argument("--two", action="store_true")
+    parser.add_argument("--try", dest="tries", action="store_true")
+    parser.add_argument("--day")
     parser.add_argument("--from", dest="begins", default="00:00")
     parser.add_argument("--to", dest="ends", default="24:00")
     parser.add_argument("--out")
     parser.add_argument("records", nargs="*")
     args = parser.parse_args()
+    if args.tries:
+        P.TOPICS = (*P.TOPICS, *{topic for topic, _ in STATES.values()})
+        return try_out()
     if args.judge:
         right = collections.Counter()
         for want, they, lamp in KNOWN:
@@ -118,14 +188,14 @@ def main():
                 print(f"{one['line'][-10:]} | {one['says']} ({one['how']}) | {one['they']} | {one['lamp'][:200]} | {', '.join(one['with'] + one['back'])}")
         return
     P.TOPICS = (*P.TOPICS, *(["act/progress"] if args.two else []), "hearing/line", *{topic for topic, _ in STATES.values()})
-    told = sorted((row for name in args.records for row in P.rows(name)), key=lambda one: one[0])
+    told = read(args.records)
     kept = states(told)
     begun = {}
     for at, topic, body in told:
         if topic == "hearing/line" and body.get("line"):
             begun.setdefault(body["line"], at)
     clock = lambda at: datetime.datetime.fromtimestamp(at / 1000, P.ZONE).strftime("%d %H:%M:%S")
-    answers = [one for one in P.pairs(told) if args.begins <= clock(one["at"])[3:8] < args.ends]
+    answers = [one for one in P.pairs(told) if args.begins <= clock(one["at"])[3:8] < args.ends and args.day in (None, datetime.datetime.fromtimestamp(one["at"] / 1000, P.ZONE).strftime("%Y-%m-%d"))]
     if args.two:
         # What each line's acts switched, by the act's own end: a skill's name isn't in the decision.
         ends = collections.defaultdict(dict)
