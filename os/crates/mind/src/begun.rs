@@ -1289,6 +1289,10 @@ impl Mind {
             }
             tools.extend(crate::see::tool());
             tools.extend(acts::turn_skills(&read.turnable, &read.by_itself));
+            // Words of harm are answered in words of their own, whatever is done beside.
+            if !line.care && crate::once_done::offer(&mut tools, &read.settings) {
+                system.push_str(crate::once_done::TOLD);
+            }
             tools.extend(crate::app_phrases::functions(&read.phrases, &read.helps));
             // A call with nothing in it that can be read is offered nothing, below.
             if !(line.all_words().trim().is_empty() && left.open.is_empty()) {

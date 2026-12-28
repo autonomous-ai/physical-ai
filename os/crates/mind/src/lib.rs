@@ -44,6 +44,7 @@ pub mod model;
 pub mod moment;
 pub mod now;
 pub mod old_monitor;
+mod once_done;
 pub mod outcomes;
 pub mod owed;
 pub mod own;
@@ -2887,7 +2888,12 @@ impl Mind {
             // As the model asked them, which it is told them back as, and as the acts they are.
             // All of them: with only four taken, "cancel all of them" left the fifth timer running, and
             // the words before the calls had said they were gone.
-            let asked = calls;
+            let mut asked = calls;
+            // What they hear of each deed once it is done ([`once_done`]), unless the model has just said something. It never
+            // goes back into the call as that is told from here on: what was heard of it stands in the answer's own words,
+            // cut where they were cut, and the rest would pass for said.
+            let says = once_done::taken(&mut asked, &ask.tools);
+            let wrote = !answer.text[told..].trim().is_empty();
             let calls: Vec<Call> = asked
                 .iter()
                 .map(|call| acts::as_run(call.clone(), &skills))
@@ -2930,6 +2936,11 @@ impl Mind {
             if answer.forgot {
                 self.withhold_reply(answer, Withheld::Forgot);
             }
+            let heard = if wrote || looks || answer.forgot || answer.stopped.is_some() {
+                Vec::new()
+            } else {
+                once_done::true_now(says, &calls, &results)
+            };
             for act in &mut answer.acts[before..] {
                 act.looked_back = looks;
             }
@@ -2961,6 +2972,16 @@ impl Mind {
             // more is said.
             if let Some(stopped) = answer.stopped {
                 return stopped;
+            }
+            if !heard.is_empty() && self.newest.load(Ordering::SeqCst) == turn {
+                for say in &heard {
+                    let mut bits = answer.marks.push(say);
+                    bits.extend(answer.marks.finish());
+                    if !self.send_bits(answer, bits).await {
+                        return quiet::CUT;
+                    }
+                }
+                self.whole_so_far(answer, told).await;
             }
             // Its words of this round came after what the rounds before brought in, and told it. A look back's went
             // before it.
@@ -3006,7 +3027,11 @@ impl Mind {
                 if looked {
                     self.held.looked_back(&line.line);
                 }
-            } else if worded && written.is_empty() && acts::said_already(&calls, &results) {
+            } else if worded
+                && heard.is_empty()
+                && written.is_empty()
+                && acts::said_already(&calls, &results)
+            {
                 looks = !looked && looks_back(line, &ask, answer) && self.model.looks_back(&by);
                 if !looks {
                     return ended::WHOLE;
@@ -3056,6 +3081,9 @@ impl Mind {
                     || apps.iter().any(|app| app.function == call.name)
             }) {
                 ask.tools.clear();
+            }
+            if !heard.is_empty() {
+                ask.messages.push(once_done::heard_note(&heard));
             }
             if !written.is_empty() {
                 ask.messages.push(written_note(&written, &ask.tools));

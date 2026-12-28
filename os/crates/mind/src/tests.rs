@@ -8117,6 +8117,69 @@ async fn a_timer_is_the_schedules_act_never_a_skill() {
     assert!(model.asked()[0].tools.iter().any(|t| t == "set_timer"));
 }
 
+/// "Ten minutes, a bit less light, and what's seven times eight?": each deed carries what is said of it, heard once it is
+/// done; then the model is told what they heard and brings what else they asked, or leaves it at that. Not done, or so
+/// already, nobody hears it, and the model says what came. Words of its own beside the call stand alone, as before.
+#[tokio::test]
+async fn what_is_said_of_a_deed_is_heard_once_it_is_done() {
+    let light = json!({"to": "dimmer", "say": "[feel calm] There, a bit less."});
+    let timer = json!({"text": "tea", "seconds": 600, "say": "Ten minutes."});
+    let both = "There, a bit less. Ten minutes.";
+    for (went, effect, beside, then, heard, told) in [
+        (Went::Did, None, "", "[quiet]", both, true),
+        (
+            Went::Did,
+            None,
+            "",
+            "Fifty-six.",
+            "There, a bit less. Ten minutes. Fifty-six.",
+            true,
+        ),
+        (Went::Did, None, "Both, then.", "", "Both, then.", false),
+        (Went::Did, Some(Effect::Already), "", "Hm.", "Hm.", false),
+        (Went::Failed, None, "", "Hm.", "Hm.", false),
+    ] {
+        let stage = Stage {
+            settings: acts::settings(),
+            ..Stage::default()
+        }
+        .answering(ACT_CALL, Ok(json!({"ok": true})))
+        .ending(ACT_CALL, Duration::from_millis(5), went, None)
+        .having_changed(effect);
+        let words = Vec::from_iter((!beside.is_empty()).then_some(beside));
+        let turns = vec![
+            Turn::says(&words)
+                .calling("light", light.clone())
+                .calling("set_timer", timer.clone()),
+            Turn::says(&[then]),
+        ];
+        let (mind, model, _, stage) = acting(turns, stage);
+        let (_, out) = hear(&mind, line("l-71", "ten minutes, and less light")).await;
+        let out = out.concat();
+        let out: Vec<&str> = out.split_whitespace().collect();
+        assert_eq!(out.join(" "), heard, "{went:?} {effect:?} {then}");
+        let asked = model.asked();
+        assert!(asked[0].system.contains(crate::once_done::TOLD));
+        let again = asked.get(1).map(|ask| format!("{:?}", ask.messages));
+        let again = again.unwrap_or_default();
+        assert_eq!(
+            again.contains("they have just heard you say"),
+            told,
+            "{again}"
+        );
+        // Neither the program that does it nor the call as it is told from here on has the words.
+        for (_, _, body) in stage.asked() {
+            assert!(!body.to_string().contains("\"say\""), "{body}");
+        }
+        let did = mind.held.did_for(&["l-71".to_owned()]);
+        assert_eq!(did.len(), 2);
+        assert!(
+            did.iter().all(|(call, _)| call.args["say"].is_null()),
+            "{did:?}"
+        );
+    }
+}
+
 /// A key file that isn't there is named, by its path and the setting that
 /// names it, never by anything in it: on a guest with no account it took a
 /// source read to find (Bench M2 b on #11876).
