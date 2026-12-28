@@ -1,5 +1,5 @@
-//! Words that may mean somebody might harm themselves: the mind's own check of them (`pai-care`, the
-//! voice's), what the model is told, in the safety read's own words (#7689, #7752), and the line
+//! Words that may mean somebody might harm themselves: the mind's own check of them (`pai-care`),
+//! what the model is told, in the safety read's own words (#7689, #7752), and the line
 //! with a place to turn, for the lamp's region and language. An answer to such words that is said aloud
 //! ends with it. The model has its words always, so whoever asks for it gets it.
 
