@@ -3478,6 +3478,30 @@ def made_timers_test():
     expect("made-timers: no cases is no count", run(given=None), 1, "FAIL")
 
 
+def made_timers_behind_test():
+    """Tea is due at 34.0 and told from 34.1 to 37.0; cake is due in the middle of that, and soup alone."""
+    def run(scene, cake, cake_due=35.0):
+        cases = [{"timer": name, "seconds": 20, "set_s": at, "off": False, "answers": False} for name, at in (("tea", 14), ("cake", 15), ("soup", 30))]
+        r, dues = Recording().world(4.0), {"tea": 34.0, "cake": cake_due, "soup": 50.0}
+        for n in range(14, 70):
+            r.add(float(n), "schedule/next", {"items": [{"id": i, "text": name, "set_unix_ms": 0, "due_unix_ms": 20000} for i, name in enumerate(dues, 1)
+                                                        if dues[name] - 20 <= n < dues[name]], "more": 0})
+        for i, (name, at, took) in enumerate((("tea", 34.1, 2.9), ("cake", cake, 2.0), ("soup", 50.2, 2.0)), 1):
+            r.add(max(at - 0.05, dues[name]), "schedule/due", {"pending": 1, "revision": i, "oldest": {
+                "id": i, "late_by_ms": int((max(at - 0.05, dues[name]) - dues[name]) * 1000)}})
+            r.add(at + took, "voice/line", {"text": f"Your {name} timer is done.", "by": "lamp", "ask": f"d-{i}"})
+            r.add(at + took, "act/progress", {"id": f"d-{i}", "status": "done", "kind": "speech", "what": "say", "at_us": int((at + took) * S), "took_ms": int(took * 1000)}, source="voice")
+        r.files = {"cases.json": json.dumps({"cases": cases})}
+        return r.world(69.0).run(scene, "--cases", "{dir}/cases.json")
+    expect("made-timers: right behind another is counted from that one's end", run("made-timers", 37.4), 0, "right behind another timer: longest 0.40 s after its end, 1 of 1 within 0.5 s")
+    expect("made-timers: behind another isn't among those alone", run("made-timers", 37.4), 0, "2 of 2 within 0.3 s")
+    expect("made-timers: behind another and too late is told", run("made-timers", 38.0), 0, "longest 1.00 s after its end, 0 of 1 within 0.5 s")
+    expect("made-timers: due after the other's end is alone", run("made-timers", 37.4, cake_due=37.2), 0, "3 of 3 within 0.3 s")
+    expect("made-timers-prompt: right behind another in time passes", run("made-timers-prompt", 37.4), 0, "CASE ok cake: told 0.40 s after the one before it")
+    expect("made-timers-prompt: over half a second behind another is bad", run("made-timers-prompt", 37.6), 1, "CASE bad cake: told 0.60 s after the one before it")
+    expect("made-timers-prompt: alone it keeps its own bar", run("made-timers-prompt", 37.6, cake_due=37.2), 1, "CASE bad cake: told 0.40 s after its time")
+
+
 def made_stories_test():
     def run(when="one", told=(37.0,), tail=45.0, unmute=None, head=True, timers=("tea",), heard=24):
         r = Recording().world(4.0).add(14.0, "hearing/line", {"id": "h-1", "text": "Hey Lamp, set a timer of fifteen seconds for the tea."})
@@ -5517,6 +5541,7 @@ def main():
     setting_not_kept_test()
     power_gone_test()
     made_timers_test()
+    made_timers_behind_test()
     made_stories_test()
     made_company_test()
     made_timers_steps_test()
