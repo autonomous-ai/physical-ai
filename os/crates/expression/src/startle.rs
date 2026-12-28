@@ -1,23 +1,17 @@
-//! The startle (#2822): one glance at a sudden sound (`ears/sudden`). Its
-//! move is the startle skill's own (`skills/startle/skill.toml`,
-//! `[startle]`), read once when Expression starts; Expression still plays
-//! it as a reflex, within its own tick, because a startle answers within
-//! 200 ms or not at all. A catalogue's own sudden clip is never played
-//! ([`crate::Catalogue::from_json_naming`] drops it): there is no other
-//! startle than the skill's.
+//! The start: one glance at a sudden sound (`ears/sudden`), a reflex of the lamp's own. Its move is
+//! `startle.toml`, in the program: played within Expression's own tick, because a start answers
+//! within 200 ms or not at all. A catalogue's own sudden clip is never played
+//! ([`crate::Catalogue::from_json_naming`] drops it): there is no other.
 use crate::{Behaviour, Error, Keyframe, Trigger};
 use pai_msgs::{ActFrom, ActRequest, ActionKind, Drawn, DrawnMove, DrawnPath, StepAction, Voice};
 use serde::Deserialize;
-use std::{fs::File, io::Read, path::Path};
 
 /// The clip's name, as the engine reports it.
 pub const NAME: &str = "glance at a sound";
-/// Where the product installs the skill's file (`lamp-update`'s settings).
-pub const INSTALLED: &str = "/var/lib/pai/skills/startle/skill.toml";
-/// The most a skill's file may be.
-pub const MOST_FILE_BYTES: u64 = 64 * 1024;
+/// Its move, as it is written.
+pub const MOVE: &str = include_str!("../startle.toml");
 
-/// The skill's `[startle]`: the clip, but for what a startle always is (a
+/// The file's `[startle]`: the clip, but for what a startle always is (a
 /// `sudden` trigger, never repeated, held or carried into another state).
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -111,29 +105,14 @@ impl Startle {
     }
 }
 
-/// The skill file's other tables are pai-skills'; only `[startle]` is read.
 #[derive(Deserialize)]
-struct SkillFile {
-    startle: Option<Startle>,
+#[serde(deny_unknown_fields)]
+struct File {
+    startle: Startle,
 }
 
-/// The startle clip from a skill file's text.
+/// The clip as `text` has it ([`MOVE`]).
 pub fn parse(text: &str) -> Result<Behaviour, Error> {
-    let file: SkillFile =
-        toml::from_str(text).map_err(|error| Error(format!("startle skill: {error}")))?;
-    file.startle
-        .ok_or_else(|| Error("startle skill: no [startle]".into()))?
-        .checked()
-}
-
-/// The startle clip from the skill file at `path`, read within a bound.
-pub fn read(path: &Path) -> Result<Behaviour, Error> {
-    let mut text = String::new();
-    File::open(path)
-        .and_then(|file| file.take(MOST_FILE_BYTES + 1).read_to_string(&mut text))
-        .map_err(|error| Error(format!("{}: {error}", path.display())))?;
-    if text.len() as u64 > MOST_FILE_BYTES {
-        return Err(Error(format!("{}: over 64 KiB", path.display())));
-    }
-    parse(&text)
+    let file: File = toml::from_str(text).map_err(|error| Error(format!("the start: {error}")))?;
+    file.startle.checked()
 }

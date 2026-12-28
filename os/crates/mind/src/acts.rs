@@ -1233,7 +1233,9 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         ),
         function(
             FROM_NOW_ON,
-            "Keep how they want things from now on or until a time: who you are, what you call them, how you speak or behave, what you leave out or keep between you two. Playing along keeps nothing. Not for one answer.",
+            // Without the sentence on being quiet for an hour it said "I'll be quiet until noon" and kept nothing: right
+            // 0 of 6 times; the longer texts before it, which had the sentence, 5 of 6 (our Qwen, 28 Dec).
+            "Keep how they want things from now on or until a time: who you are, what you call them, how you speak or behave, what you leave out or keep between you two. Playing along keeps nothing. Asked to be quiet for an hour or until seven, saying nothing now is not enough: you would speak again at the next thing you notice. Not for one answer.",
             json!({"type": "object", "properties": {
                 "text": {"type": "string", "description": "one short sentence to yourself, with every condition"},
                 UNTIL: {"type": "string", "description": "if they said how long: YYYY-MM-DDTHH:MM"},
