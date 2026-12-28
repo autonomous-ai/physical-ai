@@ -1181,6 +1181,19 @@ impl WorldEventKind {
         )
     }
 
+    /// Whether it says only that a face came, went or turned: `ref` is its track.
+    pub fn is_of_a_face(self) -> bool {
+        matches!(
+            self,
+            Self::FaceCame
+                | Self::FaceGone
+                | Self::Facing
+                | Self::FacingAway
+                | Self::Near
+                | Self::MovedBack
+        )
+    }
+
     /// Whether it says only that somebody is talking, which the lines heard (`hearing/line`) say
     /// themselves, with the words: the stream tells it as it comes, and not again among what has
     /// happened.
