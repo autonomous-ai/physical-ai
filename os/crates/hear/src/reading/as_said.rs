@@ -99,6 +99,11 @@ impl AsSaid {
         self.first.is_asked() || self.had.is_some()
     }
 
+    /// Until when it is waited for at the pause it was asked about last.
+    pub fn by(&self) -> Instant {
+        self.first.asked + LAST_WORDS
+    }
+
     pub fn over(self) {
         self.first.over();
     }

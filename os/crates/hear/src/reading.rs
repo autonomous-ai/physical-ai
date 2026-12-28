@@ -437,29 +437,29 @@ pub async fn read(
                     whole.address.write(text, words.each())
                 };
                 let nothing = (Read::Failed, None, None);
-                    tokio::select! {
-                        went = as_said.said(&sound, &better) => match went {
-                            Went::Read(_, Read::Words(words), of_two) => {
-                                as_said.over();
-                                (Read::Words(words), of_two, None)
-                            }
-                            // It says no more of it.
-                            Went::Read(..) | Went::Lost => {
-                                whole_reads.join_next().await.and_then(Result::ok).unwrap_or(nothing)
-                            }
-                        },
-                        Some(Ok(read)) = whole_reads.join_next() => {
-                            if read.0 != Read::Failed {
-                                return read;
-                            }
-                            // Only this one is left, and not for longer than last words are waited for.
-                            let last = tokio::time::timeout(LAST_WORDS, as_said.said(&sound, &better));
-                            match last.await {
-                                Ok(Went::Read(_, words @ Read::Words(_), of_two)) => (words, of_two, None),
-                                _ => read,
-                            }
+                tokio::select! {
+                    went = as_said.said(&sound, &better) => match went {
+                        Went::Read(_, Read::Words(words), of_two) => {
+                            as_said.over();
+                            (Read::Words(words), of_two, None)
                         }
+                        // It says no more of it.
+                        Went::Read(..) | Went::Lost => {
+                            whole_reads.join_next().await.and_then(Result::ok).unwrap_or(nothing)
+                        }
+                    },
+                read = whole_reads.join_next() => {
+                    let read = read.and_then(Result::ok).unwrap_or(nothing);
+                    if matches!(read.0, Read::Words(_)) {
+                        return read;
                     }
+                    // It has none, or failed: the live one may still have some, within the time it was given at the pause.
+                    match timeout_at(as_said.by(), as_said.said(&sound, &better)).await {
+                        Ok(Went::Read(_, words @ Read::Words(_), of_two)) => (words, of_two, None),
+                        _ => read,
+                    }
+                }
+                }
             });
         } else {
             as_said.over();
@@ -1267,6 +1267,36 @@ mod tests {
                 words(all),
             ),
             (
+                "the whole one is empty",
+                "200 OK",
+                0,
+                LIVE,
+                Then::Stays,
+                false,
+                &["Hey Lamp,", all],
+                words(all),
+            ),
+            (
+                "the whole one is empty, and it is over",
+                "200 OK",
+                0,
+                LIVE,
+                Then::Stays,
+                true,
+                &["Hey Lamp,"],
+                words(all),
+            ),
+            (
+                "neither, and the whole one fails late",
+                "503 Busy",
+                1_250,
+                &["Hey Lamp,"],
+                Then::Hangs,
+                true,
+                &["Hey Lamp,"],
+                Read::Failed,
+            ),
+            (
                 "neither",
                 "503 Busy",
                 0,
@@ -1277,7 +1307,12 @@ mod tests {
                 Read::Failed,
             ),
         ] {
-            let best = serde_json::json!({"transcript": "read whole"});
+            let heard = if what.contains("empty") {
+                ""
+            } else {
+                "read whole"
+            };
+            let best = serde_json::json!({"transcript": heard});
             let whole = answer_after(status, best, after_ms).await;
             let live = Live {
                 at_pauses: Some(self::live(&["Amen", "what is"], Then::Stays).await),
@@ -1315,7 +1350,9 @@ mod tests {
             let ((better, mut told), read) = tokio::join!(speaks, reads);
             let (_, mut ahead) = read.expect("the line's sound");
             // Nobody waits for ever.
-            let read = tokio::time::timeout(LAST_WORDS * 2, ahead.join_next()).await;
+            // The live one was given its time at the pause, and gets none beyond that when the whole one fails late.
+            let most = Duration::from_millis(after_ms.max(1_000) + 400);
+            let read = tokio::time::timeout(most, ahead.join_next()).await;
             let read = read.expect(what).unwrap().unwrap().0;
             assert_eq!(
                 (better, read),

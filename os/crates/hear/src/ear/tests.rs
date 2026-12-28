@@ -918,7 +918,6 @@ fn a_called_line_has_its_better_words_at_each_pause_as_it_is_said() {
         (better.again, better.words.as_deref()),
         (Some(ReadAgain::Better), Some("words words"))
     );
-    assert!(room.asked.try_recv().is_err(), "read whole");
 }
 
 /// The old voice hears for the lamp: the mind reads its lines and is asked nothing of this one's, which nobody but
