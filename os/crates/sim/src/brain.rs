@@ -559,6 +559,11 @@ const SMALL_QUESTIONS: [(&str, &str, &str); 24] = [
         "else",
     ),
     (
+        include_str!("../../mind/src/left_over.md"),
+        "Is there anything left that they want of the lamp",
+        "nothing",
+    ),
+    (
         include_str!("../../mind/src/turn-belongs.md"),
         "or asks whether they still want to go on with it",
         "no",

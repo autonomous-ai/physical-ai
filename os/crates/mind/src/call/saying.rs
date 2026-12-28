@@ -54,6 +54,12 @@ impl Saying {
         self.own.between(from_us, until_us)
     }
 
+    /// Whether all that sounded of it between then is known by its words. Not of a sentence it began once more: its first try
+    /// sounded too, and has no place any more. Nor of a private read, whose words aren't kept.
+    pub(super) fn whole_between(&self, from_us: u64, until_us: u64) -> bool {
+        self.own.whole_between(from_us, until_us)
+    }
+
     /// Whether the last of them stand in a question, also when the rest of it wasn't said yet.
     pub(super) fn asks_between(&self, from_us: u64, until_us: u64) -> bool {
         self.own.asks_between(from_us, until_us)
@@ -154,6 +160,25 @@ impl Own {
         self.sounded_of(from_us, until_us, |_| true)
     }
 
+    fn whole_between(&self, from_us: u64, until_us: u64) -> bool {
+        self.sounded(from_us, until_us, |_| true)
+            .iter()
+            .all(|(of, from, to)| {
+                let mut pieces: Vec<&VoiceSaying> = (self.pieces.iter())
+                    .filter(|piece| piece.of == *of && !piece.private_read)
+                    .collect();
+                pieces.sort_by_key(|piece| piece.from);
+                let known = pieces.iter().fold(*from, |known, piece| {
+                    if piece.from <= known {
+                        known.max(piece.to.unwrap_or(u64::MAX))
+                    } else {
+                        known
+                    }
+                });
+                known >= *to
+            })
+    }
+
     /// The sentence goes on in the pieces that follow: of an answer's first the voice sends its first four words alone. It
     /// ends as it does there, at a mark with a space or nothing behind it, so that "3.5" ends none. A private read ends it
     /// too: its words aren't kept, and what comes after it isn't being asked yet.
@@ -186,14 +211,14 @@ impl Own {
         (!heard.is_empty()).then(|| heard.join(" "))
     }
 
-    /// Each word that sounded then, with its piece and where in that it begins.
-    fn words_of(
+    /// Of each ask that sounded then, the samples that did.
+    fn sounded(
         &self,
         from_us: u64,
         until_us: u64,
         of: impl Fn(&str) -> bool,
-    ) -> Vec<(&str, &VoiceSaying, usize)> {
-        let sounded: Vec<(&str, u64, u64)> = (self.played.iter())
+    ) -> Vec<(&str, u64, u64)> {
+        (self.played.iter())
             .filter(|played| played.start_us < until_us && played.end_us > from_us)
             .filter(|played| of(&played.of))
             .map(|played| {
@@ -204,7 +229,17 @@ impl Own {
                 };
                 (played.of.as_str(), at(from_us), at(until_us))
             })
-            .collect();
+            .collect()
+    }
+
+    /// Each word that sounded then, with its piece and where in that it begins.
+    fn words_of(
+        &self,
+        from_us: u64,
+        until_us: u64,
+        of: impl Fn(&str) -> bool,
+    ) -> Vec<(&str, &VoiceSaying, usize)> {
+        let sounded = self.sounded(from_us, until_us, of);
         let mut heard: Vec<(&str, &VoiceSaying, usize)> = Vec::new();
         for piece in &self.pieces {
             if piece.private_read {
@@ -294,6 +329,24 @@ mod tests {
             Some("[reading from a private account]")
         );
         assert_eq!(own.between(102 * S, 103 * S), None);
+    }
+
+    /// A sentence begun once more lies later in its sound, and what sounded of its first try has no words any more.
+    #[test]
+    fn what_sounded_of_it_is_known_whole_or_not() {
+        let mut own = Own::default();
+        assert!(own.whole_between(99 * S, 101 * S), "it said nothing");
+        own.says(piece(0, "And then the fox", 0, Some(48_000)));
+        own.says(piece(16, " went home.", 48_000, None));
+        sounds(&mut own, 0, 3, 100 * S);
+        assert!(own.whole_between(100 * S, 103 * S));
+        own.says(piece(16, " went home.", 60_000, None));
+        assert!(!own.whole_between(100 * S, 103 * S));
+        assert!(own.whole_between(100 * S, 102 * S), "before that sentence");
+        let mut read = piece(0, "Tea with Sam.", 0, Some(48_000));
+        read.private_read = true;
+        own.says(read);
+        assert!(!own.whole_between(100 * S, 102 * S));
     }
 
     /// "Your mail:", the mail, "Shall I answer it?": the lamp asks nothing before its question, and is told of the mail

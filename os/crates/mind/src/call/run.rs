@@ -328,6 +328,8 @@ enum Told {
         /// By the first reading of its sound.
         first: bool,
     },
+    /// What they said in no line, for which it fell silent, and whether they want more of it than that.
+    MoreThanQuiet { line: Box<HearingLine>, more: bool },
     /// Whether they had finished at a pause.
     Finished {
         line: String,
@@ -416,6 +418,14 @@ impl Questions {
 /// `line` and the room as it was said, by `now_us`. None with no words, or no world view.
 fn heard_in_the_room(bus: &Bus, line: &HearingLine, now_us: u64) -> Option<Heard> {
     Heard::of(line, now_us, &room_now(bus)?)
+}
+
+/// Whether the gate says now that its senses are open: shut or unheard, nothing comes in.
+fn listens(bus: &Bus) -> bool {
+    let gate = bus.latest(GateSenses::TOPIC).ok().flatten();
+    gate.filter(|said| !said.expired)
+        .and_then(|said| said.parse::<GateSenses>().ok())
+        .is_some_and(|gate| gate.open)
 }
 
 fn room_now(bus: &Bus) -> Option<WorldView> {
@@ -793,6 +803,30 @@ impl Asking {
             });
         });
         true
+    }
+
+    /// Asks whether whoever said `line`, for which the lamp has fallen silent, wants more of it than that. With no answer it stays
+    /// silent.
+    fn ask_what_is_left(&self, line: HearingLine, questions: &Questions) {
+        let (model, told) = (Arc::clone(&self.model), questions.told.clone());
+        self.runtime.spawn(async move {
+            let began = Instant::now();
+            let words = line.words.as_deref().unwrap_or_default();
+            let more = for_me::wants_more(&*model, words).await;
+            eprintln!(
+                "pai-call: {}: they want more than quiet: {} (asked, {} ms)",
+                line.line,
+                match &more {
+                    Ok(more) => more.to_string(),
+                    Err(why) => format!("no answer ({})", why.0),
+                },
+                began.elapsed().as_millis()
+            );
+            let _ = told.send(Told::MoreThanQuiet {
+                line: Box::new(line),
+                more: more.unwrap_or(false),
+            });
+        });
     }
 
     /// Asks whether whoever stands at `pause` has finished; the answer goes to `questions`. False when
@@ -1400,9 +1434,13 @@ pub fn serve(
                 } => {
                     let wish = wishes.iter().position(|(of, _)| *of == word_us);
                     let wish = wish.map(|at| wishes.remove(at).1);
-                    in_no_line.extend(wish.filter(|_| matches!(answer, Answer::Asks(_))));
+                    let wish = wish.filter(|_| matches!(answer, Answer::Asks(_)));
+                    if let (Some(line), Some(asking)) = (wish, asking) {
+                        asking.ask_what_is_left(line, &questions);
+                    }
                     call.word_judged(word_us, answer, clock_now());
                 }
+                Told::MoreThanQuiet { line, more } => in_no_line.extend(more.then_some(*line)),
                 Told::Finished {
                     line,
                     until_us,
@@ -1442,12 +1480,16 @@ pub fn serve(
                     };
                     let saying = own.between(word.from_us, word.until_us);
                     let noticed = call.noticed(word.from_us, word.until_us);
-                    // With a line open in that sound, the line says what they want.
+                    // With a line open in that sound, the line says what they want. Without all of the lamp's own words its own
+                    // would be taken for theirs.
                     let wish = (saying.as_deref())
                         .filter(|_| !word.first && !noticed && (asks || stopped))
+                        .filter(|_| own.whole_between(word.from_us, word.until_us))
                         .and_then(|saying| more_than_a_stop(&word, saying));
                     if stopped {
-                        in_no_line.extend(wish);
+                        if let (Some(line), Some(asking)) = (wish, asking) {
+                            asking.ask_what_is_left(line, &questions);
+                        }
                     } else {
                         wishes.extend(wish.map(|line| (word.word_us, line)));
                     }
@@ -1738,6 +1780,10 @@ pub fn serve(
         }
         // After its stop, which ends what was asked before it and not this.
         for line in in_no_line.drain(..) {
+            // It may have been shut while the model thought.
+            if !listens(bus) {
+                continue;
+            }
             eprintln!(
                 "pai-call: {} was more than a stop, and in no line: told as one",
                 line.line

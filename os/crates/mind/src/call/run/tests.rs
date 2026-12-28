@@ -8,9 +8,9 @@ use crate::{Decision, Mind, aloud};
 use pai_bus::{Bus, Subscriber, monotonic_us};
 use pai_msgs::{
     ActProgress, ActRequest, CallKind, CallOpen, CallPause, CallVerdict, CalledWhy, Finished,
-    GateHold, GateMaySay, GateSenses, GateStop, HearingHeard, HearingLine, HearingWord, MaySay,
-    NameHeard, OverWhat, SaidLine, SpeakerPlayed, StopBy, StopHeard, StopSettled, TouchEvent,
-    VoiceSaying, VoiceState, WorldState,
+    GateHold, GateMaySay, GateSenses, GateStop, HearingHeard, HearingLine, HearingTurn,
+    HearingWord, MaySay, NameHeard, OverWhat, SaidLine, SpeakerPlayed, StopBy, StopHeard,
+    StopSettled, TouchEvent, VoiceSaying, VoiceState, WorldState,
 };
 use serde_json::json;
 use std::path::PathBuf;
@@ -882,23 +882,48 @@ async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
 
 /// "Stop the timer" over its story, in no line of the ears': the story ends, and what they want is told as the line it is, asked
 /// about as any other and answered. So it is where the quicker reader had the stop already. A stop alone, one that was none, and
-/// one in a line that is open leave no such line.
+/// one in a line that is open leave no such line. Nor does one after which they want no more than quiet, one with a sentence of
+/// its own in the sound whose words aren't all known, and one that the gate has shut its senses for.
 #[tokio::test]
 async fn what_is_more_than_a_stop_in_no_line_is_told_as_a_line() {
     let more = "then the little stop the timer fox";
     for (name, first, words, says, noticed, told) in [
-        ("wish", false, more, ["stop", "no"], false, true),
-        ("wish-first", true, more, ["stop", "no"], false, true),
+        (
+            "wish",
+            false,
+            more,
+            &["stop", "no", "more"][..],
+            false,
+            true,
+        ),
+        (
+            "wish-first",
+            true,
+            more,
+            &["stop", "no", "more"],
+            false,
+            true,
+        ),
+        (
+            "quiet",
+            false,
+            more,
+            &["stop", "no", "nothing"],
+            false,
+            false,
+        ),
+        ("gap", false, more, &["stop", "no"], false, false),
+        ("shut", false, more, &["stop", "no", "more"], false, false),
         (
             "bare",
             false,
             "then the little stop fox",
-            ["stop", "no"],
+            &["stop", "no"],
             false,
             false,
         ),
-        ("none", false, more, ["else", "no"], false, false),
-        ("in-a-line", false, more, ["stop", "no"], true, false),
+        ("none", false, more, &["else", "no"], false, false),
+        ("in-a-line", false, more, &["stop", "no"], true, false),
     ] {
         let turns = says.iter().chain(&["lamp", "no"]);
         let model = Scripted::new(turns.map(|word| Turn::says(&[*word])).collect());
@@ -917,7 +942,7 @@ async fn what_is_more_than_a_stop_in_no_line_is_told_as_a_line() {
         let mut played = publisher(SpeakerPlayed::TOPIC, &SpeakerPlayed::declaration(), "sound");
         let story_us = monotonic_us();
         let word_us = story_us + 1_900_000;
-        let piece = json!({"of": "say-1", "at": 0, "words": "and then the little fox", "from": 0, "to": 48_000});
+        let piece = json!({"of": "say-1", "at": 0, "words": "and then the little fox", "from": if name == "gap" { 12_000 } else { 0 }, "to": 48_000});
         saying.publish_json(story_us, &piece).unwrap();
         let sound = SpeakerPlayed {
             of: Some("say-1".into()),
@@ -949,6 +974,14 @@ async fn what_is_more_than_a_stop_in_no_line_is_told_as_a_line() {
             around["first"] = false.into();
         }
         lamp.room();
+        let mut gate = publisher(GateSenses::TOPIC, &GateSenses::declaration(), "gate");
+        let (open, why) = if name == "shut" {
+            (false, Some("muted"))
+        } else {
+            (true, None)
+        };
+        let senses = json!({"open": open, "why": why});
+        gate.publish_json(monotonic_us(), &senses).unwrap();
         read.publish_json(monotonic_us(), &around).unwrap();
         let id = format!("word-{word_us}");
         if told {
@@ -969,7 +1002,8 @@ async fn what_is_more_than_a_stop_in_no_line_is_told_as_a_line() {
             told.then(|| (id, Some("stop the timer".into()), true)),
             "{name}"
         );
-        assert_eq!(model.asked().len(), if told { 4 } else { 2 }, "{name}");
+        let asked = says.len() + if told { 2 } else { 0 };
+        assert_eq!(model.asked().len(), asked, "{name}");
     }
 }
 
