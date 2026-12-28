@@ -4,6 +4,7 @@ pub mod cut;
 pub mod desk;
 pub mod door;
 pub mod keep;
+mod lift;
 pub mod own_sound;
 mod phonon;
 pub mod recording;

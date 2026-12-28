@@ -5,6 +5,7 @@
 //! go to the next at once, and don't wait for the first again. The next answer begins with the first.
 use crate::{
     keep::Keep,
+    lift::{Lift, lifted},
     service::{Fault, Provider, Service, Sound, has_words},
 };
 use std::{
@@ -103,26 +104,40 @@ impl Making {
                     keep.sound(&words, voices.get(speaks.load(Ordering::Relaxed))?)
                 });
                 if let Some(sound) = kept {
-                    tell(Made::Sound(sound));
+                    tell(Made::Sound(lifted(&sound)));
                     return tell(Made::Whole);
                 }
                 let end = match begin(&voices, &speaks, &words, &tell).await {
-                    Ok((voice, mut sound, mut next)) => loop {
-                        match next {
-                            Some(samples) => tell(Made::Sound(samples)),
-                            None => break Made::Whole,
-                        }
-                        next = match sound.next().await {
-                            Ok(next) => next,
-                            Err(fault) => {
-                                voice.failed(fault);
-                                break Made::Lost(fault);
+                    Ok((voice, mut sound, mut next)) => {
+                        let mut lift = Lift::default();
+                        loop {
+                            let loud = match &next {
+                                Some(samples) => lift.more(samples),
+                                None => lift.rest(),
+                            };
+                            if !loud.is_empty() {
+                                tell(Made::Sound(loud));
                             }
-                        };
-                    },
+                            if next.is_none() {
+                                break Made::Whole;
+                            }
+                            next = match sound.next().await {
+                                Ok(next) => next,
+                                Err(fault) => {
+                                    voice.failed(fault);
+                                    // What had come of it is heard as before.
+                                    let rest = lift.rest();
+                                    if !rest.is_empty() {
+                                        tell(Made::Sound(rest));
+                                    }
+                                    break Made::Lost(fault);
+                                }
+                            };
+                        }
+                    }
                     Err(fault) => match keep.and_then(|keep| keep.any(&words)) {
                         Some(sound) => {
-                            tell(Made::Sound(sound));
+                            tell(Made::Sound(lifted(&sound)));
                             Made::Whole
                         }
                         None => Made::Lost(fault),
@@ -621,13 +636,14 @@ mod tests {
         making.make(0, "[softly] One.".to_owned());
         making.make(1, "Second.".to_owned());
         let mut heard = Vec::new();
-        for _ in 0..10 {
+        for _ in 0..4 {
             let one = told.recv_timeout(Duration::from_secs(20)).unwrap();
             heard.push((one.nth, one.made));
         }
         let mut is = Vec::new();
         for (nth, value) in [(0, 4), (1, 7)] {
-            is.extend((0..4).map(|_| (nth, Made::Sound(vec![value]))));
+            // So little is given on as it ends.
+            is.push((nth, Made::Sound(vec![value; 4])));
             is.push((nth, Made::Whole));
         }
         assert_eq!(heard, is);
@@ -745,10 +761,12 @@ mod tests {
                     let n = stream.read(&mut some).unwrap();
                     got.extend(&some[..n]);
                 }
-                let (status, length) = [(429, 2), (200, 4_000), (200, 2)][nth];
+                let (status, length) = [(429, 2), (200, 40_000), (200, 2)][nth];
                 let head = format!("content-length: {length}\r\nconnection: close\r\n\r\n");
                 write!(stream, "HTTP/1.1 {status} x\r\n{head}").unwrap();
-                stream.write_all(&[7, 0]).unwrap();
+                // The one that hangs has given half a second.
+                let gives = if length > 2 { 12_000 } else { 1 };
+                stream.write_all(&[7, 0].repeat(gives)).unwrap();
                 open.push(stream);
             }
         });
@@ -766,6 +784,7 @@ mod tests {
         let mut hangs = Making::new("a", voices.clone(), news.clone(), on.clone());
         hangs.make(0, "One.".to_owned());
         assert_eq!(next().ask, "a");
+        while told.recv_timeout(Duration::from_millis(300)).is_ok() {}
         let mut other = Making::new("b", voices, news, on);
         other.make(0, "Two.".to_owned());
         assert_eq!((next().ask, next().made), ("b".to_owned(), Made::Whole));
