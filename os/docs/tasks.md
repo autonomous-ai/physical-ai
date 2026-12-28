@@ -5070,19 +5070,28 @@ browser (OpenClaw's browser plugin is left out, Hermes is installed with
   folder beside the app's default engine, `build-from-chat.json`
   (`{"version":1,"on":true}`; missing or not valid is off; the lamp's reset
   wipes it with the folder). It is set only from the app, and turned on
-  only while a build could be made now; off is always taken. Turning it on
+  only while a build could be made now; off is always taken. Sets are kept
+  one at a time, each checked and written together, so the last one asked
+  is the one kept and two never share the one name `write_atomically`
+  writes beside the file. Turning it on
   in the app is the owner's consent to builds, as the `agent` grant is
   ([control.md](control.md)); the app's assistant still asks before each
   one. It has no unit switch: ARM64 CI refuses a new boolean `PAI_*`
   ([switches.md](switches.md)).
-- **Ready:** Hermes is the lamp's agent, by the pick a typed skill's make
-  reads (`MakeGateway::pick`: the lamp's Hermes, as a gateway agent or in
-  its direct session too), and its namespace runner is ready
-  (`Runner::ready`, the make-home lines above). Another agent, or one the
-  pick can't read now, is `no_agent`; Hermes with its runner not ready is
-  `agent_not_ready`. A build always runs in Hermes's namespace, never in
-  its kept session: only that gives the build a folder of its own to read
-  the page back from. Only Hermes builds.
+- **Ready:** the lamp's own agent is known to be Hermes
+  (`MakeGateway::agent`, the engine Harness's lamp target says), the pick
+  a typed skill's make reads says so too (`MakeGateway::pick`: the lamp's
+  Hermes, as a gateway agent or in its direct session too), and its
+  namespace runner is ready (`Runner::ready`, the make-home lines above).
+  Another agent, or none known yet (Harness not set up, or no lamp target
+  right after boot, when the pick falls back to the lamp's Hermes
+  whatever the agent is, as the voice's make guards with the engine it is
+  told), is `no_agent`. `agent_not_ready` means only that Hermes's make
+  lines are missing from its namespace, or it isn't held off as asked: a
+  Hermes whose model doesn't answer still reads ready, and its builds end
+  `run_failed`. A build always runs in Hermes's namespace, never in its
+  kept session: only that gives the build a folder of its own to read the
+  page back from. Only Hermes builds.
 - **The lines**, each one JSON object of exactly these fields (any other
   build line is `{"refused":"bad_request"}`):
   - `{"build_get":{}}`: `{"on","ready","why"?}`, `why` `no_agent`,
@@ -5102,8 +5111,11 @@ browser (OpenClaw's browser plugin is left out, Hermes is installed with
   run is a make's: a fresh `make-<run id>` folder and home, swept at
   start as any make's, the network as `PAI_MAKE_AGENT_NET` says, at most 10
   minutes (`MOST_WITHIN`). Past it the build is `failed` with `timeout`,
-  and whatever it left is never read. Switching it off lets a build under
-  way end; no new one starts.
+  and whatever it left is never read. A build that ends in a panic is
+  `failed` with `run_failed`, its place and folder let go, never `making`
+  for ever; nothing else is asked while the kept builds are held, and a
+  panic that held them anyway leaves them as they were. Switching it off
+  lets a build under way end; no new one starts.
 - **The run:** the ask in `ask.md`, 0600, and an empty `page/`, 0700, in
   the make's folder. The words name the file, never the ask
   (`builds::page_prompt`): one self-contained HTML document at
@@ -5128,17 +5140,24 @@ browser (OpenClaw's browser plugin is left out, Hermes is installed with
   changes.
 - **Tests:** `skill_make::builds::tests`: each line read strictly, every
   bound at its edge (the id, the ask, three bytes a letter); built, read
-  back and kept by its id, its folder gone, the same id again starting
-  nothing; `busy` while a make or build holds the place, `not_ready` on
-  another agent, `off` with no switch; `timeout` past its deadline,
-  `run_failed`, and `unknown` once past its keep; the eighth newest kept
-  and the ninth let go; the page missing, blank, past 512 KiB by a byte,
-  not UTF-8, exactly 512 KiB, 512 KiB of three-byte letters, as a link, and
-  its folder swapped for a link; the switch kept, read by a new pai-tasks,
-  refused on with `no_agent` (OpenClaw, Codex not taken) or
-  `agent_not_ready`, on with Hermes in its direct session, never on with
-  no file; only `pai-cloud.service` as pai-tasks' user asks, talk's line
-  closed unanswered.
+  back and kept by its id, its run given ten minutes, its folder gone, the
+  same id again starting nothing; `busy` while a make or build holds the
+  place, `not_ready` on another agent, `off` with no switch; `timeout`
+  past its deadline, its run given that bound, `run_failed`, and `unknown`
+  once past its keep; the eighth newest kept and the ninth let go; the
+  page missing, blank, past 512 KiB by a byte, not UTF-8, exactly 512 KiB,
+  512 KiB of three-byte letters, as a link, and its folder swapped for a
+  link; a panicking run `failed`, its place let go, the kept builds read
+  after a panic poisoned them; 200 sets from 8 threads each answered as
+  kept, nothing left beside the file; the switch kept, read by a new
+  pai-tasks, refused on with `no_agent` (OpenClaw, Codex not taken, no
+  agent known with or without Hermes's lines, known as OpenClaw while the
+  pick says Hermes) or `agent_not_ready`, on with Hermes in its direct
+  session, never on with no file; only `pai-cloud.service` as pai-tasks'
+  user asks, and through the served socket (`accept`) the app's line built
+  and kept, talk's and a caller not let in closed unanswered, the voice's
+  a make's refusal, and a build `busy` while the voice's make holds the
+  place.
 
 ### A voice make on OpenClaw, through the one run path (#7245)
 
