@@ -458,6 +458,16 @@ thì không có ai để hỏi, và `pai-mind` ghi điều đó vào nhật ký 
 song song (`mind/src/begun.rs`): chưa nói, chưa làm, chưa giữ gì cho đến khi có câu trả lời là có; nếu không thì bỏ đi. Nhật ký ghi lý do mỗi lần bỏ: `not_called`, `ended`, `answered`, `no_words`, `said_on` (bắt đầu ở một chỗ ngừng, rồi người ấy nói tiếp: một câu trả lời mới được bắt đầu với đủ lời), `asked_again` (lúc ngừng không ai nói được câu ấy có dành cho đèn không, nên hỏi lại với đúng các lời ấy), `a_forget`, `who_said_it`, `something_said`, `the_care_line`, điều về căn phòng đã kể cho mô hình mà nay không còn đúng (`the_light`, `a_timer`, `the_work`, `a_sign_in`, `a_setting`, `who_is_in_view`, `how_it_stands` (đứng hay gập), `what_was_asked_of_it` (điệu múa có người nhờ đã xong), `a_hand`, `its_privacy`: so theo cách thế giới giữ nó, nên riêng thời gian trôi, các cử động nhỏ của chính đèn hay hướng nhìn của họ không làm nó đổi), hoặc điều của chính câu ấy mà mô hình sẽ được kể khác đi: `other_words`, `called_otherwise` (nghe được tên đèn mà tên không có trong lời; nếu mô hình được kể y như cũ thì câu trả lời đã bắt đầu vẫn dùng), `an_older_line`, `the_last_answer`, `said_over`, `a_face`, `words_as_first_heard`, `care`, `another_line`. Khi chỉ riêng lời khác đi (lần nghe kỹ hơn viết khác, mà cả hai lần đều có tên đèn hoặc đều không), câu ấy được hỏi lại ngay, và song song mô hình được hỏi một câu nhỏ: hai lời có cùng một yêu cầu không (`SAME_ASK`). Một tiếng có rõ ràng thì câu trả lời đã bắt đầu được dùng (còn câu hỏi họ có muốn nghe phần còn lại không thì được hỏi lại cho lời mới, song song với câu hỏi này chứ không đợi sau nó); mọi trường hợp khác, kể cả tiếng có đến sau những lời đầu của câu trả lời mới, thì câu trả lời mới được nói. Thiếu một trong hai thì câu hỏi không có câu trả lời, và chỉ tên đèn hoặc một cái chạm mới gọi được đèn.
 Câu nói về tự làm hại mình cũng được hỏi như mọi câu khác: dòng suy nghĩ đã nghe nó từ cùng mô hình đó rồi, và không gì của nó được giữ lại.
 
+**Lời phán xét thuộc về đúng những lời của nó.** Một câu có hai bản đọc, bản tốt hơn đến sau bản đầu (`again` trên `hearing/line`):
+
+- **Khi lời đọc tốt hơn còn đang đến, câu trả lời của mô hình chưa chốt câu nói.** Mô hình được hỏi ngay về bản đầu. Nếu lời giống nhau thì
+  điều nó nói vẫn đứng; nếu khác thì nó được hỏi về lời mới, và câu trả lời trước không tính. Bộ phán xét chờ một tin, không chờ một khoảng thời gian.
+- **Nếu lời tốt hơn đã có ở chỗ ngừng cuối,** không ai được hỏi về bản đầu nữa.
+- **Tên của đèn trong bản nào cũng là gọi đèn.** Bản tốt hơn không lấy lại cái tên nào, cũng không lấy lại điều mà một cái chạm hay tiếng dừng đã chốt.
+- **Câu chỉ do mô hình coi là gọi đèn được đọc lại chính vì thế,** nên lời tốt hơn đến sau lời phán xét. Nếu lời khác đi, mô hình được hỏi về
+  chúng, song song với câu trả lời được bắt đầu lại, và chưa nói gì trước đó. Nếu là nói với người khác, câu ấy được bỏ như một câu không có lời.
+  Lời phán xét đã chốt không được nói lần thứ hai.
+
 ## Chưa có
 
 - `memory/ahead` trong lời gọi (chờ bộ nhớ xác nhận người của câu lúc trao) và `world/doing` (chờ #11858; chỉ trên đèn).
