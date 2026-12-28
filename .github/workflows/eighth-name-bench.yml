@@ -1,0 +1,89 @@
+# A one-off measurement, on this branch only: main's pai-name and the shared
+# grids on one ARM64 machine, the same synthetic sounds. Never merged.
+name: eighth-name-bench
+on:
+  push:
+    branches: ['eighth/name-shared-grids-bench']
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 60
+    env:
+      MAIN: 27dfa521af43db1396e860d2757bdddc1f23c9fe
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends clang libclang-dev libasound2-dev pkg-config
+          rustup toolchain install 1.96.0 --profile minimal -c clippy
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/pip" install -q piper-tts==1.8.0 'numpy<2.3' scipy
+      - name: Models and voice
+        run: |
+          mkdir -p "$RUNNER_TEMP/models" "$RUNNER_TEMP/voice"
+          python3 - <<'EOF'
+          import hashlib, json, os, urllib.request
+          for m in json.load(open("os/deploy/product/models.json"))["models"]:
+              if m["path"].startswith("/opt/pai/name/models/"):
+                  to = os.path.join(os.environ["RUNNER_TEMP"], "models", os.path.basename(m["path"]))
+                  urllib.request.urlretrieve(m["url"], to)
+                  got = hashlib.sha256(open(to, "rb").read()).hexdigest()
+                  assert got == m["sha256"], (to, got)
+                  print(os.path.basename(to), got)
+          EOF
+          for f in en_US-libritts-high.onnx en_US-libritts-high.onnx.json; do
+            curl -sSL --fail --retry 5 -o "$RUNNER_TEMP/voice/$f" "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/libritts/high/$f"
+          done
+      - name: Sounds
+        run: |
+          "$RUNNER_TEMP/py/bin/python" .github/bench/sounds.py "$RUNNER_TEMP/voice/en_US-libritts-high.onnx" "$RUNNER_TEMP/sounds"
+      - name: Build main, then the branch
+        run: |
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/target"
+          git fetch -q --depth=1 origin "$MAIN"
+          git worktree add -q "$RUNNER_TEMP/main" "$MAIN"
+          for side in main branch; do
+            dir=$GITHUB_WORKSPACE; [ $side = main ] && dir=$RUNNER_TEMP/main
+            (cd "$dir/os" && cargo +1.96.0 build --release --locked -p pai-name --bin pai-name --example name_replay)
+            mkdir -p "$RUNNER_TEMP/$side"
+            cp "$CARGO_TARGET_DIR/release/pai-name" "$CARGO_TARGET_DIR/release/examples/name_replay" "$RUNNER_TEMP/$side/"
+          done
+          sha256sum "$RUNNER_TEMP"/{main,branch}/*
+      - name: Every score of every step
+        run: |
+          cd "$RUNNER_TEMP/sounds"
+          mkdir -p "$RUNNER_TEMP/out"
+          for side in main branch; do
+            "$RUNNER_TEMP/$side/name_replay" "$RUNNER_TEMP/models" --bars 0.5,0.9 --least 0.9 --step-ms 10 --scores *.wav > "$RUNNER_TEMP/out/$side.tsv"
+          done
+          ls | wc -l
+          python3 "$GITHUB_WORKSPACE/.github/bench/compare.py" "$RUNNER_TEMP/out/main.tsv" "$RUNNER_TEMP/out/branch.tsv" | tee "$RUNNER_TEMP/out/compare.txt"
+      - name: Time per step, by turns
+        run: |
+          cd "$RUNNER_TEMP/sounds"
+          nproc; lscpu | grep 'Model name'
+          for round in 1 2 3 4 5; do
+            for set in long calls; do
+              files=long.wav; [ $set = calls ] && files=$(echo call-*.wav near-*.wav)
+              for side in main branch; do
+                /usr/bin/time -f "cpu_s=%U+%S wall_s=%e" -o t "$RUNNER_TEMP/$side/pai-name" check "$RUNNER_TEMP/models" --step-ms 10 $files > /dev/null 2> e
+                echo "round $round $set $side: $(grep -o '[0-9.]* ms each.*' e) $(cat t)"
+              done
+            done
+          done 2>&1 | tee "$RUNNER_TEMP/out/time.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eighth-name-bench
+          path: ${{ runner.temp }}/out
+      - name: The branch's own tests
+        run: |
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/target"
+          cd os
+          cargo +1.96.0 test --locked -p pai-name -p pai-stop
+          cargo +1.96.0 clippy --locked -p pai-name -p pai-stop --all-targets -- -D warnings
+          S="$RUNNER_TEMP/sounds"
+          PAI_NAME_MODELS="$RUNNER_TEMP/models" PAI_NAME_SOUND="$S/call-hey-00.wav:$S/near-00.wav:$S/call-bare-01.wav" \
+            cargo +1.96.0 test --release --locked -p pai-name --test it shared_models:: -- --ignored
