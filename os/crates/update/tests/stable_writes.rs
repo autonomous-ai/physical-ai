@@ -515,7 +515,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13038: the night is the lamp's own, by its owner's quiet hours. The skill that had it leaves the bundle.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "03e3b86ad64f0faf510b53da3ff555a0ad5b2f9d02d5a26e12c37ea718890fa5",
+            "92c0b08be4192b1f9ef3278852213797e5b2cc0796345ed8116fe7b2eaa3d63f",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -553,10 +553,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Contract 0.341 lets an agent page declare its own local [schedule], and 0.358 any skill on its chosen days.
         // Contract 0.383: each linked service by its one name.
         // Contract 0.328: a skill done by its page may have `"write"` in an account.
-        // #13038: `[was]`, `[seen]` and `[does]`, a skill's kinds with a switch, a fact and a line each.
+        // #13038: `[was]`, `[seen]` and `[does]`, a skill's kinds with a switch, a fact and a line each. Contract 0.523
+        // takes out `[startle]` and its grant: only that skill used them.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "ea5b84d71505e46847a9b83c310abcd46aca817a9b95497122b1233d7906ecd2",
+            "64c590e23f468b6aff3c7e533403a518c1a4cc8413ecbcbbe7e46dedace95d41",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
