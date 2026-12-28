@@ -1776,10 +1776,6 @@ pub fn display_name(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
 
-    /// #2094, the contract on #2094 (11:1x): every keys request but one on
-    /// a lamp without the switch gets a result, a failure with its code
-    /// (`bad_field`, `busy`, `unavailable`) or the helper's answer, and the
-    /// app's `request_id` back on `keys.remove` and `keys.get` too.
     /// `build.set`s asked together are made one at a time, in the order
     /// they were asked, and said in that order: a quick "on" then "off"
     /// ends off (Reviewer 1 on #13068). One that panics lets the next go.
@@ -1821,6 +1817,10 @@ mod tests {
         );
     }
 
+    /// #2094, the contract on #2094 (11:1x): every keys request but one on
+    /// a lamp without the switch gets a result, a failure with its code
+    /// (`bad_field`, `busy`, `unavailable`) or the helper's answer, and the
+    /// app's `request_id` back on `keys.remove` and `keys.get` too.
     #[test]
     fn every_keys_request_gets_a_coded_result_with_its_id() {
         let wait_for = |changes: &Changes, count: usize| {
