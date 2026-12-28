@@ -15,4 +15,11 @@ jobs:
           rustup toolchain install 1.96.0 --profile minimal
           uname -r; nproc
           cd os
-          cargo +1.96.0 test --release --locked -p pai-bus --lib subscribe::tests::how_long_it_stays_old -- --ignored --exact --nocapture
+          python3 - <<'EOF'
+          p='crates/bus/src/subscribe.rs'; s=open(p).read()
+          a='        self.nothing_in = None;\n        // A file that cannot be read'
+          assert s.count(a)==1
+          open(p,'w').write(s.replace(a,'        self.nothing_in = None;\n        let _ = std::fs::read_dir(&self.directory).map(|mut names| names.next());\n        // A file that cannot be read'))
+          EOF
+          git diff --stat
+          cargo +1.96.0 test --release --locked -p pai-bus --lib subscribe::tests::how_often_unforced -- --ignored --exact --nocapture
