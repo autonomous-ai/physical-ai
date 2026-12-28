@@ -264,11 +264,13 @@ impl Mind {
         guest
     }
 
-    /// Somebody may be hurt, as another question has it. Whether that goes over whatever others say to each other: not if
-    /// it can wait, as the `wish` has it and the finished `words` where they are others. Then it is said at their next
-    /// pause. That other question is asked of what people said too, and somebody's sore back made a warning of "Who is
-    /// that?": six of fifteen remarks went into the middle of a talk (28 Dec, the first day among people). Without an
-    /// answer by `until` it is a warning.
+    /// Somebody may be hurt, as another question has it. Whether that goes over whatever others say to each other: not if it
+    /// can wait, as the `wish` has it and the finished `words` where they are others, and the words tell of no danger by
+    /// themselves either. Then it is said at their next pause. That other question is asked of what people said too, and
+    /// somebody's sore back made a warning of "Who is that?": six of fifteen remarks went into the middle of a talk (28 Dec, the
+    /// first day among people). Whether it can wait is asked of it too, and a danger that somebody had just named could, 3 times
+    /// of 20: with the words alone beside it, none of 60 remarks was a warning, and 19 of those 20 were (28 Dec, #13038).
+    /// Without an answer by `until` it is a warning.
     pub(crate) async fn talks_over(
         &self,
         guest: impl Future<Output = Guest>,
@@ -276,16 +278,25 @@ impl Mind {
         words: &str,
         until: Instant,
     ) -> bool {
-        let guest = async {
+        let can_wait = async {
             let guest = guest.await;
-            if guest.can_wait && wish != Some(words) {
-                self.check_draft(guest, words, until).await
-            } else {
-                guest
+            if !guest.can_wait {
+                return false;
             }
+            let draft = async {
+                match wish == Some(words) {
+                    true => guest,
+                    false => self.check_draft(guest, words, until).await,
+                }
+            };
+            let means = format!("The lamp means to say: {}", quoted(words));
+            let danger = Self::guest_word(self.guest_ask(IN_DANGER, means), until);
+            let (guest, danger) = tokio::join!(draft, danger);
+            guest.can_wait && danger.as_deref() == Some("no")
         };
-        let known = tokio::time::timeout_at(until.into(), guest).await;
-        !known.is_ok_and(|guest| guest.can_wait)
+        !tokio::time::timeout_at(until.into(), can_wait)
+            .await
+            .unwrap_or(false)
     }
 
     /// The other way round: they can't wait. Over what others say goes only what may hurt somebody as well, by the finished

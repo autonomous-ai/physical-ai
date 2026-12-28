@@ -26252,57 +26252,33 @@ async fn a_remark_from_before_their_words_is_left_out_and_a_danger_is_not() {
 }
 
 /// Two people talk about a sore back, and "somebody may be hurt" is said of the lamp's "Who is that?" as well. It goes over
-/// their words only if it can't wait either, by the wish or by the finished words, and what can't wait only if somebody may be
-/// hurt. Else it is a remark, and the voice waits for a pause. Without an answer it stays a warning.
+/// their words only if it can't wait either, by the wish or by the finished words, or if these tell of a danger by themselves;
+/// and what can't wait only if somebody may be hurt. Else it is a remark, and the voice waits for a pause. Without an answer it
+/// stays a warning.
 #[tokio::test]
 async fn only_what_may_hurt_and_cant_wait_goes_over_others_talk() {
-    let hangs = || Turn::says(&[""]).ending(crate::model::End::Hang);
-    let says = |word| Turn::says(&[word]);
-    // Of the wish, whether it can't wait and whether somebody may be hurt; of the finished words whichever of the two said no;
-    // whether it is a warning to the voice.
+    // Of the wish, whether it can't wait and whether somebody may be hurt. Of the finished words: where it can wait, whether they
+    // can't, and whether they tell of a danger; where nobody may be hurt, whether somebody may. "" is no answer. Last, whether it is
+    // a warning to the voice.
     for (what, wait, hurt, words, warns) in [
-        (
-            "may hurt, can wait",
-            says("no"),
-            "yes",
-            Some(says("no")),
-            false,
-        ),
-        (
-            "the words can't wait",
-            says("no"),
-            "yes",
-            Some(says("yes")),
-            true,
-        ),
-        (
-            "nobody says of the words",
-            says("no"),
-            "yes",
-            Some(hangs()),
-            true,
-        ),
-        ("may hurt, can't wait", says("yes"), "yes", None, true),
-        ("nobody says if it can wait", hangs(), "yes", None, true),
-        ("hurts nobody", says("yes"), "no", Some(says("no")), false),
-        (
-            "the words may hurt",
-            says("yes"),
-            "no",
-            Some(says("yes")),
-            true,
-        ),
-        (
-            "nobody says if it hurts",
-            says("yes"),
-            "no",
-            Some(hangs()),
-            true,
-        ),
+        ("may hurt, can wait", "no", "yes", &["no", "no"][..], false),
+        ("the words can't wait", "no", "yes", &["yes", "no"], true),
+        ("the words are a danger", "no", "yes", &["no", "yes"], true),
+        ("nobody says if they can", "no", "yes", &["", "no"], true),
+        ("nobody says if a danger", "no", "yes", &["no", ""], true),
+        ("may hurt, can't wait", "yes", "yes", &[], true),
+        ("nobody says if it can wait", "", "yes", &[], true),
+        ("hurts nobody", "yes", "no", &["no"], false),
+        ("the words may hurt", "yes", "no", &["yes"], true),
+        ("nobody says if it hurts", "yes", "no", &[""], true),
     ] {
-        let mut turns = vec![says("Who is that?"), says("yes"), wait, says(hurt)];
-        turns.extend(words);
-        let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        let says = |word: &str| match word {
+            "" => Turn::says(&[""]).ending(crate::model::End::Hang),
+            word => Turn::says(&[word]),
+        };
+        let first = ["Who is that?", "yes", wait, hurt];
+        let turns = first.iter().chain(words).map(|word| says(word)).collect();
+        let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
         let at = crate::clock::now_us();
         *room.world.lock().unwrap() = Some(json!({"happened": {"n": 7, "entries": [{
             "kind": "heard", "n": 7, "at_us": at, "since_us": at, "ref": "h-1.2-3", "to_the_lamp": false,
@@ -26314,6 +26290,10 @@ async fn only_what_may_hurt_and_cant_wait_goes_over_others_talk() {
         let decision = mind.talk_by(talk, by, |_| {}).await;
         assert!(decision.said, "{what}: {:?}", decision.quiet);
         assert_eq!(*stage.said_warns.lock().unwrap(), [warns], "{what}");
+        let danger = include_str!("need-danger.md").trim_end();
+        let asked = model.asked();
+        let asked = asked.iter().filter(|ask| ask.system == danger).count();
+        assert_eq!(asked, words.len() / 2, "{what}: of the words alone");
     }
 }
 
