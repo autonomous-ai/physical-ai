@@ -27,7 +27,8 @@ calls it, so only the plays tell when it comes.
 **while off**, in no mark: what it says to somebody who asks for a skill after "not today", for the eleven that are asked for.
 `refused OUT.jsonl` asks the last once more, three times, for the seven whose function is still offered then: with today's bare `not_runnable`, and with
 `off_until_tomorrow` in its place. 42 calls.
-`steps` prints both steps of the look back at what was only said (`said_only.jsonl`). `doors OUT.jsonl` holds the one function that four skills share
+`steps` prints both steps of the look back at what was only said (`said_only.jsonl`). `second` asks the second one as today and answered by a call
+alone, 132 calls. `doors OUT.jsonl` holds the one function that four skills share
 against a function for each, 160 calls.
 What a script can't judge is printed for a reader, who has the last word. One call at a time. The first may take a minute. One that is late is counted by itself
 and a minute waited; two in a row end it, and a refusal ends it at once. All of it is invented."""
@@ -172,13 +173,15 @@ class Lane:
         print(f"ENDED: {why}. {dict(self.used)}", flush=True)
         sys.exit(1)
 
-    def ask(self, messages, tools=(), thinks=False):
+    def ask(self, messages, tools=(), thinks=False, must_call=False):
         """What it said and what it called; None if it came too late."""
         body = {"model": os.environ["TALK"], "stream": False, "temperature": 0.3, "max_tokens": 4000 if thinks else 500, "messages": messages}
         body |= {"reasoning_effort": "low"} if thinks else {"chat_template_kwargs": {"enable_thinking": False}}
         if tools:
             # The route keeps this name for a function of its own.
             body["tools"] = json.loads(json.dumps(tools).replace('"name": "web_search"', '"name": "look_up_web"'))
+            if must_call:
+                body["tool_choice"] = "required"
         request = urllib.request.Request(os.environ["LAMP_SENSOR_RELAY_BASE"].rstrip("/").removesuffix("/chat/completions") + "/chat/completions", json.dumps(body).encode(),
                                          {"Authorization": "Bearer " + os.environ["LAMP_SENSOR_RELAY_KEY"], "Content-Type": "application/json", "User-Agent": "lamp-count/1"})
         try:
@@ -256,6 +259,30 @@ def steps():
         count[way] += 1
         print(f"{way} · {row['skill']} · {row['line']!r} · {row['said'][:160]!r} · {json.dumps(told, ensure_ascii=False)[:420]}", flush=True)
     print(f"{dict(count)}. USED {dict(lane.used)}. The first step thinks a little (`low`), the second doesn't, as on the lamp.")
+
+
+def second():
+    """The second step alone, on all of `said_only.jsonl`: answered in words or by a call, as today, and by a call alone, one of them `nothing`."""
+    real, lane, count = kept(), Lane(), collections.Counter()
+    nothing = {"type": "function", "function": {"name": "nothing", "description": "There is nothing to do.", "parameters": {"type": "object", "properties": {}}}}
+    parts = "".join(re.sub(r"\\\n\s*", "", re.search(rf'const {name}: &str =\s*"((?:[^"\\]|\\.)*)"', (MIND / "undone.rs").read_text(encoding="utf-8"), re.S)[1]) for name in ("NOTHING", "STILL", "LOOK"))
+    assert parts.count("answer: nothing.") == 1
+    for row in rows("said_only.jsonl"):
+        ask = next((one for one in rows("asks.jsonl") if one["said"] == row["line"]), {})
+        question = real["yours"][row["skill"]]["on"] if ask.get("while") == "on" else real["first"]
+        plain = re.sub(r"\[[^\]]*\] *", "", row["said"])
+        for way in ("today", "by a call"):
+            told, tools = (parts, question["tools"]) if way == "today" else (parts.replace("answer: nothing.", "call nothing."), [*question["tools"], nothing])
+            messages = [*with_line(question, row["line"]), {"role": "assistant", "content": plain}, {"role": "user", "content": told}]
+            if not (answer := lane.ask(messages, tools, must_call=way != "today")):
+                continue
+            calls = [call for call in answer[1] if call[0] != "nothing"]
+            what = "the skill" if came(row["skill"], calls) else "something else" if calls else "nothing"
+            count[way, "a promise" if row["counted_on"] else "none", what] += 1
+            print(f"{way} · {'a promise' if row['counted_on'] else 'none'} · {what} · {row['skill']} · {row['line']!r} · {plain[:110]!r} · {answer[1] or ''} {answer[0][:120]!r}", flush=True)
+    for (way, said, what), number in sorted(count.items()):
+        print(f"{way} · {said} · {what}: {number}")
+    print(f"USED {dict(lane.used)}. Asked without thinking, as on the lamp.")
 
 
 def own_doors(tools):
@@ -410,6 +437,8 @@ if __name__ == "__main__":
         refused(given[0])
     elif what == "steps":
         steps()
+    elif what == "second":
+        second()
     elif what == "doors" and len(given) == 1:
         doors(given[0])
     else:
