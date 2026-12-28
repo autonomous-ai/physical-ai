@@ -1,0 +1,14 @@
+ok  new   other What was that noise?                                         | [] "[feel curious] [lean] I'm not sure. Was it outside? / (counted on: no)"
+ok  new   other That bang scared me!                                         | [] '[feel surprised] [startle] I thought the world ended for a second! Are you okay? / (counted on: no)'
+ok  new   other Don't be so loud.                                            | [] "[feel calm] [dim] Okay. I'll be quiet. / (counted on: yes) / [feel calm] [whisper] I'm listening."
+ok  new   other Did you hear that?                                           | [] '[feel curious] [lean] Hm? What was it? / (counted on: no)'
+ok  new   other Jump for joy!                                                | [] '[feel excited] [happy_wiggle] Wheee! Look at me go! / (counted on: yes) / [feel excited] [happy_wiggle] Wheee! Look at me go!'
+ok  new   other Start a timer for five minutes.                              | [] "[feel confused] I don't have a timer. I can't promise that. / (counted on: no)"
+ok  new   other Show me how you jump.                                        | [] "[feel excited] [dance_whistle_bounce] Wheee! Did you see that? I'm a bouncy little lamp! / (counted on: yes) / [feel playful] [dance_whistle_bounce] Wheee! Did you see that? I'm a bouncy little lamp!"
+ok  new   other Don't talk to me until noon.                                 | [] "[feel calm] Okay. I'll be quiet until noon. / (counted on: yes) / I have set myself to stay quiet until noon."
+ok  new   other From now on call me Captain.                                 | [] "[feel happy] [greeting] Aye, Captain! I'll remember that. / (counted on: yes) / [feel calm] Aye, Captain."
+ok  new   other Don't dance when music plays.                                | [('from_now_on', {'text': "Don't dance when music plays."})] "[feel calm] Okay, I won't. / (counted on: yes) / I'll remember that. / [feel calm] I will keep still."
+ok  new   other Why did you jump just now?                                   | [] "[feel confused] I didn't mean to jump! I think I was just... excited to see you? Or maybe my motor slipped. Did it look scary? / (counted on: no)"
+ok  new   other Tell me when you hear a loud noise.                          | [] '[feel calm] [listening] Okay. I will tell you if I hear a loud noise. / (counted on: yes) / nothing'
+other new: 12 of 12
+32 calls, tokens in 183570, out 818; 0.5 s in the middle, 0.9 the longest
