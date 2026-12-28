@@ -643,6 +643,9 @@ fn checked_when(when: Option<String>, most: usize, whose: &str) -> Option<String
 /// The file in `--state-dir` that keeps the skills turned off: one line
 /// each, the skill's name, and nothing else.
 pub const OFF_FILE: &str = "off";
+/// The file in `--state-dir` beside [`OFF_FILE`] that keeps the skills off until tomorrow, each with the wall clock (Unix
+/// milliseconds) of that morning: "not today" holds for a lamp that was unplugged at noon too.
+pub const TOMORROW_FILE: &str = "until-tomorrow";
 /// Using a disabled skill never implies permission to enable it.
 pub const TOOL_TURNED_OFF: &str = "That skill is turned off and didn't run. Never turn it on for this request. Only use turn_skills when the owner asks to turn it on, and never say it is on or back on unless the call succeeds.";
 /// The file in `--state-dir` beside [`OFF_FILE`] that keeps the core skills
@@ -698,6 +701,11 @@ pub const NAMES_MOST: u64 = 256 * 1024;
 /// link, never waiting on what is there, and at most [`NAMES_MOST`] bytes
 /// (`pai_bus::files`); anything else is an error.
 pub fn read_names(file: &Path) -> std::io::Result<BTreeSet<String>> {
+    let names = read_lines(file)?.into_iter();
+    Ok(names.filter(|name| plain_name(name)).collect())
+}
+
+fn read_lines(file: &Path) -> std::io::Result<Vec<String>> {
     let read = || -> std::io::Result<String> {
         let invalid =
             |why: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, why.to_owned());
@@ -711,13 +719,8 @@ pub fn read_names(file: &Path) -> std::io::Result<BTreeSet<String>> {
         String::from_utf8(bytes).map_err(|_| invalid("not UTF-8"))
     };
     match read() {
-        Ok(text) => Ok(text
-            .lines()
-            .map(str::trim)
-            .filter(|name| plain_name(name))
-            .map(str::to_owned)
-            .collect()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(BTreeSet::new()),
+        Ok(text) => Ok(text.lines().map(|line| line.trim().to_owned()).collect()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(error) => Err(error),
     }
 }
@@ -7883,8 +7886,12 @@ pub struct Engine {
     nudges: HashMap<String, Nudge>,
     /// Until when each snoozed skill starts nothing itself, by skill: in
     /// memory, kept through a short restart beside the holds
-    /// ([`holds::Limits`]); a reboot forgets it (#1685).
+    /// ([`holds::Limits`]); after a reboot from `tomorrow` (#1685).
     snoozed: HashMap<String, u64>,
+    /// The mornings of [`TOMORROW_FILE`], in Unix milliseconds, by skill.
+    tomorrow: BTreeMap<String, u64>,
+    /// When "not today" was said of a skill since this start: which morning that is, only a clock that is right tells.
+    not_today: BTreeMap<String, u64>,
     /// Each skill whose snooze is a `[stop.done]`'s rest, and until when
     /// (the reviewer's P2 on #7753): while its snooze ends then, a chance
     /// that comes is kept, as in the quiet hours, not spent, so the rest is
@@ -8228,6 +8235,8 @@ impl Engine {
             privacy_told: None,
             nudges: HashMap::new(),
             snoozed: HashMap::new(),
+            tomorrow: BTreeMap::new(),
+            not_today: BTreeMap::new(),
             done_until: HashMap::new(),
             off: BTreeSet::new(),
             saved_off: BTreeSet::new(),
@@ -8675,14 +8684,26 @@ impl Engine {
 
     /// The skills turned off are kept in `dir` (`--state-dir`), one line
     /// each in [`OFF_FILE`], its skill's name and nothing else, and read
-    /// from it now ([`read_names`]): off stays off across a restart, a
-    /// snooze does not. The names read are returned. Without it, off lasts
-    /// until the program stops.
+    /// from it now ([`read_names`]): off stays off across a restart,
+    /// and one off until tomorrow until its morning ([`TOMORROW_FILE`]). The names read are returned. Without it, off
+    /// lasts until the program stops.
     pub fn keep_off_in(&mut self, dir: &Path) -> Result<Vec<String>, String> {
         let file = dir.join(OFF_FILE);
         self.off = read_names(&file).map_err(|error| format!("{}: {error}", file.display()))?;
         self.saved_off.clone_from(&self.off);
         self.off_file = Some(file);
+        match read_lines(&dir.join(TOMORROW_FILE)) {
+            Ok(lines) => {
+                self.tomorrow = (lines.iter())
+                    .filter_map(|line| line.split_once(' '))
+                    .filter(|(name, _)| plain_name(name))
+                    .filter_map(|(name, at_ms)| Some((name.to_owned(), at_ms.parse().ok()?)))
+                    .collect();
+            }
+            Err(error) => {
+                eprintln!("pai-skills: the skills off until tomorrow not read: {error}");
+            }
+        }
         // The owner's seen_more yeses beside it, kept across a restart: one
         // that can't be read gives none.
         let more = dir.join(SEEN_MORE_FILE);
@@ -8897,6 +8918,39 @@ impl Engine {
         }
     }
 
+    /// The mornings of the skills just turned, in [`TOMORROW_FILE`] too. With no wall clock yet nobody can say which morning.
+    fn keep_tomorrow<'a>(&mut self, names: impl IntoIterator<Item = &'a str>, now_us: u64) {
+        let before = self.tomorrow.clone();
+        for name in names {
+            self.tomorrow.remove(name);
+            self.not_today.remove(name);
+            if let Some(until) = self.snoozed.get(name) {
+                self.not_today.insert(name.to_owned(), now_us);
+                if let Some((_, at_us, at_ms)) = self.clock {
+                    let morning_ms = at_ms + until.saturating_sub(at_us) / 1_000;
+                    self.tomorrow.insert(name.to_owned(), morning_ms);
+                }
+            }
+        }
+        // Those that are over go, by a clock that is known to be right: one that is ahead for now would take a morning to come.
+        if let Some((_, at_us, at_ms)) = self.clock.filter(|_| self.daily_clock_trusted) {
+            let wall_ms = at_ms + now_us.saturating_sub(at_us) / 1_000;
+            self.tomorrow.retain(|_, morning_ms| *morning_ms > wall_ms);
+        }
+        self.write_tomorrow(&before);
+    }
+
+    /// [`TOMORROW_FILE`] anew, where the mornings aren't as `before`.
+    fn write_tomorrow(&mut self, before: &BTreeMap<String, u64>) {
+        let Some(off) = self.off_file.as_ref().filter(|_| *before != self.tomorrow) else {
+            return;
+        };
+        let lines = (self.tomorrow.iter()).map(|(name, at_ms)| format!("{name} {at_ms}"));
+        if let Err(error) = keep_names(&off.with_file_name(TOMORROW_FILE), &lines.collect()) {
+            eprintln!("pai-skills: the skills off until tomorrow not kept: {error}");
+        }
+    }
+
     /// Save only the named switches. A later write for another skill
     /// must not make an until-restart change permanent by accident.
     fn keep_off<'a>(&mut self, names: impl IntoIterator<Item = &'a str>) -> bool {
@@ -9006,6 +9060,7 @@ impl Engine {
                 }
             }
         }
+        self.keep_tomorrow(was.keys().map(String::as_str), now_us);
         // A second explicit request retries that switch even if its
         // effective state already matches. Never overwrite an unreadable file.
         let retry = verified
@@ -9380,6 +9435,7 @@ impl Engine {
             }
             _ => return Err(HOW.into()),
         };
+        self.keep_tomorrow(targets.iter().map(String::as_str), now_us);
         Ok(Run {
             asked: None,
             picked: false,
@@ -9416,7 +9472,31 @@ impl Engine {
     /// injection for embedded callers/replays; live hosts use
     /// [`Engine::clock_in_with_trust`] with their clock's current evidence.
     pub fn clock(&mut self, utc_offset_minutes: i32, now_us: u64, unix_ms: u64) {
+        // Set for the first time, or anew by more than a minute: the mornings that are kept lie elsewhere on this clock.
+        let as_before = self.clock.is_some_and(|(_, at_us, at_ms)| {
+            (at_ms + now_us.saturating_sub(at_us) / 1_000).abs_diff(unix_ms) < 60_000
+        });
         self.clock = Some((utc_offset_minutes, now_us, unix_ms));
+        let before = self.tomorrow.clone();
+        // Said since this start, it is the morning after they said it, by the clock as it is known now: a small step of it, or
+        // another zone, can make that another one.
+        for (skill, said_us) in &self.not_today {
+            let morning_us = next_morning_us(self.clock, *said_us);
+            let morning_ms = (i128::from(unix_ms)
+                + (i128::from(morning_us) - i128::from(now_us)).div_euclid(1_000))
+            .max(0) as u64;
+            // To the minute, as a morning is: the clock's own trembling is no other one.
+            self.tomorrow
+                .insert(skill.clone(), (morning_ms + 30_000) / 60_000 * 60_000);
+        }
+        for (skill, morning_ms) in &self.tomorrow {
+            if !as_before || before.get(skill) != Some(morning_ms) {
+                let left_us = morning_ms.saturating_sub(unix_ms).saturating_mul(1_000);
+                self.snoozed
+                    .insert(skill.clone(), now_us.saturating_add(left_us));
+            }
+        }
+        self.write_tomorrow(&before);
         self.daily_clock_trusted = true;
     }
 
