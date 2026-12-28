@@ -3606,7 +3606,7 @@ fn a_skill_the_skills_install_put_on_from_a_package_goes_and_the_lamps_own_stays
     fs::create_dir_all(&skills).unwrap();
     copy(&repository.join("startle"), &skills.join("startle"));
     copy(
-        &repository.join("desk-tutor"),
+        &repository.join("../os/crates/skills/tests/skills/desk-tutor"),
         &root.path("tutor/desk-tutor"),
     );
     let package =

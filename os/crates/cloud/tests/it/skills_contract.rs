@@ -265,7 +265,7 @@ fn the_skills_page_reads_the_agreed_reply_and_its_refusal() {
     let tutor = rows.iter().find(|row| row["name"] == "desk-tutor").unwrap();
     assert_eq!(
         (&tutor["group"], &tutor["can_remove"]),
-        (&json!("installed"), &json!(true))
+        (&json!("core"), &json!(false))
     );
     assert!(
         tutor["may_use"].as_array().unwrap().contains(&json!({
@@ -307,6 +307,11 @@ fn the_skills_page_reads_the_agreed_reply_and_its_refusal() {
     );
 }
 
+/// A skill that somebody put on, with a camera that waits for their yes.
+fn put_on() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../skills/tests/skills/desk-tutor")
+}
+
 #[test]
 fn removing_answers_the_page_as_it_now_is_and_refuses_in_the_envelope() {
     // Off: refused as every kind this lamp lacks.
@@ -331,6 +336,7 @@ fn removing_answers_the_page_as_it_now_is_and_refuses_in_the_envelope() {
         &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../skills"),
         &folder,
     );
+    copied(&put_on(), &folder.join("desk-tutor"));
     // The manage helper on a real socket on a short path, each connection
     // answered by `pai-skills asked`'s own code, as systemd hands it one.
     let manage = root.join("m.sock");
@@ -469,6 +475,7 @@ fn a_skill_from_a_package_is_listed_with_its_sha256_and_version() {
     let folder = root.join("skills");
     let ours = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
     copied(&ours, &folder);
+    copied(&put_on(), &folder.join("desk-tutor"));
     let mut real = real(Some(skills::Places {
         folder: folder.clone(),
         // pai-skills answering `skills/catalog` (#10709); its state folder
@@ -512,7 +519,7 @@ fn a_skill_from_a_package_is_listed_with_its_sha256_and_version() {
 
     // Its next version replaces it, with that package's sha256.
     let source = root.join("two").join("desk-tutor");
-    copied(&ours.join("desk-tutor"), &source);
+    copied(&put_on(), &source);
     let toml = fs::read_to_string(source.join("skill.toml")).unwrap();
     fs::write(
         source.join("skill.toml"),

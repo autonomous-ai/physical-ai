@@ -445,6 +445,7 @@ fn every_skill_folder_says_its_kind_and_version() {
         [
             "act-it-out",
             "calendar",
+            "desk-tutor",
             "faq",
             "light-out",
             "light-scenes",
@@ -462,7 +463,6 @@ fn every_skill_folder_says_its_kind_and_version() {
         named(SkillKind::Installable),
         [
             "ask-grok",
-            "desk-tutor",
             "guard-mode",
             "look-for-things",
             "meal-check",
@@ -4133,7 +4133,7 @@ fn an_installable_skill_goes_on_and_off_a_running_lamp_with_nothing_restarted() 
         )
     };
     let source = root.join("src/desk-tutor");
-    copy(&skills_root().join("desk-tutor"), &source);
+    copy(&of_the_tests("desk-tutor"), &source);
     let (code, said, _) = command(&[
         "pack".as_ref(),
         "--out".as_ref(),

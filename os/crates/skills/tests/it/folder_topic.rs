@@ -147,7 +147,7 @@ fn the_manage_helper_says_the_folder_after_an_install() {
         .arg(&skills)
         .arg("--state-dir")
         .arg(root.join("state"))
-        .arg(skills_root().join("desk-tutor"))
+        .arg(a_core_skill().with_file_name("desk-tutor"))
         .output()
         .unwrap();
     assert!(

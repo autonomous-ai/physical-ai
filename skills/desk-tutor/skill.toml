@@ -3,11 +3,10 @@
 # are stuck (SKILL.md's description tells it when): a person asked, so the
 # Policy is not asked. No trigger, no [ask].
 needs = ["eyes", "voice", "light", "body"]
-# Installable until the full look is in the product (docs/skills.md, "Core
-# and installable skills"): it reads handwriting from the full look's still
-# (PAI_LOOK_FULL=on with pai-eyes --full-look), which a product lamp does
-# not take, and its working frame cannot read a page.
-kind = "installable"
+# Part of the lamp, so its camera waits for no yes of its own (docs/skills.md,
+# "Core and installable skills"): it looks only when somebody asks it to just
+# then, and that is the yes. Not in the product until it has run on a lamp.
+kind = "core"
 version = "1.0.0"
 tool = "check_my_work"
 

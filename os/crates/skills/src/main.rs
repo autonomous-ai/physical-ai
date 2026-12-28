@@ -15569,7 +15569,11 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let load = |name: &str| pai_skills::load_with(&root.join(name), true).unwrap();
         let (looks, unplug, pose) = (
-            load("desk-tutor"),
+            pai_skills::load_with(
+                &root.join("../os/crates/skills/tests/skills/desk-tutor"),
+                true,
+            )
+            .unwrap(),
             pai_skills::unplug::body_fold(),
             load("pose"),
         );
@@ -15580,6 +15584,12 @@ mod tests {
         };
         let engine = Engine::new(vec![looks.clone(), unplug.clone(), pose.clone()]);
         let nothing = May::default();
+        // The lamp's own looks when somebody asks it to: that is the yes.
+        let own = Engine::new(vec![load("desk-tutor")]);
+        assert_eq!(
+            refused_before_a_run(&own, &nothing, "desk-tutor", &[Call::Look], true),
+            None
+        );
         // An installable skill that looks: the owner hasn't said yes to its camera.
         assert!(looks.looks());
         assert_eq!(

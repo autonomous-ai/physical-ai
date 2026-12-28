@@ -933,7 +933,7 @@ fn a_list_says_each_skills_name_kind_version_and_what_it_may_use() {
     let skills = dir.path().join("skills");
     copy(&skills_root().join("smoky-air"), &skills.join("smoky-air"));
     copy(
-        &skills_root().join("desk-tutor"),
+        &a_core_skill().with_file_name("desk-tutor"),
         &skills.join("desk-tutor"),
     );
     copied(&skills, "stuffy-air", "body = true\n", "");

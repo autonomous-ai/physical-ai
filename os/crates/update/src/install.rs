@@ -370,12 +370,12 @@ pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
     ("stand-up", "optional nudge, installed by choice (#10573)"),
     ("stuffy-air", "optional nudge, installed by choice (#10573)"),
     ("wind-down", "optional nudge, installed by choice (#10573)"),
-    // An installable skill (#3504): its owner chooses it; not in the
-    // product's install until it has been tried on a lamp.
+    // A core skill, not in the product's install until it has been tried on
+    // a lamp.
     (
         "desk-tutor",
-        "an installable skill, not yet tried on a lamp: it says what is right on somebody's page, \
-         and what it says must be true",
+        "not yet tried on a lamp: it says what is right on somebody's page, and what it says must \
+         be true",
     ),
     (
         "guard-mode",

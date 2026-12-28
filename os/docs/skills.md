@@ -944,8 +944,8 @@ is every core skill; Light out, Smoky air and Feelings are installed
 disabled until their lamp checks or replays, `install::PRODUCT_SKILLS_OFF`
 (Pose came with the product since #4135, Light scenes and Point the light
 since #5744, Music sway since #5770);
-Desk tutor and its marks wait for a Live session to take their functions, and the
-other installable skills and the parked Laugh glance are left out,
+Desk tutor waits for its first runs on a lamp, and the
+installable skills and the parked Laugh glance are left out,
 `install::NOT_PRODUCT_SKILLS`), and the product voice with the say service
 on, and no hello of its own (#2825; install.md).
 A skill with a tool costs one of the 32 functions a Live session takes (64
@@ -2739,7 +2739,7 @@ says so.
 | Ask Grok (`ask-grok`, #11312) | installable | Asked by a person, never on its own: "what's the AI news today?", "what are people on X saying about Tesla?", "what did @xai just post?", "ask Grok ...". Its tool `ask_grok`, through `use_skill`, answers with a note that has the model read the `grokbot` service with the voice's own `service_read` (the person's words as `query`) and say two or three sentences naming the sources in words, never a link ([services.md](services.md), "Ask Grok"). Its `when` sends news, X and what is happening now to it, not to an agent's task; long research or writing stays a task. No `[permissions] services` grant: a question to Grok is a free-form read, which a skill's read step never makes. The thinking look while it waits is the voice's own. Not in the product's install (`NOT_PRODUCT_SKILLS`): it comes from the Skills Store, as it needs the person's own xAI key. A daily briefing is not built: a timed skill says fixed words, and a question to Grok needs the model |
 | Night sleep (#940) | core | Asked Expression for rest from 23:00 to 06:00 after 15 minutes with nobody. `pai-thought` says when the lamp sleeps now, at any hour, so its rest is refused, on or off ([alive.md](alive.md#one-sleep-rule)); the skill is to be taken out |
 | Bedtime and Morning (`bedtime-morning`) | core, on in the product (#5753) | Installed for every product lamp, with authored evening glow, morning hum and output-limit data; its own rest and wake are gone: `pai-thought` says when the lamp sleeps; no tool. On since #5753 after its nights on lamp-06c1 (#2803, #2804), with `PAI_OUTPUT_CAPS=on` in the product's Actions, Skills and voice units for its night ceilings |
-| Desk tutor, Desk tutor's marks | installable | Desk tutor reads handwriting from the full look's still (`pai-eyes --full-look`), which a product lamp takes since #2791's product half. With its marks, its two functions would take a product Live session past its 32 (#1667's count). Its marks are called only after its look. Both become core once a session can take their functions (#1668) |
+| Desk tutor | core | "Can you check my homework?", "I'm stuck" (#941). It bends over the page, lights it, takes one picture and checks the page line by line before it says a word ([0.499](contract/0.499.md)). It looks only when somebody asks it to just then: only the talk is offered its function, for a line that somebody said, and it has no moment of its own. So its camera waits for no yes. Not in the product's install: not yet run on a lamp |
 
 Which of the skills to come are core and which installable is the owner's
 list in [v1-verdicts.md](v1-verdicts.md), "The owner's scope decisions,
@@ -3271,8 +3271,8 @@ for it.
     with why; run it as root, or give `--state-dir` a folder of your own
     on a development machine. A skill put
     on by hand or made here is not refused at install, and doesn't see the
-    picture without a yes given to it (Desk tutor and Look for my keys,
-    installable, among them). Tests:
+    picture without a yes given to it (Look for my keys, installable,
+    among them). Tests:
     `the_owners_camera_yes_is_kept_read_at_each_call_and_taken_back` and
     `a_hand_install_under_a_granted_name_takes_its_camera_yes_away`
     (`tests/it/package.rs`),

@@ -291,11 +291,9 @@ folder is installed whole but for its `tests/`. The voice's own paths still
 give way in the product's `pai-voice.service`: it has no hello of its own
 (#2825). What came of work and a due reminder are said by the brain
 ([0.261](contract/0.261.md), [0.177](contract/0.177.md)), with no skill. Left out, with
-why (`install::NOT_PRODUCT_SKILLS`): Desk tutor, which reads handwriting
-from the full look (`pai-eyes --full-look`, in the
-product since #2791's product half) but whose two functions with its marks'
-would take a Live session past its 32, and its marks, called only after its look; the
-other installable skills, which their owner puts on; and Laugh glance,
+why (`install::NOT_PRODUCT_SKILLS`): Desk tutor, a core
+skill that has not yet run on a lamp; the
+installable skills, which their owner puts on; and Laugh glance,
 parked (#1669). A test
 fails on a folder in `skills/` that is in neither list. With them a
 product lamp has 34 functions of its own: the voice's own 22 (with
