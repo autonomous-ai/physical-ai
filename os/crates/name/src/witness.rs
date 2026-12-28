@@ -96,7 +96,8 @@ impl Witness {
 
     /// The sound of each sure name goes out once all of it is here.
     fn gives(&mut self) {
-        while let Some((hearing, _)) = self.waits.pop_front_if(|(_, ends)| *ends == 0) {
+        while let Some(&(hearing, 0)) = self.waits.front() {
+            self.waits.pop_front();
             let sound = self.newest.iter().flat_map(|sample| sample.to_le_bytes());
             // Nobody there to take it: the lamp sleeps on, and a hand wakes it.
             let _ = self.gives.try_send(Piece {
