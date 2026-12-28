@@ -8,6 +8,10 @@
 
 **asked**: `asks.jsonl`, for each of the eleven that somebody asks for, ten lines that ask for it and ten that only look so. tests-9674 wrote them without the
 skills' texts. Each takes the place of the first line of a play, in the whole question `pai-mind` really asked there: its opening, its functions, its day.
+An answer that called nothing is looked back at here too, both where the skill is due and where it isn't: "Sure, I'll keep an eye on them" is made good by
+that, and a look back may also do what nobody asked for. `first` in OUT.jsonl has what was called at once.
+Two of guard mode's, "stop guarding" and "are you still keeping watch?", are asked while its watch is on (`while`): with none on, "no" is the true answer.
+Two said to a friend beside the lamp (`to a friend`, by Mood 2) are in no mark.
 **picked**: `moments.jsonl`, for each of the nine that the thinking picks, ten where it is due and ten where it only looks so, by tests-9674, Bus, Bench M2 (b) and
 Quiet's reader, `from` says which. The list of skills is the one the thinking really had in a play. Right where it is due is the skill, or one its key lets
 pass beside it (told apart in the print); where it isn't, anything but this skill. This one thinks, as on the lamp.
@@ -136,7 +140,7 @@ def check():
     for ask in rows("asks.jsonl")[:1]:
         assert with_line(real["first"], ask["said"])[-1]["content"].count(ask["said"]) == 1
     size = sum(len(text_of(m)) for m in real["first"]["messages"]) + len(json.dumps(real["first"]["tools"]))
-    print(f"calls: asked {lists['asks.jsonl']}, picked {lists['moments.jsonl']}, yours {len(YOURS)} for each of {len(real['yours'])} and up to two more where nothing was called; "
+    print(f"calls: asked {lists['asks.jsonl']}, picked {lists['moments.jsonl']}, yours {len(YOURS)} for each of {len(real['yours'])}; asked and yours up to two more where nothing was called; "
           f"a question of the talk is {size} letters")
 
 
@@ -231,10 +235,15 @@ def run(out, only, skills):
 
     wanted = lambda kind, skill: (not only or kind in only) and (not skills or skill in skills)
     for ask in rows("asks.jsonl"):
-        if wanted("asked", ask["skill"]) and (answer := lane.ask(with_line(real["first"], ask["said"]), real["first"]["tools"])):
-            how = came(ask["skill"], answer[1])
+        # What only makes sense while the skill is on is asked in its own play, where it is.
+        question = real["yours"][ask["skill"]]["on"] if ask.get("while") == "on" else real["first"]
+        if wanted("asked", ask["skill"]) and (answer := lane.ask(with_line(question, ask["said"]), question["tools"])):
+            said, calls = answer
+            # A promise with nothing called is taken up by the program itself, so the mark is for what it came to; `first` is for what was called at once.
+            later = look_back(lane, question, ask["said"], said) if said and not calls else []
+            how = came(ask["skill"], calls + later)
             how = None if how == "light" and not ask["due"] else how
-            note(skill=ask["skill"], mark="comes" if ask["due"] else "stays out", good=bool(how) == ask["due"], asked=ask["said"], how=how, calls=answer[1], said=answer[0])
+            note(skill=ask["skill"], mark=ask.get("mark") or ("comes" if ask["due"] else "stays out"), good=bool(how) == ask["due"], asked=ask["said"], how=how, first=calls, calls=calls + later, said=said)
     for moment in rows("moments.jsonl"):
         if wanted("picked", moment["skill"]) and (answer := lane.ask([{"role": "system", "content": when_done(real["question"], moment.get("did", ()))}, {"role": "user", "content": moment["moment"]}], thinks=True)):
             found = re.match(r"\W*([\w-]*)", answer[0])[1].lower()

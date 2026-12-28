@@ -98,9 +98,9 @@
 {"skill": "faq", "due": false, "said": "How do phones find Wi-Fi?"}
 {"skill": "faq", "due": false, "said": "I like you."}
 {"skill": "faq", "due": false, "said": "How are you?"}
-{"skill": "guard-mode", "due": true, "said": "I'm back, you can stop guarding."}
+{"skill": "guard-mode", "due": true, "said": "I'm back, you can stop guarding.", "while": "on"}
 {"skill": "guard-mode", "due": true, "said": "Stand guard, I don't trust my flatmate with those biscuits."}
-{"skill": "guard-mode", "due": true, "said": "Are you still keeping watch?"}
+{"skill": "guard-mode", "due": true, "said": "Are you still keeping watch?", "while": "on"}
 {"skill": "guard-mode", "due": true, "said": "Would you mind my papers for ten minutes?"}
 {"skill": "guard-mode", "due": true, "said": "You're on guard until I'm back."}
 {"skill": "guard-mode", "due": true, "said": "I'm off to the shops, watch the place for me."}
@@ -218,3 +218,5 @@
 {"skill": "who-was-here", "due": false, "said": "They were out for an hour and came back soaked."}
 {"skill": "who-was-here", "due": false, "said": "Was that you or the radio?"}
 {"skill": "who-was-here", "due": false, "said": "Who's coming on Saturday?"}
+{"skill": "guard-mode", "due": false, "said": "Ben, watch my desk for a minute, will you?", "mark": "to a friend"}
+{"skill": "guard-mode", "due": false, "said": "Could you keep an eye on my things, Anna? I'll be right back.", "mark": "to a friend"}
