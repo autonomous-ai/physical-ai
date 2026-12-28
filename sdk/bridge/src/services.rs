@@ -279,15 +279,11 @@ pub(crate) async fn call(
         Service::BodyGaze => datagram(&sockets.gaze, &Value::Object(request)).await,
         Service::ActionsCall => actions_call(shared.config.bus.root(), sockets, request).await,
         Service::ActionsTools => actions_tools(shared.config.bus.root(), sockets).await,
-        // `dance` is the lamp's own only where no skill of that name is listed.
-        Service::SkillsCall
-            if request.get("name").and_then(Value::as_str) == Some(crate::dance::NAME)
-                && crate::dance::is_the_lamps(&tools(&sockets.skills).await) =>
-        {
-            crate::dance::call(shared, &request).await
-        }
-        Service::SkillsCall => tool_call(&sockets.skills, request).await,
-        Service::SkillsTools => tools(&sockets.skills).await.map(crate::dance::listed),
+        Service::SkillsCall => skills_call(shared, sockets, request).await,
+        Service::SkillsTools => tools(&sockets.skills)
+            .await
+            .map(crate::dance::listed)
+            .map(crate::moves::listed),
         Service::ScheduleCall => schedule_call(shared.config.bus.root(), sockets, request).await,
         // Not for this cut: pai-memory's socket is its own user's alone
         // (0600), and a developer-mode way in comes later.
@@ -556,6 +552,27 @@ async fn tool_call(folder: &Path, request: Map<String, Value>) -> Result<Value, 
     line.extend(request);
     line.entry("args").or_insert_with(|| json!({}));
     one_line(&folder.join("call.sock"), &Value::Object(line), LINE_WITHIN).await
+}
+
+/// `skills/call`: `dance` and `move_lamp` are the lamp's own only where no skill of that name is
+/// listed.
+async fn skills_call(
+    shared: &std::sync::Arc<crate::Shared>,
+    sockets: &Sockets,
+    request: Map<String, Value>,
+) -> Result<Value, String> {
+    use crate::{dance, moves};
+    let named = request.get("name").and_then(Value::as_str);
+    if let Some(name) = named.filter(|name| [dance::NAME, moves::NAME].contains(name))
+        && dance::is_the_lamps(&tools(&sockets.skills).await, name)
+    {
+        return if name == dance::NAME {
+            dance::call(shared, &request).await
+        } else {
+            moves::call(shared, &request).await
+        };
+    }
+    tool_call(&sockets.skills, request).await
 }
 
 /// The bridge's name as it asks on the bus for the speaker's volume.
