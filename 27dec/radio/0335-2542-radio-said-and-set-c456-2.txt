@@ -1,0 +1,8 @@
+read: consent/state 7260, hearing/line 1933, call/verdict 943, mind/decision 527, voice/line 227
+of these nothing was told in it, so nobody can say whether they changed: volume, pace, voice, language, reports
+174 answers, 98 with a word about a setting. Changes told in the record: volume 0, pace 0, voice 0, language 0, looking 1, reports 0
+says nothing of the kind: 98
+
+| time | says it changed | stood, stands | called with it | the next line for it, s after | line |
+|---|---|---|---|---:|---|
+{'calls': 98, 'tokens in': 33068, 'tokens out': 12039}
