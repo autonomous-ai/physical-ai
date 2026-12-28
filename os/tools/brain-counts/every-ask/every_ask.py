@@ -244,12 +244,16 @@ def judged(rows, day, show):
             decided.setdefault(line, at)
     faults, others = apart(calls, decided, lambda line: ("pai-mind", f"line {short(line)}", None), "mind/decision")
     out.add("a line that calls, a decision", "99", len(calls), faults, others)
-    said = {}
+    said, unheard = {}, []
     for at, one in by["mind/decision"]:
         if one.get("said"):
             said.setdefault(one["id"], at)
         if one.get("over"):
             told_over.setdefault(one["id"], at)
+        elif one["id"] in said and not one.get("said"):
+            # Told again as not said: nobody heard a word of it. That is its end too.
+            told_over.setdefault(one["id"], at)
+            unheard.append(at)
     of_line = {one["id"] for _, one in by["mind/decision"] if one.get("cause") == "line"}
     answers = {name: at for name, at in said.items() if name in of_line}
     faults, others = apart(answers, told_over, lambda name: ("pai-mind", f"answer {short(name)}", None), "mind/decision")
@@ -280,6 +284,7 @@ def judged(rows, day, show):
     endless = [ask for ask in moves if ask not in ended_at]
     print(f"\nIs it the lamp or the recording? Moves begun with no end: {len(endless)} of {len(moves)}, of these the body was on to something else in "
           f"{sum(ask in left for ask in endless)}. Moves done with no start: {len(bare)} of {len(whole)}. *About the same share of both would mean that the recording lost them.*")
+    print(f"\nAnswers first told as said, then that nobody heard them: {len(unheard)}" + "".join(f", {clock(at)}" for at in unheard[:show]))
     print("\nNo end by contract: " + (", ".join(f"{kind} {n}" for kind, n in without_by_contract.most_common()) or "none asked"))
     receipts(by)
     owed(by, day, show)

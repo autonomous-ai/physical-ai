@@ -130,6 +130,12 @@ class EveryAsk(unittest.TestCase):
         self.row(text, "a line that calls", "66.7", 3, 1, 0)
         self.row(text, "an answer that was said", "50.0", 2, 1, 0)
 
+    def test_an_answer_that_nobody_heard_has_its_end(self):
+        said = lambda when, name, **more: (when, "mind/decision", {"id": name, "cause": "line", "cause_id": "l", **more})
+        text = printed(said("10:00:00", "d-1", said=True), said("10:00:20", "d-1", said=False, quiet="unsaid"), said("10:01:00", "d-2", said=True), said("10:02:00", "d-3", said=False, quiet="acted"))
+        self.row(text, "an answer that was said", "50.0", 2, 1, 0)
+        self.assertIn("then that nobody heard them: 1, 10:00:20", text)
+
     def test_the_speaker_a_service_and_what_is_owed(self):
         job = lambda when, untold: (when, "tasks/progress", {"tasks": [{"id": 7, "goal": "SECRET", **({"untold": untold} if untold else {})}]})
         due = lambda when, some: (when, "schedule/due", {"oldest": {"id": 3, "delivery": 1, "words": {"text": "SECRET"}} if some else None})
