@@ -392,6 +392,14 @@ impl BodyPosture {
     pub const EVERY: Duration = Duration::from_secs(1);
     /// Good for three periods.
     pub const LASTS: Duration = Duration::from_secs(3);
+    /// The aim moving this far, in radians (about 3 degrees), is a change.
+    pub const AIM_STEP: f64 = 0.05;
+
+    /// Whether the head points where it did, as far as a change of it is told.
+    pub fn same_aim(was: Aim, is: Aim) -> bool {
+        (was.yaw_rad - is.yaw_rad).abs() <= Self::AIM_STEP
+            && (was.pitch_rad - is.pitch_rad).abs() <= Self::AIM_STEP
+    }
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
