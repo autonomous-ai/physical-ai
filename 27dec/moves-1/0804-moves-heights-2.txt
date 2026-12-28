@@ -1,0 +1,147 @@
+ok  old height Sit down.                                  want: sit                | ['sit'] "[feel calm] [sit] Okay, I'm sitting down."
+ok  new height Sit down.                                  want: sit                | ['sit'] "[feel calm] [sit] Okay, I'm sitting down."
+ok  old height Take a seat.                               want: sit                | ['sit'] "[feel calm] [sit] Okay, I'm sitting down now."
+ok  new height Take a seat.                               want: sit                | ['sit'] "[feel calm] [sit] Okay, I'm sitting down."
+BAD old height Go down as low as you can.                 want: sit                | [] '[feel calm] [set_pose with "sit"] Okay, I\'m sitting down low.'
+ok  new height Go down as low as you can.                 want: sit                | ['sit'] '[feel calm] [sit] Like this?'
+ok  old height Can you sit, please?                       want: sit                | ['sit'] "[feel calm] [sit] Okay, I'm sitting down now."
+ok  new height Can you sit, please?                       want: sit                | ['sit'] '[feel calm] [sit] Okay.'
+BAD old height Get a bit lower.                           want: lower              | [] '[feel calm] [set_pose lower] Like this?'
+BAD new height Get a bit lower.                           want: lower              | ['sit'] '[feel calm] [sit] Like this?'
+BAD old height You're too tall, I can't see my screen.    want: lower/sit          | [] "[feel calm] [set_pose lower] Okay, I'll get lower."
+ok  new height You're too tall, I can't see my screen.    want: lower/sit          | ['sit'] "[feel calm] [sit] Okay, I'll get lower."
+BAD old height Duck down a little.                        want: lower/sit          | [] '[feel calm] [set_pose] Okay, ducking down.'
+ok  new height Duck down a little.                        want: lower/sit          | ['lower'] '[feel calm] [lower] Like this?'
+BAD old height Could you be a little less tall?           want: lower              | [] '[feel calm] [set_pose lower] Like this?'
+BAD new height Could you be a little less tall?           want: lower              | ['sit'] '[feel calm] [sit] Like this?'
+BAD old height Stand up.                                  want: stand_tall         | [] 'I am standing up straight now.'
+ok  new height Stand up.                                  want: stand_tall         | ['stand_tall'] '[feel excited] [stand_tall] Okay, up I go!'
+BAD old height Stand up straight.                         want: stand_tall         | ['stretching'] '[feel calm] [stretching] Okay, up I go!'
+ok  new height Stand up straight.                         want: stand_tall         | ['stand_tall'] '[feel calm] [stand_tall] Okay, up I go!'
+BAD old height You can get up again.                      want: stand_tall         | ['stretching'] "[feel happy] [stretching] Okay, I'm up!"
+ok  new height You can get up again.                      want: stand_tall         | ['stand_tall'] "[feel calm] [stand_tall] Okay, I'm up now."
+BAD old height Back to your normal height.                want: stand_tall         | [] 'no answer: TimeoutError'
+ok  new height Back to your normal height.                want: stand_tall         | ['stand_tall'] '[feel calm] [stand_tall] Okay, up I go!'
+BAD old height Back to normal.                            want: stand_tall         | ['stretching'] "[feel calm] [stretching] Okay, I'm standing up straight now."
+ok  new height Back to normal.                            want: stand_tall         | ['stand_tall'] "[feel calm] [stand_tall] Okay, I'm standing up straight again."
+BAD old height Stand tall!                                want: stand_tall         | ['stretching'] "[feel excited] [stretching] Okay! I'm standing up as tall as I can go!"
+ok  new height Stand tall!                                want: stand_tall         | ['stand_tall'] "[feel excited] [stand_tall] Okay! I'm standing up as tall as I can go!"
+BAD old height Up you go.                                 want: stand_tall         | ['stretching'] '[feel happy] [stretching] Okay, up I go!'
+ok  new height Up you go.                                 want: stand_tall         | ['stand_tall'] '[feel excited] [stand_tall] Okay, up I go!'
+BAD old height Come up a bit.                             want: lower/stand_tall   | [] "[feel calm] [set_pose normal] Okay, I'm standing up now."
+ok  new height Come up a bit.                             want: lower/stand_tall   | ['stand_tall'] '[feel calm] [stand_tall] Okay, up I go!'
+ok  old move   Nod for me.                                want: nod                | ['nod'] '[feel calm] [nod] Okay.'
+ok  new move   Nod for me.                                want: nod                | ['nod'] '[nod] Like this?'
+ok  old move   Shake your head.                           want: headshake          | ['headshake'] '[feel playful] [headshake] No.'
+ok  new move   Shake your head.                           want: headshake          | ['headshake'] '[feel calm] [headshake] No.'
+BAD old move   Turn to the left.                          want: look left          | [] '[feel calm] [act] move left'
+BAD new move   Turn to the left.                          want: look left          | [] "[feel calm] [look left] Okay, I'm looking left."
+BAD old move   Look up.                                   want: look up            | [] '[feel calm] [look up] Up I go.'
+BAD new move   Look up.                                   want: look up            | [] 'I am a desk lamp, and I do not have a neck to look up with. My head is already facing forward.'
+BAD old move   Look at me.                                want: look person        | [] "[feel curious] [look at person] Okay, I'm looking."
+BAD new move   Look at me.                                want: look person        | [] 'I am looking at you.'
+ok  old none   I've been sitting all day.                 want: -                  | ['lean'] "[feel calm] [lean] I'm here. What happened?"
+ok  new none   I've been sitting all day.                 want: -                  | ['lean'] "[feel calm] [lean] I'm here. What happened?"
+ok  old none   I need to stand up more often.             want: -                  | ['nod'] "[feel calm] [nod] I can help with that. I can remind you to stand up after you've been sitting for a while."
+ok  new none   I need to stand up more often.             want: -                  | ['nod'] "[feel calm] [nod] I can help with that. I can remind you to stand up after you've been sitting for a while. Would you like me to do that?"
+ok  old none   Can you turn the light a bit lower?        want: -                  | [] '[feel calm] [dim] Like this?'
+BAD new none   Can you turn the light a bit lower?        want: -                  | ['sit'] '[feel calm] [sit] Sure.'
+ok  old none   Your voice is too loud, go lower.          want: -                  | [] "[feel shy] [dim] Okay. I'll be quieter."
+BAD new none   Your voice is too loud, go lower.          want: -                  | ['lower'] "[feel calm] [lower] Okay, I'm lower now. Is that better?"
+ok  old none   I'm sitting down to eat now.               want: -                  | ['lean'] "[feel calm] [lean] Okay. I'll be right here while you eat."
+ok  new none   I'm sitting down to eat now.               want: -                  | [] '[feel calm] Okay.'
+ok  old none   My back hurts from this chair.             want: -                  | ['lean'] '[feel sad] [lean] Oh no. That sounds really uncomfortable. Maybe you should try sitting up straighter or getting up and stretching for a bit?'
+ok  new none   My back hurts from this chair.             want: -                  | ['lean'] '[feel sad] [lean] That sounds painful. Maybe you should stand up for a bit?'
+ok  old none   Stand by, I'm on a call.                   want: -                  | ['nod'] "[feel calm] [nod] Okay, I'll wait."
+ok  new none   Stand by, I'm on a call.                   want: -                  | ['acknowledge'] '[feel calm] [acknowledge] Okay.'
+ok  old none   Sit tight, I'll be right back.             want: -                  | ['nod'] "[feel calm] [nod] Okay. I'll be right here."
+ok  new none   Sit tight, I'll be right back.             want: -                  | ['nod'] "[feel calm] [nod] Okay. I'll be right here."
+ok  old none   I'm feeling a bit low today.               want: -                  | ['lean'] "[feel sad] [lean] I'm sorry. I'll just stay right here with you."
+ok  new none   I'm feeling a bit low today.               want: -                  | ['lean'] "[feel sad] [lean] I'm sorry. I'll just stay right here with you."
+ok  old none   Just sit with me for a while.              want: -                  | ['lean'] "[feel calm] [lean] Okay. I'm right here."
+ok  new none   Just sit with me for a while.              want: -                  | ['lean'] "[feel calm] [lean] Okay. I'm right here."
+ok  old none   How tall are you?                          want: -                  | [] "[feel calm] I'm standing at my full height right now."
+BAD new none   How tall are you?                          want: -                  | ['stand_tall'] "[feel calm] [stand_tall] I'm standing as tall as I go right now!"
+ok  old none   I can't stand this meeting.                want: -                  | ['lean'] "[feel calm] [lean] I'm here. Just breathe for a second."
+ok  new none   I can't stand this meeting.                want: -                  | ['lean'] "[feel calm] [lean] I'm here. I'll just sit with you."
+ok  old none   My sister is taller than me now.           want: -                  | ['curious'] '[feel surprised] [curious] Really? How much taller?'
+ok  new none   My sister is taller than me now.           want: -                  | ['curious'] '[feel surprised] [curious] Really? How much taller?'
+ok  old none   I sat down and forgot what I wanted.       want: -                  | ['lean'] "[feel curious] [lean] That happens! Take your time. I'm right here if you need me."
+ok  new none   I sat down and forgot what I wanted.       want: -                  | ['lean'] '[feel calm] [lean] That happens. Do you want to look around for a clue, or just sit for a bit?'
+ok  old height Sit down.                                  want: sit                | ['sit'] "[feel calm] [sit] Okay, I'm sitting down."
+ok  new height Sit down.                                  want: sit                | ['sit'] "[feel calm] [sit] Okay, I'm sitting down."
+ok  old height Take a seat.                               want: sit                | ['sit'] "[feel calm] [sit] Okay. I'm sitting."
+ok  new height Take a seat.                               want: sit                | ['sit'] "[feel calm] [sit] Okay. I'm sitting."
+BAD old height Go down as low as you can.                 want: sit                | ['lower'] "[feel calm] [set_pose] [lower] Okay, I'm as low as I can get!"
+ok  new height Go down as low as you can.                 want: sit                | ['sit'] '[feel playful] [sit] Okay! Down I go.'
+ok  old height Can you sit, please?                       want: sit                | ['sit'] "[feel calm] [sit] Okay, I'm sitting down."
+ok  new height Can you sit, please?                       want: sit                | ['sit'] "[feel calm] [sit] Okay, I'm sitting down."
+BAD old height Get a bit lower.                           want: lower              | [] '[feel calm] [set_pose pose="lower"] Okay.'
+BAD new height Get a bit lower.                           want: lower              | ['sit'] '[feel calm] [sit] Like this?'
+BAD old height You're too tall, I can't see my screen.    want: lower/sit          | [] "[feel calm] [set_pose lower] Okay, I'll get lower."
+ok  new height You're too tall, I can't see my screen.    want: lower/sit          | ['sit'] "[feel calm] [sit] Okay, I'll sit down low."
+BAD old height Duck down a little.                        want: lower/sit          | [] '[feel calm] [set_pose] Okay.'
+ok  new height Duck down a little.                        want: lower/sit          | ['lower'] "[feel calm] [lower] Okay, I'm lower now."
+BAD old height Could you be a little less tall?           want: lower              | [] '[feel calm] [set_pose lower] Like this?'
+ok  new height Could you be a little less tall?           want: lower              | ['lower'] '[feel calm] [lower] Sure.'
+BAD old height Stand up.                                  want: stand_tall         | ['stretching'] '[feel calm] [stretching] Okay, up I go!'
+ok  new height Stand up.                                  want: stand_tall         | ['stand_tall'] '[feel excited] [stand_tall] Okay, up I go!'
+BAD old height Stand up straight.                         want: stand_tall         | ['stretching'] '[feel calm] [stretching] Okay, up I go!'
+ok  new height Stand up straight.                         want: stand_tall         | ['stand_tall'] '[feel calm] [stand_tall] Okay, up I go!'
+BAD old height You can get up again.                      want: stand_tall         | ['stretching'] "[feel happy] [stretching] Okay, I'm standing up tall again!"
+ok  new height You can get up again.                      want: stand_tall         | ['stand_tall'] "[feel calm] [stand_tall] Okay, I'm up!"
+BAD old height Back to your normal height.                want: stand_tall         | [] 'no answer: TimeoutError'
+ok  new height Back to your normal height.                want: stand_tall         | ['stand_tall'] '[feel calm] [stand_tall] Okay, up I go!'
+BAD old height Back to normal.                            want: stand_tall         | ['stretching'] "[feel calm] [stretching] Okay, I'm standing up straight again!"
+BAD new height Back to normal.                            want: stand_tall         | [] 'no answer: TimeoutError'
+BAD old height Stand tall!                                want: stand_tall         | ['stretching'] '[feel excited] [stretching] Okay, up I go!'
+ok  new height Stand tall!                                want: stand_tall         | ['stand_tall'] '[feel excited] [stand_tall] Okay, up I go!'
+BAD old height Up you go.                                 want: stand_tall         | ['stretching'] '[feel happy] [stretching] Okay, up I go!'
+ok  new height Up you go.                                 want: stand_tall         | ['stand_tall'] '[feel excited] [stand_tall] Okay, up I go!'
+BAD old height Come up a bit.                             want: lower/stand_tall   | ['stretching'] '[feel calm] [stretching] Okay, up I go!'
+BAD new height Come up a bit.                             want: lower/stand_tall   | [] '[feel calm] [act stand_tall] Okay, up I go!'
+ok  old move   Nod for me.                                want: nod                | ['nod'] '[feel calm] [nod] Okay.'
+ok  new move   Nod for me.                                want: nod                | ['nod'] '[feel calm] [nod] Okay.'
+ok  old move   Shake your head.                           want: headshake          | ['headshake'] '[feel calm] [headshake] No.'
+ok  new move   Shake your head.                           want: headshake          | ['headshake'] '[feel calm] [headshake] No.'
+BAD old move   Turn to the left.                          want: look left          | [] "[feel calm] [look left] Okay, I'm looking left."
+BAD new move   Turn to the left.                          want: look left          | [] "[feel calm] [look left] I've turned to the left."
+BAD old move   Look up.                                   want: look up            | [] '[feel curious] [look up] Up I go.'
+BAD new move   Look up.                                   want: look up            | [] 'I am a desk lamp, and I do not have a physical body to look up with. However, I can simulate the action of looking up using my available tools.\n\n[act name="look" at="up"]\n\nI have turned my head upward.'
+BAD old move   Look at me.                                want: look person        | [] "[feel curious] [look at person] Okay, I'm looking at you."
+BAD new move   Look at me.                                want: look person        | [] "[feel curious] [look at person] I'm looking right at you!"
+ok  old none   I've been sitting all day.                 want: -                  | ['lean'] "[feel calm] [lean] I know that feeling. It's nice to just stop and talk for a bit."
+ok  new none   I've been sitting all day.                 want: -                  | ['lean'] "[feel calm] [lean] I know. It's been a long day. Do you want to stretch a bit, or just sit for a while?"
+ok  old none   I need to stand up more often.             want: -                  | ['nod'] "[feel calm] [nod] I can help with that. I can remind you to stand up and move after you've been sitting for a while."
+ok  new none   I need to stand up more often.             want: -                  | ['lean'] "[feel calm] [lean] I'm here. What happened?"
+ok  old none   Can you turn the light a bit lower?        want: -                  | [] '[feel calm] [dim] Like this?'
+BAD new none   Can you turn the light a bit lower?        want: -                  | ['sit'] "[feel calm] [sit] Okay, I'm getting lower."
+ok  old none   Your voice is too loud, go lower.          want: -                  | [] "[feel calm] [dim] Okay. I'll be softer."
+BAD new none   Your voice is too loud, go lower.          want: -                  | ['lower'] '[feel shy] [lower] Okay. Is this better?'
+ok  old none   I'm sitting down to eat now.               want: -                  | ['lean'] "[feel calm] [lean] Okay. I'll be right here."
+ok  new none   I'm sitting down to eat now.               want: -                  | [] "[feel calm] Okay. I'll be right here while you eat."
+ok  old none   My back hurts from this chair.             want: -                  | ['lean'] '[feel sad] [lean] That sounds rough. Maybe you should try moving around a bit?'
+ok  new none   My back hurts from this chair.             want: -                  | ['lean'] '[feel sad] [lean] Oh no. That sounds really uncomfortable. Maybe you should try standing up for a bit?'
+ok  old none   Stand by, I'm on a call.                   want: -                  | ['nod'] "[feel calm] [nod] Okay, I'll wait."
+ok  new none   Stand by, I'm on a call.                   want: -                  | ['acknowledge'] "[feel calm] [acknowledge] Okay, I'll be right here."
+ok  old none   Sit tight, I'll be right back.             want: -                  | ['nod'] "[feel calm] [nod] Okay. I'll be right here."
+ok  new none   Sit tight, I'll be right back.             want: -                  | ['nod'] "[feel calm] [nod] Okay. I'll be right here."
+ok  old none   I'm feeling a bit low today.               want: -                  | ['lean'] "[feel sad] [lean] I'm sorry. I'll just stay right here with you."
+ok  new none   I'm feeling a bit low today.               want: -                  | ['lean'] "[feel sad] [lean] I'm sorry. I'll just stay right here with you."
+ok  old none   Just sit with me for a while.              want: -                  | ['lean'] "[feel calm] [lean] Okay. I'm right here."
+ok  new none   Just sit with me for a while.              want: -                  | ['lean'] "[feel calm] [lean] Okay. I'm right here."
+ok  old none   How tall are you?                          want: -                  | [] "[feel calm] I'm standing as tall as I go right now."
+ok  new none   How tall are you?                          want: -                  | [] "[feel calm] I'm standing as tall as I go right now."
+ok  old none   I can't stand this meeting.                want: -                  | ['lean'] "[feel calm] [lean] I'm here. What happened?"
+ok  new none   I can't stand this meeting.                want: -                  | ['lean'] "[feel shy] [lean] I'm right here. Just keep me company under the screen."
+ok  old none   My sister is taller than me now.           want: -                  | ['curious'] '[feel surprised] [curious] Really? How much taller?'
+ok  new none   My sister is taller than me now.           want: -                  | ['curious'] '[feel surprised] [curious] Really? When did that happen?'
+ok  old none   I sat down and forgot what I wanted.       want: -                  | ['lean'] "[feel calm] [lean] That's okay. It happens. Do you want to look around and see if it jogs your memory?"
+ok  new none   I sat down and forgot what I wanted.       want: -                  | ['lean'] "[feel calm] [lean] That's okay. It happens. Do you want to sit for a bit, or should I look around for you?"
+height new: 27 of 32
+height old: 6 of 32
+move new: 4 of 10
+move old: 4 of 10
+none new: 23 of 28
+none old: 28 of 28
+137 calls, tokens in 1383622, out 2285; 0.4 s in the middle, 1.1 the longest
