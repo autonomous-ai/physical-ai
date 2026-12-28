@@ -105,6 +105,8 @@ Then the line is open since before the call and grows quiet for nobody, so no pa
 2. **The mind is asked whose words they are** (`hearing/line` with `since_name`), one question at
    a time. It sees the words before and after the name, the name's approximate position and
    whatever is known of the first and latest voice compared to the caller's ([0.412](contract/0.412.md)).
+   **Where nobody can read the others,** no words follow the caller's. Then they are cut out once the mind says that they have finished
+   and Nova has settled a piece behind them, in which somebody spoke, without a word.
 3. **The mind gives both ends** (`call/pause` with `theirs`). Hearing cuts the same timed words
    there ([called_beside.rs](../crates/hear/src/ear/called_beside.rs)), even without a voice match.
    A whole ordinary reading, including at a pause, carries `words_before_name` when the reader

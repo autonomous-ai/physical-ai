@@ -129,6 +129,8 @@ pub struct Words {
     /// How far any result went, one that may still change and an empty one too, and whether one of them ever had a word.
     listened: f64,
     had_one: bool,
+    /// The newest settled result, from when to when, if it has no word.
+    unread: Option<(f64, f64)>,
 }
 
 impl Words {
@@ -143,6 +145,7 @@ impl Words {
             return false;
         }
         self.open.clear();
+        self.unread = (heard.words.is_empty()).then_some((heard.from, heard.to));
         // Never back: a second answer about the same sound has nothing new in it.
         if heard.to <= self.through && !heard.words.is_empty() {
             return false;
@@ -158,6 +161,11 @@ impl Words {
         self.each.extend(heard.each);
         self.each_settled = self.each.len();
         true
+    }
+
+    /// What it listened to last and is through with, without a word in it, behind all its words.
+    pub fn unread(&self) -> Option<(f64, f64)> {
+        self.unread.filter(|_| self.open.is_empty())
     }
 
     /// All words so far one by one, those too that may still change. None from a service that doesn't say when each was said.

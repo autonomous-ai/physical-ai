@@ -110,6 +110,26 @@ fn read_whole(said: &str) -> String {
     format!("HTTP/1.1 200 OK\r\ncontent-length: {length}\r\nconnection: close\r\n\r\n{body}")
 }
 
+/// The same of what comes behind the first `from` bytes, `settled` or still open. A reader settles what it has listened to every few
+/// seconds, also where it made no word of it.
+fn part_of(all: &[u8], from: usize, settled: bool) -> Option<String> {
+    let seconds = |bytes: usize| bytes as f64 / 32_000.0;
+    let nothing = || {
+        serde_json::json!({"type": "Results", "duration": seconds(all.len() - from),
+            "channel": {"alternatives": [{"transcript": "", "words": []}]}})
+    };
+    let said = so_far(&all[from..], true).map(|said| serde_json::from_str(&said).unwrap());
+    let mut said: serde_json::Value = said.or_else(|| settled.then(nothing))?;
+    (said["is_final"], said["start"]) = (settled.into(), seconds(from).into());
+    let words = said["channel"]["alternatives"][0]["words"].as_array_mut();
+    for word in words.into_iter().flatten() {
+        for at in ["start", "end"] {
+            word[at] = (word[at].as_f64().unwrap() + seconds(from)).into();
+        }
+    }
+    Some(said.to_string())
+}
+
 /// The language a request asks for.
 fn language_of(asked: &str) -> String {
     let language = asked.split("language=").nth(1).unwrap_or_default();
@@ -144,6 +164,7 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, s
             let mut all = Vec::new();
             let mut quiet = 0;
             let mut read_by = tokio::time::Instant::now();
+            let mut settled = 0;
             while let Some(Ok(frame)) = socket.next().await {
                 match frame {
                     Frame::Binary(sound) => {
@@ -161,8 +182,16 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, s
                         samples += kept.len() as u32 / 2;
                         let words = all.len() / 16_000;
                         all.extend_from_slice(kept);
+                        let said = if slow && timed {
+                            let from = settled;
+                            let through = all.len() - from >= 3 * 32_000;
+                            settled = if through { all.len() } else { from };
+                            part_of(&all, from, through)
+                        } else {
+                            so_far(&all, timed)
+                        };
                         if all.len() / 16_000 > words
-                            && let Some(said) = so_far(&all, timed)
+                            && let Some(said) = said
                         {
                             let _ = socket.send(Frame::text(said)).await;
                         }

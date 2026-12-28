@@ -1858,7 +1858,7 @@ async fn until_a_slow_model_answers_it_is_said_that_it_is_asked() {
 }
 
 /// Somebody calls the lamp beside a radio, and nobody pauses. The voice is told which of the line's words are theirs once others
-/// follow, by their place in the line; that they may still be speaking; or that nobody knows. It is no pause, so nothing else
+/// follow, by their place in the line, also where that is all of them so far; or that nobody knows. It is no pause, so nothing else
 /// is asked and no talk begins.
 #[tokio::test]
 async fn beside_a_radio_the_voice_is_told_which_words_are_the_callers() {
@@ -1906,7 +1906,7 @@ async fn beside_a_radio_the_voice_is_told_which_words_are_the_callers() {
         said,
         [
             (Finished::Yes, Some((1, 6))),
-            (Finished::No, None),
+            (Finished::Yes, Some((0, 10))),
             (Finished::NotKnown, None),
             (Finished::NotKnown, None)
         ]

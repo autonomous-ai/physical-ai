@@ -904,7 +904,8 @@ pub async fn finished(
 }
 
 /// The caller's words in the exact reading hearing kept to cut. None while
-/// the caller may still be speaking or no other words follow.
+/// the caller may still be speaking. With no other words behind them they are theirs up to the last: hearing knows whether
+/// somebody goes on whom it can't make out.
 pub async fn caller_words(
     model: &dyn Model,
     words: &[&str],
@@ -964,7 +965,7 @@ pub async fn caller_words(
         return Ok(None);
     }
     let (from, to) = where_they_stand(&answer.theirs, words, at)?;
-    if to == words.len() || !answer.finished {
+    if !answer.finished {
         return Ok(None);
     }
     Ok(u16::try_from(from).ok().zip(u16::try_from(to).ok()))
@@ -1102,10 +1103,10 @@ mod tests {
             ("Hey Lamp, who wrote Hamlet?", Ok(Some((1, 7)))),
             ("hey lamp who wrote hamlet", Ok(Some((1, 7)))),
             ("line. Hey Lamp, who wrote Hamlet?", Ok(Some((0, 7)))),
-            (heard, Ok(None)),
+            (heard, Ok(Some((0, 14)))),
             (
                 "Hey Lamp, who wrote Hamlet? For a third day in a row.",
-                Ok(None),
+                Ok(Some((1, 14))),
             ),
             ("Hey Lamp, who wrote Macbeth?", Err("other words")),
             ("", Err("other words")),
@@ -1219,7 +1220,8 @@ mod tests {
                 "News Hey Lamp when is rain",
                 "Hey Lamp when is rain",
                 true,
-                Ok(None),
+                // Up to the last word: hearing cuts them out only once somebody else goes on.
+                Ok(Some((1, 6))),
             ),
             (
                 "News Hey Lamp when is rain",

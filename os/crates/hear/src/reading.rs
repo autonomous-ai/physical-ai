@@ -2,7 +2,7 @@
 //! doesn't answer. Every line that is over gets exactly one [`Told::Read`], so nobody waits for a time.
 use crate::{
     line::Read,
-    since_name::SinceName,
+    since_name::{Followed, SinceName},
     stream::{Said, Service, Stream},
     whole::Whole,
     words::{Word, Words},
@@ -61,7 +61,7 @@ pub enum Told {
     /// The settled words so far.
     Grew(String),
     /// Every word since the lamp's name with its time, those too that may still change.
-    SinceName(Vec<Word>),
+    SinceName(Followed),
     /// What followed the lamp's name isn't heard any more.
     NotFollowed,
     /// How the reading of all that was said by the pause since then went: no words in it, and none told in time, are two
@@ -291,8 +291,8 @@ pub async fn read(
                 }
             }
             words = after_the_name(&mut since_name, &sound) => match words {
-                Some(words) if following => after=words,
-                Some(words) => told(Told::SinceName(words)),
+                Some(followed) if following => after = followed.words,
+                Some(followed) => told(Told::SinceName(followed)),
                 None => {
                     since_name = None;
                     told(Told::NotFollowed);
@@ -418,7 +418,7 @@ pub async fn whole_read(whole: &Whole, sound: &[i16]) -> (Read, Option<String>) 
 }
 
 /// The words since the lamp's name, when there are more; none when they are heard no longer. Uncalled, never.
-async fn after_the_name(since_name: &mut Option<SinceName>, sound: &[i16]) -> Option<Vec<Word>> {
+async fn after_the_name(since_name: &mut Option<SinceName>, sound: &[i16]) -> Option<Followed> {
     match since_name {
         None => std::future::pending().await,
         Some(since_name) => since_name.said(sound).await,

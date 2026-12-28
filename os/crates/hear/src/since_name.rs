@@ -13,6 +13,14 @@ use crate::{
 };
 use tokio::task::JoinSet;
 
+/// What is heard of a line in which the lamp was called.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Followed {
+    pub words: Vec<Word>,
+    /// Behind them the reader has listened to this and is through with it, and there was no word in it for that reader.
+    pub unread: Option<(f64, f64)>,
+}
+
 /// Let go of, it ends.
 pub struct SinceName {
     /// Where the live reading begins in the line's sound, in samples.
@@ -64,8 +72,9 @@ impl SinceName {
         }
     }
 
-    /// All words so far, as soon as there are more: in seconds of the line's `sound`. None when they are heard no longer.
-    pub async fn said(&mut self, sound: &[i16]) -> Option<Vec<Word>> {
+    /// All words so far, as soon as there are more or there were none in what came: in seconds of the line's `sound`. None when
+    /// they are heard no longer.
+    pub async fn said(&mut self, sound: &[i16]) -> Option<Followed> {
         loop {
             // Whose words the later ones are is only known beside the earlier.
             if let Some(before) = self.earlier.join_next().await {
@@ -74,13 +83,17 @@ impl SinceName {
                 if self.before.is_empty() {
                     continue;
                 }
-                return Some(self.before.clone());
+                return Some(Followed {
+                    words: self.before.clone(),
+                    unread: None,
+                });
             }
             let sound = sound.get(self.from..).unwrap_or_default();
             if !heard_live(&mut self.live, &mut self.opening, &mut self.words, sound).await? {
                 continue;
             }
-            if !self.words.each().is_empty() {
+            let unread = self.words.unread();
+            if !self.words.each().is_empty() || unread.is_some() {
                 let began = self.from as f64 / 16_000.0;
                 let live = self.words.each().iter().map(|word| Word {
                     word: word.word.clone(),
@@ -88,7 +101,14 @@ impl SinceName {
                     to: began + word.to,
                 });
                 let before = self.before[..self.only_before].iter().cloned();
-                return Some(before.chain(live).collect());
+                let words: Vec<Word> = before.chain(live).collect();
+                if words.is_empty() {
+                    continue;
+                }
+                return Some(Followed {
+                    words,
+                    unread: unread.map(|(from, to)| (began + from, began + to)),
+                });
             }
         }
     }
@@ -249,10 +269,10 @@ mod tests {
         // They speak on meanwhile.
         sound.extend(vec![1; HALF_A_SECOND]);
         reader.hears(&sound[60 * HALF_A_SECOND..]);
-        let before = reader.said(&sound).await.unwrap();
+        let before = reader.said(&sound).await.unwrap().words;
         assert_eq!((before.len(), before[59].word.as_str()), (60, "whole59"));
         let each = loop {
-            let each = reader.said(&sound).await.unwrap();
+            let each = reader.said(&sound).await.unwrap().words;
             if each.len() > 60 {
                 break each;
             }

@@ -744,9 +744,9 @@ impl Ear {
                         self.say_line(&line);
                     }
                 }
-                Heard::First(Told::SinceName(words)) => {
+                Heard::First(Told::SinceName(followed)) => {
                     if self.lines.open() == Some(line.as_str()) {
-                        self.since_name(words);
+                        self.since_name(followed);
                     }
                 }
                 Heard::First(Told::NotFollowed) => {
