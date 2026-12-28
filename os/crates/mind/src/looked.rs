@@ -114,6 +114,8 @@ pub(crate) struct Looked {
     request: Option<ActRequest>,
     /// The last line whose answer was made knowing of it, until that answer is over.
     told_in: Option<String>,
+    /// The line whose answer is no more than that the lamp looks ([`Mind::said_only_that_it_looks`]).
+    bridge: Option<String>,
     next: Next,
     /// What the turn that tells it gave to the voice so far, without its marks.
     said: String,
@@ -556,6 +558,7 @@ impl Mind {
                 found: Some(json!({"ok": false, "why": search::why::FAILED})),
                 request,
                 told_in: None,
+                bridge: None,
                 next: Next::Lost,
                 said: String::new(),
                 knew: Vec::new(),
@@ -581,6 +584,7 @@ impl Mind {
             found: None,
             request: None,
             told_in,
+            bridge: None,
             next: Next::Word,
             said: String::new(),
             knew: Vec::new(),
@@ -749,8 +753,33 @@ impl Mind {
     /// found needn't wait for its end: `pai-act` grants it the next break, and the voice says it right behind. Waiting for that
     /// end, the find was told a second after it, though it had been there a second before (the lamp, 27 Dec, 11 of 11).
     pub(crate) fn said_only_that_it_looks(&self, line: &str) {
+        if let Ok(mut looked) = self.looked.lock() {
+            for one in looked.iter_mut() {
+                one.bridge = one.told_in.clone().filter(|told_in| told_in == line);
+            }
+        }
         self.looked_answered(line);
         self.find_soon();
+    }
+
+    /// Returns once the voice has begun what was found for `line`, if its answer was no more than that the lamp looks. What is
+    /// left of that has nothing to bridge any more: "Let me look.", 22 s of what the pages say, and then "One second." (Reviewer
+    /// 1, 29 Dec, #13080).
+    pub(crate) async fn is_crossed(&self, line: &str) {
+        let begun = |one: &Looked| {
+            let ask = one
+                .request
+                .as_ref()
+                .filter(|_| one.bridge.as_deref() == Some(line));
+            ask.is_some_and(|ask| self.actors.has_begun(&crate::moment::say_id(&ask.id, 1)))
+        };
+        while !self
+            .looked
+            .lock()
+            .is_ok_and(|looked| looked.iter().any(begun))
+        {
+            tokio::time::sleep(crate::aloud::LOOK_EVERY).await;
+        }
     }
 
     /// Whether a person has said stop, muted the lamp or had it forget since `asked`.
