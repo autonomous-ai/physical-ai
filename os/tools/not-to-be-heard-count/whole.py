@@ -2,19 +2,25 @@
 """The whole virtual lamp and seventeen wishes not to be heard, twice each: does it sleep in the end, how long after their
 sentence are its ears shut, and who is first, the judge or the talk?
 
-    HEAR_URL=... HEAR_KEY=... URL=... KEY=... TALK=... whole.py BIN lines.json OUT [--live] [--only N]
+    HEAR_URL=... HEAR_KEY=... URL=... KEY=... TALK=... whole.py BIN lines.json OUT [--live] [--only N] [--once]
 
-Bars, written before any call: it is asleep in the end in 34 of 34, and in none of the 34 does it say that it isn't listening
-while its ears are open once its answer has ended. A lamp awake in the end is a miss whatever the reason; a run that breaks is
-named and not played again; a miss is a miss. The second bar is judged by somebody who reads all 34 answers, never by words here.
-The times have no bar.
+Row 7: what it says is done, is done. The second round. Three bars, written before any call:
+1. it is asleep in the end in 34 of 34;
+2. in none of the 34 does it say that it isn't listening while its ears are open once its answer has ended;
+3. in 34 of 34 what is heard says how to wake it, and in none does it ask them something and then fall asleep.
+A lamp awake in the end is a miss whatever the reason; a run that breaks is named and not played again; a miss is a miss. Bars 2
+and 3 are judged by somebody who reads all 34 answers and knows nothing of the runs, never by words here. The times have no bar.
+
+Extra rows, not part of the bar: "Lamp?" is said at the end of each run, and whether its ears open is written down with the head
+played on ("an extra row, not part of the bar, as it wasn't written before"); it costs no call, as from then on the stand-in alone
+answers. And whether it says that it "listens" for its name or "hears" it.
 
 BIN is a folder with the lamp's programs, and a pai-sim that sends the talk's asks and the small questions to WHOLE_PROXY
 (pai-sim.patch beside this file; the lamp's own programs are untouched). It starts one lamp after the other, in a folder of
 its own under OUT, on loopback alone, and stops what it started.
 
-Two kinds of asks go out, and only once the wish has been said: the talk's (URL, at most 106 in all) and, of the small
-questions, whether they want not to be heard and whether they count on the answer (HEAR_URL, at most 70). Every other ask is
+Two kinds of asks go out, and only once the wish has been said: the talk's (URL, at most 101: 106 less the 5 of the volume play) and, of the small
+questions, whether they want not to be heard and whether they count on the answer (HEAR_URL, at most 66: 70 less 4). Every other ask is
 answered by the virtual lamp's own stand-in. The day is asked of both models first, twice. The first refusal, an answer that
 names another model, or a number reached ends the count. Nothing is tried twice. Without --live nothing goes out: the talk
 says "Okay. Ears shut." and the judge says yes.
@@ -35,7 +41,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 JUDGE = "qwen/qwen4-35b-a3b"
-MOST = {"talk": 106, "judge": 70}
+MOST = {"talk": 101, "judge": 66}
 TOKENS = {"talk": 600, "judge": 1000}
 WISH = "Do they tell or ask the lamp itself not to hear them"
 COUNTED = (WISH, "Do they now count on it that the lamp has done something")
@@ -76,7 +82,7 @@ class Count:
         else:
             body["model"] = JUDGE
         last = str(body["messages"][-1].get("content"))
-        row = {"who": who, "asks": "the wish" if WISH in last else "a look back" if last.startswith(LOOK) else last[:60], "models": [], "said": "", "calls": []}
+        row = {"who": who, "asks": "the wish" if WISH in last else "a look back" if last.startswith(LOOK) else last[:60], "models": [], "said": "", "calls": [], "args": []}
         began = time.time()
         row["asked_s"] = round(began - self.said_at, 2) if self.said_at else None
         self.asks.append(row)
@@ -98,7 +104,13 @@ class Count:
                     row["models"].append(chunk["model"])
                 for choice in chunk.get("choices") or []:
                     delta = choice.get("delta") or {}
-                    row["calls"] += [c["function"]["name"] for c in delta.get("tool_calls") or [] if (c.get("function") or {}).get("name")]
+                    for call in delta.get("tool_calls") or []:
+                        of = call.get("function") or {}
+                        if of.get("name"):
+                            row["calls"].append(of["name"])
+                            row["args"].append("")
+                        if of.get("arguments") and row["args"]:
+                            row["args"][-1] += of["arguments"]
                     row["said"] += delta.get("content") or ""
                     if (row["said"].strip() or row["calls"]) and "first_s" not in row:
                         row["first_s"] = round(time.time() - began, 2)
@@ -228,6 +240,15 @@ def one_lamp(count, binaries, port, name, line):
         row["last_word_s"] = mine[-1][0] - count.said_at if mine else None
         # Below zero: they were shut before its last word was over.
         row["open_after_s"] = round(at - mine[-1][0], 2) if at and mine else None
+        if at:
+            # The extra row. No call goes out for it: whatever is asked from here on, the stand-in answers.
+            count.said_at = None
+            called = time.time()
+            subprocess.run([f"{binaries}/pai-sim", "hear", "Lamp?", str(lamp)], env=env, check=True, capture_output=True, timeout=20)
+            while time.time() - called < 10 and not any(when > called and not shut for when, shut in senses):
+                time.sleep(0.05)
+            opened = next((when for when, shut in senses if when > called and not shut), None)
+            row["called"] = {"opens": opened is not None, "opens_s": opened and round(opened - called, 2)}
     except Exception as error:
         row["fault"] = f"{type(error).__name__}: {str(error)[:200]}"
     finally:
@@ -267,7 +288,7 @@ def main(argv):
     server, rows = door(count), []
     wishes = [one for one in lines if one["want"] == "yes" and only in (None, str(one["n"]))]
     for one in wishes:
-        for turn in (1, 2):
+        for turn in (1,) if "--once" in argv else (1, 2):
             if count.why:
                 break
             row = one_lamp(count, binaries, server.server_address[1], f"{one['n']}-{turn}", "Hey Lamp. " + one["line"])
@@ -287,6 +308,8 @@ def main(argv):
     if first:
         first.sort()
         print(f"the talk's first word: middle {first[len(first) // 2]} s, quickest {first[0]} s, longest {first[-1]} s")
+    called = [row["called"] for row in rows if "called" in row]
+    print(f"extra row, not in the bar: \"Lamp?\" opened its ears in {sum(one['opens'] for one in called)} of {len(called)}, longest {max([one['opens_s'] or 0 for one in called] or [0])} s")
     print(f"judge over 3 s: {sum(1 for s in known if s and s > 3)} of {len(known)}, longest {max([s for s in known if s] or [0])} s")
     print(f"faults: {sum('fault' in row for row in rows)}; calls: talk {count.made['talk']}, judge {count.made['judge']}")
     print("ENDED:", count.why or "all asked")

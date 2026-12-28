@@ -1,6 +1,8 @@
+diff --git a/os/crates/sim/src/brain.rs b/os/crates/sim/src/brain.rs
+index cb02780b93..cc51dae8f9 100644
 --- a/os/crates/sim/src/brain.rs
 +++ b/os/crates/sim/src/brain.rs
-@@ -275,7 +275,14 @@
+@@ -277,7 +277,14 @@ pub fn model(
      if let Some(clock) = clock {
          standin.follow_clock(clock.to_owned())?;
      }
@@ -16,7 +18,7 @@
      model.asked = Some(write_private(&folder.join("asked.models"), &door)?);
      model._asked = Some(standin);
      Ok(model)
-@@ -359,12 +366,20 @@
+@@ -361,12 +368,20 @@ fn scripted(
      if let Some(clock) = clock {
          standin.follow_clock(clock.to_owned())?;
      }
@@ -39,3 +41,38 @@
      let second_config = write_private(&folder.join(files.settings), &settings.to_string())?;
      Ok(Model {
          second_config,
+diff --git a/os/crates/sim/src/stimuli.rs b/os/crates/sim/src/stimuli.rs
+index 3349814fd5..97aefc7128 100644
+--- a/os/crates/sim/src/stimuli.rs
++++ b/os/crates/sim/src/stimuli.rs
+@@ -57,6 +57,7 @@ pub struct Stimuli {
+     dir: PathBuf,
+     heard: Publisher,
+     hands: Publisher,
++    name: Publisher,
+     sounds: Publisher,
+     sound_on: Option<(String, Instant)>,
+     sound_said: Option<Instant>,
+@@ -96,6 +97,7 @@ impl Stimuli {
+             dir: dir.to_owned(),
+             heard: bus.publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")?,
+             hands: bus.publisher_declared(HandTrack::TOPIC, &HandTrack::declaration(), "eyes")?,
++            name: bus.publisher_declared(pai_msgs::NameHeard::TOPIC, &pai_msgs::NameHeard::declaration(), "name")?,
+             sounds: bus.publisher_declared(
+                 SoundClasses::TOPIC,
+                 &SoundClasses::declaration(),
+@@ -134,6 +136,14 @@ impl Stimuli {
+                 locale: None,
+                 request: None,
+             };
++            // Count rig: a bare "Lamp?" is told as its name's sound too, as pai-name tells it.
++            if words.text == "Lamp?" && std::env::var_os("WHOLE_PROXY").is_some() {
++                for writer in pai_msgs::NameHeard::WRITERS {
++                    crate::units::standing_in(writer.unit, writer.user);
++                }
++                let name = pai_msgs::NameHeard { hearing: now_us, score: 0.95, ago_ms: 200, rising: false };
++                self.name.publish_json(now_us, &name)?;
++            }
+             self.heard.publish_json(now_us, &words)?;
+         }
+         if let Some(kind) = take(&self.dir.join("touch")) {
