@@ -10699,58 +10699,25 @@ fn the_program_forgets_a_snooze_at_a_restart() {
     );
 }
 
-/// Guard mode's words for the model (#2827)
-/// on, `keep_watch` is described off first, a return said in "keep an eye"
-/// words among the offs; off, its description and choice are its
-/// `SKILL.md`'s and `skill.toml`'s byte for byte. Only guard mode's tool
-/// changes, and the new words stay inside the provider's bounds.
+/// Guard mode's function is told as its own files have it, and inside the provider's bounds.
 #[test]
-fn guard_modes_new_words_come_only_with_their_switch() {
+fn guard_modes_function_is_told_as_its_files_have_it() {
     let guard = load(&skills_root().join("guard-mode")).unwrap();
-    let other = load(&skills_root().join("who-was-here")).unwrap();
-    let skills = [guard, other];
-    let find = |file: &serde_json::Value, name: &str| {
-        file["tools"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|tool| tool["name"] == name)
-            .cloned()
-            .unwrap()
-    };
-    let new = pai_skills::tools_file_with_requested_audio(&skills, false);
-    let tool = find(&new, "keep_watch");
-    assert_eq!(tool["description"], pai_skills::watch::WORDS_V2_DESCRIPTION);
+    let file = pai_skills::tools_file_with_requested_audio(std::slice::from_ref(&guard), false);
+    let tool = &file["tools"][0];
+    let turn = &tool["parameters"]["properties"]["turn"];
+    assert_eq!(tool["description"], guard.description);
+    let about = turn["description"].as_str().unwrap();
+    let own = std::fs::read_to_string(skills_root().join("guard-mode/skill.toml")).unwrap();
+    assert!(own.contains(&format!("about = \"{about}\"")), "{about}");
     assert_eq!(
-        tool["parameters"]["properties"]["turn"]["description"],
-        pai_skills::watch::WORDS_V2_TURN
+        turn["enum"],
+        serde_json::json!(["on", "off", "how_it_stands"])
     );
-    assert_eq!(
-        tool["parameters"]["properties"]["turn"]["enum"],
-        serde_json::json!(["on", "off"])
-    );
-    assert!(pai_skills::watch::WORDS_V2_DESCRIPTION.starts_with(
-        "Keeps an eye on the desk while the person is out and texts them once if someone comes to it. Call keep_watch with turn off"
-    ));
-    assert!(
-        pai_skills::watch::WORDS_V2_DESCRIPTION
-            .contains("\"I'm back, you can stop keeping an eye on things\"")
-    );
-    assert!(pai_skills::watch::WORDS_V2_TURN.starts_with("off: "));
-    // A visitor who asks is told of the person who's out (#1685's played
-    // row, 7 Nov 15:36), with the new words and the old.
-    let visitor = "Asked about it by someone else, say it's on while the person who turned it on is out, never \"while you're out\".";
-    assert!(pai_skills::watch::WORDS_V2_DESCRIPTION.ends_with(visitor));
-    assert!(
-        std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../skills/guard-mode/SKILL.md"
-        ))
-        .unwrap()
-        .contains(visitor)
-    );
-    assert!(pai_skills::watch::WORDS_V2_DESCRIPTION.len() <= 1_024);
-    assert!(pai_skills::watch::WORDS_V2_TURN.len() <= 256);
+    // What it promises it has not begun: that is what keeps a promise from standing for the call.
+    assert!(guard.description.contains("nobody is watched for"));
+    assert!(guard.description.len() <= 1_024);
+    assert!(about.len() <= 256);
 }
 
 /// Guard mode is a watch (#1685): turned on only by its tool, never by a
@@ -10773,6 +10740,14 @@ fn a_watch_is_turned_only_by_its_tool_and_holds_to_its_permissions() {
         "asked_within = \"30s\"\nif_heard = [\"keep an eye\"]\nevery = \"10m\"",
     );
     assert_eq!(load(&older).unwrap().watch, loaded.watch);
+    // So does one that can't be asked how it stands.
+    let older = repo_skill_with(
+        &dir.path().join("two"),
+        "guard-mode",
+        ", \"how_it_stands\"]",
+        "]",
+    );
+    assert_eq!(load(&older).unwrap().watch, loaded.watch);
     assert!(loaded.triggers.is_empty());
     for (from, to, why) in [
         (
@@ -10781,12 +10756,12 @@ fn a_watch_is_turned_only_by_its_tool_and_holds_to_its_permissions() {
             "never on its own",
         ),
         (
-            "one_of = [\"on\", \"off\"]",
+            "one_of = [\"on\", \"off\", \"how_it_stands\"]",
             "one_of = [\"on\", \"off\", \"later\"]",
             "exactly \"on\" and \"off\"",
         ),
         (
-            "one_of = [\"on\", \"off\"]",
+            "one_of = [\"on\", \"off\", \"how_it_stands\"]",
             "one_of = [\"on\", \"off\"]\ndefault = \"on\"",
             "with no default",
         ),
@@ -10842,7 +10817,7 @@ fn a_watch_is_turned_only_by_its_tool_and_holds_to_its_permissions() {
     assert_eq!(file["tools"][0]["name"], "keep_watch");
     assert_eq!(
         file["tools"][0]["parameters"]["properties"]["turn"]["enum"],
-        serde_json::json!(["on", "off"])
+        serde_json::json!(["on", "off", "how_it_stands"])
     );
 }
 
@@ -11201,6 +11176,9 @@ fn guard_visit(through_act: bool) {
         let told = by_text["next"].as_str().unwrap();
         assert!(told.contains("out loud, at the lamp"), "{by_text}");
     }
+    // Asked whether it is watching: anybody may, and it turns nothing on.
+    let told = call("how_it_stands");
+    assert!(told.to_string().contains("not keeping watch"), "{told}");
     // Asked by a text: nothing heard at the lamp, refused, no mark.
     let refused = call("on");
     assert_eq!(refused["ok"], false, "{refused}");

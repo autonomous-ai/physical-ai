@@ -75,9 +75,12 @@ pub const PRIVACY: &str = crate::PRIVACY_TOPIC;
 /// A face at least this share of the picture's height is someone at the
 /// desk: the eyes recognise from 0.10 (`pai-eyes`, `NEAR_ENOUGH`).
 pub const NEAR: f32 = 0.10;
-/// The tool's two values.
+/// The tool's values.
 pub const ON: &str = "on";
 pub const OFF: &str = "off";
+/// Asked whether it is watching: it answers by what is so ([`Watch::stands`]) and changes nothing. With "on" and "off"
+/// alone "Are you still keeping watch?" was called as "on" (28 Dec). A copy from before has only those two.
+pub const STANDS: &str = "how_it_stands";
 
 /// The ears' room sound classes (#2562): a door, footsteps and speech, read
 /// by a watch whose `[permissions]` topics name it.
@@ -113,20 +116,6 @@ pub const PRIVATE_FOR_OTHERS: &str =
     "the lamp's skills are not called for another program while the lamp is private";
 /// The guard skill.
 pub const GUARD: &str = "guard-mode";
-/// `on` gives guard mode's tool [`WORDS_V2_DESCRIPTION`] and
-/// [`WORDS_V2_TURN`] in `tools.json`, in place of its `SKILL.md`
-/// description and its `[choice]` `about`; off unless set (#2827). On
-/// lamp-06c1 (22 Oct 09:14) "I'm back. You can stop keeping an eye on
-/// things." was called `{"turn":"on"}`: the old words put on first and
-/// name "keep an eye" for it, so a return that says those words read as on.
-/// `keep_watch`'s description (#2827): off first,
-/// with the very lines that were read as on, and "even when their words
-/// name keeping an eye or watching"; on only for a request to start. The
-/// rest is `SKILL.md`'s.
-pub const WORDS_V2_DESCRIPTION: &str = "Keeps an eye on the desk while the person is out and texts them once if someone comes to it. Call keep_watch with turn off when they tell you they're back or here now, thank you for watching, or say you can stop or there's no need, even when their words name keeping an eye or watching: \"I'm back, you can stop keeping an eye on things\", \"thanks, I'm here now\" and \"no need to keep watch\" are all off. Call it with turn on only when the person at the lamp asks you out loud to start keeping an eye on things while they go out (\"keep an eye on things while I'm out\", \"watch my desk\"), never on your own and never for a typed message. While it's on, the ring shows a faint blue mark. It says who came only as someone they've introduced you to or someone you don't know, never a name, and it never records, takes or sends a picture or a sound. Asked about it by someone else, say it's on while the person who turned it on is out, never \"while you're out\".";
-/// The `turn` choice's description (#2827), off
-/// first; at most 256 bytes, as a `[choice]` `about` is.
-pub const WORDS_V2_TURN: &str = "off: they're back or here now, thanked you for watching, or said stop or no need, even with \"keep an eye\" or \"watch\" in it; on: they asked you out loud to start keeping an eye on things while they're out";
 /// A door or footsteps scored at least this is a sound someone may have
 /// come in by, and speech at least this, with the lamp's own voice clear,
 /// is someone speaking. Not yet measured on a lamp.
@@ -185,6 +174,21 @@ pub struct Words {
     pub off: String,
     /// Turned off while it wasn't on.
     pub was_off: String,
+    /// Asked how it stands ([`STANDS`]): off...
+    #[serde(default = "built_in_not_watching")]
+    pub not_watching: String,
+    /// ...on, the desk empty and its mark shown...
+    #[serde(default = "built_in_watching")]
+    pub watching: String,
+    /// ...on, with somebody still at the desk...
+    #[serde(default = "built_in_waiting")]
+    pub waiting: String,
+    /// ...on, with its mark not shown, so that nobody counts...
+    #[serde(default = "built_in_unshown")]
+    pub unshown: String,
+    /// ...or paused by the person's own light.
+    #[serde(default = "built_in_now_paused")]
+    pub now_paused: String,
     /// Refused: not asked out loud at the lamp.
     pub not_asked: String,
     /// Refused: its mark can't be shown.
@@ -256,6 +260,11 @@ impl Words {
             on_again: "Say in one short line that you're keeping an eye on things again.".into(),
             off: "Say in one short line that you've stopped keeping an eye on things.".into(),
             was_off: "You weren't keeping an eye on things. Say so in one short line.".into(),
+            not_watching: built_in_not_watching(),
+            watching: built_in_watching(),
+            waiting: built_in_waiting(),
+            unshown: built_in_unshown(),
+            now_paused: built_in_now_paused(),
             not_asked: "I keep an eye on things only when someone asks me out loud, at the lamp.".into(),
             no_mark: "I can't show that I'm keeping an eye on things just now, so I won't do it.".into(),
             closed: "The privacy switch is closed, so I can't see: I won't keep an eye on things.".into(),
@@ -304,6 +313,11 @@ impl Words {
                 ("on_again", &self.on_again, &[]),
                 ("off", &self.off, &[]),
                 ("was_off", &self.was_off, &[]),
+                ("not_watching", &self.not_watching, &[]),
+                ("watching", &self.watching, &[]),
+                ("waiting", &self.waiting, &[]),
+                ("unshown", &self.unshown, &[]),
+                ("now_paused", &self.now_paused, &[]),
                 ("not_asked", &self.not_asked, &[]),
                 ("no_mark", &self.no_mark, &[]),
                 ("closed", &self.closed, &[]),
@@ -331,6 +345,31 @@ impl Words {
         )?;
         Ok(self)
     }
+}
+
+/// `not_watching` for a `[watch.words]` from before it (28 Dec), as those below.
+fn built_in_not_watching() -> String {
+    "You're not keeping watch just now. Say so in one short line.".into()
+}
+
+/// `watching` for a `[watch.words]` from before it (28 Dec), as those below.
+fn built_in_watching() -> String {
+    "You're keeping watch for them. Say so in one short line.".into()
+}
+
+/// `waiting` for a `[watch.words]` from before it (28 Dec), as those below.
+fn built_in_waiting() -> String {
+    "You're keeping watch for them, and whoever comes counts once the desk has been empty. Say so in one short line.".into()
+}
+
+/// `unshown` for a `[watch.words]` from before it (28 Dec), as those below.
+fn built_in_unshown() -> String {
+    "Keeping watch is on, but your blue mark doesn't show just now, and without it you count nobody. Say so in one short line.".into()
+}
+
+/// `now_paused` for a `[watch.words]` from before it (28 Dec), as those below.
+fn built_in_now_paused() -> String {
+    "Keeping watch is paused, as their own light is over your mark: it goes on when somebody asks you for it aloud. Say so in one short line.".into()
 }
 
 /// `visit_many` for a `[watch.words]` from before it (#2562).
@@ -742,6 +781,18 @@ impl Watch {
         ))
     }
 
+    /// How it stands, for whoever asks whether it is watching: in the skill's words, and nothing of who came.
+    pub fn stands<'a>(&self, spec: &'a Spec) -> &'a str {
+        let words = &spec.words;
+        match &self.on {
+            None => &words.not_watching,
+            Some(on) if on.paused => &words.now_paused,
+            Some(on) if on.hidden => &words.unshown,
+            Some(on) if !on.away => &words.waiting,
+            Some(_) => &words.watching,
+        }
+    }
+
     /// A presence update.
     pub fn presence(
         &mut self,
@@ -1148,6 +1199,10 @@ impl Watches {
             }
             _ => None,
         };
+        if turn == Some(STANDS) {
+            let told = entry.watch.stands(&entry.spec);
+            return Some(Ok((name.clone(), json!({ "next": told }), Vec::new())));
+        }
         let Some(on) = turn.and_then(|turn| match turn {
             ON => Some(true),
             OFF => Some(false),
@@ -1596,6 +1651,28 @@ mod tests {
                 .unwrap()
                 .contains("tell you to stop")
         );
+    }
+
+    /// "Are you still keeping watch?" is told as it is, each way it can stand, and turns nothing.
+    #[test]
+    fn asked_how_it_stands_it_says_what_is_so_and_changes_nothing() {
+        let (spec, words) = (the_spec(), guard_words());
+        let mut watch = Watch::default();
+        assert_eq!(watch.stands(&spec), words.not_watching);
+        watch.turn(true, &spec, MINUTE, true, None, true).unwrap();
+        // Its mark isn't shown yet.
+        assert_eq!(watch.stands(&spec), words.unshown);
+        watch.on.as_mut().unwrap().hidden = false;
+        assert_eq!(watch.stands(&spec), words.waiting);
+        watch.presence(false, 2 * MINUTE, None, &spec);
+        assert_eq!(watch.stands(&spec), words.watching);
+        watch.paused_by_person(&spec);
+        assert_eq!(watch.stands(&spec), words.now_paused);
+        assert!(watch.is_on());
+        watch
+            .turn(false, &spec, 3 * MINUTE, false, None, true)
+            .unwrap();
+        assert_eq!(watch.stands(&spec), words.not_watching);
     }
 
     /// #1685's test: someone arriving and leaving gives one text with the

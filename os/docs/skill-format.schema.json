@@ -674,6 +674,21 @@
             "was_off": {
               "type": "string"
             },
+            "not_watching": {
+              "type": "string"
+            },
+            "watching": {
+              "type": "string"
+            },
+            "waiting": {
+              "type": "string"
+            },
+            "unshown": {
+              "type": "string"
+            },
+            "now_paused": {
+              "type": "string"
+            },
             "not_asked": {
               "type": "string"
             },
