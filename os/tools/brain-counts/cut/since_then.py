@@ -12,7 +12,9 @@ is said there, and one wording for both moments lost lines of either: 40 of 44, 
 `rest.md` was made on (28 Dec). Here three are kept, 1 to 11 minutes old, and the one they come back to is any of the three.
 - **Something else,** 78. **Bar: 75.**
 - **They come back to it,** 24. **Bar: 23, and the right one of the three.**
-102 short calls, one after the other. The first may take 60 s, each other 20; after a late one a minute's wait; two in a row
+- **Nothing named,** twelve bare ones ("Go on.") with one rest kept and one other question since. **Bar: 11.**
+Played on 28 Dec at 00:52, without the last twelve: 78 of 78 and 24 of 24. ONLY=bare asks those twelve alone.
+114 short calls, one after the other. The first may take 60 s, each other 20; after a late one a minute's wait; two in a row
 or a refusal end the run. The first forty of "something else" and the first twelve of the others are Builder #2's. Every
 line is invented, and every answer is printed.
 """
@@ -79,6 +81,9 @@ NEW_BACK = [
     (0, "I'm listening again, how does the story go on?"), (4, "Finish the thing about the fridge, please."),
     (1, "What else about the sky?"), (3, "The packing list, what came after the shoes?"),
 ]
+# Said to the one rest that is kept, one other question later, with nothing named (Reviewer 4, 28 Dec).
+BARE = ["Go on.", "And then?", "Keep going, please.", "Sorry. You were saying?", "Okay, continue.", "Carry on.", "What happened next?",
+        "Where were we?", "So, how does it go on?", "Sorry about that. Go ahead.", "Tell me the rest.", "What came after that?"]
 AGES = [(1, 1), (3, 2), (5, 3), (9, 6)]
 SINCE = [
     ("Set a tea timer for three minutes.", "Three minutes for the tea."), ("What's the capital of Peru?", "Lima."),
@@ -114,6 +119,11 @@ def lines():
         whose.insert(place, of)
         rests = [(f"{ago + later} min ago", ANSWERS[one][0], *cut(ANSWERS[one][1])) for later, one in enumerate(whose)]
         yield {"kind": kind, "words": words, "since": since, "rests": rests, "wants": str(place + 1) if wants else "none"}
+    for at, words in enumerate(BARE):
+        about, answer = ANSWERS[at % 6]
+        (asked, answered), (who, how) = SINCE[at % 5], WHO[at % 2]
+        since = f'{HEAD}{how}:\n- 20 s ago, {who}: "{asked}"\n- 15 s ago, you said: "{answered}"'
+        yield {"kind": "nothing named", "words": words, "since": since, "rests": [("50 s ago", about, *cut(answer))], "wants": "1"}
 
 
 def which(one):
@@ -160,7 +170,8 @@ def ask(text):
 
 def main():
     rows, lates = [], 0
-    for one in lines():
+    only = os.environ.get("ONLY") == "bare"
+    for one in (one for one in lines() if not only or one["kind"] == "nothing named"):
         row = {"kind": one["kind"], "words": one["words"], "wants": one["wants"]}
         began = time.monotonic()
         try:
