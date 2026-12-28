@@ -33,5 +33,17 @@ def test():
     assert W.waited_for(answers[1], asks) == ([], None)
 
 
+def test_shown():
+    import contextlib, io
+    some = ["10.000 x: pai-mind: line k-line-6: superseded by \"what they said\"", "10.500 x: pai-mind: an ask: the talk, told 9 bytes", "11.000 x: pai-mind: line k-line-6: gone", "11.100 x: pai-mind: line k-line-61: no", "20 x: pai-mind: an ask: late"]
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        W.shown(some, "-line-6")
+        W.shown(some, "-line-7")
+    told = out.getvalue()
+    assert "what they said" not in told and "line-61" not in told and "late" not in told, told
+    assert told.count(" ms  ") == 3 and "-line-7: nothing" in told, told
+
+
 test()
+test_shown()
 print("ok")

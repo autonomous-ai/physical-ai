@@ -66,19 +66,19 @@ def waited_for(answer, asks):
 
 
 def shown(texts, ending):
-    """All the journal timed for the one answer whose line's id ends in `ending`. Only lines of times, by their form."""
-    texts = [text.rstrip("\n") for text in texts if "pai-mind: " in text]
-    for text in texts:
-        found = LINE.search(text)
-        if not found or not found[1].endswith(ending) or (over := when(text)) is None:
-            continue
-        came = over - int(found[2])
-        print(f"\n## {datetime.datetime.fromtimestamp(came / 1000, ZONE):%H:%M:%S}  {found[1][-22:]}\n{text[found.start():].split(': ', 2)[2]}")
-        for other in texts:
-            if re.search(rf"pai-mind: (?:reads|waits) for {re.escape(found[1])}: ", other):
-                print(other.split("pai-mind: ", 1)[1].replace(found[1] + ": ", ""))
-            elif (ASK.search(other) or LEFT.search(other)) and came - 3000 <= (at := when(other) or 0) <= over + NEAR_MS:
-                print(f"  {at - came:6.0f} ms  " + other.split("pai-mind: an ask", 1)[1].lstrip(": "))
+    """All the journal timed for the one answer whose line's id ends in `ending`: what names that line, and each question that ended meanwhile. What stands in quotes is left out."""
+    texts = [(at, text.rstrip("\n").split("pai-mind: ", 1)[1]) for text in texts if "pai-mind: " in text and (at := when(text)) is not None]
+    named = [(at, line) for at, text in texts for line in re.findall(r"[\w-]*-line-\d+", text) if line.endswith(ending)]
+    if not named:
+        return print(f"\n## {ending}: nothing in the journal names it")
+    line = named[0][1]
+    its = re.compile(rf"{re.escape(line)}(?!\d)")
+    over = [at - int(found[2]) for at, text in texts if (found := LINE.search("pai-mind: " + text)) and found[1] == line]
+    came, until = over[0] if over else named[0][0], max(at for at, one in named if one == line)
+    print(f"\n## {datetime.datetime.fromtimestamp(came / 1000, ZONE):%H:%M:%S}  {line[-22:]}, its times from " + ("when it came" if over else "the first that names it: the journal has no end of an answer to it"))
+    for at, text in texts:
+        if its.search(text) or text.startswith("an ask") and came - 3000 <= at <= until + NEAR_MS:
+            print(f"  {at - came:6.0f} ms  " + re.sub(r'"[^"]*"', '"..."', its.sub("LINE", text)))
 
 
 def main():
