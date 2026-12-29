@@ -181,6 +181,21 @@ pub(crate) fn may_follow(name: &str) -> bool {
     ![crate::acts::STOP, crate::acts::ACT, crate::say_again::NAME].contains(&name)
 }
 
+/// Whether a function takes something of theirs away: what was forgotten, cancelled or removed isn't there to be brought back.
+pub(crate) fn takes_away(name: &str) -> bool {
+    [
+        crate::acts::FORGET,
+        crate::acts::NOT_ANY_MORE,
+        crate::forget_me::FORGET_ME,
+        crate::tasks::STOP_TASK,
+        crate::tasks::REMOVE_SKILL,
+        pai_msgs::FORGET_FACE,
+        pai_schedule::tools::SKIP,
+        "cancel_reminder",
+    ]
+    .contains(&name)
+}
+
 /// Whether a function sets, changes or ends something: what the next lines are told of ([`crate::Mind::deeds`]). The
 /// others tell something, or move for a moment.
 pub(crate) fn lasts(name: &str) -> bool {

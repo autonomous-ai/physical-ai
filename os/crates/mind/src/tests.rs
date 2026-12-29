@@ -15275,14 +15275,19 @@ async fn nobody_who_wants_no_older_rest_waits_for_the_model_that_thinks() {
 }
 
 /// "Set a timer": what the talk does for them waits for no question about an older story, which has no answer here at all. The story is
-/// kept. Where the talk calls nothing that lasts, the answer waits for that question as before.
+/// kept. Where the talk calls nothing that lasts, or takes something away, the answer waits for that question as before.
 #[tokio::test]
 async fn a_deed_waits_for_no_question_about_an_older_rest() {
     let slow = Duration::from_secs(2);
-    for (deed, waits) in [(true, false), (false, true)] {
+    for (deed, waits) in [
+        (Some((acts::SET_SETTING, quieter_asked())), false),
+        (Some((acts::FORGET, json!({"words": "my divorce"}))), true),
+        (None, true),
+    ] {
+        let does = deed.is_some();
         let last = match deed {
-            true => Turn::says(&["Okay, quieter!"]).calling(acts::SET_SETTING, quieter_asked()),
-            false => Turn::says(&["Sure."]),
+            Some((name, args)) => Turn::says(&["Okay!"]).calling(name, args),
+            None => Turn::says(&["Sure."]),
         };
         let stage = Stage {
             settings: vec![volume_down()],
@@ -15312,9 +15317,9 @@ async fn a_deed_waits_for_no_question_about_an_older_rest() {
         hear(&mind, over("l-2", "what time is it", "l-1", 14)).await;
         let began = std::time::Instant::now();
         let (heard, _) = hear(&mind, line("l-3", "a bit quieter")).await;
-        assert_eq!(began.elapsed() >= slow, waits, "{deed}");
-        assert_eq!(heard.acts.len(), usize::from(deed));
-        assert_eq!(mind.held.rests().len(), 1, "the story is kept: {deed}");
+        assert_eq!(began.elapsed() >= slow, waits, "{does}");
+        assert_eq!(heard.acts.len(), usize::from(!waits));
+        assert_eq!(mind.held.rests().len(), 1, "the story is kept: {does}");
         drop(stage);
     }
 }
