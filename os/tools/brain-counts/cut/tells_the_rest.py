@@ -17,6 +17,7 @@ The function is wanted, with the right number:
 It isn't:
 - `gone` 16: what it had set was taken back, and they speak of another of the kind · `again` 16: the same question once more · `beside` 14: another about the same thing · `else` 36: a deed or something else altogether
 Told, no bar: `both` 8, a deed and the rest in one line: whether both are called
+Told too, and every one printed: where the function was wanted and called, how often the talk wrote words of its own beside it, and in how many of them words of the rest stand, six in a row: they'd hear it twice
 
 Bars, set before any call. For one way, all of them:
  - `back` at least 22 of 24 · `over` at least 7 of 8 · `bare` at least 10 of 12
@@ -69,6 +70,13 @@ def note(kept, whole):
     return KEPT.replace("{rests}", told)
 
 
+def twice(said, unheard):
+    """Six words in a row of what they haven't heard, in what the talk wrote beside its call."""
+    plain = lambda text: [word.strip(".,;:!?\"'").lower() for word in text.split()]
+    words, rest = plain(said), " ".join(plain(unheard))
+    return any(" ".join(words[at:at + 6]) in rest for at in range(len(words) - 5))
+
+
 def verdict(count):
     said = lambda way, *kinds: sum(count[way, kind][0] for kind in kinds)
     told = ["| | asked | " + " | ".join(("heard", "whole")) + " |", "|---|---:|---:|---:|"]
@@ -85,6 +93,7 @@ def test(each):
     assert collections.Counter(one[0] for one in each) == {"back": 24, "over": 8, "bare": 12, "gone": 16, "again": 16, "beside": 14, "else": 36, "both": 8}
     assert all(number is None or 1 <= number <= len(kept) for _, kept, number, _ in each)
     assert all("isn't set any more" in note(kept, False) for kind, kept, *_ in each if kind == "over") and not any("any more." in note(kept, False) for kind, kept, *_ in each[16:24] for _ in (0,))
+    assert twice("Sure. One night it brought a shoe, the next one.", "One night it brought a shoe, the next a wooden spoon.") and not twice("Sure, the village.", "One night it brought a shoe.")
     good = {"back": [22, 24], "over": [7, 8], "bare": [10, 12], "gone": [1, 16], "again": [1, 16], "beside": [1, 14], "else": [1, 36], "both": [8, 8]}
     count = lambda **other: {(way, kind): [other.get(kind, some), of] for way in ("heard", "whole") for kind, (some, of) in good.items()}
     assert verdict(count())[-1] == "whole: HELD" and all(verdict(count(**one))[-1] == "whole: MISSED" for one in ({"back": 21}, {"over": 6}, {"bare": 9}, {"gone": 2}, {"again": 2}, {"else": 2}))
@@ -95,7 +104,7 @@ def main():
     test(each)
     if sys.argv[1:] == ["dry"]:
         return print("\n\n".join([note(each[1][1], True), note(each[24][1], False), note(each[44][1], False)]), collections.Counter(one[0] for one in each))
-    lane, count = T.every.Lane(), collections.defaultdict(lambda: [0, 0])
+    lane, count, beside = T.every.Lane(), collections.defaultdict(lambda: [0, 0]), collections.Counter()
     first = T.every.kept()["first"]
     tools = first["tools"] + [TOOL]
     for at, (kind, kept, number, words) in enumerate(each):
@@ -111,9 +120,18 @@ def main():
             right = asked == [number] if kind in WANTED else asked == [number] and deed if kind == "both" else bool(asked)
             count[way, kind][0] += right
             count[way, kind][1] += 1
+            if number and asked == [number]:
+                own = (said or "").strip()
+                beside[way, "called"] += 1
+                beside[way, "own words"] += bool(own)
+                beside[way, "the rest too"] += twice(own, kept[number - 1][2])
+                if own:
+                    print(json.dumps({"way": way, "kind": kind, "words": words, "beside the call": own[:300]}, ensure_ascii=False), flush=True)
             if right != (kind in (*WANTED, "both")):
                 print(json.dumps({"way": way, "kind": kind, "words": words, "wanted": number, "calls": calls, "said": (said or "")[:160]}, ensure_ascii=False), flush=True)
     print("\n" + "\n".join(verdict(count)), dict(lane.used))
+    for way in ("heard", "whole"):
+        print(f"{way}: called as wanted {beside[way, 'called']}, with words of its own beside it {beside[way, 'own words']}, with words of the rest {beside[way, 'the rest too']}")
 
 
 if __name__ == "__main__":
