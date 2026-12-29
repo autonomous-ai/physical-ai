@@ -6,8 +6,10 @@
 
 Moves are how_big.py's, by the joints: 5 cm or more at the front of the head, and nobody asked for them (a person's own ask and the move of an answer aren't among them). Talks are real_talk.py's. **Somebody talks with it** where a line
 of an open talk was settled as for the lamp and not taken back, and one of them speaks or that line is 10 s old at most. All else, a talk nobody opened among it, is *nobody talks with it*. Hours are the seconds with joints there.
+**Since 29 December, 17:00, only while it stands:** a lamp that lies folded is still for another reason (Quiet; 24 minutes at a time that day), so those minutes stand in a row of their own and make no other one calmer.
 **Bars, as they stood before:** while nobody talks with it, at most 12 moves an hour, with people there or not. Under half an hour in a row: too little. In a real talk: moves for each line said to it, no bar yet."""
 import argparse
+import bisect
 import collections
 import datetime
 import os
@@ -19,6 +21,7 @@ import real_talk  # noqa: E402
 
 restless = how_big.restless
 BEFORE_MS = 600_000
+RESTS = "it lies folded, or gets up"
 PLACES = {"with it": "people there", "in the room": "people there", "nobody": "nobody there"}
 
 
@@ -31,7 +34,14 @@ def count(found, told, begin=0):
         if topic == "world/state":
             places[at // restless.MINUTE][body] += 1
     place = lambda at: PLACES.get(places[at // restless.MINUTE].most_common(1)[0][0], "nobody there") if places.get(at // restless.MINUTE) else "not known where"
-    row = lambda at: "somebody talks with it" if real_talk.talks_with_it(*what(at)) else f"nobody talks with it, {place(at)}"
+    stood = [(at, ((body.get("self") or {}).get("posture") or {}).get("stand")) for at, topic, body in sorted(told, key=lambda one: one[0]) if topic == "world/state"]
+    clocks = [at for at, _ in stood]
+
+    def rests(at):
+        """Folded, on its way up or down, or a state too old to say: it can't be calm there, only at rest."""
+        n = bisect.bisect_right(clocks, at) - 1
+        return n >= 0 and stood[n][1] not in (None, "standing")
+    row = lambda at: RESTS if rests(at) else "somebody talks with it" if real_talk.talks_with_it(*what(at)) else f"nobody talks with it, {place(at)}"
     out, whom = collections.defaultdict(lambda: [0, 0]), collections.defaultdict(collections.Counter)
     for second in sorted({at // 1_000 for at, topic, _ in found if topic == how_big.JOINTS}):
         out[row(second * 1_000)][0] += 1
@@ -47,7 +57,9 @@ def tell(out, whom, lines):
     print("| | minutes | unasked moves of 5 cm or more | an hour | bar | who asked for them |\n|---|---:|---:|---:|---|---|")
     for name, (seconds, moves) in sorted(out.items()):
         hour = 3_600 * moves / seconds if seconds else 0
-        if name.startswith("somebody"):
+        if name == RESTS:
+            bar = "none: it rests"
+        elif name.startswith("somebody"):
             bar = f"none: {moves / lines:.1f} for each of {lines} lines" if lines else "none"
         else:
             bar = "too little" if seconds < 1_800 else "held, 12" if hour <= how_big.BARS["seen"] else "MISSED, 12"
@@ -67,11 +79,12 @@ def test():
                (begin + 2_000, "act/progress", {"id": f"s-{n}", "status": "done", "kind": "move", "what": "move.look_up"})]
         found, told = found + ask, told + ask
     # A talk from 60 to 90 s whose line is settled at 65 s; a call at 95 s that is taken back.
-    told += [(1_000 * n, "world/state", {"conversation_open": 60 <= n < 90 or 95 <= n < 110, "someone_talking": False}) for n in range(160)]
+    told += [(1_000 * n, "world/state", {"conversation_open": 60 <= n < 90 or 95 <= n < 110, "someone_talking": False, "self": {"posture": {"stand": "folded" if 120 <= n < 150 else "standing"}}}) for n in range(160)]
     told += [(at, "call/verdict", {"line": line, "called": {"open": is_open}, "settled": settled}) for at, line, is_open, settled in ((60_000, "l-1", True, False), (65_000, "l-1", True, True), (95_000, "l-2", True, False), (99_000, "l-2", False, True))]
     found += [(1_000 * n, "world/state", "in the room") for n in range(160)]
     out, whom, lines = count(sorted(found, key=lambda one: one[0]), told)
-    assert {name: moves for name, (_, moves) in out.items()} == {"nobody talks with it, people there": 2, "somebody talks with it": 1} and lines == 1, dict(out)
+    assert {name: moves for name, (_, moves) in out.items()} == {"nobody talks with it, people there": 2, "somebody talks with it": 1, RESTS: 0} and lines == 1, dict(out)
+    assert 29 <= out[RESTS][0] <= 31, dict(out)
     assert 8 <= out["somebody talks with it"][0] <= 12, dict(out)
     tell(out, whom, lines)
     print("ok")
