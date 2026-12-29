@@ -144,6 +144,8 @@ pub struct Heard {
     pub speech_ms: Option<u32>,
     /// What the lamp itself was saying as the line was heard: its last words aren't among those before until it is over.
     pub saying: Option<String>,
+    /// That another lamp was speaking meanwhile, as the fact is told.
+    pub others: Option<String>,
     /// What it said from the line's start to its end, also behind their last sound: all of that is in the sound its words were
     /// read from. Only for the question whether they are its own ([`own_words`]).
     pub until_its_end: Option<String>,
@@ -171,6 +173,7 @@ pub(crate) struct Room {
     words: String,
     other_words: Option<String>,
     saying: Option<String>,
+    others: bool,
     waits: bool,
     overlap: Option<String>,
     noise: Option<u8>,
@@ -205,6 +208,7 @@ impl Room {
             && self.noise == now.noise
             && self.overlap == now.overlap
             && self.saying == now.saying
+            && self.others == now.others
             && self.waits == now.waits
             && self.turned == now.turned
             && self.view == now.view
@@ -271,6 +275,7 @@ impl Heard {
             words: self.words.clone(),
             other_words: (self.other_reading.as_ref()).map(|(_, other)| other.words.clone()),
             saying: self.saying.clone(),
+            others: self.others.is_some(),
             waits: self.waits.is_some(),
             overlap: self.overlap(),
             noise: noise_likelier(self.person_sure),
@@ -372,6 +377,7 @@ impl Heard {
             speech_ms: line.sound.map(|sound| sound.for_ms),
             person_sure: line.person_sure,
             saying: None,
+            others: None,
             until_its_end: None,
             asking: false,
             so_far: None,
@@ -646,6 +652,9 @@ pub fn told(heard: &Heard) -> String {
         text.push_str("For anything else answer as ever.\n");
     }
     if let Some(fact) = heard.overlap() {
+        let _ = writeln!(text, "{fact}");
+    }
+    if let Some(fact) = &heard.others {
         let _ = writeln!(text, "{fact}");
     }
     let who = voices.told(&heard.who);
@@ -1227,6 +1236,7 @@ mod tests {
             sounded_finished: None,
             speech_ms: None,
             saying: None,
+            others: None,
             until_its_end: None,
             asking: false,
             so_far: None,
@@ -1841,6 +1851,7 @@ mod tests {
             sounded_finished: None,
             speech_ms: None,
             saying: None,
+            others: None,
             until_its_end: None,
             asking: false,
             so_far: None,
