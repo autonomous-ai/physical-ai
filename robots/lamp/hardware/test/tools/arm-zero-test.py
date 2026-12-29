@@ -12,14 +12,15 @@ ZERO = {1: -661, 2: -1740, 3: 1488, 4: -1765, 5: -383}; READS = {1: 2025, 2: 206
 POSES = 'BODY_POSES="--home 2004,2027,2025 --folded-arm 2067,2047 --stand 1010,2027,2025,2498,2048 --pitch-window 1740,2030 --torque on --body v2"\n'
 LIMITS = {1: (818, 3270), 2: (0, 4095), 3: (0, 4095), 4: (767, 3383), 5: (778, 2447)}
 # How far a hand can turn each joint from where the folded lamp has it: the ends the factory stored, 20 counts wider than it found them.
-ENDS = {**{i: (LIMITS[i][0] + 20 - READS[i], LIMITS[i][1] - 20 - READS[i]) for i in (1, 4, 5)}, 2: (0, 1400), 3: (0, 1700)}
+ENDS = {**{i: (LIMITS[i][0] + 20 - READS[i], LIMITS[i][1] - 20 - READS[i]) for i in (1, 4, 5)}, 2: (0, 2225), 3: (0, 1300)}      # the elbow only until it is straight, as in the video
+NAMES = {1: "base", 2: "shoulder", 3: "elbow", 4: "wrist", 5: "head"}
 put = lambda v: 0x800 | -v if v < 0 else v
 got = lambda v: -(v & 0x7FF) if v & 0x800 else v
 
 
 class Bus(threading.Thread):
-    def __init__(self, reads, zero=None, fault=""):
-        super().__init__(daemon=True)
+    def __init__(self, reads, zero=None, fault="", limits=LIMITS):
+        super().__init__(daemon=True); self.limits = limits
         self.zero = dict(zero or ZERO); self.raw = {i: (reads[i] + self.zero[i]) % 4096 for i in reads}; self.fault = fault
         self.torque = {i: 1 for i in reads}; self.lock = {i: 1 for i in reads}; self.writes = []; self.rnd = random.Random(7); self.t0 = time.time()
         self.angle = {i: 0 for i in reads}; self.asked = threading.Event(); self.slip = 0
@@ -32,10 +33,10 @@ class Bus(threading.Thread):
         if a == 56:
             wave = int((time.time() - self.t0) * 40) if self.fault == "hand" and i == 2 else 0
             return int(self.raw[i] + self.angle[i] + (self.slip if i == 2 else 0) - self.zero[i] + wave) % 4096
-        if a == 9: return LIMITS[i][0]
+        if a == 9: return self.limits[i][0]
         if a == 11:
             if i == 5: self.asked.set()                                       # the script is about to ask for the moves
-            return LIMITS[i][1]
+            return self.limits[i][1]
         return 0
 
     def run(self):
@@ -86,6 +87,15 @@ def video(bus, enter, joints=(3, 2, 1, 4, 5), start={}, end={}, before_enter=lam
     before_enter(bus); time.sleep(.5); enter()
 
 
+def ends(bus, enter, ways):
+    """A slow hand that goes to each place in turn and rests there: [(joint, counts from the folded place), ...]. Then the arm folded, hands off, Enter."""
+    if not bus.asked.wait(60): return
+    time.sleep(.6)
+    for i, to in ways: move(bus, i, to, 1800); time.sleep(.5)
+    for i in NAMES: move(bus, i, 0)
+    time.sleep(.5); enter()
+
+
 def mouth(path, how, heard):
     """The lamp's say service: it takes one JSON line a connection, says it has begun, then how it ended."""
     door = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); door.bind(path); door.listen(8)
@@ -107,9 +117,9 @@ def mouth(path, how, heard):
     threading.Thread(target=serve, daemon=True).start(); return door
 
 
-def go(reads=READS, zero=None, fault="", answer="yes", poses=POSES, names="pai", body="active", journal="", files=(), interrupt=0, hand=None, seconds="60", say="", records=()):
+def go(reads=READS, zero=None, fault="", answer="yes", poses=POSES, names="pai", body="active", journal="", files=(), interrupt=0, hand=None, seconds="60", say="", records=(), limits=LIMITS):
     """One run of the script. What it said, its exit code, the bus after it, and what it asked of systemctl."""
-    bus = Bus({**READS, **reads}, zero, fault); bus.start()
+    bus = Bus({**READS, **reads}, zero, fault, limits); bus.start(); when = {}
     with tempfile.TemporaryDirectory() as d:
         etc = d + ("/etc/pai/body" if names == "pai" else "/etc/lampOS/body"); os.makedirs(etc); os.makedirs(d + "/var/lib/lampos-update"); os.makedirs(d + "/var/lib/lamp-test"); os.makedirs(d + "/bin")
         open(etc + "/lamp.env", "w").write(poses); open(d + "/var/lib/lamp-test/factory.env", "w").write("LAMP_ID=0000\nRESULT_UNSET=PASS\n")
@@ -143,13 +153,16 @@ def go(reads=READS, zero=None, fault="", answer="yes", poses=POSES, names="pai",
                              env={"PATH": d + "/bin:" + os.environ["PATH"], "LAMP_ROOT": d, "ARM_ZERO_PORT": bus.port, "ARM_ZERO_TTY": keyboard, "ARM_ZERO_WAIT": "30", "ARM_ZERO_MOVE_S": seconds})
         if interrupt:
             time.sleep(interrupt); os.killpg(r.pid, signal.SIGINT)      # Ctrl-C goes to all of it
-        out = r.communicate(timeout=120)[0]
+        stuck = threading.Timer(120, r.kill); stuck.start(); out = ""
+        for line in r.stdout:                                              # and where the hand had each joint when it was said
+            out += line; when[line.strip()] = dict(bus.angle)
+        r.wait(); stuck.cancel()
         if door: door.close()
         played = open(d + "/played").read().splitlines() if os.path.exists(d + "/played") else []
         calls = open(d + "/calls").read() if os.path.exists(d + "/calls") else ""
         record = open(d + "/var/lib/lamp-test/factory.env").read(); log = d + "/var/lib/lamp-test/arm-zero.log"; log = open(log).read() if os.path.exists(log) else ""
     bus.on = False; bus.join(); os.close(bus.master); os.close(bus.slave)
-    return dict(heard=heard, played=played, out=out, code=r.returncode, bus=bus, calls=calls, record=record, log=log, eeprom=[w for w in bus.writes if w[1] in (31, 55)])
+    return dict(when=when, heard=heard, played=played, out=out, code=r.returncode, bus=bus, calls=calls, record=record, log=log, eeprom=[w for w in bus.writes if w[1] in (31, 55)])
 
 
 def loose(r):
@@ -199,7 +212,7 @@ CASES = {
     "by hand: it speaks": dict(reads={2: 1057}, hand=video, say="speaks"),
     "by hand: muted": dict(reads={2: 1057}, hand=video, say="refuses"),
     "by hand: the voice hangs": dict(reads={2: 1057}, hand=video, say="hangs"),
-    "by hand: from recordings": dict(reads={2: 1057}, hand=video, records=["My arm is loose now.", "Hold my head all the time, and move every joint slowly to both ends.", "Done.", "I can move my arm again.", "Every joint is done."]),
+    "by hand: from recordings": dict(reads={2: 1057}, hand=video, records=["My arm is loose now.", "Hold my head all the time, and move every joint slowly to both ends, until I say that it is done.", "Done.", "I can move my arm again.", "Every joint is done."]),
     "one line, with a voice": dict(reads={2: 1057}, say="speaks"),
     "by hand: shoulder off by 600": dict(reads={2: 1467}, hand=video),
     "by hand: both arm joints off": dict(reads={2: 1057, 3: 3071}, hand=video),
@@ -215,6 +228,12 @@ CASES = {
     "by hand: base left to the side": dict(reads={2: 1057}, hand=lambda b, e: (video(b, e, end={1: 700}), time.sleep(5), move(b, 1, 0), e())),
     "by hand: the shoulder slips": dict(reads={2: 1057}, hand=lambda b, e: (video(b, e, before_enter=lambda b: setattr(b, "slip", 164)), time.sleep(5), e(), time.sleep(5), e())),
     "by hand: the shoulder's number jumps": dict(reads={2: 1057}, hand=lambda b, e: (b.asked.wait(60), time.sleep(1), setattr(b, "slip", 1024), video(b, e))),
+    "by hand: base 100 short of its second end": dict(reads={2: 1057}, seconds="16", hand=lambda b, e: ends(b, e, [(3, 1250), (2, 2225), (1, ENDS[1][1]), (1, ENDS[1][0] + 100), (4, ENDS[4][1]), (4, ENDS[4][0]), (5, ENDS[5][1]), (5, ENDS[5][0])])),
+    "by hand: base 40 short, and resting there": dict(reads={2: 1057}, hand=lambda b, e: (ends(b, lambda: 0, [(1, ENDS[1][1]), (1, ENDS[1][0] + 40)] + [(1, ENDS[1][0] + 40)] * 3), video(b, e, joints=(3, 2, 4, 5)))),
+    "by hand: the arm only lifted": dict(reads={2: 1057}, seconds="16", hand=lambda b, e: ends(b, e, [(3, 1241), (2, 1064), (1, ENDS[1][1]), (1, ENDS[1][0]), (4, ENDS[4][1]), (4, ENDS[4][0]), (5, ENDS[5][1]), (5, ENDS[5][0])])),
+    "by hand: slowly, one end after the other": dict(reads={2: 1057}, hand=lambda b, e: ends(b, e, [(2, 1064), (3, 1241), (1, ENDS[1][1]), (1, ENDS[1][0]), (2, 2225), (4, ENDS[4][1]), (4, ENDS[4][0]), (5, ENDS[5][1]), (5, ENDS[5][0])])),
+    "by hand: the factory stopped short of the head's end": dict(reads={2: 1057}, limits={**LIMITS, 5: (LIMITS[5][0] + 270, LIMITS[5][1])}, hand=video),
+    "by hand: a wrist that the factory turned further": dict(reads={2: 1057}, limits={**LIMITS, 4: (380, 3727)}, hand=video),
     "by hand: Ctrl-C": dict(reads={2: 1057}, interrupt=9, hand=video),
     "by hand: a hand still on it": dict(reads={2: 1057}, seconds="22", hand=lambda b, e: (video(b, e), [move(b, 2, k % 2 * 40, 60) for k in range(40)])),
     "the body still waits": dict(reads={2: 1057}, journal="pai-body: found shoulder 2067 elbow 2047 head pitch 2004: x: it holds its arm and waits for a hand to bring it back"),
@@ -243,11 +262,11 @@ r = R["the servo keeps its old number"]; check("a number that isn't taken: said 
 quarter = lambda r: r["code"] == 0 and r["bus"].zero == {**ZERO, 2: 1346} and r["bus"].value(2, 56) == 2067 and "The shoulder read" in r["out"] and "DONE" in r["out"]
 r = R["by hand: shoulder a quarter turn off"]; check("calibrating by hand: only the shoulder's zero is set, to the same number as the first way", quarter(r) and {w[0] for w in r["eeprom"]} == {2} and "(arm-zero.sh calibrate)" in r["record"] and all(f"  {n}: done" in r["out"] for n in ("base", "shoulder", "elbow", "wrist", "head")), r)
 r = R["by hand: it speaks"]; words = [h["text"] for h in r["heard"]]
-check("by hand: the lamp says what to do, what is done and what is left, and the end", quarter(r) and words[0] == "My arm is loose now. Hold my head all the time, and move every joint slowly to both ends." and any(w.endswith("Still to move: base, wrist and head.") for w in words)
+check("by hand: the lamp says what to do, what is done and what is left, and the end", quarter(r) and words[0] == "My arm is loose now. Hold my head all the time, and move every joint slowly to both ends, until I say that it is done." and any("Still to move: " in w and "base" in w for w in words)
       and "Every joint is done. Turn my base and my head straight, and lay my arm all the way down. Then take your hands off, and press Enter." in words and words[-2:] == ["My arm reads right again. Keep your hands away, I start it now.", "Done. I can move my arm again."], {**r, "out": "\n".join(words)})
 check("by hand: asked word for word, as the say service takes it", all(h["skill"] == "arm-calibrate" and h["exact"] is True and h["priority"] == 5 and 0 < h["expires_in_ms"] <= 3600000 and len(h["text"]) <= 900 and set(h) == {"skill", "text", "exact", "priority", "expires_in_ms"} for h in r["heard"]), r)
 for k in ("muted", "the voice hangs"): check(f"by hand, {k}: silent, and all the same", quarter(R["by hand: " + k]), R["by hand: " + k])
-r = R["by hand: from recordings"]; check("by hand: without a voice program it plays the recordings it has", quarter(r) and r["played"][:2] == ["My arm is loose now.", "Hold my head all the time, and move every joint slowly to both ends."] and r["played"][-2:] == ["Done.", "I can move my arm again."] and "Every joint is done." not in r["played"], {**r, "out": "\n".join(r["played"])})
+r = R["by hand: from recordings"]; check("by hand: without a voice program it plays the recordings it has", quarter(r) and r["played"][:2] == ["My arm is loose now.", "Hold my head all the time, and move every joint slowly to both ends, until I say that it is done."] and r["played"][-2:] == ["Done.", "I can move my arm again."] and "Every joint is done." not in r["played"], {**r, "out": "\n".join(r["played"])})
 r = R["one line, with a voice"]; check("the first way stays silent", r["code"] == 0 and r["heard"] == [], r)
 r = R["by hand: shoulder off by 600"]; check("by hand: any angle", r["code"] == 0 and r["bus"].zero == {**ZERO, 2: ZERO[2] - 600 + 4096 if ZERO[2] - 600 < -2047 else ZERO[2] - 600} and r["bus"].value(2, 56) == 2067, r)
 r = R["by hand: both arm joints off"]; check("by hand: both arm joints", r["code"] == 0 and (r["bus"].value(2, 56), r["bus"].value(3, 56)) == (2067, 2047) and {i: r["bus"].zero[i] for i in (1, 4, 5)} == {i: ZERO[i] for i in (1, 4, 5)}, r)
@@ -261,6 +280,13 @@ r = R["by hand: arm not folded at the end"]; check("by hand: the arm has to be f
 r = R["by hand: base left to the side"]; check("by hand: the base has to be straight at the end", quarter(r) and "The base is turned to the side" in r["out"], r)
 for k, why in (("not folded at the start", "did not lie all the way down at the start"), ("head never moved", "the time is up"), ("the shoulder slips", "does not come back to its number"), ("the shoulder's number jumps", "jumped from"), ("a hand still on it", "the time is up")):
     r = R["by hand: " + k]; check(f"by hand, {k}: nothing changed, it says why, and the arm stays loose", loose(r) and r["code"] == 2 and "Nothing was changed" in r["out"] and why in r["out"], r)
+r = R["by hand: slowly, one end after the other"]; w = r["when"]; at = lambda n, i: w.get("%s: done" % n, {}).get(i, 1e9)
+check("by hand: 'done' is said at the end of the way: base, wrist and head at their second end, the shoulder laid over, the elbow straight", quarter(r) and all(abs(at(NAMES[i], i) - ENDS[i][0]) <= 60 for i in (1, 4, 5)) and at("shoulder", 2) >= 2150 and at("elbow", 3) >= 1200, {**r, "out": r["out"] + repr({n: w.get(n + ": done") for n in NAMES.values()})})
+for k, n in (("base 100 short of its second end", "base"), ("the arm only lifted", "shoulder")):
+    r = R["by hand: " + k]; check(f"by hand, {k}: the {n} is not done, and nothing is changed", loose(r) and f"{n}: done" not in r["out"] and r["out"].count(": done") == 4 and "the time is up" in r["out"], r)
+r = R["by hand: base 40 short, and resting there"]; check("by hand: a hand that stops a little short of the end is done once it rests", quarter(r) and "base: done" in r["out"], r)
+r = R["by hand: the factory stopped short of the head's end"]; check("by hand: a head that goes further than the factory took it is no fault", quarter(r) and {w[0] for w in r["eeprom"]} == {2}, r)
+r = R["by hand: a wrist that the factory turned further"]; check("by hand: a wrist that the factory turned further is no fault", quarter(r) and {w[0] for w in r["eeprom"]} == {2}, r)
 r = R["by hand: Ctrl-C"]; check("by hand, Ctrl-C with the arm in the hands: nothing written, and the arm stays loose", loose(r) and r["code"] == 130 and r["out"].count("Stopped. You can run it again") == 1, r)
 r = R["the body still waits"]; check("the body still waits for a hand: not DONE", r["code"] == 4 and "DONE" not in r["out"] and "did not start (waits)" in r["out"], r)
 r = R["the body fails"]; check("the body fails: not DONE", r["code"] == 4 and "DONE" not in r["out"] and "did not start (failed)" in r["out"], r)

@@ -272,12 +272,20 @@ def by_hand():
     if any(hi - lo > 4000 for lo, hi in lim.values()):
         leave("the ends of the base, the wrist or the head are not stored in this lamp.")
     ends = {i: (lo + 20, hi - 20) for i, (lo, hi) in lim.items()}                       # the factory stored them 20 counts wider than it found them
-    need = {2: 700, 3: 700, **{i: hi - lo - 2 * END[i] for i, (lo, hi) in ends.items()}}
+    # "Done" is said at the end of a joint's way, not on the way there: at once when it has gone as far as it can (full), or, from
+    # `least` on, when it goes no further for a while. In counts, from the factory calibrations of 64 lamps: the base has a stop at both
+    # ends, 2,401 to 2,450 apart, the head too, 1,630 to 1,655 (some were calibrated short of it), the wrist has none (2,065 to 3,347).
+    # The shoulder has its far stop 2,225 from the folded arm. The elbow's is 2,665 or more, but the lamp never bends it further than
+    # straight, 1,240, and nobody has to.
+    wide = {i: hi - lo for i, (lo, hi) in ends.items()}
+    full = {1: max(wide[1], 2400) - 25, 2: 2190, 3: 2600, 4: wide[4] - 40, 5: max(wide[5], 1630) - 25}
+    least = {1: wide[1] - 60, 2: 1750, 3: 1100, 4: min(wide[4] - 330, 2250), 5: wide[5] - 90}
     keys = os.open(TTY, os.O_RDONLY | os.O_NONBLOCK)
     way = {i: 0 for i in NAME}; lo = dict(way); hi = dict(way); last = dict(now); at = {i: time.time() for i in NAME}; todo = [1, 2, 3, 4, 5]
+    gone = {i: (0, 0) for i in NAME}                                                    # how far each joint has gone from end to end, and since when no further
     say("The arm is loose now. Hold the head with one hand all the time, so that it doesn't fall.")
-    say("Move every joint slowly to both ends, as in the video. Don't use force.")
-    voice.say("My arm is loose now.", "Hold my head all the time, and move every joint slowly to both ends.")
+    say("Move every joint slowly to both ends, as in the video, until it says done. Don't use force.")
+    voice.say("My arm is loose now.", "Hold my head all the time, and move every joint slowly to both ends, until I say that it is done.")
     until = time.time() + float(os.environ.get("ARM_ZERO_MOVE_S") or 900); told = time.time(); short = 0; every = 25; mark = dict(way)
 
     def follow():
@@ -295,13 +303,15 @@ def by_hand():
                     leave("the number of the %s jumped from %d to %d while it was moved. Its servo has to be changed." % (NAME[i], last[i], again))
                 p = again
             way[i] += apart(p, last[i]); last[i] = p; at[i] = t; lo[i] = min(lo[i], way[i]); hi[i] = max(hi[i], way[i])
+            if hi[i] - lo[i] > gone[i][0] + 4:
+                gone[i] = (hi[i] - lo[i], t)
 
     def entered():
         return bool(select.select([keys], [], [], 0)[0]) and b"\n" in os.read(keys, 1024)
 
     while True:
         follow(); voice.go()
-        done = [i for i in todo if hi[i] - lo[i] >= need[i]]
+        done = [i for i in todo if gone[i][0] >= full[i] or gone[i][0] >= least[i] and time.time() - gone[i][1] > 1.5]
         if done:
             todo = [i for i in todo if i not in done]; told = time.time()
             for i in done:
@@ -341,6 +351,8 @@ def by_hand():
         for i, (a, b) in ends.items():
             low, high = apart(now[i] + lo[i], a), apart(now[i] + hi[i], b); gap = apart(high, low)
             if abs(gap) > 2 * END[i]:
+                if min(low, high) <= 0 <= max(low, high):
+                    continue                                       # one way lies inside the other: a hand stopped short of an end, here or at the factory
                 leave("the two ends of the %s are not as far apart as the factory found them." % NAME[i])
             if abs(apart(low + gap // 2, 0)) > END[i]:
                 off[i] = apart(low + gap // 2, 0)
