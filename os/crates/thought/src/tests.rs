@@ -11376,18 +11376,164 @@ async fn whoever_sits_at_its_desk_asks_nothing_by_that() {
     }
 }
 
+/// Two talk past the lamp, one of them with their face its way: each line that was for the other asks nothing, whether its verdict comes with it or
+/// after it. One for the lamp asks by its call, and so does one of which nobody could tell whom it was for. The same said by somebody who isn't
+/// turned to it asks only if it is for the lamp.
+#[tokio::test]
+async fn a_line_for_somebody_else_is_no_news_whoever_faces_the_lamp() {
+    use pai_msgs::SaidTo;
+    let line = |faced: bool, verdict: Option<(bool, Option<SaidTo>)>| {
+        let id = || "l-1".to_owned();
+        let called = verdict.map(|(open, _)| {
+            let why = open.then_some(pai_msgs::CalledWhy::ForMe);
+            (id(), pai_msgs::Called { open, why })
+        });
+        let to = verdict.and_then(|(_, to)| to).map(|to| (id(), to));
+        Fresh {
+            faced_lines: Vec::from_iter(faced.then(id)),
+            called: Vec::from_iter(called),
+            said_to: Vec::from_iter(to),
+            ..said_between("Did you call them?")
+        }
+    };
+    let other = Some((false, Some(SaidTo::Person)));
+    let untold = Some((false, Some(SaidTo::NotKnown)));
+    let quiet = Fresh::default;
+    for (what, moments, asked) in [
+        (
+            "for the other",
+            vec![line(true, other), quiet()],
+            [false, false],
+        ),
+        (
+            "its verdict later",
+            vec![line(true, None), line(false, other)],
+            [false, false],
+        ),
+        (
+            "for the lamp",
+            vec![line(true, Some((true, None))), quiet()],
+            [true, false],
+        ),
+        (
+            "nobody could tell",
+            vec![line(true, untold), quiet()],
+            [true, false],
+        ),
+        (
+            "nobody could tell, later",
+            vec![line(true, None), line(false, untold)],
+            [false, true],
+        ),
+        (
+            "an older verdict without it",
+            vec![line(true, Some((false, None))), quiet()],
+            [true, false],
+        ),
+        (
+            "not turned to it",
+            vec![line(false, untold), quiet()],
+            [false, false],
+        ),
+    ] {
+        // Before its first thought everything is new.
+        let moments = Vec::from_iter(
+            [quiet()]
+                .into_iter()
+                .chain(moments)
+                .map(|fresh| (fresh, awake())),
+        );
+        let (_, told, _) = restless(&moments).await;
+        let was = Vec::from_iter(
+            told.iter()
+                .map(|told| !told.contains(crate::weigh::WEIGHED)),
+        );
+        assert_eq!(was[1..], asked, "{what}");
+    }
+    // "Stop." is for the lamp and opens nothing, as its verdict says: nothing is asked for.
+    let verdict = json!({"line": "l-1", "called": {"open": false}, "waited_ms": 0, "at_us": 1, "kind": "stop", "settled": true});
+    let mut stop = line(true, None);
+    stop.judged(serde_json::from_value(verdict).unwrap());
+    let moments = [quiet(), stop, quiet()].map(|fresh| (fresh, awake()));
+    let (_, told, _) = restless(&moments).await;
+    assert!((told[1..].iter()).all(|told| told.contains(crate::weigh::WEIGHED)));
+}
+
+/// The slide was shut and opens. What it sees while it gets up passes by; the room as it stands before it is new, once. To fold and stand again with
+/// its eyes open brings nothing: it saw the room all the while.
+#[tokio::test]
+async fn the_first_it_sees_after_its_eyes_were_shut_is_new() {
+    let looks = |stand: &str, shut: bool| {
+        let mut view = awake();
+        view.now.posture = Some(pai_mind::now::Posture {
+            stand: stand.into(),
+            ..Default::default()
+        });
+        let why = json!({"why": "slide", "since_us": 1});
+        view.now.eyes_shut = shut.then(|| serde_json::from_value(why).unwrap());
+        let picture = Frame {
+            at_us: 0,
+            jpeg: b"room".to_vec(),
+            changed_pct: None,
+            large: None,
+            pose: None,
+        };
+        let frames = Vec::from_iter((!shut).then_some(picture));
+        let fresh = Fresh {
+            frames,
+            ..Fresh::default()
+        };
+        (fresh, view)
+    };
+    let moments = [
+        // Before its first thought everything is new.
+        (looks("standing", false), true),
+        (looks("standing", false), false),
+        (looks("folded", true), false),
+        (looks("rising", false), false),
+        (looks("standing", false), true),
+        (looks("standing", false), false),
+        (looks("rising", false), false),
+        (looks("standing", false), false),
+        (looks("standing", false), false),
+    ];
+    let moments = moments
+        .iter()
+        .enumerate()
+        .map(|(n, ((fresh, view), asked))| {
+            let mut fresh = fresh.clone();
+            for frame in &mut fresh.frames {
+                frame.at_us = (n as u64 + 1) * 10_000_000;
+            }
+            ((fresh, view.clone()), *asked)
+        });
+    let (moments, asked): (Vec<_>, Vec<_>) = moments.unzip();
+    let (_, told, _) = restless(&moments).await;
+    // With pictures it asks other things too, and each thought is told how its body stands.
+    let thoughts = told.iter().filter(|told| told.contains("Your body: "));
+    let was = Vec::from_iter(thoughts.map(|told| !told.contains(crate::weigh::WEIGHED)));
+    // The newest may still wait for its picture as this ends.
+    assert!(was.len() + 1 >= asked.len(), "{was:?}");
+    assert_eq!(was, asked[..was.len()]);
+}
+
 /// Which of the world's events are news by themselves: what somebody does to the lamp or in the room, and not how they sit there.
 #[test]
 fn how_somebody_sits_is_no_news() {
     use pai_msgs::WorldEventKind as Kind;
-    for kind in [Kind::Facing, Kind::FacingAway, Kind::Near, Kind::MovedBack] {
+    for kind in [
+        Kind::Facing,
+        Kind::FacingAway,
+        Kind::Near,
+        Kind::MovedBack,
+        Kind::FacedLine,
+    ] {
         assert!(!crate::weigh::is_new(kind), "{kind:?}");
     }
     for kind in [
         Kind::Arrived,
         Kind::Left,
         Kind::Called,
-        Kind::FacedLine,
         Kind::Laughed,
         Kind::HandRaised,
         Kind::HandOn,

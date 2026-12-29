@@ -754,6 +754,8 @@ pub struct Fresh {
     pub called: Vec<(String, pai_msgs::Called)>,
     /// Where a settled line went (0.425). No words come on this wire.
     pub said_to: Vec<(String, pai_msgs::SaidTo)>,
+    /// The lines said by somebody who was turned to the lamp, by their ids.
+    pub faced_lines: Vec<String>,
     /// The lines among them that open with the lamp's own name, whatever word was written for it.
     pub named: Vec<String>,
     /// What became of lines said to the lamp, as `mind/decision` and `call/verdict` tell it.
@@ -2081,6 +2083,8 @@ pub struct Stream {
     own_time: Option<OwnTime>,
     /// Whether it is asked what it wants to do ([`Stream::is_asked`]).
     weigh: crate::weigh::Weigh,
+    /// Its eyes were shut, and it hasn't seen the room since from where it stands.
+    unseen: bool,
     /// The routines due that it has been told of.
     due_before: Vec<String>,
     deeds: crate::weigh::Deeds,
@@ -2245,6 +2249,8 @@ pub struct Stream {
     /// itself, or while the line waits for its step.
     called: Vec<(String, pai_msgs::Called)>,
     said_to: Vec<(String, pai_msgs::SaidTo)>,
+    /// Said turned to the lamp, and whom they were for isn't settled yet ([`Fresh::faced_lines`]).
+    faced_lines: Vec<String>,
     /// Last world entry read for an addressee. Numbers grow across world restarts.
     said_to_through: Option<u64>,
     /// The person's own light as it last showed: the lamp's glow may lie over it now.
@@ -2434,6 +2440,7 @@ impl Stream {
                 weigh.comes();
                 weigh
             },
+            unseen: false,
             due_before: Vec::new(),
             deeds: crate::weigh::Deeds::default(),
             looked: false,
@@ -2513,6 +2520,7 @@ impl Stream {
             left_at_us: None,
             called: Vec::new(),
             said_to: Vec::new(),
+            faced_lines: Vec::new(),
             said_to_through: None,
             persons_light: None,
             looked_up: None,
@@ -5560,6 +5568,11 @@ impl Stream {
         let busy = view.world["room"] == "busy";
         let nobody = (self.alone || view.nobody_here) && !busy;
         let deed = self.deeds.came(&view.now, &view.world);
+        // The room as it finds it once its eyes are open again. That they open is told while it still gets up, and what it sees then passes by.
+        let stands = (view.now.posture.as_ref()).is_some_and(|posture| posture.stand == "standing");
+        self.unseen |= view.now.eyes_shut.is_some();
+        let first_look = self.unseen && view.now.eyes_shut.is_none() && stands && self.sees();
+        self.unseen &= !first_look;
         // A voice there counts once somebody is known to have spoken: a beep read as "Okay." came every 2.7 s of an hour alone (29 Dec).
         let nobodys =
             |to: &pai_msgs::SaidTo| matches!(to, pai_msgs::SaidTo::Nobody | pai_msgs::SaidTo::Own);
@@ -5569,6 +5582,7 @@ impl Stream {
             || due
             || !fresh.found.is_empty()
             || deed
+            || first_look
             || spoke && nobody
             || fresh.passed && !busy
         {
@@ -5656,6 +5670,28 @@ impl Stream {
             self.answered.push((line, answered));
         }
         keep_newest(&mut self.answered, MOST_KEPT);
+        // One that was for somebody else is over with that, and one for the lamp is new by its call. A stop or
+        // a "wait" opens nothing, and wants nothing done.
+        self.faced_lines.append(&mut fresh.faced_lines);
+        keep_newest(&mut self.faced_lines, MOST_KEPT);
+        let (called, said_to, became) = (&self.called, &self.said_to, &self.answered);
+        let mut untold = false;
+        self.faced_lines.retain(|id| {
+            let Some((_, called)) = called.iter().find(|(line, _)| line == id) else {
+                return true;
+            };
+            let to = said_to
+                .iter()
+                .find(|(line, _)| line == id)
+                .map(|(_, to)| to);
+            let stops = became.contains(&(id.clone(), Became::Stop));
+            untold |=
+                !called.open && !stops && matches!(to, None | Some(pai_msgs::SaidTo::NotKnown));
+            false
+        });
+        if untold {
+            self.weigh.comes();
+        }
         // `pai-act` has had the ask and no longer names it: it was said, or let go. Not heard, nobody
         // knows, and nothing is told.
         match &view.voice {
