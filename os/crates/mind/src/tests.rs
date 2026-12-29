@@ -2208,6 +2208,9 @@ fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
     // it up (the PM's 19:31 on #12464: "I don't have a live weather source").
     assert!(speaking.contains("You: \"Can't tell from my desk. Is it raining?\""));
     assert!(!speaking.contains("have to look it up"));
+    // "Tell me about pandas." "I don't know that one. Is it the bears?" Its character is new to the world, and nothing told it that
+    // it may know a thing: 3 of 16 were told nothing, and 10 that it had only heard of it (a lamp, 29 Dec, #13122).
+    assert!(speaking.contains("asked about a thing you tell them what it is or how it works"));
     // Asked to do something, it does it, not only says it (#12464, 23 Dec: "do a happy wiggle" and
     // "show me how you look when you're curious" were answered in words and no move was asked).
     assert!(speaking.contains("asks you to do something one of your functions does, you call it"));
@@ -2245,6 +2248,35 @@ fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
     let left_out = "Leave advice, and the person's health, body and looks, out of it.";
     assert!(moment::TALK_ASK.contains(left_out));
 }
+
+/// Work a person gives the lamp is its agent's, in who it is and not only in one function's text: with a
+/// look on the web said "at once" and the agent named nowhere in the persona, the talk looked j1 and j3 up
+/// and answered them, and j2 from what it knew; one of four jobs went to the agent (Jade, 29 Dec 21:51,
+/// on 89bf129e83). A thing asked about stays the talk's to tell (Builder 4's "tell me about pandas"), so
+/// the work is what takes a while; what it came to is told as its answer says. The persona is the same
+/// for every line (#13151), so it names the function only where it is there; the hand-off said in
+/// words stands in the function's own text, and comes and goes with it.
+#[test]
+fn the_persona_gives_work_that_takes_a_while_to_the_agent() {
+    let speaking = PERSONA.strip_prefix(CHARACTER).unwrap();
+    assert!(speaking.contains(&format!(
+        "Longer work they give you, like writing something up, looking into something for them that \
+         takes a while, comparing options in a write-up or making a file, is your agent's: when {} is \
+         there you hand it over with all they asked, and tell them what it answers.",
+        tasks::START_TASK
+    )));
+    assert!(speaking.contains("asked about a thing you tell them what it is or how it works"));
+    assert!(!PERSONA.contains(AGENT_ON_IT));
+    let start = (tasks::tools(&[]).into_iter())
+        .find(|tool| tool["function"]["name"] == tasks::START_TASK)
+        .unwrap();
+    let does = start["function"]["description"].as_str().unwrap();
+    assert!(does.contains("Say what its answer says."));
+    assert!(does.contains(&format!("once it has begun: \"{AGENT_ON_IT}")));
+}
+
+/// What the talk would say of work handed over, which only the function's text holds.
+const AGENT_ON_IT: &str = "Okay, my agent's on it.";
 
 #[test]
 fn the_talker_is_the_streams_one_character_without_the_streams_form() {
@@ -13217,6 +13249,17 @@ async fn work_is_offered_only_while_an_agent_can_take_it() {
         if tools.contains(&START_TASK.to_owned()) != offered {
             wrong.push(case);
         }
+        // Where no agent takes the work, nothing in the request shows the lamp saying it has handed some over:
+        // an example is what a model follows most readily, and nothing would catch a promise of work never
+        // begun (Radio, 8192320071).
+        let asked = &model.asked()[0];
+        let request = format!(
+            "{}{}{:?}",
+            asked.system,
+            serde_json::to_string(&asked.functions).unwrap(),
+            asked.messages
+        );
+        assert_eq!(request.contains(AGENT_ON_IT), offered, "{case}");
         if !asked_of {
             let functions = model.asked()[0].functions.clone();
             match tools.iter().position(|tool| tool == START_TASK) {
