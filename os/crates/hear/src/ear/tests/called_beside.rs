@@ -730,6 +730,43 @@ fn who_called_first_has_finished_though_a_radio_began_after() {
     with.radio_after(&[&theirs]);
 }
 
+/// They ask, and pause; somebody else begins before the mind's word is there that they are done. By the words at the next pause others
+/// have spoken on: theirs end at the pause at which they were done, and nobody is asked for minutes whose the words are. The word was
+/// dropped, as the pause was over, and a whole question waited 19.7 s (the lamp, 29 Dec, 18:00:53).
+#[test]
+fn done_at_a_pause_that_others_ended_theirs_are_over_there() {
+    let mut with = WithRadio::new("beside-done");
+    with.calls(CALLER, 3_000);
+    with.room.hears(300, false);
+    let done = with.pause();
+    with.speaks(RADIO, 600);
+    with.answers(&done, Finished::Yes, false);
+    with.speaks(RADIO, 2_000);
+    with.others_follow();
+    let theirs = with.told(|line| line.since_name || line.r#final);
+    assert!(theirs.r#final, "asked whose the words are");
+    assert_eq!(
+        (theirs.line.as_str(), count(&theirs).as_str()),
+        (done.line.as_str(), "call 6")
+    );
+    with.radio_after(&[&theirs]);
+}
+
+/// The same, and they go on themselves behind the pause at which they were done; only then others speak. What they said more is theirs.
+#[test]
+fn what_they_say_after_they_were_done_is_not_lost() {
+    let mut with = WithRadio::new("beside-more");
+    with.calls(CALLER, 3_000);
+    with.room.hears(300, false);
+    let done = with.pause();
+    with.speaks(CALLER, 1_000);
+    with.answers(&done, Finished::Yes, false);
+    with.speaks(RADIO, 2_000);
+    with.others_follow();
+    let theirs = with.told(|line| line.since_name || line.r#final);
+    assert!(!theirs.r#final, "cut at {}, of call 8", count(&theirs));
+}
+
 /// A pause at which they are in the middle of it says nothing of others: nobody is asked whose the words are.
 #[test]
 fn who_goes_on_after_a_pause_alone_is_asked_nothing_more() {
