@@ -2003,6 +2003,7 @@ impl World {
                 state: turn.state,
                 since_us: turn.since_us,
                 of_a_talk: false,
+                talk_without_it: false,
             },
         ));
         if turn.state == TurnState::Pausing && was != Some(TurnState::Pausing) {
@@ -2421,6 +2422,7 @@ impl World {
             })
             .map(|(_, turn)| WorldTurn {
                 of_a_talk: self.open_lines.said_in_a_talk(now_us),
+                talk_without_it: self.of_a_talk(now_us),
                 ..turn
             });
         let here = grown.here.filter(|_| {
