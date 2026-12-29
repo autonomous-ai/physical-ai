@@ -172,7 +172,7 @@ class ENDED:
             words = one.get("said")
             if one.get("ref") == self.ask and (one.get("went") or {}).get("outcome") == self.end:
                 return True
-            if self.speech and words and (self.end == "did" and (one.get("ref") in self.asks or self.line and words.get("answers") == self.line)
+            if self.speech and words and (self.end == "did" and not words.get("cut") and (one.get("ref") in self.asks or self.line and words.get("answers") == self.line)
                                           or self.end == "cut" and one.get("ref") == self.ask and words.get("cut")):
                 return True
         return False
@@ -325,6 +325,7 @@ def test():
     assert len(cases(collections.defaultdict(list, alone))) == 3 and [at_rest(body) for _, body in alone["act/progress"]] == [True, False, False, False]
     spoke = lambda entry, **more: dict(held(cases(collections.defaultdict(list, {"act/progress": [(t + 1_000, {"id": "d-1", "kind": "speech", "status": "done", "cause": "l-1", **more})]})), [(at, {"happened": {"entries": [entry]}}) for at, _ in ten]))
     assert [list(got.values()) for got in (spoke({"ref": "d-1", "said": {"text": "x"}}), spoke({"ref": "d-1-s1", "said": {"text": "x", "answers": "l-1"}}), spoke({"ref": "d-1-s1", "said": {"text": "x", "answers": "l-2"}}), spoke({"ref": "d-1", "said": {"text": "x"}}, status="failed"))] == [[[0]], [[0]], [[None]], [[None]]]
+    assert [list(got.values()) for got in (spoke({"ref": "d-1", "said": {"text": "x", "cut": True}}), spoke({"ref": "d-1-s1", "said": {"text": "x", "cut": True, "answers": "l-1"}}))] == [[[None]], [[None]]]        # told as cut, and it was said whole
     ended_so = lambda entry, **more: [*spoke({"ref": "d-1", **entry}, status="stopped", **more).values()]
     assert [ended_so({"said": {"text": "x"}}, heard=4), ended_so({"said": {"text": "x", "cut": True}}, heard=4), ended_so({}, heard=0), ended_so({"went": {"outcome": "cut"}}, heard=0)] == [[[None]], [[0]], [[None]], [[0]]]
     for name, began, said_so, right in [(REST[0], False, "dropped", [[0]]), (REST[0], False, "cut", [[None]]), (REST[0], True, "cut", []), ("nod", None, "cut", [[0]]), ("nod", None, "dropped", [[None]]), ("nod", False, "dropped", [[0]]), ("nod", False, "cut", [[None]])]:
