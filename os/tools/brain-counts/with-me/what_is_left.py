@@ -11,6 +11,7 @@ No model is asked, no word is printed, nothing is written. Each thought that was
 A move is a wish for one (`with_me.MOVES`), not a move that began: the shares count, not the sums. **It says too much is gone where a wish that isn't asked for now comes with the next question.**
 
 **The second table, 29 Dec, 16:00:** of those that can't be told, 18 of 72, what its own page says had come. *Set before its run:* the one with half of their moves or more, from ten moves on, is looked at first; none: left alone.
+**The third, 16:30:** others talk, 40 of those 68 over the day. *Set before its run:* two thirds of their moves with nobody here, and half of them within two minutes of the voice before: then a voice where nobody is is news as it begins and not at each line.
 
 **Set before the run.** Of the moves: half or more go: the build is worth what was said of it, and the evening shows it. Under a third: said so at once, as then the row needs another mend for tomorrow night. Of those still asked by
 something new, the one event with the most moves, if it has a third of them and at least five, is looked at first. Fewer than 30 moves in all: too few."""
@@ -22,7 +23,7 @@ import os
 import tempfile
 
 import why_it_moved as why
-from with_me import MOVES, ZONE, moments
+from with_me import MOVES, ZONE, moments, of
 
 STAYS = {"facing", "facing_away", "near", "moved_back"}
 WAITS, NEWS, GOES, UNKNOWN = "still asked, somebody waits", "still asked, something new", "not by the record: they go", "can't tell"
@@ -54,6 +55,33 @@ def untold(found):
             out[name][0] += 1
             out[name][1] += any(kind in MOVES for kind in one["wished"])
     return out
+
+
+def voices(found):
+    """{(who is there, the room): [asked, moved, asked by a voice within two minutes before too]} of those where others talk and no event tells it: the lamp is asked by a voice where nobody is at it (`stream.rs`, `spoke && nobody`)."""
+    out, late, last = collections.defaultdict(lambda: [0, 0, 0, 0]), [], None
+    for one in sorted(found, key=lambda one: one["at"]):
+        moment = one["messages"][-1][1]
+        if one["talk"] or why.ONLY_THINKS in moment:
+            continue
+        name = why.why(moment, one["at"], late)
+        if row(one)[0] != UNKNOWN or name != "others talk":
+            continue
+        world = one.get("world") or {}
+        there = "nobody here" if of(world, "here", "someone") is False else "somebody here" if of(world, "here", "someone") is True else "not known who is here"
+        its, does, again = out[there, str(world.get("room") or "not said")], any(kind in MOVES for kind in one["wished"]), last is not None and one["at"] - last < 120_000
+        its[0], its[1], its[2], its[3] = its[0] + 1, its[1] + does, its[2] + again, its[3] + (does and again)
+        last = one["at"]
+    return out
+
+
+def tell_voices(out):
+    print("\n| others talk, no event | the room | asked | moves | asked by a voice in the two minutes before | moves of those |\n|---|---|---:|---:|---:|---:|")
+    for (there, room), its in sorted(out.items(), key=lambda one: (-one[1][1], -one[1][0], one[0])):
+        print(f"| {there} | {room} | " + " | ".join(map(str, its)) + " |")
+    moved, alone, again = sum(its[1] for its in out.values()), sum(its[1] for (there, _), its in out.items() if there == "nobody here"), sum(its[3] for its in out.values())
+    print("\n" + ("fewer than 10 moves: too few" if moved < 10 else "a voice is news once, and not at each of its lines: worth a mend" if alone * 3 >= moved * 2 and again * 2 >= moved else
+                  "it is another door than the voice with nobody here" if alone * 3 < moved * 2 else "each time a new voice: it stays"))
 
 
 def tell_untold(out):
@@ -113,6 +141,11 @@ def test():
     assert dict(seen) == {"different there: a thing, new": [1, 1], "itself": [1, 0], "others talk": [1, 1]}, dict(seen)
     tell_untold(seen)
     tell_untold({"itself": [20, 8], "others talk": [9, 4]})
+    empty = {"here": {"someone": False}, "room": "quiet"}
+    talks = voices([page(event("talking (h-1)"), look, at=at, world=empty) for at in (0, 60_000, 300_000)] + [page(event("talking (h-1)"), at=310_000, world={"here": {"someone": True}, "room": "busy"})])
+    assert dict(talks) == {("nobody here", "quiet"): [3, 3, 1, 1], ("somebody here", "busy"): [1, 0, 1, 0]}, dict(talks)
+    tell_voices(talks)
+    tell_voices({("nobody here", "quiet"): [90, 12, 70, 9], ("somebody here", "busy"): [9, 2, 0, 0]})
     # A day as the lamp writes it, through the same reader: a face alone, a talk, a hand on it, and an answer that broke off.
     worlds = ({"facing_lamp": 1}, {"facing_lamp": 1, "conversation_open": True}, {"signals": {"head": {"hand": True}}}, {"facing_lamp": 1})
     with tempfile.TemporaryDirectory() as folder:
@@ -140,7 +173,8 @@ def main():
     ms = lambda clock: int(datetime.datetime.fromisoformat(f"{given.day}T{clock}").replace(tzinfo=ZONE).timestamp() * 1000)
     found = moments(given.record, ms(given.begin), ms(given.to))
     tell(*count(found))
-    return tell_untold(untold(found))
+    tell_untold(untold(found))
+    return tell_voices(voices(found))
 
 
 if __name__ == "__main__":
