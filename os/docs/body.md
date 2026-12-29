@@ -259,7 +259,7 @@ stayed over 30 off for 10 steps, ended on tracking (joint 1, goal 1,908, at
 servo stuck short of its goal still ends on tracking
 (`a_base_stuck_short_of_its_goal_still_ends_on_tracking`).
 
-Two loads are the body's own, and never a hand:
+These loads are the body's own, and never a hand:
 
 - **What getting faster costs.** A motor that starts something reads highest before it moves fast. For each count a second
   a joint gains in a second, `STARTING_COST` is taken off: pitch 0.0175, roll 0.006, base 0.0072, the lower of two nights
@@ -273,6 +273,13 @@ Two loads are the body's own, and never a hand:
   beyond the load it carries at rest: at 850 counts a second it read 292 with nobody near, and that was a hand (28 Dec). By the real speed, not
   the asked one: a hand that slows it leaves more over. Turned away from its goal, nothing is taken off. On lamp-dbda the
   quick turns said 59 hands in two hours with nobody near (25 Dec), and the head's quick tilts 23 (26 Dec).
+- **What the roll pushes before it starts.** Asked for slowly, the roll stands still for 0.2 to 0.4 s while its goal goes
+  on, pushes harder with each count, and then breaks loose at up to 256: over its bound of 150, and told as a hand with
+  nobody near (lamp-52e6, 29 Dec). So while it stands where it last moved, 4.5 for each count its goal has gone ahead since is
+  taken off (`STANDING_PUSH`), 105 at most (`STANDING_PUSH_MOST`) and never more than its load has risen by since. Where the
+  goal stays or comes back, or a hand pressed on it already, nothing is. The price:
+  a hand that holds the roll still just as it starts is felt up to 105 later on its load. The pitch and the base aren't measured, so
+  nothing is taken off theirs.
 - **The head's own weight.** The pitch ends a move **up** some 32 counts short, reading about 130. While it stands
   below its goal by no more than that (`WAKE_SETTLE`, 50) and under its load bound, and nothing took it away from its goal,
   it rests short (`rests_short`) and is not in a hand. Stopped short on its way down, where its weight helps it, it is. A hand that only blocks it there, moving nothing, is said once it is over 50 behind or over the bound.
