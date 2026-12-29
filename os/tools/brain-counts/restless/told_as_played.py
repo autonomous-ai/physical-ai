@@ -13,22 +13,13 @@ FILE: as for `how_big.py`. It prints counts, times of day and the names of the l
 - **Just stood up:** within 30 s after `body/now` last said that it was rising. *That limit is only for this table.*
 
 No bar: it's a list for whoever owns the program, and says nothing of whose fault it is."""
-import argparse, collections, datetime, importlib.util, os, pathlib, re, sys  # noqa: E401
+import argparse, collections, datetime, importlib.util, os, pathlib, sys  # noqa: E401
 
 found = importlib.util.spec_from_file_location("where_it_looked", pathlib.Path(__file__).resolve().parent / "where_it_looked.py")
 where_it_looked = importlib.util.module_from_spec(found)
 found.loader.exec_module(where_it_looked)
 how_big, restless, idle = where_it_looked.how_big, where_it_looked.restless, where_it_looked.idle
 RISEN_S = 30
-
-
-def names():
-    """`restless.py`'s, and every name that stands in the programs that move the lamp: no other is printed."""
-    found = restless.ours()
-    for part in ("body", "act", "attention", "msgs"):
-        for path in (restless.REPO / "os/crates" / part / "src").rglob("*.rs"):
-            found |= set(re.findall(r'"([a-z][a-z0-9_]{2,40})"', path.read_text(encoding="utf-8")))
-    return found
 
 
 def ending(body):
@@ -107,7 +98,7 @@ def test():
     assert (many, others) == (4, 1) and [(one[1], one[2], one[3], one[5], one[6]) for one in still] == [
         ("act.tilt", "done, 1 steps undone: busy", 3, True, ["stopped, why busy, by body"]), ("move.look_up", "done", 2, False, [])], still
     assert all(one[4] == 0 for one in still)
-    show([(many, others, still)], names())
+    show([(many, others, still)], how_big.names())
     print("\ntest: green")
 
 
@@ -128,7 +119,7 @@ def main():
     begin, end = (int(datetime.datetime.fromisoformat(f"{given.day}T{time}").replace(tzinfo=restless.ZONE).timestamp() * 1000) for time in (given.begin, given.to))
     end += 86_400_000 * (end < begin)     # past midnight
     rows = sorted((row for file in files for row in restless.rows(file) if begin <= row[0] < end), key=lambda row: row[0])
-    show([told(run) for run in where_it_looked.runs_of(rows)], names())
+    show([told(run) for run in where_it_looked.runs_of(rows)], how_big.names())
 
 
 if __name__ == "__main__":
