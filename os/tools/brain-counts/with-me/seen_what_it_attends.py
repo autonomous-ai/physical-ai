@@ -19,15 +19,56 @@ before the head is sent (`BEHIND`: the two are said in one breath). **Its bar: o
 **Would "two pictures in a row that stand" let the old place through?** (Reviewer 5 and Bus on #13165, 29 Dec, 23:31 and 23:34.) From the sending until it has *left* the old place, by the same measure; and the rule itself played over the way the arm really went:
 pictures `APART` ms from each other, begun at ten moments spread over that time, the first two behind the sending that stand at one place. *Too early* when that isn't where it ends up. The times of the pictures are supposed, the way is measured. **Bar: too early in at most 1 of 10 at every spacing, over ten looks and more; else the pictures alone don't do.**
 
+**Second run, 29 Dec, 8:02 to 17:49: missed,** 89, 75 and 53 of 100 behind a new name. But "isn't where it ends up" there holds three things, and one of them is no fault of the rule: a head that had stopped, and that something else moved on later. So `which_end` splits them, and plays three rules (added 30 Dec):
+- *two that stand* · *left first*: as built in `turning.rs` (`a2bf2fbde8`), two that stand, once a picture shows that it has left the old place, or `SETTLE` after the sending · *left, and not turning*: that, and by the body's own speeds the camera doesn't turn (`head_settle::aim_speeds` under `STILL`) at the newer picture.
+- the end of the wait then is *there* · *the old place* · *on its way*, turning as the picture was taken · *stopped, moved on later* · *none* within the way that was watched (5 s, or until the next sending).
+**Bar, set before the run: "the old place" and "on its way" together in at most 1 of 10 behind a new name, at every spacing; and "none" in at most 1 of 10.** Not in it: a thing that lay in the middle already.
+
 Bar, set before the first run, and Quiet's own for the looks by an act: the first thought saw it in **at least half,** over ten looks and more. Missed: it thinks on with the old picture while its head is already elsewhere, and that is older than the pause.
 """
-import argparse, bisect, datetime, pathlib, sys  # noqa: E401
+import argparse, bisect, datetime, math, pathlib, sys  # noqa: E401
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import same_place_alone as sp  # noqa: E402
 
 ot, STEP, WITHIN, SOON, BEHIND = sp.ot, "thought/step", 5_000, 60_000, 60
 APART = (250, 333, 600)       # following somebody, as Reviewer 5 has it, nobody there
+
+
+SETTLE, STILL = 2_000, 25 * math.tau / 4_096       # `head_settle::SETTLE_AT_MOST_US`, `STILL_RADIANS_A_SECOND`
+RULES, ENDS = ("two that stand", "left first", "left, and not turning"), ("there", "the old place", "on its way", "stopped, moved on later", "none")
+
+
+def turning(way, n):
+    """Whether the camera turns, by the speeds the body says; without them by the pose before."""
+    pose = way[n][1]
+    speeds = pose.get("speeds")
+    if speeds is None:
+        if not n or way[n][0] <= way[n - 1][0]:
+            return False
+        speeds = {joint: (pose[joint] - way[n - 1][1][joint]) / (way[n][0] - way[n - 1][0]) * 1000 for joint in ("base_yaw", *sp.ARM)}
+    return max(abs(speeds["base_yaw"]), abs(speeds.get("head_roll", 0)), abs(speeds["head_pitch"] + speeds["shoulder"] - speeds["elbow"])) > STILL
+
+
+def which_end(sent, way):
+    """{(rule, ms between pictures): [what the end of the wait was, for each of ten beginnings]}"""
+    at_, out = [at for at, _ in way], {}
+    which = lambda at: max(bisect.bisect_right(at_, at) - 1, 0)  # noqa: E731
+    same = lambda one, other: sp.moved(way[one][1], way[other][1]) <= sp.SAME_PLACE  # noqa: E731
+    for rule in RULES:
+        for apart in APART:
+            ends = out[rule, apart] = []
+            for begun in range(10):
+                at, before, left, end = sent + apart * begun / 10, None, rule == RULES[0], "none"
+                while at <= at_[-1]:
+                    n = which(at)
+                    left = left or not same(0, n) or at - sent >= SETTLE
+                    if left and before is not None and same(before, n) and not (rule == RULES[2] and turning(way, n)):
+                        end = "there" if same(n, -1) else "the old place" if same(0, n) else "on its way" if turning(way, n) else "stopped, moved on later"
+                        break
+                    before, at = n, at + apart
+                ends.append(end)
+    return out
 
 
 def too_early(sent, way):
@@ -53,7 +94,8 @@ def count(rows):
         if topic == ot.JOINTS:
             pose = dict(zip(body.get("name") or [], body.get("position") or []))
             if {"base_yaw", *sp.ARM} <= pose.keys():
-                poses.append((at, pose))
+                speeds = dict(zip(body.get("name") or [], body.get("velocity") or []))
+                poses.append((at, {**pose, "speeds": speeds if pose.keys() <= speeds.keys() else None}))
         elif topic == ot.GAZE:
             now = (body.get("thing") or {}).get("look")
             if now is not None and now != look:
@@ -89,7 +131,7 @@ def count(rows):
         whole = steps[bisect.bisect_left(began, named - BEHIND):] if new and named is not None and named <= sent else its
         after_it = next((one for one in whole if one[0] < min(sent + SOON, after)), None)
         by = (after_it[2] or "not said", after_it[1] is not None and after_it[1] >= arrived) if after_it else None
-        out.append((arrived - sent, first, its[saw[0]][0] - sent if saw else None, saw[0] if saw else len(its), new, early, by, left, too_early(sent, way)))
+        out.append((arrived - sent, first, its[saw[0]][0] - sent if saw else None, saw[0] if saw else len(its), new, early, by, left, too_early(sent, way), which_end(sent, way)))
     return out
 
 
@@ -119,6 +161,17 @@ def begins(every):
     print("\n- too early in at most 1 of 10, at every spacing: " + ("too few to say" if len(every) < 10 else "held" if all(sum(one[8][apart] for one in every) <= len(every) for apart in APART) else "**missed**"))
 
 
+def rules(every):
+    its = [one[9] for one in every if one[4]]
+    print(f"\n| behind a new name, {len(its)} looks: the wait ends, of 100 | pictures apart | " + " | ".join(ENDS) + " | bar |\n|---|---:|" + "---:|" * len(ENDS) + "---|")
+    for rule in RULES if its else ():
+        for apart in APART:
+            all_ = [end for one in its for end in one[rule, apart]]
+            of = {end: 100 * all_.count(end) / len(all_) for end in ENDS}
+            held = of["the old place"] + of["on its way"] <= 10 and of["none"] <= 10
+            print(f"| {rule} | {apart / 1000:.2f} s | " + " | ".join(f"{of[end]:.0f}" for end in ENDS) + f" | {'too few' if len(its) < 10 else 'held' if held else '**missed**'} |")
+
+
 def by_cause(every):
     print("\n| the first thought of all, by what began it: had seen it | the clock | something that happened | not said |\n|---|---:|---:|---:|")
     for name, new in (("behind a new name, from the name on", True), ("the same name, from the sending on", False)):
@@ -131,14 +184,14 @@ def by_cause(every):
 def test():
     s, names = 1000, ["base_yaw", *sp.ARM]
 
-    def day(*steps, late=0, turn=0.5, restart=0, named=8_000, cause="clock"):
+    def day(*steps, late=0, turn=0.5, on=0.0, speeds=False, takes=1, restart=0, named=8_000, cause="clock"):
         """Sent at 10 s, there by 11 s; `steps`: began, picture taken, ended (s)."""
-        yaw = lambda at: turn * min(max((at - 10 * s - late) / s, 0), 1)  # noqa: E731
-        rows = [(at, ot.JOINTS, {"name": names, "position": [yaw(at), 0.0, 0.0, 0.0, 0.0]}) for at in range(0, 40 * s, 80)]
+        yaw = lambda at: turn * min(max((at - 10 * s - late) / s / takes, 0), 1) + (on if at > 13 * s else 0)  # noqa: E731
+        rows = [(at, ot.JOINTS, {"name": names, "position": [yaw(at), 0.0, 0.0, 0.0, 0.0], **({"velocity": [(yaw(at + 40) - yaw(at - 40)) / 0.08, 0.0, 0.0, 0.0, 0.0]} if speeds else {})}) for at in range(0, 40 * s, 80)]
         rows += [(at, ot.MIND, {"at_us": (at - restart + 7_000) * 1000, "attends": {"to": "thing", "step": "s-1" if at < named else "s-2"}}) for at in range(0, 40 * s, 1000)] + [(1 * s, ot.GAZE, {"thing": {"look": 1}}), (10 * s, ot.GAZE, {"thing": {"look": 2}}), (12 * s, ot.GAZE, {"thing": {"look": 2}})]
         rows += [(ended * s, STEP, {"at_us": int((began * s - restart + 7_000) * 1000), "cause": cause, "seen_at_us": None if seen is None else int((seen * s - restart + 7_000) * 1000)}) for began, seen, ended in steps]
         return count(sorted(rows, key=lambda row: row[0]))
-    (way, first, until, before, new, early, by, left, leaks), = day((9, 8.9, 10.5), (10.5, 10.4, 12), (12, 11.9, 13))
+    (way, first, until, before, new, early, by, left, leaks, _), = day((9, 8.9, 10.5), (10.5, 10.4, 12), (12, 11.9, 13))
     assert (first, until, before) == ("an older picture", 2_000, 1) and 700 <= way <= 1_000, (way, first, until, before)
     assert day((12, 11.5, 13))[0][1:4] == ("saw it", 2_000, 0) and day((12, None, 13), (13, 12.9, 14))[0][1:4] == ("no picture", 3_000, 1)
     assert day((10.5, 10.4, 12))[0][1:4] == ("an older picture", None, 1)
@@ -153,6 +206,17 @@ def test():
     # A pair is too early when its second picture is still from before it left, and with 0.6 s between them no pair fits into the turn itself.
     assert slow[7] > 800 and slow[8] == {250: 10, 333: 10, 600: sum(60 * n + 600 < slow[7] for n in range(10))} and 0 < slow[8][600] < 10, slow[7:]
     begins([slow])
+    for speeds in (False, True):
+        ends = day((9, 8.9, 10.5), (13, 12.9, 14), late=800, speeds=speeds)[0][9]
+        assert set(ends["two that stand", 250]) == {"the old place"}, ends
+        assert all(set(ends[rule, apart]) == {"there"} for rule in RULES[1:] for apart in APART), ends
+        crawl = day((9, 8.9, 10.5), (13, 12.9, 14), turn=0.45, takes=3, speeds=speeds)[0][9]
+        assert "on its way" in crawl["left first", 250] and set(crawl["left, and not turning", 250]) == {"there"}, crawl
+        later = day((9, 8.9, 10.5), (13, 12.9, 14), on=0.3, speeds=speeds)[0][9]
+        assert set(later["left first", 600]) == {"stopped, moved on later"}, later
+    held = day((9, 8.9, 10.5), (13, 12.9, 14), late=2_500)[0][9]
+    assert set(held["left first", 250]) == {"the old place"}, "it waits no longer than SETTLE"
+    rules([slow])
     show(day((9, 8.9, 10.5), (10.5, 10.4, 12), (12, 11.9, 13)))
     by_cause(day((9, 8.9, 10.5), (12, 11.9, 13)))
     print("test: green")
@@ -174,6 +238,7 @@ def main():
     show(every)
     by_cause(every)
     begins(every)
+    rules(every)
 
 
 if __name__ == "__main__":
