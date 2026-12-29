@@ -1,0 +1,9 @@
+ok
+| the talk was | talks | minutes | its moves | a minute | somebody spoke | the lamp spoke | neither, 10 s or less after their last line | neither, and longer |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| somebody's | 19 | 17.1 | 47 | 2.7 | 24 | 2 | 7 | 14 |
+| nobody's | 10 | 3.3 | 2 | 0.6 | 2 | 0 | 0 | 0 |
+| not settled yet | 1 | 0.8 | 17 | 20.7 | 17 | 0 | 0 | 0 |
+| no call seen | 0 | 0.0 | 1 | 0.0 | 0 | 0 | 0 | 1 |
+in no talk: 61 moves
+in real talks, while they talk with it: how much it should move there is a question of its own

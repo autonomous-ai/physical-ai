@@ -1,0 +1,41 @@
+3.71 hours; taken for a call by the sound while they spoke 59: stayed one 31, taken back 28, 7.5 an hour
+taken back before the line was over 29; of those a call after all at its end 1 (bar: at most 1 a day)
+each held 4.5 s in the middle, 62.1 s the longest, 259 s in all
+new words came while it stood in 21, 0.3 s after the sound in the middle: asked about then, 219 of the 259 s would be gone, less the asking
+the world had a talk open by 25 of them, 19 s in the middle, 96 s the longest; 3 fell into an open one, or opened none, or there is no world/state
+
+| in the line's words | taken back | the sound at 0.95 or more | stayed a call |
+|---|---:|---:|---:|
+| called in its words | 0 | 0 | 3 |
+| "lamp" in others' sentence | 0 | 0 | 1 |
+| other words | 28 | 15 | 17 |
+| no word, or not read | 0 | 0 | 10 |
+
+08:56:41    4.5 s  1.00  other words
+08:59:31   10.5 s  0.94  other words
+09:15:43    0.2 s  0.94  other words
+09:22:36    0.4 s  1.00  other words
+09:29:23   10.3 s  1.00  other words
+09:29:58    5.2 s  0.96  other words
+09:30:07    1.2 s  0.98  other words
+09:30:58    5.5 s  0.97  other words
+09:31:35    0.3 s  0.99  other words
+09:35:37    0.5 s  0.92  other words
+09:36:23    1.8 s  0.99  other words
+09:40:18    2.3 s  0.95  other words
+09:51:15    2.0 s  0.94  other words
+09:54:12    0.6 s  0.95  other words
+10:44:34    0.5 s  0.91  other words
+10:58:52    4.9 s  0.96  other words
+11:00:45   12.5 s  0.94  other words
+11:10:18    8.8 s  0.95  other words
+11:12:09    1.8 s  0.95  other words
+11:13:47   62.1 s  0.96  other words
+11:18:03    0.1 s  0.91  other words
+11:23:25    0.6 s  0.93  other words
+11:38:35   16.7 s  0.91  other words
+11:40:09   25.7 s  0.95  other words
+11:44:06    7.6 s  0.92  other words
+11:45:20    0.4 s  0.93  other words
+11:50:34   47.4 s  0.97  other words
+11:56:13   24.6 s  0.99  other words

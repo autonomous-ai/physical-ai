@@ -1,0 +1,13 @@
+| pauses the lamp's judge answered | it said yes | no |
+|---|---:|---:|
+| for the lamp, over | 121 | 126 |
+| for the lamp, went on | 109 | 530 |
+| for others, over | 1581 | 373 |
+| for others, went on | 1480 | 1019 |
+
+| for the lamp | of | the lamp's own first answer: yes | `own`: done at once | `yours`: done at once | `own`: open after 3 s | `yours`: open after 3 s |
+|---|---:|---:|---:|---:|---:|---:|
+| over | 130 | 68 | 37 | 74 | 66 | 40 |
+| went on | 130 | 24 | 13 | 33 | - | - |
+
+1749 calls, each 823 ms in the middle, 2180 at nine in ten, from here and not from a lamp
