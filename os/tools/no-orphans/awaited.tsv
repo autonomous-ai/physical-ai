@@ -14,3 +14,7 @@ actions/done	reader	Bus: only pai-world's guessed ends read it, gone since 0.336
 skills/tasks	reader	Bus: only pai-peek read it, which went on 26 December; a skill's own work is on tasks/progress too (#12964)
 voice/decision	reader	nobody: only pai-peek read it; it goes with the old voice (#12964)
 voice/exchange	reader	nobody: only pai-peek read it; it goes with the old voice (#12964)
+lamps/ask	caller	nine: pai-mind and pai-thought ask it in the next lamp-to-lamp step; until then only the acceptance run does (#13122)
+lamps/heard	reader	nine: pai-thought reads what another lamp said in the next lamp-to-lamp step (#13122)
+lamps/near	reader	nine: the minds read who is here in the next lamp-to-lamp step (#13122)
+lamps/sent	reader	nine: whoever asks lamps/ask reads who has it, with the asking step (#13122)
