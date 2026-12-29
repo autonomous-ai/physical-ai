@@ -1,0 +1,31 @@
+name: practice rooms, before and after
+on:
+  push:
+    branches: ['mirror/run-viewer']
+permissions:
+  contents: read
+jobs:
+  sim:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
+        head: ['8c2b12341db7f2de6ba0d5f692907457d2430bef', '8330ce8dff2a29eb7b9381d9186d5dc62fca9024']
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.head }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install -q -e 'sdk/python[test]'
+          pip install -q mujoco || true
+          cd sdk/python
+          python -c 'import mujoco; print("mujoco", mujoco.__version__)'
+          ls tests | grep -E '^test_(.*(sim|physics|env_|dj|creator|folder).*)[.]py$' | sed 's#^#tests/#' | awk -v p=${{ matrix.part }} 'NR%4==p' > /tmp/files; cat /tmp/files
+          set +e; timeout 1300 python -m pytest -q -rs $(cat /tmp/files) > /tmp/out 2>&1; echo "exit $?"; tail -45 /tmp/out
