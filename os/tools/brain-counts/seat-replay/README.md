@@ -19,7 +19,10 @@ python3 -IB replay.py --day 2026-12-28 --from 09:55 --to 18:20 "$RECORD"
 Pass one or more files in recording order. Both plain and gzip JSON lines work
 with either bus format (`t/at/b` or `header/payload_b64`). Times are UTC+7,
 start inclusive and end exclusive. Run each day separately. Only counts leave
-the reader. A bad row, missing required topic or no openings fails the run.
+the reader. Every envelope is parsed before the topic filter, including
+escaped topic names. A truncated line, malformed input on a selected topic,
+missing required topic or no openings fails the run and withholds the totals.
+Use the result only when the command exits with status 0.
 Out-of-order messages apply at the latest time reached and are counted.
 
 ## Read the numbers

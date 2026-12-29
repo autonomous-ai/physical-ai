@@ -13,7 +13,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 ZONE = dt.timezone(dt.timedelta(hours=7))
-TOPICS = (b"humans/faces/tracked", b"room/presence", b"world/state", b"room/stood_up", b"memory/forgot")
+TOPICS = {"humans/faces/tracked", "room/presence", "world/state", "room/stood_up", "memory/forgot"}
 
 
 def messages(path, day, start, stop, stats):
@@ -21,9 +21,7 @@ def messages(path, day, start, stop, stats):
         packed = f.read(2) == b"\x1f\x8b"
     with (gzip.open if packed else open)(path, "rb") as stream:
         for line in stream:
-            # Most of a day's record is other traffic. Confirm the outer topic below.
-            if not any(t in line for t in TOPICS):
-                continue
+            # JSON permits escaped slashes. A raw substring filter also hides truncated rows.
             try:
                 row = json.loads(line)
                 header = row.get("header")
@@ -31,7 +29,9 @@ def messages(path, day, start, stop, stats):
                     at, topic = header["at_unix_ms"], header["topic"]
                 else:
                     at, topic = row["at"], row["t"]
-                if topic.encode() not in TOPICS:
+                if not isinstance(topic, str) or type(at) is not int or at < 0:
+                    raise ValueError("invalid bus envelope")
+                if topic not in TOPICS:
                     continue
                 when = dt.datetime.fromtimestamp(at / 1000, ZONE)
                 if (day and when.date() != day) or not start <= when.time() < stop:
@@ -78,16 +78,24 @@ def main():
     stats = {"malformed": 0}
     env = os.environ.copy()
     env.setdefault("CARGO_PROFILE_DEV_DEBUG", "0")
-    with subprocess.Popen(command, env=env, cwd=cwd, stdin=subprocess.PIPE) as proc:
+    # The counter emits only a small summary at EOF. Withhold it on any input error.
+    with subprocess.Popen(command, env=env, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
         try:
             for path in args.files:
                 proc.stdin.writelines(messages(path, args.day, args.start, args.stop, stats))
+        except (EOFError, OSError):
+            print("Unable to read or forward complete record", file=sys.stderr)
+            return 1
         finally:
             proc.stdin.close()
+        output = proc.stdout.read()
         status = proc.wait()
     if stats["malformed"]:
         print("Malformed input rows:", stats["malformed"], file=sys.stderr)
-    return status or int(bool(stats["malformed"]))
+        return 1
+    if not status:
+        sys.stdout.buffer.write(output)
+    return status
 
 
 if __name__ == "__main__":
