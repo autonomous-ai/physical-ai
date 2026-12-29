@@ -96,7 +96,9 @@ the line after that one: they look at the lamp, say it again, and it is still th
 Every ask to an actor carries the act's id (`<decision>-a<n>`), its cause (the line) and a claim at
 the person's priority for 10 s on the host's monotonic clock. An actor that refuses, isn't there or
 doesn't answer within 1.5 s is told to the model as a short code (`not_there`, `no_answer`,
-`not_allowed`, its own `why`), and the model words that.
+`not_allowed`, its own `why`), and the model words that. `not_there` it is told in words, and right after the call that asked again now
+it says the same: without that it tried the calendar twice and spent 18 s on it (29 Dec). Of an earlier answer's call that isn't
+said, as by then the part may be there.
 
 An act its actor took is said to have worked only when its outcome says so (`act/progress`, the
 mind's checklist test 35, `src/outcomes.rs`). After a round's acts, the mind waits for their

@@ -84,7 +84,9 @@ kế: họ nhìn vào đèn, nói lại, và nó vẫn còn đó.
 Mỗi yêu cầu gửi một bên hành động mang id của hành động (`<decision>-a<n>`), nguyên nhân của nó
 (câu) và một claim ở mức ưu tiên của người, giữ 10 s trên đồng hồ đơn điệu của máy. Bên hành động
 từ chối, không có mặt hoặc không trả lời trong 1,5 s thì mô hình được báo bằng một mã ngắn
-(`not_there`, `no_answer`, `not_allowed`, hoặc `why` của nó), và mô hình nói ra điều đó.
+(`not_there`, `no_answer`, `not_allowed`, hoặc `why` của nó), và mô hình nói ra điều đó. `not_there` được báo bằng lời, và ngay sau
+lời gọi còn kèm rằng hỏi lại lúc này thì câu trả lời vẫn thế: thiếu điều đó, đèn thử xem lịch hai lần và mất 18 giây (29/12). Với lời
+gọi của một câu trả lời trước đó thì không nói vậy, vì đến lúc ấy bên đó có thể đã có mặt.
 
 Một hành động mà bên hành động đã nhận chỉ được nói là đã làm xong khi kết quả của nó nói vậy
 (`act/progress`, bài kiểm tra 35 trong danh sách của bộ óc, `src/outcomes.rs`). Sau các hành động
