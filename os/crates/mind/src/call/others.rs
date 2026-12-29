@@ -4,13 +4,10 @@
 //! **Their words**, which come only in the comparison's build of `pai-lamps` and so on no lamp, are **kept nowhere**: held
 //! here until the line they sounded in has been judged, or for as long as the longest line where none came, told only in the
 //! question whom that line was said to, and never written down.
-use super::LINE_LONGEST_US;
+use super::{LINE_LONGEST_US, run::MOST_AT_ONCE};
 use pai_msgs::LampsSpeaking;
 use std::collections::VecDeque;
 use std::fmt::Write as _;
-
-/// How many times a lamp's speaking is kept of those over or under way.
-const KEPT: usize = 32;
 
 struct Span {
     from: String,
@@ -38,7 +35,7 @@ impl Others {
                     start_us: told.at_us,
                     end_us: None,
                 });
-                while self.spans.len() > KEPT {
+                while self.spans.len() > MOST_AT_ONCE {
                     self.spans.pop_front();
                 }
             }
@@ -47,7 +44,7 @@ impl Others {
         }
         if let Some(words) = told.words {
             self.words.push_back((told.at_us, words));
-            while self.words.len() > KEPT {
+            while self.words.len() > MOST_AT_ONCE {
                 self.words.pop_front();
             }
         }
