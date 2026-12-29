@@ -20,7 +20,9 @@ WITHOUT = {"note", "feel", "withdraw", "stop", "intention", "search"}
 # Their `what` is words, or may be.
 WORDS = {"talk", "task", "timer", "search", "note"}
 # Stopped, and not because somebody or something had the turn: its part gave no answer, couldn't be reached or refused it, or nobody can say.
-NOBODY = {"no_answer", "not_sent", "not_known", "not_said", "not_reached", "not_ready", "no_speech", "refused", "expired", "failed", "lost", "unsaid", "voice_failed"}
+NOBODY = {"no_answer", "not_sent", "not_known", "not_said", "not_reached", "not_ready", "no_speech", "refused", "expired", "failed", "lost", "unsaid", "voice_failed",
+          # A wish to speak that found no words: the model failed or had none left to give, they came too late, or the voice took none (`quiet` in pai-mind).
+          "model_failed", "model_empty", "usage_limit", "late", "voice"}
 TOPICS = ("act/request", "act/progress", "hearing/turn", "hearing/line", "call/verdict", "mind/decision", "speaker/played", "voice/saying",
           "tasks/progress", "schedule/due", "body/now")
 FAIR_S = 60  # So long before the record ends an ask may still be under way.
