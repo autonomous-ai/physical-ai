@@ -15,6 +15,8 @@ In an hour whose pictures show an empty room (`--from`, `--to`) nobody is missed
 
 **The same again:** a thought (`thought:`) most of whose words stood in one of the last ten minutes. By whether it is asked what it wants to do (its temperature hangs on that), by what began it, by whether anything was new, and by whether the note it was given says the same already."""
 import collections
+import contextlib
+import io
 import pathlib
 import re
 import sys
@@ -69,7 +71,8 @@ def thoughts(folder, since, until):
         elif what == "answered" and name in asked:
             at, cause, moment, before = asked.pop(name)
             world, text = facts.pop(name, None), with_me.of(row, "words", "text") or ""
-            if world is not None and "actions:" in text and since <= at < until:
+            # By the record's own word and not by the text: a refused answer has text too, and ten of them made 63 new of 100 into 73 of 110 (Arena, 29 Dec, 22:27).
+            if world is not None and (row.get("facts") or {}).get("ended") == "whole" and since <= at < until:
                 yield at, cause, moment, before, world, text, row["at_ms"] - at
 
 
@@ -131,6 +134,8 @@ def tell(left, again, took):
     names = [row for row, what in left if what == "of"]
     for row in ["somebody there", "nobody there"] + sorted(name for name in names if name not in ("somebody there", "nobody there")):
         print(f"| {row} | {share(left[row, 'saw'], left[row, 'of'])} |")
+    whole, same = again["all", "of"], again["all", "same"]
+    print(f"\n**new: {whole - same} of {whole}{f', {100 * (whole - same) / whole:.0f} of 100' if whole else ''}** (whole thoughts, asked or not, against the last ten minutes; {len(took) - whole} more had too few words to be held against any)")
     print("\n| its thoughts | the same as one in the last 10 min | as the one right before | as five or more | word for word |\n|---|---:|---:|---:|---:|")
     for row in [name for name, what in again if what == "of"]:
         print(f"| {row} | " + " | ".join(share(again[row, what], again[row, "of"]) for what in ("same", "last", "five", "word")) + " |")
@@ -156,6 +161,17 @@ def test():
     assert again["its note says the same already", "of"] == 2, again
     assert len(took) == 3 and again["it is asked what it wants, so 0.3", "of"] == 3 and again["all", "word"] == 0, (took, again)
     assert {pictures for _, pictures in took} == {2}, took
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        tell(left, again, took)
+    assert "**new: 2 of 3, 67 of 100**" in out.getvalue(), out.getvalue()
+    # Refused and failed answers are no thoughts, whatever their text; one that's whole is, however it writes its heads.
+    for ended, text, many in (("refused", "thought: a wholly other idea\nactions: none", 3), ("failed", "", 3), ("whole", "thought: a wholly other idea\nActions: none", 4)):
+        more = [{**row, "id": "s-9", "at_ms": 20_000} for row in rows[-3:]]
+        more[-1] = {**more[-1], "facts": {"ended": ended}, "words": {"text": text}}
+        with tempfile.TemporaryDirectory() as folder:
+            pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, rows + more)))
+            assert count(thoughts(folder, 0, 10**13))[1]["all", "of"] == many, ended
     tell(left, again, took)
     print("ok")
 
