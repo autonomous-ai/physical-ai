@@ -150,6 +150,8 @@ pub struct Link {
     had: HashSet<String>,
     had_order: VecDeque<String>,
     taken: VecDeque<(Instant, IpAddr, bool)>,
+    /// When each new name of the last minute was taken.
+    named: VecDeque<Instant>,
     sending: Vec<Sending>,
     in_a_row: u64,
     /// Messages taken to send: the last one's wire id.
@@ -170,6 +172,7 @@ impl Link {
             had: HashSet::new(),
             had_order: VecDeque::new(),
             taken: VecDeque::new(),
+            named: VecDeque::new(),
             sending: Vec::new(),
             in_a_row: 0,
             wired: 0,
@@ -507,19 +510,29 @@ impl Link {
     }
 
     /// Whether this is a lamp not known until now, or one that has started again.
+    ///
+    /// A lamp already known always passes. A **new name** (a lamp not known, or a known one under another) is taken at most
+    /// [`MOST_FROM_ALL`] a minute, so that what is told of who is here changes no more often; and a full table takes nobody
+    /// new until one of it is forgotten, so that no flood of names pushes a neighbour out.
     fn know(&mut self, addr: SocketAddr, name: String, boot: &str, now: Instant) -> bool {
+        while (self.named.front()).is_some_and(|at| now.saturating_duration_since(*at) >= WINDOW) {
+            self.named.pop_front();
+        }
+        let room = self.named.len() < MOST_FROM_ALL;
         if let Some(lamp) = self.known.iter_mut().find(|l| l.addr == addr) {
             let again = lamp.boot != boot;
-            lamp.name = name;
+            if lamp.name != name && room {
+                lamp.name = name;
+                self.named.push_back(now);
+            }
             lamp.heard = now;
             boot.clone_into(&mut lamp.boot);
             return again;
         }
-        if self.known.len() >= MOST_KNOWN
-            && let Some(oldest) = (0..self.known.len()).min_by_key(|&i| self.known[i].heard)
-        {
-            self.known.swap_remove(oldest);
+        if !room || self.known.len() >= MOST_KNOWN {
+            return false;
         }
+        self.named.push_back(now);
         self.known.push(Lamp {
             addr,
             name,

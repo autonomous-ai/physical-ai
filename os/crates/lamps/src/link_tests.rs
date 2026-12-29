@@ -389,3 +389,48 @@ fn a_text_nobody_here_reads_gets_no_receipt_however_often_it_comes() {
     let (heard, receipt) = b.receive(&sent, from, now, 0.0);
     assert!(heard.is_some() && receipt.is_some());
 }
+
+#[test]
+fn a_flood_of_names_neither_forgets_a_neighbour_nor_tells_who_is_here_more_often() {
+    let mut b = lamp("lamp-b");
+    let start = Instant::now();
+    let neighbour = frame(json!({"boot": "n", "name": "lamp-a"}));
+    b.receive(&neighbour, at(2), start, WALL);
+    let (mut there, mut told) = (b.others(), 0);
+    // Four minutes of the test's clock, a new name every 100 ms from many addresses.
+    for i in 0..2400u32 {
+        let now = start + Duration::from_millis(100) * i;
+        let from = SocketAddr::from(([10, 1, (i / 200) as u8, (i % 200) as u8], PORT));
+        let stranger = frame(json!({"boot": i.to_string(), "name": format!("x{i}")}));
+        b.receive(&stranger, from, now, WALL);
+        if i % 300 == 299 {
+            b.receive(&neighbour, at(2), now, WALL);
+        }
+        b.forget(now);
+        if b.others() != there {
+            there = b.others();
+            told += 1;
+        }
+        assert!(
+            there.contains(&"lamp-a".to_owned()),
+            "forgotten at frame {i}"
+        );
+    }
+    // Each name taken is one change and its forgetting one more.
+    assert!(told <= 2 * 4 * MOST_FROM_ALL, "{told}");
+    assert!(b.named.len() <= MOST_FROM_ALL);
+}
+
+#[test]
+fn a_known_lamps_new_name_waits_at_the_ceiling() {
+    let mut b = lamp("lamp-b");
+    let now = Instant::now();
+    let named = |name: &str| frame(json!({"boot": "n", "name": name}));
+    b.receive(&named("one"), at(2), now, WALL);
+    for i in 0..200 {
+        b.receive(&named(&format!("n{i}")), at(2), now, WALL);
+    }
+    assert_eq!(b.others(), [format!("n{}", MOST_FROM_ALL - 2)]);
+    b.receive(&named("two"), at(2), now + WINDOW, WALL);
+    assert_eq!(b.others(), ["two"]);
+}
