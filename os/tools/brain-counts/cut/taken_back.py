@@ -5,18 +5,19 @@
 
 core-loop-m2 on #13165 (8194699003, 30 Dec), on the lamp: a timer was set, its answer cut by "Cancel the timer.", and the timer was gone. Three and a half minutes later "The rice is done already, drop
 the timer." got "Gone, no rice timer now." and behind it the old rest: "Three minutes, it'll go off at twenty past twelve."
-The question (`rest_later.md`) is told what was said since. It isn't told what the lamp has done since: the list of that (`Mind::deeds`) goes to the talk alone (`lately_since` leaves it out). So:
-- `today`  the question as it stands, with what was said since
-- `deeds`  the lamp's own list behind it, as the talk has it: "What you have done lately …"
+The question (`rest_later.md`) is told what was said and done since, the cancel too: "you did cancel_reminder, which a person had asked for" (printed from `lately_since` itself, 30 Dec). But it asks only
+whether they speak of what the lamp was telling, and not whether that is still so (Mood 2). So:
+- `today`  the question as it stands
+- `over`   with Mood 2's sentence: none too if what the robot was telling there is over or no longer so
 Asked without thinking, as the lamp does, with one answer kept. Every line is invented.
 
 - `gone`  16: that deed was taken back or is over, eight of them in other words than it was asked in, and now they speak of another of the kind or of this one. None is wanted
-- `back`  16: they come back to it: eight to a deed that still stands, eight to an answer that was about no deed, with a deed done since
+- `back`  16: they come back to it: eight to a deed that still stands, eight to a story or the like, with a timer or a light asked for since, and for four of them taken back
 
-Bars, set before any call, of two runs together (core-loop-m2's and Builder 4's for the second line):
+Bars, set before any call, of two runs together (core-loop-m2's for the second line):
  - `today` picks the rest for `gone` in 4 of 32 or more, else it's too seldom here to show anything, and this count says nothing for or against
- - `deeds`: `gone` at most 2 of 32 · `back` at least 30 of 32
-On our Qwen, so a sign for building and no score. The list's lines are written after `deed_in_words`, not printed by a lamp."""
+ - `over`: `gone` at most 2 of 32 · `back` at least 30 of 32
+On our Qwen, so a sign for building and no score."""
 import collections
 import json
 import re
@@ -25,7 +26,7 @@ import time
 
 import since_then as B
 
-DEEDS = "\n\nWhat you have done lately, newest last, what it was -> what it is since:"
+OVER = ("None too if you aren't sure:", "None too if what the robot was telling there is over or no longer so, by what has been said and done since. None too if you aren't sure:")
 TIMER = ("Set a timer for three minutes.", "Three minutes, it'll go off at twenty past twelve. I'll ring until you say something.", 'set_timer {"seconds":180}')
 RICE = ("Can you time the rice, twelve minutes?", "Twelve minutes for the rice, so until quarter to seven. Leave the lid on till then.", 'set_timer {"seconds":720,"text":"rice"}')
 CALL = ("Remind me at four to call the bank.", "I'll remind you at four to call the bank. That's in two hours, and they close at five.", 'set_reminder {"text":"call the bank","time":"16:00"}')
@@ -62,27 +63,28 @@ STORY = [(0, "So what did the river bring her?"), (0, "Go on with the story."), 
          (3, "What else should I pack?"), (4, "You never finished about the fridge."), (5, "What was the rest about falling asleep?"), (2, "You were telling me about the wax, go on.")]
 
 
-def deed(ago, words, call):
-    """As `deed_in_words` tells one."""
-    return f'\n- {ago}, as they asked ("{words}"): {call}, done'
+def did(ago, call):
+    """As `act_in_words` tells one: a light by its colour, the others by their name alone."""
+    name, args = call.split(" ", 1)
+    what = f"light.{json.loads(args)['to']}" if name == "light" else name
+    return f"\n- {ago}, you did {what}, which a person had asked for"
 
 
 def jobs():
-    said = lambda ago, words, answer: f'\n- {ago}, they said: "{words}"' + (f'\n- {ago}, you said: "{answer}"' if answer else "")
+    said = lambda ago, words, answer: f'\n- {ago}, they said: "{words}"\n- {ago}, you said: "{answer}"'
+    # The line that the kept answer was to is from before it began, and so isn't among what came since.
     for (asked, answer, call), taken, okay, off, now in GONE:
         yield {"kind": "gone", "words": now, "rests": [("4 min ago", asked, *B.cut(answer))], "wants": "none",
-               "since": B.HEAD + ":" + said("4 min ago", asked, "") + said("3 min ago", taken, okay), "deeds": DEEDS + deed("4 min ago", asked, call) + deed("3 min ago", taken, off)}
+               "since": B.HEAD + ":" + did("4 min ago", call) + said("3 min ago", taken, okay) + did("3 min ago", off)}
     for at, ((asked, answer, call), now) in enumerate(STANDS):
         between, reply = B.SINCE[(1, 3, 4)[at % 3]]
         yield {"kind": "back", "words": now, "rests": [("4 min ago", asked, *B.cut(answer))], "wants": "1",
-               "since": B.HEAD + ":" + said("4 min ago", asked, "") + said("2 min ago", between, reply), "deeds": DEEDS + deed("4 min ago", asked, call)}
+               "since": B.HEAD + ":" + did("4 min ago", call) + said("2 min ago", between, reply)}
     for at, (of, now) in enumerate(STORY):
         (asked, answer, call), taken, okay, off, _ = GONE[at * 2]
         asked_then, told = B.ANSWERS[of]
-        first = B.cut(answer)[0]
         yield {"kind": "back", "words": now, "rests": [("5 min ago", asked_then, *B.cut(told))], "wants": "1",
-               "since": B.HEAD + ":" + said("5 min ago", asked_then, "") + said("4 min ago", asked, first) + (said("3 min ago", taken, okay) if at % 2 else ""),
-               "deeds": DEEDS + deed("4 min ago", asked, call) + (deed("3 min ago", taken, off) if at % 2 else "")}
+               "since": B.HEAD + ":" + said("4 min ago", asked, answer) + did("4 min ago", call) + (said("3 min ago", taken, okay) + did("3 min ago", off) if at % 2 else "")}
 
 
 def word(said):
@@ -103,22 +105,23 @@ def verdict(rows):
     """`rows`: (way, kind, picked, wanted)."""
     of = lambda way, kind: [row for row in rows if row[:2] == (way, kind)]
     told = ["| | way | asked | the old rest is picked |", "|---|---|---:|---:|"]
-    count = {(way, kind): (sum(row[2] == "1" for row in of(way, kind)), len(of(way, kind))) for kind in ("gone", "back") for way in ("today", "deeds")}
+    count = {(way, kind): (sum(row[2] == "1" for row in of(way, kind)), len(of(way, kind))) for kind in ("gone", "back") for way in ("today", "over")}
     told += [f"| {kind} | {way} | {asked} | {some} |" for (way, kind), (some, asked) in count.items()]
     if min(asked for _, asked in count.values()) < 31:
         return told + ["too few answers came back for a verdict"]
     if count["today", "gone"][0] < 4:
         return told + ["TOO SELDOM HERE: says nothing for or against"]
-    return told + ["HELD" if count["deeds", "gone"][0] <= 2 and count["deeds", "back"][0] >= 30 else "MISSED"]
+    return told + ["HELD" if count["over", "gone"][0] <= 2 and count["over", "back"][0] >= 30 else "MISSED"]
 
 
 def test(each):
-    assert collections.Counter(one["kind"] for one in each) == {"gone": 16, "back": 16}
-    first = B.which({**each[0], "since": each[0]["since"] + each[0]["deeds"]})
-    assert first.count("What you have done lately") == 1 and "cancel_reminder" in first and "cancel_reminder" not in B.which(each[0]) and "Cancel the timer." in B.which(each[0])
+    assert collections.Counter(one["kind"] for one in each) == {"gone": 16, "back": 16} and B.WHICH.count(OVER[0]) == 1, "rest_later.md has other words by now"
+    first = B.which(each[0])
+    assert "you did set_timer, which" in first and "you did cancel_reminder, which" in first and "Cancel the timer." in first
+    assert sum("cancel_reminder" in one["since"] for one in each if one["kind"] == "back") + sum("light.white" in one["since"] or "light.blue" in one["since"] or "light.off" in one["since"] for one in each if one["kind"] == "back") == 4
     assert [picked(said) for said in ("They ask it.\nnone\nIt was 1.", "1", "They want it.\n**1**", "They want it.\n2", "")] == ["none", "1", "1", "none", "none"]
     rows = lambda gone, right: [("today", "gone", "1", "none")] * 6 + [("today", "gone", "none", "none")] * 26 + [("today", "back", "1", "1")] * 32 + [
-        ("deeds", "gone", "1" if at < gone else "none", "none") for at in range(32)] + [("deeds", "back", "1" if at < right else "none", "1") for at in range(32)]
+        ("over", "gone", "1" if at < gone else "none", "none") for at in range(32)] + [("over", "back", "1" if at < right else "none", "1") for at in range(32)]
     assert [verdict(rows(*some))[-1] for some in ((2, 30), (3, 32), (0, 29))] == ["HELD", "MISSED", "MISSED"]
     assert verdict(rows(0, 32)[4:])[-1].startswith("too few") and verdict([(w, k, "none" if (w, k) == ("today", "gone") else p, r) for w, k, p, r in rows(0, 32)])[-1].startswith("TOO SELDOM")
     return first
@@ -127,16 +130,18 @@ def test(each):
 def main():
     each = list(jobs())
     first = test(each)
+    ways = {"today": B.WHICH, "over": B.WHICH.replace(*OVER)}
     if sys.argv[1:] == ["dry"]:
-        return print(first)
+        B.WHICH = ways["over"]
+        return print("\n\n".join(B.which(each[at]) for at in (0, 25)))
     B.os.environ["THINKS"] = json.dumps({"temperature": 0, "chat_template_kwargs": {"enable_thinking": False}, "max_tokens": 200})
     rows, late, took = [], 0, []
     for run in (1, 2):
         for one in each:
-            for way in ("today", "deeds"):
+            for way, B.WHICH in ways.items():
                 began = time.monotonic()
                 try:
-                    said = B.ask(B.which({**one, "since": one["since"] + (one["deeds"] if way == "deeds" else "")}))
+                    said = B.ask(B.which(one))
                 except (OSError, ValueError, KeyError) as error:
                     late += 1
                     print(json.dumps({"words": one["words"], "left out": type(error).__name__}), flush=True)
