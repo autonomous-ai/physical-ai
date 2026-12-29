@@ -1,0 +1,12 @@
+finds that were heard: 0; 
+the find known by its kind of id alone: 0
+
+| of those heard, seconds | middle | nine in ten | longest |
+|---|---:|---:|---:|
+| the question's end to its first sound | – | – | – |
+| the longest silence until the find | – | – | – |
+| the last silence before the find | – | – | – |
+| the question's end to the find | – | – | – |
+
+| list | when | first | longest silence | the last before the find | find | |
+|---|---|---:|---:|---:|---:|---|
