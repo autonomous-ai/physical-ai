@@ -4,7 +4,7 @@
     python3 -B -I cut_in_two.py --journal FILE... --bus BUS...      FILE as finished.py: pai-mind's journal of the list; BUS as changed.py: its folder
     python3 -B -I cut_in_two.py --test
 
-A line is cut in two if another begins within 4 s behind its last word, before the lamp was heard. What ended the first half, by the journal:
+A line is cut in two if another begins within 4 s behind its last word, whoever says it. What ended the first half, by the journal:
   the first look           the judge said "done" the first time it was asked
   a later look, as told    it had said "not yet" before, and the question as it always was said "done"
   a later look, afresh     the same, and the question asked once more from the start said it (`651ccc1903`)
