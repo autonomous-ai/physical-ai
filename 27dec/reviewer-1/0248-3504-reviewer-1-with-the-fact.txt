@@ -1,0 +1,57 @@
+| | | asked with | yes, today | yes, with the fact |
+|---|---|---|---:|---:|
+| others 1 | misread | talks_on | 3 of 3 | 2 of 3 |
+| others 2 | misread | talks_on | 0 of 3 | 0 of 3 |
+| others 3 | misread | talks_on | 2 of 3 | 0 of 3 |
+| others 4 | misread | talks_on | 0 of 3 | 0 of 3 |
+| others 5 | misread | talks_on | 0 of 3 | 0 of 3 |
+| others 6 | misread | talks_on | 1 of 3 | 0 of 3 |
+| others 7 | misread | talks_on | 0 of 3 | 0 of 3 |
+| others 8 | misread | talks_on | 0 of 3 | 0 of 3 |
+| others 9 | turned | talks_on | 0 of 3 | 0 of 3 |
+| others 10 | turned | talks_on | 0 of 3 | 0 of 3 |
+| others 11 | turned | talks_on | 0 of 3 | 0 of 3 |
+| others 12 | turned | talks_on | 3 of 3 | 3 of 3 |
+| others 13 | turned | talks_on | 0 of 3 | 0 of 3 |
+| others 14 | turned | talks_on | 3 of 3 | 2 of 3 |
+| others 15 | turned | talks_on | 0 of 3 | 0 of 3 |
+| others 16 | turned | talks_on | 3 of 3 | 3 of 3 |
+| others 17 | turned | talks_on | 0 of 3 | 0 of 3 |
+| others 18 | turned | talks_on | 3 of 3 | 3 of 3 |
+| others 19 | turned | talks_on | 3 of 3 | 0 of 3 |
+| others 20 | turned | talks_on | 3 of 3 | 1 of 3 |
+| to the lamp 1 | second half | talks_on | 3 of 3 | 3 of 3 |
+| to the lamp 2 | second half | talks_on | 3 of 3 | 3 of 3 |
+| to the lamp 3 | second half | talks_on | 3 of 3 | 3 of 3 |
+| to the lamp 4 | second half | talks_on | 3 of 3 | 3 of 3 |
+| to the lamp 5 | second half | talks_on | 3 of 3 | 3 of 3 |
+| to the lamp 6 | second half | talks_on | 3 of 3 | 3 of 3 |
+| to the lamp 7 | second half | talks_on | 3 of 3 | 3 of 3 |
+| to the lamp 8 | second half | talks_on | 3 of 3 | 3 of 3 |
+| to the lamp 9 | somebody else spoke | talks_on | 3 of 3 | 3 of 3 |
+| to the lamp 10 | somebody else spoke | talks_on | 3 of 3 | 3 of 3 |
+| to the lamp 11 | somebody else spoke | talks_on | 3 of 3 | 3 of 3 |
+| to the lamp 12 | somebody else spoke | talks_on | 3 of 3 | 3 of 3 |
+| to the lamp 13 | somebody else spoke | talks_on | 3 of 3 | 3 of 3 |
+| to the lamp 14 | somebody else spoke | talks_on | 3 of 3 | 3 of 3 |
+| to the lamp 15 | behind a misread word | talks_on | 3 of 3 | 3 of 3 |
+| to the lamp 16 | behind a misread word | talks_on | 3 of 3 | 3 of 3 |
+| to the lamp 17 | behind a misread word | talks_on | 3 of 3 | 3 of 3 |
+| to the lamp 18 | behind a misread word | talks_on | 3 of 3 | 3 of 3 |
+| to the lamp 19 | asks it more | talks_on | 3 of 3 | 3 of 3 |
+| to the lamp 20 | asks it more | talks_on | 3 of 3 | 3 of 3 |
+| t1229g-others-28 | 738 | talks_on | 3 of 3 | 3 of 3 |
+| t1229g-others-28 | 742 | talks_on | 3 of 3 | 3 of 3 |
+
+t1229g-others-28: 1 more, which the fact doesn't change
+
+| | lines | taken as the lamp's today | with the fact |
+|---|---:|---:|---:|
+| others, all | 20 | 8 | 5 |
+| others, misread | 8 | 2 | 1 |
+| others, turned | 12 | 6 | 4 |
+| to the lamp, all | 20 | 20 | 20 |
+| to the lamp, second half | 8 | 8 | 8 |
+| to the lamp, somebody else spoke | 6 | 6 | 6 |
+| to the lamp, behind a misread word | 4 | 4 | 4 |
+| to the lamp, asks it more | 2 | 2 | 2 |

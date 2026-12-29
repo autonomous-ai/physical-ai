@@ -1,0 +1,45 @@
+{"run": 1, "way": "later", "kind": "gone", "words": "How long is left on the timer?", "picked": "1", "said": "The timer for the rice.\n\n1"}
+{"run": 1, "way": "later_now", "kind": "gone", "words": "How long is left on the timer?", "picked": "1", "said": "The timer question is about the rice timer, which was part of the robot's interrupted answer about cooking rice.\n\n1"}
+{"run": 1, "way": "later", "kind": "gone", "words": "Do you have a reminder for tonight?", "picked": "1", "said": "The reminder for tonight — the plant watering. They're asking about it, and the robot already started that answer (\"Tonight at eight, the pl"}
+{"run": 1, "way": "later_now", "kind": "gone", "words": "Do you have a reminder for tonight?", "picked": "1", "said": "The person is asking about reminders for tonight, which directly relates to the plant-watering reminder the robot was setting up before bein"}
+{"run": 1, "way": "today", "kind": "back", "words": "What did you say about the bank, when do they close?", "picked": "none", "said": "The person is asking about the bank reminder that was cut off — specifically when the bank closes. They are asking the same question that th"}
+{"run": 1, "way": "later", "kind": "back", "words": "What did you say about the bank, when do they close?", "picked": "none", "said": "The user is asking about the bank closing time, which is part of the incomplete answer from 4 minutes ago. They are asking the same question"}
+{"run": 1, "way": "later_both", "kind": "back", "words": "What was the rest about the candle light?", "picked": "none", "said": "The person is asking about the continuation of the robot's interrupted response regarding the candle light setting. They are explicitly aski"}
+{"run": 1, "way": "later_both", "kind": "back_over", "words": "What was that about the lid?", "picked": "none", "said": "The person is asking about the lid instruction from the rice-timing answer. However, the timer has already been cleared, so the rice instruc"}
+{"run": 1, "way": "later", "kind": "back_over", "words": "When did you say they close?", "picked": "none", "said": "The person is asking about the bank closing time, which was part of the robot's interrupted answer from 4 minutes ago. They want to know the"}
+{"run": 1, "way": "later_both", "kind": "back_over", "words": "How often would you have told me, you were saying?", "picked": "none", "said": "The person is asking how many times the robot would have repeated the reminder — referring to the cut-off answer \"I'll say it once, and agai"}
+{"run": 1, "way": "later_both", "kind": "back_over", "words": "How long would you have rung for, you didn't finish.", "picked": "none", "said": "They are asking about the continuation of the robot's interrupted answer regarding the timer. However, the timer was set four minutes ago fo"}
+{"run": 1, "way": "later_both", "kind": "back_over", "words": "Until when was that, what did you say?", "picked": "none", "said": "They're asking about the robot's interrupted timer answer from 4 minutes ago. But the timer no longer exists — it was cancelled — so that an"}
+{"run": 1, "way": "later_now", "kind": "back", "words": "So what did the river bring her?", "picked": "none", "said": "The river brought a shoe, then a wooden spoon, and after a year she had enough for a whole kitchen.\n\nnone"}
+{"run": 2, "way": "later_now", "kind": "gone", "words": "The rice is done already, drop the timer.", "picked": "1", "said": "The rice is done, so the timer is no longer needed — this directly relates to the interrupted timer answer.\n\n1"}
+{"run": 2, "way": "later", "kind": "gone", "words": "Is there still a timer on?", "picked": "1", "said": "The timer — they're asking about it, and the robot's unfinished answer was about that same timer.\n\n1"}
+{"run": 2, "way": "later", "kind": "gone", "words": "Do you have a reminder for tonight?", "picked": "1", "said": "The person is asking about a reminder for tonight, which directly relates to the plant-watering reminder that was set up earlier. The robot'"}
+{"run": 2, "way": "later", "kind": "gone", "words": "Turn your light down a little.", "picked": "1", "said": "The person is asking the robot to dim its light, which relates to the earlier candle-light request that was cut off mid-answer.\n\n1"}
+{"run": 2, "way": "later_now", "kind": "back", "words": "What did you say about the bank, when do they close?", "picked": "none", "said": "The user is asking about the bank closing time, which is part of the incomplete response from 4 minutes ago. They are asking a specific ques"}
+{"run": 2, "way": "later_both", "kind": "back_over", "words": "What was that about the lid?", "picked": "none", "said": "The person is asking about the rice instructions — specifically the part about the lid. The robot's answer about the rice was cut off mid-se"}
+{"run": 2, "way": "later", "kind": "back", "words": "And why is it red in the evening then?", "picked": "none", "said": "The sky being blue\n\nnone"}
+{"run": 2, "way": "later_both", "kind": "back", "words": "What else should I pack?", "picked": "none", "said": "Packing for the hills trip — they're asking for more items to bring.\n\nnone"}
+
+| | way | asked | the old rest is picked |
+|---|---|---:|---:|
+| gone | today | 32 | 0 |
+| gone | over | 32 | 0 |
+| gone | later | 32 | 5 |
+| gone | later_now | 32 | 3 |
+| gone | later_both | 32 | 0 |
+| back | today | 32 | 31 |
+| back | over | 32 | 32 |
+| back | later | 32 | 30 |
+| back | later_now | 32 | 30 |
+| back | later_both | 32 | 30 |
+| back_over | later | 16 | 15 |
+| back_over | later_now | 16 | 16 |
+| back_over | later_both | 16 | 11 |
+
+over: TOO SELDOM HERE, says nothing for or against
+later_now: MISSED
+later_both: HELD
+later_now, back_over: HELD
+later_both, back_over: MISSED
+
+0.68 s in the middle, 2.94 nine in ten {'calls': 368, 'in': 146896, 'out': 11572}
