@@ -127,6 +127,12 @@ def read(rows):
     return found, sorted(each)
 
 
+def could_be_seen(found):
+    """Of the lines to the lamp, those where somebody's lips could be seen: how many, how many were known in time, and how many known at all. Where nobody could see it, "I don't know" is the right answer."""
+    no_lips = (PASSING, FAR, AWAY)
+    return (sum(n for (where, to_it), n in found.items() if to_it and where not in no_lips), found[KNOWN, True], sum(found[where, True] for where in (KNOWN, LATE, LATE_EYES)))
+
+
 def show(found, each):
     lost = [where for where in PLACES if where not in (KNOWN, LATE, LATE_EYES, NOBODY)]
     late = found[LATE, True] + found[LATE_EYES, True]
@@ -139,6 +145,9 @@ def show(found, each):
     theirs = sum(n for where, n in here.items() if WHOSE[where].startswith("eyes"))
     print(f"\nlost or late, of the lines to the lamp: {all_}; `pai-world`'s own places {ours}, the eyes' {theirs}: " + (
         "too few" if all_ < 10 else "the eyes' first" if theirs * 3 >= all_ * 2 else "`pai-world`'s first" if ours * 3 >= all_ else "both"))
+    row, in_time, known = could_be_seen(found)
+    print(f"\nThe row, by Stage's word (8192448988 on #13165): of the {row} lines to the lamp whose speaker's lips could be seen, known in time {in_time}, known in time or later {known}: " + (
+        "too few" if row < 20 else "held" if known * 10 >= row * 9 else "missed"))
     print("\n| clock | s long | dB over the room | near faces | one turned to it | where | known, s after its end | settled whom it was for, s after its end |\n|---|---:|---:|---:|---|---|---:|---:|")
     for at, long, loud, near, turned, where, known, settled in each:
         clock = datetime.datetime.fromtimestamp(at / 1000, day_of.ZONE).strftime("%H:%M:%S")
@@ -190,6 +199,9 @@ def test():
     anew = [(at, topic, {**body, "line": "b" + body["line"]} if "line" in body else {**body, "said": {"b" + name: how for name, how in body["said"].items()}} if "said" in body else body) for at, topic, body in anew]
     twice, _ = read(sorted([*rows, *anew], key=lambda row: row[0]))
     assert twice == {what: n * 2 for what, n in found.items()}, "a morning in which the lamp began anew isn't empty"
+    # The 29th, both halves, by its two prints: 47 of the 61 could be seen, 3 known in time and 17 in all.
+    day = {KNOWN: 3, LATE_EYES: 8, LATE: 6, NOBODY: 1, FAR: 4, PASSING: 7, PASSED: 4, SHORT: 3, MANY: 3, SOFT: 2, AWAY: 3, UNREAD: 1, OTHER: 5, DOUBT: 9, OUTSIDE: 1, HAD: 1}
+    assert could_be_seen(collections.Counter({**{(where, True): n for where, n in day.items()}, (KNOWN, False): 99})) == (47, 3, 17) and sum(day.values()) == 61
     show(found, each)
     print("the script's own test: green")
 
