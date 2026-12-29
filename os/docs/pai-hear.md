@@ -87,9 +87,17 @@ not decide who should answer or whether to stop the speaker.
    stalled. If it fails there too, a reading of a called line that was begun at a pause and is still out is let go, so nobody
    waits for it; one that has answered is kept.
 
-Of each line read live to its end the journal says its id, which reader had it, how many words and how sure that reader was
-of them on average and of the word it was least sure of, each from 0 to 1, or `not said` by a reader that gives no such number; never a word of it. A line read whole
-in one request has no such line.
+**The journal has one line for every line heard,** written when it is over for good: its id, how it ended (`read live`,
+`read whole`, `broke off`, `not read`, `cut short` where somebody else went on in it, or `shut before it was read`), and then
+numbers, never a word of it: which reader had it, how many words, and how sure that reader was of them on average and of the
+word it was least sure of, each from 0 to 1, or `not said` where no such number came. An empty one has 0 words. Of a line whose
+words a sleeping lamp keeps to itself it says how it ended and no number, save for the line at which the sound of its name
+had opened the ears: of that one, and of the piece up to the name, it says how long the sound was and how far before the
+name it begins, how many words, whether a greeting opens them, and whether they were read in time or the piece never came.
+Never a word; it stays in the lamp's journal. A second reading of a line adds none. How it ended is the reader's own, also
+where a sleeping lamp withholds what it read: a line that was read, of which nobody can say whether the name was in it, ends
+`read live, its name not known`. Only entries that say one of the six ways of ending count lines: others begin with `line …:`
+too and say something else.
 
 **The relay's nearer server** (`relay/near`, contract [0.309](contract/0.309.md)): while `pai-cloud` names one, the
 connection for the next line is opened there, ahead of the line, and a line read whole goes there too. It has 5 s to

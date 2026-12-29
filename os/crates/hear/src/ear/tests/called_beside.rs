@@ -829,6 +829,11 @@ fn who_called_first_has_finished_though_a_radio_began_after() {
     let line = with.others_follow();
     let theirs = with.cut();
     assert_eq!(theirs.line, line.line);
+    let journal = with.room.journal(&theirs.line);
+    let [one] = &journal[..] else {
+        panic!("{journal:?}");
+    };
+    assert!(one.starts_with("cut short by "), "{one}");
     assert_eq!(count(&theirs), "call 6");
     assert!(!theirs.words_before_name);
     with.radio_after(&[&theirs]);
