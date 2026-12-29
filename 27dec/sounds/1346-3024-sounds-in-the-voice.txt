@@ -1,0 +1,27 @@
+55 answers heard, 55 with their request in the journal
+
+## nobody spoke meanwhile: 29, all of it the middle 457 ms, nine in ten 620
+
+| part | middle, ms | nine in ten | mean |
+|---|---:|---:|---:|
+| written | 14 | 81 | 22 |
+| connected | 0 | 0 | 0 |
+| answered | 280 | 474 | 325 |
+| first | 0 | 0 | 0 |
+| in hand | 70 | 113 | 71 |
+| heard | 71 | 102 | 71 |
+
+its sound comes 5.0 times as fast as it is heard, one in ten under 3.1; all here at once: 1 of 29
+
+## somebody spoke meanwhile: 26, all of it the middle 1802 ms, nine in ten 4059
+
+| part | middle, ms | nine in ten | mean |
+|---|---:|---:|---:|
+| written | 20 | 48 | 27 |
+| connected | 0 | 88 | 15 |
+| answered | 274 | 460 | 321 |
+| first | 0 | 0 | 0 |
+| in hand | 74 | 98 | 68 |
+| heard | 1237 | 3801 | 1545 |
+
+its sound comes 5.0 times as fast as it is heard, one in ten under 3.6; all here at once: 2 of 26

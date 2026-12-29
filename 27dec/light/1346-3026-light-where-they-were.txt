@@ -1,0 +1,40 @@
+| | lines |
+|---|---:|
+| lines for the lamp | 58 |
+| the eyes didn't look | 0 |
+| somebody near in view | 16 |
+| nobody near in view | 42 |
+| somebody far off in view | 4 |
+| a body looked for as they began | 35 |
+| the head above the picture, and large enough to look up to | 0 |
+| above in one picture and otherwise in another | 7 |
+| above in one picture and nobody in another | 1 |
+| the head above the picture, too small for the head to be aimed at | 5 |
+| the head at the upper edge, still inside | 0 |
+| points of the head, and no face | 0 |
+| shoulders, no head to be seen | 0 |
+| a part of a body | 23 |
+| a body, too small to be at the lamp | 0 |
+| looked for a body, and none there | 1 |
+| no body looked for in those nine seconds | 5 |
+| seen in the last 10 s | 5 |
+| seen in the last 60 s | 13 |
+| seen in the last 300 s | 15 |
+| by the pictures themselves, 10 s | 5 |
+| by the pictures themselves, 60 s | 13 |
+| by the pictures themselves, 300 s | 19 |
+| a near face within 30 s after | 10 |
+| both known | 9 |
+| of these by the joints too | 9 |
+| it left by the side | 1 |
+| there | 8 |
+| on that side | 8 |
+| there, for a head that stays | 5 |
+
+- from the line's beginning to the first near face: 8.0 s in the middle
+- the head above the picture in 1 of 5: 0 of 42, and 41 that can't be told: **can't be told:** it hangs on those that can't
+- nothing of anybody in 4 of 5: 1 of 42, and 29 that can't be told: **missed**, also with all of them
+- *5 of 42 had no picture looked at for a body, also once they had been heard*
+- somebody seen in the last five minutes before 1 in 2: 15 of 42, **missed**
+- there in 2 of 3: 8 of 9, too few to say
+- more than for a head that stays, by a third: 8 and 5, too few to say

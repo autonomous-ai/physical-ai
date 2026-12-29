@@ -1,0 +1,21 @@
+| | lines |
+|---|---:|
+| lines with words | 1573 |
+| with a voice's number | 378 |
+| and it's no guess | 378 |
+| somebody near in view | 193 |
+| the eyes know who said it | 30 |
+| both know | 9 |
+| the same | 8 |
+| nobody in view said it | 890 |
+| and the voice says somebody who is there | 0 |
+| open | 167 |
+| open, and it has a sure number | 19 |
+| open, and the voice says who | 7 |
+| open, two and more near | 13 |
+| open, two and more near, and the voice says who | 1 |
+
+- voices with a face: 8 · from the line it was learned by to the one it answers: 0.9 min in the middle, 3 at the most
+- the same in 19 of 20, of at least 20: 8 of 9, **missed**
+- an answer to 1 in 5 of the open ones: 7 of 167, **missed**
+- *the lines nobody in view said, of which the voice says that somebody there did, are its wrong ones too, or the lips'*

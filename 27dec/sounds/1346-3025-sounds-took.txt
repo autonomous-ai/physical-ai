@@ -1,0 +1,11 @@
+204 sentences asked for, 204 came: first sound after 399 ms in the middle, late (from 900 ms) 0
+the others, middle: connected 0, answered 382, first sound 0
+  on a kept connection: late 0 of 167
+  on a new connection: late 0 of 37
+  asked for within 1 s of another: late 0 of 120
+  after 1 to 15 s with none: late 0 of 23
+  after 15 s or more with none: late 0 of 60
+  up to 15 letters: late 0 of 67
+  more than 15 letters: late 0 of 137
+  up to 15 letters: all of it is here 172 ms after its first sound, nine of ten within 284 ms, of 67
+  more than 15 letters: all of it is here 293 ms after its first sound, nine of ten within 555 ms, of 137
