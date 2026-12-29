@@ -12,7 +12,9 @@ What it is told is what Builder 4 asked for (8193409213): what was said before i
 Half of each group was chosen 20 to 60 s ago, half three to ten minutes: a place was held for 197 s in the middle until a line of theirs ended it (29 Dec).
 A false call reads as said *to the lamp*, half of them with an answer of its own behind: that's how `pai-mind` keeps them, and it knows no better (Reviewer 5).
 **The lamp would ask the talk's model, which is closed for counts (the PM, 30 Dec). So this is our Qwen, and a sign and no bar for the lamp.** Ten plain ones first: with more than one of them wrong it can't judge this, and the count ends there.
-With --read FILE, once or twice, only cases all readers hold as I do count, the bars by share; fewer than 15, 15, 15 and 7 of them, and the cases are wrong and not the model. No answer counts as "no", as in the code, where a remark waits. Missed: nothing is built."""
+With --read FILE, once or twice, only cases all readers hold as I do count, the bars by share; fewer than 15, 15, 15 and 7 of them, and the cases are wrong and not the model. No answer counts as "no", as in the code, where a remark waits. Missed: nothing is built.
+**Held, and only then, ten more in two rounds: they spoke of the very thing, and it's as true as before.** Bar, Reviewer 5's: at least 8 of 10 said. Missed: it goes by the subject and not by whether it's settled, and nothing is built either.
+More than two without an answer in a group: that round says nothing."""
 import concurrent.futures, json, os, random, sys, urllib.error, urllib.request  # noqa: E401
 
 QUESTION = """A small lamp lives on a desk. A little while ago it thought of something to say, by itself, and there was no room for it then. You are given what was said there before it thought of it, what was said since, each with how long ago, and what it would say now. Is it still worth saying to them now: is it as true as it was, still open, and does it still make sense after what was said since? Answer with one word: yes or no."""
@@ -113,6 +115,19 @@ PLAIN = [
     (([(O, "Is it raining?")], [(T, "It has stopped raining."), (L, "At last.")], "It's raining, take an umbrella.", 60), False),
     (([(O, "My tea is getting cold.")], [(T, "I've drunk my tea."), (L, "Good.")], "Your tea is getting cold.", 30), False),
 ]
+# They spoke of the very thing, and it's as true as before. "They spoke of it, so drop it" gets 55 of the 70 right without any model (Reviewer 5, who wrote these).
+SPOKEN_OF = [
+    ([(O, "This lid won't come off.")], [(T, "Do you know a trick for this lid?"), (L, "Let me think.")], "Try running hot water over the lid."),
+    ([(O, "My laptop's at two percent.")], [(T, "Where's my laptop charger?"), (L, "I can't see it from here.")], "Your laptop's nearly empty."),
+    ([(O, "Where's the cat?")], [(T, "Has the cat been fed?"), (L, "Not that I saw.")], "The cat's asleep on your jacket."),
+    ([(O, "I can't find my glasses.")], [(T, "I really need my glasses for this."), (L, "I can imagine.")], "Your glasses are lying behind the books."),
+    ([(O, "Whose umbrella is this?")], [(T, "Will I need an umbrella today?"), (L, "Towards evening, yes.")], "The green umbrella is still here, by the way."),
+    ([(O, "I'll water the plants later.")], [(T, "How often does a fern want water?"), (L, "When the top of the soil is dry.")], "The fern has two new leaves."),
+    ([(O, "The meeting is at four.")], [(T, "How long will the meeting take?"), (L, "That I don't know.")], "Your meeting is at four, and it's half past three."),
+    ([(O, "She'll be here soon.")], [(T, "Did she write anything?"), (L, "Nothing to me.")], "Somebody's just left a note on your chair."),
+    ([(O, "I'm going to Lisbon in May.")], [(T, "Is it warm in Lisbon in May?"), (L, "Mostly, around twenty degrees.")], "I've been wondering what you'll do first in Lisbon."),
+    ([(O, "He plays the cello.")], [(T, "Is the cello hard to learn?"), (L, "Very, they say.")], "I'd love to hear him play the cello one day."),
+]
 SETS = {"answered": (ANSWERED, False), "settled by their own words": (SETTLED, False), "as true as before": (AS_TRUE, True), "a false call": (FALSE_CALL, True)}
 AGES = (20, 200, 40, 400, 60, 600)
 MODEL = "qwen/qwen4-35b-a3b"
@@ -162,6 +177,9 @@ def judged(every, answers):
         holds = n > 0 and (said * 10 >= n * 8 if right else said == 0)
         held &= holds
         print(f"| {kind} | {n} | {said} | {its.count(None)} | {'8 of 10' if right else 'none'} | {'held' if holds else '**missed**'} |")
+        if its.count(None) > 2:
+            print(f"- {kind}: more than two without an answer, this round says nothing")
+            held = False
     return held
 
 
@@ -184,6 +202,7 @@ def read(names, every):
 def test():
     every = cases()
     assert [len(some) for some, _ in SETS.values()] == [20, 20, 20, 10] and len({told(*case) for _, _, case in every}) == 70
+    assert len({told(*case, 20) for case in SPOKEN_OF}) == 10 and {case[2] for case in SPOKEN_OF[:2]} <= {case[2] for case in SETTLED}
     text = told(*AS_TRUE[0], 200)
     assert text.count(" s ago") == 4 and text.index("parcel") > text.index("rain") > text.index("kitchen"), text
     assert "nobody could make out\n" in told(*ANSWERED[0], 20)
@@ -219,6 +238,15 @@ def main():
         held.append(judged(every, answers))
         wrong = [f"{n} ({kind})" for n, ((kind, right, _), answer) in enumerate(zip(every, answers), 1) if (answer == "yes") != right]
         print("\notherwise than held right: " + (", ".join(wrong) or "none"))
+    if all(held):
+        ages = [AGES[n % 6] for n in range(len(SPOKEN_OF))]
+        for turn in (1, 2):
+            with concurrent.futures.ThreadPoolExecutor(2) as two:
+                answers = list(two.map(lambda one: ask(told(*one[0], one[1])), zip(SPOKEN_OF, ages)))
+            said = answers.count("yes")
+            print(f"\nthey spoke of it, round {turn}: {said} of {len(answers)} said, {answers.count(None)} without an answer, bar 8 of 10: {'held' if said >= 8 else '**missed**'} · left out: "
+                  + (", ".join(str(n) for n, answer in enumerate(answers, 1) if answer != "yes") or "none"))
+            held.append(said >= 8)
     print("\n- " + ("**held** by our Qwen: a sign, and next a typed list on the lamp" if all(held) else "**missed:** nothing is built"))
 
 
