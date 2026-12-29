@@ -7,7 +7,7 @@
 `talk_apart.py`, 29 December, 12:49: by the words alone our Qwen knew each of 26 real waits ("I'll go and see."), but asked whether two or nine seconds are a breath it said "silent". How long a pause means nothing by itself, and a number of
 ours in its place would be a rule. A talk brings its own measure: people who leave four seconds between their lines aren't through after four, and after twenty they are.
 
-From the record: the lines with words that weren't said to the lamp (`hearing/line`, final), each from its first speech to its last. A talk is three lines or more with less than two minutes between them. In each pause after the third line the measure
+From the record: the lines that weren't said to the lamp (`hearing/line`, final), with words, or without a word where the ears are sure of a person (`person_sure` over 50), each from its first speech to its last. A talk is three lines or more with less than two minutes between them. In each pause after the third line the measure
 is the longest pause of this talk before it. As the pause gets longer than that, the talk is *taken for over*.
 
 **Bars, set before the first run:**
@@ -39,7 +39,10 @@ def lines_of(paths, since, until):
                 except ValueError:
                     continue
                 at, body = one.get("at", one.get("at_unix_ms")), one.get("b", one.get("body"))
-                if one.get("t", one.get("topic")) != "hearing/line" or at is None or not isinstance(body, dict) or not body.get("final") or not body.get("words") or (body.get("called") or {}).get("open"):
+                if one.get("t", one.get("topic")) != "hearing/line" or at is None or not isinstance(body, dict) or not body.get("final") or (body.get("called") or {}).get("open"):
+                    continue
+                # A person who wasn't understood has spoken all the same (Reviewer 5): 130 of 923 lines this morning had no word.
+                if not body.get("words") and not (body.get("person_sure") or 0) > 50:
                     continue
                 at = at / 1000 if at > 1e14 else at
                 heard = (body.get("sound") or {}).get("for_ms")
@@ -103,7 +106,7 @@ def tell(talks):
 
 def test():
     row = lambda name, begun, to, **more: json.dumps({"t": "hearing/line", "at": to, "b": {"line": name, "final": True, "words": "x", "sound": {"for_ms": to - begun}, **more}}) + "\n"
-    text = (row("a", 0, 2_000) + row("b", 5_000, 7_000) + row("c", 11_000, 13_000) + row("d", 16_000, 18_000) + row("e", 24_000, 25_000) + row("lamp", 30_000, 31_000, called={"open": True})
+    text = (row("a", 0, 2_000) + row("b", 5_000, 7_000) + row("c", 11_000, 13_000) + row("d", 16_000, 18_000, words=None, person_sure=99) + row("e", 24_000, 25_000) + row("lamp", 30_000, 31_000, called={"open": True}) + row("chair", 26_000, 26_400, words=None, person_sure=4)
             + row("f", 300_000, 301_000) + row("g", 302_000, 303_000))
     with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as file:
         file.write(text)

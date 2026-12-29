@@ -10,6 +10,7 @@ turned to each other, or somebody has gone back to work. This counts how often t
 - `turned`   of who is in view: to the lamp, away from it, or the eyes can't tell; how many are in view, and whether the eyes saw one speaking within the silence
 - `doing`    what somebody is seen doing now (`humans/doing_now`, `world/doing`), with how sure
 - `activity` what the eyes call the room's (`room/activity`)
+- `unread`   whether in that silence somebody spoke whom no reader understood (Reviewer 5, 12:49): a line without a word, by how sure the ears are of a person. "Nobody has said a word for 36 s" means no word that anybody could read
 - `sounds`   the loudest classes of the ears in the silence, but for speech (`ears/classes`): keys, a chair, steps
 
 Each for what was turned down after less than 10 s of silence, and after 10 s and more. **Set before the first run:** a fact is worth a question of its own if it's known in 8 of 10 of the second kind. Known in fewer, the lamp hasn't got what
@@ -26,7 +27,7 @@ import tempfile
 import word_in
 from word_in import of
 
-TOPICS = ("act/request", "act/progress", "world/state", "humans/doing_now", "world/doing", "room/activity", "ears/classes")
+TOPICS = ("act/request", "act/progress", "world/state", "humans/doing_now", "world/doing", "room/activity", "ears/classes", "hearing/line")
 SPEECH = ("speech", "conversation", "narration", "babbling", "whisper", "silence", "inside", "voice", "talk")
 
 
@@ -98,10 +99,14 @@ def count(paths, since=0, until=float("inf")):
         tally["world/doing", kind]["not known" if doing is None else f"{doing.get('kind')}{'' if (doing.get('sure') or 0) >= 0.6 else ', unsure'}"] += 1
         tally["activity", kind][str(of(last("room/activity", at, 60_000) or {}, "state") or "not known")] += 1
         first, end = (bisect.bisect_left(clocks["ears/classes"], edge) for edge in (at - min(silence or 0, 30_000), at))
+        begun, until = (bisect.bisect_left(clocks["hearing/line"], edge) for edge in (at - (silence or 0) + 500, at))
+        wordless = [its for _, its in by["hearing/line"][begun:until] if its.get("final") and not its.get("words")]
+        tally["unread", kind]["somebody spoke, unread" if any((its.get("person_sure") or 0) > 50 for its in wordless) else "speech to text failed" if any(its.get("words_unknown") for its in wordless) else
+                              "a line of nobody's" if wordless else "no line at all"] += 1
         names = collections.Counter(name for _, its in by["ears/classes"][first:end] for name in heard(its))
         tally["sounds", kind][names.most_common(1)[0][0] if names else "nothing but the room"] += 1
     print(f"turned down as others are talking: {sum(of_kind.values())} · " + " · ".join(f"{kind} {many}" for kind, many in of_kind.items()))
-    for what in ("in view", "turned", "doing now", "world/doing", "activity", "sounds"):
+    for what in ("unread", "in view", "turned", "doing now", "world/doing", "activity", "sounds"):
         for kind in ("under 10 s", "10 s and more"):
             if of_kind[kind]:
                 print(f"{what:12} {kind:13} of {of_kind[kind]}: " + " · ".join(f"{name} {many}" for name, many in tally[what, kind].most_common(8)))
@@ -112,12 +117,13 @@ def test():
     line = lambda ms, topic, body: json.dumps({"t": topic, "at": ms, "b": body}) + "\n"
     ask = lambda ms, name: line(ms, "act/request", {"id": name, "from": "thought", "action": {"kind": "talk", "what": "x"}}) + line(ms + 900, "act/progress", {"id": name, "status": "stopped", "why": "others_are_talking"})
     text = (line(1_000, "world/state", {"people_in_view": 1, "people": [{"turned": "away"}], "heard": {"spoke_ms_ago": 30_000}}) + line(1_100, "humans/doing_now", {"doing": "typing", "confidence": 0.9})
-            + line(1_200, "ears/classes", {"top": [{"name": "Speech", "score": 0.9}, {"name": "Computer keyboard", "score": 0.7}]}) + ask(1_300, "a") + line(60_000, "world/state", {"heard": {"spoke_ms_ago": 2_000}}) + ask(60_100, "b"))
+            + line(1_200, "ears/classes", {"top": [{"name": "Speech", "score": 0.9}, {"name": "Computer keyboard", "score": 0.7}]}) + line(1_250, "hearing/line", {"final": True, "person_sure": 98}) + ask(1_300, "a") + line(60_000, "world/state", {"heard": {"spoke_ms_ago": 2_000}}) + ask(60_100, "b"))
     with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as file:
         file.write(text)
         file.flush()
         tally = count([file.name])
     assert tally["turned", "10 s and more"] == {"turned away": 1} and tally["doing now", "10 s and more"] == {"typing": 1} and tally["sounds", "10 s and more"] == {"Computer keyboard": 1}
+    assert tally["unread", "10 s and more"] == {"somebody spoke, unread": 1} and tally["unread", "under 10 s"] == {"no line at all": 1}, tally
     assert tally["turned", "under 10 s"] == {"nobody in view": 1} and tally["doing now", "under 10 s"] == {"not known": 1}
     print("ok")
 
