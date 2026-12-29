@@ -1,0 +1,19 @@
+111 answers to a line, with their words
+called with its words 97, called nothing with its words 14
+its look back did something in 5, 3 of them where nothing had been called
+what it did: actions set_setting speech_speed.slow 2, skills run guard-mode 2, skills turn_skills 1
+
+the judge had no answer: 4. It names one that leaves no act in the record, so nobody can tell: 7, web_search 2, see 2, remind_when 1, remember 1, recall 1
+
+100 answers judged, said and not done: 3
+
+| time | missing | called with it | its look back did | counts on it? | the next line for it, s after | line |
+|---|---|---|---|---|---:|---|
+| 29 06:08:38 | set_setting | body move delight, light light lift | – | no-answer | 32 | e68565349-line-240 |
+| 29 06:12:27 | turn_skills | – | – | yes | 12 | e68565349-line-250 |
+| 29 07:09:12 | cancel_reminder | schedule list_reminders, body move nod | – | yes | 75 | ececc0b74f-line-68 |
+
+missing: set_setting 1, turn_skills 1, cancel_reminder 1
+
+asked: yes 2, no-answer 1
+{'calls': 125, 'tokens in': 58005, 'tokens out': 115434}
