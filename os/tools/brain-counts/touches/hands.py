@@ -19,7 +19,7 @@ No model is asked, nothing is started or written. It prints counts, times of day
   `voice/state` in the record.
 - **Lost on the way:** the words on `controls/touch` are numbered. A number missing between two others was said and isn't in the record.
 - What a hand *was* nobody knows from here: what it was taken for is printed and not judged. **With `--sheet` it is known,** from the sheet a person at
-  the lamp went by, with the time each line of it began: A a tap on the head, B a pat, C a slow stroke, D a hand for four seconds and then a tap,
+  the lamp went by, with the time each line of it began: A a tap on the head, B a pat, C a slow stroke, D a hand for four seconds and then one for two (a tap wakes no sleeping lamp),
   E the button for three seconds and then short, F a hand over its words, G the button over its words. In D and E which of the two it was goes by
   how long it lay there. A hand of F or G with no words under it (the story was over) is set aside and said.
 
@@ -34,7 +34,7 @@ LATE_US, FEW, EDGE_S = 200_000, 20, 0.1
 VOICE = "voice/state"
 nobody.WANTED += (VOICE,)
 MOST = nobody.MOST
-SHEET = {"A": ("a tap", "head"), "B": ("a pat", "head"), "C": ("a slow stroke", "head"), "D": ("a hand that stays, and a tap", "head"),
+SHEET = {"A": ("a tap", "head"), "B": ("a pat", "head"), "C": ("a slow stroke", "head"), "D": ("a hand that stays, and a shorter one", "head"),
          "E": ("the button, long and short", "primary"), "F": ("a hand over its words", "head"), "G": ("the button over its words", "primary")}
 
 
@@ -145,7 +145,7 @@ def spread(times):
 def meant(line, hand):
     """What the sheet says this hand was; None: anything, as only the stop is asked."""
     long = hand.long_us >= {"D": 3_000_000, "E": 2_000_000}.get(line, float("inf"))
-    return {"A": "tap", "B": "pet", "C": "stroke", "D": "hold" if long else "tap", "E": "hold" if long else "tap"}.get(line)
+    return {"A": "tap", "B": "pet", "C": "stroke", "D": "hold" if long else "stroke", "E": "hold" if long else "tap"}.get(line)
 
 
 def by_sheet(hands, begins):
@@ -309,7 +309,7 @@ def test_sheet():
 
     hands.take(day, VOICE, {"state": "resting"})
     for at, *rest in ((110, "head", "tap", .3), (120, "head", "stroke", 1.5), (210, "head", "stroke", 1.6, False, True), (220, "head", "tap", .4), (310, "head", "stroke", 2.0),
-                      (320, "head", "tap", .8), (410, "head", "hold", 4.0), (420, "head", "tap", .3), (430, "head", "stroke", 2.4), (510, "primary", "hold", 3.0), (520, "primary", "tap", .2),
+                      (320, "head", "tap", .8), (410, "head", "hold", 4.0), (420, "head", "stroke", 2.0), (430, "head", "tap", .3), (510, "primary", "hold", 3.0), (520, "primary", "tap", .2),
                       (530, "head", "tap", .2)):
         hand(at, *rest)
     hands.take(day + 600, VOICE, {"state": "speaking"})
