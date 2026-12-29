@@ -41,10 +41,16 @@ enum Device {
     #[cfg(target_os = "linux")]
     Alsa(PCM),
     Bus(Box<pai_ears::bus_input::BusInput>),
+    #[cfg(test)]
+    StandIn(stand_in::Ring),
 }
 
 impl Device {
     fn open(name: &str, bus_root: Option<&Path>) -> io::Result<Self> {
+        #[cfg(test)]
+        if name.starts_with(stand_in::PREFIX) {
+            return stand_in::Ring::open(name).map(Self::StandIn);
+        }
         if pai_ears::bus_input::is_bus_device(name) {
             let bus = match bus_root {
                 Some(root) => Bus::new(root)?,
@@ -104,6 +110,8 @@ impl Capture for Device {
     fn read(&mut self, samples: &mut [i16]) -> io::Result<usize> {
         match self {
             Self::Bus(input) => input.read(samples),
+            #[cfg(test)]
+            Self::StandIn(ring) => ring.read(samples),
             #[cfg(target_os = "linux")]
             Self::Alsa(pcm) => match pcm.io_i16().and_then(|reader| reader.readi(samples)) {
                 Ok(count) => Ok(count),
@@ -123,6 +131,8 @@ impl Capture for Device {
             #[cfg(target_os = "linux")]
             Self::Alsa(pcm) => PCM::drop(pcm).map_err(io::Error::other),
             Self::Bus(input) => input.discard(),
+            #[cfg(test)]
+            Self::StandIn(_) => Ok(()),
         }
     }
 }
@@ -828,6 +838,8 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
         let mut failures = 0u64;
         let mut does_not_open = false;
         let mut retry_at = 0u64;
+        // Whether the microphone has brought a block since it last failed.
+        let mut brought = false;
         let mut reported = 0u64;
         let mut unpermitted = Unpermitted::default();
         loop {
@@ -912,6 +924,7 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                     },
                 ) {
                     Ok(Some(emission)) => {
+                        brought = true;
                         let permit = owner.maintain(pai_ipc::monotonic_us())?;
                         shared.publication.update(permit, seen_fence);
                         if shared.publication.allows(
@@ -928,15 +941,26 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                     }
                     Ok(None) => {}
                     Err(error) => {
-                        // Once per loss: a microphone that stays gone is tried every 2 s.
-                        if !does_not_open {
+                        // A microphone that was bringing sound is taken up again at once, as pai-sound's is: an overrun
+                        // must not cost 2 s. One that does not open, or fails before it has brought a block, is tried
+                        // every 2 s, and said once.
+                        let at_once = std::mem::take(&mut brought);
+                        if at_once {
+                            log(&format!(
+                                "the microphone failed: {error}; opened again at once"
+                            ));
+                        } else if !does_not_open {
                             log(&format!(
                                 "the microphone failed: {error}; tried again in 2 s"
                             ));
                         }
-                        does_not_open = true;
+                        does_not_open |= !at_once;
                         failures = failures.saturating_add(1);
-                        retry_at = pai_ipc::monotonic_us().saturating_add(RETRY_US);
+                        retry_at = if at_once {
+                            0
+                        } else {
+                            pai_ipc::monotonic_us().saturating_add(RETRY_US)
+                        };
                         shared.publication.update(None, seen_fence);
                         owner.invalidate()?;
                         shared.pcm.invalidate();
@@ -975,9 +999,139 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
     close.and(result)
 }
 
+/// A stand-in for a card's microphone, for the tests: it holds 200 ms, as the ALSA ring asked for above, and says EPIPE,
+/// as ALSA does, to a reader that comes back later than that.
+#[cfg(test)]
+mod stand_in {
+    use std::{
+        io,
+        sync::atomic::{AtomicU64, Ordering},
+        time::{Duration, Instant},
+    };
+
+    pub const PREFIX: &str = "stand-in:";
+    /// A microphone that reads.
+    pub const READS: &str = "stand-in:reads";
+    /// One that is never opened.
+    pub const REFUSED: &str = "stand-in:refused";
+    /// The next read is held up this long, once.
+    pub static HOLD_MS: AtomicU64 = AtomicU64::new(0);
+    pub static REFUSALS: AtomicU64 = AtomicU64::new(0);
+    const HOLDS: u64 = 3_200;
+
+    pub struct Ring {
+        opened: Instant,
+        taken: u64,
+    }
+
+    impl Ring {
+        pub fn open(name: &str) -> io::Result<Self> {
+            if name == REFUSED {
+                REFUSALS.fetch_add(1, Ordering::SeqCst);
+                return Err(io::Error::other("refused"));
+            }
+            Ok(Self {
+                opened: Instant::now(),
+                taken: 0,
+            })
+        }
+
+        pub fn read(&mut self, samples: &mut [i16]) -> io::Result<usize> {
+            let held = HOLD_MS.swap(0, Ordering::SeqCst);
+            if held > 0 {
+                std::thread::sleep(Duration::from_millis(held));
+            }
+            let brought = self.opened.elapsed().as_micros() as u64 * 16 / 1_000;
+            let waiting = brought.saturating_sub(self.taken);
+            if waiting > HOLDS {
+                return Err(io::Error::from_raw_os_error(32));
+            }
+            let count = samples.len().min(waiting as usize);
+            for (at, sample) in samples[..count].iter_mut().enumerate() {
+                *sample = if at % 2 == 0 { 100 } else { -100 };
+            }
+            self.taken += count as u64;
+            Ok(count)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The whole program on a bus of its own with a stand-in for its microphone, under a gate that keeps the senses open
+    /// for `for_ms`. What it says on `ears/level`, by when; `at_ms` does something on the way.
+    fn levels_of(device: &str, for_ms: u64, at_ms: u64, at: impl FnOnce()) -> Vec<u64> {
+        let root = std::env::temp_dir().join(format!(
+            "ears-stand-in-{}-{}",
+            std::process::id(),
+            device.replace(':', "-")
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        let mut gate = bus
+            .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")
+            .unwrap();
+        let mut levels = bus.subscribe(RoomSound::TOPIC, "test").unwrap();
+        let arguments = Arguments {
+            device: device.to_owned(),
+            rise_db: Settings::default().rise_db,
+            bus: Some(root.clone()),
+        };
+        // It never ends by itself: it goes with the test's process.
+        thread::spawn(move || run(&arguments));
+        let began = std::time::Instant::now();
+        let (mut said, mut told, mut at) = (Vec::new(), None, Some(at));
+        while began.elapsed() < Duration::from_millis(for_ms) {
+            if told.is_none_or(|told: std::time::Instant| told.elapsed().as_millis() >= 200) {
+                told = Some(std::time::Instant::now());
+                let word = GateSenses {
+                    open: true,
+                    why: None,
+                    name: false,
+                };
+                gate.publish_json(pai_bus::monotonic_us(), &word).unwrap();
+            }
+            if began.elapsed() >= Duration::from_millis(at_ms)
+                && let Some(at) = at.take()
+            {
+                at();
+            }
+            while let Some(message) = levels.recv(Duration::ZERO).unwrap() {
+                said.push(message.header.at_us);
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        let _ = std::fs::remove_dir_all(root);
+        said
+    }
+
+    /// 29 Dec on a lamp: no `ears/level` for 2.4 s. A reader held up past the card's 200 ms loses the microphone, and
+    /// takes the sound up again at once.
+    #[test]
+    fn an_overrun_is_taken_up_again_at_once() {
+        let said = levels_of(stand_in::READS, 4_500, 1_000, || {
+            stand_in::HOLD_MS.store(300, Ordering::SeqCst);
+        });
+        let longest = said.windows(2).map(|two| two[1] - two[0]).max().unwrap();
+        eprintln!(
+            "ears/level: longest hole {} ms of {} said",
+            longest / 1_000,
+            said.len()
+        );
+        assert!(said.len() > 15, "{}", said.len());
+        // The wait this replaces is 2 s by itself; a busy machine alone can make a hole of well over one.
+        assert!(longest < 2_000_000, "a hole of {} ms", longest / 1_000);
+    }
+
+    /// One that can't be opened is still tried every 2 s, not at once again and again.
+    #[test]
+    fn a_microphone_that_does_not_open_is_tried_every_two_seconds() {
+        assert!(levels_of(stand_in::REFUSED, 3_000, 0, || {}).is_empty());
+        let tried = stand_in::REFUSALS.load(Ordering::SeqCst);
+        assert!((1..=2).contains(&tried), "{tried}");
+    }
 
     /// No classifier on any route but `on` and `no-slide`: no thread, no
     /// handoff, no publisher, and the yes is never asked for.

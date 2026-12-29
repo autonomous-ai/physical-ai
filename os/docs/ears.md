@@ -137,8 +137,11 @@ and closing its handle. A publication already inside a Bus syscall cannot be
 retracted and may arrive after the word has run out. Level/sudden metadata retains
 its original observation timestamp; these existing topic types do not carry a
 permission or guarantee that capture remains open when a reader sees them.
-Capture errors use a nonblocking two-second retry deadline and never retry while
-permission is absent. Diagnostics carry `capture_open_observed`,
+A microphone that was bringing sound and fails (a read that came too late for the
+card's 200 ms, say) is opened again at once; one that does not open, or fails before
+it has brought a block, is tried again after two seconds, without blocking. Neither
+is tried while permission is absent. The journal says why, once per loss
+(`the microphone failed: …`). Diagnostics carry `capture_open_observed`,
 `capture_observed_us`, `capture_clock_id` and the failure count. Their header uses
 the same original observation time, so a delayed report does not claim the handle
 is still open. Neither output carries sound samples.
