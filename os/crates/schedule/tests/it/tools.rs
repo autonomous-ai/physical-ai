@@ -969,6 +969,50 @@ fn a_reminder_is_set_for_a_weekday_and_moved_to_one() {
     assert_eq!(texts(&list), ["Buy flowers"], "{list}");
 }
 
+/// "Move it to Friday" of one that comes every Monday: it comes on Fridays then, and is told so. One that comes every day has
+/// no weekday, and nobody hears that it was moved.
+#[test]
+fn a_weekly_reminder_moved_to_a_weekday_comes_on_that_one() {
+    let schedule = Schedule::new();
+    let actions = schedule.actions();
+    let due = |told: &Value| told["result"]["local"].as_str().unwrap()[..16].to_owned();
+    // It is Wednesday, 14 October.
+    let set = json!({"text":"Bins","time":"09:00","every":"weekly","weekday":"monday"});
+    let set = actions.call("repeat_reminder", set);
+    assert_eq!(due(&set), "2026-10-19T09:00", "{set}");
+    // Without a weekday in it, a move changes the time alone.
+    for (day, time, comes) in [
+        ("friday", "10:00", "2026-10-16T10:00"),
+        ("next", "11:00", "2026-10-16T11:00"),
+    ] {
+        let moved = actions.call(
+            "move_reminder",
+            json!({"text":"bins","time":time,"day":day}),
+        );
+        assert_eq!(moved["result"]["moved"], true, "{day}: {moved}");
+        assert_eq!(moved["result"]["weekday"], "friday", "{day}: {moved}");
+        assert_eq!(due(&moved), comes, "{day}: {moved}");
+    }
+    let list = actions.call("list_reminders", json!({}));
+    assert_eq!(texts(&list), ["Bins"], "{list}");
+    assert_eq!(list["result"]["items"][0]["repeat"]["weekday"], "friday");
+
+    let daily = json!({"text":"Water","time":"09:00","every":"daily"});
+    let daily = actions.call("repeat_reminder", daily);
+    let told = actions.call(
+        "move_reminder",
+        json!({"text":"water","time":"10:00","day":"friday"}),
+    );
+    assert_eq!(told["result"]["moved"], false, "{told}");
+    let next = told["result"]["next"].as_str().unwrap();
+    assert!(next.contains("comes every day"), "{next}");
+    let list = actions.call("list_reminders", json!({}));
+    let ids: Vec<_> = (list["result"]["items"].as_array().unwrap().iter())
+        .map(|item| item["id"].clone())
+        .collect();
+    assert!(ids.contains(&daily["result"]["id"]), "{list}");
+}
+
 #[test]
 fn malformed_arguments_and_unknown_fields_never_reach_the_store() {
     let script = Script::new(vec![]);
