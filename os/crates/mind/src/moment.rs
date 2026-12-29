@@ -1597,11 +1597,23 @@ impl Mind {
                             None => guest.await,
                         }
                     };
-                    danger = self
-                        .talks_over(guest, wish, &lately, &own_words, until)
-                        .await;
-                    worry = !danger;
-                    None
+                    match tokio::time::timeout_at(until.into(), guest).await {
+                        // No danger is a remark like any other, and what is known of others' talk counts for it: "Who is that?" had come in
+                        // by this door three times in an afternoon, at a breath of people who were talking (28 Dec, #13122).
+                        Ok(guest) => {
+                            let quiet = guest.quiet;
+                            let guest = std::future::ready(guest);
+                            danger = self
+                                .talks_over(guest, wish, &lately, &own_words, until)
+                                .await;
+                            worry = !danger;
+                            quiet.filter(|_| worry)
+                        }
+                        Err(_) => {
+                            danger = true;
+                            None
+                        }
+                    }
                 }
                 // Let into their talk because it can't wait, it is a warning to the voice too if somebody may be hurt.
                 Ok((repeat, (), turn)) => {
