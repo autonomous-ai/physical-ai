@@ -33845,7 +33845,7 @@ async fn whoever_takes_it_back_is_not_looked_at() {
         });
         senses.began.notified().await;
         if takes_back {
-            mind.supersede(Some(0));
+            mind.supersede(0, true);
         } else {
             rx.close();
         }
@@ -33932,7 +33932,7 @@ async fn taken_back_as_the_head_comes_to_rest_nobody_is_looked_at() {
         });
         senses.began.notified().await;
         if n % 2 == 0 {
-            mind.supersede(Some(0));
+            mind.supersede(0, true);
         } else {
             rx.close();
         }

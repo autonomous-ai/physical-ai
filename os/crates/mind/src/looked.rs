@@ -10,8 +10,8 @@
 //!   after a look that didn't reach the web: no other words would.
 //! - Asked for once more meanwhile, by the same person in the same words, it is the same look ([`Mind::looks_already`]).
 //! - It never waits by a clock of its own: a search ends when `pai-cloud`'s proxy ends it.
-//! - A person's stop, a mute or a forget since the line, or a newer line that takes it back, lets it go, as it does the
-//!   line's own answer. So does nobody being there any more.
+//! - A person's stop, a mute or a forget since the line, or a newer line under way as it began that comes with
+//!   words, lets it go, as it does the line's own answer. So does nobody being there any more.
 //! - While the known person who asked is out of view and somebody else is there, it waits for them and
 //!   is told to nobody else. In a private room it is told: there everybody may hear everything.
 //! - It is told after the answer it belongs behind: the one that says that it looks, and any made
@@ -80,6 +80,8 @@ pub(crate) struct AskedFor {
     /// The answer's turn that called it, none for one taken up from a mind before: a line after it, already under way
     /// as the look began, that takes it back lets it go ([`Mind::ended_by_them`]), as it would have that answer's acts.
     turn: Option<u64>,
+    /// A line that was under way as the look began has come in, with words: it stands in this one's place.
+    over: bool,
     /// Asked in a care turn: its words are kept nowhere.
     pub(crate) care: bool,
     /// Each look before, and what the person was told of it.
@@ -353,6 +355,7 @@ impl Mind {
             said_us: line.said_us(),
             person,
             turn: Some(turn),
+            over: false,
             care: line.care,
             before: Vec::new(),
             written: Written::default(),
@@ -485,6 +488,7 @@ impl Mind {
                     said_us: look.since_us,
                     person: heard["person"].as_str().map(str::to_owned),
                     turn: None,
+                    over: false,
                     care: heard["care"] == true,
                     before: Vec::new(),
                     written: Written::default(),
@@ -692,14 +696,22 @@ impl Mind {
         self.find_soon();
     }
 
-    /// Whether a person has said stop, muted the lamp or had it forget since `asked`, or took it back in a newer line
-    /// that was under way as the look began: the acts of its answer waited on that line, and a look no longer does. One
-    /// begun later takes back no look: a later question with "no" or "not" in it is no stop of what is looked up.
+    /// The line of `turn`, begun at `start_us`, has words: a look of an answer before it that began while that line was
+    /// under way isn't told, as such an answer's acts aren't asked.
+    pub(crate) fn looks_in_place_of(&self, turn: u64, start_us: u64) {
+        if let Ok(mut looked) = self.looked.lock() {
+            for one in looked.iter_mut() {
+                let before = one.asked.turn.is_some_and(|asked| asked < turn);
+                one.asked.over |= before && start_us < one.asked.looks_us;
+            }
+        }
+    }
+
+    /// Whether a person has said stop, muted the lamp or had it forget since `asked`, or went on or took it back in a line that was under
+    /// way as the look began ([`Mind::looks_in_place_of`]): the acts of its answer waited on that line, and a look no longer does. One begun
+    /// later takes back no look: a later question with "no" or "not" in it is no stop of what is looked up.
     fn ended_by_them(&self, asked: &AskedFor) -> bool {
-        let under_way = self.said_no_us.load(Ordering::SeqCst) < asked.looks_us;
-        asked
-            .turn
-            .is_some_and(|turn| self.taken_back(turn) && under_way)
+        asked.over
             || self.senses.stopped_us() > asked.said_us
             || self.senses.shut_us() > asked.began_us
             || self.senses.forgot_us() > asked.began_us
@@ -2806,7 +2818,7 @@ mod tests {
             // A line after it that takes it back, as it takes back that answer's acts: the look was begun before its
             // words were known, as it no longer waits on a newer line.
             Box::new(|_, mind| {
-                mind.supersede(Some(0));
+                mind.supersede(0, true);
             }),
         ];
         for then in cases {
@@ -2827,6 +2839,28 @@ mod tests {
         }
     }
 
+    /// "What's the weather?", "in Hamburg": what they went on to say stood in the first one's place while its look waited, so only the whole
+    /// question was looked up. The look is begun at once now, and it is still told once, for the line that came. Taken back, it stays so,
+    /// whatever else is said behind it.
+    #[tokio::test]
+    async fn they_went_on_in_a_line_under_way_as_it_began() {
+        for (words, later) in [
+            ("in Hamburg", None),
+            ("no, never mind", None),
+            ("no, never mind", Some("not now")),
+        ] {
+            let (_room, _web, mind, _) = lamp(vec![looks(), Turn::says(&["One moment."])]);
+            asked(&mind).await;
+            let looks_us = mind.looked.lock().unwrap()[0].asked.looks_us;
+            mind.supersede(looks_us - 1, crate::repair::takes_back(words));
+            if let Some(later) = later {
+                mind.supersede(looks_us + 1, crate::repair::takes_back(later));
+            }
+            let asked = mind.looked.lock().unwrap()[0].asked.clone();
+            assert!(mind.ended_by_them(&asked), "{words}, {later:?}");
+        }
+    }
+
     /// A line begun after the look, whose words would take back an answer ("what time is it, no rush"), doesn't let it
     /// go: only one already under way as it began does, as it held that answer's acts before.
     #[tokio::test]
@@ -2834,7 +2868,7 @@ mod tests {
         for (began_us, let_go) in [(u64::MAX, false), (0, true)] {
             let (_room, _web, mind, _) = lamp(vec![looks(), Turn::says(&["One moment."])]);
             asked(&mind).await;
-            mind.supersede(Some(began_us));
+            mind.supersede(began_us, true);
             let asked = mind.looked.lock().unwrap()[0].asked.clone();
             assert_eq!(mind.ended_by_them(&asked), let_go, "begun at {began_us}");
         }
