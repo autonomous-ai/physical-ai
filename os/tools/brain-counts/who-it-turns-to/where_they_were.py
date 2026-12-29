@@ -234,7 +234,8 @@ def main():
         return test()
     day = args.day or datetime.datetime.now(ZONE).date().isoformat()
     ends = [datetime.datetime.fromisoformat(f"{day}T{at}:00").replace(tzinfo=ZONE).timestamp() * 1000 if at else None for at in (args.since, args.to)]
-    show(*count(one for name in args.files for one in messages(name) if (ends[0] is None or one[0] >= ends[0]) and (ends[1] is None or one[0] <= ends[1])))
+    # One file a topic, or an hour: in order by the clock.
+    show(*count(sorted((one for name in args.files for one in messages(name) if (ends[0] is None or one[0] >= ends[0]) and (ends[1] is None or one[0] <= ends[1])), key=lambda one: one[0])))
 
 
 if __name__ == "__main__":
