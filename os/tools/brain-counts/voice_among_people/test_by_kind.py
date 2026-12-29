@@ -41,6 +41,39 @@ class ByKind(unittest.TestCase):
         self.assertEqual(self.one(lambda day: day.somebody("you", 12.9, 14, lamp=True) or {"stopped": "user_interrupted"}), ("you talk over it", []))
         self.assertEqual(self.one(lambda day: day.somebody("you", 11, 14, lamp=True) or {"stopped": "user_interrupted"}), ("you talk over it", ["talked on over whoever spoke to it"]))
 
+    def test_silent_once_is_not_silent(self):
+        """A gap of 0.2 s as they begin, and then it plays on over them (Rebrand's first case)."""
+        you = lambda day: day.somebody("you", 10.15, 13, lamp=True) or {"hole": 0.2}
+        self.assertEqual(self.one(you), ("you talk over it", ["talked on over whoever spoke to it"]))
+
+    def test_a_voice_that_went_on_can_begin_to_speak_to_it(self):
+        def radio(day, then):
+            day.tell(9, "hearing/turn", line="you", state="goes_on", since_us=9 * D.S)
+            if then:
+                day.somebody("you", 11, 14, lamp=True)
+        self.assertEqual(self.one(lambda day: radio(day, True)), ("you talk over it", ["talked on over whoever spoke to it"]))
+        self.assertEqual(self.one(lambda day: radio(day, False)), ("a short answer", []))
+
+    def test_what_has_no_end_and_what_never_sounded_stand_apart(self):
+        day = D.Day()
+        for name, at in (("whole", 10), ("open", 20), ("failed", 30), ("cut", 40)):
+            day.somebody(f"ask-{name}", at - 5, at - 2, lamp=True)
+            day.lamp(name, at, at + 2, "some words", line=f"ask-{name}")
+        rows = [(row["at"], row["t"], row["b"]) for row in day.rows]
+        def keeps(row):
+            _, topic, body = row
+            name = (body.get("of") or body.get("id") or "").removeprefix("d-").removesuffix("-s1")
+            if name in ("failed", "cut") and topic in ("speaker/played", "act/progress"):
+                return False
+            return not (name == "open" and (topic == "act/progress" or body.get("ended")))
+        rows = [row for row in rows if keeps(row)]
+        rows.append((D.WALL + 20_000, "act/progress", {"id": "d-open-s1", "kind": "speech", "what": "say", "cause": "d-open", "status": "started", "at_us": 20 * D.S, "took_ms": 1}))
+        for name, status, why in (("failed", "failed", "unavailable"), ("cut", "dropped", "user_interrupted")):
+            rows.append((D.WALL + 45_000, "act/progress", {"id": f"d-{name}-s1", "kind": "speech", "what": "say", "cause": f"d-{name}", "status": status, "why": why, "at_us": 45 * D.S, "took_ms": 1}))
+        kinds = [found["kind"] for found in K.cases(rows)]
+        self.assertEqual(kinds, ["a short answer", "its end isn't in the record"])
+        self.assertEqual(sorted(K.never_sounded(rows)), [("dropped", "user_interrupted"), ("failed", "unavailable")])
+
 
 if __name__ == "__main__":
     unittest.main()

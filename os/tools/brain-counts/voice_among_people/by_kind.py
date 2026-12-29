@@ -12,7 +12,8 @@ RUN as voice_among_people.py reads it, a lamp's own record on one build. Each ti
 | you talk over it | a line with words began while it sounded | for the lamp: silent within 0.5 s of the line's beginning. For somebody else: said to its end |
 
 An answer that only a line *without a word* broke into stays in the first two kinds, and there it's wrong if it stood still or ended by it: nobody had said anything. So the row falls by
-what a person would call a fault, and by nothing else. A stop has its own judge (the laptop team's model). The other three kinds have lists of their own (`../how_it_speaks`)."""
+what a person would call a fault, and by nothing else. Shown apart, and in no kind (Rebrand's five cases on #13122, 29 December, 21:26): an answer whose end the record
+doesn't have, and one that never sounded; of these the ones that failed or found no moment count as wrong in the sum, as somebody was left without an answer. A stop has its own judge (the laptop team's model). The other three kinds have lists of their own (`../how_it_speaks`)."""
 import argparse, collections, datetime, importlib.util, os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -23,14 +24,23 @@ LONG, SOON_MS, SILENT, HOLE = 10 * V.S, 1_000, 500_000, 100_000
 KINDS = ("a short answer", "a long story", "you talk over it")
 
 
+def began_over(turns):
+    """Since when each line was somebody's who speaks now. A voice that only goes on, a radio, is none; it can become one, as somebody calls in it (contract 0.531)."""
+    began, over = {}, {}
+    for _, body in turns:
+        line, state = body["line"], body["state"]
+        if state == "goes_on":
+            began.pop(line, None)
+        elif state in ("speaking", "resumed", "pausing"):
+            began.setdefault(line, body["since_us"])
+        elif state == "ended":
+            over.setdefault(line, body["since_us"])
+    return began, over
+
+
 def cases(told):
     says, _, words_of, verdicts, of = V.read(told)
-    began, there = {}, set()
-    for _, body in of["hearing/turn"]:
-        if body["state"] == "goes_on":
-            there.add(body["line"])
-        elif body["state"] == "speaking":
-            began.setdefault(body["line"], body["since_us"])
+    began, over = began_over(of["hearing/turn"])
     took = {}
     for _, body in of["act/progress"]:
         if body["kind"] == "speech" and body["status"] == "started":
@@ -38,8 +48,9 @@ def cases(told):
     for one in says:
         if one["kind"] != "an answer":
             continue
-        into = [line for line, since in began.items() if line not in there and line not in one["answers"] and one["begins"] < since < one["ends"] + 150_000]
+        into = [line for line, since in began.items() if line not in one["answers"] and one["begins"] < since < one["ends"] + 150_000]
         spoke = [line for line in into if words_of.get(line)]
+        told_end = one["ended"] is not None or one["act"] is not None
         whole = one["ended"] in (None, "whole") and not (one["act"] and one["act"]["status"] != "done")
         holes = [after["start_us"] - part["end_us"] for parts in one["asks"] for part, after in zip(parts, parts[1:]) if after["start_us"] - part["end_us"] >= HOLE]
         first = took.get(one["id"])
@@ -50,20 +61,35 @@ def cases(told):
         kind = KINDS[2] if spoke else KINDS[1] if sounds >= LONG else KINDS[0]
         if spoke:
             for_it = [line for line in spoke if verdicts.get(line)]
-            if for_it:
-                since = min(began[line] for line in for_it)
-                last = max((part["end_us"] for part in one["parts"] if part["level"] >= V.SOUNDS), default=0)
-                stood = [part["end_us"] for parts in one["asks"] for part, after in zip(parts, parts[1:]) if after["start_us"] - part["end_us"] >= HOLE and part["end_us"] >= since]
-                if min([last] + stood) > since + SILENT:
-                    wrong.append("talked on over whoever spoke to it")
-            elif not whole:
+            # All that was heard from half a second after they began until they were done: silent once isn't silent.
+            talked = max((sum(max(0, min(part["end_us"], over.get(line, part["end_us"])) - max(part["start_us"], began[line] + SILENT)) for part in one["parts"] if part["level"] >= V.SOUNDS)
+                          for line in for_it), default=0)
+            if talked >= HOLE:
+                wrong.append("talked on over whoever spoke to it")
+            elif not for_it and not whole:
                 wrong.append("ended by somebody else's words")
         else:
             if not whole:
                 wrong.append("not said to its end")
             if holes:
                 wrong.append("stood still for a sound without a word" if into else "a hole in its sound")
-        yield {"clock": one["clock"], "kind": kind, "seconds": sounds / V.S, "first": first, "wrong": wrong}
+        yield {"clock": one["clock"], "kind": kind if told_end else "its end isn't in the record", "seconds": sounds / V.S, "first": first, "wrong": wrong}
+
+
+def never_sounded(told):
+    """Of each answer that was asked for and never heard, how it ended: by its decision, as it may be asked in several parts."""
+    of = collections.defaultdict(list)
+    for _, topic, body in sorted(told, key=lambda one: one[0]):
+        of[topic].append(body)
+    lines = {body["id"] for body in of["mind/decision"] if body["cause"] == "line"}
+    heard = {body["of"] for body in of["speaker/played"] if body.get("of") and body["to"] > body["from"]}
+    asked, ended = collections.defaultdict(set), {}
+    for body in of["act/progress"]:
+        if body["kind"] == "speech" and body.get("cause") in lines:
+            asked[body["cause"]].add(body["id"])
+            if body["status"] not in ("started", "waits", "done"):
+                ended[body["cause"]] = (body["status"], body.get("why") or "no reason told")
+    return [how for cause, how in ended.items() if not asked[cause] & heard]
 
 
 def main():
@@ -73,15 +99,21 @@ def main():
     asks.add_argument("runs", nargs="+")
     args = asks.parse_args()
     clock = lambda at: datetime.datetime.fromtimestamp(at / 1000, V.ZONE).strftime("%H:%M")
-    # Each run by itself: a list has a clock and a build of its own.
-    found = [(run, one) for run in args.runs for one in cases([row for row in V.rows(run) if args.begins <= clock(row[0]) < args.ends])]
+    # Each run by itself: a list has a clock, a build and line ids of its own.
+    runs = [(run, [row for row in V.rows(run) if args.begins <= clock(row[0]) < args.ends]) for run in args.runs]
+    all_ = [(run, one) for run, told in runs for one in cases(told)]
+    found = [(run, one) for run, one in all_ if one["kind"] in KINDS]
+    silent = collections.Counter(how for _, told in runs for how in never_sounded(told))
+    left = sum(count for (status, why), count in silent.items() if status == "failed" or why == "expired")
     print("| kind | right | of | of 10 | what was wrong |\n|---|---:|---:|---:|---|")
     for kind in KINDS:
         some = [one for _, one in found if one["kind"] == kind]
         right = sum(not one["wrong"] for one in some)
         why = collections.Counter(what for one in some for what in one["wrong"])
         print(f"| {kind} | {right} | {len(some)} | {10 * right / len(some):.1f} | {', '.join(f'{what} {count}' for what, count in why.most_common()) or '–'} |" if some else f"| {kind} | 0 | 0 | – | nothing on this lamp |")
-    print(f"all: {sum(not one['wrong'] for _, one in found)} of {len(found)}, virtual 0")
+    print(f"all: {sum(not one['wrong'] for _, one in found)} of {len(found) + left}, virtual 0; in it {left} that nobody heard at all, as they failed or found no moment")
+    print(f"left out, as the record doesn't have their end: {len(all_) - len(found)}")
+    print("asked for and never heard: " + (", ".join(f"{status}, {why} {count}" for (status, why), count in silent.most_common()) or "none"))
     print("\nthe wrong ones:")
     for run, one in found:
         if one["wrong"]:

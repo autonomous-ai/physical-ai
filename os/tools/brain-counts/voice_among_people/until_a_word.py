@@ -27,12 +27,15 @@ def over_its_voice(told):
     clocks = sorted((body["at_us"], at * 1000 - body["at_us"]) for at, body in of["act/progress"] if body.get("at_us"))
     to_lamp = lambda at: at * 1000 - (min(clocks, key=lambda one: abs(one[0] + one[1] - at * 1000))[1] if clocks else 0)
     spans = [(part["start_us"], part["end_us"]) for one in says for parts in one["asks"] for part in parts]
-    began, first, none, there = {}, {}, {}, set()
+    began, first, none = {}, {}, {}
     for at, body in of["hearing/turn"]:
         line = body["line"]
+        # A voice that only goes on is nobody's who speaks now; it can become one, as somebody calls in it (contract 0.531).
         if body["state"] == "goes_on":
-            there.add(line)
-        if body["state"] == "speaking":
+            for kept in (began, first):
+                kept.pop(line, None)
+            continue
+        if body["state"] in ("speaking", "resumed", "pausing"):
             began.setdefault(line, body["since_us"])
         if body.get("words") is True:
             first.setdefault(line, to_lamp(at))
@@ -41,7 +44,7 @@ def over_its_voice(told):
     out = []
     for line, since in sorted(began.items(), key=lambda one: one[1]):
         # It was heard up to then, or a moment before: from there on it stands still.
-        if line in there or not any(start <= since <= end + 150_000 for start, end in spans):
+        if not any(start <= since <= end + 150_000 for start, end in spans):
             continue
         known = first.get(line) or none.get(line)
         if known is None:
@@ -59,7 +62,9 @@ def main():
     asks.add_argument("runs", nargs="+")
     args = asks.parse_args()
     clock = lambda at: datetime.datetime.fromtimestamp(at / 1000, V.ZONE).strftime("%H:%M")
-    says, found = over_its_voice([row for run in args.runs for row in V.rows(run) if args.begins <= clock(row[0]) < args.ends])
+    # Each run by itself: two lists may use the same line id.
+    runs = [over_its_voice([row for row in V.rows(run) if args.begins <= clock(row[0]) < args.ends]) for run in args.runs]
+    says, found = [one for some, _ in runs for one in some], [one for _, some in runs for one in some]
     scraps, spoke = [one for one in found if not one[2]], [one for one in found if one[2]]
     print(f"it spoke {len(says)} times; lines that began over its voice: {len(found)}, a scrap with no word {len(scraps)}, somebody with words {len(spoke)}")
     if not found:
