@@ -184,3 +184,44 @@ each other. The two extra dense splits are in folder index 41 at 25 and
 On unmodified detections both versions split 0/91 controls and 0/72 gain
 changes. The film switches with 1, 3 or 5 empty looks improved from
 15/18 to 18/18 on 6360f28707. The other 2,868 film runs were identical.
+
+## Do the extra splits reach the sitting?
+
+Use the same counter directory over each checkout. Generate the selection
+once on 6360f28707. Keep that file for both comparisons so that the two
+versions see exactly the same 54 placements. Use absolute paths for the
+input and output files when changing directories.
+
+```sh
+# On 6360f28707
+cargo build
+python3 -B controls.py "$VAL" "$MODELS" --dropout > "$OUT/splits.txt"
+python3 -B controls.py "$VAL" "$MODELS" --seats-from "$OUT/splits.txt" > "$OUT/new.csv"
+# On b37f17ee6f
+cargo build
+python3 -B controls.py "$VAL" "$MODELS" --seats-from "$OUT/splits.txt" > "$OUT/old.csv"
+python3 score_seats.py "$OUT/old.csv" "$OUT/new.csv"
+```
+
+Replay each selected case with and without hiding the look. Use the
+detected boxes and the same print times, once for each offset of the
+one-second delivery to Seen. Mark the first open sitting with a drink.
+At look 29 the film ends. Keep the final box for four looks without a
+print to allow the last comparison to reach Seen. Replay the first 16
+looks of the clip in place, then repeat them after eight unprinted looks
+either holding the last box or leaving the picture empty. Room presence
+stays true. Everything after look 29 is a controlled extension.
+
+| Reading rate | Newly split cases × offsets | Original mark gone after delivery, b37f17ee6f | Same, 6360f28707 | Still gone after holding box and replaying | Still gone after empty looks and replaying |
+|---|---:|---:|---:|---:|---:|
+| Every two seconds | 7 × 4 | 0 | 28 | 28 | 0 |
+| Every eligible look | 2 × 4 | 0 | 8 | 8 | 0 |
+
+All 216 matched replays without the added missing look kept the mark.
+The 36 extra losses are from only two series. This selection measures
+which splits propagate, not how often people lose a sitting in a day.
+In series 14 the same four readings account for all 28 scheduled losses.
+The decision is made at look 25, published at 26, and the open sitting
+has lost the drink at 26–29 depending on delivery. A clear reading at
+the same position cannot by itself undo a split. When the original
+World track returns after the empty interval, Seen restores its history.

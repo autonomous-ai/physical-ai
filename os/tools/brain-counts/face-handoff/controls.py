@@ -43,7 +43,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("val", type=Path)
     parser.add_argument("models", type=Path)
-    parser.add_argument("--dropout", action="store_true",
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--seats-from", type=Path, help="follow splits from a dropout count into Seen")
+    group.add_argument("--dropout", action="store_true",
                         help="repeat each stable series with one extra missing look")
     args = parser.parse_args()
     cv.setNumThreads(2)
@@ -58,11 +60,26 @@ def main():
     if len(folders) != 100:
         parser.error("expected the 100 validation folders")
     binary = "dropout" if args.dropout else "box-proof"
-    with subprocess.Popen(["cargo", "run", "--quiet", "--offline", "--bin", binary],
+    command = ["cargo", "run", "--quiet", "--offline"]
+    splits = {}
+    if args.seats_from:
+        for line in args.seats_from.read_text().splitlines():
+            ix, hidden, phase, split = map(int, line.split())
+            if split:
+                splits.setdefault(ix, []).append([hidden, phase])
+        if not splits or not set(splits).issubset(range(len(folders))):
+            parser.error("expected splits from dropout")
+        command += ["--", "--seats"]
+    else:
+        command += ["--bin", binary]
+    with subprocess.Popen(command,
                           stdin=subprocess.PIPE, text=True) as counter:
-        for folder in folders:
+        for ix, folder in enumerate(folders):
+            if splits and ix not in splits:
+                continue
             values = list(pictures(folder, detector, recogniser))
-            print(json.dumps(values), file=counter.stdin)
+            payload = [ix, splits[ix], values] if splits else values
+            print(json.dumps(payload), file=counter.stdin)
     if counter.returncode:
         raise SystemExit(counter.returncode)
 

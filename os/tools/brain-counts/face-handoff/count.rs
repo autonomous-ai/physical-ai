@@ -1,6 +1,7 @@
 //! Deterministic handoff check. Synthetic boxes with invented or clip-derived readings.
 mod comparison;
 mod pairs;
+mod rollover;
 use pai_eyes::{
     bus_out::{self, Ids},
     faces::Face,
@@ -58,7 +59,6 @@ impl Desk {
     }
 
     fn sample(&mut self, x: Option<f32>, print: Option<&[f32]>) -> Option<Read> {
-        self.at += STEP;
         let boxes: Vec<_> = x
             .into_iter()
             .map(|x| Face {
@@ -70,8 +70,13 @@ impl Desk {
                 marks: [(0., 0.); 5],
             })
             .collect();
+        self.observe(&boxes, print)
+    }
+
+    fn observe(&mut self, boxes: &[Face], print: Option<&[f32]>) -> Option<Read> {
+        self.at += STEP;
         // Keep the same order as main.rs. saw publishes before printed.
-        let faces = bus_out::message(&boxes, &[], (640, 480), &mut self.eyes, self.at);
+        let faces = bus_out::message(boxes, &[], (640, 480), &mut self.eyes, self.at);
         let mut seen = FacesAged {
             faces,
             age_ms: Some(0),
@@ -271,6 +276,10 @@ fn run(offset: u64, gap: u64, label: &str, phase: u64, every: u64) {
     );
 }
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--seats") {
+        rollover::run();
+        return;
+    }
     if std::env::args().nth(1).as_deref() == Some("--pairs") {
         pairs::run();
         return;
