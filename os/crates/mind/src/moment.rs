@@ -76,6 +76,9 @@ pub mod quiet {
     pub const VOICE: &str = "voice";
     /// The model failed or said nothing.
     pub const MODEL: &str = "model_failed";
+    /// A small question beside its own words had no clear answer in time, so nobody could tell whether they fit now. The words may have
+    /// been there: all twelve remarks told as `model_failed` on 29 December had such a question beside them (#13122).
+    pub const NO_VERDICT: &str = "no_verdict";
     /// A person's line, or a newer moment, came first.
     pub const SUPERSEDED: &str = "superseded";
     /// It was said already, by an earlier moment: one talk, one said decision.
@@ -1055,16 +1058,15 @@ impl Mind {
                 .await;
         }
         if let Some(asked) = whom.into_inner().flatten()
-            && !Self::is_for_somebody(asked, by.checked_sub(TO_WORD_IT).unwrap_or(by)).await
+            && let Some(why) =
+                Self::is_for_nobody(asked, by.checked_sub(TO_WORD_IT).unwrap_or(by)).await
         {
             // Taken: the stream is told why, and isn't asked for it again.
             let kept = Taken {
                 taken: vec![talk.id.clone()],
                 ..Taken::default()
             };
-            return self
-                .quiet(&mut reply, kept, decide(false, Some(quiet::NOBODY)))
-                .await;
+            return self.quiet(&mut reply, kept, decide(false, Some(why))).await;
         }
         if !ahead && matches!(owed, Some(Owed::SoundOnly)) {
             return self.alert(ids, by, decide(true, None), &mut reply).await;
@@ -1555,7 +1557,7 @@ impl Mind {
             }
             match are {
                 Words::Again => Ok(Some(quiet::ASKED_BEFORE)),
-                Words::Unknown => Ok(Some(quiet::MODEL)),
+                Words::Unknown => Ok(Some(quiet::NO_VERDICT)),
                 // It isn't what it said already: a warning waits for no other question.
                 Words::New | Words::Another if open.danger || open.worry => Err(Warning),
                 Words::New | Words::Another => Ok(None),

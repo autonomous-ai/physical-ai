@@ -2557,6 +2557,9 @@ mod tests {
                 "not said: you have brought this up before, and they left it open",
             ),
             ("on_a_call", "not said: they are on the phone"),
+            ("nobody_it_is_for", "not said: nobody is here it is for"),
+            // Bare: told as a sentence it wished the same again no less often (Quiet's count, 30 Dec, #13165).
+            ("no_verdict", "dropped, no_verdict, your ask"),
             ("late", "dropped, late, your ask"),
         ] {
             let talk = ended("run-5-3", "voice", "talk", "dropped", Some(why));

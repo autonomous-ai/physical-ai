@@ -26052,7 +26052,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
     let words =
         |all: &[&'static str]| -> Vec<Turn> { all.iter().map(|one| Turn::says(&[*one])).collect() };
     let repeat = Some(moment::quiet::ASKED_BEFORE);
-    let unknown = Some(moment::quiet::MODEL);
+    let unknown = Some(moment::quiet::NO_VERDICT);
     for (what, since, answers_to, answers, asked, quiet) in [
         (
             "left open",
@@ -27193,7 +27193,15 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             None,
         ),
         ("a danger", nobody.clone(), &chosen, Some("no"), true, None),
-        ("no answer", nobody.clone(), &chosen, None, true, unsaid),
+        // Nobody has said then that nobody is here.
+        (
+            "no answer",
+            nobody.clone(),
+            &chosen,
+            None,
+            true,
+            Some(moment::quiet::NO_VERDICT),
+        ),
         (
             "somebody behind it",
             there,
@@ -27312,7 +27320,7 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
     let hangs = || none(crate::model::End::Hang);
     let failed = || none(crate::model::End::Failed);
     let ongoing = Some(moment::quiet::OTHERS_TALK);
-    let unknown = Some(moment::quiet::MODEL);
+    let unknown = Some(moment::quiet::NO_VERDICT);
     for (what, open, asked, answers, quiet) in [
         (
             "a talk, and it can wait",
@@ -27508,7 +27516,8 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
 async fn something_new_waits_while_it_is_their_turn() {
     let word = |word: &str| Turn::says(&[word]);
     let hangs = || word("").ending(crate::model::End::Hang);
-    let (theirs, unknown) = (Some(moment::quiet::THEIR_TURN), Some(moment::quiet::MODEL));
+    let theirs = Some(moment::quiet::THEIR_TURN);
+    let unknown = Some(moment::quiet::NO_VERDICT);
     // `hurt`: whether somebody may be hurt, asked of the wish, and of the finished words where they say something else.
     for (what, asked, hurt, quiet) in [
         ("something new", Some(["no", "no", "yes"]), "no no", theirs),
@@ -28167,6 +28176,34 @@ async fn a_warning_may_first_appear_in_the_draft() {
     );
     assert!(decision.said);
     assert_eq!(*stage.said_warns.lock().unwrap(), [true]);
+}
+
+/// Their talk goes on and the wish can wait, and whether its finished words can has no answer: they are talking all the same, and it
+/// waits for the end of that. Only where nobody could tell whether they go on is it told as that.
+#[tokio::test]
+async fn no_answer_about_the_finished_words_leaves_what_was_known() {
+    for (goes_on, why) in [
+        ("yes", moment::quiet::OTHERS_TALK),
+        ("", moment::quiet::NO_VERDICT),
+    ] {
+        let turns = ["What kind of soup is it?", goes_on, "no", "no", ""];
+        let turns = turns.map(|word| match word {
+            "" => Turn::says(&[""]).ending(crate::model::End::Hang),
+            word => Turn::says(&[word]),
+        });
+        let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns.into());
+        let at = crate::clock::now_us();
+        *room.world.lock().unwrap() = Some(json!({"happened": {"n": 7, "entries": [{
+            "kind": "heard", "n": 7, "at_us": at, "since_us": at, "ref": "h-1.2-3",
+            "to_the_lamp": false, "heard": {"words": "Dinner?", "faced": false, "called": {"open": false}}
+        }]}}));
+        let talk = json!({"id": "s-7-1", "what": "ask what soup it is"});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(1);
+        let decision = mind.talk_by(talk, by, |_| {}).await;
+        assert_eq!(decision.quiet.as_deref(), Some(why), "{goes_on:?}");
+        assert!(stage.said.lock().unwrap().is_empty(), "{goes_on:?}");
+    }
 }
 
 /// A second line can have the very same words. The verdict on the first cannot clear the second.
@@ -36432,7 +36469,7 @@ async fn a_skills_line_is_weighed_as_the_lamps_own_remark_is() {
             "no answer about their talk",
             true,
             ["", "no"],
-            Some(moment::quiet::MODEL),
+            Some(moment::quiet::NO_VERDICT),
         ),
         ("nobody talks", false, ["yes", "no"], None),
     ] {
