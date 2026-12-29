@@ -2714,6 +2714,37 @@ mod tests {
         }
     }
 
+    /// It tells what it found and promises another look, and as that is still being asked for a line comes in: one that was under way as
+    /// the first look began stands in its place, and nothing more is looked up for what they went on from. One begun since keeps it.
+    #[tokio::test]
+    async fn a_promised_look_goes_with_what_they_went_on_from() {
+        for (went_on, queries) in [(None, 2), (Some(-1), 1), (Some(1), 2)] {
+            let (room, web, mind, _) = lamp(vec![
+                looks(),
+                Turn::says(&["Let me look."]),
+                Turn::says(&["Two pages, two answers. Let me try again."]),
+                Turn::says(&[])
+                    .calling(search::NAME, json!({"query": "Hue radar"}))
+                    .undone(),
+            ]);
+            asked(&mind).await;
+            let looks_us = mind.looked.lock().unwrap()[0].asked.looks_us;
+            let judge = Scripted::new(vec![Turn::says(&["yes"]).undone()]);
+            mind.thinks_first_with(judge.clone());
+            web.send(Ok(rain())).unwrap();
+            assert!(worded(&mind, &turn_asked(&room, 1).await).await.said);
+            if let Some(after) = went_on {
+                mind.supersede(looks_us.saturating_add_signed(after), false);
+            }
+            until(|| !judge.asked().is_empty()).await;
+            if queries == 2 {
+                until(|| room.queries.lock().unwrap().len() == 2).await;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            assert_eq!(room.queries.lock().unwrap().len(), queries, "{went_on:?}");
+        }
+    }
+
     /// The voice let go of it before anybody heard it, as somebody spoke, and it is told once more: one promise is one look. A
     /// promise that only the second telling makes is kept too (Mirror PM on #13080, 29 Dec).
     #[tokio::test]
