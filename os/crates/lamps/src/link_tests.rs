@@ -430,7 +430,55 @@ fn a_known_lamps_new_name_waits_at_the_ceiling() {
     for i in 0..200 {
         b.receive(&named(&format!("n{i}")), at(2), now, WALL);
     }
-    assert_eq!(b.others(), [format!("n{}", MOST_FROM_ALL - 2)]);
+    assert_eq!(b.others(), [format!("n{}", MOST_FROM_ONE - 2)]);
     b.receive(&named("two"), at(2), now + WINDOW, WALL);
     assert_eq!(b.others(), ["two"]);
+}
+
+/// Every update of a neighbour does this: it says goodbye and comes back as a new start.
+#[test]
+fn a_neighbour_that_restarts_under_one_addresss_flood_is_found_again_at_once() {
+    let mut b = lamp("lamp-b");
+    let start = Instant::now();
+    b.receive(
+        &frame(json!({"boot": "n", "name": "lamp-a"})),
+        at(2),
+        start,
+        WALL,
+    );
+    for i in 0..600u32 {
+        let now = start + Duration::from_millis(100) * i;
+        let from = SocketAddr::from(([192, 168, 1, 9], 1000 + i as u16));
+        let stranger = frame(json!({"boot": i.to_string(), "name": format!("x{i}")}));
+        b.receive(&stranger, from, now, WALL);
+    }
+    // One computer has one place, whatever its ports.
+    assert_eq!(b.others().len(), 2);
+    let now = start + Duration::from_secs(59);
+    b.receive(
+        &frame(json!({"boot": "n", "name": "lamp-a", "bye": true})),
+        at(2),
+        now,
+        WALL,
+    );
+    assert!(!b.others().contains(&"lamp-a".to_owned()));
+    b.receive(
+        &frame(json!({"boot": "m", "name": "lamp-a"})),
+        at(2),
+        now,
+        WALL,
+    );
+    assert!(b.others().contains(&"lamp-a".to_owned()));
+}
+
+/// The tests' lamps share the loopback address and are told apart by port.
+#[test]
+fn on_loopback_each_port_is_a_lamp_of_its_own() {
+    let mut b = lamp("lamp-b");
+    let now = Instant::now();
+    for (port, name) in [(1000, "lamp-a"), (1001, "lamp-c")] {
+        let from = SocketAddr::from(([127, 0, 0, 1], port));
+        b.receive(&frame(json!({"boot": name, "name": name})), from, now, WALL);
+    }
+    assert_eq!(b.others(), ["lamp-a", "lamp-c"]);
 }

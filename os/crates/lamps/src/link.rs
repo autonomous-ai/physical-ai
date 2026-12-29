@@ -151,7 +151,7 @@ pub struct Link {
     had_order: VecDeque<String>,
     taken: VecDeque<(Instant, IpAddr, bool)>,
     /// When each new name of the last minute was taken.
-    named: VecDeque<Instant>,
+    named: VecDeque<(Instant, IpAddr)>,
     sending: Vec<Sending>,
     in_a_row: u64,
     /// Messages taken to send: the last one's wire id.
@@ -512,18 +512,26 @@ impl Link {
     /// Whether this is a lamp not known until now, or one that has started again.
     ///
     /// A lamp already known always passes. A **new name** (a lamp not known, or a known one under another) is taken at most
-    /// [`MOST_FROM_ALL`] a minute, so that what is told of who is here changes no more often; and a full table takes nobody
+    /// [`MOST_FROM_ALL`] a minute, [`MOST_FROM_ONE`] of them from one address, so that what is told of who is here changes no more often; and a full table takes nobody
     /// new until one of it is forgotten, so that no flood of names pushes a neighbour out.
     fn know(&mut self, addr: SocketAddr, name: String, boot: &str, now: Instant) -> bool {
-        while (self.named.front()).is_some_and(|at| now.saturating_duration_since(*at) >= WINDOW) {
+        while (self.named.front())
+            .is_some_and(|(at, _)| now.saturating_duration_since(*at) >= WINDOW)
+        {
             self.named.pop_front();
         }
-        let room = self.named.len() < MOST_FROM_ALL;
-        if let Some(lamp) = self.known.iter_mut().find(|l| l.addr == addr) {
+        let ip = addr.ip();
+        let room = self.named.len() < MOST_FROM_ALL
+            && self.named.iter().filter(|(_, from)| *from == ip).count() < MOST_FROM_ONE;
+        // One place for each address, so that one computer cannot fill the table from its ports. A lamp sends from one port;
+        // on loopback, where only the ones named in `LAMPS_TO` are heard, the tests' lamps share the address.
+        let same = |l: &Lamp| l.addr == addr || (!ip.is_loopback() && l.addr.ip() == ip);
+        if let Some(lamp) = self.known.iter_mut().find(|l| same(l)) {
+            lamp.addr = addr;
             let again = lamp.boot != boot;
             if lamp.name != name && room {
                 lamp.name = name;
-                self.named.push_back(now);
+                self.named.push_back((now, ip));
             }
             lamp.heard = now;
             boot.clone_into(&mut lamp.boot);
@@ -532,7 +540,7 @@ impl Link {
         if !room || self.known.len() >= MOST_KNOWN {
             return false;
         }
-        self.named.push_back(now);
+        self.named.push_back((now, ip));
         self.known.push(Lamp {
             addr,
             name,
