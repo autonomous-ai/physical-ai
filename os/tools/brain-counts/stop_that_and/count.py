@@ -191,7 +191,7 @@ def main():
         return test(kept, tools, old)
     if sys.argv[1:]:
         sys.exit(__doc__)
-    # The talk's own model is the same one.
+    # Our Qwen, as every count. The talk on a lamp has the model of its own settings (`Settings::route`), so this says nothing sure of a lamp.
     _, model, base = next(line.split()[:3] for line in (LAMP / "models").read_text().splitlines() if line.startswith("pai-thought "))
     model, base, secret = os.environ.get("MODEL", model), os.environ.get("URL", base), os.environ.get("KEY") or os.environ.get("LAMP_SENSOR_RELAY_KEY")
     if not secret:
