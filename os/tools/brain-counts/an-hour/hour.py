@@ -4,6 +4,7 @@
     hour.py --test
     hour.py FOLDER                     night-run.py's folder: cases.jsonl(.gz) and bus.jsonl(.gz); no model
     hour.py FOLDER --read marks.json   the same with a person's word on each line that a person has to read: {"hour-01": true, ...}
+    hour.py FOLDER --plan LIST.json    another list that has played, to try this reader on something real: does it find each line, its answer, its time and what was changed? No bar and no verdict
 
 Topics it needs: hearing/line call/verdict voice/line voice/state light/state speaker/volume act/progress. It prints the played lines, all made up, and the lamp's own words. Of what was heard beside them not a word.
 
@@ -55,10 +56,20 @@ def stands(wish, was, now):
     return now > was if way == "up" else now < was if way == "down" else now == int(way)
 
 
-def read(folder):
+def cases_of(path):
+    """The cases of any list of night-run.py. What another list calls "volume up" or "light 5" is a setting that stands so; all that isn't let go was to be taken."""
+    out = []
+    for one in json.loads(pathlib.Path(path).read_text()):
+        wish = str(one.get("want", "taken"))
+        stands = {"stands": wish} if re.fullmatch(r"(light|volume) (up|down|\d+)", wish) else {}
+        out.append({"means": wish, "kind": one.get("row", "no kind"), **one, **stands, "want": "let go" if wish == "let go" else "taken"})
+    return out
+
+
+def read(folder, path=HERE / "an-hour.json"):
     """One for each case in its order."""
     played = {one["id"]: one for one in rows(folder, "cases.jsonl")}
-    plan = [one for one in json.loads((HERE / "an-hour.json").read_text())]
+    plan = cases_of(path)
     lines, settled, replies, speaks, light, volume, acts, rings, clock = {}, {}, collections.defaultdict(list), [], [], [], [], [], None
     begun, rested, over_at = None, None, 0
     for one in rows(folder, "bus.jsonl"):
@@ -151,8 +162,8 @@ def read(folder):
     return out
 
 
-def told(folder, marks):
-    all_of = read(folder)
+def told(folder, marks, path=HERE / "an-hour.json"):
+    all_of = read(folder, path)
     for row in all_of:
         case = row["case"]
         if row["says"] == "to read" and case["id"] in marks:
@@ -170,6 +181,9 @@ def told(folder, marks):
         print(f"| {kind} | {' | '.join(str(its[name]) for name in names)} |")
     total = sum(kinds.values(), collections.Counter())
     print(f"| **all** | {' | '.join(str(total[name]) for name in names)} |")
+    if pathlib.Path(path).name != "an-hour.json":
+        print(f"\nanother list, to try the reader on: {len(all_of)} cases, {sum(bool(row['answer']) for row in all_of)} with an answer, {sum(row['after_s'] is not None for row in all_of)} with a time, {sum('stood' in row for row in all_of)} with a setting before and after. No verdict")
+        return None
     # What rang into a line may be the reminder's own first sound.
     waits = [[row["after_s"] for row in part if row["after_s"] is not None and row["case"]["kind"] in ALIKE and row["says"] != "rung into"] for part in (all_of[:ENDS], all_of[-ENDS:])]
     slower = None if min(map(len, waits)) < 5 else statistics.median(waits[1]) - statistics.median(waits[0])
@@ -265,6 +279,13 @@ def test():
         assert told(play(folder, slow=900, slow_kinds=("back", "a setting", "asking for an act")), read_all) is True
         assert told(play(folder, few=True), read_all) is None
         assert told(play(folder), read_all | {name: False for name in ("hour-41", "hour-45")}) is False, "two of the ten are too many"
+        # Another list by the same reader: a setting by its own words, one let go, and no verdict.
+        other = pathlib.Path(folder) / "other.json"
+        wants = {"hour-09": next(one["stands"] for one in plan if one["id"] == "hour-09"), "hour-08": "let go"}
+        other.write_text(json.dumps([{"id": one["id"], "say": one["say"], "kind": one["kind"], "want": wants.get(one["id"], "answer")} for one in plan[:12]]))
+        by = {row["case"]["id"]: row["says"] for row in read(play(folder), other)}
+        assert (by["hour-09"], by["hour-08"], by["hour-01"], len(by)) == ("right", "right", "to read", 12)
+        assert told(folder, {}, other) is None
     print("ok")
 
 
@@ -273,10 +294,11 @@ if __name__ == "__main__":
     parser.add_argument("folder", nargs="?")
     parser.add_argument("--test", action="store_true")
     parser.add_argument("--read")
+    parser.add_argument("--plan", default=HERE / "an-hour.json")
     args = parser.parse_args()
     if args.test:
         test()
     elif not args.folder:
         parser.error("which folder?")
     else:
-        told(args.folder, json.loads(pathlib.Path(args.read).read_text()) if args.read else {})
+        told(args.folder, json.loads(pathlib.Path(args.read).read_text()) if args.read else {}, args.plan)
