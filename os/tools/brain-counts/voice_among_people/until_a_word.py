@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Somebody makes a sound while the lamp speaks, and it stands still at once. How often was it no word at all, and how much later would it know?
 
-    python3 -B -I until_a_word.py [--from HH:MM] [--to HH:MM] RUN...
+    python3 -B -I until_a_word.py [--each] [--from HH:MM] [--to HH:MM] RUN...
+
+With --each also every one of them: the list, its clock, how long it sounded until its first pause, and whether it was words, for the lamp or not. A set to hold what opens a line against.
 
 RUN as voice_among_people.py reads it. It prints clocks, counts and seconds: no word, no name.
 
@@ -65,6 +67,7 @@ def main():
     asks = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     asks.add_argument("--from", dest="begins", default="00:00")
     asks.add_argument("--to", dest="ends", default="24:00")
+    asks.add_argument("--each", action="store_true")
     asks.add_argument("runs", nargs="+")
     args = asks.parse_args()
     clock = lambda at: datetime.datetime.fromtimestamp(at / 1000, V.ZONE).strftime("%H:%M")
@@ -94,6 +97,14 @@ def main():
         print(f"the first word within 0.5 s: {soon} of {len(spoke)}, too few to say")
     else:
         print(f"the first word within 0.5 s: {soon} of {len(spoke)}, bar 9 of 10: {'held' if 10 * soon >= 9 * len(spoke) else 'MISSED'}")
+
+    if args.each:
+        print("\n| list | begins | sounded, ms | what it was |\n|---|---|---:|---|")
+        for run, (_, some) in zip(args.runs, runs):
+            for one in some:
+                whose = {True: "words, for the lamp", False: "words, for somebody else", None: "words, never judged"}[one[4]] if one[2] else "no word"
+                clock = datetime.datetime.fromtimestamp(one[9] / 1000, V.ZONE).strftime("%H:%M:%S.%f")[:-4]
+                print(f"| {os.path.basename(run.rstrip('/'))[:28]} | {clock} | {one[5]:.0f} | {whose} |")
 
 
 if __name__ == "__main__":

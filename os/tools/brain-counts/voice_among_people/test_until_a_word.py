@@ -33,7 +33,7 @@ class UntilAWord(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as out:
             with open(os.path.join(folder, "bus.jsonl"), "w") as file:
                 file.writelines(json.dumps(row) + "\n" for row in sorted(day.rows, key=lambda row: row["at"]))
-            sys.argv = ["until_a_word.py", folder]
+            sys.argv = ["until_a_word.py", "--each", folder]
             U.main()
         text = out.getvalue()
         self.assertNotIn("secret", text)
@@ -44,6 +44,9 @@ class UntilAWord(unittest.TestCase):
         self.assertIn("tells the pause: the middle 250 ms, nine in ten 250, the most 250; not told 0", text)
         self.assertIn("no word: the middle 200 ms, nine in ten 200, the most 200; not told 0", text)
         self.assertIn("for the lamp 1", text)
+        self.assertRegex(text, r"\| \d\d:\d\d:\d\d\.\d\d \| 150 \| no word \|")
+        self.assertIn("words, for the lamp |", text)
+        self.assertEqual(text.count("| no word |") + text.count("| words, "), 2)
         self.assertIn("scraps are 1 of 2, bar a third: held", text)
         self.assertIn("1 of 1, too few to say", text)
 
