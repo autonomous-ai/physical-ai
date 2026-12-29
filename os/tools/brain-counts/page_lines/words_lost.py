@@ -27,22 +27,30 @@ def told(line):
 
 def follow(said, states):
     """The asks, the stretch and what counts as looked at all through are `SpeechWindow`'s: from `started` to 10 s behind the end, no hole over half a second. Nothing from outside it counts, neither a line nor an entry (Learn, 30 Dec)."""
-    window = world_true.SpeechWindow(world_true.cases(said), said["act/progress"])
+    todo = world_true.cases(said)
+    window = world_true.SpeechWindow(todo, said["act/progress"])
     ends = {body["id"]: body for _, body in said["act/progress"] if body.get("id") in window.ends and world_true.went(body)}
     lines, forgets = collections.defaultdict(list), [None]
     for at, line in said["voice/line"]:
         ask = line.get("ask")
         if ask in window.starts and window.starts[ask] <= at <= window.ends[ask] + window.AFTER:
             lines[ask].append((at, line))
-    for _, state in window.watch(states):
-        mark = (state.get("happened") or {}).get("forgot_us")
-        if mark != forgets[-1]:
-            forgets.append(mark)
+
+    def marked():
+        for at, state in states:
+            mark = (state.get("happened") or {}).get("forgot_us")
+            if mark != forgets[-1]:
+                forgets.append(mark)
+            yield at, state
+
+    # Which ends are missed the score itself says, so that none it passed by a part or by its line's answer is among them.
+    world_true.held(todo, marked(), window=window)
+    lost = set(window.missed)
     table, rows = collections.Counter(), []
     for ask, at in sorted(window.ends.items(), key=lambda one: one[1]):
         window.missed = [ask]
         (_, found, _), = window.counts()
-        had = {"never through 10 s": "never", "incomplete record": "can't say"}.get(found, "yes")
+        had = "yes" if ask not in lost else {"never through 10 s": "never", "incomplete record": "can't say"}.get(found, "late or early")
         line, body, began = lines.get(ask), ends[ask], window.starts.get(ask)
         sort = told(line[-1][1]) if line else ("no start on record" if began is None else "never told", "")
         table[sort[0], sort[1], had] += 1
@@ -67,13 +75,13 @@ def test():
     t = 1_767_000_000_000
     end = lambda n, at, **more: (t + at, {"id": f"d-{n}", "cause": "l-1", "kind": "speech", "what": "talk", "status": "done", "heard": 9, **more})
     begun = lambda n, at: end(n, at, status="started")
-    said = collections.defaultdict(list, {"act/progress": [begun(1, 1_000), end(1, 5_000), begun(2, 5_500), end(2, 6_000), begun(3, 6_500), end(3, 7_000), end(4, 8_000, heard=0), begun(5, 40_000), end(5, 42_000), begun(6, 60_000), end(6, 62_000), end(7, 63_000)],
+    said = collections.defaultdict(list, {"act/progress": [begun(1, 1_000), end(1, 5_000), begun(2, 5_500), end(2, 6_000), begun(3, 6_500), end(3, 7_000), end(4, 8_000, heard=0), begun(5, 40_000), end(5, 42_000), begun(6, 60_000), end(6, 62_000), end(7, 63_000), begun(8, 70_000), (t + 70_500, {"id": "d-8-1", "cause": "d-8", "kind": "speech", "what": "say", "status": "started"}), end(8, 72_000)],
                                           "voice/line": [(t + 900, {"ask": "d-3", "text": "before it began"}), (t + 4_999, {"ask": "d-1", "text": "x", "by": "lamp", "answers": "l-1"}), (t + 6_001, {"ask": "d-2", "text": "secret", "by": "lamp", "private_read": True}), (t + 62_000, {"ask": "d-6", "text": "x"})]})
     has = lambda *asks: {"happened": {"forgot_us": 1, "entries": [{"ref": ask, "said": {"text": "x"}} for ask in asks]}}
     # d-5: a hole of a second in its stretch. d-6: its words stood there only before it began, and a sibling's meanwhile.
-    states = [(t + n * 500, has(*["d-1"] * (n >= 10), *["d-6"] * (n < 100), *["d-9"] * (n > 100))) for n in range(180) if n != 90]
+    states = [(t + n * 500, has(*["d-1"] * (n >= 10), *["d-6"] * (n < 100), *["d-9"] * (n > 100), *["d-8-1"] * (n >= 144))) for n in range(180) if n != 90]
     table, rows, forgets = follow(said, states)
-    assert table == {("with text", "answers, by lamp", "yes"): 1, ("with text", "by lamp, private_read", "never"): 1, ("never told", "", "never"): 1, ("never told", "", "can't say"): 1, ("with text", "", "never"): 1, ("no start on record", "", "can't say"): 1} and forgets == 0, table
+    assert table == {("with text", "answers, by lamp", "yes"): 1, ("with text", "by lamp, private_read", "never"): 1, ("never told", "", "never"): 1, ("never told", "", "can't say"): 1, ("with text", "", "never"): 1, ("no start on record", "", "can't say"): 1, ("never told", "", "yes"): 1} and forgets == 0, table
     print_ = "".join(rows)
     assert len(rows) == 5 and "6 bytes, +0.00 s" in rows[0] and "secret" not in print_ and "d-" not in print_ and "never told" in rows[1], rows
     show(table, rows, forgets)
