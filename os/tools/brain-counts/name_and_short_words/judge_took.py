@@ -7,7 +7,7 @@ for at, t, b in messages(sys.argv[1], ('hearing/line', 'call/verdict', 'voice/li
     if t == 'hearing/line':
         x = W.setdefault(b['line'], dict(at=at, w=[])); w = (b.get('words') or '').strip()
         if w: x['w'].append((bool(b.get('again')), w))
-    elif t == 'voice/line': lamp.append((at, (b.get('words') or '')[:160]))
+    elif t == 'voice/line': lamp.append((at, (b.get('text') or b.get('words') or '')[:160]))
     elif b.get('settled') and b['line'] not in V: V[b['line']] = (at, b['called'].get('open'), b['called'].get('why'))
 def words(x):
     a = [w for g, w in x['w'] if g]; return (' '.join(a) if a else ' '.join(w for g, w in x['w']))[:420]
