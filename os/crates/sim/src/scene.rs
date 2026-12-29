@@ -1235,8 +1235,11 @@ impl Out {
 
 /// The body's two publishers: `body/joint_states`, `body/limits`.
 fn body_publishers(bus: &Bus) -> io::Result<(Publisher, Publisher)> {
+    let mut joints =
+        stamped(bus.publisher_declared(JointState::TOPIC, &JointState::declaration(), "body"))?;
+    joints.expires_after(Some(JOINTS_LAST));
     Ok((
-        stamped(bus.publisher_declared(JointState::TOPIC, &JointState::declaration(), "body"))?,
+        joints,
         stamped(bus.publisher_declared(BodyLimits::TOPIC, &BodyLimits::declaration(), "body"))?,
     ))
 }
@@ -1329,6 +1332,9 @@ impl RealBody {
 /// How long the CLI waits, in real time, between declaring every topic and
 /// the first look: what a recorder that finds topics as they come needs.
 pub const WARMUP: Duration = Duration::from_secs(2);
+
+/// How long a word of the joints is good, as `pai-body` says it with each (`pai_body::bus_out::LASTS`): a reader that keeps the last one needs it.
+const JOINTS_LAST: Duration = Duration::from_secs(1);
 
 /// How often `body/limits` is said again, as `pai-body` says it.
 const LIMITS_EVERY: Duration = Duration::from_secs(10);
@@ -3097,6 +3103,15 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    /// The joints as the real `pai-body` says them: with no clock in the header, and good for a second.
+    fn real_joints(host: &Bus) -> Publisher {
+        let mut joints = host
+            .publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
+            .unwrap();
+        joints.expires_after(Some(JOINTS_LAST));
+        joints
+    }
+
     /// Someone with a place in the room is seen from where the base points: at the right as they come in, in the middle once it
     /// has turned to them, and on the other side when it has turned past.
     #[test]
@@ -3108,7 +3123,7 @@ mod tests {
         let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
         let bus = clock.bus(&dir.join("bus")).unwrap();
         let host = Bus::new(dir.join("bus")).unwrap();
-        let (mut joints, _limits) = body_publishers(&host).unwrap();
+        let mut joints = real_joints(&host);
         let options = Options {
             real_body: Some(host),
             ..Options::default()
@@ -3730,7 +3745,8 @@ mod tests {
             let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
             let bus = clock.bus(&dir.join("bus")).unwrap();
             let host = Bus::new(dir.join("bus")).unwrap();
-            let (mut joints, mut said_limits) = body_publishers(&host).unwrap();
+            let (mut joints, (_, mut said_limits)) =
+                (real_joints(&host), body_publishers(&host).unwrap());
             said_limits
                 .publish_json(pai_ipc::monotonic_us(), &limits())
                 .unwrap();
@@ -3744,25 +3760,36 @@ mod tests {
                 real_body: Some(host),
                 ..Options::default()
             };
-            play_with(&parse(scene).unwrap(), &clock, &bus, &options, |_| {
-                joints
-                    .publish_json(pai_ipc::monotonic_us(), &pose(true))
-                    .unwrap();
-                true
-            })
-            .unwrap();
             let on_the_scene = |from: &mut Subscriber| {
                 std::iter::from_fn(|| from.recv(Duration::ZERO).unwrap())
                     .filter(|message| message.header.clock.as_deref() == Some(BOOT_ID))
                     .collect::<Vec<_>>()
             };
-            let poses = on_the_scene(&mut poses);
+            // Read as it goes: the first ones are past their second by the end of the scene.
+            let mut heard = Vec::new();
+            play_with(&parse(scene).unwrap(), &clock, &bus, &options, |at| {
+                // The body's stamp counts from its own start.
+                joints
+                    .publish_json(1 + at.as_micros() as u64, &pose(true))
+                    .unwrap();
+                heard.extend(on_the_scene(&mut poses));
+                true
+            })
+            .unwrap();
+            heard.extend(on_the_scene(&mut poses));
+            let poses = heard;
             let stands = |message: &pai_bus::Message| {
                 message.parse::<JointState>().unwrap().position == pose(true).position
             };
             assert!(poses.len() >= 8, "{} poses", poses.len());
             assert!(poses.iter().all(|pose| stands(pose) == passed_on));
             assert!(poses.iter().all(|pose| pose.header.at_us <= 3_000_000));
+            // Good for as long as the real body's: `pai-thought` waits only while its last word is.
+            assert!(
+                poses
+                    .iter()
+                    .all(|pose| pose.header.expires_ms == Some(1_000))
+            );
             assert_eq!(on_the_scene(&mut heard_limits).len(), 1);
             let _ = fs::remove_dir_all(&dir);
         }
