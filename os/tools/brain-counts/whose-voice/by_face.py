@@ -45,16 +45,50 @@ def rows(names, since, until):
                     yield at, topic, body, tie
 
 
-def read(names, since=0, until=1 << 60):
-    looks, lines, faces, reads, ties, soonest, bad = [], {}, [], {}, [], [], 0
-    for row in rows(names, since, until):
+def runs(zeros):
+    """When the lamp's own clock was at zero, in Unix us, once for each time it began: a restart sets it back, by hours. What lies within a minute is one."""
+    out = []
+    for zero in sorted(zeros):
+        if out and zero - out[-1][-1] < 60_000_000:
+            out[-1].append(zero)
+        else:
+            out.append([zero])
+    return out
+
+
+def parts(names, since=0, until=1 << 60):
+    """The day, each run of the lamp by itself, as the numbers of faces and voices may begin anew with it (the power cut of 29 December, 10:04)."""
+    all_ = list(rows(names, since, until))
+    ties = [row[3] for row in all_ if row and row[3] is not None and row[1] == LINE]
+    soonest = [row[0] * 1_000 - row[2]["at_us"] for row in all_ if row and row[3] is None and row[1] == VERDICT and row[2].get("at_us")]
+    if not ties and not soonest:
+        sys.exit("no stamp of the lamp's clock in it, so nothing can be said")
+    # With headers any of them; else what came soonest behind its own stamp.
+    began = [run[len(run) // 2] if ties else run[0] for run in runs(ties or soonest)]
+    # A row is of the run that had begun by then; one from before the first is that one's too.
+    of = lambda row: max(0, bisect.bisect_right(began, row[0] * 1_000) - 1) if row else 0
+    return [read([row for row in all_ if of(row) == n], offset) for n, offset in enumerate(began)]
+
+
+def added(all_):
+    """Each run counted by itself, and added up."""
+    said, sums, unresolved = [], {}, 0
+    for looks, lines, faces, reads, offset, _ in all_:
+        more, pairs, left = count(looks, lines, faces, reads, offset)
+        said, unresolved = said + more, unresolved + left
+        for how, one in pairs.items():
+            sums[how] = {key: [a + b for a, b in zip(sums[how][key], value)] if isinstance(value, list) else sums[how][key] + value for key, value in one.items()} if how in sums else one
+    return said, sums, unresolved
+
+
+def read(rows_, offset):
+    looks, lines, faces, reads, bad = [], {}, [], {}, 0
+    for row in rows_:
         if row is None:
             bad += 1
             continue
-        at, topic, body, tie = row
+        at, topic, body, _ = row
         if topic == LINE:
-            if tie is not None:
-                ties.append(tie)
             if body.get("final") and body.get("words") and (body.get("sound") or {}).get("for_ms"):
                 line = lines.setdefault(body["line"], dict(voice=None))
                 line.update(since=body["start_us"], ms=body["sound"]["for_ms"])
@@ -70,19 +104,12 @@ def read(names, since=0, until=1 << 60):
                 if lips and lips.get("fit") is not None:
                     # Said again with every look until the next is read: a second counts once.
                     reads[face["id"], lips["end_us"]] = lips["fit"]
-        elif topic == VERDICT:
-            if tie is None and body.get("at_us"):
-                soonest.append(at * 1_000 - body["at_us"])
-        else:
+        elif topic == WORLD:
             for one in body.get("people") or []:
                 # `track` and `ids` go on for whoever sits down where another has just been; their very face doesn't (0.270).
                 very = one.get("face") or {}
                 for name in very.get("ids") or []:
                     faces.append((name, at, str(very["n"])))
-    if not ties and not soonest:
-        sys.exit("no stamp of the lamp's clock in it, so nothing can be said")
-    # With headers any of them; else what came soonest behind its own stamp.
-    offset = sorted(ties)[len(ties) // 2] if ties else min(soonest)
     looks.sort(key=lambda look: look[0])
     return looks, {name: line for name, line in lines.items() if line.get("ms", 0) >= 1_000}, sorted(faces), reads, offset, bad
 
@@ -160,12 +187,20 @@ def show(said, pairs, unresolved, bad):
 def test():
     clock = 1_798_500_000_000_000
 
-    def day(wrong, headers, short=0, swap=False, lips=None, again=None):
+    def day(wrong, headers, short=0, swap=False, lips=None, again=None, cut=0):
         """Two people in turns, a line each ten seconds, thirty each; `wrong` lines of the first have the other's number. Every fifth line's number comes only with its better reading."""
         out = []
 
+        def back(body):
+            """As the lamp tells it whose clock began anew at `cut`."""
+            if isinstance(body, dict):
+                return {key: value - cut if key in ("start_us", "end_us", "at_us") else back(value) for key, value in body.items()}
+            return [back(one) for one in body] if isinstance(body, list) else body
+
         def put(us, topic, body):
             at = (clock + us) // 1_000
+            if cut and us > cut:
+                us, body = us - cut, back(body)
             out.append(json.dumps(dict(header=dict(topic=topic, at_us=us, at_unix_ms=at), payload_b64=base64.b64encode(json.dumps(body).encode()).decode()) if headers else dict(t=topic, at=at, b=body)))
         face = lambda name, fit, end: dict(id=name, ymin=0.2, ymax=0.5, **({} if fit is None else dict(speaking=dict(lips=dict(end_us=end, fit=fit)))))
         # The world tells once a second. In the first one's place sits, all day, one track; `swap` gives it to a new face half way.
@@ -193,14 +228,18 @@ def test():
         put(since + 3_000_000, LINE, dict(line="tv", final=True, words="x", start_us=since, sound=dict(for_ms=2_000, voice=33)))
         with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as file:
             file.write("\n".join(out) + "\n")
-        *all_, bad = read([file.name])
-        return show(*count(*all_), bad), count(*all_)
+        all_ = parts([file.name])
+        assert len(all_) == 1 + bool(cut)
+        return show(*added(all_), sum(part[-1] for part in all_)), added(all_)
     for headers in (False, True):
         says, (said, pairs, unresolved) = day(0, headers)
         assert says == ("HELD", "HELD") and pairs["lips"]["kept"] == [58, 58], pairs
         assert pairs["any"]["kept"] == [58, 59], "the one out of view counts against it, where no lips are asked"
         assert all(line["voice"] for line in said), "a number that came later counts"
         assert pairs["short"]["kept"] == [0, 0] and unresolved == 0
+        # The lamp loses its power half way, and its clock begins at nothing: no line is lost, and no pair goes across it.
+        says, (said, pairs, _) = day(0, headers, cut=305_000_000)
+        assert len(said) == 61 and sum(line["lips"] for line in said) == 60 and pairs["lips"]["kept"] == [56, 56], pairs
         says, (_, pairs, _) = day(8, headers)
         assert says == ("HELD", "MISSED") and pairs["lips"]["kept"] == [57, 58], pairs
     says, (_, pairs, _) = day(0, False, short=20)
@@ -226,8 +265,10 @@ def main():
     asked.add_argument("--day"), asked.add_argument("--from", dest="since"), asked.add_argument("--to", dest="until")
     args = asked.parse_args()
     ms = lambda clock: int(datetime.datetime.fromisoformat(f"{args.day} {clock}").replace(tzinfo=ZONE).timestamp() * 1_000)
-    *all_, bad = read(args.files, ms(args.since or "00:00") if args.day else 0, ms(args.until or "23:59") if args.day else 1 << 60)
-    show(*count(*all_), bad)
+    all_ = parts(args.files, ms(args.since or "00:00") if args.day else 0, ms(args.until or "23:59") if args.day else 1 << 60)
+    if len(all_) > 1:
+        print(f"The lamp began anew {len(all_) - 1} time(s) in it; each run is counted by itself.")
+    show(*added(all_), sum(part[-1] for part in all_))
 
 
 if __name__ == "__main__":
