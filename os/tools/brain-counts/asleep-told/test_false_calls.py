@@ -1,0 +1,19 @@
+"""python3 test_false_calls.py: made-up lines."""
+from false_calls import KINDS, judged
+
+S = 1_000_000
+name = lambda s, score: (s * 1000, int(s * S), "name/heard", {"score": score, "ago_ms": 0, "hearing": int(s * S)})
+line = lambda start, s, words, final=True, id_=None: (s * 1000, s * S, "hearing/line", {"line": id_ or f"l-{start}", "final": final, "start_us": start * S, "words": words})
+says = lambda start, s, open_, settled, why="name": (s * 1000, s * S, "call/verdict", {"line": f"l-{start}", "settled": settled, "called": {"open": open_, "why": why}})
+
+talk = [name(10, 0.97), line(10, 11, "that", False), says(10, 11, True, False), line(10, 15, "that lamp there is new"), says(10, 16, False, True)]
+assert judged(talk) == [(11_000, 5.0, 0.97, KINDS[1], False)]
+call = [name(20, 0.92), line(20, 21, None, False), says(20, 21, True, False), line(20, 23, "Hey Lamp, hello"), says(20, 24, True, True)]
+assert judged(talk + call)[1] == (21_000, 3.0, 0.92, KINDS[0], True)
+assert judged([line(30, 31, "a", False), says(30, 31, True, False, "touched"), line(30, 32, "a b"), says(30, 33, False, True)]) == [], "a hand is no name"
+assert judged([line(40, 42, "hey lamp"), says(40, 43, True, True)]) == [], "never early: nobody was told anything wrong"
+assert judged([name(50, 0.9), line(50, 51, "x", False), says(50, 51, True, False), line(50, 52, None), says(50, 53, False, True), says(50, 54, True, True)])[0][1:] == (2.0, 0.9, KINDS[2], False), "the first settled word counts"
+assert judged([name(60, 0.9), line(60, 61, None, False), says(60, 61, True, False), line(60, 62, None), says(60, 63, False, True)])[0][3] == KINDS[3]
+back = [name(70, 0.9), line(70, 71, "x", False), says(70, 71, True, False), says(70, 73, False, False), line(70, 78, "x"), says(70, 79, False, True)]
+assert judged(back)[0][1] == 2.0, "held until it was taken back, not until it was settled"
+print("it says what it should")

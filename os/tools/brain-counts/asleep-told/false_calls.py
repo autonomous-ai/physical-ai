@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""An awake lamp that took a sound for its name while somebody still spoke, and took it back once their words were there.
+
+    false_calls.py [--from HH:MM --to HH:MM] BUS...
+
+BUS as in `asleep_told.py`. Read are `call/verdict`, `hearing/line` and `name/heard`. A false call: its first verdicts say "called" by the name,
+not settled, and the settled one says it wasn't. Until then the lamp believes that somebody talks with it. Printed is how many an hour, for how
+long each held, how sure the sound was, and what stood in the line in its end: "Hey Lamp" and the like, "lamp" somewhere else, other words, or
+none. *Other words* may also be a real call that no reader could write; its sound can't tell. Beside them the calls by a sure sound that stayed calls. Prints the clock and numbers, never a word. Asks no model and writes nothing."""
+import argparse, collections, re, time
+from asleep_told import BEFORE_US, LAMP, SURE, rows
+from would_open import CALL
+
+KINDS = ("called in its words", "\"lamp\" in others' sentence", "other words", "no word, or not read")
+
+
+def kind(words):
+    return KINDS[0] if CALL.search(words) else KINDS[1] if LAMP.search(words) else KINDS[2] if words.strip() else KINDS[3]
+
+
+def judged(told):
+    """Each line that was taken for a call by its name's sound: when, for how many seconds, how sure, its kind, and whether it stayed one."""
+    lines, names, verdicts, end = {}, [], {}, []
+    for at, stamp, topic, body in told:
+        if topic == "name/heard" and body.get("score"):
+            began = (stamp or 0) - 1000 * body.get("ago_ms", 0)
+            names.append((min(body.get("hearing") or began, began), body["score"]))
+        elif topic == "hearing/line" and body.get("line"):
+            line = lines.setdefault(body["line"], {"start": body.get("start_us") or 0, "over": None, "words": ""})
+            line["words"] = body.get("words") or line["words"]
+            if body.get("final"):
+                line["over"] = line["over"] or stamp
+        elif topic == "call/verdict" and body.get("line"):
+            called = body.get("called") or {}
+            one = verdicts.setdefault(body["line"], {"early": None, "back": None, "done": False})
+            if one["done"]:
+                continue
+            if body.get("settled"):
+                one["done"] = True
+                if one["early"]:
+                    end.append((one["early"], ((one["back"] or at) - one["early"]) / 1000, body["line"], bool(called.get("open"))))
+            elif called.get("open") and called.get("why") == "name":
+                one["early"], one["back"] = one["early"] or at, None
+            elif one["early"] and not called.get("open"):
+                one["back"] = one["back"] or at
+    out = []
+    for at, seconds, which, stayed in end:
+        line = lines.get(which)
+        if line:
+            sure = max((score for first, score in names if line["start"] - BEFORE_US <= first <= (line["over"] or first)), default=0)
+            out.append((at, seconds, sure, kind(line["words"]), stayed))
+    return out
+
+
+def main():
+    parse = argparse.ArgumentParser()
+    parse.add_argument("--from", dest="since"), parse.add_argument("--to"), parse.add_argument("bus", nargs="+")
+    args = parse.parse_args()
+    clock = lambda at, form="%H:%M": time.strftime(form, time.localtime(at / 1000))
+    all_, hours = [], 0
+    for bus in args.bus:
+        told = [row for row in rows(bus) if (not args.since or clock(row[0]) >= args.since) and (not args.to or clock(row[0]) < args.to)]
+        seen = collections.Counter(topic for _, _, topic, _ in told)
+        where = "/".join(bus.split("/")[-2:])
+        missing = [topic for topic in ("call/verdict", "hearing/line", "name/heard") if not seen[topic]]
+        unstamped = sum(not stamp for _, stamp, topic, _ in told if topic in ("name/heard", "hearing/line"))
+        if missing or unstamped:
+            print(f"NOT COUNTED: {where}: " + (f"not in it: {', '.join(missing)}" if missing else f"no stamp in {unstamped} rows"))
+            continue
+        all_ += judged(told)
+        hours += (told[-1][0] - told[0][0]) / 3_600_000
+    if not hours:
+        raise SystemExit(2)
+    false = [one for one in all_ if not one[4]]
+    right = [one for one in all_ if one[4]]
+    print(f"{hours:.2f} hours; taken for a call by the sound while they spoke {len(all_)}: stayed one {len(right)}, taken back {len(false)}, {len(false) / hours:.1f} an hour")
+    if false:
+        long_ = sorted(one[1] for one in false)
+        print(f"each held {long_[len(long_) // 2]:.1f} s in the middle, {long_[-1]:.1f} s the longest, {sum(long_):.0f} s in all")
+        print("\n| in the line's words | taken back | the sound at 0.95 or more | stayed a call |\n|---|---:|---:|---:|")
+        for name in KINDS:
+            of = [one for one in false if one[3] == name]
+            print(f"| {name} | {len(of)} | {sum(one[2] >= 0.95 for one in of)} | {sum(one[3] == name for one in right)} |")
+        print("\n" + "\n".join(f"{clock(at, '%H:%M:%S')}  {seconds:5.1f} s  {sure:.2f}{'' if sure >= SURE else ' (less than sure)'}  {name}" for at, seconds, sure, name, _ in false))
+
+
+if __name__ == "__main__":
+    main()
