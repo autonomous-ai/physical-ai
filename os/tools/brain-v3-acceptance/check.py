@@ -4436,9 +4436,14 @@ def scene_thought_waited(messages, report, args, requests):
     answers = [m for m in on(messages, "voice/line") if ANSWERED_SINCE in (m.payload.get("text") or "").lower()]
     if not report.check(bool(answers), "answered", "he was answered" if answers else "his words got no answer"):
         return
-    turns = [m for m in on(messages, "act/turns") if m.payload.get("id") == remark and m.payload.get("turn") == "given"]
-    if not report.check(bool(turns) and turns[-1].n > answers[0].n, "case-waited", "the remark's turn came after the exchange"
-                        if turns and turns[-1].n > answers[0].n else "the remark had its turn before the exchange, or none: the scene's case never came"):
+    given = [m for m in on(messages, "act/turns") if m.payload.get("turn") == "given"]
+    turns = [m for m in given if m.payload.get("id") == remark]
+    # The answer ends and the next turn is given in the same instant, on two topics, and the recording may have either first. So turn
+    # is held against turn: one is given only when the one before it is over.
+    answer = [m for m in given if answers[0].payload.get("ask") and m.payload.get("id") == answers[0].payload["ask"]]
+    after = bool(turns) and bool(answer) and turns[-1].n > answer[0].n
+    if not report.check(after, "case-waited", "the remark's turn came after the exchange"
+                        if after else "the remark had its turn before the exchange, or none: the scene's case never came"):
         return
     # One asked before he had his answer can't be told of it.
     late = [one for one in requests or [] if one.get("scene_us") is None or one["scene_us"] >= answers[0].at_us]

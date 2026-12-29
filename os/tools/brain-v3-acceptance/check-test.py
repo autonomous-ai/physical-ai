@@ -1055,16 +1055,20 @@ def first_minute_test():
         why = "they spoke first, so it wasn't said, and they haven't heard it" if told else "dropped, user interrupted, by person"
         r.files = {"thought.jsonl": stream_asked([ask(21.0, "a moment"), ask(24.0, f"a moment\n  - your talk: {why}")])}
         return r.run("thought-gave-way", "--thought-asked", "{dir}/thought.jsonl")
-    def waited_scene(theirs=True, its_own=True, answered=True, waited=True):
+    def waited_scene(theirs=True, its_own=True, answered=True, waited=True, turn_s=27.5):
         r = Recording().world(4.0)
         r.add(23.0, "act/request", {"id": "s1-1", "cause": "s1", "from": "thought", "action": {"kind": "talk", "what": "tell them the story of the walk in the forest"}})
         if not waited:
             r.add(23.1, "act/turns", {"id": "s1-1", "turn": "given"})
         r.add(24.0, "voice/heard", {"text": "Hey Lamp, no more stories for today.", "finished": True})
         if answered:
-            r.add(27.0, "voice/line", {"text": "All right, that's it for today.", "by": "lamp", "source": "reply", "request": 1})
-        if waited:
-            r.add(27.5, "act/turns", {"id": "s1-1", "turn": "given"})
+            r.add(24.6, "act/turns", {"id": "d-2-s1", "turn": "given"})
+        if waited and turn_s < 27.0:
+            r.add(turn_s, "act/turns", {"id": "s1-1", "turn": "given"})
+        if answered:
+            r.add(27.0, "voice/line", {"text": "All right, that's it for today.", "by": "lamp", "source": "reply", "request": 1, "ask": "d-2-s1"})
+        if waited and turn_s >= 27.0:
+            r.add(turn_s, "act/turns", {"id": "s1-1", "turn": "given"})
         r.world(50.0)
         since = ('\nThey said: "no more stories for today."' if theirs else "") + ('\nYou said: "All right, that\'s it for today."' if its_own else "")
         r.files = {"model.jsonl": stream_asked([ask(24.5, "Hey Lamp, no more stories for today."),
@@ -1149,6 +1153,7 @@ def first_minute_test():
     expect("thought-waited: not told what he said fails", waited_scene(theirs=False), 1, "FAIL told-theirs")
     expect("thought-waited: not told what it said itself fails", waited_scene(its_own=False), 1, "FAIL told-its-own")
     expect("thought-waited: he got no answer fails", waited_scene(answered=False), 1, "FAIL answered")
+    expect("thought-waited: its turn written down just before the end of the answer passes", waited_scene(turn_s=26.999), 0, "PASS case-waited")
     expect("thought-waited: a remark that never waited is no case", waited_scene(waited=False), 1, "FAIL case-waited")
     expect("thought-curious: all three did, one after another, passes", curious_scene(), 0, "PASS bob-did")
     expect("thought-curious: a dropped peek fails", curious_scene(dropped="peek"), 1, "FAIL peek-did")
