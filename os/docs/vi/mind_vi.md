@@ -611,7 +611,7 @@ lượt cùng lúc, của ai trước và lượt chậm dừng khi nào là do 
 bản triển khai đó trong mã khởi động. Nhà cung cấp trả về JSON theo cấu trúc SearXNG
 và phải hủy truy vấn khi tác vụ bị bỏ. Dịch vụ áp dụng thời hạn và lọc kết quả cho mọi bên gọi.
 
-**Lần nhìn lại kết thúc ra sao** (`undone.rs`): với mỗi câu trả lời, nhật ký ghi người ta có trông vào câu trả lời đó không, và lần nhìn
+**Lần nhìn lại kết thúc ra sao** (`undone.rs`): câu trả lời đã chọn im lặng (`[quiet]`), và không làm gì hoặc chỉ dừng lại, thì không có lần nhìn lại nào: sau một tiếng "stop", lần nhìn lại đã xóa một lời nhắc mà không ai hay (30 tháng 12). Với mỗi câu trả lời, nhật ký ghi người ta có trông vào câu trả lời đó không, và lần nhìn
 lại đã kết thúc thế nào: nó gọi hàm nào (chỉ tên hàm), không còn gì để làm, có câu mới hơn, không kịp (3 giây), hay không có lần nhìn lại nào và vì sao.
 Câu "Xin lỗi! Thế này đỡ hơn chưa?" cũng được tính là trông vào: nó nói rằng đèn đã đổi gì đó.
 Việc lần nhìn lại đã làm thì không nói lại, trừ khi câu trả lời trước đó không có lời nào: lúc đó chưa ai nghe về việc ấy, nên đèn nói ra.
