@@ -104,12 +104,17 @@ pub(crate) fn told(
 
 /// The question whether they who said `they` count on it, having heard `lamp`, that the lamp did or does something.
 pub(crate) fn counts_on(they: &str, lamp: &str) -> Ask {
-    filled(COUNTS_ON, they, lamp)
+    filled("whether they count on the answer", COUNTS_ON, they, lamp)
 }
 
 /// The question whether the lamp, asked `they`, says in `lamp`, which tells what it found, that it looks once more.
 pub(crate) fn says_it_looks(they: &str, lamp: &str) -> Ask {
-    filled(SAYS_IT_LOOKS, they, lamp)
+    filled(
+        "whether it says that it looks again",
+        SAYS_IT_LOOKS,
+        they,
+        lamp,
+    )
 }
 
 /// What it is shown behind a yes to that: the words it `said`, that it has looked `times` by then, and that no other look has begun.
@@ -125,7 +130,7 @@ pub(crate) fn looked(times: usize, said: &str) -> [Value; 2] {
     ]
 }
 
-fn filled(question: &str, they: &str, lamp: &str) -> Ask {
+fn filled(what: &'static str, question: &str, they: &str, lamp: &str) -> Ask {
     let quoted = |words: &str| {
         let words = words.trim().replace('"', "'").replace(['\n', '\r'], " ");
         format!("\"{words}\"")
@@ -135,6 +140,8 @@ fn filled(question: &str, they: &str, lamp: &str) -> Ask {
     let text = before.replacen("{they}", &quoted(they), 1) + &quoted(lamp) + after.trim_end();
     Ask {
         messages: vec![json!({"role": "user", "content": text})],
+        // For the journal alone: who asks gives it up by the clock.
+        what,
         ..Ask::default()
     }
 }

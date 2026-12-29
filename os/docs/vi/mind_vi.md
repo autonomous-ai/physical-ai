@@ -383,7 +383,8 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
 | Một yêu cầu ở cửa chat | trọn vẹn trong 5 s, phần đầu tối đa 16 KiB, thân tối đa 256 KiB |
 
 Dòng nhật ký của mỗi câu cho biết nó kết thúc thế nào, lời đầu đi lúc nào và kết thúc lúc nào, tính
-bằng ms.
+bằng ms. Nếu câu trả lời không có lời nào, dòng đó cho biết mô hình đã chọn im lặng (`quiet was chosen`)
+hay không viết lời nào (`no word came`).
 
 ## Mô hình
 
@@ -401,7 +402,7 @@ nhất và phải đọc lại mọi thứ sau chỗ thay đổi đầu tiên: k
 lớn nhất. Không từ nào bị đổi hay chuyển chỗ, và `known from before` trong nhật ký cho biết tiết kiệm được bao nhiêu. Dịch vụ
 riêng của người dùng, vốn có thể từ chối thông điệp thứ hai, nhận nguyên một thông điệp.
 
-Nhật ký cũng cho biết một câu trả lời đã chờ gì trước lần hỏi mô hình đầu tiên (`Waits`): `pai-mind: waits for LINE: the talk begun 0 ms, the same request 0 ms, their answer 0 ms, the rest 3950 ms, not to be heard 1 ms`, mỗi lần chờ câu trả lời của một câu hỏi khác.
+Nhật ký cũng cho biết một câu trả lời đã chờ gì trước lần hỏi mô hình đầu tiên (`Waits`): `pai-mind: waits for LINE: the talk begun 0 ms, the same request 0 ms, their answer 0 ms, the rest 3950 ms, not to be heard 1 ms`, mỗi lần chờ câu trả lời của một câu hỏi khác. Với mỗi lần hỏi, nhật ký ghi khi nào câu trả lời bắt đầu và khi nào trọn vẹn (`begun at 1310 ms, whole at 1980 ms; by qwen/qwen4-35b-a3b (llm)`, sau cùng là mô hình đã trả lời và đường đi của nó, không bao giờ là địa chỉ): khoảng giữa là lúc mô hình viết; câu trả lời quá dài, hoặc kết thúc mà không nói vì sao, là `not whole`. Khi kết nối đứt, đứng yên, hoặc không còn ai chờ thì không có dòng này.
 
 **Máy chủ gần hơn của relay** (`relay/near`, hợp đồng [0.309](../contract/0.309.md), `pai_ipc::near`): khi
 `pai-cloud` báo relay có một máy chủ gần hơn cho mô hình trò chuyện, mô hình của đèn được hỏi ở đó, trên

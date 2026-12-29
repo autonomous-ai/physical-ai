@@ -24795,6 +24795,32 @@ async fn a_job_being_prepared_is_not_told_as_undone_behind_its_promise() {
     }
 }
 
+/// The journal tells an answer that chose to say nothing from one that never came to a word, and says nothing of any other.
+#[test]
+fn an_answer_without_a_word_says_whether_that_was_chosen() {
+    assert_eq!(no_word(ended::WHOLE, false, true), "; quiet was chosen");
+    assert_eq!(no_word(ended::WHOLE, false, false), "; no word came");
+    assert_eq!(no_word(ended::WHOLE, true, false), "");
+    assert_eq!(no_word(quiet::MODEL_FAILED, false, false), "");
+    // The questions the journal had no name for, with nothing else about them changed.
+    for (ask, what) in [
+        (
+            undone::counts_on("a", "b"),
+            "whether they count on the answer",
+        ),
+        (
+            undone::says_it_looks("a", "b"),
+            "whether it says that it looks again",
+        ),
+        (
+            a_no::question("a", "b", Duration::ZERO, "c"),
+            "what they said of a skill",
+        ),
+    ] {
+        assert_eq!((ask.what, ask.most, ask.messages.len()), (what, None, 1));
+    }
+}
+
 /// A look back sends the work after the person has heard the promise.
 /// A slow agent leaves the start open. A refusal still needs to be told.
 #[tokio::test]
