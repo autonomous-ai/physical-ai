@@ -17,7 +17,12 @@ def scored(run):
 without, with_it = (scored(run) for run in sys.argv[1:3])
 told = lambda one: one[1] not in ("not known", "unknown", "not heard")
 both = [name for name in without if name in with_it]
-print("played in both: %d, in one alone: %d" % (len(both), len(set(without) ^ set(with_it))))
+print("played in both: %d" % len(both))
+for which, one, other in (("without", without, with_it), ("with", with_it, without)):
+    if alone := [name for name in one if name not in other]:
+        print("only in the run %s: %s" % (which, ", ".join(alone)))
+    if blind := [name for name in one if one[name][1] in ("unknown", "not heard")]:
+        print("no evidence of the room or the words in the run %s, %d: %s" % (which, len(blind), ", ".join(blind)))
 print("right without %d, with %d; could be told it with: %d, in both runs: %d" % (
     sum(without[n][0] == "right" for n in both), sum(with_it[n][0] == "right" for n in both),
     sum(told(with_it[n]) for n in both), sum(told(with_it[n]) and told(without[n]) for n in both)))

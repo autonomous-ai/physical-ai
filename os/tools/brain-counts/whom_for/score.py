@@ -10,7 +10,10 @@ Apart, neither right nor wrong: `not heard`, no words of the last played line re
 Below the table: how many of the lines wanted as the lamp's could be told how long the last talk is over, by the room as their first words came
 (`talk_over_s` in `for_me.rs`). A case that couldn't says nothing about that fact. Then the same case by case, for side_by_side.py.
 """
-import collections, gzip, json, os, sys
+import bisect, collections, gzip, json, os, sys
+
+# How long a look at the room holds, as `WorldState::LASTS` has it (crates/msgs/src/world.rs): an older one is no evidence.
+ROOM_LASTS_MS = 3_000
 
 
 def rows(folder, name):
@@ -36,7 +39,7 @@ def talk_over_s(room):
 
 
 FIRST_ASKED = ("goes on", "answers it", "turns to a person")
-lines, settled, replies, speaking, opens, clock, room = {}, {}, collections.defaultdict(list), [], [], None, None
+lines, settled, replies, speaking, opens, clock, room, room_at = {}, {}, collections.defaultdict(list), [], [], None, None, None
 for one in rows(sys.argv[1], "bus.jsonl"):
     topic, at, body = one["t"], one["at"], one.get("b") or {}
     if topic == "hearing/line":
@@ -45,7 +48,7 @@ for one in rows(sys.argv[1], "bus.jsonl"):
         clock = gap if clock is None else min(clock, gap)
         line = lines.setdefault(body["line"], {"start_us": body["start_us"], "words": False})
         if body.get("words") and "over_s" not in line:
-            line["over_s"] = talk_over_s(room)
+            line["over_s"] = talk_over_s(room if room_at is not None and at - room_at <= ROOM_LASTS_MS else None)
         line["end"], line["words"] = at, line["words"] or bool(body.get("words"))
         line["for_ms"] = (body.get("sound") or {}).get("for_ms") or line.get("for_ms")
     elif topic == "call/verdict" and body.get("settled"):
@@ -53,19 +56,26 @@ for one in rows(sys.argv[1], "bus.jsonl"):
     elif topic == "voice/line" and body.get("source") == "reply":
         replies[body.get("answers")].append(at)
     elif topic == "world/state":
-        room = body
+        room, room_at = body, at
         opens.append((at, bool(body.get("conversation_open"))))
     elif topic == "voice/state":
         speaking.append((at, body.get("state") == "speaking"))
 
 
-def was(states, at):
-    return next((state for when, state in reversed(states) if when <= at), False)
+def was(states, at, lasts=None):
+    """The newest state at that time, or None where none is on record or it's older than it holds."""
+    place = bisect.bisect_right(states, at, key=lambda one: one[0])
+    when, state = states[place - 1] if place else (None, None)
+    return None if when is None or lasts is not None and at - when > lasts else state
 
 
 APART = ("not heard", "no verdict", "still speaking", "no talk to go on")
 table, told, facts, credited, by_case = collections.defaultdict(collections.Counter), [], [], [], []
-for case in rows(sys.argv[1], "cases.jsonl"):
+cases = list(rows(sys.argv[1], "cases.jsonl"))
+twice = [name for name, times in collections.Counter(case["id"] for case in cases).items() if times > 1]
+if twice:
+    sys.exit("played or written twice, so nothing is counted: " + ", ".join(twice))
+for case in cases:
     said = case["said"]
     part = said[1:] if case["kind"] in FIRST_ASKED else said
 
@@ -73,7 +83,7 @@ for case in rows(sys.argv[1], "cases.jsonl"):
         """The first question was answered, that very line of it, the answer was over, and the talk stood open as the second part began."""
         asked = [name for name, span in spoken.items() if over(span, first)]
         told = [at for name in asked for at in replies.get(name, []) if at < by]
-        return bool(told) and any(state and min(told) - 2000 < when < by for when, state in speaking) and was(opens, by)
+        return bool(told) and any(state and min(told) - 2000 < when < by for when, state in speaking) and was(opens, by, ROOM_LASTS_MS)
 
     # What was heard over these words, and not over those of the first question.
     over = lambda line, one: line["from"] < one["to"] - 200 and line["to"] > one["from"] + 200
