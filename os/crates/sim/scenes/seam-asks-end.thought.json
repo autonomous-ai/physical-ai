@@ -27,7 +27,7 @@
       "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: amused\nawareness: a knock\nthought: what that was\nhabits: nothing\naction selection: ask him\nlearning: nothing\nactions:\n- talk: ask what that knock was"
     },
     {
-      "when": "funny old day",
+      "when": ": sudden_sound",
       "first_ms": 300,
       "every_ms": 5,
       "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: amused\nawareness: he sighed about his day\nthought: what that was\nhabits: nothing\naction selection: a nod and a big move\nlearning: nothing\nactions:\n- act: nod\n- act: somersault"
