@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Does it get a word in when it should? Each thing the thinking wished to say by itself: was there room for it, and was it heard? No model is asked, nothing is written.
 
-    python3 -B a_word_in.py FILE_OR_FOLDER...
+    python3 -B a_word_in.py [--quiet SECONDS] FILE_OR_FOLDER...        # 3 s unless told; the bars are for 3 s
     python3 -B a_word_in.py --test
 
 FILE is a bus recording as restless.py reads it. It prints counts and seconds, and the lamp's own codes for why it kept quiet: no word, no id, no time of day.
@@ -30,6 +30,7 @@ import os
 import re
 import statistics
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kinds
@@ -115,7 +116,7 @@ def tell(found):
     a = [one for one in known if one["room"]]
     b = [one for one in fair if one["heard"] and one["began in"] != DARK]
     c = [one for one in a if set(one["codes"]) & KEPT]
-    print(f"{sum(one['wishes'] for one in out)} wishes to say something by itself, {len(out)} different matters: {sum(one['before'] for one in out)} said before in this visit, "
+    print(f"{sum(one['wishes'] for one in out)} wishes to say something by itself, {len(out)} different matters, a pause being {QUIET / 1000:g} s: {sum(one['before'] for one in out)} said before in this visit, "
           f"{sum(one['turned'] and not one['before'] for one in out)} wait until somebody turns to it, {len(dark)} where nobody can tell whether anybody was there, {len(known)} left.\n")
     lost = len(fair) and len(dark) > UNKNOWN * len(fair)
     result = {}
@@ -188,19 +189,31 @@ def test():
         return order(rows + [row for n in range(dark) for row in (*world(20_000_000 + n * 700_000, 20_000_000 + n * 700_000 + 70_000, visit=0, watching_s=None), ask(20_000_010 + n * 700_000, f"z{n}", letters[n] * 5))])
     assert [tell(many(*how))["a"] for how in ((2,), (3,), (2, 5), (2, 6))] == [(20, 18, "held"), (20, 17, "missed"), (20, 18, "held"), (20, 18, "not measured, too much not known")]
     assert tell(many(2))["c"][:2] == (2, 0)
+    # A longer pause asked for by the command, through a file as the bus writes it.
+    with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as file:
+        for at, topic, body in order([*world(0, 90_000, heard={"spoke_ms_ago": 5_000}), ask(1_000, "a", "whose umbrella"), *said(2_000, "a", "Whose umbrella?")]):
+            print(json.dumps({"t": topic, "at": at, "b": body}), file=file)
+        file.flush()
+        global QUIET
+        for argv, want in ((["--quiet", "8", file.name], (0, 0)), ([file.name], (1, 1))):
+            QUIET = 3_000
+            assert main(argv)["a"][:2] == want
     print("ok")
 
 
 def main(argv):
+    global QUIET
     if argv == ["--test"]:
         return test()
     if not argv:
         sys.exit(__doc__)
+    if argv[0] == "--quiet":
+        QUIET, argv = int(float(argv[1]) * 1000), argv[2:]
     files = [os.path.join(one, name) for one in argv if os.path.isdir(one) for name in sorted(os.listdir(one)) if ".jsonl" in name and not name.startswith("day.")] + [one for one in argv if os.path.isfile(one)]
     found = rows(files)
     if not any(topic == "act/request" for _, topic, _ in found) or not any(topic == "world/state" for _, topic, _ in found):
         sys.exit("no wish or no world in it: nothing is shown")
-    tell(found)
+    return tell(found)
 
 
 if __name__ == "__main__":
