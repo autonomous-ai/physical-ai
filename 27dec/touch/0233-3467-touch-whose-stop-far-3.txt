@@ -1,0 +1,18 @@
+in the whole record: 2325 rows of act/request, 14 stops of the gate's, 1158 rows of gate/hold. *With neither topic nothing below says anything*
+  20:10:05  `said`, a line's words; no word heard before it; a line open: yes; the mind had said: stop, by the sound so far, 10 ms before
+  20:12:25  `wait`, a word before any line; a word heard 2065 ms before it, 0.8049886; a line open: no; the mind had said: pause, by the sound so far, 13 ms before
+  20:14:23  `said`, a word before any line; a word heard 2206 ms before it, 0.96848166; a line open: no; the mind had said: stop, by the sound so far, 14 ms before
+  20:14:23  `said`, a word before any line; a word heard 2206 ms before it, 0.96848166; a line open: no; the mind had said: stop, by the sound so far, 14 ms before
+  20:18:31  `said`, a line's words; a word heard 275 ms before it, 0.83459157; a line open: yes; the mind had said: stop, by the sound so far, 9 ms before
+  20:21:22  `said`, a line's words; no word heard before it; a line open: yes; the mind had said: stop, by the sound so far, 16 ms before
+  20:22:28  `said`, a line's words; a word heard 368 ms before it, 0.77381253; a line open: yes; the mind had said: stop, by the sound so far, 3 ms before
+  20:22:53  `said`, a line's words; a word heard 515 ms before it, 0.77282727; a line open: yes; the mind had said: stop, by the sound so far, 12 ms before
+  20:23:24  `said`, a line's words; a word heard 575 ms before it, 0.83697855; a line open: yes; the mind had said: stop, by the sound so far, 19 ms before
+  20:24:46  `said`, a line's words; no word heard before it; a line open: yes; the mind had said: stop, by the sound so far, 7 ms before
+  20:25:50  `said`, a line's words; a word heard 1120 ms before it, 0.7928275; a line open: yes; the mind had said: stop, by the sound so far, 7 ms before
+  20:26:21  `said`, a line's words; no word heard before it; a line open: no; the mind had said: stop, for good, 9 ms before
+  20:26:45  `said`, a word before any line; a word heard 1714 ms before it, 0.77232254; a line open: no; the mind had said: stop, by the sound so far, 9 ms before
+  20:27:50  `said`, a line's words; no word heard before it; a line open: no; the mind had said: stop, for good, 5 ms before
+20:12:25  THE GATE, +401 ms: `wait`, a word before any line; a word that may be a stop 2065 ms before it, 0.8049886; a line open: no; the mind had said: pause, by the sound so far, 13 ms before
+20:19:46  no stop of the gate's; an end asked by: nobody on that topic
+20:26:44  THE GATE by its `gate/hold` alone, +1204 ms: a stop, by whom isn't in the record

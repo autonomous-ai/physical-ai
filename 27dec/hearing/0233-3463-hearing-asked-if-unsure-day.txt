@@ -1,0 +1,17 @@
+read: name/heard 1314, hearing/line 17002, call/verdict 7124
+216 hearings of the name at 0.6 and more in a line, 51 in none; 5.47 h recorded
+
+| others had spoken before it | hearings | lines | lines an hour | "lamp" read, called | read, not called | not read, called | **not read, not called** | on behind it, s: middle · longest |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0.9 and more, asked today | 53 | 49 | 9.0 | 2 | 2 | 21 | 24 | 3.7 · 61.1 |
+| 0.8 to 0.9 | 31 | 31 | 5.7 | 0 | 2 | 3 | 26 | 4.0 · 34.0 |
+| 0.6 to 0.8 | 84 | 74 | 13.5 | 1 | 1 | 4 | 68 | 3.0 · 76.9 |
+| **0.6 to 0.9, in a line with no sure one: new** | 96 | 83 | 15.2 | 1 | 1 | 5 | 76 | 2.9 · 47.5 |
+
+15.2 lines an hour more: MORE THAN 12, it isn't worth a count
+
+| it opens its line | hearings | "lamp" read | called |
+|---|---:|---:|---:|
+| 0.9 and more, asked today | 15 | 1 | 14 |
+| 0.8 to 0.9 | 8 | 0 | 0 |
+| 0.6 to 0.8 | 25 | 0 | 2 |

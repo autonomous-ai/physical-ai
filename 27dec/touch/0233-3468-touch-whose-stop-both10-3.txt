@@ -1,0 +1,3 @@
+in the whole record: 167 rows of act/request, 1 stops of the gate's, 447 rows of gate/hold. *With neither topic nothing below says anything*
+  00:14:09  `said`, a word before any line; a word heard 2419 ms before it, 0.8298454; a line open: no; the mind had said: stop, by the sound so far, 12 ms before
+00:14:09  THE GATE, +246 ms: `said`, a word before any line; a word that may be a stop 2419 ms before it, 0.8298454; a line open: no; the mind had said: stop, by the sound so far, 12 ms before

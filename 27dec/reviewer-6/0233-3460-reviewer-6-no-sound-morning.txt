@@ -1,0 +1,22 @@
+{'hearing/turn': 76211, 'hearing/line': 15191, 'call/pause': 9679, 'call/verdict': 6708}
+
+## every line: 3668 pauses
+
+| how it sounded | pauses | of 100 | words told after, ms: middle · nine in ten | within 300 ms | by whom it was read |
+|---|---:|---:|---:|---:|---|
+| it was there | 1482 | 40 | 424 · 693 | 0 | parakeet 1342, nova 140 |
+| they had gone on | 0 | 0 | - | 0 |  |
+| hardly any speech | 708 | 19 | 383 · 454 | 10 | parakeet 705, nova 3 |
+| overtaken | 9 | 0 | 366 · 437 | 2 | parakeet 8, nova 1 |
+| never told | 1469 | 40 | 368 · 411 | 101 | parakeet 1461, nova 8 |
+
+## lines for the lamp: 372 pauses
+
+| how it sounded | pauses | of 100 | words told after, ms: middle · nine in ten | within 300 ms | by whom it was read |
+|---|---:|---:|---:|---:|---|
+| it was there | 196 | 53 | 433 · 594 | 0 | parakeet 141, nova 55 |
+| they had gone on | 0 | 0 | - | 0 |  |
+| hardly any speech | 26 | 7 | 392 · 473 | 0 | parakeet 24, nova 2 |
+| overtaken | 8 | 2 | 368 · 437 | 1 | parakeet 8 |
+| never told | 142 | 38 | 370 · 404 | 6 | parakeet 138, nova 4 |
+

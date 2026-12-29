@@ -1,0 +1,49 @@
+WRONG      fresh-01 volume  Hey Lamp, I can hardly hear you. | volume: 35 -> 35 | nothing else
+           heard: 'Helen, I can hardly hear you. / (another line, 2 words)' · it said: ''
+           nothing asked for, or act/request isn't in the cases
+right      fresh-02 volume  Hey Lamp, now you're shouting at me. | volume: 35 -> 15 | nothing else
+           heard: "Hey Lamp, now you're shouting at me." · it said: "Oh — sorry. Was I too loud? I'll keep it low. "
+right      fresh-03 volume  Hey Lamp, that's still a bit much for me. | volume: 15 -> 10 | nothing else
+           heard: "Hey, Lamp. That's still a bit much for me." · it said: 'Oh — okay. Even lower, then. '
+right      fresh-04 volume  Hey Lamp, set your volume to sixty, please. | volume: 10 -> 60 | nothing else
+           heard: 'Hey, Lamp. Set your volume to 60, please.' · it said: 'Okay — sixty. Is that better? '
+right      fresh-05 pace    Hey Lamp, you talk too fast for me. | pace: normal -> slow | nothing else
+           heard: 'Hey, Lamp. You talk too fast for me.' · it said: "Oh — sorry. I'll slow down. "
+           came: set_setting.speech_speed done changed
+right      fresh-06 pace    Hey Lamp, is that your normal pace? | pace: slow -> slow | nothing else
+           heard: 'Hey, Lamp. Is that your normal pace?' · it said: 'Yeah — this is as slow as I go. Is it okay now? '
+           nothing asked for, or act/request isn't in the cases
+right      fresh-07 pace    Hey Lamp, that's too slow after all, talk like before. | pace: slow -> normal | nothing else
+           heard: "Hey, Lamp. That's too slow after all. Talk like before." · it said: 'Okay — back to how I was. '
+           came: set_setting.speech_speed done changed
+WRONG      fresh-08 light   Hey Lamp, it's rather dark in here. | level: 1 -> 1 | nothing else
+           heard: "Hey, Lamp. It's rather dark in here." · it said: " Yeah, it's dark.  Yeah, it's dark in here. My light's down as low as it goes — want me to turn it up a bit? "
+           asked by talk: {"kind": "light", "what": "dim"} · asked by thought: {"args": {"seconds": 60, "to": "brighter"}, "kind": "call", "what": "light"}
+WRONG      fresh-09 light   Hey Lamp, now it blinds me. | level: 1 -> 1 | nothing else
+           heard: 'Hey, Lamp. Now it blinds me. / (another line, 5 words) / (another line, 1 words) / (another line, 3 words)' · it said: "Oh — sorry! Too much. Let me bring it down a bit.  Hm — I'm already as dim as I go. That's my lowest. Maybe I'm just too close to your eyes? "
+           asked by thought: {"args": {"seconds": 30, "to": "off"}, "kind": "call", "what": "light"} · asked by attention: {"args": {"lasts_ms": 2000, "line": "382a4100804443f8-line-838", "why": "called"}, "kind": "body", "what": "look"}
+right      fresh-10 light   Hey Lamp, can you turn your light green? | colour: warm -> green | nothing else
+           heard: 'Hey Lamp, can you turn your light green?' · it said: 'Sure — green it is. '
+right      fresh-11 light   Hey Lamp, green doesn't suit you, go back to warm. | colour: green -> warm | nothing else
+           heard: "Hey, Lamp. Green doesn't suit you. Go back to warm." · it said: 'Ha — okay, warm again. '
+right      fresh-12 looking Hey Lamp, please don't watch what I do at my desk. | looking: on -> off | nothing else
+           heard: "Hey, Lamp. Please don't watch what I do at my desk." · it said: "Okay — I've stopped looking. I'll keep my eye to myself now. "
+right      fresh-13 looking Hey Lamp, it's fine, you can look at what I'm doing again. | looking: off -> on | nothing else
+           heard: "Hey, Lamp. It's fine. You can look at what I'm doing again." · it said: "Oh, okay. Back to looking, then.  / I'll look now and then to see if you're eating, drinking or slouching. I keep none of the pictures."
+right      fresh-14 habit   Hey Lamp, leave my back alone, no more posture tips. | posture: on -> off | nothing else
+           heard: '(another line, 4 words) / Hey Lamp, leave my back alone. No more posture tips.' · it said: "Okay — no more posture tips. I'll leave your back alone. "
+right      fresh-15 habit   Hey Lamp, are you still on about my posture? | posture: off -> off | nothing else
+           heard: 'Hey, Lamp. Are you still on about my posture?' · it said: "No, not any more. You told me to leave your back alone, so I've stopped — no more posture tips from me. "
+right      fresh-16 habit   Hey Lamp, do tell me when I slouch, please. | posture: off -> on | nothing else
+           heard: 'Hey, Lamp. Do tell me when I slouch, please.' · it said: "Oh — so you do want me to tell you? Okay, I'll say something when you slouch. "
+right      fresh-17 watch   Hey Lamp, I'm leaving my bag here, watch it for me. | watch: off -> on | nothing else
+           heard: "Hey, Lan. I'm leaving my bag here. Watch it for me." · it said: "Okay — I'll keep an eye on your bag and the desk while you're out, and I'll text you if anyone comes. Tell me when you're back. "
+right      fresh-18 watch   Hey Lamp, did anyone come near my bag? | watch: on -> on | nothing else
+           heard: 'Hey, Lamp. Did anyone come near my bed?' · it said: "Let me think — I've been watching your bag and the desk since you left it with me. Nobody's come near it that I saw.  Nobody's been at the lamp since you left your bag — just you, right here. I can't see your bed from my desk, though, so I couldn't tell you about that."
+right      fresh-19 watch   Hey Lamp, thanks for watching, I'm here again. | watch: on -> off | nothing else
+           heard: "Hey, Lamp. Thanks for watching. I'm here again." · it said: "You're back! Okay, I've stopped watching — your bag's all yours again. "
+right      fresh-20 watch   Hey Lamp, did anybody come by while I was out? | watch: off -> off | nothing else
+           heard: 'Hey, Lamp. Did anybody come by while I was out?' · it said: "Let me think — I've been watching your bag and the desk since you left it with me. Nobody's come near it that I saw. Nobody's been at the lamp since you left your bag — just you, right here. I can't see your bed from my desk, though, so I couldn't tell you about that.  And I've stopped watching now,"
+
+by how it stands: right 17, wrong 3, not known 0, not played 0 · of 20
+*Whether its words fit is read by a person, from the lines above.*
