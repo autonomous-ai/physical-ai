@@ -626,7 +626,8 @@ a model that isn't asked what its words left undone. `mind/decision` names who a
 **What its words left undone** (`undone.rs`): once an answer is out, the model is shown what it has done and does the rest it promised. Before
 that the model that thinks first is asked whether they count on the answer (`counts_on.md`): on "Shall I keep that?" nobody does, on "Let me
 look." they do, and on "Sorry! Is this better?" too, which says that something was changed. Only a yes brings the look. Where that one fails or has said neither within 3 s, the talk's own model is asked the same. With
-no yes or no from both the look is left out, as with a newer line, and the next line is told what was done. The journal says of each
+no yes or no from both the look is left out, as with a newer line, and the next line is told what was done. What a
+look did isn't told again, but where the answer had no word it is: nobody had heard of it. The journal says of each
 answer whether they count on it, and how its look ended: what it called, by our functions' names and with what was left out of it, nothing left
 to do, a newer line, not in time (3 s), or that there was none, and why.
 
