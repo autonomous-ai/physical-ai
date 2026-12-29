@@ -10,7 +10,9 @@ def one(p):
                 if '"gate/senses"' in h:
                     r=json.loads(l)
                     if r.get('t')!='gate/senses': continue
-                    b=r['b'];at=int(r['at']);last=at
+                    b=r['b'];at=int(r['at'])
+                    if last is not None and not 0<=at-last<=10_000: op=None  # a hole in the record: how long it stood open isn't known
+                    last=at
                     like=b.get('open') is True and b.get('why')=='like_its_name'
                     if like and op is None: op=at
                     if not like and op is not None:

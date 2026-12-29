@@ -44,6 +44,17 @@ class Counts(unittest.TestCase):
         self.assertEqual(self.of(day()), {})
         self.assertEqual(self.of(day() + ["9900 {\"topic\": \"world/state\"}{\"sig\n"]), {})
 
+    def test_a_hole_is_no_time_and_carries_nothing_over(self):
+        shift = lambda lines, ms: [f"{int(line.split(' ', 1)[0]) + ms} {line.split(' ', 1)[1]}" for line in lines]
+        lines = day(cannot=((9, "shut"),)) + shift(day(cannot=((4, "shut"),)), 900_000)
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "bus.jsonl")
+            open(path, "w").writelines(lines[25:] + lines[:25])  # and not in the order of their time
+            hours, out, when = ears_open.count(ears_open.rows(path, ("world/state", "gate/senses")))
+        self.assertEqual(out, {"shut": [2, 2, 1000]})
+        self.assertAlmostEqual(hours, 18 / 3600)
+        self.assertEqual([at for at, *_ in when], [9100, 904100])
+
     def test_what_nobody_says_is_no_shut_ear(self):
         self.assertEqual(self.of([row(0, "gate/senses", {"open": True}), row(100, "world/state", {}), row(1100, "world/state", {})]), {"nobody says": [1, 1, 1000]})
 
