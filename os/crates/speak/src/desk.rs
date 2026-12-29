@@ -134,7 +134,8 @@ struct Remark {
     over: bool,
 }
 
-/// Lines the desk keeps of those that leave an answer alone: more than are said while one is under way.
+/// Lines the desk keeps of those that are over, and of those that leave an answer alone: more than are said while one is
+/// under way.
 const LEAVES_KEPT: usize = 32;
 
 /// Whether `line`, which is over, leaves what `saying` answers alone.
@@ -167,6 +168,9 @@ pub struct Desk {
     unsettled: Vec<String>,
     /// Lines that are over, each with the older one whose answer it leaves alone, as the mind says: the newest last.
     leaves: Vec<(String, String)>,
+    /// The lines that are over and when each ended, as the ear says: the newest last. A verdict that isn't settled doesn't
+    /// tell it, and which of two lines is the newer one goes by that.
+    ends: Vec<(String, u64)>,
     /// No mind is there to say to whom a line was said.
     nobody_judges: bool,
     /// The newest line said to the lamp whose answer nobody has heard yet, and whether that is for good.
@@ -526,6 +530,11 @@ impl Desk {
             return;
         }
         self.talks.take_if(|talks| talks.line == turn.line);
+        if !self.ends.iter().any(|(line, _)| *line == turn.line) {
+            self.ends.push((turn.line.clone(), turn.since_us));
+            let old = self.ends.len().saturating_sub(LEAVES_KEPT);
+            self.ends.drain(..old);
+        }
         match turn.words {
             // Its words are still being read.
             None => {}
@@ -605,11 +614,16 @@ impl Desk {
     /// The answer to that line is owed. Each line is settled by itself, so one said earlier may be settled
     /// later: it doesn't take the place of a newer one, whose answer is the one the mind gives.
     fn owes(&mut self, verdict: &CallVerdict) {
+        let ended = |line: &str| {
+            self.ends
+                .iter()
+                .find(|(one, _)| one == line)
+                .map(|end| end.1)
+        };
+        let ended_us = verdict.ended_us.or_else(|| ended(&verdict.line));
         let newer = |owed: &Owed| {
-            let after = owed
-                .ended_us
-                .zip(verdict.ended_us)
-                .is_some_and(|(its, now)| its > now);
+            let its = owed.ended_us.or_else(|| ended(&owed.line));
+            let after = its.zip(ended_us).is_some_and(|(its, now)| its > now);
             // The newest line, which isn't over yet or was just said, is newer than any other.
             let newest = !owed.settled && self.newest.as_ref() == Some(&owed.line);
             owed.line != verdict.line && (after || newest)
@@ -618,7 +632,7 @@ impl Desk {
             self.owed = Some(Owed {
                 line: verdict.line.clone(),
                 settled: verdict.settled,
-                ended_us: verdict.ended_us,
+                ended_us,
             });
         }
     }
