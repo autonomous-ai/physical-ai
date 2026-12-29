@@ -17,10 +17,15 @@ bạn nhấp chuột hoặc nhấn phím, hãy làm việc đó trên máy tính
 
 Tác nhân do đèn khởi chạy trên máy tính của bạn được cho biết trong phần giới thiệu công việc rằng
 nó đang chạy trên chính máy tính đó, bằng tên bạn biết (tên đèn dùng để gọi
-máy, lấy từ `targets.names.json`). Nó làm việc trực tiếp trên máy đó, với tệp
-và ứng dụng của máy, và không tìm máy đó ở nơi khác hay qua Harness. Lời bạn
-nói vẫn là mục tiêu của công việc, không đổi. Tác nhân trên đám mây và tác nhân
-của chính đèn không nhận câu này. Trước đây, khi được nhờ "find Zorbat in Kitsu
+máy, lấy từ `targets.names.json`; nếu không có thì là `office` cho bí danh đó
+hoặc `computer N`, thêm ` 2` khi hai tên trùng nhau (`Name 2`)). Nó làm việc
+trực tiếp trên máy đó, với tệp và ứng dụng của máy, và không tìm máy đó ở nơi
+khác hay qua Harness; các máy khác bạn nhắc tới thì nó vẫn được dùng. Lời bạn
+nói vẫn là mục tiêu của công việc, không đổi. Câu này chỉ có trong công việc
+có phần giới thiệu (một `tasks/request` Start từ lời nói); prepare và confirm
+qua socket không thêm, câu trả lời gửi lại cho cùng tác nhân cũng không. Tác
+nhân trên đám mây, tác nhân của chính đèn, và công việc mà bí danh đích bị trỏ
+sang máy khác trong lúc chờ đều không nhận câu này. Trước đây, khi được nhờ "find Zorbat in Kitsu
 on the MK1 MacBook Pro", tác nhân đi tìm chiếc MacBook đó qua Harness trong khi
 đang chạy trên nó, rồi báo là không với tới được. Câu này nằm ở
 `handover::on_computer`, được đưa vào phần giới thiệu (`Occasion::prompt`) bởi `Engine::begin_launch`, nơi mọi lần
