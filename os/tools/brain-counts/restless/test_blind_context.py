@@ -77,6 +77,42 @@ class Context(unittest.TestCase):
         rows[-1][2]["people"] = [dict(here_s=0, near=False, visit=dict(id="far"))]
         self.assertEqual(sample(rows)[0], "no")
 
+    def test_first_open_look_in_a_tie(self):
+        rows = list(history())
+        at, topic, world = rows.pop()
+        rows.extend([(at, topic, dict(world, people_in_view=0, muted=True)),
+                     (at, topic, dict(world, people_in_view=1, people=[dict(near=True)])),
+                     (at, topic, dict(world, people_in_view=0))])
+        rows.insert(-3, ask(at - 10, "root"))
+        for mode in ("blind", "holder"):
+            line, = blind.render(rows, mode)
+            self.assertIn("in view 1, near 1", line)
+        rows[-2], rows[-1] = rows[-1], rows[-2]
+        self.assertIn("in view 0, near 0", blind.render(rows, "blind")[0])
+
+    def test_call_ends_between_two_looks_at_the_same_time(self):
+        at, topic, world = list(history())[-1]
+        rows = [ask(at - 10, "root"),
+                (at, "world/doing", dict(kind="on_a_call", sure=1)),
+                (at, topic, dict(world, people_in_view=0)),
+                (at, "world/doing", dict(kind="other")),
+                (at, topic, dict(world, people_in_view=1)),
+                (at, topic, dict(world, people_in_view=0))]
+        self.assertIn("in view 1,", blind.render(rows, "blind")[0])
+
+    def test_cache_uses_last_look_and_expires(self):
+        at, topic, world = list(history())[-1]
+        for delay, expected in [(1, "0"), (2999, "0"), (3000, "unknown")]:
+            rows = [(at, topic, dict(world, people_in_view=1)),
+                    (at, topic, dict(world, people_in_view=0)),
+                    ask(at + delay, "root")]
+            self.assertIn(f"in view {expected},", blind.render(rows, "blind")[0])
+
+    def test_missing_count_does_not_support_an_unseen_vote(self):
+        rows = list(history())
+        rows.insert(-1, ask(959_990, "root"))
+        self.assertIn("in view unknown,", blind.render(rows, "blind")[0])
+
     def test_own_retry_with_missing_request(self):
         rows = list(history())
         rows.extend([(959_991, "mind/decision", dict(cause_id="root-again-1", says=["speech"])),

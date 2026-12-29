@@ -9,6 +9,8 @@ Take every opening in Mirror's a. Neither delivery nor the reason for silence
 chooses the order. c is a subset revealed with the key. Never send --holder
 to a file, the counts service or an issue. Use the same frozen input each time.
 
+In view counts faces at the first opening. Only an explicit zero in a
+fresh snapshot supports an unseen vote. Off-camera listeners are possible.
 Arrival means a recorded start of desk presence or a new tracked stay near
 the lamp in the previous minute. It does not say the person is still there.
 Said before is a wording match in earlier recorded speech in the supplied
@@ -131,8 +133,17 @@ def render(rows, mode):
     if not cases:
         raise ValueError("no openings")
     times, worlds, lines, asks, children = [], [], [], {}, {}
+    openings = {m["room"] for m in cases if m["room"] >= m["first"]}
+    first_open = {}
+    phone = 0
     for at, topic, body in rows:
-        if topic == "world/state":
+        if topic == "world/doing":
+            # Same call state as mirror.matters, including changes within a ms.
+            phone = at if body.get("kind") == "on_a_call" and (body.get("sure") or 0) >= 0.5 else 0
+        elif topic == "world/state":
+            if at in openings and at not in first_open:
+                if mirror.room(body, phone and at - phone <= 3_000)[0] == mirror.ROOM:
+                    first_open[at] = len(times)
             times.append(at)
             worlds.append(body)
         elif topic == "voice/line":
@@ -152,15 +163,22 @@ def render(rows, mode):
             output.append(f"{n:02d}  {group}  {'heard' if m['heard'] else 'unheard'}")
             continue
         opening = max(m["first"], m["room"])
-        i = bisect_right(times, m["room"]) - 1
+        # Mirror takes the first eligible state after the request. Only its
+        # cached fallback takes the last state before the request.
+        if m["room"] < m["first"]:
+            i = bisect_right(times, m["room"]) - 1
+        else:
+            i = first_open[m["room"]]
         if i < 0 or times[i] != m["room"]:
             raise ValueError("missing state")
         world = worlds[i]
-        people = world.get("people") or []
-        visible = world.get("people_in_view", len(people))
-        visible = visible if type(visible) is int and visible >= 0 else "unknown"
-        near = sum(bool(p.get("near")) for p in people)
-        facing = sum(bool(p.get("facing")) for p in people)
+        visible = near = facing = "unknown"
+        count = world.get("people_in_view")
+        if opening - times[i] < WORLD_LASTS_MS and type(count) is int and count >= 0:
+            visible = count
+            people = world.get("people") or []
+            near = sum(bool(p.get("near")) for p in people)
+            facing = sum(bool(p.get("facing")) for p in people)
         came = arrival(times, worlds, i, opening)
         at, ask = max((asks[k] for k in sorted(m["asks"]) if asks[k][0] <= opening),
                       key=lambda pair: pair[0])
