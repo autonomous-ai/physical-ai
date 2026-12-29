@@ -15,6 +15,10 @@
 //!   pictures its tools gave it ([`PICTURES`]): nothing said or seen in one
 //!   task is there in the next, and runs go on side by side.
 //! - Done: the run's terminal event, or its status after a broken stream.
+//!   A session its turn still holds past the settle (`409
+//!   session_active_turn`) has its run asked to stop once (`POST
+//!   /v1/runs/{id}/stop`, the only cancel Hermes' API has), and is asked for
+//!   again when the run's end comes, else at the next start.
 //! - A drop (the gateway gone mid-run) ends the run at once with
 //!   [`crate::DROPPED`]; the same turn handed over again within [`STRAYS_FOR`]
 //!   gets that ended run back, so nothing is ever run twice.
@@ -501,6 +505,16 @@ impl Session {
     }
 
     fn follow(&mut self, run: RunId, session: String) {
+        self.spawn(run, session, follow::follow);
+    }
+
+    /// Run `id`'s thread, doing `work` for it.
+    fn spawn(
+        &mut self,
+        run: RunId,
+        session: String,
+        work: impl FnOnce(Ctx, RunId) + Send + 'static,
+    ) {
         self.followers
             .retain(|f| f.thread.as_ref().is_some_and(|t| !t.is_finished()));
         let stop = Arc::new(AtomicBool::new(false));
@@ -522,7 +536,7 @@ impl Session {
         let id = run.clone();
         let thread = std::thread::Builder::new()
             .name("hermes-run".to_owned())
-            .spawn(move || follow::follow(ctx, id))
+            .spawn(move || work(ctx, id))
             .expect("spawn a run thread");
         self.followers.push(Follower {
             run,
@@ -534,14 +548,17 @@ impl Session {
 
     /// Deletes the sessions left behind: every one the file names that no
     /// run's thread has. One whose hand-over was never confirmed stays in
-    /// the file: its run may still make it. One a dead gateway's turn
-    /// still holds stays too, for the next look.
+    /// the file: its run may still make it. One the gateway being gone left
+    /// is asked for at the next look. One a turn still holds is never asked
+    /// for at a look again: its run of this start is asked to stop and its
+    /// delete asked again at the run's end ([`follow::let_go`]); one from an
+    /// earlier start waits for the next start.
     fn clear_left(&mut self) -> Result<(), Error> {
         for id in self.sessions.held() {
             let followed = |f: &Follower| {
                 f.session == id && f.thread.as_ref().is_some_and(|t| !t.is_finished())
             };
-            if self.followers.iter().any(followed) {
+            if self.followers.iter().any(followed) || self.sessions.was_refused(&id) {
                 continue;
             }
             match sessions::delete(
@@ -553,7 +570,17 @@ impl Session {
             ) {
                 Ok(()) if self.unconfirmed.values().any(|key| *key == id) => {}
                 Ok(()) => self.sessions.gone(&id),
-                Err(Kept::Busy(why)) => self.log(&format!("session {id} not deleted yet: {why}")),
+                Err(Kept::Busy(why)) => match self.sessions.run_of(&id) {
+                    Some(run) => {
+                        self.spawn(run, id, move |ctx, run| follow::let_go(&ctx, &run, &why));
+                    }
+                    None => {
+                        self.sessions.refused(&id);
+                        self.log(&format!(
+                            "session {id} not deleted yet: {why}; tried again at the next start"
+                        ));
+                    }
+                },
                 Err(Kept::Failed(e)) => return Err(Self::lost(e)),
             }
         }
@@ -698,6 +725,7 @@ impl AgentSession for Session {
             .lock()
             .runs
             .register(run.clone(), &turn.task_id, &turn.message, turn.kind);
+        self.sessions.ran(&key, &run);
         self.follow(run.clone(), key.clone());
         self.log(&format!(
             "task {} handed over as {} (key {key}{})",
