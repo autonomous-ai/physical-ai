@@ -35,6 +35,15 @@ KINDS = ("who is here", "who has left", "a full room", "what was said", "what wa
 WENT = {"done": ("did",), "failed": ("failed",), "stopped": ("cut", "dropped")}
 
 
+REST = ('idle', 'tilt_left', 'tilt_right', 'look_up', 'dip', 'settle')        # `REST_MOVES` of `pai-world`: its own small life at rest, which the world keeps no end of
+
+
+def left_out(said):
+    """The ends of moves that came of nothing, which are no case here: {which: how many}. The world leaves out the first kind alone, so the others have to be seen beside the count (Learn, 29 Dec)."""
+    ends = {body.get("id"): body for _, body in said["act/progress"] if body.get("status") in WENT and body.get("kind") == "move" and not body.get("cause")}
+    return collections.Counter("a rest move, over or cut" if body.get("status") != "failed" and str(body.get("what")).removeprefix("move.") in REST else f"another, {body['status']}" if str(body.get("what")).removeprefix("move.") not in REST else "a rest move, failed" for body in ends.values())
+
+
 def faces(body):
     seen = body.get("faces") or []
     tall = lambda one: (one.get("ymax") or 0) - (one.get("ymin") or 0)
@@ -288,6 +297,8 @@ def test():
     assert cases(collections.defaultdict(list, piece)) == []
     piece["act/turns"][0][1]["kind"] = "move"
     assert len(cases(collections.defaultdict(list, piece))) == 1
+    alone = {"act/progress": [(t, {"id": "m-1", "kind": "move", "what": "move." + REST[0], "status": "done"}), (t, {"id": "m-2", "kind": "move", "what": "move." + REST[0], "status": "failed"}), (t, {"id": "m-3", "kind": "move", "what": "move.x", "status": "done"}), (t, {"id": "m-4", "cause": "l-1", "kind": "move", "what": "move.x", "status": "done"})]}
+    assert left_out(collections.defaultdict(list, alone)) == {"a rest move, over or cut": 1, "a rest move, failed": 1, "another, done": 1}
     partial = {"hearing/line": [(t + 900, {"line": "l-9", "words": "y"}), (t + 1_000, line)]}
     assert dict(held(cases(collections.defaultdict(list, partial)), only_id(words="y"))) == {"what was said": [None]}
     unsure = {"ymin": 0.1, "ymax": 0.15, "confidence": 0.5}
@@ -321,6 +332,7 @@ def main():
     for rows in said.values():
         rows.sort(key=lambda one: one[0])
     todo = cases(said)
+    print("Moves that came of nothing, left out of \"what was done\": " + (", ".join(f"{what} {n}" for what, n in left_out(said).most_common()) or "none") + ".")
     if not todo:
         sys.exit("no case in that time")
     show(f"{asked.day}, {asked.since} to {asked.until}", held(todo, ((when, body) for _, when, body in read([asked.bus], since, until, (WORLD,)))))
