@@ -1,0 +1,10 @@
+113 lines with a face turned to the lamp, 0 of them not over in there
+
+| | for the lamp | for somebody or nobody | nobody could tell |
+|---|---:|---:|---:|
+| words | 9 | 88 | 2 |
+| a person | 1 | 3 | 9 |
+| the lamp | 0 | 0 | 0 |
+| a noise | 0 | 0 | 1 |
+
+- of those that nobody could tell, a noise: 1 of 12: less than half
