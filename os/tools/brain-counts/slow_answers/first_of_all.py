@@ -29,13 +29,31 @@ import tempfile
 import slow as S
 
 WITHIN, LONGEST = 2_000, 15_000
+ANEW = 30_000        # ms: no message is told this much later than it was stamped, and no lamp is up again so soon
 ASKED_BY = ("thought", "talk")
 S.WANTED += ("act/request",)
 
 
+def boots(told):
+    """The record cut where the lamp began anew: its clock starts from nothing there, and ids may come again (the power cut of 29 Dec, 10:04)."""
+    told, parts, last = sorted(told, key=lambda one: one[0]), [[]], None
+    for one in told:
+        at, topic, body = one
+        if topic in ("call/verdict", "act/progress") and body.get("at_us"):
+            began = at - body["at_us"] / 1000
+            if last is not None and abs(began - last) > ANEW:
+                parts.append([])
+            last = began
+        parts[-1].append(one)
+    return parts
+
+
 def firsts(told):
+    return [one for part in boots(told) for one in of_one_boot(part)]
+
+
+def of_one_boot(told):
     """Of each line for the lamp: when its words ended, and ms to the first word, move and light, None for one that didn't come."""
-    told = sorted(told, key=lambda one: one[0])
     clocks = [(at, at * 1000 - body["at_us"]) for at, topic, body in told if topic in ("call/verdict", "act/progress") and body.get("at_us")]
     times = [at for at, _ in clocks]
 
@@ -112,6 +130,13 @@ def test():
         with open(name, "w") as file:
             file.write("\n".join(json.dumps(one) for one in rows))
         out = firsts(list(S.rows(name)))
+    # The lamp begins anew: the same names, its clock from nothing.
+    anew = [{**one, "at": one["at"] + 3_600_000} for one in rows]
+    with tempfile.TemporaryDirectory() as folder:
+        name = os.path.join(folder, "bus.jsonl")
+        with open(name, "w") as file:
+            file.write("\n".join(json.dumps(one) for one in rows + anew))
+        assert firsts(list(S.rows(name))) == out + out
     first = [min((round(ms) for ms in one.values() if ms is not None), default=None) for one in out]
     assert first == [900, 2_600, None, 1_500, 1_000], out
     assert show(out).startswith("not shown") and show(out[:1] * 30) == "held" and show(out[:1] * 26 + out[2:3] * 4) == "missed"
