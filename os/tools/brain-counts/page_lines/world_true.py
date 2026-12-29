@@ -16,6 +16,7 @@
 | after a forget | everything is forgotten, or one person | has no line with words from before |
 
 A face counts as `humans/faces/tracked` has it: 0.70 sure or a tenth of the picture tall; one that is neither may count or not. Where `world/state` wasn't recorded nothing is a case.
+**An occasion** is what makes a kind count, ten of them (the PM's ruling, 8202193815): one talk, one coming and going. A new one begins where no case of the kind had come for a minute; for the ages and the air, which go on by themselves, with each ten minutes. The share stays that of the cases.
 For completed speech with zero letters played, an exact `self.last` match from 150 ms before the event through 500 ms after also counts.
 The subtotal includes only cases without an on-time match in `happened`. The remaining misses are split by letters played and whether the same end is in `self.last`. An absent count is unknown.
 A completed talk with letters played may be told under a different ask. A moment's mind/decision links the talk's id (cause_id) to its voice asks (says).
@@ -422,27 +423,46 @@ def held(todo, states, misses=None, speech=None, ages=None, credited=None, windo
     return out
 
 
-def show(name, found):
+ALONG = ("how long", "the air")        # what goes on by itself: a stretch of ten minutes is an occasion
+
+
+def occasions(kind, times):
+    """How many occasions the cases of a kind come from (the PM's ruling, 8202193815: ten make a kind). A new one where none had come for a minute, as `lost_where.py` has it; of what goes on by itself, each ten minutes of the clock."""
+    times = sorted(times)
+    return len({at // 600_000 for at in times}) if kind in ALONG else sum(n == 0 or at - times[n - 1] > 60_000 for n, at in enumerate(times))
+
+
+def by_kind(scored):
+    """`held` with each case under a key of its own, (kind, when, which), as `held` gives it by kind, and when each was."""
+    found, times = collections.defaultdict(list), collections.defaultdict(list)
+    for (what, when, _), got in scored.items():
+        found[what].extend(got)
+        times[what.split("|")[0]].extend([when] * len(got))
+    return found, times
+
+
+def show(name, found, times=None):
     never = collections.Counter({what.split("|")[1]: sum(one is None or one > HALF for one in got) for what, got in found.items() if "|" in what})
     joined = collections.defaultdict(list)
     for what, got in found.items():
         joined[what.split("|")[0]].extend(got)
     found = joined
-    print(f"\n## {name}\n\n| kind | cases | within half a second | of 100 | the middle, ms | nine in ten, ms | not within {WAITS / 1000:.1f} s |\n|---|---:|---:|---:|---:|---:|---:|")
+    print(f"\n## {name}\n\n| kind | cases | occasions | within half a second | of 100 | the middle, ms | nine in ten, ms | not within {WAITS / 1000:.1f} s |\n|---|---:|---:|---:|---:|---:|---:|---:|")
     all_, right_ = 0, 0
+    many = lambda kind: occasions(kind, times[kind]) if times is not None else "–"
     for kind in KINDS:
         got = found.get(kind) or []
         right = sum(one is not None and one <= HALF for one in got)
         came = sorted(one for one in got if one is not None)
         all_, right_ = all_ + len(got), right_ + right
         middle = (f"{came[len(came) // 2]} | {came[min(len(came) - 1, len(came) * 9 // 10)]}" if came else "– | –") if kind != "how long" else "– | –"
-        print(f"| {kind} | {len(got)} | {right} | {100 * right / len(got):.0f} | {middle} | {len(got) - len(came)} |" if got else f"| **{kind}** | **0** | – | – | – | – | – |")
+        print(f"| {kind} | {len(got)} | {many(kind)} | {right} | {100 * right / len(got):.0f} | {middle} | {len(got) - len(came)} |" if got else f"| **{kind}** | **0** | – | – | – | – | – | – |")
     if sum(never.values()):
         print("\n| an act's end the world hadn't in time: kind, how it ended, whose, of what | |\n|---|---:|")
         print("\n".join(f"| {what} | {n} |" for what, n in never.most_common(12) if n))
-    few = [kind for kind in KINDS if len(found.get(kind) or []) < 10]
+    few = [kind for kind in KINDS if (many(kind) if times is not None else len(found.get(kind) or [])) < 10]
     under = [kind for kind in KINDS if (got := found.get(kind)) and sum(one is not None and one <= HALF for one in got) < 0.9 * len(got)]
-    print(f"\n**{all_} cases on this lamp, {right_} right.** Under nine of ten: {', '.join(under) or 'none'}. Fewer than ten cases: {', '.join(few) or 'none'}.")
+    print(f"\n**{all_} cases on this lamp, {right_} right.** Under nine of ten: {', '.join(under) or 'none'}. Fewer than ten {"occasions" if times is not None else "cases"}: {', '.join(few) or 'none'}.")
 
 
 def show_misses(misses):
@@ -491,7 +511,15 @@ def test():
     import io
     with contextlib.redirect_stdout(io.StringIO()) as out:
         show("a test", found)
-    assert "who has left** | **0**" in out.getvalue() and "| what was done | 1 | 0 | 0 | 900 | 900 | 0 |" in out.getvalue(), out.getvalue()
+    assert "who has left** | **0**" in out.getvalue() and "| what was done | 1 | – | 0 | 0 | 900 | 900 | 0 |" in out.getvalue(), out.getvalue()
+    # Ten cases of one talk are one occasion; each case keeps its result whether it has a key of its own or not.
+    assert occasions("what was said", [t, t + 50_000, t + 110_000, t + 170_001, t + 500_000]) == 3 and occasions("the air", [t, t + 5_000, t + 600_000]) == 2 and occasions("what was said", []) == 0
+    rows = [(t + n * 100, world(n)) for n in range(1_300)]
+    alone, when = by_kind(held([((what, at, n), at, test) for n, (what, at, test) in enumerate(todo)], rows))
+    assert {what: sorted(got, key=str) for what, got in alone.items()} == {what: sorted(got, key=str) for what, got in held(todo, rows).items()} and {kind: len(got) for kind, got in when.items()} == dict(kinds)
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        show("a test", alone, when)
+    assert "| a full room | 2 | 1 | " in out.getvalue() and "Fewer than ten occasions: who is here" in out.getvalue(), out.getvalue()
     # Learn's, 29 December: a forget nobody carried out; a line that has only its id; dust of 0.0; two looks and then none; an answer that comes after a hole.
     old = {"happened": {"forgot_us": 5, "entries": [{"ref": "l-1", "at_us": 9, "heard": {"words": "x"}}]}}
     ten = [(t + n * 100, old) for n in range(50)]
@@ -699,7 +727,7 @@ def main():
     states = ((when, body) for _, when, body in read([asked.bus], since, until, (WORLD,)))
     credited = collections.Counter()
     window = SpeechWindow(todo, said["act/progress"])
-    show(f"{asked.day}, {asked.since} to {asked.until}", held(todo, states, misses, speech, ages, credited, window))
+    show(f"{asked.day}, {asked.since} to {asked.until}", *by_kind(held([((what, when, n), when, test) for n, (what, when, test) in enumerate(todo)], states, misses, speech, ages, credited, window)))
     print("\nWordless speech ends confirmed only by self.last within 500 ms, already included in what was done:", credited["wordless"])
     print("Talk ends confirmed only by mind/decision and an uncut said within 500 ms, already included in what was done:", credited["decision"])
     show_misses(misses)
