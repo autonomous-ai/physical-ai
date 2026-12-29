@@ -4,4 +4,6 @@
 
 `hands.py` is for the hours with people: was each hand on the pads or a button told, once, in order and at once, and did the stop it asks for follow? Tried on the 56 plays of `os/tools/touch-plays`, whose 439 hands are known: all found, each right, with the 40 stops of the 40 over its words. It can't know what a hand was meant as.
 
+`behind_words.py` asks of the mend that lets a hand end what the lamp was told to do: how often would a hand fall into a nod behind its last word, which it takes, and how often into the middle of a dance, which it gives?
+
 `what_else.py`, on `bus/touches-nobody-made`, asks the other question: what else happened just before such a touch.
