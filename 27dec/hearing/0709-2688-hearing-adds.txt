@@ -1,0 +1,9 @@
+
+| | asked | adds something | let through | has the word it hangs on | … of those held back |
+|---|---:|---:|---:|---:|---:|
+| said already | 30 | 30 | 11 | – | – |
+| came otherwise | 30 | 30 | 6 | 17 | 11 |
+| brings something | 24 | 24 | 8 | 14 | 11 |
+- said twice all the same, in case: 2 3 4 7 9 10 · held back though it had the word: brings-2 brings-3 brings-4 brings-5 brings-7 brings-8 came-1 came-10 came-2 came-3 came-6 came-7 came-8 came-9 · no yes and no no: 20
+
+**Missed: nothing is built.**
