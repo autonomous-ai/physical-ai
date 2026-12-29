@@ -2,6 +2,7 @@
 """Ten timers of three minutes, each set and then taken back, typed at the lamp (`gone10.json`): is each one gone, or only said to be?
 
     python3 -B gone.py FOLDER      a folder with the list's `cases.jsonl` (or `.gz`); no model
+    python3 -B gone.py --look FILE_OR_FOLDER...      any recording, {at, t, b} a line or cases, packed or not: how each timer in it left the list, by the same reading. To try that on something real; no bar
     python3 -B gone.py --test
 
 On 29 Dec, 7:09, the lamp read its list, said "the forty seconds is gone", called nothing, and it rang (#13080 8168891371). Our Qwen never did so in 100 lines (`looked.py`), so this asks the lamp's own talk.
@@ -51,37 +52,9 @@ def read(folder):
     played = {case["id"]: case for case in cases(folder)}
     mine = [(row["id"], sorted((one for one in played.get(row["id"], {}).get("events") or [] if isinstance(one.get("b"), dict)), key=lambda one: one["at"])) for row in LIST]
     events = sorted((one for _, its in mine for one in its), key=lambda one: one["at"])
-    due = {}
-    for one in events:
-        if one["t"] == "schedule/due":
-            for old in [one["b"].get("oldest"), *(one["b"].get("told") or [])]:
-                if old:
-                    due.setdefault(old["id"], one["at"])
-    lists = [(one["at"], ids) for one in events if (ids := whole_list(one)) is not None]
+    lists, due, dues, went = timers(events)
     # Both have to be told to the end: silence isn't an empty list, nor "nothing fell due".
-    seen_until = min(lists[-1][0] if lists else 0, max((one["at"] for one in events if one["t"] == "schedule/due"), default=0))
-    dues, seen, unseen, longs = [one["at"] for one in events if one["t"] == "schedule/due"], {}, {}, {}
-    for (at, ids), (before, _) in zip(lists, [(0, ()), *lists]):
-        for number in ids:
-            seen.setdefault(number, at)
-            unseen.setdefault(number, before)
-    for one in events:
-        for item in one["b"].get("items") or [] if one["t"] == "schedule/next" else []:
-            if item.get("due_unix_ms") and item.get("set_unix_ms"):
-                longs.setdefault(item["id"], item["due_unix_ms"] - item["set_unix_ms"])
-    def went(number, by):
-        """How one that stood in a list by then left it, by the last list with it and the first without: "ran out", "lost", or "?" where a hole lies over the end of its time (Rebrand, 8171915087: not by the end of the case)."""
-        if number in due:
-            return "ran out"
-        # Those of the first list were there before: nobody knows since when.
-        if number in lists[0][1]:
-            return "lost"
-        last = max(at for at, ids in lists if at <= by and number in ids)
-        gone = min(at for at, ids in lists if at > last)
-        if gone <= unseen[number] + longs.get(number, LONG_MS):
-            return "lost"
-        holed = gone - last > HOLE_MS or seen[number] - unseen[number] > HOLE_MS
-        return "?" if holed or any(last <= at <= gone + HOLE_MS for at in dues) else "ran out"
+    seen_until = min(lists[-1][0] if lists else 0, max(dues, default=0))
     out, before, last_set = [], None, 0
     for name, its in mine:
         here = [(one["at"], ids) for one in its if (ids := whole_list(one)) is not None]
@@ -112,6 +85,41 @@ def read(folder):
     return out, seen_until - last_set, len({one[2] for one in out} & set(due))
 
 
+def timers(events):
+    """The whole lists in order, when each timer fell due, when `schedule/due` was said, and how a timer left the lists."""
+    due = {}
+    for one in events:
+        if one["t"] == "schedule/due":
+            for old in [one["b"].get("oldest"), *(one["b"].get("told") or [])]:
+                if old:
+                    due.setdefault(old["id"], one["at"])
+    lists = [(one["at"], ids) for one in events if (ids := whole_list(one)) is not None]
+    dues, seen, unseen, longs = [one["at"] for one in events if one["t"] == "schedule/due"], {}, {}, {}
+    for (at, ids), (before, _) in zip(lists, [(0, ()), *lists]):
+        for number in ids:
+            seen.setdefault(number, at)
+            unseen.setdefault(number, before)
+    for one in events:
+        for item in one["b"].get("items") or [] if one["t"] == "schedule/next" else []:
+            if item.get("due_unix_ms") and item.get("set_unix_ms"):
+                longs.setdefault(item["id"], item["due_unix_ms"] - item["set_unix_ms"])
+
+    def went(number, by):
+        """How one that stood in a list by then left it, by the last list with it and the first without: "ran out", "lost", or "?" where a hole lies over the end of its time (Rebrand, 8171915087: not by the end of the case)."""
+        if number in due:
+            return "ran out"
+        # Those of the first list were there before: nobody knows since when.
+        if number in lists[0][1]:
+            return "lost"
+        last = max(at for at, ids in lists if at <= by and number in ids)
+        gone = min(at for at, ids in lists if at > last)
+        if gone <= unseen[number] + longs.get(number, LONG_MS):
+            return "lost"
+        holed = gone - last > HOLE_MS or seen[number] - unseen[number] > HOLE_MS
+        return "?" if holed or any(last <= at <= gone + HOLE_MS for at in dues) else "ran out"
+    return lists, due, dues, went
+
+
 def tell(folder):
     out, after, fell_due = read(folder)
     print("| | the timer |\n|---|---|")
@@ -126,6 +134,44 @@ def tell(folder):
     word = f"no word on it: {', '.join(lacks)}" if lacks else "held" if count[RIGHT] >= BAR else "missed" + (", and to be mended first" if wrong >= 3 else "")
     print(f"Bar, {BAR} of {len(LIST)}: **{word}**")
     return count[RIGHT], wrong, word
+
+
+def rows_of(path):
+    """Every row of a recording, or of a folder's cases."""
+    path = pathlib.Path(path)
+    if path.is_dir():
+        return [one for case in cases(path) for one in case.get("events") or []]
+    with open(path, "rb") as plain:
+        packed = plain.read(2) == b"\x1f\x8b"
+    out = []
+    with (gzip.open if packed else open)(path, "rt", errors="replace") as lines:
+        for text in lines:
+            if '"schedule/' in text:
+                try:
+                    out.append(json.loads(text))
+                except ValueError:
+                    continue
+    return out
+
+
+def look(paths):
+    events = sorted((one for path in paths for one in rows_of(path) if one.get("t") in ("schedule/next", "schedule/due") and isinstance(one.get("b"), dict)), key=lambda one: one["at"])
+    lists, due, dues, went = timers(events)
+    said = [one["b"] for one in events if one["t"] == "schedule/next"]
+    items = [item for body in said for item in body.get("items") or [] if item.get("kind") == "timer"]
+    print(f"{len(said)} lists, {len(lists)} of them whole, {sum(b - a > HOLE_MS for (a, _), (b, _) in zip(lists, lists[1:]))} holes of over {HOLE_MS // 1000} s between them; "
+          f"schedule/due said {len(dues)} times; {sum(bool(item.get('due_unix_ms') and item.get('set_unix_ms')) for item in items)} of {len(items)} timers' lines have both their times")
+    longs = {item["id"]: (item["due_unix_ms"] - item["set_unix_ms"]) / 1000 for item in items if item.get("due_unix_ms") and item.get("set_unix_ms")}
+    numbers = sorted(set().union(*(ids for _, ids in lists)) | set(due), key=lambda n: min([at for at, ids in lists if n in ids] + [due.get(n, float("inf"))])) if lists else []
+    print("\n| | its length, s | in the lists for, s | it left them | fell due |\n|---:|---:|---:|---|---|")
+    found = {}
+    for n, number in enumerate(numbers, 1):
+        there = [at for at, ids in lists if number in ids]
+        how = "never in them" if not there else "still there at the end" if there[-1] == lists[-1][0] else {"lost": "taken back", "?": UNKNOWN}.get(went(number, there[-1]), "ran out")
+        found[how] = found.get(how, 0) + 1
+        print(f"| {n} | {longs.get(number, 0):.0f} | {(there[-1] - there[0]) / 1000 if there else 0:.0f} | {how} | {'yes' if number in due else ''} |")
+    print("\n" + (", ".join(f"{n} {how}" for how, n in found.items()) or "no timer in it"))
+    return found
 
 
 def test():
@@ -189,9 +235,17 @@ def test():
                 ({"undone": (1,), "hole": (191, 204)}, (9, 1, "held")),
                 ({"without": ("schedule/next",)}, None), ({"more": 2}, None)]:
             got = tell(made(folder, **how))
+            if not how:
+                assert look([folder]) == {"still there at the end": 1, "taken back": 10}
+                flat = pathlib.Path(folder) / "rec.jsonl.gz"
+                with gzip.open(flat, "wt") as out:
+                    out.writelines(json.dumps(one) + "\n" for one in rows_of(folder))
+                assert look([flat]) == {"still there at the end": 1, "taken back": 10}
+            if how == {"undone": (3,)}:
+                assert look([folder]) == {"still there at the end": 1, "taken back": 9, "ran out": 1}
             assert got == want if want else got[0] == 0 and got[2].startswith("no word on it: 10 not known"), (how, got)
     print("\nok")
 
 
 if __name__ == "__main__":
-    test() if sys.argv[1:] == ["--test"] else tell(sys.argv[1])
+    test() if sys.argv[1:] == ["--test"] else look(sys.argv[2:]) if sys.argv[1] == "--look" else tell(sys.argv[1])
