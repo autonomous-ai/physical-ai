@@ -2,6 +2,8 @@
 //! `pai-world` (from the folder PROGRAMS, all three built) on a bus of their own. The virtual lamp's scenes hear a line whole; here it grows word by word,
 //! stops and goes on, and something in it can sound like the lamp's name. The models are scripted. Nothing is heard, played or kept, and no network is used.
 //!
+//! Build the three by a command of their own: with `--example` cargo builds none of them, and old ones would be played.
+//!
 //! A script is a line for each step; `#` begins a remark:
 //! - `model WORD LINE`: asked whom a line that has LINE in it was said to, the model says WORD (`lamp`, `person`, `nobody` …); the first that fits.
 //!   Else it says `nobody`. To every other question it says no, to whether they have finished `done`, and to the lamp's own turn a short sentence;
