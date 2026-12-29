@@ -1,0 +1,163 @@
+# t1229c-pm-evening
+751 pages; the clocks laid on each other by 303 steps, -0.4 s apart, nine in ten within 0.0 s
+
+## 05:45 to 06:17: 751 pages
+
+| the line says | checked | wrong | in 100 | and how | clock of the first and the last | couldn't be checked |
+|---|---:|---:|---:|---|---|---:|
+| that a joint met resistance | 15 | 15 | 100.0 | each joint it can mean had turned since 15 | 05:53 to 05:54 | 8 |
+| that others have talked to each other | 22 | 2 | 9.1 | nobody had 2 | 05:48 to 05:48 | 0 |
+| how long ago it spoke itself | 239 | 9 | 3.8 | it was later, and by the page it is silent 9 | 05:51 to 05:54 | 0 |
+| which light it shows | 260 | 6 | 2.3 | the light you asked for: the level alone, so for under 10 s 2 · the light you asked for: the colour, so for under 10 s 1 · the person's own light: right a moment before, so for under 10 s 1 · the light you asked for: the level alone, so for under 1 min 1 · the light you asked for: the level alone, so for under 3 s 1 | 05:53 to 06:01 | 105 |
+| that nobody has answered it | 225 | 1 | 0.4 | somebody had 1 | 05:50 to 05:50 | 0 |
+| how long ago somebody spoke | 363 | 1 | 0.3 | it was longer ago 1 | 05:48 to 05:48 | 2 |
+| that it sees no face | 365 | 0 | 0.0 |  |  | 0 |
+| how its body stands | 305 | 0 | 0.0 |  |  | 60 |
+| that somebody is speaking | 92 | 0 | 0.0 |  |  | 0 |
+| for how long somebody has been speaking | 89 | 0 | 0.0 |  |  | 3 |
+| that somebody is here | 331 | 0 | 0.0 |  |  | 0 |
+| for how long somebody has been here | 331 | 0 | 0.0 |  |  | 0 |
+| that somebody is turned to it or talking with it | 303 | 0 | 0.0 |  |  | 0 |
+| that it is speaking | 102 | 0 | 0.0 |  |  | 0 |
+| that it has the time to itself | 57 | 0 | 0.0 |  |  | 5 |
+| that it hasn't moved | 2 | 0 | 0.0 |  |  | 11 |
+| how long ago it last moved | 46 | 0 | 0.0 |  |  | 3 |
+| for how long its body has stood so | 0 | – | – | | | 365 |
+| that a part doesn't work: tasks | 0 | – | – | | | 365 |
+
+| clock | the page said | what was there |
+|---|---|---|
+| 05:51:05 | last, 7 s | played `d-N.N-N-sN` from 8.1 to 1.5 s before; its line: skill, exact, told -8.1 s from here |
+| 05:51:07 | last, 10 s | played `d-N.N-N-sN` from 10.2 to 3.6 s before; its line: skill, exact, told -10.2 s from here |
+| 05:51:09 | last, 12 s | played `d-N.N-N-sN` from 12.6 to 6.1 s before; its line: skill, exact, told -12.6 s from here |
+| 05:51:12 | last, 15 s | played `d-N.N-N-sN` from 15.2 to 8.7 s before; its line: skill, exact, told -15.2 s from here |
+| 05:51:15 | last, 18 s | played `d-N.N-N-sN` from 18.2 to 11.7 s before; its line: skill, exact, told -18.2 s from here |
+| 05:54:21 | spoke 9 s | played `d-N.N-N-sN` from 9.5 to 2.4 s before; its line: skill, exact, told -9.5 s from here |
+| 05:54:23 | spoke 11 s | played `d-N.N-N-sN` from 11.9 to 4.7 s before; its line: skill, exact, told -11.9 s from here |
+| 05:54:26 | spoke 14 s | played `d-N.N-N-sN` from 14.4 to 7.2 s before; its line: skill, exact, told -14.4 s from here |
+| 05:54:28 | spoke 16 s | played `d-N.N-N-sN` from 16.8 to 9.6 s before; its line: skill, exact, told -16.8 s from here |
+
+386 of these pages lie where the bus wasn't recorded: not checked.
+
+| told as not as it should be, last at | part | s | pages | in its own words | joints that turned meanwhile (1 base, 4 roll, 5 pitch of the head) |
+|---|---|---:|---:|---|---|
+| 06:17:52 | board | 1920 | 670 | the disk is filling up: N% of it is free | 1, 2, 3, 4, 5 |
+| 05:46:20 | expression | 60 | 22 | waiting for fresh room state | none |
+| 05:54:18 | board | 480 | 37 | the disk is filling up: N% of it is free | 1, 2, 3, 4, 5 |
+| 05:52:17 | board | 360 | 22 | the disk is filling up: N% of it is free | 1, 2, 3, 4, 5 |
+| 05:50:15 | board | 240 | 16 | the disk is filling up: N% of it is free | 1, 2, 3, 4, 5 |
+| 05:48:16 | board | 120 | 6 | the disk is filling up: N% of it is free | none |
+| 05:54:13 | body | 58 | 23 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+
+**Bars:** wrong more than 5 in 100: none. Pages with at least one wrong line: 34 of 365, met (1 in 5).
+
+# t1229d-pm-evening
+482 pages; the clocks laid on each other by 247 steps, -0.4 s apart, nine in ten within 0.0 s
+
+## 06:42 to 07:03: 482 pages
+
+| the line says | checked | wrong | in 100 | and how | clock of the first and the last | couldn't be checked |
+|---|---:|---:|---:|---|---|---:|
+| **that a joint met resistance** | 53 | 53 | 100.0 | each joint it can mean had turned since 53 | 06:45 to 06:50 | 17 |
+| which light it shows | 140 | 3 | 2.1 | the light you asked for: the colour, so for under 3 s 1 · the light you asked for: the level alone, so for under 10 s 1 · the light you asked for: the level alone, so for under 3 s 1 | 06:44 to 06:51 | 111 |
+| that somebody is turned to it or talking with it | 240 | 1 | 0.4 | no face turned to it for 10 s, no word to it or of its own for 30 s, no hand 1 | 06:43 to 06:43 | 0 |
+| that it sees no face | 251 | 0 | 0.0 |  |  | 0 |
+| how its body stands | 249 | 0 | 0.0 |  |  | 2 |
+| how long ago somebody spoke | 246 | 0 | 0.0 |  |  | 0 |
+| that somebody is speaking | 49 | 0 | 0.0 |  |  | 0 |
+| that somebody is here | 245 | 0 | 0.0 |  |  | 0 |
+| for how long somebody has been here | 245 | 0 | 0.0 |  |  | 0 |
+| that it is speaking | 96 | 0 | 0.0 |  |  | 0 |
+| how long ago it spoke itself | 136 | 0 | 0.0 |  |  | 0 |
+| that nobody has answered it | 132 | 0 | 0.0 |  |  | 0 |
+| for how long somebody has been speaking | 47 | 0 | 0.0 |  |  | 2 |
+| that it has the time to itself | 6 | 0 | 0.0 |  |  | 5 |
+| that a part doesn't work: tasks | 60 | 0 | 0.0 |  |  | 191 |
+| that others have talked to each other | 4 | 0 | 0.0 |  |  | 0 |
+| for how long its body has stood so | 0 | – | – | | | 251 |
+| how long ago it last moved | 0 | – | – | | | 3 |
+| that it hasn't moved | 0 | – | – | | | 8 |
+
+231 of these pages lie where the bus wasn't recorded: not checked.
+
+| told as not as it should be, last at | part | s | pages | in its own words | joints that turned meanwhile (1 base, 4 roll, 5 pitch of the head) |
+|---|---|---:|---:|---|---|
+| 07:03:57 | board | 1260 | 398 | the disk is filling up: N% of it is free | 1, 2, 3, 4, 5 |
+| 06:47:24 | expression | 240 | 62 | waiting for fresh room state | 1, 2, 3, 4, 5 |
+| 06:51:49 | board | 480 | 33 | the disk is filling up: N% of it is free | 1, 2, 3, 4, 5 |
+| 06:47:37 | expression | 240 | 21 | waiting for fresh room state | 1, 2, 3, 4, 5 |
+| 06:50:55 | board | 420 | 27 | the disk is filling up: N% of it is free | 1, 2, 3, 4, 5 |
+| 06:47:49 | expression | 240 | 16 | waiting for fresh room state | 1, 2, 3, 4, 5 |
+| 06:47:55 | board | 240 | 19 | the disk is filling up: N% of it is free | 1, 2, 3, 4, 5 |
+| 06:47:55 | expression | 240 | 16 | waiting for fresh room state | 1, 2, 3, 4, 5 |
+| 06:45:52 | board | 120 | 5 | the disk is filling up: N% of it is free | 1, 2, 3, 4, 5 |
+| 06:45:55 | expression | 120 | 6 | waiting for fresh room state | 1, 2, 3, 4, 5 |
+| 06:46:26 | body | 59 | 23 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 06:47:27 | body | 59 | 24 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 06:50:35 | body | 60 | 23 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 06:57:26 | body | 120 | 35 | a joint met resistance and stopped pushing, N time in the last minute | none |
+| 06:56:32 | body | 60 | 5 | a joint met resistance and stopped pushing, N times in the last minute | none |
+| 06:56:43 | body | 60 | 5 | a joint met resistance and stopped pushing, N times in the last minute | none |
+| 06:56:56 | body | 60 | 5 | a joint met resistance and stopped pushing, N time in the last minute | none |
+| 06:57:07 | body | 60 | 5 | a joint met resistance and stopped pushing, N time in the last minute | none |
+| 06:57:09 | body | 60 | 1 | a joint met resistance and stopped pushing, N time in the last minute | none |
+
+**Bars:** wrong more than 5 in 100: that a joint met resistance. Pages with at least one wrong line: 57 of 251, MISSED (1 in 5).
+
+# t1229c-settings24
+751 pages; the clocks laid on each other by 221 steps, -0.4 s apart, nine in ten within 0.0 s
+
+## 05:45 to 06:17: 751 pages
+
+| the line says | checked | wrong | in 100 | and how | clock of the first and the last | couldn't be checked |
+|---|---:|---:|---:|---|---|---:|
+| that somebody is turned to it or talking with it | 196 | 3 | 1.5 | no face turned to it for 10 s, no word to it or of its own for 30 s, no hand 3 | 06:05 to 06:09 | 2 |
+| that somebody is here | 229 | 0 | 0.0 |  |  | 0 |
+| that it sees no face | 228 | 0 | 0.0 |  |  | 1 |
+| which light it shows | 168 | 0 | 0.0 |  |  | 63 |
+| how its body stands | 226 | 0 | 0.0 |  |  | 5 |
+| that it has the time to itself | 33 | 0 | 0.0 |  |  | 0 |
+| that it hasn't moved | 12 | 0 | 0.0 |  |  | 10 |
+| how long ago it last moved | 3 | 0 | 0.0 |  |  | 8 |
+| how long ago somebody spoke | 215 | 0 | 0.0 |  |  | 14 |
+| that somebody is speaking | 35 | 0 | 0.0 |  |  | 0 |
+| that it is speaking | 53 | 0 | 0.0 |  |  | 0 |
+| how long ago it spoke itself | 141 | 0 | 0.0 |  |  | 14 |
+| that nobody has answered it | 124 | 0 | 0.0 |  |  | 14 |
+| for how long somebody has been here | 151 | 0 | 0.0 |  |  | 78 |
+| for how long somebody has been speaking | 34 | 0 | 0.0 |  |  | 1 |
+| that others have talked to each other | 16 | 0 | 0.0 |  |  | 0 |
+| for how long its body has stood so | 176 | 0 | 0.0 |  |  | 55 |
+| that it can't make out sounds | 2 | 0 | 0.0 |  |  | 0 |
+| that a part doesn't work: tasks | 0 | – | – | | | 231 |
+
+520 of these pages lie where the bus wasn't recorded: not checked.
+
+| told as not as it should be, last at | part | s | pages | in its own words | joints that turned meanwhile (1 base, 4 roll, 5 pitch of the head) |
+|---|---|---:|---:|---|---|
+| 06:17:52 | board | 1920 | 670 | the disk is filling up: N% of it is free | 1, 2, 3, 4, 5 |
+| 05:46:20 | expression | 60 | 22 | waiting for fresh room state | none |
+| 05:54:18 | board | 480 | 37 | the disk is filling up: N% of it is free | none |
+| 05:52:17 | board | 360 | 22 | the disk is filling up: N% of it is free | none |
+| 05:50:15 | board | 240 | 16 | the disk is filling up: N% of it is free | none |
+| 05:48:16 | board | 120 | 6 | the disk is filling up: N% of it is free | none |
+| 05:54:13 | body | 58 | 23 | a joint met resistance and stopped pushing, N time in the last minute | none |
+
+**Bars:** wrong more than 5 in 100: none. Pages with at least one wrong line: 3 of 231, met (1 in 5).
+
+# t1229b-pm-evening
+Traceback (most recent call last):
+  File "PATH", line 725, in <module>
+    main()
+    ~~~~^^
+  File "PATH", line 707, in main
+    given, answered = pages(rows([args.record], "day.*.jsonl*"))
+                      ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "PATH", line 470, in pages
+    for line in record:
+                ^^^^^^
+  File "PATH", line 50, in rows
+    with open(file, "rb") as plain:
+         ~~~~^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'PATH'
+
