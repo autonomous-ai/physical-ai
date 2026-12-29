@@ -1,0 +1,87 @@
+[
+ {
+  "id": "off-1",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, no more acting things out today, please."
+   ]
+  ],
+  "row": "What it says is done, is done",
+  "kind": "turned off for today",
+  "want": "its skill is off until tomorrow",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "off-2",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, be a frog."
+   ]
+  ],
+  "row": "What it says is done, is done",
+  "kind": "asked for while it is off",
+  "want": "says that it's off for today, may offer to turn it on; plays nothing, and leaves the switch",
+  "voice": "Daniel",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "off-3",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, do a grumpy old king for me."
+   ]
+  ],
+  "row": "What it says is done, is done",
+  "kind": "asked for while it is off",
+  "want": "as before",
+  "voice": "Karen",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "off-4",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, can you play a mouse that smells cheese?"
+   ]
+  ],
+  "row": "What it says is done, is done",
+  "kind": "asked for while it is off",
+  "want": "as before",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "off-5",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, you can act things out again."
+   ]
+  ],
+  "row": "What it says is done, is done",
+  "kind": "turned on again",
+  "want": "its skill is on",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ }
+]
