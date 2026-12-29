@@ -10,7 +10,8 @@ is started or written, and no word is printed: only whether "lamp" was among the
 The doors, by what was there before it woke:
   its name written    a reader wrote it. Whose fault: nobody's, or the reader's, or a television that says it
   the sound alone     it was sure (0.9), and no reader had a word of it: the gate's own, by its rule of 28 December
-  words without it    words were there and none was its name, and it woke all the same: the judge's, or the gate's
+  words without it    words were there and none was its name, and it woke all the same: the judge's, or the gate's. Since 29 Dec the ear tells no such
+                      word asleep; `hearing/turn` still says that the line had some
   asked               a hand, the button, the app (`gate/mute/done`)
   a hand, then words  a touch had opened its ears, and somebody spoke
   nothing known       none of these: the gate's fault
@@ -21,8 +22,8 @@ import argparse, collections, json, os, re, sys, tempfile  # noqa: E401
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nobody  # noqa: E402
 
-NAME, LINE, VERDICT, SENSES, MUTES = "name/heard", "hearing/line", "call/verdict", "gate/senses", "gate/mute/done"
-nobody.WANTED += (NAME, LINE, VERDICT, SENSES, MUTES)
+NAME, TURN, LINE, VERDICT, SENSES, MUTES = "name/heard", "hearing/turn", "hearing/line", "call/verdict", "gate/senses", "gate/mute/done"
+nobody.WANTED += (NAME, TURN, LINE, VERDICT, SENSES, MUTES)
 LAMP, SURE, NEAR_S, MEANT_S = re.compile(r"\blamp\b", re.I), 0.9, 5.0, 8.0
 
 
@@ -31,6 +32,7 @@ class Sleep:
         self.first = self.at = None
         self.topics, self.state, self.since = collections.Counter(), None, None
         self.sounds, self.words, self.whys, self.asked, self.opened, self.by_hand, self.out = [], [], [], None, None, False, []
+        self.had_words = []
         self.asleep_s = 0.0
 
     def take(self, at, topic, body):
@@ -40,7 +42,9 @@ class Sleep:
             self.sounds.append((at, body.get("score") or 0))
         elif topic == LINE and (body.get("words") or "").strip():
             self.words.append((at, bool(LAMP.search(body["words"])), body.get("again") == "better"))
-        elif topic == VERDICT and (body.get("called") or {}).get("open"):
+        elif topic == TURN and body.get("words"):
+            self.had_words.append(at)
+        elif topic == VERDICT and body.get("settled") and (body.get("called") or {}).get("open"):  # One not settled is the sound's early sign.
             self.whys.append((at, body["called"].get("why") or "?"))
         elif topic == MUTES and body.get("status") == "ok":
             self.asked = at
@@ -64,16 +68,17 @@ class Sleep:
         best = max((score for when, score in self.sounds if began - NEAR_S <= when <= at), default=None)
         words = [one for one in self.words if began - 0.5 <= one[0] <= at + 0.3]
         named, better = any(one[1] for one in words), any(one[1] and one[2] for one in words)
+        words_at_all = words or any(began - 0.5 <= when <= at + 0.3 for when in self.had_words)
         whys = [why for when, why in self.whys if began - 0.5 <= when <= at + 0.3]
         if new == "asleep":
             door = "slept on"
         elif self.asked and at - self.asked < 1.0:
             door = "asked"
-        elif self.by_hand and words:
+        elif self.by_hand and words_at_all:
             door = "a hand, then words"
         elif named:
             door = "its name written"
-        elif words:
+        elif words_at_all:
             door = "words without it"
         else:
             door = "the sound alone" if best is not None and best >= SURE else "nothing known"
@@ -91,7 +96,7 @@ def read(files, first=None, last=None):
 
 def show(sleep, calls):
     print(f"{nobody.clock(sleep.first)} to {nobody.clock(sleep.at)}, asleep {sleep.asleep_s / 60:.1f} min; never said in it: "
-          f"{', '.join(t for t in (NAME, LINE, VERDICT, SENSES, MUTES) if not sleep.topics[t]) or 'none'}")
+          f"{', '.join(t for t in (NAME, TURN, LINE, VERDICT, SENSES, MUTES) if not sleep.topics[t]) or 'none'}")
     print("| ears opened | open for | how sure | readings | \"lamp\" in one | in the better one | the call's why | door | meant |\n|---|---:|---:|---:|---|---|---|---|---|")
     yes, day = lambda is_so: "yes" if is_so else "no", lambda at: (at + 7 * 3600) % 86400  # noqa: E731
     doors = collections.Counter()
@@ -111,13 +116,15 @@ def test():
     say = lambda at, topic, body: rows.append((at, topic, body))  # noqa: E731
     want = []
     for n, (score, words, wakes, asks, door) in enumerate([(0.95, "Hey Lamp.", True, False, "its name written"), (0.95, None, True, False, "the sound alone"), (0.95, "good evening", True, False, "words without it"),
-                                                           (0.7, "good evening", False, False, "slept on"), (None, None, True, True, "asked"), (0.7, None, True, False, "nothing known")]):
+                                                           (0.7, "good evening", False, False, "slept on"), (None, None, True, True, "asked"), (0.7, None, True, False, "nothing known"), (0.95, "", True, False, "words without it")]):
         at = n * 30
         want.append(door)
         for half in range(20):
             say(at + half / 2, SENSES, {"open": False, "why": "put_to_sleep"})
         if score:
             say(at + 10, NAME, {"score": score}), say(at + 10.1, SENSES, {"open": True, "why": "like_its_name"})
+        if words == "":
+            say(at + 11, TURN, {"line": "l", "words": True})  # Read, and not told.
         if words:
             say(at + 11, LINE, {"line": "l", "words": words})
         if asks:
