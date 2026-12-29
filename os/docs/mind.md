@@ -281,7 +281,9 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    on #12464): a curious kid, in short, warm, everyday words, asking about what is in front of it
    or what it remembers and then listening, shown by a few example moments ("Is that coffee?",
    "How was the dentist?") rather than a list of what not to say. Asked to do something one of its
-   functions does, it calls it and a few words go with it; two of the example moments are a move
+   functions does, it calls it and a few words go with it, in the same answer as the call, so that with an act that did
+   what was asked no round after it words it again (`acts::said_already`, step 6; a look back may still go, and says nothing): a bare call waited for the act and a second
+   cloud round before any word, 6 of 8 asks to act on Nova (29 December). Two of the example moments are a move
    someone asks for ("a happy wiggle"). Two more show it called by its name and
    asked nothing: it turns to them, and says "Mm-hm?" or "Yeah?" (26 December). What goes on out in the world it looks up, and when that
    brings nothing it wonders about it with the person ("Can't tell from my desk. Is it raining?"). A moment's and a `talk`'s asks
