@@ -6,9 +6,9 @@
     hour.py FOLDER --read marks.json   the same with a person's word on each line that a person has to read: {"hour-01": true, ...}
     hour.py FOLDER --plan LIST.json    another list that has played, to try this reader on something real: does it find each line, its answer, its time and what was changed? No bar and no verdict
 
-Topics it needs: hearing/line call/verdict voice/line voice/state light/state speaker/volume act/progress. It prints the played lines, all made up, and the lamp's own words. Of what was heard beside them not a word.
+Topics it needs: hearing/line call/verdict voice/line voice/state light/state speaker/volume act/progress mind/decision. It prints the played lines, all made up, and the lamp's own words. Of what was heard beside them not a word.
 
-By itself it can say: let go or taken; that one word of each group of `holds` is in the answer; how a setting stands (`stands`). All else stands as "to read", with the line's `means` beside it, and what the lamp did: first what it says was asked for in this very line, then everything, its own small moves among it. An act marked in its words ("[nod]") stands in the second alone, as nobody tells whose it was.
+By itself it can say: let go or taken; that one word of each group of `holds` is in the answer; how a setting stands (`stands`). All else stands as "to read", with the line's `means` beside it, and what the lamp did: first what its answer to this very line asked for, by a call or by a mark in its words, then everything, its own small moves among it. Which of them a person wanted, a person reads. If the first is empty for the whole hour, the record lacks `mind/decision`, and that's no word against the lamp.
 Wrong, whatever the words: not taken, or taken and no word and no act, or taken where it was said to each other.
 Apart, in no number: the line wasn't heard at all; a stop wasn't heard as one, and then the line behind it as well, as that's the ear's and not the talk's; the timer rang into it; or a "back" came less than twenty minutes behind what it goes
 back to.
@@ -72,8 +72,9 @@ def read(folder, path=HERE / "an-hour.json"):
     played = {one["id"]: one for one in rows(folder, "cases.jsonl")}
     plan = cases_of(path)
     lines, settled, replies, speaks, light, volume, acts, rings, clock = {}, {}, collections.defaultdict(list), [], [], [], [], [], None
-    # An act says in whose line it was asked for as it starts or waits, and no longer at its end.
-    asked = {}
+    # Whose idea an act was. One that the talk calls has its decision's number and its place ("d-7-a1"), and so has one it marks in its words
+    # ("d-7-m1"). `act/turns` and `act/request` say it too, where the record has them. Its end alone doesn't say it, and "move.called" has the line for its cause too, though it's the lamp's own.
+    asked, decided, seen = {}, collections.defaultdict(set), collections.Counter()
     begun, rested, over_at = None, None, 0
     for one in rows(folder, "bus.jsonl"):
         topic, at, body = one["t"], one["at"], one.get("b") or {}
@@ -104,8 +105,13 @@ def read(folder, path=HERE / "an-hour.json"):
             light.append((at, body["level"]))
         elif topic == "speaker/volume" and body.get("volume") is not None:
             volume.append((at, body["volume"]))
-        if topic == "act/progress" and body.get("asked_by"):
-            asked[body.get("id")] = body["asked_by"]
+        seen[topic] += 1
+        if topic == "mind/decision" and body.get("cause") == "line":
+            decided[body.get("cause_id")].add(body.get("id"))
+        if topic in ("act/progress", "act/turns", "act/request"):
+            of = body.get("asked_by") or (body.get("of") or body.get("cause") if body.get("from") == "talk" else None)
+            if of:
+                asked[body.get("id")] = of
         if topic == "act/progress" and body.get("status") in ("done", "failed", "stopped") and body.get("kind") != "speech":
             acts.append((at, body.get("id"), " ".join(str(body[name]) for name in ("what", "status", "why") if body.get(name))))
     begins = [at for n, (at, on) in enumerate(speaks) if on and (n == 0 or not speaks[n - 1][1])]
@@ -129,7 +135,10 @@ def read(folder, path=HERE / "an-hour.json"):
         row["answer"] = " / ".join(dict.fromkeys(words))
         own[case["id"]] = row["answer"]
         row["did"] = [what for at, _, what in acts if last["from"] <= at < until]
-        row["asked"] = [what for at, name, what in acts if last["from"] <= at < until and asked.get(name) in aimed]
+        its_own = tuple(f"{one}-" for name in aimed for one in decided.get(name, ()) if one)
+        by_talk = lambda name: asked.get(name) in aimed or bool(its_own) and str(name).startswith(its_own)
+        row["asked"] = [what for at, name, what in acts if last["from"] <= at < until and by_talk(name)]
+        row["numbers"] = [f"{what}={name}" for at, name, what in acts if last["from"] <= at < until], sorted(one for name in aimed for one in decided.get(name, ()) if one)
         sound = next((at for at in begins if last["to"] - 300 <= at < until), None)
         if case["want"] == "taken" and case["kind"] != "a stop" and words and sound is not None:
             row["after_s"] = max(0.0, (sound - last["to"]) / 1000)
@@ -165,6 +174,8 @@ def read(folder, path=HERE / "an-hour.json"):
             row["says"] = "to read"
         if case.get("own"):
             row["own"] = own.get(case["back"], "")
+    if out:
+        out[0]["topics"] = {topic: seen[topic] for topic in ("mind/decision", "act/progress", "act/turns", "act/request")}
     return out
 
 
@@ -175,12 +186,13 @@ def told(folder, marks, path=HERE / "an-hour.json"):
         if row["says"] == "to read" and case["id"] in marks:
             row["says"] = "right" if marks[case["id"]] else "wrong: by the reader"
         after = "" if row["after_s"] is None else f", {row['after_s']:.1f} s"
-        print(f"{case['id']}  {row['says']:10} {case['kind']}{after}\n    they: {' / '.join(words for _, words in case['say'])}\n    lamp: {row['answer'] or '-'}" + (f"\n    asked for in this line: {'; '.join(row['asked'])}" if row.get("asked") else "") + (f"\n    did, whoever's idea it was: {'; '.join(row['did'])}" if row["did"] else ""))
+        print(f"{case['id']}  {row['says']:10} {case['kind']}{after}\n    they: {' / '.join(words for _, words in case['say'])}\n    lamp: {row['answer'] or '-'}" + (f"\n    by its answer to this line: {'; '.join(row['asked'])}" if row.get("asked") else "") + (f"\n    did, whoever's idea it was: {'; '.join(row['did'])}" if row["did"] else ""))
         if row["says"] == "to read":
             print(f"    MEANS {case['means']}" + (f"\n    it had said: {row['own'] or '-'}" if "own" in row else "") + (f"\n    stood: {row['stood']}" if "stood" in row else ""))
     kinds = collections.defaultdict(collections.Counter)
     for row in all_of:
         kinds[row["case"]["kind"]][row["says"].split(":")[0]] += 1
+    print("\nthe record has: " + ", ".join(f"{topic} {count}" for topic, count in all_of[0]["topics"].items()))
     names = ("right", "wrong", "to read", "not heard", "behind no stop", "rung into", "too early", "not played")
     print(f"\n| kind | {' | '.join(names)} |\n|---|{'---:|' * len(names)}")
     for kind, its in kinds.items():
@@ -188,6 +200,9 @@ def told(folder, marks, path=HERE / "an-hour.json"):
     total = sum(kinds.values(), collections.Counter())
     print(f"| **all** | {' | '.join(str(total[name]) for name in names)} |")
     if pathlib.Path(path).name != "an-hour.json":
+        for row in all_of:
+            if row.get("numbers"):
+                print(f"{row['case']['id']} numbers: decisions {' '.join(row['numbers'][1]) or '-'} · acts {' '.join(one.replace(' ', '_') for one in row['numbers'][0]) or '-'}")
         print(f"\nanother list, to try the reader on: {len(all_of)} cases, {sum(bool(row['answer']) for row in all_of)} with an answer, {sum(row['after_s'] is not None for row in all_of)} with a time, {sum('stood' in row for row in all_of)} with a setting before and after. No verdict")
         return None
     # What rang into a line may be the reminder's own first sound.
@@ -255,9 +270,13 @@ def test():
                         volume = volume + 10 * new if new else int(wish[1])
                         put(at + 1_000, "speaker/volume", {"volume": volume})
             if case["kind"] == "asking for an act":
-                put(at + 900, "act/progress", {"id": f"a-{n}", "kind": "gesture", "what": "act.nod", "status": "started", "asked_by": name})
-                put(at + 1_900, "act/progress", {"id": f"a-{n}", "kind": "gesture", "what": "act.nod", "status": "done"})
-                put(at + 2_000, "act/progress", {"id": f"own-{n}", "kind": "gesture", "what": "act.tilt", "status": "done"})
+                put(at + 800, "act/turns", {"id": f"t-{n}", "from": "talk", "kind": "act", "of": name, "turn": "began"})
+                put(at + 1_900, "act/progress", {"id": f"d-{n}-a1", "kind": "gesture", "what": "act.nod", "status": "done"})
+                put(at + 1_950, "act/progress", {"id": f"d-{n}-m1", "kind": "gesture", "what": "act.sway", "status": "done"})
+                put(at + 1_955, "act/progress", {"id": f"t-{n}", "kind": "gesture", "what": "act.nestle", "status": "done"})
+                put(at + 1_960, "act/progress", {"id": f"d-{n}1-a1", "kind": "gesture", "what": "act.peek", "status": "done"})
+                put(at + 2_000, "act/progress", {"id": f"own-{n}", "cause": name, "kind": "gesture", "what": "move.called", "status": "done"})
+                put(at + 2_050, "mind/decision", {"id": f"d-{n}", "cause": "line", "cause_id": name})
             if rung == case["id"]:
                 put(said[0]["from"] + 500, "voice/line", {"by": "lamp", "own": "reminder", "text": "Your soup."})
             if at_end and at_end[0] == case["id"]:
@@ -283,7 +302,8 @@ def test():
         assert says("hour-08", spoil="hour-08") == "wrong: taken" and says("hour-06", spoil="hour-06") == "wrong: let go" and says("hour-31", spoil="hour-31 unheard") == "not heard"
         assert says("hour-31") == "right" and says("hour-31", close=True) == "too early" and says("hour-28") == "right" and says("hour-28", spoil="hour-28 goes on") == "wrong: spoke on" and says("hour-09") == "right" and says("hour-41") == "to read"
         nods = next(row for row in read(play(folder)) if row["case"]["id"] == "hour-37")
-        assert (nods["asked"], nods["did"]) == (["act.nod done"], ["act.nod done", "act.tilt done"])
+        # By a call and by a mark; not another decision's whose number begins alike, nor its turning to its name.
+        assert nods["asked"] == ["act.nod done", "act.sway done", "act.nestle done"] and len(nods["did"]) == 5, nods
         # A stop that the ear had for no call: neither it nor the line behind it is the talk's. And the timer that rings into a line.
         assert (says("hour-28", spoil="hour-28"), says("hour-29", spoil="hour-28"), says("hour-33", rung="hour-33")) == ("not heard", "behind no stop", "rung into")
         # A ring that begins half a second before a line's end is told of 3.6 s behind it, and is in the line all the same. One that begins 3 s behind it isn't.
