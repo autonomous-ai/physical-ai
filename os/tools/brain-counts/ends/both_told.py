@@ -39,6 +39,9 @@ LOOKS = {"web": ("web_search", "look_up_web"), "see": ("see",)}
 # Of `settings24`, played on the test memory on 29 Dec, 6:05.
 TRIAL = [("light", "make your light blue."), ("light", "now warm again."), ("light", "a bit dimmer."), ("light", "and brighter again."), ("", "a little louder, please."), ("", "talk a little slower."),
          ("", "how loud are you set?"), ("", "stop looking at my desk.")]
+TALK = "talker"
+# What belongs to a line at most, where no other comes after it: its look, and what was found told by an answer of its own.
+MOST_MS = 90_000
 DEEDS = {"timer": ("set_timer",), "reminder": ("set_reminder",), "light": ("light",)}
 
 
@@ -61,8 +64,8 @@ def read(folder, since, until, lines):
     for row in with_me.rows(folder):
         if row.get("what") == "part":
             parts[row["is"]] = row["text"]
-        # The talk's own rows: the thinking and the acts write into the same record, and its asks have the person's words too.
-        elif since <= row.get("at_ms", 0) < until and row.get("id") and row.get("by") == "mind":
+        # The talk's own rows, by the name a real record has for it (the trial of 29 Dec, 9:24, found none by "mind"): the thinking and the acts write into the same record, and its asks have the person's words too.
+        elif since <= row.get("at_ms", 0) < until and row.get("id") and row.get("by") == TALK:
             rows.append(row)
     rows.sort(key=lambda row: row["at_ms"])
     begins = {}
@@ -74,7 +77,7 @@ def read(folder, since, until, lines):
     for line in lines:
         if (began := begins.get(line["id"])) is None:
             continue
-        own = [row for row in rows if began <= row["at_ms"] < next(one for one in starts if one > began)]
+        own = [row for row in rows if began <= row["at_ms"] < min(began + MOST_MS, next(one for one in starts if one > began))]
         rounds = [[call.get("name") for call in with_me.of(row, "words", "calls") or []] for row in own if row["what"] == "answered"]
         deed, look = DEEDS.get(line.get("deed"), ()), LOOKS.get(line.get("look"), ())
         done = [with_me.of(row, "words", "result", "ok") for row in own if row["what"] == "result" and with_me.of(row, "facts", "call") in deed]
@@ -130,14 +133,14 @@ def test():
     t, lines = 1_798_500_000_000, json.loads((HERE / "both10.json").read_text(encoding="utf-8"))
     rows, before = [], ["Something older."]
 
-    def answer(name, at, theirs, rounds, sent, by="mind"):
+    def answer(name, at, theirs, rounds, sent, by=TALK):
         """One answer: what they said, the calls of each round with what the calls came to, and what went to the voice."""
         put = lambda what, facts, words: rows.append({"what": what, "by": by, "id": name, "at_ms": t + at, "facts": facts, "words": words})
         rows.append({"what": "part", "is": name, "text": theirs})
         for calls in rounds:
             behind = [{"role": "user", "content": "(For you to know, not said by anybody: " + "a long fact " * 80 + ")"}]
             put("asked", {}, {"messages": [{"role": "user", "content": before[0]}, {"role": "user", "content": {"part": name}}, *behind]})
-            before[0] = theirs if by == "mind" else before[0]
+            before[0] = theirs if by == TALK else before[0]
             put("answered", {"ended": "whole"}, {"text": "", "calls": [{"name": call, "args": {}} for call in calls]})
             for call in calls:
                 put("result", {"call": call}, {"result": {"ok": True}})
@@ -150,10 +153,11 @@ def test():
     answer("t", 6_500, said[1], [["set_timer", "web_search"]], "A thought of its own.", by="stream")
     answer("w", 7_000, "Shall it say something?", [[]], "")
     answer("c", 20_000, said[1], [["look_up_web"], ["set_timer"], []], "Sunny.")
+    answer("d", 20_000 + MOST_MS, "Something else altogether.", [["light"], []], "Much later.")
     with tempfile.TemporaryDirectory() as folder:
         (pathlib.Path(folder) / "day.1.jsonl").write_text("".join(json.dumps(one) + "\n" for one in rows), encoding="utf-8")
-        found = read(folder, t - 1, t + 60_000, lines)
-        assert not read(folder, t + 50_000, t + 60_000, lines)
+        found = read(folder, t - 1, t + 200_000, lines)
+        assert not read(folder, t + 150_000, t + 200_000, lines)
     first, second = found["both-01"], found["both-02"]
     assert set(found) == {"both-01", "both-02"}, found
     assert first["both"] and first["done"] == [True] and first["sent"] == [("Let me check. Your timer runs.", "whole"), ("It isn't raining.", "whole")] and first["after"] == 6.0, first
