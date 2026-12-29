@@ -1127,6 +1127,11 @@ impl Mind {
         }
         let none = [world.is_none(), time.is_none(), recalled.lines.is_empty()];
         self.told_from(&mut telling, world.as_ref(), &none);
+        // A turn that tells a find has the clock of another place, and is told so as a line's is.
+        let time = match again {
+            Some(_) => time.map(|time| crate::time::for_a_line(time, false)),
+            None => time,
+        };
         let mut system = prompt_remembering(
             &self.senses.acts(),
             self.senses.character().as_deref(),
@@ -1389,13 +1394,16 @@ impl Mind {
             Some(words) => written_already(words),
             None => {
                 let tools = match again {
-                    Some(_) => vec![crate::search::tool(false)],
+                    Some(_) => vec![crate::search::tool(false), crate::time::tool()],
                     None => Vec::new(),
                 };
                 directions.offered(&tools);
                 let ask =
                     Ask::line(&system, &ask, tools).of("a moment's words", crate::model::A_TALK);
-                telling.ask(self.model.as_ref(), ask)
+                match again {
+                    Some(_) => crate::looked::with_a_clock(&telling, self.model.clone(), ask),
+                    None => telling.ask(self.model.as_ref(), ask),
+                }
             }
         };
         let (checking, their_turn) = if to == SaidFor::Own && !in_need && !ahead {

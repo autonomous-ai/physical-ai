@@ -851,7 +851,9 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
 - **Asked for once more meanwhile**, by the same person and with the same query, it is one look: no second search, and
   what comes is told once, as the answer to their newer line. Another person's question, another query, one after a stop,
   and one asked while they hear the answer or after it are each a look of their own.
-- **Looks again** (0.250): the turn that tells it has `web_search` too, and no other function. When the pages
+- **The time elsewhere:** the turn that tells it has `the_time` as well, read before it speaks and with no act. Without it the lamp told
+  what it had found in Lisbon and guessed the hour there, early morning for half past three in the afternoon (29 December).
+- **Looks again** (0.250): that turn has `web_search` too, and no other function. When the pages
   don't hold the answer, the model may look with other words, and the next turn is told every look before it
   and what came of each. Each page comes with its date, when it has one. The turn knows how long ago it was
   asked. After a look that didn't reach the web there is no other: different words wouldn't help. It is told

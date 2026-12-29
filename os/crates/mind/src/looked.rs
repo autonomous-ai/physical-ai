@@ -8,6 +8,7 @@
 //! - When the pages don't hold the answer, the turn that would tell it may look again with other words
 //!   (`web_search` is in that turn too), knowing what it looked for before and what came of it. Not
 //!   after a look that didn't reach the web: no other words would.
+//! - What time it is in another place it reads in that turn (`the_time`, [`with_a_clock`]) before it speaks of it.
 //! - Asked for once more meanwhile, by the same person in the same words, it is the same look ([`Mind::looks_already`]).
 //! - It never waits by a clock of its own: a search ends when `pai-cloud`'s proxy ends it.
 //! - A person's stop, a mute or a forget since the line, or a newer line under way as it began that comes with
@@ -24,16 +25,19 @@
 //!   any more, so whoever asked is told in the lamp's own line that there is no answer.
 //! - The question and what was found stay here: the ask names neither. What they heard of it goes to
 //!   memory, into the exchange it was asked in ([`Mind::journal`]), so that it is known later.
-use crate::model::{Ask, Call, Piece};
+use crate::model::{Ask, Call, Model, Piece};
 use crate::owed::{Wording, asked, end_of, request_for};
+use crate::record::Telling;
 use crate::search;
+use crate::time;
 use crate::timers::To;
-use crate::{Line, Mind, clock, person_of};
+use crate::{Line, MOST_ROUNDS, Mind, clock, person_of};
 use pai_msgs::{ActRequest, RobotOutcome, Went};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
+use tokio::sync::mpsc;
 
 /// What the ask of `pai-act` says of it: that there is one, and none of its words.
 pub(crate) const WHAT: &str = "tell the person what you looked up for them";
@@ -48,6 +52,78 @@ fn begun(heard: &str) -> String {
         "You are looking it up now, and have nothing yet. {say} What comes you tell them yourself, in a \
          line of its own, as soon as it is there."
     )
+}
+
+/// The words and the looks of the turn that tells a find, as `model` writes them to `ask`. A clock it reads meanwhile
+/// ([`time::THERE`]) is read for it, and it goes on. Beside another look none is: that one has a turn of its own.
+pub(crate) fn with_a_clock(
+    telling: &Telling,
+    model: Arc<dyn Model>,
+    mut ask: Ask,
+) -> mpsc::Receiver<Piece> {
+    let (to, told) = mpsc::channel(64);
+    let mut telling = telling.clone();
+    tokio::spawn(async move {
+        for round in 1..=MOST_ROUNDS {
+            let mut pieces = telling.ask(model.as_ref(), ask.clone());
+            let (mut said, mut calls) = (String::new(), Vec::new());
+            let end = loop {
+                let piece = tokio::select! {
+                    biased;
+                    // Let go of: the model isn't waited for either.
+                    () = to.closed() => return,
+                    piece = pieces.recv() => piece,
+                };
+                match piece {
+                    Some(Piece::Text(text)) => {
+                        said.push_str(&text);
+                        let _ = to.send(Piece::Text(text)).await;
+                    }
+                    Some(Piece::Calls(more)) => calls.extend(more),
+                    Some(end) => break end,
+                    None => return,
+                }
+            };
+            let reads = !calls.is_empty() && calls.iter().all(|call| call.name == time::THERE);
+            if !reads || end != Piece::Done || round == MOST_ROUNDS {
+                calls.retain(|call| call.name != time::THERE);
+                if !calls.is_empty() {
+                    let _ = to.send(Piece::Calls(calls)).await;
+                }
+                let _ = to.send(end).await;
+                return;
+            }
+            let args: Vec<Value> = calls.iter().map(|call| call.args.clone()).collect();
+            let read = tokio::task::spawn_blocking(move || {
+                let here = time::zone_now();
+                let read = args.iter().map(|args| time::there(args, here.as_ref()));
+                read.collect::<Vec<_>>()
+            });
+            let Ok(read) = read.await else { return };
+            ask.messages.push(json!({
+                "role": "assistant",
+                "content": (!said.trim().is_empty()).then_some(&said),
+                "tool_calls": calls.iter().map(|call| json!({
+                    "id": call.id, "type": "function",
+                    "function": {"name": call.name, "arguments": match call.args.is_null() {
+                        // As the wire takes it; what it read says that it named no place.
+                        true => "{}".to_owned(),
+                        false => call.args.to_string(),
+                    }},
+                })).collect::<Vec<_>>(),
+            }));
+            for (call, read) in calls.iter().zip(read) {
+                ask.messages.push(json!({
+                    "role": "tool", "tool_call_id": call.id, "content": read.to_string(),
+                }));
+            }
+            // Words before it and behind it are two sentences.
+            if !said.is_empty() {
+                let _ = to.send(Piece::Text(" ".to_owned())).await;
+            }
+        }
+    });
+    told
 }
 
 /// The same when it was looked up for them already as they asked for it once more.
@@ -1361,6 +1437,9 @@ mod tests {
 
     struct Eyes(Arc<Room>);
     impl Senses for Eyes {
+        fn time(&self) -> Option<String> {
+            Some("\n\nThe time\nIt is half past ten at night.".to_owned())
+        }
         fn world(&self) -> Option<Value> {
             Some(self.0.world.lock().unwrap().clone())
         }
@@ -2590,7 +2669,12 @@ mod tests {
             assert!(!decision.said, "{words:?}: it is no answer");
             assert!(room.said.lock().unwrap().is_empty());
             let offered = &model.asked()[2].tools;
-            assert_eq!(offered[..], [search::NAME], "it may look, and nothing else");
+            let may = [search::NAME, crate::time::THERE];
+            assert_eq!(
+                offered[..],
+                may,
+                "it may look, or read a clock, and nothing else"
+            );
             ends(&room, "dropped", decision.quiet.as_deref(), None);
             mind.tell_found();
             assert_eq!(mind.looked.lock().unwrap().len(), 1, "the first is over");
@@ -2633,6 +2717,67 @@ mod tests {
             assert!(told.contains("leave it there"), "{told}");
             assert!(!told.contains("They still wait"), "{told}");
         }
+    }
+
+    /// Asked how warm it is in Lisbon, it found that and said by itself that it was early morning there, at half past three in the
+    /// afternoon (the lamp, 29 Dec, #13165): as it told a find it had no clock to read. The same where its words are written ahead.
+    /// Beside another look nothing is told yet, and that one's turn has the clock again.
+    #[tokio::test]
+    async fn the_time_elsewhere_is_read_as_a_find_is_told() {
+        const TOLD: &str = "Sixteen degrees, and it's afternoon there.";
+        let reads =
+            |turn: Turn| turn.calling(crate::time::THERE, json!({"place": "Europe/Lisbon"}));
+        for ahead in [false, true] {
+            let (room, web, mind, model) = lamp(vec![
+                looks(),
+                Turn::says(&["Let me look."]),
+                reads(Turn::says(&[])),
+                Turn::says(&[TOLD]),
+            ]);
+            asked(&mind).await;
+            if ahead {
+                mind.aloud.store(1, Ordering::SeqCst);
+            }
+            web.send(Ok(rain())).unwrap();
+            if ahead {
+                let written = |one: &Looked| matches!(&one.next, Next::Say(words) if words == TOLD);
+                until(|| mind.looked.lock().unwrap().iter().any(written)).await;
+                mind.aloud.store(0, Ordering::SeqCst);
+            }
+            voice_is_free(&mind).await;
+            mind.tell_found();
+            let decision = worded(&mind, &turn_asked(&room, 1).await).await;
+            assert!(decision.said && decision.acts.is_empty(), "{decision:?}");
+            assert_eq!(*room.said.lock().unwrap(), [TOLD], "ahead {ahead}");
+            let asked = model.asked();
+            assert_eq!(asked.len(), 4);
+            assert!(asked[2].system.contains(crate::time::ELSEWHERE));
+            let [.., called, read] = &asked[3].messages[..] else {
+                panic!("{:?}", asked[3].messages);
+            };
+            assert_eq!(
+                called["tool_calls"][0]["function"]["name"],
+                crate::time::THERE
+            );
+            assert_eq!(read["role"], "tool");
+            assert!(
+                read["content"].as_str().unwrap().contains("from_here"),
+                "{read}"
+            );
+            assert_eq!(asked[3].tools, asked[2].tools);
+            assert_eq!(room.queries.lock().unwrap().len(), 1);
+        }
+        let again = |turn: Turn| turn.calling(search::NAME, json!({"query": "Hue radar"}));
+        let (room, web, mind, model) = lamp(vec![
+            looks(),
+            Turn::says(&["Let me look."]),
+            again(reads(Turn::says(&[]))),
+        ]);
+        asked(&mind).await;
+        web.send(Ok(rain())).unwrap();
+        assert!(!worded(&mind, &turn_asked(&room, 1).await).await.said);
+        assert_eq!(model.asked().len(), 3);
+        until(|| room.queries.lock().unwrap().len() == 2).await;
     }
 
     /// "Let me try again.", said as it tells what it found, is a look, though the model called none. The

@@ -534,7 +534,9 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
 - **Được hỏi lại trong lúc đang tra**, bởi cùng một người và với cùng truy vấn, thì vẫn là một lần tra: không tìm lần
   thứ hai, và điều tìm được chỉ kể một lần, như câu trả lời cho câu mới hơn của họ. Câu hỏi của người khác, truy vấn
   khác, câu hỏi sau khi bảo dừng, và câu hỏi trong lúc hoặc sau khi nghe câu trả lời đều là một lần tra riêng.
-- **Tra lại** (0.250): lượt kể kết quả cũng có `web_search`, và không có hàm nào khác. Khi các trang không có
+- **Giờ ở nơi khác:** lượt kể kết quả cũng có `the_time`, được đọc trước khi nói và không phải là một hành động. Khi chưa có nó, đèn kể
+  điều tìm được về Lisbon rồi tự đoán giờ ở đó: sáng sớm, trong khi là ba giờ rưỡi chiều (29 tháng 12).
+- **Tra lại** (0.250): lượt đó cũng có `web_search`, và không có hàm nào khác. Khi các trang không có
   câu trả lời, mô hình có thể tra bằng từ khác, và lượt sau được cho biết mọi lần tra trước cùng kết quả của
   chúng. Mỗi trang đi kèm ngày của nó, nếu có. Lượt nói biết câu hỏi đã được hỏi bao lâu trước. Sau một lần
   tra không tới được web thì không tra lại: từ khác cũng không giúp gì. Mô hình được cho biết rằng người đó
