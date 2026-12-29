@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>D4 · Five minutes with ten cards</title>
+<style>
+  @page { size: A4; margin: 12mm }
+  body { margin: 0; font: 10pt/1.35 Arial, sans-serif; color: #111 }
+  main { display: grid; grid-template-columns: repeat(2, 91mm); grid-template-rows: repeat(3, 89mm);
+         width: 182mm; margin: auto; break-inside: avoid }
+  main + main { break-before: page }
+  section, aside { border: .2mm dashed #aaa }
+  section { display: flex; align-items: center; justify-content: center; gap: 7mm;
+            font: bold 66mm/1 Arial, sans-serif; color: black }
+  .small { font-size: 16mm }
+  i { border: solid black 7mm; border-radius: 50% }
+  aside { padding: 5mm }
+  h1 { font-size: 14pt; margin: 0 }
+  p { margin: 2.5mm 0 }
+  pre { font: 10pt/1.45 monospace; margin: 2mm 0 }
+  @media screen {
+    body { background: #eee }
+    main { background: white; padding: 12mm; margin: 1em auto }
+  }
+</style>
+<main>
+  <section>7</section>
+  <section class="small">4</section>
+  <section aria-label="One dot"><i></i></section>
+  <section aria-label="Two dots"><i></i><i></i></section>
+  <section aria-label="Three dots"><i></i><i></i><i></i></section>
+  <aside>
+    <h1>D4 · Sheet 1 of 2</h1>
+    <p>Print both sheets at actual size, single-sided. Cut at the lines. Stack the cards in reading order. Keep both slips out of view.</p>
+    <p>Wait for the keeper to confirm the arm is folded and motors off. Stay out of reach.</p>
+    <pre>Elapsed   Card       Local time
+  0:00    Large 7    __:__:__
+  0:30    Small 4    __:__:__
+  1:00    One dot    __:__:__
+  1:30    Two dots   __:__:__
+  2:00    Three dots __:__:__</pre>
+  </aside>
+</main>
+<main>
+  <section>4</section>
+  <section class="small">7</section>
+  <section aria-label="Two dots"><i></i><i></i></section>
+  <section aria-label="Three dots"><i></i><i></i><i></i></section>
+  <section aria-label="One dot"><i></i></section>
+  <aside>
+    <h1>D4 · Sheet 2 of 2</h1>
+    <p>Read both slips before starting. Show one card at a time, centred, at the same distance. Keep quiet. Change every 30 seconds.</p>
+    <p>Write down the actual start of each card to the second. Mark any missed cards.</p>
+    <pre>Elapsed   Card       Local time
+  2:30    Large 4    __:__:__
+  3:00    Small 7    __:__:__
+  3:30    Two dots   __:__:__
+  4:00    Three dots __:__:__
+  4:30    One dot    __:__:__
+  5:00    Finish     __:__:__</pre>
+  </aside>
+</main>
+</html>
