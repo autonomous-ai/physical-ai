@@ -1,0 +1,9 @@
+08:02:22 to 12:01:15, 238.9 min; never said in it: none
+it stopped speaking 61 times; behind 17 of these an act it was told to do went on: middle 1307 ms, nine in ten 2000 ms, longest 2000 ms
+    over its words: 281 s, 1.96 of 100; hands on its head 1
+    a tail: 22 s, 0.15 of 100; hands on its head 0
+    in the middle: 38 s, 0.26 of 100; hands on its head 0
+    in the quiet: 13992 s, 97.62 of 100; hands on its head 0
+    not known: 1 s, 0.01 of 100; hands on its head 0
+    11:11:48 over its words
+gives 38, takes 22, by seconds, as there are fewer than 20 hands; bar gives at least as much: held
