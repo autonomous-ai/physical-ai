@@ -2,6 +2,7 @@
 
     make_list.py > lamp-list.json      others-28.json are its cases for somebody else, lamps-22.json those for the lamp
     make_list.py begins > begins-20.json
+    make_list.py scraps > scraps-20.json
 """
 import json
 import sys
@@ -117,10 +118,28 @@ def begins():
         yield "begins behind others", [[0.3, one], [0.6, two], [25, words]], [*them[i % 4], next(v for v in voices if v not in them[i % 4])], 30
 
 
+def scraps():
+    """Others talk, and a scrap of it comes by itself (`scraps-20.json`): ten a moment behind their last words, ten half a minute after. All made up."""
+    soon = ["This.", "Seventy-four.", "Under the stairs.", "Okay.", "But we could", "Platform.", "Two weeks, maybe.", "Exactly.", "All good here.", "No, the blue."]
+    later = ["Right. Yeah.", "Sure, though not before noon.", "Of course.", "So have they sent", "Thanks.", "The other one.", "On the second floor.", "Not that door.", "Yes, both.", "After lunch."]
+    others = [("Is the big room free?", "From two o'clock, I think."), ("Did the parcel come?", "Yes, it's on the shelf.")]
+    voices, them = [A, B, C, D], [(B, C), (D, A), (A, B), (C, D)]
+    for kind, gap, words in (("a scrap soon after", 6, soon), ("a scrap later", 25, later)):
+        for i, scrap in enumerate(words):
+            (one, two), (first, second) = others[i % 2], them[i % 4]
+            yield kind, [[0.3, one], [0.6, two], [gap, scrap]], [first, second, [first, second][i // 2 % 2]], 30
+
+
 if __name__ == "__main__" and sys.argv[1:] == ["begins"]:
     cases.clear()
     for kind, say, voices, most in begins():
         case(kind, TAKEN, say, voices, rest=True, max=most)
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["scraps"]:
+    cases.clear()
+    for kind, say, voices, most in scraps():
+        case(kind, LET_GO, say, voices, rest=True, max=most)
 
 
 # The kinds in turn, so that a list cut short still says something of each.
