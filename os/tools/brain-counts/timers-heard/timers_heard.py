@@ -229,7 +229,7 @@ def test():
                 add(begins, "act/progress", {"id": name, "kind": "speech", "status": "started", "at_us": us(begins + told_after)})
                 add(begins, "mind/decision", {"id": line, "cause": "moment", "cause_id": name, "said": True, "says": [line] + [line + "b"] * bool(split)})
                 add(begins, "voice/saying", {"of": line, "at": 0, "words": "tea", "from": 0})
-                add(begins + 0.01, "voice/saying", {"of": line, "at": 0, "words": "tea", "from": round(ring * RATE), "to": round((ring + 1) * RATE)})
+                add(begins + 0.01, "voice/saying", {"of": line, "at": 0, "words": "tea", "from": round(ring * RATE), "to": round((split or ring + 1) * RATE)})
                 for piece in range(round((ring + 1) * 50)):
                     at, of, start = piece / 50, line, 0
                     waits = pause if at >= ring else 0
