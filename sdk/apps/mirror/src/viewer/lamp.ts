@@ -5,18 +5,14 @@ import { reachy, motors, type Frames } from './reachy';
 //   body/joint_states   pai_msgs/JointState: `name` [base_yaw, shoulder, elbow, head_roll, head_pitch] and `position`,
 //                       each in radians from its servo's middle (count 2048), growing with its counts
 //                       (crates/body/src/bus_out.rs `radians`)
-//   body/limits         pai_msgs/BodyLimits: each joint's `stand` in counts, on a lamp that stands
+//   body/limits         pai_msgs/BodyLimits: the arm's `folded` in counts, on a lamp that may stand (pose.ts)
 //   light/state         pai_msgs/Light: `on`, `colour` (one of ten names) and `level` (1 to 5)
 
 import { Office } from './office';
 import { LampStage, type StageEvents } from './lamp-school/stage';
-import { HOME, JOINTS, STAND, fromCounts, type Joint, type Pose } from '../../../lamp-school/src/lamp/body.ts';
+import { HOME, STAND, type Pose } from '../../../lamp-school/src/lamp/body.ts';
 import { LEDS } from '../../../lamp-school/src/lamp/led.ts';
-
-/** Each of lamp-school's joints by its name on the bus. */
-const BUS_NAME: Record<Joint, string> = { pitch: 'head_pitch', roll: 'head_roll', yaw: 'base_yaw', shoulder: 'shoulder', elbow: 'elbow' };
-const COUNTS_A_RADIAN = 4096 / (2 * Math.PI);
-const MIDDLE = 2048;
+import { poseOf, zeroOf, type JointStateMessage as Joints, type LimitsMessage } from './pose.ts';
 
 /** Each colour as the ring drives it, each channel a share of its brightest: crates/msgs Light::TINTS. */
 export const TINTS: Record<string, [number, number, number]> = {
@@ -25,24 +21,8 @@ export const TINTS: Record<string, [number, number, number]> = {
 };
 const BRIGHTEST = 5;
 
-export type JointStateMessage = Frames & { name?: unknown; position?: unknown };
-export type LimitsMessage = { joints?: { name?: unknown; stand?: unknown }[] };
+export type JointStateMessage = Frames & Joints;
 export type LightMessage = { on?: unknown; colour?: unknown; level?: unknown };
-
-/** Where the joints are, as lamp-school's pose (degrees from standing, in body.ts JOINTS' order, its signs: the head's
-    pitch up-positive, which is fewer counts), from a body/joint_states message, measured from `stand` (counts, in the
-    same order). A joint the message does not carry is null. */
-export function poseOf(message: JointStateMessage, stand: readonly number[] = STAND): (number | null)[] {
-  const names = Array.isArray(message.name) ? message.name : [];
-  const positions = Array.isArray(message.position) ? message.position : [];
-  const counts = JOINTS.map((joint) => {
-    const at = names.indexOf(BUS_NAME[joint]);
-    const radians = at >= 0 ? positions[at] : undefined;
-    return typeof radians === 'number' && Number.isFinite(radians) ? MIDDLE + radians * COUNTS_A_RADIAN : null;
-  });
-  const pose = fromCounts(counts.map((count, i) => (count === null ? 0 : count - stand[i])));
-  return pose.map((degrees, i) => (counts[i] === null ? null : degrees));
-}
 
 /** The ring's 32 lights as the stage takes them (each r, g, b from 0 to 1, as a colour is seen on a screen) for a
     light/state message. The ring drives its LEDs in shares of their brightest, which is light, and the stage turns a
@@ -66,7 +46,7 @@ export class LiveLamp {
   private ring = new Float32Array(LEDS * 3);
   private currentLight: LightMessage = { on: true, colour: 'warm', level: 3 };
   private accent?: number[];
-  private stand: number[] = [...STAND];
+  private zero: number[] = [...STAND];
   private heard = 0;
 
   constructor(canvas: HTMLCanvasElement, onError: (message: string) => void, onModel?: StageEvents['onModel']) {
@@ -95,19 +75,16 @@ export class LiveLamp {
       this.joined = true;
       return;
     }
-    const pose = poseOf(message, this.stand);
+    const pose = poseOf(message, this.zero);
     this.asked = this.asked.map((was, i) => pose[i] ?? was);
     this.heard = performance.now();
     this.joined = true;
     this.stage.hold(this.asked, this.ring);
   }
 
-  /** The lamp's own stood arm, from body/limits: the shoulder and the elbow are measured from it, where it says it. */
+  /** The lamp's own folded arm, from body/limits: what the shoulder and the elbow are measured from. */
   limits(message: LimitsMessage): void {
-    for (const joint of Array.isArray(message.joints) ? message.joints : []) {
-      const i = JOINTS.findIndex((one) => BUS_NAME[one] === joint?.name);
-      if ((JOINTS[i] === 'shoulder' || JOINTS[i] === 'elbow') && typeof joint.stand === 'number' && joint.stand > 0 && joint.stand < 4096) this.stand[i] = joint.stand;
-    }
+    this.zero = zeroOf(message, this.zero);
   }
 
   light(message: LightMessage): void {

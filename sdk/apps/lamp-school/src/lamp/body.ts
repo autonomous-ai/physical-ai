@@ -143,6 +143,8 @@ const BASE_MASS = 0.9;
     from files": its pitch 1,900, roll 2,044 and yaw 2,015; docs/lamp.model.json: its shoulder 2,639 and elbow 2,570).
     Each lamp has its own, some counts off, and judges a move on its own. */
 export const STAND = [1900, 2044, 2015, 2639, 2570];
+/** The same lamp's arm folded, in counts (docs/lamp.model.json): the pose every lamp's arm has, whatever it stands in. */
+export const FOLDED_ARM: Partial<Record<Joint, number>> = { shoulder: 2076, elbow: 2045 };
 
 type M3 = number[][];
 const mul = (a: M3, b: M3): M3 => a.map((row) => [0, 1, 2].map((j) => row[0] * b[0][j] + row[1] * b[1][j] + row[2] * b[2][j]));
