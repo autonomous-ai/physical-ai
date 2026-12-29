@@ -2,15 +2,19 @@
 """One question of a list, step by step: what was heard, decided and said, from its first word on. For a question with a pause in it: did the lamp answer the half, and when did it know of the rest?
 
     one_case.py CASE FOLDER...       CASE: the beginning of the list's own case ids, as `pause-`; each folder with `cases.jsonl` and `bus.jsonl`, or `.gz`
-    one_case.py --lines ID,ID,... RUN     lines of a day by the ends of their ids, from a little before each began until its answer sounds; seconds from its last sound. For a question that others
-                                          talk on behind: when did the lamp know which words were the caller's, and what kept it silent then?
+    one_case.py --lines ID,ID,... RUN [JOURNAL=FILE]     lines of a day by the ends of their ids, from a little before each began until its answer sounds; seconds from its last sound. For a question that others
+                                          talk on behind: when did the lamp know which words were the caller's, and what kept it silent then? With the mind's journal also how each such question was answered.
     one_case.py --test
 
 Seconds from the end of the question as it was played. It prints counts of words, clocks, states and codes; no word anybody said, no name, no place."""
+import contextlib
+import gzip
+import io
+import json
 import os
+import re
 import sys
 import tempfile
-import json
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import as_played as P
@@ -36,6 +40,11 @@ def steps(told, begins, ends):
             marks = [name for name in ("another_voice", "again", "finished", "joins", "goes_on") if body.get(name)]
             told_too = "".join(f", {name} {body[name]}" if isinstance(body[name], (str, bool)) else f", {name}" for name in marks)
             words = len((body.get("words") or "").split())
+            if body.get("since_name"):  # Read again from where the line began, because somebody called the lamp in the middle of others' talk.
+                name = body.get("name_in_line") or {}
+                voice = {None: "not known", True: "another", False: "the caller's"}
+                told_too += (f", asks whose words they are: the name at {name['word'] + 1}, the first voice {voice[name.get('before_other')]}, the latest {voice[name.get('after_other')]}"
+                             if name else ", read from its beginning, no name placed")
             out.append((at, f"{short(body['line'])}: {words} words{', over' if body.get('final') else ''}{told_too}"))
         elif topic in ("call/verdict", "call/pause"):
             what = f"for the lamp: {body['called'].get('open')}, {body['called'].get('why')}" if topic == "call/verdict" and body.get("called") else at_a_pause(body, short)
@@ -62,7 +71,19 @@ def at_a_pause(body, short):
     return ", ".join(told)
 
 
+BESIDE = re.compile(r"^(\d+\.\d+) .*pai-call: line (\S+), (\d+ words in the line beside others: (?:\d+ are theirs|they may go on|no answer)).*\(asked, (\d+) ms\)")
+
+
 def by_line(ends, runs):
+    """`JOURNAL=FILE` among `runs`: the mind's journal, which has the answer to whose words they are."""
+    minds = [name.removeprefix("JOURNAL=") for name in runs if name.startswith("JOURNAL=")]
+    answers = []
+    for name in minds:
+        with (gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace")) as file:
+            answers += [(float(found[1]) * 1000, found[2], f"{found[3]}, {found[4]} ms") for found in map(BESIDE.search, file) if found]
+    runs = [run for run in runs if not run.startswith("JOURNAL=")]
+    if minds:
+        print(f"{len(answers)} answers in the journal to whose words they are")
     for run in runs:
         told = sorted(S.rows(run), key=lambda one: one[0])
         for end in ends:
@@ -75,7 +96,8 @@ def by_line(ends, runs):
             sounds = next((at for at, topic, body in told if at >= begins and topic == "act/progress" and body.get("kind") == "speech" and body.get("status") == "started" and body.get("cause") in causes), over)
             print(f"\n## {line[-14:]}, {S.clock(begins)}: open for {(over - begins) / 1000:.1f} s, its answer sounds {(sounds - over) / 1000:.1f} s behind its end")
             before = None
-            for at, what in steps(told, begins - 1_000, max(over, sounds) - 7_900):
+            asked = [(at, f"the mind's answer, whose words: {what}") for at, whose, what in answers if whose == line]
+            for at, what in sorted([*steps(told, begins - 1_000, max(over, sounds) - 7_900), *asked], key=lambda one: one[0]):
                 if what != before:
                     print(f"  {(at - over) / 1000:+.1f}  {what}")
                 before = what
@@ -111,8 +133,15 @@ def test():
     assert at_a_pause(pause, str.upper) == "finished yes, others_follow True, the caller's words are 0 to 5, leaves the answer to B"
     with tempfile.TemporaryDirectory() as folder:
         with open(os.path.join(folder, "bus.jsonl"), "w") as out:
-            out.write("\n".join([*told, row(2_000, "call/pause", line="a", finished="not_known", others_follow=True, at_us=1)]))
-        by_line(["a"], [folder])
+            out.write("\n".join([*told, row(2_000, "call/pause", line="a", finished="not_known", others_follow=True, at_us=1),
+                                 row(2_200, "hearing/line", line="a", since_name=True, words="w w", name_in_line={"word": 1, "after_other": True})]))
+        with open(os.path.join(folder, "mind"), "w") as out:
+            out.write(f"{(base + 2_400) / 1000:.6f} lamp pai-mind[1]: pai-call: line a, 2 words in the line beside others: 1 are theirs (asked, 190 ms)\n")
+        shown = io.StringIO()
+        with contextlib.redirect_stdout(shown):
+            by_line(["a"], [folder, "JOURNAL=" + os.path.join(folder, "mind")])
+        assert "asks whose words they are: the name at 2, the first voice not known, the latest another" in shown.getvalue(), shown.getvalue()
+        assert "2 words in the line beside others: 1 are theirs, 190 ms" in shown.getvalue(), shown.getvalue()
     print("ok")
 
 
