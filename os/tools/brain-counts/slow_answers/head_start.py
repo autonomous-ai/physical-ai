@@ -68,7 +68,7 @@ def changed(rows, every, what):
     times = [at for at, _ in worlds]
     pauses = collections.defaultdict(list)
     for at, topic, body in rows:
-        if topic == "hearing/line" and body.get("until_us") and not body.get("final"):
+        if topic == "hearing/line" and body.get("until_us") and not body.get("final") and not body.get("since_name"):
             pauses[body["line"]].append(at)
     print("\nwhat was otherwise, from its last pause to its answer (of fields that say since when, nothing):")
     for one in every:

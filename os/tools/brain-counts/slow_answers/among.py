@@ -40,6 +40,7 @@ slow.WANTED += ("call/pause", "world/state")
 TOGETHER = {"others talk, both ways": ("talk on", "others talk"), "the better reading, both ways": ("read again", "read again, waited"),
             "both of these": ("talk on", "others talk", "read again", "read again, waited"), "all but the line's end and the voice": ("talk on", "others talk", "read again", "read again, waited", "for it?", "words")}
 PARTS = ("talk on", "line over", "read again", "for it?", "read again, waited", "first act", "acts", "words", "others talk", "voice")
+SOONER = 270  # What asking as the silence begins would win at the most (Sounds, #13122 8179076344).
 A_TALK = 25_000  # Builder 4's, #13122 8180634430.
 LASTS = 500  # `hearing/turn` is said again every 100 ms while a line is open
 
@@ -127,7 +128,8 @@ def lay_out(told):
             else:
                 if body.get("another_voice") and line["other"] is None:
                     line["other"] = at
-                if body.get("until_us") and (body.get("words") or "").strip():
+                # The question whose words they are has a moment too, and nobody paused there (Builder 2b on #13122, 29 Dec).
+                if body.get("until_us") and not body.get("since_name") and (body.get("words") or "").strip():
                     line["pauses"].append((at, wall(body["until_us"], at)))
         elif topic == "call/pause" and (body.get("others_follow") or body.get("theirs")):
             line = lines[body["line"]]
@@ -242,6 +244,12 @@ def tell(name, some):
     for what, parts in TOGETHER.items():
         left = [one["all"] - sum(one[part] for part in parts) for one in some]
         out.append(f"| {what} | {s(slow.middle(left))} | {s(slow.middle(left, 0.9))} | {sum(ms > slow.SLOW_MS for ms in left)} |")
+    # The better reading begins at the line's last pause and takes as long as it takes: a line that is known to be over sooner waits for it all the longer (Hear 2 on #13122, 29 Dec).
+    for what, gains in ((f"the line over {SOONER / 1000:.2f} s sooner, if nothing waited for the reading", lambda one: True),
+                        ("the same, but not where the reading was waited for", lambda one: one["read again"] + one["read again, waited"] < 50)):
+        left = [one["all"] - min(SOONER, one["line over"]) * gains(one) for one in some]
+        out.append(f"| {what} | {slow.middle(left) / 1000:.2f} | {slow.middle(left, 0.9) / 1000:.2f} | {sum(ms > slow.SLOW_MS for ms in left)} |")
+    out.append(f"\nthe reading was waited for, 0.05 s or more, in {sum(one['read again'] + one['read again, waited'] >= 50 for one in some)} of {len(some)}; the whole wait to a hundredth: {slow.middle(whole) / 1000:.2f}, {slow.middle(whole, 0.9) / 1000:.2f}")
     return out + [""]
 
 
@@ -338,6 +346,9 @@ def test():
     assert "+0.1 s  it speaks of its own: started" in text and "+0.4 s  it speaks of its own: done" in text and "this settled for the lamp, None" in text, text
     assert parts[1] == dict(zip(PARTS, (0, 800, 0, 100, 0, 0, 0, 700, 0, 400))), parts[1]
     assert all(abs(sum(one[part] for part in PARTS) - one["all"]) < 1 for one in said)
+    # Asked whose words they are at 3,900, while the neighbour spoke: whoever asked was done at 3,000 all the same.
+    whose = lay_out([*told, row(4_000, "hearing/line", line="a", final=False, start_us=us(1_000), words="w w w", until_us=us(3_900), since_name=True)])[0][0]
+    assert round(whose["talk on"]) == 3_000, whose
     # Its better reading, said again twice until the mind had it: the reader took 200 ms, however often that was told.
     for repeats in (0, 1, 2):
         again = [row(at, "hearing/line", line="r", final=True, start_us=us(1_000), words="w w", again="better") for at in (2_300, *[2_300 + 100 * n for n in range(1, repeats + 1)])]
