@@ -75,7 +75,7 @@ No fixed bus service or action called.
 - **On a lamp:** `os/deploy/product/pai-body.service`
 - **Tests:** beside the code and in `os/crates/body/tests`
 - From `os/` run `cargo test --locked -p pai-body`.
-- **Scenes that check a topic it writes:** `act-dance-called`, `act-turns`, `act-two-marks`, `light-at-its-lowest`, `living-heard`, `seam-looks-line`, `skill-light-out`, `story-talked-into`, `task-long-talk`, `thought-finds-thing`, `thought-gave-way`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-no-room`, `thought-pale`, `thought-tools`
+- **Scenes that check a topic it writes:** `act-dance-called`, `act-turns`, `act-two-marks`, `light-at-its-lowest`, `living-heard`, `seam-looks-line`, `skill-light-out`, `story-talked-into`, `task-long-talk`, `thought-acts-first`, `thought-finds-thing`, `thought-gave-way`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-no-room`, `thought-pale`, `thought-tools`
 
 <!-- /facts -->
 
