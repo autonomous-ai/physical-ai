@@ -3309,7 +3309,6 @@ dependencies = [
  "pai-env",
  "pai-ipc",
  "pai-msgs",
- "pai-silero",
  "pai-turn-end-wire",
  "reqwest",
  "rustls",

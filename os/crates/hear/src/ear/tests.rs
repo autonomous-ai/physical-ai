@@ -491,7 +491,7 @@ impl Room {
                 HARDLY => Box::<Hardly>::default(),
                 _ => Box::new(NoJudge),
             };
-            let turn = Turn::new(judge, crate::speech::Speech::older());
+            let turn = Turn::new(judge);
             thread::spawn(move || {
                 serve(&bus, topics, "run".into(), services, turn, &handle, &stop).unwrap();
             })

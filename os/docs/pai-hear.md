@@ -60,11 +60,7 @@ not decide who should answer or whether to stop the speaker.
 
 ## How a line goes
 
-1. **It begins** when the echo canceller's own speech detector hears somebody and Silero VAD doesn't rule it out within the same 300 ms,
-   and takes those 300 ms along. It **goes on** while both hear speech. The first takes nearly every piece of music for a voice. Silero,
-   which `pai-eyes` reads too (`crates/silero`, `models/speech/SOURCE.md`), hears a voice 0.2 s longer than it lasts, as long as it rings on
-   in the room, and is never sure of a short word that comes out of the quiet. Without Silero's file the first one decides alone.
-   Counted: `tools/brain-counts/when-speech-begins`.
+1. **It begins** when the speech detector hears speech, and takes the 300 ms before that along.
 2. **Speech to text** gets the sound as it comes. The room's lines go to Parakeet, a talk's lines to Nova, from their
    first sound, on a connection kept open while the talk is (the product owner's split; `world/state`'s
    `conversation_open` as the line begins). A room's line that is called is read again whole by Nova (contract 0.265).
@@ -325,7 +321,7 @@ what the system had already taken of that one request may still go out.
 
 | Part | Source |
 |---|---|
-| Speech detection | [`speech.rs`](../crates/hear/src/speech.rs) uses `sonora-agc2` and, when its model is available, Silero VAD. |
+| Speech detection | [`turn.rs`](../crates/hear/src/turn.rs) uses `sonora-agc2`. Silero VAD beside it was tried on 29 December and is out again: over the lamp's own voice, from across the room, it had a line at a "stop" in 15 of 27 cases, and this one alone in 18 ([#13122](https://github.com/autonomous-ai/physical-ai/issues/13122)). |
 | End of turn | [Turn handling](../crates/hear/src/turn.rs), `pai-turn-end-wire` and the `pai-turn-end` worker |
 | Streaming and whole-line recognition | [Stream](../crates/hear/src/stream.rs) and [whole line](../crates/hear/src/whole.rs) |
 | Speaker comparison | [Requests](../crates/hear/src/somebody.rs) and [service](../crates/same-voice/src/whose.rs) |
