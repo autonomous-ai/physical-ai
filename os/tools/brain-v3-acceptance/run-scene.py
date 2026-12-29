@@ -523,6 +523,10 @@ SCENES = {
     # Two people talking to each other: a glance, no butting in (the PM's seven scenes, row 4).
     "first-two-talking": dict(file="first-two-talking.scene", at="10:00", speed=1,
                               run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
+    # Two at the desk, both in view: one goes, both are lost for a moment, one of them calls.
+    "two-one-goes": dict(file="two-one-goes.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
+    "two-both-lost": dict(file="two-both-lost.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
+    "two-talk-one-calls": dict(file="two-talk-one-calls.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
     "first-faced": dict(file="first-faced.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_FACED, "--asked-script", ASKED_FACED)),
     "first-rest": dict(file="first-rest.scene", at="10:00", speed=10, run=("--brain",)),
     "sleep-afternoon": dict(file="sleep-quiet.scene", at="14:00", speed=10, run=("--brain",)),
