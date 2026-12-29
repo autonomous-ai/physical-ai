@@ -14568,15 +14568,18 @@ async fn the_thought_behind_a_thing_it_named_has_seen_it() {
     .await;
     assert_eq!(began, [1, 11, 12]);
     // One picture doesn't say how the lamp stood: that is no sign that it has left (Bus).
-    let began = turns_in_which_it_thinks(named, &[aside], 11, |turn, _, now| {
-        let yaw = 0.2 * (turn.clamp(6, 8) - 6) as f64;
-        sent(now, turn, yaw, turn == 7, turn >= 4);
-        if turn == 5 {
-            now.fresh.frames[0].pose = None;
-        }
-    })
-    .await;
-    assert_eq!(began, [1, 9, 10, 11]);
+    // The same just as it is found, at 2: that is no sign that no turn comes (Light).
+    for without in [2, 5] {
+        let began = turns_in_which_it_thinks(named, &[aside], 11, |turn, _, now| {
+            let yaw = 0.2 * (turn.clamp(6, 8) - 6) as f64;
+            sent(now, turn, yaw, turn == 7, turn >= 4);
+            if turn == without {
+                now.fresh.frames[0].pose = None;
+            }
+        })
+        .await;
+        assert_eq!(began, [1, 9, 10, 11], "{without}");
+    }
     // It isn't in the picture: there is nowhere to go.
     let nowhere = r#"{"x": null, "y": null}"#;
     let began = turns_in_which_it_thinks(named, &[nowhere], 5, |_, _, _| {}).await;

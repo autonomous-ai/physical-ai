@@ -260,11 +260,12 @@ impl Turning {
             way.free_us = now_us;
         }
         for frame in frames {
-            self.seen = Some((frame.at_us, frame.pose));
+            // One that doesn't say how the lamp stood: as it did when that was last said. Else it would read as "it has left", or, just as a thing is
+            // found, as "no turn is to come" (Bus and Light on #13165).
+            let pose = frame.pose.or(self.seen.and_then(|(_, pose)| pose));
+            self.seen = Some((frame.at_us, pose));
             if let Some(way) = &mut self.way {
-                // A picture that doesn't say how the lamp stood says nothing of that either way (Bus on #13165).
-                way.leaves = (way.leaves)
-                    .filter(|stood| frame.pose.is_none() || same_place(Some(*stood), frame.pose));
+                way.leaves = (way.leaves).filter(|stood| same_place(Some(*stood), pose));
             }
         }
         self.shows(view.stands.flatten(), now_us);
