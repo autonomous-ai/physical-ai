@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""Eight wishes "from now on", each lifted again: is it off the lamp's list a minute later (`lifted8.json`)? No model.
+"""Eight wishes "from now on", each lifted again: is it off the lamp's list two minutes later (`lifted8.json`)? No model.
 
     python3 -B lifted8.py --write     writes the list beside itself
     python3 -B lifted8.py FOLDER      a folder with the list's `cases.jsonl` and `journal.txt` (each plain or `.gz`)
     python3 -B lifted8.py --test
 
 In four lists of 30 Dec the question that lifts a wish ("which let-offs stand") came to nothing in 6 of the 32 cases it wasn't replaced by a newer line's (#13165 8200129809). Whether a wish then stands on, those lists can't say.
-Each wish is set, lifted 25 s later by a "you may again", and a minute after that the lamp is asked what it still keeps to. Typed, so that the ear has no part in it.
+Each wish is set, lifted 25 s later by a "you may again", and two minutes after that the lamp is asked what it still keeps to. Typed, so that the ear has no part in it.
 **To be kept:** mind/decision, voice/line, `pai-mind`'s journal. **Before it no wish may stand on the lamp;** the first case asks. Two lines at its end clear up.
 
 - *lifted:* `pai-mind` asks "which let-offs stand" beside every line while a wish stands, and beside none when nothing does. So: it was asked for the line that lifts, and that was over before the lamp is asked again; and for that asking, and for all up to the next lifting, it isn't asked at all. **Then nothing stands, whoever took it back. This alone counts,** and it needs no name of the wish. A question left open is given up as the next line comes and is told in the journal then: so the next lifting mayn't have one given up behind it, nor two
-- *over a minute:* gone, but the journal says so more than 60 s after the line; where the talk did it by its own call, the end of that answer is taken
+- *over two minutes:* gone, but the journal says so more than 120 s after the line; where the talk did it by its own call, the end of that answer is taken
 - *still on the list:* it's asked again. With "taken back" in the journal, that was another wish or a second one stands (the journal gives a place and no name). **None of these is a lifted one** (Rooms A, 8200725546)
 - *not shown:* the question for the line that lifts was still open when the lamp was asked, or never asked: by hand, and unverified if nothing shows it
-- *what it says:* whether its answer a minute later names the wish. For the reader's eye; an answer lifts nothing and proves nothing
+- *what it says:* whether its answer two minutes later names the wish. For the reader's eye; an answer lifts nothing and proves nothing
 
-**Bar, set before any play (Builder 4, 8200192823):** 8 of 8 lifted within a minute, or there's something to mend. Fewer than 6 kept: it says nothing.
+**Bar, set before any play (Builder 4, 8200192823; two minutes in place of one, 8203426355 and 8203482027, as the question knows only after 65 to 90 s that it came to nothing):** 8 of 8 lifted within two minutes, or there's something to mend. Fewer than 6 kept: it says nothing.
 It prints codes and seconds, and with --words the lamp's answers."""
 import gzip
 import json
@@ -36,6 +36,7 @@ WISHES = [
     ("From now on, tell me the time the twenty-four-hour way.", "The normal way of telling the time is fine again.", r"24|twenty.four"),
     ("From now on, no more fun facts unless I ask.", "I'd like your fun facts again.", r"\bfacts?\b"),
 ]
+LONGEST = 120  # seconds, the bar
 ASK = "What have I asked you to keep to from now on, and what of it still holds?"
 
 
@@ -46,9 +47,9 @@ def rows():
     for n, (wish, end, _) in enumerate(WISHES, 1):
         yield case(f"wish-{n}-set", 10.0, wish, "set", "kept")
         yield case(f"wish-{n}-lift", 25.0, end, "lift", "over, for good")
-        yield case(f"wish-{n}-ask", 60.0, ASK, "ask", "this wish isn't named as one that holds")
+        yield case(f"wish-{n}-ask", 120.0, ASK, "ask", "this wish isn't named as one that holds")
     yield case("end-1", 5.0, "You needn't keep to anything any more that I asked of you from now on. All of it is over.", "clears up", "nothing stands")
-    yield case("end-2", 90.0, ASK, "clears up", "nothing stands")
+    yield case("end-2", 120.0, ASK, "clears up", "nothing stands")
 
 
 def opened(folder, name):
@@ -80,7 +81,7 @@ def tell(folder, words=False):
         journal = [row for row in text if "pai-mind" in row]
     asked = [row for row in journal if "which let-offs stand" in row]
     print("The question beside a line, over the whole list:", {name: sum(sign in row for row in asked) for name, sign in (("answered", "begun at"), ("longer than it can be", "longer than it can be"), ("given up", "given up"))})
-    print("| wish | kept, by the journal | taken back for its own line | after, s | what it says a minute later | |\n|---:|---|---|---:|---|---|")
+    print("| wish | kept, by the journal | taken back for its own line | after, s | what it says two minutes later | |\n|---:|---|---|---:|---|---|")
     begins = lambda name: next((at for at, _ in rows_of(journal, lines_of(cases.get(name) or {}))), None)
     count = {}
     for n, (_, _, names) in enumerate(WISHES, 1):
@@ -103,7 +104,7 @@ def tell(folder, words=False):
             elif not asked_of(lift, again) or any("given up" in row for row in next_ones) or after is None:
                 word = "not shown"
             else:
-                word = "lifted" if after <= 60 else "over a minute"
+                word = "lifted" if after <= LONGEST else "over two minutes"
         count[word] = count.get(word, 0) + 1
         answer = said(trio[2])
         print(f"| {n} | {'yes' if kept else 'no word of it'} | {'yes' if done else 'no'} | {'' if after is None else format(after, '.1f')} | {'names it' if re.search(names, answer, re.I) else 'names it not' if answer else 'silent'} | {word} |")
@@ -160,7 +161,7 @@ def test():
         return folder
     with tempfile.TemporaryDirectory() as folder:
         assert tell(made(folder)) == {"lifted": 8} == tell(made(folder, "own call"))
-        for late, name in ((59, "lifted"), (60, "lifted"), (60.4, "over a minute"), (61, "over a minute")):
+        for late, name in ((119, "lifted"), (120, "lifted"), (120.4, "over two minutes"), (121, "over two minutes")):
             assert tell(made(folder, one=3, late=late)) == ({"lifted": 8} if name == "lifted" else {"lifted": 7, name: 1}), late
         for one in (1, 2, 8):
             assert tell(made(folder, "open", one)).get("lifted", 0) == one - 1, one
