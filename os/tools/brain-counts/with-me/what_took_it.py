@@ -8,7 +8,7 @@ No model, no word, no name of a thing.
 A look counts when the head is sent to a thing of a *new name* and turns (as there, *another place* by the program's own measure). It *stood* where it first came to rest. Then, up to `WITHIN` ms after the sending and before the next sending to a thing, what had the head when it left that place:
 - *an act*: a move under way (`act/progress`), by who asked for it (`act/request`'s `from`), and of the thinking's by which thought (Arena on #13165, 30 Dec): *the one that named the thing*, by the ids both carry (`act/request`'s `cause`, `mind/state`'s `attends.step`), else *an earlier* or *a later* one, by whether it was asked for before the name was said. `asked_by`: a person asked for it, and that is apart
 - *a face*: the head sent to no thing, by `attention/focus`'s own reason in that moment
-Is it both, the one that began last stands. And for how long it had stood.
+Only what was under way as the head began to leave counts (Arena, 30 Dec, 1:28): *over before it left* is a row of its own. Were it several at once, nobody can tell by this which had the head: *more than one at once*, with both names, and in no kind's favour. Both stay among those the half is of. And for how long it had stood.
 
 **First run, 29 Dec, 8:02 to 17:49 (print 3410): missed,** 70 of 139 were taken, no kind had half. But 33 of them were "an act, nobody known", and that was this script: a move that belongs to a larger act has that act's id with an ending, and `act/progress` names a cause itself.
 So the owner is looked up by the id, then by the id without its endings, then by the cause; what has none even so is listed by the move's own name. *A miss stays a miss:* a kind that has half by this over the same day is a guess for the next day and no more.
@@ -69,6 +69,13 @@ def count(rows):
             whole = whole.rpartition("-")[0]
         one = moves[key]
         return None, "thought" if one["cause"] in thoughts else one["from"], one["cause"]
+
+    def mover(key, step, said_at):
+        if moves[key]["person"]:
+            return "an act a person asked for"
+        asked, whose, cause = owner(key)
+        which = "" if whose != "thought" else ", of no known thought" if cause is None or said_at is None else ", of the one that named the thing" if cause == step else ", of another one" if asked is None else ", of an earlier one" if asked < said_at else ", of a later one"
+        return f"an act, {whose}{which}" if whose else f"an act, no owner found: {moves[key]['what'] or 'no name'}"
     times, turned, out = [at for at, _ in poses], 0, []
     began = sorted((one["began"], one["ended"], key) for key, one in moves.items() if one["began"])
     for (sent, new, step, said_at), after in zip(looks, [*(at for at, *_ in looks[1:]), float("inf")]):
@@ -89,17 +96,14 @@ def count(rows):
         left = next((at for at, pose in way[n:] if sp.moved(way[n][1], pose) > sp.SAME_PLACE), None)
         if left is None:
             continue
-        by = [(a, "act", key) for a, b, key in busy if a <= left and b >= stood]
-        # The first of the row of aims without a thing that lasts until it leaves: since then a face has it.
-        by += [(at, "face", None) for at in gone if stood <= at <= left][:1]
-        _, kind, key = max(by, key=lambda one: one[0])
-        if kind == "face":
-            k = bisect.bisect_right(focus, (left, "~")) - 1
-            what = "a face or a call: " + (focus[k][1] if k >= 0 else "not said")
-        else:
-            asked, whose, cause = owner(key)
-            which = "" if whose != "thought" else ", of no known thought" if cause is None or said_at is None else ", of the one that named the thing" if cause == step else ", of another one" if asked is None else ", of an earlier one" if asked < said_at else ", of a later one"
-            what = "an act a person asked for" if moves[key]["person"] else f"an act, {whose}{which}" if whose else f"an act, no owner found: {moves[key]['what'] or 'no name'}"
+        # It begins to leave with the last reading at which it didn't turn.
+        off = max((k for k in range(n, len(way)) if way[k][0] <= left and not seen.turning(way, k)), default=n)
+        near = [(b, key) for a, b, key in busy if a <= left and b >= stood]
+        active = {mover(key, step, said_at) for b, key in near if b >= way[off][0]}
+        k = bisect.bisect_right(focus, (left, "~")) - 1
+        if any(stood <= at <= left for at in gone):
+            active.add("a face or a call: " + (focus[k][1] if k >= 0 else "not said"))
+        what = "over before it left: " + " + ".join(sorted({mover(key, step, said_at) for _, key in near})) if not active else "more than one at once: " * (len(active) > 1) + " + ".join(sorted(active))
         out.append((what, left - stood))
     return turned, out, hours
 
@@ -112,7 +116,9 @@ def show(turned, taken, hours):
         long = sorted(ms for one, ms in taken if one == what)
         print(f"| {what} | {times} | {times / max(hours, 0.01):.1f} | {long[len(long) // 2] / 1000:.1f} s |")
     most = kinds.most_common(1)
-    held = len(taken) >= 20 and most[0][1] * 2 >= len(taken)
+    held = len(taken) >= 20 and most[0][1] * 2 >= len(taken) and not most[0][0].startswith(("more", "over"))
+    several, over = (sum(times for what, times in kinds.items() if what.startswith(word)) for word in ("more", "over"))
+    print(f"\n- more than one at once {several}, over before it left {over}, of {len(taken)}")
     print("\n- one kind has at least half: " + ("too few to say" if len(taken) < 20 else f"held, {most[0][0]}" if held else "**missed**"))
     return held
 
@@ -142,7 +148,14 @@ def test():
     assert of(*part("own")) == ["an act, no owner found: move.nod"] and of(*part("own", **{"from": "reflex"})) == ["an act, reflex"]
     assert of(*act(12 * s, 12_900, asked_by="x")) == ["an act a person asked for"] and of(*act(12 * s, 12_900, "attention")) == ["an act, attention"]
     assert of(*face) == ["a face or a call: heard"]
-    assert of(*face, *act(12 * s, 12_900)) == [later] and of(*face, *act(12 * s, 12_100)) == ["a face or a call: heard"], "the one that began last"
+    both = lambda one, other: [f"more than one at once: {' + '.join(sorted((one, other)))}"]  # noqa: E731
+    assert of(*face, *act(12 * s, 12_900)) == both("a face or a call: heard", later)
+    # Arena's: the same begin and end, and only the ids swapped; and one that was over before the head left.
+    for a, b in ("ab", "ba"):
+        two = [row for key, cause in ((a, "s-2"), (b, "s-3")) for row in ((9 * s, ASK, {"id": key, "from": "thought", "cause": cause}), (12_900, sp.ACT, {"id": key, "kind": "move", "status": "started"}), (15 * s, sp.ACT, {"id": key, "kind": "move", "status": "done"}))]
+        assert of(*two) == both(named, later)
+    short = [(9 * s, ASK, {"id": "z", "from": "thought", "cause": "s-2"}), (12_200, sp.ACT, {"id": "z", "kind": "move", "status": "started"}), (12_400, sp.ACT, {"id": "z", "kind": "move", "status": "done"})]
+    assert of(*short, *act(12 * s, 11_500)) == [later] and of(*short) == ["over before it left: " + named]
     assert day()[:2] == (1, []) and day(*act(12 * s, 12_900), on=0.0)[:2] == (1, []), "it went on by itself, or it stayed"
     turned, taken, hours = day(*face)
     assert turned == 1 and 1_900 <= taken[0][1] <= 2_300, taken
