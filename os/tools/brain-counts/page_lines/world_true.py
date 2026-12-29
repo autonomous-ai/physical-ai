@@ -462,7 +462,7 @@ def show(name, found, times=None):
         print("\n".join(f"| {what} | {n} |" for what, n in never.most_common(12) if n))
     few = [kind for kind in KINDS if (many(kind) if times is not None else len(found.get(kind) or [])) < 10]
     under = [kind for kind in KINDS if (got := found.get(kind)) and sum(one is not None and one <= HALF for one in got) < 0.9 * len(got)]
-    print(f"\n**{all_} cases on this lamp, {right_} right.** Under nine of ten: {', '.join(under) or 'none'}. Fewer than ten {"occasions" if times is not None else "cases"}: {', '.join(few) or 'none'}.")
+    print(f"\n**{all_} cases on this lamp, {right_} right.** Under nine of ten: {', '.join(under) or 'none'}. Fewer than ten {'occasions' if times is not None else 'cases'}: {', '.join(few) or 'none'}.")
 
 
 def show_misses(misses):
