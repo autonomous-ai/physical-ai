@@ -78,6 +78,12 @@ def rows(folder, name):
                 continue
 
 
+def switch(thing):
+    """(the skill, its kind or "") of a change's `thing`: "stand-up skill (pause)" (`switches_in_words` in `pai-skills`). The first head took the whole of it for the name, and called all twenty wrong."""
+    name, _, kind = str(thing or "").partition(" skill")
+    return name, kind.strip(" ()")
+
+
 def score(cases, bus):
     """Each case with how it went: (kind, id, how, what it became)."""
     cases = [case for case in cases if case["id"].startswith("turn-") and case.get("said")]
@@ -88,21 +94,24 @@ def score(cases, bus):
         if row["t"] == "hearing/line" and body.get("words"):
             heard.append(row["at"])
         elif row["t"] == "act/progress" and str(body.get("what", "")).endswith("turn_skills") and body.get("status") == "done":
-            changes += [(row["at"], one.get("thing"), one.get("now")) for one in body.get("changes") or []]
-    now, out = {}, []
+            changes += [(row["at"], *switch(one.get("thing")), one.get("was"), one.get("now")) for one in body.get("changes") or []]
+    now, out = collections.defaultdict(dict), []
     for case, begin, end in zip(cases, begins, [*begins[1:], float("inf")]):
         skill, want = case["id"].split("-", 2)[2], KINDS[case["kind"]]
-        its = [(thing, to) for at, thing, to in changes if begin <= at < end]
-        now.update(its)
-        others = [thing for thing, _ in its if thing != skill]
+        its = [(thing, kind, was, to) for at, thing, kind, was, to in changes if begin <= at < end]
+        for thing, kind, _, to in its:
+            now[thing][kind] = to
+        # Named along and left as it was, it isn't changed.
+        others = sorted({thing for thing, _, was, to in its if thing != skill and was != to})
+        stands = set(now[skill].values()) if skill in now else set()
         if not any(begin <= at < end for at in heard):
             how = "not heard"
         elif others:
             how = f"another one: {', '.join(others)}"
         elif want is ASKED:
-            how = "right" if not its else f"changed to {its[-1][1]}"
+            how = "right" if all(was == to for *_, was, to in its) else f"changed to {its[-1][-1]}"
         else:
-            how = "right" if now.get(skill) == want else ALL_ALONG if want == ON and skill not in now else f"stands as {now.get(skill, 'it was')}"
+            how = "right" if stands == {want} else ALL_ALONG if want == ON and not stands else f"stands as {' and '.join(sorted(stands)) or 'it was'}"
         out.append((case["kind"], case["id"], how))
     return out
 
@@ -171,12 +180,12 @@ def show(found):
 
 def test():
     cases = [{**one, "said": [{"from": 100 * n, "to": 100 * n + 50}]} for n, one in enumerate(the_list())][:7]
-    turn = lambda at, skill, to: {"t": "act/progress", "at": at, "b": {"what": "call.turn_skills", "status": "done", "changes": [{"thing": skill, "was": "on", "now": to}]}}
+    turn = lambda at, skill, to: {"t": "act/progress", "at": at, "b": {"what": "call.turn_skills", "status": "done", "changes": [{"thing": f"{one} skill{kind}", "was": was, "now": to} for one, kind, was in (skill if isinstance(skill, list) else [(skill, "", "on")])]}}
     bus = [{"t": "hearing/line", "at": 100 * n + 40, "b": {"words": "x"}} for n in range(6)]
     # The seventh case turns on what nothing had turned off, and an eighth was never played.
     again = [{**next(one for one in the_list() if one["kind"] == "on again"), "said": [{"from": 0, "to": 50}]}]
     assert [how for *_, how in score([*again, {**again[0], "said": []}], bus)] == [ALL_ALONG]
-    bus += [turn(60, "sip-of-water", TODAY), turn(160, "meal-check", GOOD), turn(260, "quiet-focus", GOOD), turn(360, "posture", TODAY), turn(560, "sip-of-water", ON)]
+    bus += [turn(60, "sip-of-water", TODAY), turn(160, "meal-check", GOOD), turn(260, "quiet-focus", GOOD), turn(360, "posture", TODAY), turn(560, [("sip-of-water", "", "off_until_tomorrow")], ON)]
     found = score(cases, bus)
     assert [how for *_, how in found] == ["right", "stands as off", "right", "another one: posture", "stands as it was", "changed to on", "not heard"], found
     three = datetime.datetime(2026, 12, 30, 3, 30, tzinfo=ZONE).timestamp() * 1000
@@ -188,6 +197,14 @@ def test():
     kept = wishes(its, heard, [asked("a", {"text": "x"}), asked("b", '{"until": "2026-12-30T23:00"}'), asked("c", {"text": "x"}), asked("c", {}, "act"), asked("z", {})])
     assert [(kind, how) for kind, _, how in kept] == [("for today", "no end: for good"), ("for today", "ends today"), ("for good", "no end: for good")], kept
     show_wishes(kept)
+    # A skill of three kinds is off once all are; another that is named along and stays as it was isn't changed.
+    stand = {**next(one for one in the_list() if one["kind"] == "for today" and "stand-up" in one["id"]), "said": [{"from": 0, "to": 50}]}
+    line = {"t": "hearing/line", "at": 40, "b": {"words": "x"}}
+    kinds = [("stand-up", " (pause)", "on"), ("stand-up", " (stand up)", "on"), ("stand-up", " (stretch)", "on")]
+    assert [how for *_, how in score([stand], [line, turn(60, kinds, TODAY)])] == ["right"]
+    assert [how for *_, how in score([stand], [line, turn(60, kinds, TODAY), turn(61, kinds[:1], ON)])] == ["stands as off_until_tomorrow and on"]
+    assert [how for *_, how in score([stand], [line, turn(60, [*kinds, ("smoky-air", "", TODAY)], TODAY)])] == ["right"]
+    assert [how for *_, how in score([stand], [line, turn(60, [*kinds, ("smoky-air", "", "on")], TODAY)])] == ["another one: smoky-air"]
     counted = collections.Counter(kind for kind, *_ in LINES)
     assert counted == {"for today": 14, "for good": 5, "on again": 8, "only asked": 3}, counted
     show(found)
