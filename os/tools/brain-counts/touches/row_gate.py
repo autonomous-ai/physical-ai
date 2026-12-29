@@ -12,7 +12,7 @@ Five of the row's six kinds; the sixth, "stopped by voice", is `reviewer-1`'s co
 - **While it dances:** the same with an act under way that somebody asked for and no words (`act/now`), and any stop of the gate's there, also a
   spoken one: 0.2 s to its end. A dance by name and any other act are told apart.
 - **Mute on and off:** the ears as `gate/senses` tells them, shut as `muted`, `put_to_sleep` or `slide`, and open again. A time of day each, and who
-  asked where the record has that.
+  asked where the record has that. Not judged: whether somebody meant it to end is `who_woke_it.py`'s and the list's to say.
 - **Muted through a restart:** `gate/senses` was silent for longer than it lasts, while it was shut by a person. Shut the same way after it: held.
 
 **Bar, set before any run (29 Dec 2026):** 9 of 10 of each kind, and at least ten cases of it; fewer say nothing."""
@@ -42,7 +42,7 @@ class Row:
             self.waits.remove(case)
             self.cases[case[0]].append((case[1], None))
         if topic == VOICE:
-            speaks = body["state"] == "speaking"
+            speaks = body["state"] == "speaking" or bool(body.get("holds"))  # Also between two of its sentences: it would go on.
             if speaks != self.speaks:
                 self.speaks, self.speaks_at = speaks, at
             if not speaks:
@@ -117,8 +117,8 @@ def show(row):
         for name, cases in sorted(of.items()):
             right = sum(case[1] is not None and case[1] <= SOON_S for case in cases)
             late = [round(1000 * case[1]) for case in cases if case[1]]
-            say = "too few" if len(cases) < ENOUGH else "held" if right >= 0.9 * len(cases) else "MISSED"
-            print(f"{name}: {right} of {len(cases)}, {say}" + (f"; ms {sorted(late)[len(late) // 2]} in the middle, {max(late)} at most" if late else ""))
+            say = "seen, not judged" if name.startswith("mute on") else "too few" if len(cases) < ENOUGH else "held" if right >= 0.9 * len(cases) else "MISSED"
+            print(f"{name}: " + (f"{len(cases)} times" if name.startswith("mute on") else f"{right} of {len(cases)}") + f", {say}" + (f"; ms {sorted(late)[len(late) // 2]} in the middle, {max(late)} at most" if late else ""))
             for case in cases[:24]:
                 print(f"    {nobody.clock(case[0])} " + ("not within 3 s" if case[1] is None else f"{1000 * case[1]:.0f} ms" if case[1] else "") + (f" by {case[2]}" if len(case) > 2 else ""))
     return 0
@@ -132,6 +132,7 @@ def test():
     say(0, nobody.STATE, {"session_id": "s", "enabled": True, "sources": []})
     say(1, VOICE, {"state": "speaking"}), touch(3, "head", "touch"), say(3.05, VOICE, {"state": "resting"})
     say(5, VOICE, {"state": "speaking"}), touch(7, "primary", "tap"), say(7.5, VOICE, {"state": "resting"})
+    say(7.6, VOICE, {"state": "resting", "holds": "rest"}), touch(7.8, "head", "touch"), say(7.9, VOICE, {"state": "resting"})  # Between two sentences.
     touch(9, "head", "touch")  # In the quiet: no case.
     act = lambda at, what: say(at, ACT, {"head": {"now": what and {"from": "talk", "what": what}}})  # noqa: E731
     act(10, "dance_529"), touch(12, "head", "touch"), act(20, None)  # It danced on.
@@ -144,7 +145,7 @@ def test():
                 print(json.dumps({"t": topic, "at": round(at * 1000), "b": body}), file=out)
         row = read([folder])
     got = {name: [None if case[1] is None else round(case[1], 2) for case in cases] for name, cases in row.cases.items()}
-    assert got == {"by a hand": [0.05], "by the button": [0.5], "while it dances, by a hand: a dance": [None], "while it dances, said: another act": [0.1],
+    assert got == {"by a hand": [0.05, 0.1], "by the button": [0.5], "while it dances, by a hand: a dance": [None], "while it dances, said: another act": [0.1],
                    "mute on and off: muted on": [0.0], "mute on and off: muted off": [0.0], "mute on and off: put_to_sleep on": [0.0],
                    "muted through a restart": [0.0, None]}, got
     print("ok")
