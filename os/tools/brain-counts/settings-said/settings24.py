@@ -37,7 +37,7 @@ STATES = {
 up, down, same = (lambda was, now: now > was), (lambda was, now: now < was), (lambda was, now: now == was)
 # "Faster" from slow is normal, from normal fast.
 PACE = ("slow", "normal", "fast")
-quicker = lambda was, now: PACE.index(now) > PACE.index(was)
+quicker = lambda was, now: was != now and PACE.index(now) > PACE.index(was)
 to = lambda value: lambda was, now: now == value
 # What of the lamp each line is about, and how that is to stand afterwards.
 WANTS = {
@@ -90,7 +90,46 @@ def asked_for(topic, body):
 def cases(folder):
     path = pathlib.Path(folder) / "cases.jsonl"
     with (open(path) if path.exists() else gzip.open(f"{path}.gz", "rt")) as rows:
-        return [json.loads(row) for row in rows if row.strip()]
+        played = [json.loads(row) for row in rows if row.strip()]
+    return with_bus(played, pathlib.Path(folder))
+
+
+def with_bus(played, folder):
+    """The cases with what `bus.jsonl` beside them says of the volume, the pace, the light and the reports: a list's own cases keep neither the light nor the volume.
+    Each gets how these stood as it began, and what changed in it. Volume and pace are told only as they change: before its first word each is what the change itself says it was, and one that never changed stood still."""
+    path = next((one for one in (folder / "bus.jsonl", folder / "bus.jsonl.gz") if one.exists()), None)
+    if path is None:
+        return played
+    topics, rows, first = {topic for topic, _ in STATES.values()}, [], {}
+    told_late = {"speaker/volume": ("your volume", lambda was: {"volume": int(re.search(r"\d+", was)[0]) if re.search(r"\d+", was) else None}), "setup/voice": ("how fast you speak", lambda was: {"speed": was})}
+    with (open(path) if path.suffix == ".jsonl" else gzip.open(path, "rt")) as lines:
+        try:
+            for line in lines:
+                if not any(f'"{topic}"' in line for topic in topics | {"act/progress"}):
+                    continue
+                one = json.loads(line)
+                if one["t"] in topics:
+                    rows.append(one)
+                elif one["t"] == "act/progress":
+                    for change in one["b"].get("changes") or []:
+                        for topic, (thing, body) in told_late.items():
+                            if thing in str(change.get("thing")) and topic not in first and not any(row["t"] == topic for row in rows):
+                                first[topic] = body(str(change.get("was")))
+        except EOFError:  # a record cut off at its end
+            pass
+    rows.sort(key=lambda one: one["at"])
+    for topic, name in (("speaker/volume", "volume"), ("setup/voice", "speed")):
+        if topic not in first and rows and not any(row["t"] == topic for row in rows):
+            first[topic] = {name: "as it was"}
+    for case in played:
+        events = case.get("events") or []
+        if not events:
+            continue
+        begun, end = min(one["at"] for one in events), max(one["at"] for one in events)
+        stood = {topic: {"at": begun, "t": topic, "b": body} for topic, body in first.items()}
+        stood.update((one["t"], one) for one in rows if one["at"] < begun)
+        case["events"] = [{**one, "at": begun - 1} for one in stood.values()] + events + [one for one in rows if begun <= one["at"] <= end]
+    return played
 
 
 def read(folder):
@@ -201,6 +240,21 @@ def try_out():
         few = count(made(keep=lambda topic: topic in ("consent/state", "hearing/line", "voice/line")))
         assert few["not known"] == 20 and few["right"] == 3, few
         assert count(made()[:-1])["not played"] == 1
+        # As the lamp's own folders are: the cases without light and volume, these in `bus.jsonl`, and the volume only as it changes.
+        whole, bus = made(), pathlib.Path(folder) / "bus.jsonl"
+        kept = lambda one: one["t"] not in ("light/state", "speaker/volume", "setup/voice", "reports/state")
+        def beside(whole, volumes):
+            bus.write_text("".join(json.dumps(one) + "\n" for case in whole for one in case["events"] if one["t"] in ("light/state", "reports/state")) + "".join(json.dumps(one) + "\n" for one in volumes))
+            return count([{**case, "events": [one for one in case["events"] if kept(one)]} for case in whole])
+        turn = lambda at, was, now, thing="your volume", topic="speaker/volume", name="volume": [{"at": at, "t": "act/progress", "b": {"status": "done", "changes": [{"thing": thing, "was": str(was), "now": str(now)}]}}, {"at": at + 5, "t": topic, "b": {name: now}}]
+        paced = [one for at, was, now in ((402_000, "normal", "slow"), (602_000, "slow", "normal"), (702_000, "normal", "fast"), (802_000, "fast", "normal")) for one in turn(at, was, now, "how fast you speak", "setup/voice", "speed")]
+        assert (all_of := beside(whole, turn(102_000, 50, 70) + turn(202_000, 70, 50) + paced))["right"] == 23, all_of
+        # The first change goes the wrong way; and a volume nobody ever touched: two lines wrong, the third asks only.
+        assert beside(whole, turn(102_000, 50, 30) + turn(202_000, 30, 20) + paced)["wrong"] == 1
+        assert (still := beside(whole, paced))["wrong"] == 2 and still["not known"] == 0, still
+        # Nor was the pace ever touched: its first four but the one that only asks are wrong, and nothing falls over.
+        assert (still := beside(whole, []))["wrong"] == 6 and still["not known"] == 0, still
+        bus.unlink()
         fresh, now = [], {"volume": 60, "speed": "normal", "colour": "warm", "level": 2, "looking": True}
         turns = {1: ("volume", 70), 2: ("volume", 60), 3: ("volume", 50), 4: ("volume", 60), 5: ("speed", "slow"), 7: ("speed", "normal"), 8: ("level", 3), 9: ("level", 2), 10: ("colour", "green"), 11: ("colour", "warm"),
                  12: ("looking", False), 13: ("looking", True), 14: ("posture", "off"), 16: ("posture", "on"), 17: ("watch", "on"), 19: ("watch", "off")}
