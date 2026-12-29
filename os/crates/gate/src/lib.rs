@@ -415,17 +415,21 @@ impl Gate {
 
     /// `hearing/heard` read at `now_us`: how far the ear has listened. Past a sound like its name with no line begun, nobody spoke.
     pub fn listened(&mut self, said: &HearingHeard, now_us: u64) {
-        // An ear that was silent for long has begun again, and knows nothing of what was said before.
-        let new = !self.ear_there(now_us);
         self.ear_us = Some(now_us);
         let nobody = |ajar: &mut Ajar| {
             let OpenedAsleep::Name { over_us, .. } = ajar.by else {
                 return false;
             };
             let none_begun = ajar.line.is_none() && said.line.is_none();
-            new || none_begun && said.until_us > over_us
+            none_begun && said.until_us > over_us
         };
         self.ajar.take_if(nobody);
+    }
+
+    /// Another ear than before says `hearing/heard`: it knows nothing of what was said before it began. One that only wasn't heard for a
+    /// while, as it or this gate had no time, still knows its line.
+    pub fn ear_began_again(&mut self) {
+        (self.ajar).take_if(|ajar| ajar.by != OpenedAsleep::Hand);
     }
 
     /// Whether anybody listens where the senses are open, by the ear's own word.

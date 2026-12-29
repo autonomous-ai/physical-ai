@@ -353,6 +353,9 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
         any |= take(&mut listened, &mut counts, |message| {
             match message.parse::<HearingHeard>() {
                 Ok(said) if said.check().is_ok() => {
+                    if message.publisher_restarted {
+                        gate.ear_began_again();
+                    }
                     if !message.expired {
                         gate.listened(&said, clock_now());
                     }
