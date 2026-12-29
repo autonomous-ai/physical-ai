@@ -106,6 +106,8 @@ def judge(scene, at, picture, slack):
         say("people_in_view", picture.get("people_in_view"), people)
         since = max([when for (when, n), (_, before) in zip(scene.people[1:], scene.people) if when <= at and n == 0 and before] or [0.0])
         someone = None if people is None or (people == 0 and at - since < GONE + 2 * slack and any(n for when, n in scene.people if when <= at)) else people > 0
+        if someone is False and any(CALL.match(line[2]) and line[0] - slack <= at <= line[1] + GONE + 2 * slack for line in scene.lines):
+            someone = None  # Who calls it by its name is there, seen or not.
         say("here", (picture.get("here") or {}).get("someone", False), someone)
     if hearing:
         near = scene.lately(at + slack, TALKING + 2 * slack)
@@ -273,6 +275,9 @@ def test():
     assert "here" not in dict(wrong((200, page(**gone)), scene=long)) and ("here", False) in wrong((240, page(**gone)), scene=long), "80 s it holds a stay"
     closed = "0:05 arrive\n0:10 slide closed\n0:20 say Hey Lamp, hello.\n0:30 slide open\n0:36 phone 0:50\n1:00 end\n"
     assert wrong((40, page()), scene=closed) == [], wrong((40, page()), scene=closed)
+    unseen = "0:05 arrive\n0:10 leave\n3:00 say Hey Lamp, hello.\n6:00 end\n"
+    voice = lambda at: dict(wrong((at, page(people_in_view=0, talking_to="lamp" if at < 200 else "unknown", heard={"spoke_ms_ago": 1000 * (at - 182)})), scene=unseen))
+    assert "here" not in voice(190) and "here" in voice(300), (voice(190), voice(300))
     called = "0:05 arrive\n0:10 leave\n0:30 say Hey Lamp, hello.\n1:00 end\n"
     assert wrong((40, page(people_in_view=0, heard={"spoke_ms_ago": 10_000})), scene=called) == []
     assert play([(12, page())], scene=text + "4:00 pass 900\n")["not"].startswith("a word it doesn't know: pass")
