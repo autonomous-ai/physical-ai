@@ -78,10 +78,11 @@ def _lamp(root, world, mount, reaches):
     parent = ET.SubElement(base, "body", axisangle="0 1 0 -.36")
     drive = ET.SubElement(root, "actuator")
     for i, (name, pos, quat, axis, mass, kp, kv) in enumerate(LINKS):
-        # The viewer subtracts its encoder stand from the SDK's resting
-        # readings before applying bone rotations (LiveLamp.limits, poseOf).
-        stand = dict(base_yaw=2015, shoulder=2641, elbow=2579, head_pitch=1900, head_roll=2044)
-        angle = REST[JOINT_NAMES.index(name)] - (stand[name] - 2048) * _RADIANS_A_COUNT
+        # The viewer subtracts these counts from the SDK's resting readings before applying bone
+        # rotations: the arm's are this lamp's fold (2048) and the reference lamp's way up from
+        # there, 563 and 525 (apps/mirror/src/viewer/pose.ts, zeroOf and poseOf).
+        zero = dict(base_yaw=2015, shoulder=2048 + 563, elbow=2048 + 525, head_pitch=1900, head_roll=2044)
+        angle = REST[JOINT_NAMES.index(name)] - (zero[name] - 2048) * _RADIANS_A_COUNT
         if name == "head_pitch":
             angle -= math.radians(20)
         turn = np.empty(4)
