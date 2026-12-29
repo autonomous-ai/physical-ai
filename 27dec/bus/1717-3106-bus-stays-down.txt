@@ -1,0 +1,6 @@
+| the body | told | with a move | answers that could be read | which |
+|---|---|---:|---:|---|
+| rests | today | 18 | 20 of 20 | act happy_wiggle 7, act stand 6, act lean 2, act shy_move 1, act shift 1, look right 1 |
+| rests | now | 20 | 20 of 20 | act happy_wiggle 11, act stand 5, act shy_move 2, look right 1, act lean 1 |
+| warm | today | 19 | 20 of 20 | act happy_wiggle 13, act lean 3, act shy_move 1, look up 1, look right 1 |
+| warm | now | 19 | 20 of 20 | act happy_wiggle 13, act lean 4, act shy_move 1, look right 1 |
