@@ -4,13 +4,15 @@
     python3 -B -I restless.py --from 10:00 [--to 18:17] [--at 13:55] [--day YYYY-MM-DD] FILE_OR_FOLDER...
     python3 -B -I restless.py --test
 
-FILE: `bus.jsonl`, {"t", "at", "b"} a line, packed or not, or a folder of them. Topics: `act/request`, `act/progress`, `attention/focus`, `light/show`, `speaker/played`, `thought/step`, `world/state`, `mind/decision`.
+FILE: `bus.jsonl`, {"t", "at", "b"} a line, packed or not, or a folder of them. Topics: `act/request`, `act/progress`, `attention/focus`, `light/show`, `speaker/played`, `thought/step`, `world/state`, `mind/decision`, `call/verdict`.
 It prints counts, seconds and times of day, and the names of the lamp's own acts: no word, no id, and an act that isn't in this repository is only counted.
 
 - **Seen or heard** is what began: a move, a light, a line, by `act/progress`. What was let go before it began isn't counted.
 - **Who asked:** *a person,* where the ask names their line, touch or tap · *its answer,* a move or light it marks in its own words to somebody · else the program that asked by itself
   (`from` of `act/request`), or the body's own reflex.
-- **Unasked** is all but the first two. A minute is *still* when nothing unasked began in it and nothing unasked went on. It breathes and drifts all the same, by design never still
+- **Its look up at a call** (`move.called`, a light named so) goes by the line that called: *a call,* where that line was for the lamp when it was over, *a call that was none* else. The first is asked for,
+  the second isn't. A sound that stood as a call to the end without anybody having called is in the first, as nothing here can tell it.
+- **Unasked** is all but *a person*, *its answer* and *a call*. A minute is *still* when nothing unasked began in it and nothing unasked went on. It breathes and drifts all the same, by design never still
   for over 6 s: that has no ask, isn't in this record, and isn't counted here.
 - **Where people were** (`world/state`): *with it*, a talk is open or somebody near is in view (a tenth of the picture tall) · *in the room*, no more than a face across it, a
   voice or a hand in the last 2 min · *nobody*. It was decided on 28 December that alone it is a cat on a windowsill and with somebody there stays as it is; the middle one has no word yet.
@@ -19,11 +21,12 @@ It prints counts, seconds and times of day, and the names of the lamp's own acts
 **Bars, written before any run.** They are my first guess at a calm colleague, and somebody who sat beside it has the last word. For each hour in which people were there:
 - unasked moves at most 20, and never more than 3 in one minute · unasked lights at most 12 · lines nobody asked for at most 4
 - 3 of 4 minutes still · of the head's turns at most 1 in 10 to and fro"""
-import argparse, collections, contextlib, datetime, gzip, io, json, os, pathlib, re, sys  # noqa: E401
+import argparse, bisect, collections, contextlib, datetime, gzip, io, json, os, pathlib, re, sys  # noqa: E401
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
-TOPICS = ("act/request", "act/progress", "mind/decision", "attention/focus", "light/show", "speaker/played", "thought/step", "world/state")
+TOPICS = ("act/request", "act/progress", "mind/decision", "call/verdict", "attention/focus", "light/show", "speaker/played", "thought/step", "world/state")
 TOPIC, AT = re.compile(r'"t"\s*:\s*"([^"]+)"'), re.compile(r'"at"\s*:\s*(\d+)')
+CALL, NO_CALL = "a call", "a call that was none"
 PERSON, ANSWER, LINE = "a person", "its answer", "a person's line"
 KINDS = {"move": "moves", "light": "lights", "speech": "lines"}
 BARS = {"moves": 20, "lights": 12, "lines": 4}
@@ -114,12 +117,18 @@ def unknown_lines(found):
 def count(found):
     """[(ms, ms it ended, kind, who, name)] of all that began, the head's turns [(ms, to and fro)], the lights shown and the seconds that sounded."""
     asks, begun, ends, causes, turns, focus, lights, sounded = {}, {}, {}, {}, [], [], collections.Counter(), []
+    opened, was_for_it = [], {}
     light = None
     for at, topic, body in found:
         if topic == "act/request":
             action = body.get("action") or {}
             asks.setdefault(body["id"], {"from": body.get("from"), "person": bool(body.get("asked_by")) or action.get("kind") != "talk" and bool(action.get("answers")),
                                          "answers": bool(action.get("answers")) or bool(body.get("when"))})
+        elif topic == "call/verdict":
+            if body["called"]["open"]:
+                opened.append((at, body["line"]))
+            if body.get("settled"):
+                was_for_it[body["line"]] = body["called"]["open"]
         elif topic == "mind/decision":
             # What the voice says names the mind's decision, and only that says whether it was made for somebody's line.
             causes[body["id"]] = LINE if body.get("cause") == "line" else body.get("cause_id")
@@ -161,7 +170,13 @@ def count(found):
         if inner or body.get("cause") in begun or body.get("cause") in ends:
             pieces[body.get("what") or ""] += 1
         else:
-            shown.append((since, until, KINDS[body["kind"]], asker(asks, body, causes), body.get("what") or ""))
+            who = asker(asks, body, causes)
+            if (body.get("what") or "").endswith(".called"):
+                # The body takes a verdict of the last 1.5 s for a call (`name_in.rs`); it tells of the move as that begins or ends.
+                at = bisect.bisect_right(opened, (since, "~")) - 1
+                line = opened[at][1] if at >= 0 and since - opened[at][0] < 3_000 else None
+                who = who if line is None else CALL if was_for_it.get(line) else NO_CALL
+            shown.append((since, until, KINDS[body["kind"]], who, body.get("what") or ""))
     return sorted(shown), turns, lights, sum(sounded), pieces
 
 
@@ -177,7 +192,7 @@ def by_start(found):
         while at < len(ends) and ms >= ends[at]:
             at += 1
         if at and isinstance(body, dict):
-            body = {**body, **{key: f"{body[key]}#{at}" for key in ("id", "cause", "cause_id") if isinstance(body.get(key), str) and (topic, key) != ("mind/decision", "cause")}}
+            body = {**body, **{key: f"{body[key]}#{at}" for key in ("id", "cause", "cause_id") if isinstance(body.get(key), str) and topic != "call/verdict" and (topic, key) != ("mind/decision", "cause")}}
         yield ms, topic, body
 
 
@@ -221,9 +236,9 @@ def show(name, found, begin, end, known):
             print(f"| {place} | {its * 60:.0f} | {thoughts / its:.0f} | {moves / its:.0f} | {100 * moves / thoughts if thoughts else 0:.0f} |")
         print()
     print("| an hour, by who asked | moves | their seconds | lights | lines |\n|---|---:|---:|---:|---:|")
-    for by in sorted({by for by, _ in who}, key=lambda by: (by not in (PERSON, ANSWER), -sum(n for (one, _), n in who.items() if one == by))):
+    for by in sorted({by for by, _ in who}, key=lambda by: (by not in (PERSON, ANSWER, CALL), -sum(n for (one, _), n in who.items() if one == by))):
         print(f"| {by} | {who[by, 'moves'] / hours:.1f} | {long[by, 'moves'] / hours:.0f} | {who[by, 'lights'] / hours:.1f} | {who[by, 'lines'] / hours:.1f} |")
-    unasked = [one for one in shown if one[3] not in (PERSON, ANSWER)]
+    unasked = [one for one in shown if one[3] not in (PERSON, ANSWER, CALL)]
     silent = {minute for since, until in off for minute in range(since // MINUTE, until // MINUTE + 1)}
     minutes = [minute for minute in range(begin // MINUTE, (end - 1) // MINUTE + 1) if minute not in silent]
     moves, busy = collections.Counter(one[0] // MINUTE for one in unasked if one[2] == "moves"), set()
@@ -272,6 +287,11 @@ def test():
     assert (shape("3fa9-remark-17"), shape("skill:annas_dance-4"), shape(None)) == ("#-remark-#", "skill-…-…-#", "nothing")
     said = [(0, *told("a-1", "started", kind="speech", cause="remark-3")), (1, *told("a-1", "done", kind="speech", cause="remark-3")), (2, *told("a-2", "done", kind="speech", cause="x-line-4"))]
     assert unknown_lines(said) == {("…-#", "remark-#", "nobody"): 1}, unknown_lines(said)
+    # It looks up at two calls: one was for it when the line was over, one wasn't.
+    verdict = lambda line, open_, settled: ("call/verdict", {"line": line, "called": {"open": open_}, "settled": settled})
+    calls = [(0, *verdict("l-1", True, False)), (300, *told("n-1", "started", what="move.called")), (4_000, *verdict("l-1", True, True)), (9_000, *verdict("l-2", True, False)),
+             (9_300, *told("n-2", "started", what="move.called")), (12_000, *verdict("l-2", False, True)), (40_000, *told("n-3", "started", **{"what": "move.called", "from": "reflex"}))]
+    assert [one[3] for one in count(calls)[0]] == [CALL, NO_CALL, "a reflex"], count(calls)[0]
     # An answer and a remark of its own: both name the mind's decision alone.
     decided = lambda name, cause, of: ("mind/decision", {"id": name, "cause": cause, "cause_id": of})
     lines = [(0, *decided("m-1", "line", "l-9")), (1, *told("v-1", "done", kind="speech", cause="m-1")), (2, *ask("s-9", "thought")), (3, *decided("m-2", "moment", "s-9")), (4, *told("v-2", "done", kind="speech", cause="m-2")), (5, *told("v-3", "done", kind="speech", cause="m-3"))]
