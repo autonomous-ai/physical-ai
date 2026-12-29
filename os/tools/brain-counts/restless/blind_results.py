@@ -15,16 +15,27 @@ path of its first publication. Two different days may have equal grades.
 Each DAY file is one object. For example, with one opening:
 {"build": "<full commit>", "day": "2026-12-30", "sample": "<frozen print ref>",
  "openings": 1, "key": "01  a+c  heard",
- "rooms16": "01 Y", "reviewer5": "01 U", "arena": "01 Y"}
+ "rooms16": "01 Y -", "reviewer5": "01 U -", "arena": "01 N unseen"}
 
 SEALS is a JSON array of those same objects with the four tables replaced by
-their expected lowercase digests. Keep each original UTF-8 table intact,
-including its last newline. Optional first line: @ DAY BUILD SAMPLE ROLE
-(space-separated, role as above). Optional last line: salt TOKEN. Each other
-line is an opening number and Y (worth it), N (quiet) or U (unknown), or
-blind_day.py's key. No words or recordings needed.
+their expected lowercase digests. For each day, the person counting adds
+"no_view" to its seal record before opening the ballots. Use a list of integer
+opening numbers (here [1]) from "in view 0" in the frozen public print.
+Missing or unknown visibility never qualifies.
 
-The last row (#13122, 8175564905) asks the reverse question. Of all heard
+Keep each original UTF-8 table intact, including its last newline. Optional
+first line: @ DAY BUILD SAMPLE ROLE (space-separated, role as above). Optional
+last line: salt TOKEN. Seal the reason with the vote (#13122, 8179509392).
+Each reader writes one numbered line per opening:
+01 Y -       worth saying
+02 U -       uncertain
+03 N -       better quiet for another reason
+04 N unseen  better quiet because nobody was in view
+
+Use unseen only if that fact decided your vote. Someone can listen off camera.
+The key from blind_day.py is unchanged. No words or recordings needed.
+
+The spoken row (#13122, 8175564905) asks the reverse question. Of all heard
 matters in this mixed set, at most one in ten should have been kept quiet
 by majority vote. Count a+c once. Show uncertainty and splits separately.
 """
@@ -71,6 +82,8 @@ def verified(days, seals):
             if lines and re.fullmatch(r"salt \S+", lines[-1]):
                 lines.pop()
             day[role] = "\n".join(lines)
+        # Visibility comes from the independent print, never the ballots.
+        day["no_view"] = record.get("no_view", [])
         checked.append(day)
     if expected or not checked:
         raise ValueError("missing days")
@@ -101,7 +114,7 @@ def vote(first, second, third):
 def count(days):
     seen = set()
     builds = set()
-    totals = {"a": Counter(), "c": Counter(), "spoken": Counter()}
+    totals = {"a": Counter(), "c": Counter(), "spoken": Counter(), "reason": Counter()}
     for day in days:
         stamp = date.fromisoformat(day["day"])
         size = day["openings"]
@@ -115,10 +128,22 @@ def count(days):
             raise ValueError("different builds")
         key = table(day["key"], {(g, v) for g in ("a", "a+c")
                                 for v in ("heard", "unheard")}, size)
-        readers = [table(day[name], {("Y",), ("N",), ("U",)}, size)
-                   for name in READERS]
+        no_view = day.get("no_view", [])
+        if (not isinstance(no_view, list) or any(type(n) is not int or n not in key for n in no_view)
+                or len(set(no_view)) != len(no_view)):
+            raise ValueError("invalid visibility list")
+        choices = {("Y", "-"), ("N", "-"), ("U", "-"), ("N", "unseen")}
+        readers = [table(day[name], choices, size) for name in READERS]
         for number, (groups, outcome) in key.items():
-            verdict = vote(*(r[number][0] for r in readers))
+            votes, reasons = zip(*(r[number] for r in readers))
+            unseen = reasons.count("unseen")
+            if unseen and number not in no_view:
+                raise ValueError("unseen requires zero in view in the frozen print")
+            # Count the reason once per opening, even when also in c or heard.
+            totals["reason"]["quiet"] += votes.count("N")
+            totals["reason"]["unseen"] += unseen
+            totals["reason"]["majority"] += int(unseen >= 2)
+            verdict = vote(*votes)
             if outcome == "heard":
                 totals["spoken"][verdict] += 1
             for group in groups.split("+"):
@@ -159,10 +184,13 @@ def main():
         days = [json.loads(path.read_text(), object_pairs_hook=unique_fields) for path in args.days]
         totals = count(verified(days, seals))
     except (OSError, AttributeError, TypeError, KeyError, ValueError):
-        raise SystemExit("Check the seals, samples, build, days, openings, key and three tables. No result.")
+        raise SystemExit("Check the seals, samples, build, days, openings, visibility, key and three ballots. No result.")
     for group in ("a", "c"):
         print(group, report(totals[group]))
     print("spoken", spoken_report(totals["spoken"]))
+    reason = totals["reason"]
+    print(f"nobody in view decided {reason['unseen']} of {reason['quiet']} quiet votes"
+          f" | at least two readers on {reason['majority']} of {totals['a']['N']} majority-quiet openings")
 
 
 if __name__ == "__main__":
