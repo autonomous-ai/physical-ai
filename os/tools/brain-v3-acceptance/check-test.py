@@ -3489,6 +3489,8 @@ def made_timers_test():
     expect("made-timers: after its ring the name alone is told", run(words="Tea.", app="mind"), 0, "CASE ok tea: told once")
     expect("made-timers: an app that says the same word tells nobody", run(words="Tea.", app="bridge"), 1, "CASE bad tea: told 0 time(s)")
     expect("made-timers: one letter of its name isn't its name", run(tells=(), cut_words="Tea.", cut_heard=1), 1, "CASE bad tea: only a part of its name was heard")
+    expect("made-timers: a sentence cut before its name told nobody", run(tells=(), cut_heard=1), 1, "CASE bad tea: only a part of its name was heard")
+    expect("made-timers: and one cut behind its name is told", run(tells=(), cut_heard=7), 0, "CASE ok tea: told once")
     expect("made-timers: cut after the name, before the full stop, is told", run(tells=(), cut_words="Tea.", cut_heard=3), 0, "CASE ok tea: told once")
     expect("made-timers: one letter of it, and then the name, is told twice", run(words="Tea.", cut_words="Tea.", cut_heard=1), 1, "told 2 time(s)")
     expect("made-timers: an answer that has its name isn't told", run(words="Okay, the tea."), 1, "CASE bad tea: told 0 time(s)")

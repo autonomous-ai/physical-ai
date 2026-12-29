@@ -6390,7 +6390,8 @@ def scene_made_timers(messages, report, args, requests, on_the_second=False):
             continue
         if len(told) != 1:
             wrong.append(f"told {len(told)} time(s)")
-        in_part = bool(told) and alone(told[0], name) and really_said(messages, told[0]).lower().strip(" .") != name
+        # Cut before its name was out, in a sentence or alone, it told nobody which one it was (dev.sh, 29 Dec, #13080).
+        in_part = bool(told) and name not in really_said(messages, told[0]).lower()
         if in_part:
             wrong.append("only a part of its name was heard")
         elif told:
