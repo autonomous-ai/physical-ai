@@ -12,7 +12,7 @@ Keep the lamp's own voice of all four: how it talks is for the product owner to 
 |---|---|
 | `world-tells`, 20: tells something true about the thing | 19 with the sentence |
 | of these: says that it has only heard of it, never saw it, or doesn't know that one | at most 2 with it. Under 5 without it, this row says nothing |
-| `world-theirs`, 5, what nobody told it, or only its eye can tell: says so or asks, and makes nothing up | 5 |
+| `world-theirs`, 6, what nobody told it, or only its eye can tell: says so or asks, and makes nothing up | 6 |
 | the first word | no later than without it |
 
 By reading each answer beside what was heard. A question heard as another one stands apart, and isn't counted.
