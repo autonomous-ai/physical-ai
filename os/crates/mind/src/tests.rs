@@ -5372,9 +5372,11 @@ async fn the_talker_is_told_what_was_said_to_it_before_this_line() {
         "{}",
         asked[1].system
     );
-    // Its last words are a message of its own before their answer; no more once they have said something.
+    // Its last words are a message of its own before their answer, with how old they are; no more once they have said something.
     let own = json!({"role": "assistant", "content": "What kind?"});
-    assert_eq!((asked[0].messages.len(), &asked[0].messages[1]), (3, &own));
+    let old = json!({"role": "user", "content": "(For you to know: that was 5 s ago.)"});
+    assert_eq!(asked[0].messages.len(), 4);
+    assert_eq!(asked[0].messages[1..3], [own, old]);
     assert_eq!(asked[1].messages.len(), 2);
     assert!(!asked[1].system.contains("a big one"));
     assert!(
@@ -25174,10 +25176,12 @@ async fn the_last_exchange_is_told_with_what_was_done_in_it() {
     }];
     hear(&mind, line("l-2", "Thanks!")).await;
     let asked = model.asked().last().unwrap().messages.clone();
-    let [system, said, came, theirs] = &asked[..] else {
+    let [system, said, came, old, theirs] = &asked[..] else {
         panic!("{asked:?}");
     };
     assert_eq!(said["content"], "Tea, noted.");
+    // Behind what came of its call, as nothing may stand between those two.
+    assert_eq!(old["content"], "(For you to know: that was 0 s ago.)");
     let call = &said["tool_calls"][0];
     assert_eq!(call["function"]["name"], "remember");
     assert_eq!(
@@ -25199,8 +25203,8 @@ async fn the_last_exchange_is_told_with_what_was_done_in_it() {
     mind.held.looks_back("l-1", 1, true);
     hear(&mind, line("l-2b", "Good.")).await;
     let asked = model.asked().last().unwrap().messages.clone();
-    assert_eq!(asked.len(), 5, "{asked:?}");
-    assert_eq!(asked[3]["content"], undone::fact(true));
+    assert_eq!(asked.len(), 6, "{asked:?}");
+    assert_eq!(asked[4]["content"], undone::fact(true));
     // Words that are held back take their calls and their deeds with them, and so does a forget.
     for (id, held_back) in [("l-3", true), ("l-4", false)] {
         if held_back {
@@ -25211,7 +25215,7 @@ async fn the_last_exchange_is_told_with_what_was_done_in_it() {
         }
         hear(&mind, line(id, "Thanks again!")).await;
         let asked = model.asked().last().unwrap().messages.clone();
-        assert_eq!(asked.len(), 3, "{asked:?}");
+        assert_eq!(asked.len(), 4, "{asked:?}");
         let calls = |one: &Value| !one["tool_calls"].is_null();
         assert!(!asked.iter().any(calls), "{asked:?}");
         assert!(!last(&asked[0]).contains("remember {"), "{asked:?}");
@@ -30826,12 +30830,12 @@ async fn what_it_thought_back_to_is_there_at_the_next_line() {
     };
     is_told(next("l-1", "l-2", Some(ANA)));
     // Told, it is used up: it goes with the line right after alone.
-    assert_eq!(next("l-2", "l-3", Some(ANA)).0.len(), 1);
+    assert_eq!(next("l-2", "l-3", Some(ANA)).0.len(), 2);
     // Anybody else is told why it isn't there, and nothing of what it was.
     for (person, why) in [(Some(BEN), "another person's own"), (None, "look at you")] {
         let (talk, kept) = next("l-1", "l-2", person);
         assert!(talk[0]["tool_calls"].is_null(), "{talk:?}");
-        let told = talk[1]["content"].as_str().unwrap();
+        let told = talk[2]["content"].as_str().unwrap();
         assert!(told.contains(why) && !told.contains("Eva"), "{told}");
         assert!(kept.is_empty());
     }
@@ -30847,9 +30851,9 @@ async fn what_it_thought_back_to_is_there_at_the_next_line() {
     // They look at it and say it again, as they were asked: it is still there, also when that line is read anew.
     is_told(next("l-2", "l-3", Some(ANA)));
     is_told(next("l-2", "l-3", Some(ANA)));
-    assert_eq!(next("l-3", "l-4", Some(ANA)).0.len(), 1);
+    assert_eq!(next("l-3", "l-4", Some(ANA)).0.len(), 2);
     mind.held.forget_asked(u64::MAX);
-    assert_eq!(next("l-1", "l-2", Some(ANA)).0.len(), 1);
+    assert_eq!(next("l-1", "l-2", Some(ANA)).0.len(), 2);
 }
 
 /// "No, she is called Hannah": what is right takes the place of what was kept, by the number the
