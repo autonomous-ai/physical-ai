@@ -23,7 +23,7 @@ that, so the two would agree in every mistake. The two clocks are laid on each o
 | for how long its body has stood so, somebody has been speaking, it hasn't spoken | `body/posture`, `hearing/turn`, `speaker/played` |
 | that it hasn't moved, how long ago it last did | `body/joint_states`: a joint turned by a tenth of a radian within a second, since then |
 | it has the time to itself, and since when | no line settled as said to it since, no near face turned to it for three seconds; "on your own": no near face |
-| somebody is turned to it or talking with it | a face turned to it within 10 s, a word to it or of its own within 30 s, or a hand; by a face under 0.14 alone it counts as right and has a row of its own |
+| somebody is turned to it or talking with it | a face turned to it within 10 s, a word to it or of its own within 30 s, a line just being said that turns out to be a call, or a hand; by a face under 0.14 alone it counts as right and has a row of its own |
 | nobody has answered what it said | a line settled as said to it since |
 
 A line is *wrong* only where the sensor plainly says otherwise, with a second and a half to either side; where it says nothing the line isn't checked, and that is counted. Air, the time of
@@ -73,6 +73,7 @@ def span(found, coarse=False):
 class Bus:
     def __init__(self):
         self.early, self.now = [], 0
+        self.begun, self.calls = {}, []        # when a line was first told as called; and [from, to] of each that was settled as a call
         self.world = None        # (from, to) in ms: only there `world/state` is read
         self.at, self.what = collections.defaultdict(list), collections.defaultdict(list)
         self.by_joint = collections.defaultdict(list)       # when each joint turned so
@@ -164,6 +165,10 @@ class Bus:
         if topic == "call/verdict" and self.world:        # the early ones too, for `with_whom` alone: they are taken back or settled later
             called = body.get("called") or {}
             self.early.append((self.now, " ".join(filter(None, ("called by " + str(called.get("why")) if called.get("open") else "not called", str(body["kind"]) if body.get("kind") else "", "settled" if body.get("settled") else "early", "seems for it" if body.get("seems_for_it") else "")))))
+        if topic == "call/verdict" and (body.get("called") or {}).get("open") and body.get("line"):
+            begun = self.begun.setdefault(body["line"], self.now)
+            if body.get("settled"):
+                self.calls.append((begun, self.now))
         if topic == "call/verdict":
             return (bool((body.get("called") or {}).get("open")), body.get("said_to")) if body.get("settled") else None
         if topic == "hearing/line":
@@ -441,7 +446,8 @@ def check(page, at, bus):
             "somebody near was turned to it, for 3 s" if all(turned) else "told as on its own: a face was near" if alone[1] == "you are on your own" and near and all(near) else "")
     if find(r"Somebody is turned to you or talking with you now\."):
         seen = [one for faces_then in bus.around("faces near", at, 10_000) for one in faces_then if one[1]]
-        close = any(near for near, _ in seen) or bus.around("speaker/played", at, 30_000) or bus.around("controls/touch", at, 10_000) or any(at - 30_000 < one <= at + 300 for one in bus.to_it)
+        close = any(near for near, _ in seen) or bus.around("speaker/played", at, 30_000) or bus.around("controls/touch", at, 10_000) or any(at - 30_000 < one <= at + 300 for one in bus.to_it) \
+            or any(begun - 300 <= at <= settled for begun, settled in bus.calls)        # somebody was just calling it: known for good only once their line was over (29 Dec, 7 of 14)
         say("that somebody is turned to it or talking with it", None if not faces else "" if close or seen else "no face turned to it for 10 s, no word to it or of its own for 30 s, no hand")
         if seen and not close:        # true, but how much is it worth?
             say("the same, by a face across the room alone", "")
@@ -714,6 +720,14 @@ def test():
     bus.world = t, t + 1_095_000
     send(1099, "world/state", conversation_open=False)        # after what was asked for: not opened
     send(1090, "world/state", conversation_open=True, facing_lamp=0, signals={"talk": None})
+    for s, line, open_, settled in ((1150, "c-1", True, False), (1160, "c-1", True, True), (1170, "c-2", True, False), (1175, "c-2", False, True)):
+        send(s, "call/verdict", line=line, settled=settled, called={"open": open_, "why": "name"} if open_ else {"open": False})
+        send(s, "humans/faces/tracked", faces=[])
+    bus.settle()
+    kind = "that somebody is turned to it or talking with it"
+    assert [bool(told(s, turned)[kind]) for s in (1155, 1149)] == [False, True] and not told(1172, turned)[kind], "within 30 s of the first call"
+    bus.to_it = [one for one in bus.to_it if one < t + 1_100_000]
+    assert [bool(told(s, turned)[kind]) for s in (1155, 1172)] == [False, True], "a call taken back is none"
     send(1080, "voice/state", state="listening", holds=True)
     send(1090, "call/verdict", settled=False, called={"open": True, "why": "name"}, kind="start")
     bus.settle()
