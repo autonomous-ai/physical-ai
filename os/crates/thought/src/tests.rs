@@ -13968,3 +13968,133 @@ async fn words_to_somebody_else_with_a_face_its_way_let_no_step_go() {
         );
     }
 }
+
+/// A step begun by a line said facing it is theirs only until the verdict says that it was for somebody else: then the next words to the lamp
+/// don't wait behind it.
+#[tokio::test]
+async fn a_step_begun_by_words_that_were_for_somebody_else_is_let_go_too() {
+    let view = View {
+        people: 2,
+        faced: true,
+        world: json!({"people_in_view": 1, "people": [{"face": {"n": 1}, "person": null}]}),
+        ..awake()
+    };
+    let judged = |id: &str, open: bool| {
+        let why = open.then_some(pai_msgs::CalledWhy::Name);
+        vec![(id.to_owned(), pai_msgs::Called { open, why })]
+    };
+    for (verdict, let_go) in [(Some(false), true), (Some(true), false), (None, false)] {
+        let model = Scripted::new(vec![
+            Turn::says(&["seeing: a", " desk"]).every(Duration::from_secs(5)),
+            Turn::says(&[RECORD]).every(Duration::from_secs(5)),
+        ]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let faced = Fresh {
+            events: vec!["faced_line (l-1)".into()],
+            cause_id: Some("l-1".into()),
+            new: true,
+            ..heard_words("l-1", "shall we eat")
+        };
+        assert!(stream.poll(4_000_000, &view, faced).is_empty());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        if let Some(open) = verdict {
+            let known = Fresh {
+                called: judged("l-1", open),
+                ..Fresh::default()
+            };
+            assert!(
+                stream.poll(4_100_000, &view, known).is_empty(),
+                "{verdict:?}"
+            );
+        }
+        let next = Fresh {
+            called: judged("l-2", true),
+            ..heard_words("l-2", "what time is it")
+        };
+        let out = stream.poll(4_200_000, &view, next);
+        assert_eq!(
+            matches!(out.as_slice(), [Out::Cut(1)]),
+            let_go,
+            "{verdict:?}: {out:?}"
+        );
+    }
+}
+
+/// Its move has gone out, and then it is known that the words it was about were for somebody else: it ends all the same, whoever speaks to the
+/// lamp by then, or the next would lean once more and know nothing of the first.
+#[tokio::test]
+async fn a_step_whose_move_has_gone_out_is_never_let_go() {
+    let view = View {
+        people: 1,
+        faced: true,
+        world: json!({"people_in_view": 1, "people": [{"face": {"n": 1}, "person": null}]}),
+        ..awake()
+    };
+    let judged = |id: &str, open: bool| {
+        let why = open.then_some(pai_msgs::CalledWhy::Name);
+        vec![(id.to_owned(), pai_msgs::Called { open, why })]
+    };
+    let record = "seeing: a desk\nlistening: not for me: lunch\nthe people: two\nthe mood: still\nawareness: they talk\nthought: stay\n\
+                  habits: nothing\naction selection: lean\nlearning: nothing\nmy notes: nothing";
+    for (acts, ends) in [
+        ("- act: lean", true),
+        ("- note: today: they went for lunch", false),
+    ] {
+        let first = format!("actions:\n{acts}\nseeing: a");
+        let model = Scripted::new(vec![
+            Turn::says(&[RECORD]),
+            Turn::says(&[&first, &record["seeing: a".len()..]]).every(Duration::from_millis(400)),
+            Turn::says(&[RECORD]).every(Duration::from_secs(5)),
+        ]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let look = Fresh {
+            frames: vec![Frame {
+                at_us: 3_900_000,
+                jpeg: vec![1],
+                changed_pct: None,
+                large: None,
+                pose: None,
+            }],
+            ..Fresh::default()
+        };
+        stream.poll(4_000_000, &view, look);
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        let faced = Fresh {
+            events: vec!["faced_line (l-1)".into()],
+            cause_id: Some("l-1".into()),
+            new: true,
+            ..heard_words("l-1", "shall we eat")
+        };
+        stream.poll(4_100_000, &view, faced);
+        let mut outs = Vec::new();
+        // The actions are there at 400 ms and the rest at 800.
+        let began = Instant::now();
+        while began.elapsed() < Duration::from_millis(500) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            outs.extend(stream.poll(4_200_000, &view, Fresh::default()));
+        }
+        assert_eq!(
+            outs.iter().any(|out| matches!(out, Out::Early(_))),
+            ends,
+            "{acts}: {outs:?}"
+        );
+        let no = Fresh {
+            called: judged("l-1", false),
+            ..Fresh::default()
+        };
+        assert!(stream.poll(4_300_000, &view, no).is_empty(), "{acts}");
+        let next = Fresh {
+            called: judged("l-2", true),
+            ..heard_words("l-2", "what time is it")
+        };
+        let out = stream.poll(4_400_000, &view, next);
+        assert_eq!(out.is_empty(), ends, "{acts}: {out:?}");
+        if ends {
+            let out = until_said(&mut stream, 4_500_000, &view).await;
+            assert!(
+                matches!(out.as_slice(), [Out::Step(step, _)] if step.id == "2"),
+                "{out:?}"
+            );
+        }
+    }
+}

@@ -1887,8 +1887,8 @@ struct Running {
     /// It was asked for its actions first ([`ACTS_FIRST`]); and those that went out so, once they are written.
     acts_first: bool,
     early: Option<Vec<pai_msgs::ActRequest>>,
-    /// It has words said to the lamp, as far as was known when it began.
-    for_them: bool,
+    /// The lines in it that were said to the lamp, as far as was known when it began.
+    for_them: Vec<String>,
     /// What it began with, for the next if it is let go: the look before it, and whether something was to be looked at.
     before: (Option<(Who, bool)>, bool),
     /// How many of each buffer the moment took: the events and the lines.
@@ -4257,11 +4257,11 @@ impl Stream {
         Some(called.open)
     }
 
-    /// Whether a line waits that was said to the lamp: by its verdict, and as long as there is none by whether they were turned to it.
-    fn has_words_to_it(&self) -> bool {
-        (self.line_ids.iter()).any(|id| {
+    /// The lines waiting that were said to the lamp: by their verdict, and as long as there is none by whether they were turned to it.
+    fn words_to_it(&self) -> impl Iterator<Item = &String> {
+        self.line_ids.iter().filter(|id| {
             self.said_to_it(id)
-                .unwrap_or_else(|| self.faced.as_ref() == Some(id))
+                .unwrap_or_else(|| self.faced.as_ref() == Some(*id))
         })
     }
 
@@ -4272,7 +4272,12 @@ impl Stream {
     /// next, with what is to be looked at; and what the step before it saw is still the newest that was seen.
     fn theirs_first(&mut self, view: &View, now_us: u64) -> Option<Out> {
         let running = self.running.as_ref()?;
-        let nobody_waits = !running.for_them && running.rang_us.is_none();
+        // Begun by a line said facing it that was for somebody else, as is known by now: that one waits for nothing here.
+        let theirs = |id: &String| self.said_to_it(id) != Some(false);
+        // Its move has gone out: the next would know nothing of it, and only the rest of its record is still to come (Stage and Quiet there).
+        let moved = running.early.as_ref().is_some_and(|acts| !acts.is_empty());
+        let nobody_waits =
+            !moved && !running.for_them.iter().any(theirs) && running.rang_us.is_none();
         let said = (self.line_ids.iter()).any(|id| self.said_to_it(id) == Some(true));
         if !nobody_waits || !view.awake || view.pages_out || !said {
             return None;
@@ -4294,7 +4299,7 @@ impl Stream {
         // then they asked "what was that?", the words are the newest cause, and it looks all the same.
         // By its verdict too: the world tells a call without its line, often before the words, and then no change brings them (Stage).
         // Alone, any line begins a step: whose it is, it doesn't know, and looks.
-        self.has_words_to_it()
+        self.words_to_it().next().is_some()
             && !self.to_look_at
             && self.last_seeing.is_some()
             && (self.last_look.as_ref()).is_some_and(|(who, somebody)| {
@@ -5315,7 +5320,7 @@ impl Stream {
         self.recent
             .retain(|frame| newest.saturating_sub(frame.at_us) <= keeps);
         self.keep_no_picture_of_who_has_gone(view);
-        let for_them = self.has_words_to_it();
+        let for_them: Vec<String> = self.words_to_it().cloned().collect();
         let acts_first = self.goes_by_what_it_saw(view);
         let shown = self.to_show(cause, view);
         let mut urls: Vec<String> = self
