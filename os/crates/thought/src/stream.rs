@@ -588,14 +588,16 @@ impl View {
     /// for what its voice owes them, with a hand on it, or in need. People who are busy with each other or with their work are here and
     /// not with it (the PM for the product owner, 28 Dec).
     pub fn with_it(&self) -> bool {
-        self.faced || self.waits_for_it()
+        self.faced || self.conversation_open || self.waits_for_it()
     }
 
-    /// Whether anybody waits for what it does next: a talk with it, an answer that it owes, a hand on it, or somebody in need. A face that
-    /// is turned to it isn't that by itself: whoever works at its desk has theirs its way all day (29 Dec, #13122).
+    /// Whether anybody waits for what it does next: the answer to a line of theirs, from when that is known to be for the lamp until its voice has
+    /// said it, one that it owes, a hand on it, or somebody in need. A face that is turned to it isn't that by itself: whoever works at its desk
+    /// has theirs its way all day (29 Dec, #13122). Nor is a talk that is open: it stays so for a while after the last word, and each line said to
+    /// it is new by itself. Of 448 moves it wished for that day 258 were wished for while one was open, and before 97 of 240 of these nobody had
+    /// said a word, nothing had happened and its own voice was silent.
     pub fn waits_for_it(&self) -> bool {
-        self.conversation_open
-            || self.talk.is_some()
+        self.talk.is_some()
             || !self.owes.is_empty()
             || self.now.hand.is_some()
             || self.world["signals"]["head"]["hand"] == true

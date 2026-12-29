@@ -273,8 +273,11 @@ c8066931281). While `act/now` isn't heard nothing is told of it. Its own words t
 **It thinks all the time, and is asked what it wants to do when something is new** (`src/weigh.rs`, #13038, 28 December). It was asked
 with every thought, some 1,430 times an hour, and one time in ten it said yes: of 148 moves an hour in its own time, 146 came with a
 thought of the clock's. With the same before it, what it chose last still stands.
-- **While nobody waits for it** (`View::waits_for_it`): in a talk with it, with an answer that it owes, a hand on it or somebody in need it is asked every
-  time, as before, and to wake somebody who hasn't stirred. **A face that is turned to it isn't that by itself.** With people at the desk before it, it was asked
+- **While nobody waits for it** (`View::waits_for_it`): while its voice is at the answer to a line of theirs or owes one, with a hand on it or somebody in need it is
+  asked every time, as before, and to wake somebody who hasn't stirred. **A talk that is open isn't that by itself:** it stays open for a while after the last word. Each line
+  said to it is new, and so is that the talk is over. Of 448 moves it wished for on 29 December 258 were wished for while a talk was open, and before 97 of 240 of these
+  nobody had said a word, nothing had happened and its own voice was silent. The page says all the while that somebody is talking with it, and its own time begins once the talk is over.
+  **A face that is turned to it isn't that by itself.** With people at the desk before it, it was asked
   462 times an hour, and made 115 moves of 5 cm or more an hour that nobody asked for (29 December, #13122). The page says all the while that somebody is turned to it.
 - **What stays is no news:** that somebody is turned to it, is near it or sat back again is a fact on its page, like the light. Such shifts of people at a desk
   had asked 276 times in 39 minutes, 264 times just after the same one had. Nor is it new the first time in their visit: the world had begun 108 visits of three or

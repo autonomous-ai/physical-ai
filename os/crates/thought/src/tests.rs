@@ -636,12 +636,30 @@ fn awake() -> View {
     }
 }
 
-/// The same with somebody turned to it: it is asked at every step what it wants to do ([`crate::weigh`]).
+/// The same with somebody turned to it and a talk with it open, in which nobody says anything.
 fn beside() -> View {
     View {
         faced: true,
         conversation_open: true,
         ..awake()
+    }
+}
+
+/// Its voice is at the answer to a line of theirs.
+fn answering() -> crate::stream::Talk {
+    crate::stream::Talk {
+        words: "what time is it".into(),
+        said: String::new(),
+        withheld: None,
+        forgot_us: None,
+    }
+}
+
+/// In a talk with somebody who waits for its answer: it is asked at every step what it wants to do ([`crate::weigh`]).
+fn waited_for() -> View {
+    View {
+        talk: Some(answering()),
+        ..beside()
     }
 }
 
@@ -3281,7 +3299,7 @@ async fn what_it_attends_to_is_held_until_a_step_names_another() {
     let mut stream = Stream::new(model.clone(), "opening".into());
     let (mut said, mut again) = (Vec::new(), Vec::new());
     for at in 1..=8 {
-        let out = stream.poll(at * 1_000_000, &beside(), Fresh::default());
+        let out = stream.poll(at * 1_000_000, &waited_for(), Fresh::default());
         for out in &out {
             let Out::Step(step, _) = out else { continue };
             step.check().unwrap();
@@ -3409,7 +3427,7 @@ async fn where_a_thing_is_comes_from_a_question_of_its_own_at_every_step() {
             ..Fresh::default()
         };
         for later in [0, 300_000, 600_000] {
-            stream.poll(now_us + later, &beside(), std::mem::take(&mut fresh));
+            stream.poll(now_us + later, &waited_for(), std::mem::take(&mut fresh));
             let_pass(20).await;
             let Some(on) = stream.attends() else { continue };
             on.check().unwrap();
@@ -3448,7 +3466,7 @@ async fn where_a_thing_is_comes_from_a_question_of_its_own_at_every_step() {
 }
 
 /// A step that only thinks is asked at a thought's own temperature. One that is asked what it wants to do is asked at a reply's:
-/// in its own time as something is new, and with somebody turned to it every time.
+/// in its own time and in a talk as something is new, and with somebody who waits for it every time.
 #[tokio::test]
 async fn a_step_that_only_thinks_is_asked_as_a_thought() {
     let turns = || (0..8).map(|_| Turn::says(&[RECORD])).collect();
@@ -3461,7 +3479,7 @@ async fn a_step_that_only_thinks_is_asked_as_a_thought() {
         (quiet(), awake()),
         (new(), awake()),
         (quiet(), awake()),
-        (quiet(), beside()),
+        (quiet(), waited_for()),
     ]
     .into_iter()
     .enumerate()
@@ -5984,7 +6002,7 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
     };
     let words = told(
         1_000_000,
-        &beside(),
+        &waited_for(),
         line(1_000_000, "l-1", "a long \"day\"", None),
     )
     .await;
@@ -6006,10 +6024,10 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
         }],
         ..Fresh::default()
     };
-    told(5_000_000, &beside(), said).await;
+    told(5_000_000, &waited_for(), said).await;
     told(
         9_000_000,
-        &beside(),
+        &waited_for(),
         line(9_000_000, "l-2", "pass the salt", None),
     )
     .await;
@@ -6026,16 +6044,16 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
         fresh
     };
     // An early "not called" is no no yet: the stream may still take the line as for the lamp.
-    let words = told(10_000_000, &beside(), verdict("l-1", None, false)).await;
+    let words = told(10_000_000, &waited_for(), verdict("l-1", None, false)).await;
     assert!(words.contains("- they said: \"a long 'day'\"\n"), "{words}");
     let window = verdict("l-1", Some("window"), false);
-    let words = told(11_000_000, &beside(), window).await;
+    let words = told(11_000_000, &waited_for(), window).await;
     assert!(
         words.contains("- they said to you: \"a long 'day'\"\n")
             && words.contains("- they said: \"pass the salt\"\n"),
         "{words}"
     );
-    let words = told(12_000_000, &beside(), verdict("l-2", None, true)).await;
+    let words = told(12_000_000, &waited_for(), verdict("l-2", None, true)).await;
     assert!(
         words.contains(
             "At 09:32 on Tuesday:\n  - they said to you: \"a long 'day'\"\n  \
@@ -6047,7 +6065,7 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
     // A stop opens nothing, and was said to the lamp.
     told(
         12_500_000,
-        &beside(),
+        &waited_for(),
         line(12_500_000, "l-3", "stop it now", None),
     )
     .await;
@@ -6055,7 +6073,7 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
         "settled": true, "kind": "stop"});
     let mut fresh = Fresh::default();
     fresh.judged(serde_json::from_value(stop).unwrap());
-    let words = told(12_600_000, &beside(), fresh).await;
+    let words = told(12_600_000, &waited_for(), fresh).await;
     assert!(
         words.contains("- they said to you: \"stop it now\"\n"),
         "{words}"
@@ -6063,10 +6081,10 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
     // Offline for a second: nobody has taken back what they said.
     let offline = View {
         awake: false,
-        ..beside()
+        ..waited_for()
     };
     told(13_000_000, &offline, Fresh::default()).await;
-    let words = told(14_000_000, &beside(), Fresh::default()).await;
+    let words = told(14_000_000, &waited_for(), Fresh::default()).await;
     assert!(
         words.contains("you said: \"Is it") && words.contains("a long 'day'"),
         "{words}"
@@ -6083,10 +6101,10 @@ async fn an_act_left_out_is_told_to_the_model_once() {
         Turn::says(&[RECORD]),
     ]);
     let mut stream = Stream::new(model.clone(), "opening".into());
-    stream.poll(1, &beside(), Fresh::default());
-    let out = until_said(&mut stream, 2, &beside()).await;
+    stream.poll(1, &waited_for(), Fresh::default());
+    let out = until_said(&mut stream, 2, &waited_for()).await;
     assert!(matches!(out[0], Out::Dropped(_, 2)), "{out:?}");
-    let out = until_said(&mut stream, 3, &beside()).await;
+    let out = until_said(&mut stream, 3, &waited_for()).await;
     let Some(Out::Step(step, _)) = out.first() else {
         panic!("{out:?}");
     };
@@ -6097,7 +6115,7 @@ async fn an_act_left_out_is_told_to_the_model_once() {
             && words.contains("your act: light on (dropped, no seconds, your ask)"),
         "{words}"
     );
-    until_said(&mut stream, 4, &beside()).await;
+    until_said(&mut stream, 4, &waited_for()).await;
     // New once; then it is in the history.
     assert!(stream.history()[1].0.contains("look the moon (dropped"));
     let words = model.asked()[2].words.clone();
@@ -6107,7 +6125,7 @@ async fn an_act_left_out_is_told_to_the_model_once() {
     );
     // A wake's fresh conversation has none of the words its steps wrote.
     let _ = stream.afresh("opening".into());
-    stream.poll(5, &beside(), Fresh::default());
+    stream.poll(5, &waited_for(), Fresh::default());
     let_pass(20).await;
     let words = model.asked().last().unwrap().words.clone();
     assert!(!words.contains("the moon"), "{words}");
@@ -11553,10 +11571,82 @@ fn how_somebody_sits_is_no_news() {
     }
 }
 
-/// With somebody in a talk with it nothing is different: it is asked every time.
+/// A talk is open, and nobody has said a word since: it isn't asked again what it wants to do. Each line said to it is new, and while one waits
+/// for its answer, or its voice is at one, it is asked every time. The page says all the while that somebody is turned to it or talks with it.
+#[tokio::test]
+async fn in_an_open_talk_it_is_asked_when_somebody_says_something() {
+    let silent = || (Fresh::default(), beside());
+    let said = || {
+        let fresh = Fresh {
+            called: vec![(
+                "l-1".into(),
+                serde_json::from_value(json!({"open": true, "why": "for_me"})).unwrap(),
+            )],
+            ..Fresh::default()
+        };
+        (fresh, beside())
+    };
+    let waits = || (Fresh::default(), waited_for());
+    let (_, told, _) = restless(&[
+        silent(),
+        silent(),
+        silent(),
+        said(),
+        silent(),
+        waits(),
+        waits(),
+        silent(),
+    ])
+    .await;
+    let asked = Vec::from_iter(
+        told.iter()
+            .map(|told| !told.contains(crate::weigh::WEIGHED)),
+    );
+    // Before its first thought everything is new.
+    assert_eq!(asked, [true, false, false, true, false, true, true, false]);
+    assert!(
+        told.iter()
+            .all(|told| told.contains("Somebody is turned to you or talking with you now."))
+    );
+}
+
+/// Whoever talks with it from beside it isn't turned to it, and is with it all the same: its own time begins as the talk is over, and that is new.
+#[tokio::test]
+async fn its_own_time_begins_as_a_talk_is_over_and_not_in_the_middle_of_it() {
+    let talks = || {
+        let mut view = beside();
+        view.faced = false;
+        (Fresh::default(), view)
+    };
+    let over = Fresh {
+        new: crate::weigh::is_new(pai_msgs::WorldEventKind::ConversationOver),
+        ..Fresh::default()
+    };
+    let (_, told, _) = restless(&[
+        talks(),
+        talks(),
+        talks(),
+        (over, awake()),
+        (Fresh::default(), awake()),
+    ])
+    .await;
+    let own = |told: &String| told.contains("You have the time to yourself");
+    assert_eq!(
+        Vec::from_iter(told.iter().map(own)),
+        [false, false, false, true, true]
+    );
+    assert!(told[3].contains("for 0 s now"), "{}", told[3]);
+    let asked = |told: &String| !told.contains(crate::weigh::WEIGHED);
+    assert_eq!(
+        Vec::from_iter(told.iter().map(asked)),
+        [true, false, false, true, false]
+    );
+}
+
+/// With somebody who waits for it nothing is different: it is asked every time.
 #[tokio::test]
 async fn with_somebody_there_it_is_asked_every_time() {
-    let there = || (Fresh::default(), beside());
+    let there = || (Fresh::default(), waited_for());
     let (did, told, _) = restless(&[there(), there(), there(), there()]).await;
     assert!(
         did.iter().all(|did| did.iter().any(|act| act == "moves")),
@@ -13341,7 +13431,7 @@ async fn an_act_done_for_half_an_hour_is_told_until_its_last() {
     let mut stream = Stream::new(model.clone(), "opening".into());
     let at = |minute: u64| View {
         time: format!("10:{minute:02} on Tuesday"),
-        ..beside()
+        ..waited_for()
     };
     stream.poll(1_000_000, &at(0), Fresh::default());
     for step in 1..=6 {
