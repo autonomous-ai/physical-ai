@@ -22,6 +22,7 @@ FILE: as for `restless.py`, with `body/joint_states` in it. It prints centimetre
 
 **Bars, written before any run.** My first guess at a calm colleague, for an hour, of what nobody asked for; somebody who sat beside it has the last word.
 - 5 cm or more: at most 12 times · 15 cm or more: at most 2 times · faster than 30 cm a second: at most 4 times · all together at most 3 m
+- **Thoughts a minute** (`thought/step`), beside the joints' time: a lamp that thinks less often moves less, and that's no calm (the PM, 30 December).
 - **How it stood,** by `restless.py`: a lamp that lies folded is calm for another reason, so the hours standing are the ones to hold against each other. Since 29 December, 17:00, a look up
   at a call that was for the lamp is asked for here too, as in `restless.py`.
 - *Since 28 December, 20:50 (the PM's row 3, for 30 December):* the 12 an hour are to be reached, and of the minutes with nobody there a larger share is still than of those with people"""
@@ -249,9 +250,9 @@ def called(name, known):
     return name if name.rsplit(".", 1)[-1] in known else name.split(".")[0] + ", one of somebody's own"
 
 
-def show(moves, seconds, breath, still, minutes, stance, since, known, said, without):
+def show(moves, seconds, breath, still, minutes, stance, thoughts, since, known, said, without):
     hours = seconds / 3600
-    print(f"joints for {seconds / 60:.1f} min\n\n| who asked | moves an hour | of 5 cm or more | size, the middle | 9 of 10 under | fastest, the middle | 9 of 10 under | metres an hour | s an hour |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|")
+    print(f"joints for {seconds / 60:.1f} min, {60 * thoughts / seconds:.1f} thoughts a minute\n\n| who asked | moves an hour | of 5 cm or more | size, the middle | 9 of 10 under | fastest, the middle | 9 of 10 under | metres an hour | s an hour |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|")
     whose = collections.defaultdict(list)
     for one in moves:
         whose[one[1]].append(one)
@@ -331,7 +332,7 @@ def test():
     lies = [(at * 1_000, "stand", "folded" if at >= 60 else "standing") for at in range(121)]
     lay = stood(lies, [(20, "thought", "x", 18, 20, 9, 2), (30, "thought", "x", 2, 2, 1, 1), (40, restless.CALL, "x", 18, 20, 9, 2), (70, "thought", "x", 18, 20, 9, 2), (300, "thought", "x", 18, 20, 9, 2)])
     assert ([(stand, round(its), many) for stand, its, many in lay[0]], lay[1]) == ([("standing", 1, 1), ("folded", 1, 1)], 1), lay
-    show(moves, seconds, breath, [(19_000, 30_000, 2)], found, lay, after(moves, [22, 50]), {"look_up"}, meanwhile(ran, moves), [("move.look_up", "itself"), ("move.look_up", "nothing")])
+    show(moves, seconds, breath, [(19_000, 30_000, 2)], found, lay, 12, after(moves, [22, 50]), {"look_up"}, meanwhile(ran, moves), [("move.look_up", "itself"), ("move.look_up", "nothing")])
     assert nodless(ran, [(19_000, 30_000, 2)], moves) == [("move.look_up", "itself")] and nodless(ran, [(21_000, 30_000, 2)], moves) == nodless(ran, None, moves) == []
     assert nodless(ran, [(19_000, 30_000, 2)], moves[1:]) == [("move.look_up", "nothing")], "told, and no joint went"
     other = [(*moves[0][:1], "attention", "move.look_at_face", *moves[0][3:])]
@@ -376,7 +377,7 @@ def main():
     still, known = held(found), restless.ours()
     if given.times:
         return times(found, moves, still, known)
-    show(moves, seconds, breath, still, still_minutes([row for row in found if row[0] >= begin], moves), stood([row for row in found if row[0] >= begin], moves), after(moves, [one[1] / 1000 for one in restless.count(found)[0] if one[2] == "moves"]), known, meanwhile(found, moves), nodless(found, still, moves))
+    show(moves, seconds, breath, still, still_minutes([row for row in found if row[0] >= begin], moves), stood([row for row in found if row[0] >= begin], moves), sum(row[0] >= begin and row[1] == "thought/step" for row in found), after(moves, [one[1] / 1000 for one in restless.count(found)[0] if one[2] == "moves"]), known, meanwhile(found, moves), nodless(found, still, moves))
 
 
 if __name__ == "__main__":
