@@ -19,6 +19,8 @@ A face counts as `humans/faces/tracked` has it: 0.70 sure or a tenth of the pict
 For completed speech with zero letters played, an exact `self.last` match from 150 ms before the event through 500 ms after also counts.
 The subtotal includes only cases without an on-time match in `happened`. The remaining misses are split by letters played and whether the same end is in `self.last`. An absent count is unknown.
 For speech with letters played, a second table reports all matching `said` links and cut flags over that window, once per missed end.
+For those with no link, look for `said` under the same ask from `started` through 10 s after the end. Delay is to the first recorded match.
+Without a start or with a gap over 500 ms in the sampled list, absence is inconclusive. These tables change no score.
 The first state at or after each eligible minute is checked against face sightings and touches through that state.
 In the last 50 ms an input may still be in transit. The last table shows separately when only the preceding reading fits.
 The old minute-based verdict is for comparison only. No age is scored twice.
@@ -260,11 +262,71 @@ def read(files, since, until, topics):
             yield found[1], at, body
 
 
-def held(todo, states, misses=None, speech=None, ages=None, credited=None):
+class SpeechWindow:
+    """For each positive speech miss with no link, look for said under its own ask, never a sibling or another answer."""
+    AFTER = 10_000
+
+    def __init__(self, todo, progress):
+        self.ends = {test.ask: when for _, when, test in todo
+                     if isinstance(test, ENDED) and test.speech and test.end == "did" and (test.heard or 0) > 0}
+        self.starts = {}
+        for at, body in progress:
+            ask = body.get("id")
+            if body.get("status") == "started" and body.get("kind") == "speech" and ask in self.ends and at <= self.ends[ask]:
+                self.starts.setdefault(ask, at)
+        self.first = {}
+        self.coverage = []
+        self.missed = []
+
+    def watch(self, states):
+        # One pass with the score. Keep times only, never the entries themselves.
+        for at, state in states:
+            entries = (state.get("happened") or {}).get("entries")
+            if entries is not None:
+                if not self.coverage or at - self.coverage[-1][1] > HALF:
+                    self.coverage.append([at, at])
+                else:
+                    self.coverage[-1][1] = at
+                for entry in entries:
+                    if not entry.get("said"):
+                        continue
+                    ask = entry.get("ref")
+                    if ask in self.ends and ask not in self.first:
+                        end = self.ends[ask]
+                        if self.starts.get(ask, end) <= at <= end + self.AFTER:
+                            self.first[ask] = at
+            yield at, state
+
+    def counts(self):
+        rows = collections.Counter()
+        for ask in self.missed:
+            start, end = self.starts.get(ask), self.ends[ask]
+            length = "unknown" if start is None else "under 60 s" if end - start < 60_000 else "60 s or more"
+            first = self.first.get(ask)
+            if first is not None:
+                found = "while speaking" if first <= end else "after end"
+            elif start is not None and any(a <= start and end + self.AFTER <= b for a, b in self.coverage):
+                found = "never through 10 s"
+            else:
+                found = "incomplete record"
+            rows[length, found, first - end if first is not None and first > end else 0] += 1
+        return rows
+
+    def show(self):
+        if self.missed:
+            print("\n| No link at 500 ms, speech duration | First said under this ask | Delay after end, ms | Ends |")
+            print("|---|---|---:|---:|")
+            for (length, found, delay), count in sorted(self.counts().items()):
+                print(f"| {length} | {found} | {delay or '–'} | {count} |")
+
+
+def held(todo, states, misses=None, speech=None, ages=None, credited=None, window=None):
     """{kind: [ms until it was so, or None]} of cases against `states`: [(when, body)] in order. A case with no `world/state` in its first second isn't one."""
     out, open_, n = collections.defaultdict(list), [], 0
     links = collections.defaultdict(set)
     wordless = {}
+    if window is not None:
+        states = window.watch(states)
     for at, state in states:
         while n < len(todo) and todo[n][1] - 1_200 <= at:        # the last word before a forget can be a second old
             open_.append([*todo[n], None, None])
@@ -291,7 +353,7 @@ def held(todo, states, misses=None, speech=None, ages=None, credited=None):
             done = isinstance(test, ENDED) and test.end == "did"
             silent = done and test.speech and type(test.heard) is int and test.heard == 0 and bool(test.what)
             check_last = done and (silent or misses is not None)
-            check_words = done and speech is not None and test.speech and (test.heard or 0) > 0
+            check_words = done and (speech is not None or window is not None) and test.speech and (test.heard or 0) > 0
             if at > when + WAITS:
                 delay = None
             elif test(state, at) if isinstance(test, FORGOT) else test(state):
@@ -320,7 +382,10 @@ def held(todo, states, misses=None, speech=None, ages=None, credited=None):
                 found = links.pop(test, None)
                 if at > when + HALF:
                     label = "no sample" if found is None else ", ".join(sorted(found)) or "no link"
-                    speech[test.what if test.what in ("talk", "say") else "other", label] += 1
+                    if speech is not None:
+                        speech[test.what if test.what in ("talk", "say") else "other", label] += 1
+                    if window is not None and label == "no link":
+                        window.missed.append(test.ask)
             if done and misses is not None and fallback is None and at > when + HALF:
                 heard = "absent" if test.heard is None else "zero" if test.heard == 0 else "positive"
                 misses[test.kind, heard, last] += 1
@@ -498,6 +563,32 @@ def test():
     assert observed([cut], HALF + 1) == {("talk", "no sample"): 1}
     assert not observed([cut], heard=0) and not observed([cut], heard=None)
     assert not observed([cut, {"ref": "d-1", "said": {"text": "x"}}])
+    # The no-link table follows the same ask beyond the scoring window, even when a different reply is present.
+    def history(length, offset=None, *, gap=None, until=10_000, ref="d-1", heard=3):
+        end = dict(ring, heard=heard)
+        progress = [(t, end)]
+        if length is not None:
+            progress.insert(0, (t - length, dict(end, status="started")))
+        todo = cases(collections.defaultdict(list, {"act/progress": progress}))
+        rows = [(t + ms, {"happened": {"entries": []}}) for ms in range(-61_000, until + 1, HALF) if ms != gap]
+        if offset is not None:
+            row = (t + offset, {"happened": {"entries": [{"ref": ref, "said": {"text": "x"}}]}})
+            rows.extend([row, row])
+            rows.sort(key=lambda pair: pair[0])
+        window = SpeechWindow(todo, progress)
+        links = collections.Counter()
+        assert held(todo, iter(rows), speech=links, window=window) == held(todo, rows)
+        assert sum(window.counts().values()) == links["talk", "no link"]
+        return window.counts()
+
+    assert history(60_000, -60_000) == {("60 s or more", "while speaking", 0): 1}
+    assert history(59_999, -60_000) == history(1_000, -800, ref="other") == {("under 60 s", "never through 10 s", 0): 1}
+    assert not history(5_000, HALF) and not history(5_000, 1_000, heard=0)
+    for delay in (HALF + 1, 10_000):
+        assert history(5_000, delay) == {("under 60 s", "after end", delay): 1}
+    assert history(5_000, 10_001) == {("under 60 s", "never through 10 s", 0): 1}
+    assert history(None) == {("unknown", "incomplete record", 0): 1}
+    assert history(5_000, gap=3_000) == history(5_000, until=9_999) == {("under 60 s", "incomplete record", 0): 1}
     # Reference changes after the minute. An event in the final 50 ms may still be on its way.
     for way in (("seen", "face_ms_ago"), ("touch", "ms_ago")):
         def sample(gap, told):
@@ -540,7 +631,8 @@ def main():
     misses, speech, ages = collections.Counter(), collections.Counter(), collections.Counter()
     states = ((when, body) for _, when, body in read([asked.bus], since, until, (WORLD,)))
     credited = collections.Counter()
-    show(f"{asked.day}, {asked.since} to {asked.until}", held(todo, states, misses, speech, ages, credited))
+    window = SpeechWindow(todo, said["act/progress"])
+    show(f"{asked.day}, {asked.since} to {asked.until}", held(todo, states, misses, speech, ages, credited, window))
     print("\nWordless speech ends confirmed only by self.last within 500 ms, already included in what was done:", credited["wordless"])
     show_misses(misses)
     if speech:
@@ -548,6 +640,7 @@ def main():
         print("|---|---|---:|")
         for (act, links), count in sorted(speech.items()):
             print(f"| {act} | {links} | {count} |")
+    window.show()
     if ages:
         print("\n| Age | Input since minute | Matched at minute | Matches at state | Only with 50 ms allowance | Miss |")
         print("|---|---|---|---:|---:|---:|")
