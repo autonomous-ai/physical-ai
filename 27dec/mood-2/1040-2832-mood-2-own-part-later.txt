@@ -1,0 +1,28 @@
+| says something | the name alone | a whole request | half a request | a new whole request | half a new request |
+|---|---:|---:|---:|---:|---:|
+| exact, at once | 15 of 20 | 20 of 20 | 2 of 20 | 20 of 20 | 1 of 20 |
+| exact, by 1.5 s | 16 of 20 | 20 of 20 | 5 of 20 | 20 of 20 | 3 of 20 |
+| exact, by 3 s | 17 of 20 | 20 of 20 | 9 of 20 | 20 of 20 | 8 of 20 |
+| exact, by 6 s | 20 of 20 | 20 of 20 | 20 of 20 | 20 of 20 | 20 of 20 |
+| one behind, at once | 10 of 20 | 13 of 20 | 5 of 20 | 14 of 20 | 6 of 20 |
+| one behind, by 1.5 s | 10 of 20 | 17 of 20 | 5 of 20 | 19 of 20 | 7 of 20 |
+| one behind, by 3 s | 14 of 20 | 17 of 20 | 9 of 20 | 19 of 20 | 9 of 20 |
+| one behind, by 6 s | 20 of 20 | 20 of 20 | 20 of 20 | 20 of 20 | 20 of 20 |
+
+585 calls, 0 without an answer
+
+wrong, the name alone, exact: Hey, Lamp. (6.0) · Hey Lamp! (6.0) · Lamp. (6.0)
+
+wrong, half a request, exact: Hey Lamp, what's the (1.5) · Lamp, how do you say (1.5) · Hey Lamp, make the light a bit (0) · Hey Lamp, make the light a bit (0) · Hey Lamp, do you know who (1.5)
+
+wrong, half a new request, exact: Lamp, stop the music when (1.5) · Lamp, stop the music when (1.5) · Hey Lamp, say hello to my (0)
+
+wrong, the name alone, one behind: Hey, Lamp. her (6.0) · Hey Lamp! her (6.0) · Lamp. let's (6.0) · Hi Lamp like (6.0) · Hi Lamp the (6.0) · Hey Lamp? Friday, (6.0)
+
+wrong, a whole request, one behind: Hey Lamp, how long do I boil an egg? let's (6.0) · Lamp, who wrote Moby Dick? the (6.0) · Hey Lamp, can you hear me? the (6.0)
+
+wrong, half a request, one behind: Lamp, set a timer for yeah, (0) · Lamp, set a timer for like (0) · Hey Lamp, tell me about the let's (0) · Hey Lamp, make the light a bit third (0) · Hey Lamp, make the light a bit still (0)
+
+wrong, a new whole request, one behind: Lamp, stop the music. her (6.0)
+
+wrong, half a new request, one behind: Hey Lamp, how tall is still (1.5) · Hey Lamp, how tall is yeah, (0) · Lamp, stop the music when Friday, (0) · Lamp, remind me at yeah, (0) · Hey Lamp, is this shirt more her (0) · Hey Lamp, is this shirt more third (0) · Hey Lamp, say hello to my let's (0)
