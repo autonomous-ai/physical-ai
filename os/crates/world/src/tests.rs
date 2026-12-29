@@ -1091,3 +1091,83 @@ fn an_empty_sound_is_not_a_private_read() {
             .all(|entry| entry.said.is_none())
     );
 }
+
+/// A false call stands for a moment, and somebody goes on talking: the next line begins while it stands. As the call is found to be none, that
+/// line is of no talk either. It stays one where the call was one, where a talk was open before, where the lamp has spoken since, and where its
+/// own name is in it.
+#[test]
+fn what_began_in_a_false_call_falls_with_it() {
+    let turn = |line: &str, state: &str, at: u64| -> HearingTurn {
+        let turn = serde_json::json!({"line": line, "state": state, "since_us": at});
+        serde_json::from_value(turn).unwrap()
+    };
+    let verdict = |line: &str, open: bool, settled: bool| -> CallVerdict {
+        let mut verdict = serde_json::json!({
+            "line": line, "called": {"open": open}, "waited_ms": 0, "at_us": T0 + S, "settled": settled
+        });
+        if open {
+            verdict["called"]["why"] = "name".into();
+            verdict["kind"] = "start".into();
+        }
+        let verdict: CallVerdict = serde_json::from_value(verdict).unwrap();
+        assert!(verdict.check().is_ok(), "{verdict:?}");
+        verdict
+    };
+    for (what, before, spoke, own_name, called, open) in [
+        ("a false call", false, false, false, false, false),
+        ("a call", false, false, false, true, true),
+        ("a talk was open", true, false, false, false, true),
+        ("the lamp has spoken", false, true, false, false, true),
+        ("its own name", false, false, true, false, true),
+    ] {
+        let mut world = World::new();
+        if before {
+            world.voice_state(&state(Voice::Thinking), T0 - S);
+        }
+        world.hearing_turn(&turn("l-1", "speaking", T0), T0);
+        world.verdict(&verdict("l-1", true, false), T0 + S);
+        if spoke {
+            world.voice_state(&state(Voice::Speaking), T0 + S);
+        }
+        world.hearing_turn(&turn("l-1", "ended", T0 + 2 * S), T0 + 2 * S);
+        world.hearing_turn(&turn("l-2", "speaking", T0 + 2 * S), T0 + 2 * S);
+        if before || spoke {
+            world.voice_state(&state(Voice::Resting), T0 + 2 * S);
+        }
+        if own_name {
+            world.verdict(&verdict("l-2", true, false), T0 + 2 * S);
+        }
+        world.verdict(&verdict("l-1", called, true), T0 + 3 * S);
+        for n in 3..40 {
+            let at = T0 + n * S;
+            world.hearing_turn(&turn("l-2", "speaking", T0 + 2 * S), at);
+            let told = world.snapshot(at, false).conversation_open;
+            assert_eq!(told, open, "{what}, {n} s");
+        }
+    }
+}
+
+/// Something sounded like its name and no word was said: the lamp has looked up, and no talk is open by it.
+#[test]
+fn a_false_call_without_a_word_leaves_no_talk_open() {
+    let mut world = World::new();
+    let turn = |state: &str| -> HearingTurn {
+        let turn = serde_json::json!({"line": "l-1", "state": state, "since_us": T0});
+        serde_json::from_value(turn).unwrap()
+    };
+    let verdict = |fields: serde_json::Value| -> CallVerdict {
+        let mut verdict = serde_json::json!({"line": "l-1", "waited_ms": 0, "at_us": T0 + S});
+        for (name, value) in fields.as_object().unwrap() {
+            verdict[name] = value.clone();
+        }
+        serde_json::from_value(verdict).unwrap()
+    };
+    world.hearing_turn(&turn("speaking"), T0);
+    let call = serde_json::json!({"called": {"open": true, "why": "name"}, "kind": "start"});
+    world.verdict(&verdict(call), T0 + S);
+    assert!(world.snapshot(T0 + S, false).conversation_open);
+    world.hearing_turn(&turn("ended"), T0 + 2 * S);
+    let no = serde_json::json!({"called": {"open": false}, "settled": true});
+    world.verdict(&verdict(no), T0 + 3 * S);
+    assert!(!world.snapshot(T0 + 3 * S, false).conversation_open);
+}

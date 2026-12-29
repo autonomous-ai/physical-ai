@@ -1967,7 +1967,8 @@ impl World {
     /// read, and somebody may be in their next one by then: that one is the room's turn.
     pub fn hearing_turn(&mut self, turn: &HearingTurn, at_us: u64) {
         let open = self.of_a_talk(at_us);
-        self.open_lines.told(turn, open, at_us);
+        let by = self.by_a_call_alone(at_us).map(str::to_owned);
+        self.open_lines.told(turn, open, by.as_deref(), at_us);
         if self.open_lines.another_is_said(&turn.line, at_us) {
             return;
         }

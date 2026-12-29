@@ -141,6 +141,8 @@ pub struct World {
     called_at: Option<u64>,
     /// The line that called it by its name last.
     called_line: Option<String>,
+    /// No talk was open as it was called there: what is one since then is so by that call.
+    called_alone: bool,
     heard: said::Said,
     line_heard: said::Said,
     /// The lines said aloud that nobody has judged yet.
@@ -439,6 +441,7 @@ impl World {
     }
 
     fn name_heard(&mut self, line: &str, at_us: u64) {
+        self.called_alone = !self.talk_open(at_us);
         self.called_at = Some(at_us);
         self.open_lines.called(line);
         self.grown.called(at_us);
@@ -548,6 +551,13 @@ impl World {
             || (self.called_at).is_some_and(|at| now_us.saturating_sub(at) <= CALL_CARRIES_US)
     }
 
+    /// The line whose call alone has a talk open: the lamp has said nothing since, and there was none before.
+    fn by_a_call_alone(&self, now_us: u64) -> Option<&str> {
+        let speaks = (self.voice).is_some_and(|(_, voice)| voice == Voice::Speaking);
+        let alone = self.called_alone && !speaks && self.window_left_us(now_us) < 1_000;
+        self.called_line.as_deref().filter(|_| alone)
+    }
+
     /// Whether it is known that nobody in view said `line`.
     fn said_unseen(&self, line: &str) -> bool {
         matches!(
@@ -560,6 +570,14 @@ impl World {
     fn judged(&mut self, verdict: &CallVerdict, at_us: u64) {
         if verdict.settled {
             self.line_done(&verdict.line);
+            // Its own line's no ends a call: the first words can have its name and the whole ones another's, and people say it to each other
+            // too. Also where no word came of it: then the lamp has looked up, and that was all. Another line's no says nothing of it.
+            if verdict.to_the_lamp() == Some(false) {
+                self.open_lines.drew_in(&verdict.line);
+                if self.called_line.as_ref() == Some(&verdict.line) {
+                    self.called_at = None;
+                }
+            }
         }
         let line = self.pending.iter().position(|line| *line == verdict.line);
         let Some((line, to_it)) = line.zip(verdict.to_the_lamp()) else {
@@ -587,11 +605,6 @@ impl World {
             self.who_is_here(at_us);
         }
         self.verdict = Some((at_us, to_it));
-        // Its own line's no ends a call: the first words can have its name and the whole ones another's,
-        // and people say it to each other too. Any other line's no says nothing of it.
-        if !to_it && self.called_line.as_ref() == Some(&verdict.line) {
-            self.called_at = None;
-        }
         if to_it {
             self.talk.for_the_lamp(at_us);
         } else {
