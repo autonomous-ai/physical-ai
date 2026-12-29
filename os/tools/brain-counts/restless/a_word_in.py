@@ -24,6 +24,8 @@ What is counted, and the bars, are Reviewer 5's (#13080, 29 December, 10:27), fr
 | b. it was heard, and there was room as it began: so that a doesn't get better by talking more | 9 of 10 |
 | c. held back once for others or for their words, and room came while somebody was still there: heard | 9 of 10 |
 
+- **Ten occasions make a kind** (the PM, 30 Dec, 8202193815 on #13165, before that day began): beside each number stands on how many separate occasions it rests, a new one where none of its kind had come for a minute. Under ten there is no verdict. The share stays as it was.
+
 - **Silent, or only not read?** Nobody "had spoken" goes by lines with words alone. So for each chance in a and c: in the ten seconds before it, and since the last line with words, was there a line without a word in which the ears are sure
   of a person (`person_sure`, 50 of 100 and more), one that couldn't be read (`words_unknown`), or a face seen speaking? A line without a word and with nobody in it stands apart, it can be a chair. No bar, and no row above changes by it
   (Reviewer 5 on #13122, 29 December, 12:49). The lamp's own voice is a person to the ears and no reader has a word of it: a line in which it spoke stands apart too (Hear 2, 13:07).
@@ -56,6 +58,7 @@ import kinds
 
 restless, LATELY, bag = kinds.restless, kinds.LATELY, kinds.bag
 QUIET, AFTER, RIGHT, ENOUGH, UNKNOWN = 3_000, 60_000, 0.9, 20, 0.2
+APART, OCCASIONS = 60_000, 10
 KEPT = {"others_are_talking", "on_a_call", "superseded", "user_interrupted"}
 SLOW = {"late", "model_failed"}
 TOLD = {"asked_before", "already_said", "the_talks"}
@@ -263,6 +266,12 @@ def in_view(found, chances):
     return out
 
 
+def occasions(times):
+    """How many separate times these are: a new one where none of its kind had come for a minute (the PM, 8202193815 on #13165: ten thoughts about one cough are one cough)."""
+    times = sorted(times)
+    return sum(not n or at - times[n - 1] > APART for n, at in enumerate(times))
+
+
 def tell(found):
     out = matters(found)
     fair = [one for one in out if not one["before"] and not one["turned"]]
@@ -275,15 +284,17 @@ def tell(found):
           f"{sum(one['turned'] and not one['before'] for one in out)} wait until somebody turns to it, {len(dark)} where nobody can tell whether anybody was there, {len(known)} left.\n")
     lost = len(fair) and len(dark) > UNKNOWN * len(fair)
     result = {}
-    print("| of these | how many | right | of 100 | the bar, 9 of 10 |\n|---|---:|---:|---:|---|")
+    print("| of these | how many | on how many occasions | right | of 100 | the bar, 9 of 10 |\n|---|---:|---:|---:|---:|---|")
     def row(name, its, right, judged=True):
         n, good = len(its), sum(map(bool, map(right, its)))
-        bar = "beside it, no bar" if not judged else "not measured, too much not known" if lost else f"too few, under {ENOUGH}" if n < ENOUGH else "held" if good >= RIGHT * n else "missed"
+        # When it was: as it was heard, for what is asked of what was heard; else as its chance came, or as it was wished for.
+        times = occasions([one["heard"] if name[0] == "b" else one["room"] or one["first"] for one in its])
+        bar = "beside it, no bar" if not judged else "not measured, too much not known" if lost else f"too few, under {ENOUGH}" if n < ENOUGH else f"too few, under {OCCASIONS} occasions" if times < OCCASIONS else "held" if good >= RIGHT * n else "missed"
         moved = sum(bool(one["heard"]) and one["elsewhere"] for one in its) if name[0] in "ac" else 0
         if bar == "held" and good - moved < RIGHT * n:
             bar = "not held, it hangs on another visit"
         result[name[0]] = (n, good, bar)
-        print(f"| {name} | {n} | {good} | {100 * good / n if n else 0:.0f} | {bar} |")
+        print(f"| {name} | {n} | {times} | {good} | {100 * good / n if n else 0:.0f} | {bar} |")
     row("a. there was room: heard", a, lambda one: one["heard"])
     row("b. heard: there was room as it began", b, lambda one: one["began in"] == ROOM)
     row("c. held back once for others, and room came: heard", c, lambda one: one["heard"])
@@ -446,6 +457,11 @@ def test():
         rows = [row for n, x in enumerate(letters) for row in (*world(n * 700_000, n * 700_000 + 70_000, visit=n + 1), ask(n * 700_000 + 10, x, x * 4),
                                                                *(said(n * 700_000 + 600, x, x * 4) if n >= miss else [held(n * 700_000 + 100, x, "superseded")]))]
         return order(rows + [row for n in range(dark) for row in (*world(20_000_000 + n * 700_000, 20_000_000 + n * 700_000 + 70_000, visit=0, watching_s=None), ask(20_000_010 + n * 700_000, f"z{n}", letters[n] * 5))])
+    # Twenty in two minutes on end are one occasion, and nothing is said of them; a minute and more apart they are so many.
+    assert [occasions(at) for at in ([], [5], [0, 60_000, 120_000], [120_001, 0, 60_000], [n * 700_000 for n in range(20)])] == [0, 1, 1, 2, 20]
+    globals()["APART"], apart = 700_000, APART
+    assert tell(many(0))["a"] == (20, 20, "too few, under 10 occasions")
+    globals()["APART"] = apart
     assert [tell(many(*how))["a"] for how in ((2,), (3,), (2, 5), (2, 6))] == [(20, 18, "held"), (20, 17, "missed"), (20, 18, "held"), (20, 18, "not measured, too much not known")]
     assert tell(many(2))["c"][:2] == (2, 0)
     # Silent, or only not read: a line without words 4 s before the chance; the same read later on; one over before the last words; one that failed; a noise; a face; and one longer than the time looked at.
