@@ -1545,6 +1545,7 @@ impl Mind {
             end: None,
             went_out: String::new(),
             trouble: None,
+            whole: None,
         };
         self.no_moment.store(false, Ordering::SeqCst);
         let mut part = 1;
@@ -1618,9 +1619,9 @@ impl Mind {
         let mut instead = None;
         let went = loop {
             while let Ok(more) = left.words.try_recv() {
-                left.text.push_str(&more);
+                left.took(&more);
             }
-            if left.text.is_empty() && left.open {
+            if left.text.is_empty() && left.open && left.whole.is_none() {
                 tokio::select! {
                     went = &mut over, if begun => break Ends::Went(went),
                     () = self.ended(on) => break Ends::Off,
@@ -1666,7 +1667,7 @@ impl Mind {
             if !on() {
                 break Ends::Off;
             }
-            let text = TalkPiece::next_words(&mut left.text);
+            let (text, whole_so_far) = left.next_words();
             let last = !left.open && left.text.is_empty();
             n += 1;
             given.push_str(&text);
@@ -1688,6 +1689,7 @@ impl Mind {
                 .filter(|_| last && ended == AnswerEnd::Failed);
             let new = left.take_marks(talk);
             let piece = TalkPiece {
+                whole_so_far,
                 unbroken: talk.care || self.place_told().follows,
                 talk: id.clone(),
                 n,
@@ -1763,6 +1765,7 @@ impl Mind {
             let Some(why) = ends else {
                 self.no_moment.store(true, Ordering::SeqCst);
                 left.text.insert_str(0, &given);
+                left.whole = left.whole.map(|at| at + given.len());
                 left.went_out
                     .truncate(left.went_out.len().saturating_sub(given.len()));
                 left.marks = marks;
@@ -1926,6 +1929,7 @@ impl Mind {
             marks: None,
         };
         let piece = TalkPiece {
+            whole_so_far: false,
             unbroken: talk.care || self.place_told().follows,
             talk: id.clone(),
             n: 1,
@@ -2029,6 +2033,7 @@ impl Mind {
             marks: None,
         };
         let piece = TalkPiece {
+            whole_so_far: false,
             unbroken: talk.care || self.place_told().follows,
             talk: id.clone(),
             n: 1,
@@ -2189,15 +2194,36 @@ struct Left {
     /// What it says of the model that failed, once it has, whichever part it stands in: these words are
     /// whole.
     trouble: Option<Trouble>,
+    /// Up to where `text` is whole: the piece that ends there says so ([`TalkPiece::whole_so_far`]).
+    whole: Option<usize>,
 }
 
 impl Left {
     /// The next of the words, as they are written.
     async fn more(&mut self) {
         match self.words.recv().await {
-            Some(more) => self.text.push_str(&more),
+            Some(more) => self.took(&more),
             None => self.open = false,
         }
+    }
+
+    /// Words written, or that those before are whole for now ([`crate::WHOLE_SO_FAR`]).
+    fn took(&mut self, more: &str) {
+        if more == crate::WHOLE_SO_FAR {
+            self.whole = Some(self.text.len());
+        }
+        self.text.push_str(more);
+    }
+
+    /// What the next piece takes of the words, and whether they are whole with it. What was written behind whole ones
+    /// goes with the piece after: it may end in the middle of a word, and the voice would say that half by itself.
+    fn next_words(&mut self) -> (String, bool) {
+        let behind = self.whole.map(|at| self.text.split_off(at));
+        let words = TalkPiece::next_words(&mut self.text);
+        let whole = behind.is_some() && self.text.is_empty();
+        self.whole = (behind.is_some() && !whole).then_some(self.text.len());
+        self.text.push_str(&behind.unwrap_or_default());
+        (words, whole)
     }
 
     /// The marks put since the piece before, each before the words it stands in, counted over this

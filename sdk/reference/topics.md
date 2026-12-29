@@ -7120,6 +7120,7 @@ Example values (made up from the type, not from a lamp):
     ]
   },
   "piece": {
+    "whole_so_far": true,
     "unbroken": true,
     "talk": "example",
     "n": 1,
@@ -10051,6 +10052,7 @@ One piece of a talk, as the words are written: what a `voice/say` carries beside
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
+| `whole_so_far` | boolean (may be absent) | — | The words written up to here are whole for now: what the voice holds of them, waiting for a sentence's end or more words, it says at once. |
 | `unbroken` | boolean (may be absent) | — | Keep this answer together, even when another line is ready between sentences. |
 | `talk` | string | — | The talk's id, the same on each of its pieces. |
 | `n` | integer | — | 1 for the first, then one more for each. |

@@ -4,6 +4,7 @@ use pai_msgs::WordMark;
 
 fn piece(n: u32, text: &str) -> TalkPiece {
     TalkPiece {
+        whole_so_far: false,
         unbroken: false,
         talk: "d-1".into(),
         n,
@@ -118,6 +119,7 @@ async fn a_talk_no_turn_took_in_time_is_let_go() {
     assert_eq!(talks.take(piece(3, "."), None, None, 10), Err(CUT));
     let begin = |n: usize, by_us, now_us| {
         let piece = TalkPiece {
+            whole_so_far: false,
             unbroken: false,
             talk: format!("t-{n}"),
             ..piece(1, "x")

@@ -2038,6 +2038,7 @@ fn whole_talk(
         chars += words.chars().count();
         let its = std::iter::from_fn(|| marks.next_if(|mark| last || (mark.at as usize) < chars));
         pieces.push(pai_msgs::TalkPiece {
+            whole_so_far: false,
             unbroken,
             talk: id.to_owned(),
             n,
