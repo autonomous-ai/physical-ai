@@ -13,6 +13,8 @@ pub mod settings;
 mod since_name;
 pub mod somebody;
 pub mod stream;
+
+pub mod stuck;
 pub mod talk;
 pub mod turn;
 pub mod whole;

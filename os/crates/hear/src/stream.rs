@@ -22,7 +22,7 @@ use tokio_tungstenite::{
     },
 };
 
-const CONNECT: Duration = Duration::from_secs(5);
+pub(crate) const CONNECT: Duration = Duration::from_secs(5);
 /// The service closes a socket that hears nothing for 10 s.
 const KEEP_ALIVE: Duration = Duration::from_secs(5);
 /// What may wait to be written: 6 s of sound in blocks of 10 ms, longer than a connection may take to open. More
