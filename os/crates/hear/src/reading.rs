@@ -453,6 +453,8 @@ pub async fn read(
         told(Told::Read(read, of_two));
         return Some((sound, ahead));
     }
+    // Every line whose live reading broke, or never was, is read whole here.
+    whole.anew();
     let (read, of_two, why) = whole_read(whole, &sound).await;
     if let Some(why) = why {
         told(Told::Broke(why));
@@ -1159,6 +1161,39 @@ mod tests {
         let told = line(None, &whole).await;
         assert_eq!(told.last(), Some(&Told::Whole(Read::Failed, None)));
         assert_eq!(told.len(), 4);
+    }
+
+    /// The internet was cut while the connection of the line before was kept (E25 on Kai, 29 Dec: a called line of 3.6 s waited
+    /// 10002 ms on it, and a stop came before its trouble line). A line whose live reading broke is read whole on a new
+    /// connection, which fails at once where the network is gone.
+    #[tokio::test]
+    async fn a_line_whose_live_reading_broke_waits_on_no_kept_connection() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}/whole", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            // No new connection after this one.
+            drop(listener);
+            let (mut got, mut piece) = (0, [0; 65_536]);
+            while got < 32_000 {
+                got += socket.read(&mut piece).await.unwrap();
+            }
+            let body =
+                r#"{"results":{"channels":[{"alternatives":[{"transcript":"Hey Lamp."}]}]}}"#;
+            let answer = format!(
+                "HTTP/1.1 200 OK\r\ncontent-length: {}\r\n\r\n{body}",
+                body.len()
+            );
+            socket.write_all(answer.as_bytes()).await.unwrap();
+            // It takes the next request and says nothing, as one does whose network is gone.
+            while socket.read(&mut piece).await.unwrap_or(0) > 0 {}
+        });
+        let whole = Whole::new(&service(address)).unwrap();
+        assert!(whole.read(&[0; 16_000]).await.unwrap().is_some());
+        let told = tokio::time::timeout(Duration::from_secs(3), line(None, &whole))
+            .await
+            .expect("the whole reading waited on the kept connection");
+        assert_eq!(told.last(), Some(&Told::Whole(Read::Failed, None)));
     }
 
     /// The network went in the middle of the line: "Hey Lamp," was there, and is told as what it is.

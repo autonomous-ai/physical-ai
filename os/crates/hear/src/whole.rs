@@ -17,7 +17,7 @@ use std::{
     io,
     pin::pin,
     sync::{
-        Arc, OnceLock,
+        Arc, Mutex, OnceLock, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant},
@@ -101,6 +101,17 @@ impl Drop for Attempt {
     }
 }
 
+fn client() -> io::Result<reqwest::Client> {
+    reqwest::Client::builder()
+        .tls_backend_preconfigured(net::tls()?)
+        // No answer sends the sound anywhere else.
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(CONNECT)
+        .read_timeout(STALL)
+        .build()
+        .map_err(|_| io::Error::other("speech to text: no web client"))
+}
+
 /// `bytes` in pieces, as the connection takes them: the first is asked for once there is one.
 fn body(bytes: Vec<u8>, took: Arc<Took>) -> Body {
     Body::wrap_stream(stream::unfold(
@@ -139,7 +150,8 @@ struct One {
 #[derive(Clone)]
 pub struct Whole {
     pub(crate) address: Address,
-    client: reqwest::Client,
+    /// Shared by every clone, so that one made anew is everybody's.
+    client: Arc<Mutex<reqwest::Client>>,
     service: Service,
     /// Nobody has spoken to the sleeping lamp yet: no sound goes to the better reader from any of its clones.
     stays_here: Arc<AtomicBool>,
@@ -152,21 +164,22 @@ impl Whole {
     pub fn new(service: &Service) -> io::Result<Self> {
         url(service)?;
         signed(service)?;
-        let client = reqwest::Client::builder()
-            .tls_backend_preconfigured(net::tls()?)
-            // No answer sends the sound anywhere else.
-            .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(CONNECT)
-            .read_timeout(STALL)
-            .build()
-            .map_err(|_| io::Error::other("speech to text: no web client"))?;
         Ok(Self {
             address: Address::default(),
-            client,
+            client: Arc::new(Mutex::new(client()?)),
             service: service.clone(),
             also: None,
             stays_here: Arc::default(),
         })
+    }
+
+    /// A line's live reading broke: what broke it may have taken the connections kept between lines with it, and one of those
+    /// takes a line and says nothing until it has stalled (10002 ms for a line of 3.6 s with the internet cut, E25 on Kai,
+    /// 29 Dec), where a new one fails at once. The next request opens its own.
+    pub fn anew(&self) {
+        if let Ok(client) = client() {
+            *self.client.lock().unwrap_or_else(PoisonError::into_inner) = client;
+        }
     }
 
     /// Whether sound is kept from the better reader for now. Asked at the one place where it would go there.
@@ -280,7 +293,12 @@ impl Whole {
             return Err(failed("asleep, only the room's own reader hears"));
         }
         let sound = wav(sound)?;
-        let asked = (self.client.post(url(service)?))
+        let client = self
+            .client
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let asked = (client.post(url(service)?))
             .header("authorization", signed(service)?)
             .header("content-type", "audio/wav")
             // With its length, as the service takes it, and not in chunks.
