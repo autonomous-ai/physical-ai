@@ -175,8 +175,9 @@ def amid(lamp, c):
     """A hand in the middle of something: a dance it was told to do and says nothing in, and its words. The pushes last."""
     for name, hand in (("a tap in a dance", lamp.tap), ("a hand rests in a dance", lambda: lamp.lay(2.0, *HEAD[:2])),
                        ("the button in a dance", lambda: lamp.lay(0.2, "primary"))):
-        lamp.ask("Hey Lamp, do the 529 dance."); time.sleep(7)
+        lamp.ask("Hey Lamp, do the 529 dance."); time.sleep(6)
         at, off = hand(); c(name, 6, at=at, off=off)
+        time.sleep(5)  # where it danced on, that is over before it's asked again
     # Its own answer to the first is no dance: the second tap finds it in its "hm".
     at, _ = lamp.lay(0.2, "head-2"); time.sleep(0.6); _, off = lamp.lay(0.2, "head-2"); c("two taps at rest", 6, at=at, off=off)
     lamp.ask("Hey Lamp, do the 529 dance."); time.sleep(7)
