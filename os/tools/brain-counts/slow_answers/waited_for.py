@@ -30,7 +30,7 @@ THOUGHT = re.compile(r"(\d+) in the answer")
 WAITS = re.compile(r"pai-mind: waits for (\S+): (.+)$")
 NO_WAIT = "not to be heard"
 # Their better words asked something else: the answer was asked anew beside the question, and its time to its first words is written down as that wait.
-ANEW = re.compile(r"pai-mind: line (\S+): the talk begun beside the question is thrown away: other_words")
+ANEW = re.compile(r"pai-mind: line (\S+): the talk begun beside the question is thrown away: other_words\s*$")
 SAME, NEW_TALK = "the same request", "no wait: a new talk's own first words, as the better reading asks something else"
 LEFT = re.compile(r"pai-mind: an ask was given up(?: at (\d+) ms, without a word yet|, and its answer didn't end): (?:([a-z][^,;]*), )?told (\d+) bytes")
 NEAR_MS, THERE_MS = 150, 30

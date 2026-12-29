@@ -7,7 +7,8 @@
 For each such line (`thrown away: other_words`): when the words it was answered by were first on the bus (`hearing/line`), and when the mind asked anew. That is the time in
 its row "the same request" before the moment the journal says the old one is thrown away. Between the two nothing new was known: that much sooner it could have begun.
 The bar, set on 29 December before the first run: 0.3 s or more in at least a quarter of them, and of ten at the least, or nothing is built.
-(First run, 29 December, 8:02 to 12:36: 3 of 11.) For those that could have, all that was told of the line stands below, in order: each set of words is a letter, never the words."""
+(First run, 29 December, 8:02 to 12:36: 3 of 11, and wrong: twice the news was that the better reader found no words, which was left out here, and once
+the journal's row was another, "other_words, 467 ms after it was begun", at a pause and at once. Rightly it is 0 of 10.) For those that could have, all that was told of the line stands below, in order: each set of words is a letter, never the words."""
 import argparse
 import gzip
 import os
@@ -49,7 +50,8 @@ def tell(told, thrown):
     for at, topic, body in sorted(told, key=lambda one: one[0]):
         if topic == "hearing/line" and body.get("line") in thrown and at <= thrown[body["line"]][0]:
             line, words = body["line"], plain(body.get("words"))
-            if words and said.get(line) != words:
+            # That the better reader found no words is news as well: then it is asked anew without them.
+            if (words or body.get("again") == "none") and said.get(line) != words:
                 said[line], came[line] = words, (at, bool(body.get("final")), body.get("again"))
     return [(line, at, None if line not in came else at - ms - came[line][0], came.get(line), ms) for line, (at, ms) in sorted(thrown.items(), key=lambda one: one[1])]
 
@@ -115,12 +117,15 @@ def test():
     log = lambda at, text: f"{at / 1000:.3f} lamp pai-mind[1]: pai-mind: {text}\n"
     texts = [log(t + 2_700, "line a: the talk begun beside the question is thrown away: other_words"), log(t + 5_000, "waits for a: the talk begun 0 ms, the same request 700 ms, their answer 0 ms"),
              log(t + 9_000, "line b: the talk begun beside the question is thrown away: other_words"), log(t + 9_900, "waits for b: the talk begun 0 ms, the same request 600 ms, their answer 0 ms"),
+             log(t + 9_940, "line d: the talk begun beside the question is thrown away: other_words, 467 ms after it was begun"), log(t + 9_945, "waits for d: the talk begun 0 ms, the same request 0 ms, their answer 0 ms"),
+             log(t + 9_700, "line e: the talk begun beside the question is thrown away: other_words"), log(t + 9_990, "waits for e: the talk begun 0 ms, the same request 670 ms, their answer 0 ms"),
              log(t + 9_950, "line c: the talk begun beside the question is thrown away: said_on"), log(t + 9_960, "waits for c: the talk begun 0 ms, the same request 0 ms, their answer 0 ms")]
     line = lambda at, name, words, **more: (t + at, "hearing/line", {"line": name, "words": words, **more})
     told = [line(1_000, "a", "secret one"), line(1_500, "a", "secret one", final=True, again="coming"), line(1_980, "a", "Secret two.", final=True, again="better"),
-            line(6_000, "b", "secret one"), line(7_400, "b", "secret two", again="better"), line(8_300, "b", "Secret two!", final=True), line(9_500, "b", "secret three", final=True)]
+            line(6_000, "b", "secret one"), line(7_400, "b", "secret two", again="better"), line(8_300, "b", "Secret two!", final=True), line(9_500, "b", "secret three", final=True),
+            line(7_000, "e", "secret one"), line(9_010, "e", None, final=True, again="none")]
     rows = tell(told, anew(texts))
-    assert [(one[0], round(one[2]), one[3][1:]) for one in rows] == [("a", 20, (True, "better")), ("b", 1_000, (False, "better"))], rows
+    assert [(one[0], round(one[2]), one[3][1:]) for one in rows] == [("a", 20, (True, "better")), ("b", 1_000, (False, "better")), ("e", 20, (True, "none"))], rows
     told.append((t + 7_500, "call/pause", {"line": "b", "finished": "yes"}))
     shown = course(sorted(told, key=lambda one: one[0]), [log(t + 7_600, 'line b: said "secret two" there'), log(t + 7_700, 'line b: secret two')], "b", t + 9_000)
     assert [what for _, _, what in shown] == ["words A (2), open, no pause", "words B (2), open, no pause, again better", "finished: yes", 'line LINE: said "..." there', "words B (2), its end"], shown
