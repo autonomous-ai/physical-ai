@@ -1665,7 +1665,18 @@ async fn the_name_that_woke_it_is_the_lines_it_was_heard_with() {
             &json!({"line": "l-1", "state": "speaking", "since_us": start_us}),
         )
         .unwrap();
-    wait().await;
+    // Its sound calls while they still speak: by then the line and the name are known here.
+    let by = Instant::now() + Duration::from_secs(10);
+    let early = |message: pai_bus::Message| message.parse::<CallVerdict>().unwrap().called.open;
+    while !lamp
+        .verdicts
+        .recv(Duration::from_millis(1))
+        .unwrap()
+        .is_some_and(early)
+    {
+        assert!(Instant::now() < by, "its sound never called");
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
     gate.publish_json(monotonic_us(), &json!({"open": true}))
         .unwrap();
     wait().await;

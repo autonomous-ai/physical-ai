@@ -1133,12 +1133,15 @@ pub fn serve(
         });
         // The gate before the names: one that woke it has come by the time the gate says so.
         let mut woke = false;
+        // Also where it was awake again by the time this is read: the line that is open then was said while it slept.
+        let mut asleep_since = heard_asleep;
         any |= take(&mut senses, &mut counts, |message| {
             let says = message.parse::<GateSenses>().ok();
             let says = says.filter(|says| says.check().is_ok());
             if let Some(says) = &says {
                 // Its ears open by its name, it sleeps on until that line was for the lamp (contract 0.543).
                 heard_asleep = says.why.as_deref() == Some(GateSenses::LIKE_ITS_NAME);
+                asleep_since |= heard_asleep;
                 if says.name || heard_asleep {
                     slept_us.get_or_insert(message.header.at_us);
                 } else {
@@ -1149,7 +1152,7 @@ pub fn serve(
             }
             says.is_some()
         });
-        if heard_asleep {
+        if asleep_since {
             call.heard_asleep();
         }
         any |= take(&mut names, &mut counts, |message| {
