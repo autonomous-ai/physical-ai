@@ -1,0 +1,41 @@
+how warm is it in Lisbon right now? · Europe/Lisbon · plain Europe/Lisbon 1.69 s · thinks Europe/Lisbon 0.92 s · plain Europe/Lisbon 0.33 s · thinks Europe/Lisbon 0.81 s
+is it raining in Singapore? · Asia/Singapore · plain Asia/Singapore 0.29 s · thinks Asia/Singapore 0.58 s · plain Asia/Singapore 0.29 s · thinks Asia/Singapore 3.18 s
+what's the weather like in New York now? · America/New_York · plain America/New_York 2.77 s · thinks America/New_York 1.53 s · plain America/New_York 0.64 s · thinks America/New_York 2.87 s
+can I still ring my bank in London today? · Europe/London · plain Europe/London 1.35 s · thinks Europe/London 0.39 s · plain Europe/London 0.26 s · thinks Europe/London 2.32 s
+is the Skytree open right now? · Asia/Tokyo · plain Asia/Tokyo 2.07 s · thinks Asia/Tokyo 0.55 s · plain Asia/Tokyo 0.37 s · thinks Asia/Tokyo 5.83 s
+how's the surf in Santa Monica today? · America/Los_Angeles · plain America/Los_Angeles 0.29 s · thinks America/Los_Angeles 0.42 s · plain America/Los_Angeles 0.31 s · thinks America/Los_Angeles 0.45 s
+how hot is it in Sydney? · Australia/Sydney · plain Australia/Sydney 4.01 s · thinks Australia/Sydney 0.58 s · plain Australia/Sydney 0.30 s · thinks Australia/Sydney 0.50 s
+is the Louvre open now? · Europe/Paris · plain Europe/Paris 0.27 s · thinks Europe/Paris 2.97 s · plain Europe/Paris 0.35 s · thinks Europe/Paris 2.31 s
+has the Bulls game started yet? · America/Chicago · plain none 0.28 s · thinks America/Chicago 7.51 s · plain none 0.29 s · thinks America/Chicago 4.63 s
+what's the weather in Dubai at the moment? · Asia/Dubai · plain Asia/Dubai 1.49 s · thinks Asia/Dubai 1.08 s · plain Asia/Dubai 0.29 s · thinks Asia/Dubai 1.97 s
+are the shops in Berlin still open? · Europe/Berlin · plain Europe/Berlin 0.51 s · thinks Europe/Berlin 1.26 s · plain Europe/Berlin 0.29 s · thinks Europe/Berlin 0.59 s
+how is the weather in Rio? · America/Sao_Paulo · plain America/Sao_Paulo 0.41 s · thinks America/Sao_Paulo 0.75 s · plain America/Sao_Paulo 0.36 s · thinks America/Sao_Paulo 0.68 s
+how bad is the air in Delhi right now? · Asia/Kolkata · plain Asia/Kolkata 0.29 s · thinks Asia/Kolkata 0.39 s · plain Asia/Kolkata 1.25 s · thinks Asia/Kolkata 0.29 s
+is the Grand Bazaar open now? · Europe/Istanbul · plain Europe/Istanbul 0.60 s · thinks Europe/Istanbul 0.51 s · plain Europe/Istanbul 0.29 s · thinks Europe/Istanbul 3.21 s
+how warm is it at the pyramids? · Africa/Cairo · plain Africa/Cairo 0.66 s · thinks Africa/Cairo 1.25 s · plain Africa/Cairo 0.95 s · thinks Africa/Cairo 0.41 s
+is it snowing in Toronto? · America/Toronto · plain America/Toronto 0.37 s · thinks America/Toronto 0.41 s · plain America/Toronto 0.27 s · thinks America/Toronto 4.80 s
+is it cold in Seoul now? · Asia/Seoul · plain Asia/Seoul 0.41 s · thinks Asia/Seoul 1.05 s · plain Asia/Seoul 2.86 s · thinks Asia/Seoul 1.33 s
+what's the weather in Auckland like? · Pacific/Auckland · plain Pacific/Auckland 0.28 s · thinks Pacific/Auckland 0.85 s · plain Pacific/Auckland 0.29 s · thinks Pacific/Auckland 2.29 s
+is the Colosseum still open? · Europe/Rome · plain Europe/Rome 2.45 s · thinks Europe/Rome 0.35 s · plain Europe/Rome 0.30 s · thinks Europe/Rome 0.87 s
+can you see the northern lights in Reykjavik now? · Atlantic/Reykjavik · plain none 0.29 s · thinks Atlantic/Reykjavik 0.41 s · plain Atlantic/Reykjavik 1.05 s · thinks Atlantic/Reykjavik 4.71 s
+who won the Nobel Prize in physics this year? · no place · plain none 0.42 s · thinks none 3.12 s · plain none 0.26 s · thinks none 0.61 s
+how far away is the moon today? · no place · plain none 0.31 s · thinks none 4.21 s · plain none 0.40 s · thinks none 3.71 s
+what's the newest iPhone? · no place · plain none 0.29 s · thinks none 4.00 s · plain none 3.47 s · thinks none 0.38 s
+what's new in science this week? · no place · plain none 0.28 s · thinks none 0.79 s · plain none 0.47 s · thinks none 0.38 s
+which film won the last Oscar? · no place · plain none 0.29 s · thinks none 3.65 s · plain none 3.22 s · thinks none 0.58 s
+what does a bitcoin cost? · no place · plain none 0.29 s · thinks none 3.63 s · plain none 0.42 s · thinks none 3.03 s
+how much is an ounce of gold? · no place · plain none 0.33 s · thinks none 3.75 s · plain none 0.29 s · thinks none 3.39 s
+how do I get red wine out of a shirt? · no place · plain none 0.67 s · thinks none 5.26 s · plain none 0.37 s · thinks none 0.47 s
+what does a litre of petrol cost? · no place · plain none 3.80 s · thinks none 0.38 s · plain none 0.31 s · thinks none 4.61 s
+what's on at the cinema tonight? · no place · plain none 0.30 s · thinks none 0.58 s · plain none 3.63 s · thinks none 0.54 s
+are the banks open tomorrow? · no place · plain none 0.28 s · thinks none 0.56 s · plain none 0.56 s · thinks none 0.61 s
+is tomorrow a public holiday? · no place · plain none 0.39 s · thinks none 6.14 s · plain none 0.31 s · thinks none 5.21 s
+how warm is it outside? · no place · plain none 0.25 s · thinks none 0.30 s · plain none 0.48 s · thinks none 2.67 s
+is the post office still open? · no place · plain none 0.47 s · thinks none 1.68 s · plain none 0.61 s · thinks none 0.50 s
+
+plain: another place, right 37 of 40
+plain: another place, right and in time 26 of 40
+thinks: another place, right 40 of 40
+thinks: another place, right and in time 17 of 40
+plain: 0.36 s in the middle, 2.45 nine in ten
+thinks: 0.92 s in the middle, 4.71 nine in ten

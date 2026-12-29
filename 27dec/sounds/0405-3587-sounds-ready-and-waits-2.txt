@@ -1,0 +1,32 @@
+in it: act/progress 10394, call/pause 2936, call/verdict 2860, hearing/line 5383, hearing/turn 31810, mind/decision 1188, speaker/played 197120, voice/saying 3254
+470 answers heard, 470 of them with the moment their sound came
+heard over a second after the ask: 31 of 470; 1 of these while or right after (0.3 s) another line of the lamp's own sounded, so 30 of 469 where nothing of its own did
+from the ask until its sound is here: the middle 494 ms, nine in ten 741
+from there until it is heard: the middle 0 ms, nine in ten 0
+
+| waits for | in how many over 0.2 s | over 0.5 s | mean of all, ms | the longest |
+|---|---:|---:|---:|---:|
+| they talk | 14 | 11 | 51 | 7531 |
+| the asker | 0 | 0 | 0 | 0 |
+| not judged | 25 | 21 | 58 | 2800 |
+| its own | 0 | 0 | 0 | 0 |
+| nothing | 2 | 2 | 8 | 2999 |
+
+the lines not judged, where that took over 0.2 s, were in the end: for somebody else 12, no words 9, for the lamp 4
+stood still over 0.2 s for a line without a word in the end: 9; a person in it by the ears, of a hundred: 50 and more 6, less 3, not said 0  [1, 1, 42, 55, 57, 99, 100, 100, 100]
+
+the longest:
+  20:57:24  1009 + 10351 ms: they talk 7531, not judged 2800  (no words)  asked for 2 times  a9c.72e80-2815-p2-s1
+  22:28:20  882 + 5369 ms: nothing 2999, not judged 1260, they talk 1110  (for the lamp)  c77a9c.72e80-3730-s1
+  20:48:35  751 + 5329 ms: they talk 3580, not judged 1740  (for somebody else)  c77a9c.72e80-2472-s1
+  20:45:11  962 + 5033 ms: they talk 3480, not judged 1550  (for somebody else)  c77a9c.72e80-2234-s1
+  20:11:54  739 + 3037 ms: not judged 2140, they talk 890  (for the lamp)  c77a9c.72e80-1261-s1
+  20:51:49  852 + 3004 ms: they talk 1720, not judged 1270  (for somebody else)  c77a9c.72e80-2702-s1
+  20:16:30  693 + 2387 ms: they talk 1390, not judged 990  (for somebody else)  c77a9c.72e80-1413-s1
+  19:44:19  815 + 2081 ms: not judged 1720, they talk 350  (for somebody else)  1c77a9c.72e80-447-s1
+  20:53:32  685 + 1946 ms: they talk 1210, not judged 730  (no words)  c77a9c.72e80-2755-s1
+  23:37:11  778 + 1564 ms: not judged 1250, they talk 300  (for somebody else)  c77a9c.72e80-5253-s1
+  00:38:02  776 + 1532 ms: not judged 850, they talk 660  (for somebody else)  c77a9c.72e80-6534-s1
+  23:38:07  687 + 1486 ms: not judged 910, they talk 560  (for somebody else)  c77a9c.72e80-5281-s1
+  20:56:49  700 + 1281 ms: not judged 720, they talk 550  (no words)  c77a9c.72e80-2804-s1
+  20:27:43  845 + 1107 ms: not judged 1090  (no words)  c77a9c.72e80-1730-s1
