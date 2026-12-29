@@ -37,7 +37,9 @@ moves were about something else, and had been counted as if they answered. **Sin
 over. The number of before stands beside it. So the parts and the split are of other lines now, and the rule is set anew, with what is known by then said openly (the first thought behind a line began 1.3 s after it in the middle):
 a thought under way is let go for theirs if that, reckoned on top of acting first, brings five more of the 57 within two seconds. Else it isn't worth it.
 **29 Dec, 17:10, played on the virtual lamp with Wednesday's build before that build has a day:** of twelve plays it left out four. A line with the lamp's name in it is settled at once, the record had the verdict in front of
-the line, and then the line went uncounted. Mended. Row 2 has 81 lines for the lamp on the day on which this had 58, so the numbers above are most likely of too few; the day is to be counted anew, and says it.
+the line, and then the line went uncounted. Mended.
+**Read, 29 Dec 17:16:** on the real day that changed nothing: 58 lines in the morning as before, 81 until 14:53, as row 2 has. 5 of 81 within two seconds.
+**29 Dec, 17:30 (Customize on #13122):** a yes that better words take back counted as a line that waited, and ended the wait of the line before it. The last word on a line holds now, and how many were taken back stands above the table.
 It prints counts and seconds: no word, name, place, line id or time of day."""
 import argparse
 import collections
@@ -99,8 +101,13 @@ def of_one_boot(told):
                 line["end"] = wall(body["start_us"] + body["sound"]["for_ms"] * 1000, at)
         elif topic == "call/verdict" and not body.get("settled") and (body.get("called") or {}).get("open") and body.get("line"):
             early.setdefault(body["line"], at)
-        elif topic == "call/verdict" and body.get("settled") and body.get("line") and (body.get("called") or {}).get("open"):
-            known.setdefault(body["line"], early.get(body["line"], at))
+        elif topic == "call/verdict" and body.get("settled") and body.get("line"):
+            # The last word on it holds: better words may take a yes back, and then nobody waited for the lamp.
+            if (body.get("called") or {}).get("open"):
+                known.setdefault(body["line"], early.get(body["line"], at))
+            else:
+                known.pop(body["line"], None)
+                early.pop(body["line"], None)
         elif topic == "mind/decision" and body.get("cause") == "line":
             decided.setdefault(body["id"], set()).update([body["cause_id"], *(body.get("also") or [])])
         elif topic == "act/request" and body.get("id"):
@@ -153,6 +160,19 @@ def of_one_boot(told):
         came["end"] = end
         came["known"] = max(0, line["known"] - line["over"])
         out.append(came)
+    return out
+
+
+def taken_back(told):
+    """How many lines were settled as the lamp's and in the end as somebody else's."""
+    out = 0
+    for part in boots(told):
+        ever, last = set(), {}
+        for _, topic, body in part:
+            if topic == "call/verdict" and body.get("settled") and body.get("line"):
+                last[body["line"]] = bool((body.get("called") or {}).get("open"))
+                ever |= {body["line"]} if last[body["line"]] else set()
+        out += sum(not last[name] for name in ever)
     return out
 
 
@@ -243,6 +263,13 @@ def test():
         with open(name, "w") as file:
             file.write("\n".join(json.dumps(one) for one in rows))
         out = firsts(list(S.rows(name)))
+        # A yes that better words take back: the line isn't the lamp's, and doesn't end the wait of the one before it either.
+        back = [{"t": "hearing/line", "at": base + 11_500, "b": {"line": "l-x", "final": True, "start_us": 10_800_000, "sound": {"for_ms": 400}}}] + [
+            {"t": "call/verdict", "at": base + at, "b": {"line": "l-x", "settled": True, "at_us": at * 1000, "called": {"open": open_}}} for at, open_ in ((11_600, True), (12_300, False))]
+        with open(name, "w") as file:
+            file.write("\n".join(json.dumps(one) for one in rows + back))
+        assert [one["speech"] for one in firsts(list(S.rows(name)))] == [one["speech"] for one in out]
+        assert (taken_back(list(S.rows(name))), taken_back([(one["at"], one["t"], one["b"]) for one in rows])) == (1, 0)
         # Settled before the line is told, as one with its name in it is: it counts all the same.
         with open(name, "w") as file:
             file.write("\n".join(json.dumps({**one, "at": one["at"] - 250} if one["t"] == "call/verdict" else one) for one in rows))
@@ -295,6 +322,7 @@ def main():
     kept = [one for one in found if not any(begins - LONGEST <= one["end"] < over for begins, over in gaps)]
     if gaps:
         print(f"{len(found) - len(kept)} lines left out, said in {', '.join(args.but)}\n")
+    print(f"settled as the lamp's and taken back by better words, so not among the lines: {taken_back(told)}\n")
     return show(kept)
 
 
