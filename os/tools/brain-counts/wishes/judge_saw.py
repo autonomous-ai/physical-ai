@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""It came back to one subject and the voice's judge had it as about none of its earlier remarks (`same_subject.py`, #13122, 29 December). Had the earlier remark been let go by then, or was the judge shown it and wrong?
+
+    python3 -B judge_saw.py --journal FILE... --bus BUS... [--day YYYY-MM-DD] [--from HH:MM] [--to HH:MM] [--subject NAME=WORDS]...
+    python3 -B judge_saw.py --test
+
+FILE: `journalctl -u pai-mind -o short-unix` (or short-iso-precise), also .gz. BUS as in `same_subject.py`, whose subjects these are. No model is asked and no word is printed: clocks, names of subjects, counts.
+
+`pai-mind` keeps its remarks only while whoever is there now was there (`own_remarks`, `Company`), and says in its journal of how many things a wish is about none. **Shown** is that number, from the 20 s before the remark; **since** is how many
+remarks of its own it has made from the earlier one on that subject to this one, the earlier one with them. Beside the remarks it is shown its other lines of the last ten minutes, so:
+
+- **let go**: shown fewer than since. The earlier one can't have been among them · **not asked**: no such line, as with nothing of its own left to hold a wish against, or no answer in time: the next column has which
+- **perhaps shown**: as many or more. Its answers of ten minutes are among them, and in those 20 s the judge may have said it of another wish, so this is read one by one · **found**: it did find an earlier one
+
+**Set before the run.** Let go or nothing left, in more than half of those that weren't found: the fact is missing, and the mend is in what is kept and for whom. Perhaps shown in more than half: the small question is wrong, and it is counted by
+itself on these very lines. Under ten repeats: too few for either, read one by one and added to the next day."""
+import argparse
+import collections
+import datetime
+import gzip
+import re
+import sys
+
+import same_subject
+from same_subject import SUBJECTS, ZONE, real_talk
+
+UNIX, ISO = re.compile(r"^(\d{9,}\.\d+)\s"), re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:[.,]\d+)?)([+-]\d\d:?\d\d|Z)")
+NONE_OF = re.compile(r"what it wishes to bring up is about none of the (\d+) things it said to them")
+KNOWN = re.compile(r"it wishes to bring up what it said .*about the same thing: Some\(\"yes\"\)")
+UNKNOWN = "whether it brought this up before isn't known"
+BEFORE_MS = 20_000
+WAYS = FOUND, GONE, LEFT, NO_ANSWER, PERHAPS = ("found", "let go", "not asked, nothing said of it", "not asked in time", "perhaps shown")
+
+
+def when(line):
+    """The ms of a journal line, or none."""
+    if found := UNIX.match(line):
+        return float(found[1]) * 1000
+    if found := ISO.match(line):
+        zone = found[2].replace("Z", "+00:00")
+        zone = zone if ":" in zone else zone[:3] + ":" + zone[3:]
+        return datetime.datetime.fromisoformat(found[1].replace(",", ".") + zone).timestamp() * 1000
+    return None
+
+
+def judged(lines):
+    """[(ms, way, how many it was held against or none)] in the order they were written."""
+    out = []
+    for line in lines:
+        way = (FOUND, None) if KNOWN.search(line) else (NO_ANSWER, None) if UNKNOWN in line else (PERHAPS, int(found[1])) if (found := NONE_OF.search(line)) else None
+        if way and (at := when(line)):
+            out.append((at, *way))
+    return sorted(out, key=lambda one: one[0])
+
+
+def count(said, journal, subjects):
+    """[(subject, ms, minutes since, way, shown, since)] of each repeat."""
+    out = []
+    for name, words in subjects.items():
+        match, last = re.compile(words, re.I | re.S), None
+        for n, (at, text, _, judge) in enumerate(said):
+            if not match.search(text):
+                continue
+            if last is not None:
+                near = [one for one in journal if at - BEFORE_MS <= one[0] <= at]
+                _, way, shown = near[-1] if near else (at, LEFT, None)
+                since = n - last
+                way = FOUND if judge != same_subject.NOT else GONE if shown is not None and shown < since else way
+                out.append((name, at, (at - said[last][0]) / 60_000, way, shown, since))
+            last = n
+    return sorted(out, key=lambda one: one[1])
+
+
+def tell(repeats, journal):
+    print(f"{len(journal)} times the judge said something of an earlier remark in these files\n\n| when | subject | minutes since | the earlier one | shown | since |\n|---|---|---:|---|---:|---:|")
+    for name, at, minutes, way, shown, since in repeats:
+        print(f"| {datetime.datetime.fromtimestamp(at / 1000, ZONE):%H:%M:%S} | {name} | {minutes:.0f} | {way} | {'-' if shown is None else shown} | {since} |")
+    ways = collections.Counter(one[3] for one in repeats)
+    print("\n" + " · ".join(f"{way} {ways[way]}" for way in WAYS))
+    if not journal:
+        return print("no line of the judge's in the journal: nothing is told by this")
+    if len(repeats) < 10:
+        return print("fewer than ten repeats: too few to say, read one by one")
+    missed = len(repeats) - ways[FOUND]
+    return print("a fact is missing: the earlier one was let go" if (ways[GONE] + ways[LEFT]) * 2 > missed else "it was shown, and the small question is wrong" if ways[PERHAPS] * 2 > missed else "neither in more than half")
+
+
+def test():
+    minute, base = 60_000, 1_798_500_000_000
+    note = lambda at, text: f"{(base + at) / 1000:.6f} lamp pai-mind[7]: pai-mind: {text}"
+    none_of = lambda at, n: note(at, f"what it wishes to bring up is about none of the {n} things it said to them: no")
+    lines = [none_of(5 * minute - 900, 1), none_of(30 * minute - 900, 1), note(50 * minute - 900, UNKNOWN), none_of(60 * minute - 40_000, 9),
+             note(70 * minute - 900, 'it wishes to bring up what it said 10 min ago: about the same thing: Some("yes"), taken up since: Some("no"), somebody may be hurt: None'), "no clock on this one"]
+    assert when("2026-12-29T09:27:22.500000+0700 lamp x") == when("2026-12-29T02:27:22.500000Z x") == datetime.datetime(2026, 12, 29, 2, 27, 22, 500_000, datetime.timezone.utc).timestamp() * 1000
+    none, known = same_subject.NOT, same_subject.KNEW_OPEN
+    said = [(base + at * minute, text, f"s-{at}-1", judge) for at, text, judge in ((0, "Dusty in here.", none), (5, "So much dust.", none), (20, "You look tired.", none), (30, "Dust again.", none), (50, "The dust!", none), (60, "Dusty.", none), (70, "Dust.", known))]
+    got = count(said, judged(lines), SUBJECTS)
+    assert [(round(one[2]), *one[3:]) for one in got] == [(5, PERHAPS, 1, 1), (25, GONE, 1, 2), (20, NO_ANSWER, None, 1), (10, LEFT, None, 1), (10, FOUND, None, 1)], got
+    tell(got, judged(lines))
+    tell(got * 3, judged(lines))
+    print("ok")
+
+
+def main():
+    given = argparse.ArgumentParser()
+    given.add_argument("--journal", nargs="*", default=[])
+    given.add_argument("--bus", nargs="*", default=[])
+    given.add_argument("--subject", action="append", default=[])
+    given.add_argument("--from", dest="begin", default="08:02")
+    given.add_argument("--to", default="17:49")
+    given.add_argument("--day", default=datetime.datetime.now(ZONE).strftime("%Y-%m-%d"))
+    given.add_argument("--test", action="store_true")
+    given = given.parse_args()
+    if given.test:
+        return test()
+    if not given.journal or not given.bus:
+        sys.exit("--journal and --bus, both")
+    ms = lambda clock: datetime.datetime.fromisoformat(f"{given.day}T{clock}").replace(tzinfo=ZONE).timestamp() * 1000
+    begin, end = ms(given.begin), ms(given.to)
+    real_talk.WANTED = ("voice/line", "mind/decision")
+    said = same_subject.remarks([row for name in given.bus for row in real_talk.rows(name) if begin <= row[0] < end])
+    lines = (line for name in given.journal for line in (gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace")))
+    journal = [one for one in judged(lines) if begin - BEFORE_MS <= one[0] < end]
+    return tell(count(said, journal, {**SUBJECTS, **dict(one.split("=", 1) for one in given.subject)}), journal)
+
+
+if __name__ == "__main__":
+    main()
