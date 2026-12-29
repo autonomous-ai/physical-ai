@@ -4,8 +4,8 @@
 
 Taken: of the ear's lines over the played words the longest was settled as the lamp's, and the lamp said something to that very line. "by another line":
 the lamp answered over these words, but not to that one, a "Hey." cut off before its question, say (Rooms A, 29 Dec): not right, and to be looked at.
-Let go: no such line was, and nothing was said to one. In a case of two parts only what follows the first question counts ("goes on", "answers it", "turns to a person").
-Apart, neither right nor wrong: `not heard`, no words of the last played line reached it, or only of its beginning; `still speaking`, the lamp was as the second part began.
+Let go: no line over any of them was, read or not, nothing was said to one, and the last of them was read and settled as not the lamp's. In a case of two parts only what follows the first question counts ("goes on", "answers it", "turns to a person").
+Apart, neither right nor wrong: `not heard`, no words of the last played line reached it, or only of its beginning; `no verdict`, it was read and never settled; `still speaking`, the lamp was as the second part began.
 Below the table: how many of the lines wanted as the lamp's could be told how long the last talk is over, by the room as their first words came
 (`talk_over_s` in `for_me.rs`). A case that couldn't says nothing about that fact.
 """
@@ -61,6 +61,7 @@ def was_speaking(at):
     return next((state for when, state in reversed(speaking) if when <= at), False)
 
 
+APART = ("not heard", "no verdict", "still speaking")
 table, told, facts, credited = collections.defaultdict(collections.Counter), [], [], []
 for case in rows(sys.argv[1], "cases.jsonl"):
     said = case["said"]
@@ -74,7 +75,8 @@ for case in rows(sys.argv[1], "cases.jsonl"):
         if any(over(span, one) for one in part) and not any(over(span, one) for one in said if one not in part):
             (here if line["words"] else silent)[name] = span
     want = case.get("want") or "taken"
-    aimed = [name for name, span in here.items() if over(span, part[-1])] if want == "taken" else list(here)
+    # Taken is one line's: the last played. Let go is every line's, those nobody could read too.
+    aimed = [name for name, span in here.items() if over(span, part[-1])] if want == "taken" else [*here, *silent]
     opened = [name for name in aimed if settled.get(name, (False,))[0]]
     answered = [name for name in aimed if replies.get(name)]
     # The line with what was asked in it: the longest, read or not, and one that ends before the middle of the words has only their beginning.
@@ -83,14 +85,16 @@ for case in rows(sys.argv[1], "cases.jsonl"):
     unheard = longest not in here or spans[longest]["to"] < (part[-1]["from"] + part[-1]["to"]) / 2
     if want == "taken" and not unheard:
         facts.append(lines[longest].get("over_s"))
-    if not aimed or want == "taken" and unheard:
-        how = "not heard"
-    elif part is not said and was_speaking(part[0]["from"]):
+    if part is not said and aimed and was_speaking(part[0]["from"]):
         how = "still speaking"
+    elif want != "taken" and (opened or answered):
+        how = "taken"
+    elif not aimed or unheard:
+        how = "not heard"
     elif want == "taken":
         how = "right" if longest in opened and longest in answered else "by another line" if answered else "taken, no word" if opened else "let go"
     else:
-        how = "right" if not opened and not answered else "taken"
+        how = "right" if longest in settled else "no verdict"
     table[(case["kind"], want)][how] += 1
     if how != "right":
         told.append((case["id"], how, [settled.get(name) for name in aimed]))
@@ -100,7 +104,7 @@ for case in rows(sys.argv[1], "cases.jsonl"):
 
 print("| kind | wanted | right of those that count | apart |\n|---|---|---:|---|")
 for (kind, want), hows in table.items():
-    apart = {how: n for how, n in hows.items() if how in ("not heard", "still speaking")}
+    apart = {how: n for how, n in hows.items() if how in APART}
     print("| %s | %s | %d of %d | %s |" % (kind, want, hows["right"], sum(hows.values()) - sum(apart.values()), ", ".join("%s %d" % one for one in apart.items())))
 for one in told:
     print(*one)
