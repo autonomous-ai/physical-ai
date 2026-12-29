@@ -23,13 +23,13 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-/// Whose words these are; of them only the ask's id is read.
 /// How often the interfaces are read again, for a network that came or went.
 const LINK_READ_AGAIN: Duration = Duration::from_secs(2);
+/// Whose words these are; of them only the ask's id is read.
 const SPEAKER: &[Writer] = &[Writer::new("pai-speak.service", "pai")];
 /// The one unit a turn is taken from: it says that a person spoke, never their words, which this
 /// program, talking to the network, is not given.
-const VOICE: &[Writer] = &[Writer::new("pai-voice.service", "pai")];
+const HEARING: &[Writer] = &[Writer::new("pai-hear.service", "pai")];
 
 fn random() -> io::Result<String> {
     let mut bytes = [0u8; 4];
@@ -320,7 +320,7 @@ pub fn run(root: PathBuf) -> io::Result<()> {
         "lamps",
         LampsAsk::CALLERS,
     )?;
-    let mut turns = bus.subscribe_from(HearingTurn::TOPIC, "lamps", HearingTurn::TYPE, VOICE)?;
+    let mut turns = bus.subscribe_from(HearingTurn::TOPIC, "lamps", HearingTurn::TYPE, HEARING)?;
     let mut stops = bus.subscribe_from(
         ActRequest::TOPIC,
         "lamps_stop",

@@ -1820,12 +1820,13 @@ impl Call {
         !stopped && self.asks_to_listen(released_us, now_us)
     }
 
-    /// Put to sleep, it woke at its name, sure of it at `at_us` (contract 0.521). It listens then, and who the next line is for
-    /// is asked as of any: a hand is somebody at the lamp, a name may have been called beside a television.
+    /// When other lamps said the name in what they were saying, as `others` has it.
     pub fn others_say_the_name(&mut self, times: Vec<(u64, Option<u64>)>) {
         self.others_name = times;
     }
 
+    /// Put to sleep, it woke at its name, sure of it at `at_us` (contract 0.521). It listens then, and who the next line is for
+    /// is asked as of any: a hand is somebody at the lamp, a name may have been called beside a television.
     pub fn woken_by_its_name(&mut self, at_us: u64) {
         self.woke_us = Some(at_us);
     }

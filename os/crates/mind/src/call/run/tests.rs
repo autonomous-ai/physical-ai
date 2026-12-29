@@ -2954,6 +2954,42 @@ async fn in_another_lamps_name_time_the_judge_is_asked_and_the_lamp_wakes_withou
     }
 }
 
+/// With no wire, which is every lamp today: nothing is said of another lamp, and its name calls by itself, by the word and by
+/// the sound, whatever the judge would say.
+#[tokio::test]
+async fn with_no_wire_a_name_calls_by_itself_and_the_judge_hears_of_no_lamp() {
+    for (case, words, heard_sound) in [
+        ("word", "Hey Lamp.", false),
+        ("sound", "What is that?", true),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&["radio"]); 3]);
+        let judge = model.clone() as Arc<dyn Model>;
+        let mut lamp = Lamp::new(&format!("no-wire-{case}"), Some(judge));
+        lamp.room();
+        let mut names = (lamp.bus.clone())
+            .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+            .unwrap();
+        if heard_sound {
+            heard_the_name(&mut names).await;
+        }
+        lamp.says("l-1", words);
+        let verdict = lamp.settled("l-1").await;
+        assert_eq!(
+            verdict.called.why,
+            Some(CalledWhy::Name),
+            "{case}: {verdict:?}"
+        );
+        lamp.room();
+        lamp.says("l-2", "And tomorrow?");
+        lamp.settled("l-2").await;
+        let asked = model.asked();
+        assert!(!asked.is_empty(), "{case}");
+        for one in asked {
+            assert!(!one.words.contains("Another lamp"), "{case}: {}", one.words);
+        }
+    }
+}
+
 /// Every question is kept open until the test fails it.
 #[derive(Default)]
 struct Held {
