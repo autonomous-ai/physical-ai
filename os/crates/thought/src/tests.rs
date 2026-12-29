@@ -14367,6 +14367,15 @@ async fn the_thought_behind_a_look_has_seen_where_it_looks() {
     }
 }
 
+/// What it asks for that turns nothing holds nothing up, though it has only just begun: a light may shine for minutes (Reviewer 5 on #13165).
+#[tokio::test]
+async fn a_light_or_a_note_of_its_own_holds_no_thought_up() {
+    for line in ["light: warm {\"seconds\": 60}", "note: today: a quiet day"] {
+        let began = turns_in_which_it_thinks(line, &[], 4, |_, _, _| {}).await;
+        assert_eq!(began, [1, 2, 3, 4], "{line}");
+    }
+}
+
 /// An act that `pai-act` has no more, though nobody told its end, holds nothing up, and with no `pai-act` heard there is none to wait for.
 #[tokio::test]
 async fn an_act_nobody_names_holds_no_thought_up() {
