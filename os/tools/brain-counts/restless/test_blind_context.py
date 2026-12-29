@@ -113,6 +113,24 @@ class Context(unittest.TestCase):
         rows.insert(-1, ask(959_990, "root"))
         self.assertIn("in view unknown,", blind.render(rows, "blind")[0])
 
+    def test_body_at_the_selected_look_only(self):
+        at, topic, world = list(history())[-1]
+        present = dict(world, people_in_view=0, signals=dict(body={
+            "at_us": 1, "keypoints": [{}] * 5 + [dict(x=0.2, score=1), dict(x=0.6, score=1)]}))
+        empty = dict(world, people_in_view=0, signals={})
+        rows = [ask(at - 1, "root"), (at, topic, present), (at, topic, empty)]
+        for mode in ("blind", "holder"):
+            self.assertIn("body somebody", blind.render(rows, mode)[0])
+        rows[1], rows[2] = rows[2], rows[1]
+        self.assertIn("body none", blind.render(rows, "blind")[0])
+        rows = [(at, topic, present), ask(at + blind.WORLD_LASTS_MS, "root")]
+        self.assertIn("body unknown", blind.render(rows, "blind")[0])
+
+    def test_incomplete_body_data(self):
+        self.assertEqual(blind.body_at(dict(body={"score": 0.9})), "no points")
+        self.assertEqual(blind.body_at(dict(body={"keypoints": [{}] * 7})), "unknown")
+        self.assertEqual(blind.body_at(dict(body="invalid")), "unknown")
+
     def test_own_retry_with_missing_request(self):
         rows = list(history())
         rows.extend([(959_991, "mind/decision", dict(cause_id="root-again-1", says=["speech"])),

@@ -9,8 +9,9 @@ Take every opening in Mirror's a. Neither delivery nor the reason for silence
 chooses the order. c is a subset revealed with the key. Never send --holder
 to a file, the counts service or an issue. Use the same frozen input each time.
 
-In view counts faces at the first opening. Only an explicit zero in a
-fresh snapshot supports an unseen vote. Off-camera listeners are possible.
+In view counts faces at the first opening. Body describes the same look
+using Mirror's shoulder check. Only a fresh zero with body faint or none
+supports an unseen vote. Off-camera listeners are possible.
 Arrival means a recorded start of desk presence or a new tracked stay near
 the lamp in the previous minute. It does not say the person is still there.
 Said before is a wording match in earlier recorded speech in the supplied
@@ -128,6 +129,23 @@ def repeated(text, at, lines, own):
     return "unknown" if uncertain else "no"
 
 
+def body_at(signals):
+    """No body reported is different from a missing signals record."""
+    if not isinstance(signals, dict):
+        return "unknown"
+    body = signals.get("body")
+    if body is None:
+        return "none"
+    if not isinstance(body, dict):
+        return "unknown"
+    try:
+        line = mirror.body_line(body)
+    except (KeyError, IndexError, TypeError):
+        return "unknown"
+    return {mirror.VIEWS[1]: "somebody", mirror.VIEWS[2]: "faint",
+            mirror.VIEWS[3]: "no points"}[line]
+
+
 def render(rows, mode):
     cases = cohort(rows)
     if not cases:
@@ -172,10 +190,11 @@ def render(rows, mode):
         if i < 0 or times[i] != m["room"]:
             raise ValueError("missing state")
         world = worlds[i]
-        visible = near = facing = "unknown"
+        visible = near = facing = body = "unknown"
         count = world.get("people_in_view")
         if opening - times[i] < WORLD_LASTS_MS and type(count) is int and count >= 0:
             visible = count
+            body = body_at(world.get("signals"))
             people = world.get("people") or []
             near = sum(bool(p.get("near")) for p in people)
             facing = sum(bool(p.get("facing")) for p in people)
@@ -190,7 +209,7 @@ def render(rows, mode):
             own.update(children.get(root, ()))
         previous = repeated(text, opening, lines, own)
         line = (f"{n:02d}  {(opening-at)/1000:.1f} s  in view {visible}, near {near}, "
-                f"facing {facing}  arrived last minute {came}  said before {previous}")
+                f"facing {facing}  body {body}  arrived last minute {came}  said before {previous}")
         if mode == "holder":
             line += "  " + json.dumps(text or "[unknown]", ensure_ascii=True)
         output.append(line)
