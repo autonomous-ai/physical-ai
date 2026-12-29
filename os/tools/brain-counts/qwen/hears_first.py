@@ -8,7 +8,7 @@ For each photo first a look, as a step that somebody's words don't begin: the ne
 - `today`: the last ten pictures, nine of 320 and the newest of 800
 - `hears`: no picture, "What you saw before, 2 s ago: …" (`Stream::goes_by_what_it_saw`)
 The second line of a photo has its pictures a few pixels smaller, so that none was seen before: the service is quicker with one it knows.
-Printed: seconds to the first word and to the whole, how many within two seconds, in how many the thought is about what was said (a word of the line stands in `thought` or `notes`), and in how many it names something to do. Of its answers no word is printed.
+Printed: seconds to the first word and to the whole, how many within two seconds, in how many the thought is about what was said (a word of the line stands in `thought` or `my notes`), and in how many it names something to do. Of its answers no word is printed.
 **Bars, before any run:** `hears` whole within 2 s in 18 of 20, and its thought about what was said in no fewer than `today` less 1. Both, or it isn't put before anybody as a mend.
 *It can't show* the lamp's own way to the model, which is slower, how often the lamp is spoken to, nine different pictures (the nine small ones are one), or what is held up while they speak: that `hears` doesn't see, by its design."""
 import argparse
@@ -84,7 +84,7 @@ def run(made, ask=how_large.call):
                 for way in WAYS[:: 1 if (n + turn) % 2 else -1]:
                     got = tried(way, sizes[turn], line, seeing)
                     if got:
-                        own = (field(got[4], "thought") + " " + field(got[4], "notes")).lower()
+                        own = (field(got[4], "thought") + " " + field(got[4], "my notes")).lower()
                         rows[way].append((got[0], got[1], any(word in own for word in about), acts(got[4])))
             print(f"photo {n + 1}: done", flush=True)
     except StopIteration:
@@ -112,7 +112,7 @@ def main():
         parts = [asked(way, ("s", "l"), "hello", "a desk")[1]["content"] for way in WAYS]
         assert len(parts[0]) == 11 and isinstance(parts[1], str) and "What you saw before, 2 s ago: \"a desk\"" in parts[1] and "faced_line" in parts[1], parts[1]
         assert acts("actions:\n- act: lean") and not acts("actions: none") and not acts("actions:\n- none")
-        says = lambda messages: (0.4, 2.5 if isinstance(messages[1]["content"], list) else 1.2, 9, 9, "seeing: a desk\nthought: they slept badly, their sister comes, the printer, the report\nnotes: x\nactions: none")
+        says = lambda messages: (0.4, 2.5 if isinstance(messages[1]["content"], list) else 1.2, 9, 9, "seeing: a desk\nthought: they slept badly, their sister comes, the printer, x\nmy notes: the report\nactions: none")
         assert run(made, says) == {"today": (20, 0, 20), "hears": (20, 20, 20)}
         return print("ok")
     if not os.environ.get("KEY"):
