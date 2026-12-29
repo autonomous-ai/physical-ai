@@ -1,0 +1,7 @@
+it spoke 561 times; lines that began over its voice: 144, a scrap with no word 54, somebody with words 90
+  a scrap: until it was known that it had no word: the middle 666 ms, nine in ten 1364, the most 4292
+  somebody: until their first word was known: the middle 966 ms, nine in ten 1842, the most 3932
+  of a scrap's time there was sound for: the middle 140 ms, nine in ten 520; held for over 0.5 s: 54 of 54, over a second: 12
+  whose the words were: for somebody else 65, for the lamp 24, never judged 1
+scraps are 54 of 144, bar a third: held
+the first word within 0.5 s: 0 of 90, bar 9 of 10: MISSED
