@@ -7,7 +7,8 @@
 Use the same files, clock and replay as named_to_the_end.py. On 28 Dec check
 all six totals against #13080, 8167356555 §3 before reading the breakdown.
 No text, IDs, timestamps or images in the report. Only the replay decides
-attribution. These are *raw* observations, before world filters detections,
+attribution. The replay inputs are pinned to World 5851caedd9. Read the source
+once and spool just those topics while finding the same clock anchor. These are *raw* observations, before world filters detections,
 joins face IDs, or compares fits. A visible face need not be the speaker.
 
 A read is about the line only if more than half its second overlaps the line
@@ -55,6 +56,23 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import named_to_the_end as names  # noqa: E402
 
 world = names.world
+# Distinct read::Input::ALL topic_and_type().0 values at 5851caedd9, plus
+# the legacy alias accepted by pai_bus::compat and the replay's view ticks.
+INPUTS = frozenset("""
+account/state act/progress act/request act/turns air/state attention/focus
+body/gesture body/hand body/motors body/now body/posture call/open call/verdict
+consent/state controls/gesture controls/pet controls/state controls/touch
+controls/touch_state ears/classes ears/sudden expression/state eyes/light gate/hold
+gate/muted gate/senses hearing/heard hearing/line hearing/turn humans/bodies/tracked
+humans/doing humans/doing_more humans/doing_now humans/faces/tracked humans/familiar
+humans/gestures humans/posture light/command light/drawn light/show light/sign
+light/state memory/forgot memory/forgot_one mind/decision mind/state name/heard
+robot/health room/activity room/presence room/stood_up schedule/due schedule/next
+setup/meeting setup/zone speaker/played stop/heard talk/state tasks/progress
+tasks/sign_in tasks/status update/status voice/line voice/now voice/playout voice/state
+lamp/health world/state
+""".split())
+WANTED = ("humans/bodies/tracked", *(t for t in world.WANTED if t != "humans/bodies"), "call/verdict")
 SECOND = 1_000_000
 KINDS = (
     "no unique interval", "typed", "no camera sample", "samples without a face",
@@ -83,23 +101,22 @@ class Opening:
     def observe(self, at, topic, text):
         if not self.start <= at <= self.stop:
             return
+        body = json.loads(text) if isinstance(text, str) else text
         if topic == world.ws.WORLD:
-            for entry in (json.loads(text).get("happened") or {}).get("entries") or []:
+            for entry in (body.get("happened") or {}).get("entries") or []:
                 if isinstance(entry.get("at_us"), int):
                     offset = at * 1000 - entry["at_us"]
                     self.ahead = offset if self.ahead is None else min(offset, self.ahead)
         elif topic == world.ws.FACES:
             self.samples.append(at)
-            if any(face["ymax"] - face["ymin"] >= .10 for face in json.loads(text).get("faces") or []):
+            if any(face["ymax"] - face["ymin"] >= .10 for face in body.get("faces") or []):
                 self.near.append(at)
         elif topic == "hearing/line":
-            line = json.loads(text)
-            if line.get("final") and line.get("start_us"):
-                self.lines.setdefault(line["line"], line["start_us"])
+            if body.get("final") and body.get("start_us"):
+                self.lines.setdefault(body["line"], body["start_us"])
         elif topic == "call/verdict":
-            verdict = json.loads(text)
-            if verdict.get("settled"):
-                self.addressed[verdict["line"]] = for_lamp(verdict)
+            if body.get("settled"):
+                self.addressed[body["line"]] = for_lamp(body)
 
     def table(self, data, lines):
         self.samples.sort()
@@ -223,23 +240,78 @@ class Evidence:
         return 9 if sustained - read else 10
 
 
-def evidence(recording, rows, ahead):
+def select(one):
+    """Inspect every envelope, including escaped topics. Never decode unrelated payloads."""
+    if not isinstance(one, dict):
+        raise ValueError
+    if "header" in one:
+        header = one["header"]
+        topic = header["topic"]
+        if topic not in INPUTS:
+            return None
+        if "payload_skipped" in one and topic not in WANTED and topic != world.ws.WORLD:
+            return None
+        payload = one["payload_b64"]
+        raw = base64.b64decode(payload, validate=True)
+        body = json.loads(raw) if topic in WANTED or topic == world.ws.WORLD else None
+        at = header["at_unix_ms"]
+    elif "t" in one:
+        topic = one["t"]
+        if topic not in INPUTS:
+            return None
+        body, at, payload = one["b"], one["at"], None
+    else:
+        return world.message(one)  # metadata or malformed input
+    if (topic in WANTED or topic == world.ws.WORLD) and not isinstance(body, dict):
+        raise ValueError
+    return at, topic, body, payload
+
+
+def prepare(files, ends, recording, opening):
+    """The offset is known only after the last state. Keep one compact copy on disk until then."""
+    topics = collections.Counter()
+    ahead = None
     data = Evidence()
-    for at, topic, body in rows:
-        if topic == world.ws.FACES:
-            data.look(at * 1000 - ahead, body.get("faces") or [])
-    with recording.open() as stream:
-        for text in stream:
-            # by_this_world.record writes the topic in plain text and the payload in base64.
-            if '"hearing/line"' not in text and '"call/verdict"' not in text:
-                continue
-            one = json.loads(text)
-            header = one.get("header", {})
-            topic = header.get("topic")
-            if topic in ("hearing/line", "call/verdict"):
-                data.hearing(topic, header["at_us"], json.loads(base64.b64decode(one["payload_b64"])))
+    with tempfile.TemporaryFile(mode="w+t", encoding="ascii", dir=recording.parent) as spool:
+        for path in files:
+            for at, topic, body, payload in world.lines(path, select):
+                if topic == world.ws.WORLD:
+                    for entry in (body.get("happened") or {}).get("entries") or []:
+                        if isinstance(entry, dict) and isinstance(entry.get("at_us"), int):
+                            offset = at * 1000 - entry["at_us"]
+                            ahead = offset if ahead is None else min(offset, ahead)
+                if ends[0] is not None and at < ends[0] or ends[1] is not None and at > ends[1]:
+                    continue
+                if opening is not None:
+                    opening.observe(at, topic, body)
+                if topic == world.ws.WORLD:
+                    body = {"people": [], "quiet_hours": body.get("quiet_hours", False)}
+                    payload = None
+                elif topic == world.ws.FACES:
+                    data.look(at * 1000, body.get("faces") or [])
+                if payload is None:
+                    payload = base64.b64encode(json.dumps(body, ensure_ascii=False).encode()).decode()
+                spool.write(f"{at} {topic} {payload}\n")
+        if ahead is None and opening is not None:
+            sys.exit("No World clock anchor for the speech window. No count.")
+        ahead = ahead or 0
+        spool.seek(0)
+        with recording.open("w") as out:
+            for n, line in enumerate(spool, 1):
+                stamp, topic, payload = line.rstrip("\n").split(" ", 2)
+                at = int(stamp)
+                at_us = at * 1000 - ahead
+                if n == 1:
+                    out.write(json.dumps({"recording": {"format": 1, "boot": None, "recv_us": at_us, "recv_unix_ms": at}}) + "\n")
+                topics[topic] += 1
+                if topic in ("hearing/line", "call/verdict"):
+                    data.hearing(topic, at_us, json.loads(base64.b64decode(payload)))
+                header = {"topic": topic, "kind": "latest", "enc": "json", "source": world.SOURCES.get(topic, "record"),
+                          "boot": "0123456789abcdef", "seq": topics[topic], "at_us": at_us, "at_unix_ms": at}
+                out.write(json.dumps({"n": n, "recv_us": at_us, "header": header, "payload_b64": payload}) + "\n")
+    data.looks = [(at - ahead, ids) for at, ids in data.looks]
     data.index()
-    return data
+    return ahead, data, topics
 
 
 def report(data, lines):
@@ -333,16 +405,12 @@ def count(program, files, ends, bounds=None):
     with tempfile.TemporaryDirectory() as folder:
         recording = pathlib.Path(folder) / "rec.jsonl"
         opening = Opening(bounds) if bounds else None
-        ahead, rows, topics = world.record(files, ends, recording, opening.observe if opening else None)
-        if opening is not None and not ahead and world.clock(files) is None:
-            sys.exit("No World clock anchor for the speech window. No count.")
+        ahead, data, topics = prepare(files, ends, recording, opening)
         if not all(t in topics for t in (world.ws.FACES, world.ws.WORLD, "hearing/line")):
             sys.exit("Need tracked faces, world states and hearing lines for this count.")
-        missing = [t for t in (*world.WANTED, "call/verdict") if t not in topics]
+        missing = [t for t in WANTED if t not in topics]
         if missing:
             print("Missing topics:", ", ".join(missing))
-        data = evidence(recording, rows, ahead)
-        del rows
         with subprocess.Popen([program, "replay", str(recording)], stdout=subprocess.PIPE,
                               stderr=subprocess.DEVNULL, text=True) as run:
             for text in run.stdout:
@@ -367,7 +435,8 @@ def main():
     bounds = [datetime.datetime.combine(args.day, t, world.ws.ZONE).timestamp() * 1000 for t in args.compare or []]
     if bounds and not ends[0] <= bounds[0] < bounds[1] <= ends[1]:
         parser.error("--compare needs two increasing times in the replay day")
-    count(args.program, sorted(args.files, key=lambda f: next(world.lines(f), (0,))[0]), ends, bounds)
+    files = sorted(args.files, key=lambda f: next(world.lines(f, select), (0,))[0]) if len(args.files) > 1 else args.files
+    count(args.program, files, ends, bounds)
 
 
 def test_input():
@@ -398,6 +467,33 @@ def test_input():
                         assert "No count" in str(error)
                     else:
                         raise AssertionError("a damaged recording was counted")
+
+
+def test_selection():
+    """Selected replay rows match the original writer, including clocks and topic order."""
+    def kept(path):
+        return [(at, us, topic, json.loads(text)) for at, us, topic, text in world.lines(path) if topic in INPUTS]
+
+    assert len(INPUTS) == 68 and set(WANTED) <= INPUTS
+    assert select({"header": {"topic": "unrelated"}, "payload_b64": "not decoded"}) is None
+    with tempfile.TemporaryDirectory() as tmp:
+        source, full, reduced = (pathlib.Path(tmp) / item for item in ("day", "all", "some"))
+        rows = []
+        for i, topic in enumerate(["unrelated", *sorted(INPUTS), world.ws.WORLD]):
+            body = {"happened": {"entries": [{"at_us": 500 + 1001 * i}]}} if topic == world.ws.WORLD else {}
+            rows.append({"at": 1000 + i, "t": topic, "b": body})
+        for native in (False, True):
+            def encode(r):
+                if not native:
+                    return r
+                return {"header": {"topic": r["t"], "at_unix_ms": r["at"], "at_us": r["at"] * 1000},
+                        "payload_b64": base64.b64encode(json.dumps(r["b"]).encode()).decode()}
+
+            source.write_text("".join(json.dumps(encode(row)).replace("/", r"\/") + "\n" for row in rows))
+            old, _, _ = world.record([source], (None, None), full)
+            new, _, topics = prepare([source], (None, None), reduced, None)
+            assert new == old and set(topics) == INPUTS and topics[world.ws.WORLD] == 2
+            assert kept(full) == kept(reduced)
 
 
 def test_windows():
@@ -473,6 +569,7 @@ def test_coverage():
 
 def test(program):
     test_input()
+    test_selection()
     test_windows()
     test_coverage()
 

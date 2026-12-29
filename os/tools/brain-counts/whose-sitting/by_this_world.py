@@ -70,8 +70,8 @@ def message(one):
     return None
 
 
-def lines(name):
-    """(wall clock in ms, the lamp's clock in us or none, topic, payload as text) of each message."""
+def lines(name, decode=message):
+    """Read every envelope. The default decoder gives wall ms, lamp us or None, topic and payload text."""
     number = 0
     try:
         with open(name, "rb") as plain:
@@ -80,7 +80,7 @@ def lines(name):
             for number, text in enumerate(texts, 1):
                 if text.isspace():
                     continue
-                row = message(json.loads(text))
+                row = decode(json.loads(text))
                 if row is not None:
                     yield row
     except (EOFError, OSError, zlib.error, ValueError, AttributeError, KeyError, TypeError) as error:
