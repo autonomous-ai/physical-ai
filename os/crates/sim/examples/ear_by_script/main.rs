@@ -7,14 +7,18 @@
 //! A script is a line for each step; `#` begins a remark:
 //! - `model WORD LINE`: asked whom a line that has LINE in it was said to, the model says WORD (`lamp`, `person`, `nobody` …); the first that fits.
 //!   Else it says `nobody`. To every other question it says no, to whether they have finished `done`, and to the lamp's own turn a short sentence;
+//! - `unsure`: the model takes the words for the middle of a sentence, in silence too, and doesn't come off it where it is told that it said so; asked afresh
+//!   behind a sound without a word it says `done`;
 //! - `line NAME`: somebody begins to speak; the line is open until `over`;
 //! - `sounds SCORE`: something in it sounds so much like the lamp's name;
 //! - `words TEXT`: its words so far, as they talk on; `grows MS TEXT`: the same, a word each so many ms;
 //! - `pause TEXT`: they stop, with these words so far; `on`: they speak again; `over [TEXT]`: the line ends, without TEXT no word was in it;
 //! - `wait MS`;
-//! - `expect answered yes|no`; `expect talk-open MS`: `world/state` had a talk open for no longer than that; `expect finished MS`: behind the last pause the
+//! - `expect answered yes|no`: the mind wants to answer; whether a word is heard isn't shown, as the voice has nothing to speak with here; `expect talk-open MS`: `world/state` had a talk open for no longer than that; `expect finished MS`: behind the last pause the
 //!   voice was told within so many ms that they have finished; `expect asked N`: the models were asked no more than so often whom it was for and
 //!   whether they have finished.
+//!
+//! The bars in the scripts beside this file are those of the build they came with (30 Dec 2026): on an older one some are missed, and rightly.
 //!
 //! It prints what was told and when, never fewer lines for a failure, and ends with 1 if an `expect` isn't met.
 use pai_bus::{Bus, Publisher, Subscriber, monotonic_us};
@@ -34,6 +38,7 @@ const WHOM: &str = "Decide who it was said to";
 const FINISHED: &str = "done, middle or another";
 /// As `pai-hear` says `hearing/turn` again while a line is open.
 const AGAIN: Duration = Duration::from_millis(100);
+const STILL: &str = "wait, ask or done";
 
 struct Running(Child);
 
@@ -204,8 +209,8 @@ impl Ear {
     }
 }
 
-/// The scripted model of a play: `whom`, a word and what the line has in it.
-fn model(whom: &[(String, String)]) -> std::io::Result<Standin> {
+/// The scripted model of a play: `whom`, a word and what the line has in it. `unsure`: not certain at first that they have finished.
+fn model(whom: &[(String, String)], unsure: bool) -> std::io::Result<Standin> {
     let mut turns = Vec::new();
     for (word, line) in whom {
         turns.push(
@@ -213,6 +218,11 @@ fn model(whom: &[(String, String)]) -> std::io::Result<Standin> {
         );
     }
     turns.push(json!({"again": true, "first": WHOM, "first_ms": 350, "say": "nobody"}));
+    if unsure {
+        turns.push(json!({"again": true, "first": FINISHED, "holds": ["Then no word more"], "first_ms": 350, "say": "done"}));
+        turns.push(json!({"again": true, "first": FINISHED, "first_ms": 350, "say": "middle"}));
+        turns.push(json!({"again": true, "first": STILL, "first_ms": 350, "say": "wait"}));
+    }
     turns.push(json!({"again": true, "first": FINISHED, "first_ms": 350, "say": "done"}));
     turns.push(json!({"again": true, "first": "Answer", "holds": ["yes", "no"], "first_ms": 200, "say": "no"}));
     turns.push(json!({"again": true, "first_ms": 300, "say": "Here you are."}));
@@ -236,6 +246,11 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
                     .map_or((line, ""), |(verb, rest)| (verb, rest.trim()))
             }),
     );
+    if !steps.iter().any(|(verb, _)| *verb == "expect") {
+        return Err(std::io::Error::other(
+            "a script that expects nothing shows nothing",
+        ));
+    }
     let of = |verb: &str| {
         Vec::from_iter(
             steps
@@ -257,7 +272,7 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
     let at = |name: &str| root.0.join(name);
     fs::create_dir_all(at("own"))?;
     fs::set_permissions(&root.0, Permissions::from_mode(0o700))?;
-    let model = model(&whom)?;
+    let model = model(&whom, !of("unsure").is_empty())?;
     put(&at("key"), model.token())?;
     let settings = json!({"llm_base_url": model.base_url(), "llm_model": "scripted", "llm_credential_file": at("key")});
     put(&at("talk.json"), &settings.to_string())?;
@@ -279,7 +294,7 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
         Ok(Running(child))
     };
     let (talk, own, none) = (at("talk.json"), at("own"), at("none.json"));
-    let _running = [
+    let mut running = [
         run("pai-world", &["--zone".as_ref(), "UTC".as_ref()])?,
         run("pai-speak", &["--config".as_ref(), none.as_ref()])?,
         run(
@@ -315,11 +330,19 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
     ear.told.retain(|(_, topic, _)| *topic == "world");
     let began_us = monotonic_us();
     for (verb, rest) in &steps {
-        if !matches!(*verb, "model" | "expect") && !ear.step(verb, rest)? {
+        if !matches!(*verb, "model" | "unsure" | "expect") && !ear.step(verb, rest)? {
             return Err(std::io::Error::other(format!("no such step: {verb}")));
         }
     }
     let ended_us = monotonic_us();
+    // One that fell on the way would have done all that is expected not to happen.
+    for one in &mut running {
+        if let Some(how) = one.0.try_wait()? {
+            return Err(std::io::Error::other(format!(
+                "a program ended in the middle of the play: {how}"
+            )));
+        }
+    }
     let s = |at_us: u64| at_us.saturating_sub(began_us) as f64 / 1e6;
     let (mut open_us, mut open_since) = (0, None);
     let (mut paused_us, mut finished_us, mut answered) = (None, None, false);
