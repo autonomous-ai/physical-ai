@@ -258,7 +258,7 @@ pub const ACTIONS: [&str; 2] = ["tasks/run", "voice/say"];
 
 /// The lamp's topics that somebody has looked at and that programs aren't offered, beside those that
 /// stay on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`).
-pub const NOT_OFFERED: [&str; 18] = [
+pub const NOT_OFFERED: [&str; 20] = [
     // An agent's step names no ask, so whose line it came of can't be told.
     "agent/step",
     // What an installed skill's owner is asked by the lamp, and their yes or no.
@@ -280,7 +280,11 @@ pub const NOT_OFFERED: [&str; 18] = [
     "relay/near",
     "services/change",
     "services/read",
+    // The last seconds of the microphone and of the speaker, for pai-stop's private call alone.
+    "sound/pair",
     "speak/say",
+    // How sure the stop model was at a second look: a record, which no program needs. `stop/heard` is offered.
+    "stop/looked",
     "tasks/ask_person",
     "tasks/asked",
     "tasks/read",
