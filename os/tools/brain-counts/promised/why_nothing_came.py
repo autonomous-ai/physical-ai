@@ -2,6 +2,7 @@
 """It said that it does something, and nothing came: what happened to its look back? No model.
 
     python3 -B -I why_nothing_came.py [--missing light,start_skill,turn_skills] [--journal PAI-MIND.txt] MISSED.jsonl RECORD...
+    python3 -B -I why_nothing_came.py --at HH:MM --journal PAI-MIND.txt RECORD...
 
 MISSED: what `promised.py --out` or `--again` wrote. RECORD as there; it wants call/verdict, hearing/line, mind/decision, act/progress. It prints
 clocks, ids and codes, no word of anybody's.
@@ -15,6 +16,8 @@ line for the lamp comes, or when the voice lets the answer go. So for each:
 
 With --journal, the text of `pai-mind`'s journal: beside each what the program itself wrote of it (`line …: the look back: …`, `… they count on the answer: …`, since 6a43322532:
 codes and names of our own functions, no word), and how all looks in it ended. A line it says nothing of got no answer in that build's journal.
+
+With --at, no MISSED and no judge: every line that was for the lamp in that minute, with the functions its answer asked for, by name.
 
 What it means, written before the run. If most were ended by a newer line, the next answer has to be told what was promised and isn't done, and
 whether it is (`held::Held::looks_back`) is the place to look. If most are `neither`, it is the look itself: its own text over tonight's shorter
@@ -51,17 +54,38 @@ def journal(text):
     return looks, counts
 
 
+def at_that_minute(told, minute):
+    """Each line for the lamp in that minute: when its answer was last told of, and what the answer asked for."""
+    clock = lambda at: datetime.datetime.fromtimestamp(at / 1000, P.ZONE).strftime("%H:%M")
+    lines = dict.fromkeys(body["line"] for at, topic, body in told if topic == "call/verdict" and body.get("line") and body["called"]["open"] and clock(at) == minute)
+    some = []
+    for line in lines:
+        answers = [(at, body) for at, topic, body in told if topic == "mind/decision" and body["cause_id"] == line]
+        if answers:
+            acts = [" ".join(filter(None, (act["actor"], act["verb"], act.get("setting")))) + (" (at its look back)" if act.get("looked_back") else "") for act in answers[-1][1].get("acts") or []]
+            some.append({"at": answers[-1][0], "line": line, "missing": "asked for: " + (", ".join(acts) or "nothing")})
+    return some
+
+
 def main():
     asks = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     asks.add_argument("--missing", default="")
     asks.add_argument("--journal")
+    asks.add_argument("--at", dest="minute")
     asks.add_argument("missed")
-    asks.add_argument("records", nargs="+")
+    asks.add_argument("records", nargs="*")
     args = asks.parse_args()
+    if args.minute:
+        args.records.insert(0, args.missed)
+    elif not args.records:
+        asks.error("which record?")
     P.TOPICS = ("call/verdict", "mind/decision", "act/progress")
     told = sorted((row for name in args.records for row in P.rows(name)), key=lambda one: one[0])
     only = set(filter(None, args.missing.split(",")))
-    some = [one for one in map(json.loads, open(args.missed, encoding="utf-8")) if one["missing"] not in ("none", "nothing", P.NO_WORD, *P.UNSEEN) and (not only or one["missing"] in only)]
+    if args.minute:
+        some = at_that_minute(told, args.minute)
+    else:
+        some = [one for one in map(json.loads, open(args.missed, encoding="utf-8")) if one["missing"] not in ("none", "nothing", P.NO_WORD, *P.UNSEEN) and (not only or one["missing"] in only)]
     count = collections.Counter()
     looks, counts = journal(open(args.journal, encoding="utf-8", errors="replace").read()) if args.journal else ({}, {})
     print("| time | missing | counts on it? | its look back | |\n|---|---|---|---|---|")
