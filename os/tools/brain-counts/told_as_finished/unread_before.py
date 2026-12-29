@@ -12,28 +12,43 @@ Counted is each line that was read and settled, with a talk told as open as it b
 2. of the lines for the lamp that had three "not yet" and more: how many had an unread one before them (Reviewer 6's).
 Set before the first run, on the lines without its name, the ears' 80: over 6 an hour, or a larger share before others' lines than before the lamp's, and nothing is told of it.
 Under 10 lines for the lamp with one before them, the share is no verdict."""
-import argparse, collections, datetime, os, sys
+import argparse, bisect, collections, datetime, os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import changed, finished
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TOPICS = ("hearing/line", "call/verdict", "world/state", "speaker/played")
-WITHIN_MS, PAGE_MS, SURE, SOUNDS = 5_000, 3_000, 80, 0.02
+WITHIN_MS, PAGE_MS, SURE, SOUNDS, AROUND_MS = 5_000, 3_000, 80, 0.02, 600_000
 TO = ("by its name", "for the lamp, no name", "for somebody else")
 KINDS = ("any unread line", "held for a person's", "over its own voice")
 
 
+def on_the_records_clock(bus):
+    """A line's own times are the lamp's clock, and that begins anew with each start of the machine: so the way from it to the record's is taken from the messages around each one, the
+    shortest within ten minutes. One for the whole day lost 54 of 69 lines of a morning (29 Dec, held against `given_away.py`)."""
+    ways = [(at, at - body["start_us"] / 1000) for at, topic, body in bus if topic == "hearing/line" and body.get("start_us")]
+    times = [at for at, _ in ways]
+
+    def way(at):
+        near = ways[bisect.bisect_left(times, at - AROUND_MS):bisect.bisect_right(times, at + AROUND_MS)]
+        # A start of the machine in between: only those on this side of it, whose way is about this one's.
+        own = min(near, key=lambda one: abs(one[0] - at))[1] if near else None
+        return min((one for _, one in near if abs(one - own) <= AROUND_MS), default=None)
+    return way
+
+
 def lay_out(bus, journal):
-    heard, verdict, pages, played, lag, hours, before = {}, {}, [], [], None, 0.0, None
-    for at, topic, body in sorted(bus, key=lambda row: row[0]):
+    bus = sorted(bus, key=lambda row: row[0])
+    way = on_the_records_clock(bus)
+    heard, verdict, pages, played, hours, before = {}, {}, [], [], 0.0, None
+    for at, topic, body in bus:
         hours += (at - before) / 3_600_000 if before is not None and at - before <= 60_000 else 0
         before = at
-        if topic == "hearing/line" and body.get("line"):
-            start = body.get("start_us", 0) / 1000
-            lag = at - start if lag is None else min(lag, at - start)
+        if topic == "hearing/line" and body.get("line") and body.get("start_us"):
             if body.get("final"):
-                one = heard.setdefault(body["line"], {"start": start, "end": start + (body.get("sound") or {}).get("for_ms", 0), "words": False, "sure": None, "came": at})
+                start = body["start_us"] / 1000 + way(at)
+                one = heard.setdefault(body["line"], {"start": start, "end": start + (body.get("sound") or {}).get("for_ms", 0), "words": False, "sure": None})
                 one["words"] |= bool(body.get("words"))
                 one["sure"] = body.get("person_sure", one["sure"])
         elif topic == "call/verdict" and body.get("settled") and body.get("line"):
@@ -41,25 +56,21 @@ def lay_out(bus, journal):
             verdict[body["line"]] = TO[2] if not called.get("open") else TO[0] if called.get("why") == "name" else TO[1]
         elif topic == "world/state":
             pages.append((at, body.get("conversation_open")))
-        elif topic == "speaker/played" and (body.get("level") or 0) > SOUNDS:
-            played.append((body.get("start_us", 0) / 1000, body.get("end_us", 0) / 1000))
+        elif topic == "speaker/played" and (body.get("level") or 0) > SOUNDS and (its := way(at)) is not None:
+            played.append((body.get("start_us", 0) / 1000 + its, body.get("end_us", 0) / 1000 + its))
     noes = collections.Counter(found[1] for _, text in journal if (found := finished.SAID.search(text)) and found[3] == "No")
-    order = sorted(heard.items(), key=lambda row: row[1]["start"])
-    unread, page, sound = [], 0, 0
-    out = []
-    for name, one in order:
-        while sound < len(played) and played[sound][1] < one["start"]:
-            sound += 1
+    played.sort()
+    begins, told_at = [one[0] for one in played], [at for at, _ in pages]
+    unread, out = [], []
+    for name, one in sorted(heard.items(), key=lambda row: row[1]["start"]):
         if not one["words"]:
-            over = sound < len(played) and played[sound][0] <= one["start"]
-            unread.append((one["end"], (one["sure"] or 0) >= SURE, over))
+            some = played[max(0, bisect.bisect_right(begins, one["start"]) - 5):bisect.bisect_right(begins, one["start"])]
+            unread.append((one["end"], (one["sure"] or 0) >= SURE, any(ends >= one["start"] for _, ends in some)))
             continue
-        while page < len(pages) and pages[page][0] <= one["start"] + lag:
-            page += 1
-        told = pages[page - 1] if page else None
-        fresh = told and one["start"] + lag - told[0] <= PAGE_MS
+        page = bisect.bisect_right(told_at, one["start"]) - 1
+        fresh = page >= 0 and one["start"] - told_at[page] <= PAGE_MS
         near = [kind for kind in unread[-20:] if one["start"] - WITHIN_MS <= kind[0] <= one["start"]]
-        if name in verdict and fresh and told[1]:
+        if name in verdict and fresh and pages[page][1]:
             out.append({"to": verdict[name], "noes": noes[name], "near": (bool(near), any(sure for _, sure, _ in near), any(over for _, _, over in near))})
     return out, hours, len(unread)
 
@@ -102,6 +113,11 @@ def test():
     assert "three \"not yet\" and more: 1, an unread one before 1 of them; with fewer: 1, before 0" in text, text
     assert "MISSED: 7.0 an hour" in tell(some * 7, hours, 1) and "\nHELD\n" in tell(some * 12, hours * 12, 1), tell(some * 12, hours * 12, 1)
     assert "stands before others' lines" in tell(some * 10 + [{"to": TO[1], "near": (False,) * 3, "noes": 0}] * 200 + [{"to": TO[2], "near": (True,) * 3, "noes": 0}] * 20, 10, 1)
+    # The machine began anew in the middle of the day: its clock runs from nought again, and both halves still count.
+    anew = [(at + 3_600_000, topic, body) for at, topic, body in bus]
+    aside = lambda body: {**body, **{key: body[key] + 7_200_000_000 for key in ("start_us", "end_us") if key in body}, **({"line": body["line"] + "0"} if "line" in body else {})}
+    both, hours, _ = lay_out([(at, topic, aside(body)) for at, topic, body in bus] + anew, journal)
+    assert (len(both), sum(one["near"][0] for one in both), round(hours)) == (2 * len(some), 2 * sum(one["near"][0] for one in some), 2), both
     print("ok")
 
 
