@@ -15,6 +15,10 @@
 //! of 100 lines that asked for nothing; with it 0 of 40 and 5, and it still let 40 of 40 promises through and 12 of 12
 //! "Let me look". Of 20 let-offs that the look does it loses 4 (Qwen, Bench M2 (b), 27 Dec). It takes 0.7 s, 1.6 s nine
 //! times in ten, and nobody waits for it: the words are out.
+//!
+//! "Oh, sorry! Is this better?" was taken for a question they were to answer, and so nothing was turned down (the lamp, 29 Dec, #13080).
+//! Who asks how it is now says that it is done: counted on in 30 of 32 since the question says so, before in 19, and of 56 answers that
+//! only offered, asked or talked in 4, before in 2 (Qwen, `tools/brain-counts/is_this_better`).
 
 use crate::model::{Ask, Call};
 use serde_json::{Value, json};
