@@ -2,6 +2,7 @@
 """What stood before the judge each time it said "not yet"? Of lines a list played, and of no others: it prints their words.
 
     python3 -B -I one_line.py --at HH:MM:SS [--at …] BUS...      BUS as changed.py; the moment lies in or shortly before the line's end
+    python3 -B -I one_line.py --went-on BUS...      every line for the lamp in which more words came behind a "yes"
     python3 -B -I one_line.py --test
 
 For each moment the line that was over next: every reading of it with the time since the first, and every word of the judge's on its pauses."""
@@ -34,18 +35,49 @@ def lay_out(told, moments):
             elif topic == "call/pause":
                 row = f"the judge: {body['finished']}" + (", others follow" if body.get("others_follow") else "")
             else:
-                row = f"settled: {body['settled']}, called: {body['called']['open']}"
+                row = f"settled: {body.get('settled')}, called: {(body.get('called') or {}).get('open')}"
             if row != said:
                 out.append(f"  {(at - zero) / 1000:6.2f} s  {row}")
             said = row
     return "\n".join(out)
 
 
+def went_on(told):
+    """Of each line that is over and was for the lamp: each "yes" of the judge's behind which the line got other words, and how long after it. A reader that writes the same sound better has
+    the same last word in time, so that is told apart: `until_us` moves on only where somebody, or something, sounded again."""
+    lines, called = {}, set()
+    for at, topic, body in sorted(told, key=lambda one: one[0]):
+        if topic == "call/verdict" and (body.get("called") or {}).get("open"):
+            called.add(body.get("line"))
+        lines.setdefault(body.get("line"), []).append((at, topic, body))
+    out, kinds = [], {"the same words, read again": 0, "more words": 0}
+    for line, its in lines.items():
+        end = next((body for _, topic, body in reversed(its) if topic == "hearing/line" and body.get("final")), None)
+        if line not in called or end is None:
+            continue
+        for n, (at, topic, body) in enumerate(its):
+            if topic != "call/pause" or body.get("finished") != "yes":
+                continue
+            before = next((one for _, what, one in reversed(its[:n]) if what == "hearing/line" and one.get("words")), {})
+            later = next(((when, one) for when, what, one in its[n + 1:] if what == "hearing/line" and (one.get("until_us") or 0) > body["until_us"]), None)
+            if later is None:
+                continue
+            letters = lambda text: [word.strip(".,;:!?…").lower() for word in (text or "").split()]
+            more = len(letters(end.get("words"))) > len(letters(before.get("words")))
+            kinds["more words" if more else "the same words, read again"] += 1
+            if more:
+                out.append(f"  {(later[0] - at) / 1000:5.2f} s after the yes: {before.get('words') or '(no words)'}  ->  {end.get('words')}")
+    return "\n".join([" · ".join(f"{what} {n}" for what, n in kinds.items()), *out])
+
+
 def main(argv):
     asks = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    asks.add_argument("--at", action="append", required=True)
+    asks.add_argument("--at", action="append", default=[])
+    asks.add_argument("--went-on", action="store_true")
     asks.add_argument("runs", nargs="+")
     args = asks.parse_args(argv)
+    if args.went_on:
+        return print(went_on([row for run in args.runs for row in changed.rows(run)]))
     print(lay_out([row for run in args.runs for row in changed.rows(run)], args.at))
 
 
@@ -57,6 +89,12 @@ def test():
             (noon + 5500, "call/verdict", {"line": "l-1", "settled": True, "called": {"open": True}})]
     text = lay_out(told, ["01:11:04"])
     assert "a line over at 01:11:05" in text and "a pause, nova: And in." in text and text.count("the judge: no") == 1 and "over, nova: And in Japanese?" in text, text
+    call = lambda ms, until: (noon + ms, "call/pause", {"line": "l-2", "until_us": until, "finished": "yes"})
+    two = lambda ms, **body: (noon + ms, "hearing/line", {"line": "l-2", **body})
+    told = [two(900, words="Hey Lamp.", until_us=5), call(1200, 5), two(2500, words="Hey Lamp. What time is it?", until_us=9), call(2900, 9), two(3000, words="Hey Lamp. What time is it?", final=True),
+            (noon + 3010, "call/verdict", {"line": "l-2", "called": {"open": True}})]
+    text = went_on(told)
+    assert text.splitlines() == ["the same words, read again 0 · more words 1", "   1.30 s after the yes: Hey Lamp.  ->  Hey Lamp. What time is it?"], text
     print("ok")
 
 
