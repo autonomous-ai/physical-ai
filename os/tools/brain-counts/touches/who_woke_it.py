@@ -11,7 +11,7 @@ The doors, by what was there before it woke:
   its name written    a reader wrote it. Whose fault: nobody's, or the reader's, or a television that says it
   the sound alone     it was sure (0.9), and no reader had a word of it: the gate's own, by its rule of 28 December
   words without it    words were there and none was its name, and it woke all the same: the judge's, or the gate's. Since 29 Dec the ear tells no such
-                      word asleep; `hearing/turn` still says that the line had some
+                      word asleep; `hearing/turn` still says at its end that the line had some
   asked               a hand, the button, the app (`gate/mute/done`)
   a hand, then words  a touch had opened its ears, and somebody spoke
   nothing known       none of these: the gate's fault
@@ -42,7 +42,7 @@ class Sleep:
             self.sounds.append((at, body.get("score") or 0))
         elif topic == LINE and (body.get("words") or "").strip():
             self.words.append((at, bool(LAMP.search(body["words"])), body.get("again") == "better"))
-        elif topic == TURN and body.get("words"):
+        elif topic == TURN and body.get("words") and body.get("state") == "ended":  # Before its end a yes may still come to nothing.
             self.had_words.append(at)
         elif topic == VERDICT and body.get("settled") and (body.get("called") or {}).get("open"):  # One not settled is the sound's early sign.
             self.whys.append((at, body["called"].get("why") or "?"))
@@ -124,9 +124,11 @@ def test():
         if score:
             say(at + 10, NAME, {"score": score}), say(at + 10.1, SENSES, {"open": True, "why": "like_its_name"})
         if words == "":
-            say(at + 11, TURN, {"line": "l", "words": True})  # Read, and not told.
+            say(at + 11, TURN, {"line": "l", "state": "ended", "words": True})  # Read, and not told.
         if words:
             say(at + 11, LINE, {"line": "l", "words": words})
+        if door == "the sound alone":
+            say(at + 11, TURN, {"line": "l", "state": "speaking", "words": True})  # Heard as it was said, and lost at its end.
         if asks:
             say(at + 11.9, MUTES, {"status": "ok"})
         say(at + 12, SENSES, {"open": True} if wakes else {"open": False, "why": "put_to_sleep"})
