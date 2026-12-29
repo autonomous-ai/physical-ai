@@ -2188,7 +2188,9 @@ fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
     assert!(speaking.contains("asks you to do something one of your functions does, you call it"));
     // Its words go in the answer that calls, so the round after it can go ([`acts::said_already`]): a bare call waited
     // for the act and a second cloud round before any word, 6 of 8 asks to act (Nova, 29 Dec: first word p90 13.83 s).
-    assert!(speaking.contains("a few words go with it in that same answer, written with the call"));
+    // Of the body and the light alone: a look on the web says its words itself, and what a cancel found isn't known yet.
+    assert!(speaking.contains("For a move, a pose or your light you write them in that same answer, with the call"));
+    assert!(!speaking.contains("a few words go with it in that same answer"));
     for name in ["happy_wiggle", "curious"] {
         assert!(speaking.contains(&format!("You call act with {name}, and with it: \"")));
     }
