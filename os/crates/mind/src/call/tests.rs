@@ -4379,6 +4379,37 @@ fn a_line_without_a_word_is_a_call_by_the_piece_that_has_its_name() {
     assert_eq!(called.why, Some(CalledWhy::Name));
 }
 
+/// A television's line begins while a sleeping lamp's ears are open and is over once somebody has woken it, so all of its words are told. A sure
+/// sound in it without the name in its words is no call, as in any other line; without a word it is "Lamp?" to a sleeping lamp.
+#[test]
+fn of_a_line_begun_asleep_and_told_whole_the_words_decide_too() {
+    let name = Some(CalledWhy::Name);
+    for (words, why) in [
+        (Some("And now the weather for Tuesday."), None),
+        (Some("Hey Lamp, what time is it?"), name),
+        (Some("Lamp, what time is it?"), name),
+        (None, name),
+    ] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        call.heard_asleep();
+        call.heard(0.97, 101 * S, 0);
+        let line = words.map_or_else(
+            || no_words("l-1", 100 * S),
+            |words| final_line("l-1", words, 100 * S),
+        );
+        if words.is_none() {
+            call.no_word("l-1");
+        }
+        call.words(&line, 103 * S);
+        let mut told = call.take(103 * S);
+        call.answered("l-1", Answer::NotForIt);
+        told.extend(call.take(104 * S));
+        let settled = told.iter().find(|verdict| verdict.settled).unwrap();
+        assert_eq!(settled.called.why, why, "{words:?}");
+    }
+}
+
 /// A detector can hear its name inside a sentence even when no word
 /// was written "lamp". The judge gets the sound and the whole sentence.
 #[test]

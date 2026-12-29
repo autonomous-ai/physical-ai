@@ -2196,7 +2196,9 @@ impl Call {
         line.opening.names
             || self.best_hearing(line).is_some_and(|(at, score)| {
                 let read = line.heard || line.words_until_us.is_some_and(|until| at <= until);
-                let sound_calls = !read || line.unread || line.asleep || line.written;
+                // Of a line begun asleep and over once the lamp is awake every word is told, as of any: there too they say what it was.
+                let bare = line.asleep && line.wordless;
+                let sound_calls = !read || line.unread || bare || line.written;
                 score >= LEAST_SCORE && sound_calls || line.opening.nearly && score >= NEAR_SCORE
             })
     }
