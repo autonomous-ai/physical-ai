@@ -3,7 +3,8 @@
 
     python3 -B -I ready_and_waits.py [--finds] [--from HH:MM] [--to HH:MM] RUN...
 
-With --finds not the answers to a line, but what it looked up on the web and tells in a turn of its own (`looked.rs`; its ask is `found-…`): from the voice's being asked until it is heard.
+With --finds not the answers to a line, but what it looked up on the web and tells in a turn of its own (`looked.rs`): from the voice's being asked until it is heard. The talk is called `found-…`,
+and its words sound under other ids: `mind/decision` has both, `cause_id` and `says` (Stage on #13165, 30 December, 2:52).
 
 RUN as in `../voice_among_people/voice_among_people.py`; it wants act/progress, call/verdict, hearing/line, hearing/turn, mind/decision,
 speaker/played, voice/saying, and call/pause. No model, no journal; it prints counts, times and ids, no word of anybody's.
@@ -51,10 +52,10 @@ def read(told, finds=False):
 
     lines = {body["id"]: {body["cause_id"], *body.get("also", [])} for _, body in of["mind/decision"] if body["cause"] == "line"}
     if finds:
-        # Its ask or what it's asked by has the look's name. It answers no line that anybody still speaks.
-        named = lambda body: next((name for name in (body.get("cause"), body["id"]) if name and name.startswith("found-")), None)
-        of["act/progress"] = [(at, {**body, "cause": named(body)}) for at, body in of["act/progress"] if body["kind"] == "speech" and named(body)]
-        lines = {body["cause"]: set() for _, body in of["act/progress"]}
+        # It answers no line that anybody still speaks.
+        of_find = {say: body["cause_id"] for _, body in of["mind/decision"] if body["cause_id"].startswith("found-") for say in body.get("says", [])}
+        of["act/progress"] = [(at, {**body, "cause": of_find[body["id"]]}) for at, body in of["act/progress"] if body["id"] in of_find]
+        lines = {name: set() for name in of_find.values()}
     says = {}
     for at, body in of["voice/saying"]:
         if body["at"] == 0:
