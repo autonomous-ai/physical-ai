@@ -19,11 +19,16 @@ What else is known stands beside it: whether the ears are sure of a person in it
 
 "About what it heard" goes by a few words in the lamp's own question ("stop", "say", "hear", "catch", "mean", "me?"): rough, so each one is listed by its time, for whoever may read the record.
 
+And what it was taken for a call by (`why`), with whether its first reader had made words of it that the better one then took back: `pai-mind` lets such a line go on as "somebody spoke to you" since contract 0.540
+(`read_better`), though the yes "that was for me" was given on those very words. `turned`: somebody was turned to the lamp as it came (`faced`).
+
 **Bar, set before the first run, over the two days together:** six or more about nothing, by the rough words too: a row of its own. Two or fewer: one evening's oddity. Between: whoever leads the rows says."""
 import argparse
 import collections
+import contextlib
 import datetime
 import gzip
+import io
 import json
 import re
 import sys
@@ -55,11 +60,23 @@ def questions(text):
     return [one for one in re.findall(r"[^.!?…]*[.!?…]+", text) if one.strip().endswith("?")]
 
 
+def print_by(by_why):
+    days = sorted({day for _, day in by_why})
+    if days:
+        print(f"| a line with no words taken for a call, by | {' | '.join(days)} |\n|---|{'---:|' * len(days)}")
+        for by in sorted({by for by, _ in by_why}):
+            print(f"| {by} | {' | '.join(str(by_why[by, day]) for day in days)} |")
+        print()
+
+
 def count(paths, since=0, until=float("inf")):
     lines, verdicts, replies, owed, says, asked = {}, {}, collections.defaultdict(list), {}, {}, {}
+    worded_once = set()
     for at, topic, body in sorted(rows_of(paths), key=lambda one: one[0]):
+        if topic == "hearing/line" and (body.get("words") or "").strip():
+            worded_once.add(body.get("line"))
         if topic == "hearing/line" and body.get("final"):
-            lines.setdefault(body.get("line"), (at, body))
+            lines[body.get("line")] = (lines.get(body.get("line"), (at,))[0], body)  # its first end, its last words
         elif topic == "call/verdict" and body.get("settled") and body.get("line"):
             verdicts[body["line"]] = body  # the last one counts
         elif topic == "voice/line" and body.get("text") and body.get("by") != "person":
@@ -79,7 +96,9 @@ def count(paths, since=0, until=float("inf")):
     spoken = [(at - ((body.get("sound") or {}).get("for_ms") or 0), at, name, opens(name)) for name, (at, body) in lines.items() if body.get("words")]
     tally, listed = collections.defaultdict(collections.Counter), []
 
-    def add(kind, begun, ended, name, said, hand, sure_for_it, person):
+    by_why, day = collections.Counter(), lambda at: datetime.datetime.fromtimestamp(at / 1000, ZONE).strftime("%d %b")
+
+    def add(kind, begun, ended, name, said, hand, sure_for_it, person, by="-", turned="-"):
         its = tally[kind]
         its["lines"] += 1
         if not said:
@@ -102,7 +121,7 @@ def count(paths, since=0, until=float("inf")):
         its["… somebody said something to it then"] += answered and rough
         if rough:
             clock = datetime.datetime.fromtimestamp(ended / 1000, ZONE).strftime("%d %b %H:%M:%S")
-            listed.append((ended, f"| {clock} | {kind} | {person} | {'yes' if others else 'no'} | {'yes' if answered else 'no'} |"))
+            listed.append((ended, f"| {clock} | {kind} | {by} | {turned} | {person} | {'yes' if others else 'no'} | {'yes' if answered else 'no'} |"))
 
     for name, (at, body) in lines.items():
         if not since <= at < until or not opens(name):
@@ -110,21 +129,25 @@ def count(paths, since=0, until=float("inf")):
         verdict, sure = verdicts[name], body.get("person_sure")
         why = verdict["called"].get("why")
         worded = bool((body.get("words") or "").strip())
+        by = f"{why}, its words taken back" if not worded and name in worded_once else str(why)
+        if not worded:
+            by_why[by, day(at)] += 1
         if worded and not verdict.get("stop_sound"):
             continue
         person = "not said" if sure is None else "a person" if sure > SURE else "no person"
         kind = "words, and something like a stop in them" if worded else f"no words, taken for a call ({person} by the ears)"
-        add(kind, at - ((body.get("sound") or {}).get("for_ms") or 0), at, name, replies[name], why in ("touch", "typed"), worded and bool(verdict.get("name_confirmed")), person)
+        add(kind, at - ((body.get("sound") or {}).get("for_ms") or 0), at, name, replies[name], why in ("touch", "typed"), worded and bool(verdict.get("name_confirmed")), person, by, "yes" if body.get("faced") else "no")
     for ask, (at, kind) in owed.items():
         if since <= at < until:
             said = [asked[one] for one in asked if one == ask or says.get(one) == ask]
             add(kind, at, at, ask, said, False, False, "-")
+    print_by(by_why)
     names = ["lines", "said something", "asked", "about nothing", "… by its words about what it heard", "… into others' talk", "… somebody said something to it then"]
     print(f"| what it goes back to | {' | '.join(names)} |\n|---|{'---:|' * len(names)}")
     for kind in sorted(tally):
         print(f"| {kind} | {' | '.join(str(tally[kind][name]) for name in names)} |")
     if listed:
-        print("\n| when the line was over | what it goes back to | by the ears | others spoke | somebody said something to it then |\n|---|---|---|---|---|")
+        print("\n| when the line was over | what it goes back to | taken for a call by | turned to it | by the ears | others spoke | somebody said something to it then |\n|---|---|---|---|---|---|---|")
         print("\n".join(row for _, row in sorted(listed)))
     found = len(listed)
     print(f"\n{found} about nothing: " + ("a row of its own" if found >= 6 else "an oddity" if found <= 2 else "between the bars"))
@@ -159,6 +182,16 @@ def test():
             got = count([file.name])
             assert got == want, (n, got, want)
             assert count([file.name], since=200_000) == 0
+    # Its first words are taken back by the better reader: it's a line without words, and one end, the first.
+    back = line(100_000, "a", words="made up", person_sure=90, says="Did you say something?")
+    back += row(101_500, "hearing/line", {"line": "a", "final": True, "again": "none", "person_sure": 90, "sound": {"for_ms": 1_000}})
+    with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as file, io.StringIO() as out:
+        file.write(back)
+        file.flush()
+        with contextlib.redirect_stdout(out):
+            assert count([file.name]) == 1
+        assert "| for_me, its words taken back | 1 |" in out.getvalue() and "for_me, its words taken back | no | a person" in out.getvalue(), out.getvalue()
+        print(out.getvalue())
     print("ok")
 
 
