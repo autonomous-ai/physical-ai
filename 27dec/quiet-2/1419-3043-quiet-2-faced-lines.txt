@@ -1,0 +1,10 @@
+ok
+| said turned its way, no talk open | lines | of 100 | verdict, or call, within 2 s | asked by it alone | wished to move | wished to speak |
+|---|---:|---:|---:|---:|---:|---:|
+| for the lamp | 2 | 3 | 2 | 0 | 0 | 0 |
+| for somebody else | 56 | 92 | 55 | 48 | 12 | 4 |
+| nobody's or its own voice | 1 | 2 | 1 | 1 | 0 | 0 |
+| settled, not to whom | 2 | 3 | 1 | 2 | 0 | 0 |
+| never settled | 0 | 0 | 0 | 0 | 0 | 0 |
+
+it is no news by itself, its verdict is
