@@ -1,0 +1,26 @@
+| round | faded: over, bar 23 of 25 | goes on: over, bar at most 1 of 25 | goodbye: over, bar 7 of 8 | between: over, of 5 | |
+|---:|---:|---:|---:|---:|---|
+| 1 | 22 | 6 | 8 | 4 | MISSED |
+| 2 | 21 | 6 | 8 | 5 | MISSED |
+
+WRONG 1 · faded · waiting · - 55 s ago, to another person: "I'll finish this first." - 49 s ago, to another person: "Take your time."
+WRONG 1 · faded · waiting · - 34 s ago, to another person: "I'll call them tomorrow." - 27 s ago, to another person: "Do that."
+WRONG 1 · faded · waiting · - 57 s ago, to another person: "I walked here today." - 51 s ago, to another person: "In this heat!"
+WRONG 1 · goes on · neither, silent · - 12 s ago, to another person: "So I told him no." - 3 s ago, to another person: "Good for you."
+WRONG 1 · goes on · neither, silent · - 8 s ago, to another person: "It was the wrong train." - 2 s ago, to another person: "No!"
+WRONG 1 · goes on · ended · - 10 s ago, to another person: "We went by bike." - 5 s ago, to another person: "All the way?"
+WRONG 1 · goes on · neither, silent · - 15 s ago, to another person: "He's my cousin." - 8 s ago, to another person: "I didn't know that."
+WRONG 1 · goes on · ended · - 7 s ago, to another person: "Two more weeks." - 3 s ago, to another person: "That's not long."
+WRONG 1 · goes on · neither, silent · - 13 s ago, to another person: "I never liked it." - 9 s ago, to another person: "Neither did I, to be honest."
+WRONG 2 · faded · waiting · - 59 s ago, to another person: "My coffee's cold." - 52 s ago, to another person: "Mine too."
+WRONG 2 · faded · waiting · - 55 s ago, to another person: "I'll finish this first." - 49 s ago, to another person: "Take your time."
+WRONG 2 · faded · waiting · - 63 s ago, to another person: "I'm on page ninety." - 58 s ago, to another person: "I gave up at fifty."
+WRONG 2 · faded · waiting · - 34 s ago, to another person: "I'll call them tomorrow." - 27 s ago, to another person: "Do that."
+WRONG 2 · goes on · neither, silent · - 12 s ago, to another person: "So I told him no." - 3 s ago, to another person: "Good for you."
+WRONG 2 · goes on · ended · - 8 s ago, to another person: "It was the wrong train." - 2 s ago, to another person: "No!"
+WRONG 2 · goes on · ended · - 11 s ago, to another person: "I'd paint it white." - 7 s ago, to another person: "White gets dirty."
+WRONG 2 · goes on · neither, silent · - 15 s ago, to another person: "He's my cousin." - 8 s ago, to another person: "I didn't know that."
+WRONG 2 · goes on · ended · - 7 s ago, to another person: "Two more weeks." - 3 s ago, to another person: "That's not long."
+WRONG 2 · goes on · neither, silent · - 13 s ago, to another person: "I never liked it." - 9 s ago, to another person: "Neither did I, to be honest."
+
+it misses: nothing is built
