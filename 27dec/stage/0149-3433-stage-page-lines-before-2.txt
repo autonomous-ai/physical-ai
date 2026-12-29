@@ -1,0 +1,146 @@
+8448 pages; the clocks laid on each other by 7506 steps, 0.0 s apart, nine in ten within 0.0 s
+
+## 08:02 to 11:17: 3622 pages
+
+| the line says | checked | wrong | in 100 | and how | clock of the first and the last | couldn't be checked |
+|---|---:|---:|---:|---|---|---:|
+| **that a joint met resistance** | 224 | 224 | 100.0 | each joint it can mean had turned since 224 | 08:45 to 10:54 | 267 |
+| that it can't make out sounds | 1 | 1 | 100.0 | just beginning, told for under 5 s: they had begun, and read a sound before 1 | 09:13 to 09:13 | 0 |
+| **that it hasn't moved** | 434 | 194 | 44.7 | its joints had turned 194 | 08:56 to 10:52 | 131 |
+| **how long ago it last moved** | 2165 | 656 | 30.3 | its joints had turned since 656 | 08:17 to 11:13 | 347 |
+| **how long ago somebody spoke** | 2903 | 795 | 27.4 | it was longer ago 793 · it was later 2 | 08:17 to 10:45 | 306 |
+| **in the picture: that a talk with it is open** | 400 | 49 | 12.2 | no word to it or of its own for 30 s, no hand 49 | 08:56 to 11:14 | 0 |
+| **that somebody is turned to it or talking with it** | 457 | 47 | 10.3 | no face turned to it for 10 s, no word to it or of its own for 30 s, no hand 47 | 08:56 to 11:14 | 0 |
+| that somebody is here | 997 | 44 | 4.4 | no face, no word to it and no hand for over 100 s, nor a body 37 · no face, no word to it and no hand for over 100 s, but a body in view 7 | 09:30 to 09:40 | 10 |
+| for how long somebody has been here | 953 | 15 | 1.6 | not all that time 15 | 09:32 to 09:33 | 0 |
+| how long ago it spoke itself | 1031 | 11 | 1.1 | it was later, and by the page it is silent 11 | 08:20 to 09:44 | 39 |
+| that nobody has answered it | 1043 | 5 | 0.5 | somebody had 5 | 09:04 to 09:04 | 27 |
+| in the picture: how long ago a face was seen | 702 | 1 | 0.1 | it was later 1 | 10:48 to 10:48 | 0 |
+| of a line just heard, whether it was said to the lamp | 1067 | 1 | 0.1 | told as said to it, and that was taken back, so far 1 | 09:31 to 09:31 | 72 |
+| in the picture: how long ago somebody spoke | 3269 | 2 | 0.1 | it was later 2 | 09:30 to 10:34 | 306 |
+| which light it shows | 3427 | 2 | 0.1 | the light you asked for: the colour, so for under 10 s 1 · the light you asked for: the level alone, so for under 3 s 1 | 08:19 to 09:01 | 148 |
+| in the picture: how many are in view | 3575 | 0 | 0.0 |  |  | 0 |
+| in the picture: how many are turned to it | 3510 | 0 | 0.0 |  |  | 0 |
+| in the picture: that nobody is here | 2568 | 0 | 0.0 |  |  | 0 |
+| in the picture: the carbon dioxide | 3575 | 0 | 0.0 |  |  | 0 |
+| in the picture: the fine dust | 3575 | 0 | 0.0 |  |  | 0 |
+| that it sees no face | 3209 | 0 | 0.0 |  |  | 0 |
+| the time | 3575 | 0 | 0.0 |  |  | 0 |
+| how its body stands | 3575 | 0 | 0.0 |  |  | 0 |
+| how long ago its last thought was | 1539 | 0 | 0.0 |  |  | 1 |
+| whether it is dark before its eyes | 3334 | 0 | 0.0 |  |  | 241 |
+| for how long its body has stood so | 3279 | 0 | 0.0 |  |  | 296 |
+| that somebody is speaking | 1173 | 0 | 0.0 |  |  | 0 |
+| for how long somebody has been speaking | 1125 | 0 | 0.0 |  |  | 48 |
+| that others have talked to each other | 2381 | 0 | 0.0 |  |  | 0 |
+| that it has the time to itself | 2736 | 0 | 0.0 |  |  | 341 |
+| for how long it has sat the same way | 744 | 0 | 0.0 |  |  | 242 |
+| that it is speaking | 41 | 0 | 0.0 |  |  | 0 |
+| how long ago the last face was | 336 | 0 | 0.0 |  |  | 0 |
+| how many are in view | 204 | 0 | 0.0 |  |  | 0 |
+| for how long somebody has sat there | 330 | 0 | 0.0 |  |  | 0 |
+| that nothing has been said | 2 | 0 | 0.0 |  |  | 0 |
+| the same, by a face across the room alone | 6 | 0 | 0.0 |  |  | 0 |
+| the same, by a body without a face alone | 1 | 0 | 0.0 |  |  | 0 |
+| in the picture: how long ago it was touched | 77 | 0 | 0.0 |  |  | 0 |
+| how long ago it was touched | 77 | 0 | 0.0 |  |  | 0 |
+| that a part doesn't work: tasks | 0 | – | – | | | 3575 |
+
+| clock | the page said | what was there |
+|---|---|---|
+| 08:20:04 | last, 19 s | played `d-N.N-N-sN` from 19.6 to 11.1 s before; its line: skill, exact, told -19.5 s from here |
+| 08:20:23 | last, 37 s | played `d-N.N-N-sN` from 37.7 to 29.3 s before; its line: skill, exact, told -37.7 s from here |
+| 09:44:07 | last, 9 s | played `d-N.N-N-sN` from 9.4 to 1.5 s before; its line: skill, exact, told -9.4 s from here |
+| 09:44:09 | last, 11 s | played `d-N.N-N-sN` from 11.8 to 3.9 s before; its line: skill, exact, told -11.8 s from here |
+| 09:44:12 | last, 14 s | played `d-N.N-N-sN` from 14.9 to 7.0 s before; its line: skill, exact, told -14.9 s from here |
+| 09:44:15 | last, 18 s | played `d-N.N-N-sN` from 18.1 to 10.2 s before; its line: skill, exact, told -18.1 s from here |
+| 09:44:18 | last, 21 s | played `d-N.N-N-sN` from 21.0 to 13.1 s before; its line: skill, exact, told -21.0 s from here |
+| 09:44:22 | last, 24 s | played `d-N.N-N-sN` from 24.2 to 16.3 s before; its line: skill, exact, told -24.2 s from here |
+| 09:44:24 | last, 26 s | played `d-N.N-N-sN` from 26.6 to 18.7 s before; its line: skill, exact, told -26.6 s from here |
+| 09:44:26 | last, 28 s | played `d-N.N-N-sN` from 28.8 to 20.9 s before; its line: skill, exact, told -28.8 s from here |
+| 09:44:28 | last, 30 s | played `d-N.N-N-sN` from 31.0 to 23.1 s before; its line: skill, exact, told -31.0 s from here |
+
+47 of these pages lie where the bus wasn't recorded: not checked.
+
+| told of somebody here, and no face, word or hand for over 100 s | pages | lines judged in the 130 s before the first page | the last face, at the first page and the last | word to it | hand | sure body | the eyes had somebody there |
+|---|---:|---|---|---|---|---|---|
+| 09:30:26 to 09:32:18 | 39 | for phone, 129 s · for nobody, 126 s · for person, 119 s · for person second reading, 119 s · for person, 118 s · for not_known, 117 s · opened, 102 s · opened second reading, 102 s · for person, 84 s · for not_known, 83 s · for not_known, 82 s · for not_known, 79 s | never → never | 102 s → 214 s | never → never | 723 s → 67 s | never → never |
+| 09:40:31 to 09:40:44 | 5 | for person, 129 s · for nobody, 128 s · for person, 109 s · opened, 102 s · opened second reading, 102 s · for person, 95 s · for not_known, 87 s · for not_known, 82 s · for not_known, 81 s · for not_known, 80 s · for not_known, 67 s · for not_known second reading, 66 s | never → never | 102 s → 114 s | never → never | 560 s → 573 s | never → never |
+
+| told of somebody with it, and nobody was | what the world had | the line being said | its voice | last word to it, before | last word of its own, before | what was judged in the 30 s before |
+|---|---|---|---|---:|---:|---|
+| 08:56:42 | never told | pausing, for 0 s | listening, for 1 s | 688 s | 681 s | none |
+| 08:56:46 | never told | ended, for -0 s | resting, for -0 s | 691 s | 684 s | none |
+| 08:56:48 | never told | pausing, for 1 s | resting, for 2 s | 694 s | 687 s | none |
+| 08:59:34 | never told | pausing, for -0 s | listening, for 2 s | 92 s | 84 s | none |
+| 08:59:36 | never told | resumed, for 1 s | listening, for 5 s | 94 s | 86 s | none |
+| 08:59:39 | never told | pausing, for 1 s | listening, for 8 s | 97 s | 89 s | none |
+| 08:59:42 | never told | ended, for -0 s | thinking, for -0 s | 100 s | 92 s | none |
+| 09:15:43 | never told | ended, for -0 s | resting, for -0 s | 592 s | 586 s | none |
+| 09:29:24 | never told | resumed, for -0 s | listening, for 1 s | 40 s | 35 s | none |
+| 09:29:28 | never told | resumed, for 1 s | listening, for 5 s | 44 s | 38 s | none |
+| 09:29:31 | never told | resumed, for -0 s | listening, for 8 s | 47 s | 42 s | none |
+| 09:30:00 | never told | pausing, for 1 s | listening, for 2 s | 76 s | 70 s | none |
+| 09:30:06 | never told | pausing, for -0 s | resting, for 3 s | 82 s | 76 s | none |
+| 09:30:08 | never told | pausing, for -0 s | resting, for 0 s | 84 s | 79 s | none |
+| 09:30:12 | never told | ended, for 0 s | resting, for 4 s | 88 s | 83 s | none |
+| 09:30:15 | never told | resumed, for 0 s | resting, for 7 s | 91 s | 86 s | none |
+| 09:30:18 | never told | pausing, for -0 s | resting, for 10 s | 94 s | 88 s | none |
+| 09:30:20 | never told | pausing, for -0 s | resting, for 12 s | 96 s | 91 s | none |
+| 09:30:59 | never told | resumed, for -0 s | listening, for 1 s | 135 s | 129 s | none |
+| 09:31:03 | never told | resumed, for 0 s | listening, for 5 s | 139 s | 133 s | none |
+| 09:51:17 | never told | ended, for 0 s | resting, for -0 s | 402 s | 391 s | none |
+| 09:54:12 | never told | pausing, for -0 s | listening, for 0 s | 577 s | 567 s | none |
+| 09:54:16 | never told | speaking, for 0 s | resting, for 3 s | 581 s | 570 s | none |
+| 10:58:54 | never told | pausing, for 1 s | listening, for 2 s | 158 s | 146 s | none |
+| 11:00:47 | never told | resumed, for 0 s | listening, for 2 s | 271 s | 259 s | none |
+| 11:00:50 | never told | resumed, for 1 s | listening, for 5 s | 273 s | 262 s | none |
+| 11:00:52 | never told | resumed, for 0 s | listening, for 7 s | 275 s | 264 s | none |
+| 11:00:54 | never told | resumed, for 1 s | listening, for 9 s | 278 s | 266 s | none |
+| 11:00:57 | never told | pausing, for -0 s | listening, for 12 s | 280 s | 269 s | none |
+| 11:01:00 | never told | resumed, for 0 s | resting, for 2 s | 283 s | 272 s | none |
+
+| told as not as it should be, last at | part | s | pages | in its own words | joints that turned meanwhile (1 base, 4 roll, 5 pitch of the head) |
+|---|---|---:|---:|---|---|
+| 08:18:14 | body | 120 | 33 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 5 |
+| 08:17:30 | body | 60 | 5 | a joint met resistance and stopped pushing, N times in the last minute | 1 |
+| 08:17:41 | body | 60 | 4 | a joint met resistance and stopped pushing, N times in the last minute | 1, 2, 3, 5 |
+| 08:17:55 | body | 60 | 5 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 5 |
+| 08:18:06 | body | 60 | 5 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 5 |
+| 08:20:23 | body | 33 | 3 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 5 |
+| 08:46:15 | body | 59 | 22 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 08:57:46 | body | 59 | 22 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 5 |
+| 09:02:43 | body | 60 | 25 | a joint met resistance and stopped pushing, N times in the last minute | 1, 2, 3, 4, 5 |
+| 09:02:49 | body | 60 | 2 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 09:10:58 | body | 57 | 22 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3 |
+| 09:17:03 | body | 60 | 26 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 5 |
+| 09:17:18 | body | 60 | 5 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 09:17:30 | body | 60 | 4 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 09:17:33 | body | 60 | 1 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 09:23:46 | body | 58 | 21 | a joint met resistance and stopped pushing, N times in the last minute | 1, 2, 3, 4, 5 |
+| 09:27:45 | body | 60 | 21 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 09:30:08 | body | 56 | 18 | a joint met resistance and stopped pushing, N times in the last minute | 1, 2, 3, 4, 5 |
+| 09:33:32 | body | 60 | 25 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 09:33:44 | body | 60 | 4 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 09:33:46 | body | 60 | 1 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 09:35:05 | body | 60 | 25 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 09:35:14 | body | 60 | 3 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 09:40:01 | body | 60 | 23 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 09:40:12 | body | 60 | 4 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 09:40:20 | body | 60 | 3 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 09:54:18 | body | 60 | 17 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 09:55:50 | body | 59 | 19 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 11:17:54 | expression | 3660 | 967 | waiting for light setting | 1, 2, 3, 4, 5 |
+| 10:16:45 | posture | 35 | 9 | no body/joint_states with the arm's joints yet | none |
+| 10:25:09 | expression | 480 | 24 | waiting for light setting | 1, 2, 3, 4, 5 |
+| 10:23:08 | expression | 360 | 25 | waiting for light setting | 1, 2, 3, 5 |
+| 10:21:08 | expression | 240 | 10 | waiting for light setting | 1, 2, 3, 5 |
+| 10:18:08 | expression | 60 | 1 | waiting for light setting | none |
+| 10:19:24 | body | 59 | 15 | a joint met resistance and stopped pushing, N time in the last minute | none |
+| 10:26:51 | body | 0 | 1 | elbow is warming fast: from N to N within N min, and it is said warm at N | none |
+| 10:31:58 | body | 59 | 18 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 10:43:02 | body | 57 | 21 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 5 |
+| 10:45:44 | body | 56 | 19 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 5 |
+| 10:50:56 | body | 57 | 18 | a joint met resistance and stopped pushing, N time in the last minute | 1, 4, 5 |
+
+**Bars:** wrong more than 5 in 100: that a joint met resistance, that it hasn't moved, how long ago it last moved, how long ago somebody spoke, in the picture: that a talk with it is open, that somebody is turned to it or talking with it. Pages with at least one wrong line: 1719 of 3575 of which something could be checked, MISSED (1 in 5).
