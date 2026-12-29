@@ -23,10 +23,10 @@ impl Cut {
         more.chars().filter_map(|c| self.next(c)).collect()
     }
 
-    /// No more words come: what is left, if there is anything to say in it.
+    /// No more words come for now: what is left, if there is anything to say in it. Spaces alone stay held, as
+    /// words may still follow them and are counted after them.
     pub fn rest(&mut self) -> Option<String> {
-        let rest = std::mem::take(&mut self.pending);
-        (!rest.trim().is_empty()).then_some(rest)
+        (!self.pending.trim().is_empty()).then(|| std::mem::take(&mut self.pending))
     }
 
     /// Nobody brings the rest any more: what is left if it is a sentence, whole but for the space after it.

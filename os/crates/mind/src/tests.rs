@@ -5907,6 +5907,66 @@ fn a_reminder_without_a_time_is_what_its_function_ends_on() {
     assert_eq!(format!("{before}{after}"), own.description);
 }
 
+/// Every built-in offered to the talk needs a decision about the failed-save
+/// guard. App- and skill-defined names vary by installation.
+#[tokio::test]
+async fn every_builtin_has_a_place_in_the_failed_save_guard() {
+    use crate::app_phrases::tests::{lessons, lessons_help};
+    use std::collections::BTreeSet;
+    let (mind, model, _, _) = remembering(vec![Turn::says(&["Hi."])], Stage::default());
+    hear(&mind, from("7", "Hello.")).await;
+    let mut names: BTreeSet<_> = model.asked()[0].tools.iter().cloned().collect();
+    // Also include the conditional tools that a bare lamp may not offer.
+    let mut tools = acts::tools(&library::todays(), &acts::settings(), &[]);
+    tools.extend(tasks::every_tool());
+    tools.extend([work::tool(), set_up::tool()]);
+    tools.extend(acts::turn_skills(
+        &[("example".into(), "Example".into())],
+        &[],
+    ));
+    tools.extend(app_phrases::functions(&[lessons()], &[lessons_help()]));
+    names.extend(
+        tools
+            .iter()
+            .map(|tool| tool["function"]["name"].as_str().unwrap().to_owned()),
+    );
+    // Probe both positions in a pair. A failed save must protect an old
+    // item. A removal must wait behind a failed save, never a successful one.
+    let held = |first: &str, ok: bool, next: &str| {
+        let call = Call {
+            id: "1".into(),
+            name: first.into(),
+            args: json!({}),
+        };
+        acts::removal_after_failed_save(next, &[call], &[json!({"ok": ok})])
+    };
+    for name in names {
+        let (saves, takes_away) = match name.as_str() {
+            "remember" | "correct" | "from_now_on" | "remind_when" | "remember_face"
+            | "keep_photo_face" | "set_setting" | "make_skill" | "set_timer" | "change_timer"
+            | "set_reminder" | "move_reminder" | "repeat_reminder" | "snooze_reminder" => {
+                (true, false)
+            }
+            "forget" | "forget_everything" | "forget_face" | "not_any_more" | "remove_skill"
+            | "cancel_reminder" | "skip_reminder" => (false, true),
+            "act" | "app_help" | "ask_who_set_you_up" | "go_to_sleep" | "light"
+            | "list_reminders" | "look" | "read_work" | "recall" | "run_skill" | "say_again"
+            | "see" | "set_pose" | "sign_in_computer" | "start_agent_task" | "start_app"
+            | "start_skill" | "status" | "stop" | "stop_agent_task" | "the_calendar"
+            | "the_time" | "turn_skills" | "web_search" => (false, false),
+            _ => {
+                panic!("Does {name} save, take away, or neither? Check removal_after_failed_save.")
+            }
+        };
+        assert_eq!(held(&name, false, "forget"), saves, "after {name}");
+        assert_eq!(held("remember", false, &name), takes_away, "before {name}");
+        assert!(
+            !held("remember", true, &name),
+            "after success, before {name}"
+        );
+    }
+}
+
 #[test]
 fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
     let names = |tools: Vec<Value>| -> Vec<String> {
@@ -6502,6 +6562,7 @@ fn an_answer(out: mpsc::Sender<String>) -> Answer {
         started: std::time::Instant::now(),
         which: None,
         asks_first: None,
+        forget_pending: false,
         was_asked: None,
         their_yes: None,
         several: crate::whose::Several::default(),
@@ -31083,6 +31144,229 @@ async fn what_it_thought_back_to_is_there_at_the_next_line() {
     assert_eq!(next("l-3", "l-4", Some(ANA)).0.len(), 1);
     mind.held.forget_asked(u64::MAX);
     assert_eq!(next("l-1", "l-2", Some(ANA)).0.len(), 1);
+}
+
+/// All calls of one model round were written before it saw any results. A removal must
+/// not go through after a failed write, even with a second write or a read between.
+#[tokio::test]
+async fn a_failed_save_holds_the_removal_until_the_model_has_seen_the_result() {
+    for (name, args) in [
+        ("remember", json!({"text":"Keep the list."})),
+        ("correct", json!({"number":4,"text":"Keep the list."})),
+        ("from_now_on", json!({"text":"Speak quietly."})),
+        ("correct", json!({"asked_number":1,"text":"Speak quietly."})),
+        (
+            "remind_when",
+            json!({"when":"when I return","text":"check the list"}),
+        ),
+    ] {
+        for (remove, old) in [
+            ("forget", json!({"words":["list"]})),
+            ("not_any_more", json!({"number":1})),
+        ] {
+            for failure in ["refused", "no_answer"] {
+                let stage = Stage::default()
+                    .answering(acts::MEMORY_REMEMBER, Err(failure.into()))
+                    .answering(acts::MEMORY_FORGET, Ok(json!({"ok":true,"removed":1})));
+                let pair = Turn::says(&[])
+                    .calling(name, args.clone())
+                    .calling(remove, old.clone());
+                let (mind, model, _, stage) =
+                    remembering(vec![pair, Turn::says(&["Let me check."])], stage);
+                hear(&mind, from("7", "Please replace it.")).await;
+                let sent = stage.asked();
+                assert_eq!(sent[0].0, acts::MEMORY_REMEMBER.name);
+                assert!(
+                    sent.iter()
+                        .all(|request| request.0 == acts::MEMORY_REMEMBER.name),
+                    "{name} then {remove} after {failure}"
+                );
+                let asked = model.asked();
+                let messages = &asked[1].messages;
+                let result = |index: usize| {
+                    serde_json::from_str::<Value>(
+                        messages[messages.len() - index]["content"]
+                            .as_str()
+                            .unwrap(),
+                    )
+                    .unwrap()
+                };
+                assert_eq!(result(2)["why"], failure);
+                assert_eq!(result(1)["why"], "earlier_save_failed");
+                assert_eq!(result(1)["state"], "not_done");
+            }
+        }
+    }
+}
+
+async fn hear_with_both_wishes_ended(mind: &Arc<Mind>, words: &str) {
+    mind.thinks_first_with(Scripted::new(vec![Turn::says(&["1 over\n2 over"])]));
+    hear(mind, from("7", words)).await;
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while mind.asks_let_off() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+/// The separate question sees two wishes with the same number in memory.
+#[tokio::test]
+async fn a_failed_save_holds_the_same_wish_in_the_background_too() {
+    use pai_msgs::memory_asked::TakeBack;
+    let (mind, _, _, stage) = remembering(
+        vec![
+            Turn::says(&[])
+                .calling(
+                    acts::FROM_NOW_ON,
+                    json!({"text":"Talk quietly.","number":1}),
+                )
+                .calling(acts::NOT_ANY_MORE, json!({"number":1})),
+            Turn::says(&["Let me check."]),
+        ],
+        Stage::default()
+            .answering(acts::MEMORY_REMEMBER, Err("no_answer".into()))
+            .answering(acts::MEMORY_FORGET, Ok(json!({"ok":true,"removed":1}))),
+    );
+    hear_with_both_wishes_ended(&mind, "Speak quietly now and end the other one.").await;
+    let asked = stage.asked();
+    assert_eq!(asked.len(), 2);
+    assert_eq!(asked[1].2, json!(TakeBack::of(None, 1)));
+}
+
+/// The same answer may include other work. Only a removal written without seeing
+/// the failure waits. A new round can ask again, and success needs no extra round.
+#[tokio::test]
+async fn a_removal_can_be_asked_again_after_seeing_the_failure() {
+    for success in [false, true] {
+        let stage = Stage::default()
+            .answering(acts::MEMORY_REMEMBER, Ok(json!({"ok":true,"id":9})))
+            .answering(acts::MEMORY_FORGET, Ok(json!({"ok":true,"removed":1})));
+        let old = json!({"number":1});
+        let new = if success {
+            json!({"text":"Weekly check.","when":"when home"})
+        } else {
+            json!({"text":"Weekly check."})
+        };
+        let mut turns = vec![
+            Turn::says(&[])
+                .calling("remind_when", new)
+                .calling("remember", json!({"text":"Weekly list."}))
+                .calling("not_any_more", old.clone()),
+        ];
+        if !success {
+            turns.push(Turn::says(&[]).calling("not_any_more", old));
+        }
+        turns.push(Turn::says(&["Okay."]));
+        let (mind, model, _, stage) = remembering(turns, stage);
+        hear(&mind, from("7", "Change the reminder.")).await;
+        let requests = stage.asked();
+        let ops: Vec<_> = requests
+            .iter()
+            .map(|(_, _, body)| body["op"].as_str().unwrap())
+            .collect();
+        if success {
+            assert_eq!(ops, ["asked", "remember", "asked_back"]);
+            assert_eq!(model.asked().len(), 2);
+        } else {
+            assert_eq!(ops, ["remember", "asked_back"]);
+            assert!(requests[1].1.ends_with("-a4"));
+            assert_eq!(model.asked().len(), 3);
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_removal_after_a_refused_timer_or_face_is_not_dispatched() {
+    for (set, args, take, old) in [
+        (
+            "set_timer",
+            json!({"seconds":60}),
+            "cancel_reminder",
+            json!({"id":1}),
+        ),
+        (
+            acts::REMEMBER_FACE,
+            json!({"name":"Test","said":"I'm Test."}),
+            acts::FORGET_FACE,
+            json!({}),
+        ),
+    ] {
+        let stage = Stage {
+            settings: acts::settings(),
+            ..Stage::default()
+        }
+        .answering(ACT_CALL, Err("refused".into()));
+        let pair = Turn::says(&[]).calling(set, args).calling(take, old);
+        let (mind, _, _, stage) = remembering(vec![pair, Turn::says(&["Let me check."])], stage);
+        hear(&mind, from("7", "Please replace it.")).await;
+        let requests = stage.asked();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].2["action"]["what"], set);
+    }
+}
+
+/// Neither a second call nor a second round can use a partial forget to get past
+/// the question about forgetting everything. A new save waits, the light goes off now.
+#[tokio::test]
+async fn a_pending_forget_holds_saves_and_removals_but_not_the_light() {
+    let stage = Stage {
+        settings: acts::settings(),
+        ..Stage::default()
+    }
+    .answering(ACT_CALL, Ok(json!({"ok":true})))
+    .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None)
+    .answering(acts::MEMORY_FORGET, Ok(json!({"ok":true,"removed":1})))
+    .answering(acts::MEMORY_REMEMBER, Ok(json!({"ok":true,"id":7})));
+    let (mind, model, _, stage) = remembering(
+        vec![
+            Turn::says(&[])
+                .calling("forget_everything", json!({}))
+                .calling("light", json!({"to":"off"}))
+                .calling("forget", json!({"words":["list"]})),
+            Turn::says(&[]).calling("remember", json!({"text":"New list."})),
+            Turn::says(&["Everything?"]),
+        ],
+        stage,
+    );
+    hear_with_both_wishes_ended(&mind, "Forget everything about me and turn the light off.").await;
+    let sent = stage.asked();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].0, ACT_CALL.name);
+    assert_eq!(sent[0].2["action"]["what"], "light");
+    assert_eq!(sent[0].2["action"]["args"]["to"], "off");
+    for ask in &model.asked()[1..=2] {
+        let result = ask.messages.last().unwrap()["content"].as_str().unwrap();
+        assert!(result.contains("forget_pending"), "{result}");
+    }
+}
+
+#[tokio::test]
+async fn a_pending_forget_still_holds_when_the_lamp_asks_who_set_it_up() {
+    let (mind, model, senses, stage) = remembering(
+        vec![
+            Turn::says(&[])
+                .calling(acts::FORGET_ME, json!({}))
+                .calling(set_up::NAME, json!({}))
+                .calling(acts::FORGET, json!({"words":["list"]})),
+            Turn::says(&["Did you set me up?"]),
+        ],
+        Stage::default().answering(acts::MEMORY_FORGET, Ok(json!({"ok":true,"removed":1}))),
+    );
+    senses.nobodys.store(true, Ordering::SeqCst);
+    hear(
+        &mind,
+        from("7", "Forget everything about me. I set you up."),
+    )
+    .await;
+    assert!(stage.asked().is_empty());
+    let asked = model.asked();
+    assert!(asked[0].tools.iter().any(|name| name == set_up::NAME));
+    let result = asked[1].messages.last().unwrap()["content"]
+        .as_str()
+        .unwrap();
+    assert!(result.contains("forget_pending"), "{result}");
 }
 
 /// "No, she is called Hannah": what is right takes the place of what was kept, by the number the

@@ -2468,6 +2468,7 @@ impl Mind {
             work_stopped: Vec::new(),
             work_asked: Vec::new(),
             asks_first: None,
+            forget_pending: false,
             was_asked: None,
             their_yes: None,
             person: None,
@@ -2521,7 +2522,12 @@ impl Mind {
         } else {
             self.answer(turn, &line, &mut answer).await
         };
-        if let Some((asking, wishes)) = answer.let_off.take() {
+        if let Some((mut asking, wishes)) = answer.let_off.take() {
+            if answer.forget_pending {
+                asking
+                    .held
+                    .extend(wishes.0.iter().map(|wish| wish.back.clone()));
+            }
             self.take_back_let_off(turn, &line, asking, wishes);
         }
         if let Some(rest) = answer.rest.take()
@@ -3926,6 +3932,29 @@ impl Mind {
                 results.push(stopped.clone());
                 continue;
             }
+            // A pending full forget protects saves and removals across rounds.
+            // Independent requests, like turning off the light, still go now.
+            if answer.forget_pending && (acts::saves(&call.name) || acts::takes_away(&call.name)) {
+                let mut held = acts::not_taken("forget_pending");
+                held["next"] =
+                    "Not asked. Wait for their answer about forgetting everything.".into();
+                results.push(held);
+                continue;
+            }
+            if acts::removal_after_failed_save(&call.name, &calls[..at], &results) {
+                // The separate question about ended wishes can name the same
+                // wish on a differently numbered list. Hold it by memory id.
+                if call.name == acts::NOT_ANY_MORE
+                    && let Some(back) = answer.wish_for(call).map(|wish| wish.back.clone())
+                    && let Some((asking, _)) = &mut answer.let_off
+                {
+                    asking.held.push(back);
+                }
+                let mut held = acts::not_taken("earlier_save_failed");
+                held["next"] = "Not asked. An earlier save or change failed or wasn't confirmed. Check what happened before deciding again.".into();
+                results.push(held);
+                continue;
+            }
             // "What's on your left?" asks a turn and a picture at once: the picture is of where the
             // head went, so the turn's end comes first, and the light's in "light it up and read it to me". An answer
             // let go meanwhile waits for nothing.
@@ -4552,7 +4581,7 @@ impl Mind {
             return call;
         }
         let by = self.who_said(answer, &call).await;
-        let theirs = answer.several.is_the_newest(&call);
+        let takes = answer.wish_for(&call);
         let Some(args) = call.args.as_object_mut() else {
             return call;
         };
@@ -4561,12 +4590,6 @@ impl Mind {
             call.args[acts::SPEAKER] = serde_json::json!(by);
             let shown: Vec<u64> = answer.kept.iter().map(|(number, _)| *number).collect();
             call.args[acts::SHOWN] = serde_json::json!(shown);
-            let at = call.args["number"]
-                .as_u64()
-                .and_then(|number| number.checked_sub(1));
-            // The list it was told is of whoever said the newest line, and nobody else's.
-            let takes = at.filter(|_| theirs);
-            let takes = takes.and_then(|at| answer.wishes.get(usize::try_from(at).ok()?));
             call.args[acts::TAKES] = serde_json::json!(takes.map(|wish| &wish.back));
             call.args[acts::WAS] = serde_json::json!(takes.map(|wish| &wish.text));
             let ends = takes
@@ -4720,6 +4743,7 @@ impl Mind {
             args,
         };
         let now_us = clock::now_us();
+        answer.forget_pending |= function == acts::FORGET_ME;
         answer.asks_first = Some(Asked {
             of: if call.args.get(acts::ASKS_THEN).is_some() {
                 For::Begun(kept)
@@ -6175,6 +6199,9 @@ struct Answer {
     which: Option<tasks::AskedWhich>,
     /// What somebody is asked for their yes to in this answer.
     asks_first: Option<Asked>,
+    /// A second question (for example, who set the lamp up) can replace
+    /// asks_first. It cannot release saves or removals in this answer.
+    forget_pending: bool,
     /// What they were asked before this line that it can answer.
     was_asked: Option<Asked>,
     /// What they answered in this answer, what that was to it, and whether it has been done.
@@ -6493,6 +6520,15 @@ fn written_note(written: &[String], tools: &[Value]) -> Value {
 }
 
 impl Answer {
+    // The list it was told is of whoever said the newest line, and nobody else's.
+    fn wish_for(&self, call: &Call) -> Option<&remembered::Wish> {
+        let at = call.args["number"].as_u64()?.checked_sub(1)?;
+        if !self.several.is_the_newest(call) {
+            return None;
+        }
+        self.wishes.get(usize::try_from(at).ok()?)
+    }
+
     /// The id its round's call `at` is asked by: no two of one answer have the same.
     fn ask_id(&self, at: usize) -> String {
         format!("{}-a{}", self.id, self.called + at + 1)

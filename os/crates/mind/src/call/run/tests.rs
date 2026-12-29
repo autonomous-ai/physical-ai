@@ -1342,7 +1342,47 @@ async fn a_stop_over_a_line_of_its_own_is_one_until_that_line_is_over() {
     assert!(after.over.is_empty());
 }
 
-/// The talker's model has the line while the other one still thinks whom it was said to.
+/// Out of nothing, with no talk open and no name in it, a line is for somebody else nine times in ten: no answer is begun to it, at its pause
+/// or at its end. Is it for the lamp all the same, the answer begins with the yes, at the pause as ever, and once. Called by its name it is begun
+/// at once, before anybody has said whom it is for.
+#[tokio::test]
+async fn an_answer_is_begun_ahead_only_where_the_lamp_may_be_meant() {
+    for (name, words, word, after_ms, asks) in [
+        ("ahead-person", "what time is it?", "person", 0, 0),
+        ("ahead-lamp", "what time is it?", "lamp", 400, 1),
+        ("ahead-named", "Hey Lamp, what time is it?", "lamp", 0, 1),
+    ] {
+        let model = Arc::new(AtAPause {
+            to_whom: Scripted::new(vec![
+                Turn::says(&[&word[..2], &word[2..]])
+                    .every(Duration::from_millis(200));
+                2
+            ]),
+            finished: Scripted::new(vec![Turn::says(&["done"])]),
+        });
+        let talker = Scripted::new(vec![Turn::says(&["Half past nine."]); 2]);
+        let mut lamp = Lamp::with_talker(name, Some(model.clone()), Some(talker.clone()));
+        let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+        lamp.room();
+        let began = Instant::now();
+        let until_us = pause_with(&mut lamp, "l-1", None, words);
+        if asks > 0 {
+            talk_begun(&talker).await;
+            let took = began.elapsed();
+            assert!(took >= Duration::from_millis(after_ms), "{name}: {took:?}");
+        }
+        wait_for_pause(&mut pauses, until_us).await;
+        let over = json!({"line": "l-1", "final": true, "called": {"open": false, "why": null},
+            "who": null, "start_us": until_us - 900_000, "words": words});
+        lamp.lines.publish_json(monotonic_us(), &over).unwrap();
+        let open = lamp.settled("l-1").await.called.open;
+        assert_eq!(open, asks > 0, "{name}");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(talker.asked().len(), asks, "{name}");
+    }
+}
+
+/// The talker's model has the line while the other one still thinks whom it was said to, where a talk with the lamp is open.
 #[tokio::test]
 async fn the_talk_begins_beside_the_question() {
     let question = Scripted::new(vec![
@@ -1350,7 +1390,7 @@ async fn the_talk_begins_beside_the_question() {
     ]);
     let talker = Scripted::new(vec![Turn::says(&["Here you go."])]);
     let mut lamp = Lamp::with_talker("beside", Some(question.clone()), Some(talker.clone()));
-    lamp.room();
+    lamp.room_in_a_talk(None, true);
     lamp.says("l-1", "Can you pass me that?");
     talk_begun(&talker).await;
     let called = lamp.settled("l-1").await.called;
@@ -1521,7 +1561,7 @@ async fn a_mute_ends_the_question_and_the_talk_beside_it() {
         speech.publish_json(at, &may).unwrap();
     };
     say(true);
-    lamp.room();
+    lamp.room_in_a_talk(None, true);
     lamp.says("l-1", "Where are my keys?");
     talk_begun(&talker).await;
     let muted = Instant::now();

@@ -1193,6 +1193,39 @@ pub(crate) fn keeps(name: &str) -> bool {
     ["remember", CORRECT].contains(&name) || is_a_wish(name)
 }
 
+pub(crate) fn takes_away(name: &str) -> bool {
+    matches!(
+        name,
+        FORGET
+            | FORGET_ME
+            | NOT_ANY_MORE
+            | FORGET_FACE
+            | "cancel_reminder"
+            | pai_schedule::tools::SKIP
+            | crate::tasks::REMOVE_SKILL
+    )
+}
+
+pub(crate) fn saves(name: &str) -> bool {
+    use pai_schedule::tools::{LIST, is_tool};
+    (keeps(name) && name != NOT_ANY_MORE)
+        || matches!(
+            name,
+            SET_SETTING | REMEMBER_FACE | KEEP_PHOTO_FACE | crate::tasks::MAKE_SKILL
+        )
+        || (is_tool(name) && name != LIST && !takes_away(name))
+}
+
+/// The model wrote the whole round before seeing any results. Don't remove the old
+/// thing behind a failed save. After it sees what happened it can ask again.
+pub(crate) fn removal_after_failed_save(name: &str, calls: &[Call], results: &[Value]) -> bool {
+    takes_away(name)
+        && calls
+            .iter()
+            .zip(results)
+            .any(|(call, result)| saves(&call.name) && result["ok"] != true)
+}
+
 /// Whether `name` keeps, or takes back, what a person asks of the lamp from then on.
 pub(crate) fn is_a_wish(name: &str) -> bool {
     [FROM_NOW_ON, REMIND_WHEN, NOT_ANY_MORE].contains(&name)
@@ -1787,8 +1820,8 @@ pub(crate) fn act_with_reader(
             if when.is_none() && call.args[OLD_WAITS] == true {
                 let mut said = not_taken("when_is_missing");
                 said["next"] = format!(
-                    "it was to be done once, when something happens: take it back with {NOT_ANY_MORE}, and set it \
-                     as it is now with {REMIND_WHEN}"
+                    "it was to be done once, when something happens: set the new one with {REMIND_WHEN} first, \
+                     then take the old one back with {NOT_ANY_MORE}"
                 )
                 .into();
                 return (None, said);
