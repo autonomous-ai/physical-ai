@@ -17,6 +17,7 @@ Prints numbers alone, never a word. What a thought is, and when two are the same
 **Set before the run,** over fifty repeats and more: a stock if there are at least three quarters as many far as near. Else one of the three, if it holds for at least half of the repeats and one and a half times as often as chance, the one furthest above chance.
 None: **we don't know yet.**
 **Its own, or the room's?** (Reviewer 5, 8196546602.) Print 3439 had 15 of 100 the same as one half an hour earlier, 23 near by. Half an hour later it's still the same desk. So the same is asked of ten minutes that lie **two hours** back. Set before that run: at least 12 of 100 there, and it's a stock; under 8, it's the room; between them, neither. It wants four hours and more.
+**By how many words** a thought has that say something (Reviewer 5, 8196833593): two of two or three words are soon the same. Set before the run: if thoughts of two or three such words make at least half of the repeats and the longer ones are new in 90 of 100, it isn't that it thinks the same so often but that it says so little.
 *It can't say* whether the room had changed: the pictures aren't kept, only what it wrote of them."""
 import bisect
 import collections
@@ -32,7 +33,7 @@ import tempfile
 import what_it_sees as sees
 from what_it_sees import with_me
 
-BACK, AGAINST, FAR, FARTHER = (5, 20, 60), (10, 30, 100, None), 30 * 60_000, 120 * 60_000
+BACK, AGAINST, FAR, FARTHER, LONG = (5, 20, 60), (10, 30, 100, None), 30 * 60_000, 120 * 60_000, ((2, 3), (4, 5), (6, 99))
 STAYS, COPIES, SAME_IN, STOCK, UNKNOWN = "it stays with a thing", "it copies", "the same goes in", "a stock of its own", "we don't know yet"
 CAUSES = (STAYS, COPIES, SAME_IN)
 Thought = collections.namedtuple("Thought", "at words plain before notes saw")
@@ -92,6 +93,9 @@ def count(found):
             start += 1
         late = past[start:]
         same = [n for n, before in enumerate(reversed(late), 1) if sees.alike(one.words, before.words)]
+        size = next(size for size in LONG if min(len(one.words), 99) <= size[1])
+        against[size, "of"] += 1
+        against[size, "same"] += bool(same)
         for most in AGAINST:
             against[most] += bool(same) and (most is None or same[0] <= most)
         if same:
@@ -131,6 +135,14 @@ def tell(repeats, of, against, far):
     print(f"\nIn the middle there were {sorted(row[3] for row in repeats)[n // 2]} thoughts in those ten minutes.\n\n| held against the last | the same | new, of 100 |\n|---|---:|---:|")
     for most in AGAINST:
         print(f"| {most or 'ten minutes'} | {against[most]} of {of} | {100 * (of - against[most]) / of:.0f} |")
+    print("\n| a thought of so many words that say something | thoughts | the same as one of the last ten minutes | new, of 100 |\n|---|---:|---:|---:|")
+    for size in LONG:
+        many, same = against[size, "of"], against[size, "same"]
+        if many:
+            print(f"| {size[0]} {'and more' if size[1] == 99 else f'or {size[1]}'} | {many} | {same} | {100 * (many - same) / many:.0f} |")
+    longer = [sum(against[size, what] for size in LONG[1:]) for what in ("of", "same")]
+    if n >= 50 and longer[0] >= 50:
+        print(f"\n- short ones: **{'it says so little' if 2 * against[LONG[0], 'same'] >= n and 10 * longer[1] <= longer[0] else 'no cause by this bar'}**")
     print("\n| held against as many thoughts of ten minutes that lie | thoughts | the same as one there | as one near by |\n|---|---:|---:|---:|")
     for back, name in ((FAR, "half an hour back"), (FARTHER, "two hours back")):
         many = far[back, "of"]
@@ -176,6 +188,13 @@ def test():
     # It stays with a thing for four minutes, and has the same thoughts of it.
     stays = [(new(n // 48 * 100 + n % 12, "c") if n % 3 == 0 else new(n), f"thing, {word(n // 48)}cup.", "nothing", new(n, "s")) for n in many]
     assert tell(*day(stays)) == STAYS
+    # Half of them two everyday words, the others long and its own.
+    few, picks = ("nice cup", "quiet room", "they type", "red cup", "grey sky", "good chair"), random.Random(9).choices(range(6), k=len(many))
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        tell(*day([(few[picks[n]] if n % 2 else new(n), "still", "nothing", new(n, "s")) for n in many]))
+        tell(*day([(new(picks[n], "f") if n % 2 else new(n), "still", "nothing", new(n, "s")) for n in many]))
+    assert re.findall(r"short ones: \*\*([^*]*)", out.getvalue()) == ["it says so little", "no cause by this bar"], out.getvalue()
     # Two hours back: favourites are there all day; what one thinks of a desk goes with the desk, which another takes the place of each hour.
     long, picks = range(1_800), random.Random(8).choices(range(40), k=1_800)
     for lamp, says in ((lambda n: new(picks[n], "f"), "- two hours back: **a stock"), (lambda n: new(n // 720 * 100 + picks[n], "f"), "- two hours back: **the room")):
