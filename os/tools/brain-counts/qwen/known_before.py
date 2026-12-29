@@ -2,12 +2,17 @@
 """The server needn't read a beginning anew that it had in the ask before. On the lamp it never knows one of a thought, 0 of 1,038, and nearly always one of its small questions (Reviewer 4, 29 Dec, from the journal). Do the pictures switch that off?
 
     URL=… KEY=… python3 -B known_before.py [--rounds 6]     # six ways in turns: 37 calls, a minute or two, on a Mac (`sips`)
+    URL=… KEY=… python3 -B known_before.py --blocks [--rounds 6]     # seven ways, each six times in a row: 42 calls, a minute or two
     python3 -B known_before.py --test
 
 A thought's opening (this checkout's lines, twice over, some 9,000 tokens as on the lamp), the same in every ask; behind it a moment that is new each time.
 - `words`: no picture · `one`: the newest, 800 wide · `ten`: nine of 320 and the newest · `apart`: as `ten`, the pictures in a message of their own behind the moment · `first`: as `one`, the picture before the moment's words · `after`: `words` right behind an ask with pictures
 Printed: the tokens it says it knew from before (`cached_tokens`), and the seconds to the first word and to the whole.
-**Set before any run:** `words` knows more than half of its tokens in 5 of 6, else this count shows nothing. Then, if `one` and `ten` know none: the pictures switch it off, and a thought is only as quick as an ask without them if it carries none. If they do know it, it's what the lamp sends or how, and that is looked for there."""
+**Set before any run:** `words` knows more than half of its tokens in 5 of 6, else this count shows nothing. Then, if `one` and `ten` know none: the pictures switch it off, and a thought is only as quick as an ask without them if it carries none. If they do know it, it's what the lamp sends or how, and that is looked for there.
+**Read, 29 Dec 08:20:** with pictures 0 known in 24 of 24; without, it didn't tell. So the count shows nothing by itself: first word 0.57 s without, 1.03 with one, 1.28 with ten.
+`--blocks`: each way six times in a row, so nothing else comes between, and with asks that must be known if anything is: `same` the very same ask again, without a picture; `same one` the very same with one; `question` a short
+question behind the opening, as its small ones are on the lamp. And once for each way all that the server tells of its count, by its names.
+**Set before that run:** `same` or `question` known in 4 of 6 or, where it doesn't tell, its first word a third sooner than its own first ask → the server remembers without pictures. `same one` known in none, and no sooner than its own first → pictures switch it off."""
 import argparse
 import base64
 import collections
@@ -24,9 +29,15 @@ import how_large
 from how_large import pictures, with_me
 
 WAYS = ("words", "one", "ten", "apart", "first", "after")
+BLOCKS = ("words", "same", "question", "one", "same one", "ten", "same ten")
+TOLD = {}
 
 
 def asked(way, n, made):
+    if way.startswith("same"):
+        return asked(way.partition(" ")[2] or "words", 1_000, made)
+    if way == "question":
+        return [asked("words", n, made)[0], {"role": "user", "content": f"Is {n} more than ten? Answer yes or no."}]
     texts = with_me.texts(with_me.LAMP / "thought")
     opening = texts["character"] + "\n" + texts["steps"] + "\n\n" + texts["manners"] + "\n\n" + texts["record"]
     words = {"type": "text", "text": f"A new moment (clock), number {n}.\nIt is 14:{n % 60:02d} on Tuesday.\nNothing heard or happened since your last step ({n} s ago)."}
@@ -56,8 +67,32 @@ def call(messages):
                 usage = piece.get("usage") or usage
                 if first is None and any((one.get("delta") or {}).get("content") for one in piece.get("choices") or []):
                     first = time.monotonic() - began
+    TOLD["last"] = json.dumps(usage, sort_keys=True)
     known = usage.get("prompt_cache_hit_tokens", (usage.get("prompt_tokens_details") or {}).get("cached_tokens"))
     return usage.get("prompt_tokens", 0), known, first or 0.0, time.monotonic() - began
+
+
+def blocks(made, rounds, ask=call):
+    print("| | tokens in | known from before, each | first word, s, each | the whole, s, each |\n|---|---:|---|---|---|")
+    out, told, n = {}, {}, 0
+    for way in BLOCKS:
+        its = []
+        for _ in range(rounds):
+            n += 1
+            try:
+                its.append(ask(asked(way, n, made)))
+            except (OSError, ValueError) as why:
+                print(f"call failed: {way} {type(why).__name__} {getattr(why, 'code', '')}: this way ends", flush=True)
+                if isinstance(why, urllib.error.HTTPError) and why.code < 500:
+                    return out
+                break
+        out[way], told[way] = its, TOLD.get("last")
+        if its:
+            print(f"| {way} | {its[0][0]} | {' '.join('-' if one[1] is None else str(one[1]) for one in its)} | {' '.join(f'{one[2]:.2f}' for one in its)} | {' '.join(f'{one[3]:.2f}' for one in its)} |", flush=True)
+    print("\nWhat it told of the last of each:")
+    for way, words in told.items():
+        print(f"- {way}: {words}")
+    return out
 
 
 def run(made, rounds, ask=call):
@@ -88,6 +123,7 @@ def run(made, rounds, ask=call):
 def main():
     given = argparse.ArgumentParser()
     given.add_argument("--rounds", type=int, default=6)
+    given.add_argument("--blocks", action="store_true")
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
     if given.test:
@@ -96,13 +132,15 @@ def main():
         assert asked("words", 1, made)[0] == asked("ten", 2, made)[0] and asked("words", 1, made)[1] != asked("words", 2, made)[1]
         out = run(made, 2, lambda messages: (9_000, 8_000 if isinstance(messages[-1]["content"], str) else 0, 0.4, 1.0))
         assert out == {"words": 2, "one": 0, "ten": 0, "apart": 0, "first": 0, "after": 2}, out
+        got = blocks(made, 2, lambda messages: (9_000, None, 0.4, 1.0))
+        assert list(got) == list(BLOCKS) and asked("same one", 1, made) == asked("same one", 2, made) and asked("question", 1, made)[0] == asked("one", 1, made)[0], got
         return print("ok")
     photos = [one for one in json.loads((how_large.HERE.parents[1] / "see-count/questions.json").read_text(encoding="utf-8")) if one["kind"] == "doing" and one["people"]]
     folder = pathlib.Path(tempfile.mkdtemp(prefix="known-before-"))
     made = [{size: base64.b64encode(pictures.as_the_lamp_sees(one, folder, longest=size)[0]).decode() for size in (320, 800)} for one in photos]
     if not os.environ.get("KEY"):
         sys.exit("ended before the first call: KEY is not set")
-    return run(made, given.rounds)
+    return blocks(made, given.rounds) if given.blocks else run(made, given.rounds)
 
 
 if __name__ == "__main__":
