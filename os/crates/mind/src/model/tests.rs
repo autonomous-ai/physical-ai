@@ -462,6 +462,34 @@ async fn door_that_refuses() -> (u16, Arc<AtomicUsize>, Arc<AtomicBool>) {
     (port, asks, refuses)
 }
 
+/// Refused at first: the next answer is waited for past each refusal, and is there with the first one that is none.
+#[tokio::test]
+async fn the_next_answer_is_the_first_that_is_no_refusal() {
+    let (port, asks, refuses) = door_that_refuses().await;
+    let model = over_http2(port);
+    let mut answer = std::pin::pin!(model.next_answer());
+    assert!(matches!(
+        all(ask(&model, WORDS)).await[..],
+        [Piece::Failed(_)]
+    ));
+    let soon = Duration::from_millis(50);
+    assert!(tokio::time::timeout(soon, &mut answer).await.is_err());
+    refuses.store(false, Ordering::SeqCst);
+    // One of its clones, as each question has its own. Out, it asks by itself whether it is back.
+    let clone = model.clone();
+    let mut said = all(ask(&clone, WORDS)).await;
+    let by = std::time::Instant::now() + Duration::from_secs(10);
+    while said != whole() {
+        assert!(std::time::Instant::now() < by, "{said:?}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        said = all(ask(&clone, WORDS)).await;
+    }
+    tokio::time::timeout(Duration::from_secs(5), answer)
+        .await
+        .expect("it answers by now");
+    assert!(asks.load(Ordering::SeqCst) >= 2);
+}
+
 /// Until `there`, for as long as a test may take.
 async fn until(there: impl Fn() -> bool) {
     let by = std::time::Instant::now() + Duration::from_secs(10);

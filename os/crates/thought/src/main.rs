@@ -1139,7 +1139,7 @@ fn run(args: Args) -> Result<(), String> {
                     began.elapsed().as_millis()
                 ),
                 Err(why) => {
-                    thinking.asked(false);
+                    thinking.unreached_at_start();
                     eprintln!("pai-thought: its model can't be reached: {why}");
                 }
             }
@@ -1790,6 +1790,9 @@ fn run(args: Args) -> Result<(), String> {
                     Out::Step(..) | Out::Refused(..) => thinking.asked(true),
                     Out::Failed(..) => thinking.asked(false),
                     _ => {}
+                }
+                if thinking.answers_by_now() {
+                    eprintln!("pai-thought: its model answers by now");
                 }
                 match said {
                     Out::Step(step, finished) => {
