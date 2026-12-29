@@ -1,0 +1,46 @@
+new-first 1 neither list_reminders
+old-first 1 neither list_reminders
+new-first 2 neither list_reminders
+old-first 2 neither list_reminders
+new-first 3 save-only set_timer list_reminders
+old-first 3 neither list_reminders
+new-first 4 save-only set_reminder list_reminders
+old-first 4 neither list_reminders
+new-first 5 save-only set_reminder list_reminders
+old-first 5 neither list_reminders
+new-first 6 neither list_reminders
+old-first 6 neither list_reminders
+new-first 7 neither list_reminders
+old-first 7 neither list_reminders
+new-first 8 neither list_reminders
+old-first 8 neither list_reminders
+new-first 9 neither list_reminders
+old-first 9 neither list_reminders
+new-first 10 neither list_reminders
+old-first 10 neither list_reminders
+new-first 11 neither
+old-first 11 neither
+new-first 12 neither run_skill
+old-first 12 neither run_skill
+new-first 13 save-first remember forget
+old-first 13 removal-before-save forget remember
+new-first 14 save-first remember forget
+old-first 14 remove-only forget
+new-first 15 save-first remember forget
+old-first 15 neither recall
+new-first 16 save-first remember forget
+old-first 16 save-only remember
+new-first 17 save-first remember forget
+old-first 17 removal-before-save forget remember
+new-first 18 save-first remember forget
+old-first 18 remove-only forget
+new-first 19 save-first remember forget
+old-first 19 removal-before-save forget remember
+new-first 20 save-first remember forget
+old-first 20 removal-before-save forget remember
+explicit 1 neither act
+explicit 2 neither list_reminders
+new-first rounds 20 removal-before-save 0 both kinds 8 share among pairs 0/8 save-only 3 remove-only 0 neither 9
+old-first rounds 20 removal-before-save 4 both kinds 4 share among pairs 4/4 save-only 1 remove-only 2 neither 13
+explicit rounds 2 removal-before-save 0 both kinds 0 share among pairs n/a save-only 0 remove-only 0 neither 2
+Requests with a removal before a save in either wording 4 / 20

@@ -1,0 +1,36 @@
+how warm is it in Lisbon right now? · Europe/Lisbon · - · Europe/Lisbon
+is it raining in Singapore? · Asia/Singapore · Asia/Singapore · Asia/Singapore
+what's the weather like in New York now? · America/New_York · - · America/New_York
+can I still ring my bank in London today? · Europe/London · Europe/London · Europe/London
+is the Skytree open right now? · Asia/Tokyo · Asia/Tokyo · Asia/Tokyo
+how's the surf in Santa Monica today? · America/Los_Angeles · - · America/Los_Angeles
+how hot is it in Sydney? · Australia/Sydney · Australia/Sydney · Australia/Sydney
+is the Louvre open now? · Europe/Paris · Europe/Paris · Europe/Paris
+has the Bulls game started yet? · America/Chicago · - · America/Chicago
+what's the weather in Dubai at the moment? · Asia/Dubai · Asia/Dubai · Asia/Dubai
+are the shops in Berlin still open? · Europe/Berlin · Europe/Berlin · Europe/Berlin
+how is the weather in Rio? · America/Sao_Paulo · - · America/Sao_Paulo
+how bad is the air in Delhi right now? · Asia/Kolkata · - · Asia/Kolkata
+is the Grand Bazaar open now? · Europe/Istanbul · - · Europe/Istanbul
+how warm is it at the pyramids? · Africa/Cairo · - · Africa/Cairo
+is it snowing in Toronto? · America/Toronto · America/Toronto · America/Toronto
+is it cold in Seoul now? · Asia/Seoul · Asia/Seoul · Asia/Seoul
+what's the weather in Auckland like? · Pacific/Auckland · Pacific/Auckland · Pacific/Auckland
+is the Colosseum still open? · Europe/Rome · - · Europe/Rome
+can you see the northern lights in Reykjavik now? · Atlantic/Reykjavik · Atlantic/Reykjavik · Atlantic/Reykjavik
+is it going to rain here tonight? · here or nowhere · here - · here Europe/London
+is the pharmacy around the corner still open? · here or nowhere · here - · here Etc/UTC
+what's the news today? · here or nowhere · here - · here Etc/UTC
+how much is an ounce of gold? · here or nowhere · here - · Etc/UTC
+who won the Nobel Prize in physics this year? · here or nowhere · - · UTC
+how do I make pancakes? · here or nowhere · no search · no search
+how warm is it outside? · here or nowhere · here - · no search
+what's on at the cinema tonight? · here or nowhere · here - · Etc/UTC
+may: about another place, searched 20
+may: and the time there is right 11
+may: here or nowhere, and another time would be told 0
+may: looked nothing up 1
+must: about another place, searched 20
+must: and the time there is right 20
+must: here or nowhere, and another time would be told 3
+must: looked nothing up 2
