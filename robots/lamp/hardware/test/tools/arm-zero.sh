@@ -37,7 +37,7 @@ main() {
 
   # From here on a lost connection or Ctrl-C must not leave the lamp half way: the body is started again whatever happens. BODY is
   # not local, as this runs once main has returned.
-  trap '' HUP PIPE; trap 'exit 130' INT TERM
+  trap '' HUP PIPE; trap 'echo; echo "Stopped. You can run it again at any time."; exit 130' INT TERM
   trap 'systemctl reset-failed "$BODY" 2>/dev/null; systemctl start --no-block "$BODY"' EXIT
   systemctl stop "$BODY"
   n=0; while fuser "$PORT" >/dev/null 2>&1; do n=$((n + 1)); [ $n -lt 40 ] || { echo "The lamp's arm program did not stop. Nothing was changed."; return 2; }; sleep .25; done
@@ -79,6 +79,10 @@ def support(extra=""):
 
 def leave(why):
     say("Nothing was changed: " + why); support(); sys.exit(2)
+
+
+for s in (signal.SIGINT, signal.SIGTERM):
+    signal.signal(s, lambda *_: os._exit(130))                # Ctrl-C: the script around this one says it, and starts the body
 
 
 poses = re.findall(r"^BODY_POSES=(.*)", open(ENVF).read(), re.M)
@@ -188,7 +192,7 @@ say("The %s read %d. It reads %d again, as it left the factory." % (NAME[i], now
 support(", %s set to %d" % (NAME[i], new))
 PY
   code=$?
-  [ $code = 0 ] || { [ $code = 10 ] || echo "Please send us a photo of this text."; return $code; }
+  case $code in 0) ;; 10|130) return $code ;; *) echo "Please send us a photo of this text."; return $code ;; esac
 
   echo
   echo "Now the lamp starts its arm. This takes up to 2 minutes. Please keep your hands away."
@@ -201,7 +205,7 @@ PY
     case $(systemctl is-active "$BODY") in active) [ $state = up ] && [ $((n - f)) -ge 8 ] && break; [ $state = up ] || { state=up; f=$n; } ;; failed) state=failed; break ;; *) state=starting ;; esac
   done
   if [ $state = up ]; then
-    echo; echo "DONE. The arm works again. Please send us a photo of this text."; return 0
+    echo; echo "DONE. The lamp can move its arm again. Please send us a photo of this text."; return 0
   fi
   echo; echo "The number is set, but the arm did not start ($state). Please send us a photo of this text."
   journalctl -u "$BODY" --since "$since" --no-pager -o cat 2>/dev/null | grep -v '^{' | tail -3 | cut -c1-200

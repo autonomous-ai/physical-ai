@@ -147,7 +147,7 @@ for k in ("arm raised 10 degrees", "arm raised 90 degrees, reads folded", "elbow
     check(f"{k}: nothing changed, the body started again", untouched(R[k]), R[k])
 for k in ("the owner says no", "no keyboard", "an update under way"):
     check(f"{k}: nothing changed, the body not even stopped", untouched(R[k], False) and "stop pai-body" not in R[k]["calls"] and R[k]["bus"].writes == [], R[k])
-r = R["Ctrl-C while it looks"]; check("Ctrl-C while it looks: nothing written, the body started again", r["eeprom"] == [] and r["bus"].zero == ZERO and r["code"] != 0 and "start --no-block pai-body" in r["calls"] and "DONE" not in r["out"], r)
+r = R["Ctrl-C while it looks"]; check("Ctrl-C while it looks: nothing written, the body started again", r["eeprom"] == [] and r["bus"].zero == ZERO and r["code"] != 0 and "start --no-block pai-body" in r["calls"] and r["out"].count("Stopped. You can run it again") == 1 and "Traceback" not in r["out"] and "DONE" not in r["out"], r)
 r = R["the servo keeps its old number"]; check("a number that isn't taken: said so, the old one still there", r["code"] == 3 and r["bus"].zero == ZERO and "its old one" in r["out"] and "DONE" not in r["out"] and "start --no-block pai-body" in r["calls"], r)
 r = R["the body still waits"]; check("the body still waits for a hand: not DONE", r["code"] == 4 and "DONE" not in r["out"] and "did not start (waits)" in r["out"], r)
 r = R["the body fails"]; check("the body fails: not DONE", r["code"] == 4 and "DONE" not in r["out"] and "did not start (failed)" in r["out"], r)
