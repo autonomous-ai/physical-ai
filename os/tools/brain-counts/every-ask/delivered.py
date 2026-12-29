@@ -14,7 +14,9 @@ What a record can say, and what it can't:
   `act/turns` have a hole just there, or where the record had not begun or was over: whether it was told can't be said then.
 - `world/state` and `schedule/due` are kept: each says all there is, the newest counts, and it is said again each second. So the longest time without one is told. Who reads them says nothing of it; of them only FILE knows.
 
-By what went on (Results on #13165: six kinds for each topic, one with fewer than ten cases counts nothing). A case is a message: while the lamp danced
+By what went on (Results on #13165: six kinds for each topic, one with fewer than ten occasions counts nothing, by the PM: ten messages
+of one talk are one talk. An occasion of talking or of dancing is a new one where that has not been for a minute; in the quiet it is a stretch of ten minutes; a beginning
+anew is one by itself). What the share is of is a message: while the lamp danced
 (an act or a skill with "dance" or "music" in its name), else while somebody talked (a line open, or the lamp's own words), else in the quiet. It is right if it is
 there, and, of an ask, if `pai-act` told of it within 0.2 s or the record has a hole there. A missing one counts where the one before it was. A writer begun anew is
 a case, right if its number 1 is there. A reader begun anew shows only for `act/request`, as `pai-act` tells on `act/turns` of each it has read. It is right if every ask between the last word
@@ -33,7 +35,7 @@ IN_TIME_S = 0.2
 FAIR_S = 2.0  # What was sent so shortly before the end may have been taken behind it.
 UNTOLD = {"stop"}  # `pai-act` passes over it on purpose.
 LINE_S = 0.3  # `hearing/turn` is said every 0.1 s while a line is open.
-ENOUGH = 10
+ENOUGH, APART_S, QUIET_S = 10, 60, 600
 READER = ("act/turns",)  # What a reader tells on of each it has read.
 TOUCH_S = 1.0  # `world/events` names no contact: a `touch` this long behind one is its.
 
@@ -151,9 +153,9 @@ class Going:
 
 
 def by_kind(topic, going, wrong):
-    """{kind: [right, cases]} of one topic. `wrong`: when each ask was said that is there and yet wasn't taken as it should be."""
-    out = collections.defaultdict(lambda: [0, 0])
-    seen_before = set()
+    """{kind: [right, cases, occasions]} of one topic. `wrong`: when each ask was said that is there and yet wasn't taken as it should be."""
+    out = collections.defaultdict(lambda: [0, 0, 0])
+    seen_before, times = set(), collections.defaultdict(list)
     for (name, source, boot), came in topic.numbers.items():
         at = dict(zip(came, topic.when[name, source, boot]))
         numbers = sorted(at)
@@ -161,11 +163,16 @@ def by_kind(topic, going, wrong):
             if (source, boot, a) in seen_before:
                 continue
             seen_before.add((source, boot, a))
-            kind = out[going.at(at[a])]
+            what = going.at(at[a])
+            times[what].append(at[a])
+            kind = out[what]
             kind[0] += 1
             kind[1] += b - a if b else 1
     for seen in wrong:
         out[going.at(seen)][0] -= 1
+    for what, its in times.items():
+        its.sort()
+        out[what][2] = len({at // QUIET_S for at in its}) if what == "quiet" else 1 + sum(b - a > APART_S for a, b in zip(its, its[1:]))
     first = {}  # {source: {boot: (when, number)}}
     for (name, source, boot), came in topic.numbers.items():
         its = min(zip(topic.when[name, source, boot], came))
@@ -174,18 +181,20 @@ def by_kind(topic, going, wrong):
     for boots in first.values():
         for _, number in sorted(boots.values())[1:]:
             out["writer begun anew"][1] += 1
+            out["writer begun anew"][2] += 1
             out["writer begun anew"][0] += number == 1
     return out
 
 
 def anew(told_by, sent):
-    """[right, cases] of a reader's beginnings. `told_by`: {boot: [when it told of something, ...]}, `sent`: [(when, whether anybody told of it)]."""
+    """[right, cases, occasions] of a reader's beginnings. `told_by`: {boot: [when it told of something, ...]}, `sent`: [(when, whether anybody told of it)]."""
     spans = sorted((min(its), max(its)) for its in told_by.values() if its)
-    out = [0, 0]
+    out = [0, 0, 0]
     for (_, last), (first, _) in zip(spans, spans[1:]):
         between = [told for at, told in sent if last < at <= first]
         out[0] += all(between)
         out[1] += 1
+        out[2] += 1
     return out
 
 
@@ -304,7 +313,7 @@ def main(args):
              and (told[ask]["act/turns"] - one[1] > IN_TIME_S * 1e6 if "act/turns" in told.get(ask, {}) else ask not in told and record_is_whole(turns, one[3], one[1]))]
     longest = max((b - a for a, b in every_ask.joined([[min(its), max(its)] for its in recorded_spans(topics).values()])), default=0)
     heard = {"act/request": ("act/turns", [(one[0], ask in told or one[2] in UNTOLD) for ask, one in fair.items()])}
-    print("\n## By what went on: right of all, and the share where there are ten and more\n\n| topic | " + " | ".join(KINDS) + " | eight hours on end | sum of the shares through six, times ten |\n|---|" + "---:|" * (len(KINDS) + 2))
+    print("\n## By what went on: right of all, and the share where there are ten occasions and more\n\n| topic | " + " | ".join(KINDS) + " | eight hours on end | sum of the shares through six, times ten |\n|---|" + "---:|" * (len(KINDS) + 2))
     for name in TOPICS:
         if name not in topics or name in thinned:
             print(f"| `{name}` | " + " | ".join("-" for _ in KINDS) + " | - | not to be told from this record |")
@@ -313,10 +322,10 @@ def main(args):
         if name in heard:
             its["reader begun anew"] = anew(going.readers[heard[name][0]], heard[name][1])
         for kind in KINDS:
-            right, cases = its.get(kind, (0, 0))
-            enough = cases >= ENOUGH
+            right, cases, occasions = its.get(kind, (0, 0, 0))
+            enough = occasions >= ENOUGH
             total += right / cases if enough else 0
-            cells.append("not in a record" if kind == "reader begun anew" and name not in heard else f"{right} of {cases}" + (f", {right / cases:.4f}" if enough else ", counts 0"))
+            cells.append("not in a record" if kind == "reader begun anew" and name not in heard else f"{right} of {cases}, {occasions} occasions" + (f", {right / cases:.4f}" if enough else ", counts 0"))
         print(f"| `{name}` | " + " | ".join(cells) + f" | {int(longest // 28800)}, the longest {longest / 3600:.1f} h, counts 0 | {10 * total / 6:.2f} |")
 
     left, late = list(felt), []

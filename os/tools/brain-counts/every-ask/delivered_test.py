@@ -116,25 +116,42 @@ class Delivered(unittest.TestCase):
         rows += [act(1, 32, "s", "started", "speech", "say"), act(2, 44, "s", "done", "speech", "say"), act(3, 45, "d", "started", "move", "act.dance_tango"), act(4, 60, "d", "done", "move", "act.dance_tango")]
         rows += [due(1, 70, "b2"), due(2, 71, "b2"), due(3, 80, "b3")]
         text = printed(rows)
-        self.assertIn("| `schedule/due` | 24 of 24, 1.0000 | 23 of 24, 0.9583 | 13 of 15, 0.8667 | 1 of 2, counts 0 | not in a record | 0, the longest 0.0 h, counts 0 | 4.71 |", text)
+        self.assertIn("| `schedule/due` | 24 of 24, 1 occasions, counts 0 | 23 of 24, 1 occasions, counts 0 | 13 of 15, 1 occasions, counts 0 | 1 of 2, 2 occasions, counts 0 | not in a record | 0, the longest 0.0 h, counts 0 | 0.00 |", text)
         self.assertIn("| `act/request` | - | - | - | - | - | - | not to be told from this record |", text)
         text = printed(rows, "--thinned", "schedule/due")
         self.assertIn("| `schedule/due` | schedule, 3 starts | thinned by the recorder |", text)
         self.assertIn("| `schedule/due` | - |", text)
 
+    def test_ten_occasions_make_a_kind_and_not_ten_messages(self):
+        line = lambda seq, after_s: said("hearing/turn", "hear", seq, after_s, {"line": "l", "state": "speaking"})
+        due = lambda seq, after_s: said("schedule/due", "schedule", seq, after_s, {})
+        # Twelve talks two minutes apart, three messages in each, one of them missing in the fourth; and as many talks half a minute apart are one.
+        for apart, told in ((120, "35 of 36, 12 occasions, 0.9722"), (30, "35 of 36, 1 occasions, counts 0")):
+            rows, seq = [], 0
+            for talk in range(12):
+                rows += [line(talk * 10 + n, talk * apart + n / 10) for n in range(10)]
+                for n in range(3):
+                    seq += 1
+                    if seq != 11:
+                        rows.append(due(seq, talk * apart + 0.2 + n / 10))
+            self.assertIn(f"| `schedule/due` | 0 of 0, 0 occasions, counts 0 | {told} |", printed(rows))
+        # In the quiet a stretch of ten minutes: 100 of them, and 90.
+        self.assertIn("| `schedule/due` | 101 of 101, 11 occasions, 1.0000 |", printed([due(n + 1, n * 60) for n in range(101)]))
+        self.assertIn("| `schedule/due` | 90 of 90, 9 occasions, counts 0 |", printed([due(n + 1, n * 60) for n in range(90)]))
+
     def test_an_ask_that_was_late_or_never_told_is_wrong_where_it_was_said(self):
         rows = [ask(n + 1, n, f"a{n}") for n in range(12)] + [turn(n + 1, n + (0.5 if n == 3 else 0.01), f"a{n}" if n != 5 else "other") for n in range(12)] + [world(1, 30)]
-        self.assertIn("| `act/request` | 10 of 12, 0.8333 |", printed(rows))
+        self.assertIn("| `act/request` | 10 of 12, 1 occasions, counts 0 |", printed(rows))
 
     def test_pai_act_begun_anew(self):
         late = lambda seq, after_s, ident, boot: said("act/turns", "act", seq, after_s, {"id": ident, "turn": "given"}, boot)
         asks = [ask(n + 1, n, f"a{n}") for n in range(12)]
         # Down from 4 to 8: what was asked meanwhile is told once it is back.
         rows = asks + [late(n + 1, n + 0.01, f"a{n}", "b1") for n in range(4)] + [late(n - 3, 8.01 + n / 100, f"a{n}", "b2") for n in range(4, 12)] + [world(1, 30)]
-        self.assertRegex(printed(rows), r"\| `act/request` \| [^|]* \| [^|]* \| [^|]* \| 0 of 0, counts 0 \| 1 of 1, counts 0 \|")
+        self.assertRegex(printed(rows), r"\| `act/request` \| [^|]* \| [^|]* \| [^|]* \| 0 of 0, 0 occasions, counts 0 \| 1 of 1, 1 occasions, counts 0 \|")
         # One of them never is.
         rows = [row for row in rows if not (row["header"]["topic"] == "act/turns" and row["header"]["boot"].endswith("b2") and row["header"]["seq"] == 2)]
-        self.assertRegex(printed(rows), r"\| 0 of 1, counts 0 \|")
+        self.assertRegex(printed(rows), r"\| 0 of 1, 1 occasions, counts 0 \|")
 
     def test_touches(self):
         touch = lambda seq, after_s, on=True: said("controls/touch", "controls", seq, after_s, {"enabled": on, "gesture": "tap"})
