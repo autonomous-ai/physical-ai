@@ -753,6 +753,8 @@ pub struct Fresh {
     pub called: Vec<(String, pai_msgs::Called)>,
     /// Where a settled line went (0.425). No words come on this wire.
     pub said_to: Vec<(String, pai_msgs::SaidTo)>,
+    /// The lines said by somebody who was turned to the lamp, by their ids.
+    pub faced_lines: Vec<String>,
     /// The lines among them that open with the lamp's own name, whatever word was written for it.
     pub named: Vec<String>,
     /// What became of lines said to the lamp, as `mind/decision` and `call/verdict` tell it.
@@ -2240,6 +2242,8 @@ pub struct Stream {
     /// itself, or while the line waits for its step.
     called: Vec<(String, pai_msgs::Called)>,
     said_to: Vec<(String, pai_msgs::SaidTo)>,
+    /// Said turned to the lamp, and whom they were for isn't settled yet ([`Fresh::faced_lines`]).
+    faced_lines: Vec<String>,
     /// Last world entry read for an addressee. Numbers grow across world restarts.
     said_to_through: Option<u64>,
     /// The person's own light as it last showed: the lamp's glow may lie over it now.
@@ -2508,6 +2512,7 @@ impl Stream {
             left_at_us: None,
             called: Vec::new(),
             said_to: Vec::new(),
+            faced_lines: Vec::new(),
             said_to_through: None,
             persons_light: None,
             looked_up: None,
@@ -5603,6 +5608,25 @@ impl Stream {
             self.said_to.push((id, to));
         }
         keep_newest(&mut self.said_to, MOST_KEPT);
+        // One that was for somebody else is over with that, and one for the lamp is new by its call.
+        self.faced_lines.append(&mut fresh.faced_lines);
+        keep_newest(&mut self.faced_lines, MOST_KEPT);
+        let (called, said_to) = (&self.called, &self.said_to);
+        let mut untold = false;
+        self.faced_lines.retain(|id| {
+            let Some((_, called)) = called.iter().find(|(line, _)| line == id) else {
+                return true;
+            };
+            let to = said_to
+                .iter()
+                .find(|(line, _)| line == id)
+                .map(|(_, to)| to);
+            untold |= !called.open && matches!(to, None | Some(pai_msgs::SaidTo::NotKnown));
+            false
+        });
+        if untold {
+            self.weigh.comes();
+        }
         self.named.append(&mut fresh.named);
         keep_newest(&mut self.named, MOST_KEPT);
         for (line, answered) in std::mem::take(&mut fresh.answered) {
