@@ -7,10 +7,13 @@
 No model is asked, no word is printed, nothing is written. Each thought that wished for that act, by whether it would still be asked: as `what_is_left.py` has it, a face alone and what its second look had told included. Beside it all
 its other moves, and how often it had wished for the very same within the ten minutes before.
 
-**Set before the run.** Of its wishes for the act outside a talk half or more are no longer asked for this evening: yes, it gets rarer. Under a third: no. Between: a little. Fewer than 20 wishes for it: too few."""
+**Set before the run.** Of its wishes for the act outside a talk half or more are no longer asked for this evening: yes, it gets rarer. Under a third: no. Between: a little. Fewer than 20 wishes for it: too few.
+**The second table** (the PM, 17:35: does its page tell it, as it chooses, that it did just this a minute ago?): *set before its run,* its page said nothing of it in more than half of the wishes within ten minutes of the same: the missing fact.
+Else it's told and does it again: then it's a choice, and what the act is said to show, or that it's asked at each thought of a talk, is looked at."""
 import argparse
 import collections
 import datetime
+import re
 
 import what_is_left as left
 import why_it_moved as why
@@ -18,6 +21,7 @@ from with_me import MOVES, ZONE, moments
 
 EVENING, WEDNESDAY, STAYS, TALK = ROWS = ("not asked from this evening on", "not asked from Wednesday on", "still asked", "in a talk with it, as before")
 LATELY_MS = 600_000
+DONE, WISHED, UNTOLD = TOLD = ("told that it did it", "only its own wish for it", "nothing of it")
 
 
 def when(one, looks):
@@ -54,6 +58,28 @@ def count(found, act):
     return out, again
 
 
+def told_so(found, act):
+    """Of the wishes for the act within ten minutes of the same: {(in a talk or not, what its page said of that): how many}. Its page is all it was given, the instructions left out."""
+    out, last = collections.Counter(), None
+    acts, own = re.compile(rf"your act: \W*(?:[a-z_]+\.)?{re.escape(act)}\b", re.I), re.compile(rf"^- *(?:act|body) *: *\W*{re.escape(act)}\b", re.I | re.M)
+    for one in sorted(found, key=lambda one: one["at"]):
+        if why.ONLY_THINKS in one["messages"][-1][1] or not any(does.split(": ", 1)[1].split(" ")[0].split(",")[0].rstrip(".") == act for does in one["does"]):
+            continue
+        if last is not None and one["at"] - last < LATELY_MS:
+            page = "\n".join(words for role, words in one["messages"] if role != "system")
+            out["in a talk" if one["talk"] else "in no talk", DONE if acts.search(page) else WISHED if own.search(page) else UNTOLD] += 1
+        last = one["at"]
+    return out
+
+
+def tell_told(out):
+    print("\n| within ten minutes of the same | " + " | ".join(TOLD) + " |\n|---|---:|---:|---:|")
+    for place in ("in a talk", "in no talk"):
+        print(f"| {place} | " + " | ".join(str(out[place, told]) for told in TOLD) + " |")
+    total, untold = sum(out.values()), sum(n for (_, told), n in out.items() if told == UNTOLD)
+    print("\n" + ("too few" if total < 20 else "a fact is missing: it isn't told that it has just done it" if untold * 2 > total else "it's told, and does it again: a choice"))
+
+
 def tell(out, again, act):
     print(f"| of its wishes for a move | {act} | any other |\n|---|---:|---:|")
     for name, (its, other) in out.items():
@@ -73,6 +99,12 @@ def test():
     assert out == {EVENING: [2, 0], WEDNESDAY: [1, 0], STAYS: [2, 1], TALK: [1, 0]} and again == 4, (out, again)
     tell(out, again, "listening")
     tell({**out, EVENING: [30, 4]}, 9, "listening")
+    did, wish = "What has happened since, oldest first:\n  - 40 s ago, your act: act.listening (did)\n", ("assistant", "actions:\n- act: listening\n")
+    again_ = [page(1_000, ""), page(2_000, did, talk=True), {**page(3_000, "x"), "messages": [wish, ("user", "x")]}, page(4_000, "your act: nod"), page(5_000, did, "nod"), page(700_000, did)]
+    told = told_so(again_, "listening")
+    assert told == {("in a talk", DONE): 1, ("in no talk", WISHED): 1, ("in no talk", UNTOLD): 1}, told
+    tell_told(told)
+    tell_told({("in a talk", DONE): 30, ("in a talk", WISHED): 0, ("in a talk", UNTOLD): 4, ("in no talk", DONE): 9, ("in no talk", WISHED): 0, ("in no talk", UNTOLD): 1})
     print("ok")
 
 
@@ -89,7 +121,8 @@ def main():
         return test()
     ms = lambda clock: int(datetime.datetime.fromisoformat(f"{given.day}T{clock}").replace(tzinfo=ZONE).timestamp() * 1000)
     found = left.mark(moments(given.record, ms(given.begin), ms(given.to)), left.asks_of(given.record))
-    return tell(*count(found, given.act), given.act)
+    tell(*count(found, given.act), given.act)
+    return tell_told(told_so(found, given.act))
 
 
 if __name__ == "__main__":
