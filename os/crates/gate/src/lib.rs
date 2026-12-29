@@ -15,7 +15,10 @@
 //!   line `pai-call` judged a stop (`call/verdict`'s `kind: "stop"`), or a
 //!   press the controls read as one (`controls/state`'s `latest_stop`), or a
 //!   hand on the head while the lamp speaks (`controls/touch`'s
-//!   `when_speaking`, by `voice/state`; contract 0.293).
+//!   `when_speaking`, by `voice/state`; contract 0.293), or is in the middle of
+//!   an act that somebody asked for (`act/now`): who lays a hand on it in a
+//!   dance wants it still, as who says "stop" does. A hand on it at rest, or in
+//!   something of its own, is a hand.
 //!   Every actor ends what it has under way, a person's own included, and
 //!   `pai-body` stops the motors on it without waiting for any other part.
 //!   After it, `gate/hold` holds `all` (why `stop`) for [`GateStop::HOLDS`], so
@@ -43,10 +46,10 @@
 //! too ([`mute`], contract 0.19). The gate keeps them on disk; until the
 //! voice asks it on `gate/mute`, the voice's own record is what it reads.
 use pai_msgs::{
-    CallKind, CallOpen, CallVerdict, CalledWhy, ControlIntent, ControlsState, GateAskStopRequest,
-    GateHold, GateMaySay, GateScope, GateSenses, GateStop, HearingHeard, HearingTurn, MaySay,
-    NameHeard, StopBy, StopHeard, StopSettled, ToldToWait, TouchEvent, TouchGesture, TouchIntent,
-    TouchSource, TurnState, Voice, VoiceState,
+    ActNow, Acting, CallKind, CallOpen, CallVerdict, CalledWhy, ControlIntent, ControlsState,
+    GateAskStopRequest, GateHold, GateMaySay, GateScope, GateSenses, GateStop, HearingHeard,
+    HearingTurn, MaySay, NameHeard, StopBy, StopHeard, StopSettled, ToldToWait, TouchEvent,
+    TouchGesture, TouchIntent, TouchSource, TurnState, Voice, VoiceState,
 };
 
 pub mod mute;
@@ -127,6 +130,8 @@ pub struct Gate {
     spoken_awake: bool,
     /// When `pai-hear` last said how far it has listened (`hearing/heard`).
     ear_us: Option<u64>,
+    /// Whether an act that somebody asked for has its turn, as "stop" goes by it too.
+    acting: Acting,
 }
 
 /// A short touch on a lamp that somebody sent to sleep, or a sound like its name, wakes it quietly: its ears open, and nothing
@@ -250,8 +255,13 @@ impl Gate {
         });
     }
 
-    /// A `controls/touch` read at `now_us`: a hand that means stop while the lamp speaks is a stop to
-    /// ask, once for each hand. A button's press comes in `controls/state`, spoken over or not.
+    /// `act/now` read at `now_us`.
+    pub fn act(&mut self, act: &ActNow, now_us: u64) {
+        self.acting.act(act, now_us);
+    }
+
+    /// A `controls/touch` read at `now_us`: a hand that means stop while the lamp speaks, or does what somebody asked of it, is a stop
+    /// to ask, once for each hand. A button's press comes in `controls/state`, spoken over or not.
     pub fn touched(&mut self, touch: &TouchEvent, now_us: u64) -> Option<GateStop> {
         let fresh = now_us.saturating_sub(touch.observed_us) < GateStop::FRESH.as_micros() as u64;
         self.told_to_wait
@@ -272,7 +282,10 @@ impl Gate {
         let asks = fresh
             && touch.enabled
             && touch.source != TouchSource::Primary
-            && touch.intent(speaks, self.resting() && !speaks) == Some(TouchIntent::Stop);
+            && touch.intent(
+                speaks || self.acting.told_to(now_us),
+                self.resting() && !speaks,
+            ) == Some(TouchIntent::Stop);
         let stopped_by_it =
             (self.stop.as_ref()).is_some_and(|stop| stop.said() >= touch.began_us.max(1));
         (asks && !stopped_by_it).then(|| {

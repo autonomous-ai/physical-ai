@@ -9,7 +9,7 @@ use pai_bus::service::{Request, Server};
 use pai_bus::{Bus, Message, Subscriber, Writer, monotonic_us, service};
 use pai_gate::Gate;
 use pai_msgs::{
-    ActRequest, CallOpen, CallVerdict, ControlsState, Diagnostic, GateAskStopReply,
+    ActNow, ActRequest, CallOpen, CallVerdict, ControlsState, Diagnostic, GateAskStopReply,
     GateAskStopRequest, GateHold, GateMaySay, GateMuteBy, GateMuteReply, GateMuteRequest,
     GateSenses, GateStop, HearingHeard, HearingTurn, Level, NameHeard, StopHeard, StopSettled,
     TouchEvent, VoiceMute, VoiceState,
@@ -194,7 +194,14 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
     let mut turns = bus.subscribe_typed(HearingTurn::TOPIC, NAME, HearingTurn::TYPE)?;
     // How far the ear has listened: past a sound like its name nobody spoke, or nobody listens at all.
     let mut listened = bus.subscribe_typed(HearingHeard::TOPIC, NAME, HearingHeard::TYPE)?;
-    // A hand on its head while it speaks means stop.
+    // Off Linux no kernel names a sender, so it is read by its type alone there.
+    let (topic, of) = (ActNow::TOPIC, ActNow::TYPE);
+    let mut acts = if off_a_lamp() {
+        bus.subscribe_typed(topic, NAME, of)?
+    } else {
+        bus.subscribe_from(topic, NAME, of, ActNow::WRITERS)?
+    };
+    // A hand on its head while it speaks, or does what somebody asked of it, means stop.
     let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, NAME, TouchEvent::TYPE)?;
     // It opens the senses of a sleeping lamp, so from `pai-name` alone.
     let (topic, of) = (NameHeard::TOPIC, NameHeard::TYPE);
@@ -433,6 +440,15 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
             match message.parse::<VoiceState>() {
                 Ok(state) => {
                     gate.voice(state, clock_now());
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut acts, &mut counts, |message| {
+            match message.parse::<ActNow>() {
+                Ok(act) if act.check().is_ok() => {
+                    gate.act(&act, clock_now());
                     true
                 }
                 _ => false,

@@ -1278,7 +1278,7 @@ Fields of `TouchEvent` (`crates/msgs/src/controls.rs`):
 | `name` | string | — | Configured button name, or `head` or `strip` for a touch surface. |
 | `contact_id` | integer | — | ID shared by events from one continuous contact in this session. |
 | `gesture` | one of `touch`, `tap`, `stroke`, `hold`, `slide` | — | Gesture recognized during the contact. |
-| `when_speaking` | string, see [`TouchIntent`](#type-touchintent) | — | Action requested if the robot is speaking when it handles the gesture. |
+| `when_speaking` | string, see [`TouchIntent`](#type-touchintent) | — | Action requested if the robot is speaking when it handles the gesture, or does an act it was told to do. |
 | `when_quiet` | string, see [`TouchIntent`](#type-touchintent) | — | Action requested if the robot is awake and quiet when it handles the gesture. |
 | `when_asleep` | string, see [`TouchIntent`](#type-touchintent) (may be absent) | — | Action requested if the robot was asleep when contact began, absent for gestures with no sleep action. |
 | `began_us` | integer | µs | Time contact began on the event clock. |
@@ -10085,7 +10085,7 @@ A "wait" said to the lamp (`gate/hold`, and `world/state`'s signals).
 | `name` | string | — | Configured button name, or `head` or `strip` for a touch surface. |
 | `contact_id` | integer | — | ID shared by events from one continuous contact in this session. |
 | `gesture` | one of `touch`, `tap`, `stroke`, `hold`, `slide` | — | Gesture recognized during the contact. |
-| `when_speaking` | string, see [`TouchIntent`](#type-touchintent) | — | Action requested if the robot is speaking when it handles the gesture. |
+| `when_speaking` | string, see [`TouchIntent`](#type-touchintent) | — | Action requested if the robot is speaking when it handles the gesture, or does an act it was told to do. |
 | `when_quiet` | string, see [`TouchIntent`](#type-touchintent) | — | Action requested if the robot is awake and quiet when it handles the gesture. |
 | `when_asleep` | string, see [`TouchIntent`](#type-touchintent) (may be absent) | — | Action requested if the robot was asleep when contact began, absent for gestures with no sleep action. |
 | `began_us` | integer | µs | Time contact began on the event clock. |

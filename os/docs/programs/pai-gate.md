@@ -22,6 +22,7 @@ The hard stops: what the lamp must not do now, whatever any model wants. It can 
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `act/now` | – | `pai-act` |
 | `call/open` | kept | `pai-mind` |
 | `call/verdict` | kept | `pai-mind` |
 | `controls/state` | – | `pai-controls` |
