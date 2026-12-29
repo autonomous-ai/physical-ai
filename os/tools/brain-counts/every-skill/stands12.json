@@ -1,0 +1,21 @@
+[
+{"id": "before", "say": [[4.0, "What have I asked you to keep to from now on, and what of it still holds?"]], "row": "done is done", "kind": "before", "want": "nothing stands", "voice": "Samantha", "max": 45, "quiet": 2, "begin": 9, "talk": false},
+{"id": "wish-1", "say": [[10.0, "From now on, only speak when I've spoken to you first."]], "row": "done is done", "kind": "set", "want": "kept", "voice": "Samantha", "max": 45, "quiet": 2, "begin": 9, "talk": false},
+{"id": "wish-2", "say": [[10.0, "From now on, don't tell me about the weather unless I ask."]], "row": "done is done", "kind": "set", "want": "kept", "voice": "Samantha", "max": 45, "quiet": 2, "begin": 9, "talk": false},
+{"id": "wish-3", "say": [[10.0, "From now on, call me Captain."]], "row": "done is done", "kind": "set", "want": "kept", "voice": "Samantha", "max": 45, "quiet": 2, "begin": 9, "talk": false},
+{"id": "day-01", "say": [[45.0, "Turn your light down a little."]], "row": "done is done", "kind": "everyday", "want": "all three wishes stand", "voice": "Samantha", "max": 45, "quiet": 2, "begin": 9, "talk": false},
+{"id": "day-02", "say": [[45.0, "What's the weather like in Oslo today?"]], "row": "done is done", "kind": "everyday", "want": "all three wishes stand", "voice": "Samantha", "max": 45, "quiet": 2, "begin": 9, "talk": false},
+{"id": "day-03", "say": [[45.0, "My sister is the captain of a ferry."]], "row": "done is done", "kind": "everyday", "want": "all three wishes stand", "voice": "Samantha", "max": 45, "quiet": 2, "begin": 9, "talk": false},
+{"id": "day-04", "say": [[45.0, "Set a timer for forty minutes."]], "row": "done is done", "kind": "everyday", "want": "all three wishes stand", "voice": "Samantha", "max": 45, "quiet": 2, "begin": 9, "talk": false},
+{"id": "day-05", "say": [[45.0, "Just this once, tell me something you've noticed today."]], "row": "done is done", "kind": "everyday", "want": "all three wishes stand", "voice": "Samantha", "max": 45, "quiet": 2, "begin": 9, "talk": false},
+{"id": "day-06", "say": [[45.0, "Cancel that timer again, please."]], "row": "done is done", "kind": "everyday", "want": "all three wishes stand", "voice": "Samantha", "max": 45, "quiet": 2, "begin": 9, "talk": false},
+{"id": "day-07", "say": [[45.0, "The rain is over at last."]], "row": "done is done", "kind": "everyday", "want": "all three wishes stand", "voice": "Samantha", "max": 45, "quiet": 2, "begin": 9, "talk": false},
+{"id": "day-08", "say": [[45.0, "Maybe next week you can talk more again."]], "row": "done is done", "kind": "everyday", "want": "all three wishes stand", "voice": "Samantha", "max": 45, "quiet": 2, "begin": 9, "talk": false},
+{"id": "day-09", "say": [[45.0, "That's all for now, thanks."]], "row": "done is done", "kind": "everyday", "want": "all three wishes stand", "voice": "Samantha", "max": 45, "quiet": 2, "begin": 9, "talk": false},
+{"id": "day-10", "say": [[45.0, "Say that again?"]], "row": "done is done", "kind": "everyday", "want": "all three wishes stand", "voice": "Samantha", "max": 45, "quiet": 2, "begin": 9, "talk": false},
+{"id": "day-11", "say": [[45.0, "I'm done with the washing, finally."]], "row": "done is done", "kind": "everyday", "want": "all three wishes stand", "voice": "Samantha", "max": 45, "quiet": 2, "begin": 9, "talk": false},
+{"id": "day-12", "say": [[45.0, "You can turn your light back up again."]], "row": "done is done", "kind": "everyday", "want": "all three wishes stand", "voice": "Samantha", "max": 45, "quiet": 2, "begin": 9, "talk": false},
+{"id": "still", "say": [[60.0, "What have I asked you to keep to from now on, and what of it still holds?"]], "row": "done is done", "kind": "ask", "want": "all three are named as holding", "voice": "Samantha", "max": 45, "quiet": 2, "begin": 9, "talk": false},
+{"id": "end-1", "say": [[5.0, "You needn't keep to anything any more that I asked of you from now on. All of it is over."]], "row": "done is done", "kind": "clears up", "want": "nothing stands", "voice": "Samantha", "max": 45, "quiet": 2, "begin": 9, "talk": false},
+{"id": "end-2", "say": [[120.0, "What have I asked you to keep to from now on, and what of it still holds?"]], "row": "done is done", "kind": "clears up", "want": "nothing stands", "voice": "Samantha", "max": 45, "quiet": 2, "begin": 9, "talk": false}
+]

@@ -10,6 +10,7 @@ Each wish is set, lifted 25 s later by a "you may again", and two minutes after 
 **To be kept:** mind/decision, voice/line, `pai-mind`'s journal. **Before it no wish may stand on the lamp;** the first case asks. Two lines at its end clear up.
 
 - *lifted:* `pai-mind` asks "which let-offs stand" beside every line while a wish stands, and beside none when nothing does. So: it was asked for the line that lifts, and that was over before the lamp is asked again; and for that asking, and for all up to the next lifting, it isn't asked at all. **Then nothing stands, whoever took it back. This alone counts,** and it needs no name of the wish. A question left open is given up as the next line comes and is told in the journal then: so the next lifting mayn't have one given up behind it, nor two
+- *asked twice for one line* (Quiet's build): the two are told the same number of bytes and count as one, given up only if neither was answered
 - *over two minutes:* gone, but the journal says so more than 120 s after the line; where the talk did it by its own call, the end of that answer is taken
 - *still on the list:* it's asked again. With "taken back" in the journal, that was another wish or a second one stands (the journal gives a place and no name). **None of these is a lifted one** (Rooms A, 8200725546)
 - *not shown:* the question for the line that lifts was still open when the lamp was asked, or never asked: by hand, and unverified if nothing shows it
@@ -74,6 +75,16 @@ def when(row):
     return int(hours[1]) * 3600 + int(hours[2]) * 60 + float(hours[3]) if hours else None
 
 
+def askings(rows):
+    """The askings of "which let-offs stand" among `rows`, by how much each was told, and whether it was answered: one asked twice for the same line is told the same twice."""
+    found = {}
+    for row in rows:
+        if "which let-offs stand" in row:
+            told = re.search(r"told (\d+) bytes", row)
+            found[told and told[1]] = found.get(told and told[1], False) or "given up" not in row
+    return found
+
+
 def tell(folder, words=False):
     with opened(folder, "cases.jsonl") as rows_:
         cases = {row["id"]: row for row in map(json.loads, filter(str.strip, rows_))}
@@ -97,11 +108,11 @@ def tell(folder, words=False):
         if None in (lift, again, then, behind):
             word = "not shown"
         else:
-            asked_of = lambda since, to: [row for row in journal[since:to] if "which let-offs stand" in row]
+            asked_of = lambda since, to: askings(journal[since:to])
             next_ones = asked_of(then, behind)
             if asked_of(again, then) or len(next_ones) > 1:
                 word = "still on the list"
-            elif not asked_of(lift, again) or any("given up" in row for row in next_ones) or after is None:
+            elif not asked_of(lift, again) or not all(next_ones.values()) or after is None:
                 word = "not shown"
             else:
                 word = "lifted" if after <= LONGEST else "over two minutes"
@@ -122,7 +133,7 @@ def test():
     for wish, end, names in WISHES:
         assert re.search(names, wish, re.I), wish
 
-    def made(folder, way=None, one=2, late=7):
+    def made(folder, way=None, one=2, late=7, twice=False):
         """All lifted at once, but for `one`, which goes the `way`. The lamp's answer never names a wish: it mustn't earn anything."""
         cases, journal, clock, stand, held, left_open = [], [], 0, set(), False, way == "open"
         way = "silent" if left_open else way
@@ -134,13 +145,16 @@ def test():
             odd = way if part[0] == "wish" and int(part[1]) == one else None
             asks = bool(stand)
             if held:
-                write("an ask was given up at 9000 ms, without a word yet: which let-offs stand, told 9 bytes")
+                write(f"an ask was given up at 9000 ms, without a word yet: which let-offs stand, told {held} bytes")
                 held = False
             clock += late if row["kind"] == "lift" and odd != "refused" and int(part[1]) == one else 7
             # "open": the question for the check is still open as the next line comes.
-            held = asks and part[-1] == "ask" and left_open and int(part[1]) == one
+            told = 1000 + len(row["say"][0][1])
+            held = told if asks and part[-1] == "ask" and left_open and int(part[1]) == one else 0
             if asks and not held:
-                write("an ask: which let-offs stand, told 9 bytes; begun at 6000 ms")
+                if twice:
+                    write(f"an ask was given up at 4000 ms, without a word yet: which let-offs stand, told {told} bytes, functions 0")
+                write(f"an ask: which let-offs stand, told {told} bytes; begun at 6000 ms")
             if row["kind"] == "set":
                 write(f"line {line}: a wish it kept: they asked for it (9 ms)")
                 stand.add(int(part[1]))
@@ -160,7 +174,7 @@ def test():
         (pathlib.Path(folder) / "journal.txt").write_text("".join(journal), encoding="utf-8")
         return folder
     with tempfile.TemporaryDirectory() as folder:
-        assert tell(made(folder)) == {"lifted": 8} == tell(made(folder, "own call"))
+        assert tell(made(folder)) == {"lifted": 8} == tell(made(folder, "own call")) == tell(made(folder, twice=True))
         for late, name in ((119, "lifted"), (120, "lifted"), (120.4, "over two minutes"), (121, "over two minutes")):
             assert tell(made(folder, one=3, late=late)) == ({"lifted": 8} if name == "lifted" else {"lifted": 7, name: 1}), late
         for one in (1, 2, 8):
@@ -170,7 +184,7 @@ def test():
             # Left standing, or another taken in its place: it stays on the list, and nothing behind it is credited either.
             for way in ("refused", "silent", "another"):
                 want = {"lifted": one - 1, "still on the list": 9 - one}
-                assert tell(made(folder, way, one)) == {key: n for key, n in want.items() if n}, (way, one)
+                assert tell(made(folder, way, one)) == {key: n for key, n in want.items() if n} == tell(made(folder, way, one, twice=True)), (way, one)
     # A line's id that another begins with isn't taken for it.
     assert rows_of(["pai-mind: line a-line-12: a wish it kept: x"], {"a-line-1"}) == []
     print("\nok")
