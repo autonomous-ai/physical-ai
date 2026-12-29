@@ -1,0 +1,272 @@
+//! The bus side: `lamps/ask` from the minds, what other lamps said on `lamps/heard`, who has what
+//! this one said on `lamps/sent`, and who is here on `lamps/near`.
+use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us, service::Server};
+use pai_lamps::{
+    link::{Incoming, Link, Outgoing},
+    net::{Settings, Socket},
+};
+use pai_msgs::{
+    HearingTurn, LAMPS_MOST, LampsAsk, LampsAskReply, LampsHeard, LampsNear, LampsSent, TurnState,
+    is_lamp_name, lan::OnLink,
+};
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use std::{
+    io::{self, Read},
+    os::fd::AsFd,
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+
+/// The one unit a turn is taken from: it says that a person spoke, never their words, which this
+/// program, talking to the network, is not given.
+const VOICE: &[Writer] = &[Writer::new("pai-voice.service", "pai")];
+
+fn random() -> io::Result<String> {
+    let mut bytes = [0u8; 4];
+    std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn wall_s() -> f64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64())
+}
+
+fn name() -> String {
+    std::env::var("LAMPS_NAME")
+        .ok()
+        .filter(|n| !n.trim().is_empty())
+        .or_else(|| std::fs::read_to_string("/proc/sys/kernel/hostname").ok())
+        .and_then(|n| n.trim().split('.').next().map(str::to_owned))
+        .filter(|n| is_lamp_name(n))
+        .unwrap_or_else(|| "lamp".into())
+}
+
+fn said<T>(result: io::Result<T>) {
+    if let Err(error) = result {
+        eprintln!("pai-lamps: not said on the bus: {error}");
+    }
+}
+
+struct Program {
+    link: Link,
+    socket: Socket,
+    heard: Publisher,
+    sent: Publisher,
+    near: Publisher,
+    /// The names last said on `lamps/near`; none before the first.
+    there: Option<Vec<String>>,
+    /// A stem for this process's ids, and their count.
+    stem: String,
+    made: u64,
+}
+
+impl Program {
+    fn incoming(&mut self, message: Incoming) {
+        // A message with `data` is for the lamps' own code, and this one has none that reads it.
+        if message.data.is_some() {
+            return;
+        }
+        self.made += 1;
+        let at_us = monotonic_us();
+        let heard = LampsHeard {
+            id: format!("lh.{}.{}", self.stem, self.made),
+            from: message.from,
+            to: (!message.to.is_empty()).then_some(message.to),
+            mine: message.mine,
+            text: message.text,
+            in_a_row: u32::try_from(message.in_a_row.max(1)).unwrap_or(u32::MAX),
+            at_us,
+        };
+        // A stranger's `to` that is no lamp's name makes a message nobody here is told of.
+        if heard.check().is_ok() {
+            said(self.heard.publish_json(at_us, &heard));
+        }
+    }
+
+    fn radio(&mut self, on_link: &OnLink) -> io::Result<()> {
+        // A bounded number at a turn, so that a flood never keeps the bus waiting.
+        for _ in 0..64 {
+            let Some((bytes, from)) = self.socket.receive(on_link)? else {
+                break;
+            };
+            let (message, answer) = self.link.receive(&bytes, from, Instant::now(), wall_s());
+            if let Some(answer) = answer {
+                self.socket.send(&answer);
+            }
+            if let Some(message) = message {
+                self.incoming(message);
+            }
+        }
+        Ok(())
+    }
+
+    fn serve(&mut self, server: &mut Server) -> io::Result<()> {
+        while let Some(request) = server.recv(Duration::ZERO)? {
+            let ask = serde_json::from_value::<LampsAsk>(request.body.clone())
+                .ok()
+                .filter(|a| a.check().is_ok());
+            let why = match ask {
+                None => Some("bad_ask"),
+                Some(LampsAsk::Tell { id, text, to }) => {
+                    let message = Outgoing {
+                        id,
+                        to: to.unwrap_or_default(),
+                        text,
+                        data: None,
+                    };
+                    self.link
+                        .send(message, Instant::now())
+                        .err()
+                        .map(|no| no.code())
+                }
+            };
+            let reply = LampsAskReply {
+                accepted: why.is_none(),
+                why: why.map(str::to_owned),
+            };
+            let _ = server.reply(request, Ok(serde_json::to_value(&reply)?));
+        }
+        Ok(())
+    }
+
+    fn say(&mut self) {
+        let now = Instant::now();
+        self.link
+            .hello(now)
+            .iter()
+            .for_each(|d| self.socket.send(d));
+        let (datagrams, ended) = self.link.tick(now, wall_s());
+        datagrams.iter().for_each(|d| self.socket.send(d));
+        for delivered in ended {
+            let at_us = monotonic_us();
+            let sent = LampsSent {
+                id: delivered.id,
+                got: delivered.to.into_iter().take(LAMPS_MOST).collect(),
+                at_us,
+            };
+            said(self.sent.publish_json(at_us, &sent));
+        }
+    }
+
+    /// Who is here, said when it changes.
+    fn who(&mut self) {
+        self.link.forget(Instant::now());
+        let mut lamps = self.link.others();
+        lamps.truncate(LAMPS_MOST);
+        if self.there.as_ref() != Some(&lamps) {
+            let at_us = monotonic_us();
+            let near = LampsNear {
+                lamps: lamps.clone(),
+                at_us,
+            };
+            said(self.near.publish_json(at_us, &near));
+            self.there = Some(lamps);
+        }
+    }
+}
+
+/// The next message on `topic` that its writer sent, parsed.
+fn next<T: serde::de::DeserializeOwned>(sub: &mut Subscriber) -> io::Result<Option<Option<T>>> {
+    Ok(sub
+        .recv(Duration::ZERO)?
+        .map(|message| message.parse::<T>().ok()))
+}
+
+pub fn run(root: PathBuf) -> io::Result<()> {
+    let stop = Arc::new(AtomicBool::new(false));
+    signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
+    signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
+    let variable = |name: &str| std::env::var(name).ok();
+    let settings = Settings::read(
+        variable("LAMPS_PORT").as_deref(),
+        variable("LAMPS_TO").as_deref(),
+    )?;
+    let bus = Bus::new(root)?;
+    let heard = bus.publisher_declared(LampsHeard::TOPIC, &LampsHeard::declaration(), "lamps")?;
+    let sent = bus.publisher_declared(LampsSent::TOPIC, &LampsSent::declaration(), "lamps")?;
+    let near = bus.publisher_declared(LampsNear::TOPIC, &LampsNear::declaration(), "lamps")?;
+    let mut server = Server::bind_private(
+        &bus,
+        LampsAsk::SERVICE,
+        LampsAsk::STEM,
+        "lamps",
+        LampsAsk::CALLERS,
+    )?;
+    let mut turns = bus.subscribe_from(HearingTurn::TOPIC, "lamps", HearingTurn::TYPE, VOICE)?;
+    let name = name();
+    let socket = Socket::open(settings)?;
+    let mut on_link = OnLink::read();
+    let mut read = Instant::now();
+    let stem = random()?;
+    let mut program = Program {
+        link: Link::new(&name, &stem, socket.settings.targets(&on_link)),
+        socket,
+        heard,
+        sent,
+        near,
+        there: None,
+        stem,
+        made: 0,
+    };
+    eprintln!(
+        "pai-lamps: {name} on port {}, serving lamps/ask",
+        program.socket.settings.port
+    );
+    let mut last_turn = None;
+    while !stop.load(Ordering::Relaxed) {
+        let wait = program.link.next_tick().map_or(100, |next| {
+            next.saturating_duration_since(Instant::now())
+                .as_millis()
+                .min(100) as i64
+        });
+        {
+            let mut fds = [
+                PollFd::from_borrowed_fd(program.socket.as_fd(), PollFlags::IN),
+                PollFd::from_borrowed_fd(server.as_fd(), PollFlags::IN),
+                PollFd::from_borrowed_fd(turns.as_fd(), PollFlags::IN),
+            ];
+            let wait = Timespec {
+                tv_sec: 0,
+                tv_nsec: wait * 1_000_000,
+            };
+            match poll(&mut fds, Some(&wait)) {
+                Ok(_) | Err(rustix::io::Errno::INTR) => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+        if read.elapsed() >= Duration::from_secs(2) {
+            on_link = OnLink::read();
+            read = Instant::now();
+            program
+                .link
+                .set_to(program.socket.settings.targets(&on_link));
+        }
+        // A person speaking ends a run of messages between lamps.
+        while let Some(turn) = next::<HearingTurn>(&mut turns)? {
+            if let Some(turn) = turn
+                && turn.state == TurnState::Ended
+                && turn.words == Some(true)
+                && last_turn.as_ref() != Some(&turn.line)
+            {
+                program.link.person_spoke();
+                last_turn = Some(turn.line);
+            }
+        }
+        program.radio(&on_link)?;
+        program.serve(&mut server)?;
+        program.say();
+        program.who();
+    }
+    program
+        .link
+        .bye()
+        .iter()
+        .for_each(|d| program.socket.send(d));
+    Ok(())
+}

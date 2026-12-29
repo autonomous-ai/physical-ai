@@ -1,0 +1,20 @@
+# `pai-lamps`: the lamps on one network, talking
+
+## What it owns
+
+The lamp's word to other lamps on the same network, and theirs to it: UDP on `LAMPS_PORT` (7756), the physical LAN only. Open to every lamp on it: no keys, no pairing, nothing signed.
+
+- **Who is here.** It says its boot and its name at its start and every 30 s, answers a lamp it meets for the first time, and says goodbye when it stops. A lamp not heard from for 90 s is forgotten. The names are on `lamps/near`.
+- **A line.** What a mind asks it to say goes out five times, 0.25 s apart; a lamp it is meant for answers with a receipt. One that comes in is told once, on `lamps/heard`.
+
+## What it never does
+
+- It decides nothing: not what to say, nor to whom.
+- It does not hear a person's words. It learns from `hearing/turn` only that someone spoke.
+- It does not move the lamp or light it.
+
+## Its code and tests
+
+- **Code:** `os/crates/lamps`; `link.rs` the frames, receipts and limits, `net.rs` whom it listens to, `program.rs` the bus side.
+- **Tests:** beside the code. Two lamps on one computer: `os/tools/brain-v3-acceptance/run-lamps-wire.py`.
+- **On a lamp:** not yet. It has no unit and is in no update.
