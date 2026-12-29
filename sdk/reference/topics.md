@@ -6340,6 +6340,7 @@ Fields of `CallVerdict` (`crates/msgs/src/brain_v3.rs`):
 | `said_to` | one of `person`, `phone`, `self`, `pet`, `radio`, `own`, `nobody`, `not_known` (may be absent) | — | Only on a settled no. |
 | `name_confirmed` | boolean (may be absent) | — | The judge confirmed the address in the words of this line (0.376). |
 | `seems_for_it` | boolean (may be absent) | — | While it is still being said, its words so far sound as if they were for the lamp (contract 0.399). |
+| `name_read` | boolean (may be absent) | — | Not settled: a sleeping lamp's name has been *read* in this line, written as a call, and more than a stop or a "wait" was said behind it (contract 0.562). |
 | `line` | string (may be absent) | — | The line's id, as `hearing/turn` carries it. |
 | `called` | object, see [`Called`](#type-called) | — | — |
 | `score` | number (may be absent) | 0 to 1 | The best hearing of the name in the line's window, 0 to 1, at the bar or not: a near miss shows, for the detector's tuning. |
@@ -6359,6 +6360,7 @@ Example values (made up from the type, not from a lamp):
   "said_to": "person",
   "name_confirmed": true,
   "seems_for_it": true,
+  "name_read": true,
   "line": "example",
   "called": {
     "open": true,

@@ -2016,12 +2016,10 @@ impl CallVerdict {
         {
             return invalid("only a settled spoken call can confirm a name".into());
         }
-        if self.name_read
-            && !(!self.settled
-                && self.called.open
-                && self.called.why == Some(CalledWhy::Name)
-                && !matches!(self.kind, Some(CallKind::Stop | CallKind::Pause)))
-        {
+        let calls_by_name = self.called.open
+            && self.called.why == Some(CalledWhy::Name)
+            && !matches!(self.kind, Some(CallKind::Stop | CallKind::Pause));
+        if self.name_read && (self.settled || !calls_by_name) {
             return invalid("a name is read in an open line that it calls by".into());
         }
         if self.said_to.is_some() && self.to_the_lamp() != Some(false) {
