@@ -28,6 +28,9 @@ pictures `APART` ms from each other, begun at ten moments spread over that time,
 So that is split by what moved the head on, from the stop until it has left that place: *taken*, a move of an act was under way or the head was sent to no thing (a face, a call), and *paused*, none of that: the same turn went on.
 **Bar, set before the run: "the old place", "on its way" and "paused" together in at most 1 of 10, "none" in at most 1 of 10.**
 
+**What "had seen it" is held against on the lamp** (added 30 Dec, 0:30, before any build with the wait has run). Until now: a picture from after it arrived where it *ends up* within 5 s. But in 26 to 42 of 100 the head had stopped and an act or a face then took it elsewhere,
+and a thought that had seen the place where it stopped stood as a miss: 9 of 10 was out of reach, whatever is built. So in the table by cause the bar goes by where it *first stood* (`stood`): it has left the old place, nothing turns, and what moved it on, if anything did, was no part of the same turn. The old measure stands beside it.
+
 Bar, set before the first run, and Quiet's own for the looks by an act: the first thought saw it in **at least half,** over ten looks and more. Missed: it thinks on with the old picture while its head is already elsewhere, and that is older than the pause.
 """
 import argparse, bisect, datetime, math, pathlib, sys  # noqa: E401
@@ -54,17 +57,28 @@ def turning(way, n):
     return max(abs(speeds["base_yaw"]), abs(speeds.get("head_roll", 0)), abs(speeds["head_pitch"] + speeds["shoulder"] - speeds["elbow"])) > STILL
 
 
+def went_on(way, n, busy, away):
+    """What moved it on from where it stood at `n`."""
+    goes = next(at for at, pose in way[n:] if sp.moved(way[n][1], pose) > sp.SAME_PLACE)
+    other = any(a <= goes and b >= way[n][0] for a, b in busy) or any(way[n][0] <= at <= goes for at in away)
+    return "stopped, taken elsewhere" if other else "paused, the same turn"
+
+
+def stood(way, arrived, busy, away):
+    """When it first stood after it had left; a pause within the turn isn't that."""
+    for n, (at, pose) in enumerate(way):
+        if at >= arrived:
+            break
+        if sp.moved(way[0][1], pose) > sp.SAME_PLACE and not turning(way, n) and went_on(way, n, busy, away) == "stopped, taken elsewhere":
+            return at
+    return arrived
+
+
 def which_end(sent, way, busy=(), away=()):
     """{(rule, ms between pictures): [what the end of the wait was, for each of ten beginnings]}"""
     at_, out = [at for at, _ in way], {}
     which = lambda at: max(bisect.bisect_right(at_, at) - 1, 0)  # noqa: E731
     same = lambda one, other: sp.moved(way[one][1], way[other][1]) <= sp.SAME_PLACE  # noqa: E731
-
-    def went_on(n):
-        """What moved it on from where it stood at `n`."""
-        goes = next(at for at, pose in way[n:] if sp.moved(way[n][1], pose) > sp.SAME_PLACE)
-        other = any(a <= goes and b >= way[n][0] for a, b in busy) or any(way[n][0] <= at <= goes for at in away)
-        return "stopped, taken elsewhere" if other else "paused, the same turn"
 
     for rule in RULES:
         for apart in APART:
@@ -82,7 +96,7 @@ def which_end(sent, way, busy=(), away=()):
                         before, newest = newest, which(at)
                         left = left or not same(0, newest) or at - sent >= SETTLE
                     if left and stands():
-                        end = "there" if same(newest, -1) else "the old place" if same(0, newest) else "on its way" if turning(way, newest) else went_on(newest)
+                        end = "there" if same(newest, -1) else "the old place" if same(0, newest) else "on its way" if turning(way, newest) else went_on(way, newest, busy, away)
                         break
                     at += apart
                 ends.append(end)
@@ -158,7 +172,10 @@ def count(rows):
         whole = steps[bisect.bisect_left(began, named - BEHIND):] if new and named is not None and named <= sent else its
         after_it = next((one for one in whole if one[0] < min(sent + SOON, after)), None)
         by = (after_it[2] or "not said", after_it[1] is not None and after_it[1] >= arrived) if after_it else None
-        out.append((arrived - sent, first, its[saw[0]][0] - sent if saw else None, saw[0] if saw else len(its), new, early, by, left, too_early(sent, way), which_end(sent, way, [one for one in moved if one[1] >= sent and one[0] <= way[-1][0]], away[bisect.bisect_left(away, sent):bisect.bisect_right(away, way[-1][0])])))
+        near, gone = [one for one in moved if one[1] >= sent and one[0] <= way[-1][0]], away[bisect.bisect_left(away, sent):bisect.bisect_right(away, way[-1][0])]
+        if by:
+            by = (*by, after_it[1] is not None and after_it[1] >= stood(way, arrived, near, gone))
+        out.append((arrived - sent, first, its[saw[0]][0] - sent if saw else None, saw[0] if saw else len(its), new, early, by, left, too_early(sent, way), which_end(sent, way, near, gone)))
     return out
 
 
@@ -200,12 +217,13 @@ def rules(every):
 
 
 def by_cause(every):
-    print("\n| the first thought of all, by what began it: had seen it | the clock | something that happened | not said |\n|---|---:|---:|---:|")
+    print("\n| the first thought of all, by what began it: had seen it | held against | the clock | something that happened | not said |\n|---|---|---:|---:|---:|")
     for name, new in (("behind a new name, from the name on", True), ("the same name, from the sending on", False)):
         its = [one[6] for one in every if one[4] is new and one[6]]
-        print(f"| {name} | " + " | ".join(f"{sum(saw for cause, saw in its if cause == by)} of {sum(cause == by for cause, _ in its)}" for by in ("clock", "change", "not said")) + " |")
-    clock = [one[6][1] for one in every if one[4] and one[6] and one[6][0] == "clock"]
-    print("\n- of the clock's, behind a new name · bar 9 of 10: " + ("too few to say" if len(clock) < 10 else "held" if sum(clock) * 10 >= len(clock) * 9 else "**missed**"))
+        for against, which in (("where it first stood", 2), ("where it ends up, as before", 1)):
+            print(f"| {name} | {against} | " + " | ".join(f"{sum(one[which] for one in its if one[0] == by)} of {sum(one[0] == by for one in its)}" for by in ("clock", "change", "not said")) + " |")
+    clock = [one[6][2] for one in every if one[4] and one[6] and one[6][0] == "clock"]
+    print("\n- of the clock's, behind a new name, where it first stood · bar 9 of 10: " + ("too few to say" if len(clock) < 10 else "held" if sum(clock) * 10 >= len(clock) * 9 else "**missed**"))
 
 
 def test():
@@ -222,10 +240,10 @@ def test():
     assert (first, until, before) == ("an older picture", 2_000, 1) and 700 <= way <= 1_000, (way, first, until, before)
     assert day((12, 11.5, 13))[0][1:4] == ("saw it", 2_000, 0) and day((12, None, 13), (13, 12.9, 14))[0][1:4] == ("no picture", 3_000, 1)
     assert day((10.5, 10.4, 12))[0][1:4] == ("an older picture", None, 1)
-    assert (new, early, by) == (True, 1, ("clock", False)), "one began at 9 s, named at 8, sent at 10"
-    assert day((9, 8.9, 10.5), (12, 11.9, 13), named=99_000)[0][4:7] == (False, 0, ("clock", True))
-    assert day((8, 7.9, 9.9), (12, 11.9, 13))[0][6] == ("clock", False), "it begins in the breath in which the name is said"
-    assert day((12, 11.9, 13), cause="change")[0][6] == ("change", True)
+    assert (new, early, by) == (True, 1, ("clock", False, False)), "one began at 9 s, named at 8, sent at 10"
+    assert day((9, 8.9, 10.5), (12, 11.9, 13), named=99_000)[0][4:7] == (False, 0, ("clock", True, True))
+    assert day((8, 7.9, 9.9), (12, 11.9, 13))[0][6] == ("clock", False, False), "it begins in the breath in which the name is said"
+    assert day((12, 11.9, 13), cause="change")[0][6] == ("change", True, True)
     assert day((12, 11.5, 13), turn=0.05) == [], "it stood there already"
     assert day((12, 11.5, 13), restart=3 * s)[0][1] == "saw it"
     assert left <= 400 and leaks[600] == 0, (left, leaks)
@@ -249,6 +267,10 @@ def test():
     # Arena's play, by the built `Turning` itself: it leaves at 1.8 s, and at 2.0 s two pictures of the old place are the newest, at every beginning.
     edge = day((9, 8.9, 10.5), (13, 12.9, 14), late=1_800)[0][9]
     assert all(set(edge["left first", apart]) == {"the old place"} for apart in APART), edge
+    # It thinks at 12 s, with a picture of where it stands. At 13 s an act takes it on: seen. Goes the same turn on by itself: not seen.
+    act = [(12_900, sp.ACT, {"id": "a", "kind": "move", "status": "started"})]
+    assert day((12, 11.9, 13), on=0.3, more=act)[0][6] == ("clock", False, True) and day((12, 11.9, 13), on=0.3)[0][6] == ("clock", False, False)
+    assert day((10.5, 10.4, 13), on=0.3, more=act)[0][6] == ("clock", False, False), "on the way to the first place it has seen neither"
     held = day((9, 8.9, 10.5), (13, 12.9, 14), late=2_500)[0][9]
     assert set(held["left first", 250]) == {"the old place"}, "it waits no longer than SETTLE"
     rules([slow])
