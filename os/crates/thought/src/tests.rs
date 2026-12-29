@@ -736,10 +736,19 @@ fn all_told(stream: &Stream, model: &Scripted) -> String {
     told.join("\n")
 }
 
-/// Polls every 5 ms at `now_us` until the stream says something, or a second passes.
+/// Waits `ms`, by at least half as many turns of the runtime's clock. In one sleep of 20 ms a busy machine may stand still for longer than that:
+/// then it and the scripted model's own timers are due in the same turn, chance says which goes first, and the answer isn't there yet. A dozen of
+/// these tests were red by turns that way, each time others (29 Dec, #13122). Turn by turn everything that is due has gone before.
+async fn let_pass(ms: u64) {
+    for _ in 0..ms.div_ceil(2) {
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+}
+
+/// Polls every 5 ms at `now_us` until the stream says something, or ten seconds pass.
 async fn until_said(stream: &mut Stream, now_us: u64, view: &View) -> Vec<Out> {
     let began = Instant::now();
-    while began.elapsed() < Duration::from_secs(1) {
+    while began.elapsed() < Duration::from_secs(10) {
         let out = stream.poll(now_us, view, Fresh::default());
         if !out.is_empty() {
             return out;
@@ -917,7 +926,7 @@ async fn a_new_moment_never_cuts_a_step_and_waits_for_the_next() {
             [],
             "line {n}"
         );
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
     }
     let out = until_said(&mut stream, 3_000, &awake()).await;
     let [Out::Step(step, _)] = out.as_slice() else {
@@ -1015,7 +1024,7 @@ async fn an_entry_is_kept_for_what_happens_and_not_for_a_step() {
     );
     assert!(history[0].1.contains("I can ask, 3"), "{history:?}");
     // What came of it is new to the step after, and in its entry from then on.
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    let_pass(20).await;
     let words = model.asked()[4].words.clone();
     assert!(
         words.contains(
@@ -1041,7 +1050,7 @@ async fn an_entry_is_kept_for_what_happens_and_not_for_a_step() {
             "At 09:32 on Tuesday:\n  - they said: \"I need to focus\"\n  - then nothing new for 2 moments",
         ]
     );
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    let_pass(20).await;
     // The step is sent them all, and what they hold isn't told again in its moment.
     let last = model.asked().last().unwrap().clone();
     // The opening, what is past, the newest entry and the moment, with no record among them.
@@ -1143,7 +1152,7 @@ async fn a_step_is_sent_what_it_did_and_none_of_its_own_records() {
         };
         stream.poll(at * 1_000_000 + 2, &awake(), came);
     }
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    let_pass(20).await;
     let asked = model.asked();
     let sent = |at: usize| json!(asked[at].messages[1..]).to_string();
     assert!(sent(1).contains("Your notes from your last step: \\\"the 'red' box\\\""));
@@ -1195,7 +1204,7 @@ async fn a_forget_starts_the_conversation_afresh_on_the_new_opening() {
     assert_eq!(stream.conversation().exchanges(), 1);
     // A second step runs, with a line waiting, when the forget comes.
     stream.poll(3_000, &awake(), called("remember this"));
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    let_pass(20).await;
     let _ = stream.poll(3_500, &awake(), heard("and this"));
     let cut = stream.afresh("opening".into());
     assert!(matches!(cut, Some(Out::Cut(_))), "{cut:?}");
@@ -1349,7 +1358,7 @@ async fn the_page_of_the_day_ends_neither_who_spoke_last_nor_what_is_withheld() 
         }),
         "{out:?}"
     );
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    let_pass(20).await;
     let words = model.asked().last().unwrap().words.clone();
     assert!(words.contains("You spoke last, 0 s ago"), "{words}");
 }
@@ -1401,7 +1410,7 @@ async fn a_long_history_is_summarised_and_swapped_in_between_two_steps() {
     assert_eq!(stream.conversation().exchanges(), KEEP_EXCHANGES + 1);
     // The next step is asked with the day so far and the entries after it. (Five long ones are still
     // past the size, so a second summary is asked beside it.)
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    let_pass(20).await;
     let asked = model.asked();
     let last = asked
         .iter()
@@ -1850,7 +1859,7 @@ async fn what_was_left_to_the_talker_is_told_with_why() {
         };
         stream.poll(2_500_000, &awake(), later);
         until_said(&mut stream, 3_000_000, &awake()).await;
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         let asked = model.asked();
         let why = format!("your talk: tell him the time ({now})\n");
         assert!(asked[1].words.contains(&why), "{}", asked[1].words);
@@ -1970,9 +1979,9 @@ async fn a_skill_it_asked_for_is_told_until_it_is_over() {
         (9_000_000, work("started")),
         (13_000_000, work("done")),
     ] {
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         stream.poll(at_us, &view, Fresh::default());
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         told.push(model.asked().last().unwrap().words.clone());
     }
     let asked = "Work of yours under way: be a storm (act-it-out, your own idea, asked for 0 s ago, not \
@@ -2019,9 +2028,9 @@ async fn a_skill_missing_after_a_restart_has_an_unknown_outcome() {
         );
         let mut stream = Stream::new(model.clone(), "opening".into());
         stream.poll(1_000_000, &awake(), Fresh::default());
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         stream.poll(2_000_000, &awake(), Fresh::default());
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         let mut said = json!({"store_id": "5".repeat(32), "since_us": since_us, "tasks": []});
         if waits {
             said["tasks"] = json!([{"id": 3, "status": "started", "line_us": 7, "ask": "1-0",
@@ -2032,7 +2041,7 @@ async fn a_skill_missing_after_a_restart_has_an_unknown_outcome() {
             ..awake()
         };
         stream.poll(3_000_000, &view, Fresh::default());
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         let asked = model.asked();
         // Still to be answered: the clock's next step waits for it.
         assert_eq!(asked.len(), if missing { 3 } else { 2 });
@@ -2065,7 +2074,7 @@ async fn the_step_after_an_ask_begins_with_its_answer() {
         let view = if heard { with(json!([])) } else { awake() };
         stream.poll(1_000_000, &view, Fresh::default());
         for at_us in [2_000_000, 3_000_000, 60_000_000] {
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            let_pass(20).await;
             let fresh = if change {
                 called("hello")
             } else {
@@ -2073,7 +2082,7 @@ async fn the_step_after_an_ask_begins_with_its_answer() {
             };
             stream.poll(at_us, &view, fresh);
         }
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         let waits = heard && !change;
         assert_eq!(model.asked().len() == 1, waits, "{heard} {change}");
         if !waits {
@@ -2082,7 +2091,7 @@ async fn the_step_after_an_ask_begins_with_its_answer() {
         let began = with(json!([{"id": 1, "goal": "be a storm", "status": "started",
             "skill": "act-it-out", "ask": "1-0", "line_us": 2_000_000}]));
         stream.poll(60_050_000, &began, Fresh::default());
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         let told = &model.asked()[1].words;
         assert!(told.contains("(began, act-it-out, your ask)"), "{told}");
         assert!(!told.contains("not begun yet"), "{told}");
@@ -2101,9 +2110,9 @@ async fn a_skill_that_never_began_is_no_longer_told_as_asked_for() {
         );
         let mut stream = Stream::new(model.clone(), "opening".into());
         stream.poll(1_000_000, &awake(), Fresh::default());
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         stream.poll(2_000_000, &awake(), Fresh::default());
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         assert!(model.asked()[1].words.contains("not begun yet"));
         let mut fresh = Fresh::default();
         let mut view = awake();
@@ -2127,7 +2136,7 @@ async fn a_skill_that_never_began_is_no_longer_told_as_asked_for() {
             });
         }
         stream.poll(3_000_000, &view, fresh);
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         let told = &model.asked()[2].words;
         assert!(!told.contains("under way"), "{told}");
         assert!(!told.contains("(began,"), "{told}");
@@ -3108,7 +3117,7 @@ async fn a_feeling_is_said_since_when_it_began_and_never_told_back() {
             Out::Step(step, _) => Some(step.felt.map(|felt| (felt.kind, felt.since_us))),
             _ => None,
         }));
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
     }
     use pai_msgs::FeltKind::{Curious, Happy};
     let happy = Some((Happy, 1_000_000));
@@ -3125,7 +3134,7 @@ async fn a_feeling_is_said_since_when_it_began_and_never_told_back() {
             Out::Step(step, _) => Some(step.felt.map(|felt| (felt.kind, felt.since_us))),
             _ => None,
         }));
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
     }
     assert_eq!(after[..2], [None, Some((Happy, 7_000_000))]);
     assert_eq!(after.last(), Some(&None));
@@ -3169,7 +3178,7 @@ async fn still_asks_for_nothing_and_goes_by_what_is_held() {
             }
             _ => None,
         }));
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
     }
     assert_eq!(
         said,
@@ -3203,7 +3212,7 @@ async fn still_after_a_forget_takes_up_no_feeling_from_before() {
             ..awake()
         };
         stream.poll(3_000_000, &view, Fresh::default());
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         let out = stream.poll(4_000_000, &view, Fresh::default());
         let said = out.iter().find_map(|out| match out {
             Out::Step(step, _) => Some(step.felt.map(|felt| felt.since_us)),
@@ -3283,7 +3292,7 @@ async fn what_it_attends_to_is_held_until_a_step_names_another() {
             let step = step.attends.as_ref().map(|on| (on.to, on.since_us));
             assert_eq!(held, step);
         }
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
     }
     let mug = Some((Thing, Some("the mug".to_owned()), 2_000_000));
     let window = Some((Thing, Some("the window".to_owned()), 6_000_000));
@@ -3401,7 +3410,7 @@ async fn where_a_thing_is_comes_from_a_question_of_its_own_at_every_step() {
         };
         for later in [0, 300_000, 600_000] {
             stream.poll(now_us + later, &beside(), std::mem::take(&mut fresh));
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            let_pass(20).await;
             let Some(on) = stream.attends() else { continue };
             on.check().unwrap();
             let x = on.at.map(|at| (at.x * 1_000.0).round() as u32);
@@ -3458,7 +3467,7 @@ async fn a_step_that_only_thinks_is_asked_as_a_thought() {
     .enumerate()
     {
         stream.poll((at as u64 + 1) * 10_000_000, &view, fresh);
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
     }
     let only = |asked: Vec<pai_mind::model::Asked>| -> Vec<bool> {
         let weighed = |one: &pai_mind::model::Asked| one.words.contains(crate::weigh::WEIGHED);
@@ -3548,7 +3557,7 @@ async fn a_thing_is_asked_for_only_where_it_may_be_seen() {
             };
             for later in [0, 300_000, 600_000] {
                 stream.poll(now_us + later, &view, std::mem::take(&mut fresh));
-                tokio::time::sleep(Duration::from_millis(20)).await;
+                let_pass(20).await;
             }
         }
         let asked = model.where_is.lock().unwrap();
@@ -3588,7 +3597,7 @@ async fn a_picture_of_who_left_while_it_was_asked_goes_nowhere() {
         };
         // One look alone, and no more: what one look asks for, the next one gets, with somebody else there.
         stream.poll(now_us, &view, fresh);
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
     }
     let asked = model.where_is.lock().unwrap();
     assert!(asked.len() > 1, "{asked:?}");
@@ -3617,9 +3626,9 @@ async fn where_a_thing_is_is_let_go_as_the_eyes_close() {
         ..Fresh::default()
     };
     stream.poll(1_000_000, &awake(), fresh);
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    let_pass(20).await;
     stream.poll(1_100_000, &awake(), Fresh::default());
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    let_pass(20).await;
     assert_eq!(model.where_is.lock().unwrap().len(), 1);
     stream.eyes_closed();
     stream.poll(1_200_000, &awake(), Fresh::default());
@@ -5299,7 +5308,7 @@ async fn what_was_said_since_it_was_asked_takes_a_pick_back() {
     let view = awake();
     // Asked, and before its answer is read the line is there.
     let _ = stream.poll(60_000_000, &view, Fresh::default());
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    let_pass(20).await;
     let stop = worded(61_000_000, "Stop. Leave me alone.");
     let picks = picked(&mut stream, 61_000_000, &view, stop).await;
     assert!(picks.is_empty(), "{picks:?}");
@@ -5317,7 +5326,7 @@ async fn what_was_said_since_it_was_asked_takes_a_pick_back() {
 
     let (_model, mut stream) = Picks::stream(&["sip-of-water"], &[water]);
     let _ = stream.poll(60_000_000, &view, Fresh::default());
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    let_pass(20).await;
     let picks = picked(&mut stream, 63_000_000, &view, Fresh::default()).await;
     assert_eq!(picks[0].act_request().unwrap().at_us, 60_000_000);
 }
@@ -5334,7 +5343,7 @@ async fn what_happens_in_the_room_ends_the_question_asked_before_it() {
         if !model.asked().is_empty() {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(10)).await;
+        let_pass(10).await;
     }
     let pat = Fresh {
         events: vec!["petted (head)".into()],
@@ -5661,14 +5670,14 @@ async fn a_late_answer_counts_while_its_moment_lasts() {
     let (model, mut stream) =
         Picks::stream(&["sip-of-water", "none"], std::slice::from_ref(&water));
     let _ = stream.poll(3_600_000_000, &alone, Fresh::default());
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    let_pass(20).await;
     // Two minutes and a half on, and all is as it was.
     let picks = picked(&mut stream, 3_750_000_000, &alone, Fresh::default()).await;
     assert_eq!(picks.len(), 1, "{:?}", model.asked());
 
     let (model, mut stream) = Picks::stream(&["sip-of-water", "none"], &[water]);
     let _ = stream.poll(3_600_000_000, &alone, Fresh::default());
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    let_pass(20).await;
     let two = seated(json!([{"track": "t1"}, {"track": "t2"}]));
     let picks = picked(&mut stream, 3_602_000_000, &two, Fresh::default()).await;
     assert!(picks.is_empty(), "{picks:?}");
@@ -5688,7 +5697,7 @@ async fn a_wish_that_comes_or_goes_ends_a_choice_being_made() {
         let water = skill("sip-of-water", "A hint to drink.", &[], false);
         let (model, mut stream) = Picks::stream(&["sip-of-water", "none"], &[water]);
         let _ = stream.poll(60_000_000, &before, Fresh::default());
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         let picks = picked(&mut stream, 61_000_000, &after, Fresh::default()).await;
         assert!(picks.is_empty(), "{picks:?}");
         let asked = model.asked();
@@ -5886,7 +5895,7 @@ async fn a_forget_lets_the_question_of_the_skills_go() {
     let (_model, mut stream) = Picks::stream(&["sip-of-water"], &[water]);
     stream.poll(60_000_000, &awake(), Fresh::default());
     stream.afresh("opening".into());
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    let_pass(20).await;
     let asleep = View {
         awake: false,
         ..awake()
@@ -5938,7 +5947,7 @@ async fn nothing_begins_while_the_pages_are_out_and_nothing_said_is_lost() {
     stream.may_pick(&[water], Some(page));
     stream.poll(61_500_000, &awake(), Fresh::default());
     assert!(stream.stepping());
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    let_pass(20).await;
     let asked = model.asked();
     assert_eq!(asked.len(), 1);
     assert!(asked[0].contains("No word on how I sit"), "{}", asked[0]);
@@ -5970,7 +5979,7 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
     // Each moment is told as its step starts, the last one's answer in.
     let mut told = async |now_us: u64, view: &View, fresh: Fresh| {
         stream.poll(now_us, view, fresh);
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         all_told(&stream, &model)
     };
     let words = told(
@@ -6099,7 +6108,7 @@ async fn an_act_left_out_is_told_to_the_model_once() {
     // A wake's fresh conversation has none of the words its steps wrote.
     let _ = stream.afresh("opening".into());
     stream.poll(5, &beside(), Fresh::default());
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    let_pass(20).await;
     let words = model.asked().last().unwrap().words.clone();
     assert!(!words.contains("the moon"), "{words}");
 }
@@ -6163,7 +6172,7 @@ async fn each_act_is_told_once_with_what_came_of_it_and_starts_no_step() {
     stream.poll(16_000_000, &awake(), look(16_000_000));
     until_said(&mut stream, 610_000_000, &awake()).await;
     until_said(&mut stream, 610_000_001, &awake()).await;
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    let_pass(20).await;
     let words = all_told(&stream, &model);
     let acts: Vec<&str> = (words.lines())
         .filter_map(|line| line.strip_prefix("  - "))
@@ -6724,7 +6733,7 @@ async fn ten_pictures_when_something_moves_or_someone_speaks_and_one_when_nothin
         frames,
         ..Fresh::default()
     };
-    let settle = || tokio::time::sleep(Duration::from_millis(20));
+    let settle = || let_pass(20);
     let still = [0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0];
     // Step 1, nothing moving: the newest alone, the empty and the oversized one let go.
     let mut first = eleven(4_000_000, still);
@@ -6835,7 +6844,7 @@ async fn how_many_pictures_a_moment_shows_is_a_setting() {
                 ..Fresh::default()
             },
         );
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         let sent = serde_json::to_string(&model.asked()[0].messages).unwrap();
         assert_eq!(sent.matches("data:image/jpeg").count(), shown, "{set}");
     }
@@ -6996,7 +7005,7 @@ async fn the_newest_picture_alone_goes_large() {
             ..Fresh::default()
         };
         stream.poll(now_us, &awake(), fresh);
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         serde_json::to_string(&model.asked().last().unwrap().messages).unwrap()
     };
     let two = vec![
@@ -7027,7 +7036,7 @@ async fn a_moment_fetches_the_larger_one_of_its_newest_picture_and_sends_the_sam
         ..Fresh::default()
     };
     let sent = async |model: &Scripted| {
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         (model.asked().iter())
             .map(|asked| serde_json::to_string(&asked.messages).unwrap())
             .collect::<Vec<_>>()
@@ -7088,7 +7097,7 @@ async fn a_moment_goes_with_the_small_picture_when_the_larger_one_is_not_to_be_h
         (model, stream)
     };
     let sent = async |model: &Scripted| {
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         (model.asked().first()).map(|asked| serde_json::to_string(&asked.messages).unwrap())
     };
     let shows = |words: &str, at_us: u64| {
@@ -7144,7 +7153,7 @@ async fn what_happened_begins_its_moment_at_once_after_the_wait_for_its_larger_p
     let mut stream = Stream::new(model.clone(), "opening".into()).fetching_larger();
     for now_us in [1_000_000, 1_020_000, 1_040_000] {
         stream.poll(now_us, &awake(), Fresh::default());
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
     }
     assert_eq!(model.asked().len(), 1, "no pause after the failed step");
     let picture = Frame {
@@ -7163,7 +7172,7 @@ async fn what_happened_begins_its_moment_at_once_after_the_wait_for_its_larger_p
     let of_us = stream.wants_larger().expect("a moment waits");
     stream.larger(of_us, Some(b"large".to_vec()));
     stream.poll(1_080_000, &awake(), Fresh::default());
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    let_pass(20).await;
     let asked = model.asked();
     let words = serde_json::to_string(&asked.get(1).expect("no moment").messages).unwrap();
     assert!(words.contains("touched on the head"), "{words}");
@@ -7363,7 +7372,7 @@ async fn a_persons_stop_lets_the_step_go_and_the_next_one_knows_of_it() {
     let model = Scripted::new(vec![slow, Turn::says(&[RECORD]), Turn::says(&[RECORD])]);
     let mut stream = Stream::new(model.clone(), "opening".into());
     stream.poll(1_000_000, &awake(), called("hello"));
-    tokio::time::sleep(Duration::from_millis(30)).await;
+    let_pass(30).await;
     assert!(stream.stepping());
     let own = json!({"id": "run-1-0", "at_us": 5, "cause": "run-1", "from": "thought",
         "action": {"kind": "body", "what": "nod"}});
@@ -7385,7 +7394,7 @@ async fn a_persons_stop_lets_the_step_go_and_the_next_one_knows_of_it() {
     // What it chose before the person asked is over.
     assert_eq!(fresh.over.map(|over| over.at_us), Some(4));
     stream.poll(1_100_000, &awake(), fresh);
-    tokio::time::sleep(Duration::from_millis(30)).await;
+    let_pass(30).await;
     let asked = model.asked();
     let told = "a person stopped you by hand";
     assert!(!asked[0].words.contains(told), "{}", asked[0].words);
@@ -7420,11 +7429,11 @@ async fn the_camera_closing_lets_every_picture_go_and_the_step_holding_one() {
     };
     // Step 1 shows "foo", and is kept with it.
     stream.poll(1_000_000, &awake(), frame(1_000_000, b"foo"));
-    tokio::time::sleep(Duration::from_millis(30)).await;
+    let_pass(30).await;
     // Step 2, 3 s on, shows "bar" and is slow: in flight. "baz" waits.
     stream.poll(4_000_000, &awake(), frame(4_000_000, b"bar"));
     // Let step 2's call start, so it is truly in flight.
-    tokio::time::sleep(Duration::from_millis(30)).await;
+    let_pass(30).await;
     stream.poll(4_000_100, &awake(), heard("hello"));
     stream.poll(4_000_200, &awake(), frame(4_000_200, b"baz"));
     assert!(stream.stepping());
@@ -7590,7 +7599,7 @@ fn the_cameras_permission_holds_only_while_the_gate_says_open() {
 async fn a_new_picture_comes_with_what_it_saw_before_and_is_never_nothing_new() {
     let model = Scripted::new((0..12).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
-    let settle = || tokio::time::sleep(Duration::from_millis(20));
+    let settle = || let_pass(20);
     let picture = |at_us: u64| Fresh {
         frames: vec![Frame {
             at_us,
@@ -7683,7 +7692,7 @@ async fn how_people_looked_goes_as_a_picture_shows_nobody() {
         Turn::says(&[RECORD]),
     ]);
     let mut stream = Stream::new(model.clone(), "opening".into());
-    let settle = || tokio::time::sleep(Duration::from_millis(20));
+    let settle = || let_pass(20);
     let picture = |at_us: u64| Fresh {
         frames: vec![Frame {
             at_us,
@@ -7716,7 +7725,7 @@ async fn how_people_looked_goes_as_a_picture_shows_nobody() {
 async fn how_people_looked_goes_as_the_camera_is_shut() {
     let model = Scripted::new((0..3).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model, "opening".into());
-    let settle = || tokio::time::sleep(Duration::from_millis(20));
+    let settle = || let_pass(20);
     let frame = Frame {
         at_us: 1_000_000,
         jpeg: b"rose".to_vec(),
@@ -7746,7 +7755,7 @@ async fn how_people_looked_goes_as_the_camera_is_shut() {
 async fn a_long_quiet_with_someone_there_is_told() {
     let model = Scripted::new((0..3).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
-    let settle = || tokio::time::sleep(Duration::from_millis(20));
+    let settle = || let_pass(20);
     stream.poll(1_000_000, &awake(), heard("hello"));
     settle().await;
     stream.poll(1_000_001, &awake(), Fresh::default());
@@ -7851,7 +7860,7 @@ async fn the_lamp_is_told_it_spoke_last() {
     // Each moment is told as its step starts, the last one's answer in.
     let mut told = async |now_us: u64, fresh: Fresh| {
         stream.poll(now_us, &awake(), fresh);
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         let words = model.asked().last().unwrap().words.clone();
         let line = words.lines().find(|line| line.contains("spoke last"));
         line.map(str::to_owned)
@@ -7911,7 +7920,7 @@ async fn while_it_speaks_it_didnt_speak_last_some_time_ago() {
             ..Fresh::default()
         };
         stream.poll(now_us, &view, fresh);
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         let words = model.asked().last().unwrap().words.clone();
         let line = words
             .lines()
@@ -7961,7 +7970,7 @@ async fn a_noise_read_as_words_ends_no_quiet() {
                 ..awake()
             };
             stream.poll(now_us, &view, fresh);
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            let_pass(20).await;
             let words = model.asked().last().unwrap().words.clone();
             let find = |what: &str| {
                 words
@@ -8061,7 +8070,7 @@ async fn a_noise_that_was_for_the_lamp_after_all_is_a_voice() {
             ..awake()
         };
         stream.poll(now_us, &view, fresh);
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         let words = model.asked().last().unwrap().words.clone();
         let find = |what: &str| {
             words
@@ -8153,7 +8162,7 @@ async fn what_the_radio_says_is_nobodys_answer() {
     let mut stream = Stream::new(model.clone(), "opening".into());
     let mut told = async |now_us: u64, fresh: Fresh| {
         stream.poll(now_us, &awake(), fresh);
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         let words = model.asked().last().unwrap().words.clone();
         let line = words
             .lines()
@@ -8194,7 +8203,7 @@ async fn a_stop_or_a_wait_is_an_answer() {
         let mut stream = Stream::new(model.clone(), "opening".into());
         let mut told = async |now_us: u64, fresh: Fresh| {
             stream.poll(now_us, &awake(), fresh);
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            let_pass(20).await;
             let asked = model.asked();
             asked.last().unwrap().words.contains("nobody has answered")
         };
@@ -8238,7 +8247,7 @@ async fn a_stop_or_a_wait_is_an_answer() {
 async fn a_forget_drops_what_it_saw_before() {
     let model = Scripted::new((0..3).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
-    let settle = || tokio::time::sleep(Duration::from_millis(20));
+    let settle = || let_pass(20);
     let picture = |at_us: u64| Fresh {
         frames: vec![Frame {
             at_us,
@@ -8738,7 +8747,7 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
         let mut view = crate::stream::view(Some(&world), Some(true));
         view.timers = crate::stream::timers_told(&world, private, 18_000);
         stream.poll(10 * S, &view, Fresh::default());
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         let out = stream.poll(10 * S + 1, &view, Fresh::default());
         let step = out.into_iter().find_map(|out| match out {
             Out::Step(step, _) => Some(step),
@@ -8839,7 +8848,7 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
         let mut stream = Stream::new(model.clone(), "opening".into());
         stream.poll(10 * S, &view, Fresh::default());
         async move {
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            let_pass(20).await;
             drop(stream);
             model.asked()[0].words.clone()
         }
@@ -8947,7 +8956,7 @@ async fn the_moment_says_whom_its_voice_is_answering_and_what_it_has_said() {
         let mut stream = Stream::new(model.clone(), "opening".into());
         let view = crate::stream::view(Some(&world), Some(true));
         stream.poll(1_000_000, &view, Fresh::default());
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         let out = stream.poll(1_000_001, &view, Fresh::default());
         let step = out.into_iter().find_map(|out| match out {
             Out::Step(step, _) => Some(step),
@@ -9103,11 +9112,11 @@ async fn its_running_notes_come_back_in_its_newest_record() {
     let mut stream = Stream::new(model.clone(), "opening".into());
     for at in 1..=2 {
         stream.poll(at * 1_000_000, &awake(), Fresh::default());
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
     }
     let _cut = stream.afresh("opening".into());
     stream.poll(6_000_000, &awake(), Fresh::default());
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    let_pass(20).await;
     let times = |at: usize| {
         let sent = serde_json::to_string(&model.asked()[at].messages).unwrap();
         sent.matches("a red box").count()
@@ -10096,7 +10105,7 @@ async fn each_step_is_kept_with_what_it_was_given_and_answered() {
     let mut stream = Stream::new(model.clone(), "opening".into())
         .marked("r1")
         .recorded(hand, "qwen");
-    let settle = || tokio::time::sleep(Duration::from_millis(20));
+    let settle = || let_pass(20);
     let view = View {
         world: json!({"people_in_view": 1}),
         ..awake()
@@ -10221,7 +10230,7 @@ async fn a_step_knows_no_more_of_a_forget_than_the_world_it_was_told_from() {
         let mut out = Vec::new();
         for at_us in [1_000_000, 4_000_000] {
             out.extend(stream.poll(at_us, &view, Fresh::default()));
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            let_pass(20).await;
         }
         let step = out.iter().find_map(|out| match out {
             Out::Step(step, _) => Some(step),
@@ -10251,7 +10260,7 @@ async fn a_care_lines_words_stay_out_over_a_wake_and_a_forget_ends_it() {
     ) -> (Vec<pai_msgs::memory_record::Row>, Option<Withheld>) {
         let _ = kept.try_iter().count();
         stream.poll(at_us, &awake(), Fresh::default());
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         let out = stream.poll(at_us + 1_000, &awake(), Fresh::default());
         let said = out.into_iter().find_map(|out| match out {
             Out::Step(step, _) => Some(step.withheld),
@@ -10321,7 +10330,7 @@ async fn what_came_late_is_new_to_the_step_after_with_its_own_time() {
     };
     stream.poll(5_100_000, &awake(), late);
     until_said(&mut stream, 6_000_000, &awake()).await;
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    let_pass(20).await;
     let words = model.asked()[1].words.clone();
     assert!(
         words.contains(
@@ -10458,7 +10467,7 @@ async fn what_is_under_way_and_what_came_are_never_told_as_nothing() {
     // Each step as it starts, the last one's answer in.
     let mut told = async |now_us: u64, fresh: Fresh| {
         stream.poll(now_us, &awake(), fresh);
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         model.asked().last().unwrap().words.clone()
     };
     let looks = "you are looking up \"small blue bird\" on the web (nothing has come back yet)";
@@ -10600,13 +10609,13 @@ async fn what_it_asked_its_voice_to_say_is_told_until_it_is_said() {
             (5_000_000, voice(4_900_000, &["l-9", "1-0"]), vec![]),
             (6_000_000, last, did.clone()),
         ] {
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            let_pass(20).await;
             let fresh = Fresh {
                 did,
                 ..Fresh::default()
             };
             stream.poll(at_us, &view, fresh);
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            let_pass(20).await;
             told.push(model.asked().last().unwrap().words.clone());
         }
         assert!(told[0].contains(&told_as("0 s ago")), "{}", told[0]);
@@ -10635,7 +10644,7 @@ async fn what_it_is_saying_now_is_told_as_that() {
         (13_000_000, &[], &[]),
     ];
     for (at_us, held, began) in looks {
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         let view = View {
             voice: Some((at_us, held.iter().map(|id| (*id).to_owned()).collect())),
             ..awake()
@@ -10645,7 +10654,7 @@ async fn what_it_is_saying_now_is_told_as_that() {
             ..Fresh::default()
         };
         stream.poll(at_us, &view, fresh);
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         told.push(model.asked().last().unwrap().words.clone());
     }
     let (waits, says) = ("(asked, not said yet)", "(you are saying it now)");
@@ -10936,7 +10945,7 @@ async fn keeping(view: &View) -> (std::sync::Arc<Scripted>, Stream, Vec<Out>) {
     let mut stream = Stream::new(model.clone(), "opening".into());
     stream.poll(1_000_000, view, Fresh::default());
     let out = until_said(&mut stream, 2_000_000, view).await;
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    let_pass(20).await;
     (model, stream, out)
 }
 
@@ -11043,7 +11052,7 @@ async fn what_it_keeps_is_said_the_moment_they_turn() {
         assert!(said(&out).is_empty(), "{out:?}");
         let mut out = stream.poll(2_500_000, &view, fresh);
         out.extend(until_said(&mut stream, 2_600_000, &view).await);
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         out.extend(until_said(&mut stream, 2_700_000, &view).await);
         let acts = said(&out);
         let [act] = acts.as_slice() else {
@@ -11104,14 +11113,14 @@ async fn what_it_keeps_is_gone_when_they_leave_or_it_forgets() {
                     ..back
                 };
                 stream.poll(2_500_000, &gone, Fresh::default());
-                tokio::time::sleep(Duration::from_millis(20)).await;
+                let_pass(20).await;
                 stream.poll(2_600_000, &gone, Fresh::default());
             }
             _ => drop(stream.afresh("opening".into())),
         }
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         let mut out = stream.poll(3_000_000, &awake(), turned());
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         out.extend(stream.poll(3_100_000, &awake(), turned()));
         assert!(said(&out).is_empty(), "{how}: {out:?}");
         let told = all_told(&stream, &model);
@@ -11131,7 +11140,7 @@ async fn a_hello_is_kept_for_somebody_who_is_still_across_the_room() {
         let (model, mut stream, _) = keeping(&view).await;
         stream.poll(3_000_000, &view, Fresh::default());
         until_said(&mut stream, 4_000_000, &view).await;
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         let last = model.asked().last().unwrap().words.clone();
         assert_eq!(last.contains(KEPT_TOLD), kept, "{in_view}: {last}");
         let let_go = all_told(&stream, &model).contains("they went without turning to you");
@@ -11198,9 +11207,9 @@ async fn a_word_a_stop_or_a_mute_ends_what_it_keeps() {
             turned: true,
             ..Fresh::default()
         };
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         let mut out = stream.poll(3_000_000, &awake(), turned);
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         out.extend(stream.poll(3_100_000, &awake(), Fresh::default()));
         assert_eq!(said(&out).len(), usize::from(stays), "{fresh:?}");
         if !stays {
@@ -11237,7 +11246,7 @@ async fn restless(moments: &[(Fresh, View)]) -> (Vec<Vec<String>>, Vec<String>, 
                 did.push(step.actions.iter().map(name).collect());
             }
         }
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
     }
     let told = model
         .asked()
@@ -11295,7 +11304,7 @@ async fn a_sentence_between_others_starts_no_job_of_its_own() {
                     jobs.push(step.actions.iter().any(|act| act.kind == Kind::Task));
                 }
             }
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            let_pass(20).await;
         }
         assert!(model.asked()[2].words.contains("shall we eat"));
         assert_eq!(jobs, [true, false, asked]);
@@ -11503,7 +11512,7 @@ async fn what_a_failed_step_was_asked_about_is_still_new() {
     .enumerate()
     {
         stream.poll((at as u64 + 1) * 10_000_000, &awake(), fresh);
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
     }
     let weighed: Vec<bool> = model
         .asked()
@@ -12620,7 +12629,7 @@ async fn eyes_shut_replaces_an_old_focus_and_even_a_recent_picture() {
     let model = Scripted::new(vec![Turn::says(&[&first]), Turn::says(&[RECORD])]);
     let mut stream = Stream::new(model.clone(), "opening".into());
     stream.poll(1_000_000, &awake(), Fresh::default());
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    let_pass(20).await;
     let world = json!({"signals":{"camera":true, "eyes_shut":{"why":"desk","since_us":1_000_001}}});
     let view = crate::stream::view(Some(&world), Some(true));
     let mut asked = called("What colour is my mouse?");
@@ -12632,7 +12641,7 @@ async fn eyes_shut_replaces_an_old_focus_and_even_a_recent_picture() {
         pose: None,
     });
     stream.poll(2_000_000, &view, asked);
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    let_pass(20).await;
     assert!(stream.eyes(2_000_000).unwrap().contains("the mug"));
     let asks = model.asked();
     let last = &asks.last().unwrap();
@@ -13417,9 +13426,9 @@ async fn a_line_is_heard_by_what_it_saw_just_before_and_the_next_step_looks_agai
     for (n, (view, lines)) in (1_u64..).zip(steps) {
         let now_us = n * 4_000_000;
         stream.poll(now_us, &view, seen(now_us - 100_000, lines));
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         stream.poll(now_us + 1_000, &view, Fresh::default());
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
     }
     let asked = model.asked();
     let told: Vec<(String, usize)> = (asked.iter())
@@ -13485,9 +13494,9 @@ async fn what_happens_beside_a_talk_is_looked_at() {
                     ..fresh
                 },
             );
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            let_pass(20).await;
             stream.poll(now_us + 1_000, &view, Fresh::default());
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            let_pass(20).await;
         }
         let asked = model.asked();
         let moments = asked
@@ -13528,9 +13537,9 @@ async fn a_voice_in_an_empty_room_is_looked_for() {
             ..fresh
         };
         stream.poll(now_us, &view, fresh);
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         stream.poll(now_us + 1_000, &view, Fresh::default());
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
     }
     let asked = model.asked();
     let contents = asked
@@ -13607,7 +13616,7 @@ async fn what_it_does_about_their_words_goes_out_before_the_record_is_whole() {
             ..Fresh::default()
         };
         stream.poll(4_000_000, &view, look);
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         let line = Fresh {
             frames: vec![frame(4_050_000)],
             ..match by_name {
@@ -13617,7 +13626,7 @@ async fn what_it_does_about_their_words_goes_out_before_the_record_is_whole() {
         };
         outs.extend(stream.poll(4_100_000, &view, line));
         for n in 0..30 {
-            tokio::time::sleep(Duration::from_millis(10)).await;
+            let_pass(10).await;
             outs.extend(stream.poll(4_200_000 + n, &view, Fresh::default()));
         }
         let asked = model.asked();
@@ -13693,14 +13702,14 @@ async fn a_move_gone_out_before_the_answer_broke_is_known_to_the_next_step() {
         ..Fresh::default()
     };
     stream.poll(4_000_000, &view, look);
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    let_pass(20).await;
     let line = Fresh {
         frames: vec![frame(4_050_000)],
         new: true,
         ..called("it was a long day")
     };
     let mut outs = stream.poll(4_100_000, &view, line);
-    let settle = || tokio::time::sleep(Duration::from_millis(10));
+    let settle = || let_pass(10);
     for n in 0..20 {
         settle().await;
         outs.extend(stream.poll(4_200_000 + n, &view, Fresh::default()));
@@ -13781,7 +13790,7 @@ async fn a_yes_taken_back_while_it_writes_moves_it_no_second_time() {
             ..Fresh::default()
         };
         stream.poll(4_000_000, &view, look);
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         let line = Fresh {
             frames: vec![frame(4_050_000)],
             called: verdict(true),
@@ -13800,7 +13809,7 @@ async fn a_yes_taken_back_while_it_writes_moves_it_no_second_time() {
             if whole(&outs) {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(10)).await;
+            let_pass(10).await;
             let went = outs.iter().any(|out| matches!(out, Out::Early(_)));
             // The actions are there at 400 ms and the rest at 800.
             let written = began.elapsed() > Duration::from_millis(500);
@@ -13907,18 +13916,18 @@ async fn a_step_nobody_waits_for_is_let_go_for_words_said_to_the_lamp() {
             ..Fresh::default()
         };
         assert!(stream.poll(4_000_000, &view, look).is_empty(), "{what}");
-        tokio::time::sleep(Duration::from_millis(30)).await;
+        let_pass(30).await;
         let slow = Fresh {
             frames: vec![frame(4_050_000)],
             ..slow
         };
         let out = stream.poll(4_100_000, &view, slow);
         assert!(matches!(out.as_slice(), [Out::Step(..)]), "{what}: {out:?}");
-        tokio::time::sleep(Duration::from_millis(30)).await;
+        let_pass(30).await;
         let out = stream.poll(4_200_000, &view, comes);
         assert!(matches!(out.as_slice(), [Out::Cut(2)]), "{what}: {out:?}");
         assert!(stream.stepping(), "{what}: theirs begins at once");
-        tokio::time::sleep(Duration::from_millis(30)).await;
+        let_pass(30).await;
         // More words of theirs don't let it go.
         let more = stream.poll(4_300_000, &view, to_it("l-2", "and you?"));
         assert!(more.is_empty(), "{what}: {more:?}");
@@ -14006,7 +14015,7 @@ async fn words_to_somebody_else_with_a_face_its_way_let_no_step_go() {
             ..Fresh::default()
         };
         stream.poll(4_000_000, &view, sees(3_900_000));
-        tokio::time::sleep(Duration::from_millis(30)).await;
+        let_pass(30).await;
         stream.poll(4_100_000, &view, sees(4_050_000));
         for (n, fresh) in (0u64..).zip(comes) {
             let out = stream.poll(4_200_000 + n, &view, fresh);
@@ -14017,7 +14026,7 @@ async fn words_to_somebody_else_with_a_face_its_way_let_no_step_go() {
             matches!(out.as_slice(), [Out::Step(step, _)] if step.id == "2"),
             "{what}: {out:?}"
         );
-        tokio::time::sleep(Duration::from_millis(30)).await;
+        let_pass(30).await;
         let asked = model.asked();
         assert!(asked[2].words.contains("shall we eat"), "{what}");
         assert!(
@@ -14054,7 +14063,7 @@ async fn a_step_begun_by_words_that_were_for_somebody_else_is_let_go_too() {
             ..heard_words("l-1", "shall we eat")
         };
         assert!(stream.poll(4_000_000, &view, faced).is_empty());
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        let_pass(20).await;
         if let Some(open) = verdict {
             let known = Fresh {
                 called: judged("l-1", open),
@@ -14116,7 +14125,7 @@ async fn a_step_whose_move_has_gone_out_is_never_let_go() {
             ..Fresh::default()
         };
         stream.poll(4_000_000, &view, look);
-        tokio::time::sleep(Duration::from_millis(30)).await;
+        let_pass(30).await;
         let faced = Fresh {
             events: vec!["faced_line (l-1)".into()],
             cause_id: Some("l-1".into()),
@@ -14128,7 +14137,7 @@ async fn a_step_whose_move_has_gone_out_is_never_let_go() {
         // The actions are there at 400 ms and the rest at 800.
         let began = Instant::now();
         while began.elapsed() < Duration::from_millis(500) {
-            tokio::time::sleep(Duration::from_millis(10)).await;
+            let_pass(10).await;
             outs.extend(stream.poll(4_200_000, &view, Fresh::default()));
         }
         assert_eq!(
@@ -14154,5 +14163,18 @@ async fn a_step_whose_move_has_gone_out_is_never_let_go() {
                 "{out:?}"
             );
         }
+    }
+}
+
+/// The machine stands still for longer than a test waits, just as the model has been asked: its answer is there all the same.
+#[tokio::test]
+async fn a_machine_that_stands_still_doesnt_make_an_answer_late() {
+    let model = Scripted::new((0..3).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    for n in 0..3_u64 {
+        let out = stream.poll(1_000_000 * (n + 1), &awake(), Fresh::default());
+        assert_eq!(out.len(), usize::from(n > 0), "{n}: {out:?}");
+        tokio::spawn(async { std::thread::sleep(Duration::from_millis(40)) });
+        let_pass(20).await;
     }
 }
