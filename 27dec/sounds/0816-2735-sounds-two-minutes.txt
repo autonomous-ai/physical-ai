@@ -1,0 +1,23 @@
+| time | missing | counts on it? | its look back | |
+|---|---|---|---|---|
+| 29 06:08:38 | asked for: body move delight, light light lift | None | neither | told as over: whole · the journal: look back not named; they count on it: no |
+
+neither 1
+
+how looks back ended, 16 in the journal: nothing left to do 13, called run_skill 2, called set_setting 1
+
+whether they count on it, 22 in the journal: yes 16, no 6
+
+| time | missing | counts on it? | its look back | |
+|---|---|---|---|---|
+| 29 06:12:08 | asked for: skills turn_skills (at its look back) | None | a newer line | +10.0 s from its last word · the journal: look back nothing left to do; they count on it: yes |
+| 29 06:12:27 | asked for: nothing | None | a newer line | +10.0 s from its last word · the journal: look back nothing left to do; they count on it: yes |
+| 29 06:12:45 | asked for: skills turn_skills | None | a newer line | +9.6 s from its last word · the journal: look back nothing left to do; they count on it: yes |
+| 29 06:13:06 | asked for: skills run guard-mode, body move nod | None | a newer line | +9.3 s from its last word · the journal: look back nothing left to do; they count on it: yes |
+
+a newer line 4
+
+how looks back ended, 16 in the journal: nothing left to do 13, called run_skill 2, called set_setting 1
+
+whether they count on it, 22 in the journal: yes 16, no 6
+
