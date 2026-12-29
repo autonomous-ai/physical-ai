@@ -1934,7 +1934,7 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // The settings program of setup.
     // `pai-peek` retired (#12964).
     // The old voice's records, two weeks at most (pai-setup-old-talks).
-    assert_eq!(install::PRODUCT.len(), 79);
+    assert_eq!(install::PRODUCT.len(), 81);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1977,7 +1977,7 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // What a new lamp has met (contract 0.212).
     // The settings program of setup. `pai-peek` retired (#12964).
     // The old voice's records, two weeks at most (pai-setup-old-talks).
-    assert_eq!(build.units.len(), 67);
+    assert_eq!(build.units.len(), 69);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),
