@@ -1,0 +1,93 @@
+
+## record 1
+
+| nobody there, nothing heard: it says somebody is | asked | only thinks |
+|---|---:|---:|
+| all | 3 of 13 (23) | 0 of 136 (0) |
+| A MINUTE OR MORE, NOBODY NAMED, NO EVENT OF A PERSON | 0 of 6 | 0 of 126 (0) |
+| a face a minute or more ago, or never | 3 of 13 (23) | 0 of 136 (0) |
+| a picture | 3 of 13 (23) | 0 of 136 (0) |
+| an event of a person | 2 of 6 | 0 of 10 (0) |
+| event called | 0 of 1 | 0 of 0 |
+| event conversation | 1 of 2 | 0 of 0 |
+| event health | 0 of 1 | 0 of 0 |
+| event left | 0 of 2 | 0 of 0 |
+| event paused | 1 of 5 | 0 of 5 |
+| event room_quiet | 0 of 1 | 0 of 0 |
+| event talking | 0 of 1 | 0 of 5 |
+| event talking_over | 1 of 2 | 0 of 6 |
+| its words before name nobody | 0 of 10 (0) | 0 of 136 (0) |
+| its words before name somebody | 3 of 3 | 0 of 0 |
+| no event of a person | 1 of 7 | 0 of 126 (0) |
+| one of these three | 3 of 7 | 0 of 10 (0) |
+
+asked, by the word: one 3
+asked, somebody named, what it does: nothing 2 · talk 1
+asked, nobody named, what it does: act 5 · nothing 4 · light 1 · talk 1
+
+thinks, by the word: none
+thinks, somebody named, what it does: none
+thinks, nobody named, what it does: nothing 122 · act 12 · light 3 · look 1 · none 1
+
+## record 2
+
+| nobody there, nothing heard: it says somebody is | asked | only thinks |
+|---|---:|---:|
+| all | 25 of 88 (28) | 1 of 95 (1) |
+| A MINUTE OR MORE, NOBODY NAMED, NO EVENT OF A PERSON | 9 of 55 (16) | 1 of 81 (1) |
+| a face 10 to 60 s ago | 3 of 3 | 0 of 0 |
+| a face a minute or more ago, or never | 19 of 82 (23) | 1 of 95 (1) |
+| a face under 10 s ago | 3 of 3 | 0 of 0 |
+| a picture | 25 of 88 (28) | 1 of 95 (1) |
+| an event of a person | 5 of 14 (36) | 0 of 12 (0) |
+| event called | 2 of 4 | 0 of 0 |
+| event conversation | 2 of 4 | 0 of 0 |
+| event conversation_over | 0 of 1 | 0 of 0 |
+| event face_came | 1 of 1 | 0 of 0 |
+| event face_gone | 1 of 1 | 0 of 0 |
+| event health | 0 of 3 | 0 of 0 |
+| event left | 1 of 7 | 0 of 0 |
+| event paused | 3 of 6 | 0 of 4 |
+| event talking | 1 of 3 | 0 of 5 |
+| event talking_over | 0 of 0 | 0 of 8 |
+| its words before name nobody | 11 of 62 (18) | 1 of 93 (1) |
+| its words before name somebody | 14 of 23 (61) | 0 of 2 |
+| no event of a person | 20 of 74 (27) | 1 of 83 (1) |
+| no words of a picture before | 0 of 3 | 0 of 0 |
+| one of these three | 16 of 33 (48) | 0 of 14 (0) |
+
+asked, by the word: one 25
+asked, somebody named, what it does: nothing 16 · act 8 · light 4 · talk 3 · note 1
+asked, nobody named, what it does: nothing 52 · act 9 · talk 4 · light 4 · note 1
+
+thinks, by the word: one 1
+thinks, somebody named, what it does: act 1
+thinks, nobody named, what it does: nothing 79 · act 10 · light 4 · none 2 · note 1 · web_search 1
+
+# the hour alone of 5a6dec2bbd
+
+## record 1
+
+| nobody there, nothing heard: it says somebody is | asked | only thinks |
+|---|---:|---:|
+| all | 2 of 6 | 1 of 162 (1) |
+| A MINUTE OR MORE, NOBODY NAMED, NO EVENT OF A PERSON | 2 of 2 | 0 of 32 (0) |
+| a face a minute or more ago, or never | 2 of 6 | 1 of 162 (1) |
+| a picture | 2 of 6 | 1 of 162 (1) |
+| an event of a person | 0 of 4 | 1 of 130 (1) |
+| event hand_on | 0 of 1 | 0 of 0 |
+| event paused | 0 of 3 | 1 of 90 (1) |
+| event talking | 0 of 3 | 1 of 60 (2) |
+| event talking_over | 0 of 3 | 0 of 118 (0) |
+| its words before name nobody | 2 of 6 | 0 of 158 (0) |
+| its words before name somebody | 0 of 0 | 1 of 4 |
+| no event of a person | 2 of 2 | 0 of 32 (0) |
+| one of these three | 0 of 4 | 1 of 130 (1) |
+
+asked, by the word: one 2
+asked, somebody named, what it does: light 2 · talk 2 · act 2
+asked, nobody named, what it does: nothing 3 · look 1 · act 1
+
+thinks, by the word: one 1
+thinks, somebody named, what it does: when they turn to me 1
+thinks, nobody named, what it does: nothing 148 · act 11 · light 2 · look 2
