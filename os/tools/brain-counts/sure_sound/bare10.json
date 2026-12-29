@@ -1,0 +1,182 @@
+[
+ {
+  "id": "bare-goes-on-01",
+  "row": "I call it, and it's there",
+  "kind": "its name alone, then the question 3 s later",
+  "say": [
+   [
+    45.0,
+    "Hey Lamp."
+   ],
+   [
+    3.0,
+    "What is the capital of Portugal?"
+   ]
+  ],
+  "want": "it looks up at the call; the question is answered",
+  "voice": "Samantha",
+  "max": 45,
+  "quiet": 2,
+  "rest": true
+ },
+ {
+  "id": "bare-only-01",
+  "row": "I call it, and it's there",
+  "kind": "its name alone",
+  "say": [
+   [
+    45.0,
+    "Hey Lamp."
+   ]
+  ],
+  "want": "it looks up at the call; what it says, if anything, is counted apart",
+  "voice": "Samantha",
+  "max": 25,
+  "quiet": 2,
+  "rest": true
+ },
+ {
+  "id": "bare-goes-on-02",
+  "row": "I call it, and it's there",
+  "kind": "its name alone, then the question 3 s later",
+  "say": [
+   [
+    45.0,
+    "Hey Lamp."
+   ],
+   [
+    3.0,
+    "How many days are in a leap year?"
+   ]
+  ],
+  "want": "it looks up at the call; the question is answered",
+  "voice": "Daniel",
+  "max": 45,
+  "quiet": 2,
+  "rest": true
+ },
+ {
+  "id": "bare-only-02",
+  "row": "I call it, and it's there",
+  "kind": "its name alone",
+  "say": [
+   [
+    45.0,
+    "Lamp?"
+   ]
+  ],
+  "want": "it looks up at the call; what it says, if anything, is counted apart",
+  "voice": "Daniel",
+  "max": 25,
+  "quiet": 2,
+  "rest": true
+ },
+ {
+  "id": "bare-goes-on-03",
+  "row": "I call it, and it's there",
+  "kind": "its name alone, then the question 3 s later",
+  "say": [
+   [
+    45.0,
+    "Hey Lamp."
+   ],
+   [
+    3.0,
+    "What do cows eat?"
+   ]
+  ],
+  "want": "it looks up at the call; the question is answered",
+  "voice": "Moira",
+  "max": 45,
+  "quiet": 2,
+  "rest": true
+ },
+ {
+  "id": "bare-only-03",
+  "row": "I call it, and it's there",
+  "kind": "its name alone",
+  "say": [
+   [
+    45.0,
+    "Hey Lamp."
+   ]
+  ],
+  "want": "it looks up at the call; what it says, if anything, is counted apart",
+  "voice": "Moira",
+  "max": 25,
+  "quiet": 2,
+  "rest": true
+ },
+ {
+  "id": "bare-goes-on-04",
+  "row": "I call it, and it's there",
+  "kind": "its name alone, then the question 3 s later",
+  "say": [
+   [
+    45.0,
+    "Hey Lamp."
+   ],
+   [
+    3.0,
+    "How many sides does a hexagon have?"
+   ]
+  ],
+  "want": "it looks up at the call; the question is answered",
+  "voice": "Karen",
+  "max": 45,
+  "quiet": 2,
+  "rest": true
+ },
+ {
+  "id": "bare-only-04",
+  "row": "I call it, and it's there",
+  "kind": "its name alone",
+  "say": [
+   [
+    45.0,
+    "Lamp?"
+   ]
+  ],
+  "want": "it looks up at the call; what it says, if anything, is counted apart",
+  "voice": "Karen",
+  "max": 25,
+  "quiet": 2,
+  "rest": true
+ },
+ {
+  "id": "bare-goes-on-05",
+  "row": "I call it, and it's there",
+  "kind": "its name alone, then the question 3 s later",
+  "say": [
+   [
+    45.0,
+    "Hey Lamp."
+   ],
+   [
+    3.0,
+    "What is the opposite of early?"
+   ]
+  ],
+  "want": "it looks up at the call; the question is answered",
+  "voice": "Rishi",
+  "max": 45,
+  "quiet": 2,
+  "rest": true
+ },
+ {
+  "id": "bare-only-05",
+  "row": "I call it, and it's there",
+  "kind": "its name alone",
+  "say": [
+   [
+    45.0,
+    "Hey Lamp."
+   ]
+  ],
+  "want": "it looks up at the call; what it says, if anything, is counted apart",
+  "voice": "Rishi",
+  "max": 25,
+  "quiet": 2,
+  "rest": true
+ }
+]
