@@ -325,7 +325,7 @@ mod tests {
 
     #[test]
     fn the_dance_is_over_once_act_now_holds_it_no_longer() {
-        let root = std::env::temp_dir().join(format!("dance-{}", std::process::id()));
+        let root = std::path::PathBuf::from(format!("/tmp/dance-{}", std::process::id()));
         let bus = pai_bus::Bus::new(root.clone()).unwrap();
         let (listening, ends) = heard(&bus).unwrap();
         let mut says = bus
