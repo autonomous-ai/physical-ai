@@ -376,8 +376,10 @@ and its light go to `pai-act` as soon as they are written** (`Stream::goes_early
 doesn't ask for them again. Not where words stand before them in the record, as they would have the number of those, not where they asked for one of them in a line that has no verdict yet, nor where somebody may be in need. Only where nothing in it is somebody's or goes with words: what it wants to say, look up or hand on waits for the whole
 record, and its moves with it. They were there 0.5 s after the ask where the record took 1.2, and two readers liked them as well as those it writes
 last (29 December, `os/tools/brain-counts/qwen/acts_first.py`). Breaks the answer off behind them, the move stays, and the next step looks and is
-told what the lamp did. **What it doesn't reach:** a line goes out before anybody has said whom it is for, and a step that begins by itself just then takes it as anybody's, with its
-pictures and at its own pace: 2 of 57 lines for the lamp in a morning among people (29 December, `os/tools/brain-counts/slow_answers/first_of_all.py`). A line of the eleven behind the actions is read as one in every step since (`record::parse`); before, a stray one there refused the whole record. The moment's words say `Your camera's newest picture is attached (0 s
+told what the lamp did. **Nor does it stand behind a step that nobody waits for** (`Stream::theirs_first`): once a line waits that was said to the lamp, a step that has no such
+words is let go (`theirs_first` in the day's record), and theirs begins at once with all that the other was told, by what the step before it saw; it looks where the one let go was to look at something. That wait was
+1.8 s in the middle and 3.4 for one line in ten (57 lines among people, 29 December, `os/tools/brain-counts/slow_answers/first_of_all.py`). It holds too for a step that took their words in before anybody had said whom they are for. **A step with
+words said to the lamp is never let go for more of them,** so each of those is thought to its end. A line of the eleven behind the actions is read as one in every step since (`record::parse`); before, a stray one there refused the whole record. The moment's words say `Your camera's newest picture is attached (0 s
 ago).` or `Your camera's last 10 pictures are attached, oldest first, about a third of a second
 apart; the last is the newest (0 s ago).`, and the pictures follow them in the same user message
 as `image_url` parts (`data:image/jpeg;base64,…`, `Conversation::ask_seeing`). The history holds no
@@ -567,7 +569,7 @@ this is. Of somebody it doesn't know by name nobody can tell, as another number 
 
 "Hey Lamp" and a tap stay `pai-mind`'s, so the lamp answers them meanwhile where it can. **A step in flight is never cut by a new
 moment** (the PM's design change, 23 Dec 06:50, #12464: on the main test lamp a line came every
-1 to 3 s, and every step was cut before it ended). What comes meanwhile waits for the next step,
+1 to 3 s, and every step was cut before it ended). Words said to the lamp alone let a step go that has none (`Stream::theirs_first`, above). What comes meanwhile waits for the next step,
 which carries all of it; an event that came meanwhile starts that step as soon as this one ends.
 Only a forget, a person's stop or the camera closing lets a running step go. **A stuck step is let go after 10 s**
 (`STEP_WITHIN`; Qwen 4's whole record takes about 1 s), journaled as failed, and the next one
