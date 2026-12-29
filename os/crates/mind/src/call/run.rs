@@ -277,7 +277,7 @@ impl Settled {
             && !std::mem::replace(handed, true)
             && let Some((mind, runtime)) = answering
         {
-            let let_go = aloud::goes_on(mind, runtime, read);
+            let let_go = aloud::goes_on(mind, runtime, Some(verdict), read);
             // Words in need are answered whoever they were said to, and stay the lamp's. Where it has no words at all, nobody knows
             // whom it was for.
             if let_go {

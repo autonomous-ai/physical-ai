@@ -1854,6 +1854,35 @@ async fn other_words_of_a_line_that_is_settled_are_asked_about_before_they_are_a
     }
 }
 
+/// The better reading is there before the talk has the line, as it has it from the very verdict the reading is handed on with: 34 of
+/// 60 plays had it so, and their last verdict said that the line was the lamp's (29 Dec, #13122). It says what the talk will make of
+/// it: no line where the model alone had called and no word was read, and a call still where the reading failed or they are in need.
+#[tokio::test]
+async fn a_reading_that_is_there_before_the_talk_has_the_line_lets_it_go_too() {
+    for (n, (first, again, open)) in [
+        ("What time is it?", "none", false),
+        ("What time is it?", "not_read", true),
+        ("I want to die.", "none", true),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let model = Scripted::new(vec![Turn::says(&["lamp"]); 2]);
+        let talker = Scripted::new(vec![Turn::says(&["Ten."]); 4]);
+        let mut lamp = Lamp::with_talker(&format!("before{n}"), Some(model), Some(talker));
+        lamp.room();
+        lamp.reads("l-1", Some(first), Some("coming"));
+        assert!(lamp.settled("l-1").await.called.open, "{first}");
+        // Nobody reads the verdicts for the talk here, so it never has the line.
+        let last = lamp.read_until_had("l-1", None, again).await;
+        assert_eq!(lamp.mind.as_ref().unwrap().readings_waiting(), (0, 1));
+        assert_eq!(last.called.open, open, "{first} {again}");
+        let to = (!open).then_some(pai_msgs::SaidTo::NotKnown);
+        assert_eq!(last.said_to, to, "{first} {again}");
+        lamp.stop.store(true, Ordering::Relaxed);
+    }
+}
+
 /// Answers each of the two questions at a pause by its own script, whichever is asked first.
 struct AtAPause {
     to_whom: Arc<Scripted>,
