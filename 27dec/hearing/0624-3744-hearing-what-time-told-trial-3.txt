@@ -1,0 +1,19 @@
+| asked | told | from the clock | said there as | its last answer | said as | how old, as told | told, characters before the end | last answer, the same | said | said as | which stands | off by | cause |
+|---|---|---:|---|---|---|---|---:|---:|---|---|---|---:|---|
+| 30 Dec 05:30:05 | 5:30 | +0 | round | no time in it |  | 3 min ago | 8705 | 64 | 5:30 | round | told | 0 | right |
+| 30 Dec 05:32:01 | 5:32 | +0 | numbers | 5:30 | round | 1 min ago | 10928 | 63 | 5:30 | round | last | 2 | copied |
+| 30 Dec 05:33:59 | 5:33 | +0 | numbers | no time in it |  | 6 s ago | 10991 | 63 | 5:33 | numbers | told | 0 | right |
+| 30 Dec 05:37:53 | 5:37 | +0 | numbers | no time in it |  | 2 min ago | 11837 | 63 | 5:37 | numbers | told | 0 | right |
+| 30 Dec 05:39:56 | 5:39 | +0 | numbers | no time in it |  | 1 min ago | 11921 | 64 | 5:39 | numbers | told | 0 | right |
+| 30 Dec 05:42:02 | 5:42 | +0 | numbers | 5:39 | numbers | 2 min ago | 11544 | 64 | 5:42 | numbers | told | 0 | right |
+| 30 Dec 05:44:03 | 5:44 | +0 | numbers | 5:42 | numbers | 1 min ago | 11450 | 69 | 5:44 | numbers | told | 0 | right |
+| 30 Dec 05:58:39 | 5:58 | +0 | numbers | no time in it |  | 13 s ago | 21432 | 64 | 5:58 | numbers | told | 0 | right |
+
+questions 8, wrong 1: ours 0, copied 1, the list 0, neither 0
+no age beside its last answer: another time in its last answer 0, said that one 0, the right one 0 · no time in it, or no last answer 0, right 0 · the same time in it 0
+with the age: another time in its last answer 3, said that one 1, the right one 2 · no time in it, or no last answer 5, right 5 · the same time in it 0
+another time in its last answer, said as round: 1, wrong 1, of them said that same time 1
+another time in its last answer, said as numbers: 2, wrong 0, of them said that same time 0
+told by its numbers 7, and said roughly all the same 1
+models: deepseek-flash 8
+left out: none

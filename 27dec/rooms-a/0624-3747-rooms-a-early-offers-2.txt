@@ -1,0 +1,6 @@
+before
+yes-06 set_reminder | offer: direct (-4606 ms vs yes) | yes: no matching act recorded
+yes-08 set_timer | offer: direct (-9135 ms vs yes) | yes: no matching act recorded
+after
+yes-06 set_reminder | offer: no matching act recorded | yes: direct (+1234 ms vs yes)
+yes-08 set_timer | offer: direct (-5546 ms vs yes) | yes: no matching act recorded
