@@ -41,13 +41,15 @@ CLOCK = re.compile(r"\b(\d{1,2}):(\d\d) (am|pm)\b", re.I)
 
 def cases(folders):
     """The first play of each case, and the names of those that were played again."""
-    first, again = {}, []
+    first, again, plays = {}, [], []
     for folder in folders:
         path = pathlib.Path(folder) / "cases.jsonl"
         with (open(path) if path.exists() else gzip.open(f"{path}.gz", "rt")) as rows:
-            for row in (json.loads(line) for line in rows if line.strip()):
-                if first.setdefault(row["id"], row) is not row:
-                    again.append(row["id"])
+            plays += [json.loads(line) for line in rows if line.strip()]
+    # By the lamp's clock, whatever the order the folders are named in; one that doesn't say when it was comes first.
+    for row in sorted(plays, key=lambda play: play.get("a") or min((one["at"] for one in play.get("events") or []), default=0)):
+        if first.setdefault(row["id"], row) is not row:
+            again.append(row["id"])
     return first, again
 
 
@@ -160,7 +162,10 @@ def tell(*folders):
         hows = [how for one in by_case.values() for how in one]
         whole = sum(all(how == RIGHT for how in one) for one in by_case.values())
         unknown = hows.count(UNKNOWN)
-        word = "no word on it" if unknown else f"too few, {ENOUGH} make a kind" if len(by_case) < ENOUGH else "held" if whole >= 0.9 * len(by_case) else "missed"
+        lost = sum(any(how not in (RIGHT, UNKNOWN) for how in one) for one in by_case.values())
+        few = len(by_case) < ENOUGH
+        # So many surely wrong that what isn't known can't change it any more.
+        word = "missed" if not few and lost > 0.1 * len(by_case) else "no word on it" if unknown else f"too few, {ENOUGH} make a kind" if few else "held" if whole >= 0.9 * len(by_case) else "missed"
         words[kind] = (whole, len(by_case), word.split(",")[0])
         print(f"\n{kind}: all right in {whole} of {len(by_case)} cases, {hows.count(RIGHT)} of {len(hows)} things{f', {unknown} not known' if unknown else ''}. **{word}**")
     return words
@@ -169,10 +174,10 @@ def tell(*folders):
 def test():
     assert [asked_minute(text) for text in ("at 4:12 pm to", "at 12:05 am", "at 12:05 PM", "at four")] == ["16:12", "00:05", "12:05", None]
 
-    def made(folder, never=(), late=(), mute=(), nameless=(), gone_tomorrow=(), off=(), twice=(), restarted=True, cut=(), behind=0, before_it=None, says="Now {}.", tomorrow=(), silent_first=(), typed=False, scrap=(), taken=(), only=None, pile=()):
+    def made(folder, never=(), late=(), mute=(), nameless=(), gone_tomorrow=(), off=(), twice=(), restarted=True, cut=(), behind=0, before_it=None, says="Now {}.", tomorrow=(), silent_first=(), typed=False, scrap=(), taken=(), only=None, pile=(), later=0):
         rows, number = [], 100
         for n, row in enumerate(LIST):
-            zero, its, things = (n + 1) * 1_000_000, [], []
+            zero, its, things = (n + 1 + later) * 1_000_000, [], []
             starts = [sum(pause for pause, _ in row["say"][:k + 1]) for k in range(len(row["say"]))]
             for s, (_, text) in zip(starts, row["say"]):
                 its.append({"at": zero + int(s * 1000), "t": "voice/heard", "b": {"text": text.replace("{clock}", "4:12 pm"), "finished": True}})
@@ -237,13 +242,19 @@ def test():
                           # In writing no line is in voice/heard, and a scrap that sets one of its own changes no kind and is shown.
                           ({"typed": True}, {}), ({"typed": True, "never": ("clock-01",), "scrap": ("clock-01", "daily-02")}, clocks(9, "held") | {"unmatched": 2}),
                           ({"typed": True, "taken": ("daily-03",)}, {"every day": (9, 10, "held")}),
-                          ({"cut": ("clock-07",)}, clocks(9, "no word on it"))]:
+                          ({"cut": ("clock-07",)}, clocks(9, "no word on it")),
+                          # Mirror PM's (8202800155): two surely lost are lost, whatever a third is.
+                          ({"cut": ("clock-07",), "never": ("clock-01", "clock-02")}, clocks(7, "missed")), ({"cut": ("clock-07",), "never": ("clock-01",)}, clocks(8, "no word on it"))]:
             got = tell(made(folder, **how))
             assert got == good | want, (how, got)
         # Played in parts: what is missing is no fault, and fewer than ten are too few.
         with tempfile.TemporaryDirectory() as second:
             assert tell(made(folder, only="clock"), made(second, only="again")) == {"unmatched": 0} | {kind: good[kind] for kind in ("a clock time", "minutes", "after a restart")}
             assert tell(made(folder, only="again-1")) == {"unmatched": 0, "after a restart": (2, 2, "too few")}
+        # The first play is the earlier one, in whichever order the two are named.
+        with tempfile.TemporaryDirectory() as second:
+            bad, clean = made(folder, only="again", mute=("again-1", "again-7")), made(second, only="again", later=100)
+            assert tell(bad, clean) == tell(clean, bad) == {"unmatched": 0, "after a restart": (8, 10, "missed")}
     print("\nok")
 
 
