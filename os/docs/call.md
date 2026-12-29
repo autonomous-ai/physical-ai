@@ -57,8 +57,8 @@ It says `call/verdict` as `{line, called: {open, why}, score, waited_ms,
 at_us, kind, settled}`. **Early ones** come from the sound, to act on at once:
 the call, a stop or a pause, and the name when it is heard in a line something
 else called first. The name in an open line's first words is one too (contract 0.350): `pai-hear`
-reads the line better meanwhile, and the lamp looks up while they still speak. If the whole words open with
-another name, and its sound was not heard, the line is judged like any that nothing called. **One `settled: true`** follows for every line (contract
+reads the line better meanwhile, and the lamp looks up while they still speak. If the words then in, at a pause or at the end, don't bear
+the call out, the line is judged like any that nothing called. **One `settled: true`** follows for every line (contract
 0.114), once its final `hearing/line` is read and its call is known: what the
 line was, for good. It repeats what was said before it and cuts nothing: a
 stop or a pause always has a verdict of its own first, so who acts on one passes
@@ -93,9 +93,12 @@ A line is called, in this order:
    or up to 1.5 s before it. A caller can enter a radio's line at any time.
    When hearing separates the two, the sound belongs to the line that
    contains it, even if the earlier line was reported over much later.
-   An address or a name missed by the reader can call the lamp. A mention
-   such as "I bought a new lamp" goes to the ordinary judge, even if the
-   detector fired. Or the line's words open with
+   **The sound is the first sign, and the words say what it was.** At the sound the lamp looks up, at once. The line is a call if its name is
+   written in one of its readings: "Lamp, wake up", "What's the weather, hey Lamp?". With words and no name it is a line like any other: whom
+   it's for is asked, at a pause already, and the judge is told how sure the sound was. So is a mention such as "I bought a new lamp". With
+   no word in it the look was all. Where nobody could read it, the sound still calls. Until 29 December a sure sound called by itself: among
+   people that was about seven answers an hour into their own talk, and the name was written in 1 of 15 such lines, against 210 of 214
+   calls (hear-m2, #13080). Or the line's words open with
    "Hey Lamp", "Hi Lamp" or "Hello Lamp" ("lamb" and "lam" count), when
    the detector missed it. **Or both nearly have it:** a hearing of 0.8 or
    more in the same place, and words that open with "hey", "hi" or "hello" and
@@ -132,8 +135,8 @@ Most of what people say in a room gets no answer, so silence says nothing about 
 whom the line was said to: it isn't called, and the journal says so ("no answer", or "nobody could be asked"). The
 question's own time limit is the model client's; other lines are judged meanwhile.
 
-A line with no word in it is settled at once as not called: there is nothing to ask about. Its name heard
-in it, or a tap, still calls it. A sound that cut the lamp's answer is asked about all the same
+A line with no word in it is settled at once as not called: there is nothing to ask about. A tap still calls it, and
+its name does where nobody could read the line, or asleep. A sound that cut the lamp's answer is asked about all the same
 (the mind starts on its verdict), for that asks no call, only no stop. A tap that comes while a line waits for its
 answer is for the next line, never this one. `score` is the
 strongest hearing of the name in the line. When the judge is asked, it sees

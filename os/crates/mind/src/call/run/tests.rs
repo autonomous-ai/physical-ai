@@ -444,8 +444,8 @@ async fn the_judge_tells_a_name_call_from_a_request_and_from_a_real_person() {
 
 #[tokio::test]
 async fn twenty_calls_by_sound_and_twenty_by_words_reach_the_talk_and_the_next_turn() {
-    twenty_calls("sound", CalledWhy::Name).await;
-    twenty_calls("words", CalledWhy::ForMe).await;
+    twenty_calls("sound", true).await;
+    twenty_calls("words", false).await;
 }
 
 async fn heard_the_name(names: &mut pai_bus::Publisher) {
@@ -456,12 +456,11 @@ async fn heard_the_name(names: &mut pai_bus::Publisher) {
     tokio::time::sleep(Duration::from_millis(30)).await;
 }
 
-async fn twenty_calls(room: &str, why: CalledWhy) {
+/// Its name is written as somebody else's: whether they meant the lamp is asked, however sure its sound was.
+async fn twenty_calls(room: &str, sounded: bool) {
     let mut answers = Vec::new();
     for _ in 0..20 {
-        if why == CalledWhy::ForMe {
-            answers.push(Turn::says(&["lamp"]));
-        }
+        answers.push(Turn::says(&["lamp"]));
         answers.push(Turn::says(&["yes"]));
     }
     let model = Scripted::new(answers);
@@ -489,29 +488,22 @@ async fn twenty_calls(room: &str, why: CalledWhy) {
         ] {
             n += 1;
             let id = format!("l-{n}");
-            if why == CalledWhy::Name {
+            if sounded {
                 heard_the_name(&mut names).await;
             }
             lamp.room();
             lamp.says(&id, &words);
             let verdict = lamp.settled(&id).await;
-            assert_eq!(verdict.called.why, Some(why));
+            assert_eq!(verdict.called.why, Some(CalledWhy::ForMe));
             assert!(verdict.name_confirmed, "{verdict:?}");
-            assert_eq!(
-                verdict.kind,
-                (why == CalledWhy::Name).then_some(CallKind::Start)
-            );
             let questions = model.asked();
-            assert_eq!(
-                questions.len(),
-                if why == CalledWhy::Name { n } else { n * 2 }
-            );
+            assert_eq!(questions.len(), n * 2);
             assert!(questions.last().unwrap().words.contains(written));
             let mind = lamp.mind.as_ref().unwrap();
             let heard = mind.senses.heard_line(&id).unwrap();
             let line = aloud::line_of(heard, &verdict).unwrap();
-            // Heard by its name, it was begun with the name in that word's place, and that one is taken up.
-            assert_eq!(mind.has_a_talk_begun(&id), why == CalledWhy::Name);
+            // Nothing is begun on a name that may be a real person's.
+            assert!(!mind.has_a_talk_begun(&id));
             crate::tests::hear(mind, line).await;
             let asks = talker.asked();
             assert_eq!(asks.len(), n);
@@ -538,8 +530,13 @@ async fn twenty_calls(room: &str, why: CalledWhy) {
 
 #[tokio::test]
 async fn a_name_heard_but_left_out_takes_no_other_word_with_it() {
-    let model = Scripted::new(vec![Turn::says(&["no"]), Turn::says(&["unclear"])]);
-    let talker = Scripted::new((0..6).map(|_| Turn::says(&["Okay."])).collect());
+    // Whom it was said to, and behind a greeting whether that word is the name.
+    let model = Scripted::new(
+        ["lamp", "lamp", "lamp", "no", "lamp", "unclear"]
+            .map(|word| Turn::says(&[word]))
+            .to_vec(),
+    );
+    let talker = Scripted::new((0..4).map(|_| Turn::says(&["Okay."])).collect());
     let mut lamp = Lamp::with_talker("omitted", Some(model.clone()), Some(talker.clone()));
     let mut names = lamp
         .bus
@@ -550,37 +547,30 @@ async fn a_name_heard_but_left_out_takes_no_other_word_with_it() {
         )
         .unwrap();
     for (id, words, questions) in [
-        ("l-1", "Louder.", 0),
-        ("l-2", "Yes.", 0),
-        ("l-3", "Hey, no, the other one.", 1),
-        ("l-4", "Hey, play.", 2),
+        ("l-1", "Louder.", 1),
+        ("l-2", "Yes.", 2),
+        ("l-3", "Hey, no, the other one.", 4),
+        ("l-4", "Hey, play.", 6),
     ] {
         heard_the_name(&mut names).await;
         lamp.room();
         lamp.says(id, words);
         let verdict = lamp.settled(id).await;
-        assert_eq!(verdict.called.why, Some(CalledWhy::Name));
+        assert_eq!(verdict.called.why, Some(CalledWhy::ForMe));
         assert_eq!(model.asked().len(), questions);
         let mind = lamp.mind.as_ref().unwrap();
         let line = aloud::line_of(mind.senses.heard_line(id).unwrap(), &verdict).unwrap();
         crate::tests::hear(mind, line).await;
         assert_eq!(talker.asked().last().unwrap().words, words);
     }
-    // The two that were begun with the name in that word's place were let go on the no, and asked as they were said.
+    // Each is asked once, as it was said.
     let asked = Vec::from_iter(talker.asked().into_iter().map(|ask| ask.words));
     assert_eq!(
         asked,
-        [
-            "Louder.",
-            "Yes.",
-            "Hey, Lamp, the other one.",
-            "Hey, no, the other one.",
-            "Hey, Lamp.",
-            "Hey, play.",
-        ]
+        ["Louder.", "Yes.", "Hey, no, the other one.", "Hey, play.",]
     );
     assert!(
-        model.asked()[0]
+        model.asked()[3]
             .words
             .contains("Proposed word after the greeting: \"no\"")
     );
@@ -787,7 +777,7 @@ async fn woken_by_its_name_it_listens_and_asks_who_the_next_line_is_for() {
     names.publish_json(monotonic_us(), &name).unwrap();
     wait().await;
     lamp.room();
-    lamp.says("l-4", "What time is it?");
+    lamp.says("l-4", "Lamp, what time is it?");
     let called = lamp.settled("l-4").await.called;
     assert_eq!(
         (called.why, model.asked().len()),
@@ -2879,7 +2869,8 @@ async fn a_name_nearly_heard_is_judged_once_the_better_words_are_there() {
 
 /// Its ears open by its name, a sleeping lamp hears who called it by what the ears tell: a line that had words, and is told without them,
 /// hadn't its name, and nobody is asked. Words that are told had it, in the line or up to the name, however they read. No word at all is
-/// "Lamp?", and what couldn't be read is a call as well. Awake a sure sound calls, as ever.
+/// "Lamp?", and what couldn't be read is a call as well. Awake the lamp has looked up at that sound: with no word it was that, and
+/// words without its name are asked about.
 #[tokio::test]
 async fn asleep_a_line_told_without_the_words_it_had_is_no_call() {
     let name = Some(CalledWhy::Name);
@@ -2895,10 +2886,16 @@ async fn asleep_a_line_told_without_the_words_it_had_is_no_call() {
             name,
         ),
         (true, Some("Hey Lamp, what time is it?"), false, true, name),
-        (false, None, false, false, name),
-        (false, Some("Hey man, what time is it?"), false, true, name),
+        (false, None, false, false, None),
+        (
+            false,
+            Some("Hey man, what time is it?"),
+            false,
+            true,
+            Some(CalledWhy::ForMe),
+        ),
     ] {
-        let model = Scripted::new(vec![Turn::says(&["lamp"])]);
+        let model = Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["lamp"])]);
         let mut lamp = Lamp::new("name-asleep", Some(model.clone()));
         lamp.room();
         let mut gate = (lamp.bus)
@@ -2954,11 +2951,12 @@ async fn asleep_a_line_told_without_the_words_it_had_is_no_call() {
             why,
             "{asleep} {words:?}"
         );
-        assert_eq!(model.asked().len(), 0, "{asleep} {words:?}");
+        let asked = usize::from(why == Some(CalledWhy::ForMe));
+        assert_eq!(model.asked().len(), asked, "{asleep} {words:?}");
         let shown = std::iter::from_fn(|| opens.recv(Duration::ZERO).unwrap())
             .any(|said| said.parse::<CallOpen>().unwrap().open.is_some());
         assert!(!shown, "nothing shows that it listens: {asleep} {words:?}");
-        // Awake, however it came to that, a sure sound calls by itself again.
+        // Awake, however it came to that, a line without its name is asked about.
         gate.publish_json(monotonic_us(), &json!({"open": true}))
             .unwrap();
         wait().await;
@@ -2970,7 +2968,10 @@ async fn asleep_a_line_told_without_the_words_it_had_is_no_call() {
             "who": null, "start_us": start_us, "words": "Hey man, what time is it?"});
         lamp.lines.publish_json(monotonic_us(), &over).unwrap();
         let next = lamp.settled("l-2").await.called;
-        assert_eq!((next.why, model.asked().len()), (Some(CalledWhy::Name), 0));
+        assert_eq!(
+            (next.why, model.asked().len()),
+            (Some(CalledWhy::ForMe), asked + 1)
+        );
     }
 }
 
