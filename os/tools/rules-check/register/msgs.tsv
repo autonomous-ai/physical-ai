@@ -25,6 +25,9 @@ msgs/brain_asks.rs TalkPiece::MOST_BYTES	plumbing	The size limit of one piece on
 msgs/brain_happened.rs OWN_KEEPS	plumbing	The minds' existing ten-minute retention for their own words and deeds, moved from mind/lib.rs so Schedule keeps the changeable delivery for the same interval instead of a separate two minutes.
 msgs/brain_happened.rs WorldHappened::ENTRIES_MOST	plumbing	a bound on the message's size: past it the oldest entry goes
 msgs/brain_happened.rs WorldHappened::WORDS_MOST	plumbing	a bound on the message's size, in bytes of words: past it the oldest entry goes
+msgs/brain_lamps.rs LAMPS_MOST	plumbing	the link's bound on lamps known, so that lamps/near has a size
+msgs/brain_lamps.rs LAMPS_NAME_MOST	safety	the link's bound on a name, checked again where it is read
+msgs/brain_lamps.rs LAMPS_TEXT_MOST	safety	the link's bound on a text, checked again where it is read
 msgs/brain_thought.rs ActRequest::FILE_MOST	plumbing	a bound on the message's size, in bytes of a recording's path
 msgs/brain_thought.rs ActRequest::POSES	plumbing	The names of the poses the body can hold for an asker; one it doesn't have is refused.
 msgs/brain_thought.rs MindState::EVERY	plumbing	how often the topic is said
