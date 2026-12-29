@@ -19,7 +19,8 @@ Prints numbers alone, never a word. What a thought is, and when it is new agains
 | nobody there | *alone*, or *at night*, by which hours are given. Words the ear makes out of an empty room don't put anybody there |
 
 *There* is as the thinking has it (`View::nobody_here`): a face in view, or `here.someone`. When something happened is when a thought had it for the first time.
-**A kind with fewer than ten thoughts counts 0** (the PM's ruling, 8191823040 on #13165)."""
+**A kind with fewer than ten occasions counts 0** (the PM's ruling, 8202193815 on #13165; till 30 Dec, 05:38, it was ten thoughts). An occasion (Reviewer 5, 8202070901): thoughts of one moment hang together, and sixteen in one minute are no sixteen cases. A new one begins with a thought of a kind that has not been for a minute, for *a sound* with each
+time one was heard, however many thoughts had it (Arena, 8202127590), and where a kind lasts, every ten minutes, as a thought is held against no more than that. It belongs to its first thought: where that lies outside what is counted, it isn't counted again."""
 import collections
 import json
 import pathlib
@@ -53,6 +54,7 @@ def events(folder):
 def kinds(found, named):
     """(when, its words, its kind) of each whole thought."""
     talk, sound, comes, known = -10**15, -10**15, -10**15, None
+    began = {}
     for at, _, _, _, world, text, _ in found:
         told = [named.get(one["part"], {}) if "part" in one else one for one in with_me.of(world, "happened", "entries") or []]
         entries = {(one.get("n"), one.get("kind"), one.get("at_us")) for one in told}
@@ -75,29 +77,35 @@ def kinds(found, named):
             kind = "people talk"
         else:
             kind = "somebody works" if seen else BESIDE[1] if there else "nobody there"
-        yield at, sees.bag(sees.field(text, "thought")), kind
+        words, first = sees.bag(sees.field(text, "thought")), False
+        if len(words) >= 2:
+            since, last, heard = began.get(kind, (None, None, None))
+            first = last is None or at - last > MINUTE or at - since >= sees.TEN_MIN or kind == "a sound" and heard != sound
+            began[kind] = (at if first else since, at, sound)
+        yield at, words, kind, first
 
 
 def count(found, without=()):
-    late, of, new = collections.deque(), collections.Counter(), collections.Counter()
-    for at, words, kind in found:
+    late, of, new, occasions = collections.deque(), collections.Counter(), collections.Counter(), collections.Counter()
+    for at, words, kind, first in found:
         while late and at - late[0][0] > sees.TEN_MIN:
             late.popleft()
         if len(words) < 2:
             continue
         if not any(since <= at < until for since, until in without):
             of[kind] += 1
+            occasions[kind] += first
             new[kind] += not any(sees.alike(words, past) for _, past in late)
         late.append((at, words))
-    return of, new
+    return of, new, occasions
 
 
-def tell(of, new):
-    print("| | whole thoughts | new | of 100 | |\n|---|---:|---:|---:|---|")
+def tell(of, new, occasions):
+    print("| | whole thoughts | new | of 100 | occasions | |\n|---|---:|---:|---:|---:|---|")
     for kind in KINDS:
         n = of[kind]
-        print(f"| {f'*{kind}, no kind of the row*' if kind in BESIDE else kind} | {n} | {new[kind]} | {f'{100 * new[kind] / n:.1f}' if n else '-'} | {'' if n >= 10 else 'too few: counts 0'} |")
-    return {kind: new[kind] / of[kind] if of[kind] >= 10 else 0.0 for kind in KINDS}
+        print(f"| {f'*{kind}, no kind of the row*' if kind in BESIDE else kind} | {n} | {new[kind]} | {f'{100 * new[kind] / n:.1f}' if n else '-'} | {occasions[kind]} | {'too few: counts 0' if occasions[kind] < 10 else ''} |")
+    return {kind: new[kind] / of[kind] if occasions[kind] >= 10 else 0.0 for kind in KINDS}
 
 
 def test():
@@ -115,7 +123,7 @@ def test():
         with tempfile.TemporaryDirectory() as folder:
             pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, rows)))
             found = list(kinds(sees.thoughts(folder, 0, 10**13), events(folder)))
-            return [kind for _, _, kind in found], count(found, **more)
+            return [kind for _, _, kind, _ in found], count(found, **more)
 
     empty = {"people_in_view": 0, "here": {"someone": False}}
     one = {"people_in_view": 1, "here": {"someone": True}}
@@ -128,13 +136,26 @@ def test():
                (110, "a loud bang", {**one, **event(3, "sudden_sound")}), (180, "they ask me", {**one, "conversation_open": True}),
                (250, "that was fun", one), (299, "their red cup", {**one, **event(4, "sudden_sound")}), (320, "a red cup", one), (1_000, "a red cup", {"people_in_view": 0})])
     assert got[0] == ["nobody there", "nobody there", *["somebody comes or goes"] * 2, "somebody works", "people talk", "somebody works", "a sound", "in a talk", "right after a talk", "right after a talk", "a sound", BESIDE[1]], got[0]
-    of, new = got[1]
+    of, new, _ = got[1]
     assert (of["nobody there"], new["nobody there"], of["somebody works"], new["somebody works"], new["a sound"]) == (2, 2, 2, 1, 1), got[1]
     many = [(n * 10, f"q{chr(97 + n)}q w{chr(97 + n)}w", empty) for n in range(20)]
     # Left out of the count, and still what others are held against.
-    of, new = day([*many, *((n + 300, words, world) for n, words, world in many)], without=[(0, 1_000_000 + 200_000), (1_000_000 + 200_000, 1_000_000 + 300_000)])[1]
+    of, new, _ = day([*many, *((n + 300, words, world) for n, words, world in many)], without=[(0, 1_000_000 + 200_000), (1_000_000 + 200_000, 1_000_000 + 300_000)])[1]
     assert (of["nobody there"], new["nobody there"]) == (20, 0)
-    assert tell(*day(many)[1])["nobody there"] == 1.0 and tell(*day(many[:9])[1])["nobody there"] == 0.0
+    apart = lambda n: [(at * 100, words, world) for at, (_, words, world) in enumerate(many[:n])]  # noqa: E731
+    assert [tell(*day(steps)[1])["nobody there"] for steps in (apart(10), apart(9), many)] == [1.0, 0.0, 0.0], "twenty thoughts in one moment are one case"
+    # One sound in ten pictures is one occasion, ten heard one after the other are ten, ten first seen together one.
+    heard = lambda *ns: {**one, "happened": {"entries": [{"n": 1, "kind": "left", "at_us": 1}, *({"n": n, "kind": "sudden_sound", "at_us": n} for n in ns)]}}  # noqa: E731
+    before = (0, "a red cup", {**one, **old})
+    sounds = lambda worlds: day([before, *((n * 4 + 4, f"q{chr(97 + n)}q w{chr(97 + n)}w", world) for n, world in enumerate(worlds))])[1][2]["a sound"]  # noqa: E731
+    assert [sounds([heard(2)] * 10), sounds([heard(*range(2, n + 3)) for n in range(10)]), sounds([heard(*range(2, 12))] * 10)] == [1, 10, 1]
+    # An hour alone is six of ten minutes, and whoever is gone for over a minute has begun anew.
+    alone = [(n * 20, f"q{n}", empty) for n in range(180)]
+    assert day([(at, "a grey sky", world) for at, _, world in alone])[1][2]["nobody there"] == 6
+    assert day([(at, "a grey sky", empty) for at in (0, 50, 100, 161, 200)])[1][2]["nobody there"] == 2
+    # Over a boundary it counts once in both windows together.
+    parts = [day([(at, "a grey sky", empty) for at in range(0, 300, 20)], without=[without])[1][2]["nobody there"] for without in ((0, 1_150_000), (1_150_000, 10**13))]
+    assert sum(parts) == 1, parts
     print("test: green")
 
 
