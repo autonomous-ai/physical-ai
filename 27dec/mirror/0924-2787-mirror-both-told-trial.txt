@@ -1,0 +1,27 @@
+# as it is at d6ec7cf4f4
+| | the calls | the deed's result | words to the voice | how its answers ended |
+|---|---|---|---:|---|
+| trial-1 | not in the record | | | |
+| trial-2 | not in the record | | | |
+| trial-3 | not in the record | | | |
+| trial-4 | not in the record | | | |
+| trial-5 | not in the record | | | |
+| trial-6 | not in the record | | | |
+| trial-7 | not in the record | | | |
+| trial-8 | not in the record | | | |
+
+found 0 of 8: **MISSED, the reader is wrong or the times are**
+
+# with by == "talker" instead of "mind", in a scratch copy
+| | the calls | the deed's result | words to the voice | how its answers ended |
+|---|---|---|---:|---|
+| trial-1 | not in the record | | | |
+| trial-2 | light | true | 3 | whole |
+| trial-3 | light | true | 4 | whole |
+| trial-4 | light | true | 2 | whole |
+| trial-5 | not in the record | | | |
+| trial-6 | set_setting, set_setting | - | 74 | whole, whole, whole, whole, whole |
+| trial-7 | none | - | 14 | whole |
+| trial-8 | set_setting, set_setting, turn_skills, turn_skills, keep_watch, keep_watch, keep_watch, keep_watch, status | - | 238 | whole, whole, whole, whole, whole, whole, whole, whole, whole, whole,
+
+found 6 of 8: held, it reads a real record

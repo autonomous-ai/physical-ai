@@ -1,0 +1,8 @@
+14 times the nearer server was left in these journals
+
+| list | from, to | pai-hear began | the last failure before it | why | failures in it |
+|---|---|---|---|---|---|
+| t1229a-pm-evening | 01:03 to 01:15 | 2 min before | **none since it began** | - | none |
+| t1229b-pm-evening | 04:53 to 05:05 | 85 min before | 44 min before | it slept | none |
+| t1229c-pm-evening | 05:48 to 06:02 | 3 min before | **none since it began** | - | none |
+| t1229d-pm-evening | 06:43 to 06:54 | 1 min before | **none since it began** | - | none |

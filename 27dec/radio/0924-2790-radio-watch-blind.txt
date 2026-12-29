@@ -1,0 +1,22 @@
+# settings24, 6:05
+     0.0 s  the model called keep_watch with {"turn":"on"}
+     0.0 s  mark: light blue: asked of the ring at level 1
+     0.0 s  on, asked at the lamp, by someone whose face it does not know
+     8.9 s  its mark shows: counting visits
+    19.6 s  the desk is empty: keeping watch
+    20.8 s  mark: outranked by light: asked for again with a new claim
+    20.8 s  its mark is not shown (outranked by light): no visit counted until it is
+    20.8 s  mark: light blue: asked of the ring at level 1
+    22.6 s  the model called keep_watch with {"turn":"how_it_stands"}
+    50.8 s  mark: outranked by light: asked for again with a new claim
+    50.9 s  mark: light blue: asked of the ring at level 1
+    55.5 s  the model called keep_watch with {"turn":"off"}
+    55.5 s  mark: light given back
+    55.5 s  off, as asked
+    77.6 s  the model called keep_watch with {"turn":"off"}
+
+on for 56 s, its mark not shown for 44 s of them, 78 of 100
+covered: outranked by light 1
+
+# the day so far
+No word of guard-mode on skills/events: nothing is counted.
