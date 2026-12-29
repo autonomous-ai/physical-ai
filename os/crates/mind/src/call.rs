@@ -398,6 +398,8 @@ struct Line {
     opening: asked::Opening,
     /// One of its readings had its name, though a later one may not.
     written: bool,
+    /// How the first reader's words opened when they last opened with "Lamp", while the line was open.
+    named_first: Option<asked::Opening>,
     /// Up to when its words are read, while it is open: a sound of the name before that is judged by them.
     words_until_us: Option<u64>,
     /// Who opened it, when its words are read (contract 0.114): typed on the
@@ -588,6 +590,7 @@ impl Call {
             better: false,
             opening: asked::Opening::default(),
             written: false,
+            named_first: None,
             words_until_us: None,
             opened: None,
             asked: asked.map(|heard| heard.kind),
@@ -975,6 +978,11 @@ impl Call {
         }
         let line = self.lines.iter_mut().find(|line| line.id == heard.line);
         if let Some(line) = line.filter(|line| !line.heard) {
+            // As it is written, and not nearly: "Hey Lam, can you" may end as "Hey Lan, can you pass me that?".
+            let named = opening.names && !opening.mention && pai_msgs::address::has_name(words);
+            if named && reader(heard) == 0 {
+                line.named_first = Some(opening);
+            }
             line.opens(opening);
         }
     }
@@ -1892,7 +1900,13 @@ impl Call {
         line.over = Some(heard.clone());
         line.better_comes = heard.again == Some(ReadAgain::Coming);
         // A name that the first reader had at this very pause stands, though the end has the better words alone.
-        let named_first = pause.as_ref().and_then(|pause| pause.named_first(words));
+        // So does one it had earlier in the line, and wrote anew at the end. Where others spoke before the name, or the end has it too, its own
+        // words say what it was, as with a name read by itself ([`asked::opening_of`]).
+        let earlier = (line.named_first.take())
+            .filter(|_| !heard.words_before_name && !pai_msgs::address::has_name(words));
+        let named_first = (pause.as_ref())
+            .and_then(|pause| pause.named_first(words))
+            .or(earlier);
         line.better_known |=
             line.better_comes && pause.as_ref().is_some_and(|p| p.read_better(words));
         // Removing the pause also keeps an answer still in flight from settling

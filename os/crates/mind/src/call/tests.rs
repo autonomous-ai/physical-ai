@@ -745,18 +745,55 @@ fn the_better_words_take_no_name_back() {
     assert!(call.to_ask().is_empty());
 }
 
-/// The ear says such a line's end once, with the better words of its last pause. The name that only the first reader had there
-/// called it, and stands. With more said since, the end has its own words.
+/// The name that a reading of the open line began with stands, whichever reader writes the end, and however much was said since: of 34 lines
+/// that lost it so in the lists every one was for the lamp, and nine got no answer (29 Dec, #13165). Where the end has the name too, or others
+/// spoke before it, its own words say what it was, and a lamp only spoken of is no name.
 #[test]
-fn a_name_the_first_reader_had_at_the_last_pause_stands() {
-    let better = "Hey, ma'am. What day is it?";
-    for (end, named) in [(better, true), ("Ma'am, what day is it now?", false)] {
+fn a_name_read_while_the_line_was_open_stands_at_its_end() {
+    let better = Some(ReadAgain::Better);
+    let day = "Hey Lamp, what day is it?";
+    let job = "Hey, Lamp. I didn't get the job.";
+    for (readings, end, others_before, named) in [
+        (
+            vec![(day, None), ("Hey, ma'am. What day is it?", better)],
+            "Hey, ma'am. What day is it?",
+            false,
+            true,
+        ),
+        (
+            vec![(day, None), ("Hey, ma'am. What day is it?", better)],
+            "Ma'am, what day is it now?",
+            false,
+            true,
+        ),
+        (
+            vec![("Hey, Lamp.", None), (job, None)],
+            "Hey, ma'am. I didn't get the job.",
+            false,
+            true,
+        ),
+        (
+            vec![(job, None)],
+            "Hey, ma'am. I didn't get the job.",
+            true,
+            false,
+        ),
+        (
+            vec![("Hey, Lamp.", None)],
+            "Hey, that lamp is ugly.",
+            false,
+            false,
+        ),
+        (
+            vec![("The lamp is broken.", None)],
+            "The ramp is broken.",
+            false,
+            false,
+        ),
+    ] {
         let mut call = Call::new();
         begun(&mut call, "l-1", 100 * S);
-        for (words, again) in [
-            ("Hey Lamp, what day is it?", None),
-            (better, Some(ReadAgain::Better)),
-        ] {
+        for (words, again) in readings {
             let heard = HearingLine {
                 r#final: false,
                 until_us: Some(101 * S),
@@ -765,7 +802,11 @@ fn a_name_the_first_reader_had_at_the_last_pause_stands() {
             };
             call.words(&heard, 101 * S + 200 * MS);
         }
-        words(&mut call, "l-1", end, 102 * S);
+        let over = HearingLine {
+            words_before_name: others_before,
+            ..final_line("l-1", end, 100 * S)
+        };
+        call.words(&over, 102 * S);
         let verdicts = call.take(102 * S);
         let settled = verdicts.iter().find(|verdict| verdict.settled);
         let why = settled.and_then(|verdict| verdict.called.why);
