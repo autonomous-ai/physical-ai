@@ -12,10 +12,12 @@ A move is a wish for one (`with_me.MOVES`), not a move that began: the shares co
 
 **The second table, 29 Dec, 16:00:** of those that can't be told, 18 of 72, what its own page says had come. *Set before its run:* the one with half of their moves or more, from ten moves on, is looked at first; none: left alone.
 **The third, 16:30:** others talk, 40 of those 68 over the day. *Set before its run:* two thirds of their moves with nobody here, and half of them within two minutes of the voice before: then a voice where nobody is is news as it begins and not at each line.
+**The fourth, 16:45** *(the third said: another door)*: its page says by itself why it is asked. *Set before its run:* the door with half of the moves or more, from ten on, is looked at; none: left alone.
 
 **Set before the run.** Of the moves: half or more go: the build is worth what was said of it, and the evening shows it. Under a third: said so at once, as then the row needs another mend for tomorrow night. Of those still asked by
 something new, the one event with the most moves, if it has a third of them and at least five, is looked at first. Fewer than 30 moves in all: too few."""
 import argparse
+import bisect
 import collections
 import datetime
 import json
@@ -23,7 +25,7 @@ import os
 import tempfile
 
 import why_it_moved as why
-from with_me import MOVES, ZONE, moments, of
+from with_me import MOVES, ZONE, moments, of, rows
 
 STAYS = {"facing", "facing_away", "near", "moved_back"}
 WAITS, NEWS, GOES, UNKNOWN = "still asked, somebody waits", "still asked, something new", "not by the record: they go", "can't tell"
@@ -55,6 +57,45 @@ def untold(found):
             out[name][0] += 1
             out[name][1] += any(kind in MOVES for kind in one["wished"])
     return out
+
+
+SAYS = (("its voice is answering somebody", "They are talking with you, and your voice is answering them"), ("somebody is turned to it or talks with it", "Somebody is turned to you or talking with you now."),
+        ("something is new", "Something is new since you last chose what to do."))
+
+
+def by_its_page(found):
+    """{(what its page says, whether a thought just before was let go or failed): [asked, moved]} of those that can't be told by the events. `gone`: ms of each ask that brought no whole answer."""
+    out = collections.defaultdict(lambda: [0, 0])
+    for one in found:
+        moment = one["messages"][-1][1]
+        if one["talk"] or why.ONLY_THINKS in moment or row(one)[0] != UNKNOWN:
+            continue
+        says = next((name for name, words in SAYS if words in moment), "none of these")
+        its = out[says, "after one that brought nothing" if one.get("again") else "after a whole one"]
+        its[0], its[1] = its[0] + 1, its[1] + any(kind in MOVES for kind in one["wished"])
+    return out
+
+
+def mark(found, asks):
+    """Each thought knows whether the ask before it brought no whole answer: what was new then stays new, and its event stood on that page. `asks`: the ms of every first ask of a thought."""
+    whole, asks = {one["at"] for one in found}, sorted(asks)
+    for one in found:
+        n = bisect.bisect_left(asks, one["at"]) - 1
+        one["again"] = n >= 0 and asks[n] not in whole and one["at"] - asks[n] < 60_000
+    return found
+
+
+def asks_of(folder):
+    return [line["at_ms"] for line in rows(folder) if line.get("by") == "stream" and line.get("what") == "asked" and (line.get("facts") or {}).get("round") == 1]
+
+
+def tell_page(out):
+    print("\n| can't tell by the events; asked, as its page says, as | and the ask before it | asked | moves |\n|---|---|---:|---:|")
+    for (says, before), (asked, moved) in sorted(out.items(), key=lambda one: (-one[1][1], -one[1][0], one[0])):
+        print(f"| {says} | {before} | {asked} | {moved} |")
+    total = sum(moved for _, moved in out.values())
+    top = max(out.items(), key=lambda one: one[1][1], default=None)
+    print("\n" + ("fewer than 10 moves: too few" if total < 10 else f"the door: {top[0][0]}, {top[0][1]}" if top[1][1] * 2 >= total else "no one door has half: left alone"))
 
 
 def voices(found):
@@ -146,6 +187,10 @@ def test():
     assert dict(talks) == {("nobody here", "quiet"): [3, 3, 1, 1], ("somebody here", "busy"): [1, 0, 1, 0]}, dict(talks)
     tell_voices(talks)
     tell_voices({("nobody here", "quiet"): [90, 12, 70, 9], ("somebody here", "busy"): [9, 2, 0, 0]})
+    new, turned = SAYS[2][1], SAYS[1][1]
+    pages = mark([page(new, look, at=1_000), page(new, look, at=3_000), page(turned, at=4_000), page(event("arrived") + new, look, at=5_000)], [1_000, 2_000, 3_000, 4_000, 5_000])
+    assert dict(by_its_page(pages)) == {("something is new", "after a whole one"): [1, 1], ("something is new", "after one that brought nothing"): [1, 1], (SAYS[1][0], "after a whole one"): [1, 0]}, dict(by_its_page(pages))
+    tell_page(by_its_page(pages))
     # A day as the lamp writes it, through the same reader: a face alone, a talk, a hand on it, and an answer that broke off.
     worlds = ({"facing_lamp": 1}, {"facing_lamp": 1, "conversation_open": True}, {"signals": {"head": {"hand": True}}}, {"facing_lamp": 1})
     with tempfile.TemporaryDirectory() as folder:
@@ -156,6 +201,7 @@ def test():
                              {"what": "answered", "facts": {"ended": "whole" if n < 3 else "cut"}, "words": {"text": f"seeing: a desk\nactions:\n- {look[0]}: x\n"}}):
                     file.write(json.dumps({**about, **more}) + "\n")
         asked, moved, _ = count(moments(folder, 0, 10_000))
+        assert asks_of(folder) == [0, 1_000, 2_000, 3_000]
     assert asked == moved == {GOES: 1, WAITS: 1}, (asked, moved)
     print("ok")
 
@@ -171,10 +217,11 @@ def main():
     if given.test:
         return test()
     ms = lambda clock: int(datetime.datetime.fromisoformat(f"{given.day}T{clock}").replace(tzinfo=ZONE).timestamp() * 1000)
-    found = moments(given.record, ms(given.begin), ms(given.to))
+    found = mark(moments(given.record, ms(given.begin), ms(given.to)), asks_of(given.record))
     tell(*count(found))
     tell_untold(untold(found))
-    return tell_voices(voices(found))
+    tell_voices(voices(found))
+    return tell_page(by_its_page(found))
 
 
 if __name__ == "__main__":
