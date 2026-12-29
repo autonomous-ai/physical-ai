@@ -4,7 +4,8 @@
     python3 -B -I cut_in_two.py --journal FILE... --bus BUS...      FILE as finished.py: pai-mind's journal of the list; BUS as changed.py: its folder
     python3 -B -I cut_in_two.py --test
 
-A line is cut in two if another begins within 4 s behind its last word, whoever says it. What ended the first half, by the journal:
+A line is cut in two if another begins within 7 s behind its last word (`--within`), whoever says it. The reader's last word lies up to a second before their last
+sound, and it notes a line's beginning late: a breath of 2.5 s showed as 3.1 to 3.9 s, and at 4 s the longest were left out (29 Dec, 21:04). What ended the first half, by the journal:
   the first look           the judge said "done" the first time it was asked
   a later look, as told    it had said "not yet" before, and the question as it always was said "done"
   a later look, afresh     the same, and the question asked once more from the start said it (`651ccc1903`)
@@ -17,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import changed, ended_by, finished
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
-WITHIN_US = 4_000_000
+WITHIN_S = 7.0
 NAMES = {"the first look": "the first look", "as told": "a later look, as told", "afresh": "a later look, afresh", "not told apart": "a later look, not told apart"}
 
 
@@ -35,8 +36,8 @@ def judged(journal):
     return ended
 
 
-def lay_out(journal, bus):
-    ended, finals, last, opened = judged(journal), {}, {}, set()
+def lay_out(journal, bus, within_s=WITHIN_S):
+    ended, finals, last, opened, sounded = judged(journal), {}, {}, set(), {}
     for at, topic, body in sorted(bus, key=lambda row: row[0]):
         name = body.get("line")
         if topic == "call/verdict":
@@ -46,14 +47,15 @@ def lay_out(journal, bus):
             finals.setdefault(name, (at, body))
         elif body.get("until_us") and body.get("words"):
             last[name] = body["until_us"]
+            sounded[name] = (body.get("sound") or {}).get("finished", sounded.get(name))
     begun = sorted((body.get("start_us", 0), name) for name, (_, body) in finals.items())
     out = []
     for name, (at, body) in finals.items():
         if name not in last:
             continue
-        after = next((start - last[name] for start, other in begun if last[name] < start <= last[name] + WITHIN_US and other != name), None)
+        after = next((start - last[name] for start, other in begun if last[name] < start <= last[name] + within_s * 1e6 and other != name), None)
         one = ended.get(name, {"by": "nobody", "noes": 0})
-        out.append({"at": at, "by": one["by"], "noes": one["noes"], "gap": after, "sure": (body.get("sound") or {}).get("finished"), "called": name in opened})
+        out.append({"at": at, "by": one["by"], "noes": one["noes"], "gap": after, "sure": (body.get("sound") or {}).get("finished", sounded.get(name)), "called": name in opened})
     return out
 
 
@@ -61,7 +63,7 @@ def tell(some):
     cut = [one for one in some if one["gap"] is not None]
     behind = [one for one in cut if one["noes"] and one["by"] not in ("for somebody else", "nobody")]
     kinds = {**NAMES, "for somebody else": 'said for somebody else', "nobody": "no word of the judge's"}
-    out = [f"{len(some)} lines, {len(cut)} with another within 4 s behind them; ended by a \"done\" behind at least one \"not yet\": {len(behind)}", "",
+    out = [f"{len(some)} lines, {len(cut)} with another close behind them; ended by a \"done\" behind at least one \"not yet\": {len(behind)}", "",
            "| what ended the first half | lines | cut in two | of them for the lamp | sounded finished, 50 and more |", "|---|---:|---:|---:|---:|"]
     for by, kind in kinds.items():
         its = [one for one in cut if one["by"] == by]
@@ -83,7 +85,8 @@ def test():
     bus = [line(1, "a", 1_000_000, 2_000_000), line(2, "a", 1_000_000, sound={"finished": 60}), line(3, "b", 4_500_000), (base + 4, "call/verdict", {"line": "a", "called": {"open": True}}),
            line(5, "c", 10_000_000, 11_000_000), line(6, "c", 10_000_000), line(7, "d", 13_500_000), line(8, "e", 20_000_000, 21_000_000), line(9, "e", 20_000_000), line(10, "f", 23_000_000),
            line(11, "g", 30_000_000, 31_000_000), line(12, "g", 30_000_000), line(13, "h", 35_500_000)]
-    some = lay_out(journal, bus)
+    assert [one['gap'] for one in lay_out(journal, bus)][-1] == 4_500_000
+    some = lay_out(journal, bus, 4)
     got = [(one["by"], one["noes"], one["gap"], one["called"]) for one in some]
     assert got == [("afresh", 1, 2_500_000, True), ("the first look", 0, 2_500_000, False), ("for somebody else", 1, 2_000_000, False), ("the first look", 0, None, False)], got
     text = tell(some)
@@ -96,13 +99,14 @@ def main():
     asks.add_argument("--test", action="store_true")
     asks.add_argument("--journal", nargs="+", default=[])
     asks.add_argument("--bus", nargs="+", default=[])
+    asks.add_argument("--within", type=float, default=WITHIN_S)
     args = asks.parse_args()
     if args.test:
         return test()
     if not args.journal or not args.bus:
         asks.error("a journal and the bus of the same list")
     changed.WANTED = ("hearing/line", "call/verdict")
-    print(tell(lay_out(sorted(finished.rows(args.journal), key=lambda row: row[0]), [row for run in args.bus for row in changed.rows(run)])))
+    print(tell(lay_out(sorted(finished.rows(args.journal), key=lambda row: row[0]), [row for run in args.bus for row in changed.rows(run)], args.within)))
 
 
 if __name__ == "__main__":
