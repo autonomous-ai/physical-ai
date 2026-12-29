@@ -108,7 +108,7 @@ relay/near setup/meeting setup/voice setup/zone skills/changed skills/impulses s
 world/events
 act/ask/reply act/ask/request act/now act/progress act/turns agent/step body/lease body/motors body/now memory/forgot_one
 memory/pages voice/now voice/phrase voice/sentence voice/stt voice/set/reply voice/set/request
-services/linked/reply services/linked/request
+services/linked/reply services/linked/request stop/looked
 """.split())
 
 # Publishing on these grants or takes away what the robot may see and hear.
