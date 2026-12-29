@@ -13,6 +13,9 @@ A line counts once it is known for good that it was for the lamp. From its last 
 - *what was under way* as their words ended, and began while they spoke, counts for nothing: it was about something else, or nobody can say
 Beside it: how often each was first, and the same with the words alone, which is what row 2 counts.
 
+Beside it, by the PM's word of 12:24 and without a bar: **until its head is on them,** by the look that the reflex asked for that very line (`act/request` from `attention`, its `line`) and that the body did. "On them already" is before
+their words were over. It says "I heard you" and not what it does about it.
+
 **Bar: 9 of 10 within two seconds, not shown under 30 lines.** Lines with nothing at all in 15 s count as missed: whoever waits, waits.
 **Where the seconds go** (added after the first run, 29 Dec: 8 of 31 within two seconds, the first move after 3.4 s in the middle): for each line whose first move or light the thinking asked for, in the order they lie in
 - *heard*: from its last sound until the line is over and read (`hearing/line`, final)
@@ -56,8 +59,10 @@ def boots(told):
         # By the next few and not by one: a verdict that is kept is told again as it was, with the stamp of then.
         before, behind = ([ms for _, ms in some] for some in (began[max(new, k - 5):k], began[k:k + 5]))
         if S.middle(behind) - S.middle(before) > ANEW and began[k][1] - S.middle(before) > ANEW:
-            parts.append(told[since:began[k][0]])
-            since, new = began[k][0], k
+            # Cut where it was silent longest: what has no stamp may come before the first that has one.
+            cut = max(range(began[k - 1][0] + 1, began[k][0] + 1), key=lambda n: told[n][0] - told[n - 1][0])
+            parts.append(told[since:cut])
+            since, new = cut, k
     parts.append(told[since:])
     return parts
 
@@ -76,7 +81,7 @@ def of_one_boot(told):
         some = sorted(clock for _, clock in clocks[max(0, here - 10):here + 10])
         return (us + some[len(some) // 2]) / 1000
 
-    lines, asked_by, begun, asked, steps, early = {}, {}, [], {}, {}, {}
+    lines, asked_by, begun, asked, steps, early, looks, on_them = {}, {}, [], {}, {}, {}, {}, {}
     for at, topic, body in told:
         if topic == "hearing/line" and body.get("final"):
             line = lines.setdefault(body["line"], {"end": None, "for_it": False, "over": at, "known": None})
@@ -92,8 +97,13 @@ def of_one_boot(told):
         elif topic == "act/request" and body.get("id"):
             asked_by[body["id"]] = body.get("from")
             asked[body["id"]] = at, body.get("cause")
+            of = ((body.get("action") or {}).get("args") or {}).get("line")
+            if body.get("from") == "attention" and of:
+                looks[body["id"]] = of
         elif topic == "thought/step" and body.get("at_us"):
             steps[body["id"]] = wall(body["at_us"], at)
+        elif topic == "act/progress" and body.get("status") == "done" and body.get("id") in looks:
+            on_them.setdefault(looks[body["id"]], wall(body["at_us"], at) if body.get("at_us") else at)
         elif topic == "act/progress" and body.get("status") == "started" and body.get("kind") in ("speech", "move", "light"):
             who = body.get("from") or asked_by.get(body.get("id"))
             if body["kind"] == "speech" or who in ASKED_BY:
@@ -115,6 +125,7 @@ def of_one_boot(told):
             came["parts"] = [b - a for a, b in zip(marks, marks[1:])]
         line = lines[name]
         came["too early"] = any(line["over"] <= at < line["known"] for at in steps.values())
+        came["head"] = round(on_them[name] - end) if name in on_them and on_them[name] <= until else None
         came["known"] = max(0, line["known"] - line["over"])
         out.append(came)
     return out
@@ -129,6 +140,10 @@ def show(whole):
         had = [ms for ms in of if ms is not None]
         soon = sum(ms <= WITHIN for ms in had)
         print(f"| {name} | {len(of)} | {len(had)} | {second(S.middle(had) if had else None)} | {second(S.middle(had, 0.9) if had else None)} | {soon} ({100 * soon / max(len(of), 1):.0f} of 100) |")
+    heads = [one["head"] for one in whole if one["head"] is not None]
+    late = [ms for ms in heads if ms > 0]
+    print(f"\nbeside it, no bar: its head was on them already as their words ended in {len(heads) - len(late)} of {len(whole)}, after them in {len(late)}"
+          + (f" ({second(S.middle(late))} s in the middle, {second(S.middle(late, 0.9))} nine in ten)" if late else "") + f", not by a look of its own for that line in {len(whole) - len(heads)}")
     which = collections.Counter(min((ms, kind) for kind, ms in one.items() if ms is not None)[1] for one in out if any(ms is not None for ms in one.values()))
     print("\nfirst was: " + " · ".join(f"{kind} {n}" for kind, n in which.most_common()))
     parts = [one["parts"] for one in whole if one.get("parts")]
@@ -171,6 +186,9 @@ def test():
             if who == "thought":
                 put(end + at + 5, "thought/step", id=f"s-{n}", at_us=(end + at - 200) * 1000)
             put(end + at + 20, "act/progress", id=f"a-{n}-{k}", kind=kind, status="started", at_us=(end + at) * 1000, took_ms=5)
+            if who == "attention":
+                rows[-2]["b"]["action"] = {"kind": "body", "what": "look", "args": {"line": name}}
+                put(end + at + 120, "act/progress", id=f"a-{n}-{k}", kind=kind, status="done", at_us=(end + at + 100) * 1000, took_ms=105)
 
     said(1, 10_000, [(-200, "move", "attention"), (900, "move", "thought"), (2_600, "speech", "talk")])
     said(2, 40_000, [(300, "move", "attention"), (2_600, "speech", "talk")])        # the reflex counts for nothing
@@ -201,6 +219,7 @@ def test():
     first = [min((round(ms) for kind, ms in one.items() if kind in ("speech", "move", "light") and ms is not None), default=None) for one in out]
     assert all(abs(ms - told) <= 40 for ms, told in zip(out[0]["parts"], (300, 400, 190, 10))) and "parts" not in out[1] and "parts" in out[3], out
     assert [one["too early"] for one in out] == [False, False, False, True, False] and all(abs(one["known"] - 200) < 1 for one in out), out
+    assert [None if one["head"] is None else round(one["head"]) for one in out] == [-100, 400, None, None, None], out
     assert first == [900, 2_600, None, 1_500, 1_000], out
     assert show(out).startswith("not shown") and show(out[:1] * 30) == "held" and show(out[:1] * 26 + out[2:3] * 4) == "missed"
     print("ok")
