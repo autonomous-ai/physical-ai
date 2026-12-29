@@ -333,7 +333,7 @@ pub(crate) fn take_notes(
         }
         let Some(note) = note else { continue };
         if note.again {
-            goes_on(&mind, &runtime, note);
+            goes_on(&mind, &runtime, None, note);
             continue;
         }
         let line = Line {
@@ -380,14 +380,21 @@ pub(crate) fn how_it_went(heard: &HearingLine) -> Option<MindHearRequest> {
     })
 }
 
-/// The second reading `read` of a line is over: the line that waited for it goes on. Whether it is let go by that.
+/// The second reading `read` of a line is over: the line that waited for it goes on. Whether it is let go by that. The talk has a
+/// line from its `verdict`, so a reading that was there first waits for it: what the talk will make of the two is said now all the same.
 pub(crate) fn goes_on(
     mind: &Arc<Mind>,
     runtime: &tokio::runtime::Handle,
+    verdict: Option<&CallVerdict>,
     read: MindHearRequest,
 ) -> bool {
+    let first = verdict.zip(read.none_heard.then(|| read.clone()));
     let read = mind.read_again(read);
-    let let_go = matches!(read, Some(Reread::NoLine(..)));
+    let let_go = match (&read, first) {
+        (Some(read), _) => matches!(read, Reread::NoLine(..)),
+        (None, Some((verdict, read))) => leaves_no_line(mind, verdict, read),
+        (None, None) => false,
+    };
     let mind = Arc::clone(mind);
     runtime.spawn(async move {
         match read {
@@ -401,6 +408,17 @@ pub(crate) fn goes_on(
         }
     });
     let_go
+}
+
+/// Whether the talk will let the line of `verdict` go by `read`, which is here before that line ([`read_better`]).
+fn leaves_no_line(mind: &Mind, verdict: &CallVerdict, read: MindHearRequest) -> bool {
+    let senses = &mind.senses;
+    let heard = (senses.heard_sound(&read.line)).or_else(|| senses.heard_line(&read.line));
+    let Some(heard) = heard.map(|heard| cared(mind, heard)) else {
+        return false;
+    };
+    // Words of harm were answered at once, by what was heard first.
+    !heard.harm && read_better(mind, line_with(heard, verdict.called.why, None), read).is_none()
 }
 
 /// Whether the voice reads `heard` a second time before it is answered (the speech split): any line
