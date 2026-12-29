@@ -2183,6 +2183,7 @@ impl World {
             return;
         }
         self.called(verdict, at_us);
+        self.not_called(verdict);
         self.judged(verdict, at_us);
         self.grown.happened.judged(verdict);
         self.signals.verdict(verdict);

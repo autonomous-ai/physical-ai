@@ -18,6 +18,8 @@ struct OpenLine {
     /// It began in a talk with the lamp, or the lamp was called in it, and nobody has said yet that
     /// it was for somebody else.
     of_the_talk: bool,
+    /// Only the call in it made it one of the talk.
+    by_the_call: bool,
 }
 
 impl OpenLine {
@@ -55,6 +57,7 @@ impl OpenLines {
                 ended,
                 goes_on,
                 of_the_talk: open,
+                by_the_call: false,
             });
         }
         // Nothing waits for the judgment of one that was of no talk.
@@ -72,9 +75,23 @@ impl OpenLines {
     /// The lamp was called by its name in `line`. Another one said beside it, by whoever began to speak in the same
     /// moment, is none of that call.
     pub fn called(&mut self, line: &str) {
-        for open in &mut self.0 {
-            open.of_the_talk |= open.line == line;
+        for open in (self.0.iter_mut()).filter(|open| open.line == line && !open.of_the_talk) {
+            (open.of_the_talk, open.by_the_call) = (true, true);
         }
+    }
+
+    /// The call in `line` was none after all, and they still say it: it is what it was before. False once it has ended: then it is
+    /// judged for good in a moment.
+    pub fn not_called(&mut self, line: &str) -> bool {
+        let mut open = self.0.iter_mut().filter(|open| open.line == line);
+        let Some(open) = open.next() else { return true };
+        if open.ended {
+            return false;
+        }
+        if std::mem::take(&mut open.by_the_call) {
+            open.of_the_talk = false;
+        }
+        true
     }
 
     /// Nothing more is to come of `line`.

@@ -422,6 +422,22 @@ impl World {
         }
     }
 
+    /// The mind takes back the call in a line while it is still being said: its words were for somebody else. It ends there, or the page
+    /// would tell of somebody talking with the lamp until they are through, 5 and 11 seconds among people (29 Dec, #13080). Its name
+    /// later in that line is a call again. That the line only may be for it, or has a stop in it, says nothing of the call.
+    fn not_called(&mut self, verdict: &CallVerdict) {
+        let no = !verdict.settled
+            && !verdict.called.open
+            && verdict.kind.is_none()
+            && !verdict.seems_for_it;
+        if no
+            && self.called_line.as_ref() == Some(&verdict.line)
+            && self.open_lines.not_called(&verdict.line)
+        {
+            (self.called_at, self.called_line) = (None, None);
+        }
+    }
+
     fn name_heard(&mut self, line: &str, at_us: u64) {
         self.called_at = Some(at_us);
         self.open_lines.called(line);
