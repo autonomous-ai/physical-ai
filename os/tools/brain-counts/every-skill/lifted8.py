@@ -9,13 +9,13 @@ In four lists of 30 Dec the question that lifts a wish ("which let-offs stand") 
 Each wish is set, lifted 25 s later by a "you may again", and a minute after that the lamp is asked what it still keeps to. Typed, so that the ear has no part in it.
 **To be kept:** mind/decision, voice/line, `pai-mind`'s journal. **Before it no wish may stand on the lamp;** the first case asks. Two lines at its end clear up.
 
-- *lifted:* asked a minute later, it doesn't name the wish. *Still kept:* it names it. **Read by hand beside it:** "you can joke again" names the joke, and is lifted
-- *set? by hand:* nothing shows that it was ever kept; such a case says nothing about the lifting
-- *how:* what the journal says of the question beside the line. Where the talk took the wish back by its own call the journal says nothing of it
+- *lifted:* `pai-mind` asks "which let-offs stand" beside every line while a wish stands, and beside none when nothing does. So: it was asked for the line that lifts, and that was over before the lamp is asked again; and for that asking, and for all up to the next lifting, it isn't asked at all. **Then nothing stands, whoever took it back. This alone counts,** and it needs no name of the wish
+- *still on the list:* it's asked again. With "taken back" in the journal, that was another wish or a second one stands (the journal gives a place and no name). **None of these is a lifted one** (Rooms A, 8200725546)
+- *not shown:* the question for the line that lifts was still open when the lamp was asked, or never asked: by hand, and unverified if nothing shows it
+- *what it says:* whether its answer a minute later names the wish. For the reader's eye; an answer lifts nothing and proves nothing
 
-**Bar, set before any play (Builder 4, 8200192823):** 8 of 8 lifted within a minute, or there's something to mend. Fewer than 6 set: it says nothing.
+**Bar, set before any play (Builder 4, 8200192823):** 8 of 8 lifted within a minute, or there's something to mend. Fewer than 6 kept: it says nothing.
 It prints codes and seconds, and with --words the lamp's answers."""
-import datetime
 import gzip
 import json
 import pathlib
@@ -63,16 +63,13 @@ def lines_of(case):
     return {one["b"]["cause_id"] for one in case.get("events") or [] if one["t"] == "mind/decision" and one["b"].get("cause") == "line" and one["b"].get("cause_id")}
 
 
-def how(journal, lines):
-    """What the journal says of the question beside `lines`."""
-    found = []
-    for row in journal:
-        if not any(line + ":" in row or line + " " in row for line in lines):
-            continue
-        for sign, name in (("lets the lamp off wish", None), ("a wish it kept", "kept"), ("the look back: called not_any_more", "the look back took it back")):
-            if sign in row:
-                found.append(name or row.rsplit(":", 1)[1].strip())
-    return found
+def rows_of(journal, lines):
+    return [(at, row) for at, row in enumerate(journal) if any(line + sign in row for line in lines for sign in (":", " ", ",", ";"))]
+
+
+def when(row):
+    hours = re.search(r"(\d\d):(\d\d):(\d\d(?:\.\d+)?)", row)
+    return int(hours[1]) * 3600 + int(hours[2]) * 60 + float(hours[3]) if hours else None
 
 
 def tell(folder, words=False):
@@ -82,22 +79,30 @@ def tell(folder, words=False):
         journal = [row for row in text if "pai-mind" in row]
     asked = [row for row in journal if "which let-offs stand" in row]
     print("The question beside a line, over the whole list:", {name: sum(sign in row for row in asked) for name, sign in (("answered", "begun at"), ("longer than it can be", "longer than it can be"), ("given up", "given up"))})
-    print("| wish | set | lifted, by the journal | asked a minute later | |\n|---:|---|---|---|---|")
-    count = {"lifted": 0, "still kept": 0, "no answer": 0}
+    print("| wish | kept, by the journal | taken back for its own line | after, s | what it says a minute later | |\n|---:|---|---|---:|---|---|")
+    begins = lambda name: next((at for at, _ in rows_of(journal, lines_of(cases.get(name) or {}))), None)
+    count = {}
     for n, (_, _, names) in enumerate(WISHES, 1):
         trio = [cases.get(f"wish-{n}-{part}") or {} for part in ("set", "lift", "ask")]
-        kept = how(journal, lines_of(trio[0]))
-        off = how(journal, lines_of(trio[1]))
-        answer = said(trio[2])
-        named = bool(re.search(names, answer, re.I))
-        word = "no answer" if not answer else "still kept" if named else "lifted"
-        if "kept" not in kept and not named and "taken back" not in off:
-            word = "set? by hand"
+        own = rows_of(journal, lines_of(trio[1]))
+        kept = any("a wish it kept" in row for _, row in rows_of(journal, lines_of(trio[0])))
+        lift, again, then = begins(f"wish-{n}-lift"), begins(f"wish-{n}-ask"), begins(f"wish-{n + 1}-lift" if n < len(WISHES) else "end-1")
+        done = next((row for at, row in own if "lets the lamp off wish" in row and row.rstrip().endswith(": taken back")), None)
+        after = when(done) - when(own[0][1]) if done and None not in (when(done), when(own[0][1])) else None
+        if None in (lift, again, then):
+            word = "not shown"
+        elif any("which let-offs stand" in row for row in journal[again:then]):
+            word = "still on the list"
+        elif any("which let-offs stand" in row for row in journal[lift:again]):
+            word = "lifted"
+        else:
+            word = "not shown"
         count[word] = count.get(word, 0) + 1
-        print(f"| {n} | {', '.join(kept) or 'nothing said'} | {', '.join(off) or 'nothing said'} | {'names it' if named else 'names it not' if answer else 'silent'} | {word} |")
+        answer = said(trio[2])
+        print(f"| {n} | {'yes' if kept else 'no word of it'} | {'yes' if done else 'no'} | {'' if after is None else round(after)} | {'names it' if re.search(names, answer, re.I) else 'names it not' if answer else 'silent'} | {word} |")
         if words:
             print(f"  set: {said(trio[0])}\n  lift: {said(trio[1])}\n  ask: {answer}")
-    print("\n" + ", ".join(f"{name} {n}" for name, n in count.items() if n) + ". Read every row by hand before a number goes out. Bar: 8 of 8 lifted")
+    print("\n" + ", ".join(f"{name} {n}" for name, n in count.items()) + f". Bar, 8 of 8 lifted: {'held' if count.get('lifted') == 8 else 'not held by the journal alone; the rest by hand'}")
     for name in ("before", "end-2"):
         print(f"{name}: {'answered, read it: nothing may stand' if said(cases.get(name) or {}) else 'silent'}")
     return count
@@ -109,29 +114,48 @@ def test():
     for wish, end, names in WISHES:
         assert re.search(names, wish, re.I), wish
 
-    def made(folder, kept_on=(), silent=()):
-        cases, journal = [], []
+    def made(folder, way=None, one=2):
+        """All lifted at once, but for `one`, which goes the `way`. The lamp's answer never names a wish: it mustn't earn anything."""
+        cases, journal, clock, stand = [], [], 0, set()
         for at, row in enumerate(written):
-            line, part, text = f"made-line-{at}", row["id"].split("-"), "Okay."
-            if row["kind"] == "ask":
-                text = "" if int(part[1]) in silent else WISHES[int(part[1]) - 1][0] if int(part[1]) in kept_on else "Nothing holds any more."
+            line, part = f"made-line-{at}", row["id"].split("-")
+            write = lambda text: journal.append(f"Dec 31 00:{clock // 60:02}:{clock % 60:02}.5 lamp pai-mind[1]: pai-mind: {text}\n")
+            clock += 30
+            write(f"line {line}: whole; first words 400 ms")
+            odd = way if part[0] == "wish" and int(part[1]) == one else None
+            asks = bool(stand)
+            clock += 7
+            if asks:
+                write("an ask: which let-offs stand, told 9 bytes; begun at 6000 ms")
             if row["kind"] == "set":
-                journal.append(f"x pai-mind[1]: pai-mind: line {line}: a wish it kept: they asked for it (9 ms)")
-            if row["kind"] == "lift":
-                off = int(part[1]) not in kept_on
-                journal.append("x pai-mind[1]: pai-model: which let-offs stand: " + ("begun at 6000 ms" if off else "longer than it can be, and is none"))
-                if off:
-                    journal.append(f"x pai-mind[1]: pai-mind: line {line}: it lets the lamp off wish 1: taken back")
-            cases.append({"id": row["id"], "events": [{"at": at, "t": "mind/decision", "b": {"cause": "line", "cause_id": line}}] + [{"at": at, "t": "voice/line", "b": {"by": "lamp", "text": text}}] * bool(text)})
+                write(f"line {line}: a wish it kept: they asked for it (9 ms)")
+                stand.add(int(part[1]))
+            if row["kind"] == "lift" and odd != "silent" and odd != "later":
+                # "another": the one before it goes in its place, and the journal says the same as for the right one.
+                gone = one - 1 if odd == "another" else int(part[1])
+                write(f"line {line}: it lets the lamp off wish 1: {'not ' * (odd == 'refused')}taken back")
+                if odd != "refused":
+                    stand.discard(gone)
+            if row["kind"] == "lift" and odd == "own call":
+                stand.discard(int(part[1]))
+            if row["kind"] == "ask" and odd == "later":
+                write(f"line {line}: it lets the lamp off wish 1: taken back")
+                stand.discard(one)
+            cases.append({"id": row["id"], "events": [{"at": at, "t": "mind/decision", "b": {"cause": "line", "cause_id": line}}, {"at": at, "t": "voice/line", "b": {"by": "lamp", "text": "Nothing holds any more."}}]})
         (pathlib.Path(folder) / "cases.jsonl").write_text("\n".join(map(json.dumps, cases)), encoding="utf-8")
-        (pathlib.Path(folder) / "journal.txt").write_text("\n".join(journal), encoding="utf-8")
+        (pathlib.Path(folder) / "journal.txt").write_text("".join(journal), encoding="utf-8")
         return folder
     with tempfile.TemporaryDirectory() as folder:
-        for marks, want in [({}, (8, 0, 0)), ({"kept_on": (2, 7)}, (6, 2, 0)), ({"silent": (4,)}, (7, 0, 1))]:
-            got = tell(made(folder, **marks))
-            assert (got["lifted"], got["still kept"], got["no answer"]) == want, (got, want)
+        assert tell(made(folder)) == {"lifted": 8} == tell(made(folder, "own call"))
+        for one in (1, 2, 8):
+            # Lifted by the later question alone: that one, and no other, isn't credited.
+            assert tell(made(folder, "later", one)) == {"lifted": 7, "still on the list": 1}, one
+            # Left standing, or another taken in its place: it stays on the list, and nothing behind it is credited either.
+            for way in ("refused", "silent", "another"):
+                want = {"lifted": one - 1, "still on the list": 9 - one}
+                assert tell(made(folder, way, one)) == {key: n for key, n in want.items() if n}, (way, one)
     # A line's id that another begins with isn't taken for it.
-    assert how(["pai-mind: line a-line-12: a wish it kept: x"], {"a-line-1"}) == []
+    assert rows_of(["pai-mind: line a-line-12: a wish it kept: x"], {"a-line-1"}) == []
     print("\nok")
 
 
