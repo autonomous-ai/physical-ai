@@ -1103,12 +1103,12 @@ fn the_forget_tool_keeps_the_rest_of_a_line_when_one_part_goes() {
     let forget = &forget.unwrap()["function"];
     let told = forget["description"].as_str().unwrap();
     let part = "They drop one part of a told line (one name off a list, one detail): first \
-                correct the line to how it stands now, then forget that part.";
+                correct the line to how it stands now, without that part, then forget that part.";
     assert!(told.contains(part), "{told}");
     let words = forget["parameters"]["properties"]["words"]["description"]
         .as_str()
         .unwrap();
-    // The second route's bound for one function's text, which the mind's tools stay under.
+    // A bound the mind's tools keep well under (Gemini Live's 1,024; the second route's is 16,384).
     assert!(
         told.len() + words.len() <= 1_024,
         "{}",

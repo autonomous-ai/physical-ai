@@ -2594,45 +2594,62 @@ mod tests {
     }
 
     /// "Forget Boris" of a told guest list (#13157, Nova and Jade 29 Dec), as the mind's forget
-    /// tool asks it: the line corrected to how it stands now, then a forget of the part that goes.
-    /// Anna and Clara are still found and Boris never is (#13109: a kept thing without the forget's
-    /// words stays); a forget of the whole list still takes all of it.
+    /// tool asks it: the line corrected to how it stands now, without Boris, plainly or by the kept
+    /// thing's number, then a forget of the part that goes. Anna and Clara are still found and Boris
+    /// never is (#13109: a kept thing without the forget's words stays); a forget of the whole list
+    /// still takes all of it. A correction that still names Boris goes with him, which is why the
+    /// tool says to leave the dropped part out.
     #[test]
     fn forgetting_one_part_of_a_told_line_after_correcting_it_keeps_the_rest() {
-        let (_scratch, mut store) = Scratch::new("forget-one-part");
-        let mut at = NOW - 60_000;
-        let mut send = |mut request: Value| -> Value {
-            at += 1_000;
-            if ["append", "remember"].contains(&request["op"].as_str().unwrap()) {
-                request["at_unix_ms"] = at.into();
+        let now = "My guests for Saturday are Anna and Clara";
+        let named = "My guests for Saturday are Anna and Clara (Boris is not coming)";
+        for (case, (right, by_number, stays)) in
+            [(now, false, true), (now, true, true), (named, false, false)]
+                .into_iter()
+                .enumerate()
+        {
+            let (_scratch, mut store) = Scratch::new(&format!("forget-one-part-{case}"));
+            let mut at = NOW - 60_000;
+            let mut send = |mut request: Value| -> Value {
+                at += 1_000;
+                if ["append", "remember"].contains(&request["op"].as_str().unwrap()) {
+                    request["at_unix_ms"] = at.into();
+                }
+                let line = answer(&mut store, request.to_string().as_bytes(), at).line;
+                let told: Value = serde_json::from_str(&line).unwrap();
+                assert_eq!(told["ok"], true, "{request} {told}");
+                told
+            };
+            send(
+                json!({"op":"append","heard":"my guests for Saturday are Anna, Boris and Clara","said":"Got it."}),
+            );
+            let told = "My guests for Saturday are Anna, Boris and Clara";
+            let old = send(json!({"op":"remember","text":told}))["id"].clone();
+            // "Hey Lamp, forget Boris": the correction, then the forget of the part.
+            let mut correct = json!({"op":"remember","text":right});
+            if by_number {
+                correct["replaces"] = old.clone();
+                correct["shown"] = json!([old]);
             }
-            let line = answer(&mut store, request.to_string().as_bytes(), at).line;
-            let told: Value = serde_json::from_str(&line).unwrap();
-            assert_eq!(told["ok"], true, "{request} {told}");
-            told
-        };
-        send(
-            json!({"op":"append","heard":"my guests for Saturday are Anna, Boris and Clara","said":"Got it."}),
-        );
-        send(json!({"op":"remember","text":"My guests for Saturday are Anna, Boris and Clara"}));
-        // "Hey Lamp, forget Boris": the correction, then the forget of the part.
-        send(json!({"op":"remember","text":"My guests for Saturday are Anna and Clara"}));
-        assert_ne!(
-            send(json!({"op":"forget_about","about":[["Boris"]]}))["removed"],
-            0
-        );
-        let recall = |word: &str| json!({"op":"recall","query":word,"max_bytes":32768,"with_room":true,"limit":200});
-        let guests = send(recall("guests"))["entries"].to_string();
-        assert!(guests.contains("Anna and Clara"), "{guests}");
-        assert!(!guests.contains("Boris"), "{guests}");
-        assert_eq!(send(recall("Boris"))["entries"], json!([]));
-        // The control: "forget my guest list" still takes the whole of it.
-        assert_ne!(
-            send(json!({"op":"forget_about","about":[["guests"]]}))["removed"],
-            0
-        );
-        assert_eq!(send(recall("guests"))["entries"], json!([]));
-        assert_eq!(send(recall("Clara"))["entries"], json!([]));
+            send(correct);
+            assert_ne!(
+                send(json!({"op":"forget_about","about":[["Boris"]]}))["removed"],
+                0
+            );
+            let recall = |word: &str| json!({"op":"recall","query":word,"max_bytes":32768,"with_room":true,"limit":200});
+            assert_eq!(send(recall("Boris"))["entries"], json!([]), "{case}");
+            let guests = send(recall("guests"))["entries"].to_string();
+            assert_eq!(guests.contains("Anna and Clara"), stays, "{case} {guests}");
+            if stays {
+                // The control: "forget my guest list" still takes the whole of it.
+                assert_ne!(
+                    send(json!({"op":"forget_about","about":[["guests"]]}))["removed"],
+                    0
+                );
+                assert_eq!(send(recall("guests"))["entries"], json!([]), "{case}");
+                assert_eq!(send(recall("Clara"))["entries"], json!([]), "{case}");
+            }
+        }
     }
 
     /// A forget about a thing after a long talk (lamp-06c1, 21 Nov: ~101

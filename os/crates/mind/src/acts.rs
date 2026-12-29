@@ -1331,7 +1331,7 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         // (#13157, Nova and Jade 29 Dec).
         function(
             FORGET,
-            "Forget one thing for good, only when clearly asked: \"forget what I told you about Anna\", never \"never mind\" or \"forget it\". Everything with all the words, as written, goes. If closest still holds what they meant, forget that too, by its own words. They drop one part of a told line (one name off a list, one detail): first correct the line to how it stands now, then forget that part. Unsure: ask.",
+            "Forget one thing for good, only when clearly asked: \"forget what I told you about Anna\", never \"never mind\" or \"forget it\". Everything with all the words, as written, goes. If closest still holds what they meant, forget that too, by its own words. They drop one part of a told line (one name off a list, one detail): first correct the line to how it stands now, without that part, then forget that part. Unsure: ask.",
             json!({"type": "object", "properties": {"words": {
                 "type": "array", "items": {"type": "string"}, "description": FORGET_WORDS}},
                 "required": ["words"]}),
