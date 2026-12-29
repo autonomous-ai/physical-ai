@@ -1620,19 +1620,23 @@ impl Mind {
         let unfit = match &before_theirs {
             Some(lately)
                 if to == SaidFor::Own
-                    && !danger
+                    && !(danger && (in_need || night))
                     && !beside.cant_wait
                     && unfit.is_none()
                     && !own_words.is_empty() =>
             {
                 let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
-                match self.may_be_hurt(lately, &own_words, until).await {
-                    Err(Warning) => {
+                let hurt = danger || self.may_be_hurt(lately, &own_words, until).await.is_err();
+                // "Are you okay?" is a yes to that too, and no danger: kept behind their question, it would come after each answer.
+                if hurt && self.is_danger(lately, &own_words, until).await {
+                    if !danger {
                         let guest = std::future::ready(beside);
                         danger = self.talks_over(guest, wish, &own_words, until).await;
-                        None
                     }
-                    Ok(_) => Some(quiet::SUPERSEDED),
+                    None
+                } else {
+                    danger = false;
+                    Some(quiet::SUPERSEDED)
                 }
             }
             _ => unfit,
