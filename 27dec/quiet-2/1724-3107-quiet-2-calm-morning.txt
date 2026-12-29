@@ -1,0 +1,5 @@
+| | minutes | unasked moves of 5 cm or more | an hour | bar | who asked for them |
+|---|---:|---:|---:|---|---|
+| it lies folded, or gets up | 26 | 8 | 18 | none: it rests | thought 8 |
+| nobody talks with it, people there | 58 | 67 | 70 | MISSED, 12 | thought 49 · attention 9 · nobody told 8 · a reflex 1 |
+| somebody talks with it | 8 | 9 | 66 | none: 0.3 for each of 33 lines | thought 8 · not known 1 |
