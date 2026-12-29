@@ -54,7 +54,7 @@ def real(listed,where):
         def who(b):
             key=next((p['track'] for p in world.get('people') or [] if b.get('face') in (p.get('ids') or [])),b.get('face')) if b.get('face') else (b.get('sound') or {}).get('voice')
             return 'somebody' if key is None else letters.setdefault(key,'voice '+chr(65+len(letters)%26))
-        faces=len((((world.get('signals') or {}).get('faces') or {}).get('it') or {}).get('faces') or world.get('people') or [])
+        faces=len(((world.get('signals') or {}).get('faces') or {}).get('faces') or [])
         before=[]
         for e in sorted((world.get('happened') or {}).get('entries') or [],key=lambda e:e['at_us']):
             if e['at_us']<=over and e.get('ref')!=line:
