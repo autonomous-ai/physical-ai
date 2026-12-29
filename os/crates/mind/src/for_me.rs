@@ -391,7 +391,7 @@ impl Heard {
 /// were said to the end. While the talk is open (`conversation_open`) that is its last answer to somebody, also behind what
 /// it added to that of its own accord: a friend tells a thing in more than one sentence, and "My cat died." "I'm so sorry."
 /// "She was sixteen." went to nobody (the test lamp, 29 Dec). Once that talk is over, what follows by day is mostly a murmur
-/// out of a meeting: 24 of 24 on 28 Dec, begun 20 s and more after its words. Else it is a question its last words were.
+/// out of a meeting: 20 of 24 on 28 Dec, begun 20 s and more after its words. Else it is a question its last words were.
 /// What it said unasked and asks nothing isn't waited on: that is often said into others' talk, and then the next line is
 /// theirs. Its last words are the end of `so_far` ([`Heard::so_far`]) while the room's list doesn't have them yet. Whoever
 /// speaks next has answered it, or has gone on with something else, and then it has lapsed, as among people: left open until
