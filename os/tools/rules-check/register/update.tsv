@@ -1,5 +1,6 @@
 update/apply.rs LOW_STAND_LOOKS	plumbing	how many times an update reads the body's journal for a stand it refused, inside the update step's own 60 s; from main
 update/apply.rs LOW_STAND_LOOK_EVERY	plumbing	the wait between those reads; from main
+update/grok_install.rs BYTES	safety	the pinned Grok binary's exact size: curl stops past it (--max-filesize) and a file of any other size is refused before its SHA-256
 update/hardware.rs CARDS	plumbing	the names and USB ids of the sound cards a lamp can have
 update/hardware.rs RECORD_MOST	plumbing	the most bytes read of the factory record
 update/hat_board.rs PAIRS	plumbing	how often the board's wiring is asked before it is believed

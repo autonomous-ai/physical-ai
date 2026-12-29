@@ -10107,7 +10107,7 @@ One task handed over, as its agent was last read.
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `task` | integer | — | The task's number in the tasks part's store: what `get_task` and `get_progress` take. |
-| `engine` | string | — | Who has the work, as the task's target names it on the bus (`lamp_tasks`' `EngineKind::bus_name`): `claude`, `codex`, `opencode`, `devin`, `devin_cloud` or `hermes`. |
+| `engine` | string | — | Who has the work, as the task's target names it on the bus (`lamp_tasks`' `EngineKind::bus_name`): `claude`, `codex`, `opencode`, `devin`, `devin_cloud`, `hermes`, `openclaw`, `gemini` or `grok`. |
 | `state` | string, see [`AgentState`](#type-agentstate) | — | — |
 | `working_s` | integer (may be absent) | s | Seconds since the task was handed over, if that was in this boot. |
 | `last_active_unix_ms` | integer (may be absent) | ms since 1970 | When Harness last saw the agent do anything, in milliseconds since 1970 UTC, by the agent's machine's clock. |
