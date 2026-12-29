@@ -2154,12 +2154,18 @@ impl Call {
     ///
     /// Asleep the ears tell no word of a line in which its name isn't written, and say by its turn that it had some. Only one without any
     /// is "Lamp?", which its sound calls by itself.
+    ///
+    /// And only until its words are in: it is the first sign, while they still speak. Among people in a morning 26 lines had so sure a sound,
+    /// and the name was written in one of them; of 216 calls it was written in 212 (hear-m2 on #13080, 29 Dec). A line with other words is
+    /// asked about like any, and the judge is told what the sound was like ([`Self::sounds`]).
     fn is_named(&self, line: &Line) -> bool {
         let withheld = line.asleep && line.wordless && !line.unread && !line.no_word;
+        let other_words = line.heard && !line.wordless;
         !(line.opening.mention || withheld)
             && (line.opening.names
                 || self.best_hearing(line).is_some_and(|(_, score)| {
-                    score >= LEAST_SCORE || line.opening.nearly && score >= NEAR_SCORE
+                    score >= LEAST_SCORE && !other_words
+                        || line.opening.nearly && score >= NEAR_SCORE
                 }))
     }
 
