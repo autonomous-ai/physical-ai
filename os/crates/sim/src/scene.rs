@@ -26,7 +26,10 @@
 //!   `arrive right there`: it has a place in the room, so its place in the picture moves as the real `pai-body` turns the
 //!   base: turned to them, the lamp has them in the middle, and turned past them, on the other side.
 //! - `another arrives`, `another leaves`: a second face, smaller and at the right of the picture, as somebody who comes in
-//!   further back. It looks at the lamp and says nothing; the words above and below are the first one's.
+//!   further back. The words above and below are the first one's; with only the second there, somebody is there all the same.
+//! - `another looks away`, `another looks back`: the second one's face turns from the lamp, or back to it.
+//! - `another talks UNTIL`: the second one's lips move until then, as `talk` has the first one's. What is said is a `say` at
+//!   its end, which names nobody: whose words they are is the lamp's to tell.
 //! - `known ID`, `known nobody`: the eyes know their face as the person's with that id in memory from now on, or as nobody's
 //!   (`eyes/known`). `another known ID`, `another known nobody`: the second face's.
 //! - `photo NAME`: somebody has added the first face's from a photo, as `NAME`. The eyes answer for it as on a lamp
@@ -381,6 +384,10 @@ pub enum Act {
     Arrive(ComesIn),
     /// A second face in the picture (true), or gone from it.
     Another(bool),
+    /// The second face turned away from the lamp (true), or back to it.
+    AnotherLooksAway(bool),
+    /// The second one talks until this scene time.
+    AnotherTalks(Duration),
     Sit,
     Say(String),
     /// The stop model hears a stop or a pause in the sound, and which, when it can tell.
@@ -542,6 +549,18 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("arrive", "right there") => Act::Arrive(ComesIn::ThereRight),
             ("another", "arrives") => Act::Another(true),
             ("another", "leaves") => Act::Another(false),
+            ("another", "looks away") => Act::AnotherLooksAway(true),
+            ("another", "looks back") => Act::AnotherLooksAway(false),
+            ("another", talks) if talks.starts_with("talks") => {
+                match talks.strip_prefix("talks ").and_then(time_of) {
+                    Some(until) if until > at => Act::AnotherTalks(until),
+                    _ => {
+                        return Err(bad(
+                            "another talks takes the time the talk ends, after its own",
+                        ));
+                    }
+                }
+            }
             ("another", "new") => Act::AnotherNew,
             ("blur", "") => Act::Blur(true),
             ("blur", "over") => Act::Blur(false),
@@ -664,7 +683,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, laugh UNTIL, phone UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, look away, look back, face new, face other, known ID, known nobody, another known ID, another known nobody, photo NAME, print KEY, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another looks away, another looks back, another talks UNTIL, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, laugh UNTIL, phone UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, look away, look back, face new, face other, known ID, known nobody, another known ID, another known nobody, photo NAME, print KEY, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
                 ));
             }
         };
@@ -802,7 +821,13 @@ struct Person {
     other: Option<Option<u64>>,
     /// A second face is in the picture too (`another arrives`).
     another: bool,
-    /// The second one's lips: they never talk.
+    /// Since when, by the scene's monotonic clock (us).
+    another_since_us: Option<u64>,
+    /// It is turned away from the lamp (`another looks away`).
+    another_away: bool,
+    /// It talks until then, by the scene's monotonic clock (us).
+    another_talks_until_us: Option<u64>,
+    /// The second one's lips.
     another_lips: Lips,
     /// Which id the eyes have for the second face: one more at each `another new`.
     another_face: u32,
@@ -1743,7 +1768,16 @@ fn play_paced(
                     person.in_view = true;
                     person.arrived_us = Some(now_us);
                 }
-                Act::Another(here) => person.another = *here,
+                Act::Another(here) => {
+                    person.another = *here;
+                    person.another_since_us = here.then_some(now_us);
+                    person.another_away = false;
+                    person.another_talks_until_us = None;
+                }
+                Act::AnotherLooksAway(away) => person.another_away = *away,
+                Act::AnotherTalks(until) => {
+                    person.another_talks_until_us = Some(start_us + until.as_micros() as u64);
+                }
                 Act::Sit => {
                     person.sat_us = Some(now_us);
                     person.done = Done::default();
@@ -2034,6 +2068,10 @@ fn play_paced(
         if person.in_view {
             person.last_us = Some(now_us);
             out.near.publish_json(now_us, &EyesNear { size: tall })?;
+        } else if person.another {
+            person.last_us = Some(now_us);
+            out.near
+                .publish_json(now_us, &EyesNear { size: ANOTHER[2] })?;
         }
         let side = person
             .arrived_us
@@ -2055,6 +2093,8 @@ fn play_paced(
         let middle = 0.5 + side;
         let half = tall * pai_msgs::FACE_WIDE_BY_TALL / 2.0;
         let talking = person.talking_until_us.is_some_and(|until| now_us < until);
+        let another_talks =
+            person.another && (person.another_talks_until_us).is_some_and(|until| now_us < until);
         let mut faces = if person.in_view && (0.0..=1.0).contains(&middle) {
             vec![Face {
                 pitch: None,
@@ -2108,13 +2148,17 @@ fn play_paced(
                 xmax: left + size,
                 ymax: top + size,
                 confidence: 0.99,
-                yaw: Some(0.0),
-                facing: Some(true),
+                yaw: Some(if person.another_away { 0.8 } else { 0.0 }),
+                facing: Some(!person.another_away),
                 speaking: Some(Speaking {
-                    state: SpeakingState::No,
-                    score: 0.0,
+                    state: if another_talks {
+                        SpeakingState::Yes
+                    } else {
+                        SpeakingState::No
+                    },
+                    score: if another_talks { 0.03 } else { 0.0 },
                     from: Some(SpeakingFrom::Mesh),
-                    lips: person.another_lips.look(false, now_us),
+                    lips: person.another_lips.look(another_talks, now_us),
                 }),
                 follows: None,
             });
@@ -2167,7 +2211,8 @@ fn play_paced(
         // they laugh, laughter.
         let laughing = person.laughing_until_us.is_some_and(|until| now_us < until);
         let music = now_us < music_until_us;
-        if talking || laughing || music {
+        let speech = talking || another_talks;
+        if speech || laughing || music {
             let window = SoundWindow {
                 start_us: now_us.saturating_sub(960_000),
                 end_us: now_us,
@@ -2178,7 +2223,7 @@ fn play_paced(
                 model_id: "pai-sim-scene".to_owned(),
                 window,
                 scores: SoundScores {
-                    speech: if talking { 0.9 } else { 0.0 },
+                    speech: if speech { 0.9 } else { 0.0 },
                     music: if music { 0.9 } else { 0.0 },
                     laughter: if laughing { 0.9 } else { 0.0 },
                     door: 0.0,
@@ -2193,7 +2238,7 @@ fn play_paced(
                 kinds: Vec::new(),
             };
             out.ears.publish_json(now_us, &heard)?;
-            played.talking += u64::from(talking);
+            played.talking += u64::from(speech);
             played.laughing += u64::from(laughing);
         }
         if let (Some((contact, began_us, until_us)), Some(pet)) = (patting, &mut out.pet) {
@@ -2259,7 +2304,7 @@ fn play_paced(
             said = Some((now_us, presence.someone));
         }
         // What they are doing, once a second and at once when it changes.
-        let state = if person.in_view {
+        let state = if person.in_view || person.another {
             Activity::AtDesk
         } else {
             Activity::Away
@@ -2272,11 +2317,8 @@ fn play_paced(
             let value = RoomActivity {
                 left_by: None,
                 state,
-                for_s: if person.in_view {
-                    since(person.arrived_us)
-                } else {
-                    0
-                },
+                // For as long as whoever is there has been: with the first one gone, the second.
+                for_s: since(person.arrived_us.or(person.another_since_us)),
                 sitting_s: if person.in_view {
                     since(person.sat_us)
                 } else {
@@ -3169,6 +3211,46 @@ mod tests {
         })
         .unwrap();
         assert_eq!(seen, ["scene0", "scene0 another0", "scene0"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The second one alone is somebody there, and they turn away and talk as they are told to.
+    #[test]
+    fn the_second_one_stays_turns_away_and_talks() {
+        let dir = folder("another-alone");
+        let text = "0 arrive\n0:02 another arrives\n0:04 leave\n0:04 another looks away\n0:28 another talks 0:32\n0:34 another looks back\n0:36 another leaves\n1:00 end\n";
+        assert!(parse("0:05 another talks").is_err());
+        assert!(parse("0:05 another talks 0:05").is_err());
+        let events = parse(text).unwrap();
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut seen = Vec::new();
+        play(&events, &clock, &bus, |at| {
+            if [3, 27, 30, 35, 59].contains(&at.as_secs()) && at.subsec_millis() == 0 {
+                let faces = bus.latest(Faces::TOPIC).unwrap().unwrap();
+                let faces = faces.parse::<Faces>().unwrap().faces;
+                let there = bus.latest(RoomPresence::TOPIC).unwrap().unwrap();
+                let there = there.parse::<RoomPresence>().unwrap().someone;
+                let last = faces.last().map(|face| {
+                    let speaks = face.speaking.as_ref().map(|said| said.state);
+                    (face.facing, speaks == Some(SpeakingState::Yes))
+                });
+                seen.push((faces.len(), there, last));
+            }
+            true
+        })
+        .unwrap();
+        assert_eq!(
+            seen,
+            [
+                (2, true, Some((Some(true), false))),
+                (1, true, Some((Some(false), false))),
+                (1, true, Some((Some(false), true))),
+                (1, true, Some((Some(true), false))),
+                (0, false, None),
+            ],
+            "alone for longer than presence holds a face, and still somebody"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 

@@ -73,7 +73,7 @@ SCENES += ("thought-no-room",)
 SCENES += ("due-no-model", "rings-on-the-phone", "news-on-the-phone", "held-at-the-last", "made-unnamed")
 SCENES += ("skill-light-scenes", "skill-point-light", "skill-light-out")
 SCENES += ("made-one-gone", "made-world-gap")
-SCENES += ("two-one-goes", "two-both-lost", "two-talk-one-calls")
+SCENES += ("two-one-goes", "two-both-lost", "two-talk-one-calls", "two-first-goes", "two-second-calls")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -3047,9 +3047,11 @@ def one_visit(messages, said, report):
     return after
 
 
-def the_one_who_stays(after, report, in_view):
-    """The first one is in `people` under one number, and has been here for longer and longer, each time `in_view` says they are to be seen."""
-    first = next((p.get("track") for m in after for p in m.payload.get("people") or []), None)
+def the_one_who_stays(after, report, in_view, which=0):
+    """The one who stays, the first of all or the second (`which`), is in `people` under one number, and has been here for longer and
+    longer, each time `in_view` says they are to be seen."""
+    came = list(dict.fromkeys(p.get("track") for m in after for p in m.payload.get("people") or []))
+    first = came[which] if len(came) > which else None
     here = [(m, p["here_s"]) for m in after for p in m.payload.get("people") or [] if p.get("track") == first and "here_s" in p]
     fell = [now for (_, before), (now, s) in zip(here, here[1:]) if s < before]
     report.check(bool(here) and not fell, "stayed-all-along", f"how long the one who stays has been here only grew, to {here[-1][1]} s" if here and not fell
@@ -3078,15 +3080,34 @@ def scene_two_both_lost(messages, report, args, requests):
                                                            for (at, count), (until, _) in zip(faces, faces[1:]) if count == 0))
 
 
+def scene_two_first_goes(messages, report, args, requests):
+    """The first one goes and the second stays: the visit goes on, with the one who came later."""
+    states = on(messages, "world/state")
+    count_follows(messages, states, report, args.speed)
+    after = one_visit(messages, states, report)
+    if after:
+        the_one_who_stays(after, report, lambda at_us: True, which=1)
+
+
+def scene_two_second_calls(messages, report, args, requests):
+    """The same talk as `two-talk-one-calls`, each with their own lips, and it is the second one who turns and calls."""
+    two_talk(messages, on(messages, "world/state"), on(messages, "voice/state"), report, args, "another")
+
+
 def scene_two_talk_one_calls(messages, report, args, requests):
-    """Two in view talk to each other by turns, then one turns and calls. Their lines are nobody's call, no talk with the lamp is open,
-    the room is busy once they plainly talk, the count stays two, and the one who calls is the one in focus, and answered."""
+    """Two in view talk to each other by turns, then the first one turns and calls."""
+    two_talk(messages, on(messages, "world/state"), on(messages, "voice/state"), report, args, "scene")
+
+
+def two_talk(messages, states, voice, report, args, caller):
+    """Their lines are nobody's call, no talk with the lamp is open, the room is busy once they plainly talk, the count stays two,
+    and the one who calls (`caller`, as their track begins) is the one in focus, and answered."""
     lines = heard_lines(messages)
     named = [m for m in lines if re.match(r"\s*(hey\s+)?lamp\b", m.payload["text"].lower())]
     theirs = [m for m in lines if named and m.at_us < named[0].at_us]
     if not report.check(len(theirs) >= 3 and bool(named), "the-talk", f"{len(theirs)} line(s) with no name, then a call: {bool(named)}"):
         return
-    call, states = named[0].at_us, on(messages, "world/state")
+    call = named[0].at_us
     count_follows(messages, states, report, args.speed)
     opened = [m for line in theirs for m in verdicts_for(messages, line) if (m.payload.get("called") or {}).get("open")]
     report.check(not opened, "not-called", "no line of theirs was taken as a call" if not opened else f"called at {ns(opened)}")
@@ -3104,8 +3125,8 @@ def scene_two_talk_one_calls(messages, report, args, requests):
     report.check(any(m.at_us >= since for m in during) and not calm, "room-busy", "the room was busy from 5 s after their third line" if not calm
                  else f"the room was {calm[0].payload.get('room')} still at {ns(calm)}")
     focus = next((m.payload.get("focus") for m in states if m.at_us >= call and (m.payload.get("focus") or {}).get("why") == "called"), None)
-    report.check(bool(focus) and str(focus.get("track", "")).startswith("scene"), "the-one-who-called", f"in focus once it was called: {(focus or {}).get('track')}")
-    spoke = next((m for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and m.at_us >= call), None)
+    report.check(bool(focus) and str(focus.get("track", "")).startswith(caller), "the-one-who-called", f"in focus once it was called: {(focus or {}).get('track')}")
+    spoke = next((m for m in voice if m.payload.get("state") == "speaking" and m.at_us >= call), None)
     ms = (spoke.at_us - call) / 1000 if spoke else None
     report.check(ms is not None and ms <= ANSWER_MS * args.speed, "answers-when-called",
                  f"called, it spoke after {ms:.0f} ms (at most {ANSWER_MS})" if spoke else "called, it never spoke")
