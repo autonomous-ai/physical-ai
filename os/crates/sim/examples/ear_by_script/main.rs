@@ -13,7 +13,8 @@
 //! - `sounds SCORE`: something in it sounds so much like the lamp's name;
 //! - `words TEXT`: its words so far, as they talk on; `grows MS TEXT`: the same, a word each so many ms;
 //! - `pause TEXT`: they stop, with these words so far; `on`: they speak again; `over [TEXT]`: the line ends, without TEXT no word was in it;
-//!   `unread`: it ends, and nobody could read it;
+//!   `unread`: it ends, and nobody could read it; `first TEXT`: it ends with these words, and a better reading is on its way; `better [TEXT]`: that has
+//!   come, without TEXT it found no word;
 //! - `wait MS`;
 //! - `expect answered yes|no`: the mind wants to answer; whether a word is heard isn't shown, as the voice has nothing to speak with here; `expect talk-open MS`: `world/state` had a talk open for no longer than that; `expect finished MS`: behind the last pause the
 //!   voice was told within so many ms that they have finished; `expect asked N`: the models were asked no more than so often whom it was for and
@@ -21,7 +22,7 @@
 //!
 //! The bars in the scripts beside this file are those of the build they came with (30 Dec 2026): on an older one some are missed, and rightly.
 //!
-//! What the real ear tells and this doesn't, so what can't be shown here (Hearing on #13122, 29 Dec): a better reading that comes after the first; that the
+//! What the real ear tells and this doesn't, so what can't be shown here (Hearing on #13122, 29 Dec): that the
 //! words of a pause are there 0.2 to 0.4 s behind it, so `finished` is the mind's part alone; how far it has listened (`hearing/heard`), and how sure it is
 //! that a person speaks. No word of the lamp's sounds either.
 //!
@@ -174,16 +175,16 @@ impl Ear {
         words: Option<&str>,
         until_us: Option<u64>,
     ) -> std::io::Result<()> {
-        self.told_as(over, words, until_us, false)
+        self.told_as(over, words, until_us, json!({}))
     }
 
-    /// The same; `unread`: nobody could read it.
+    /// The same, with what else `with` says of it.
     fn told_as(
         &mut self,
         over: bool,
         words: Option<&str>,
         until_us: Option<u64>,
-        unread: bool,
+        with: Value,
     ) -> std::io::Result<()> {
         let mut line = json!({"line": self.line, "final": over, "called": {"open": false},
             "start_us": self.began_us, "opened": "person"});
@@ -196,9 +197,9 @@ impl Ear {
         if over {
             let for_ms = (self.spoke_us - self.began_us) / 1_000;
             line["sound"] = json!({"for_ms": for_ms, "heard_by": "nova"});
-            if unread {
-                line["words_unknown"] = true.into();
-            }
+        }
+        for (what, says) in with.as_object().into_iter().flatten() {
+            line[what] = says.clone();
         }
         self.lines.publish_json(monotonic_us(), &line)?;
         Ok(())
@@ -253,7 +254,16 @@ impl Ear {
             }
             "unread" => {
                 self.turn("ended", None)?;
-                self.told_as(true, None, None, true)?;
+                self.told_as(true, None, None, json!({"words_unknown": true}))?;
+            }
+            "first" => {
+                self.turn("ended", Some(true))?;
+                self.told_as(true, Some(rest), None, json!({"again": "coming"}))?;
+            }
+            "better" => {
+                let words = Some(rest).filter(|rest| !rest.is_empty());
+                let again = if words.is_some() { "better" } else { "none" };
+                self.told_as(true, words, None, json!({"again": again}))?;
             }
             "wait" => self.wait(ms(rest))?,
             _ => return Ok(false),
@@ -393,6 +403,7 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
     // One that fell on the way would have done all that is expected not to happen.
     for one in &mut running {
         if let Some(how) = one.0.try_wait()? {
+            fs::write(at("missed"), "")?;
             return Err(std::io::Error::other(format!(
                 "a program ended in the middle of the play: {how}"
             )));

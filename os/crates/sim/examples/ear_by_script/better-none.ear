@@ -1,0 +1,10 @@
+# Somebody seems to ask for something, and the better reading finds that nobody said a word: nothing is answered, and no talk stays open.
+model lamp turn that down
+line a
+wait 600
+first Turn that down.
+wait 900
+better
+wait 9000
+expect answered no
+expect talk-open 2000
