@@ -1369,6 +1369,9 @@ impl Senses for BusSenses {
     fn answering_now(&self) -> Option<String> {
         self.voice_now()?.answers
     }
+    fn answers_nobody(&self) -> bool {
+        self.voice_now().is_some_and(|now| now.answers.is_none())
+    }
     fn silent(&self) -> Option<(String, Option<u32>)> {
         let mut now = self.voice_now().into_iter();
         let now = now.find(|now| now.silent && now.check().is_ok())?;

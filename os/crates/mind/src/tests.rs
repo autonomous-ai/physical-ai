@@ -4796,6 +4796,71 @@ async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
     }
 }
 
+/// The voice is done with its answer, and the world's page still tells of it: a remark whose turn comes just then isn't told that the
+/// lamp is speaking, and is told what was said since it came to mind.
+#[tokio::test]
+async fn a_remark_that_waited_is_told_what_was_said_though_the_page_still_has_the_answer() {
+    struct Behind(bool);
+    impl Senses for Behind {
+        fn world(&self) -> Option<Value> {
+            let mut world = standing();
+            world["signals"]["talk"] = json!({"line": "l-1", "since_us": 1, "said": "All right."});
+            Some(world)
+        }
+        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn own_lines(&self) -> Vec<Own> {
+            Aware(None).own_lines()
+        }
+        fn answers_nobody(&self) -> bool {
+            self.0
+        }
+    }
+    for over in [true, false] {
+        let model = Scripted::new(vec![Turn::says(&["Okay."]); 4]);
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Behind(over)),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default()),
+        );
+        let talk = moment::Talk {
+            asked: None,
+            looked_up: None,
+            id: "s-1-1".into(),
+            what: "tell him a story".into(),
+            answers: None,
+            with: String::new(),
+            chosen_us: Some(clock::now_us() - 6_000_000),
+            rang_us: None,
+            heard: None,
+            task: None,
+            withheld: None,
+            forgot_us: None,
+        };
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        mind.talk_by(talk, by, |_| {}).await;
+        let asked = model.asked();
+        let asked = (asked
+            .iter()
+            .find(|asked| asked.words.contains("What to say")))
+        .unwrap();
+        assert_eq!(
+            asked.words.contains("this came to your mind"),
+            over,
+            "{}",
+            asked.words
+        );
+        assert_eq!(
+            asked.words.contains("still in the middle"),
+            !over,
+            "{}",
+            asked.words
+        );
+    }
+}
+
 /// The thinking was told of words the record may not have (contract 0.162): an answer told from it
 /// is withheld too, and so is a talk whose own step was, before the world has that step.
 #[tokio::test]
