@@ -20,6 +20,7 @@ For completed speech with zero letters played, an exact `self.last` match from 1
 The subtotal includes only cases without an on-time match in `happened`. The remaining misses are split by letters played and whether the same end is in `self.last`. An absent count is unknown.
 A completed talk with letters played may be told under a different ask. A moment's mind/decision links the talk's id (cause_id) to its voice asks (says).
 Only an uncut said under one of those asks within the same window counts. The subtotal excludes cases already matched by the original test.
+For talks counted by that link alone, the report compares distinct voice requests named with those seen uncut across the scoring window. This changes no score.
 For speech with letters played, a second table reports all matching `said` links and cut flags over that window, once per missed end.
 For those with no link, look for `said` under the same ask from `started` through 10 s after the end. Delay is to the first recorded match.
 Without a start or with a gap over 500 ms in the sampled list, absence is inconclusive. These tables change no score.
@@ -276,7 +277,7 @@ def read(files, since, until, topics):
 
 
 class SpeechWindow:
-    """For each positive speech miss with no link, look for said under its own ask, never a sibling or another answer."""
+    """Report coverage for linked talks and follow each unlinked miss under its own ask."""
     AFTER = 10_000
 
     def __init__(self, todo, progress):
@@ -290,6 +291,7 @@ class SpeechWindow:
         self.first = {}
         self.coverage = []
         self.missed = []
+        self.by_decision = collections.Counter()
 
     def watch(self, states):
         # One pass with the score. Keep times only, never the entries themselves.
@@ -326,6 +328,11 @@ class SpeechWindow:
         return rows
 
     def show(self):
+        if self.by_decision:
+            print("\n| Voice requests named | Seen uncut within 500 ms | Talks credited by decision alone |")
+            print("|---:|---:|---:|")
+            for (named, seen), count in sorted(self.by_decision.items()):
+                print(f"| {named} | {seen} | {count} |")
         if self.missed:
             print("\n| No link at 500 ms, speech duration | First said under this ask | Delay after end, ms | Ends |")
             print("|---|---|---:|---:|")
@@ -338,6 +345,7 @@ def held(todo, states, misses=None, speech=None, ages=None, credited=None, windo
     out, open_, n = collections.defaultdict(list), [], 0
     links = collections.defaultdict(set)
     alternatives = {}
+    seen_asks = collections.defaultdict(set)
     if window is not None:
         states = window.watch(states)
     for at, state in states:
@@ -372,9 +380,11 @@ def held(todo, states, misses=None, speech=None, ages=None, credited=None, windo
             elif test(state, at) if isinstance(test, FORGOT) else test(state):
                 delay = max(0, at - when)
             else:
-                if done and test.says and at <= when + HALF and test not in alternatives:
-                    if any(e.get("ref") in test.says and e.get("said") and not e["said"].get("cut") for e in happened(state)):
-                        alternatives[test] = max(0, at - when)
+                if done and test.says and at <= when + HALF:
+                    for entry in happened(state):
+                        if entry.get("ref") in test.says and entry.get("said") and not entry["said"].get("cut"):
+                            alternatives.setdefault(test, max(0, at - when))
+                            seen_asks[test].add(entry["ref"])
                 if check_words and at <= when + HALF:
                     entries = (state.get("happened") or {}).get("entries")
                     if entries is not None:
@@ -389,7 +399,10 @@ def held(todo, states, misses=None, speech=None, ages=None, credited=None, windo
                 continue
             # Prefer a direct match in happened if it arrived in time. A truncated record stays unscored.
             fallback = alternatives.pop(test, None) if done else None
+            matched_asks = seen_asks.pop(test, None) if done and test.says else None
             if fallback is not None and at > when + HALF:
+                if window is not None and matched_asks:
+                    window.by_decision[len(test.says), len(matched_asks)] += 1
                 delay = fallback
                 if credited is not None:
                     credited["wordless" if silent else "decision"] += 1
@@ -580,7 +593,7 @@ def test():
     assert not observed([cut], heard=0) and not observed([cut], heard=None)
     assert not observed([cut, {"ref": "d-1", "said": {"text": "x"}}])
     # A talk can be told under either of the voice asks its decision names.
-    def linked(delta, *, decision=None, progress=None, ref="voice-2", cut=False, direct=False, sent=-1_000):
+    def linked(delta, *, decision=None, progress=None, ref="voice-2", cut=False, direct=False, sent=-1_000, other=None, coverage=None):
         end = {**ring, "heard": 3, **(progress or {})}
         link = {"cause": "moment", "cause_id": end["id"], "said": True, "says": ["voice-1", "voice-2"], **(decision or {})}
         said = collections.defaultdict(list, {"act/progress": [(t, end)], "mind/decision": [(t + sent, link)] * 2})
@@ -588,6 +601,9 @@ def test():
         entry = {"ref": ref, "said": {"text": "x", "cut": cut}}
         state = {"happened": {"entries": [entry]}}
         rows = [(t, {}), (t + delta, state), (t + delta, state), (t + WAITS + 1, {})]
+        if other is not None:
+            after, interrupted = other
+            rows.append((t + after, {"happened": {"entries": [{"ref": "voice-1", "said": {"text": "y", "cut": interrupted}}]}}))
         if direct:
             rows.append((t + HALF, words))
         rows.sort(key=lambda pair: pair[0])
@@ -595,10 +611,17 @@ def test():
         window = SpeechWindow(todo, said["act/progress"])
         got = held(todo, rows, misses, links, credited=credit, window=window)
         assert got == held(todo, rows)
+        assert sum(window.by_decision.values()) == credit["decision"]
+        if coverage is not None:
+            assert window.by_decision == {coverage: 1}
         if credit:
             assert not (misses or links or window.missed)
         return [ms for times in got.values() for ms in times], credit["decision"]
 
+    assert linked(10, other=(HALF, False), coverage=(2, 2)) == ([10], 1)
+    assert linked(10, other=(HALF + 1, False), coverage=(2, 1)) == ([10], 1)
+    assert linked(10, other=(20, True), coverage=(2, 1)) == ([10], 1)
+    assert linked(10, decision={"says": ["voice-2"] * 2}, coverage=(1, 1)) == ([10], 1)
     assert linked(-BEFORE) == ([0], 1) and linked(HALF) == ([HALF], 1)
     assert linked(-BEFORE - 1) == linked(HALF + 1) == ([None], 0)
     assert linked(1, ref="voice-1") == ([1], 1) and linked(1, direct=True) == ([HALF], 0)
