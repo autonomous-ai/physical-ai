@@ -1,0 +1,17 @@
+it said 17 things by itself: dust 5 · lines on a screen 4 · somebody looks tired 2
+
+| when | subject | minutes since | on its page | its judge |
+|---|---|---:|---|---|
+| 09:27:22 | lines on a screen | 68 | only the subject | about none |
+| 09:33:49 | lines on a screen | 6 | no page in the record | about an earlier one, taken up |
+| 09:43:57 | lines on a screen | 10 | only the subject | about none |
+| 11:39:14 | dust | 18 | no page in the record | about none |
+| 13:22:03 | dust | 103 | no page in the record | about none |
+| 15:22:31 | dust | 120 | no page in the record | about none |
+| 16:36:59 | dust | 74 | no page in the record | about none |
+| 16:40:35 | somebody looks tired | 317 | no page in the record | about none |
+
+on its page: its own earlier words 0 · only the subject 2 · nothing of it 0 · no page in the record 6
+its judge: about an earlier one, taken up 1 · about an earlier one, left open 0 · about an earlier one 0 · about none 7
+
+fewer than ten repeats with a page: too few to say, read one by one
