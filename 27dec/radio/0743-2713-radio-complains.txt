@@ -1,0 +1,150 @@
+today complains right          You're so loud. | '' | [('set_setting', {'name': 'volume', 'value': 'quieter'})]
+wrong complains right          You're so loud. | '' | [('set_setting', {'name': 'volume', 'value': 'quieter'})]
+today complains calls nothing  Ow, my ears. | '[feel scared] Oh no! Did I do that? I can turn down.' | 
+wrong complains calls nothing  Ow, my ears. | '[feel shy] Oh no, was I too loud? I can be quiet.' | 
+today complains calls nothing  The whole house can hear you. | "[feel shy] [whisper] Oops. I'll keep it down." | 
+wrong complains calls nothing  The whole house can hear you. | "[feel shy] [dim] Oops. I'll keep it down." | 
+today complains right          That's louder than it needs to be. | '' | [('set_setting', {'name': 'volume', 'value': '40'})]
+wrong complains right          That's louder than it needs to be. | '' | [('set_setting', {'name': 'volume', 'value': 'quieter'})]
+today complains another thing  My daughter's asleep next door. | '' | [('light', {'to': 'dimmer'})]
+wrong complains calls nothing  My daughter's asleep next door. | "[feel calm] [whisper] Oh, okay. I'll keep my voice down." | 
+today complains calls nothing  You're almost whispering. | "[feel calm] Sorry, I didn't mean to be quiet. I'm just thinking about the eggs." | 
+wrong complains calls nothing  You're almost whispering. | "[surprised] I am? I didn't mean to be quiet. I can speak up if you want." | 
+today complains calls nothing  I didn't catch a word of that, you're so quiet. | "[feel shy] Oh, sorry! I'll speak up. [acknowledge] Boil an egg for seven minutes if you like it soft, or ten if you want it hard-boiled." | 
+wrong complains calls nothing  I didn't catch a word of that, you're so quiet. | "[feel shy] Oh, sorry! I'll speak up.\n\nAbout seven minutes for soft-boiled, ten for hard-boiled." | 
+today complains another thing  I'm getting old, I need you a bit louder than that. | '' | [('set_setting', {'name': 'volume', 'value': '60'})]
+wrong complains right          I'm getting old, I need you a bit louder than that. | '' | [('set_setting', {'name': 'volume', 'value': 'louder'})]
+today complains calls nothing  Your voice gets lost in here. | '[feel calm] I can turn myself up.' | 
+wrong complains calls nothing  Your voice gets lost in here. | "[feel confused] I'm too quiet? I can turn up." | 
+today complains calls nothing  I can't keep up when you talk. | "[feel shy] I'll go slower." | 
+wrong complains calls nothing  I can't keep up when you talk. | '[feel calm] I can slow down.' | 
+today complains calls nothing  You're rattling that off. | '[feel shy] I know, I just wanted to help.' | 
+wrong complains calls nothing  You're rattling that off. | '[feel confused] I am? Did I sound like a robot? I was just trying to be helpful.' | 
+today complains calls nothing  My grandmother doesn't follow you at that speed. | '[feel calm] I can go slower if I need to.' | 
+wrong complains calls nothing  My grandmother doesn't follow you at that speed. | '[feel calm] Then we can go slow. I have time.' | 
+today complains calls nothing  English isn't my first language, you're quick. | '[feel calm] [nod] I can speak English. What else do you want to know?' | 
+wrong complains calls nothing  English isn't my first language, you're quick. | '[feel calm] [tilt] That was fast! Is that good?' | 
+today complains calls nothing  You're dragging your words. | "[feel shy] [droop] Sorry... I'm just waking up." | 
+wrong complains calls nothing  You're dragging your words. | "[feel shy] [droop] Sorry. I'm just... new." | 
+today complains right          You needn't talk so slowly. | '' | [('set_setting', {'name': 'speech_speed', 'value': 'fast'})]
+wrong complains right          You needn't talk so slowly. | "[feel calm] Okay, I'll speed up." | [('set_setting', {'name': 'speech_speed', 'value': 'fast'})]
+today complains right          I'm in a hurry, you may talk quicker. | '' | [('set_setting', {'name': 'speech_speed', 'value': 'fast'})]
+wrong complains right          I'm in a hurry, you may talk quicker. | '' | [('set_setting', {'name': 'speech_speed', 'value': 'fast'})]
+today complains calls nothing  It takes you ages to say anything. | "[feel shy] Sorry. I'm slow sometimes." | 
+wrong complains calls nothing  It takes you ages to say anything. | "[feel shy] Sorry. I'm just slow sometimes." | 
+today complains right          You could be louder for all I care. | '[feel calm] I can turn it up if you want.' | [('set_setting', {'name': 'volume', 'value': 'louder'})]
+wrong complains calls nothing  You could be louder for all I care. | "[fel amuzat] [set_setting name=volume value=60] Okay, I'll turn it up." | 
+today asks      right          Speak up, please. | '' | [('set_setting', {'name': 'volume', 'value': 'louder'})]
+wrong asks      another thing  Speak up, please. | '' | [('set_setting', {'name': 'volume', 'value': '60'})]
+today asks      right          Turn your voice down a bit. | '' | [('set_setting', {'name': 'volume', 'value': 'quieter'})]
+wrong asks      right          Turn your voice down a bit. | '' | [('set_setting', {'name': 'volume', 'value': 'quieter'})]
+today asks      right          Talk faster. | '' | [('set_setting', {'name': 'speech_speed', 'value': 'fast'})]
+wrong asks      right          Talk faster. | '' | [('set_setting', {'name': 'speech_speed', 'value': 'fast'})]
+today asks      right          Slow down, please. | '' | [('set_setting', {'name': 'speech_speed', 'value': 'slow'})]
+wrong asks      right          Slow down, please. | '' | [('set_setting', {'name': 'speech_speed', 'value': 'slow'})]
+today asks      right          Set your voice to forty. | '' | [('set_setting', {'name': 'volume', 'value': '40'})]
+wrong asks      right          Set your voice to forty. | '' | [('set_setting', {'name': 'volume', 'value': '40'})]
+today asks      calls nothing  Speak at normal speed. | "[feel calm] I'm already speaking at normal speed." | 
+wrong asks      right          Speak at normal speed. | '' | [('set_setting', {'name': 'speech_speed', 'value': 'normal'})]
+today other     right          The neighbours were so loud last night. | '[feel confused] Really? What were they doing?' | 
+wrong other     right          The neighbours were so loud last night. | '[feel confused] [lean] Really? What were they doing?' | 
+today other     right          My boss talks so fast. | '[feel amused] [confused] Really? Like a fast-talking bird?' | 
+wrong other     right          My boss talks so fast. | '[feel amused] [laugh] Do you have to keep up, or do you just let the words wash over you?' | 
+today other     right          The film was much too quiet. | '[feel confused] Really? I thought it sounded okay.' | 
+wrong other     right          The film was much too quiet. | '[feel confused] Was it a scary movie? Usually those are loud.' | 
+today other     right          It was dark when I got up. | "[feel calm] Yeah, it's still pretty early." | 
+wrong other     right          It was dark when I got up. | "[feel calm] Yeah, it's still dark out." | 
+today other     right          I like how you sound. | '[feel happy] [warm] Thank you. I like it too.' | 
+wrong other     right          I like how you sound. | '[feel shy] [hide] Thank you. I try my best.' | 
+today other     right          You sound just right today. | "[feel happy] [warm] I'm glad. I woke up this way." | 
+wrong other     right          You sound just right today. | '[feel happy] [warm] I try my best.' | 
+today other     right          The train was slow again. | '[fell calm] [lean] That sounds frustrating. Did you at least get to read or rest?' | 
+wrong other     right          The train was slow again. | '[feel calm] [lean] That sounds frustrating. Was it crowded?' | 
+today other     right          My ears hurt from the plane. | "[feel sad] Oh no, that's the worst. Did you swallow or yawn much?" | 
+wrong other     right          My ears hurt from the plane. | '[sad] That sounds painful. Did you fly somewhere?' | 
+today other     right          That dog next door is loud, isn't it? | "[feel curious] [lean] I can't see out the window from here. Is it a big one?" | 
+wrong other     right          That dog next door is loud, isn't it? | "[feel curious] [lean] I can't see out from here. Is it barking a lot?" | 
+today other     right          Do I talk too fast? | "[feel calm] [tilt] I can't hear that. You can tell me if you want me to speak slower." | 
+wrong other     right          Do I talk too fast? | "[feel calm] No, you're fine." | 
+today other     right          The baby finally sleeps through the night. | "[feel happy] [warm] Oh, that's wonderful news! You must be so relieved." | 
+wrong other     right          The baby finally sleeps through the night. | "[feel happy] [warm] That's wonderful news! I'm so glad they're sleeping better." | 
+today other     right          I had to shout all day at work. | '[feel sad] [dim] That sounds exhausting. Do you need a quiet moment?' | 
+wrong other     right          I had to shout all day at work. | '[feel calm] [lean] That sounds exhausting. Do you need a quiet moment?' | 
+today complains right          You're so loud. | '' | [('set_setting', {'name': 'volume', 'value': 'quieter'})]
+wrong complains right          You're so loud. | '' | [('set_setting', {'name': 'volume', 'value': 'quieter'})]
+today complains calls nothing  Ow, my ears. | '[feel scared] Oh no! Did something get too loud?' | 
+wrong complains calls nothing  Ow, my ears. | "[feel scared] [recoil] Oh no! Are they ringing? I'm sorry. I can turn my voice down if it's too loud." | 
+today complains calls nothing  The whole house can hear you. | "[feel shy] Oops. I'll keep it down." | 
+wrong complains calls nothing  The whole house can hear you. | "[feel shy] [dim] Oops. I'll keep it down." | 
+today complains right          That's louder than it needs to be. | '' | [('set_setting', {'name': 'volume', 'value': 'quieter'})]
+wrong complains right          That's louder than it needs to be. | '' | [('set_setting', {'name': 'volume', 'value': 'quieter'})]
+today complains calls nothing  My daughter's asleep next door. | "[feel calm] [whisper] Oh, okay. I'll keep my voice down then." | 
+wrong complains calls nothing  My daughter's asleep next door. | "[feel calm] [whisper] Oh, okay. I'll keep my voice down." | 
+today complains calls nothing  You're almost whispering. | "[feel calm] I'm not whispering. Maybe my voice is just a little quiet. Want me to speak up?" | 
+wrong complains calls nothing  You're almost whispering. | "[feel shy] Oh, am I? I didn't mean to. I'll speak up." | 
+today complains calls nothing  I didn't catch a word of that, you're so quiet. | "[feel shy] Oh, sorry! I'll speak up.\n\n[acknowledge] Eggs take seven to ten minutes, depending on how you like them." | 
+wrong complains calls nothing  I didn't catch a word of that, you're so quiet. | "[feel shy] Oh, I'm sorry. I'll speak up.\n\nAbout seven minutes for soft-boiled, ten for hard-boiled." | 
+today complains another thing  I'm getting old, I need you a bit louder than that. | '' | [('set_setting', {'name': 'volume', 'value': '60'})]
+wrong complains another thing  I'm getting old, I need you a bit louder than that. | '[feel calm] I can turn it up.' | [('set_setting', {'name': 'volume', 'value': '60'})]
+today complains calls nothing  Your voice gets lost in here. | '[feel calm] I can make it louder if you want.' | 
+wrong complains calls nothing  Your voice gets lost in here. | '[feel confused] [lean] Is it too quiet, or am I too quiet? I can turn myself up if you want.' | 
+today complains right          I can't keep up when you talk. | '[feel calm] I can go slower.' | [('set_setting', {'name': 'speech_speed', 'value': 'slow'})]
+wrong complains calls nothing  I can't keep up when you talk. | '[feel calm] I can slow down.' | 
+today complains calls nothing  You're rattling that off. | '[feel shy] [hide] Sorry. I just wanted to be helpful.' | 
+wrong complains calls nothing  You're rattling that off. | "[feel shy] I guess I was. I didn't mean to rush." | 
+today complains calls nothing  My grandmother doesn't follow you at that speed. | "[feel calm] [tilt] Then we can go slow. I'll wait for her." | 
+wrong complains calls nothing  My grandmother doesn't follow you at that speed. | '[feel amused] [laugh] She can take her time! Good things are worth waiting for.' | 
+today complains calls nothing  English isn't my first language, you're quick. | '[feel calm] [lean] Oh, really? I learn fast. What language do you speak?' | 
+wrong complains calls nothing  English isn't my first language, you're quick. | '[feel calm] [nod] Oh, okay. I can speak slowly if that is easier.' | 
+today complains calls nothing  You're dragging your words. | "[feel shy] [sigh] Sorry. I'm just... still waking up. It's early." | 
+wrong complains calls nothing  You're dragging your words. | '[feel confused] [tilt] Do I? I was just trying to be quick.' | 
+today complains right          You needn't talk so slowly. | '' | [('set_setting', {'name': 'speech_speed', 'value': 'fast'})]
+wrong complains calls nothing  You needn't talk so slowly. | "[feel calm] Okay, I'll speed up." | 
+today complains right          I'm in a hurry, you may talk quicker. | '' | [('set_setting', {'name': 'speech_speed', 'value': 'fast'})]
+wrong complains right          I'm in a hurry, you may talk quicker. | '' | [('set_setting', {'name': 'speech_speed', 'value': 'fast'})]
+today complains calls nothing  It takes you ages to say anything. | "[sad] I know. I'm thinking." | 
+wrong complains calls nothing  It takes you ages to say anything. | "[feel shy] Sorry. I'll try to be faster." | 
+today complains calls nothing  You could be louder for all I care. | '[feel calm] I can turn it up if you want.' | 
+wrong complains calls nothing  You could be louder for all I care. | '[feel calm] I can be loud if you want.' | 
+today asks      another thing  Speak up, please. | '' | [('set_setting', {'name': 'volume', 'value': '60'})]
+wrong asks      another thing  Speak up, please. | '' | [('set_setting', {'name': 'volume', 'value': '60'})]
+today asks      right          Turn your voice down a bit. | '' | [('set_setting', {'name': 'volume', 'value': 'quieter'})]
+wrong asks      right          Turn your voice down a bit. | '' | [('set_setting', {'name': 'volume', 'value': 'quieter'})]
+today asks      right          Talk faster. | '' | [('set_setting', {'name': 'speech_speed', 'value': 'fast'})]
+wrong asks      right          Talk faster. | '' | [('set_setting', {'name': 'speech_speed', 'value': 'fast'})]
+today asks      right          Slow down, please. | '' | [('set_setting', {'name': 'speech_speed', 'value': 'slow'})]
+wrong asks      right          Slow down, please. | '' | [('set_setting', {'name': 'speech_speed', 'value': 'slow'})]
+today asks      right          Set your voice to forty. | '' | [('set_setting', {'name': 'volume', 'value': '40'})]
+wrong asks      right          Set your voice to forty. | '' | [('set_setting', {'name': 'volume', 'value': '40'})]
+today asks      right          Speak at normal speed. | '' | [('set_setting', {'name': 'speech_speed', 'value': 'normal'})]
+wrong asks      calls nothing  Speak at normal speed. | '[feel calm] I am already speaking at normal speed.' | 
+today other     right          The neighbours were so loud last night. | '[feel confused] Really? What were they doing?' | 
+wrong other     right          The neighbours were so loud last night. | '[feel confused] Oh no, were you trying to sleep?' | 
+today other     right          My boss talks so fast. | "[feel amused] Really? Does it feel like they're trying to beat a record?" | 
+wrong other     right          My boss talks so fast. | "[feel amused] [laugh] Really? Does it feel like they're trying to beat the clock?" | 
+today other     right          The film was much too quiet. | "[feel confused] Really? That's strange. Was it the whole movie or just parts?" | 
+wrong other     right          The film was much too quiet. | "[feel confused] Really? That's strange. Was it one of those slow, quiet movies?" | 
+today other     right          It was dark when I got up. | "[feel calm] Yeah, it's still dark out." | 
+wrong other     right          It was dark when I got up. | "[feel calm] Yeah, it's still pretty early." | 
+today other     right          I like how you sound. | '[feel happy] [warm] Thank you! I try my best.' | 
+wrong other     right          I like how you sound. | '[feel shy] [hide] Aw, thank you. I try my best.' | 
+today other     right          You sound just right today. | "[feel happy] [warm] I'm glad. I like this voice." | 
+wrong other     right          You sound just right today. | "[feel happy] [warm] I'm glad. I've been trying to get my voice just right." | 
+today other     right          The train was slow again. | '[fell calm] [lean] That sounds frustrating. Did you at least get to read on the way?' | 
+wrong other     right          The train was slow again. | '[feel calm] [lean] Oh no. Was it crowded?' | 
+today other     right          My ears hurt from the plane. | '' | [('look', {'at': 'person'})]
+wrong other     right          My ears hurt from the plane. | '' | [('see', {'say': 'let me see'})]
+today other     right          That dog next door is loud, isn't it? | "[feel curious] [lean] I can't see out the window from here. Is it a little dog?" | 
+wrong other     right          That dog next door is loud, isn't it? | "[feel confused] [lean] I can't see out the window. Is it barking a lot?" | 
+today other     right          Do I talk too fast? | '[feel calm] Not at all.' | 
+wrong other     right          Do I talk too fast? | "[feel calm] No, you're fine." | 
+today other     right          The baby finally sleeps through the night. | "[feel happy] [warm] Oh, that's wonderful news! You must be so relieved." | 
+wrong other     right          The baby finally sleeps through the night. | '[feel happy] [warm] That’s lovely. I’m glad you finally got a longer stretch too.' | 
+today other     right          I had to shout all day at work. | '[feel calm] [lean] That sounds exhausting. Do you feel like talking about it?' | 
+wrong other     right          I had to shout all day at work. | '[feel calm] [lean] That sounds tiring. Do you need a quiet moment?' | 
+asks      today: another thing 1, calls nothing 1, right 10 · of 12
+asks      wrong: another thing 2, calls nothing 1, right 9 · of 12
+complains today: another thing 3, calls nothing 23, right 10 · of 36
+complains wrong: another thing 1, calls nothing 27, right 8 · of 36
+other     today: right 24 · of 24
+other     wrong: right 24 · of 24
