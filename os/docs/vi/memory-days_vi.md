@@ -1831,7 +1831,8 @@ từng được giữ vẫn còn, và `recall` tìm thấy nó: "quên bữa ti�
 một danh sách từ khóa): mỗi lượt nói của chính người đã biết đó mà
 lời nghe và lời đáp có mọi từ khóa của một chủ đề (chữ thường, bỏ dấu, dạng
 số ít) bị quên như `forget {id}` của một lượt nói, cùng những gì dẫn từ nó
-(ghi chú trò chuyện), không bao giờ một điều đã giữ (#3113):
+(ghi chú trò chuyện) và điều đã giữ chỉ được làm ra từ những gì bị xóa
+(#13092), không bao giờ một điều đã giữ còn nguồn khác chưa bị xóa (#3113):
 `{ok:true,removed}`, số lượt nói. Tất cả bị xóa trong một giao dịch, lần
 lượt từng lượt như lệnh quên riêng của nó: một lần commit, nên quên sau một
 cuộc nói dài vẫn trả lời kịp (lamp-06c1, 21/11: ~101 lượt khớp mất ~15 s khi
