@@ -56,8 +56,8 @@ class Delivered(unittest.TestCase):
         text = printed([ask(1, 1, "a"), ask(2, 2, "b"), turn(1, 1.01, "a"), turn(2, 2.05, "b"), world(7, 0), world(8, 1), world(9, 2), world(10, 10)])
         self.assertIn("| `act/request` | thought, 1 starts | 2 | 2 | 0 | 0 | - |", text)
         self.assertIn("| `world/state` | lamp_world, 1 starts | 4 | 4 | 0 | 0 | 8.0 s, 10:00:02 |", text)
-        self.assertIn("| act | 2 | 2 | 0 | 0 | 100.0 | 50, 50, 50 |", text)
-        self.assertIn("Taken in another order than asked: 0 of 2", text)
+        self.assertIn("| act | 2 | 2 | 0 | 0 | 0 | 100.0 | 50, 50, 50 |", text)
+        self.assertIn("Taken in another order than the same program asked: 0 of 2", text)
         self.assertNotIn("SECRET", text)
 
     def test_one_missing_and_one_out_of_order(self):
@@ -70,9 +70,39 @@ class Delivered(unittest.TestCase):
         rows = [ask(1, 1, "a"), ask(2, 2, "b"), ask(3, 3, "c"), ask(4, 3.1, "d"), ask(5, 4, "e", "feel"), ask(6, 19.5, "f"), world(1, 20),
                 turn(1, 1.5, "a"), turn(2, 3.2, "d"), turn(3, 3.25, "c"), said("act/progress", "light", 1, 5, {"id": "x", "status": "done"})]
         text = printed(rows)
-        self.assertIn("| act | 4 | 3 | 0 | 1 | 33.3 |", text)
-        self.assertIn("| feel | 1 | 0 | 0 | 1 | - |", text)
-        self.assertIn("Taken in another order than asked: 1 of 3", text)
+        self.assertIn("| act | 4 | 3 | 0 | 0 | 1 | 33.3 |", text)
+        self.assertIn("| feel | 1 | 0 | 0 | 1 | 0 | - |", text)
+        self.assertIn("Taken in another order than the same program asked: 1 of 3", text)
+
+    def test_whether_the_lamp_or_the_record_lost_what_became_of_an_ask(self):
+        others = [turn(1, 1, "x"), turn(2, 5, "y"), turn(3, 5.1, "z"), turn(5, 9, "v"), turn(6, 9.1, "w"), world(1, 20)]
+        # Behind it the numbers run on: nobody told of it. Then one whose number is missing, one from before the first, and one behind the last.
+        self.assertIn("| feel | 1 | 0 | 0 | 0 | 1 |", printed([ask(1, 4.9, "a", "feel"), *others]))
+        for after_s in (8.9, 0.5, 12):
+            text = printed([ask(1, after_s, "a", "feel"), *others])
+            self.assertIn("| feel | 1 | 0 | 0 | 1 | 0 |", text, after_s)
+            self.assertIn("`act/turns` itself: 5 in the record, 1 missing by its writer's numbers", text)
+
+    def test_a_stop_is_told_by_nobody_and_two_programs_have_no_order(self):
+        self.assertIn("| stop | 1 | 0 | 0 | - | none is told, by contract |", printed([ask(1, 1, "s", "stop"), turn(1, 1.5, "x"), world(1, 20)]))
+        other = said("act/request", "mind", 1, 2, {"id": "b", "action": {"kind": "act"}})
+        self.assertIn("same program asked: 0 of 2", printed([ask(1, 1, "a"), other, turn(1, 2.1, "b"), turn(2, 2.2, "a"), world(1, 20)]))
+
+    def test_the_same_in_two_records_counts_once(self):
+        rows = [world(n, n) for n in range(1, 6)]
+        with tempfile.TemporaryDirectory() as evening:
+            for name in ("one", "two"):
+                os.mkdir(os.path.join(evening, name))
+                with open(os.path.join(evening, name, "world_state.jsonl"), "w") as file:
+                    file.writelines(json.dumps(row, separators=(",", ":")) + "\n" for row in rows)
+            out, before = io.StringIO(), every_ask.wanted
+            every_ask.wanted = lambda topic: topic in delivered.TOPICS + delivered.ANSWERS
+            try:
+                with contextlib.redirect_stdout(out):
+                    delivered.main([os.path.join(evening, "one"), os.path.join(evening, "two")])
+            finally:
+                every_ask.wanted = before
+        self.assertIn("| `world/state` | lamp_world, 1 starts | 5 | 5 | 0 | 0 |", out.getvalue())
 
     def test_touches(self):
         touch = lambda seq, after_s, on=True: said("controls/touch", "controls", seq, after_s, {"enabled": on, "gesture": "tap"})
