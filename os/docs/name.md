@@ -95,20 +95,10 @@ Its log holds counts, times, scores and levels.
 
 ## Where the sound comes from
 
-The voice owns the microphone. With `PAI_BUS_AUDIO=on` in its unit, as
-well as `PAI_BUS=on`, it publishes what it hears on `mic2/audio`
-(`crates/voice/src/bus_out.rs`, `MicOut`): the sound after its echo
-canceller, 16 kHz, one channel, 20 ms to a message, each with a count
-that shows when a message was lost. With the microphone closed (the
-privacy switch, or a voice that is not permitted to listen) there is no
-sound to publish and none is.
-
-That switch is the voice's own and is off unless someone sets it. It is
-the one topic that carries sound: with it on, any program that runs in
-the lamp's group can hear the room. The always-on voice writes no sound
-down (it refuses its recording option), and this does not change that: a
-topic is not a file, and nothing on the lamp records it. But it is a door
-that was not there, and it is why it has a switch of its own.
+In Software V3, [`pai-sound`](programs/pai-sound.md) captures the head microphone
+and removes the lamp's own playback. While listening is permitted and the lamp
+is awake, `pai-name` reads the result on `mic2/audio`. Check [`gate/senses`](programs/pai-gate.md)
+if that stream is absent. Treat microphone samples as private even on a local bus.
 
 ## Sleep
 
@@ -123,7 +113,7 @@ Woken by a hand, nobody is told what it slept through. With the slide closed or 
 ## Its own words
 
 The canceller leaves some of the lamp's voice in the microphone, so a "Hey Lamp" the lamp says itself can reach the
-model. `pai-name` reads from the voice what the lamp says and when each word sounds, as `pai-stop` does (`src/own.rs`,
+model. `pai-name` reads from `pai-speak` what the lamp says and when each word sounds, as `pai-stop` does (`src/own.rs`,
 one code for both). A hearing that falls in the time of the lamp's own "Hey Lamp", "Hi Lamp", "Hello Lamp" or "Lamp ơi"
 is told on none of its topics, and the journal has `its own name`. A person's call in that same moment is left to its
 words. A plain "lamp" isn't one, as the model doesn't take it for a call.

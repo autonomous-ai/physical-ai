@@ -212,7 +212,7 @@ export const topics = Object.freeze({
   mic2_over_voice: new Topic("mic2/over_voice"),
   /** What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`act`… */
   mind_decision: new Topic("mind/decision"),
-  /** `taken` (the talk's id or none, `check_answers`), `said` (never of nothing taken), `why` (a short code, only when nothing was said) and `say` (the `voice/say` ask that carries the first words; with… */
+  /** `taken` (the talk's id or none, `check_answers`), `said` (never of nothing taken), `why` (a short code, only when nothing was said) and `say` (the `speak/say` ask that carries the first words; with… */
   mind_moment_reply: new Topic("mind/moment/reply"),
   /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-act`: a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own bound, `answers` a line or none; contract 0.33; `args`, it… */
   mind_moment_request: new Topic("mind/moment/request"),
@@ -298,7 +298,7 @@ export const topics = Object.freeze({
   speaker_play: new Topic("speaker/play"),
   /** What of an ask was heard (contract 0.252): `of`, its samples `from` to `to`, when they sounded (`start_us`, `end_us`), how loud (`level`, 0 to 1), and once it is over `ended`: `whole`, `dropped` or… */
   speaker_played: new Topic("speaker/played"),
-  /** The mixer's owner, pai-voice's volume, reports host `stamp`, publisher `session_id`, monotonic `mute_generation`, optional `volume_raw` (0–100) and logical/observed `muted`; unavailable volume gran… */
+  /** The volume service in `pai-sound` reports host `stamp`, publisher `session_id`, monotonic `mute_generation`, optional `volume_raw` (0–100) and logical/observed `muted`; unavailable volume grants no… */
   speaker_state: new Topic("speaker/state"),
   /** The speaker's volume as everyone sees it: `volume` 0–100 of the lamp's allowed range, `muted` exactly at 0. */
   speaker_volume: new Topic("speaker/volume"),
@@ -320,7 +320,7 @@ export const topics = Object.freeze({
   update_engine_install: new Topic("update/engine_install"),
   /** What lamp-update is doing and last did: the running build, `now` (`idle`, `checking`, `fetching`, `switching`, `watching`, `restoring`) and the last round's outcome by name, build and time, with no… */
   update_status: new Topic("update/status"),
-  /** Text, whether it is finished, and the locale and the request's number if known. */
+  /** What the lamp heard or said, as text for apps. */
   voice_heard: new Topic("voice/heard"),
   /** A line the lamp says, once, as it begins to play (a reply: once it has played out, `cut` when it was talked over or stopped, so its `text` is what the model wrote, not all of what was said; a recor… */
   voice_line: new Topic("voice/line"),
@@ -332,7 +332,7 @@ export const topics = Object.freeze({
   voice_permission: new Topic("voice/permission"),
   /** When a marked phrase of the lamp's words starts to play, or that those words have ended: `of` (the line answered), then `mark` (the phrase's id, as `voice/say` gave it) or `ended` (`done`, `cut`),… */
   voice_phrase: new Topic("voice/phrase"),
-  /** Text, whether it is finished, and the locale and the request's number if known. */
+  /** What the lamp heard or said, as text for apps. */
   voice_said: new Topic("voice/said"),
   /** What it is once kept: `{value, was?, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice. */
   voice_set_reply: new Topic("voice/set/reply"),

@@ -1,7 +1,15 @@
 # Connectors: a person's services on the lamp (Queue #4710, built, off unless set)
 
-**Current callers.** The former voice’s general tool caller has been removed. No service reads or writes a spoken-asks file. Calls made by a skill, a run or its keys helper retain their separate checks. The admin socket is still for pai-cloud alone. Descriptions of the original voice’s tools and read-back protocol below document earlier builds.
+**Software V3 (our build).** When someone asks which services are linked,
+`pai-mind` asks `pai-services` on [`services/linked`](contract/0.191.md).
+The reply can name the services without sending an address or a token.
+The admin socket is for pai-cloud alone. No service reads or writes a spoken-asks file.
+The app uses `pai-cloud`. For a job, `pai-control` asks for a read or a
+change on the bus. See [the voice path](voice-path.md).
 
+**Software V2 (customer builds).** The `pai-voice` switches, worker
+functions, socket permissions and voice tests below describe the earlier
+coordinator. Its caller permissions do not transfer to the new programs.
 
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
@@ -129,6 +137,10 @@ connected apps.
 
 ## The switches
 
+In Software V3 check the [connector unit](../deploy/product/pai-services.service)
+and the [cloud unit](../deploy/product/pai-cloud.service) for their own
+settings. Entries for `pai-voice` in this table apply only to Software V2.
+
 | Switch | Read by | Off (the default) |
 |---|---|---|
 | `PAI_SERVICES=on` | `pai-cloud` (with `PAI_CLOUD=on`), `pai-voice` and `pai-services` | `pai-cloud` answers the app's `connector.*` and `services.list` with V1's "not on this lamp: <kind>" and puts nothing in `can`; the voice declares none of the three functions and routes none; `pai-services` opens no socket and exits |
@@ -179,6 +191,8 @@ switch, and the voice then declares no services' functions.
 | `pai-services` (`crates/services`, package and binary `pai-services`) | root with no capability (`CapabilityBoundingSet=`), `Group=pai`, `pai-services.service`, network allowed, the system read-only but its two folders, the kernel, clock, hostname and control groups protected, no namespaces, realtime or write-and-execute memory, system calls held to `@system-service` less `@privileged` and `@resources` (`setrlimit` and `prlimit64` back, for the PDF reader's memory cap) | Keeps the tokens; makes every call to a service; holds a prepared write for its "send" |
 | `pai-cloud` (`crates/cloud/src/services.rs`) | `pai` | Takes the app's kinds, fetches a link's data from the backend and hands it on; wipes on sign-out |
 | `pai-skills`, `pai-control`, `pai-tasks` | their own units | The tools socket accepts only the enabled fixed skill operations, calls under a run’s grants, and requests for its keys, respectively. |
+| `pai-mind` (Software V3) | `pai` | Asks which accounts are linked over the bus |
+| `pai-voice` (Software V2) | root | Declared the three functions to the model and held the send gate |
 
 On the bus `pai-services` answers three things. `services/linked`: which services are linked, by name alone, asked by `pai-mind` for a person's line ([0.191](contract/0.191.md)) and by `pai-thought` for whether the moment of a skill that reads one has come ([0.326](contract/0.326.md)). `services/read`: one read, with the limits of a made skill's (no security mail, no whole text but a mail for the lamp's own `mail` skill, `lamps_own`), asked by `pai-control` for the lamp's agent, when the skill it works by names the service in its own file ([0.311](contract/0.311.md)). A calendar's `events` take `day` too: `today`, `tomorrow` or a date, the lamp's own. `services/change`: one change, a mail or an event, asked by `pai-control` too, when that file says `"write"` ([0.328](contract/0.328.md)). First it says all of what it would do and does nothing; asked again with that, once the person said yes, it does it if it is still that. In the private room whoever speaks is answered; without it nobody is.
 
@@ -214,8 +228,9 @@ socket's group can't tell `pai-cloud` from another `pai` process:
   read of 4 to 8 KB on lamp-9adf (4 Nov, 23:23) reached the voice and was
   told to the person as "not running right now". A list is cut to fit, with
   how many were left out.
-  Only a process at `/pai.slice/pai-voice.slice/pai-voice.service`
-  may call; any other gets "only the voice may use the lamp's services".
+  For the old voice caller the socket still checks for
+  `/pai.slice/pai-voice.slice/pai-voice.service`. This path identifies
+  the Software V2 caller only. An unrecognised peer gets "only the voice may use the lamp's services".
   With `PAI_SKILL_READS=on`, a process at
   `/pai.slice/pai-parts.slice/pai-skills.service` may call too, but
   only `service_read`: any other name gets "a skill may only read a linked
@@ -1429,6 +1444,9 @@ for the write: whole sentences only, so its "action, by service: …" list is
 told on the `action` parameter.
 
 ### The voice's send gate
+
+This section documents the Software V2 send gate. Software V3 has no
+`pai-voice` coordinator.
 
 `crates/voice/src/services.rs` holds its own rules, whatever `pai-services`
 or the model says (`gate`, `answered`). **The owner, 10 Nov: whether the
@@ -2945,6 +2963,10 @@ nowhere else: never a reply, an error, a journal line (which says only the
 kind and its status) or a `Debug`.
 
 ## The voice's three functions
+
+The coordinator functions, service records, contacts and linked-service
+prompt described below are Software V2 history. In Software V3 see
+[the linked-account request](../crates/services/src/linked_asked.rs).
 
 With `PAI_SERVICES=on` the voice's coordinator gives the provider worker
 `--services-dir /run/pai-services/tools`; the three functions are

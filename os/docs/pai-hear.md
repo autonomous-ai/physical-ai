@@ -1,21 +1,22 @@
 # `pai-hear`: sound into words
 
-A page before the code. Nothing here is built yet. It replaces the hearing half of `pai-voice`, and runs
-beside it until both have been compared on the same sound. The topics between it, `pai-speak` and `pai-sound` are on
-Hearing's page (`hear-and-speak.md`, branch `hearing-dec-22/speak-page`); this one says what goes on inside.
+In Software V3, `pai-sound` supplies microphone 2 and `pai-hear` publishes
+the words. `pai-mind` decides whether the person was speaking to the lamp.
+See [Hearing and speaking](hear-and-speak.md) for the interfaces and the
+[voice path](voice-path.md) for the other programs.
 
 ## Its one job
 
 It says that somebody began to speak, what they have said so far, and when they ended, with the words.
 
-It never says whether a line was for the lamp, never holds, drops or changes a line, never cuts the
-lamp's voice, and has no switch. A line with no words is said as one with no words.
+A line can end with no words. `pai-hear` reports that outcome too. It does
+not decide who should answer or whether to stop the speaker.
 
 ## What it reads
 
 | Topic | From | For |
 |---|---|---|
-| `mic2/audio` | `pai-voice` today, `pai-sound` later | the sound, with the lamp's own voice taken out, and with each block whether what is left was the lamp's own (`own`, contract 0.266: yes, no or not known). `pai-voice` never says it |
+| `mic2/audio` | `pai-sound` | Sound after echo cancellation. The `own` field tells whether the remaining sound is the lamp's own, somebody else's or unknown ([0.266](contract/0.266.md)). |
 | `speaker/played` | `pai-sound` | until when the lamp itself sounded: that a voice beside the lamp's words can't be heard to pause in them (below), and whose voice isn't asked of such a line |
 | `gate/senses` | `pai-gate` | shut, or not said for 1.5 s: it takes nothing in, ends its open line without words, and forgets the sound it holds |
 | `call/verdict` | `pai-mind` | a line called, or a talk going on: which speech to text hears it (below); and that it has a second reading's words |
@@ -37,25 +38,25 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 | `hearing/heard` | each 100 ms, and at once when the line is another: up to which moment of the sound it is decided whose it was, and the line whose last message is still to come. With no line that is 0.3 s behind the sound, as a line takes along what was said just before it is noticed. On a mute, or when no more sound comes, it goes to the end of all there was. `pai-mind` settles by it a "stop" that nobody said |
 | `diagnostics` | that it runs, and what is wrong |
 
-Beside the old one, with `--beside`, it says the first two as `hear2/turn` and `hear2/line`, the same types. Nobody
-acts on those; only the comparison reads them.
+`--beside` is a comparison option. It redirects the turn and line to
+`hear2/turn` and `hear2/line`. Use the ordinary topics above to follow an answer.
 
 ## Each field of a line
 
-| Field | Whose | Today |
-|---|---|---|
-| `line`, `final`, `start_us`, `words`, `words_unknown`, `until_us` | `pai-hear` | `pai-voice` |
-| `person_sure` | `pai-hear`, from `pai-ears` | nobody |
-| `sound.for_ms`, `sound.heard_by`, `sound.early` | `pai-hear` | `pai-voice` |
-| `sound.voice`, whose voice it was, and `sound.sure`, how sure that is ([0.548](contract/0.548.md)) | `pai-hear`, from `pai-same-voice` | `pai-voice` |
-| `sound.finished`, how sure Smart Turn is by their voice alone that they had finished, at a pause (contract 0.546) | `pai-hear` | nobody |
-| `sound.named`, that the piece up to something like the lamp's name, read by itself, calls it (contract 0.547) | `pai-hear` | nobody |
-| `sound.over_room_db` | `pai-hear`, from `ears/level`: the loudest 100 ms of the line over the room's own quiet, by when they sounded, so a single short word has it too. Absent where the lamp itself spoke | `pai-voice` copies it |
-| `called` | `pai-mind`, on `call/verdict`. `pai-hear` always says "not called" | `pai-voice` |
-| `who`, `face`, `faced` | `pai-world`, which has the faces and their times | `pai-voice` joins them |
-| `care`, `harm` | `pai-hear`, by the one check all programs share (`pai-care`); `pai-mind` checks again and answers | `pai-voice`, by the same check |
-| `cut_answer` | goes: the mind knows which answer was cut, from `pai-speak` | `pai-voice` |
-| `opened` | `pai-hear`: `computer` when one asked for the turn (`hearing/open`), else `person`. A touch and a typed line go to the mind by their own way | `pai-voice` |
+| Field | Source and meaning |
+|---|---|
+| `line`, `final`, `start_us`, `words`, `words_unknown`, `until_us` | `pai-hear` identifies the line, timestamps the sound and reports what it understood. |
+| `person_sure` | `pai-hear` asks `pai-ears` how likely the sound is to be a person speaking. |
+| `sound.for_ms`, `sound.heard_by`, `sound.early` | Duration and reader. `sound.early` means the whole-line reading returned no words, so the lamp used words heard while the person was still speaking. Some may be wrong or missing. |
+| `sound.voice`, `sound.sure` | `pai-hear` asks `pai-same-voice` on `voices/whose` for a local voice number and the confidence of the match ([0.548](contract/0.548.md)). |
+| `sound.finished` | At a pause, Smart Turn estimates from the voice alone how likely the speaker is to have finished ([0.546](contract/0.546.md)). |
+| `sound.named` | `pai-hear` reads the part up to a possible name separately and reports whether it calls the lamp ([0.547](contract/0.547.md)). |
+| `sound.over_room_db` | `pai-hear` uses `ears/level` to compare the loudest 100 ms with the room. The field is absent where the lamp itself spoke. |
+| `called` | Read `pai-mind`'s `call/verdict` for the decision. The hearing line carries `called.open: false`. |
+| `who`, `face`, `faced` | `pai-world` joins the line with the faces in view at that time. |
+| `care`, `harm` | `pai-hear` checks with `pai-care`. `pai-mind` checks again when answering. |
+| `cut_answer` | `pai-hear` sets this to false. Playback reports from `pai-speak` tell the mind what was interrupted. |
+| `opened` | `computer` when a computer opened the turn through `hearing/open`, otherwise `person`. Typed lines and touch take their own paths. |
 
 ## How a line goes
 
@@ -77,7 +78,7 @@ acts on those; only the comparison reads them.
    long (but for words that the line won't have, below). While it says that it is asking (`asked`, [contract 0.377](contract/0.377.md)), the line waits for the
    answer: a model that takes a moment cuts nobody off. While it has said nothing at all, the line stays open for as long
    as it does at most by its sound (1.5 s). With no words, no mind, or a mind that can't say, how it sounded decides: Smart Turn, or the quiet alone.
-   Whether there is a mind to ask, `pai-hear` sees by who reads its lines. Beside the old voice nobody does.
+   Whether there is a mind to ask, `pai-hear` sees by who reads its lines.
 5. **Its words** are said on the final line as soon as they are there. **Each line stands for itself:** a
    later line never waits for an earlier one's words.
 6. **The live reading failed:** the line's own sound, which `pai-hear` still has, is read whole in one request.
@@ -179,7 +180,7 @@ What somebody asks after that without the name, while the other voice talks on, 
 The canceller leaves scraps of it in the sound, and the detector hears them as speech. A block that `pai-sound` says is
 the lamp's own counts as none: it begins no line and keeps none open, and nothing else changes. While the lamp speaks and
 the canceller hasn't lined up the speaker with the microphone yet, nobody knows whose the sound is. Then nobody knows that
-a person spoke: such sound begins no line, and only keeps one open that a person began. The old voice counted it so too.
+a person spoke: such sound begins no line, and only keeps one open that a person began.
 
 A lamp that speaks so quietly that its own microphone doesn't hear it is never lined up. That is known as well: once it
 has spoken for one to two seconds, every delay has been tried and its voice explains the microphone's sound at none
@@ -228,8 +229,8 @@ read.
 
 ## The second reading, and how the mind gets it
 
-Today the voice brings the better words on `mind/hear`, with `again` or `none_heard`, and the mind waits for them
-(0.153, 0.232). `pai-hear` says them on `hearing/line`, where the first ones were:
+`pai-hear` sends both readings on `hearing/line` with the same line ID.
+Read `again` to see which words count.
 
 | The final line says | It means |
 |---|---|
@@ -269,9 +270,8 @@ Today the voice brings the better words on `mind/hear`, with `again` or `none_he
   through that hardly faster than it was spoken: its last words came 0.84 s after the person's, or 0.59 s when asked twice
   (hear-m2, 24 Dec). The whole line in one request at the pause is there after about 0.7 s, with no connection to open.
 - **Whether to wait is the mind's to say:** it has the first words at once, and can begin to think with them.
-- **The mind reads both ways:** `mind/hear` from the old voice, and `again` on `hearing/line`, which nobody says there
-  before the change-over. It says `had` once the line is settled and how it went is handed to who answers. A mind that
-  began since judges the line by the better words.
+- **Acknowledgement.** `pai-mind` returns `again: had` on `call/verdict` once it has
+  handed off the settled line for an answer. A mind that started later can use the better words.
 - **Said again is not said twice:** the line and its verdict come more than once. `pai-mind` answers the line once.
   `pai-world`, `pai-tasks`, `pai-act` and the thinking pass over a verdict with `again`: it tells of an older call.
   The thinking tells its model nothing of `again`, and `pai-memory` opens no older line by it.
@@ -312,21 +312,21 @@ lines too, and none to the relay or its nearer server. Deepgram has no Parakeet,
 in the system's own buffer. A line that was over before the mute and is being read whole at that moment is given up too, but
 what the system had already taken of that one request may still go out.
 
-## What is taken over as it is
+## Where to look in the code
 
-| Part | From |
+| Part | Source |
 |---|---|
-| The speech detectors | `sonora-agc2`, the version `pai-voice` pins, and `crates/silero` |
-| Smart Turn, in its own process | `pai-turn-end-wire`, `pai-turn-end` |
-| Deepgram's and Parakeet's stream, and the one-request reading | `voice/src/second_provider/net/stt.rs`, `stt_upload.rs`, without their switches |
-| Whose voice it was | `pai-same-voice` |
+| Speech detection | [`speech.rs`](../crates/hear/src/speech.rs) uses `sonora-agc2` and, when its model is available, Silero VAD. |
+| End of turn | [Turn handling](../crates/hear/src/turn.rs), `pai-turn-end-wire` and the `pai-turn-end` worker |
+| Streaming and whole-line recognition | [Stream](../crates/hear/src/stream.rs) and [whole line](../crates/hear/src/whole.rs) |
+| Speaker comparison | [Requests](../crates/hear/src/somebody.rs) and [service](../crates/same-voice/src/whose.rs) |
 
 ## Open
 
 1. **Words of self-harm with the mind down:** done. `pai-hear` marks them (`harm`), and with no mind there `pai-act` has
    the line with a place to turn said, from the sound `pai-speak` keeps ([act.md](act.md#with-no-mind)).
-2. **The lamp's own words heard back,** where the canceller's word on them was wrong or not known. `pai-voice` compares a
-   line with what it is saying and drops it. `pai-hear` drops nothing. The mind knows what the lamp was saying and when; is that enough for it to know its own words?
+2. **The lamp's own words heard back,** where the canceller's word on them was wrong or not known. Software V2 compared a
+   line with its own speech and could discard it. `pai-hear` reports the line. The mind knows what the lamp was saying and when; is that enough for it to know its own words?
 
 3. **The motors in the head** sound like speech in `mic2/audio` at times: 48 moves in 16 minutes with nobody there opened 15
    lines. They are the lamp's own sound, as its voice is, so whoever cleans `mic2/audio` would have to say `own` of them too. Until then
@@ -334,6 +334,7 @@ what the system had already taken of that one request may still go out.
 
 ## The comparison
 
-The same recordings through both: every line a person said, how many each opened, how many words were right, when the
-first word came and when the line was final. As good or better in each, on all of this week's nights, before anything
-is deleted. Beside it, long answers with nobody in the room: how many lines opened.
+For a comparison with Software V2, use the same recordings for both versions.
+Measure the lines opened, words recognised, time to the first word and time
+to the final line. For long answers in an empty room, count any lines that
+the lamp's own speech opens.

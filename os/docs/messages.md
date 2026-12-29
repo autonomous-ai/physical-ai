@@ -1,13 +1,19 @@
 # Texting the lamp from the Autonomous app (#1673)
 
-A person can text the lamp from the Autonomous app and get an answer in
-text, and the news of a task it handed over when nobody is at the lamp.
-**Off unless `PAI_MESSAGES=on`**, with `PAI_CLOUD=on`. Skills' lines
-alone (guard mode's) also go up with `PAI_SKILL_MESSAGES=on`, which opens
-nothing else (7 Nov, #1685).
+**Software V3.** The app protocol and a local typed conversation have
+different entry points. `pai-cloud` can publish `chat/in`, but the former
+`pai-voice` text worker is absent in V3. Enabling `PAI_MESSAGES` alone
+does not give the app an answering service. In particular, `pai-mind` does
+not read `chat/in`.
 
-The design was agreed on #1673 (the first builder, 19 October 07:3x and
-08:05).
+A line typed **on the lamp** through [`pai-mind type`](../crates/mind/src/typed.rs)
+enters `hearing/line` and can receive a spoken answer. It does not return
+an app chat reply. See [the voice path](voice-path.md).
+
+**Software V2 (customer lamps).** The following describes the app's chat
+wire, its second-route worker and that worker's task news. The original
+design is recorded in #1673. Unasked messages use a separate topic,
+[`messages/out`](#unasked-texts-messagesout).
 
 ## The wire: V1's own
 
@@ -64,7 +70,7 @@ never be joined.
 
 ## Who answers: the voice, in text
 
-With `PAI_MESSAGES=on`, the coordinator passes `--messages` to its provider
+**Software V2 only.** With `PAI_MESSAGES=on`, the coordinator passes `--messages` to its provider
 workers, after `--holding-answer`, and the second route's worker answers
 texts (`crate::messages`). That worker runs only with the second route's
 config (`PAI_VOICE_SECOND_CONFIG`). Without that config the voice does not start,

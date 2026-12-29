@@ -125,8 +125,9 @@ Until 25 December 2026 `pai-actions` did.
   for older items and when the change happened without a trusted clock.
 
 - **On `schedule/call`** a tool is `{"op":"call","name","args"}`, with `caller`, `id` and `cause` beside
-  it if known. Its callers are `pai-act`, `pai-mind`, `pai-tasks`, `pai-cloud`, `pai-skills` and
-  `pai-control` (as `pai`) and `pai-voice` (root).
+  it if known. The Software V3 callers on the lamp are `pai-act`, `pai-mind`, `pai-tasks`,
+  `pai-cloud`, `pai-skills` and `pai-control`, all as `pai`. The root caller
+  `pai-voice` belongs to Software V2.
 - **An agent's work** (contract 0.207) asks through its door, `pai-control`: a change by `act/ask`, the list here. Its
   claim names it (`claim.source`, `agent:7`). What it sets keeps that in the id of its ask (`agent:7.` and the rest),
   which the store already keeps with each item, so an older build reads the same store. It changes only those: any other
@@ -1235,6 +1236,12 @@ only an item of the kind asked for, so "cancel my timer" with a reminder also
 due cancels only the timer. The list stays oldest first. Test:
 `cancel_my_timer_with_a_reminder_also_due_cancels_only_the_timer`.
 
+**Reading the earlier voice examples.** In Software V3, `pai-mind` asks for
+the list and `pai-schedule` validates the arguments. See [who asks](#who-asks-and-how)
+for the current caller and setter rules. References below to the provider,
+second route, forced calls, `crates/voice` and its environment switches
+describe the earlier voice client. They are not instructions for V3.
+
 **Questions about a reminder are answered from the list (the person's call,
 30 Oct).** "What did I ask you to remind me about?", "when is my reminder?"
 and "when did I set that reminder?" are the reminder list's, not memory's:
@@ -1618,6 +1625,11 @@ said to a person ("Hey, Anna, remind me …") is read as said.
 
 ### A length or time not heard is asked (`PAI_TIMER_ASKS_HOW_LONG`)
 
+In Software V3 the [tool definitions](../crates/schedule/src/tools.rs)
+make the duration optional on the wire. A `set_timer` without `seconds`
+returns `no_length` without setting a timer. The switch and voice tests
+below record the earlier client.
+
 In gate 1126 (lamp-52e6, 21 Nov, #8182) the core timer line asked for one
 minute; speech to text kept its words but lost the number and the unit, the
 model set a ten-minute timer on its own, and the lamp said when it would
@@ -1685,6 +1697,9 @@ Lamp check owed: 10 timer lines with the length cut from the clip all ask,
 (its label, or morning or evening) is set, from the journal.
 
 ## First's Voice integration contract
+
+**Earlier client.** For Software V3 use [the current calls](#calling-schedule)
+and [delivery by the talker](#how-a-due-one-is-said).
 
 Exactly one logical consumer must own delivery. There is no claim/lease API to
 arbitrate multiple independent speakers. That consumer needs durable local
@@ -1775,8 +1790,8 @@ and `a_forget_lets_them_go` (`service_records/reminder_rows.rs`).
 all pending reminders have sounded, it names the oldest still owed words.
 `pai-mind` (`crates/mind/src/owed.rs`) checks the exact id and delivery and reads the words from
 `schedule/call` (`get`) and asks `pai-act` for a turn to talk, as for any
-remark; a person asked for it, so it ranks as theirs. The mind words it and
-the voice says it, as any talk.
+remark; a person asked for it, so it ranks as theirs. `pai-mind` supplies the words and
+`pai-speak` sends the sound to `pai-sound` for playback.
 
 **It is worded before its time and told at it.** Up to ten seconds before (as long as a model may take to begin, and its few
 words), the mind has the model write what it will say, asked as it would be asked then and told the time it is for. Nothing is said and no turn is asked for

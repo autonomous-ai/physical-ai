@@ -11,8 +11,8 @@ float32 `[1,16,96]` và trả về một điểm trong khoảng `[0,1]`. Khi ki�
 ngoại tuyến, đặt tùy chọn trước các tệp âm thanh.
 
 Nếu không truyền `--bus-root`, `pai-name` đọc `PAI_BUS_ROOT`, mặc định là
-`/run/pai-bus`. Khi bật cả `PAI_BUS=on` và `PAI_BUS_AUDIO=on` trong dịch vụ
-giọng nói, `pai-voice` phát âm thanh trên `mic2/audio`.
+`/run/pai-bus`. Khi đèn thức và micrô được phép thu âm, `pai-sound`
+gửi âm thanh từ micrô trên đầu đèn qua `mic2/audio` cho `pai-name`.
 
     pai-name --models /opt/pai/name/models --name-model /opt/robot/call.onnx
     pai-name check /opt/pai/name/models --name-model /opt/robot/call.onnx sample.wav
@@ -26,7 +26,8 @@ Khi chương trình bị chậm, `ago_ms` tính cả thời gian âm thanh nằm
 tên gọi được gắn đúng câu đã nói. Dòng nhật ký mỗi phút kết thúc bằng
 `behind_ms`, lần chờ lâu nhất trong phút.
 
-`pai-name` đọc từ giọng nói những gì đèn đang nói và lúc từng từ phát ra
+`pai-name` nhận lời đèn đang nói từ `pai-speak` qua `voice/saying` và đối chiếu
+với thời điểm phát âm thanh mà `pai-sound` báo qua `speaker/played`
 (`src/own.rs`, dùng chung với `pai-stop`). Tên gọi nghe được đúng lúc đèn tự
 nói "Hey Lamp", "Hi Lamp", "Hello Lamp" hoặc "Lamp ơi" không được báo trên
 chủ đề nào; nhật ký ghi `its own name`.
