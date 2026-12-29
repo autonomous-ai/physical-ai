@@ -49,11 +49,23 @@ def test_a_lamp_with_an_older_library_gets_this_one_and_the_program_imports_it(t
     done, sent, lines = run_on(OLD, program)
     assert {"which.py", "pai/__init__.py", "pai/client.py", "pai/_version.py", "websockets/__init__.py",
             "websockets/sync/client.py"} <= set(sent)
-    assert not [path for path in sent if not path.endswith((".py", "py.typed")) or "__pycache__" in path]
+    assert not [path for path in sent if not path.endswith((".py", "py.typed", "pai/catalog.json")) or "__pycache__" in path]
     assert base64.b64decode(sent["pai/client.py"]) == (Path(pai.__file__).parent / "client.py").read_bytes()
     assert (done["library"]["robot"], done["library"]["shipped"], done["files"]) == ("0.1.23", pai.__version__, 1)
     assert done["library"]["shipped_files"] == len(sent) - 1
     assert f"{pai.__version__} True" in lines, lines  # this library, from the program's own folder
+
+
+def test_with_an_older_library_a_program_reads_what_the_reference_says(tmp_path):
+    # Rebrand, 29 Dec: catalog.json stayed behind, and each .info ended in FileNotFoundError.
+    program = tmp_path / "info.py"
+    program.write_text(
+        "from pai import api\n"
+        "try:\n    print('said', api.services.voice_say.info['summary'] != '', api.topics.voice_heard.info['summary'] != '')\n"
+        "except OSError as error:\n    print(repr(error))\n")
+    done, sent, lines = run_on(OLD, program)
+    assert "said True True" in lines, lines
+    assert base64.b64decode(sent["pai/catalog.json"]) == (Path(pai.__file__).parent / "catalog.json").read_bytes()
 
 
 def stable_library(tmp_path: Path) -> Path:

@@ -13,6 +13,8 @@ import * as pai from "../src/index.js";
 const python = process.env.PAI_PYTHON ?? "python3";
 const version = readFileSync(new URL("../../python/src/pai/_version.py", import.meta.url), "utf8").match(/^__version__ = "([^"]+)"$/m)[1];
 const PROGRAM = "import pai, os\nprint(pai.__version__, os.path.realpath(pai.__file__).startswith(os.path.realpath('.')), flush=True)\n";
+// What the reference says of a service and a topic (catalog.json), then the same last line as PROGRAM's.
+const INFO = "from pai import api\nprint('said', api.services.voice_say.info['summary'] != '', api.topics.voice_heard.info['summary'] != '', flush=True)\n" + PROGRAM;
 
 // A fake bridge saying `metadata`, its apps run with a stable lamp's library (lamp, no pai).
 const FAKE = `
@@ -37,15 +39,15 @@ async function fakeLamp(metadata) {
   return { at: `127.0.0.1:${port}`, stop: () => new Promise((resolve) => { child.once("exit", resolve); child.stdin.end(); }) };
 }
 
-async function deployed(metadata) {
+async function deployed(metadata, program = PROGRAM) {
   const lamp = await fakeLamp(metadata);
   const robot = await pai.connect(lamp.at);
   try {
-    await robot.call("apps/deploy", { name: "which", entry: "which.py", files: { "which.py": Buffer.from(PROGRAM).toString("base64") } });
+    await robot.call("apps/deploy", { name: "which", entry: "which.py", files: { "which.py": Buffer.from(program).toString("base64") } });
     // Until it says which pai it imported, or that there is none.
     for (let i = 0; ; i++) {
       const lines = (await robot.call("apps/logs", { name: "which" })).lines.map((each) => each.line);
-      if (i >= 200 || lines.some((line) => / (True|False)$/.test(line) || /No module named/.test(line))) return lines;
+      if (i >= 200 || lines.some((line) => / (True|False)$/.test(line) || /No module named|Error: /.test(line))) return lines;
       await new Promise((r) => setTimeout(r, 50));
     }
   } finally {
@@ -61,6 +63,12 @@ test("a stable lamp of the former name gets pai with the program, which imports 
     const lines = await deployed({ library, library_version });
     assert.ok(lines.includes(`${version} True`), `${library}: ${JSON.stringify(lines)}`);
   }
+});
+
+test("a program sent with pai reads what the reference says of a topic and a service", async () => {
+  // Rebrand, 29 Dec: catalog.json stayed behind, and each .info ended in FileNotFoundError.
+  const lines = await deployed({ library: "physical-ai-sdk", library_version: "0.1.23" }, INFO);
+  assert.ok(lines.includes("said True True"), JSON.stringify(lines));
 });
 
 test("a lamp with this library gets the program alone", async () => {
