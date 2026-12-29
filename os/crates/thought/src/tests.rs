@@ -9887,6 +9887,10 @@ async fn each_step_is_kept_with_what_it_was_given_and_answered() {
     assert_eq!(messages[0]["content"]["part"], first[1].parts[0].is);
     assert!(first[1].parts[0].text.starts_with("opening"));
     assert_eq!(first[2].facts["ended"], "whole");
+    // When its first words were there and when its last, and never later than it was taken up.
+    let ms = |name: &str| first[2].facts[name].as_u64().unwrap();
+    assert!(ms("first_ms") <= ms("last_ms") && ms("last_ms") <= ms("took_ms"));
+    assert_eq!(first[1].facts["pictures_kb"], 0);
     assert_eq!(first[2].words["text"], RECORD);
     // A line of self-harm: the steps that hold it leave no words, those after it too.
     let care = Fresh {
