@@ -1,0 +1,67 @@
+//! For `tools/brain-v3-acceptance/run-lamps-wire.py` only: says on one virtual lamp's bus what its
+//! voice, its speaker or its gate would, from lines on standard input, `saying WORDS`,
+//! `private WORDS`, `over` and `stop`. It stays alive, so a reader can see who sent.
+use pai_bus::{Bus, monotonic_us};
+use pai_msgs::{ActRequest, GateStop, PlayedEnd, SpeakerPlayed, StopBy, VoiceSaying};
+use std::io::BufRead;
+
+fn main() -> std::io::Result<()> {
+    let mut args = std::env::args().skip(1);
+    let (Some(root), Some(part)) = (args.next(), args.next()) else {
+        return Err(std::io::Error::other(
+            "usage: lamps-stand-in BUS speak|sound|gate",
+        ));
+    };
+    let bus = Bus::new(std::path::PathBuf::from(root))?;
+    let (topic, declaration) = match part.as_str() {
+        "speak" => (VoiceSaying::TOPIC, VoiceSaying::declaration()),
+        "sound" => (SpeakerPlayed::TOPIC, SpeakerPlayed::declaration()),
+        _ => (ActRequest::TOPIC, ActRequest::declaration()),
+    };
+    let mut publisher = bus.publisher_declared(topic, &declaration, &part)?;
+    let mut said = 0;
+    for line in std::io::stdin().lock().lines() {
+        let line = line?;
+        let (what, words) = line.split_once(' ').unwrap_or((line.as_str(), ""));
+        said += 1;
+        let of = "say-1".to_owned();
+        let now = monotonic_us();
+        match what {
+            "saying" | "private" => publisher.publish_json(
+                now,
+                &VoiceSaying {
+                    private_read: what == "private",
+                    of,
+                    at: 0,
+                    words: words.to_owned(),
+                    from: 0,
+                    to: None,
+                },
+            )?,
+            "over" => publisher.publish_json(
+                now,
+                &SpeakerPlayed {
+                    of: Some(of),
+                    from: 0,
+                    to: 480,
+                    start_us: now,
+                    end_us: now + 10_000,
+                    level: 0.5,
+                    coming: Vec::new(),
+                    ended: Some(PlayedEnd::Whole),
+                },
+            )?,
+            _ => publisher.publish_json(
+                now,
+                &GateStop {
+                    id: format!("touch-{said}"),
+                    by: StopBy::Touch,
+                    at_us: now,
+                    said_us: None,
+                }
+                .asks(),
+            )?,
+        };
+    }
+    Ok(())
+}

@@ -1,13 +1,14 @@
 //! The bus side: `lamps/ask` from the minds, what other lamps said on `lamps/heard`, who has what
-//! this one said on `lamps/sent`, and who is here on `lamps/near`.
+//! this one said on `lamps/sent`, who is here on `lamps/near` and who speaks on `lamps/speaking`.
 use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us, service::Server};
 use pai_lamps::{
     link::{Incoming, Link, Outgoing},
     net::{Settings, Socket},
+    speaking::{Others, Say, Speaking, TEXT},
 };
 use pai_msgs::{
-    HearingTurn, LAMPS_MOST, LampsAsk, LampsAskReply, LampsHeard, LampsNear, LampsSent, TurnState,
-    is_lamp_name, lan::OnLink,
+    ActRequest, GateStop, HearingTurn, LAMPS_MOST, LampsAsk, LampsAskReply, LampsHeard, LampsNear,
+    LampsSent, LampsSpeaking, SpeakerPlayed, TurnState, VoiceSaying, is_lamp_name, lan::OnLink,
 };
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use std::{
@@ -21,6 +22,8 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+/// Whose words these are; of them only the ask's id is read.
+const SPEAKER: &[Writer] = &[Writer::new("pai-speak.service", "pai")];
 /// The one unit a turn is taken from: it says that a person spoke, never their words, which this
 /// program, talking to the network, is not given.
 const VOICE: &[Writer] = &[Writer::new("pai-voice.service", "pai")];
@@ -59,6 +62,9 @@ struct Program {
     heard: Publisher,
     sent: Publisher,
     near: Publisher,
+    speaking: Publisher,
+    own: Speaking,
+    others: Others,
     /// The names last said on `lamps/near`; none before the first.
     there: Option<Vec<String>>,
     /// A stem for this process's ids, and their count.
@@ -68,8 +74,15 @@ struct Program {
 
 impl Program {
     fn incoming(&mut self, message: Incoming) {
-        // A message with `data` is for the lamps' own code, and this one has none that reads it.
-        if message.data.is_some() {
+        // A message with `data` is for the lamps' own code.
+        if let Some(data) = &message.data {
+            if let Some(say) = self.others.hear(&message.from, data, Instant::now()) {
+                let ms = match say {
+                    Say::On => None,
+                    Say::Off { ms } => Some(ms),
+                };
+                self.speaks(message.from, say == Say::On, ms);
+            }
             return;
         }
         self.made += 1;
@@ -87,6 +100,42 @@ impl Program {
         if heard.check().is_ok() {
             said(self.heard.publish_json(at_us, &heard));
         }
+    }
+
+    fn speaks(&mut self, from: String, on: bool, ms: Option<u64>) {
+        let at_us = monotonic_us();
+        let speaking = LampsSpeaking {
+            from,
+            on,
+            ms,
+            at_us,
+        };
+        said(self.speaking.publish_json(at_us, &speaking));
+    }
+
+    /// Tells the other lamps of this one's speaking.
+    fn tell(&mut self, say: Option<Say>) {
+        let Some(say) = say else {
+            return;
+        };
+        self.made += 1;
+        let message = Outgoing {
+            id: format!("sp.{}.{}", self.stem, self.made),
+            to: String::new(),
+            text: TEXT.to_owned(),
+            data: Some(say.data()),
+        };
+        if let Err(why) = self.link.send(message, Instant::now()) {
+            eprintln!("pai-lamps: speaking not said: {}", why.code());
+        }
+    }
+
+    /// A person's stop: what this lamp is saying to the others ends.
+    fn stop(&mut self) {
+        let now = Instant::now();
+        self.link.cut(now);
+        let say = self.own.stop(now);
+        self.tell(say);
     }
 
     fn radio(&mut self, on_link: &OnLink) -> io::Result<()> {
@@ -137,6 +186,8 @@ impl Program {
 
     fn say(&mut self) {
         let now = Instant::now();
+        let say = self.own.tick(now);
+        self.tell(say);
         self.link
             .hello(now)
             .iter()
@@ -144,6 +195,10 @@ impl Program {
         let (datagrams, ended) = self.link.tick(now, wall_s());
         datagrams.iter().for_each(|d| self.socket.send(d));
         for delivered in ended {
+            // Nobody asked for the word that it speaks, so nobody is told who has it.
+            if delivered.id.starts_with("sp.") {
+                continue;
+            }
             let at_us = monotonic_us();
             let sent = LampsSent {
                 id: delivered.id,
@@ -166,7 +221,10 @@ impl Program {
                 at_us,
             };
             said(self.near.publish_json(at_us, &near));
-            self.there = Some(lamps);
+            self.there = Some(lamps.clone());
+        }
+        for from in self.others.over(&lamps, Instant::now()) {
+            self.speaks(from, false, None);
         }
     }
 }
@@ -191,6 +249,8 @@ pub fn run(root: PathBuf) -> io::Result<()> {
     let heard = bus.publisher_declared(LampsHeard::TOPIC, &LampsHeard::declaration(), "lamps")?;
     let sent = bus.publisher_declared(LampsSent::TOPIC, &LampsSent::declaration(), "lamps")?;
     let near = bus.publisher_declared(LampsNear::TOPIC, &LampsNear::declaration(), "lamps")?;
+    let speaking =
+        bus.publisher_declared(LampsSpeaking::TOPIC, &LampsSpeaking::declaration(), "lamps")?;
     let mut server = Server::bind_private(
         &bus,
         LampsAsk::SERVICE,
@@ -199,6 +259,20 @@ pub fn run(root: PathBuf) -> io::Result<()> {
         LampsAsk::CALLERS,
     )?;
     let mut turns = bus.subscribe_from(HearingTurn::TOPIC, "lamps", HearingTurn::TYPE, VOICE)?;
+    let mut stops = bus.subscribe_from(
+        ActRequest::TOPIC,
+        "lamps_stop",
+        ActRequest::TYPE,
+        GateStop::WRITERS,
+    )?;
+    let mut sayings =
+        bus.subscribe_from(VoiceSaying::TOPIC, "lamps", VoiceSaying::TYPE, SPEAKER)?;
+    let mut played = bus.subscribe_from(
+        SpeakerPlayed::TOPIC,
+        "lamps",
+        SpeakerPlayed::TYPE,
+        SpeakerPlayed::WRITERS,
+    )?;
     let name = name();
     let socket = Socket::open(settings)?;
     let mut on_link = OnLink::read();
@@ -210,6 +284,9 @@ pub fn run(root: PathBuf) -> io::Result<()> {
         heard,
         sent,
         near,
+        speaking,
+        own: Speaking::default(),
+        others: Others::default(),
         there: None,
         stem,
         made: 0,
@@ -219,6 +296,7 @@ pub fn run(root: PathBuf) -> io::Result<()> {
         program.socket.settings.port
     );
     let mut last_turn = None;
+    let mut last_stop = None;
     while !stop.load(Ordering::Relaxed) {
         let wait = program.link.next_tick().map_or(100, |next| {
             next.saturating_duration_since(Instant::now())
@@ -230,6 +308,9 @@ pub fn run(root: PathBuf) -> io::Result<()> {
                 PollFd::from_borrowed_fd(program.socket.as_fd(), PollFlags::IN),
                 PollFd::from_borrowed_fd(server.as_fd(), PollFlags::IN),
                 PollFd::from_borrowed_fd(turns.as_fd(), PollFlags::IN),
+                PollFd::from_borrowed_fd(stops.as_fd(), PollFlags::IN),
+                PollFd::from_borrowed_fd(sayings.as_fd(), PollFlags::IN),
+                PollFd::from_borrowed_fd(played.as_fd(), PollFlags::IN),
             ];
             let wait = Timespec {
                 tv_sec: 0,
@@ -258,8 +339,35 @@ pub fn run(root: PathBuf) -> io::Result<()> {
                 last_turn = Some(turn.line);
             }
         }
+        // The words before their sound.
+        while let Some(saying) = next::<VoiceSaying>(&mut sayings)? {
+            if let Some(saying) = saying.filter(|saying| saying.check().is_ok()) {
+                let say = program.own.says(&saying.of, Instant::now());
+                program.tell(say);
+            }
+        }
+        while let Some(sound) = next::<SpeakerPlayed>(&mut played)? {
+            if let Some(sound) = sound
+                && let Some(of) = &sound.of
+            {
+                let say = program
+                    .own
+                    .played(of, sound.ended.is_some(), Instant::now());
+                program.tell(say);
+            }
+        }
         program.radio(&on_link)?;
         program.serve(&mut server)?;
+        // After what was asked: a stop ends that too.
+        while let Some(message) = stops.recv(Duration::ZERO)? {
+            let Some(stop) = GateStop::read(&message) else {
+                continue;
+            };
+            if last_stop.as_deref() != Some(stop.id.as_str()) {
+                last_stop = Some(stop.id.clone());
+                program.stop();
+            }
+        }
         program.say();
         program.who();
     }

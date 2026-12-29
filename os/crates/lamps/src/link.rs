@@ -277,6 +277,17 @@ impl Link {
         Ok(())
     }
 
+    /// A person said stop: no text is said again, and one not yet said never is. Each ends at the
+    /// next [`Link::tick`] with who has it so far.
+    pub fn cut(&mut self, now: Instant) {
+        for sending in &mut self.sending {
+            if sending.message.data.is_none() {
+                sending.rounds = ROUNDS;
+                sending.next = now;
+            }
+        }
+    }
+
     /// When [`Link::tick`] next has something to do.
     pub fn next_tick(&self) -> Option<Instant> {
         self.sending.iter().map(|s| s.next).min()

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Two virtual lamps on one computer that hear each other: the wire of lamps together.
 
-    cargo build -p pai-lamps -p pai-bus --features pai-bus/sim-paths
+    cargo build -p pai-lamps -p pai-bus --bins --examples --features pai-bus/sim-paths
     python3 os/tools/brain-v3-acceptance/run-lamps-wire.py BIN_DIR
 
 Each lamp is a `pai-lamps` on its own bus and its own `LAMPS_PORT`, its datagrams said to the other's on
@@ -44,12 +44,29 @@ class Lamp:
         self.environment = dict(os.environ, LAMPS_NAME=name, LAMPS_PORT=str(port), LAMPS_TO=f"127.0.0.1:{other}")
         self.log = open(os.path.join(root, name + ".log"), "a")
         self.part = None
+        self.rows = ""
+        self.stand_ins = {}
+
+    def stand_in(self, part, line):
+        """Says `line` on this lamp's bus as its voice (speak), speaker (sound) or gate."""
+        if part not in self.stand_ins:
+            one = subprocess.Popen([os.path.join(self.bins, "examples", "lamps-stand-in"), self.bus, part],
+                                   stdin=subprocess.PIPE, stdout=self.log, stderr=self.log, text=True)
+            self.stand_ins[part] = one
+            self.rows += row(one.pid, f"pai-{part}.service")
+            self.table()
+            time.sleep(1)
+        self.stand_ins[part].stdin.write(line + "\n")
+        self.stand_ins[part].stdin.flush()
+
+    def table(self):
+        with open(os.path.join(self.bus, "sim-units.tsv"), "w") as table:
+            table.write(row(os.getpid(), "pai-mind.service") + row(self.part.pid, "pai-lamps.service") + self.rows)
 
     def start(self):
         self.part = subprocess.Popen([os.path.join(self.bins, "pai-lamps"), "--bus-root", self.bus],
                                      env=self.environment, stdout=self.log, stderr=self.log)
-        with open(os.path.join(self.bus, "sim-units.tsv"), "w") as table:
-            table.write(row(os.getpid(), "pai-mind.service") + row(self.part.pid, "pai-lamps.service"))
+        self.table()
 
     def stop(self, how=signal.SIGTERM):
         if self.part and self.part.poll() is None:
@@ -81,6 +98,20 @@ def until(what, holds, within):
     raise SystemExit(f"FAIL  {what}: not within {within} s")
 
 
+def nowhere(lamp, word, *files):
+    """`word` is in no file of this lamp: not on its bus, in its journal or in what was read off it."""
+    lamp.log.flush()
+    found = [lamp.log.name, *files]
+    for folder, _, names in os.walk(lamp.bus):
+        found += [os.path.join(folder, name) for name in names]
+    for path in found:
+        if os.path.isfile(path):
+            with open(path, "rb") as kept:
+                if word.encode() in kept.read():
+                    raise SystemExit(f"FAIL  {word!r} is kept in {path}")
+    print(f"ok    {lamp.name} keeps {word!r} nowhere", flush=True)
+
+
 def main():
     bins = os.path.abspath(sys.argv[1])
     root = tempfile.mkdtemp(prefix="lamps-wire-")
@@ -109,6 +140,24 @@ def main():
         if open(heard).read().count("good morning from a") != 1:
             raise SystemExit("FAIL  the line was heard more than once")
 
+        speaking = os.path.join(root, "speaking.txt")
+        with open(speaking, "w") as out:
+            taps.append(subprocess.Popen(b.bus_command("tap", "lamps/speaking", "--seconds", "40"), stdout=out, stderr=out))
+        time.sleep(1.5)
+
+        def told(on):
+            return open(speaking).read().replace(" ", "").count(f'"on":{on}')
+
+        a.stand_in("speak", "saying the kettle is on")
+        until("the other is told that it speaks", lambda: told("true") == 1, 5)
+        a.stand_in("sound", "over")
+        until("and that it stopped, with how long", lambda: told("false") == 1 and '"ms":' in open(speaking).read(), 5)
+        a.stand_in("speak", "private zanzibar from the bank")
+        until("a private read is told as speaking", lambda: told("true") == 2, 5)
+        a.stand_in("gate", "stop")
+        until("a person's stop ends it on the other too", lambda: told("false") == 2, 5)
+        nowhere(b, "zanzibar", speaking)
+
         b.stop()
         until("a lamp that says goodbye is gone at once", lambda: a.near() == [], 3)
         b.start()
@@ -119,6 +168,24 @@ def main():
             raise SystemExit(f"FAIL  a silent lamp was forgotten early: {a.near()}")
         print("ok    a lamp that dies is still there after 40 s", flush=True)
         until("and is forgotten", lambda: a.near() == [], 60)
+
+        # A lamp that sends its words beside: this script, on the port that was the dead one's.
+        said = os.path.join(root, "said-beside.txt")
+        b.stop()
+        b.log.flush()
+        a.start()
+        with open(said, "w") as out:
+            taps.append(subprocess.Popen(a.bus_command("tap", "lamps/speaking", "--seconds", "8"), stdout=out, stderr=out))
+        time.sleep(1.5)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as other:
+            other.bind(("127.0.0.1", ports[1]))
+            for n, on in enumerate((True, False)):
+                frame = {"boot": "x", "name": "lamp-b", "id": str(n), "to": "", "text": "speaking",
+                         "data": {"act": "speaking", "on": on, "words": "quokka"}}
+                other.sendto(json.dumps(frame).encode(), ("127.0.0.1", ports[0]))
+                time.sleep(0.3)
+        until("a frame with words is heard as speaking", lambda: '"on":false' in open(said).read().replace(" ", ""), 5)
+        nowhere(a, "quokka", said)
     except BaseException:
         for lamp in (a, b):
             lamp.log.flush()
@@ -129,8 +196,11 @@ def main():
         for tap in taps:
             if tap.poll() is None:
                 tap.terminate()
-        a.stop()
-        b.stop()
+        for lamp in (a, b):
+            lamp.stop()
+            for one in lamp.stand_ins.values():
+                one.stdin.close()
+                one.wait(5)
         shutil.rmtree(root, ignore_errors=True)
 
 
