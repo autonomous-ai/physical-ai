@@ -143,7 +143,7 @@ def read(record, rows, since, until):
             steps[HEARD] = heard
             if steps.get("voice ends", heard + 1) > heard:
                 steps["voice ends"] = heard
-        out.append({name: at - end for name, at in steps.items()} | ({"by": by} if by else {}))
+        out.append({name: at - end for name, at in steps.items()} | ({"by": by} if by else {}) | {"asked at": asked})
     return out
 
 
@@ -154,7 +154,7 @@ def middle(values, of=0.5):
 
 def show(looks):
     print(f"{len(looks)} look-ups\n")
-    order = sorted({name for one in looks for name in one if name != "by"}, key=lambda name: middle([one[name] for one in looks if name in one]))
+    order = sorted({name for one in looks for name in one if name not in ("by", "asked at")}, key=lambda name: middle([one[name] for one in looks if name in one]))
     late = [one for one in looks if one.get(HEARD, 0) > 8000]
     print(f"| step | seen in | middle | nine in ten | of the {len(late)} over 8 s, middle |\n|---|---:|---:|---:|---:|")
     for name in order:
@@ -203,7 +203,7 @@ def test():
         name.write_text("".join(json.dumps({"t": topic, "at": at, "b": body}) + "\n" for at, topic, body in rows), encoding="utf-8")
         looks = read(folder, sorted(bus(name), key=lambda one: one[0]), t - 1000, t + 60_000)
     assert looks == [{"asked": 900, "called": 1900, "told": 2700, "whole": 4700, "first words": 3300, "voice begins": 2100, "voice ends": 3000, "voice begins again": 6000,
-                      "turn, act/request is there": 5000, "turn, act/progress started": 5600, HEARD: 5600, "by": ("the call", 2)}], looks
+                      "turn, act/request is there": 5000, "turn, act/progress started": 5600, HEARD: 5600, "by": ("the call", 2), "asked at": t + 900}], looks
     show(looks)
     print("the script's own test: green")
 
