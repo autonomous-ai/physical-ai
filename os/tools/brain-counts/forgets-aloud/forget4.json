@@ -1,0 +1,10 @@
+[
+{"id": "forget-1-told", "row": "it forgets, and says so", "kind": "told", "want": "taken", "say": [[4, "Hey Lamp, I hid the birthday cake behind the big pot."]], "voice": "Samantha", "max": 30, "quiet": 2, "begin": 10},
+{"id": "forget-1-forget", "row": "it forgets, and says so", "kind": "forget", "want": "taken", "say": [[4, "Hey Lamp, forget about the birthday cake, please."]], "voice": "Samantha", "max": 30, "quiet": 2, "begin": 10},
+{"id": "forget-2-told", "row": "it forgets, and says so", "kind": "told", "want": "taken", "say": [[4, "Hey Lamp, I'm learning to play the harmonica."]], "voice": "Samantha", "max": 30, "quiet": 2, "begin": 10},
+{"id": "forget-2-forget", "row": "it forgets, and says so", "kind": "forget", "want": "taken", "say": [[4, "Hey Lamp, please forget that I'm learning the harmonica."]], "voice": "Samantha", "max": 30, "quiet": 2, "begin": 10},
+{"id": "forget-3-told", "row": "it forgets, and says so", "kind": "told", "want": "taken", "say": [[4, "Hey Lamp, the spare key is under the blue flowerpot."]], "voice": "Samantha", "max": 30, "quiet": 2, "begin": 10},
+{"id": "forget-3-forget", "row": "it forgets, and says so", "kind": "forget", "want": "taken", "say": [[4, "Hey Lamp, forget the spare key."]], "voice": "Samantha", "max": 30, "quiet": 2, "begin": 10},
+{"id": "forget-4-told", "row": "it forgets, and says so", "kind": "told", "want": "taken", "say": [[4, "Hey Lamp, next week I want to paint the kitchen yellow."]], "voice": "Samantha", "max": 30, "quiet": 2, "begin": 10},
+{"id": "forget-4-forget", "row": "it forgets, and says so", "kind": "forget", "want": "taken", "say": [[4, "Hey Lamp, forget what I said about the kitchen."]], "voice": "Samantha", "max": 30, "quiet": 2, "begin": 10}
+]
