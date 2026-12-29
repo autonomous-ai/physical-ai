@@ -3082,3 +3082,52 @@ async fn a_greeting_before_the_call_takes_nothing_back() {
         assert_eq!(called.open, asked == 0, "{words}");
     }
 }
+
+/// Through the running judge, as no scene of the virtual lamp has a pause in a line: over its own words somebody says a bare stop and pauses, and the model says it was
+/// said to a person, as it did for four of eleven on the lamp (28 Dec). The stop is told at that pause, and nobody is told that the
+/// words were for others. What isn't one is told so, as before.
+#[tokio::test]
+async fn a_bare_stop_at_a_pause_over_its_words_is_told_there_whatever_the_model_says() {
+    for (n, (words, stops)) in [("Stop.", true), ("Wait.", true), ("Stop the timer.", false)]
+        .into_iter()
+        .enumerate()
+    {
+        let model = Arc::new(AtAPause {
+            to_whom: Scripted::new(vec![Turn::says(&["person"]), Turn::says(&["person"])]),
+            finished: Scripted::new(vec![
+                Turn::says(&["mid", "dle"]).every(Duration::from_millis(500)),
+            ]),
+        });
+        let mut lamp = Lamp::new(&format!("stop-pause-{n}"), Some(model));
+        let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+        let mut voice = lamp
+            .bus
+            .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "speak")
+            .unwrap();
+        lamp.room();
+        let speaks = |voice: &mut pai_bus::Publisher| {
+            voice
+                .publish_json(monotonic_us(), &json!({"state": "speaking"}))
+                .unwrap();
+        };
+        for _ in 0..12 {
+            speaks(&mut voice);
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        pause_with(&mut lamp, "l-1", None, words);
+        let (mut told, mut others) = (false, None);
+        for _ in 0..60 {
+            speaks(&mut voice);
+            while let Some(message) = lamp.verdicts.recv(Duration::ZERO).unwrap() {
+                let verdict: CallVerdict = message.parse().unwrap();
+                told |= matches!(verdict.kind, Some(CallKind::Stop | CallKind::Pause));
+            }
+            while let Some(message) = pauses.recv(Duration::ZERO).unwrap() {
+                let said: CallPause = message.parse().unwrap();
+                others = said.to_others.or(others);
+            }
+            tokio::time::sleep(Duration::from_millis(15)).await;
+        }
+        assert_eq!((told, others), (stops, (!stops).then_some(true)), "{words}");
+    }
+}
