@@ -1,5 +1,5 @@
 """python3 delivered_test.py"""
-import base64, contextlib, io, json, os, tempfile, unittest
+import base64, contextlib, gzip, io, json, os, tempfile, unittest
 
 import delivered
 import every_ask
@@ -87,6 +87,22 @@ class Delivered(unittest.TestCase):
         self.assertIn("| 5 | 5 | 0 | 0 | 1.0 s, 10:00:00 |", text)
         self.assertIn("| `world/state` | mind | 3 |", text)
         self.assertNotIn("light/show", text)
+
+    def test_a_record_that_is_still_being_packed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            rows = "".join(json.dumps(world(n + 1, n), separators=(",", ":")) + "\n" for n in range(5000))
+            path = os.path.join(folder, "world_state.jsonl.gz")
+            with open(path, "wb") as file:
+                file.write(gzip.compress(rows.encode())[:-20_000])
+            out = io.StringIO()
+            before, every_ask.wanted = every_ask.wanted, lambda topic: topic in delivered.TOPICS
+            try:
+                with contextlib.redirect_stdout(out):
+                    delivered.main([folder])
+            finally:
+                every_ask.wanted = before
+        self.assertIn("world_state.jsonl.gz ends in the middle of its packing", out.getvalue())
+        self.assertRegex(out.getvalue(), r"\| `world/state` \| lamp_world, 1 starts \| (\d+) \| \1 \| 0 \| 0 \|")
 
     def test_a_record_without_numbers_says_nothing(self):
         with tempfile.TemporaryDirectory() as folder:

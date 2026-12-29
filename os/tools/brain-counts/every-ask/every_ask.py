@@ -98,7 +98,11 @@ def files_of(name):
 def lines_of(name):
     for path in files_of(name):
         with opened(path) as file:
-            yield from file
+            try:
+                yield from file
+            except EOFError:
+                # Packed while it is written, and taken before its end: what is there counts.
+                print(f"**{os.path.basename(path)} ends in the middle of its packing:** it is read up to there")
 
 
 def first_of(names):
