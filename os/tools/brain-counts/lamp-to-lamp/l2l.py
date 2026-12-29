@@ -157,20 +157,24 @@ def wire(run, d, env, procs):
     log = open(d + "/lamps.log", "w")
     def start(cmd, **kw):
         p = subprocess.Popen(cmd, stdout=log, stderr=log, **kw); procs.append(p); return p
-    def lamps(bus, name, port, other):
-        return start([LB + "/pai-lamps", "--bus-root", bus], env=dict(env, LAMPS_NAME=name, LAMPS_PORT=str(port), LAMPS_TO="127.0.0.1:%d" % other))
-    # What ours sends passes through here on its way to the other lamp, and is written down.
+    def lamps(bus, name, port, other, clock=()):
+        return start([LB + "/pai-lamps", "--bus-root", bus, *clock], env=dict(env, LAMPS_NAME=name, LAMPS_PORT=str(port), LAMPS_TO="127.0.0.1:%d" % other))
+    # Both lamps talk through here: what ours sends is written down on its way. A lamp takes a loopback datagram only
+    # from an address its LAMPS_TO names, so the way back goes through here too.
     relay = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); relay.bind(("127.0.0.1", 0)); pr = relay.getsockname()[1]
     def forward(out=open(d + "/wire-a.jsonl", "w")):
         while True:
-            frame, _ = relay.recvfrom(65536); relay.sendto(frame, ("127.0.0.1", pb))
+            frame, src = relay.recvfrom(65536)
+            if src[1] == pb: relay.sendto(frame, ("127.0.0.1", pa)); continue
+            relay.sendto(frame, ("127.0.0.1", pb))
             try:
                 j = json.loads(frame)
                 if j.get("text") == "speaking": out.write(json.dumps({"t": time.monotonic(), "data": j.get("data")}) + "\n"); out.flush()
             except ValueError: pass
     threading.Thread(target=forward, daemon=True).start()
-    a = lamps(run + "/bus", "lamp-a", pa, pr); open(run + "/bus/sim-units.tsv", "a").write(row(a.pid, "pai-lamps.service"))
-    other = lamps(b, "lamp-b", pb, pa); rows = [row(os.getpid(), "pai-mind.service"), row(other.pid, "pai-lamps.service")]
+    # Ours is on the virtual lamp's bus, so on its scene's clock: without it every word of its voice is "another boot's".
+    a = lamps(run + "/bus", "lamp-a", pa, pr, ("--clock-file", run + "/scene-clock", "--boot-id", "pai-sim-scene")); open(run + "/bus/sim-units.tsv", "a").write(row(a.pid, "pai-lamps.service"))
+    other = lamps(b, "lamp-b", pb, pr); rows = [row(os.getpid(), "pai-mind.service"), row(other.pid, "pai-lamps.service")]
     stand = {}
     for part in ("speak", "sound"):
         stand[part] = start([LB + "/lamps-stand-in", b, part], stdin=subprocess.PIPE, text=True); rows.append(row(stand[part].pid, "pai-%s.service" % part))
@@ -197,7 +201,6 @@ def play(case, n, pp):
     open(d + "/asked.json", "w").write(json.dumps({"model": "lamp-asked", "turns": judge_turns()}))
     open(d + "/scene", "w").write(SCENE)
     subprocess.run([R + "/pai-sim", "scene-clock", run] + os.environ.get("CLOCK", "").split(), env=env, check=True, capture_output=True)
-    made = time.monotonic()  # the scene clock stands still from here until the scene moves it
     lamp = subprocess.Popen([R + "/pai-sim", "run", run, "--mind-script", d + "/mind.json", *([] if os.environ.get("NOASKED") else ["--asked-script", d + "/asked.json"]), "--thought-script", d + "/thought.json", "--kit=%d" % port(), "--full", "--brain", "--listen", "127.0.0.1:%d" % port()], env=env, stdout=open(d + "/sim.log", "w"), stderr=subprocess.STDOUT, start_new_session=True)
     try:
         for i in range(120):
@@ -217,11 +220,6 @@ def play(case, n, pp):
         others += [(t, text) for t, who, text in S if who == "lamp"]; named = {text for t, who, text in S if who == "lamp"}
         stand = wire(run, d, env, procs) if WAY != "none" and others else None
         time.sleep(2)
-        if stand:
-            # pai-lamps stamps with the host's clock, a lamp's only one: let the scene clock catch up first, or the other's
-            # speaking would lie after the line it was heard in. About 2 s of the + 3 are the scene's own start.
-            behind = int(time.monotonic() - made) + 3; at = lambda s: "%d:%02d" % (s // 60, s % 60)
-            open(d + "/scene", "w").write("0:00 pass %s\n" % at(behind) + "".join(at(behind + int(x[2:4])) + x[4:] + "\n" for x in SCENE.splitlines()))
         sc = subprocess.Popen([R + "/pai-sim", "scene", d + "/scene", run, "--speed", "1"], env=env, stdout=subprocess.DEVNULL, stderr=open(d + "/scene.log", "w"))
         t0 = time.monotonic()
         if stand:
