@@ -1558,6 +1558,71 @@ fn a_call_that_another_mind_knows_nothing_of_holds_only_up_to_its_first_word() {
     assert_eq!(*lamp.heard.lock().unwrap(), [2, 4]);
 }
 
+/// The same with a line that called nobody, and nobody says a word after it: the answer goes on by itself, as the mind that is there
+/// now never heard that line (29 Dec, #13122). It stood still until somebody spoke again.
+#[test]
+fn an_answer_goes_on_though_the_mind_began_again_and_nobody_speaks_any_more() {
+    // Ended in good order, or killed: then the bus lists it for some seconds more.
+    for killed in [false, true] {
+        goes_on_with_another_mind(killed);
+    }
+}
+
+fn goes_on_with_another_mind(killed: bool) {
+    let mut lamp = Lamp::new();
+    let bus = lamp.bus.clone();
+    let mind = || {
+        let mut decisions = bus
+            .publisher_declared(MindDecision::TOPIC, &MindDecision::declaration(), "mind")
+            .unwrap();
+        decisions.alive().unwrap();
+        decisions
+    };
+    let mut turns =
+        (bus.publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "hear")).unwrap();
+    let first = mind();
+    // Until the voice has seen the mind.
+    thread::sleep(Duration::from_millis(1_200));
+    lamp.goal(
+        "c-1",
+        talk(1, "One two three. Four five.", json!({"ended": "whole"})),
+    )
+    .unwrap();
+    lamp.soon(|heard| heard.contains(&2));
+    for (state, words) in [
+        (TurnState::Speaking, None),
+        (TurnState::Ended, None),
+        (TurnState::Ended, Some(true)),
+    ] {
+        let turn = HearingTurn {
+            line: "l-2".to_owned(),
+            state,
+            since_us: 1,
+            request: None,
+            words,
+            began_after: false,
+        };
+        turns.publish_json(monotonic_us(), &turn).unwrap();
+        thread::sleep(Duration::from_millis(60));
+    }
+    let first = killed.then_some(first);
+    let mut other = mind();
+    let (mut end, began) = (None, Instant::now());
+    while end.is_none() && began.elapsed() < Duration::from_secs(8) {
+        // Both stay there: neither is missed.
+        other.alive().unwrap();
+        turns.alive().unwrap();
+        end = lamp.outcomes.recv(Duration::from_millis(40)).unwrap();
+    }
+    let end: RobotOutcome = end
+        .unwrap_or_else(|| panic!("it goes on, killed: {killed}"))
+        .parse()
+        .unwrap();
+    assert_eq!(end.outcome, pai_msgs::Went::Did);
+    assert_eq!(*lamp.heard.lock().unwrap(), [2, 4]);
+    drop(first);
+}
+
 /// Nothing it tells of itself can be kept any more, as where `/run` is full (a lamp was silent for three minutes, 28 Dec
 /// 2026). It speaks all the same, line after line, and whoever listens hears how each went. Once there is room again, its
 /// list is as it should be.

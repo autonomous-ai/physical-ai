@@ -900,7 +900,8 @@ impl Serve {
             self.told = Some((state, now_us));
             // The mind shows itself on this topic also while it has nothing to say.
             let minds = self.bus.publishers(MindDecision::TOPIC)?;
-            self.desk.is_judged(!minds.is_empty());
+            self.desk
+                .judged_by(minds.into_iter().map(|mind| mind.boot).collect());
             told_or_not(VoiceState::TOPIC, self.state.publish_json(now_us, &state));
         }
         Ok(())
