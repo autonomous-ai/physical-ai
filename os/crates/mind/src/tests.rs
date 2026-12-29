@@ -24690,6 +24690,45 @@ async fn a_short_reply_is_whole_for_the_voice_before_the_look_back_ends() {
     hearing.abort();
 }
 
+/// What it said before still sounds, and the next round's words have begun meanwhile, in the middle of one: only those before
+/// are whole, or the voice says the half by itself.
+#[tokio::test]
+async fn words_begun_behind_whole_ones_are_not_said_to_be_whole() {
+    let turns = vec![
+        Turn::says(&["Okay, on"]).calling("light", serde_json::json!({"act": "warm"})),
+        Turn::says(&["It's su", "nny today."]).every(Duration::from_millis(200)),
+    ];
+    let stage = Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    };
+    let (mind, _, _, stage) = acting(turns, stage);
+    *mind.last_say.lock().unwrap() = Some(aloud::Asked {
+        ask: "before-s1".into(),
+        at: std::time::Instant::now(),
+        chars: 40,
+        rings_s: 0,
+    });
+    let ends = tokio::spawn({
+        let stage = stage.clone();
+        async move {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            stage.say_ends_as("before-s1", "l-0", Some(Went::Did));
+        }
+    });
+    mind.hear_aloud(line("l-1", "Turn the light on. How is it out?"))
+        .await;
+    ends.await.unwrap();
+    let (mut so_far, mut whole) = (String::new(), Vec::new());
+    for (piece, _) in stage.pieces.lock().unwrap().iter() {
+        so_far.push_str(&piece.text);
+        if piece.whole_so_far {
+            whole.push(so_far.clone());
+        }
+    }
+    assert_eq!(whole, ["Okay, on ", "Okay, on It's sunny today. "]);
+}
+
 /// One it calls and one it writes: the first is done, and it is told of the other beside what came of it.
 #[tokio::test]
 async fn a_call_written_beside_a_real_one_is_told_back_too() {
