@@ -152,30 +152,25 @@ fn called_otherwise(one: &Line, other: &Line) -> bool {
         || one.call_within() != other.call_within()
 }
 
-/// One face in view, and memory's id of whom it knows by it.
-#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct InView {
-    face: Option<u64>,
-    known: Option<String>,
-}
-
 /// What the model was told of the room, as the world keeps it and not in words: a light has a "since"
-/// and a timer an hour it is due, so that time alone changes nothing here. How far up the lamp is on its
-/// way, its own small moves, which way they look and what its eyes noticed last change all the time, and
-/// what was begun outlives them.
+/// and a timer an hour it is due, so that time alone changes nothing here. What the lamp does by itself, who is in view and which
+/// way they look change all the time, and what was begun outlives them: they asked in the room as it was. Called, it rises and lights
+/// up, and by that alone 6 of 50 answers in a morning among people were out of date before they were said, and one more as somebody
+/// went out of view (29 Dec, #13122). What a person asked for since is another matter: "make it red", and then "what colour is it?".
+/// Who said the line is held against by itself ([`Around::whose`]).
 #[derive(Debug, PartialEq, Eq)]
 struct Room {
     speech: String,
-    /// Without when it came to be so, and of which ask.
-    light: Option<pai_msgs::WorldLight>,
+    /// When this was read, by the world's own time.
+    at_us: u64,
+    /// Since when the light that shows is a person's, their own or one they asked for. None where it is the lamp's doing, or a skill's.
+    light_us: Option<u64>,
+    /// How a person asked it to stand, and when.
+    stand: Option<Value>,
     timers: Option<pai_msgs::ScheduleNext>,
     work: Option<Vec<pai_msgs::TaskWork>>,
     sign_in: Option<pai_msgs::TaskSignIn>,
     set: Vec<(&'static str, bool)>,
-    /// How many are in view, and which faces these are, with memory's id of those it knows.
-    people: (Option<u64>, Vec<InView>),
-    /// Up, or on its way there; folded, or on its way there.
-    up: Option<bool>,
     /// What it does because a person asked: who carries it out, and what.
     asked: Vec<(String, String)>,
     /// A hand pushes its body, and whether one is on its head, as far as anybody can say.
@@ -186,39 +181,23 @@ struct Room {
 
 impl Room {
     fn of(world: Option<&Value>, set: Vec<(&'static str, bool)>, speech: String) -> Self {
-        let light = world.and_then(crate::light_of);
-        let faces = world.and_then(|world| world["people"].as_array());
-        let mut faces: Vec<_> = (faces.into_iter().flatten())
-            .map(|person| {
-                let known = person["person"].as_str().map(str::to_owned);
-                InView {
-                    face: person["face"]["n"].as_u64(),
-                    known,
-                }
-            })
-            .collect();
-        faces.sort();
+        let theirs = |light: &pai_msgs::WorldLight| {
+            light.asked_by.is_some() || light.whose == pai_msgs::LightOwner::Person
+        };
+        let light = world.and_then(crate::light_of).filter(theirs);
+        let stand = world.map(|world| world["self"]["posture"]["asked"].clone());
         let body = world.map(crate::now::Now::of).unwrap_or_default();
         let asked = body.doing.into_iter().filter(|(.., asked)| *asked);
         Self {
-            light: light.map(|light| pai_msgs::WorldLight {
-                since_us: None,
-                ask: None,
-                // Whether somebody asked for it is told, who it was not.
-                asked_by: light.asked_by.map(|_| String::new()),
-                drawn: true,
-                ..light
-            }),
+            at_us: (world.and_then(|world| world["at_ms"].as_u64()))
+                .map_or_else(clock::now_us, |ms| ms * 1_000),
+            light_us: light.and_then(|light| light.since_us),
+            stand: stand.filter(|asked| !asked.is_null()),
             timers: world.and_then(timers::of),
             work: world.and_then(work::of),
             sign_in: world.and_then(sign_in::of),
             set,
             speech,
-            people: (
-                world.and_then(|world| world["people_in_view"].as_u64()),
-                faces,
-            ),
-            up: (body.posture).map(|body| matches!(&*body.stand, "standing" | "rising")),
             asked: asked.map(|(who, what, ..)| (who, what)).collect(),
             hand: (
                 body.hand.is_some(),
@@ -231,26 +210,29 @@ impl Room {
     /// Which part of it is no longer so in the room `now`, as the journal names it.
     fn told_otherwise(&self, now: &Self) -> Option<&'static str> {
         let Self {
-            light,
+            at_us,
+            // Only what they asked for since: a light of theirs from before may show again as a skill lets go of it.
+            light_us: _,
+            stand,
             timers,
             work,
             sign_in,
             set,
             speech,
-            people,
-            up,
             asked,
             hand,
             privacy,
         } = self;
         [
-            ("the_light", *light != now.light),
+            (
+                "the_light",
+                now.light_us.is_some_and(|since| since > *at_us),
+            ),
+            ("how_it_stands", now.stand.is_some() && *stand != now.stand),
             ("a_timer", *timers != now.timers),
             ("the_work", *work != now.work),
             ("a_sign_in", *sign_in != now.sign_in),
             ("a_setting", *set != now.set || *speech != now.speech),
-            ("who_is_in_view", *people != now.people),
-            ("how_it_stands", *up != now.up),
             ("what_was_asked_of_it", *asked != now.asked),
             ("a_hand", *hand != now.hand),
             ("its_privacy", *privacy != now.privacy),
