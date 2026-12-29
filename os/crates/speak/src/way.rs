@@ -17,7 +17,8 @@ pub const BLOCK: usize = 20 * A_MS;
 /// makes no gap in a word.
 pub const AHEAD: u64 = (8 * BLOCK) as u64;
 /// What is in hand before the first of it goes: 350 ms, as the old voice has it
-/// (`--playout-start-ms`), so that a slow service doesn't break the first word.
+/// (`--playout-start-ms`), so that a slow service doesn't break the first word. A first sentence that is over goes
+/// at once, however short.
 pub const LEAD: usize = 350 * A_MS;
 
 /// One message for `speaker/play`.
@@ -198,7 +199,8 @@ impl Way {
     }
 
     fn next(&self) -> Option<Block> {
-        let begins = self.sent == 0;
+        // A sentence that is all there waits for none that follows, also where it is the first and shorter than that.
+        let begins = self.sent == 0 && self.at_once == 0;
         if begins && !self.whole && self.hand.len() < LEAD {
             return None;
         }

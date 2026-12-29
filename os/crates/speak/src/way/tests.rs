@@ -100,6 +100,28 @@ fn it_begins_with_enough_in_hand_or_with_all_there_is() {
     assert!(block.header.last && block.samples.len() == 20);
 }
 
+/// "Sure." is all there and under what else is waited for, and the next sentence is long in coming: it is said meanwhile.
+#[test]
+fn a_short_first_sentence_waits_for_none_that_follows() {
+    let mut way = Way::new("say-1");
+    way.sound(&sound(LEAD / 2));
+    assert_eq!(way.due(), None, "more of it may come");
+    way.pause();
+    let mut speaker = Sound::default();
+    for _ in 0..100 {
+        while let Some(block) = way.due() {
+            speaker.comes(&block);
+            way.taken(block);
+        }
+        speaker.plays().iter().for_each(|told| way.played(told));
+    }
+    assert_eq!((way.heard(), way.ended()), ((LEAD / 2) as u64, None));
+    way.sound(&sound(LEAD));
+    way.whole();
+    run(&mut way, &mut speaker, 100, |_| [false; 2]);
+    assert_eq!(way.ended(), Some(PlayedEnd::Whole));
+}
+
 /// A piece that comes late leaves a pause, and what follows it is whole.
 #[test]
 fn a_late_piece_leaves_a_pause_and_loses_nothing() {
