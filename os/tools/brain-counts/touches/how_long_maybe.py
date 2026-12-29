@@ -13,16 +13,23 @@ Every sound that may be a stop is followed by itself: from `stop/heard` until `s
   no line             one sound alone took longer, and no line was open: it was read by itself, and that took so long
   not known           `stop/settled` isn't in the record
 
+**The quick reading** (`hearing/word`, `first`): the sound is read twice, and only a "stop" of the quick reader counts at once; whatever else it says waits for the
+better one. So for each hold with both: how much sooner the arm could go on, were it let go at a quick reading without any word for stop or wait; and what
+that costs: how often a stop came of a sound whose quick reading had none. Set before the run: worth a piece from 1 s in the middle, and at most 1 real stop in 20
+may be missed by it. *The arm alone: a stop that the better reading finds still stops everything.*
+
 **Bars, set before any run (30 Dec 2026):** nobody would notice half a second; a person sees a lamp stand still from 2 s on. Of the holds over a move, 9 of 10
 are over within 2 s, and none lasts longer than 5. Missed by one cause in half of the long ones or more, and that cause is worth a piece."""
-import argparse, collections, json, os, statistics, sys, tempfile  # noqa: E401
+import argparse, collections, json, os, re, statistics, sys, tempfile  # noqa: E401
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nobody  # noqa: E402
 
 HOLD, HEARD, SETTLED, TURN = "gate/hold", "stop/heard", "stop/settled", "hearing/turn"
-nobody.WANTED += (HOLD, HEARD, SETTLED, TURN)
+WORD = "hearing/word"
+nobody.WANTED += (HOLD, HEARD, SETTLED, TURN, WORD)
 LONG_S, NEVER_S = 2.0, 5.0
+STOPS = re.compile(r"\b(stop\w*|enough|quiet|hush|shush|wait|hold on|hold it|hang on|pause)\b", re.I)
 
 
 class Maybes:
@@ -39,11 +46,15 @@ class Maybes:
         elif topic == HEARD:
             over = body.get("over") or {}
             if any(over.get(k) for k in ("words", "move")):
-                self.words.append({"at": at, "us": body["word_us"], "known": None, "line": self.line is not None and at - self.line < 0.5, "over": over, "score": body.get("score")})
+                self.words.append({"at": at, "us": body["word_us"], "known": None, "line": self.line is not None and at - self.line < 0.5, "over": over, "score": body.get("score"), "quick": None, "better": None})
         elif topic == SETTLED:
             for word in self.words[-40:]:
                 if word["known"] is None and body["until_us"] >= word["us"]:
                     word["known"] = at
+        elif topic == WORD:
+            for word in self.words[-40:]:
+                if word["us"] == body["word_us"]:
+                    word["quick" if body.get("first") else "better"] = (at, bool(STOPS.search(body.get("words") or "")), bool(body.get("words")))
         elif topic == HOLD:
             maybe = body.get("why") == "maybe_stop"
             if maybe and not self.held:
@@ -57,11 +68,12 @@ class Maybes:
             if hold["to"] is None:
                 continue
             mine = [w for w in self.words if hold["at"] - 0.5 <= w["at"] <= hold["to"] + 0.05]
-            took = [(w["known"] - w["at"], w) for w in mine if w["known"] is not None]
             s = hold["to"] - hold["at"]
+            # Known only long after the hold was over: the word that said so isn't in the record.
+            took = [(w["known"] - w["at"], w) for w in mine if w["known"] is not None and w["known"] <= hold["to"] + 1.5]
             longest, word = max(took, key=lambda one: one[0], default=(None, None))
             why = "short" if s <= LONG_S else "not known" if longest is None else "one after another" if longest <= LONG_S and len(mine) > 1 else "in an open line" if word["line"] else "no line"
-            yield {**hold, "s": s, "words": len(mine), "longest": longest, "why": why, "move": any(w["over"].get("move") for w in mine), "speech": any(w["over"].get("words") for w in mine)}
+            yield {**hold, "s": s, "words": len(mine), "longest": longest, "why": why, "all": mine, "move": any(w["over"].get("move") for w in mine), "speech": any(w["over"].get("words") for w in mine)}
 
 
 def show(maybes, everything=False):
@@ -80,6 +92,7 @@ def show(maybes, everything=False):
     print("| long hold | lasted | sounds in it | the longest took | why | over a move | a stop |\n|---|---:|---:|---:|---|---|---|")
     for h in sorted(long, key=lambda h: -h["s"])[:None if everything else 30]:
         print(f"| {nobody.clock(h['at'])} | {h['s']:.1f} s | {h['words']} | {'–' if h['longest'] is None else format(h['longest'], '.1f') + ' s'} | {h['why']} | {'yes' if h['move'] else 'no'} | {'yes' if h['stop'] else 'no'} |")
+    quick(told)
     moves = [h["s"] for h in told if h["move"]]
     if len(moves) >= 10:
         held = sum(s <= LONG_S for s in moves) >= 0.9 * len(moves) and max(moves) <= NEVER_S
@@ -87,6 +100,23 @@ def show(maybes, everything=False):
     else:
         print(f"\n{len(moves)} over a move: too few for a verdict")
     return 0
+
+
+def quick(told):
+    """What the quick reading would have been good for, in the holds of one sound."""
+    ones = [h for h in told if len(h["all"]) == 1]
+    both = [h for h in ones if h["all"][0]["quick"]]
+    print(f"\nthe quick reading: told in {len(both)} of {len(ones)} holds with one sound; the better one in {sum(bool(h['all'][0]['better']) for h in ones)}")
+    free = [h for h in both if not h["all"][0]["quick"][1]]
+    sooner = sorted(h["to"] - h["all"][0]["quick"][0] for h in free if not h["stop"])
+    if sooner:
+        left = sorted(h["all"][0]["quick"][0] - h["at"] for h in free if not h["stop"])
+        print(f"no word for stop in it, and none it was: {len(sooner)}; the arm could go on {statistics.median(sooner):.2f} s sooner in the middle, {sooner[-1]:.1f} at most; it would be held {statistics.median(left):.2f} s in the middle, {left[-1]:.1f} at most")
+    stops = [h for h in both if h["stop"]]
+    print(f"a stop came of it: {len(stops)}; the quick reading had no word for it in {sum(not h['all'][0]['quick'][1] for h in stops)}")
+    late = [h["all"][0]["better"][0] - h["all"][0]["quick"][0] for h in both if h["all"][0]["better"]]
+    if late:
+        print(f"the better reading comes {statistics.median(late):.2f} s behind the quick one in the middle; from it to the end of the hold {statistics.median(h['to'] - h['all'][0]['better'][0] for h in ones if h['all'][0]['better']):.2f} s")
 
 
 def read(files, first=None, last=None):
@@ -102,7 +132,7 @@ def test():
     say = lambda s, topic, body: rows.append((base + s, topic, body))  # noqa: E731
     say(-1, nobody.STATE, {"session_id": "s", "enabled": True, "sources": []})
 
-    def hold(since, to, words, stop=False, line=False, move=True):
+    def hold(since, to, words, stop=False, line=False, move=True, quick=None):
         for s in range(int(since * 10), int(to * 10)):
             say(s / 10, HOLD, {"scopes": ["move"], "why": "maybe_stop"})
             if line:
@@ -111,12 +141,14 @@ def test():
         for at, known in words:
             say(at, HEARD, {"score": 0.8, "word_us": round(at * 1e6), "over": {"move": move, "words": not move}})
             say(known, SETTLED, {"until_us": round(at * 1e6)})
+            if quick:
+                say(at + quick[0], WORD, {"word_us": round(at * 1e6), "words": quick[1], "first": True}), say(known - 0.3, WORD, {"word_us": round(at * 1e6), "words": quick[2]})
         say(to + 0.1, TURN, {"state": "ended"})
     hold(10, 11, [(10, 11)])
     hold(20, 26, [(20, 21.5), (21.4, 23), (22.8, 24.5), (24.4, 26)])
     hold(40, 53, [(40.01, 53)], line=True)
-    hold(60, 64, [(60, 64)], stop=True)
-    hold(70, 73, [(70, 73)], move=False)
+    hold(60, 64, [(60, 64)], stop=True, quick=(1, "the shop", "stop"))
+    hold(70, 73, [(70, 73)], move=False, quick=(1, "the top of it", "the top of it"))
     with tempfile.TemporaryDirectory() as folder:
         with open(os.path.join(folder, "bus.jsonl"), "w") as out:
             for at, topic, body in sorted(rows, key=lambda r: r[0]):
@@ -124,6 +156,8 @@ def test():
         maybes = read([folder])
     got = [(round(h["s"]), h["why"], h["stop"], h["move"], h["words"]) for h in maybes.told()]
     assert got == [(1, "short", False, True, 1), (6, "one after another", False, True, 4), (13, "in an open line", False, True, 1), (4, "no line", True, True, 1), (3, "no line", False, False, 1)], got
+    last = list(maybes.told())[-2:]
+    assert [(h["all"][0]["quick"][1], h["all"][0]["better"][1], round(h["to"] - h["all"][0]["quick"][0])) for h in last] == [(False, True, 3), (False, False, 2)], last
     show(maybes)
     print("ok")
     return 0
