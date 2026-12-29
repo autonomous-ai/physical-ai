@@ -21,6 +21,7 @@ V = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(V)
 RATE, HOLE_US = 24_000, 100_000
 SENTENCE_ENDS = tuple(".!?。！？")          # `Cut::sentence_end`
+FIRST_WORDS = 4         # `cut.rs`: the first piece goes once this many have come, where no sentence ended before
 LASTS_MS = 500          # `HearingTurn::LASTS`: a state not told anew for longer is over
 
 
@@ -65,9 +66,12 @@ def holes(told):
                 mine = [body for _, body in pieces[part["of"]] if body["from"] <= sample]
                 begin = max((body["from"] for body in mine), default=0)
                 before = [body["words"].rstrip().endswith(SENTENCE_ENDS) for body in mine if body.get("to") == sample and body["from"] < sample]
+                # How many words the piece before it had, and the one behind: "Let me look that" and then, once the search was over, "up".
+                sizes = [next((len(body["words"].split()) for _, body in pieces[part["of"]] if at_edge(body)), None)
+                         for at_edge in (lambda body: body.get("to") == sample and body["from"] < sample, lambda body: body["from"] == sample)]
                 came = [told_at for told_at, body in pieces[part["of"]] if body["from"] == begin and body.get("to") is not None and body["to"] > sample]
                 out.append({"at": at, "clock": datetime.datetime.fromtimestamp(at / 1000, V.ZONE).strftime("%H:%M:%S"), "gap": gap / V.S, "kind": one["kind"], "into": (sample - parts[0]["from"]) / RATE,
-                            "sentence": (sample - begin) / RATE, "there": bool(came) and min(came) <= at, "told": bool(came), "ended": before[-1] if before else None, "new": begin == sample or bool(before), "lines": lines_at(turns, settled, at)})
+                            "sentence": (sample - begin) / RATE, "there": bool(came) and min(came) <= at, "told": bool(came), "ended": before[-1] if before else None, "new": begin == sample or bool(before), "sizes": sizes, "lines": lines_at(turns, settled, at)})
     return says, out
 
 
@@ -98,8 +102,14 @@ def main():
         ended = [hole["ended"] for hole in some]
         if some:
             print(f"  before a new piece, {name}: {len(some)}; in the middle of a sentence {ended.count(False)}, behind a whole one {ended.count(True)}, not told {ended.count(None)}")
+    middle = [hole for hole in new if hole["ended"] is False]
+    if middle:
+        four = sum(hole["sizes"][0] == FIRST_WORDS for hole in middle)
+        print(f"  in the middle of a sentence, behind exactly its first {FIRST_WORDS} words: {four} of {len(middle)}")
     for hole in found:
         where = {False: ", in the middle of a sentence", True: ", behind a whole sentence", None: ""}[hole["ended"]] if hole["new"] else ""
+        if hole["new"]:
+            where += " ({} words, then {})".format(*("?" if size is None else size for size in hole["sizes"]))
         lines = ", ".join(f"{state} ({'with words' if words else 'no word' if words is False else 'not known'})" for state, words in hole["lines"]) or "no line"
         there = "all its sound was there" if hole["there"] else "its sound came later" if hole["told"] else "whether its sound was there isn't told"
         print(f"  {hole['clock']}  {hole['gap']:.2f} s, {hole['kind']}, {hole['into']:.1f} s into it, {hole['sentence']:.1f} s into its sentence{where}: {there}; {lines}")

@@ -79,6 +79,9 @@ class Holes(unittest.TestCase):
         text = self.shown(self.run_of("It is warm and "), self.run_of("Let me look. "))
         self.assertIn("it spoke 2 times; holes of a tenth of a second and more: 2", text)
         self.assertIn("no line was there: 2; in the middle of a sentence 1, behind a whole one 1, not told 0", text)
+        self.assertIn("behind exactly its first 4 words: 1 of 1", text)
+        self.assertIn("in the middle of a sentence (4 words, then 2)", text)
+        self.assertIn("behind a whole sentence (3 words, then 2)", text)
 
     def test_only_what_came_late_with_nobody_there_is_its_own(self):
         self.assertIn("that isn't told: 1; in the middle of a sentence 1,", self.shown(self.run_of("It is warm and ", line=True)))
