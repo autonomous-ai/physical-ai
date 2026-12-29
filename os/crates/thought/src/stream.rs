@@ -28,7 +28,8 @@
 //! it, and an event that came meanwhile starts that step as soon as this one ends. Only a
 //! forget lets a running step go, and [`STEP_WITHIN`] lets a stuck one go (the PM's
 //! design change, 23 Dec 06:50, #12464 c7972389981: in an office a line came every 1 to 3 s, and
-//! every step was cut before it ended).
+//! every step was cut before it ended). **And words said to the lamp:** a step that has none of them is let go for theirs
+//! ([`Stream::theirs_first`]), and one that has some ends, whatever comes.
 //!
 //! When the history grows past [`LONG_CHARS`], a second call writes the day so far from the older
 //! exchanges, and it is swapped in for them at a quiet moment: no step running, no change waiting.
@@ -1886,6 +1887,10 @@ struct Running {
     /// It was asked for its actions first ([`ACTS_FIRST`]); and those that went out so, once they are written.
     acts_first: bool,
     early: Option<Vec<pai_msgs::ActRequest>>,
+    /// It has words said to the lamp, as far as was known when it began.
+    for_them: bool,
+    /// What it began with, for the next if it is let go: the look before it, and whether something was to be looked at.
+    before: (Option<(Who, bool)>, bool),
     /// How many of each buffer the moment took: the events and the lines.
     took: (usize, usize),
     /// The second readings it was told of.
@@ -4246,6 +4251,40 @@ impl Stream {
         )
     }
 
+    /// Whether the line `id` was said to the lamp, once that is known for good or its name was heard in it.
+    fn said_to_it(&self, id: &String) -> Option<bool> {
+        let (_, called) = self.called.iter().find(|(line, _)| line == id)?;
+        Some(called.open)
+    }
+
+    /// Whether a line waits that was said to the lamp: by its verdict, and as long as there is none by whether they were turned to it.
+    fn has_words_to_it(&self) -> bool {
+        (self.line_ids.iter()).any(|id| {
+            self.said_to_it(id)
+                .unwrap_or_else(|| self.faced.as_ref() == Some(id))
+        })
+    }
+
+    /// Lets the step under way go where somebody has said something to the lamp and that step has no such words: nobody waits for it, and
+    /// theirs would stand behind it. That was 1.8 s in the middle and 3.4 for one line in ten (57 lines among people, 29 Dec, #13122). Never one
+    /// that has words said to it, so that each of those is thought to its end however much is said. By the verdict alone: people at the desk
+    /// say a hundred lines an hour to each other with a face its way, and by that each of them would end a step (Quiet on #13122). What it was told stays for the
+    /// next, with what is to be looked at; and what the step before it saw is still the newest that was seen.
+    fn theirs_first(&mut self, view: &View, now_us: u64) -> Option<Out> {
+        let running = self.running.as_ref()?;
+        let nobody_waits = !running.for_them && running.rang_us.is_none();
+        let said = (self.line_ids.iter()).any(|id| self.said_to_it(id) == Some(true));
+        if !nobody_waits || !view.awake || view.pages_out || !said {
+            return None;
+        }
+        let running = self.running.take()?;
+        self.last_look.clone_from(&running.before.0);
+        self.to_look_at |= running.before.1;
+        self.pending = true;
+        self.due_us = Some(now_us);
+        Some(running.cut("theirs_first"))
+    }
+
     /// Somebody has said something, and the step just before looked: then this one goes by what that one saw, and is there sooner. Any new
     /// picture has the model's service read the whole opening anew, 1.1 s to the first word where it is 0.34 without (29 Dec, #12192).
     /// The next step looks again, however much is said. Who has come since is seen, not guessed from words of before they were there.
@@ -4255,11 +4294,7 @@ impl Stream {
         // then they asked "what was that?", the words are the newest cause, and it looks all the same.
         // By its verdict too: the world tells a call without its line, often before the words, and then no change brings them (Stage).
         // Alone, any line begins a step: whose it is, it doesn't know, and looks.
-        let to_it = |id: &String| {
-            self.faced.as_ref() == Some(id)
-                || (self.called.iter()).any(|(line, called)| line == id && called.open)
-        };
-        self.line_ids.iter().any(to_it)
+        self.has_words_to_it()
             && !self.to_look_at
             && self.last_seeing.is_some()
             && (self.last_look.as_ref()).is_some_and(|(who, somebody)| {
@@ -5280,6 +5315,7 @@ impl Stream {
         self.recent
             .retain(|frame| newest.saturating_sub(frame.at_us) <= keeps);
         self.keep_no_picture_of_who_has_gone(view);
+        let for_them = self.has_words_to_it();
         let acts_first = self.goes_by_what_it_saw(view);
         let shown = self.to_show(cause, view);
         let mut urls: Vec<String> = self
@@ -5365,8 +5401,7 @@ impl Stream {
         self.pending = false;
         self.stirred = false;
         self.alone = view.nobody_here;
-        self.last_look = None;
-        self.to_look_at = false;
+        let before = (self.last_look.take(), std::mem::take(&mut self.to_look_at));
         let asked = self.is_asked(view, now_us);
         self.running = Some(Running {
             asked_of: asked.then(|| self.weigh.now()),
@@ -5381,6 +5416,8 @@ impl Stream {
             when: view.time.clone(),
             acts_first,
             early: None,
+            for_them,
+            before,
             took: (self.events.len(), self.lines.len()),
             again: self.again.clone(),
             seeing,
@@ -6267,6 +6304,7 @@ impl Stream {
             self.due_us = Some(now_us + wait.as_micros() as u64);
         }
         let stepped = matches!(out.last(), Some(Out::Step(..)));
+        out.extend(self.theirs_first(view, now_us));
         // One turned to the lamp as the step ends has what it keeps at once.
         let turned = turned || !kept_before && view.faced;
         if !view.awake || view.pages_out {

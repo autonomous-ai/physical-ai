@@ -2864,6 +2864,32 @@ def acts_first_test():
     expect("thought-acts-first: a lean the body doesn't do fails", run(acts_first_scene(ends="stopped")), 1, "FAIL it-leans")
 
 
+def theirs_first_scene(behind=0.8, began=0.1, times=1, after=3, slow=3.0):
+    """Its own thoughts end every `slow` s; he says something at 20 s; the thought about it began `began` s and asked for the lean `behind` s after."""
+    r = Recording().world(5.0)
+    step = lambda at, name, since, actions: r.add(at, "thought/step", {"id": name, "at_us": int(since * S), "cause": "clock", "answers": {}, "actions": actions}, source="thought", recv_us=int(at * S))
+    for n in range(6):
+        at = 19.0 - slow * (5 - n)
+        step(at, f"own-{n}", at - slow, [])
+    r.add(20.0, "hearing/line", {"line": "l-1", "final": True, "words": "Hey Lamp, it was a long day.", "called": {"open": False}}, recv_us=20 * S)
+    lean = {"kind": "act", "what": "lean", "args": {}}
+    for n in range(times):
+        r.add(20.0 + behind + n, "act/request", {"id": "s-7-0", "cause": "s-7", "from": "thought", "action": lean}, source="thought", recv_us=int((20.0 + behind + n) * S))
+    step(24.0, "s-7", 20.0 + began, [lean])
+    for n in range(after):
+        step(27.0 + 3 * n, f"behind-{n}", 24.0 + 3 * n, [])
+    return r
+
+
+def theirs_first_test():
+    run = lambda r: r.run("thought-theirs-first")
+    expect("thought-theirs-first: passes", run(theirs_first_scene()), 0, "PASS at-once")
+    expect("thought-theirs-first: behind the end of its own thought fails", run(theirs_first_scene(behind=3.2, began=2.6)), 1, "FAIL at-once")
+    expect("thought-theirs-first: asked twice fails", run(theirs_first_scene(times=2)), 1, "FAIL asked-once")
+    expect("thought-theirs-first: thoughts that are quick show nothing", run(theirs_first_scene(slow=0.7)), 1, "FAIL slow-thoughts")
+    expect("thought-theirs-first: a stream that stands still behind it fails", run(theirs_first_scene(after=0)), 1, "FAIL goes-on")
+
+
 def finds_thing_test():
     run = lambda r: r.run("thought-finds-thing", "--thought-asked", "{dir}/thought.jsonl")
     expect("thought-finds-thing: passes", run(finds_thing_scene()), 0, "PASS head-stays")
@@ -5642,6 +5668,7 @@ def main():
     lets_go_test()
     finds_thing_test()
     acts_first_test()
+    theirs_first_test()
     looks_alone_test()
     giver_test()
     ends_test()
