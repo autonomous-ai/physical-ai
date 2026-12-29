@@ -1080,8 +1080,10 @@ impl Mind {
         ];
         let world = read.world.as_ref();
         let acts = self.senses.acts();
-        let who = who_it_is(&acts, self.senses.character().as_deref(), &read.remembered);
+        // What it remembers stands behind the functions: it moves with who speaks and as the day's notes grow.
+        let mut who = who_it_is(&acts, self.senses.character().as_deref());
         let stays = who.len();
+        who.push_str(&read.remembered.told());
         let mut system = prompt_now(who, world, time.as_deref(), &read.recalled.lines);
         let person = read.person.clone();
         let to = match self.senses.private_room() {
@@ -1280,16 +1282,12 @@ impl Mind {
         tools.push(crate::remembered::tool());
         tools.push(crate::time::tool());
         tools.push(crate::time::calendar_tool());
-        if work_read.is_some() {
-            tools.push(work::tool());
-        }
         // A program's note has no question that eyes could answer: the thinking saw for itself.
         if !line.is_note() {
             crate::yours::offer(&mut tools);
             tools.push(crate::say_again::tool());
             tools.push(crate::forget_me::tool());
             if (read.remembered.person.as_ref()).is_some_and(|person| person.may_have_set_up) {
-                tools.push(crate::set_up::tool());
                 system.push_str(crate::set_up::TOLD);
             }
             tools.extend(crate::see::tool());
@@ -1304,7 +1302,12 @@ impl Mind {
         let apps = if line.care {
             Vec::new()
         } else {
-            let taken: Vec<Value> = tools.iter().cloned().chain(tasks::every_tool()).collect();
+            // Those offered below, after the apps' own, are the lamp's too.
+            let later = [work::tool(), crate::set_up::tool()];
+            let taken: Vec<Value> = (tools.iter().cloned())
+                .chain(tasks::every_tool())
+                .chain(later)
+                .collect();
             let named = self
                 .app_named
                 .lock()
@@ -1312,7 +1315,6 @@ impl Mind {
                 .unwrap_or_default();
             app_tools::offered(&read.running, &named, &line.all_words(), &taken)
         };
-        tools.extend(app_tools::functions(&apps));
         // The agents' stand with their work.
         let now_us = clock::now_us();
         for (at, asked) in left.questions.iter().enumerate() {
@@ -1352,6 +1354,17 @@ impl Mind {
                 };
                 tasks::offer_skills(&mut tools, &offer_pages);
             }
+        }
+        // Those that come and go from line to line stand last: a service reads anew all the functions after the first
+        // one that changed (29 Dec, Nova: functions 25362 bytes, then 25695, and 896 fewer tokens known from before).
+        tools.extend(app_tools::functions(&apps));
+        if work_read.is_some() {
+            tools.push(work::tool());
+        }
+        if !line.is_note()
+            && (read.remembered.person.as_ref()).is_some_and(|person| person.may_have_set_up)
+        {
+            tools.push(crate::set_up::tool());
         }
         let several = Several::of(line, &left.open, world, read.forgot_us);
         several.declared(&mut tools);

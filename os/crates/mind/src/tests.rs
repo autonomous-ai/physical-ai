@@ -32826,6 +32826,43 @@ async fn the_setup_answer_is_theirs_even_when_somebody_else_spoke_last() {
     }
 }
 
+/// The front of the talk is the same whoever speaks, so a service reads it once: who the lamp is, then the functions
+/// that are there at every line, in one order. What it remembers of the person, and a function there for one face and
+/// not the next (ask_who_set_you_up), come after.
+#[tokio::test]
+async fn the_front_of_the_talk_is_the_same_whoever_speaks() {
+    let says = |words: &'static str| Turn::says(&[words]);
+    let (mind, model, senses, _) = remembering(vec![says("Hi."), says("Hi.")], Stage::default());
+    senses.nobodys.store(true, Ordering::SeqCst);
+    for (n, face) in ["8", "7"].into_iter().enumerate() {
+        let line = format!("l-{n}");
+        hear(
+            &mind,
+            Line {
+                line,
+                ..from(face, "Hello there.")
+            },
+        )
+        .await;
+    }
+    let asks = model.asked();
+    assert_eq!(asks.len(), 2);
+    assert!(asks[0].stays > 0);
+    assert_eq!(
+        asks[0].system[..asks[0].stays],
+        asks[1].system[..asks[1].stays]
+    );
+    assert!(asks[0].system.starts_with(crate::PERSONA));
+    let set_up = crate::set_up::NAME.to_owned();
+    assert!(!asks[0].tools.contains(&set_up) && asks[1].tools.contains(&set_up));
+    let (first, next) = (&asks[0].tools, &asks[1].tools);
+    assert_eq!(
+        next[..first.len()],
+        first[..],
+        "the first line's functions lead"
+    );
+}
+
 /// Who set the lamp up (contract 0.366): while nobody knows, the talk is told so and may ask whoever it
 /// knows. Their own yes is kept under memory's id of them, and so is their no; a yes nobody asked for,
 /// somebody else's, or one to something else keeps nothing. Once it is known there is nothing to ask.

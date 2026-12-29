@@ -1569,6 +1569,8 @@ pub struct Asked {
     pub messages: Vec<Value>,
     /// The functions' names.
     pub tools: Vec<String>,
+    /// How much of the system message, from its front, stays the same at the next line ([`Ask::stays`]).
+    pub stays: usize,
 }
 
 /// A model that answers from a script, one turn an ask, in order, and keeps what it was asked.
@@ -1660,6 +1662,7 @@ impl Model for Scripted {
                 .iter()
                 .filter_map(|tool| tool["function"]["name"].as_str().map(str::to_owned))
                 .collect(),
+            stays: ask.stays,
         };
         if let Ok(mut kept) = self.asked.lock() {
             kept.push(asked);
