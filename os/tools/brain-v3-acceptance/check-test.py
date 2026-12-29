@@ -636,6 +636,9 @@ def night_rest_test():
         r = Recording().world(1.0)
         for at, may in ((2.0, "all"), (20.0, "set"), (260.0, "all")):
             r.add(at, "gate/may_say", {"may": may})
+        for half in range(40, 520):
+            if not 236 < half < 240:
+                r.add(half / 2, "gate/senses", {"mic": "name", "camera": False})
         r.add(150.0, "voice/line", {"by": "lamp", "text": "Wake up."})
         for n, (at, _) in enumerate(((10, awake), *asleep, (262, awake), (264, awake))):
             step(r, at + 1.8, f"s{n}", cause="clock")
@@ -645,7 +648,8 @@ def night_rest_test():
         r.files = {"thought.jsonl": stream_asked([ask(at, text) for at, text in ((10, awake), *asleep, (262, awake), (264, awake))])}
         return r.run("night-rest", *(("--thought-asked", "{dir}/thought.jsonl") if asks else ()))
     expect("night-rest: one step begun as it fell asleep and two with news, passes", night(), 0, "PASS rests")
-    expect("night-rest: a single step with nothing new in the middle of the night fails", night(asleep=((21, quiet), (120, quiet))), 1, "FAIL rests: 1 steps with nothing new, 100.0 s")
+    expect("night-rest: a single step with nothing new in the middle of the night fails", night(asleep=((21, quiet), (120, quiet))), 1, "FAIL rests: 1 steps with nothing new: 100.0 s after it fell asleep, the gate's word 0 ms old")
+    expect("night-rest: how old the gate's word was stands beside it", night(asleep=((119.9, quiet),)), 1, "99.9 s after it fell asleep, the gate's word 1900 ms old")
     expect("night-rest: so does one that has a new picture alone", night(asleep=((120, "Nothing heard or happened since your last step (just now); only the picture is new."),)), 1, "FAIL rests")
     expect("night-rest: where no ask says that nothing is new, awake either, it shows nothing", night(awake="Quiet."), 1, "FAIL case-idle")
     expect("night-rest: with no asks kept it shows nothing", night(asks=False), 1, "FAIL case-idle")

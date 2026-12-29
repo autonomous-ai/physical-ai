@@ -3373,8 +3373,11 @@ def scene_night_rest(messages, report, args, requests):
     if report.check(bool(awake), "case-idle", f"{len(awake)} asks with nothing new while awake" if awake
                     else "no ask with nothing new while awake: their words changed, or none were kept"):
         asleep = [us for us in idle if from_us + KNOWS_ASLEEP_US < us < to_us]
+        # With the gate's last word older than that it takes itself for awake: whose fault such a step is, the word's age says.
+        words = [m.at_us for m in on(messages, "gate/senses")]
+        old = {us: (us - max((at for at in words if at <= us), default=from_us)) // 1000 for us in asleep}
         report.check(not asleep, "rests", f"no step with nothing new in {(to_us - from_us) / 60e6:.1f} minutes asleep" if not asleep
-                     else f"{len(asleep)} steps with nothing new, {', '.join(f'{(us - from_us) / 1e6:.1f}' for us in asleep[:5])} s after it fell asleep")
+                     else f"{len(asleep)} steps with nothing new: " + ", ".join(f"{(us - from_us) / 1e6:.1f} s after it fell asleep, the gate's word {old[us]} ms old" for us in asleep[:5]))
     told = [m for m in on(messages, "voice/line") if "wake up" in (m.payload.get("text") or "").lower() and slept < m.n < woke]
     report.check(len(told) == 1, "rings-asleep", f"the reminder told {len(told)} time(s) while it slept")
     after = [m for m in steps if m.n > woke]
