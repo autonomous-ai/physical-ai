@@ -79,6 +79,41 @@ pub fn there(args: &Value, here: Option<&(LocalTime, u64)>) -> Value {
     }
 }
 
+/// The clock of the place that something was looked up about, told beside what was found. Offered [`THERE`] in that turn, the
+/// model read it in 1 of 40, and by the hour here a bank in London was shut at a quarter to four in the afternoon (on Qwen, 30 Dec, #13165).
+#[derive(Debug)]
+pub struct Elsewhere {
+    zone: String,
+    there: LocalTime,
+    home: LocalTime,
+}
+
+impl Elsewhere {
+    /// None for a zone that isn't one, or while the lamp's own clock isn't set.
+    pub fn of(zone: &str) -> Option<Self> {
+        let (home, _) = zone_now()?;
+        let there = LocalTime::zone(zone).ok()?;
+        matches!(there, LocalTime::Zone(_)).then(|| Self {
+            zone: zone.to_owned(),
+            there,
+            home,
+        })
+    }
+
+    /// What time it is there at `now_ms`; nothing where the clocks show the same as here, which it is told already.
+    pub fn told(&self, now_ms: u64) -> Option<String> {
+        let far = self.there.offset_minutes_at(now_ms) - self.home.offset_minutes_at(now_ms);
+        (far != 0).then(|| {
+            format!(
+                "In {} it is now {}. That is {}.",
+                self.zone,
+                said(&self.there, now_ms),
+                from_here(far)
+            )
+        })
+    }
+}
+
 /// A day of the calendar: which day of the week it is and how far from today. A read, as [`THERE`] is.
 /// With nothing to ask, our Qwen counted for itself and was wrong ("Zero. It's Christmas!" on 27
 /// December), or sent "days until New Year's Eve" to the web (core-loop-m2's count, 27 Dec, #12992).
@@ -472,6 +507,37 @@ fn minute_words(minute: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The time there beside a find: by its own zone at that moment, summer time with it, and nothing where the clocks agree.
+    #[test]
+    fn the_clock_of_the_place_that_was_looked_up() {
+        let zone = |name: &str| LocalTime::zone(name).unwrap();
+        let of = |there: &str| Elsewhere {
+            zone: there.into(),
+            there: zone(there),
+            home: zone("Asia/Ho_Chi_Minh"),
+        };
+        let at = |utc: &str| u64::try_from(pai_local_time::unix_of(utc).unwrap()).unwrap() * 1000;
+        let night = at("2026-12-29T15:48:00Z");
+        assert_eq!(
+            of("Europe/Lisbon").told(night).unwrap(),
+            "In Europe/Lisbon it is now 3:48 in the afternoon, Tuesday 29 December 2026. Said aloud: three \
+             forty-eight in the afternoon. That is 7 hours behind here."
+        );
+        assert!(
+            of("Asia/Tokyo")
+                .told(night)
+                .unwrap()
+                .contains("Wednesday 30 December")
+        );
+        assert!(
+            of("Europe/Lisbon")
+                .told(at("2026-07-01T12:00:00Z"))
+                .unwrap()
+                .ends_with("6 hours behind here.")
+        );
+        assert_eq!(of("Asia/Bangkok").told(night), None);
+    }
 
     /// Sunday 27 December 2026, 14:20 in Vietnam.
     #[test]

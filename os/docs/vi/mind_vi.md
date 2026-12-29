@@ -521,7 +521,9 @@ câu hỏi hay kết quả vào nhật ký.
 **Cuộc trò chuyện nói rằng nó đang tra, và kể điều tìm được khi đã có** (0.240, `looked.rs`). Lời gọi chỉ
 bắt đầu việc tra, và mang theo câu người đó nghe trong lúc chờ (`say`): chỉ hỏi mô hình một lần, và không có
 "để mình xem" nào mà không tra. Mô tả của hàm cho mô hình biết câu ấy được nói thay cho nó. Trong thời gian thiếu điều này, mô hình của đèn tự nói chín từ thay vì bốn,
-và điều tìm được đến tai người nghe chậm hơn 2,4 giây (29/12). Câu ấy không được nói khi mô hình đã tự viết lời bên cạnh lời gọi. Khi tra xong,
+và điều tìm được đến tai người nghe chậm hơn 2,4 giây (29/12). Câu ấy không được nói khi mô hình đã tự viết lời bên cạnh lời gọi. Lời gọi về một nơi khác
+nêu múi giờ của nơi đó (`zone`), và giờ ở đó đứng cạnh điều tìm được (`time::Elsewhere`): khi chỉ biết giờ ở đây, mô hình bảo một ngân hàng ở London
+đã đóng cửa lúc bốn giờ kém mười lăm chiều, và khi có sẵn `the_time` nó chỉ đọc 1 trong 40 lần (Qwen của chúng tôi, 30/12). Khi tra xong,
 `pai-mind` xin `pai-act` một lượt nói, như với lời nhắc đến giờ (`asked_by`, id `found-…`). Không tìm thấy gì cũng được nói ra, và cả lý do khi
 không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc việc tra bị lỗi.
 

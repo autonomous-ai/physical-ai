@@ -143,6 +143,8 @@ pub(crate) struct Looked {
     query: String,
     /// What came, as the model is told it, once it has.
     found: Option<Value>,
+    /// The clock of the place it is about, when that isn't here and the call named its zone.
+    there: Option<crate::time::Elsewhere>,
     /// The ask for a turn to tell it.
     request: Option<ActRequest>,
     /// The last line whose answer was made knowing of it, until that answer is over.
@@ -379,8 +381,13 @@ impl Looked {
         } else {
             String::new()
         };
+        // As it is told, not as it was found: a find can wait for whoever asked.
+        let there = (self.there.as_ref())
+            .and_then(|there| there.told(clock::wall_ms()?))
+            .map(|told| format!("\n{told}"))
+            .unwrap_or_default();
         format!(
-            "You looked something up on the web for the person: {}.{asked} {}{before}{besides}\nTell them \
+            "You looked something up on the web for the person: {}.{asked} {}{before}{besides}{there}\nTell them \
              now, in one short spoken turn, in your own voice. {}{again}",
             json!(self.query),
             came(found),
@@ -609,6 +616,7 @@ impl Mind {
                 here: false,
                 query: String::new(),
                 found: Some(json!({"ok": false, "why": search::why::FAILED})),
+                there: None,
                 request,
                 told_in: None,
                 next: Next::Lost,
@@ -635,6 +643,7 @@ impl Mind {
             here: query.here,
             query: query.words.clone(),
             found: None,
+            there: None,
             request: None,
             told_in,
             next: Next::Word,
@@ -665,6 +674,7 @@ impl Mind {
                 None => Err(search::why::NO_PLACE),
             };
             let found = found.unwrap_or_else(|why| json!({"ok": false, "why": why}));
+            let there = query.zone.as_deref().and_then(crate::time::Elsewhere::of);
             // The query is never logged: only how it went.
             let how = found["why"].as_str().unwrap_or("found");
             eprintln!("pai-mind: line {id}: web_search: {how}");
@@ -674,6 +684,7 @@ impl Mind {
                 && let Some(one) = looked.iter_mut().find(|one| one.begins == begins)
             {
                 one.found = Some(found);
+                one.there = there;
                 // As it was searched: with the area in it, the lamp can say where it looked.
                 one.query = searched.unwrap_or(query.words);
             }
@@ -2633,6 +2644,67 @@ mod tests {
             assert!(told.contains("leave it there"), "{told}");
             assert!(!told.contains("They still wait"), "{told}");
         }
+    }
+
+    /// "How warm is it in Lisbon right now?" was told with "early morning", at half past three in the afternoon there (the lamp, 29 Dec,
+    /// #13165). The call names the zone, and the time there stands beside what was found: none for a place here, or a zone that isn't one.
+    #[tokio::test]
+    async fn the_time_there_stands_beside_what_was_found() {
+        // Kiritimati is 14 hours ahead of UTC, Pago Pago 11 behind: at most one shows what the clock of this machine does.
+        for (args, told) in [
+            (
+                json!({"query": "shops", "here": false, "zone": " Pacific/Kiritimati "}),
+                true,
+            ),
+            (
+                json!({"query": "shops", "here": false, "zone": "Pacific/Pago_Pago"}),
+                true,
+            ),
+            (
+                json!({"query": "shops", "here": false, "zone": "Europe/Atlantis"}),
+                false,
+            ),
+            (
+                json!({"query": "shops", "here": false, "zone": "system"}),
+                false,
+            ),
+            (json!({"query": "shops", "here": false}), false),
+        ] {
+            let zone = args["zone"].as_str().unwrap_or_default().trim().to_owned();
+            let (room, web, mind, model) = lamp(vec![
+                Turn::says(&[]).calling(search::NAME, args),
+                Turn::says(&["Let me look."]),
+                Turn::says(&["They're open."]),
+            ]);
+            asked(&mind).await;
+            web.send(Ok(rain())).unwrap();
+            assert!(worded(&mind, &turn_asked(&room, 1).await).await.said);
+            let ask = model.asked()[2].words.clone();
+            let line = ask
+                .lines()
+                .find(|line| line.starts_with("In ") && line.contains(" it is now "));
+            assert_eq!(line.is_some(), told, "{zone}: {ask}");
+            if let Some(line) = line {
+                assert!(
+                    line.starts_with(&format!("In {zone} it is now ")) && line.ends_with(" here."),
+                    "{line}"
+                );
+                assert!(
+                    ask.find("web pages say") < ask.find(line)
+                        && ask.find(line) < ask.find("Tell them now")
+                );
+            }
+        }
+        // About here it is the time here, which it is told already.
+        let of = |args: Value| search::query_of(&args).unwrap().zone;
+        assert_eq!(
+            of(json!({"query": "x", "here": true, "zone": "Asia/Tokyo"})),
+            None
+        );
+        assert_eq!(
+            of(json!({"query": "x", "zone": " Asia/Tokyo "})),
+            Some("Asia/Tokyo".into())
+        );
     }
 
     /// "Let me try again.", said as it tells what it found, is a look, though the model called none. The

@@ -73,6 +73,9 @@ pub fn tool(says: bool) -> Value {
         "description": "a few words, with the place. For how things stand now add day, month and year; for a price, the country"}});
     // What the person means is independent of whether the app knows the area.
     properties["here"] = json!({"type": "boolean", "description": "true for where you stand"});
+    // The time there is told beside what is found ([`crate::time::Elsewhere`]).
+    properties["zone"] = json!({"type": "string",
+        "description": "where the place is, unless you stand there: IANA name, such as Europe/London"});
     let mut required = vec!["query", "here"];
     let mut description = DESCRIPTION.to_owned();
     if says {
@@ -96,6 +99,8 @@ pub struct Query {
     pub words: String,
     /// It is about where the lamp stands (`here`).
     pub here: bool,
+    /// The time zone of the place it is about, as the model names it, when that isn't here.
+    pub zone: Option<String>,
 }
 
 impl Query {
@@ -131,6 +136,11 @@ pub fn query_of(args: &Value) -> Option<Query> {
     (!words.is_empty()).then(|| Query {
         words: words.chars().take(MOST_QUERY_CHARS).collect(),
         here: args["here"] == true,
+        zone: (args["here"] != true)
+            .then(|| args["zone"].as_str().map(str::trim))
+            .flatten()
+            .filter(|zone| !zone.is_empty())
+            .map(str::to_owned),
     })
 }
 

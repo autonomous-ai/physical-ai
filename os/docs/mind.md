@@ -836,7 +836,9 @@ request, rate limits and fallback. The service logs neither questions nor result
 **The talk says that it looks, and tells what it found when it is there** (0.240, `looked.rs`). The call
 only begins the search, and carries the words the person hears meanwhile (`say`): one ask of the model, and no
 "let me look" without a look. The function's text tells the model that these words are spoken for it. While it didn't, the lamp's
-model bridged in its own, nine words for four, and the find was heard 2.4 s later (29 Dec). They go unsaid when the model wrote words of its own beside the call. When
+model bridged in its own, nine words for four, and the find was heard 2.4 s later (29 Dec). They go unsaid when the model wrote words of its own beside the call. A call about another place names
+its time zone (`zone`), and the time there stands beside what was found (`time::Elsewhere`): told only the hour here, the model called a bank in London shut
+at a quarter to four in the afternoon, and with `the_time` in its hand it read it in 1 of 40 (our Qwen, 30 Dec). When
 the search is over, `pai-mind` asks `pai-act` for a turn to speak, as for a reminder that is due
 (`asked_by`, id `found-…`). That nothing was found is told
 too, and so is why nothing came: it took too long, too many look-ups were under way, or the search failed.
