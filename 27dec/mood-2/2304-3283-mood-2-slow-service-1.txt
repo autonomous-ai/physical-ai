@@ -1,0 +1,33 @@
+## 00:00 to 24:00
+
+| asked for | asks | begun: the middle, ms | nine in ten | the longest | over 2 s |
+|---|---:|---:|---:|---:|---:|
+| the talk | 115 | 736 | 1010 | 1622 | 0 |
+| who a line is for | 64 | 363 | 679 | 4130 | 2 |
+| whether they have finished | 59 | 375 | 701 | 913 | 0 |
+| the talk itself | 44 | 321 | 1482 | 2948 | 2 |
+| what it waits for | 42 | 310 | 518 | 930 | 0 |
+| whether they want not to be heard | 14 | 1739 | 2418 | 2827 | 5 |
+| whether a word is its name | 10 | 3225 | 3566 | 4698 | 8 |
+| whether it goes on with the line before | 6 | 1653 | 7261 | 7261 | 2 |
+| whether what it waits for is over | 5 | 311 | 537 | 537 | 0 |
+| whether it was answered | 4 | 3137 | 4086 | 4086 | 3 |
+| what a stop word was | 1 | 759 | 759 | 759 | 0 |
+| whether a stop word was its own | 1 | 783 | 783 | 783 | 0 |
+| whether it is the same ask | 1 | 225 | 225 | 225 | 0 |
+
+no answer from the first who was asked: 0 {}; given up by the program over 2 s without a word: 83 of 106
+
+each answer that stood still for 1.5 s and more before the talk was asked:
+  22:00:05  1.7 s   443f8-line-367
+      +1.8 s  the talk: headers 1570, begun 1570 ms
+      +2.4 s  who a line is for: headers 866, begun 868 ms
+      +3.0 s  whether it goes on with the line before: headers 677, begun 677 ms
+      +3.6 s  whether they want not to be heard: headers 594, begun 1257 ms
+      +3.8 s  the talk itself: headers 747, begun 1976 ms
+      +4.0 s  the talk: headers 1325, begun 1325 ms
+      +4.5 s  who a line is for: headers 3442, begun 3443 ms
+  22:00:11  1.7 s   443f8-line-368
+      +0.0 s  who a line is for: headers 4130, begun 4130 ms
+      +1.9 s  the talk: headers 1621, begun 1622 ms
+      +2.3 s  whether it goes on with the line before: headers 666, begun 666 ms

@@ -1,0 +1,20 @@
+17 lines, 7 with another close behind them; ended by a "done" behind at least one "not yet": 2
+
+| what ended the first half | lines | cut in two | of them for the lamp | sounded finished, 50 and more |
+|---|---:|---:|---:|---:|
+| the first look | 7 | 3 | 2 | 3 |
+| a later look, as told | 5 | 1 | 1 | 1 |
+| a later look, afresh | 1 | 1 | 0 | 1 |
+| a later look, not told apart | 2 | 0 | 0 | 0 |
+| said for somebody else | 2 | 2 | 0 | 1 |
+| no word of the judge's | 0 | 0 | 0 | 0 |
+
+| over at | the next begins behind its last word | what ended it | "not yet" before | by the sound | for the lamp |
+|---|---:|---|---:|---:|---|
+| 20:02:37 | 6.2 s | a later look, as told | 1 | 83 | yes |
+| 20:04:13 | 4.7 s | the first look | 0 | 97 | yes |
+| 20:04:18 | 4.0 s | said for somebody else | 1 | - | no |
+| 20:05:42 | 6.6 s | the first look | 0 | 86 | yes |
+| 20:07:56 | 3.9 s | the first look | 0 | 98 | no |
+| 20:08:11 | 4.1 s | a later look, afresh | 1 | 94 | no |
+| 20:08:22 | 6.2 s | said for somebody else | 9 | 89 | no |

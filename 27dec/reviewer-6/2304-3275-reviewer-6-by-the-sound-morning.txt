@@ -1,0 +1,10 @@
+3106 silences the mind asked about, the sound's number in 1313, 42 of 100
+
+| lines for the lamp | silences | by the sound at least 50 | under 50 | not there |
+|---|---:|---:|---:|---:|
+| the end, a yes at once | 52 | 22 | 9 | 21 |
+| **the end, "not yet" first** | 15 | 2 | 7 | 6 |
+| the middle, "not yet" | 89 | 7 | 34 | 48 |
+| **the middle, a yes, and more came** | 30 | 11 | 7 | 12 |
+
+waited through after a first "not yet": 1333 ms in the middle, 3716 at the most

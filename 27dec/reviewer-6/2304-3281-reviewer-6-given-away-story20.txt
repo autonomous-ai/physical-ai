@@ -1,0 +1,34 @@
+40 lines asked both
+
+| with | at the first look | lines | said to: Lamp | said to: Person | said to: Phone |
+|---|---|---:|---:|---:|---:|
+| a talk open | **not yet** | 25 | 8 | 16 | 1 |
+| a talk open | finished | 13 | 6 | 7 | 0 |
+| no talk open | **not yet** | 1 | 0 | 1 | 0 |
+| not told | **not yet** | 1 | 0 | 1 | 0 |
+
+"Not yet" dropped, over 0.21 h recorded; where the lamp waits today, 5 lines, it is 1.6 s in the middle, 9.9 at the longest:
+
+| with | said to | lines | an hour | somebody went on within 7 s · 10 s | longer, s: middle · longest | over 10 s | calls by its name in it |
+|---|---|---:|---:|---:|---:|---:|---:|
+| a talk open | Person | 14 | 67.1 | 11 · 11 | 4.9 · 7.7 | 0 | 1 |
+| a talk open | Phone | 1 | 4.8 | 0 · 0 | 1.6 · 1.6 | 0 | 0 |
+| no talk open | Person | 1 | 4.8 | 1 · 1 | 6.5 · 6.5 | 0 | 1 |
+| not told | Person | 1 | 4.8 | 0 · 0 | 1.6 · 1.6 | 0 | 0 |
+
+19:44:01 to Person, nobody went on within 10 s
+19:44:19 to Person, the next after 4.2 s, 4.5 s longer, 0 calls
+19:45:03 to Person, the next after 3.7 s, 5.2 s longer, 0 calls
+19:45:38 to Person, the next after 4.6 s, 5.4 s longer, 0 calls
+19:46:05 to Person, nobody went on within 10 s
+19:48:47 to Person, the next after 3.6 s, 4.7 s longer, 0 calls
+19:50:24 to Person, the next after 3.9 s, 4.9 s longer, 0 calls
+19:51:03 to Person, the next after 4.1 s, 4.9 s longer, 0 calls
+19:51:08 to Person, nobody went on within 10 s
+19:51:21 to Person, the next after 5.9 s, 7.7 s longer, 1 calls
+19:53:07 to Person, the next after 3.7 s, 5.5 s longer, 0 calls
+19:53:13 to Phone, nobody went on within 10 s
+19:54:27 to Person, the next after 3.7 s, 4.5 s longer, 0 calls
+19:54:31 to Person, nobody went on within 10 s
+19:54:56 to Person, the next after 3.8 s, 5.1 s longer, 0 calls
+19:55:27 to Person, the next after 3.9 s, 4.8 s longer, 0 calls
