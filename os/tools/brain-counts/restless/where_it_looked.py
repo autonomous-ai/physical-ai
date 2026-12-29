@@ -36,8 +36,36 @@ def points(counts):
     return math.degrees(counts[idle.JOINTS.index("base_yaw")] / idle.COUNTS_A_RADIAN), math.degrees(math.asin(max(-1, min(1, ahead[2]))))
 
 
+def runs_of(rows):
+    """The rows of each run of the lamp by itself. After a power cut its own clock begins at nothing again, and with it the names of lines; `attention/focus` tells that clock once a second."""
+    runs, last_us = [[]], 0
+    for row in rows:
+        own_us = row[2].get("at_us") or 0 if row[1] == FOCUS else 0
+        if own_us and own_us < last_us - 1_000_000:
+            # Between the two the record has its hole: what came before that is the old run's still.
+            old = runs[-1]
+            since = next(n for n in range(len(old) - 1, -1, -1) if old[n][1] == FOCUS)
+            times = [at for at, *_ in old[since:]] + [row[0]]
+            cut = since + 1 + max(range(len(times) - 1), key=lambda n: times[n + 1] - times[n])
+            runs[-1], new = runs[-1][:cut], runs[-1][cut:]
+            runs.append(new)
+        last_us = own_us or last_us
+        runs[-1].append(row)
+    return runs
+
+
+def count_all(rows):
+    did, why, runs = collections.Counter(), collections.Counter(), runs_of(rows)
+    for run in runs:
+        for whole, part in zip((did, why), count(run)):
+            whole.update(part)
+    did["runs of the lamp"] = len(runs)
+    return did, why
+
+
 def count(rows):
-    looks, lines, verdicts, follows, ahead = [], {}, {}, [], None
+    """Of one run of the lamp."""
+    looks, lines, verdicts, follows, told = [], {}, {}, [], []
     for at, topic, body in rows:
         if topic == FACES:
             looks.append((at, [((face["xmin"] + face["xmax"]) - 1, (face["ymin"] + face["ymax"]) - 1, face["ymax"] - face["ymin"]) for face in body.get("faces") or [] if face["ymax"] - face["ymin"] >= NEAR]))
@@ -47,10 +75,13 @@ def count(rows):
             verdicts[body["line"]] = bool((body.get("called") or {}).get("open")) or body.get("kind") in ("stop", "pause")
         elif topic == how_big.GAZE and (body.get("thing") or body.get("face") and not body.get("let_go")):
             follows.append((at, THING if body.get("thing") else FACE))
-        elif topic == FOCUS and body.get("at_us"):      # what the lamp's own clock is behind the record's
-            ahead = min(at * 1000 - body["at_us"], at * 1000 if ahead is None else ahead)
-    if ahead is None:
-        sys.exit("no attention/focus: the lines' own clock can't be laid on the record's")
+        elif topic == FOCUS and body.get("at_us"):
+            told.append((body["at_us"], at))
+    if not told:
+        if lines:
+            sys.exit("no attention/focus: the lines' own clock can't be laid on the record's")
+        return collections.Counter(), collections.Counter()
+    told.sort()
     look_at, follow_at = [at for at, _ in looks], [at for at, _ in follows]
     runs, shown = idle.even(how_big.joints(rows)), restless.count(rows)[0]
     runs = [(start, path, how_big.askers(shown, start, len(path))) for start, path in runs]
@@ -68,7 +99,9 @@ def count(rows):
         if not verdicts.get(line):
             continue
         did["lines for the lamp"] += 1
-        began = (start_us + ahead) // 1000
+        # The record's clock may be put right while the lamp runs: by the time told nearest to the line.
+        own_us, at = min(told[max(bisect.bisect(told, (start_us, 0)) - 1, 0):][:2], key=lambda one: abs(one[0] - start_us))
+        began = at + (start_us - own_us) // 1000
         around = looks[bisect.bisect_left(look_at, began - 1000):bisect.bisect_right(look_at, began + 1000)]
         if not around or any(faces for _, faces in around):
             did["somebody near in view" if around else "the eyes didn't look"] += 1
@@ -106,7 +139,7 @@ def count(rows):
 
 def show(did, why):
     print("| | lines |\n|---|---:|")
-    for what in ("lines for the lamp", "somebody near in view", "the eyes didn't look", "nobody near in view", "no near face in the 5 min before", "no joints, or a hole in them", "their place is known", "the head was still on it",
+    for what in ("runs of the lamp", "lines for the lamp", "somebody near in view", "the eyes didn't look", "nobody near in view", "no near face in the 5 min before", "no joints, or a hole in them", "their place is known", "the head was still on it",
                  "the head had turned away"):
         print(f"| {what} | {did[what]} |")
     for by, n in why.most_common():
@@ -118,7 +151,7 @@ def show(did, why):
 def test():
     stand = [{"base_yaw": 0, "shoulder": 609, "elbow": 554, "head_roll": 0, "head_pitch": -276}[name] for name in idle.JOINTS]
 
-    def play(turn=0.0, nod=0.0, asked=False, gaze=None, x=0.5, seen_ago=20, in_view=False, verdict=True):
+    def rows_of(turn=0.0, nod=0.0, asked=False, gaze=None, x=0.5, seen_ago=20, in_view=False, verdict=True):
         """Somebody is seen until `seen_ago` s before their line at 400 s; 10 s before it the head goes `turn` and `nod` degrees within 2 s."""
         began, rows = 400_000, []
         for at in range(0, began + 3_000, 100):
@@ -136,7 +169,8 @@ def test():
             rows += [(began - 10_000, "act/request", {"id": "t", "from": "thought", "action": {"kind": "body", "what": "move.look_right"}}), (began - 10_000, "act/progress", {**told, "status": "started"}),
                      (began - 8_000, "act/progress", {**told, "status": "done"})]
         rows += [(began + 2_000, LINE, {"line": "l", "final": True, "start_us": began * 1000}), (began + 2_500, VERDICT, {"line": "l", "settled": True, "called": {"open": verdict}})]
-        return count(sorted(rows, key=lambda row: row[0]))
+        return sorted(rows, key=lambda row: row[0])
+    play = lambda **how: count_all(rows_of(**how))
     thing, face = {"face": None, "thing": {"x": 0.2, "y": 0, "age_ms": 90}}, {"face": {"x": 0, "y": 0, "size": 0.2, "turned": 0}}
     did, why = play(turn=90, gaze=thing)
     assert did["the head had turned away"] == 1 and dict(why) == {THING: 1}, (did, why)
@@ -146,6 +180,12 @@ def test():
     assert play(turn=50, x=0.9)[0]["the head was still on it"] == 1 and play(turn=-50, x=0.9)[0]["the head had turned away"] == 1
     assert play(nod=60)[0]["the head had turned away"] == play(nod=-60)[0]["the head had turned away"] == 1 and play()[0]["the head was still on it"] == 1
     assert play(seen_ago=350)[0]["no near face in the 5 min before"] == 1 and play(in_view=True)[0]["somebody near in view"] == 1 and play(verdict=False)[0]["lines for the lamp"] == 0
+    # A power cut between two of the same: the lamp's clock and its lines' names begin anew, and the record's clock stands an hour on and is put right by 5 s later.
+    first = rows_of(turn=90, gaze=thing)
+    second = [(at + 3_600_000 - 5_000 * (at < 200_000), topic, body) for at, topic, body in first]
+    did, why = count_all(first + second)
+    assert (did["runs of the lamp"], did["lines for the lamp"], did["the eyes didn't look"], did["the head had turned away"], why[THING]) == (2, 2, 0, 2, 2), did
+    assert count(first + second)[0]["lines for the lamp"] == 1, "the old way loses one"
     print("\ntest: green")
 
 
@@ -162,7 +202,7 @@ def main():
     restless.TOPICS = ("act/request", "act/progress", FACES, LINE, VERDICT, FOCUS, how_big.JOINTS, how_big.GAZE)
     files = [os.path.join(one, name) for one in given.files if os.path.isdir(one) for name in sorted(os.listdir(one)) if ".jsonl" in name] + [one for one in given.files if os.path.isfile(one)]
     begin, end = (int(datetime.datetime.fromisoformat(f"{given.day}T{time}").replace(tzinfo=restless.ZONE).timestamp() * 1000) for time in (given.begin, given.to))
-    show(*count(sorted((row for file in files for row in restless.rows(file) if begin <= row[0] < end), key=lambda row: row[0])))
+    show(*count_all(sorted((row for file in files for row in restless.rows(file) if begin <= row[0] < end), key=lambda row: row[0])))
 
 
 if __name__ == "__main__":
