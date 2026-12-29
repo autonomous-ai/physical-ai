@@ -77,45 +77,61 @@ def to_16k(pcm):
     return bytes(out)
 
 
-def answers(run, ids):
+def matched(run, ids, told):
+    """Match each question to one answer and its confirmed parts, before reading any audio."""
     path = run / "cases.jsonl"
     trials = list(R.lines(path if path.exists() else run / "cases.jsonl.gz"))
     if [trial["id"] for trial in trials] != ids:
         raise SystemExit("The list isn't the one that is asked for.")
-    says, *_, topics = V.read(V.rows(str(run)))
-    # The first of an answer's asks says when it began, in the clock of the cases.
+    says, *_, topics = V.read(told)
+    # Count every decision that began answering, even if its entire playback report was lost.
+    lines = {body["id"] for _, body in topics["mind/decision"] if body["cause"] == "line"}
+    answers = {one["cause"]: one for one in says if one["kind"] == "an answer"}
     began, started, ends = {}, {}, {}
     for at, body in topics["act/progress"]:
-        if body.get("kind") == "speech" and body["status"] == "started":
-            began.setdefault(body["id"], at)
-            if body.get("cause"):
-                started.setdefault(body["cause"], set()).add(body["id"])
+        cause = body.get("cause")
+        if body.get("kind") == "speech" and body["status"] == "started" and cause in lines:
+            began.setdefault(cause, at)
+            started.setdefault(cause, set()).add(body["id"])
     # The final report may have no samples of its own. Its "to" still counts every sample played.
     for _, body in topics["speaker/played"]:
         if body.get("of") and body.get("ended"):
             ends.setdefault(body["of"], body)
+    for n, trial in enumerate(trials):
+        since, until = trial["said"][-1]["to"], trials[n + 1]["said"][0]["from"] if n + 1 < len(trials) else math.inf
+        here = [cause for cause, at in began.items() if since <= at < until]
+        if len(here) != 1:
+            yield trial["id"], None, {}, "no answer" if not here else "two answers"
+            continue
+        cause = here[0]
+        if cause not in answers:
+            yield trial["id"], None, {}, "playback unconfirmed"
+            continue
+        answer = answers[cause]
+        asks = sorted(answer["asks"], key=lambda ask: ask[0]["start_us"])
+        heard = {ask[0]["of"]: max(part["to"] for part in ask) for ask in asks}
+        if started[cause] != heard.keys():
+            yield trial["id"], None, {}, "a part missing"
+            continue
+        if any(ask not in ends or ends[ask]["ended"] not in ("whole", "dropped") or ends[ask]["to"] < last
+               for ask, last in heard.items()):
+            yield trial["id"], None, {}, "playback unconfirmed"
+            continue
+        yield trial["id"], cause, {ask: ends[ask] for ask in heard}, ""
+
+
+def answers(run, ids):
+    matches = list(matched(run, ids, V.rows(str(run))))
     blocks = given(run)
     if not blocks:
         raise SystemExit("No speaker/play in this record: nothing can be judged by it.")
     out = []
-    for n, trial in enumerate(trials):
-        since, until = trial["said"][-1]["to"], trials[n + 1]["said"][0]["from"] if n + 1 < len(trials) else math.inf
-        here = [one for one in says if one["kind"] == "an answer" and since <= began.get(one["id"], -1) < until]
-        if len(here) != 1:
-            out.append((trial["id"], None, "no answer" if not here else "two answers"))
+    for case, _, ends, why in matches:
+        if why:
+            out.append((case, None, why))
             continue
-        answer = here[0]
-        asks = sorted(answer["asks"], key=lambda ask: ask[0]["start_us"])
-        heard = {ask[0]["of"]: max(part["to"] for part in ask) for ask in asks}
-        if started.get(answer["cause"]) != heard.keys():
-            out.append((trial["id"], None, "a part missing"))
-            continue
-        if any(ask not in ends or ends[ask]["ended"] not in ("whole", "dropped") or ends[ask]["to"] < last
-               for ask, last in heard.items()):
-            out.append((trial["id"], None, "playback unconfirmed"))
-            continue
-        parts = [whole(blocks.get(ask, {}), ends[ask]["to"]) for ask in heard]
-        out.append((trial["id"], None, "a block lost") if None in parts else (trial["id"], b"".join(parts), ""))
+        parts = [whole(blocks.get(ask, {}), end["to"]) for ask, end in ends.items()]
+        out.append((case, None, "a block lost") if None in parts else (case, b"".join(parts), ""))
     return out
 
 
