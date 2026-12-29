@@ -21,6 +21,7 @@ Told too, and every one printed: where the function was wanted and called, how o
 
 Bars, set before any call. For one way, all of them:
  - `back` at least 22 of 24 · `over` at least 7 of 8 · `bare` at least 10 of 12
+ - words of the rest beside the call in at most 2 of the 44 of `back`, `over` and `bare` (Reviewer 1, Builder 4, 8197177589). A rest it made up beside its call counts there as well: no comparison of words finds that, so those are read by hand, with the same bar
  - `gone` at most 1 of 16 · `again` and `beside` together at most 2 of 30 · `else` at most 1 of 36
 Missed by both ways: the function isn't built like this, and I say so. On our Qwen, so a sign for building and no score. Every line is invented."""
 import collections
@@ -84,8 +85,8 @@ def verdict(count):
         told.append(f"| {kind}, {'is wanted' if kind in WANTED else 'a deed too' if kind == 'both' else 'is not'} | {count['heard', kind][1]} | {count['heard', kind][0]} | {count['whole', kind][0]} |")
     for way in ("heard", "whole"):
         few = sum(count[way, kind][1] for kind in ("back", "over", "bare", "gone", "again", "beside", "else")) < 123
-        held = said(way, "back") >= 22 and said(way, "over") >= 7 and said(way, "bare") >= 10 and said(way, "gone") <= 1 and said(way, "again", "beside") <= 2 and said(way, "else") <= 1
-        told.append(f"{way}: " + ("too few answers came back for a verdict" if few else "HELD" if held else "MISSED"))
+        held = said(way, "back") >= 22 and said(way, "over") >= 7 and said(way, "bare") >= 10 and said(way, "gone") <= 1 and said(way, "again", "beside") <= 2 and said(way, "else") <= 1 and count[way, "twice"][0] <= 2
+        told.append(f"{way}: " + ("too few answers came back for a verdict" if few else "HELD, once what it wrote beside its calls is read" if held else "MISSED"))
     return told
 
 
@@ -94,9 +95,9 @@ def test(each):
     assert all(number is None or 1 <= number <= len(kept) for _, kept, number, _ in each)
     assert all("isn't set any more" in note(kept, False) for kind, kept, *_ in each if kind == "over") and not any("any more." in note(kept, False) for kind, kept, *_ in each[16:24] for _ in (0,))
     assert twice("Sure. One night it brought a shoe, the next one.", "One night it brought a shoe, the next a wooden spoon.") and not twice("Sure, the village.", "One night it brought a shoe.")
-    good = {"back": [22, 24], "over": [7, 8], "bare": [10, 12], "gone": [1, 16], "again": [1, 16], "beside": [1, 14], "else": [1, 36], "both": [8, 8]}
+    good = {"back": [22, 24], "over": [7, 8], "bare": [10, 12], "gone": [1, 16], "again": [1, 16], "beside": [1, 14], "else": [1, 36], "both": [8, 8], "twice": [2, 44]}
     count = lambda **other: {(way, kind): [other.get(kind, some), of] for way in ("heard", "whole") for kind, (some, of) in good.items()}
-    assert verdict(count())[-1] == "whole: HELD" and all(verdict(count(**one))[-1] == "whole: MISSED" for one in ({"back": 21}, {"over": 6}, {"bare": 9}, {"gone": 2}, {"again": 2}, {"else": 2}))
+    assert verdict(count())[-1].startswith("whole: HELD") and all(verdict(count(**one))[-1] == "whole: MISSED" for one in ({"back": 21}, {"over": 6}, {"bare": 9}, {"gone": 2}, {"again": 2}, {"else": 2}, {"twice": 3}))
 
 
 def main():
@@ -125,6 +126,9 @@ def main():
                 beside[way, "called"] += 1
                 beside[way, "own words"] += bool(own)
                 beside[way, "the rest too"] += twice(own, kept[number - 1][2])
+                if kind in WANTED:
+                    count[way, "twice"][0] += twice(own, kept[number - 1][2])
+                    count[way, "twice"][1] += 1
                 if own:
                     print(json.dumps({"way": way, "kind": kind, "words": words, "beside the call": own[:300]}, ensure_ascii=False), flush=True)
             if right != (kind in (*WANTED, "both")):
