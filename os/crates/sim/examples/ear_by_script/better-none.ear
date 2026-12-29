@@ -8,3 +8,4 @@ better
 wait 9000
 expect answered no
 expect talk-open 2000
+expect called no

@@ -7,3 +7,4 @@ wait 900
 better Turn that down.
 wait 3000
 expect answered yes
+expect called yes

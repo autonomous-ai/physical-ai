@@ -16,7 +16,8 @@
 //!   `unread`: it ends, and nobody could read it; `first TEXT`: it ends with these words, and a better reading is on its way; `better [TEXT]`: that has
 //!   come, without TEXT it found no word;
 //! - `wait MS`;
-//! - `expect answered yes|no`: the mind wants to answer; whether a word is heard isn't shown, as the voice has nothing to speak with here; `expect talk-open MS`: `world/state` had a talk open for no longer than that; `expect finished MS`: behind the last pause the
+//! - `expect answered yes|no`: the mind wants to answer; whether a word is heard isn't shown, as the voice has nothing to speak with here; `expect talk-open MS`: `world/state` had a talk open for no longer than that; `expect called yes|no`: the last
+//!   `call/verdict` took a line for the lamp's; `expect finished MS`: behind the last pause the
 //!   voice was told within so many ms that they have finished; `expect asked N`: the models were asked no more than so often whom it was for and
 //!   whether they have finished.
 //!
@@ -82,6 +83,18 @@ struct Ear {
     spoke_us: u64,
     /// How the open line stands, as it was told last: the ear says so again every 100 ms, and who hears nothing takes the line for over.
     open: Option<(Value, Instant)>,
+}
+
+/// An error if one of the programs has ended.
+fn all_run(running: &mut [Running]) -> std::io::Result<()> {
+    for one in running {
+        if let Some(how) = one.0.try_wait()? {
+            return Err(std::io::Error::other(format!(
+                "a program ended before the play did: {how}"
+            )));
+        }
+    }
+    Ok(())
 }
 
 impl Ear {
@@ -337,6 +350,8 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
     let at = |name: &str| root.0.join(name);
     fs::create_dir_all(at("own"))?;
     fs::set_permissions(&root.0, Permissions::from_mode(0o700))?;
+    // Until all is met: whichever way out is taken, what the programs wrote stays.
+    fs::write(at("missed"), "")?;
     let model = model(&whom, !of("unsure").is_empty())?;
     put(&at("key"), model.token())?;
     let settings = json!({"llm_base_url": model.base_url(), "llm_model": "scripted", "llm_credential_file": at("key")});
@@ -385,6 +400,7 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
         if judges && says("world") && says("voice") {
             break;
         }
+        all_run(&mut running)?;
         if Instant::now() > end {
             return Err(std::io::Error::other(
                 "the three programs weren't all there within a minute",
@@ -401,17 +417,11 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
     }
     let ended_us = monotonic_us();
     // One that fell on the way would have done all that is expected not to happen.
-    for one in &mut running {
-        if let Some(how) = one.0.try_wait()? {
-            fs::write(at("missed"), "")?;
-            return Err(std::io::Error::other(format!(
-                "a program ended in the middle of the play: {how}"
-            )));
-        }
-    }
+    all_run(&mut running)?;
     let s = |at_us: u64| at_us.saturating_sub(began_us) as f64 / 1e6;
     let (mut open_us, mut open_since) = (0, None);
     let (mut paused_us, mut finished_us, mut answered) = (None, None, false);
+    let mut called = None;
     for (at_us, topic, said) in &ear.told {
         match *topic {
             "world" => {
@@ -433,6 +443,7 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
             "pause" if said["finished"] == "yes" && said["until_us"].as_u64() == paused_us => {
                 finished_us = finished_us.or(Some(*at_us));
             }
+            "verdict" => called = said["called"]["open"].as_bool(),
             "decision" => answered |= said["said"] == true,
             _ => {}
         }
@@ -465,6 +476,7 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
         let most = || bar.parse::<u64>().expect("a number");
         met &= match what {
             "answered" => answered == (bar == "yes"),
+            "called" => called == Some(bar == "yes"),
             "talk-open" => open_us / 1_000 <= most(),
             "finished" => finished_ms.is_some_and(|ms| ms <= most()),
             // Counted by two pieces of the mind's own texts: with those worded anew it would be none, and well.
@@ -485,8 +497,8 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
         open_us as f64 / 1e6,
         finished_ms.map_or("-".to_owned(), |ms| format!("{ms} ms")),
     );
-    if !met {
-        fs::write(at("missed"), "")?;
+    if met {
+        fs::remove_file(at("missed"))?;
     }
     Ok(met)
 }
