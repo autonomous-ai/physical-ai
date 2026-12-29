@@ -1373,6 +1373,58 @@ async fn what_a_line_seems_is_told_while_they_speak_and_the_judge_settles_it() {
     }
 }
 
+/// The sound of its name called, and they talk on without a pause: by their words since then the talk's model has them for somebody else, and the
+/// call is taken back while they still speak. Taken for nobody's it stands, as half a sentence to the lamp often is.
+#[tokio::test]
+async fn a_call_by_the_sound_is_taken_back_while_they_talk_on() {
+    for (word, back) in [("person", true), ("nobody", false)] {
+        let talker = Scripted::new(vec![Turn::says(&[word])]);
+        let name = format!("talks-on-{word}");
+        let judge = Scripted::new(vec![Turn::says(&["person"])]);
+        let mut lamp = Lamp::with_talker(&name, Some(judge), Some(talker.clone()));
+        lamp.room();
+        let mut names = (lamp.bus)
+            .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+            .unwrap();
+        let mut turns = (lamp.bus)
+            .publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "hear")
+            .unwrap();
+        let start_us = monotonic_us();
+        let turn = json!({"line": "l-1", "state": "speaking", "since_us": start_us});
+        turns.publish_json(start_us, &turn).unwrap();
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        heard_the_name(&mut names).await;
+        let by = Instant::now() + Duration::from_secs(10);
+        let mut told = Vec::new();
+        while told.is_empty() {
+            assert!(Instant::now() < by, "its sound never called");
+            told.extend(lamp.verdicts.recv(Duration::from_millis(5)).unwrap());
+        }
+        let first = told[0].parse::<CallVerdict>().unwrap();
+        assert!(first.called.open && talker.asked().is_empty());
+        // The first is the sound itself, written as something else.
+        for words in ["Thailand.", "Thailand. The left one, Ann, not"] {
+            let so_far = json!({"line": "l-1", "final": false, "called": {"open": false},
+                "start_us": start_us, "words": words, "opened": "person"});
+            lamp.lines.publish_json(monotonic_us(), &so_far).unwrap();
+        }
+        let by = Instant::now() + Duration::from_secs(10);
+        while talker.asked().is_empty() {
+            assert!(Instant::now() < by, "nobody was asked");
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let next = std::iter::from_fn(|| lamp.verdicts.recv(Duration::ZERO).unwrap())
+            .map(|message| message.parse::<CallVerdict>().unwrap());
+        let taken = Vec::from_iter(next.map(|one| (one.called.open, one.settled)));
+        assert_eq!(
+            taken,
+            if back { vec![(false, false)] } else { vec![] },
+            "{word}"
+        );
+    }
+}
+
 /// Waits until `talker` was asked.
 async fn talk_begun(talker: &Scripted) {
     let by = Instant::now() + Duration::from_secs(10);
@@ -2971,6 +3023,10 @@ async fn asleep_a_line_told_without_the_words_it_had_is_no_call() {
             "who": null, "start_us": start_us, "words": words});
         if unread {
             over["words_unknown"] = json!(true);
+        }
+        // Asleep the ear tells words without the name only where the piece up to it had it, and says so (contract 0.547).
+        if asleep && words.is_some_and(|words| !words.contains("Lamp")) {
+            over["sound"] = json!({"for_ms": 900, "heard_by": "parakeet", "named": true});
         }
         lamp.lines.publish_json(monotonic_us(), &over).unwrap();
         let called = lamp.settled("l-1").await.called;

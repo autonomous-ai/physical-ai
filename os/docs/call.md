@@ -95,7 +95,9 @@ A line is called, in this order:
    contains it, even if the earlier line was reported over much later.
    **The sound is the first sign, and the words say what it was.** At the sound the lamp looks up, at once. The line is a call if its name is
    written in one of its readings: "Lamp, wake up", "What's the weather, hey Lamp?". With words and no name it is a line like any other: whom
-   it's for is asked, at a pause already. So is a mention such as "I bought a new lamp". With
+   it's for is asked, at a pause already. Where the judge has it for somebody else there, the call is taken back at once, by an early verdict that
+   isn't open, and the lamp listens to them no longer. A mention
+   such as "I bought a new lamp" is asked about as well. With
    no word in it the look was all, once the better reader has none either: until then nothing is settled. The piece up to the name, read by itself
    (contract 0.547), is one of its readings also there. Where nobody could read it, the sound still calls. Until 29 December a sure sound called by itself: among
    people that was about seven answers an hour into their own talk, and the name was written in 1 of 15 such lines, against 210 of 214
@@ -335,6 +337,10 @@ a time, always with the newest words, whom it was said to (`for_me.md`). The tal
 part of a line, the judge took 20 of 28 lines between people for the lamp's, and the talk's model none or one. A yes is said
 once, as `seems_for_it` on `call/verdict` (contract [0.399](contract/0.399.md)), and no more is asked. It calls nothing: the
 light alone goes by it, until the line is settled or the judge knows that it is for somebody else. A no, or no answer, isn't said. With no talk there, nobody is asked.
+**So is a line that only the sound of its name has called,** by the words that came since, but for the first ones: those are the name itself, often written as something else. Who talks on without a pause gives the judge no moment to say
+whose they are, and the lamp took itself for spoken to until they were through, 62 s once (29 Dec, #13122). That it was for somebody else takes the call
+back there, by an early verdict that isn't open. For nobody, or no answer, says nothing: half a sentence to the lamp is often taken for nobody's. With its
+name written in any reading it isn't asked.
 
 ## A typed line
 
