@@ -1,4 +1,18 @@
-# The life of a curiosity (a design, not built)
+# The life of a curiosity (a design; the list was built twice and not taken)
+
+**Read this first.** Step 1 is in the build (`about` and `taken_up`, contract 0.456). The list for the thinking was built twice on 27 December 2026, missed its bars, and never went in:
+
+| Counted (#13006) | Bar | Result |
+|---|---|---|
+| does one bag keep one name? The step names it from the list (`names.py`) | 5 of 6 mornings | 3 of 6. The name follows the picture's word of that step, and 20 wishes had none |
+| a second list, of facts alone, with no names: remarks about *other* things (`brought_up.py`) | 5, against 8 without it | **3** |
+| the same, about the bag again | half as often | shows nothing: without the list it asked once in 32 |
+
+- **What costs the other remarks is how a thing ended:** "They left it open: nobody has said anything since". Beside the bare words and their time nearly none were lost. Told that its question was *unanswered*, it asked again 6.3 times in ten minutes in place of 1.6.
+- **Never counted:** a list of the bare words and times on real steps (`seven.py`).
+- **What it wouldn't reach:** a remark of a skill's. Of nine repeats on 29 December four were (#13122). The voice's own judge (`pai-mind`, `asked_before.rs`) is asked of both.
+
+The scripts are on the branch `brain-loop/answered-count`. What follows is the design as it was written before those counts.
 
 A child sees a red bag, asks whose it is, hears "Mum's", and is done with it. Our lamp sees the red bag anew each time it looks: 35 of 77 remarks in
 an hour and a half were about that one bag, and since then the voice has had to stop it at the last moment, every time (contract 0.380).
