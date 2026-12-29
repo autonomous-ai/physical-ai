@@ -29467,59 +29467,70 @@ async fn a_better_reading_beside_another_change_is_asked_anew_with_no_question()
     }
 }
 
-/// The better reader is the worse one for the lamp's own name (61 of 62 calls it was lost in were real, `docs/mind.md`). An answer begun for "Hey
-/// Lamp" speaks to nobody else, so it stays: at once where the rest is the same, else by the same question as any other words. Ten of ten answers to
-/// a call that woke the lamp were thrown away, six for this, and came 1.9 s later (hear-m2 on #13165, 29 Dec).
+/// The better reader can lose the lamp's name (61 of 62 calls it was lost in were real, `docs/mind.md`). An answer begun for "Hey Lamp" speaks to nobody
+/// else, so it isn't thrown away for that: whether both ask the same is asked, as with any other words. Ten of ten answers to a call that woke the lamp
+/// were thrown away, six for this, and came 1.9 s later (hear-m2 on #13165, 29 Dec). The word behind the greeting can as well be what they want: "Hey,
+/// louder, please." (Reviewer 1, there), also where the answer was begun with "Lamp" in its place.
 #[tokio::test]
-async fn an_answer_begun_for_its_name_outlives_a_reading_that_lost_it() {
+async fn an_answer_begun_for_its_name_outlives_a_reading_that_lost_it_and_no_other_wish() {
     let word = |word: &str| Turn::says(&[word]);
-    for (better, turns, asked, said) in [
+    let slow = || word("New.").every(Duration::from_millis(400));
+    let keys = "Hey Lamp, where are my keys?";
+    for (first, then, turns, said) in [
         (
+            keys,
             "Hey, ma'am. Where are my keys?",
-            vec![word("New.")],
-            false,
+            vec![word("yes"), slow()],
             "Old.",
         ),
         (
-            "Hey, man, where are my keys?",
-            vec![word("New.")],
-            false,
-            "Old.",
-        ),
-        (
-            "Hey, man, where's my key at?",
-            vec![word("yes"), word("New.").every(Duration::from_millis(400))],
-            true,
-            "Old.",
-        ),
-        (
+            keys,
             "Helen, where are my keys?",
-            vec![word("yes"), word("New.").every(Duration::from_millis(400))],
-            true,
+            vec![word("yes"), slow()],
             "Old.",
         ),
-        // Another question is asked anew, whatever it calls the lamp.
         (
+            keys,
             "Hey, man, where are my cups?",
             vec![word("no"), word("New.")],
-            true,
+            "New.",
+        ),
+        (
+            "Hey Lamp, please.",
+            "Hey, louder, please.",
+            vec![word("no"), word("New.")],
+            "New.",
+        ),
+        (
+            "Hey, louder, please.",
+            "Hey, louder, please.",
+            vec![word("no"), word("New.")],
+            "New.",
+        ),
+        (
+            "Hey Lamp.",
+            "Hey, stop.",
+            vec![word("no"), word("New.")],
             "New.",
         ),
     ] {
         let turns = [vec![word("Old.")], turns].concat();
         let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
-        let mut keys = said_ago("h-1.2-3", "Hey Lamp, where are my keys?", 1);
-        keys.why = Some(pai_msgs::CalledWhy::Name);
-        mind.begin(keys.clone(), &tokio::runtime::Handle::current());
+        let mut line = said_ago("h-1.2-3", first, 1);
+        line.why = Some(pai_msgs::CalledWhy::Name);
+        mind.begin(line.clone(), &tokio::runtime::Handle::current());
         asked_times(&model, 1).await;
-        keys.words = better.into();
-        mind.hear_aloud(keys).await.expect("answered");
-        // Whether the model was asked anything about it.
-        assert_eq!(model.asked().len() > 1, asked, "{better}");
+        line.words = then.into();
+        mind.hear_aloud(line).await.expect("answered");
+        let asked = model.asked();
+        assert!(
+            asked.len() > 1 && asked[1].words.ends_with(&format!("Then: \"{then}\"")),
+            "{then}: whether it is the same is asked"
+        );
         assert_eq!(
             stage.said.lock().unwrap()[0].1,
             format!("{said} "),
-            "{better}"
+            "{first} {then}"
         );
     }
 }

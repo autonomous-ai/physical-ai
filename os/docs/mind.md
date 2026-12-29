@@ -795,12 +795,12 @@ By the letters 90 of 136 begun talks were thrown away on the test lamp on 26 Dec
 differ, the line is asked anew at once, and beside it the model is asked whether both say the same request
 (`SAME_ASK`). On a clear yes the talk already begun is the answer. Whether they want the rest of what was cut is asked anew for the better words, beside this question and not after it. With any other word, no answer, or a yes that comes after the
 new answer's first words, the new answer is said. Nothing is asked when the talk was begun for words that called somebody else (`called_otherwise`): told that
-its name isn't in the words, it may speak to "Halen". The other way round it stays: begun for "Hey Lamp" it speaks to nobody else, and the better reader
-is the worse one for that name (see "The better words take no name back"). Is the rest the same, it is the answer at once ("Hey, ma'am. What day is it?"),
-else the question decides. In ten of ten calls that woke a sleeping lamp the answer begun was thrown away, in six of them for this, and the first sound
-came 1.9 s later (29 December). Where its name was heard and another word stands behind the
+its name isn't in the words, it may speak to "Halen". The other way round it stays: begun for "Hey Lamp" it speaks to nobody else,
+and the better reader can lose that name (see "The better words take no name back"). The word there now may be a name or what they want ("Hey, louder!"), so
+the question decides, as with any other words. In ten of ten calls that woke a sleeping lamp the answer begun was thrown away, in six of them for this, and
+the first sound came 1.9 s later (29 December). Where its name was heard and another word stands behind the
 greeting ("Hey, mom"), the talk is begun with "Lamp" in that word's place, while the model is asked whether that word was the
-name: after a yes that is what would be sent, and after a no it is let go as `called_otherwise`. The word itself goes only to that
+name: after a yes that is what would be sent, and after a no the question whether both ask the same decides. The word itself goes only to that
 question. All six such lines of two lists on the test lamp (27 Dec) were the name, and each had waited for the line's end. Nobody waits for the question, and nothing is said before it is settled:
 
     pai-mind: line h-1.2-3: the talk begun beside the question is thrown away: not_called

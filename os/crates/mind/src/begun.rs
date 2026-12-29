@@ -152,15 +152,9 @@ fn names_it(line: &Line) -> bool {
 
 /// Whether `then` calls the lamp where `begun` seemed to call somebody else, or at another place of its words. The request may be the
 /// same, but an answer begun for another addressee can greet them by the wrong name. The other way round it is none: begun for "Hey
-/// Lamp" it speaks to nobody else, and the better reader is the worse one for that name (`docs/mind.md`).
+/// Lamp" it speaks to nobody else. Whether the word that stands there now is a name or what they want ("Hey, louder!"), the words are asked about.
 fn called_otherwise(begun: &Line, then: &Line) -> bool {
     names_it(then) && !names_it(begun) || begun.call_within() != then.call_within()
-}
-
-/// Whether both have the same words, but for the one behind the greeting where `begun` has the lamp's name there.
-fn same_request(begun: &Line, then: &Line) -> bool {
-    let words = |line: &Line| crate::call::addressed(&line.words, names_it(begun)).into_owned();
-    crate::aloud::same_words(&words(begun), &words(then))
 }
 
 /// What the model was told of the room, as the world keeps it and not in words: a light has a "since"
@@ -388,7 +382,7 @@ impl Mind {
         if crate::call::address(&line.words).is_some() {
             match line.why {
                 // Its name was heard: begun with it in that word's place, which is what a yes would send. After a no the
-                // line opens otherwise, and this one isn't taken up ([`Self::first_of`]).
+                // line has other words, and whether they ask the same decides ([`Self::first_of`]).
                 Some(Name) => line.words = crate::call::addressed(&line.words, true).into_owned(),
                 Some(ForMe) => {
                     self.drop_begun(&line.line, "awaiting_address");
@@ -635,7 +629,7 @@ impl Mind {
             };
         }
         let mut anew_now = None;
-        if !same_request(&begun.line, line) {
+        if !crate::aloud::same_words(&begun.line.words, &line.words) {
             // Asked anew at once, and beside it whether that is needed: nobody waits for the question.
             let began = Instant::now();
             let same = self.same_ask(line, &begun.line.words);
