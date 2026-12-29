@@ -8470,6 +8470,65 @@ fn a_face_is_its_own_whoever_it_is_taken_for() {
     }
 }
 
+/// Somebody sits down in the second in which a false call still stands. Once it is taken back, nobody had been there since whoever left before
+/// it, or since a call before it that holds. One since they came says nothing of that.
+#[test]
+fn who_sits_down_beside_a_false_call_is_told_as_without_it() {
+    for (what, first, taken_back, nobody_since) in [
+        ("it holds", None, None, 500),
+        ("taken back", None, Some("l-1"), 0),
+        ("and one before it holds", Some(400), Some("l-1"), 400),
+        ("one since they came is taken back", None, Some("l-2"), 500),
+    ] {
+        let mut run = Replay::new();
+        run.presence(T0, true, 0);
+        for s in 1..=510 {
+            let here = s > 500;
+            run.presence(
+                T0 + s * S,
+                here,
+                if here { 0 } else { u32::try_from(s).unwrap() },
+            );
+            for (line, at) in [("l-0", first), ("l-1", Some(500)), ("l-2", Some(504))] {
+                if at == Some(s) {
+                    run.world.grown.called(line, T0 + s * S);
+                }
+            }
+            if s == 506
+                && let Some(line) = taken_back
+            {
+                run.world.grown.not_called(line);
+            }
+        }
+        let here = run.world.view(T0 + 510 * S, false).here.unwrap();
+        assert_eq!(here.since_us, T0 + 501 * S, "{what}");
+        assert_eq!(here.nobody_since_us, Some(T0 + nobody_since * S), "{what}");
+    }
+}
+
+/// They call it all day, more often than calls are kept, and talk with others besides: a line that was no call says nothing of when they came.
+#[test]
+fn many_calls_in_a_visit_move_nothing_of_what_was_before_it() {
+    for calls in [3, 15, 16, 20] {
+        let mut run = Replay::new();
+        run.presence(T0, true, 0);
+        for s in 1..=700 {
+            let here = s > 600;
+            run.presence(
+                T0 + s * S,
+                here,
+                if here { 0 } else { u32::try_from(s).unwrap() },
+            );
+            if s == 500 || s > 610 && s <= 610 + calls {
+                run.world.grown.called(&format!("l-{s}"), T0 + s * S);
+            }
+        }
+        run.world.grown.not_called("said-to-somebody-else");
+        let here = run.world.view(T0 + 700 * S, false).here.unwrap();
+        assert_eq!(here.nobody_since_us, Some(T0 + 500 * S), "{calls} calls");
+    }
+}
+
 /// Somebody the eyes can't see calls its name, or lays a hand on it, long after the last one left: from
 /// then on nobody can be said to be away. Who sits down next is told with that as the last sign. A call that
 /// is taken back is none: then it is the one before it, or whoever left.
