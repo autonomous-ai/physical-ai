@@ -562,8 +562,6 @@ impl Lines {
         Some(turn)
     }
 
-    /// How the reading of `line` went: its last message, and its turn with whether it had words. None for a line that
-    /// has been told already.
     /// How the reader ended `line`: said before anything is withheld from what it read, for the journal. `whole`: it was read
     /// whole, in one request.
     pub fn reader_ended(&mut self, line: &str, read: &Read, whole: bool) {
@@ -573,6 +571,8 @@ impl Lines {
         }
     }
 
+    /// How the reading of `line` went: its last message, and its turn with whether it had words. None for a line that
+    /// has been told already.
     pub fn read(&mut self, line: &str, read: Read) -> Option<(HearingLine, HearingTurn)> {
         let at = self.ended.iter().position(|told| told.line == line)?;
         let told = self.ended.remove(at);
