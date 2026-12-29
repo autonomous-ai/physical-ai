@@ -31,11 +31,12 @@ SAME, OPEN_MS, ENOUGH = 2, 1_000, 10
 
 def lay_out(told):
     told = sorted(told, key=lambda one: one[0])
-    clocks = sorted(at * 1000 - body["at_us"] for at, topic, body in told if topic in ("call/verdict", "act/progress", "call/pause") and body.get("at_us"))
-    if not clocks:
-        return []
-    clock = clocks[len(clocks) // 2]
-    wall = lambda us: (us + clock) / 1000
+    # The programs' clock begins anew with the lamp, and a day has several: each line's own is known by what was said of that very line.
+    own = collections.defaultdict(list)
+    for at, topic, body in told:
+        if topic in ("call/verdict", "call/pause") and body.get("line") and body.get("at_us"):
+            own[body["line"]].append(at * 1000 - body["at_us"])
+    wall = lambda us, name: (us + sorted(own[name])[len(own[name]) // 2]) / 1000
     lines = collections.defaultdict(lambda: {"words": {}, "said": {}, "answers": [], "yes": [], "follow": None, "theirs": None, "end": None, "open": None})
     for at, topic, body in told:
         if topic not in ("hearing/line", "call/pause", "call/verdict") or not body.get("line"):
@@ -53,7 +54,7 @@ def lay_out(told):
                 line["theirs"] = (at, body["theirs"][1] - body["theirs"][0])
         elif body.get("final"):
             if line["end"] is None and body.get("sound"):
-                line["end"] = wall(body["start_us"]) + body["sound"]["for_ms"]
+                line["end"] = wall(body["start_us"], body["line"]) + body["sound"]["for_ms"] if own[body["line"]] else None
         elif body.get("until_us") and not body.get("since_name"):
             line["words"][body["until_us"]] = len((body.get("words") or "").split())
             line["said"][body["until_us"]] = " ".join((body.get("words") or "").lower().split())
@@ -76,7 +77,7 @@ def lay_out(told):
                 of = line["said"].get(until_us)
             elif finished == "no" and not cut and of and line["said"].get(until_us) == of:
                 noes.append(at)
-        out.append({"paused": paused, "by_pause": where(paused), "noes": len(noes), "after_no": line["end"] - noes[0] if noes else None, "line": name, "at": wall(yes[0] if yes else pause_us), "yes": bool(yes), "between": yes and (pause_us - yes[0]) / 1000, "won": line["end"] - knew, "words": words, "theirs": said, "place": place})
+        out.append({"paused": paused, "by_pause": where(paused), "noes": len(noes), "after_no": line["end"] - noes[0] if noes else None, "line": name, "at": wall(yes[0] if yes else pause_us, name), "yes": bool(yes), "between": yes and (pause_us - yes[0]) / 1000, "won": line["end"] - knew, "words": words, "theirs": said, "place": place})
     return sorted(out, key=lambda one: one["at"])
 
 
@@ -128,6 +129,10 @@ def test():
 
     some = lay_out(line("a", 0, theirs=8) + line("b", 30_000, yes=False) + line("c", 60_000, theirs=12) + line("d", 90_000, open_=False))
     assert [(one["yes"], round(one["won"]), one["place"]) for one in some] == [(True, 15_700, "the same place"), (False, 15_700, None), (True, 15_700, "cut short")], some
+    # The lamp was begun anew in between, and its programs' clock with it.
+    anew = [(at + 500_000, topic, body) for at, topic, body in line("f", 0) + line("g", 30_000)]
+    both = lay_out(line("a", 0) + line("b", 30_000) + anew)
+    assert [round(one["won"]) for one in both] == [15_700] * 4, both
     # With no yes the last pause is there all the same; a pause of theirs after the yes is the later place.
     later = lay_out(line("e", 0, theirs=12) + [row(3_000, "hearing/line", line="e", final=False, start_us=0, words="a b c d e f g h i j k", until_us=2_900_000)])[0]
     assert (some[1]["paused"], some[1]["by_pause"]) == (7, None) and (later["place"], later["by_pause"]) == ("cut short", "the same place"), (some[1], later)

@@ -46,6 +46,8 @@ LASTS = 500  # `hearing/turn` is said again every 100 ms while a line is open
 
 
 MIND = re.compile(r"^(\d+\.\d+) .*pai-mind: line (\S+): [a-z_ ]+; first words (\d+) ms, the end (\d+) ms after it came; \d+ acts; model 1: asked at (\d+) ms, begun at (\d+) ms")
+# What it waited for and read before the model was asked, each by the name the program gives it.
+NAMED = re.compile(r"pai-mind: (reads|waits) for (\S+): (.+)$")
 IN_THE_MIND = ("before it begins", "reads", "the model", "to its first words", "to the voice")
 
 
@@ -59,6 +61,35 @@ def journal(names):
                     at, line, first, end, asked, begun = found.groups()
                     lines.setdefault(line, (float(at) * 1000 - int(end), int(asked), int(begun), int(first)))
     return lines
+
+
+def by_name(names):
+    """By line: each read and each wait before the model is asked, in ms. The reads go side by side, the waits one behind the other."""
+    lines = collections.defaultdict(dict)
+    for name in names:
+        with (gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace")) as file:
+            for text in file:
+                if found := NAMED.search(text.rstrip()):
+                    for what, ms in re.findall(r"([a-z][a-z' ]*?) (\d+) ms", found[3]):
+                        lines[found[2]].setdefault(f"{found[1][:-1]}: {what.strip()}", int(ms))
+    return dict(lines)
+
+
+def tell_names(laid, named):
+    """Which of them took the time, over all answers, and by itself where the mind read for 1.5 s and more."""
+    have = [(one, parts, named[one["line"]]) for one, parts in laid if one["line"] in named]
+    if not have:
+        return ["no reads and waits by name in the journal", ""]
+    out = [f"## before the model is asked, by the program's own names, of {len(have)} answers", "", "| | mean, ms | nine in ten | the longest | in how many over 0.5 s |", "|---|---:|---:|---:|---:|"]
+    for what in sorted({what for _, _, some in have for what in some}, key=lambda what: -sum(some.get(what, 0) for _, _, some in have)):
+        took = [some.get(what, 0) for _, _, some in have]
+        if max(took) >= 100:
+            out.append(f"| {what} | {sum(took) / len(took):.0f} | {slow.middle(took, 0.9)} | {max(took)} | {sum(ms > 500 for ms in took)} |")
+    out.append("")
+    for one, parts, some in have:
+        if parts[1] >= 1_500:
+            out.append(f"  {slow.clock(one['at'])}  reads {parts[1]:.0f}: " + (", ".join(f"{what} {ms}" for what, ms in sorted(some.items(), key=lambda had: -had[1]) if ms >= 100) or "none of them 0.1 s: it's something without a name") + f"   {one['line'][-14:]}")
+    return out + [""]
 
 
 def in_the_mind(one, told_of):
@@ -302,6 +333,7 @@ def main(argv):
             if one["words"] >= 1_500:
                 print(f"  {slow.clock(one['at'])}  words {one['words']:.0f}: " + ", ".join(f"{name} {ms:.0f}" for name, ms in zip(IN_THE_MIND, parts) if ms >= 100) + f"   {one['line'][-14:]}")
         print()
+        print("\n".join(tell_names(laid, by_name(args.journal))))
     held = [one for one in said if one["words"] >= 2_500]
     if held:
         print("what was under way while the mind held one back, 2.5 s and more:")
@@ -354,6 +386,12 @@ def test():
         file.write(f"{(base + 24_500) / 1000:.3f} lamp pai-mind[1]: pai-mind: line c: whole; first words 400 ms, the end 1500 ms after it came; 0 acts; model 1: asked at 50 ms, begun at 300 ms, done at 900 ms\n")
         file.flush()
         assert [round(ms) for ms in in_the_mind(said[1], journal([file.name])["c"])] == [100, 50, 250, 100, 200]
+        file.write("1.0 lamp pai-mind[1]: pai-mind: reads for c: world 2 ms, memory 190 ms\n1.0 lamp pai-mind[1]: pai-mind: waits for c: the talk begun 0 ms, their answer 0 ms, the rest 3950 ms, not to be heard 0 ms\n")
+        file.flush()
+        named = by_name([file.name])
+        assert named["c"]["wait: the rest"] == 3_950 and named["c"]["read: memory"] == 190, named
+        text = "\n".join(tell_names([(said[1], [0, 4_000, 0, 0, 0])], named))
+        assert "| wait: the rest | 3950 | 3950 | 3950 | 1 |" in text and "reads 4000: wait: the rest 3950, read: memory 190" in text, text
     beside = [*told, row(23_000, "act/progress", id="o", status="started", kind="speech", what="say", at_us=us(23_000), took_ms=100),
               row(23_300, "act/progress", id="o", status="done", kind="speech", what="say", at_us=us(23_300), took_ms=400)]
     text = "\n".join(meanwhile(sorted(beside, key=lambda one: one[0]), said[1], {}))
