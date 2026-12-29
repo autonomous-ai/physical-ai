@@ -1,4 +1,4 @@
-import io, os, tempfile, unittest
+import io, json, os, tempfile, unittest
 from contextlib import redirect_stdout
 
 import why_not_asked as w
@@ -26,9 +26,27 @@ class WhyNotAsked(unittest.TestCase):
                          + row("20:00:03", "x-line-3", 2, ago(9), 1, 8.6) + row("20:00:04", "x-line-4", 0, "never", 5, 6.0) + row("20:00:05", "x-line-5", 7, ago(0.3), 0, 0.4)
                          + row("20:00:06", "x-line-6", 1, ago(0.2), 0, 0.3, ", no answer yet"))
         self.assertIn("6 calls among others stood open to their end", text)
-        for k, count in (("a", 1), ("b", 1), ("c", 1), ("never", 1), ("-", 2)):
+        for k, count in (("a", 1), ("b or d", 1), ("c", 1), ("never", 1), ("-", 2)):
             self.assertIn(f"| {k} | {w.KINDS[k]} | {count} |", text)
         self.assertIn("| 20:00:03 | c | 2 | 9.0 | 1 | 8.6 | 3 of 9 | 0.4 |", text)
+
+    def test_an_answer_that_all_is_theirs_is_no_missing_one(self):
+        said = lambda at, line, until, words: {"t": "hearing/line", "at": at, "b": {"line": line, "since_name": True, "until_us": until, "words": words}}
+        answer = lambda at, line, until, theirs=None: {"t": "call/pause", "at": at, "b": {"line": line, "until_us": until, "finished": "yes" if theirs else "no", **({"theirs": theirs} if theirs else {})}}
+        rows = [said(1, "x-1", 10, "film film Hey Lamp what time"), answer(2, "x-1", 10, [2, 6]), said(1, "x-2", 10, "film Hey Lamp"),
+                said(1, "x-3", 10, "Hey Lamp"), answer(2, "x-3", 10, [0, 2]), said(3, "x-3", 20, "Hey Lamp and more film")]
+        journal = "".join(row("20:00:01", line, 1, "9.0 s before its end", 0, 9.0, ", no answer yet") for line in ("x-1", "x-2", "x-3"))
+        with tempfile.TemporaryDirectory() as folder:
+            for name, text in (("bus.jsonl", "".join(json.dumps(one) + "\n" for one in rows)), ):
+                with open(os.path.join(folder, name), "w") as out:
+                    out.write(text)
+            told = self.told(journal, "--bus", folder)
+            self.assertIn(f"| d | {w.KINDS['d']} | 1 |", told)
+            self.assertIn(f"| b | {w.KINDS['b']} | 2 |", told)
+            with open(os.path.join(folder, "bus.jsonl"), "w") as out:
+                out.write(json.dumps(rows[0]) + "\n")
+            with self.assertRaises(SystemExit):
+                self.told(journal, "--bus", folder)
 
     def test_only_some_minutes_and_none_proves_nothing(self):
         text = row("20:00:01", "x-line-1", 1, "5.0 s before its end", 0, 5.1)
