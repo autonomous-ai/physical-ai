@@ -14285,8 +14285,18 @@ async fn turns_in_which_it_thinks(
     line: &str,
     places: &[&'static str],
     until: u64,
-    mut at: impl FnMut(u64, Option<&str>, &mut Turn500),
+    at: impl FnMut(u64, Option<&str>, &mut Turn500),
 ) -> Vec<u64> {
+    turns_and_waits(line, places, until, at).await.0
+}
+
+/// The same, with what its journal says of the thoughts that waited.
+async fn turns_and_waits(
+    line: &str,
+    places: &[&'static str],
+    until: u64,
+    mut at: impl FnMut(u64, Option<&str>, &mut Turn500),
+) -> (Vec<u64>, Option<String>) {
     let quiet = "thought: a quiet room\nactions:\n";
     let first = match line.strip_prefix("attending") {
         Some(_) if line.contains("actions:") => format!("thought: x\n{line}"),
@@ -14327,7 +14337,7 @@ async fn turns_in_which_it_thinks(
             began.push(turn);
         }
     }
-    began
+    (began, stream.take_waits().told())
 }
 
 /// Its base turns at `speed`, in radians a second.
@@ -14865,4 +14875,53 @@ async fn a_line_of_theirs_doesnt_end_what_waits_for_room_and_a_stop_or_a_wait_do
             "{what}"
         );
     }
+}
+
+/// Its journal says how often a thought waited, behind what, what ended it and for how long: with no wait at all, or none that a picture ended, the
+/// piece doesn't work, whatever else is right (Quiet, Bus and Reviewer 5 on #13165).
+#[tokio::test]
+async fn the_journal_says_how_its_waits_ended() {
+    let sent = |now: &mut Turn500, turn: u64, to: bool| {
+        now.fresh.sent = vec![(turn * 500_000 - 100_000, to.then_some(7))];
+    };
+    let (named, middle) = ("attending: thing, the mug", r#"{"x": 520, "y": 500}"#);
+    let (_, told) = turns_and_waits("look: desk", &[], 8, |turn, act, now| {
+        if turn == 7 {
+            now.fresh.did = ended(act.unwrap(), 3_350_000, "did");
+            now.view.head = Some((turn * 500_000, vec![]));
+        }
+    })
+    .await;
+    assert_eq!(
+        told.as_deref(),
+        Some(
+            "behind an act of its own 1 (a picture ended 1, the head sent elsewhere 0, no body heard 0, else 0; the longest 2500 ms)"
+        )
+    );
+    type Case = (&'static str, fn(u64, &mut Turn500));
+    let cases: [Case; 4] = [
+        ("a picture ended 1,", |_, _| {}),
+        ("the head sent elsewhere 1,", |turn, now| {
+            now.turns = Some(turn >= 4);
+            if turn >= 5 {
+                now.fresh.sent = vec![(turn * 500_000 - 100_000, None)];
+            }
+        }),
+        ("no body heard 1,", |_, now| now.turns = None),
+        ("else 1;", |turn, now| now.fresh.new = turn == 4),
+    ];
+    for (says, happens) in cases {
+        let (_, told) = turns_and_waits(named, &[middle], 7, |turn, _, now| {
+            sent(now, turn, turn >= 4);
+            happens(turn, now);
+        })
+        .await;
+        let told = told.unwrap_or_default();
+        assert!(
+            told.starts_with("behind a thing it named 1 (") && told.contains(says),
+            "{says}: {told}"
+        );
+    }
+    let (_, told) = turns_and_waits("light: warm {\"seconds\": 60}", &[], 4, |_, _, _| {}).await;
+    assert_eq!(told, None);
 }

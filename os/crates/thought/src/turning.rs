@@ -66,6 +66,53 @@ impl Aim {
     }
 }
 
+/// How a thought of the clock's that waited for the head came to begin after all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum End {
+    /// A picture showed where it looks.
+    Picture,
+    /// The head was sent to no thing: a face or a call has it.
+    Elsewhere,
+    /// No body was heard, so nobody could say when it stands.
+    NoBody,
+    /// Something happened, somebody needed it, or no picture was to be had.
+    Else,
+}
+
+/// The waits since they were last told, for the journal: that there are any at all no share of right thoughts would show (Quiet, Bus and Reviewer 5 on
+/// #13165). Counts and times alone.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Waits {
+    /// Behind an act of its own and behind a thing it named, each by its [`End`].
+    ended: [[u32; 4]; 2],
+    /// The longest of each, in ms.
+    longest_ms: [u64; 2],
+}
+
+impl Waits {
+    pub(crate) fn ends(&mut self, thing: bool, end: End, waited_us: u64) {
+        let of = usize::from(thing);
+        self.ended[of][end as usize] += 1;
+        self.longest_ms[of] = self.longest_ms[of].max(waited_us / 1_000);
+    }
+
+    /// One line, or none where nothing waited.
+    pub fn told(&self) -> Option<String> {
+        let parts = ["an act of its own", "a thing it named"];
+        let told = parts.iter().zip(&self.ended).zip(self.longest_ms);
+        let told: Vec<String> = told
+            .filter(|((_, ended), _)| ended.iter().any(|n| *n > 0))
+            .map(|((behind, [picture, elsewhere, no_body, other]), longest_ms)| {
+                format!(
+                    "behind {behind} {} (a picture ended {picture}, the head sent elsewhere {elsewhere}, no body heard {no_body}, else {other}; the longest {longest_ms} ms)",
+                    picture + elsewhere + no_body + other
+                )
+            })
+            .collect();
+        (!told.is_empty()).then(|| told.join("; "))
+    }
+}
+
 /// The way to a thing it has just named and found.
 struct Way {
     /// When it was found, and then when the head was sent.
@@ -87,6 +134,8 @@ pub(crate) struct Turning {
     /// When the newest of them ended.
     ended_us: Option<u64>,
     way: Option<Way>,
+    /// How the last wait ended.
+    end: Option<End>,
     /// The look at a thing the head was last sent on. It counts pictures: a newer one of the same thing has another number.
     look: Option<u32>,
     /// Whether anybody ever said where the head is sent.
@@ -164,7 +213,7 @@ impl Turning {
                 }
                 // Somebody's face or a call has the head now, or had it all along.
                 None if way.sent || way.to_none > 0 && *said_us > way.since_us => {
-                    self.way = None;
+                    (self.way, self.end) = (None, Some(End::Elsewhere));
                 }
                 // Said before the thing was found, it tells nothing (Bus on #13165).
                 None if *said_us <= way.since_us => {}
@@ -172,9 +221,9 @@ impl Turning {
                 Some(_) => way.to_none = 0,
             }
         }
-        if view.stands.is_none() {
+        if view.stands.is_none() && self.way.is_some() {
             // With no body heard nobody can tell when it stands.
-            self.way = None;
+            (self.way, self.end) = (None, Some(End::NoBody));
         }
         if let Some(way) = self.way.as_mut().filter(|_| !self.acts.is_empty()) {
             way.free_us = now_us;
@@ -196,12 +245,24 @@ impl Turning {
             let left =
                 way.leaves.is_none() || now_us.saturating_sub(way.free_us) >= SETTLE_AT_MOST_US;
             if left && taken_us > way.since_us && taken_us >= still_us {
-                self.way = None;
+                (self.way, self.end) = (None, Some(End::Picture));
             }
         }
-        if newest.is_some_and(|(at_us, _)| Some(at_us) >= self.ended_us) {
-            self.ended_us = None;
+        if self.ended_us.is_some() && newest.is_some_and(|(at_us, _)| Some(at_us) >= self.ended_us)
+        {
+            (self.ended_us, self.end) = (None, Some(End::Picture));
         }
+    }
+
+    /// Whether it is a thing it named that it is on the way to.
+    pub fn is_for_a_thing(&self) -> bool {
+        self.way.is_some()
+    }
+
+    /// How the wait that is over ended. One that isn't was cut short by something else.
+    pub fn ended(&self) -> End {
+        let over = self.end.filter(|_| !self.is_away());
+        over.unwrap_or(End::Else)
     }
 
     /// Whether no picture shows yet where it looks.

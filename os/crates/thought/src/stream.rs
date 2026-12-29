@@ -2200,6 +2200,9 @@ pub struct Stream {
     names_anew: bool,
     /// Whether its head is still on the way ([`crate::turning`]).
     turning: crate::turning::Turning,
+    /// Since when a thought of the clock's waits for that, and whether for a thing it named; and those that did.
+    held: Option<(u64, bool)>,
+    waits: crate::turning::Waits,
     /// The model asked whether a skill fits: its own, thinking first ([`Self::picking_with`]).
     picks: Arc<dyn Model>,
     /// The skills that are on, and what memory gives of the day, told beside them.
@@ -2489,6 +2492,8 @@ impl Stream {
             finding: None,
             names_anew: false,
             turning: crate::turning::Turning::default(),
+            held: None,
+            waits: crate::turning::Waits::default(),
             skills: (Vec::new(), String::new()),
             skills_run: String::new(),
             asked_skill: std::collections::HashMap::new(),
@@ -3112,6 +3117,11 @@ impl Stream {
     /// c7989143620). Counts only, never a picture.
     pub fn take_seen_counts(&mut self) -> (u64, u64) {
         std::mem::take(&mut self.seen_counts)
+    }
+
+    /// The thoughts that waited until they had seen where its head turned to, since the last time these were taken.
+    pub fn take_waits(&mut self) -> crate::turning::Waits {
+        std::mem::take(&mut self.waits)
     }
 
     pub fn stepping(&self) -> bool {
@@ -6416,15 +6426,26 @@ impl Stream {
             let cause = if changed || self.pending || self.stirred && due {
                 Some(Cause::Change)
             } else {
-                (due && !self.awaits_a_start(view)
-                    && !self.rests(view, now_us)
-                    && !self.waits_to_see(view, now_us))
-                .then_some(Cause::Clock)
+                let clock = due && !self.awaits_a_start(view) && !self.rests(view, now_us);
+                let waits = clock && self.waits_to_see(view, now_us);
+                if waits {
+                    let thing = self.asks_where() || self.turning.is_for_a_thing();
+                    self.held.get_or_insert((now_us, false)).1 |= thing;
+                }
+                (clock && !waits).then_some(Cause::Clock)
             };
             match cause {
                 Some(_) if self.waits_for_larger(view, now_us) => self.pending |= changed,
                 Some(cause) => {
                     self.larger = None;
+                    if let Some((since_us, thing)) = self.held.take() {
+                        let end = match cause {
+                            Cause::Clock => self.turning.ended(),
+                            Cause::Change => crate::turning::End::Else,
+                        };
+                        let waited_us = now_us.saturating_sub(since_us);
+                        self.waits.ends(thing, end, waited_us);
+                    }
                     self.begin(cause, view, now_us);
                 }
                 None => self.larger = None,
@@ -6440,9 +6461,14 @@ impl Stream {
             && self.look_failed_us.is_none()
             && self.wants_picture(now_us)
             && view.now.eyes_shut.is_none();
-        let asks_where = self.names_anew && self.finding.is_some();
+        let asks_where = self.asks_where();
         let nothing_new = !view.needs_it_now() && !self.weigh.is_due();
         pictures && nothing_new && (asks_where || self.turning.is_away())
+    }
+
+    /// Whether the thing it has just named is still looked for.
+    fn asks_where(&self) -> bool {
+        self.names_anew && self.finding.is_some()
     }
 
     /// Whether the thought that begins now is asked what it wants to do. While somebody waits for it always, and to wake somebody who hasn't

@@ -907,6 +907,8 @@ It never waits for a picture that can't come: with the eyes shut, while pictures
 head. And nothing waits that somebody needs now, with a hand on the lamp, in need or owed an answer: whatever begins a thought begins it at once, and so does something new to weigh. In an open talk it waits as anywhere
 else: what is said there begins a thought as it comes. What people say to each other
 begins none by itself, and goes with the next one, as ever. *Not in it:* a thing it goes on looking at and that has been moved.
+Once a minute its journal says how many waited, behind an act of its own and behind a thing it named, what ended them (a picture, the head sent elsewhere, no body heard, anything else) and
+the longest (`turning::Waits`). None ended by a picture means that it doesn't work: on 30 December a fault of the clocks would have looked just like that, with every test green.
 
 **Sent to sleep, it doesn't think on by the clock** (`Stream::rests`, the PM's on #13006, 27 Dec). With its eyes and ears shut
 because somebody told it to sleep (`gate/senses`, `why: "put_to_sleep"`), nothing in the room is new to it, and each step
