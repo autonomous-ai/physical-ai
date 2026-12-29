@@ -3101,9 +3101,11 @@ impl Mind {
             // goes. Words of a round before were of what it did then ("Let me see").
             let was_looking = looks;
             if looks {
-                // So had it said what it does only now. What failed, or is to be asked first, it still tells.
-                looks = (calls.iter().zip(&results))
-                    .all(|(call, result)| undone::is_done(call, result));
+                // So had it said what it does only now. What failed, or is to be asked first, it still tells, and all of it
+                // where it had said nothing: a forget was carried out, and nobody heard of it (29 Dec, #13122).
+                looks = !answer.text.trim().is_empty()
+                    && (calls.iter().zip(&results))
+                        .all(|(call, result)| undone::is_done(call, result));
                 looked = !looks;
                 if looked {
                     self.held.looked_back(&line.line);
