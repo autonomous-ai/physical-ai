@@ -1643,6 +1643,22 @@ fn an_older_line_settled_later_takes_no_newer_ones_place() {
     assert_eq!(room.desk.answers(), Some(("l-3", true)));
 }
 
+/// A call by the name's sound that is taken back while they still speak: from then on the lamp listens to nobody, and what it has to say of its
+/// own waits for that line as for any talk among people.
+#[test]
+fn a_call_taken_back_in_an_open_line_is_listened_to_no_longer() {
+    let mut room = Room::new();
+    room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+    room.desk.judged(&early("l-1"));
+    assert_eq!(room.desk.state(), Voice::Listening);
+    room.desk.judged(&CallVerdict {
+        settled: false,
+        ..verdict("l-1", false)
+    });
+    assert_eq!(room.desk.state(), Voice::Resting);
+    assert_eq!(room.desk.answers(), None);
+}
+
 /// What is due or was looked up, asked while somebody speaks, in each order it can come beside their verdict (Arena on
 /// #12992): for nobody, it is said at once; for the lamp, their answer is heard first, and this isn't heard before it.
 #[test]

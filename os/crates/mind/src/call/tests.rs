@@ -3094,6 +3094,37 @@ fn a_line_that_only_seemed_for_the_lamp_loses_its_light_when_the_judge_knows() {
     assert!(!told.seems_for_it && !told.called.open);
 }
 
+/// Told as a call by the name's sound, and at a pause its words haven't the name and the judge has them for somebody else: that is said there,
+/// or the lamp would take itself for spoken to until the line is over, 5 and 11 seconds among people (Stage on #13080, 29 Dec). Before the judge
+/// has said it nothing is taken back, and a line for the lamp is let go at no time. With its name in a later pause it is a call again.
+#[test]
+fn a_call_by_the_sound_alone_is_taken_back_as_soon_as_it_is_for_somebody_else() {
+    for (answer, others) in [(Answer::NotForIt, true), (Answer::ForTheLamp, false)] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        call.heard(0.97, 100 * S, 0);
+        assert_eq!(why(&mut call, 101 * S), Some(CalledWhy::Name));
+        at_a_pause(&mut call, "l-1", "The left one, Ann,", 102 * S);
+        assert_eq!(asked_at_pauses(&mut call, 102 * S), [(102 * S, true)]);
+        assert_eq!(
+            take(&mut call, 102 * S + 1),
+            [],
+            "the judge hasn't said it yet"
+        );
+        assert!(call.answered_at_a_pause("l-1", 102 * S, answer));
+        let news = call.to_others("l-1", 102 * S, others, 102 * S + 2);
+        assert_eq!(news.is_some(), others);
+        let told = Vec::from_iter(
+            take(&mut call, 102 * S + 3)
+                .iter()
+                .map(|one| one.called.open),
+        );
+        assert_eq!(told, if others { vec![false] } else { vec![] });
+        at_a_pause(&mut call, "l-1", "The left one, Ann, hey Lamp,", 104 * S);
+        assert_eq!(why(&mut call, 104 * S), Some(CalledWhy::Name), "{answer:?}");
+    }
+}
+
 /// Whether they have finished matters only of a line that may be for the lamp. One that is nobody's is held open by no
 /// "no", whichever of the two answers comes first, and nobody is asked about it again.
 #[test]
