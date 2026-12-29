@@ -321,7 +321,8 @@ struct Line {
     /// What the model said of it, once asked.
     answer: Option<Answer>,
     said_to: Option<pai_msgs::SaidTo>,
-    /// It was told as a call by the name's sound, and its words didn't bear that out. The lamp still takes itself for spoken to.
+    /// It was told as a call by the name's sound, and its words didn't bear that out. The lamp takes itself for spoken to until that is told:
+    /// once the judge has said at a pause that it isn't for it, whoever it is for, or when the line is settled.
     taken_back: bool,
     /// Its words so far were said to somebody else, as was told last ([`Call::to_others`]).
     to_others: bool,
@@ -924,12 +925,11 @@ impl Call {
     }
 
     /// It is said now that the line at `index` was for others, or that it wasn't after all. The judge knows better than what
-    /// its first words seemed: one that seemed for the lamp is told anew, and so its light goes, or comes back. So is one that had been told as a
-    /// call by the name's sound: nobody is listened to any longer who talks to somebody else.
+    /// its first words seemed: one that seemed for the lamp is told anew, and so its light goes, or comes back.
     fn is_to_others(&mut self, index: usize, others: bool, now_us: u64) {
         let line = &mut self.lines[index];
         line.to_others = others;
-        if (line.seems || line.taken_back) && !line.judged && !line.calls() {
+        if line.seems && !line.judged && !line.calls() {
             self.more.push(verdict_on(line, false, now_us));
         }
     }
@@ -2050,6 +2050,14 @@ impl Call {
             self.asks_by_the_model(index, now_us);
         }
         let mut verdicts = std::mem::take(&mut self.more);
+        for line in &mut self.lines {
+            let no = |pause: &Pause| pause.to == ToWhom::Said(Answer::NotForIt);
+            let open = !line.heard && !line.judged && line.called.is_none();
+            if line.taken_back && open && line.pause.as_ref().is_some_and(no) {
+                line.taken_back = false;
+                verdicts.push(verdict_on(line, false, now_us));
+            }
+        }
         for index in 0..self.lines.len() {
             let line = &self.lines[index];
             if line.judged {

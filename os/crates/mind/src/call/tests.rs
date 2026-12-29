@@ -3112,8 +3112,6 @@ fn a_call_by_the_sound_alone_is_taken_back_as_soon_as_it_is_for_somebody_else() 
             "the judge hasn't said it yet"
         );
         assert!(call.answered_at_a_pause("l-1", 102 * S, answer));
-        let news = call.to_others("l-1", 102 * S, others, 102 * S + 2);
-        assert_eq!(news.is_some(), others);
         let told = Vec::from_iter(
             take(&mut call, 102 * S + 3)
                 .iter()
@@ -3122,6 +3120,34 @@ fn a_call_by_the_sound_alone_is_taken_back_as_soon_as_it_is_for_somebody_else() 
         assert_eq!(told, if others { vec![false] } else { vec![] });
         at_a_pause(&mut call, "l-1", "The left one, Ann, hey Lamp,", 104 * S);
         assert_eq!(why(&mut call, 104 * S), Some(CalledWhy::Name), "{answer:?}");
+    }
+}
+
+/// Somebody has talked for a while to somebody else, as the judge has said, and then something sounds like the lamp's name: that call is taken
+/// back as well, and once for each time it called (Quiet on #13080, 29 Dec). To nobody, or the lamp's own voice, is as much a no.
+#[test]
+fn a_call_in_the_middle_of_others_talk_is_taken_back_too() {
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    at_a_pause(&mut call, "l-1", "The left one,", 101 * S);
+    assert_eq!(asked_at_pauses(&mut call, 101 * S), [(101 * S, true)]);
+    assert!(call.answered_at_a_pause("l-1", 101 * S, Answer::NotForIt));
+    assert!(call.to_others("l-1", 101 * S, true, 101 * S + 1).is_some());
+    assert_eq!(take(&mut call, 101 * S + 2), [], "it had called nobody");
+    let turns = [
+        (103, 0.95, "The left one, no, the other,"),
+        (106, 0.97, "The left one, no, the other, there,"),
+    ];
+    for (at, score, words) in turns {
+        call.heard(score, at * S - 500 * MS, 0);
+        assert_eq!(why(&mut call, at * S - 400 * MS), Some(CalledWhy::Name));
+        at_a_pause(&mut call, "l-1", words, at * S);
+        assert_eq!(asked_at_pauses(&mut call, at * S), [(at * S, true)]);
+        assert!(call.answered_at_a_pause("l-1", at * S, Answer::NotForIt));
+        let told = take(&mut call, at * S + 1);
+        assert_eq!(told.len(), 1, "{words}");
+        assert!(!told[0].called.open && told[0].kind.is_none());
+        assert_eq!(take(&mut call, at * S + 2), [], "told once");
     }
 }
 
