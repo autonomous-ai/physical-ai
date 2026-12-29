@@ -8,7 +8,10 @@
       "say": "seeing: someone at the desk\nlistening: a knock\nthe people: one, alone\nthe mood: playful\nawareness: something knocked\nthought: that woke the cat in me\nhabits: nothing\naction selection: play the cat\nlearning: nothing\nactions:\n- task: be a cat waking up {\"skill\": \"act-it-out\"}"
     },
     {
-      "when": "work of yours under way",
+      "when": ": sudden_sound",
+      "holds": [
+        "work of yours under way"
+      ],
       "first_ms": 300,
       "every_ms": 5,
       "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: playful\nawareness: nothing new\nthought: that woke the cat in me\nhabits: nothing\naction selection: play the cat\nlearning: nothing\nactions:\n- task: be a cat waking up {\"skill\": \"act-it-out\"}"
