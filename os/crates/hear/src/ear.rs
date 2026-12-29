@@ -1294,11 +1294,9 @@ impl Ear {
     fn reads_by_itself(
         &mut self,
         hearing: u64,
-        mut sound: Vec<i16>,
+        sound: Vec<i16>,
         tell: impl FnOnce(Read) -> Heard + Send + 'static,
     ) {
-        // A reader makes the last word of what is cut off behind it: it has the quiet that a line has before it.
-        sound.resize(sound.len() + LEAD * BLOCK, 0);
         let (tells, (_, service)) = (self.tells.clone(), self.reader());
         let line = format!("name-{hearing}");
         let of = line.clone();

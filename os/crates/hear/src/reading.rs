@@ -8,6 +8,7 @@ use crate::{
     line::Read,
     since_name::{Followed, SinceName},
     stream::{Said, Service, Stream},
+    turn::{BLOCK, LEAD},
     whole::{OfTwo, Whole},
     words::{COVERED, Word, Words},
 };
@@ -599,12 +600,16 @@ pub async fn whole_read(whole: &Whole, sound: &[i16]) -> ReadWhole {
 
 /// The words of a short piece of `sound` by a live reader that is given all of it at once. `Failed` when it hasn't said in
 /// the time that last words are waited for.
+///
+/// Such a piece ends in the middle of speech, and a reader makes the last word of what is cut off there: "Hey" was "Wait." in 9 of 120
+/// (hear-m2 on #13080, 29 Dec). So it has the quiet behind it that a line has before it.
 pub async fn read_at_once(service: &Service, sound: &[i16]) -> Read {
     let by = Instant::now() + LAST_WORDS;
     let Ok(Ok(mut live)) = timeout_at(by, Stream::open(service)).await else {
         return Read::Failed;
     };
-    if !live.start_with(sound) {
+    let sound = [sound, &[0; LEAD * BLOCK]].concat();
+    if !live.start_with(&sound) {
         return Read::Failed;
     }
     let mut words = Words::default();

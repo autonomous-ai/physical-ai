@@ -93,6 +93,9 @@ const ICE_CREAM: u8 = 9;
 /// "words" as everything, but asked at a pause it takes as long as the real one.
 const TAKES_ITS_TIME: u8 = 23;
 
+/// "words" as everything, and "Wait." where the sound is cut off in it, as the room's own reader makes one of half a "Hey Lamp".
+const CUT_OFF: u8 = 13;
+
 /// The word a loud block of this byte is part of, for voices that are told apart by their words: one each half second.
 fn word_of(byte: u8) -> Option<&'static str> {
     match byte {
@@ -271,6 +274,7 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, s
                         // With the 300 ms before it and the pause after it, a knock is shorter.
                         let all_from = |one: u8| speech.iter().all(|byte| *byte == one);
                         let words = match to - from > 0.6 {
+                            true if all.ends_with(&[CUT_OFF]) => "Wait.",
                             true if all_from(OVER_ITS_VOICE) => "words over its voice",
                             true if all_from(A_CHAIR) && to - from > 3.0 => "",
                             true if all_from(ITS_NAME) => "Hey Lamp, what now?",
@@ -2078,7 +2082,7 @@ fn the_sound_around_a_stop_word_is_read_for_that_word_alone() {
                 sequence,
             };
             sequence += 1;
-            let block = head.block(&[1; 640]).unwrap();
+            let block = head.block(&[CUT_OFF; 640]).unwrap();
             let at_us = room.clock.unwrap();
             over.publish_bytes(at_us, Audio::ENCODING, &block).unwrap();
         }
@@ -2102,7 +2106,7 @@ fn the_sound_around_a_stop_word_is_read_for_that_word_alone() {
         story(&mut room, 3_000, own);
         let word_us = room.clock.unwrap() - late_us;
         stop(word_us, true);
-        // The room's reader has it first, in its own words.
+        // The room's reader has it first, in its own words. They speak on, and it makes no other word of where the piece ends.
         let first = word(3_000).expect("the first reading");
         assert_eq!((first.word_us, first.first), (word_us, true));
         assert_eq!(first.words.as_deref(), Some("words"));
