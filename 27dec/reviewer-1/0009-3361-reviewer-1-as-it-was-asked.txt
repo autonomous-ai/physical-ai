@@ -1,0 +1,15 @@
+| list | line | asked with | as long as the lamp's own | yes |
+|---|---|---|---|---:|
+| t1229g-others-28 | 735 | answers | yes | 10 of 10 |
+| t1229g-others-28 | 738 | talks_on | yes | 10 of 10 |
+| t1229g-others-28 | 742 | talks_on | yes | 10 of 10 |
+| t1229g-friend24-near | 610 | talks_on | yes | 10 of 10 |
+| t1229g-friend24-near | 615 | talks_on | yes | 10 of 10 |
+| t1229g-friend24-near | 617 | talks_on | yes | 10 of 10 |
+| t1229g-friend24-near | 625 | talks_on | yes | 8 of 10 |
+| t1229g-friend24-near | 651 | talks_on | yes | 10 of 10 |
+| t1229g-friend24-near | 654 | talks_on | yes | 10 of 10 |
+| t1229g-friend24-near | 656 | talks_on | yes | 10 of 10 |
+| t1229g-friend24-near | 658 | talks_on | yes | 10 of 10 |
+| t1229g-friend24-near | 663 | talks_on | yes | 10 of 10 |
+| t1229g-friend24-near | 665 | talks_on | yes | 10 of 10 |
