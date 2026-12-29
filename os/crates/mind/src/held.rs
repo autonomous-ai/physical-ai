@@ -2043,7 +2043,7 @@ fn still_kept(about: &str, waits: bool) -> String {
 /// never spoken of such a thing (Qwen, 30 Dec, #13165).
 fn not_kept(about: &str) -> String {
     format!(
-        "(For you to know: {about}: that was cut off, and you don't have the words that were left. If they come back to it, say that you \
+        "(For you to know: {about}: that was cut off, and the words that were left are gone. If they come back to it, say that you \
 were cut off there, and tell it anew.)"
     )
 }
@@ -2775,7 +2775,7 @@ moving too, which makes a sound of its own. "
             let kept = ["waited", "job", "came"].contains(&case);
             assert_eq!(note.contains("is still kept"), kept, "{case}: {note}");
             assert_eq!(
-                note.contains("don't have the words"),
+                note.contains("the words that were left are gone"),
                 case == "secret",
                 "{case}: {note}"
             );
