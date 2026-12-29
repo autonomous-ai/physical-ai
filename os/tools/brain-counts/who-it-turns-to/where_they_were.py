@@ -67,11 +67,12 @@ def near(face):
 
 
 def stands(body):
-    """What of somebody is in the picture, by the points it is sure of, as `head_of` in `pai-attention` reckons it: where their head must be, and how large. None where no point is sure."""
+    """What of somebody is in the picture, by the points it is sure of, as `head_of` in `pai-attention` reckons it: where their head must be, and how large. A body of which neither head nor shoulders are sure is a part of one."""
     points = body.get("keypoints") or []
     head, shoulders = [one for one in points[:5] if one["score"] >= SURE], [one for one in points[5:7] if one["score"] >= SURE]
     if len(shoulders) < 2:
-        return PART if head or shoulders else None
+        # The eyes told of a body, by whatever points: that isn't nobody (Learn on #13080, 29 Dec).
+        return PART
     left, right = shoulders
     wide = math.hypot((left["x"] - right["x"]) * 4 / 3, left["y"] - right["y"])
     if wide * 0.5 < NEAR:
@@ -261,6 +262,8 @@ def test():
         return {"score": 0.8, "keypoints": points + [{"x": 0.5, "y": 0.9, "score": 0.1}] * 10}
     # Learn's cases (#13080, 29 Dec): size, the upper edge, one against eight, a picture told late, and none at all.
     assert [stands(person(0.20)), stands(person(0.12, apart=0.18)), stands(person(0.26)), stands(person(0.7)), stands(person(0.6, head=0.9)), stands(person(0.2, apart=0.1))] == [ABOVE, SMALL, EDGE, NONE, HEAD, FAR]
+    legs = {"score": 0.5, "keypoints": [{"x": 0.5, "y": 0.5, "score": 0.1}] * 7 + [{"x": 0.5, "y": 0.8, "score": 0.8}] * 10}
+    assert stands(legs) == PART and body_of([[stands(legs)], []]) == PART
     assert body_of([[FAR]] * 8) == FAR and body_of([[FAR], []]) == FAR, "somebody far off is not nobody"
     assert body_of([[ABOVE], [ABOVE]]) == ABOVE and body_of([[ABOVE], [ABOVE], []]) == SOME and body_of([[ABOVE]] + [[HEAD]] * 8) == MIXED and body_of([[], [None]]) == EMPTY and body_of([]) == UNLOOKED and body_of([[HEAD, PART]]) == HEAD
 
