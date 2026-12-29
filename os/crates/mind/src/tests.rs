@@ -22484,6 +22484,38 @@ async fn a_call_whose_words_did_not_come_is_the_models_to_answer() {
     assert_eq!(lamp.asks_after_a_while().await, 0);
 }
 
+/// "Stop.", 10 s after "remind me in a minute to stretch": it chose to stay quiet, and the look back then took the reminder away without a
+/// word (the lamp, 30 Dec). Who chooses silence has left nothing undone. An answer that brought nothing at all has chosen nothing, and one
+/// that did something may be half done: both look back as before.
+#[tokio::test]
+async fn whoever_chooses_silence_does_nothing_behind_it() {
+    let off = || json!({"text": "stretch"});
+    for (first, looks) in [
+        (Turn::says(&["[quiet]"]), false),
+        (Turn::says(&[]), true),
+        (
+            Turn::says(&["[quiet]"]).calling("light", json!({"to": "off"})),
+            true,
+        ),
+    ] {
+        let silent = first.calls.is_empty();
+        let mut turns = vec![first];
+        if !silent {
+            turns.push(Turn::says(&["[quiet]"]));
+        }
+        turns.push((Turn::says(&["nothing"]).undone()).calling("cancel_reminder", off()));
+        turns.push(Turn::says(&[]));
+        let stage = Stage {
+            settings: vec![json!({"name": "light"}), json!({"name": "cancel_reminder"})],
+            ..Stage::default()
+        };
+        let (mind, _, _, stage) = acting(turns, stage.answering(ACT_CALL, Ok(json!({"ok": true}))));
+        hear(&mind, line("l-1", "stop")).await;
+        let asked = format!("{:?}", stage.asked());
+        assert_eq!(asked.contains("cancel_reminder"), looks, "{asked}");
+    }
+}
+
 /// The model may leave a call with no words at a look: nothing is said, and the turn is ended.
 #[tokio::test]
 async fn a_call_whose_words_did_not_come_may_be_left_quiet() {
