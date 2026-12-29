@@ -646,3 +646,76 @@ fn asleep_the_rooms_sound_goes_to_the_name_listener_alone() {
         health.is_some_and(|says| String::from_utf8_lossy(&says.payload).contains("closed"))
     });
 }
+
+/// `pai-stop` is given what the microphone heard and what was played beside it, as they were kept, and hears "not that sound" of
+/// what isn't there. What it asks wrongly is refused too, and the next ask is answered.
+#[test]
+fn whoever_looks_again_is_given_both_sounds() {
+    use pai_bus::service::{Caller, Client};
+    let root = std::env::temp_dir().join(format!("snd-{}-pair", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let bus = Bus::new(&root).unwrap().boot_id(Some("pair"));
+    let (service, of) = (sound_pair::SERVICE, sound_pair::TYPE);
+    let asker = sound_pair::CALLERS[0];
+    let caller = Caller {
+        uid: 0,
+        pid: 1,
+        unit: Some(asker.unit.into()),
+    };
+    let callers = [Writer::new(asker.unit, "root")];
+    let asks = Server::bind_private_for_test(&bus, service, of, NAME, &callers, caller).unwrap();
+    let (pairs, over) = (Pairs::default(), AtomicBool::new(false));
+    for n in 1..=420_u64 {
+        let of = |by: i16| n as i16 * by;
+        pairs.keep(
+            n * 10_000,
+            &[of(1); CAPTURE_SAMPLES],
+            &[of(-2); RENDER_SAMPLES],
+        );
+    }
+    thread::scope(|scope| {
+        scope.spawn(|| gives_pairs(asks, &pairs, &over));
+        let mut client = Client::new_private(&bus, service, of, "stop").unwrap();
+        let mut ask = |id: &str, body: serde_json::Value| {
+            let within = Duration::from_secs(5);
+            client.call_attached(id, &body, None, sound_pair::BYTES, within)
+        };
+        let until = |until_us: u64| serde_json::json!(sound_pair::SoundPair { until_us });
+        let (said, both) = ask("a", until(4_100_000)).unwrap();
+        assert_eq!(said, until(4_100_000));
+        let (heard, played) = sound_pair::both(&both.unwrap()).unwrap();
+        assert_eq!((heard[0], *heard.last().unwrap()), (11, 410));
+        assert_eq!((played[0], *played.last().unwrap()), (-22, -820));
+        let none = ask("b", until(4_105_000)).unwrap_err();
+        assert!(none.to_string().contains(sound_pair::NONE), "{none}");
+        assert!(ask("c", serde_json::json!({"since_us": 1})).is_err());
+        assert!(ask("d", until(4_200_000)).is_ok());
+        pairs.forget();
+        assert!(ask("e", until(4_200_000)).is_err(), "the senses shut");
+        over.store(true, Ordering::Relaxed);
+    });
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Where the ask for both sounds can't begin, as in a folder that is somebody else's, the lamp hears and speaks as ever.
+#[test]
+fn without_the_ask_for_both_sounds_it_still_hears_and_speaks() {
+    let mut lamp = Lamp::new("nopair");
+    // No folder can be made where a file is.
+    let place = sound_pair::SERVICE.split('/').next().unwrap();
+    std::fs::write(lamp.root.join(place), b"").unwrap();
+    lamp.start();
+    lamp.gate(true);
+    until("the microphone opens", || lamp.microphone.counts().1 == 1);
+    until("it hears", || {
+        lamp.gate(true);
+        lamp.microphone.push(&[9; CAPTURE_SAMPLES]);
+        thread::sleep(Duration::from_millis(5));
+        lamp.sound.recv(Duration::ZERO).unwrap().is_some()
+    });
+    let words = talk(2_400);
+    lamp.play(Some("a"), 0, &words, true, false);
+    let told = lamp.ended("a");
+    assert_eq!(told.last().unwrap().ended, Some(PlayedEnd::Whole));
+    assert!(lamp.bus.root().join(place).is_file());
+}
