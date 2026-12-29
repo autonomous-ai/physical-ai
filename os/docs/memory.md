@@ -3067,7 +3067,10 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     an observation the exchanges it was taken from: one step back, never
     what those were shown (#2003), and never what else derives from those
     exchanges, such as a kept thing remembered in the same conversation
-    (#3113).
+    (#3113). Forgetting an exchange itself (by id, `forget_last`,
+    `exchanges_forget`) takes a kept thing remembered only from what goes;
+    one with another live source, such as its own request line, stays
+    (#13092).
   - **A bare "forget that" asks which before a guessed id** (#3504,
     Friday's N1; with the Days memory, which a `source_id` needs;
     both voice routes and texts). On lamp-06c1

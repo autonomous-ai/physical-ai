@@ -1383,10 +1383,25 @@ descendants are walked from the target and its versions only, and the
 evidence joins after. One exchange can be the evidence of a noticed colour
 and a source of a wedding kept in the same
 conversation; forgetting either leaves the other, its link to the removed
-exchange going by the foreign key, as on expiry. No forget's walk takes a
-kept thing that isn't the target or its version, so a forgotten exchange
-leaves the kept things remembered from it. `forget_all` is unchanged: it
-removes every entry of the person's.
+exchange going by the foreign key, as on expiry. A forget's walk
+(`descendants`) takes a kept thing that isn't the target or its version
+only when every `sources` row it has left points at a row going (#13092
+finding 3, the MEMORY row's "nothing of it is left"): forgetting an
+exchange by id, by `exchanges_forget` or `forget_last` takes the kept thing
+remembered only from it. One with any other live source stays, such as
+another exchange of its conversation that isn't forgotten (with `PAI_MEMORY_FORGET_ALL` a kept thing's sources are its
+conversation's exchanges, so one exchange never takes every kept thing said
+in it, #3113); so does one that a live exchange cites (its own request
+line, written after it with it as a source, or a line it was said again in,
+#4753); so does one with no source left, and a correction (a kept
+thing that replaced another: what is right now, #13109). In a forget by words
+(`exchanges_forget`, the room's `forget_about`) such a kept thing goes only
+when it carries the words too: the list a struck-off line made, without them,
+stays. The evidence of a named
+target joins after the walk and takes no kept thing this way, and the
+wordless rule (#8031) and a forget by words' older versions only (#13109)
+are unchanged. `forget_all` is unchanged: it removes every entry of the
+person's.
 When the target is a raw exchange, unrelated ancestors are retained. No historical version is
 reactivated after deletion.
 
@@ -2109,7 +2124,8 @@ from the talk about it. After the kept things, the voice now sends
 key words): each of that known person's own exchanges whose
 heard and said words have every key word of a subject (lower case, without
 accents, as singulars) is forgotten as a `forget {id}` of an exchange is,
-with what derives from it (its talk notes), never a kept thing (#3113):
+with what derives from it (its talk notes) and a kept thing made only from
+what goes (#13092), never one with another live source (#3113):
 `{ok:true,removed}`, the count of exchanges. All of them go in one
 transaction, each in turn as its own forget would: one commit, so a forget
 after a long talk answers in time (lamp-06c1, 21 Nov: ~101 matching turns
