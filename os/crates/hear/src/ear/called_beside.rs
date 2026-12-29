@@ -12,6 +12,7 @@ use crate::{
     words::{COVERED, Word},
 };
 use pai_msgs::{CallPause, Finished, NameHeard, NameInLine, WhoseVoice};
+use std::time::Instant;
 
 /// One time the lamp's name was heard in the open line.
 pub(super) struct Called {
@@ -91,6 +92,40 @@ pub(super) struct Asked {
     /// Answered: from this word on all of them are the caller's, who has finished. Others may be heard after that and not be
     /// understood.
     all_from: Option<usize>,
+}
+
+/// How the reading of a call among others went, in counts and times. A line stood open for ten seconds in which nobody was asked whose
+/// the words are (29 Dec), and nothing said which it was: a reader that sends nothing, one that is behind, or words taken back.
+pub(super) struct Went {
+    line: String,
+    asked: usize,
+    asked_at: Option<Instant>,
+    /// Of the reader's newest result: when it came, how many words there are, how many of them reach the name, and how far it is
+    /// behind the sound, in seconds.
+    heard_at: Instant,
+    words: usize,
+    from_name: usize,
+    behind: f64,
+    /// Results since the mind was last asked.
+    since: usize,
+}
+
+impl Went {
+    pub(super) fn told(&self, unanswered: bool) -> String {
+        let ago = |at: Instant| format!("{:.1} s before its end", at.elapsed().as_secs_f64());
+        format!(
+            "line {}, called among others: asked whose words {} times, last {}{}; {} results since, the newest {}, {} words, {} from the name on, {:.1} s behind the sound",
+            self.line,
+            self.asked,
+            self.asked_at.map_or_else(|| "never".to_owned(), ago),
+            if unanswered { ", no answer yet" } else { "" },
+            self.since,
+            ago(self.heard_at),
+            self.words,
+            self.from_name,
+            self.behind,
+        )
+    }
 }
 
 fn said(words: &[Word]) -> String {
@@ -266,6 +301,7 @@ impl Ear {
 
     /// The same timed words go to the judge and are used to cut its answer out.
     pub(super) fn since_name(&mut self, Followed { words, listened }: Followed) {
+        self.went(&words, listened);
         let from = self.voices.from as f64 / 16_000.0;
         let Some(first) = words.iter().position(|word| word.to > from) else {
             return;
@@ -304,6 +340,9 @@ impl Ear {
         };
         if let Some(line) = self.lines.since_name(until_us, &said(&words), name) {
             self.say_line(&line);
+            if let Some(went) = &mut self.beside {
+                (went.asked, went.asked_at, went.since) = (went.asked + 1, Some(Instant::now()), 0);
+            }
             self.asked_whose = Some(Asked {
                 until_us,
                 words,
@@ -311,6 +350,25 @@ impl Ear {
                 all_from: None,
             });
         }
+    }
+
+    /// Notes the reader's newest result, for the journal.
+    fn went(&mut self, words: &[Word], listened: f64) {
+        let Some(line) = self.lines.open() else {
+            return;
+        };
+        let at = self.voices.name_us as f64 / 1_000_000.0;
+        let before = self.beside.take().filter(|went| went.line == line);
+        self.beside = Some(Went {
+            line: line.to_owned(),
+            asked: before.as_ref().map_or(0, |went| went.asked),
+            asked_at: before.as_ref().and_then(|went| went.asked_at),
+            heard_at: Instant::now(),
+            words: words.len(),
+            from_name: words.iter().filter(|word| word.to >= at).count(),
+            behind: self.turn.sound().len() as f64 / 16_000.0 - listened,
+            since: before.map_or(0, |went| went.since) + 1,
+        });
     }
 
     /// Whether `answer` is about those words. Theirs are cut out, once others' follow.

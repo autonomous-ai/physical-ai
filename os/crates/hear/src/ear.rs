@@ -251,6 +251,8 @@ struct Ear {
     /// That reading broke off, and the line is still open.
     broke_off: bool,
     asked_whose: Option<called_beside::Asked>,
+    /// How that reading went: said in the journal once the line is over.
+    beside: Option<called_beside::Went>,
     /// By their sound, who called and who speaks since.
     voices: called_beside::Voices,
     bus: Bus,
@@ -326,6 +328,9 @@ async fn kept_or_open(
 impl Ear {
     /// No line is open any more.
     fn over(&mut self) {
+        if let Some(went) = self.beside.take() {
+            log(&went.told(self.asked_whose.is_some()));
+        }
         (self.sound, self.called, self.asked_whose) = (None, false, None);
         self.calls.clear();
         (self.no_word_us, self.middle_us) = (None, None);
@@ -1449,6 +1454,7 @@ pub fn serve(
         called: false,
         broke_off: false,
         asked_whose: None,
+        beside: None,
         voices: called_beside::Voices::default(),
         bus: bus.clone(),
         topics,
