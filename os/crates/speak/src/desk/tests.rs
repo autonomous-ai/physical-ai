@@ -2412,6 +2412,21 @@ fn an_answer_talks_on_over_a_sound_until_a_voice_is_likely_in_it() {
         assert!(!goes_on(&mut room), "{silenced_by}");
         assert!(room.desk.sounds().is_some(), "it isn't over");
     }
+
+    // Nothing begins into it: whoever paused and speaks on is at their first word (Mood 2 on #13080, 29 Dec).
+    let hello = Ask {
+        whose: ActFor::Owed,
+        ..waits("a")
+    };
+    for ask in [for_somebody("a"), hello] {
+        let mut room = Room::new();
+        room.desk
+            .talks(sounds(TurnState::Speaking, None, Some(false)));
+        room.desk.ask(ask, line("t-a")).unwrap();
+        assert!(room.steps(20).is_empty(), "it waits until that is read");
+        (room.desk).talks(sounds(TurnState::Pausing, Some(false), Some(false)));
+        assert_eq!(room.steps(4), ["a: begun"]);
+    }
 }
 
 /// A radio that was on already, or a noise with no word, keeps back no hello, and stops none that has begun.

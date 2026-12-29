@@ -679,7 +679,8 @@ impl Desk {
             let is = |one: &Option<String>| one.as_ref() == Some(line);
             !own && (self.goes_on.contains(line)
                 || is(&self.wordless)
-                || is(&self.unlikely)
+                // It only talks on over that, and begins nothing: somebody may just have drawn their first word.
+                || saying.begun.is_some() && is(&self.unlikely)
                 || !remark && is(&self.to_others))
         };
         // It may begin in a pause of the very line it answers.
