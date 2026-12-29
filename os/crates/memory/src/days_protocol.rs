@@ -848,7 +848,7 @@ fn with_the_room(
     words_first: bool,
     vector_wait: &mut Option<std::time::Duration>,
 ) -> Result<Value> {
-    let (found, mut more) =
+    let (found, mut more, by_question) =
         store.recall_with_room(person, asked, wider, words_first, vector_wait)?;
     // Each scope's days, tasks and guests are read once for all its lines.
     let mut dressed = std::collections::HashMap::new();
@@ -885,7 +885,7 @@ fn with_the_room(
     let mut speakers = store.speakers_of_lines(&found)?;
     let (mut words, mut bytes) = (0, 0);
     let mut told = Vec::new();
-    for (line, day) in found.into_iter().zip(days) {
+    for (at, (line, day)) in found.into_iter().zip(days).enumerate() {
         let mut entry = dressed.remove(&line.number).unwrap_or_default();
         entry["id"] = json!(line.number);
         if let Some(many) = day.and_then(|day| kept_on.get(&day)) {
@@ -914,6 +914,12 @@ fn with_the_room(
             more = true;
             break;
         }
+        // Its place among those told, best first, before they go by time: only a line the question
+        // found has one, not the days' other lines behind them. With two scopes the fused order
+        // takes the best of each in turn.
+        if at < by_question {
+            entry["rank"] = json!(told.len() + 1);
+        }
         let text = line.entry.bytes();
         let wire = entry.to_string().len() + 1;
         if words + text > asked.max_bytes || bytes + wire > ROOM_ANSWER {
@@ -922,11 +928,6 @@ fn with_the_room(
         }
         words += text;
         bytes += wire;
-        // Its place among those told, best first, before they go by time: the order is the
-        // question's only while there is one.
-        if asked.query.is_some_and(|query| !query.trim().is_empty()) {
-            entry["rank"] = json!(told.len() + 1);
-        }
         told.push((line.entry.at_unix_ms(), line.number, entry));
     }
     told.sort_by_key(|(at, number, _)| (*at, *number));
@@ -3755,14 +3756,18 @@ mod tests {
                 json!({"op":"append","at_unix_ms":NOW - 60_000 * (10 - at as u64),"heard":heard,"said":"ok"}),
             );
         }
-        let recall = |store: &mut Days, query: Option<&str>| -> Vec<Value> {
+        let asked = |store: &mut Days, query: Option<&str>, day: Option<&str>| -> Vec<Value> {
             let mut ask = json!({"op":"recall","with_room":true,"limit":200,"max_bytes":32768,
                 "recall_v2":true,"stem":true,"told_first":true});
             if let Some(query) = query {
                 ask["query"] = query.into();
             }
+            if let Some(day) = day {
+                (ask["day_from"], ask["day_to"]) = (day.into(), day.into());
+            }
             send(store, ask)["entries"].as_array().unwrap().clone()
         };
+        let recall = |store: &mut Days, query: Option<&str>| asked(store, query, None);
         let found = recall(&mut store, Some("which window sticks in the harbour hall"));
         let heard: Vec<&str> = found
             .iter()
@@ -3789,6 +3794,13 @@ mod tests {
                 .iter()
                 .all(|one| one.get("rank").is_none())
         );
+        // The day's other lines come behind what the question found, and have no place among them.
+        let day = asked(&mut store, Some("sticks"), Some("2026-10-13"));
+        assert_eq!(day.len(), said.len(), "{day:?}");
+        let ranked: Vec<&Value> = day.iter().filter(|one| one.get("rank").is_some()).collect();
+        assert_eq!(ranked.len(), 1, "{day:?}");
+        assert_eq!(ranked[0]["heard"], "the window in the hall sticks");
+        assert_eq!(ranked[0]["rank"], 1);
     }
 
     /// Words that find nothing of a day don't mean that nothing was said on it: they say what of it comes

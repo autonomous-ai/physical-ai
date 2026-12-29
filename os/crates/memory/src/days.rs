@@ -1546,7 +1546,8 @@ impl Days {
     /// was said on them: the days say which lines, the question which come first
     /// when they don't all fit. With `words_first`,
     /// words and names alone, and the question's meaning is begun for the next.
-    /// Whether there was more.
+    /// Whether there was more, and how many of the first are in the question's order: the rest
+    /// are the days' other lines, newest first.
     pub(crate) fn recall_with_room(
         &mut self,
         person: &Person,
@@ -1554,7 +1555,7 @@ impl Days {
         wider: Wider,
         words_first: bool,
         vector_wait: &mut Option<std::time::Duration>,
-    ) -> Result<(Vec<Numbered>, bool)> {
+    ) -> Result<(Vec<Numbered>, bool, usize)> {
         let room = Person::everyone();
         let mut scopes = vec![person];
         if person != &room {
@@ -1613,10 +1614,11 @@ impl Days {
             .iter()
             .filter_map(|number| all.remove(number))
             .collect();
+        let by_question = if query.is_some() { found.len() } else { 0 };
         besides.retain(|line| !order.contains(&line.number));
         besides.sort_by_key(|line| std::cmp::Reverse((line.entry.at_unix_ms(), line.number)));
         found.append(&mut besides);
-        Ok((found, any_more))
+        Ok((found, any_more, by_question))
     }
 
     /// `found` of `scope`, each with its number. Corrections can have changed
