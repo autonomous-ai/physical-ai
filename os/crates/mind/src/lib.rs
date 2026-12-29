@@ -993,6 +993,11 @@ pub trait Senses: Send + Sync + 'static {
     fn places(&self) -> Vec<String> {
         Vec::new()
     }
+    /// [`Senses::places`], and whether an agent can take work handed over now
+    /// ([`tasks::START_TASK`] is offered only then): yes by default, as a test's agent does. Blocking.
+    fn places_taking(&self) -> (Vec<String>, bool) {
+        (self.places(), true)
+    }
     /// How the agents at work were found as `pai-tasks` last looked (`tasks/status`): none by default.
     fn work_looks(&self) -> Option<pai_msgs::TaskStatus> {
         None
@@ -5417,13 +5422,13 @@ impl Mind {
             .unwrap_or_default()
     }
 
-    /// Where work can be sent; nothing is asked of nobody.
-    async fn places(&self) -> Vec<String> {
+    /// Where work can be sent, and whether an agent takes it now; nothing is asked of nobody.
+    async fn places(&self) -> (Vec<String>, bool) {
         if self.tasks.is_none() {
-            return Vec::new();
+            return (Vec::new(), false);
         }
         let senses = self.senses.clone();
-        tokio::task::spawn_blocking(move || senses.places())
+        tokio::task::spawn_blocking(move || senses.places_taking())
             .await
             .unwrap_or_default()
     }

@@ -121,7 +121,11 @@ microphone (R6 to R8), and asks the body only for named moves, which the body bo
 The mind asks `pai-tasks` for work and for a skill by the same one message, `tasks/request` (contract
 0.217), only when it is given a place for it (`Mind::with_tasks`; `pai-mind` always is).
 `start_agent_task {task, on?}` starts it for the line that asks: the asking is the yes (contract 0.269).
-A program's note is never offered it, and one that calls it anyway starts nothing.
+A program's note is never offered it, and one that calls it anyway starts nothing. It is offered only while an
+agent can take the work (`Senses::places_taking`): the lamp's own default engine ready (`tasks/engines`), or a
+computer online with an agent there (`tasks/targets`), and with a remote default set, not the lamp's own engine, as
+work naming no place goes there; `web_search`, `stop_agent_task` and `sign_in_computer` stay
+offered either way (#13122).
 
 Its description draws the line with `web_search` by meaning: a subject the person wants researched or
 looked into for them, or something found out and written up, is the agent's, even when the web could
