@@ -9,12 +9,14 @@ FILE: a day laid into one, {"t", "at", "b"} a line, or files of `pai-bus record`
 call/verdict or a header's stamp for the lamp's clock. No model; prints counts alone: no word, no name, no number of a voice, no time.
 
 Bars, written before it saw a day: by the lips, one number in 9 of 10 pairs of one face · two people with one number in at most 1 of 10. Under twenty pairs it says TOO FEW.
+Only pairs in which both lines have 1.2 s and more count for the bars: from the evening of 29 December on shorter ones get a number too, the hardest there are, and the share could fall though
+no voice is told worse (Look-up). What the shorter ones are worth stands apart.
 What it can't tell: a face that sits there while somebody out of view speaks counts against the voices, where its lips aren't read. So `by the lips` decides, and the other row is told beside it."""
 import argparse, base64, bisect, collections, datetime, gzip, json, sys, tempfile
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 FACES, LINE, VERDICT, WORLD = "humans/faces/tracked", "hearing/line", "call/verdict", "world/state"
-NEAR, APART_MS = 0.1, 600_000
+NEAR, APART_MS, LONG_MS = 0.1, 600_000, 1_200
 
 
 def rows(names, since, until):
@@ -99,22 +101,24 @@ def count(looks, lines, track, reads, offset):
         face = next(iter(one), None)
         # A read is of the second that ends with it.
         of_it = sorted(fit for us, fit in fits.get(face, []) if line["since"] + 300_000 <= us <= line["since"] + line["ms"] * 1_000 + 500_000) if face else []
-        said.append(dict(begin=begin, ms=line["ms"], voice=line["voice"], face=face, lips=bool(of_it) and of_it[len(of_it) // 2] > 0))
+        said.append(dict(begin=begin, ms=line["ms"], voice=line["voice"], face=face, lips=bool(of_it) and of_it[(len(of_it) - 1) // 2] > 0))
     pairs = {}
-    for how in ("lips", "any"):
+    for how in ("lips", "short", "any"):
         last, kept, silent, two = {}, [0, 0], 0, [0, 0]
         for line in said:
-            if not line["face"] or how == "lips" and not line["lips"]:
+            if not line["face"] or how != "any" and not line["lips"]:
                 continue
+            # Each pair is one of long lines or has a short one in it. In between them nothing is left out: the line before is the line before.
+            of_it = lambda other: how == "any" or (min(other["ms"], line["ms"]) >= LONG_MS) == (how == "lips")
             before = last.get(line["face"])
-            if before and line["begin"] - before["begin"] <= APART_MS:
+            if before and of_it(before) and line["begin"] - before["begin"] <= APART_MS:
                 if None in (before["voice"], line["voice"]):
                     silent += 1
                 else:
                     kept[0] += before["voice"] == line["voice"]
                     kept[1] += 1
             for other, earlier in last.items():
-                if other != line["face"] and tuple(sorted((other, line["face"]))) in together and line["begin"] - earlier["begin"] <= APART_MS and None not in (earlier["voice"], line["voice"]):
+                if other != line["face"] and of_it(earlier) and tuple(sorted((other, line["face"]))) in together and line["begin"] - earlier["begin"] <= APART_MS and None not in (earlier["voice"], line["voice"]):
                     two[0] += earlier["voice"] == line["voice"]
                     two[1] += 1
             last[line["face"]] = line
@@ -129,7 +133,7 @@ def show(said, pairs, bad):
         of = [line for line in said if low <= line["ms"] < high]
         print(f"| {name} | {len(of)} | {sum(line['voice'] is not None for line in of)} |")
     print("\n| who said it, by | two lines of one face, one number | one of them without any | two people, one number |\n|---|---:|---:|---:|")
-    for how, name in (("lips", "**the lips**"), ("any", "the one face there")):
+    for how, name in (("lips", "**the lips,** both of 1.2 s and more"), ("short", "the lips, one of them shorter"), ("any", "the one face there")):
         row = pairs[how]
         print(f"| {name} | {row['kept'][0]} of {row['kept'][1]} | {row['silent']} | {row['two'][0]} of {row['two'][1]} |")
     kept, two = pairs["lips"]["kept"], pairs["lips"]["two"]
@@ -142,7 +146,7 @@ def show(said, pairs, bad):
 def test():
     clock = 1_798_500_000_000_000
 
-    def day(wrong, headers):
+    def day(wrong, headers, short=0):
         """Two people in turns, a line each ten seconds, thirty each; `wrong` lines of the first have the other's number. Every fifth line's number comes only with its better reading."""
         out = []
 
@@ -158,7 +162,7 @@ def test():
             for look in range(10):
                 put(since + look * 200_000, FACES, dict(faces=[face(("f1" if n % 4 else "f3") if first else "f2", 1.5, since + 1_000_000)]))
             voice = 7 if first and n // 2 >= wrong else 9
-            line = dict(line=f"l{n}", final=True, words="x", start_us=since, sound=dict(for_ms=2_000, voice=voice))
+            line = dict(line=f"l{n}", final=True, words="x", start_us=since, sound=dict(for_ms=1_100 if n >= 60 - short else 2_000, voice=voice))
             if n % 5 == 0:
                 put(since + 2_600_000, LINE, dict(line, sound=dict(for_ms=2_000)))
             put(since + 3_000_000, LINE, line)
@@ -177,8 +181,11 @@ def test():
         assert says == ("HELD", "HELD") and pairs["lips"]["kept"] == [58, 58], pairs
         assert pairs["any"]["kept"] == [58, 59], "the one out of view counts against it, where no lips are asked"
         assert all(line["voice"] for line in said), "a number that came later counts"
+        assert pairs["short"]["kept"] == [0, 0]
         says, (_, pairs) = day(8, headers)
         assert says == ("HELD", "MISSED") and pairs["lips"]["kept"] == [57, 58], pairs
+    says, (_, pairs) = day(0, False, short=20)
+    assert pairs["lips"]["kept"] == [38, 38] and pairs["short"]["kept"] == [20, 20], pairs
     print("OK")
 
 
