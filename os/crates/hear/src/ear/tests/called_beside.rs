@@ -744,6 +744,81 @@ impl WithRadio {
     }
 }
 
+/// Words that came while the mind was being asked are asked about with its answer, though nothing comes after them: the next
+/// result of the reader is what asked again, and a room that fell quiet had none (the PM's lamp, 29 Dec).
+#[test]
+fn words_that_came_while_the_mind_was_asked_are_asked_about_with_its_answer() {
+    let mut with = WithRadio::new("beside-asked-again");
+    with.speaks(RADIO, 8_000);
+    with.calls(CALLER, 1_000);
+    let first = with.asked();
+    // The question is out. More is said, the reader has it, and then all are quiet.
+    with.speaks(RADIO, 3_000);
+    thread::sleep(Duration::from_millis(700));
+    while let Some(message) = with.room.lines.recv(Duration::ZERO).unwrap() {
+        let line: HearingLine = message.parse().unwrap();
+        assert!(!line.since_name, "one question at a time: {line:?}");
+    }
+    with.says(&first, Finished::No, None);
+    let again = with.told_quietly(|line| line.since_name);
+    assert!(again.until_us > first.until_us, "{first:?} {again:?}");
+    assert_eq!(again.line, first.line);
+    // Of the same words nothing is asked twice.
+    with.says(&again, Finished::No, None);
+    thread::sleep(Duration::from_millis(700));
+    while let Some(message) = with.room.lines.recv(Duration::ZERO).unwrap() {
+        let line: HearingLine = message.parse().unwrap();
+        assert!(!line.since_name, "asked again of the same: {line:?}");
+    }
+}
+
+/// More words came meanwhile, and the answer cuts the line: what goes on is another line, and nothing of the old words is
+/// asked of it.
+#[test]
+fn a_line_that_the_answer_cut_is_not_asked_about_with_its_old_words() {
+    let mut with = WithRadio::new("beside-asked-cut");
+    with.speaks(RADIO, 8_000);
+    with.calls(CALLER, 3_000);
+    let asked = loop {
+        let asked = with.asked();
+        // Answered only once others follow theirs, and more has come behind the question.
+        let others_follow = !asked.words.as_deref().unwrap().ends_with("call");
+        if others_follow {
+            break asked;
+        }
+        with.says(&asked, Finished::No, None);
+    };
+    with.speaks(RADIO, 3_000);
+    thread::sleep(Duration::from_millis(700));
+    assert_eq!(with.reads(&asked), Finished::Yes, "{asked:?}");
+    thread::sleep(Duration::from_millis(700));
+    while let Some(message) = with.room.lines.recv(Duration::ZERO).unwrap() {
+        let line: HearingLine = message.parse().unwrap();
+        assert!(!line.since_name, "asked of a line that was cut: {line:?}");
+    }
+}
+
+/// The line is over by the time the answer comes: nothing is asked of it any more.
+#[test]
+fn a_line_that_is_over_is_not_asked_about_with_its_answer() {
+    let mut with = WithRadio::new("beside-asked-over");
+    with.speaks(RADIO, 8_000);
+    with.calls(CALLER, 1_000);
+    let first = with.asked();
+    with.speaks(RADIO, 3_000);
+    with.room.hears(30_000, false);
+    let over = with.told_quietly(|line| line.r#final && line.line == first.line);
+    with.says(&first, Finished::No, None);
+    thread::sleep(Duration::from_millis(700));
+    while let Some(message) = with.room.lines.recv(Duration::ZERO).unwrap() {
+        let line: HearingLine = message.parse().unwrap();
+        assert!(
+            !line.since_name,
+            "asked of a line that is over: {over:?} {line:?}"
+        );
+    }
+}
+
 /// They call in a quiet room, and only then a radio begins, which never leaves the line quiet for long. By the words at one of
 /// its pauses others have spoken on: theirs are cut out, and the radio's line goes on beside them.
 #[test]

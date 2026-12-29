@@ -95,6 +95,8 @@ pub(super) struct Asked {
     /// Answered: from this word on all of them are the caller's, who has finished. Others may be heard after that and not be
     /// understood.
     all_from: Option<usize>,
+    /// What the reader has by now, where that came while this was asked and is other words: asked about with the answer.
+    later: Option<Followed>,
 }
 
 /// How the reading of a call among others went, in counts and times. A line stood open for ten seconds in which nobody was asked whose
@@ -315,7 +317,12 @@ impl Ear {
     }
 
     /// The same timed words go to the judge and are used to cut its answer out.
-    pub(super) fn since_name(&mut self, Followed { words, listened }: Followed) {
+    pub(super) fn since_name(&mut self, followed: Followed) {
+        self.reads_on(followed, true);
+    }
+
+    /// The same of a result that was noted already, when its turn to be asked about comes: `new` is false.
+    fn reads_on(&mut self, Followed { words, listened }: Followed, new: bool) {
         // Taken back since.
         if !self.called {
             return;
@@ -325,7 +332,9 @@ impl Ear {
         {
             self.asks_of(self.at_us(name.from), false);
         }
-        self.went(&words, listened);
+        if new {
+            self.went(&words, listened);
+        }
         // Nobody has a name in it, and none is made up: the mind can't say whose words are whose without one (4 of 20 right, 29 Dec).
         let Some(name_us) = self.voices.name_us else {
             return;
@@ -348,6 +357,13 @@ impl Ear {
             .is_some_and(|asked| asked.judges.iter().any(|judge| judges.contains(judge)));
         let until_us = words.last().map_or(0, |last| self.at_us(last.to));
         if waits || judges.is_empty() {
+            if let Some(asked) = self.asked_whose.as_mut().filter(|_| waits) {
+                // Nothing may come after them, and nobody would ask.
+                // Words that reach further: the question of them ends elsewhere, so no answer to this one is taken for it.
+                let end = |words: &[Word]| words.last().map_or(0.0, |last| last.to);
+                let more = end(&words) > end(&asked.words) && said(&words) != said(&asked.words);
+                asked.later = more.then_some(Followed { words, listened });
+            }
             return;
         }
         let at = name_us as f64 / 1_000_000.0;
@@ -376,6 +392,7 @@ impl Ear {
                 words,
                 judges,
                 all_from: None,
+                later: None,
             });
         }
     }
@@ -406,9 +423,11 @@ impl Ear {
             self.is_for_others();
         }
         let asked = (self.asked_whose).take_if(|asked| asked.until_us == answer.until_us);
-        let Some(asked) = asked else {
+        let Some(mut asked) = asked else {
             return false;
         };
+        let later = asked.later.take();
+        let line = self.lines.open().map(str::to_owned);
         if let Some((from, to)) = answer.theirs {
             let (from, to) = (usize::from(from), usize::from(to));
             // The judge saw both sides of the call, even when neither voice was known.
@@ -427,6 +446,10 @@ impl Ear {
             // They called again, and by all those words the call before it asked for nothing whole.
             self.calls.remove(0);
             self.asks_of(next_us, true);
+        }
+        // A line that was cut is another one, and is read anew.
+        if let Some(later) = later.filter(|_| self.lines.open() == line.as_deref()) {
+            self.reads_on(later, false);
         }
         true
     }
