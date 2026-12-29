@@ -2,7 +2,7 @@
   "model": "lamp-stream",
   "turns": [
     {
-      "when": "laughed",
+      "when": ": laughed",
       "first_ms": 1000,
       "every_ms": 10,
       "say": "seeing: one, at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: they laughed\nthought: nothing\nhabits: nothing\naction selection: a story\nlearning: nothing\nactions:\n- talk: tell them the story of the walk in the forest"
