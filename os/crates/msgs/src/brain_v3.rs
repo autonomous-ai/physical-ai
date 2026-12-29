@@ -1520,6 +1520,13 @@ impl HearingLine {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
     }
 
+    /// Whether it has no word though a person spoke in it, as likely as not and more, by the ears. The lamp's own voice is a person's
+    /// to them too: whoever knows when that sounded has to leave it out.
+    pub fn a_person_unread(&self) -> bool {
+        let aloud = self.opened != Some(OpenedBy::Typed);
+        aloud && self.words.is_none() && self.person_sure.is_some_and(|sure| sure > 50)
+    }
+
     /// What somebody said aloud in the room, so far or whole: none of a sound with no words in it, and
     /// of what was typed. A line a computer opened is said by a person as any other.
     pub fn said_aloud(&self) -> Option<&str> {

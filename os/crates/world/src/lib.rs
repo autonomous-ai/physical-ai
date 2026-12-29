@@ -497,6 +497,14 @@ impl World {
         self.open_lines.done(line);
     }
 
+    /// Whether the lamp itself has spoken at or after `since_us`, or does now.
+    pub(crate) fn spoke_since(&self, since_us: u64) -> bool {
+        let speaks = self
+            .voice
+            .is_some_and(|(_, voice)| voice == Voice::Speaking);
+        speaks || self.words_end_at.is_some_and(|end| end >= since_us)
+    }
+
     /// How long the lamp still listens for more after its own words. The window runs from the newest
     /// of them, unless the voice that kept it has gone since.
     fn window_left_us(&self, now_us: u64) -> u64 {

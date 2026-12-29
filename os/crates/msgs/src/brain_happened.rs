@@ -163,6 +163,10 @@ pub struct HappenedLine {
     /// What was said is not known (contract 0.165).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub words_unknown: bool,
+    /// Somebody spoke, and no reader had a word of it (contract 0.554): the ears take it for a person sooner than for a noise, and the
+    /// lamp itself wasn't speaking. Without it a line with no words was a sound, as far as anybody knows.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unread: bool,
 }
 
 /// What the lamp said, as `voice/line` said it.
@@ -447,6 +451,9 @@ impl Happened {
                 words.trim().is_empty() || words.len() > HearingLine::WORDS_MOST
             }) {
                 return invalid("words: some, and no more than a line's".into());
+            }
+            if line.unread && line.words.is_some() {
+                return invalid("heard.unread is a line's that has no words".into());
             }
         }
         if self.said_to.is_some()

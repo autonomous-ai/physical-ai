@@ -45,7 +45,18 @@ pub(crate) type Answer = tokio::sync::mpsc::Receiver<Piece>;
 
 /// Compare the time of the sound, not its changing age in the question.
 #[derive(PartialEq)]
-struct Talk(Vec<(u64, &'static str, String)>);
+struct Talk(Vec<(u64, &'static str, Said)>);
+
+/// What was said, as far as anybody could read it.
+#[derive(PartialEq)]
+enum Said {
+    Words(String),
+    /// Somebody spoke, and no reader had a word of it (`heard.unread`, contract 0.554). Left out, a talk whose last lines nobody could read
+    /// was over: "36 s ago" stood there, and somebody was speaking (Reviewer 5 on #13122, 29 Dec).
+    Unread,
+}
+
+const UNREAD: &str = "somebody spoke, and it couldn't be made out";
 
 impl Talk {
     fn question(&self, now_us: u64) -> String {
@@ -53,7 +64,11 @@ impl Talk {
             .iter()
             .map(|(at, whom, words)| {
                 let since = Duration::from_micros(now_us.saturating_sub(*at));
-                format!("- {}, {whom}: {}", ago(since), quoted(words))
+                let said = match words {
+                    Said::Words(words) => quoted(words),
+                    Said::Unread => UNREAD.to_owned(),
+                };
+                format!("- {}, {whom}: {said}", ago(since))
             })
             .collect::<Vec<_>>()
             .join("\n")
@@ -97,13 +112,20 @@ fn told(world: &Value, to: impl Fn(&str) -> Option<To>, forgot_us: u64) -> Optio
         if entry.at_us <= forgot_us || to_it || list.to_the_lamp(entry) == Some(true) {
             break;
         }
+        // Nobody judges a line without words, so nobody says to whom it was.
+        if heard.unread
+            && let Some(whom) = whom(None)
+        {
+            lines.push((entry.at_us, whom, Said::Unread));
+            continue;
+        }
         let words = heard.words.as_deref().filter(|_| !heard.care);
         let whom = whom(said_to);
         // Until the judge has spoken, nobody says it wasn't to the lamp. It has once the model took it for somebody else's,
         // though it is seen first whether they answer it.
         let judged = said_to.is_some_and(To::for_others) || list.to_the_lamp(entry).is_some();
         if let (Some(words), Some(whom), true) = (words, whom, judged) {
-            lines.push((entry.at_us, whom, words.to_owned()));
+            lines.push((entry.at_us, whom, Said::Words(words.to_owned())));
         }
     }
     lines.reverse();
@@ -474,6 +496,21 @@ mod tests {
         assert_eq!(of(talk(), 97), None);
         assert_eq!(of(talk()[..2].to_vec(), 0), None);
         assert_eq!(of(Vec::new(), 0), None);
+        // Whoever spoke since and couldn't be read is somebody who spoke, and a sound with no word in it is nobody.
+        let mut unread = heard(97, "l-8", "", None);
+        unread["heard"] = json!({"faced": false, "unread": true});
+        let mut chair = heard(98, "l-9", "", None);
+        chair["heard"] = json!({"faced": false});
+        let mut goes_on = talk();
+        goes_on.truncate(6);
+        goes_on.extend([unread, chair]);
+        let told = of(goes_on, 0).expect("others talk");
+        assert!(
+            told.ends_with(
+                "\n- 3 s ago, nobody knows to whom: somebody spoke, and it couldn't be made out"
+            ),
+            "{told}"
+        );
         // "Stop" was to the lamp: what was said before it is no talk it comes into.
         let mut stopped = talk();
         stopped.push(heard(99, "l-6", "Stop.", Some(false)));

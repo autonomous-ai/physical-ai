@@ -109,6 +109,7 @@ impl Sense {
                         face: None,
                         person: None,
                         heard: Some(HappenedLine {
+                            unread: false,
                             words: line.words,
                             opened: line.opened,
                             care: line.care,

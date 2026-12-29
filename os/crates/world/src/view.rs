@@ -2082,8 +2082,10 @@ impl World {
         if line.r#final {
             let (face_n, person) = self.whose_line(&line.line);
             let unseen = matches!(self.mouths.said_by(&line.line), Some(SaidBy::Unseen(_)));
+            // What it said itself while the line was open sounds like a person too.
+            let unread = line.a_person_unread() && !self.spoke_since(line.start_us);
             let list = &mut self.grown.happened;
-            list.heard(line, unseen, face_n, person, at_us);
+            list.heard(line, (unseen, unread), face_n, person, at_us);
         }
         for known in &line.voices {
             let list = &mut self.grown.happened;

@@ -5642,6 +5642,73 @@ fn a_line_whose_words_are_not_known_says_so() {
     assert_eq!(unknown, [(true, true), (true, false)]);
 }
 
+/// Somebody spoke and no reader had a word of it: not a sound with none in it, and not the lamp heard by itself (contract 0.554).
+#[test]
+fn somebody_whom_no_reader_could_read_is_no_noise() {
+    let mut run = Replay::new();
+    let line = |id: &str, sure: u8, words: Option<&str>, at: u64| {
+        let mut line = over(id, words, at);
+        line["person_sure"] = json!(sure);
+        line
+    };
+    run.feed(
+        Input::HearingLine,
+        "voice",
+        T0,
+        line("person", 98, None, T0),
+    );
+    run.feed(
+        Input::HearingLine,
+        "voice",
+        T0 + S,
+        line("chair", 4, None, T0 + S),
+    );
+    run.feed(
+        Input::HearingLine,
+        "voice",
+        T0 + 2 * S,
+        over("not-known", None, T0 + 2 * S),
+    );
+    run.feed(
+        Input::HearingLine,
+        "voice",
+        T0 + 3 * S,
+        line("read", 98, Some("Good morning."), T0 + 3 * S),
+    );
+    // Its first words are taken back: somebody spoke all the same.
+    let mut none = line("read", 98, None, T0 + 3 * S);
+    none["again"] = json!("none");
+    run.feed(Input::HearingLine, "voice", T0 + 4 * S, none);
+    // The lamp speaks, and hears itself.
+    run.voice(T0 + 5 * S, "speaking");
+    run.feed(
+        Input::HearingLine,
+        "voice",
+        T0 + 6 * S,
+        line("itself", 98, None, T0 + 6 * S),
+    );
+    run.voice(T0 + 7 * S, "listening");
+    run.feed(
+        Input::HearingLine,
+        "voice",
+        T0 + 8 * S,
+        line("tail", 98, None, T0 + 6 * S),
+    );
+    run.feed(
+        Input::HearingLine,
+        "voice",
+        T0 + 12 * S,
+        line("after", 98, None, T0 + 11 * S),
+    );
+    assert_eq!(run.counts.unreadable, 0);
+    let list = run.world.happened();
+    let unread: Vec<&str> = (list.entries.iter())
+        .filter(|entry| entry.heard.as_ref().is_some_and(|heard| heard.unread))
+        .filter_map(|entry| entry.r#ref.as_deref())
+        .collect();
+    assert_eq!(unread, ["person", "read", "after"]);
+}
+
 /// A line is told at once, and `pai-call`'s word on it when it comes: the stream may have to read
 /// the line first. An early word is not the last one; a line judged before it is read has it.
 #[test]

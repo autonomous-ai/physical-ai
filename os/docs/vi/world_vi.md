@@ -162,7 +162,8 @@ Mục có `heard.called` hoặc mục `judged` đến sau có thể kèm `said_t
 - **Lần đọc thứ hai** sửa lời ngay trong mục đã nghe. Góc nhìn mới giữ nguyên người nói, thời điểm, số thứ tự và nhận định. Nếu đọc xong mà không tìm thấy từ nào thì xóa phần lời. Nếu lần đọc này thất bại thì giữ lời của lần đầu.
 - **Một câu không bao giờ chờ kết luận về nó,** vì `pai-mind` có thể đang chờ stream đọc chính câu đó.
 - **Câu được nói ra sao thì không có ở đây:** `talking`, `talking_over`, `paused` và `faced_line` vẫn ở `world/events`. `heard.faced` cho biết có người quay về phía đèn.
-- **Một câu không rõ lời** được ghi rõ: `heard.words_unknown`, khi việc chuyển giọng nói thành chữ bị lỗi ở câu đó (contract 0.165). Không có dấu này mà cũng không có `words` thì đó là một âm thanh không có lời nào.
+- **Một câu không rõ lời** được ghi rõ: `heard.words_unknown`, khi việc chuyển giọng nói thành chữ bị lỗi ở câu đó (contract 0.165). Không có dấu này mà cũng không có `words` thì đó là một âm thanh không có lời nào, hoặc có người nói mà không trình đọc nào đọc được, và trường hợp ấy có dấu riêng:
+- **Có người nói mà không ai đọc được:** `heard.unread` (contract [0.554](../contract/0.554.md)). Theo đôi tai thì đó giống một người hơn là tiếng động, và chính đèn không nói gì kể từ khi câu ấy bắt đầu.
 - **Khi có lệnh quên** (`memory/forgot`, `memory/forgot_one`), mọi lời nói trước đó bị xoá, cả câu trả lời đến sau cho một câu từ trước. Những việc đã làm thì còn.
 - **Nó biết đến lệnh quên nào:** `forgot_us` (contract 0.238), là lúc bộ nhớ báo lệnh quên mới nhất, theo thời điểm ghi trong tin đó. Nếu `pai-world` khởi động sau lệnh ấy, đó là lúc nó bắt đầu. Khi đó danh sách không còn gì được nói cho đến thời điểm ấy. Bên nào giữ thứ được làm ra từ danh sách thì giữ thời điểm này bên cạnh.
 - **Danh sách ngắn:** 64 mục mới nhất, hoặc 32 KiB lời nói. Nó chỉ nằm trong bộ nhớ: khởi động lại thì không giữ mục nào, và số bắt đầu từ đồng hồ của đèn, lớn hơn mọi số đã cấp.

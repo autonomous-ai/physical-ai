@@ -204,12 +204,13 @@ impl List {
         }
     }
 
-    /// A line that is over, and who said it when that is known, or that nobody in view did (`unseen`). The
+    /// A line that is over, and who said it when that is known, or that nobody in view did (`unseen`), and whether somebody spoke in it
+    /// whom no reader could read (`unread`). The
     /// voice says one again when `pai-call` comes back: it was said once.
     pub(crate) fn heard(
         &mut self,
         line: &HearingLine,
-        unseen: bool,
+        (unseen, unread): (bool, bool),
         face_n: Option<u64>,
         person: Option<String>,
         at_us: u64,
@@ -227,6 +228,7 @@ impl List {
                         // Same speaker, time, number and judgment, even when read whole as silence.
                         heard.words.clone_from(&line.words);
                         heard.words_unknown = line.words_unknown;
+                        heard.unread = unread;
                         heard.sound = line.sound.or(heard.sound);
                         // It is read again, and whose voice it is may be known better since the first time (`voices`).
                         if let Some(sound) = &mut heard.sound {
@@ -263,6 +265,7 @@ impl List {
             sound: line.sound,
             care: line.care,
             words_unknown: line.words_unknown,
+            unread,
         };
         self.new.push(Happened {
             face: face_n.map(|n| HappenedFace { n, away_s: None }),
