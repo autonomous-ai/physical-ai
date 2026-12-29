@@ -14266,3 +14266,107 @@ async fn a_machine_that_stands_still_doesnt_make_an_answer_late() {
         let_pass(20).await;
     }
 }
+
+/// An empty room, and what `again in` says of a thought in it.
+fn nobody() -> View {
+    View {
+        nobody_here: true,
+        ..awake()
+    }
+}
+
+/// Steps on every second from 1 s on, with what happens at some of them: at which seconds a thought began.
+async fn begins_at(
+    again_in: &str,
+    until_s: u64,
+    mut at_s: impl FnMut(u64) -> (Fresh, View),
+) -> (Vec<u64>, Vec<String>) {
+    let said = RECORD.replace("actions:", &format!("again in: {again_in}\nactions:"));
+    let said: &'static str = Box::leak(said.into_boxed_str());
+    let model = Scripted::new((0..until_s).map(|_| Turn::says(&[said])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let mut began = Vec::new();
+    for s in 1..=until_s {
+        let (fresh, view) = at_s(s);
+        let before = model.asked().len();
+        stream.poll(s * 1_000_000, &view, fresh);
+        let_pass(20).await;
+        if model.asked().len() > before {
+            began.push(s);
+        }
+    }
+    let told = model
+        .asked()
+        .iter()
+        .map(|asked| asked.words.clone())
+        .collect();
+    (began, told)
+}
+
+/// Alone, a thought says how long it stays, and the next begins then. The first of all is asked what it wants to do, so it isn't asked that.
+#[tokio::test]
+async fn alone_the_next_thought_begins_when_the_last_one_said() {
+    let (began, told) = begins_at("5 s", 14, |_| (Fresh::default(), nobody())).await;
+    // The first ends as the second begins; the second ends at 3 s.
+    assert_eq!(began, [1, 2, 8, 14]);
+    let asked = |told: &String| told.contains(crate::weigh::STAYS);
+    assert_eq!(
+        Vec::from_iter(told.iter().map(asked)),
+        [false, true, true, true]
+    );
+    // Without a number, and with one that can't be read, it thinks on as before.
+    for said in ["0", "nothing", "a while", "2 min"] {
+        let (began, _) = begins_at(said, 6, |_| (Fresh::default(), nobody())).await;
+        assert_eq!(began, [1, 2, 3, 4, 5, 6], "{said}");
+    }
+}
+
+/// Whatever happens begins the next at once, however long it meant to stay: somebody comes, a line, something new, something to look at, a hand.
+#[tokio::test]
+async fn alone_whatever_happens_ends_its_stay() {
+    let hand = || {
+        let mut view = nobody();
+        view.world["signals"] = json!({"head": {"hand": true}});
+        view
+    };
+    let line = || Fresh {
+        lines: vec!["\"hello?\"".into()],
+        line_ids: vec!["l-1".into()],
+        ..Fresh::default()
+    };
+    let stirred = || Fresh {
+        stirred: true,
+        ..Fresh::default()
+    };
+    let look = || Fresh {
+        to_look_at: true,
+        ..Fresh::default()
+    };
+    let cases: [(&str, Fresh, View); 6] = [
+        ("somebody is there", Fresh::default(), awake()),
+        ("something stirred", stirred(), nobody()),
+        ("something is new", new(), nobody()),
+        ("a line", line(), nobody()),
+        ("something to look at", look(), nobody()),
+        ("a hand", Fresh::default(), hand()),
+    ];
+    for (what, fresh, view) in cases {
+        let (began, _) = begins_at("100000", 7, |s| {
+            if s == 7 {
+                (fresh.clone(), view.clone())
+            } else {
+                (Fresh::default(), nobody())
+            }
+        })
+        .await;
+        assert_eq!(began, [1, 2, 7], "{what}");
+    }
+}
+
+/// With somebody there it isn't asked how long it stays, and a number it writes all the same holds nothing up.
+#[tokio::test]
+async fn with_somebody_there_it_thinks_on() {
+    let (began, told) = begins_at("60", 5, |_| (Fresh::default(), awake())).await;
+    assert_eq!(began, [1, 2, 3, 4, 5]);
+    assert!(!told.iter().any(|told| told.contains("again in")));
+}

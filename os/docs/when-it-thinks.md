@@ -1,6 +1,6 @@
 # When does it think?
 
-**Decided on 28 December, B and the cat** (the PM, to whom the product owner had left it): alone it says itself when it looks again, anything that happens wakes it at once, and with somebody there everything stays as it is. It must never cost anybody a greeting. *Built so far: step 1. What follows is the page as it was decided on.*
+**Decided on 28 December, B and the cat** (the PM, to whom the product owner had left it): alone it says itself when it looks again, anything that happens wakes it at once, and with somebody there everything stays as it is. It must never cost anybody a greeting. *Built: step 1, and step 3 (`weigh::STAYS`). What follows is the page as it was decided on.*
 
 As of 28 December 2026, on `first/brain-v3`.
 

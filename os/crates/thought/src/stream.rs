@@ -1893,6 +1893,8 @@ struct Running {
     when: String,
     /// It was asked for its actions first ([`ACTS_FIRST`]); and those that went out so, once they are written.
     acts_first: bool,
+    /// It was asked how long it stays with its thought ([`Stream::on_its_own`]).
+    on_its_own: bool,
     early: Option<Vec<pai_msgs::ActRequest>>,
     /// The lines in it that were said to the lamp, as far as was known when it began.
     for_them: Vec<String>,
@@ -2080,6 +2082,8 @@ pub struct Stream {
     run: String,
     /// When the clock's next step is due; none before the first poll awake.
     due_us: Option<u64>,
+    /// Alone, until when it stays with the thought it has ([`crate::weigh::STAYS`]), if nothing happens.
+    stays_until_us: Option<u64>,
     /// When the talk's model last answered ([`Fresh::model_answered`]).
     model_answered_us: Option<u64>,
     /// An event came while a step ran: the next step starts as soon as it ends.
@@ -2437,6 +2441,7 @@ impl Stream {
             next_id: 1,
             run: String::new(),
             due_us: None,
+            stays_until_us: None,
             model_answered_us: None,
             pending: false,
             own_time: None,
@@ -3975,6 +3980,9 @@ impl Stream {
         text.push_str(&self.whose_time(view, now_us));
         if !self.is_asked(view, now_us) {
             text.push_str(crate::weigh::WEIGHED);
+            if self.on_its_own(view, now_us) {
+                text.push_str(crate::weigh::STAYS);
+            }
         } else if !view.waits_for_it() && self.weigh.is_due() {
             text.push_str(crate::weigh::NEW);
         }
@@ -5421,7 +5429,9 @@ impl Stream {
         self.alone = view.nobody_here;
         let before = (self.last_look.take(), std::mem::take(&mut self.to_look_at));
         let asked = self.is_asked(view, now_us);
+        self.stays_until_us = None;
         self.running = Some(Running {
+            on_its_own: self.on_its_own(view, now_us),
             asked_of: asked.then(|| self.weigh.now()),
             seen,
             rang_us,
@@ -5935,6 +5945,7 @@ impl Stream {
             let running = self.running.take().expect("a step is running");
             let who = running.who.clone();
             let took = running.began.elapsed();
+            let mut stays_s = None;
             match &said {
                 Ok(text) => {
                     let refused = record::parse(text).err();
@@ -5967,6 +5978,7 @@ impl Stream {
                     // the step's move and light would go with its talk.
                     let mut theirs = Vec::new();
                     let record = record.map(|mut record| {
+                        stays_s = record.again_in.filter(|_| running.on_its_own);
                         if let Some(asked) = running.asked_of {
                             self.weigh.answered(asked);
                         }
@@ -6348,6 +6360,8 @@ impl Stream {
                 Duration::ZERO
             };
             self.due_us = Some(now_us + wait.as_micros() as u64);
+            self.stays_until_us =
+                stays_s.map(|stays_s| now_us.saturating_add((stays_s * 1_000_000.0) as u64));
         }
         let stepped = matches!(out.last(), Some(Out::Step(..)));
         out.extend(self.theirs_first(view, now_us));
@@ -6381,8 +6395,8 @@ impl Stream {
             let cause = if changed || self.pending || self.stirred && due {
                 Some(Cause::Change)
             } else {
-                (due && !self.awaits_a_start(view) && !self.rests(view, now_us))
-                    .then_some(Cause::Clock)
+                let waits = self.awaits_a_start(view) || self.rests(view, now_us);
+                (due && !waits && !self.stays(view, now_us)).then_some(Cause::Clock)
             };
             match cause {
                 Some(_) if self.waits_for_larger(view, now_us) => self.pending |= changed,
@@ -6401,6 +6415,20 @@ impl Stream {
     /// turned its way, it moved 115 times an hour with people at the desk before it (29 Dec, #13122).
     fn is_asked(&self, view: &View, now_us: u64) -> bool {
         view.waits_for_it() || self.weigh.is_due() || self.unanswered(view, now_us).is_some()
+    }
+
+    /// Whether nobody is there and a thought that begins now only thinks: then it says itself how long it stays with it.
+    fn on_its_own(&self, view: &View, now_us: u64) -> bool {
+        view.nobody_here && !view.with_it() && !self.is_asked(view, now_us)
+    }
+
+    /// Whether it still stays with the thought it had: until the time it chose, and for as long as nobody is there and nothing has happened.
+    fn stays(&self, view: &View, now_us: u64) -> bool {
+        self.stays_until_us.is_some_and(|until| now_us < until)
+            && self.on_its_own(view, now_us)
+            && !self.stirred
+            && !self.to_look_at
+            && self.lines.is_empty()
     }
 
     /// Whose time it is. Nothing where somebody is with it who is neither turned to it nor talks: what its voice owes them, their

@@ -126,5 +126,9 @@ impl Weigh {
 /// in 3 of 80 moments in which something was new, where that day's lines had 17 (28 Dec).
 pub const NEW: &str = "Something is new since you last chose what to do.\n";
 
+/// Told behind [`WEIGHED`] while nobody is there: the thought says itself how long it stays. Alone it had some 230 thoughts in ten minutes, one
+/// as the last ended, and 24 of 100 were the same as one of those (the first hour of 29 Dec, #13122; `docs/when-it-thinks.md`, step 2).
+pub const STAYS: &str = "You are on your own, so write one line more, between your notes and your actions: \"again in: \" and for how many seconds you stay with this thought before you want your next one, if nothing happens, as a number. 0 is right away. If you mean to look at something at a time, no later than that. Whatever happens begins your next thought at once, so nothing is missed.\n";
+
 /// Told in place of the question.
 pub const WEIGHED: &str = "You have weighed all that came, and what you chose stands: there is nothing to choose now. You stay as you are, and watch, listen and wonder.\n";

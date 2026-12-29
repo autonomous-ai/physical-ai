@@ -29,6 +29,8 @@ pub struct Record {
     pub lines: Vec<usize>,
     /// What the step attends to, when its `attending` line says ([`attending`]).
     pub attending: Option<Attending>,
+    /// For how many seconds it stays with its thought, where it was asked that ([`crate::weigh::STAYS`]) and wrote a number.
+    pub again_in: Option<f64>,
 }
 
 /// What a step's `attending` line says.
@@ -665,11 +667,25 @@ fn answer<'a>(answers: &'a mut Answers, label: &str) -> Option<&'a mut String> {
     })
 }
 
-/// Whether `line` is one of the eleven, and no action: those stand behind a dash.
+/// The label of how long it stays with its thought.
+const AGAIN_IN: &str = "again in";
+
+/// "45", "45 s" or "45 seconds". None for anything else: then it thinks on as before.
+fn seconds(text: &str) -> Option<f64> {
+    let text = text.trim().trim_end_matches('.');
+    let digits = (text.find(|c: char| !c.is_ascii_digit() && c != '.')).unwrap_or(text.len());
+    let (number, unit) = text.split_at(digits);
+    let of_seconds = matches!(unit.trim(), "" | "s" | "sec" | "second" | "seconds");
+    number.parse().ok().filter(|_| of_seconds)
+}
+
+/// Whether `line` is one of the eleven or says how long it stays, and no action: those stand behind a dash.
 fn is_a_line(line: &str) -> bool {
     !line.trim_start().starts_with('-')
         && labelled(line).is_some_and(|(label, _)| {
-            label == "attending" || answer(&mut Answers::default(), &label).is_some()
+            label == "attending"
+                || label == AGAIN_IN
+                || answer(&mut Answers::default(), &label).is_some()
         })
 }
 
@@ -716,6 +732,10 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
             // No answer of the ten: a state the stream holds.
             "attending" => {
                 record.attending = attending(rest);
+                continue;
+            }
+            AGAIN_IN => {
+                record.again_in = seconds(rest);
                 continue;
             }
             "actions" => {

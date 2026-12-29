@@ -276,6 +276,10 @@ thought of the clock's. With the same before it, what it chose last still stands
 - **While nobody waits for it** (`View::waits_for_it`): in a talk with it, with an answer that it owes, a hand on it or somebody in need it is asked every
   time, as before, and to wake somebody who hasn't stirred. **A face that is turned to it isn't that by itself.** With people at the desk before it, it was asked
   462 times an hour, and made 115 moves of 5 cm or more an hour that nobody asked for (29 December, #13122). The page says all the while that somebody is turned to it.
+- **Alone, a thought says itself how long it stays** (`weigh::STAYS`, [when-it-thinks.md](when-it-thinks.md), step 2): with nobody there, a step that isn't asked what it
+  wants to do is asked on its own page for one line more, `again in:` and a number of seconds. The next step of the clock's begins then. Whatever happens begins it at once: an event, a
+  line, something new, something it is to look at, a hand, somebody who is there again. Without a number that can be read it thinks on as before, and with somebody there the page is the same to the letter.
+  Before that it had some 230 thoughts in ten minutes in an empty room, and 24 of 100 were the same as one of those (29 December, #13122).
 - **What stays is no news:** that somebody is turned to it, is near it or sat back again is a fact on its page, like the light. Such shifts of people at a desk
   had asked 276 times in 39 minutes, 264 times just after the same one had. Nor is it new the first time in their visit: the world had begun 108 visits of three or
   four people in 19 minutes (29 December, #13122), so nothing says which time is the first. The head looks up at them by itself (`pai-attention`), unless the thinking has it look at a thing just then.
