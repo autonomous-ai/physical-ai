@@ -84,7 +84,8 @@ def cases(said):
         before = low, high
     told, words = set(), collections.defaultdict(set)
     for at, body in said["hearing/line"]:
-        words[body.get("line")].add((body.get("words") or "").strip())
+        if body.get("final"):        # the world keeps a line once it's over: the words on the way there are no answer (Learn, 29 Dec)
+            words[body.get("line")].add((body.get("words") or "").strip())
     for at, body in said["hearing/line"]:
         line = body.get("line")
         if body.get("final") and (body.get("words") or "").strip() and line and line not in told:
@@ -121,9 +122,10 @@ def cases(said):
         for times, way in ((seen, ("seen", "face_ms_ago")), (touched, ("touch", "ms_ago"))):
             n = bisect.bisect_right(times, at)
             if n:
-                # A face too unsure to count for certain may be the last or not.
+                # A face too unsure to count for certain may be the last or not: each look from the last sure one on that had one, and no time between them.
                 sure = bisect.bisect_right(surely, at)
-                out.append(("how long", at, AGE({times[n - 1], *([surely[sure - 1]] if times is seen and sure else [])}, *way)))
+                since = bisect.bisect_left(seen, surely[sure - 1]) if sure else 0
+                out.append(("how long", at, AGE(times[since:n] if times is seen else times[n - 1:n], *way)))
     return sorted(out, key=lambda one: one[1])
 
 
@@ -139,7 +141,7 @@ class AGE:
 
     def __call__(self, state, at):
         told = (state.get(self.way[0]) or {}).get(self.way[1])
-        return None if told is None else min(self.was) - HALF <= at - told <= max(self.was) + HALF
+        return None if told is None else any(abs(at - told - was) <= HALF for was in self.was)
 
 
 class FORGOT:
@@ -281,6 +283,13 @@ def test():
     line = {"line": "l-9", "words": "x", "final": True}
     only_id = lambda **heard: [(at, {"happened": {"entries": [{"ref": "l-9", "heard": heard}]}}) for at, _ in ten]
     assert one_case("hearing/line", line, only_id(words_unknown=True)) == {"what was said": [None]} and one_case("hearing/line", line, only_id(care=True)) == {"what was said": [0]} == one_case("hearing/line", line, only_id(words="x"))
+    partial = {"hearing/line": [(t + 900, {"line": "l-9", "words": "y"}), (t + 1_000, line)]}
+    assert dict(held(cases(collections.defaultdict(list, partial)), only_id(words="y"))) == {"what was said": [None]}
+    unsure = {"ymin": 0.1, "ymax": 0.15, "confidence": 0.5}
+    age = {"humans/faces/tracked": [(t + n * 250, {"faces": [face] if n == 80 else [unsure] if n == 200 else []}) for n in range(245)]}
+    told = lambda was: dict(held(cases(collections.defaultdict(list, age)), [(t + n * 100, {"seen": {"face_ms_ago": n * 100 - was}}) for n in range(590, 615)]))
+    at_60 = {kind for kind, *_ in cases(collections.defaultdict(list, age))}
+    assert "how long" in at_60 and told(20_000)["how long"] == [0] == told(50_000)["how long"] and told(35_000)["how long"] == [None], (at_60, told(20_000), told(35_000))
     air = {"air/state": [(t, {"co2_ppm": 600, "pm2_5": 1.0}), (t + 1_000, {"co2_ppm": 610, "pm2_5": 0.0})]}
     assert dict(held(cases(collections.defaultdict(list, air)), [(at, {"air": {"co2_ppm": 610, "pm2_5_ug_m3": 0.0}}) for at, _ in ten])) == {"the air": [0]}
     two = {"humans/faces/tracked": [(t, {"faces": []}), (t + 1_000, {"faces": [face]}), (t + 1_100, {"faces": [face]}), (t + 6_500, {"faces": []})]}

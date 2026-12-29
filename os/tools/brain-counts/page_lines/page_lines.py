@@ -518,10 +518,10 @@ def check(page, at, bus):
         sign = last(bus.signs, at)
         quiet = sign is None or at - sign > HERE_MS
         say("that somebody is here", None if quiet and (not faces or at - began < HERE_MS) else alone_there(bus, at) if quiet else "")
-    clock = find(r"It is (\d\d):(\d\d) on (\w+)")
+    clock = find(r"It is (\d\d):(\d\d) on (\w+)(?: (\d+) (\w+))?")
     if clock:
         there = [datetime.datetime.fromtimestamp((at + by) / 1000, ZONE) for by in (-61_000, 0, 5_000)]
-        say("the time", "" if any((f"{one:%H}", f"{one:%M}", f"{one:%A}") == clock.groups() for one in there) else "another day" if clock[3] not in {f"{one:%A}" for one in there} else "another time")
+        say("the time", "" if any((f"{one:%H}", f"{one:%M}", f"{one:%A}", *((f"{one.day}", f"{one:%B}") if clock[4] else (None, None))) == clock.groups() for one in there) else "another day" if clock[3] not in {f"{one:%A}" for one in there} or clock[4] and clock[4] not in {f"{one.day}" for one in there} else "another time")
     sat = find(r"Someone has been sitting at the desk for " + LONG)
     if sat:
         low, _ = span(sat.groups())
@@ -812,7 +812,7 @@ def show(name, mine, bus, shift):
     # A page of which nothing could be checked is no right page: 4 wrong of 4 were "4 of 100, met" with 96 of those beside them (Learn, 29 Dec).
     verdict = "no verdict" if not known else "met (1 in 5)" if bad <= known / 5 else "MISSED (1 in 5)"
     print(f"\n**Bars:** wrong more than 5 in 100: {', '.join(sorted(over, key=share, reverse=True)) or 'none'}. Pages with at least one wrong line: {bad} of {known} of which something could be checked, {verdict}"
-          + (f"; {len(mine) - unrecorded - known} more with nothing but the time." if len(mine) - unrecorded > known else "."))
+          + (f"; {len(mine) - unrecorded - known} more with nothing else to check." if len(mine) - unrecorded > known else "."))
 
 
 def test():
@@ -1021,7 +1021,7 @@ def test():
     assert of5("You spoke 30 s ago, and nobody has answered yet: what you heard since wasn't said to you.", "that nobody has answered it") == "somebody had" and of5("You spoke 10 s ago, and nobody has answered yet: x", "that nobody has answered it") == ""
     assert of5("People have talked here since then, to each other or on the phone, not to you.", "that others have talked to each other") == "nobody had, since the last sign of anybody"
     right_ = datetime.datetime.fromtimestamp(t / 1000 + 400, ZONE)
-    assert of5(f"It is {right_:%H:%M} on {right_:%A} {right_.day} {right_:%B} {right_.year}.", "the time") == "" and of5(f"It is {right_:%H:%M} on {right_ + datetime.timedelta(days=1):%A}.", "the time") == "another day" and of5(f"It is {right_ + datetime.timedelta(minutes=5):%H:%M} on {right_:%A}.", "the time") == "another time"
+    assert of5(f"It is {right_:%H:%M} on {right_:%A} {right_.day} {right_:%B} {right_.year}.", "the time") == "" and of5(f"It is {right_:%H:%M} on {right_ + datetime.timedelta(days=1):%A}.", "the time") == "another day" == of5(f"It is {right_:%H:%M} on {right_:%A} {right_.day + 7} {right_:%B}", "the time") and of5(f"It is {right_ + datetime.timedelta(minutes=5):%H:%M} on {right_:%A}.", "the time") == "another time"
     # Its arm turns at 230 s, its head at 260 s: "the same way for 1 min" at 280 s is wrong by the arm, "for 30 s" is right though the head turned.
     sitting = Bus()
     for n in range(3000):
