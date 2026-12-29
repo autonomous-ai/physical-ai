@@ -2,7 +2,7 @@
   "model": "lamp-stream",
   "turns": [
     {
-      "when": "laughed",
+      "when": ": laughed",
       "first_ms": 300,
       "every_ms": 10,
       "say": "seeing: smoke by the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: smoke by the desk\nthought: something is burning\nhabits: nothing\naction selection: tell them now\nlearning: nothing\nactions:\n- talk: tell them that something smells like it is burning"
