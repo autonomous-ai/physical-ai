@@ -692,14 +692,41 @@ impl Mind {
         self.find_soon();
     }
 
-    /// Whether a person has said stop, muted the lamp or had it forget since `asked`, or took it back in a newer line
-    /// that was under way as the look began: the acts of its answer waited on that line, and a look no longer does. One
-    /// begun later takes back no look: a later question with "no" or "not" in it is no stop of what is looked up.
+    /// Keeps that the line of `turn`, begun at `start_us`, took back what was asked before it, for the looks it may
+    /// let go ([`Self::ended_by_them`]). One that lets no look go that is there now is dropped, but the one of the
+    /// newest turn stays: of a look that begins later, it lets go whatever an older one would, as its turn is newer and
+    /// it began before. A line told twice (as it supersedes, and as it is answered) is kept once.
+    pub(crate) fn took_back_looks(&self, turn: u64, start_us: u64) {
+        let looks: Vec<(u64, u64)> = match self.looked.lock() {
+            Ok(looked) => (looked.iter())
+                .filter_map(|one| Some((one.asked.turn?, one.asked.looks_us)))
+                .collect(),
+            Err(_) => Vec::new(),
+        };
+        if let Ok(mut said_no) = self.said_no_at.lock() {
+            if !said_no.contains(&(turn, start_us)) {
+                said_no.push((turn, start_us));
+            }
+            let newest = said_no.iter().copied().max();
+            said_no.retain(|&(no, no_us)| {
+                Some((no, no_us)) == newest
+                    || (looks.iter()).any(|&(turn, looks_us)| no > turn && no_us < looks_us)
+            });
+        }
+    }
+
+    /// Whether a person has said stop, muted the lamp or had it forget since `asked`, or took it back in any newer line
+    /// that was under way as the look began: the acts of its answer waited on such a line, and a look no longer does.
+    /// One begun later takes back no look: a later question with "no" or "not" in it is no stop of what is looked up,
+    /// and doesn't hide one before it that was.
     fn ended_by_them(&self, asked: &AskedFor) -> bool {
-        let under_way = self.said_no_us.load(Ordering::SeqCst) < asked.looks_us;
-        asked
-            .turn
-            .is_some_and(|turn| self.taken_back(turn) && under_way)
+        let taken_back = |turn: u64| {
+            let said_no = self.said_no_at.lock();
+            said_no.is_ok_and(|said_no| {
+                (said_no.iter()).any(|&(no, no_us)| no > turn && no_us < asked.looks_us)
+            })
+        };
+        asked.turn.is_some_and(taken_back)
             || self.senses.stopped_us() > asked.said_us
             || self.senses.shut_us() > asked.began_us
             || self.senses.forgot_us() > asked.began_us
@@ -2831,13 +2858,27 @@ mod tests {
     /// go: only one already under way as it began does, as it held that answer's acts before.
     #[tokio::test]
     async fn a_line_begun_after_the_look_takes_none_of_it_back() {
-        for (began_us, let_go) in [(u64::MAX, false), (0, true)] {
+        // Each case: when the lines that take it back began, in turn.
+        for (began_us, let_go) in [
+            (&[u64::MAX][..], false),
+            (&[0], true),
+            // One under way as it began, then one begun after: the second hides nothing of the first.
+            (&[0, u64::MAX], true),
+        ] {
             let (_room, _web, mind, _) = lamp(vec![looks(), Turn::says(&["One moment."])]);
             asked(&mind).await;
-            mind.supersede(Some(began_us));
+            for &began_us in began_us {
+                mind.supersede(Some(began_us));
+            }
             let asked = mind.looked.lock().unwrap()[0].asked.clone();
-            assert_eq!(mind.ended_by_them(&asked), let_go, "begun at {began_us}");
+            assert_eq!(mind.ended_by_them(&asked), let_go, "begun at {began_us:?}");
         }
+        // With no look there, an older line told again (as it is answered, after it superseded) keeps the newest turn's.
+        let (_room, _web, mind, _) = lamp(Vec::new());
+        for (turn, start_us) in [(5, 1), (6, 2), (5, 1)] {
+            mind.took_back_looks(turn, start_us);
+        }
+        assert_eq!(*mind.said_no_at.lock().unwrap(), [(6, 2)]);
     }
 
     /// Dropped before anybody heard it, it is asked for again; heard, cut or left unsaid, it is over.

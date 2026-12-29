@@ -1277,9 +1277,9 @@ pub struct Mind {
     /// a no, a stop, "not", "wait", "actually"): an older answer it superseded asks none of the
     /// acts its words promised.
     said_no: AtomicU64,
-    /// When the newest line that took back an answer began: a look begun after it isn't taken back by it
-    /// ([`Mind::ended_by_them`]).
-    said_no_us: AtomicU64,
+    /// Each line that took back an answer, as its turn and when it began, while a look may still be let go by it
+    /// ([`Mind::took_back_looks`]).
+    said_no_at: std::sync::Mutex<Vec<(u64, u64)>>,
     /// Whose lines are still asked what they let the lamp off, one for each person ([`let_off`]).
     let_off_open: std::sync::Mutex<Vec<let_off::Open>>,
     /// The newest forget that let go of what was open ([`Mind::let_go_of_the_forgotten`]).
@@ -1938,7 +1938,7 @@ impl Mind {
             turned: tokio::sync::Notify::new(),
             moments: AtomicU64::new(0),
             said_no: AtomicU64::new(0),
-            said_no_us: AtomicU64::new(0),
+            said_no_at: std::sync::Mutex::default(),
             let_off_open: std::sync::Mutex::default(),
             let_go_us: AtomicU64::new(0),
             in_care: AtomicU64::new(0),
@@ -3428,7 +3428,7 @@ impl Mind {
     /// The line of `turn`, begun at `start_us`, takes back what was asked before it.
     fn says_no(&self, turn: u64, start_us: u64) {
         self.said_no.fetch_max(turn, Ordering::SeqCst);
-        self.said_no_us.fetch_max(start_us, Ordering::SeqCst);
+        self.took_back_looks(turn, start_us);
     }
 
     /// Whether a line after `turn`'s took back what was asked before it ([`repair::takes_back`]).
