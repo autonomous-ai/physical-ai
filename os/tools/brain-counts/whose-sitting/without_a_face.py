@@ -23,6 +23,7 @@ import base64
 import bisect
 import collections
 import datetime
+import gzip
 import json
 import pathlib
 import subprocess
@@ -156,6 +157,8 @@ def count(program, files, ends):
     with tempfile.TemporaryDirectory() as folder:
         recording = pathlib.Path(folder) / "rec.jsonl"
         ahead, rows, topics = world.record(files, ends, recording)
+        if not all(t in topics for t in (world.ws.FACES, world.ws.WORLD, "hearing/line")):
+            sys.exit("Need tracked faces, world states and hearing lines for this count.")
         missing = [t for t in (*world.WANTED, "call/verdict") if t not in topics]
         if missing:
             print("Missing topics:", ", ".join(missing))
@@ -182,7 +185,39 @@ def main():
     count(args.program, sorted(args.files, key=lambda f: next(world.lines(f), (0,))[0]), ends)
 
 
+def test_input():
+    """A broken look can change a category without changing any of the six totals."""
+    topic = world.ws.FACES
+    header = {"at_unix_ms": 1, "at_us": 1000, "topic": topic}
+    flat = {"t": topic, "at": 1, "b": {"faces": []}}
+    native = {"header": header, "payload_b64": base64.b64encode(b'{"faces":[]}').decode()}
+    metadata = b'{"recording":{"format":1}}\n{"topic":"test","notice":"late"}\n'
+    with tempfile.TemporaryDirectory() as folder:
+        path = pathlib.Path(folder) / "input"
+        for envelope in (flat, native):
+            escaped = json.dumps(envelope).replace("/", r"\/").encode() + b"\n"
+            source = metadata + escaped
+            for pack in (bytes, gzip.compress):
+                path.write_bytes(pack(source))
+                row, = world.lines(path)
+                assert row[2] == topic and json.loads(row[3]) == flat["b"]
+                broken = [pack(source + b'{"t":"humans/fa'), pack(source + b'{"t":"test"}'),
+                          pack(source + json.dumps(dict(native, payload_b64="!!!")).encode())]
+                if pack is gzip.compress:
+                    broken.append(pack(source)[:-4])
+                for bad in broken:
+                    path.write_bytes(bad)
+                    try:
+                        list(world.lines(path))
+                    except SystemExit as error:
+                        assert "No count" in str(error)
+                    else:
+                        raise AssertionError("a damaged recording was counted")
+
+
 def test(program):
+    test_input()
+
     def category(duration, faces, read_ids=(), end=SECOND):
         data = Evidence()
         data.intervals["l"] = (SECOND, SECOND + duration, False)

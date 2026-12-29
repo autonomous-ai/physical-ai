@@ -21,6 +21,7 @@ else. Its own times for each number would have saved 20; the bar was 47, so that
 
 FILE as in `whose_sitting.py`, but with every topic `pai-world` reads: the count names those that are missing. The recording lies in a folder of its own that
 only this user can open, and is deleted at the end: people's words are in it. Only counts are printed.
+Use complete files. A broken JSON envelope or incomplete gzip stream stops the count, even outside the selected hours.
 
 A `bus.jsonl` line has the wall clock and no header. The lamp's own clock is taken from the newest thing in `world/state`'s `happened`, by the smallest
 distance over the day; a program that began anew isn't told apart.
@@ -31,7 +32,7 @@ Bars, before any run:
 - fewer than by the lamp's world, else the world's mends don't reach this
 - of those that go on, at most 1 in 20 is one who had been in view beside the one it was, and at most 1 in 20 has the number taken back
 """
-import argparse, base64, bisect, datetime, gzip, importlib.util, json, pathlib, subprocess, sys, tempfile  # noqa: E401
+import argparse, base64, bisect, datetime, gzip, importlib.util, json, pathlib, subprocess, sys, tempfile, zlib  # noqa: E401
 
 HERE = pathlib.Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("whose_sitting", HERE / "whose_sitting.py")
@@ -41,28 +42,50 @@ spec.loader.exec_module(ws)
 NOT_READ = ("camera/", "mic2/", "mic/")         # large, and nothing of the world's
 SOURCES = {ws.WORLD: "lamp_world", "body/hand": "body", "body/motors": "body"}       # the world asks who said these
 WANTED = ("humans/faces/tracked", "humans/bodies", "room/presence", "body/now", "body/posture", "gate/senses", "hearing/line", "act/turns")
+EVIDENCE = (*WANTED, ws.WORLD, "call/verdict")
+
+
+def message(one):
+    """Decode the envelope before choosing topics. A topic may be escaped or follow a long payload."""
+    if not isinstance(one, dict):
+        raise ValueError
+    if "header" in one:
+        header = one["header"]
+        topic = header["topic"]
+        if topic.startswith(NOT_READ):
+            return None
+        if "payload_skipped" in one and topic not in EVIDENCE:
+            return None  # record-all omits media by default
+        body = base64.b64decode(one["payload_b64"], validate=True).decode()
+        if topic in EVIDENCE and not isinstance(json.loads(body), dict):
+            raise ValueError
+        return header["at_unix_ms"], header["at_us"], topic, body
+    if "t" in one:
+        if not one["t"].startswith(NOT_READ):
+            if one["t"] in EVIDENCE and not isinstance(one["b"], dict):
+                raise ValueError
+            return one["at"], None, one["t"], json.dumps(one["b"], ensure_ascii=False)
+    elif not any(key in one for key in ("recording", "declaration", "notice")):
+        raise ValueError
+    return None
 
 
 def lines(name):
     """(wall clock in ms, the lamp's clock in us or none, topic, payload as text) of each message."""
-    with open(name, "rb") as plain:
-        packed = plain.read(2) == b"\x1f\x8b"
-    with (gzip.open if packed else open)(name, "rt", errors="replace") as texts:
-        try:
-            for text in texts:
-                found = ws.TOPIC.search(text[:600]) or ws.TOPIC.search(text[-300:])
-                if not found or found[1].startswith(NOT_READ):
+    number = 0
+    try:
+        with open(name, "rb") as plain:
+            packed = plain.read(2) == b"\x1f\x8b"
+        with (gzip.open if packed else open)(name, "rt", encoding="utf-8") as texts:
+            for number, text in enumerate(texts, 1):
+                if text.isspace():
                     continue
-                try:
-                    one = json.loads(text)
-                except ValueError:
-                    continue
-                if "payload_b64" in one and "header" in one:
-                    yield one["header"]["at_unix_ms"], one["header"]["at_us"], one["header"]["topic"], base64.b64decode(one["payload_b64"]).decode()
-                elif "b" in one and "at" in one:
-                    yield one["at"], None, one["t"], json.dumps(one["b"], ensure_ascii=False)
-        except EOFError:
-            pass
+                row = message(json.loads(text))
+                if row is not None:
+                    yield row
+    except (EOFError, OSError, zlib.error, ValueError, AttributeError, KeyError, TypeError) as error:
+        # Never include the path, payload or decoder's original exception in the report.
+        sys.exit(f"Incomplete or unreadable recording near row {number} ({type(error).__name__}). No count.")
 
 
 def clock(names):
