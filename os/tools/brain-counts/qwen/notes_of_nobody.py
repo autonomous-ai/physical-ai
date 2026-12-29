@@ -16,7 +16,10 @@ Prints counts alone, never a word of a note or a line. Of the thoughts with nobo
 
 Beside each stands how often that is so of *all* its thoughts with nobody there: that's chance.
 And of the notes: did its own `the people:` line name somebody in the same breath, and did the notes it was handed say so already?
-**Set before the run,** over twenty notes and more: a row is the cause if it has at least half of them and one and a half times as many as chance. *As if somebody were there*: then a fact it is told is wrong, and that's mended and not its wording. *No line at all*: it makes them up, and what a note is for is asked for wrongly. None: we don't know."""
+**By the newest line of the last minute** (Reviewer 5, 8197846723): by *any* line of it nearly every minute of that hour had one told as somebody's, 96 of 253, and chance stood at 66 of 100 (print 3527). And by the notes it writes for each hundred thoughts.
+**Set before this run,** over twenty notes and more: a line told as if somebody were there is the cause if at least half of the notes lie behind one *and* it writes them there at least twice as often as elsewhere. *No line at all*, by the same: it makes them up.
+None: we don't know. It can't tell a line wrongly somebody's from a real voice out of sight; the second lamp in that hour was one, mostly after 2:03, so each part apart.
+"Others work and talk" is somebody, and who "went to sleep" isn't there (core-loop-m2, 8197807812: without the first word 17 of their 35 were missed)."""
 import collections
 import json
 import pathlib
@@ -28,9 +31,14 @@ import what_it_sees as sees
 from what_it_sees import with_me
 
 MINUTE = 60_000
+OTHERS, ASLEEP = re.compile(r"\bothers?\b", re.I), re.compile(r"\b(?:went|gone|going) to (?:sleep|bed)\b", re.I)
 THERE = ("said to somebody else", "said on the phone", "they spoke to themselves", "said to a pet", '"called": {"open": true', '"called":{"open":true')
 NOBODYS = ("nobody spoke", "your own voice", "heard from a radio")
 ROWS = ("as if somebody were there", "as nobody's", "nobody could tell, or no word on it", "no line at all")
+
+
+def somebody(note):
+    return (sees.somebody(note) or bool(OTHERS.search(note)) and not sees.NOBODY.search(note)) and not ASLEEP.search(note)
 
 
 def heard(moment):
@@ -59,16 +67,16 @@ def count(found):
             lines.popleft()
         if (world.get("people_in_view") or 0) > 0 or with_me.of(world, "here", "someone") is not False:
             continue
-        row = told([line for _, line in lines])
+        row = told([lines[-1][1]] if lines else [])
         all_of[row] += 1
         its = notes(text)
         writes += len(its)
         own = re.search(r'Your notes from your last step: "([^"]*)"', before + "\n" + moment)
         for note in its:
-            if sees.somebody(note):
+            if somebody(note):
                 of[row] += 1
                 seen += sees.somebody(sees.field(text, "the people"))
-                had += bool(own) and sees.somebody(own[1])
+                had += bool(own) and somebody(own[1])
     return all_of, of, writes, seen, had
 
 
@@ -77,12 +85,13 @@ def tell(all_of, of, writes, seen, had):
     print(f"{every} thoughts with nobody there wrote {writes} notes, {n} of them of somebody who is there\n")
     if not n:
         return None
-    print("| in that moment and the minute before it was told | of these notes | of 100 | of 100 of all its thoughts with nobody there | times chance |\n|---|---:|---:|---:|---:|")
+    print("| the newest line of the last minute was told | of these notes | of 100 | thoughts with nobody there | such notes for a hundred thoughts | elsewhere |\n|---|---:|---:|---:|---:|---:|")
     leads = []
     for row in ROWS:
-        its, chance = 100 * of[row] / n, 100 * all_of[row] / every
-        print(f"| {row} | {of[row]} | {its:.0f} | {chance:.0f} | {its / chance if chance else 0:.1f} |")
-        if 2 * of[row] >= n and its >= 1.5 * chance:
+        rate = 100 * of[row] / all_of[row] if all_of[row] else 0.0
+        other = 100 * (n - of[row]) / (every - all_of[row]) if every > all_of[row] else 0.0
+        print(f"| {row} | {of[row]} | {100 * of[row] / n:.0f} | {all_of[row]} | {rate:.1f} | {other:.1f} |")
+        if 2 * of[row] >= n and rate >= 2 * other:
             leads.append(row)
     print(f"\n- in the same breath its own `the people:` names somebody in {seen} of {n} · the notes it was handed do in {had} of {n}")
     lead = leads[0] if leads else "we don't know"
@@ -94,11 +103,11 @@ def test():
     line = lambda to: f'Heard since the last moment:\n  - 0 s ago: {{"line": "l-1", "words": "Okay."{to}}}\n'  # noqa: E731
     person, nobody, unknown = line(', "said_to": "said to somebody else"'), line(', "said_to": "nobody spoke"'), line("")
 
-    def hour(steps):
-        """Steps of (what was heard, its note, somebody there), 100 s apart."""
+    def hour(steps, apart=100_000):
+        """Steps of (what was heard, its note, somebody there)."""
         rows = []
         for n, (sent, note, there) in enumerate(steps):
-            base = {"by": "stream", "id": f"s-{n}", "at_ms": 1_000 + n * 100_000}
+            base = {"by": "stream", "id": f"s-{n}", "at_ms": 1_000 + n * apart}
             rows += [{**base, "what": "facts", "words": {"world": {"people_in_view": int(there), "here": {"someone": there}}}},
                      {**base, "what": "asked", "facts": {"round": 1, "cause": "clock"}, "words": {"messages": [{"role": "user", "content": sent + "Now."}]}},
                      {**base, "what": "answered", "facts": {"ended": "whole"}, "words": {"text": f"the people: no one here\nthought: x y\nactions:\n- note: {note}"}}]
@@ -113,6 +122,12 @@ def test():
     assert tell(*hour([(person, "today: they talked", False), (nobody, "today: they talked", False), (unknown, "today: they talked", False)] * 20)) == "we don't know"
     # Who left is no made-up person, and with somebody there none is.
     assert hour([(person, "today: they have left, nobody is here", False), (person, "today: they talked", True)])[1] == {}
+    # Such a line in every minute, and the notes only right behind one (Reviewer 5): by the newest line it shows.
+    often = []
+    for n in range(300):
+        often.append((person if n % 5 == 0 else nobody if n % 5 == 2 else "", "today: others talk at the desk" if n % 5 in (0, 1) and n % 3 == 0 else "today: a quiet night", False))
+    assert tell(*hour(often, apart=8_000)) == ROWS[0]
+    assert somebody("today: others work and talk") and not somebody("today: the others have left") and not somebody("today: they went to sleep")
     assert told(heard(line(', "called": {"open": true, "why": "for_me"}'))) == ROWS[0] and told(heard(unknown)) == ROWS[2] and told(heard("Now.")) == ROWS[3]
     assert tell(*hour([(person, "today: they talked", False)])) is None and notes("actions:\n- note: today: x\n- NOTE: y\n- act: nod") == ["today: x", "y"]
     print("test: green")

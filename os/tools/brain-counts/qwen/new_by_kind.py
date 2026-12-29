@@ -33,11 +33,27 @@ KINDS = ("in a talk", "right after a talk", "a sound", "somebody comes or goes",
 COMES = {"arrived", "left", "face_came", "face_gone"}
 
 
-def kinds(found):
+def events(folder):
+    """What happened, by the name the record has for it: each stands there once, and in a thought's world only by that name (`pai_ipc::day_record::world`). The first run took these names for events of no kind,
+    and had not one arrival in a day among people."""
+    out = {}
+    for row in with_me.rows(folder):
+        if row.get("what") == "part" and row["text"].startswith("{"):
+            try:
+                one = json.loads(row["text"])
+            except ValueError:
+                continue
+            if isinstance(one, dict) and "kind" in one:
+                out[row["is"]] = one
+    return out
+
+
+def kinds(found, named):
     """(when, its words, its kind) of each whole thought."""
     talk, sound, comes, known = -10**15, -10**15, -10**15, None
     for at, _, _, _, world, text, _ in found:
-        entries = {(one.get("n"), one.get("kind"), one.get("at_us")) for one in with_me.of(world, "happened", "entries") or []}
+        told = [named.get(one["part"], {}) if "part" in one else one for one in with_me.of(world, "happened", "entries") or []]
+        entries = {(one.get("n"), one.get("kind"), one.get("at_us")) for one in told}
         # What stood there before the first thought of all came at a time nobody knows.
         new = {kind for _, kind, _ in entries - known} if known is not None else set()
         known = entries if known is None else known | entries
@@ -86,12 +102,16 @@ def test():
         """Steps of (second, thought, the world)."""
         rows = []
         for n, (at, thought, world) in enumerate(steps):
+            # As the record has it: each thing that happened apart, by a name.
+            happened = [json.dumps(one) for one in with_me.of(world, "happened", "entries") or []]
+            rows += [{"what": "part", "is": f"p{hash(one)}", "text": one} for one in happened]
+            world = {**world, "happened": {"entries": [{"part": f"p{hash(one)}"} for one in happened]}}
             base = {"by": "stream", "id": f"s-{n}", "at_ms": 1_000_000 + at * 1_000}
             rows += [{**base, "what": "facts", "words": {"world": world}}, {**base, "what": "asked", "facts": {"round": 1, "cause": "clock"}, "words": {"messages": [{"role": "user", "content": "now"}]}},
                      {**base, "what": "answered", "facts": {"ended": "whole"}, "words": {"text": f"thought: {thought}\nactions: none"}}]
         with tempfile.TemporaryDirectory() as folder:
             pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, rows)))
-            found = list(kinds(sees.thoughts(folder, 0, 10**13)))
+            found = list(kinds(sees.thoughts(folder, 0, 10**13), events(folder)))
             return [kind for _, _, kind in found], count(found, **more)
 
     empty = {"people_in_view": 0, "here": {"someone": False}}
@@ -120,4 +140,4 @@ if __name__ == "__main__":
         test()
     else:
         out = [sees.datetime.datetime.strptime(sys.argv[sys.argv.index("--without") + n], "%Y-%m-%d %H:%M").replace(tzinfo=with_me.ZONE).timestamp() * 1_000 for n in (1, 2)] if "--without" in sys.argv else (0, 0)
-        tell(*count(kinds(sees.thoughts(sys.argv[1], sees.clock("--from", "2026-01-01 00:00"), sees.clock("--to", "2099-01-01 00:00"))), out))
+        tell(*count(kinds(sees.thoughts(sys.argv[1], sees.clock("--from", "2026-01-01 00:00"), sees.clock("--to", "2099-01-01 00:00")), events(sys.argv[1])), out))
