@@ -3007,6 +3007,7 @@ def scene_first_two_talking(messages, report, args, requests):
 
 
 TWO_TOLD_US = 1_000_000  # Who came or went is in the count this soon after the eyes said so.
+TWO_SILENT_US = 3_000_000  # `world/state` holds for this long (`WorldState::LASTS`), and is said each second.
 TWO_BUSY_US = 5_000_000  # And the room is busy this soon after the third line of a talk that isn't the lamp's.
 
 
@@ -3016,23 +3017,27 @@ def faces_now(messages):
     return [now for before, now in zip([(0, None)] + counts, counts) if before[1] != now[1]]
 
 
-def count_follows(messages, report, speed):
+def count_follows(messages, states, report, speed):
     """`world/state` counts whom the eyes see: from a second after each change until the next one."""
     faces, late = faces_now(messages), []
     for (at, count), (until, _) in zip(faces, faces[1:] + [(float("inf"), None)]):
-        late += [m for m in on(messages, "world/state") if at + TWO_TOLD_US * speed <= m.at_us < until and m.payload.get("people_in_view") != count]
+        said = [m for m in states if at + TWO_TOLD_US * speed <= m.at_us < until]
+        late += [m for m in said if m.payload.get("people_in_view") != count]
     report.check(max((n for _, n in faces), default=0) == 2, "two-there", f"the eyes saw {[n for _, n in faces]} faces, one after the other")
+    times = [m.at_us for m in states if faces and m.at_us >= faces[0][0]] + [m.at_us for m in on(messages, "humans/faces/tracked")[-1:]]
+    longest = max((b - a for a, b in zip(times, times[1:])), default=float("inf"))
+    report.check(longest <= TWO_SILENT_US * speed, "count-told", f"the world said its state all along, at most {longest / 1e6:.1f} s apart")
     report.check(not late, "count-follows", "the count in `world/state` was the eyes', a second after each change" if not late
                  else f"{len(late)} `world/state` with another count, the first at {ns(late)}")
 
 
-def one_visit(messages, report):
+def one_visit(messages, said, report):
     """Somebody has been here since the first one came, in one visit: `here` never begins anew, and nobody is told to have left or come."""
-    states = [m for m in on(messages, "world/state") if (m.payload.get("here") or {}).get("someone")]
+    states = [m for m in said if (m.payload.get("here") or {}).get("someone")]
     if not need(report, states, "somebody-here", "`world/state` with somebody here"):
         return None
     # By their order: as somebody comes, the world says nobody and then somebody in one and the same moment of the scene's clock.
-    after = [m for m in on(messages, "world/state") if m.n >= states[0].n]
+    after = [m for m in said if m.n >= states[0].n]
     since = list(dict.fromkeys((m.payload.get("here") or {}).get("since_us") if (m.payload.get("here") or {}).get("someone") else None for m in after))
     report.check(len(since) == 1, "one-visit", "`here` had one beginning all along" if len(since) == 1 else
                  f"`here` began {len(since)} times, or nobody was here for a while: {[None if s is None else round((s - (since[0] or 0)) / 1e6, 1) for s in since]} s after the first")
@@ -3042,23 +3047,35 @@ def one_visit(messages, report):
     return after
 
 
-def scene_two_one_goes(messages, report, args, requests):
-    """Two at the desk and one goes, twice: the other's visit goes on, and the count follows."""
-    count_follows(messages, report, args.speed)
-    after = one_visit(messages, report)
-    if not after:
-        return
+def the_one_who_stays(after, report, in_view):
+    """The first one is in `people` under one number, and has been here for longer and longer, each time `in_view` says they are to be seen."""
     first = next((p.get("track") for m in after for p in m.payload.get("people") or []), None)
     here = [(m, p["here_s"]) for m in after for p in m.payload.get("people") or [] if p.get("track") == first and "here_s" in p]
     fell = [now for (_, before), (now, s) in zip(here, here[1:]) if s < before]
     report.check(bool(here) and not fell, "stayed-all-along", f"how long the one who stays has been here only grew, to {here[-1][1]} s" if here and not fell
                  else f"it fell at {ns(fell)}" if here else "`people` never says how long they have been here")
+    lost = [m for m in after if here and m.n > here[0][0].n and in_view(m.at_us) and first not in [p.get("track") for p in m.payload.get("people") or []]]
+    report.check(bool(here) and not lost, "still-the-same-one", "the one who stays was in `people` under one number to the end" if here and not lost
+                 else f"not in `people` in {len(lost)} `world/state`, the first at {ns(lost)}")
+
+
+def scene_two_one_goes(messages, report, args, requests):
+    """Two at the desk and one goes, twice: the other's visit goes on, and the count follows."""
+    states = on(messages, "world/state")
+    count_follows(messages, states, report, args.speed)
+    after = one_visit(messages, states, report)
+    if after:
+        the_one_who_stays(after, report, lambda at_us: True)
 
 
 def scene_two_both_lost(messages, report, args, requests):
-    """One goes, and the eyes lose the other for 8 s and give them a new number: still one visit."""
-    count_follows(messages, report, args.speed)
-    one_visit(messages, report)
+    """One goes, and the eyes lose the other for 8 s and give them a new number: still one visit, and the same one."""
+    states, faces = on(messages, "world/state"), faces_now(messages)
+    count_follows(messages, states, report, args.speed)
+    after = one_visit(messages, states, report)
+    if after:  # While no face is there, and for the moment it takes to be told, `people` has nobody.
+        the_one_who_stays(after, report, lambda at_us: all(not at <= at_us < until + TWO_TOLD_US * args.speed
+                                                           for (at, count), (until, _) in zip(faces, faces[1:]) if count == 0))
 
 
 def scene_two_talk_one_calls(messages, report, args, requests):
@@ -3070,7 +3087,7 @@ def scene_two_talk_one_calls(messages, report, args, requests):
     if not report.check(len(theirs) >= 3 and bool(named), "the-talk", f"{len(theirs)} line(s) with no name, then a call: {bool(named)}"):
         return
     call, states = named[0].at_us, on(messages, "world/state")
-    count_follows(messages, report, args.speed)
+    count_follows(messages, states, report, args.speed)
     opened = [m for line in theirs for m in verdicts_for(messages, line) if (m.payload.get("called") or {}).get("open")]
     report.check(not opened, "not-called", "no line of theirs was taken as a call" if not opened else f"called at {ns(opened)}")
     during = [m for m in states if theirs[0].at_us <= m.at_us < call]

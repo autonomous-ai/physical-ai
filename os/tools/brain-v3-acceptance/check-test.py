@@ -1360,7 +1360,7 @@ def first_minute_test():
         if answer_s:
             r.add(answer_s, "voice/state", {"state": "speaking"})
         return r.run("first-two-talking")
-    def two_there(anew_s=None, late_s=0.3, track="scene0", busy=True, open_=False, whom="each_other", talk=False):
+    def two_there(anew_s=None, late_s=0.3, track="scene0", busy=True, open_=False, whom="each_other", talk=False, bent=None):
         """Two in view from 20 s to 45 s, or all along while they talk."""
         r = Recording()
         r.add(5.01, "world/state", {"here": {"someone": False}, "people_in_view": 1, "people": []})
@@ -1369,11 +1369,14 @@ def first_minute_test():
             two = lambda t: t >= 20 and (talk or t < 45)
             r.add(at, "humans/faces/tracked", {"faces": [{"id": "scene0"}] + [{"id": "another0"}] * two(at)})
             told = 1 + two(at - late_s + 0.01)
+            if bent == "silent" and at > 46:
+                continue
+            new = bent == "new number" and at > 46
             since = anew_s if anew_s and at >= anew_s else 5
             r.add(at + 0.01, "world/state", {
                 "here": {"someone": True, "since_us": int(since * S)}, "people_in_view": told, "talking_to": whom if at < 60 else "lamp",
                 "conversation_open": open_, "room": "busy" if busy and at >= 42 else "unknown", "focus": {"track": track, "why": "called"} if at >= 60 else None,
-                "people": [{"track": "scene0", "here_s": int(at - since)}] + [{"track": "another0", "here_s": 0}] * (told - 1)})
+                "people": [{"track": "scene9" if new else "scene0", "here_s": 0 if new else int(at - since)}] * (bent != "missing" or at <= 46) + [{"track": "another0", "here_s": 0}] * (told - 1)})
         if anew_s:
             r.add(anew_s, "world/events", {"kind": "arrived", "at_us": int(anew_s * S), "ref": None})
         for i, at in enumerate((25.0, 32.0, 40.0) if talk else ()):
@@ -1386,6 +1389,9 @@ def first_minute_test():
         expect(f"{scene}: one visit all along passes", two_there().run(scene), 0, "PASS one-visit")
         expect(f"{scene}: a visit begun anew as the other goes fails", two_there(anew_s=46).run(scene), 1, "FAIL one-visit")
         expect(f"{scene}: whoever left still counted two seconds later fails", two_there(late_s=2.5).run(scene), 1, "FAIL count-follows")
+        expect(f"{scene}: the one who stays taken for somebody new fails", two_there(bent="new number").run(scene), 1, "FAIL still-the-same-one")
+        expect(f"{scene}: the one who stays missing from `people` fails", two_there(bent="missing").run(scene), 1, "FAIL still-the-same-one")
+        expect(f"{scene}: a world that says nothing any more fails", two_there(bent="silent").run(scene), 1, "FAIL count-told")
     talk = lambda **how: two_there(talk=True, **how).run("two-talk-one-calls")
     expect("two-talk-one-calls: no line taken, a busy room, then the call answered, passes", talk(), 0, "PASS answers-when-called")
     expect("two-talk-one-calls: their line told as for the lamp fails", talk(whom="lamp"), 1, "FAIL not-for-the-lamp")
