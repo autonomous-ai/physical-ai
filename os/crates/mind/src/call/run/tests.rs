@@ -1402,9 +1402,12 @@ async fn a_call_by_the_sound_is_taken_back_while_they_talk_on() {
         }
         let first = told[0].parse::<CallVerdict>().unwrap();
         assert!(first.called.open && talker.asked().is_empty());
-        let so_far = json!({"line": "l-1", "final": false, "called": {"open": false},
-            "start_us": start_us, "words": "the left one, Ann, not", "opened": "person"});
-        lamp.lines.publish_json(monotonic_us(), &so_far).unwrap();
+        // The first is the sound itself, written as something else.
+        for words in ["Thailand.", "Thailand. The left one, Ann, not"] {
+            let so_far = json!({"line": "l-1", "final": false, "called": {"open": false},
+                "start_us": start_us, "words": words, "opened": "person"});
+            lamp.lines.publish_json(monotonic_us(), &so_far).unwrap();
+        }
         let by = Instant::now() + Duration::from_secs(10);
         while talker.asked().is_empty() {
             assert!(Instant::now() < by, "nobody was asked");

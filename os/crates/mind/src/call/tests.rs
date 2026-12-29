@@ -2485,6 +2485,8 @@ fn one_who_stops_to_think_is_asked_about_until_they_go_on() {
 fn a_question_ends_with_what_it_is_about() {
     let mut call = Call::new();
     begun(&mut call, "l-1", 100 * S);
+    so_far(&mut call, "l-1", "Can you", 101 * S);
+    assert_eq!(call.so_far_to_ask().len(), 1);
     assert!(call.still_asks("l-1", Question::SoFar));
     at_a_pause(&mut call, "l-1", "Can you set a timer for", 102 * S);
     assert_eq!(asked_at_pauses(&mut call, 102 * S), [(102 * S, true)]);
@@ -3085,6 +3087,10 @@ fn a_call_by_the_sound_alone_is_asked_about_while_they_talk_on() {
         assert_eq!(why(&mut call, 102 * S), name);
         assert!(!call.still_asks("l-1", Question::SoFar));
         assert!(asks(&mut call).is_empty(), "no word since");
+        // What comes first is the name's own, read as something else.
+        goes_on(&mut call, "I said the left Thailand");
+        goes_on(&mut call, "I said the left Thailand");
+        assert!(asks(&mut call).is_empty(), "the sound itself");
         goes_on(&mut call, "I said the left one, not");
         assert_eq!(asks(&mut call), ["l-1"], "{what}");
         assert!(call.still_asks("l-1", Question::SoFar));
@@ -3110,6 +3116,45 @@ fn a_call_by_the_sound_alone_is_asked_about_while_they_talk_on() {
             usize::from(back),
             "{what}"
         );
+    }
+}
+
+/// Words that came while the first ones were asked about are asked about too, though those were for the lamp. A pause with words overtakes all that
+/// was asked of the ones before it: its answer is the newer (Rooms A on #13122, 29 Dec).
+#[test]
+fn the_newest_words_of_a_call_by_the_sound_alone_decide() {
+    let called = || {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        call.heard(0.97, 100 * S, 0);
+        assert_eq!(why(&mut call, 101 * S), Some(CalledWhy::Name));
+        so_far(&mut call, "l-1", "Thailand", 101 * S);
+        so_far(&mut call, "l-1", "Thailand, the left one", 101 * S);
+        assert_eq!(call.so_far_to_ask().len(), 1);
+        call
+    };
+    let mut call = called();
+    so_far(&mut call, "l-1", "Thailand, the left one, Ann,", 102 * S);
+    call.answered_so_far("l-1", Some(true), 102 * S);
+    assert_eq!(call.so_far_to_ask().len(), 1, "they came meanwhile");
+    call.answered_so_far("l-1", Some(false), 103 * S);
+    assert_eq!(said(&mut call, 103 * S), [("l-1".to_owned(), false, None)]);
+    for late in [Some(true), Some(false)] {
+        let mut call = called();
+        so_far(&mut call, "l-1", "Thailand, the left one, Ann,", 102 * S);
+        at_a_pause(
+            &mut call,
+            "l-1",
+            "Thailand, the left one, Ann, please",
+            103 * S,
+        );
+        assert!(!call.still_asks("l-1", Question::SoFar));
+        assert_eq!(asked_at_pauses(&mut call, 103 * S), [(103 * S, true)]);
+        call.answered_so_far("l-1", late, 103 * S);
+        assert_eq!(take(&mut call, 103 * S), [], "{late:?} is of older words");
+        assert!(call.so_far_to_ask().is_empty());
+        assert!(call.answered_at_a_pause("l-1", 103 * S, Answer::NotForIt));
+        assert_eq!(said(&mut call, 104 * S), [("l-1".to_owned(), false, None)]);
     }
 }
 

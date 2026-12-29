@@ -326,6 +326,9 @@ struct Line {
     taken_back: bool,
     /// Its words since that sound were for the lamp, as the model said of them: it isn't asked again.
     for_it_so_far: bool,
+    /// The first words told since that sound. The reader is behind the voice, so they are the name's own: of 213 calls it was written there as
+    /// something else in 18, "Thailand" (Builder 4 on #13122, 29 Dec). They don't say whom the rest is for.
+    at_the_sound: Option<String>,
     /// Its words so far were said to somebody else, as was told last ([`Call::to_others`]).
     to_others: bool,
     /// The line as it was over, with its words: until it is settled, or, where only the model called it, until its better
@@ -513,6 +516,7 @@ impl Call {
             said_to: None,
             taken_back: false,
             for_it_so_far: false,
+            at_the_sound: None,
             to_others: false,
             over: None,
             better_comes: false,
@@ -574,10 +578,11 @@ impl Call {
                 at_pause(at) || line.word_asks.iter().any(|(of, _)| *of == at)
             }
             Question::Finished(at) => of_its_words(at) && !line.heard && line.ended_us.is_none(),
-            // One that was asked before the sound called is about the words before it, and is let go ([`Self::take`]).
+            // One that was asked before the sound called is about the words before it, and is let go ([`Self::take`]), as is one that a
+            // pause with words has overtaken.
             Question::SoFar => {
-                let open = !line.judged || line.by_sound_alone() && line.so_far_asked;
-                open && line.asked.is_none() && !line.heard
+                let open = !line.judged || line.by_sound_alone();
+                open && line.so_far_asked && line.asked.is_none() && !line.heard
             }
         }
     }
@@ -732,6 +737,11 @@ impl Call {
         // The sound was the first sign. Where these words don't bear it out, whom they are for is asked here, as of any line.
         let worded = heard.words.as_ref().is_some_and(|words| !words.is_empty());
         if worded && let Some(index) = self.lines.iter().position(|line| line.id == heard.line) {
+            // This pause's answer is newer than any that is still to come of the words before it.
+            let line = &mut self.lines[index];
+            if line.by_sound_alone() {
+                (line.so_far, line.so_far_asked) = (None, false);
+            }
             self.lines[index].words_until_us = Some(until_us);
             self.was_another_name(index);
         }
@@ -763,7 +773,11 @@ impl Call {
         self.turn(&heard.line, TurnState::Speaking, heard.start_us);
         let line = self.lines.iter_mut().find(|line| line.id == heard.line);
         if let Some(line) = line.filter(|line| !line.heard) {
-            line.so_far = Some(heard.clone());
+            if line.by_sound_alone() && line.at_the_sound.is_none() {
+                line.at_the_sound.clone_from(&heard.words);
+            } else if line.at_the_sound != heard.words {
+                line.so_far = Some(heard.clone());
+            }
         }
     }
 
@@ -804,9 +818,12 @@ impl Call {
             .best_hearing(&self.lines[index])
             .map(|(at_us, _)| at_us);
         let line = &mut self.lines[index];
-        line.so_far_asked = false;
+        if !std::mem::take(&mut line.so_far_asked) {
+            return;
+        }
         if line.by_sound_alone() {
-            line.for_it_so_far = for_it == Some(true);
+            // Of words that have come meanwhile the yes says nothing.
+            line.for_it_so_far = for_it == Some(true) && line.so_far.is_none();
             if for_it == Some(false) && !line.heard && line.asked.is_none() {
                 line.words_until_us = line.words_until_us.max(named_us);
                 self.was_another_name(index);
@@ -2115,6 +2132,7 @@ impl Call {
             if line.by_sound_alone() {
                 // Words that were there before the sound say nothing of it.
                 (line.so_far, line.so_far_asked, line.for_it_so_far) = (None, false, false);
+                line.at_the_sound = None;
             }
             line.named |= kind == Some(CallKind::Start);
             // A computer's line has its settled verdict alone.
