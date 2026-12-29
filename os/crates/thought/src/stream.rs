@@ -569,7 +569,7 @@ pub struct View {
 
 impl View {
     /// Whether it has anybody in view, by their face or by their body alone.
-    fn sees_somebody(&self) -> bool {
+    pub(crate) fn sees_somebody(&self) -> bool {
         self.people > 0 || !self.world["signals"]["body"].is_null()
     }
 
@@ -1336,6 +1336,11 @@ impl Who {
             true => somebody && view.nobody_here && !view.sees_somebody(),
             false => view.nobody_here || self.gave_way_to(&Self::of(&view.world)),
         }
+    }
+
+    /// Whether all of these are `there`, each known again by the number of their face or by memory: none of a body without a face.
+    pub(crate) fn is_there_again(&self, there: &Self) -> bool {
+        !self.0.is_empty() && self.0.iter().all(|who| there.has(who))
     }
 
     /// Whether somebody of these has gone and somebody else is `there`: a picture of these isn't shown on, beside one
