@@ -4,7 +4,7 @@
 # than it asks for, touch any other servo, or leave the lamp's body program stopped. For calibrating, a stand-in hand moves the joints.
 #
 #   python3 arm-zero-test.py
-import concurrent.futures, os, pty, random, select, signal, subprocess, sys, tempfile, threading, time, tty
+import concurrent.futures, hashlib, json, os, pty, random, select, signal, socket, subprocess, sys, tempfile, threading, time, tty
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # A lamp as its factory calibration left it: the raw count of each servo folded, and its stored zero.
@@ -86,7 +86,28 @@ def video(bus, enter, joints=(3, 2, 1, 4, 5), start={}, end={}, before_enter=lam
     before_enter(bus); time.sleep(.5); enter()
 
 
-def go(reads=READS, zero=None, fault="", answer="yes", poses=POSES, names="pai", body="active", journal="", files=(), interrupt=0, hand=None, seconds="60"):
+def mouth(path, how, heard):
+    """The lamp's say service: it takes one JSON line a connection, says it has begun, then how it ended."""
+    door = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); door.bind(path); door.listen(8)
+
+    def one(c):
+        try:
+            line = json.loads(c.makefile().readline()); heard.append(line)
+            if how == "speaks": c.sendall(b'{"begun":true}\n'); time.sleep(.25); c.sendall(b'{"outcome":"spoken"}\n')
+            elif how == "refuses": c.sendall(b'{"outcome":"refused","why":"muted"}\n')
+            else: time.sleep(40)                                              # takes it, and never answers
+        except (OSError, ValueError): pass
+        finally: c.close()
+
+    def serve():
+        while True:
+            try: c = door.accept()[0]
+            except OSError: return
+            threading.Thread(target=one, args=(c,), daemon=True).start()
+    threading.Thread(target=serve, daemon=True).start(); return door
+
+
+def go(reads=READS, zero=None, fault="", answer="yes", poses=POSES, names="pai", body="active", journal="", files=(), interrupt=0, hand=None, seconds="60", say="", records=()):
     """One run of the script. What it said, its exit code, the bus after it, and what it asked of systemctl."""
     bus = Bus({**READS, **reads}, zero, fault); bus.start()
     with tempfile.TemporaryDirectory() as d:
@@ -112,16 +133,23 @@ def go(reads=READS, zero=None, fault="", answer="yes", poses=POSES, names="pai",
         for n, text in stub.items():
             open(f"{d}/bin/{n}", "w").write("#!/bin/bash\n" + text + "\n"); os.chmod(f"{d}/bin/{n}", 0o755)
         # as its owner runs it: the script itself on the standard input
+        heard = []; door = None
+        if say: os.makedirs(d + "/run/pai-say"); door = mouth(d + "/run/pai-say/say.sock", say, heard)
+        os.makedirs(d + "/var/lib/lamp-test/prompts")
+        for t in records: open(d + "/var/lib/lamp-test/prompts/say-%s.wav" % hashlib.sha1(t.encode()).hexdigest()[:12], "w").write(t)
+        open(d + "/bin/aplay", "w").write(f'#!/bin/bash\nshift 3; for f; do cat "$f"; echo; done >> {d}/played\n'); os.chmod(d + "/bin/aplay", 0o755)
         r = subprocess.Popen(["bash"] + (["-s", "calibrate"] if hand else []), stdin=open(HERE + "/arm-zero.sh"), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, start_new_session=True,
                              preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL),      # a test started in the background ignores Ctrl-C
                              env={"PATH": d + "/bin:" + os.environ["PATH"], "LAMP_ROOT": d, "ARM_ZERO_PORT": bus.port, "ARM_ZERO_TTY": keyboard, "ARM_ZERO_WAIT": "30", "ARM_ZERO_MOVE_S": seconds})
         if interrupt:
             time.sleep(interrupt); os.killpg(r.pid, signal.SIGINT)      # Ctrl-C goes to all of it
         out = r.communicate(timeout=120)[0]
+        if door: door.close()
+        played = open(d + "/played").read().splitlines() if os.path.exists(d + "/played") else []
         calls = open(d + "/calls").read() if os.path.exists(d + "/calls") else ""
         record = open(d + "/var/lib/lamp-test/factory.env").read(); log = d + "/var/lib/lamp-test/arm-zero.log"; log = open(log).read() if os.path.exists(log) else ""
     bus.on = False; bus.join(); os.close(bus.master); os.close(bus.slave)
-    return dict(out=out, code=r.returncode, bus=bus, calls=calls, record=record, log=log, eeprom=[w for w in bus.writes if w[1] in (31, 55)])
+    return dict(heard=heard, played=played, out=out, code=r.returncode, bus=bus, calls=calls, record=record, log=log, eeprom=[w for w in bus.writes if w[1] in (31, 55)])
 
 
 bad = []
@@ -163,6 +191,11 @@ CASES = {
     "no folded numbers": dict(reads={2: 1057}, poses="# nothing\n"),
     "Ctrl-C while it looks": dict(reads={2: 1057}, interrupt=2.5),
     "by hand: shoulder a quarter turn off": dict(reads={2: 1057, 3: 2049, 5: 2007}, hand=video),
+    "by hand: it speaks": dict(reads={2: 1057}, hand=video, say="speaks"),
+    "by hand: muted": dict(reads={2: 1057}, hand=video, say="refuses"),
+    "by hand: the voice hangs": dict(reads={2: 1057}, hand=video, say="hangs"),
+    "by hand: from recordings": dict(reads={2: 1057}, hand=video, records=["My arm is loose now.", "Hold my head all the time, and move every joint slowly to both ends.", "Done.", "I can move my arm again.", "Every joint is done."]),
+    "one line, with a voice": dict(reads={2: 1057}, say="speaks"),
     "by hand: shoulder off by 600": dict(reads={2: 1467}, hand=video),
     "by hand: both arm joints off": dict(reads={2: 1057, 3: 3071}, hand=video),
     "by hand: base off by 500": dict(reads={1: 2525}, hand=video),
@@ -204,6 +237,13 @@ r = R["Ctrl-C while it looks"]; check("Ctrl-C while it looks: nothing written, t
 r = R["the servo keeps its old number"]; check("a number that isn't taken: said so, the old one still there", r["code"] == 3 and r["bus"].zero == ZERO and "its old one" in r["out"] and "DONE" not in r["out"] and "start --no-block pai-body" in r["calls"], r)
 quarter = lambda r: r["code"] == 0 and r["bus"].zero == {**ZERO, 2: 1346} and r["bus"].value(2, 56) == 2067 and "The shoulder read" in r["out"] and "DONE" in r["out"]
 r = R["by hand: shoulder a quarter turn off"]; check("calibrating by hand: only the shoulder's zero is set, to the same number as the first way", quarter(r) and {w[0] for w in r["eeprom"]} == {2} and "(arm-zero.sh calibrate)" in r["record"] and all(f"  {n}: done" in r["out"] for n in ("base", "shoulder", "elbow", "wrist", "head")), r)
+r = R["by hand: it speaks"]; words = [h["text"] for h in r["heard"]]
+check("by hand: the lamp says what to do, what is done and what is left, and the end", quarter(r) and words[0] == "My arm is loose now. Hold my head all the time, and move every joint slowly to both ends." and any(w.endswith("Still to move: base, wrist and head.") for w in words)
+      and "Every joint is done. Turn my base and my head straight, and lay my arm all the way down. Then take your hands off, and press Enter." in words and words[-2:] == ["My arm reads right again. Keep your hands away, I start it now.", "Done. I can move my arm again."], {**r, "out": "\n".join(words)})
+check("by hand: asked word for word, as the say service takes it", all(h["skill"] == "arm-calibrate" and h["exact"] is True and h["priority"] == 5 and 0 < h["expires_in_ms"] <= 3600000 and len(h["text"]) <= 900 and set(h) == {"skill", "text", "exact", "priority", "expires_in_ms"} for h in r["heard"]), r)
+for k in ("muted", "the voice hangs"): check(f"by hand, {k}: silent, and all the same", quarter(R["by hand: " + k]), R["by hand: " + k])
+r = R["by hand: from recordings"]; check("by hand: without a voice program it plays the recordings it has", quarter(r) and r["played"][:2] == ["My arm is loose now.", "Hold my head all the time, and move every joint slowly to both ends."] and r["played"][-2:] == ["Done.", "I can move my arm again."] and "Every joint is done." not in r["played"], {**r, "out": "\n".join(r["played"])})
+r = R["one line, with a voice"]; check("the first way stays silent", r["code"] == 0 and r["heard"] == [], r)
 r = R["by hand: shoulder off by 600"]; check("by hand: any angle", r["code"] == 0 and r["bus"].zero == {**ZERO, 2: ZERO[2] - 600 + 4096 if ZERO[2] - 600 < -2047 else ZERO[2] - 600} and r["bus"].value(2, 56) == 2067, r)
 r = R["by hand: both arm joints off"]; check("by hand: both arm joints", r["code"] == 0 and (r["bus"].value(2, 56), r["bus"].value(3, 56)) == (2067, 2047) and {i: r["bus"].zero[i] for i in (1, 4, 5)} == {i: ZERO[i] for i in (1, 4, 5)}, r)
 r = R["by hand: base off by 500"]; check("by hand: the base, found by its two ends", r["code"] == 0 and abs(r["bus"].value(1, 56) - 2025) <= 25 and {w[0] for w in r["eeprom"]} == {1}, r)
