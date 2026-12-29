@@ -11,7 +11,8 @@ By what could have told it so: how long ago a face was last in view, whether an 
 The world can miss somebody who sits with their back to it, so the first rows are the ones to compare with each other, not to read alone.
 In an hour whose pictures show an empty room (`--from`, `--to`) nobody is missed: there each one is plainly wrong.
 
-**How soon:** from the ask to the whole answer, by how many pictures went with it.
+**How soon:** from the ask to the whole answer, by how many pictures went with it, and by what began the thought: somebody's words, a sound or a touch, something seen, or the clock (Stage, 29 Dec: only where somebody has said something does anybody wait).
+What a line waited before its thought was asked isn't in it: a thought under way is ended first.
 
 **The same again:** a thought (`thought:`) most of whose words stood in one of the last ten minutes. By whether it is asked what it wants to do (its temperature hangs on that), by what began it, by whether anything was new, and by whether the note it was given says the same already."""
 import collections
@@ -73,6 +74,20 @@ def thoughts(folder, since, until):
                 yield at, cause, moment, before, world, text, row["at_ms"] - at
 
 
+LINE = re.compile(r"\b(called|faced_line)\b")
+FELT = re.compile(r"\b(sudden_sound|laughed|touch)\b")
+
+
+def began(cause, moment):
+    """What began it. The record says only `change` or `clock`; which change, the moment's own events say."""
+    events = re.search(r"^Events since the last moment:\n((?:  .*\n?)*)", moment, re.M)
+    events = events[1] if events else ""
+    line = "Heard since the last moment:" in moment or LINE.search(events)
+    if cause == "clock":
+        return "the clock, with a line heard meanwhile" if line else "the clock"
+    return "somebody's words" if line else "a sound or a touch" if FELT.search(events) else "something seen, or else"
+
+
 def since_face(world):
     ms = with_me.of(world, "seen", "face_ms_ago")
     if not isinstance(ms, (int, float)):
@@ -85,7 +100,7 @@ def count(found):
     for at, cause, moment, before, world, text, ms in found:
         shown = re.search(r"(Two|\d+) pictures from your camera are attached|Your camera's last (\d+) pictures|Your camera's newest picture", moment)
         pictures = 0 if not shown else 2 if shown[1] == "Two" else int(shown[1] or shown[2] or 1)
-        took.append((ms, pictures))
+        took.append((ms, pictures, began(cause, moment)))
         there = (world.get("people_in_view") or 0) > 0 or with_me.of(world, "here", "someone") is not False
         saw = somebody(field(text, "the people"))
         left["somebody there" if there else "nobody there", "of"] += 1
@@ -122,10 +137,17 @@ def count(found):
 def tell(left, again, took):
     share = lambda n, of: f"{n} of {of} ({100 * n / max(of, 1):.0f} of 100)"
     print("| pictures with it | thoughts | the whole answer, ms, in the middle | nine in ten | within 2 s |\n|---|---:|---:|---:|---:|")
-    for some in ["all", *sorted({pictures for _, pictures in took})]:
-        its = [ms for ms, pictures in took if some in ("all", pictures)]
+    for some in ["all", *sorted({pictures for _, pictures, _ in took})]:
+        its = [ms for ms, pictures, _ in took if some in ("all", pictures)]
         if its:
             print(f"| {some} | {len(its)} | {its[len(its) // 2]} | {its[len(its) * 9 // 10]} | {share(sum(ms <= 2_000 for ms in its), len(its))} |")
+    print("\n| begun by | pictures | thoughts | the whole answer, ms, in the middle | nine in ten | within 2 s |\n|---|---|---:|---:|---:|---:|")
+    much = lambda pictures: "none" if not pictures else "one or two" if pictures < 3 else "three to eleven"
+    for why in sorted({why for _, _, why in took}):
+        for some in ("all", "none", "one or two", "three to eleven"):
+            its = [ms for ms, pictures, of in took if of == why and some in ("all", much(pictures))]
+            if its:
+                print(f"| {why} | {some} | {len(its)} | {its[len(its) // 2]} | {its[len(its) * 9 // 10]} | {share(sum(ms <= 2_000 for ms in its), len(its))} |")
     print()
     print("| the world has | it says somebody is there |\n|---|---:|")
     names = [row for row, what in left if what == "of"]
@@ -155,7 +177,10 @@ def test():
     assert alike(bag("the cup is red and big"), bag("a big red cup")) and not alike(bag("a cup"), bag("a sky"))
     assert again["its note says the same already", "of"] == 2, again
     assert len(took) == 3 and again["it is asked what it wants, so 0.3", "of"] == 3 and again["all", "word"] == 0, (took, again)
-    assert {pictures for _, pictures in took} == {2}, took
+    assert {(pictures, why) for _, pictures, why in took} == {(2, "the clock")}, took
+    heard, seen = "Heard since the last moment:\n  - 1 s ago: x\n", "Events since the last moment:\n  (2 earlier, not told)\n  - 1 s ago: {} (track-1)\n"
+    assert [began("change", one) for one in (heard, seen.format("called"), seen.format("sudden_sound"), seen.format("arrived"))] == ["somebody's words", "somebody's words", "a sound or a touch", "something seen, or else"]
+    assert began("clock", heard) == "the clock, with a line heard meanwhile" and began("change", seen.format("sudden_sound") + heard) == "somebody's words"
     tell(left, again, took)
     print("ok")
 
