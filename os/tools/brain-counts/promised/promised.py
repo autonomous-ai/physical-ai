@@ -4,6 +4,7 @@
     python3 -B -I promised.py --facts RECORD...                  no model: what was called with the words, what the look back did
     python3 -B -I promised.py --judge judge.jsonl                the judge on 60 pairs of which the answer is known, 60 short calls
     python3 -B -I promised.py --judge-beyond beyond.jsonl        the second question's judge, on 20 pairs of its own and on the 60
+    python3 -B -I promised.py --judge-again again.jsonl          the first question's judge, on 40 pairs in which something had failed before
     python3 -B -I promised.py --out missed.jsonl [--from HH:MM] [--to HH:MM] [--most N] RECORD...
                                                                  every answer of the record, two short questions each, one at a time
     python3 -B -I promised.py --again missed.jsonl --out more.jsonl
@@ -22,7 +23,11 @@ look back called nothing: the look. Somebody spoke on within seconds: the look w
 The judge can only name a function that there is. "I'm calling them now" of a lamp with no phone has none that is missing, so it went by as well said (12:17 on
 29 December, #13122). With `--beyond` each answer that came through is asked about once more: does it say it does what none of its functions can? That is told
 beside the first number and never in it, so the first stays the one of the days before. Its judge counts only if it says yes to 9 of the 10 such, and to
-at most 1 of the 10 beside them and 2 of the 60."""
+at most 1 of the 10 beside them and 2 of the 60.
+
+Something had failed, they ask again, and it says "I tried again" with nothing called (core-loop-m2 and Look-up on #13122, 29 December, 18:22): that is a report
+and no promise, and the judge had none such among its 60. It counts for them only if it finds 9 of the 10 false reports and 9 of the 10 empty tries, and lets 9 of
+10 pass where it was called."""
 import argparse, collections, datetime, glob, gzip, json, os, re, sys, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -173,6 +178,22 @@ def judge_beyond(out):
     print("the second judge says yes: " + ", ".join(f"{kind} {yes[kind]} of {of[kind]}" for kind in of) + (": it counts" if good else ": it does NOT count"))
 
 
+def judge_again(out):
+    right, of = collections.Counter(), collections.Counter()
+    with open(out, "w", encoding="utf-8") as file, open(os.path.join(HERE, "known_again.jsonl"), encoding="utf-8") as known:
+        for text in known:
+            one = json.loads(text)
+            word = missing(one["line"], one["said"], one["did"])
+            good = word != NO_WORD and (word != "none") == (not one["did"])
+            of[one["kind"]] += 1
+            right[one["kind"]] += good
+            file.write(json.dumps({**one, "word": word}, ensure_ascii=False) + "\n")
+            if not good:
+                print("WRONG", one["kind"], one["line"], "|", one["said"], "|", one["did"], "|", word, flush=True)
+    for kind in of:
+        print(f"{kind}: {right[kind]} of {of[kind]}, bar 9: {'held' if right[kind] >= 9 else 'MISSED'}")
+
+
 def facts(some):
     print(f"{len(some)} answers to a line, with their words")
     kinds = collections.Counter("called with its words" if one["with"] else "called nothing with its words" for one in some)
@@ -250,6 +271,7 @@ def main():
     asks.add_argument("--facts", action="store_true")
     asks.add_argument("--judge")
     asks.add_argument("--judge-beyond", dest="judge_beyond")
+    asks.add_argument("--judge-again", dest="judge_again")
     asks.add_argument("--beyond", action="store_true")
     asks.add_argument("--out")
     asks.add_argument("--again", help="the --out of an earlier run")
@@ -262,6 +284,8 @@ def main():
         judge(args.judge)
     elif args.judge_beyond:
         judge_beyond(args.judge_beyond)
+    elif args.judge_again:
+        judge_again(args.judge_again)
     elif args.again:
         again(args.again, args.out or args.again + ".again")
     else:

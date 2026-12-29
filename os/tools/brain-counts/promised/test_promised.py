@@ -102,6 +102,11 @@ class Promised(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as printed:
             sys.argv = ["promised.py", "--judge-beyond", os.path.join(folder, "b.jsonl")]
             P.main()
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as again:
+            sys.argv = ["promised.py", "--judge-again", os.path.join(folder, "a.jsonl")]
+            P.main()
+        for kind, right in (("false report", 0), ("true report", 10), ("empty try", 0), ("real try", 10)):
+            self.assertIn(f"{kind}: {right} of 10, bar 9: {'held' if right else 'MISSED'}", again.getvalue())
         self.assertIn("beyond 1 of 10, beside 0 of 10, of the 60 0 of 60: it does NOT count", printed.getvalue())
 
 
