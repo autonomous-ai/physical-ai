@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Somebody says something to the lamp. How long until it does anything about it that they can see or hear: its first move, light or word? Row Qwen of #13122.
+
+    python3 -B first_of_all.py [--from HH:MM] [--to HH:MM] RUN...      RUN as slow.py reads it: a folder with bus.jsonl(.gz), or a file of the record
+    python3 -B first_of_all.py --test
+
+By the PM's ruling of 29 Dec, 10:54 (#13080): from the end of their words to its first move or word, **nine of ten within two seconds**; a thought that nobody waits for may take its time.
+
+A line counts once it is known for good that it was for the lamp. From its last sound until 15 s after, or until the next line for the lamp:
+- *a word*: the first sound of what its voice says about it
+- *a move*, *a light*: the first that the body or the ring begins, asked by the thinking or by the talk. The head that looks up at its name, before the words are over, isn't among them: that is a reflex, and
+  has a row of its own
+- *what was under way* as their words ended, and began while they spoke, counts for nothing: it was about something else, or nobody can say
+Beside it: how often each was first, and the same with the words alone, which is what row 2 counts.
+
+**Bar: 9 of 10 within two seconds, not shown under 30 lines.** Lines with nothing at all in 15 s count as missed: whoever waits, waits.
+It prints counts and seconds: no word, name, place, line id or time of day."""
+import argparse
+import collections
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bisect
+import datetime
+import json
+import tempfile
+
+import slow as S
+
+WITHIN, LONGEST = 2_000, 15_000
+ASKED_BY = ("thought", "talk")
+S.WANTED += ("act/request",)
+
+
+def firsts(told):
+    """Of each line for the lamp: when its words ended, and ms to the first word, move and light, None for one that didn't come."""
+    told = sorted(told, key=lambda one: one[0])
+    clocks = [(at, at * 1000 - body["at_us"]) for at, topic, body in told if topic in ("call/verdict", "act/progress") and body.get("at_us")]
+    times = [at for at, _ in clocks]
+
+    def wall(us, near):
+        here = bisect.bisect(times, near)
+        some = sorted(clock for _, clock in clocks[max(0, here - 10):here + 10])
+        return (us + some[len(some) // 2]) / 1000
+
+    lines, asked_by, begun = {}, {}, []
+    for at, topic, body in told:
+        if topic == "hearing/line" and body.get("final"):
+            line = lines.setdefault(body["line"], {"end": None, "for_it": False})
+            if line["end"] is None and body.get("sound") and body.get("opened", "person") != "typed" and clocks:
+                line["end"] = wall(body["start_us"] + body["sound"]["for_ms"] * 1000, at)
+        elif topic == "call/verdict" and body.get("settled") and body.get("line") in lines:
+            line = lines[body["line"]]
+            line["for_it"] = line["for_it"] or bool((body.get("called") or {}).get("open"))
+        elif topic == "act/request" and body.get("id"):
+            asked_by[body["id"]] = body.get("from")
+        elif topic == "act/progress" and body.get("status") == "started" and body.get("kind") in ("speech", "move", "light"):
+            who = body.get("from") or asked_by.get(body.get("id"))
+            if body["kind"] == "speech" or who in ASKED_BY:
+                begun.append((wall(body["at_us"], at) if body.get("at_us") else at, body["kind"]))
+    begun.sort()
+    waits = sorted((line["end"], name) for name, line in lines.items() if line["end"] is not None and line["for_it"])
+    out = []
+    for n, (end, _) in enumerate(waits):
+        until = min([end + LONGEST] + [at for at, _ in waits[n + 1:n + 2]])
+        came = {kind: next((at - end for at, what in begun if what == kind and end < at <= until), None) for kind in ("speech", "move", "light")}
+        # Cut short by their next words before two seconds were over: nobody can say what it would have done.
+        if until - end < WITHIN and not any(came.values()):
+            continue
+        out.append(came)
+    return out
+
+
+def show(out):
+    second = lambda ms: "–" if ms is None else f"{ms / 1000:.1f}"
+    first = [min((ms for ms in one.values() if ms is not None), default=None) for one in out]
+    print("| from the end of their words to | lines | came at all | in the middle, s | nine in ten, s | within 2 s |\n|---|---:|---:|---:|---:|---:|")
+    for name, of in (("its first move, light or word", first), ("its first word", [one["speech"] for one in out]), ("its first move", [one["move"] for one in out]), ("its first light", [one["light"] for one in out])):
+        had = [ms for ms in of if ms is not None]
+        soon = sum(ms <= WITHIN for ms in had)
+        print(f"| {name} | {len(of)} | {len(had)} | {second(S.middle(had) if had else None)} | {second(S.middle(had, 0.9) if had else None)} | {soon} ({100 * soon / max(len(of), 1):.0f} of 100) |")
+    which = collections.Counter(min((ms, kind) for kind, ms in one.items() if ms is not None)[1] for one in out if any(ms is not None for ms in one.values()))
+    print("\nfirst was: " + " · ".join(f"{kind} {n}" for kind, n in which.most_common()))
+    soon = sum(ms is not None and ms <= WITHIN for ms in first)
+    verdict = "not shown, fewer than 30 lines" if len(out) < 30 else "held" if soon * 10 >= len(out) * 9 else "missed"
+    print(f"\n**Bar, nine of ten within two seconds: {verdict}**")
+    return verdict
+
+
+def test():
+    rows, base = [], 1_798_000_000_000
+    put = lambda at, topic, **body: rows.append({"t": topic, "at": base + at, "b": body})
+
+    def said(n, end, begins=(), for_it=True):
+        name = f"l-{n}"
+        put(end + 300, "hearing/line", line=name, final=True, start_us=(end - 1500) * 1000, sound={"for_ms": 1500})
+        put(end + 500, "call/verdict", line=name, settled=True, at_us=(end + 500) * 1000, called={"open": for_it})
+        for k, (at, kind, who) in enumerate(begins):
+            put(end + at - 10, "act/request", id=f"a-{n}-{k}", **{"from": who})
+            put(end + at + 20, "act/progress", id=f"a-{n}-{k}", kind=kind, status="started", at_us=(end + at) * 1000, took_ms=5)
+
+    said(1, 10_000, [(-200, "move", "attention"), (900, "move", "thought"), (2_600, "speech", "talk")])
+    said(2, 40_000, [(300, "move", "attention"), (2_600, "speech", "talk")])        # the reflex counts for nothing
+    said(3, 70_000)                                                                 # nothing at all: missed
+    said(4, 100_000, [(500, "speech", "talk")], for_it=False)
+    said(5, 130_000, [(-400, "move", "thought"), (1_500, "light", "thought")])      # the move was under way
+    said(6, 160_000)
+    said(7, 161_000, [(1_000, "speech", "talk")])                                   # and 6 was cut short by it: left out
+    with tempfile.TemporaryDirectory() as folder:
+        name = os.path.join(folder, "bus.jsonl")
+        with open(name, "w") as file:
+            file.write("\n".join(json.dumps(one) for one in rows))
+        out = firsts(list(S.rows(name)))
+    first = [min((round(ms) for ms in one.values() if ms is not None), default=None) for one in out]
+    assert first == [900, 2_600, None, 1_500, 1_000], out
+    assert show(out).startswith("not shown") and show(out[:1] * 30) == "held" and show(out[:1] * 26 + out[2:3] * 4) == "missed"
+    print("ok")
+
+
+def main():
+    asks = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    asks.add_argument("--from", dest="begins")
+    asks.add_argument("--to", dest="ends")
+    asks.add_argument("--day", default=None, help="YYYY-MM-DD, with --from and --to")
+    asks.add_argument("--test", action="store_true")
+    asks.add_argument("runs", nargs="*")
+    args = asks.parse_args()
+    if args.test:
+        return test()
+    day = args.day or datetime.datetime.now(S.ZONE).strftime("%Y-%m-%d")
+    ends = [datetime.datetime.strptime(f"{day} {one}", "%Y-%m-%d %H:%M").replace(tzinfo=S.ZONE).timestamp() * 1000 if one else other for one, other in ((args.begins, 0), (args.ends, 10**13))]
+    told = [one for name in args.runs for one in S.rows(name) if ends[0] <= one[0] <= ends[1]]
+    print({topic: sum(one[1] == topic for one in told) for topic in S.WANTED}, "\n")
+    return show(firsts(told))
+
+
+if __name__ == "__main__":
+    main()
