@@ -41,6 +41,16 @@ class ByKind(unittest.TestCase):
         self.assertEqual(self.one(lambda day: day.somebody("you", 12.9, 14, lamp=True) or {"stopped": "user_interrupted"}), ("you talk over it", []))
         self.assertEqual(self.one(lambda day: day.somebody("you", 11, 14, lamp=True) or {"stopped": "user_interrupted"}), ("you talk over it", ["talked on over whoever spoke to it"]))
 
+    def test_what_somebody_stopped_is_no_case(self):
+        def stop(day):
+            day.somebody("stop", 11, 11.5, lamp=False)
+            day.tell(11.8, "call/verdict", line="stop", settled=True, called={"open": False}, kind="stop")
+            return {"stopped": "stopped"}
+        self.assertEqual(self.one(stop)[0], "somebody stopped it")
+        self.assertEqual(self.one(lambda day: {"stopped": "touched"})[0], "somebody stopped it")
+        # Told so, and it talked on: the stop's own judge has that.
+        self.assertEqual(self.one(lambda day: stop(day) and None)[0], "somebody stopped it")
+
     def test_silent_once_is_not_silent(self):
         """A gap of 0.2 s as they begin, and then it plays on over them (Rebrand's first case)."""
         you = lambda day: day.somebody("you", 10.15, 13, lamp=True) or {"hole": 0.2}
