@@ -4042,17 +4042,16 @@ impl Stream {
         !self.recent.is_empty()
     }
 
-    /// How many of the newest pictures this moment shows: all of them when something moves in
-    /// them, someone spoke, or a change began the step (a touch, someone arriving), so the model
-    /// sees the movement; the newest alone when nothing changes; none without one of now.
-    /// With nobody in view, neither a face nor a body, a picture that differs shows the lamp's own head or its breath: in forty
-    /// minutes alone that was so in 140 of the 141 thoughts by the clock that ten went with, at 0.4 s each (29 Dec, #13080;
-    /// `qwen/its_own_head.py`). What happens there begins a step of its own, and a thing that moved is told by the older picture beside it.
+    /// How many of the newest pictures this moment shows. With somebody in view, by a face or a body, all of them when something moves in
+    /// them, someone spoke, or a change began the step (a touch, someone arriving), so the model sees the movement; the newest alone when
+    /// nothing changes; none without one of now. With nobody in view the newest alone, whatever began the step: a picture that differs shows
+    /// the lamp's own head or its breath, and a voice, a knock or a hand on it that nobody is seen with is in none of the ten. In an hour
+    /// alone nine in ten thoughts carried them, at 0.4 s each (29 Dec, #13080; `qwen/its_own_head.py`). A thing that moved is told by the
+    /// older picture beside the newest, and by the second look.
     fn to_show(&self, cause: Cause, view: &View) -> usize {
-        let somebody = view.sees_somebody();
         let changed = |frame: &Frame| frame.changed_pct.is_some_and(|pct| pct >= MOVING_PCT);
-        let moving = somebody && self.recent.iter().any(changed);
-        if moving || cause == Cause::Change || !self.lines.is_empty() {
+        let moving = || self.recent.iter().any(changed);
+        if view.sees_somebody() && (cause == Cause::Change || !self.lines.is_empty() || moving()) {
             self.recent.len()
         } else {
             self.recent.len().min(1)
@@ -6879,8 +6878,8 @@ mod stream_state {
         }
     }
 
-    /// With nobody in view a picture that changed is no movement: its own head turned, or it breathes. Whatever happens, and
-    /// somebody it sees, by their face or their body alone, still brings them all.
+    /// With nobody in view a picture that changed is no movement: its own head turned, or it breathes. Nor does what happens there bring
+    /// them all, as nobody is seen with it. Somebody it sees does, by their face or their body alone.
     #[test]
     fn with_nobody_in_view_a_changed_picture_is_no_movement() {
         let nobody = View::default();
@@ -6896,7 +6895,8 @@ mod stream_state {
             (0.0, Cause::Clock, &nobody, 1),
             (0.01, Cause::Clock, &nobody, 1),
             (0.5, Cause::Clock, &nobody, 1),
-            (0.5, Cause::Change, &nobody, 4),
+            (0.5, Cause::Change, &nobody, 1),
+            (0.5, Cause::Change, &face, 4),
             (0.5, Cause::Clock, &face, 4),
             (0.5, Cause::Clock, &body, 4),
         ] {
