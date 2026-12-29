@@ -158,7 +158,7 @@ no stop: the person may want the rest.
     like this?") nobody has to say anything, and the rest goes on.
   - **Of what they told it to wait in before, one question** (`src/rest_later.md`), beside those two. Of an answer they only spoke over they are
     asked nothing any more once another line has come: every answer waited for that, and nobody came back to one (29 Dec); the talk is told that
-    its rest is still kept. The question: the newest first, each with how
+    it was cut off there and that it doesn't have the words that were left. The question: the newest first, each with how
     long ago its answer began, and with what was said since: is what they say now about one of those? Whoever asks the same question again
     wants it answered from the beginning, and is told no old rest. So a line waits no longer for seven than for one. It is asked without thinking: the model writes first in a few words what they talk about, and
     then its one word, which is the answer as soon as it is there. Half a second; thinking first it took up to 2 s, and held 7 of 13

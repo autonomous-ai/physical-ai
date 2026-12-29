@@ -1669,13 +1669,22 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
                 .filter(|paused| !self.was_heard(paused, telling.as_ref(), false));
             let kept: Vec<_> = kept.collect();
             let waits = kept.iter().any(|paused| speaks.somebody_came(&paused.told));
+            // Of one they only spoke over nobody is asked any more, and the talk hasn't its words. What an agent wrote is read on by itself.
+            let is_kept = |paused: &&Paused| waits || paused.waited || paused.told.job.is_some();
+            let (kept, gone): (Vec<&Paused>, Vec<&Paused>) = kept.into_iter().partition(is_kept);
             // A program's note was said to nobody's words.
-            let about = kept.iter().map(|paused| match paused.told.about.as_str() {
+            let about = |paused: &&Paused| match paused.told.about.as_str() {
                 "" => "an answer of yours".to_owned(),
                 about => format!("your answer to \"{about}\""),
-            });
-            let about: Vec<String> = about.collect();
-            (!about.is_empty()).then(|| Cut::Paused(still_kept(&about.join(", and of "), waits)))
+            };
+            let kept: Vec<String> = kept.iter().map(about).collect();
+            let gone: Vec<String> = gone.iter().map(about).collect();
+            let notes = [
+                (!kept.is_empty()).then(|| still_kept(&kept.join(", and of "), waits)),
+                (!gone.is_empty()).then(|| not_kept(&gone.join(", and "))),
+            ];
+            let notes: Vec<String> = notes.into_iter().flatten().collect();
+            (!notes.is_empty()).then(|| Cut::Paused(notes.join("\n")))
         };
         let Some(told) = telling.as_ref() else {
             return before();
@@ -1949,6 +1958,15 @@ fn still_kept(about: &str, waits: bool) -> String {
         "Tell of it only if what they say now asks for it."
     };
     format!("(For you to know: the rest of {about}, which was cut off, is still kept. {then})")
+}
+
+/// The same of what they only spoke over. Told that its rest was kept, and without its words, the talk made one up, or said that it had
+/// never spoken of such a thing (Qwen, 30 Dec, #13165).
+fn not_kept(about: &str) -> String {
+    format!(
+        "(For you to know: {about}: that was cut off, and you don't have the words that were left. If they come back to it, say that you \
+were cut off there, and tell it anew.)"
+    )
 }
 
 /// The moves `asked` for and not refused: nobody saw one that was.
@@ -2899,12 +2917,12 @@ moving too, which makes a sound of its own. "
         held.whole("d-2");
         let later = next(&held);
         assert!(
-            later.contains("is still kept") && !later.contains("Five"),
+            later.contains("don't have the words that were left") && !later.contains("Five"),
             "{later}"
         );
         assert_eq!(goes_on(&held), "Three four. Five six.");
         // Refused before its first word, it is offered again.
-        assert!(next(&held).contains("is still kept"));
+        assert!(next(&held).contains("don't have the words that were left"));
         // Cut in the middle, it goes on from there.
         assert_eq!(goes_on(&held), "Three four. Five six.");
         held.telling("l-4", "d-4", "Three four. Five six.");
