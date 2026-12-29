@@ -4618,6 +4618,63 @@ fn a_sure_sound_calls_with_the_name_written_or_with_nothing_to_read() {
     assert_eq!(why(&mut call, 104 * S), name, "it looks up");
 }
 
+/// With the internet gone nobody can read the line, and its sound is all there is. The name is dated from when it was surely that, which in a bare
+/// "Hey Lamp." is just behind the last sound of it: as the line ended it was in none, and whoever called heard nothing (a lamp without a network,
+/// 29 Dec, #13122). A line that begins right behind it has a better claim to it, and so has the caller's own beside a radio's that ends late.
+#[test]
+fn a_call_nobody_could_read_keeps_a_name_heard_just_behind_its_last_sound() {
+    let name = Some(CalledWhy::Name);
+    let over = |line: &str, start_us: u64, for_ms: u32, words: Option<&str>| HearingLine {
+        words: words.map(str::to_owned),
+        words_unknown: words.is_none(),
+        sound: Some(HeardSound {
+            for_ms,
+            over_room_db: None,
+            heard_by: None,
+            early: false,
+            voice: None,
+            finished: None,
+            named: false,
+            sure: None,
+        }),
+        ..no_words(line, start_us)
+    };
+    // Said for 0.8 s, surely the name at 0.9 s, over at 1.4 s, and given up by the readers after a moment or after ten seconds.
+    for read_us in [102 * S, 112 * S] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        call.heard(0.779, 100 * S + 500 * MS, 0);
+        call.heard(0.93, 100 * S + 900 * MS, 0);
+        assert_eq!(why(&mut call, 101 * S), name, "it looks up");
+        call.turn("l-1", TurnState::Ended, 101 * S + 400 * MS);
+        call.words(&over("l-1", 100 * S, 800, None), read_us);
+        assert_eq!(settled_of(&mut call, read_us).called.why, name, "{read_us}");
+    }
+    // Read, its words say what it was, wherever the sound lies.
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    call.heard(0.93, 100 * S + 900 * MS, 0);
+    call.turn("l-1", TurnState::Ended, 101 * S + 400 * MS);
+    call.words(&over("l-1", 100 * S, 800, Some("The left one.")), 102 * S);
+    let called = (call.take(102 * S).iter()).any(|verdict| verdict.called.open);
+    assert!(
+        !called && call.to_ask().len() == 1,
+        "asked about as any other"
+    );
+    // The next line begins right behind it: the name is that one's.
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    call.heard(0.93, 100 * S + 900 * MS, 0);
+    call.turn("l-1", TurnState::Ended, 101 * S);
+    begun(&mut call, "l-2", 101 * S);
+    call.words(&over("l-1", 100 * S, 500, None), 102 * S);
+    let of_the_first: Vec<_> = (call.take(102 * S).into_iter())
+        .filter(|verdict| verdict.line == "l-1" && verdict.settled)
+        .map(|verdict| verdict.called.open)
+        .collect();
+    assert_eq!(of_the_first, [false]);
+}
+
 /// The quick reader had no word, and the better one is still reading: whether anything was said isn't known yet. With the name in its words it
 /// is a call; with others it is asked about; with none, or if it never comes, the look was all. Nobody is asked about a line without a word.
 #[test]

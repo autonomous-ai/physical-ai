@@ -2364,6 +2364,12 @@ impl Call {
                             })
                             .min_by_key(|known| known.start_us)
                     })
+                    // Behind the last sound of a line it can be somebody else's, and the words say what the line was. Where nobody could read
+                    // them the sound is all there is, and a name is dated from when it was surely one: in a bare "Hey Lamp." just behind its end.
+                    .or_else(|| {
+                        let unread = |known: &&Line| known.unread && known.has(at);
+                        (self.lines.iter().filter(unread)).max_by_key(|known| known.start_us)
+                    })
                     .is_some_and(|owner| owner.id == line.id)
             })
             .copied()
