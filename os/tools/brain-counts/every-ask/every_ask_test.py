@@ -106,6 +106,35 @@ class EveryAsk(unittest.TestCase):
         self.assertIn("- `act/progress`: 1 of 4", out.getvalue())
         self.row(out.getvalue(), "what a part began by itself", "50.0", 2, 1, 0)
 
+    def test_a_folder_with_one_file_a_topic_is_one_recording(self):
+        seqs = {}
+
+        def line(topic, body, when):
+            seqs[topic] = seqs.get(topic, 0) + 1
+            head = {"topic": topic, "source": "act", "boot": "b", "seq": seqs[topic], "at_unix_ms": at(when)}
+            return json.dumps({"header": head, "payload_b64": base64.b64encode(json.dumps(body).encode()).decode()})
+
+        files = {
+            "act_request": [line("act/request", ask("", name)[2], when) for name, when in (("a-1", "10:00:00"), ("a-2", "10:01:00"))],
+            # Its last word comes ten minutes before the others': the record goes on, so what lacks its end is a fault.
+            "act_progress": [line("act/progress", told("", "a-1", "done")[2], "10:00:02")],
+            "hearing_turn": [line("hearing/turn", {"line": "l-1", "state": state}, when) for state, when in (("speaking", "10:09:00"), ("ended", "10:12:00"))],
+            "memory_recall_done": [line("memory/recall/done", {"id": "r-1", "ok": True}, "10:02:00")],
+            "body_joint_states": [line("body/joint_states", {"SECRET": 1}, "09:00:00")],
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            for name, lines in files.items():
+                with open(os.path.join(folder, name + ".jsonl"), "w") as file:
+                    file.write("\n".join([json.dumps({"topic": name.replace("_", "/"), "type": "SECRET"}), *lines]))
+            self.assertEqual([os.path.basename(path) for path in e.files_of(folder)], ["act_progress.jsonl", "act_request.jsonl", "hearing_turn.jsonl", "memory_recall_done.jsonl"])
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                e.main([folder])
+        text = out.getvalue()
+        self.assertIn("recorded: 10:00:00 to 10:12:00\n", text)
+        self.assertIn("act/request 2, act/progress 1, hearing/turn 2", text)
+        self.row(text, "an act with no start told", "50.0", 2, 1, 0)
+
     def test_an_end_that_fell_between_two_pieces_and_one_that_never_came(self):
         seqs, pieces, start = {}, ([], []), at("10:00:00")
 

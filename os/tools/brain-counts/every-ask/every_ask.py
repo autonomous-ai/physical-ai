@@ -1,7 +1,7 @@
 """Every ask on the bus gets its end (the PM's table of 28 December 2026, #13038): which didn't, whose they are, and the worst by clock.
 usage: python3 -B -I every_ask.py BUS... [--from WHEN] [--to WHEN] [--switched WHEN-WHEN ...] [--show 5]
 WHEN: HH:MM on the first day of the record, or 29T08:55, that day of the month, for a record of several days. `--to` takes that whole minute.
-BUS: a folder with bus.jsonl(.gz) or such a file, a line {"t": topic, "at": unix ms, "b": body}, or as `pai-bus record` writes it. Only that
+BUS: a folder with bus.jsonl(.gz), or with one file a topic, or such a file, a line {"t": topic, "at": unix ms, "b": body}, or as `pai-bus record` writes it. Only that
 one still has each message's number, so only there it is counted how many of them the recording itself lost. Times are the lamp's zone, Asia/Ho_Chi_Minh.
 --switched: while another build was put on. What was under way then lost its program, and is counted apart.
 
@@ -64,16 +64,45 @@ def taken(line):
 
 
 def opened(name):
-    if os.path.isdir(name):
-        name = next(p for p in (os.path.join(name, "bus.jsonl"), os.path.join(name, "bus.jsonl.gz")) if os.path.exists(p))
     return gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace")
+
+
+def wanted(topic):
+    return topic in TOPICS or topic.endswith("/done")
+
+
+def files_of(name):
+    """The files of one recording: itself, the folder's bus.jsonl, or one file a topic, of which only those that are read here."""
+    if not os.path.isdir(name):
+        return [name]
+    whole = [path for path in (os.path.join(name, "bus.jsonl"), os.path.join(name, "bus.jsonl.gz")) if os.path.exists(path)]
+    if whole:
+        return whole[:1]
+    out = []
+    for path in sorted(os.path.join(name, one) for one in os.listdir(name) if one.endswith((".jsonl", ".jsonl.gz"))):
+        with opened(path) as file:
+            for line in file:
+                # A file begins with the topic's declaration, which is no message.
+                try:
+                    if wanted(taken(line)[1]):
+                        out.append(path)
+                    break
+                except (ValueError, KeyError, TypeError):
+                    continue
+    return out
+
+
+def lines_of(name):
+    for path in files_of(name):
+        with opened(path) as file:
+            yield from file
 
 
 def first_of(names):
     """When the earliest of the records begins."""
     out = []
-    for name in names:
-        with opened(name) as file:
+    for path in (path for name in names for path in files_of(name)):
+        with opened(path) as file:
             for line in file:
                 try:
                     out.append(taken(line)[0])
@@ -87,28 +116,27 @@ def read(names, begins, ends):
     rows, spans, sounds, numbers = [], [], set(), collections.defaultdict(dict)
     for name in names:
         span = [None, None]
-        with opened(name) as file:
-            for line in file:
-                head = line[:300]
-                topic = next((topic for topic in (*TOPICS, "/done") if topic in head), None)
-                if topic is None:
+        for line in lines_of(name):
+            head = line[:300]
+            topic = next((topic for topic in (*TOPICS, "/done") if topic in head), None)
+            if topic is None:
+                continue
+            # Said fifty times a second: the first of each ask and its end are enough.
+            if topic == "speaker/played" and '"ended"' not in line and '"header"' not in head:
+                of = OF.search(line)
+                if of is None or of[1] in sounds:
                     continue
-                # Said fifty times a second: the first of each ask and its end are enough.
-                if topic == "speaker/played" and '"ended"' not in line and '"header"' not in head:
-                    of = OF.search(line)
-                    if of is None or of[1] in sounds:
-                        continue
-                    sounds.add(of[1])
-                try:
-                    at, topic, body, number = taken(line)
-                except (ValueError, KeyError, TypeError):
-                    continue
-                if not isinstance(body, dict) or not (topic in TOPICS or topic.endswith("/done")) or not begins <= at < ends:
-                    continue
-                span = [min(span[0] or at, at), max(span[1] or at, at)]
-                if number:
-                    numbers[number[0]][number[1]] = at
-                rows.append((at, topic, body))
+                sounds.add(of[1])
+            try:
+                at, topic, body, number = taken(line)
+            except (ValueError, KeyError, TypeError):
+                continue
+            if not isinstance(body, dict) or not wanted(topic) or not begins <= at < ends:
+                continue
+            span = [min(span[0] or at, at), max(span[1] or at, at)]
+            if number:
+                numbers[number[0]][number[1]] = at
+            rows.append((at, topic, body))
         if span[0]:
             spans.append(tuple(span))
     # The same message out of two recordings that overlap is one.
