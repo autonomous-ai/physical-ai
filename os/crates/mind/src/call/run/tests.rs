@@ -2498,32 +2498,46 @@ async fn others_who_pause_twice_before_an_answer_leave_the_first_ones_words_alon
 }
 
 /// The ear can end the line at the asker's own pause only where the line opens with its name. Where it couldn't, the line is still open once
-/// all are silent: the newest words are asked about again, or a "no" holds it for two minutes.
+/// all are silent: the newest words are asked about again, or a "no" holds it for two minutes. Also one that is the lamp's by its words
+/// alone has its own pause asked about to the end.
 #[tokio::test]
 async fn once_their_own_pause_is_done_a_line_still_open_is_asked_about_again() {
-    let model = Arc::new(TalksOn::default());
-    let mut lamp = Lamp::new("own-still-open", Some(model.clone()));
-    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
-    lamp.room();
-    let theirs = "And what's the weather like tomorrow?";
-    let theirs_us = pause_with(&mut lamp, "l-1", None, theirs);
-    wait_for_pause(&mut pauses, theirs_us).await;
-    let on = format!("{theirs} No, I fell asleep after the");
-    pause_with(&mut lamp, "l-1", None, &on);
-    model.whole.store(true, Ordering::SeqCst);
-    let by = Instant::now() + Duration::from_secs(5);
-    let is_done = |said: CallPause| (said.finished, said.until_us) == (Finished::Yes, theirs_us);
-    while !answer(&mut pauses).is_some_and(is_done) {
-        assert!(Instant::now() < by, "they had finished there");
-        tokio::time::sleep(Duration::from_millis(2)).await;
+    for (name, theirs) in [
+        ("still-named", "Hey Lamp, what's the weather like tomorrow?"),
+        ("still-unnamed", "And what's the weather like tomorrow?"),
+    ] {
+        let model = Arc::new(TalksOn::default());
+        let mut lamp = Lamp::new(name, Some(model.clone()));
+        let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+        lamp.room();
+        let theirs_us = pause_with(&mut lamp, "l-1", None, theirs);
+        wait_for_pause(&mut pauses, theirs_us).await;
+        let on = format!("{theirs} No, I fell asleep after the");
+        pause_with(&mut lamp, "l-1", None, &on);
+        model.whole.store(true, Ordering::SeqCst);
+        let by = Instant::now() + Duration::from_secs(3);
+        let is_done =
+            |said: CallPause| (said.finished, said.until_us) == (Finished::Yes, theirs_us);
+        let (mut done, mut after) = (false, 0);
+        let asked = || {
+            let told = model.told.lock().unwrap();
+            told.iter().filter(|told| told.0.contains("asleep")).count()
+        };
+        while Instant::now() < by {
+            if !done && answer(&mut pauses).is_some_and(is_done) {
+                (done, after) = (true, asked());
+            }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+        assert!(
+            done,
+            "{name}: they had finished there, and nobody was asked"
+        );
+        assert!(
+            asked() > after,
+            "{name}: nobody asks about the open line any more"
+        );
     }
-    let asked = || {
-        let told = model.told.lock().unwrap();
-        told.iter().filter(|told| told.0.contains("asleep")).count()
-    };
-    let before = asked();
-    tokio::time::sleep(Duration::from_secs(1)).await;
-    assert!(asked() > before, "nobody asks about the open line any more");
 }
 
 /// Others who pause sooner than the model answers: each "another" comes a pause too late for the newest words, and is true all the same of
