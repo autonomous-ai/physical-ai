@@ -27,7 +27,7 @@ so that alone isn't what is missing. Each turn with somebody there is one of:
 - *something else between*: it attended to a person or to nothing, and then to the thing under a new name
 - *straight there*: neither. The new name lies elsewhere, or was found elsewhere
 **What took the head off the thing** (29 Dec, 11:0x; the table before this one read `attention/focus` alone, and an open talk isn't in it). By `pai-attention` (`elsewhere`, `thing`) there is nothing else that can, each read as the head was let go of:
-a talk is open · the lamp speaks · somebody called, is heard or speaks (the focus) · somebody else came into the focus since it was named · its place isn't known yet · the thinking names nothing, or a person · the thinking's word is missing. A "hand", an
+a talk is open · the lamp speaks · somebody called, is heard or speaks (the focus) · somebody came into the focus since it was named, the same one held anew too · its place isn't known yet · the thinking names nothing, or a person · the thinking's word is missing. A "hand", an
 act or the arm's rest takes the body and not the attention, and stands under *none of these* if it were so.
 Beside it: whether the turn ended where the thing lies (`SAME` degrees), or was for something else; and whether the new name is, word for word, one it had used.
   **Bar: if `let go while looked for` is more than half, nothing is built for this, and the night's hour says whether it went**
@@ -74,9 +74,16 @@ def turns_of(told):
     return [(at, facts["to"]) for at, what, facts in told if what == "turns"]
 
 
+def said_next(focus, at):
+    """The focus as the attention had it at `at`: in each turn of its loop it says first where the head goes and then who for, and that at most once a second. So it is the first said from then on; else the last one before."""
+    n = bisect.bisect_left(focus, (at,))
+    return focus[n] if n < len(focus) and focus[n][0] - at <= 1500 else focus[n - 1] if n else (at, {})
+
+
 def took_away(rows):
     """Each time the head was let go of a thing: what `pai-attention` let go for, by what it had read then."""
-    out, world, mind, mind_at, named_ms, focus, focus_at, held = [], {}, {}, 0, 0, {}, 0, False
+    out, world, mind, mind_at, named_ms, held = [], {}, {}, 0, 0, False
+    focus = [(at, body) for at, topic, body in rows if topic == ot.FOCUS]
     for at, topic, body in rows:
         if topic == WORLD:
             world = body
@@ -84,17 +91,15 @@ def took_away(rows):
             mind, mind_at = body.get("attends") or {}, at
             said = mind.get("said_at_us") or mind.get("since_us") or 0
             named_ms = at - (body.get("at_us", said) - said) / 1000       # on the mind's own clock, so its age is taken and not its time
-        elif topic == ot.FOCUS:
-            if body.get("track") != focus.get("track") or body.get("why") != focus.get("why"):
-                focus_at = at
-            focus = body
         elif topic == ot.GAZE:
             if held and not body.get("thing"):
+                said_ms, who = said_next(focus, at)
+                since_ms = said_ms - ((who.get("at_us") or 0) - (who.get("since_us") or 0)) / 1000
                 speaks = any(act.get("who") == "voice" and act.get("what") == "speaking" for act in (world.get("self") or {}).get("doing") or [])
                 out.append((at, "a talk is open" if world.get("conversation_open") else "the lamp speaks" if speaks else
-                            "somebody called, is heard or speaks" if focus.get("why") in ("called", "heard", "speaking") else
+                            "somebody called, is heard or speaks" if who.get("why") in ("called", "heard", "speaking") else
                             "the thinking's word is missing" if at - mind_at > 1500 else "the thinking names nothing, or a person" if mind.get("to") != "thing" else
-                            "its place isn't known yet" if not mind.get("at") else "somebody else came into the focus" if focus.get("why") and focus_at > named_ms else "none of these"))
+                            "its place isn't known yet" if not mind.get("at") else "somebody else came into the focus" if who.get("why") and since_ms >= named_ms else "none of these"))
             held = bool(body.get("thing"))
     return out
 
@@ -201,10 +206,15 @@ def test():
         return at, ot.MIND, {"at_us": 7_000_000, "attends": {"to": "thing", "since_us": 7_000_000, "at": {"x": 0.5}} | more}
     assert taken((0, WORLD, {"conversation_open": True}), mind()) == "a talk is open"
     assert taken((0, WORLD, {"self": {"doing": [{"who": "voice", "what": "speaking"}]}}), mind()) == "the lamp speaks"
-    assert taken(mind(), (5, ot.FOCUS, {"track": 1, "why": "called"})) == "somebody called, is heard or speaks"
-    assert taken(mind(), (5, ot.FOCUS, {"track": 1, "why": "facing"})) == "somebody else came into the focus"
+    def focus(at, why, held_ms):
+        return at, ot.FOCUS, {"track": "a", "why": why, "at_us": 5_000_000, "since_us": 5_000_000 - held_ms * 1000}
+    assert taken(mind(), focus(5, "called", 1)) == "somebody called, is heard or speaks"
+    assert taken(focus(-900, "facing", 1), mind()) == "none of these"        # held before it was named
+    # It says who for only after it has let go, and as the same one for the same reason, held anew.
+    after = [(0, ot.GAZE, {"thing": {"x": 0}}), mind(), focus(1, "facing", 9000), (900, ot.GAZE, {"thing": None}), focus(901, "facing", 1)]
+    assert took_away(after)[0][1] == "somebody else came into the focus"
+    assert took_away([*after[:-1], focus(901, "facing", 9900)])[0][1] == "none of these"
     assert taken((0, ot.MIND, {"attends": {"to": "thing", "since_us": 0}})) == "its place isn't known yet" and taken(mind(to="nothing")) == "the thinking names nothing, or a person"
-    assert taken((-900, ot.FOCUS, {"track": 1, "why": "facing"}), mind()) == "none of these"        # there before it was named
     assert taken(mind()) == "none of these" and taken(mind(at=-2000)) == "the thinking's word is missing"
     assert [one["word for word"] for one in went] == [False, False, True, True], went
     rows = [{"by": "stream", "what": "facts", "id": "s-1", "at_ms": 0, "words": {"world": {"people_in_view": 1}}}, {"by": "stream", "what": "answered", "id": "s-1", "at_ms": 5, "words": {"text": "seeing: a desk\nattending: thing, the small white box\nactions:"}},
