@@ -22,15 +22,17 @@ FEW, NEARLY = 20, 0.8
 
 def calls(told):
     """The strongest sound of each call (0: none was told), and how many sure sounds lay in no call."""
-    names, lines = [], []
+    names, lines = [], {}
     for at, stamp, topic, body in told:
         if topic == "name/heard" and body.get("score"):
             began = (stamp or 0) - 1000 * body.get("ago_ms", 0)
             names.append((min(body.get("hearing") or began, began), body["score"], body.get("hearing") or began))
         elif topic == "hearing/line" and body.get("final") and body.get("opened") != "typed" and body.get("start_us"):
-            lines.append((body["start_us"], stamp or 0, bool(CALL.search(body.get("words") or ""))))
+            # It ends once more as its better words come: one line, by its last words, over when it first was.
+            until_us = lines.get(body.get("line"), (0, stamp or 0))[1]
+            lines[body.get("line")] = (body["start_us"], until_us, bool(CALL.search(body.get("words") or "")))
     found, used = [], set()
-    for start_us, until_us, is_call in lines:
+    for start_us, until_us, is_call in lines.values():
         if is_call:
             inside = [(score, which) for first, score, which in names if start_us - BEFORE_US <= first <= until_us]
             found.append(max(inside, default=(0, None))[0])

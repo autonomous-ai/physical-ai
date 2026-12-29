@@ -13,4 +13,5 @@ assert calls([name(10.3, 0.95), line(10, 12, None)]) == ([], 1)
 assert calls([name(5, 0.95), line(10, 12, "Hey Lamp.")]) == ([0], 1), "a name long before isn't its"
 assert calls([line(10, 12, "Hey Lamp.", opened="typed")]) == ([], 0)
 assert calls([name(10.3, 0.95), line(10, 12, "Hey Lamp."), name(20.3, 0.7), line(20, 22, "Hi Lamp!")]) == ([0.95, 0.7], 0)
+assert calls([name(10.3, 0.95), line(10, 12, "Hey, man."), name(12.5, 0.99), line(10, 13, "Hey Lamp.")]) == ([0.95], 1), "ended twice, one call"
 print("it says what it should")
