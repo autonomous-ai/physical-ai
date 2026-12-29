@@ -682,3 +682,10 @@ it in, if one did. One that ends on `act/progress` under an ask that isn't `pai-
 asked in the line that is its `cause`. It is forgotten once `body/posture` shows the lamp the other way; an arm that settles a
 little lower, which `body/posture` says as `folding` and then `standing`, is no other way. It is
 lost when `pai-act` starts again.
+
+While that is a `fold` a person asked for, a move of the lamp's own doesn't stand it up again, drawn or by name: a
+nod marked in its words, an act or a look it thinks of itself, a feeling's move, an agent's in work nobody asked for.
+The body isn't asked. The move ends `dropped`, why `person_asked_lower`, and an act ends with it, so whoever asked
+knows. What a person asks for goes, in a line, a touch, the app, their skill or their computer, and stands the lamp as
+before. So does the turn to whoever calls it, and a `stand` its minds choose, who are told whose the fold was. Nothing
+here goes by a time: it is over when the lamp is up.

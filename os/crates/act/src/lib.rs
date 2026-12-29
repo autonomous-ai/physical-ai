@@ -2849,7 +2849,7 @@ fn keep_height(bus: &Bus, height: pai_msgs::StandAsked) -> io::Result<()> {
 }
 
 /// Why the lamp's own `stand`, its minds' or an agent's, isn't made at a height over the one a
-/// person asked for: somebody who has it sit finds it so.
+/// person asked for, nor a move of its own that would stand it up again: somebody who has it sit finds it so.
 const PERSON_ASKED_LOWER: &str = "person_asked_lower";
 
 /// One act asked of its part: taken, or refused with a short code.
@@ -2863,6 +2863,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             level,
             share,
             theirs,
+            down,
             priority,
             drawn,
             asked_at_us,
@@ -2871,6 +2872,9 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             from,
             source,
         } => {
+            if down {
+                return Replied::refused(PERSON_ASKED_LOWER).ended(Went::Dropped);
+            }
             // The height first: the body reads it as it takes the `stand`, and is there once the
             // lamp is.
             let mut before = None;
@@ -5834,6 +5838,75 @@ mod tests {
             // Over, so that the next has the head.
             act.turns.outcome(&request.id, &Went::Did, &gate, 7);
         }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A person has the lamp sit: no move of its own stands it up again, drawn or by name, and whoever asked hears why.
+    /// What a person asks for goes, and so do the turn to whoever calls it and a `stand` its minds choose.
+    #[test]
+    fn a_lamp_a_person_had_sit_isnt_stood_up_by_a_move_of_its_own() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-sit-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let ask = |from: &str, line: Option<&str>, what: &str, args: Value| -> ActRequest {
+            let drawn = (what == "drawn")
+                .then(|| json!({"step_ms": 200, "frames": [[0, 0, 0, 0, 0], [90, 0, 0, 0, 0], [0, 0, 0, 0, 0]]}));
+            serde_json::from_value(
+                json!({"id": "m", "at_us": 5, "cause": "w", "from": from, "asked_by": line,
+                "action": {"kind": "body", "what": what, "args": args}, "drawn": drawn}),
+            )
+            .unwrap()
+        };
+        let down = |act: &mut Act, request: &ActRequest| match act.turns.ask(request, 7) {
+            Some(turns::Ask::Move { down, .. }) => down,
+            other => panic!("{other:?}"),
+        };
+        let own = [
+            ask("thought", None, "drawn", json!({})),
+            ask("talk", None, "drawn", json!({})),
+            ask("expression", None, "drawn", json!({})),
+            ask("thought", None, "look_left", json!({})),
+            ask("agent", None, "drawn", json!({})),
+        ];
+        let theirs = [
+            ask("talk", Some("nod"), "drawn", json!({})),
+            ask("skill", Some("dance"), "drawn", json!({})),
+            ask("app", None, "drawn", json!({})),
+            ask("computer", None, "drawn", json!({})),
+            ask("attention", None, "look", json!({"why": "called"})),
+            ask("thought", None, "stand", json!({})),
+            ask("thought", None, "fold", json!({})),
+        ];
+        let fold = |cause: Value| -> pai_msgs::RobotOutcome {
+            serde_json::from_value(
+                json!({"ask": "f", "cause": cause, "who": "body", "what": "move.fold",
+                "outcome": "did", "at_us": 6, "took_ms": 1}),
+            )
+            .unwrap()
+        };
+        // Down by itself, or by nobody known: as before.
+        for sat in [None, Some(Value::Null)] {
+            if let Some(cause) = sat {
+                act.turns.stood(&fold(cause), 6);
+            }
+            assert!(
+                own.iter()
+                    .chain(&theirs)
+                    .all(|asked| !down(&mut act, asked))
+            );
+        }
+        act.turns.stood(&fold(json!("line-1")), 6);
+        for asked in &own {
+            assert!(down(&mut act, asked), "{asked:?}");
+        }
+        for asked in &theirs {
+            assert!(!down(&mut act, asked), "{asked:?}");
+        }
+        // Up again, by whoever let it: its own moves go.
+        act.turns.stands(pai_msgs::Stand::Standing, 9);
+        assert!(own.iter().all(|asked| !down(&mut act, asked)));
         let _ = std::fs::remove_dir_all(&root);
     }
 

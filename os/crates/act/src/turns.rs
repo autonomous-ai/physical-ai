@@ -175,6 +175,8 @@ pub enum Ask {
         share: Option<u8>,
         /// Whether a person asks it, and no agent in its work for them: a height so asked is theirs.
         theirs: bool,
+        /// The lamp's own, while it is down because a person had it sit ([`Turns::keeps_down`]).
+        down: bool,
         priority: Priority,
         /// The move itself, when a skill drew it: passed on unread, `name`
         /// its own.
@@ -2367,6 +2369,20 @@ impl Turns {
         None
     }
 
+    /// Whether a move would stand up a lamp that a person had sit, with no person asking for it: what a person asked goes
+    /// before the lamp's own. A call by name lets it up, and a `stand` is a choice the minds make knowing whose the fold was.
+    fn keeps_down(&self, request: &ActRequest) -> bool {
+        use ActFrom::{App, Computer, Program};
+        let theirs = request.asked_by.is_some()
+            || matches!(request.from, App | Computer | Program)
+            || turns_to_a_line(request);
+        let sat = (self.posture.as_ref()).is_some_and(|last| {
+            last.what.as_deref() == Some(BodyMoveRequest::FOLD) && last.asked_by.is_some()
+        });
+        let height = [BodyMoveRequest::STAND, BodyMoveRequest::FOLD];
+        sat && !theirs && !height.contains(&request.action.what.trim())
+    }
+
     /// A request as its part's ask: None when there's nothing to send.
     pub(crate) fn ask(&mut self, request: &ActRequest, now_us: u64) -> Option<Ask> {
         let action = &request.action;
@@ -2394,6 +2410,7 @@ impl Turns {
         let priority = claim_of(request);
         let what = action.what.trim();
         let whose = request.source().map(str::to_owned);
+        let down = self.keeps_down(request);
         match action.kind {
             ActionKind::Act => Some(Ask::Act(Box::new(request.clone()))),
             ActionKind::Body if drawn_move(request).is_some() => Some(Ask::Move {
@@ -2403,6 +2420,7 @@ impl Turns {
                 level: None,
                 share: None,
                 theirs: false,
+                down,
                 priority,
                 drawn: drawn_move(request).cloned(),
                 asked_at_us: request.at_us,
@@ -2429,6 +2447,7 @@ impl Turns {
                     level,
                     share: request.share(),
                     theirs: by_a_person(request) && request.from != ActFrom::Agent,
+                    down,
                     priority,
                     drawn: None,
                     asked_at_us: request.at_us,
@@ -3420,6 +3439,7 @@ mod tests {
                 level: None,
                 share: None,
                 theirs: false,
+                down: false,
                 priority: Priority::Skill,
                 drawn: Some(drawn),
                 asked_at_us: 1,

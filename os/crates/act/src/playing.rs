@@ -879,6 +879,40 @@ mod tests {
         }
     }
 
+    /// An act the lamp thinks of itself while a person has it sit: the body is asked for nothing. In a line that asks for it, it goes.
+    #[test]
+    fn an_act_of_its_own_leaves_a_lamp_that_was_told_to_sit() {
+        // As `pai_act` does: a move that isn't done ends the act.
+        const SCRIPT: &str = r#"
+            echo '{"id": "one", "action": {"kind": "body", "what": "look_up"}}'
+            read end; case "$end" in *dropped*) echo '{"failed": "not done", "id": "one"}'; exit;; esac
+            echo '{"done": true}'"#;
+        for (nth, line) in [(1, None), (2, Some("l-2"))] {
+            let mut lamp = Lamp::new(&format!("sit{nth}"), SCRIPT);
+            lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+            let now = pai_ipc::monotonic_us();
+            let sat = json!({"ask": "f", "cause": "l-1", "who": "body", "what": "move.fold", "outcome": "did",
+                "at_us": now, "took_ms": 1});
+            lamp.act
+                .turns
+                .stood(&serde_json::from_value(sat).unwrap(), now);
+            let asked = json!({"id": "g1", "at_us": now, "from": "talk", "cause": "s1", "asked_by": line,
+                "action": {"kind": "act", "what": "sway"}});
+            lamp.requests.publish_json(now, &asked).unwrap();
+            if line.is_some() {
+                lamp.until("its move", |lamp| lamp.moves() == 1);
+            } else {
+                lamp.until("its end", |lamp| !lamp.end_of("g1").is_empty());
+                assert_eq!(lamp.moves(), 0);
+                let ended = lamp.end_of("g1");
+                assert_eq!(
+                    ended,
+                    [(Went::Dropped, Some(crate::PERSON_ASKED_LOWER.to_owned()))]
+                );
+            }
+        }
+    }
+
     /// The beat of the moves the lamp plays is read off their own frames, at any size and pace. One that goes once has none.
     #[test]
     fn a_moves_beat_is_its_there_and_back() {
