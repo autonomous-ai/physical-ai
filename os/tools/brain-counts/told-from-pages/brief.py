@@ -10,13 +10,13 @@ LAMP_SENSOR_RELAY_BASE, LAMP_SENSOR_RELAY_KEY, TALK. Only a list of played quest
  - `brief`   as #13127 has it: the paragraph moved, and BRIEF last
  - `last`    BRIEF last, and the paragraph where it was, so that the two changes can be told apart
  - `breath`  as `agent-builder/lookup-brief-2` has it: `search::TELLING` worded anew, in place of the old, the paragraph where it
-             was and nothing last. `brief` is no longer asked
+             was and nothing last. `brief` and `last` have had their answer (13:55) and are no longer asked; the letters are dealt anew, as the key of that run is known
 Each answer is printed under a letter that says nothing of its way; the key is the last line. They are read before that line is.
 
 **Why it isn't said by a test:** five rounds of other words changed nothing in what it tells of its pages (29 Dec, #13080). And the paragraph that moves is the one that says when to look again and when to say
 that it can't tell; what stands last counts most, by the PR's own reason.
 
-Bars, set before any call (29 Dec, 13:55):
+Bars, set before any call (29 Dec, 13:47; for `breath` the same, and one more: the two kinds of find are counted apart by whoever reads, those that simply answer and those the pages don't settle):
  - shorter: words said, in the middle at most three quarters of `was`, and over 40 words in at most half as many
  - right by its pages: in no fewer than `was` but for one, and wrong as sure in no more. Read by a person, blind
  - too old, or not in the pages: said so wherever `was` did, but for one
@@ -50,7 +50,7 @@ OLD = ("Say what you found in a sentence or two. A price you find may be out of 
 BREATH = ("Tell what you found the way you'd say it aloud, in one breath: what answers their question, in plain everyday words, and how sure the pages "
           "let you be. Other figures and hours wait until they ask. A price you find may be out of date: say so. For Autonomous's own products, give "
           "only the price autonomous.ai's own product page shows; if someone looking at the page sees another, believe them and never argue.")
-WAYS = ("was", "breath", "last")
+WAYS = ("was", "breath")
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 
 
@@ -140,7 +140,7 @@ def main():
     if options.check or not whole:
         sizes = {way: sum(len(question(one, way)[-1]["content"]) for one in whole) // max(1, len(whole)) for way in WAYS}
         return print("letters of a note, in the middle of them all:", sizes)
-    dice, key, sums, long = random.Random(1355), [], collections.Counter(), collections.defaultdict(list)
+    dice, key, sums, long = random.Random(2912291530), [], collections.Counter(), collections.defaultdict(list)
 
     def answered(one, way):
         words, calls = promised.ask(question(one, way), one["tools"])
