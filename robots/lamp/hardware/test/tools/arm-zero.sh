@@ -83,9 +83,16 @@ PY
 export ARM_VOICE
 lamp_says() { ARM_X=${LAMP_ROOT:-} python3 -c 'import os, sys; exec(os.environ["ARM_VOICE"]); v = Voice(os.environ["ARM_X"], True); v.say(*sys.argv[1:]); v.finish()' "$@" < /dev/null 2>/dev/null; }
 
+leave_it() {
+  if [ -n "$WAY" ] && [ -z "$LAID" ]; then
+    echo; echo "The arm stays loose and the lamp does not move it. Lay it all the way down, then run this again."
+    echo "Or pull the plug and plug it in again: then the lamp is as it was before."
+  else systemctl reset-failed "$BODY" 2>/dev/null; systemctl start --no-block "$BODY"; fi
+}
+
 # All in one function, called on the last line: a download that breaks off runs nothing.
 main() {
-  local X PORT TTY ENVF WAY f u n said code since state
+  local X PORT TTY ENVF f u n said code since state
   WAY=${1:-}; case $WAY in ""|calibrate) ;; *) echo "Only 'calibrate' can follow. Nothing was changed."; return 2 ;; esac
   X=${LAMP_ROOT:-}; PORT=${ARM_ZERO_PORT:-/dev/ttyACM0}; TTY=${ARM_ZERO_TTY:-/dev/tty}
   [ -n "$X" ] || [ "$(id -u)" = 0 ] || { echo "Please paste the whole line, with sudo in it."; return 2; }
@@ -107,10 +114,12 @@ main() {
   read -r said < "$TTY"; echo
   case $said in y|Y|yes|Yes|YES) ;; *) echo "Nothing was changed. Run it again once the arm is folded."; return 2 ;; esac
 
-  # From here on a lost connection or Ctrl-C must not leave the lamp half way: the body is started again whatever happens. BODY is
-  # not local, as this runs once main has returned.
+  # From here on a lost connection or Ctrl-C must not leave the lamp half way: the body is started again whatever happens. But when
+  # the owner has the loose arm in their hands, only once it lies folded with the hands off (LAID): with a wrong zero, an arm held
+  # upright reads as folded, and the body would swing it from there. BODY, WAY and LAID are not local, as this runs once main has
+  # returned.
   trap '' HUP PIPE; trap 'echo; echo "Stopped. You can run it again at any time."; exit 130' INT TERM
-  trap 'systemctl reset-failed "$BODY" 2>/dev/null; systemctl start --no-block "$BODY"' EXIT
+  LAID=""; trap leave_it EXIT
   systemctl stop "$BODY"
   n=0; while fuser "$PORT" >/dev/null 2>&1; do n=$((n + 1)); [ $n -lt 40 ] || { echo "The lamp's arm program did not stop. Nothing was changed."; return 2; }; sleep .25; done
 
@@ -269,7 +278,7 @@ def by_hand():
     say("The arm is loose now. Hold the head with one hand all the time, so that it doesn't fall.")
     say("Move every joint slowly to both ends, as in the video. Don't use force.")
     voice.say("My arm is loose now.", "Hold my head all the time, and move every joint slowly to both ends.")
-    until = time.time() + float(os.environ.get("ARM_ZERO_MOVE_S") or 900); told = time.time(); short = 0
+    until = time.time() + float(os.environ.get("ARM_ZERO_MOVE_S") or 900); told = time.time(); short = 0; every = 25; mark = dict(way)
 
     def follow():
         """Every joint read once. The way it went counts on past 4,095, and a number that jumps is no hand."""
@@ -304,8 +313,10 @@ def by_hand():
                 voice.say("Every joint is done.", "Turn my base and my head straight, and lay my arm all the way down.", "Then take your hands off, and press Enter.")
         if time.time() > until:
             leave("the time is up.")
-        if todo and time.time() - told > 25:
-            told = time.time(); say("  still to move, to both ends: " + ", ".join(NAME[i] for i in todo)); voice.say("Still to move: %s." % names(todo))
+        if any(abs(way[i] - mark[i]) > 60 for i in NAME):
+            mark = dict(way); every = 25                       # somebody is at it; to an empty room it repeats itself ever more seldom
+        if todo and time.time() - told > every:
+            told = time.time(); every = min(2 * every, 200); say("  still to move, to both ends: " + ", ".join(NAME[i] for i in todo)); voice.say("Still to move: %s." % names(todo))
         if not entered():
             continue
         if todo:
@@ -368,7 +379,7 @@ for i in new:
     say("The %s read %d. It reads %d again, as it left the factory." % (NAME[i], now[i], at[i][1]))
 support("".join(", %s set to %d" % (NAME[i], new[i]) for i in new)); voice.say("My arm reads right again.", "Keep your hands away, I start it now."); voice.finish()
 PY
-  code=$?
+  code=$?; case $code in 0|10) LAID=yes ;; esac       # both have just seen it folded and still
   case $code in 0) ;; 10|130) return $code ;; *) echo "Please send us a photo of this text."; return $code ;; esac
 
   echo

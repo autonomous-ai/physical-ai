@@ -152,6 +152,11 @@ def go(reads=READS, zero=None, fault="", answer="yes", poses=POSES, names="pai",
     return dict(heard=heard, played=played, out=out, code=r.returncode, bus=bus, calls=calls, record=record, log=log, eeprom=[w for w in bus.writes if w[1] in (31, 55)])
 
 
+def loose(r):
+    """Calibrating did not come to its end: nothing written, and the lamp's body stays off, as the arm may be in somebody's hands."""
+    return r["eeprom"] == [] and r["bus"].zero == ZERO and "stop pai-body" in r["calls"] and "start --no-block" not in r["calls"] and "The arm stays loose and the lamp does not move it." in r["out"] and "SERVO_ZERO_SET" not in r["record"] and not any(r["bus"].torque.values())
+
+
 bad = []
 
 
@@ -255,8 +260,8 @@ r = R["by hand: Enter too early, then all"]; check("by hand: Enter too early is 
 r = R["by hand: arm not folded at the end"]; check("by hand: the arm has to be folded again at the end", quarter(r) and "does not lie as it did at the start" in r["out"], r)
 r = R["by hand: base left to the side"]; check("by hand: the base has to be straight at the end", quarter(r) and "The base is turned to the side" in r["out"], r)
 for k, why in (("not folded at the start", "did not lie all the way down at the start"), ("head never moved", "the time is up"), ("the shoulder slips", "does not come back to its number"), ("the shoulder's number jumps", "jumped from"), ("a hand still on it", "the time is up")):
-    r = R["by hand: " + k]; check(f"by hand, {k}: nothing changed, and it says why", untouched(r) and why in r["out"], r)
-r = R["by hand: Ctrl-C"]; check("by hand, Ctrl-C: nothing written, the body started again", r["eeprom"] == [] and r["bus"].zero == ZERO and "start --no-block pai-body" in r["calls"] and r["out"].count("Stopped. You can run it again") == 1, r)
+    r = R["by hand: " + k]; check(f"by hand, {k}: nothing changed, it says why, and the arm stays loose", loose(r) and r["code"] == 2 and "Nothing was changed" in r["out"] and why in r["out"], r)
+r = R["by hand: Ctrl-C"]; check("by hand, Ctrl-C with the arm in the hands: nothing written, and the arm stays loose", loose(r) and r["code"] == 130 and r["out"].count("Stopped. You can run it again") == 1, r)
 r = R["the body still waits"]; check("the body still waits for a hand: not DONE", r["code"] == 4 and "DONE" not in r["out"] and "did not start (waits)" in r["out"], r)
 r = R["the body fails"]; check("the body fails: not DONE", r["code"] == 4 and "DONE" not in r["out"] and "did not start (failed)" in r["out"], r)
 cut = open(HERE + "/arm-zero.sh").read(); cut = cut[:cut.rindex('main "$@"')]
