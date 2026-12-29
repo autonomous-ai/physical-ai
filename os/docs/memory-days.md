@@ -1773,7 +1773,11 @@ words).
   writes: a line is made every turn, and writing its vector at the next find would
   put a `synchronous=EXTRA`/`fullfsync` commit (`days.rs` `open`) on the
   turn's first search; a made vector is held in memory, read by
-  finds, and written by the next keep or exchange in its own transaction.
+  finds, and written by the next keep or exchange in its own transaction,
+  or by the idle look once the model rests, also when memory serves its one
+  socket only, whichever comes first (#13086: a correction kept last was found
+  by meaning before a stop and not after any restart, its vector only ever
+  held).
   In a recall fused search
   (fused recall) the meaning list then holds the person's
   lines as well, filtered by the keyword search's own rules as before. Only
