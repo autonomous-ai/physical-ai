@@ -1175,7 +1175,7 @@ def aims_the_focus(messages, report, speed=1.0):
 # The small questions the mind asks beside a talk, of the same model: each quotes their words, so a count of the talks isn't a
 # count of what holds their line. The virtual lamp answers them itself (`SMALL_QUESTIONS`, crates/sim/src/brain.rs).
 SMALL_QUESTIONS = ("waits_new", "waits_over", "waits_still", "may_be_hurt", "same_again", "guest", "guest-wait", "counts_on", "says_it_looks",
-                   "rest", "rest_first", "rest_later", "same_job", "still_on", "own_words", "own_word", "stop_word",
+                   "rest", "rest_first", "rest_later", "rest_turns_away", "same_job", "still_on", "own_words", "own_word", "stop_word",
                    "turn-belongs", "turn-now", "turn-still", "asked_for", "a_no", "is_for", "harm", "answers", "talks_on",
                    "taken_back", "unheard", "goes_on")
 
@@ -5318,7 +5318,7 @@ def scene_act_dance_wait(messages, report, args, requests):
 
 
 def scene_go_on_after_wait(messages, report, args, requests):
-    """"Wait", a question in between, "go on": a story's rest is said once, as it was written, and a dance is begun again, once
+    """"Wait", a question in between, "go on": a story's rest is said once, as it was written, from the sentence it was cut in, and a dance is begun again, once
     (contract 0.346). Prints no words."""
     def called(what):
         return [m for m in heard_lines(messages) if re.search(rf"\b{what}\b", m.payload["text"].lower())]
@@ -5332,9 +5332,9 @@ def scene_go_on_after_wait(messages, report, args, requests):
         whole = " ".join(story[0].payload["text"].split())
         after = [" ".join(m.payload["text"].split()) for m in says if goes[0].n < m.n < dance[0].n]
         rest = [text.removeprefix("Okay!").strip() for text in after]
-        right = len(rest) == 1 and bool(rest[0]) and rest[0] != whole and whole.endswith(rest[0])
+        right = len(rest) == 1 and bool(rest[0]) and rest[0] != whole and whole.endswith(rest[0]) and whole[:-len(rest[0])].rstrip()[-1:] in tuple(".!?")
         report.check(right, "says-the-rest", f"one answer, the last {len(rest[0])} of the story's {len(whole)} characters" if right
-                     else f"{len(rest)} answer(s) after \"go on\", {sum(whole.endswith(text) for text in rest if text)} of them the end of the story")
+                     else f"{len(rest)} answer(s) after \"go on\", {sum(whole.endswith(text) for text in rest if text)} of them the end of the story, from a sentence's beginning or not")
     asks = [m for m in on(messages, "act/request") if act_kind(m) == "act" and act_what(m) == "music_hype"]
     again = [m for m in asks if m.n > goes[1].n]
     report.check(len(asks) == 2 and len(again) == 1, "dances-again", f"asked {len(asks)} time(s), {len(again)} after the second \"go on\"")

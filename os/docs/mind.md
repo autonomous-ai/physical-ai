@@ -142,16 +142,23 @@ no stop: the person may want the rest.
     change, do or answer first, what they have heard once more, or nothing? Both are given what they had said, what they
     heard, what they did not, and what is said now. The first is asked without thinking as well, saying in a few words what they
     do: a "no" there ends the wait once the talk's answer is whole and calls nothing that lasts, for those who wanted the rest and
-    got such a "no" had all asked for something to be done (29 Dec). Else nothing of the talk is said or done before the two are
+    got such a "no" had all asked for something to be done (29 Dec). The second is asked so too: a "yes" and a "nothing" there, and a
+    talk that is whole and calls nothing at all, and the rest goes on at once, for who only listens. One in 23 who ask for a sentence
+    once more hears the next one then (29 Dec). The journal says which of the ways it was. Else nothing of the talk is said or done before the two are
     answered, also where its answer is whole first: it has the words of the rest, and told them as well in 14 of 39 lines. The rest and nothing
-    else: the mind says it as it was written, its gestures with it, from the phrase it was cut in, and nothing of the talk's
+    else: the mind says it as it was written, with the gestures still to come, from the sentence it was cut in, where the voice begins one once more too
+    ([contract 0.476](contract/0.476.md)), and nothing of the talk's
     own answer. The rest and something else, also where only the second question has no answer: the talk is asked anew,
     without those words and told that they follow, and the mind says them behind that answer. What they heard once more, which
-    the talk tells with all its words before it, "no", no answer, or a question of the lamp's own that waits for their yes:
-    the rest stays for the next line.
+    the talk tells with all its words before it, "no", no answer, or a question of the lamp's own, for their yes or
+    at the end of that answer ("What should we call him?"): the rest stays for the next line. Told that its answer ends as a statement,
+    the talk asked them something in 12 of 20, and the story went on over whatever they'd have said (29 Dec). Of that next line alone it
+    is asked whether it turns away (`src/rest_turns_away.md`), as that they want the rest is known by then: a plain "no", and the rest comes
+    behind the answer to it; any other word, and it is one of those from before. Behind something the answer has just changed for them ("Better
+    like this?") nobody has to say anything, and the rest goes on.
   - **Of all that was cut before, one question** (`src/rest_later.md`), beside those two: the newest first, each with how
-    long ago its answer began, and with what was said since: is what they say now about one of those? So a line waits no
-    longer for seven than for one. It is asked without thinking: the model writes first in a few words what they talk about, and
+    long ago its answer began, and with what was said since: is what they say now about one of those? Whoever asks the same question again
+    wants it answered from the beginning, and is told no old rest. So a line waits no longer for seven than for one. It is asked without thinking: the model writes first in a few words what they talk about, and
     then its one word, which is the answer as soon as it is there. Half a second; thinking first it took up to 2 s, and held 7 of 13
     late answers whose own words were there already (28 Dec). What they want before that rest is asked once it is the one they want, and then it goes
     as above.
@@ -458,7 +465,7 @@ A visitor alone cannot take someone else's news. In a private room (`PAI_PRIVATE
 identify can still hear it, including a person who spoke from beside the lamp and has since fallen silent.
 Outside a private room, when nobody knows who asked, it says only that work is done, failed or waiting. Of a long result the topic has the beginning alone, so the mind reads the whole
 from `pai-tasks` (`tasks/read`) before it is worded. "Read me the whole list" is answered from there too: while there is more of a
-work of theirs to read, the talk's model has `read_work`, by the work's number (`work.rs`). Who asked for the short of a long result, and the model has no words for it, hears that it is done and that they can have it read, not all of it. A result they asked for word for word that was cut goes on with the phrase it was cut in, as an answer does. Work that failed before its agent had it has no words: `why` says what stood in its way. Work nobody can tell of whether it began (`unsure`, contract [0.281](contract/0.281.md)) is told as that, never as failed.
+work of theirs to read, the talk's model has `read_work`, by the work's number (`work.rs`). Who asked for the short of a long result, and the model has no words for it, hears that it is done and that they can have it read, not all of it. A result they asked for word for word that was cut goes on with the sentence it was cut in, as an answer does. Work that failed before its agent had it has no words: `why` says what stood in its way. Work nobody can tell of whether it began (`unsure`, contract [0.281](contract/0.281.md)) is told as that, never as failed.
 That they asked to be told as it ends ("let me know when it's done") is a part of `start_agent_task` (`tell`, contract
 [0.363](contract/0.363.md)) and stays with the work.
 

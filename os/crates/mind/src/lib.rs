@@ -2542,9 +2542,17 @@ impl Mind {
             && answer.asks_first.is_none()
             && answer.which.is_none()
             && !answer.forgot
-            && let Err(code) = self.say_rest(turn, &rest, &mut answer).await
         {
-            ended = code;
+            // It asked them something, and it's their turn: the rest waits for that. Not where it asks about what it has just changed.
+            let did = self.held.did_for(std::slice::from_ref(&line.line));
+            let changed = did.iter().any(|(_, result)| result["ok"] == true);
+            if lately::asks(&answer.text) && !changed {
+                let wanted = line.said().theirs().words();
+                let asked = answer.text.trim().to_owned();
+                (self.held).asked_them(&rest.decision, held::AskedThem { wanted, asked });
+            } else if let Err(code) = self.say_rest(turn, &rest, &mut answer).await {
+                ended = code;
+            }
         }
         // A sign-in's code went on with this line, or not at all: after it only its own tool gives it again.
         (self.held).no_more_of(|decision| self.untold([decision]).is_some());

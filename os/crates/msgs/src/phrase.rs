@@ -169,6 +169,25 @@ impl VoiceSaying {
     /// Stays on the lamp ([`crate::STAYS_ON_THE_LAMP`]).
     pub const TOPIC: &str = "voice/saying";
 
+    /// Whether a sentence is over behind `mark`, with a space after it: "3.5" is one word.
+    pub fn ends_a_sentence(mark: char) -> bool {
+        matches!(mark, '.' | '!' | '?' | '。' | '！' | '？')
+    }
+
+    /// Where in `words` the sentence begins that is broken off before the byte `at`, at a word's beginning; `at` itself
+    /// between two sentences. The voice cuts the words it is given by the same marks, and begins a broken sentence once more
+    /// from there (contract 0.476).
+    pub fn sentence_begins(words: &str, at: usize) -> usize {
+        let mut after =
+            (words[..at].char_indices().rev()).map(|(place, c)| (place + c.len_utf8(), c));
+        let from = after
+            .find(|(after, c)| {
+                Self::ends_a_sentence(*c) && words[*after..].starts_with(char::is_whitespace)
+            })
+            .map_or(0, |(after, _)| after);
+        words.len() - words[from..].trim_start().len()
+    }
+
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
     }

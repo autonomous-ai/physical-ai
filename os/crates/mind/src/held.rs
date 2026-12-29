@@ -249,7 +249,7 @@ pub struct Telling {
 #[derive(Clone)]
 struct Paused {
     told: Telling,
-    /// Where its rest begins, in bytes: with the phrase it was cut in, as a person takes it up again.
+    /// Where its rest begins, in bytes: with the sentence it was cut in, as the voice begins one once more.
     from: usize,
     /// When they said "wait", or the line after the cut came.
     at: Instant,
@@ -259,6 +259,8 @@ struct Paused {
     offered: bool,
     /// It is what the line answered now cut, or came right after: nothing else was said since.
     just_cut: bool,
+    /// What the lamp asked them in an answer before it, and whether no line has come since ([`Held::asked_them`]).
+    asked: Option<(AskedThem, bool)>,
     /// The line whose answer has said it, as it was written, until the voice tells how that ended ([`Held::said`]).
     by: Option<String>,
 }
@@ -280,6 +282,7 @@ impl Paused {
             at_us,
             offered: true,
             just_cut: true,
+            asked: None,
             by: None,
         })
     }
@@ -291,9 +294,12 @@ impl Paused {
     }
 
     /// Its rest, and each mark where it stood. The feeling that held where it was cut goes before it: a feeling lasts up
-    /// to the next one, and the voice begins anew (contract 0.337).
+    /// to the next one, and the voice begins anew (contract 0.337). What else stood in the words they heard was done with them,
+    /// and isn't done twice.
     fn rest(&self) -> Vec<Bit> {
         let mut bits = Vec::new();
+        let unheard = split(&self.told.words, self.told.heard.unwrap_or(0)).1;
+        let cut = self.told.words.trim_end().len() - unheard.len();
         let mut at = self.from;
         let place = |chars: usize| {
             let mut places = self.told.words.char_indices().map(|(place, _)| place);
@@ -312,7 +318,8 @@ impl Paused {
         );
         for (chars, mark) in &self.told.marks {
             let place = place(*chars);
-            if place < self.from {
+            let done = place < cut && !matches!(mark, Marked::Feel(_));
+            if place < self.from || done {
                 continue;
             }
             if place > at {
@@ -333,6 +340,13 @@ impl Paused {
 What they say now may be about something else, and then answer that.)"
         )
     }
+}
+
+/// They wanted something before the rest, and the lamp's answer to that asked them something back: the rest waits for what they say.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AskedThem {
+    pub wanted: String,
+    pub asked: String,
 }
 
 /// An act of the lamp's own library that a "wait" ended.
@@ -1387,6 +1401,15 @@ impl Held {
         offered(&kept.unwrap_or_default())
     }
 
+    /// The rest of `decision` waits for what they say to what the lamp `asked` them. That holds for their next line alone.
+    pub fn asked_them(&self, decision: &str, asked: AskedThem) {
+        if let Ok(mut paused) = self.paused.lock()
+            && let Some(paused) = (paused.iter_mut()).find(|one| one.told.decision == decision)
+        {
+            paused.asked = Some((asked, true));
+        }
+    }
+
     /// The rests whose decision is `one` of those are let go.
     pub fn no_more_of(&self, one: impl Fn(&String) -> bool) {
         if let Ok(mut paused) = self.paused.lock() {
@@ -1592,6 +1615,8 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
         let mut paused = self.paused.lock().ok()?.clone();
         paused.retain_mut(|paused| {
             paused.just_cut = false;
+            let asked = paused.asked.take().filter(|(_, next)| *next);
+            paused.asked = asked.map(|(asked, _)| (asked, false));
             // Cut in the middle of what an answer before had left, it has the rest of that.
             if let Some(newer) = newer.as_mut().filter(|newer| newer.told.says(paused)) {
                 newer.told.about.clone_from(&paused.told.about);
@@ -1697,6 +1722,7 @@ fn offered(paused: &[Paused]) -> Vec<Rest> {
             decision: paused.told.decision.clone(),
             line: paused.told.line.clone(),
             just_cut: paused.just_cut,
+            asked: paused.asked.as_ref().map(|(asked, _)| asked.clone()),
             about: paused.told.about.clone(),
             heard: heard.to_owned(),
             unheard: unheard.to_owned(),
@@ -1783,24 +1809,15 @@ impl Cut {
     }
 }
 
-/// Where `words` go on after their first `heard` characters, spaces left out, in bytes: with the phrase they were cut in.
-/// None when they were heard to their end.
+/// Where `words` go on after their first `heard` characters, spaces left out, in bytes: with the sentence they were cut in,
+/// where the voice begins it once more itself. None when they were heard to their end.
 pub(crate) fn goes_on_from(words: &str, heard: u32) -> Option<usize> {
     let rest = split(words, heard).1;
     if rest.is_empty() {
         return None;
     }
     let cut = words.trim_end().len() - rest.len();
-    // A phrase ends at a mark with a space after it: "10:00" is one word.
-    let ends = |(at, c): (usize, char)| {
-        let after = at + c.len_utf8();
-        let mark = matches!(c, '.' | '!' | '?' | '…' | ',' | ';' | ':');
-        (mark && words[after..].starts_with(char::is_whitespace)).then_some(after)
-    };
-    let from = (words[..cut].char_indices().rev())
-        .find_map(ends)
-        .unwrap_or(0);
-    Some(words.len() - words[from..].trim_start().len())
+    Some(pai_msgs::VoiceSaying::sentence_begins(words, cut))
 }
 
 /// `words` where their first `heard` characters end, spaces left out.
@@ -3069,14 +3086,29 @@ moving too, which makes a sound of its own. "
         assert_eq!(last.wait.as_deref(), Some("wait-l-2"));
     }
 
-    /// It takes up the phrase it was cut in, with the gestures that stood in it. What was heard to its end, or was
-    /// still being written, has no rest to say as it stands.
+    /// "… and the beam went round": behind an answer of its own, the rest of a story began in the middle of a sentence. It takes
+    /// up the sentence it was cut in, as the voice does, with the gestures they didn't see yet. What was heard to its end, or
+    /// was still being written, has no rest to say as it stands.
     #[test]
-    fn it_goes_on_with_the_phrase_it_was_cut_in_and_its_gestures() {
+    fn it_goes_on_with_the_sentence_it_was_cut_in_and_the_gestures_to_come() {
         let text = |text: &str| Bit::Text(text.into());
         for (words, heard, rest) in [
-            ("Oil, then clay, then glass.", 9, "then clay, then glass."),
-            ("Oil, then clay, then glass.", 13, "then glass."),
+            (
+                "It was dark. The lamp turned, and the beam went round. Then it slept.",
+                30,
+                "The lamp turned, and the beam went round. Then it slept.",
+            ),
+            // Between two sentences nothing is said twice.
+            (
+                "It was dark. The lamp turned, and the beam went round. Then it slept.",
+                10,
+                "The lamp turned, and the beam went round. Then it slept.",
+            ),
+            (
+                "Oil, then clay, then glass.",
+                13,
+                "Oil, then clay, then glass.",
+            ),
             (
                 "Oil, then clay, then glass.",
                 0,
@@ -3087,7 +3119,11 @@ moving too, which makes a sound of its own. "
                 11,
                 "It's at 10:00, by the door.",
             ),
-            ("Dầu… rồi đất sét, rồi kính.", 8, "rồi đất sét, rồi kính."),
+            (
+                "Hết dầu. Rồi đất sét, rồi kính.",
+                15,
+                "Rồi đất sét, rồi kính.",
+            ),
         ] {
             let held = waited(words, heard);
             assert_eq!(kept(&held), Some(vec![text(rest)]), "{words:?} {heard}");
@@ -3098,23 +3134,26 @@ moving too, which makes a sound of its own. "
         let act = |name: &str| Marked::Act(name.into());
         for (at, words, mark) in [
             (0, "Far away. ", "sway"),
-            (10, "Bang! ", "shock"),
-            (16, "Quiet.", "shy"),
+            (10, "Then ", "shock"),
+            (15, "a bang! ", "nod"),
+            (23, "Quiet.", "shy"),
         ] {
             held.marked("l-1", "d-1", at, act(mark));
             held.telling("l-1", "d-1", words);
         }
         let cut = CutHeard {
             line: "l-1".into(),
-            heard: 10,
+            heard: 12,
             unheard: false,
         };
         held.whole("d-1");
         held.cut(None, Some(&cut));
         held.for_the_next(Some(&judged(CallKind::Pause)), 0, &somebody());
+        // "Then" was heard, and its gesture made. That of the word it was cut before is still to come.
         let rest = [
-            Bit::Mark(act("shock")),
-            text("Bang! "),
+            text("Then "),
+            Bit::Mark(act("nod")),
+            text("a bang! "),
             Bit::Mark(act("shy")),
             text("Quiet."),
         ];

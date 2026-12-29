@@ -3,6 +3,8 @@
 //!
 //! Nothing is changed: the pieces together are the words as given.
 
+use pai_msgs::VoiceSaying;
+
 /// The first piece goes once this many words have come, where no sentence ended before: as the old
 /// voice does it, since a longer one is heard later.
 pub const FIRST_WORDS: usize = 4;
@@ -37,7 +39,7 @@ impl Cut {
     }
 
     pub(crate) fn sentence_end(c: char) -> bool {
-        matches!(c, '.' | '!' | '?' | '。' | '！' | '？')
+        VoiceSaying::ends_a_sentence(c)
     }
 
     /// A piece ends at the space after it, so that "3.5" stays whole.
@@ -102,5 +104,34 @@ mod tests {
         let mut cut = Cut::default();
         assert_eq!(cut.rest(), None);
         assert_eq!(cut.words(next), ["The lamp on your ", "desk is warm now. "]);
+    }
+
+    /// The mind says the rest of a cut answer from where the voice would have begun its sentence once more: the pieces since the
+    /// last one that ends a sentence.
+    #[test]
+    fn the_mind_finds_a_broken_sentence_where_the_voice_does() {
+        for text in [
+            "It is warm and sunny in Hanoi today. Take a hat! It is 3.5 km, by the lake.",
+            "Noon.  And then? Oil, then clay; then glass",
+            "Dầu… rồi đất sét, rồi kính. Hết rồi.",
+            "你好。 今天很暖和，是吗？ 是。",
+        ] {
+            let (mut at, mut begins) = (0, 0);
+            for piece in pieces(text, 1_000) {
+                for (word, _) in (piece.char_indices()).filter(|(place, c)| {
+                    !c.is_whitespace()
+                        && (*place == 0 || piece[..*place].ends_with(char::is_whitespace))
+                }) {
+                    let sentence = text.len() - text[begins..].trim_start().len();
+                    let found = VoiceSaying::sentence_begins(text, at + word);
+                    assert_eq!(found, sentence, "{text:?} at {}", at + word);
+                }
+                at += piece.len();
+                if piece.trim_end().ends_with(Cut::sentence_end) {
+                    begins = at;
+                }
+            }
+            assert_eq!(at, text.len());
+        }
     }
 }
