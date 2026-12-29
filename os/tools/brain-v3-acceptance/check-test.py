@@ -3495,6 +3495,23 @@ def made_timers_test():
     expect("made-timers: told without its name isn't told", run(words="Your timer is done."), 1, "CASE bad tea: told 0 time(s)")
     expect("made-timers: how many were on the second is said", run(tells=(34.2,)), 0, "1 of 1 within 0.3 s")
     expect("made-timers: the one called off is counted too", run(), 0, "CASE ok soup: called off: gone, and never told")
+    pair = [{"timer": name, "seconds": seconds, "set_s": 14, "off": False} for name, seconds in (("tea", 20), ("soup", 21))]
+
+    def two(first=34.1, second=36.6, scene="made-timers-pairs"):
+        """Due at 34 and 35 s; the first one's words take 2 s."""
+        r = Recording().world(4.0)
+        for n in range(14, 60):
+            r.add(float(n), "schedule/next", {"more": 0, "items": [
+                {"text": case["timer"], "set_unix_ms": 0, "due_unix_ms": case["seconds"] * 1000} for case in pair if n < 14 + case["seconds"]]})
+        for name, began, took in (("tea", first, 2.0), ("soup", second, 2.0)):
+            r.add(began + took, "act/progress", {"id": f"s-{name}", "status": "done", "kind": "speech", "what": "say", "at_us": int((began + took) * S), "took_ms": int(took * 1000)})
+            r.add(began + took, "voice/line", {"text": f"Your {name} timer is done.", "by": "lamp", "ask": f"s-{name}"})
+        r.files = {"cases.json": json.dumps({"cases": pair})}
+        return r.world(59.0).run(scene, "--cases", "{dir}/cases.json")
+    expect("made-timers-pairs: the second right behind the first passes", two(second=36.5), 0, "CASE ok soup: told once, 0.4 s after the one before it")
+    expect("made-timers-pairs: a second too late behind it is bad", two(second=37.2), 1, "CASE bad soup: told 1.1 s after its time and the one before it")
+    expect("made-timers-pairs: the first one late is bad", two(first=34.6, second=36.7), 1, "CASE bad tea: told 0.6 s after its time")
+    expect("made-timers: the same is in time where only ten seconds are asked", two(second=37.2, scene="made-timers"), 0, "CASE ok soup: told once")
     expect("made-timers: told twice is bad", run(tells=(35.0, 41.0)), 1, "CASE bad tea: told 2 time(s)")
     expect("made-timers: spoken over before a letter was heard and told again is told once", run(tells=(39.0,), cut_heard=0), 0, "CASE ok tea: told once")
     expect("made-timers: half heard and told again is told twice", run(tells=(39.0,), cut_heard=9), 1, "CASE bad tea: told 2 time(s)")
