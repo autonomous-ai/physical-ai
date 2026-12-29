@@ -1,0 +1,30 @@
+29 Dec 05:51:33 · 35 s ago
+    then: Hey — what's that little blue light on the desk? I keep looking at it.
+    now:  (never heard)
+29 Dec 07:00:45 · 15 s ago
+    then: (not found on the bus)
+    now:  Did you stretch yet? I can't see you from here.
+29 Dec 07:05:10 · 8 min ago
+    then: That's the twenty seconds. How are you doing now?
+    now:  (never heard)
+29 Dec 07:09:45 · 13 min ago
+    then: That's the twenty seconds. How are you doing now?
+    now:  So that's all the timers done. How are you doing now?
+29 Dec 07:15:39 · 5 min ago
+    then: So that's all the timers done. How are you doing now?
+    then: Hey — are those lines on the right screen still there?
+    now:  Hey — how are you doing now? And those lines on the right screen are still there.
+29 Dec 07:17:06 · 5 min ago
+    then: (not found on the bus)
+    now:  (never heard)
+29 Dec 07:17:14 · 1 min ago
+    then: Hey — how are you doing now? And those lines on the right screen are still there.
+    now:  (never heard)
+29 Dec 07:18:08 · 2 min ago
+    then: Hey — how are you doing now? And those lines on the right screen are still there.
+    now:  (never heard)
+29 Dec 07:18:43 · 3 min ago
+    then: Hey — how are you doing now? And those lines on the right screen are still there.
+    now:  (never heard)
+
+9 let out as a change
