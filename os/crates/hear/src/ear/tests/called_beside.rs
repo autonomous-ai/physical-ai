@@ -945,6 +945,27 @@ fn done_at_a_pause_before_the_others_theirs_is_over_there() {
     with.comes(TurnState::GoesOn);
 }
 
+/// The same where no ear was sure of the name, and it stands in the words alone. RED at `11bc1b1d3e`: `opened_by_a_call` knows of sure sounds
+/// only, so theirs isn't over at the pause they were done at, and the others' words stay in it (two of twelve calls beside a film, 29 Dec, #13165).
+#[test]
+fn done_at_a_pause_with_the_name_only_read_theirs_is_over_there_too() {
+    let mut with = WithRadio::new("beside-done-read");
+    with.speaks(NAMES, 500);
+    with.speaks(CALLER, 2_500);
+    with.room.hears(300, false);
+    let done = with.pause();
+    with.speaks(RADIO, 600);
+    with.answers(&done, Finished::Yes, false);
+    with.speaks(RADIO, 2_000);
+    with.others_follow();
+    with.answers(&done, Finished::Yes, false);
+    let theirs = with.told(|line| line.r#final);
+    assert_eq!(
+        (theirs.line.as_str(), count(&theirs).as_str()),
+        (done.line.as_str(), "Lamp, 1 call 5")
+    );
+}
+
 /// Called again behind that pause, with the others between: the first call is over where it was done, and whose words are the second one's
 /// is asked, as after any cut. Nobody waits for a line that is told as the others'.
 #[test]
