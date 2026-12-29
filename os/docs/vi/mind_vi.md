@@ -525,6 +525,10 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
 - **Được hỏi lại trong lúc đang tra**, bởi cùng một người và với cùng truy vấn, thì vẫn là một lần tra: không tìm lần
   thứ hai, và điều tìm được chỉ kể một lần, như câu trả lời cho câu mới hơn của họ. Câu hỏi của người khác, truy vấn
   khác, câu hỏi sau khi bảo dừng, và câu hỏi trong lúc hoặc sau khi nghe câu trả lời đều là một lần tra riêng.
+- **Kể dài bao nhiêu:** như cách người ta nói thành lời, trong một hơi: điều trả lời câu hỏi của họ, và các trang cho
+  phép chắc đến đâu; các con số và giờ khác chờ đến khi họ hỏi (`search::TELLING`). Câu ấy đứng trước chuyện có tra lại
+  hay không, phần đó vẫn ở cuối: khi là những lời cuối của câu hỏi (#13127), nó tra lại 3 lần trong 56 lần tìm thay vì 13,
+  và gần như không ngắn hơn (trung vị 34 xuống 32 từ, trên Qwen, 29/12, #13122).
 - **Tra lại** (0.250): lượt kể kết quả cũng có `web_search`, và không có hàm nào khác. Khi các trang không có
   câu trả lời, mô hình có thể tra bằng từ khác, và lượt sau được cho biết mọi lần tra trước cùng kết quả của
   chúng. Mỗi trang đi kèm ngày của nó, nếu có. Lượt nói biết câu hỏi đã được hỏi bao lâu trước. Sau một lần

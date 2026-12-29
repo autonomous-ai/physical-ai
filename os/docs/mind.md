@@ -827,6 +827,10 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
 - **Asked for once more meanwhile**, by the same person and with the same query, it is one look: no second search, and
   what comes is told once, as the answer to their newer line. Another person's question, another query, one after a stop,
   and one asked while they hear the answer or after it are each a look of their own.
+- **How long it tells it:** the way one says it aloud, in one breath: what answers their question, and how sure the
+  pages let it be; other figures and hours wait until they ask (`search::TELLING`). That stands before whether to look
+  again, which stays last: as the ask's last words (#13127) it looked again 3 times in 56 finds where it had 13, and was
+  hardly shorter (34 to 32 words in the middle, on Qwen, 29 Dec, #13122).
 - **Looks again** (0.250): the turn that tells it has `web_search` too, and no other function. When the pages
   don't hold the answer, the model may look with other words, and the next turn is told every look before it
   and what came of each. Each page comes with its date, when it has one. The turn knows how long ago it was

@@ -54,10 +54,14 @@ pub mod why {
 /// date and got pages 30 to 53 days old or with none; four about who holds an office weren't looked up.
 pub const DESCRIPTION: &str = "Look up on the web what you cannot know yourself: weather, news, a score, opening hours, a price, who holds an office. At once, with no offer; ask only which place, if you can't tell.";
 
-/// How the model is to tell what was found.
-pub const TELLING: &str = "Say what you found in a sentence or two. A price you find may be out of \
-date: say so. For Autonomous's own products, give only the price autonomous.ai's own product page \
-shows; if someone looking at the page sees another, believe them and never argue.";
+/// How the model is to tell what was found. Its length is that of the telling alone, said before whether to
+/// look again: as the ask's last words (#13127) it looked again 3 times in 56 finds where it had 13, and was
+/// hardly shorter (34 to 32 words in the middle, on Qwen, 29 Dec, #13122).
+pub const TELLING: &str = "Tell what you found the way you'd say it aloud, in one breath: what answers \
+their question, in plain everyday words, and how sure the pages let you be. Other figures and hours wait \
+until they ask. A price you find may be out of date: say so. For Autonomous's own products, give only the \
+price autonomous.ai's own product page shows; if someone looking at the page sees another, believe them and \
+never argue.";
 
 /// The function as the model is given it, the same whether an area is set or not. `says`: it is offered on a
 /// person's line, and the call has the words they hear meanwhile.
