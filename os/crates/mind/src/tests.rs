@@ -15912,6 +15912,7 @@ async fn a_later_line_is_asked_of_a_rest_with_what_was_said_since() {
     mind.thinks_first_with(thinks.clone());
     hear(&mind, line("l-1", "tell me a story")).await;
     hear(&mind, over("l-2", "three minutes for the tea", "l-1", 14)).await;
+    mind.held.they_said_wait();
     let (_, said) = hear(&mind, line("l-3", "can you hear me?")).await;
     assert_eq!(said.concat().trim(), "Yes, I can.");
     let asked = thinks.asked();
@@ -16041,6 +16042,7 @@ async fn the_question_of_the_rest_is_waited_for_and_may_fail() {
         ..line("l-2", "a bit louder")
     };
     let (_, said) = hear(&mind, over).await;
+    mind.held.they_said_wait();
     assert_eq!(said.concat().trim(), "Louder now.");
     let (_, came) = hear(&mind, line("l-3", "go on")).await;
     assert_eq!(came.concat().trim(), "Then a ship came.");
@@ -16166,6 +16168,7 @@ async fn nobody_who_wants_no_older_rest_waits_for_the_model_that_thinks() {
         mind.at_once_with(at_once.clone());
         hear(&mind, line("l-1", "tell me a story")).await;
         hear(&mind, over("l-2", "what time is it", "l-1", 14)).await;
+        mind.held.they_said_wait();
         let began = std::time::Instant::now();
         let (_, came) = hear(&mind, line("l-3", "and tomorrow?")).await;
         assert_eq!(came.concat().trim(), said, "{older}");
@@ -16175,6 +16178,45 @@ async fn nobody_who_wants_no_older_rest_waits_for_the_model_that_thinks() {
             (3, asks),
             "{older}"
         );
+    }
+}
+
+/// Of an older answer that they only spoke over they are asked nothing: every answer waited for that, by up to 15.6 s, and among people
+/// nobody ever heard one (29 Dec, #13165). Where they had said "wait" they are, and the talk is told of both that there is a rest.
+#[tokio::test]
+async fn only_an_older_rest_that_they_told_to_wait_is_asked_of() {
+    for waited in [false, true] {
+        let (mind, model, _, _) = acting(
+            vec![
+                Turn::says(&["Once upon a time. ", "Then a ship came."]),
+                Turn::says(&["It's ten."]),
+                Turn::says(&["Sure."]),
+            ],
+            Stage::default(),
+        );
+        mind.thinks_first_with(Scripted::new(vec![
+            Turn::says(&["no"]),
+            Turn::says(&["nothing"]),
+            Turn::says(&["nothing"]),
+        ]));
+        let at_once = Scripted::new(vec![
+            Turn::says(&["They ask the time.\nyes"]),
+            Turn::says(&["They ask the time.\nfirst"]),
+            Turn::says(&["They are back for it.\n1\n"]),
+        ]);
+        mind.at_once_with(at_once.clone());
+        hear(&mind, line("l-1", "tell me a story")).await;
+        hear(&mind, over("l-2", "what time is it", "l-1", 14)).await;
+        if waited {
+            mind.held.they_said_wait();
+        }
+        let (_, came) = hear(&mind, line("l-3", "go on")).await;
+        let said = if waited { "Then a ship came." } else { "Sure." };
+        assert_eq!(came.concat().trim(), said);
+        assert_eq!(at_once.asked().len(), 2 + usize::from(waited));
+        let told = format!("{:?}", model.asked().last().unwrap());
+        assert!(told.contains("is still kept"), "{waited}: {told}");
+        assert_eq!(mind.held.rests().len(), 1, "kept: {waited}");
     }
 }
 
@@ -16204,6 +16246,7 @@ async fn a_look_on_the_web_is_no_deed_that_ends_the_wait_for_an_older_rest() {
     ]));
     hear(&mind, line("l-1", "how do I cook rice")).await;
     hear(&mind, over("l-2", "what time is it", "l-1", 14)).await;
+    mind.held.they_said_wait();
     let began = std::time::Instant::now();
     hear(&mind, line("l-3", "how long does it cook")).await;
     assert!(began.elapsed() >= slow, "{:?}", began.elapsed());
@@ -16252,6 +16295,7 @@ async fn a_deed_waits_for_no_question_about_an_older_rest() {
         ]));
         hear(&mind, line("l-1", "tell me a story")).await;
         hear(&mind, over("l-2", "what time is it", "l-1", 14)).await;
+        mind.held.they_said_wait();
         let began = std::time::Instant::now();
         let (heard, _) = hear(&mind, line("l-3", "a bit quieter")).await;
         assert_eq!(began.elapsed() >= slow, waits, "{does}");
@@ -16443,6 +16487,7 @@ async fn the_rest_of_just_now_is_asked_of_beside_those_from_before() {
         mind.thinks_first_with(thinks.clone());
         hear(&mind, line("l-1", "tell me a story")).await;
         hear(&mind, over("l-2", "what time is it", "l-1", 14)).await;
+        mind.held.they_said_wait();
         assert_eq!(thinks.asked().len(), 2);
         let next = || over("l-3", "go on", "l-2", 8);
         mind.begin(next(), &tokio::runtime::Handle::current());
