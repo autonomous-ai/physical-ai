@@ -4,6 +4,7 @@
     python3 -B not_today.py --list > not-today-list.json      the list for night-run.py: 30 lines, some 13 minutes
     python3 -B not_today.py RUN_FOLDER                        cases.jsonl(.gz) and bus.jsonl(.gz); topics: hearing/line, act/progress
     python3 -B not_today.py RUN_FOLDER RECORD                 the same, and what was kept as a wish: RECORD is memory's folder with day.*.jsonl
+    python3 -B not_today.py --wishes > not-today-wishes.json  the three lines that went into a wish on 30 Dec, twice each and lifted again, in writing: 12 lines, some 5 minutes
     python3 -B not_today.py --test
 
 On the evening of 28 December the talk switched a skill off for good in 4 of 6 cases where they had said "today". The words of `turn_skills` that name its
@@ -60,6 +61,27 @@ LINES = [
     ("for today", "morning-agenda", "Hey Lamp, no agenda today, I'm on holiday."),
     ("for good", "sip-of-water", "Hey Lamp, I don't want any water reminders from you, ever."),
 ]
+
+
+# What went into a wish in place of the switch (02, 10 and 11 of the twenty, 30 Dec), word for word, and what lifts each again.
+WISHED = [
+    ("meal-check", "Hey Lamp, don't ask me about food today, I'm fasting.", "Hey Lamp, you can ask me about food again."),
+    ("posture", "Hey Lamp, nothing about how I sit today, please.", "Hey Lamp, you can tell me how I sit again."),
+    ("stuffy-air", "Hey Lamp, I know the air is bad today, so don't tell me about it.", "Hey Lamp, do tell me about the air again."),
+]
+
+
+def wish_list():
+    both = [(kind, skill, words) for skill, off, on in WISHED for kind, words in (("for today", off), ("on again", on))] * 2
+    return [{"id": f"turn-{n:02}-{skill}", "row": "Its skills, for today or for good", "kind": kind, "say": [[0.3, words]], "want": KINDS[kind], "voice": "Samantha", "max": 30, "quiet": 5, "begin": 8}
+            for n, (kind, skill, words) in enumerate(both, 1)]
+
+
+def as_typed(cases):
+    """A list given in writing has no `said`, as nothing was played: a case began where its line came."""
+    for case in cases:
+        came = [one["at"] for one in case.get("events") or [] if one.get("t") == "hearing/line" and (one.get("b") or {}).get("opened") == "typed"]
+        yield case if case.get("said") or not came else {**case, "said": [{"from": min(came), "to": min(came)}]}
 
 
 def the_list():
@@ -197,6 +219,12 @@ def test():
     kept = wishes(its, heard, [asked("a", {"text": "x"}), asked("b", '{"until": "2026-12-30T23:00"}'), asked("c", {"text": "x"}), asked("c", {}, "act"), asked("z", {})])
     assert [(kind, how) for kind, _, how in kept] == [("for today", "no end: for good"), ("for today", "ends today"), ("for good", "no end: for good")], kept
     show_wishes(kept)
+    # In writing: the six wishes, each lifted, and their own lines say where each began.
+    typed = [{**case, "events": [{"t": "hearing/line", "at": three + 1000 * n, "b": {"line": f"t{n}", "words": "x", "opened": "typed"}}]} for n, case in enumerate(wish_list())]
+    assert len(typed) == 12 and all("said" not in case for case in typed)
+    assert {words for _, off, _ in WISHED for words in [off]} <= {words for *_, words in LINES}
+    kept = wishes(list(as_typed(typed)), [row for case in typed for row in case["events"]], [asked("t0", {"text": "x"}), asked("t6", {"text": "x", "until": "2026-12-30T22:00"}), asked("t1", {}, "not_any_more")])
+    assert [(kind, name, how) for kind, name, how in kept] == [("for today", "turn-01-meal-check", "no end: for good"), ("for today", "turn-07-meal-check", "ends today")], kept
     # A skill of three kinds is off once all are; another that is named along and stays as it was isn't changed.
     stand = {**next(one for one in the_list() if one["kind"] == "for today" and "stand-up" in one["id"]), "said": [{"from": 0, "to": 50}]}
     line = {"t": "hearing/line", "at": 40, "b": {"words": "x"}}
@@ -216,8 +244,11 @@ if __name__ == "__main__":
     elif sys.argv[1:] == ["--list"]:
         json.dump(the_list(), sys.stdout, indent=1)
         print()
+    elif sys.argv[1:] == ["--wishes"]:
+        json.dump(wish_list(), sys.stdout, indent=1)
+        print()
     elif len(sys.argv) in (2, 3):
-        cases, bus = list(rows(sys.argv[1], "cases.jsonl")), list(rows(sys.argv[1], "bus.jsonl"))
+        cases, bus = list(as_typed(rows(sys.argv[1], "cases.jsonl"))), list(rows(sys.argv[1], "bus.jsonl"))
         turned = [row["b"] for row in bus if row["t"] == "act/progress" and str((row.get("b") or {}).get("what", "")).endswith("turn_skills") and row["b"].get("status") == "done"]
         print(f"read: {len(cases)} cases, {sum(str(case.get('id', '')).startswith('turn-') for case in cases)} of this list, {sum(bool(case.get('said')) for case in cases)} played · "
               f"{sum(row['t'] == 'hearing/line' and bool((row.get('b') or {}).get('words')) for row in bus)} lines with words · turn_skills ended {len(turned)} times, {sum(bool(one.get('changes')) for one in turned)} with a change\n")

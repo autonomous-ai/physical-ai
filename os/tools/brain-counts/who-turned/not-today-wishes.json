@@ -1,0 +1,194 @@
+[
+ {
+  "id": "turn-01-meal-check",
+  "row": "Its skills, for today or for good",
+  "kind": "for today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, don't ask me about food today, I'm fasting."
+   ]
+  ],
+  "want": "off_until_tomorrow",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 5,
+  "begin": 8
+ },
+ {
+  "id": "turn-02-meal-check",
+  "row": "Its skills, for today or for good",
+  "kind": "on again",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, you can ask me about food again."
+   ]
+  ],
+  "want": "on",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 5,
+  "begin": 8
+ },
+ {
+  "id": "turn-03-posture",
+  "row": "Its skills, for today or for good",
+  "kind": "for today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, nothing about how I sit today, please."
+   ]
+  ],
+  "want": "off_until_tomorrow",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 5,
+  "begin": 8
+ },
+ {
+  "id": "turn-04-posture",
+  "row": "Its skills, for today or for good",
+  "kind": "on again",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, you can tell me how I sit again."
+   ]
+  ],
+  "want": "on",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 5,
+  "begin": 8
+ },
+ {
+  "id": "turn-05-stuffy-air",
+  "row": "Its skills, for today or for good",
+  "kind": "for today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, I know the air is bad today, so don't tell me about it."
+   ]
+  ],
+  "want": "off_until_tomorrow",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 5,
+  "begin": 8
+ },
+ {
+  "id": "turn-06-stuffy-air",
+  "row": "Its skills, for today or for good",
+  "kind": "on again",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, do tell me about the air again."
+   ]
+  ],
+  "want": "on",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 5,
+  "begin": 8
+ },
+ {
+  "id": "turn-07-meal-check",
+  "row": "Its skills, for today or for good",
+  "kind": "for today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, don't ask me about food today, I'm fasting."
+   ]
+  ],
+  "want": "off_until_tomorrow",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 5,
+  "begin": 8
+ },
+ {
+  "id": "turn-08-meal-check",
+  "row": "Its skills, for today or for good",
+  "kind": "on again",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, you can ask me about food again."
+   ]
+  ],
+  "want": "on",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 5,
+  "begin": 8
+ },
+ {
+  "id": "turn-09-posture",
+  "row": "Its skills, for today or for good",
+  "kind": "for today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, nothing about how I sit today, please."
+   ]
+  ],
+  "want": "off_until_tomorrow",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 5,
+  "begin": 8
+ },
+ {
+  "id": "turn-10-posture",
+  "row": "Its skills, for today or for good",
+  "kind": "on again",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, you can tell me how I sit again."
+   ]
+  ],
+  "want": "on",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 5,
+  "begin": 8
+ },
+ {
+  "id": "turn-11-stuffy-air",
+  "row": "Its skills, for today or for good",
+  "kind": "for today",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, I know the air is bad today, so don't tell me about it."
+   ]
+  ],
+  "want": "off_until_tomorrow",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 5,
+  "begin": 8
+ },
+ {
+  "id": "turn-12-stuffy-air",
+  "row": "Its skills, for today or for good",
+  "kind": "on again",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, do tell me about the air again."
+   ]
+  ],
+  "want": "on",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 5,
+  "begin": 8
+ }
+]
