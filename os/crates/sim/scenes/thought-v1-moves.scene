@@ -1,11 +1,25 @@
 # v1's recorded moves (piece Q, #12606, the PM's 12:28): someone sits, and the stream's steps ask each of v1's fifteen
-# moves by name in turn (`- act: happy_wiggle`), one about every 14 s: a move is
-# answered after 7 s, then a quiet answer after 7 s, inside the 8 s the lamp waits for a model's first word (the first answer goes
-# to its start-up call). Each plays on the head as a
+# moves by name in turn (`- act: happy_wiggle`), one at each knock, every 17 s: somebody who only sits there is no reason
+# to move (29 Dec, #13122). Each plays on the head as a
 # `act/progress` `done` for `act.NAME`, one at a time, every joint inside `body/limits`. Each is an act
 # of the library (contract 0.197). Run it with `pai-sim run DIR --brain --thought-script thought-v1-moves.thought.json`.
-# Four quiet answers come first: until `pai-act` has heard the gate, every move is passed over (`held`), and the lamp's turn to who
+# The first knock comes at 0:25: until `pai-act` has heard the gate, every move is passed over (`held`), and the lamp's turn to who
 # has come in has the head for 6 s.
 0:05 arrive
 0:08 sit
+0:25 knock
+0:42 knock
+0:59 knock
+1:16 knock
+1:33 knock
+1:50 knock
+2:07 knock
+2:24 knock
+2:41 knock
+2:58 knock
+3:15 knock
+3:32 knock
+3:49 knock
+4:06 knock
+4:23 knock
 4:45 end

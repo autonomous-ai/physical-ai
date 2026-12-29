@@ -1,8 +1,43 @@
-# The Dec 22 design, piece 5: a long run. Someone sits, and every step does another small thing (the light warm, then dim), so nothing
+# The Dec 22 design, piece 5: a long run. Someone sits, somebody hammers next door, and at each knock it does another small thing (the light warm, then dim), so nothing
 # folds, as the same act again would, and the history passes 24,000 characters in about thirty steps. A second call writes the day so far, the session swaps
 # to it at a moment with nothing new, then steps on. Run it with `pai-sim run DIR --brain --thought-script
 # thought-summary.thought.json`, played at five times: 10 minutes of the scene.
 0:05 arrive
 0:08 sit
+0:20 knock
+0:28 knock
+0:36 knock
+0:44 knock
+0:52 knock
+1:00 knock
+1:08 knock
+1:16 knock
+1:24 knock
+1:32 knock
+1:40 knock
+1:48 knock
+1:56 knock
+2:04 knock
+2:12 knock
+2:20 knock
+2:28 knock
+2:36 knock
+2:44 knock
+2:52 knock
+3:00 knock
+3:08 knock
+3:16 knock
+3:24 knock
+3:32 knock
+3:40 knock
+3:48 knock
+3:56 knock
+4:04 knock
+4:12 knock
+4:20 knock
+4:28 knock
+4:36 knock
+4:44 knock
+4:52 knock
 5:00 say Hey Lamp, what time is it?
 10:00 end
