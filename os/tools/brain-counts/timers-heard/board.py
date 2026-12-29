@@ -7,6 +7,7 @@ minutes, a clock time, every day, after a restart. (`timers12`, `pairs12.json` a
 
 **To be typed, with two things a list has not needed before:** `{clock}` in a line is the next whole minute at least 45 s away as the line is typed, said as `4:12 pm`; and in `again-1` to `-3`
 **`pai-schedule` alone is begun anew `restart` seconds into the case.** The case then keeps {"at": ms, "t": "restarted", "b": {}}; without it those four are not known.
+Each pause in `say` counts from the end of the line before it, and a case goes on until the lamp has been quiet for `quiet` seconds, longer than the longest wait for a ring, or until `max`.
 **To be kept:** schedule/next, schedule/due, voice/heard, voice/line.
 
 Each thing that is set is followed by itself, and is *right* when all of this is so:
@@ -134,11 +135,12 @@ def test():
         rows, number = [], 100
         for n, row in enumerate(LIST):
             zero, its, things = (n + 1) * 1_000_000, [], []
-            for k, (s, text) in enumerate(row["say"]):
+            starts = [sum(pause for pause, _ in row["say"][:k + 1]) for k in range(len(row["say"]))]
+            for s, (_, text) in zip(starts, row["say"]):
                 its.append({"at": zero + int(s * 1000), "t": "voice/heard", "b": {"text": text.replace("{clock}", "4:12 pm"), "finished": True}})
             for thing in row["things"]:
                 number += 1
-                set_at = int(row["say"][thing["line"]][0]) + 2
+                set_at = int(starts[thing["line"]]) + 2
                 due = set_at + thing["seconds"] if "seconds" in thing else 80
                 things.append((number, thing, set_at, due + 5 * (row["id"] in off)))
             wall = 1_800_000_000_000 - 80_000
