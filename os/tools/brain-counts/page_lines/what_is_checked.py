@@ -21,7 +21,7 @@ import sys
 import page_lines
 
 CHECKED = {"people_in_view", "facing_lamp", "seen", "touch"}        # by `page_lines.in_the_picture`
-IN_PART = {"here": "only that nobody is", "heard": "only how long ago somebody spoke", "air": "only two of its values"}
+IN_PART = {"conversation_open": "only where it says yes", "here": "only that nobody is", "heard": "only how long ago somebody spoke", "air": "only two of its values"}
 YES, NO, OWN = "checked", "not checked", "no fact about the room"
 KINDS = [
     (r"It is \d|It is \w+ night|It is .* on \w+day", "the time", YES),

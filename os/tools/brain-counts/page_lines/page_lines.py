@@ -25,6 +25,7 @@ that, so the two would agree in every mistake. The two clocks are laid on each o
 | whether it is dark before its eyes | `eyes/light` within five seconds |
 | of a line just heard, whether it was said to the lamp | the newest `call/verdict` on that very line by then |
 | for how long it has sat the same way | `body/joint_states`: a joint of its arm turned by a tenth of a radian within a second, since then |
+| "a talk with it is open" in "The picture" | a word to it or of its own within 30 s, a hand within 10, or a line that turned out to be a call; told as closed it isn't checked |
 | the numbers in "The picture": in view, turned to it, the last face, words, touch, the air | as the same facts above; `air/state` within half a minute |
 | it has the time to itself, and since when | no line settled as said to it since, no near face turned to it for three seconds; "on your own": no near face |
 | somebody is turned to it or talking with it | a face turned to it within 10 s, a word to it or of its own within 30 s, a line just being said that turns out to be a call, or a hand; by a face under 0.14 alone it counts as right and has a row of its own |
@@ -435,6 +436,12 @@ def heard_now(page, at, bus):
             yield ("told as said to it, and that was taken back" if opened else "told as not said to it, and it was") + (", for good" if by_then[-1][2] else ", so far")
 
 
+def a_talk(bus, at):
+    """Whether anything on the bus speaks for somebody being with it, but for a face: a word to it or of its own within 30 s, a hand within 10, or a line just being said that turned out to be a call."""
+    return bool(bus.around("speaker/played", at, 30_000) or bus.around("controls/touch", at, 10_000) or any(at - 30_000 < one <= at + 300 for one in bus.to_it)
+                or any(begun - 300 <= at <= settled for begun, settled in bus.calls))        # somebody was just calling it: known for good only once their line was over (29 Dec, 7 of 14)
+
+
 def in_the_picture(page, at, bus, began):
     """The fields of "The picture: {...}" that a sensor settles: [(kind, wrong)]. The others are counted as unchecked by `what_is_checked.py`."""
     line = next((one for one in page.split("\n") if one.startswith("The picture: ")), None)
@@ -459,6 +466,8 @@ def in_the_picture(page, at, bus, began):
     if spoke is not None:        # by the words of a line that is over, or by one that is still being said
         said, says = ago(bus.words, at, spoke, spoke, began), ago(bus.speaking, at, spoke, spoke, began)
         yield "in the picture: how long ago somebody spoke", None if None in (said, says) else "" if "" in (said, says) or {said, says} == {"it was later", "it was longer ago"} else said
+    if inside("conversation_open") is True:
+        yield "in the picture: that a talk with it is open", None if not bus.at["call/verdict"] or at - began < 30_000 else "" if a_talk(bus, at) else "no word to it or of its own for 30 s, no hand"
     if inside("here", "someone") is False:
         yield "in the picture: that nobody is here", None if not near else "a face was near, for 3 s" if all(any(tall for tall, _ in one) for one in bus.around("faces near", at, 3_000)) else ""
     touched = inside("touch", "ms_ago")
@@ -616,8 +625,7 @@ def check(page, at, bus):
             "somebody near was turned to it, for 3 s" if all(turned) else "told as on its own: a face was near" if alone[1] == "you are on your own" and near and all(near) else "")
     if find(r"Somebody is turned to you or talking with you now\."):
         seen = [one for faces_then in bus.around("faces near", at, 10_000) for one in faces_then if one[1]]
-        close = any(near for near, _ in seen) or bus.around("speaker/played", at, 30_000) or bus.around("controls/touch", at, 10_000) or any(at - 30_000 < one <= at + 300 for one in bus.to_it) \
-            or any(begun - 300 <= at <= settled for begun, settled in bus.calls)        # somebody was just calling it: known for good only once their line was over (29 Dec, 7 of 14)
+        close = any(near for near, _ in seen) or a_talk(bus, at)
         say("that somebody is turned to it or talking with it", None if not faces else "" if close or seen else "no face turned to it for 10 s, no word to it or of its own for 30 s, no hand")
         if seen and not close:        # true, but how much is it worth?
             say("the same, by a face across the room alone", "")
@@ -977,6 +985,9 @@ def test():
     assert [wrong for _, wrong in check(told_(True, True), t + 220_000, seen)] == ["the eyes say the other", "told as said to it, and that was taken back, for good", "", None]
     assert [wrong for _, wrong in check(told_(False, False), t + 220_000, seen)][1:] == ["", "told as not said to it, and it was, for good", None]
     assert [wrong for _, wrong in check(told_(True, True), t + 211_000, seen)][1] == ""
+    # A talk told as open: the last word to it was at 212 s, so it can be at 230 s and not at 280 s.
+    open_ = lambda s_: dict(check('The picture: {"conversation_open":true}', t + s_ * 1000, seen))["in the picture: that a talk with it is open"]
+    assert (open_(230), open_(280)) == ("", "no word to it or of its own for 30 s, no hand"), (open_(230), open_(280))
     # Its arm turns at 230 s, its head at 260 s: "the same way for 1 min" at 280 s is wrong by the arm, "for 30 s" is right though the head turned.
     sitting = Bus()
     for n in range(3000):
