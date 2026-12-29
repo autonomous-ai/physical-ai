@@ -14,8 +14,11 @@ robot/outcome): what became of each pick, by its own id: the question's with `-0
 - on offer in under half of them: something takes it off the list, and I look for what
 - on offer, and half or more of the questions let go before their answer: the asking is what is in the way
 - on offer, answered whole, and "none": the question itself, or what it is told, keeps it from being chosen
-- chosen, and its run ended before a word: what stopped it is in the way, and no question"""
-import argparse, collections, datetime, json, pathlib, re, sys  # noqa: E401
+- chosen, and its run ended before a word: what stopped it is in the way, and no question
+
+**Heard twice** (`again`, with BUS): runs of the same skill that said something, within an hour of the one before. The bar for the build in which a line waits for its pause (`7509c0778e`, 29 Dec, 4:59): at most once in an
+afternoon, or it comes out. On a build before it this is what to hold that against."""
+import argparse, base64, collections, datetime, json, pathlib, re, sys  # noqa: E401
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -57,16 +60,37 @@ class Day:
             self.answers[name] = (str((row.get("facts") or {}).get("ended")), self.kind_of.get(name) or word)
 
 
+def said(row):
+    """(topic, when, body) of a row, as `tap` prints it or as `pai-bus record` writes it; None for a declaration or a torn one."""
+    head = row.get("header") or {}
+    try:
+        body = json.loads(base64.b64decode(row["payload_b64"])) if "payload_b64" in row else row["b"]
+        return str(row.get("t") or row.get("topic") or head.get("topic")), head.get("at_unix_ms") or row["at"], body
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def again(picks, since, until):
+    """[(skill, when, minutes since it was heard before)] of each run that said something within an hour of the last of its skill that did."""
+    last, out = {}, []
+    for at, skill, _, _, acts in sorted(pick for pick in picks.values() if since <= pick[0] < until):
+        if "talk: did" not in acts:
+            continue
+        if skill in last and at - last[skill] <= 3_600_000:
+            out.append((skill, at, (at - last[skill]) // 60_000))
+        last[skill] = at
+    return out
+
+
 def ends(files):
     """{a pick's act: (when, the skill, its kind, [how the run ended], [how each act of the run ended])}"""
     picks, of, last = {}, {}, {}
     for file in files:
-        for row in lines(file):
-            body, topic = row.get("b") or {}, row.get("t")
+        for topic, at, body in filter(None, map(said, lines(file))):
             if topic == "act/request":
                 action, name = body.get("action") or {}, str(body.get("id"))
                 if name.endswith("-fits-0"):
-                    picks.setdefault(name, (row["at"], str(action.get("what")), str((action.get("args") or {}).get("on") or "")))
+                    picks.setdefault(name, (at, str(action.get("what")), str((action.get("args") or {}).get("on") or "")))
                 else:
                     of[name] = (str(body.get("cause")), str(action.get("kind")))
             elif topic == "act/progress":
@@ -89,6 +113,9 @@ def show_ends(picks, since, until):
     told = lambda counts: " · ".join(f"{how} {n}" for how, n in counts.most_common(7)) or "nothing"
     for (skill, kind), its in sorted(groups.items(), key=lambda one: -len(one[1])):
         print(f"| {skill} | {kind} | {len(its)} | {told(collections.Counter(pick[3] for pick in its))} | {told(collections.Counter(act for pick in its for act in pick[4]))} | {clock(its[0][0])}, {clock(its[-1][0])} |")
+    twice = again(picks, since, until)
+    heard = sum("talk: did" in pick[4] for pick in mine)
+    print(f"\n**Heard twice within an hour: {len(twice)}** of {heard} runs that said something" + (": " + " · ".join(f"{skill} at {clock(at)}, {ago} min after" for skill, at, ago in twice) if twice else ""))
 
 
 def show(day, since, until, skill, fact):
@@ -159,6 +186,11 @@ def test():
         got = ends([pathlib.Path(bus.name)])
     assert got == {"r-7-fits-0": (t, "stuffy-air", "stuffy", "stopped others_are_talking", ["talk: dropped others_are_talking"])}, got
     show_ends(got, 0, t * 2)
+    as_recorded = {"header": {"at_unix_ms": 7, "topic": "a/b"}, "payload_b64": base64.b64encode(b'{"x": 1}').decode()}
+    assert [said(row) for row in (as_recorded, {"declaration": {}}, {"t": "a/b", "at": 7, "b": {"x": 1}})] == [("a/b", 7, {"x": 1}), None, ("a/b", 7, {"x": 1})]
+    run = lambda at, skill, *acts: (at * 60_000, skill, "", "done", list(acts))
+    heard = {str(n): one for n, one in enumerate([run(0, "air", "talk: did"), run(20, "air", "talk: dropped"), run(50, "air", "talk: did"), run(55, "sip", "talk: did"), run(120, "air", "talk: did")])}
+    assert again(heard, 0, 10**9) == [("air", 50 * 60_000, 50)], again(heard, 0, 10**9)
     print("\nok")
 
 
