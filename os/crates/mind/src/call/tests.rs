@@ -4665,6 +4665,8 @@ fn a_call_nobody_could_read_keeps_a_name_heard_just_behind_its_last_sound() {
     let mut call = Call::new();
     begun(&mut call, "l-1", 100 * S);
     call.heard(0.93, 100 * S + 900 * MS, 0);
+    // As the program does, which looks at each step: until the next line begins the call is the first one's.
+    assert_eq!(why(&mut call, 100 * S + 950 * MS), name);
     call.turn("l-1", TurnState::Ended, 101 * S);
     begun(&mut call, "l-2", 101 * S);
     call.words(&over("l-1", 100 * S, 500, None), 102 * S);
