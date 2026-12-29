@@ -310,6 +310,20 @@ impl Turn {
         }
     }
 
+    /// Measurement, not to be joined: where the sound's number of the pause since `until_us` stands.
+    pub fn judge_state(&self, until_us: u64) -> &'static str {
+        match &self.open {
+            Some(open) if open.quiet > 0 && open.spoke_us == until_us => match open.judged {
+                Judged::Not if open.speech < ASKED_OF => "tooshort",
+                Judged::Not => "notyet",
+                Judged::Asked(_) => "asked",
+                Judged::Heard(_) => "heard",
+                Judged::Cannot => "cannot",
+            },
+            _ => "gone",
+        }
+    }
+
     /// The open line is for nobody who judges it: how it sounds ends it.
     pub fn asks_nobody(&mut self) {
         if let Some(open) = &mut self.open {
@@ -418,6 +432,12 @@ impl Turn {
             if open.judged == Judged::Asked(outcome.token) {
                 open.judged = (outcome.result)
                     .map_or(Judged::Cannot, |verdict| Judged::Heard(verdict.probability));
+                eprintln!(
+                    "pai-hear: pausenum sound {} at={} ok={}",
+                    open.spoke_us,
+                    pai_ipc::monotonic_us(),
+                    u8::from(open.judged != Judged::Cannot),
+                );
             }
         }
         if score >= SPEECH {

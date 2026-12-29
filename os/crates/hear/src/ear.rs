@@ -375,6 +375,17 @@ impl Ear {
         }
         line.voices = std::mem::take(&mut self.known_since);
         self.care.mark(&mut line);
+        // Measurement, not to be joined: which numbers a pause's words had, as they are told. Times and counts, no word.
+        if let (Some(until_us), false, false) = (line.until_us, line.r#final, line.since_name) {
+            log(&format!(
+                "pausenum told {} {until_us} at={} sound={} person={} judge={}",
+                line.line,
+                monotonic_us(),
+                u8::from(line.sound.as_ref().is_some_and(|s| s.finished.is_some())),
+                u8::from(line.person_sure.is_some()),
+                self.turn.judge_state(until_us),
+            ));
+        }
         if let Err(error) = self.says.publish_json(monotonic_us(), &line) {
             log(&format!("{}: {error}", self.topics.line));
         }
@@ -993,7 +1004,13 @@ impl Ear {
                         }
                     }
                 }
-                Heard::Sure(since_us, sure) => self.lines.sure(&line, since_us, sure),
+                Heard::Sure(since_us, sure) => {
+                    log(&format!(
+                        "pausenum person {line} {since_us} at={}",
+                        monotonic_us()
+                    ));
+                    self.lines.sure(&line, since_us, sure);
+                }
                 Heard::Voice(of, since_us, whose) => {
                     for known in whose.changed {
                         self.known_better(known);
