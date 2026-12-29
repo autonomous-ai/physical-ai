@@ -1334,6 +1334,9 @@ pub struct Mind {
     /// a no, a stop, "not", "wait", "actually"): an older answer it superseded asks none of the
     /// acts its words promised.
     said_no: AtomicU64,
+    /// How many lines have come in with words in the place of what was answered before ([`Mind::looks_in_place_of`]). A timer that is told
+    /// is a turn of its own as well, but nobody going on.
+    lines_in: AtomicU64,
     /// Whose lines are still asked what they let the lamp off, one for each person ([`let_off`]).
     let_off_open: std::sync::Mutex<Vec<let_off::Open>>,
     /// The newest forget that let go of what was open ([`Mind::let_go_of_the_forgotten`]).
@@ -1996,6 +1999,7 @@ impl Mind {
             turned: tokio::sync::Notify::new(),
             moments: AtomicU64::new(0),
             said_no: AtomicU64::new(0),
+            lines_in: AtomicU64::new(0),
             let_off_open: std::sync::Mutex::default(),
             let_go_us: AtomicU64::new(0),
             in_care: AtomicU64::new(0),
