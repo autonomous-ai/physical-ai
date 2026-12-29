@@ -17,8 +17,8 @@ assert judged([name(50, 0.9), line(50, 51, "x", False), says(50, 51, True, False
 assert judged([name(60, 0.9), line(60, 61, None, False), says(60, 61, True, False), line(60, 62, None), says(60, 63, False, True)])[0][3] == KINDS[3]
 back = [name(70, 0.9), line(70, 71, "x", False), says(70, 71, True, False), says(70, 73, False, False), line(70, 78, "x"), says(70, 79, False, True)]
 assert judged(back)[0][1] == 2.0, "held until it was taken back, not until it was settled"
-on = [name(80, 0.9), line(80, 81, "a", False), says(80, 81, True, False), line(80, 82, "a", False), line(80, 84, "a b", False), line(80, 90, "a b c"), says(80, 91, False, True)]
-assert judged(on)[0][6] == 3.0, "the same words again are none more"
+on = [name(80, 0.9), line(80, 81, "a", False), says(80, 81, True, False), line(80, 82, "a", False), line(80, 84, "a b", False), line(80, 86, "a b c", False), line(80, 90, "a b c"), says(80, 91, False, True)]
+assert judged(on)[0][6] == 5.0, "the first ones are the name's, and the same again are none more"
 assert judged(back)[0][5] and not judged(back)[0][4]
 after_all = back[:-1] + [says(70, 79, True, True, "for_me")]
 assert judged(after_all)[0][4:6] == (True, True), "taken back at a pause, and a call at its end"

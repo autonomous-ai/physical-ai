@@ -20,7 +20,8 @@ def kind(words):
 
 def judged(told):
     """Each line that was taken for a call by its name's sound: when, for how many seconds, how sure, its kind, whether it stayed one,
-    whether it was taken back before its end, and after how many seconds its open line had words more (none: it never had)."""
+    whether it was taken back before its end, and after how many seconds its open line had words
+    beyond the first ones since the sound, which are the name's own (none: it never had)."""
     lines, names, verdicts, end = {}, [], {}, []
     for at, stamp, topic, body in told:
         if topic == "name/heard" and body.get("score"):
@@ -52,7 +53,7 @@ def judged(told):
         if line:
             sure = max((score for first, score in names if line["start"] - BEFORE_US <= first <= (line["over"] or first)), default=0)
             out.append((at, seconds, sure, kind(line["words"]), stayed, back,
-                        next(((when - at) / 1000 for when in line["grew"] if when > at), None)))
+                        next(iter([(when - at) / 1000 for when in line["grew"] if when > at][1:]), None)))
     return out
 
 
@@ -111,7 +112,7 @@ def main():
         print(f"each held {long_[len(long_) // 2]:.1f} s in the middle, {long_[-1]:.1f} s the longest, {sum(long_):.0f} s in all")
         soon = sorted(one[6] for one in false if one[6] is not None and one[6] < one[1])
         gained = sum(one[1] - one[6] for one in false if one[6] is not None and one[6] < one[1])
-        print(f"new words came while it stood in {len(soon)}" + (f", {soon[len(soon) // 2]:.1f} s after the sound in the middle: asked about then, "
+        print(f"words beyond the first ones came while it stood in {len(soon)}" + (f", {soon[len(soon) // 2]:.1f} s after the sound in the middle: asked about then, "
               f"{gained:.0f} of the {sum(long_):.0f} s would be gone, less the asking" if soon else ""))
         by_it = sorted(seconds for seconds in world if seconds is not None)
         print(f"the world had a talk open by {len(by_it)} of them" + (f", {by_it[len(by_it) // 2]:.0f} s in the middle, {by_it[-1]:.0f} s the longest"
