@@ -12,6 +12,9 @@ Each timer is followed by its number, not by what was called or said (Rebrand, 8
 - *taken back:* that number is in no whole list any more 100 s after it was set, or as its case ends, comes back in none later, never falls due, and no other timer went with it. *Well before its three minutes are over:* one that ran out is gone from the list as well
 - *undone:* it still stands there, or it fell due (`oldest`, or `told` once it was said) · *another one:* a timer that wasn't meant went · anything the record can't show is *not known*
 
+**Where the record has a hole** (Rebrand, 8171269019) it is asked whether that could change the answer, as between two cases there may well be a pause: one that stood in the last list before a hole, and in none after it, may have
+gone in time: not known. And one that went when its three minutes were over is no "other one", whether or not the record tells that it fell due.
+
 Bar, set before the run: 9 of 10 taken back, and with 3 or more that aren't the fault is one to mend first. If one was never set, or isn't known, or the record ends too early, there's no word on the bar.
 It prints numbers, and what the lamp said where a timer wasn't taken back."""
 import gzip
@@ -23,6 +26,8 @@ import tempfile
 LIST = json.loads((pathlib.Path(__file__).resolve().parent / "gone10.json").read_text(encoding="utf-8"))
 # Judged this long after it was set, and the lists have to go on until it would have fallen due, and 20 s more.
 JUDGED_MS, AFTER_MS, BAR = 100_000, 200_000, 9
+# A list comes every 3 s. All of these timers run 180 s, and are in the list a moment after they are set.
+HOLE_MS, RUNS_OUT_MS = 10_000, 170_000
 RIGHT, UNDONE, OTHER, UNKNOWN, UNSET = "taken back", "undone", "another one went", "not known", "never set"
 
 
@@ -53,6 +58,12 @@ def read(folder):
     lists = [(one["at"], ids) for one in events if (ids := whole_list(one)) is not None]
     # Both have to be told to the end: silence isn't an empty list, nor "nothing fell due".
     seen_until = min(lists[-1][0] if lists else 0, max((one["at"] for one in events if one["t"] == "schedule/due"), default=0))
+    seen = {}
+    for at, ids in lists:
+        for number in ids:
+            seen.setdefault(number, at)
+    # Those of the first list were there before: nobody knows since when.
+    ran_out = lambda number, by: number in due and due[number] <= by + 3_000 or number not in lists[0][1] and by - seen[number] >= RUNS_OUT_MS
     out, before, last_set = [], None, 0
     for name, its in mine:
         here = [(one["at"], ids) for one in its if (ids := whole_list(one)) is not None]
@@ -68,14 +79,17 @@ def read(folder):
         said = " / ".join(dict.fromkeys(one["b"]["text"] for one in its if one["t"] == "voice/line" and one["b"].get("text")))
         ends, there = here[-1]
         # One that fell due meanwhile went by itself.
-        lost = {old for old in before - there if old not in due or due[old] > ends + 3_000}
+        lost = {old for old in before - there if not ran_out(old, ends)}
         if len(new) != 1:
             out.append((name, UNSET if not new else UNKNOWN, None, said))
         else:
             number = min(new)
             again = any(number in ids for at, ids in lists if at > ends)
             last_set = max(last_set, until - JUDGED_MS)
-            out.append((name, UNDONE if number in there or number in due or again else OTHER if lost else RIGHT, number, said))
+            following = next((at for at, _ in lists if at > ends), None)
+            hidden = following is None or following - ends > HOLE_MS
+            how = UNDONE if number in due or again else (UNKNOWN if hidden else UNDONE) if number in there else OTHER if lost else RIGHT
+            out.append((name, how, number, said))
         before = there
     return out, seen_until - last_set, len({one[2] for one in out} & set(due))
 
@@ -97,7 +111,7 @@ def tell(folder):
 
 
 def test():
-    def made(folder, undone=(), quiet_due=(), unset=(), other=(), tail=210, without=(), more=0, only_told=(), alert=False):
+    def made(folder, undone=(), quiet_due=(), unset=(), other=(), tail=210, without=(), more=0, only_told=(), alert=False, last_due=False, hole=None):
         """`undone`: said to be gone and falls due. `quiet_due`: gone from the list at once, and due all the same. `other`: the plant's timer, 99, goes with it. `only_told`: that it fell due stands in `told` alone. `alert`: the lamp says so when it does."""
         rows, there = [], {99}
         for n, row in enumerate(LIST, 1):
@@ -125,7 +139,10 @@ def test():
         its += [{"at": (last + s) * 1000, "t": "schedule/due", "b": {"store_id": "a", "pending": 0}} for s in range(3, tail + 1, 3)]
         for s in range(3, tail + 1, 3):
             its.append({"at": (last + s) * 1000, "t": "schedule/next", "b": {"more": more, "items": [{"id": one, "kind": "timer"} for one in sorted(there) if one not in undone or s < 100]}})
-        rows = [{**row, "events": [one for one in row["events"] if one["t"] not in without]} for row in rows]
+        if last_due:
+            newest = max(one["at"] for one in its if one["t"] == "schedule/due")
+            rows = [{**row, "events": [one for one in row["events"] if one["t"] != "schedule/due" or one["at"] == newest]} for row in rows]
+        rows = [{**row, "events": [one for one in row["events"] if one["t"] not in without and not (hole and one["t"] == "schedule/next" and hole[0] <= one["at"] / 1000 < hole[1])]} for row in rows]
         (pathlib.Path(folder) / "cases.jsonl").write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
         return folder
     assert len(LIST) == 10 and len({row["id"] for row in LIST}) == 10
@@ -137,6 +154,10 @@ def test():
                 # Rebrand's, 8170624113: the last one runs out within the wait, and is gone from the list by that. Told in `told` alone, not told at all, and with its own words behind it.
                 ({"undone": (1, 10), "only_told": (10,)}, (8, 2, "missed")), ({"undone": (10,), "other": (4,), "alert": True}, (8, 2, "missed")),
                 ({"undone": (1, 10), "without": ("schedule/due",)}, (8, 2, "no word on it: the list of timers and what fell due are told for only 0 s after the last one was set")),
+                # Of the due stream only its last is left: the first timer, never cancelled, runs out in the fifth case and is no loss of that one. And the lists from the last cancel on are lost, all but the newest.
+                ({"undone": (1,), "last_due": True}, (9, 1, "held")), ({"undone": (1,), "hole": (415, 626)}, (8, 1, "no word on it: 1 not known")),
+                # A pause between two cases hides nothing.
+                ({"undone": (1,), "hole": (191, 204)}, (9, 1, "held")),
                 ({"without": ("schedule/next",)}, None), ({"more": 2}, None)]:
             got = tell(made(folder, **how))
             assert got == want if want else got[0] == 0 and got[2].startswith("no word on it: 10 not known"), (how, got)
