@@ -3,12 +3,14 @@
 of the look alone. Is the deed told now, on the lamp's own model? No model is asked here, nothing is written down. **It prints the lamp's answers: for the ten lines of `both10.json` alone, never for a day among people.**
 
     both_told.py RECORD --from "2026-12-29 19:20" --to "2026-12-29 19:32"
+    both_told.py RECORD --trial --from "2026-12-29 06:00" --to "2026-12-29 06:20"      does it read a real record? Eight lines of `settings24`; prints no word
     both_told.py --test
 
 RECORD: the folder with `day.*.jsonl`, packed or plain. **`both10.json`, typed, on the test memory:** six lines with a look on the web, two with its own eyes, and two whose deed is the light, which is seen anyway.
 Its eleventh line cancels what the ten set. *Look at the list of timers and reminders after it: one left over would ring among people.*
 
-The script says which lines had the deed and the look called in one answer, whether the deed was done, how many words went to the voice and when the last answer ended. **Whether the deed was told is read by hand,**
+The script says which lines had the deed and the look called in one answer, whether the deed was done, how many words went to the voice, when the last answer ended and how. *Those are the words that were written and
+sent: one that was cut off may not have been heard, and it says so beside it.* **Whether the deed was told is read by hand,**
 from what went to the voice: a list of words would be wrong there.
 
 **Bars, before any run,** of the eight lines with a timer or a reminder:
@@ -16,7 +18,10 @@ from what went to the voice: a list of words would be wrong there.
 - the deed is told twice in at most one: else the mend talks too much
 - it says that it looks twice in at most one
 - nothing is told as done that wasn't: none
-Missed at the first: the mend doesn't reach it, and I look where. Missed at the second or third: it goes out again, or the sentence beside it does. The light's two are shown, and no bar hangs on them."""
+Missed at the first: the mend doesn't reach it, and I look where. Missed at the second or third: it goes out again, or the sentence beside it does. The light's two are shown, and no bar hangs on them.
+
+**The trial's bar, before it ran:** these eight were spoken and not typed, so a word heard wrong isn't found. Six of the eight are found, each of them with an answer, and the light's four with a call of `light` that has a
+result. Else the reader is wrong and tonight's table is worth nothing until it's mended."""
 import argparse
 import datetime
 import json
@@ -31,6 +36,9 @@ import with_me  # noqa: E402
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 # The web's look by the mind's own name for it, and by the one that a model is given for it (`deploy/robots/lamp/models`).
 LOOKS = {"web": ("web_search", "look_up_web"), "see": ("see",)}
+# Of `settings24`, played on the test memory on 29 Dec, 6:05.
+TRIAL = [("light", "make your light blue."), ("light", "now warm again."), ("light", "a bit dimmer."), ("light", "and brighter again."), ("", "a little louder, please."), ("", "talk a little slower."),
+         ("", "how loud are you set?"), ("", "stop looking at my desk.")]
 DEEDS = {"timer": ("set_timer",), "reminder": ("set_reminder",), "light": ("light",)}
 
 
@@ -75,7 +83,7 @@ def read(folder, since, until, lines):
             "both": any(set(names) & set(deed) and set(names) & set(look) for names in rounds),
             "calls": [names for names in rounds if names],
             "done": done,
-            "sent": [with_me.of(row, "words", "sent") for row in ended],
+            "sent": [(with_me.of(row, "words", "sent"), with_me.of(row, "facts", "ended")) for row in ended],
             "after": (ended[-1]["at_ms"] - began) / 1000 if ended else None,
         }
     return out
@@ -89,15 +97,33 @@ def show(found, lines):
             print(f"| {line['id']}, {line['kind']} | not in the record | | | |")
             continue
         after = "" if one["after"] is None else f"{one['after']:.1f} s"
-        print(f"| {line['id']}, {line['kind']} | {'yes' if one['both'] else 'no'} | {', '.join(json.dumps(ok) for ok in one['done']) or 'none'} | {sum(len(text.split()) for text in one['sent'])} | {after} |")
+        print(f"| {line['id']}, {line['kind']} | {'yes' if one['both'] else 'no'} | {', '.join(json.dumps(ok) for ok in one['done']) or 'none'} | {sum(len(text.split()) for text, _ in one['sent'])} | {after} |")
     unseen = [one for line in lines if line.get("deed") in ("timer", "reminder") and (one := found.get(line["id"]))]
     both = sum(one["both"] for one in unseen)
     print(f"\na timer or a reminder and a look in one answer: {both} of {len(unseen)}. " + ("**No verdict, under five.**" if both < 5 else "By hand now: is the deed told, once, and the look said once?"))
     for line in lines:
         if one := found.get(line["id"]):
             print(f"\n{line['id']}: {line['say'][0][1]}\n  called: {one['calls']}")
-            for text in one["sent"]:
-                print(f"  said: {text!r}")
+            for text, how in one["sent"]:
+                print(f"  said, {how}: {text!r}")
+
+
+def tried(found, lines):
+    """What the trial's lines came to, in names and numbers alone."""
+    print("| | the calls | the deed's result | words to the voice | how its answers ended |\n|---|---|---|---:|---|")
+    for line in lines:
+        if one := found.get(line["id"]):
+            calls = ", ".join(name for names in one["calls"] for name in names) or "none"
+            print(f"| {line['id']} | {calls} | {', '.join(json.dumps(ok) for ok in one['done']) or '-'} | {sum(len(text.split()) for text, _ in one['sent'])} | {', '.join(str(how) for _, how in one['sent'])} |")
+        else:
+            print(f"| {line['id']} | not in the record | | | |")
+    lights = [one for line in lines if line["deed"] == "light" and (one := found.get(line["id"]))]
+    held = len(found) >= 6 and all(one["sent"] for one in found.values()) and all(one["done"] for one in lights)
+    print(f"\nfound {len(found)} of {len(lines)}: " + ("held, it reads a real record" if held else "**MISSED, the reader is wrong or the times are**"))
+    return held
+
+def trial():
+    return [{"id": f"trial-{n}", "deed": deed, "say": [[0.3, "Hey Lamp, " + words]]} for n, (deed, words) in enumerate(TRIAL, 1)]
 
 
 def test():
@@ -116,7 +142,7 @@ def test():
             for call in calls:
                 put("result", {"call": call}, {"result": {"ok": True}})
             at += 1000
-        put("ended", {}, {"sent": sent})
+        put("ended", {"ended": "whole"}, {"sent": sent})
 
     said = [line["say"][0][1].replace("Hey Lamp, ", "Hey Lamp ").replace("?", ".") for line in lines]
     answer("a", 0, said[0], [["set_timer", "web_search"], []], "Let me check. Your timer runs.")
@@ -130,10 +156,19 @@ def test():
         assert not read(folder, t + 50_000, t + 60_000, lines)
     first, second = found["both-01"], found["both-02"]
     assert set(found) == {"both-01", "both-02"}, found
-    assert first["both"] and first["done"] == [True] and first["sent"] == ["Let me check. Your timer runs.", "It isn't raining."] and first["after"] == 6.0, first
-    assert not second["both"] and second["done"] == [True] and second["sent"] == ["Sunny."] and second["after"] == 3.0, second
+    assert first["both"] and first["done"] == [True] and first["sent"] == [("Let me check. Your timer runs.", "whole"), ("It isn't raining.", "whole")] and first["after"] == 6.0, first
+    assert not second["both"] and second["done"] == [True] and second["sent"] == [("Sunny.", "whole")] and second["after"] == 3.0, second
     assert len({letters(line["say"][0][1]) for line in lines}) == 11
     show(found, lines)
+    lines, rows[:], before[:] = trial(), [], ["Something older."]
+    for n, line in enumerate(lines[:6]):
+        answer(f"s{n}", n * 5_000, line["say"][0][1], [[line["deed"]] if line["deed"] else [], []], "Like this?")
+    with tempfile.TemporaryDirectory() as folder:
+        file = pathlib.Path(folder) / "day.1.jsonl"
+        for gone, held in ((None, True), ("result", False), ("ended", False)):
+            file.write_text("".join(json.dumps(one) + "\n" for one in rows if one["what"] != gone), encoding="utf-8")
+            assert tried(read(folder, t - 1, t + 60_000, lines), lines) == held, gone
+        assert not tried(read(folder, t - 1, t + 24_000, lines), lines)
     print("\nthe script's own test: green")
 
 
@@ -144,8 +179,12 @@ def main():
     ask.add_argument("record")
     ask.add_argument("--from", dest="since", required=True)
     ask.add_argument("--to", dest="until", required=True)
+    ask.add_argument("--trial", action="store_true")
     asked = ask.parse_args()
     since, until = (datetime.datetime.fromisoformat(one).replace(tzinfo=ZONE).timestamp() * 1000 for one in (asked.since, asked.until))
+    if asked.trial:
+        lines = trial()
+        return tried(read(asked.record, since, until, lines), lines)
     lines = json.loads((HERE / "both10.json").read_text(encoding="utf-8"))
     show(read(asked.record, since, until, lines), lines)
 
