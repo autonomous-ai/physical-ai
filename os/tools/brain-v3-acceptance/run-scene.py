@@ -66,6 +66,8 @@ if os.path.isfile(os.path.join(OS, "crates", "speak", "Cargo.toml")):
     PACKAGES += ("pai-speak",)
 MOST_SPEED = 10
 LOOP = ("--kit", "--full", "--brain")
+EVERY_SKILL = ("act-it-out", "ask-grok", "calendar", "desk-tutor", "faq", "guard-mode", "light-scenes", "look-for-things", "mail", "meal-check", "morning-agenda",
+               "point-light", "posture", "rest-your-eyes", "sip-of-water", "smoky-air", "stand-up", "stuffy-air", "tomorrows-plan", "who-was-here", "wind-down")
 STALLED = os.path.join(SCENE_FILES, "reminder-stalled.model.json")
 REMINDER_ASKED = os.path.join(SCENE_FILES, "reminder-asked.model.json")
 YOURS_LATER = os.path.join(SCENE_FILES, "yours-later.model.json")
@@ -389,6 +391,9 @@ SCENES = {
     "made-room-night": dict(made="room", at="02:10", speed=1, run=LOOP),
     # Stuffy, dusty and smoky air, each by the sensor's word alone.
     "made-airs": dict(made="airs", at="10:00", speed=1, installs=True, run=LOOP),
+    # One of the 21 by the number (made-scene.py `EVERY`), all of them on the lamp; an agent's job is a stand-in's, eight seconds long.
+    "made-every-skill": dict(made="every-skill", at="10:00", speed=1, installs=EVERY_SKILL, camera=EVERY_SKILL,
+                             run=LOOP + ("--tasks", "--tasks-for", "8", "--tasks-answer", os.path.join(SCENE_FILES, "every-skill.answer.txt"))),
     "made-skills": dict(made="skills", at="10:00", speed=1, installs=True, run=LOOP),
     "made-skill-lines": dict(made="skill-lines", at="10:00", speed=1, skill=("short-break", "pan-watch", "tea-time"), run=LOOP),
     "made-touches": dict(made="touches", at="10:00", speed=1, run=LOOP),
@@ -575,7 +580,7 @@ SCENES = {
                                run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
-STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("skill-light-out", "made-world-gap", "made-returns", "made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes", "forget-everything", "unplug-asks"))
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("skill-light-out", "made-world-gap", "made-returns", "made-airs", "made-skills", "made-every-skill", "made-skill-lines", "made-moments", "made-room", "made-room-night", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes", "forget-everything", "unplug-asks"))
 # A Unix socket's name holds 103 bytes on a Mac, its folder's with it. The longest a lamp makes is where `pai-act` takes
 # the answer of its longest-named service. Past that a part can't ask, and may say little of it: "do the work yourself"
 # ended `unavailable` (26 Dec), and `pai-thought` got no picture and said "0 given" (24 Dec).
@@ -771,10 +776,11 @@ def build(release_dir):
         raise Failed("the built-in skills could not be made (lamp-update product-skills)")
 
 
-def install_skills(folder):
-    """The skills of the scene's cases put into the lamp's folder of skills, without their tests. Its own ones come over them as it starts."""
-    with open(os.path.join(folder, "cases.json")) as cases:
-        names = {case["skill"] for case in json.load(cases)["cases"]}
+def install_skills(folder, names=None):
+    """The skills of the scene's cases, or `names`, put into the lamp's folder of skills, without their tests. Its own ones come over them as it starts."""
+    if names is None:
+        with open(os.path.join(folder, "cases.json")) as cases:
+            names = {case["skill"] for case in json.load(cases)["cases"]}
     for name in sorted(names):
         shutil.copytree(os.path.join(os.path.dirname(OS), "skills", name), os.path.join(folder, "skills", name),
                         ignore=shutil.ignore_patterns("tests"))
@@ -832,7 +838,12 @@ def run(arguments):
             script += ["--asked-script", os.path.join(folder, "made.asked.json")]
         say(f"{scene}: number {arguments.seed}")
     if spec.get("installs"):
-        install_skills(folder)
+        install_skills(folder, None if spec["installs"] is True else spec["installs"])
+    if spec.get("camera"):
+        # Its owner's yes to the camera for these skills, as the app keeps it.
+        os.makedirs(os.path.join(folder, "skills-state"), mode=0o700, exist_ok=True)
+        with open(os.path.join(folder, "skills-state", "camera"), "w") as out:
+            out.write("".join(name + "\n" for name in spec["camera"]))
     if spec.get("pages"):
         say(f"{scene}: yesterday's page at {seed_yesterday(folder)}")
     if spec.get("owner"):

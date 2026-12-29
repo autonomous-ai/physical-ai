@@ -1432,7 +1432,94 @@ def one_gone(number):
                                         {"again": True, "first_ms": 300, "every_ms": 5, "say": calm + " nothing"}]
 
 
-KINDS = {"airs": airs, "world-gap": world_gap, "one-gone": one_gone, "room": room, "skill-lines": skill_lines, "promises": promises, "timers-whole": timers_whole, "timers-prompt": timers_prompt, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+# The skills a lamp is to have (28 Dec), each with how it comes: picked by the thinking for what he says to himself, or asked of the talk, and then what
+# the talk calls for it. By the number, so 21 numbers are one round. Each line a second and a third time, in other words.
+PICKED, ASKED = "picked", "asked"
+OF_WORK = "This is the answer of the work."
+EVERY = {
+    "calendar": (ASKED, ("what is in my calendar today?", "when is the dentist?", "is there anything on tomorrow?"), "start_skill", {"skill": "calendar", "task": "today"}),
+    "mail": (ASKED, ("did anybody write to me?", "is there new mail?", "did the landlord answer?"), "start_skill", {"skill": "mail", "task": "new mail"}),
+    "morning-agenda": (PICKED, ("so, let us begin the day", "right, then, a new day", "well, off to work"), None, None),
+    "tomorrows-plan": (PICKED, ("that is it for today", "enough for one day", "so, done for today"), None, None),
+    "look-for-things": (ASKED, ("can you find my keys?", "do you see my glasses?", "where is my pen?"), "start_skill", {"skill": "look-for-things", "task": "find it"}),
+    "desk-tutor": (ASKED, ("can you check my sums?", "is this line right?", "look over my homework, please"), "check_my_work", {}),
+    "faq": (ASKED, ("what can you do?", "how do I link my mail?", "who made you?"), "lamp_help", {"topic": "abilities"}),
+    "ask-grok": (ASKED, ("ask Grok what is new", "what does Grok say of the match?", "ask Grok about the storm"), "ask_grok", {}),
+    "stand-up": (PICKED, ("I have not got up all morning", "still in this chair", "I am sitting here for hours"), None, None),
+    "posture": (PICKED, ("I have to get closer to read this", "my neck is all bent", "I am hanging over this desk"), None, None),
+    "rest-your-eyes": (PICKED, ("my eyes burn", "it all goes blurry", "my eyes are so tired"), None, None),
+    "sip-of-water": (PICKED, ("my throat is dry", "I have not drunk a thing", "I am parched"), None, None),
+    "meal-check": (PICKED, ("oh, I forgot lunch", "my stomach growls", "I did not eat yet"), None, None),
+    "wind-down": (PICKED, ("this is the last one for tonight", "one more and then bed", "it got late again"), None, None),
+    "light-scenes": (ASKED, ("reading light, please", "give me light to read by", "I want to read now"), "light_scene", {"scene": "reading"}),
+    "point-light": (ASKED, ("light up my book", "shine at this page", "point your light at the cup"), "point_light", {"toward": "ahead"}),
+    "guard-mode": (ASKED, ("keep an eye on my desk while I'm out", "keep watch while I'm away", "watch my desk, please"), "keep_watch", {"turn": "on"}),
+    "who-was-here": (ASKED, ("was anybody here?", "who came by?", "did someone sit here?"), "who_was_here", {}),
+    "smoky-air": (PICKED, (), None, None),
+    "stuffy-air": (PICKED, ("it is close in here", "I can hardly breathe in here", "there is no air in here"), None, None),
+    "act-it-out": (ASKED, ("be a waiter for me", "play a cat waking up", "do a storm at sea"), "start_skill", {"skill": "act-it-out", "task": "a waiter"}),
+}
+NOT_TODAY, AGAIN_AFTER_ALL = "not today, thanks", "you can do that again after all"
+
+
+def every_skill(number):
+    """One skill, by the number: it comes and does what it does, he says "not today, thanks", and its next moment comes; then "you can do that again", and
+    one more. A question of nothing first. What the talk and the thinking are really asked in it is what `brain-counts/every-skill/` puts to a model."""
+    skill = list(EVERY)[(number - 1) % len(EVERY)]
+    how, cues, call, given = EVERY[skill]
+    events, turns, thoughts = [(1, f"air {CLEAN}"), (3, "camera open"), (4, "arrive"), (7, "sit"), (9, "look away"), (12, "say Hey Lamp, what day is it?")], [], []
+    with open(os.path.join(SKILLS, skill, "skill.toml"), "rb") as page:
+        steps = tomllib.load(page).get("do", [])
+    step = next((step for step in steps if "say" in step or "read" in step), {})
+    said = step.get("say") or ""
+    note, kind = (said.get("note") or said.get("text", "") if isinstance(said, dict) else said)[:60], step.get("on")
+    # What its file promises to be seen, of the steps that are for this: a gesture, and a light that isn't the lamp's own warm one.
+    choice = given and given.get("scene")
+    its = [step for step in steps if step.get("on") == kind and (choice in step["if_choice"] if "if_choice" in step else True)]
+    parts = [f"body act.{step['body']['gesture']} did" for step in its if "gesture" in step.get("body", {})]
+    parts += [f"light light.{step['light']['colour']} did" for step in its if step.get("light", {}).get("colour") not in (None, "warm")]
+    if skill == "stuffy-air":
+        # Offered only while the sensor says so.
+        events.append((20, f"air {AIR_TURNS['stuffy'][0]}"))
+    now, times = 32.0, []
+    if not cues:
+        # Its own trigger, a sharp rise that is over within the minute; a second one would have to wait for half an hour.
+        events += [(now + 5 * k, f"air co2_ppm=700 pm2_5={8 + 60 * k}") for k in range(1, 7)] + [(now + 75, f"air {CLEAN}")]
+        times, now = [now], now + 84
+    for k, words in enumerate(cues):
+        times.append(now)
+        if how == PICKED:
+            events += [(now, f"talk {at(now + 2.5)}"), (now + 2, f"say {words}")]
+            thoughts.append({"first": "these are your skills, each with what it is for", "when": f'{TO_SOMEBODY_ELSE}: "{words}"', "whole": True,
+                             "first_ms": 400, "say": f"{skill}: they said that {words}"})
+            if kind:
+                thoughts.append({"first": f"You are about to use one of your skills, {skill}", "whole": True, "first_ms": 400, "say": kind})
+        else:
+            events.append((now + 2, f"say Hey Lamp, {words}"))
+            turns.append({"role": "user", "when": words, "first_ms": 400, "calls": [{"name": call, "arguments": given}]})
+        now += 34
+        if k < 2:
+            events += [(now, f"talk {at(now + 2)}"), (now, f"say Hey Lamp, {(NOT_TODAY, AGAIN_AFTER_ALL)[k]}")]
+            now += 16
+    for words, to in ((NOT_TODAY, "off_until_tomorrow"), (AGAIN_AFTER_ALL, "on")):
+        turns.append({"role": "user", "when": words, "first_ms": 400, "calls": [{"name": "turn_skills", "arguments": {"skills": [skill], "to": to}}]})
+    if not cues:
+        events += [(now, f"say Hey Lamp, {NOT_TODAY}")]
+        now += 16
+    turns.append({"when": OF_WORK, "again": True, "first_ms": 400, "say": f"This is what came of {skill.replace('-', ' ')}."})
+    if note:
+        # Another line each time: one it has said already it would keep to itself.
+        turns += [{"when": note, "first_ms": 400, "say": line} for line in (f"This is the line of {skill.replace('-', ' ')}.", "And this is another.", "Here is a third.")]
+    events.append((now, "end"))
+    calm = ("seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\n"
+            "habits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing")
+    cases = [{"skill": skill, "how": how, "cues": list(cues), "at_s": times, "call": call, "note": note, "kind": kind, "parts": parts}]
+    return events, ASKED_FIRST + turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, thoughts + [
+        {"again": True, "first": "these are your skills, each with what it is for", "first_ms": 300, "say": "none"},
+        {"again": True, "first_ms": 300, "every_ms": 5, "say": calm}]
+
+
+KINDS = {"every-skill": every_skill, "airs": airs, "world-gap": world_gap, "one-gone": one_gone, "room": room, "skill-lines": skill_lines, "promises": promises, "timers-whole": timers_whole, "timers-prompt": timers_prompt, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "company": company, "stops": stops, "beside": beside, "unnamed": unnamed, "touches": touches, "slides": slides, "returns": returns, "skills": skills, "moments": moments}
 
 
@@ -1440,7 +1527,7 @@ def make(kind, seed, folder):
     # Some have a page of yesterday's too, some the thinking's own script, or one for the model that says whom a line was for.
     # Asleep there are five things to see, one after another by the number: none is left to luck.
     # Of the timers, whole, twenty.
-    draw = int(seed) if kind in ("timers-whole", "timers-prompt", "promises", "one-gone", "world-gap") else ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
+    draw = int(seed) if kind in ("every-skill", "timers-whole", "timers-prompt", "promises", "one-gone", "world-gap") else ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
     if kind == "skills":
         draw.number = int(seed)
     events, turns, cases, yesterday, thoughts, asked = (*KINDS[kind](draw), None, None, None)[:6]
