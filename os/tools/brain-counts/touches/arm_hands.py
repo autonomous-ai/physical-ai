@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""The arm says a hand pushes it (`body/hand`). What was the arm doing by itself just then, and which joint was it?
+
+    python3 -B -I arm_hands.py FILE... [--from HH:MM[:SS]] [--to HH:MM[:SS]]
+    python3 -B -I arm_hands.py --test
+
+FILE as for `nobody.py`, with `body/hand`, `body/joint_states`, `body/posture`. No model is asked, nothing is started or written, no word is in it.
+For each push, from the moment it is first told:
+- **the stand** (`body/posture`): folded, standing or between, how far up in percent, and how that had changed in the 6 s before. Up or down by 5 or more
+  is "getting up" and "lying down": the lamp's own way, unless a hand did it (`by_hand`).
+- **its own move:** what each joint was *asked* to do (`commanded`) in the second before. Asked to turn by a degree or more, it was moving itself.
+- **the joint that is most behind:** the largest gap between where a joint is and where it was asked to be, in degrees, with how hard it worked. A hand
+  at rest leaves a gap in a joint nobody had asked to turn; a joint that can't follow its own move leaves one in the joint it was turning.
+- how long the push lasted.
+- **by chance:** how much of all the time some joint was asked to turn like that. Pushes that fall into its moves only as often as that say nothing.
+It doesn't know whether a hand was there, and a real one comes in the middle of a move as well: that is for whoever knows the room.
+
+**Bar, set before any run (30 Dec 2026),** for hours with nobody there: of the pushes, 5 of 7 in a move of its own, with the gap in a joint that this
+move was turning, and it's the arm taking itself for a hand. 2 or fewer, and the cause is another."""
+import argparse, collections, json, math, os, sys, tempfile  # noqa: E401
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import nobody  # noqa: E402
+
+JOINTS, POSTURE = "body/joint_states", "body/posture"
+nobody.WANTED += (JOINTS, POSTURE)
+ASKED_DEG, SHARE, STAND_S, MOVE_S = 1.0, 5, 6.0, 1.0
+
+
+class Arm:
+    def __init__(self):
+        self.joints, self.stands, self.pushed, self.pushes, self.topics = collections.deque(), collections.deque(), False, [], collections.Counter()
+        self.first = self.last = None
+        self.looked = self.moved = 0
+
+    def take(self, at, topic, body):
+        self.topics[topic] += 1
+        self.first, self.last = at if self.first is None else self.first, at
+        if topic == JOINTS:
+            self.joints.append((at, body))
+            while at - self.joints[0][0] > MOVE_S + 0.5:
+                self.joints.popleft()
+            if self.topics[topic] % 5 == 0 and body.get("commanded"):
+                rows = [one["commanded"] for when, one in self.joints if at - when <= MOVE_S and one.get("commanded")]
+                self.looked += 1
+                self.moved += any(math.degrees(max(of) - min(of)) >= ASKED_DEG for of in zip(*rows))
+        elif topic == POSTURE:
+            self.stands.append((at, body))
+            while at - self.stands[0][0] > STAND_S:
+                self.stands.popleft()
+        elif topic == nobody.HAND:
+            if body["pushed"] and not self.pushed:
+                self.pushes.append(self.push(at))
+            elif not body["pushed"] and self.pushed and self.pushes:
+                self.pushes[-1]["s"] = at - self.pushes[-1]["at"]
+            self.pushed = body["pushed"]
+
+    def push(self, at):
+        out = {"at": at, "s": None, "stand": "not known", "way": "not known", "asked": {}, "joint": None}
+        if self.stands:
+            first, now = self.stands[0][1], self.stands[-1][1]
+            rose = max((now["share"] - one["share"] for _, one in self.stands), key=abs)
+            out["stand"] = f"{now['stand']}, {now['share']}%" + (", by a hand" if now.get("by_hand") else "")
+            out["way"] = "getting up" if rose >= SHARE else "lying down" if rose <= -SHARE else f"was {first['stand']}" if first["stand"] != now["stand"] else "as it was"
+        rows = [body for when, body in self.joints if at - when <= MOVE_S and body.get("commanded")]
+        if rows:
+            now = rows[-1]
+            for n, name in enumerate(now["name"]):
+                asked = [math.degrees(row["commanded"][n]) for row in rows]
+                if max(asked) - min(asked) >= ASKED_DEG:
+                    out["asked"][name] = asked[-1] - asked[0]
+            gaps = [max((math.degrees(row["position"][n] - row["commanded"][n]) for row in rows), key=abs) for n in range(len(now["name"]))]
+            most = max(range(len(gaps)), key=lambda n: abs(gaps[n]))
+            out["joint"] = (now["name"][most], gaps[most], max((row["effort"][most] for row in rows if row.get("effort")), default=None))
+        return out
+
+
+def own(push):
+    return bool(push["joint"]) and push["joint"][0] in push["asked"]
+
+
+def show(arm):
+    print(f"{nobody.clock(arm.first)} to {nobody.clock(arm.last)}, {(arm.last - arm.first) / 60:.1f} min; rows: " + ", ".join(f"{t} {arm.topics[t]}" for t in (nobody.HAND, JOINTS, POSTURE)))
+    print("| push | lasted | the stand | in the 6 s before | asked to turn by itself, degrees in the last second | most behind | how hard | in its own move |\n|---|---:|---|---|---|---|---:|---|")
+    for one in arm.pushes:
+        joint, gap, hard = one["joint"] or ("not known", 0, None)
+        asked = ", ".join(f"{name} {deg:+.1f}" for name, deg in one["asked"].items()) or "none"
+        print(f"| {nobody.clock(one['at'])} | {'–' if one['s'] is None else format(one['s'], '.1f') + ' s'} | {one['stand']} | {one['way']} | {asked} | {joint} {gap:+.1f} | {'–' if hard is None else format(hard, '.2f')} | {'yes' if own(one) else 'no'} |")
+    n, mine = len(arm.pushes), sum(map(own, arm.pushes))
+    print(f"\n{n} pushes, {mine} in a joint that its own move was turning; " + ", ".join(f"{way} {k}" for way, k in collections.Counter(p["way"] for p in arm.pushes).most_common()))
+    if arm.looked:
+        print(f"by chance: some joint was asked to turn in {100 * arm.moved / arm.looked:.0f} of 100 of the time")
+    return 0
+
+
+def read(files, first=None, last=None):
+    arm = Arm()
+    for at, topic, body in nobody.rows(files, first, last):
+        if topic is not None and isinstance(body, dict):
+            arm.take(at, topic, body)
+    return arm
+
+
+def test():
+    base, rows = 1_798_474_000.0, []
+    say = lambda s, topic, body: rows.append((base + s, topic, body))  # noqa: E731
+    say(-1, nobody.STATE, {"session_id": "s", "enabled": True, "sources": []})
+    for n in range(300):
+        s = n / 10
+        up = min(max(s - 5, 0), 5) * 10  # It gets up from second 5 to 10: the shoulder is asked to turn, and stays behind from 8 on.
+        asked, is_at = up / 2, up / 2 if s < 8 else min(up / 2, 15)
+        pushed = 8.5 <= s < 9 or 20 <= s < 21
+        roll = 6.0 if 19.5 <= s < 21 else 0.0  # A hand at rest: a joint nobody had asked.
+        say(s, JOINTS, {"name": ["shoulder", "head_roll"], "position": [math.radians(is_at if s < 10 else 25), math.radians(roll)], "velocity": [0, 0], "effort": [0.6, 0.2],
+                        "commanded": [math.radians(asked), 0.0]})
+        say(s, POSTURE, {"stand": "standing" if s > 10 else "folded", "share": round(up), "moving": 5 < s < 10, "by_hand": False})
+        say(s + 0.01, nobody.HAND, {"pushed": pushed, "since_us": 1 if pushed else 0})
+    with tempfile.TemporaryDirectory() as folder:
+        with open(os.path.join(folder, "bus.jsonl"), "w") as out:
+            for at, topic, body in sorted(rows, key=lambda r: r[0]):
+                print(json.dumps({"t": topic, "at": round(at * 1000), "b": body}), file=out)
+        arm = read([folder])
+    first, second = arm.pushes
+    assert (own(first), first["way"], first["joint"][0], round(first["s"], 1)) == (True, "getting up", "shoulder", 0.5), first
+    assert (own(second), second["way"], second["joint"][0], second["asked"]) == (False, "as it was", "head_roll", {}), second
+    show(arm)
+    print("ok")
+    return 0
+
+
+def main():
+    args = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    args.add_argument("files", nargs="*")
+    args.add_argument("--from", dest="first")
+    args.add_argument("--to", dest="last")
+    args.add_argument("--test", action="store_true")
+    args = args.parse_args()
+    if args.test:
+        return test()
+    arm = read(args.files, args.first, args.last)
+    if arm.first is None:
+        sys.exit("nothing of it in these files at that time")
+    return show(arm)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

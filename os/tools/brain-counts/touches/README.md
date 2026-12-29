@@ -10,6 +10,8 @@
 
 `who_ended_it.py` says of each time a muted or sleeping lamp opened its ears again who had asked for it: a hand, the app, its name, or nobody.
 
+`arm_hands.py` lays beside each push the arm says it felt what the arm was doing by itself: getting up, lying down, which joint was behind.
+
 `whose_stop.py` says of an answer that broke off with nobody speaking whether `pai-gate` had stopped it, and by whose word.
 
 `row_gate.py` is the board's row for `pai-gate` from a real lamp's record: stopped by a hand, by the button, while it dances, mute on and off, muted through a restart.
