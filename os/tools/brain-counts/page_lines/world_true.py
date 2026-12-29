@@ -32,15 +32,20 @@ HALF, WAITS, STAYS, BEFORE, LOOKS = 500, 2_500, 600, 150, 400
 WORLD = "world/state"
 TOPICS = ("humans/faces/tracked", "hearing/line", "call/verdict", "act/progress", "act/turns", "controls/touch", "air/state", "memory/forgot", "memory/forgot_one")
 KINDS = ("who is here", "who has left", "a full room", "what was said", "what was done", "how long", "the air", "after a forget")
-WENT = {"done": ("did",), "failed": ("failed",), "stopped": ("cut", "dropped")}
 
 
 REST = ('idle', 'tilt_left', 'tilt_right', 'look_up', 'dip', 'settle')        # `REST_MOVES` of `pai-world`: its own small life at rest, which the world keeps no end of
 
 
+def went(body):
+    """What an act came to, as `ActProgress::end` has it; None while it goes."""
+    status = body.get("status")
+    return {"done": "did", "failed": "failed"}.get(status) or ("dropped" if body.get("began") is False else "cut") * (status == "stopped") or None
+
+
 def at_rest(body):
     """As `Grown::outcome` leaves it out: one of those, of nothing, over or cut."""
-    return body.get("kind") == "move" and not body.get("cause") and body.get("status") in ("done", "stopped") and str(body.get("what")).removeprefix("move.") in REST
+    return body.get("kind") == "move" and not body.get("cause") and went(body) in ("did", "cut") and str(body.get("what")).removeprefix("move.") in REST
 
 
 def faces(body):
@@ -112,13 +117,11 @@ def cases(said):
         if body.get("kind") == "speech" and body.get("cause"):
             parts[body["cause"]].add(body.get("id"))
     for at, body in said["act/progress"]:
-        ask, went = body.get("id"), WENT.get(body.get("status"))
+        ask, end = body.get("id"), went(body)
         rests = at_rest(body)        # its own small life at rest is no act the world keeps
-        if body.get("kind") == "speech" and body.get("status") == "stopped" and not body.get("heard"):
-            continue        # cut before a sound of it: the world takes its words out, and there is nothing to have
-        if went and ask and ask not in ended and body.get("cause") not in acts and not rests:
+        if end and ask and ask not in ended and body.get("cause") not in acts and not rests:
             ended.add(ask)
-            out.append((f"what was done|{body.get('kind')}, {body.get('status')}, {'by ' + str(body.get('from')) if body.get('from') else 'by nobody named'}, {'of something' if body.get('cause') else 'of nothing'}", at, ENDED(body, went, parts[ask])))
+            out.append((f"what was done|{body.get('kind')}, {body.get('status')}, {'by ' + str(body.get('from')) if body.get('from') else 'by nobody named'}, {'of something' if body.get('cause') else 'of nothing'}", at, ENDED(body, end, parts[ask])))
     air = None
     for at, body in said["air/state"]:
         now = body.get("co2_ppm"), body.get("pm2_5")
@@ -159,18 +162,18 @@ class AGE:
 
 
 class ENDED:
-    """An act's end is in the world as an entry of its own. A speech that's over is told by its words instead, its own or its parts' or the ones that answer its line (`Happened::told_by_its_words`); one that was cut, by either, the words marked as cut."""
-    def __init__(self, body, went, parts):
-        self.went, self.asks = went, {body["id"], *parts}
-        self.speech, self.cut, self.line = body.get("kind") == "speech", body.get("status") == "stopped", body.get("cause")
+    """An act's end is in the world as an entry of its own, with that very end. A speech that's over is told by its words instead, its own or its parts' or the ones that answer its line; one that was cut by its own words, marked as cut, if any were heard (`Happened::told_by_its_words`)."""
+    def __init__(self, body, end, parts):
+        self.end, self.ask, self.asks = end, body["id"], {body["id"], *parts}
+        self.speech, self.line = body.get("kind") == "speech", body.get("cause")
 
     def __call__(self, state):
         for one in happened(state):
-            its = one.get("ref") in self.asks
-            if its and (one.get("went") or {}).get("outcome") in self.went:
-                return True
             words = one.get("said")
-            if self.speech and self.went != WENT["failed"] and words and (its or self.line and words.get("answers") == self.line) and (words.get("cut") or not self.cut):
+            if one.get("ref") == self.ask and (one.get("went") or {}).get("outcome") == self.end:
+                return True
+            if self.speech and words and (self.end == "did" and (one.get("ref") in self.asks or self.line and words.get("answers") == self.line)
+                                          or self.end == "cut" and one.get("ref") == self.ask and words.get("cut")):
                 return True
         return False
 
@@ -322,7 +325,11 @@ def test():
     assert len(cases(collections.defaultdict(list, alone))) == 3 and [at_rest(body) for _, body in alone["act/progress"]] == [True, False, False, False]
     spoke = lambda entry, **more: dict(held(cases(collections.defaultdict(list, {"act/progress": [(t + 1_000, {"id": "d-1", "kind": "speech", "status": "done", "cause": "l-1", **more})]})), [(at, {"happened": {"entries": [entry]}}) for at, _ in ten]))
     assert [list(got.values()) for got in (spoke({"ref": "d-1", "said": {"text": "x"}}), spoke({"ref": "d-1-s1", "said": {"text": "x", "answers": "l-1"}}), spoke({"ref": "d-1-s1", "said": {"text": "x", "answers": "l-2"}}), spoke({"ref": "d-1", "said": {"text": "x"}}, status="failed"))] == [[[0]], [[0]], [[None]], [[None]]]
-    assert [list(got.values()) for got in (spoke({"ref": "d-1", "said": {"text": "x"}}, status="stopped", heard=4), spoke({"ref": "d-1", "said": {"text": "x", "cut": True}}, status="stopped", heard=4), spoke({}, status="stopped", heard=0))] == [[[None]], [[0]], []]
+    ended_so = lambda entry, **more: [*spoke({"ref": "d-1", **entry}, status="stopped", **more).values()]
+    assert [ended_so({"said": {"text": "x"}}, heard=4), ended_so({"said": {"text": "x", "cut": True}}, heard=4), ended_so({}, heard=0), ended_so({"went": {"outcome": "cut"}}, heard=0)] == [[[None]], [[0]], [[None]], [[0]]]
+    for name, began, said_so, right in [(REST[0], False, "dropped", [[0]]), (REST[0], False, "cut", [[None]]), (REST[0], True, "cut", []), ("nod", None, "cut", [[0]]), ("nod", None, "dropped", [[None]]), ("nod", False, "dropped", [[0]]), ("nod", False, "cut", [[None]])]:
+        got = ended_so({"went": {"outcome": said_so}}, kind="move", what="move." + name, cause=None, **({} if began is None else {"began": began}))
+        assert got == right, (name, began, said_so, got)
     partial = {"hearing/line": [(t + 900, {"line": "l-9", "words": "y"}), (t + 1_000, line)]}
     assert dict(held(cases(collections.defaultdict(list, partial)), only_id(words="y"))) == {"what was said": [None]}
     unsure = {"ymin": 0.1, "ymax": 0.15, "confidence": 0.5}
