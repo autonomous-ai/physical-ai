@@ -146,6 +146,7 @@ def of_one_boot(told):
         line = lines[name]
         came["too early"] = any(line["over"] <= at < line["known"] for at in steps.values())
         came["head"] = round(on_them[name] - end) if name in on_them and on_them[name] <= until else None
+        came["end"] = end
         came["known"] = max(0, line["known"] - line["over"])
         out.append(came)
     return out
@@ -243,7 +244,8 @@ def test():
         name = os.path.join(folder, "bus.jsonl")
         with open(name, "w") as file:
             file.write("\n".join(json.dumps(one) for one in rows + anew))
-        assert firsts(list(S.rows(name))) == out + out and len(boots(list(S.rows(name)))) == 2
+        bare = lambda some: [{key: what for key, what in one.items() if key != "end"} for one in some]
+        assert bare(firsts(list(S.rows(name)))) == bare(out + out) and len(boots(list(S.rows(name)))) == 2
     old = {"t": "call/verdict", "at": base + 135_000, "b": {"line": "l-1", "settled": True, "at_us": 10_500_000, "called": {"open": True}}}
     with tempfile.TemporaryDirectory() as folder:
         name = os.path.join(folder, "bus.jsonl")
@@ -266,6 +268,7 @@ def main():
     asks.add_argument("--from", dest="begins")
     asks.add_argument("--to", dest="ends")
     asks.add_argument("--day", default=None, help="YYYY-MM-DD, with --from and --to")
+    asks.add_argument("--but", action="append", default=[], help="HH:MM-HH:MM left out: lines said then, or less than 15 s before. 12:38-12:58 on 29 Dec, as counts ran on the lamp's own model")
     asks.add_argument("--test", action="store_true")
     asks.add_argument("runs", nargs="*")
     args = asks.parse_args()
@@ -275,7 +278,13 @@ def main():
     ends = [datetime.datetime.strptime(f"{day} {one}", "%Y-%m-%d %H:%M").replace(tzinfo=S.ZONE).timestamp() * 1000 if one else other for one, other in ((args.begins, 0), (args.ends, 10**13))]
     told = [one for name in args.runs for one in S.rows(name) if ends[0] <= one[0] <= ends[1]]
     print({topic: sum(one[1] == topic for one in told) for topic in S.WANTED}, "\n")
-    return show(firsts(told))
+    clock = lambda one: datetime.datetime.strptime(f"{day} {one}", "%Y-%m-%d %H:%M").replace(tzinfo=S.ZONE).timestamp() * 1000
+    gaps = [tuple(clock(one) for one in gap.split("-")) for gap in args.but]
+    found = firsts(told)
+    kept = [one for one in found if not any(begins - LONGEST <= one["end"] < over for begins, over in gaps)]
+    if gaps:
+        print(f"{len(found) - len(kept)} lines left out, said in {', '.join(args.but)}\n")
+    return show(kept)
 
 
 if __name__ == "__main__":
