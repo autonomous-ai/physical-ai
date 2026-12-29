@@ -41,6 +41,17 @@ class Holes(unittest.TestCase):
         self.assertIn("  a line, and its sound wasn't all there: 1\n", self.told(11, (10.0, "pausing", None)))
         self.assertIn("isn't told; no line", self.told(None))
 
+    def test_the_first_four_words_are_no_sentence(self):
+        """The hole lies before a new piece: behind four words of a longer sentence, or behind a short whole one."""
+        for words, where in (("It is warm and ", "in the middle of a sentence"), ("Let me look. ", "behind a whole sentence")):
+            day = D.Day()
+            day.lamp("one", 10, 12, words + "secret rest.", hole=0.4)
+            first = next(row["b"] for row in day.rows if row["t"] == "speaker/played" and row["b"]["to"] > row["b"]["from"])["to"]
+            day.tell(9.9, "voice/saying", of="d-one-s1", at=0, words=words, to=first, **{"from": 0})
+            day.tell(10.4, "voice/saying", of="d-one-s1", at=len(words), words="secret rest.", to=48_000, **{"from": first})
+            _, (hole,) = H.holes([(row["at"], row["t"], row["b"]) for row in day.rows])
+            self.assertEqual((hole["sentence"], hole["ended"], hole["there"]), (0, where.startswith("behind"), False), where)
+
     def test_after_a_power_cut_the_lamp_counts_anew(self):
         """The same as `a line`, and before it a longer day of another clock, eleven days ahead."""
         day, before = D.Day(), D.Day()

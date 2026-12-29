@@ -10,7 +10,9 @@ Of each hole, by what had been told as it began:
   a line       one was open, in whatever state (`hearing/turn`), or over and not settled yet (`call/verdict`): `pai-speak` stands still for those on purpose. That it was so is no
                proof that it was the reason, so where the sound wasn't there either, it says both
   its sound    all of that sentence's sound had come (`voice/saying` with its `to`), or not yet. Only where it hadn't can its maker have been too slow
-  where        how far into the ask, and how far into its sentence: at nought the next sentence was begun too late"""
+  where        how far into the ask, and how far into its sentence: at nought the next piece was begun too late. Its first piece may be the first
+               four words alone (`cut.rs`, FIRST_WORDS), so of those at nought it says whether the piece before had ended a sentence. If not, it stood still in the middle of one,
+               which nobody does who speaks; behind a whole sentence it may be the lamp looking or thinking"""
 import argparse, collections, datetime, importlib.util, os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -18,6 +20,7 @@ spec = importlib.util.spec_from_file_location("voice", os.path.join(HERE, "voice
 V = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(V)
 RATE, HOLE_US = 24_000, 100_000
+SENTENCE_ENDS = tuple(".!?。！？")          # `Cut::sentence_end`
 LASTS_MS = 500          # `HearingTurn::LASTS`: a state not told anew for longer is over
 
 
@@ -61,9 +64,10 @@ def holes(told):
                 at, sample = (part["end_us"] + near(part["end_us"])) / 1000, part["to"]
                 mine = [body for _, body in pieces[part["of"]] if body["from"] <= sample]
                 begin = max((body["from"] for body in mine), default=0)
+                before = [body["words"].rstrip().endswith(SENTENCE_ENDS) for body in mine if body.get("to") == sample and body["from"] < sample]
                 came = [told_at for told_at, body in pieces[part["of"]] if body["from"] == begin and body.get("to") is not None and body["to"] > sample]
                 out.append({"at": at, "clock": datetime.datetime.fromtimestamp(at / 1000, V.ZONE).strftime("%H:%M:%S"), "gap": gap / V.S, "kind": one["kind"], "into": (sample - parts[0]["from"]) / RATE,
-                            "sentence": (sample - begin) / RATE, "there": bool(came) and min(came) <= at, "told": bool(came), "lines": lines_at(turns, settled, at)})
+                            "sentence": (sample - begin) / RATE, "there": bool(came) and min(came) <= at, "told": bool(came), "ended": before[-1] if before else None, "lines": lines_at(turns, settled, at)})
     return says, out
 
 
@@ -82,10 +86,14 @@ def main():
     print(f"it spoke {len(says)} times; holes of a tenth of a second and more: {len(found)}")
     for why, count in collections.Counter(map(cause, found)).most_common():
         print(f"  {why}: {count}")
+    late = [hole["ended"] for hole in found if hole["sentence"] == 0]
+    if late:
+        print(f"  before a new piece: {len(late)}; in the middle of a sentence {late.count(False)}, behind a whole one {late.count(True)}, not told {late.count(None)}")
     for hole in found:
+        where = {False: ", in the middle of a sentence", True: ", behind a whole sentence", None: ""}[hole["ended"]] if hole["sentence"] == 0 else ""
         lines = ", ".join(f"{state} ({'with words' if words else 'no word' if words is False else 'not known'})" for state, words in hole["lines"]) or "no line"
         there = "all its sound was there" if hole["there"] else "its sound came later" if hole["told"] else "whether its sound was there isn't told"
-        print(f"  {hole['clock']}  {hole['gap']:.2f} s, {hole['kind']}, {hole['into']:.1f} s into it, {hole['sentence']:.1f} s into its sentence: {there}; {lines}")
+        print(f"  {hole['clock']}  {hole['gap']:.2f} s, {hole['kind']}, {hole['into']:.1f} s into it, {hole['sentence']:.1f} s into its sentence{where}: {there}; {lines}")
 
 
 if __name__ == "__main__":
