@@ -14,7 +14,8 @@ where it stood, and the lines are counted by themselves.
 - *known*: how long before the line somebody near was last seen, by `gone` as the line began
 - *there*: the first near face seen within `SOON` after the line began. In the same direction of the room as whoever was seen last, within half of what the picture holds to a side
   (33 degrees): a head turned to where they were would have had them well in view
-- *a body*: what `humans/bodies/tracked` has of somebody, though no face of theirs is there, by the pictures **taken** in the second before and after the line began. The head above the picture and large
+- *a body*: what `humans/bodies/tracked` has of somebody, though no face of theirs is there, by the pictures **taken** from a second before the line began to eight after it: whoever is only heard is looked for by their body
+  once the world knows of them. The head above the picture and large
   enough to be aimed at: a look up finds them. Pictures that disagree, a head just inside the edge, and lines without any such picture are told by themselves: the eyes look for a body only while somebody
   may be at the lamp, and none looked for is not nobody there. Points of a head and no face may be a head turned away, or one the eyes missed: these don't say which.
   **Bar: above the picture in 1 in 5 of those lines, and a look up at the call is the piece to build. Nothing of anybody in 4 of 5, and no move of the head helps.** Each has to hold whichever way
@@ -35,6 +36,7 @@ TOPIC = re.compile(r'"(?:t|topic)"\s*:\s*"([^"]+)"')
 WORLD, VERDICT, LINE, FACES, JOINTS, BODIES = "world/state", "call/verdict", "hearing/line", "humans/faces/tracked", "body/joint_states", "humans/bodies/tracked"
 HALF = 760 * 360 / 4096         # degrees of the base for half the picture (`--gaze`)
 SOON, NEAR, SURE = 30_000, 0.10, 0.3
+AFTER = 8_000                   # ms: whoever is only heard is looked for by their body once the world knows of them, seconds after they began (`BusOut::someone`)
 AIMS = 0.15                     # `NEAR` of `pai-attention`: smaller, and the head isn't aimed at them
 LATELY = (10, 60, 300)          # seconds
 
@@ -84,7 +86,7 @@ def stands(body):
 
 ABOVE, SMALL, EDGE = "the head above the picture, and large enough to look up to", "the head above the picture, too small for the head to be aimed at", "the head at the upper edge, still inside"
 HEAD, NONE, PART = "points of the head, and no face", "shoulders, no head to be seen", "a part of a body"
-MIXED, SOME, EMPTY, UNLOOKED = "above in one picture and otherwise in another", "above in one picture and nobody in another", "looked for a body, and none there", "no body looked for in those two seconds"
+MIXED, SOME, EMPTY, UNLOOKED = "above in one picture and otherwise in another", "above in one picture and nobody in another", "looked for a body, and none there", "no body looked for in those nine seconds"
 HOW = (ABOVE, MIXED, SOME, SMALL, EDGE, HEAD, NONE, PART, EMPTY, UNLOOKED)
 
 
@@ -167,7 +169,8 @@ def count(rows):
             did["somebody near in view"] += 1
             continue
         did["nobody near in view"] += 1
-        did[body_of([all_ for at, all_ in bodies if began - 1000 <= at <= began + 1000])] += 1
+        did[body_of([all_ for at, all_ in bodies if began - 1000 <= at <= began + AFTER])] += 1
+        did["a body looked for as they began"] += any(began - 1000 <= at <= began + 1000 for at, _ in bodies)
         n = bisect.bisect_right(world_at, began) - 1
         gone = [one for one in (kept.worlds[n][1] if n >= 0 else []) if one.get("wide", 0) * 1.6 >= NEAR]
         last = max(gone, key=lambda one: one["last_us"], default=None)
@@ -202,7 +205,7 @@ def count(rows):
 
 def show(did, gaps):
     print("| | lines |\n|---|---:|")
-    for what in ("lines for the lamp", "the eyes didn't look", "somebody near in view", "nobody near in view", "somebody far off in view", *HOW, *(f"seen in the last {lately} s" for lately in LATELY), *(f"by the pictures themselves, {lately} s" for lately in LATELY), "a near face within 30 s after", "both known",
+    for what in ("lines for the lamp", "the eyes didn't look", "somebody near in view", "nobody near in view", "somebody far off in view", "a body looked for as they began", *HOW, *(f"seen in the last {lately} s" for lately in LATELY), *(f"by the pictures themselves, {lately} s" for lately in LATELY), "a near face within 30 s after", "both known",
                  "of these by the joints too", "it left by the side", "there", "on that side", "there, for a head that stays"):
         print(f"| {what} | {did[what]} |")
     if gaps:
@@ -212,7 +215,7 @@ def show(did, gaps):
     can = did[MIXED] + did[SOME] + did[SMALL] + did[EDGE] + did[PART] + did[UNLOOKED]
     print(f"- the head above the picture in 1 of 5: {did[ABOVE]} of {unseen}, and {can} that can't be told: {either(did[ABOVE], can, unseen, 1, 5)}")
     print(f"- nothing of anybody in 4 of 5: {did[EMPTY]} of {unseen}, and {did[UNLOOKED] + did[PART] + did[SOME]} that can't be told: {either(did[EMPTY], did[UNLOOKED] + did[PART] + did[SOME], unseen, 4, 5)}")
-    print(f"- *{did[UNLOOKED]} of {unseen} had no picture looked at for a body: the eyes do that only while somebody may be at the lamp, so that says nothing of who was there*")
+    print(f"- *{did[UNLOOKED]} of {unseen} had no picture looked at for a body, also once they had been heard*")
     print(f"- somebody seen in the last five minutes before 1 in 2: {did[f'seen in the last {LATELY[-1]} s']} of {unseen}, {word(unseen and did[f'seen in the last {LATELY[-1]} s'] * 2 >= unseen)}")
     print(f"- there in 2 of 3: {there} of {both}, {'too few to say' if both < 10 else word(there * 3 >= both * 2)}")
     print(f"- more than for a head that stays, by a third: {there} and {stays}, {'too few to say' if both < 10 else word(there * 3 >= stays * 4)}")
@@ -265,7 +268,7 @@ def test():
         return count(sorted([*base, *((round(told * s), BODIES, {"stamp": taken, "bodies": bodies}) for told, taken, bodies in shots)], key=lambda one: one[0]))[0]
     late = line_with((999.05, 998.95, [person(0.2)]), (1000.0, 999.9, []))
     assert late[EMPTY] == 1 and late[ABOVE] == 0, "taken more than a second before, told within it"
-    assert line_with((1000.0, 999.9, [person(0.2)]))[ABOVE] == 1 and line_with((998.7, 998.6, []))[UNLOOKED] == 1 and line_with((1000.0, 5.0, [person(0.2)]))[ABOVE] == 1, "a stamp of no such time isn't gone by"
+    assert line_with((1000.0, 999.9, [person(0.2)]))[ABOVE] == 1 and line_with((998.7, 998.6, []))[UNLOOKED] == 1 and line_with((1005.0, 1004.9, [person(0.2)]))[ABOVE] == 1 and line_with((1009.0, 1008.9, [person(0.2)]))[UNLOOKED] == 1 and line_with((1000.0, 5.0, [person(0.2)]))[ABOVE] == 1, "a stamp of no such time isn't gone by"
     assert either(2, 0, 10, 1, 5).startswith("held") and either(1, 0, 10, 1, 5).startswith("**missed") and either(1, 1, 10, 1, 5).startswith("**can't") and either(2, 8, 10, 4, 5).startswith("**can't")
     show(did, [5.0])
     print("\ntest: green")
