@@ -7,6 +7,8 @@ A silence here: from the end of one such line to the beginning of the next. In i
   not read     speech to text failed (`words_unknown`), or nobody said how sure they were
   a noise      only lines the ears had for a noise
   nothing      no line at all
+The lamp's own voice sounds like a person to the ears, and it is asked about too. So a line without a word in which the lamp was speaking (`voice/state`) by itself says nothing of a person:
+  the lamp     it spoke in that line, by a tenth of it or more
 Counts and times, no word that was said. Bar of Reviewer 5: 1 in 3 and more, and the time is mended; fewer than 1 in 10, and it's out."""
 import base64, collections, json, os, statistics, sys
 
@@ -15,16 +17,21 @@ from closing import opened
 from unread import files_of
 
 SPANS = ((10, 30), (30, 60), (60, 300))
-KINDS = ("a person", "not read", "a noise", "nothing")
+KINDS = ("a person", "the lamp", "not read", "a noise", "nothing")
+
+
+def spoke_in(spells, began, over):
+    """The share of that time in which the lamp spoke."""
+    return sum(max(0, min(over, end) - max(began, start)) for start, end in spells) / max(1, over - began)
 
 
 def lines_of(runs):
     """Every line that was over: (when it began, when it ended, whether it has words, what it was else), in s of the wall clock."""
-    lines = {}
+    lines, states = {}, []
     for path in (path for run in runs for path in files_of(run)):
         with opened(path) as rows:
             for text in rows:
-                if "hearing/line" not in text and "hearing/turn" not in text:
+                if not any(topic in text for topic in ("hearing/line", "hearing/turn", "voice/state")):
                     continue
                 row = json.loads(text)
                 head = row.get("header") or {}
@@ -32,6 +39,8 @@ def lines_of(runs):
                 body = row.get("b", row.get("payload"))
                 if body is None and row.get("payload_b64"):
                     body = json.loads(base64.b64decode(row["payload_b64"]))
+                if topic == "voice/state" and at is not None and isinstance(body, dict):
+                    states.append((at, body.get("state") == "speaking"))
                 if topic not in ("hearing/line", "hearing/turn") or at is None or not isinstance(body, dict) or not body.get("line") or body.get("opened") == "typed":
                     continue
                 one = lines.setdefault(body["line"], {"began": at, "over": None, "last": None})
@@ -40,13 +49,22 @@ def lines_of(runs):
                     one["over"] = one["over"] or at
                 if topic == "hearing/line" and body.get("final"):
                     one["last"] = body
+    spells, since = [], None
+    for at, speaks in sorted(states):
+        if speaks and since is None:
+            since = at
+        elif not speaks and since is not None:
+            spells.append((since, at))
+            since = None
+    if not states:
+        sys.exit("no voice/state in there: whether it was the lamp itself can't be told, so nothing is")
     out = []
     for one in lines.values():
         if not one["over"] or not one["last"]:
             continue
         last, sure = one["last"], one["last"].get("person_sure")
         words = bool(last.get("words")) and last.get("again") != "none"
-        what = "not read" if last.get("words_unknown") or sure is None else "a person" if sure > 50 else "a noise"
+        what = "the lamp" if spoke_in(spells, one["began"], one["over"]) >= 0.1 else "not read" if last.get("words_unknown") or sure is None else "a person" if sure > 50 else "a noise"
         out.append((one["began"] / 1000, one["over"] / 1000, words, what))
     return sorted(out)
 
@@ -60,7 +78,7 @@ def silences(lines):
             continue
         if until is not None and began - until >= SPANS[0][0]:
             within = [(at, what) for at, what in inside if until <= at < began]
-            kind = next((kind for kind in KINDS[:3] if any(what == kind for _, what in within)), "nothing")
+            kind = next((kind for kind in KINDS[:4] if any(what == kind for _, what in within)), "nothing")
             yield began - until, kind, next((at - until for at, what in within if what == "a person"), None)
         until, inside = max(until or over, over), []
 
@@ -70,7 +88,7 @@ def main(runs):
     found = list(silences(lines))
     if not found:
         sys.exit("no silence between two lines with words in there")
-    print(f"{len(lines)} lines, {sum(words for *_, words, _ in lines)} with words\n")
+    print(f"{len(lines)} lines, {sum(words for *_, words, _ in lines)} with words; without a word: " + ", ".join(f"{kind} {sum(what == kind and not words for *_, words, what in lines)}" for kind in KINDS[:4]) + "\n")
     print("| a silence of | how many | " + " | ".join(KINDS) + " | a person, of 100 |\n|---|---:|" + "---:|" * (len(KINDS) + 1))
     for low, high in (*SPANS, (SPANS[0][0], SPANS[-1][1])):
         of = collections.Counter(kind for long, kind, _ in found if low <= long < high)
