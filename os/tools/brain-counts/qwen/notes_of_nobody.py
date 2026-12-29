@@ -75,7 +75,11 @@ def count(found):
         # Does one bring the next (Reviewer 5)? By whether the note it was handed named somebody.
         handed = bool(own) and somebody(own[1])
         chain[handed, "of"] += 1
-        chain[handed, "wrote"] += any(map(somebody, its)) or somebody(sees.field(text, "my notes"))
+        wrote = any(map(somebody, its)) or somebody(sees.field(text, "my notes"))
+        chain[handed, "wrote"] += wrote
+        if not lines:
+            chain[handed, "still", "of"] += 1
+            chain[handed, "still", "wrote"] += wrote
         chain["first", row] += not handed and any(map(somebody, its))
         for note in its:
             if somebody(note):
@@ -101,7 +105,7 @@ def tell(all_of, of, writes, seen, had, chain):
     print(f"\n- in the same breath its own `the people:` names somebody in {seen} of {n} · the notes it was handed do in {had} of {n}")
     for handed, name in ((True, "names somebody"), (False, "doesn't")):
         if chain[handed, "of"]:
-            print(f"- handed a note that {name}: it writes one that does in {chain[handed, 'wrote']} of {chain[handed, 'of']}, {100 * chain[handed, 'wrote'] / chain[handed, 'of']:.0f} of 100")
+            print(f"- handed a note that {name}: it writes one that does in {chain[handed, 'wrote']} of {chain[handed, 'of']}, {100 * chain[handed, 'wrote'] / chain[handed, 'of']:.0f} of 100; in a minute without any line in {chain[handed, 'still', 'wrote']} of {chain[handed, 'still', 'of']}")
     print("- those for the page, where the one it was handed named nobody, by the newest line: " + " · ".join(f"{row} {chain['first', row]}" for row in ROWS))
     lead = leads[0] if leads else "we don't know"
     print("- " + ("fewer than twenty: too few to say" if n < 20 else f"**{lead}**"))
@@ -139,7 +143,7 @@ def test():
     assert somebody("today: others work and talk") and not somebody("today: the others have left") and not somebody("today: no others about") and not somebody("today: they went to sleep")
     # One brings the next: handed one that names somebody it writes another, and else none.
     got = hour([('Your notes from your last step: "others talk"\n' if n % 4 else "", "today: others talk" if n % 4 else "today: a grey sky", False) for n in range(40)])
-    assert (got[-1][True, "wrote"], got[-1][True, "of"], got[-1][False, "wrote"], got[-1][False, "of"]) == (30, 30, 0, 10), got[-1]
+    assert (got[-1][True, "wrote"], got[-1][True, "still", "wrote"], got[-1][True, "of"], got[-1][False, "wrote"], got[-1][False, "still", "of"]) == (30, 30, 30, 0, 10), got[-1]
     assert told(heard(line(', "called": {"open": true, "why": "for_me"}'))) == ROWS[0] and told(heard(unknown)) == ROWS[2] and told(heard("Now.")) == ROWS[3]
     assert tell(*hour([(person, "today: they talked", False)])) is None and notes("actions:\n- note: today: x\n- NOTE: y\n- act: nod") == ["today: x", "y"]
     print("test: green")
