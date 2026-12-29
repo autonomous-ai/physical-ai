@@ -28,7 +28,7 @@ class Dance(unittest.TestCase):
             day.tell(t + 3, "act/progress", id=f"d-a{n}-s1", kind="speech", what="say", cause=f"d-a{n}", at_us=(t + 3) * D.S, took_ms=300, status="started")
             if dance:
                 since, to, how = dance
-                begins = dict(id=f"d-a{n}-1", kind="act", what="dance_529", cause=f"d-a{n}")
+                begins = dict(id=f"d-a{n}-1", kind="move", what="dance_529", cause=f"l{n}", asked_by=f"l{n}")
                 day.tell(t + 3 + since, "act/progress", at_us=int((t + 3 + since) * D.S), took_ms=1, status="started", **begins)
                 if to:
                     day.tell(t + 3 + to, "act/progress", at_us=int((t + 3 + to) * D.S), took_ms=1, status=how, why=None if how == "done" else "outranked", **begins)
@@ -50,6 +50,23 @@ class Dance(unittest.TestCase):
         self.assertEqual(found[5], ("?", "the next question ended the dance"))
         self.assertEqual(found[6], ("?", "the dance's end isn't told"))
         self.assertEqual({mark for mark, _ in found[7:]}, {"yes"})
+
+    def test_whose_dance_it_was(self):
+        """Echo on #13165, 30 December: on a lamp the cause of a dance is the line and not the answer, and each other dance passed for it too."""
+        def one(change):
+            day, trials = self.ten()
+            for row in day.rows:
+                if row["t"] == "act/progress" and row["b"]["kind"] == "move" and row["b"]["cause"] == "l0":
+                    change(row["b"])
+            return next((mark, what, why) for _, mark, what, why in A.judged([(row["at"], row["t"], row["b"]) for row in day.rows], trials))
+        self.assertEqual(one(lambda body: None)[0], "yes")
+        # A mark in its words: nobody asked for it, and its cause is the line all the same.
+        self.assertEqual(one(lambda body: body.pop("asked_by"))[0], "yes")
+        for other in ({"cause": "m-7", "asked_by": None}, {"cause": "l9", "asked_by": "l9"}, {"cause": None, "asked_by": None}):
+            self.assertEqual(one(lambda body: body.update(other)), ("no", "no dance; not this answer's: dance_529", "no dance"))
+        # It danced under another name, perhaps: that's for a hand to read.
+        self.assertEqual(one(lambda body: body.update(what="music_waltz"))[0], "yes")
+        self.assertEqual(one(lambda body: body.update(what="sway")), ("?", "no dance", "it moved: sway"))
 
     def test_it_prints_no_word(self):
         day, trials = self.ten()

@@ -7,8 +7,10 @@ RUN is the played `dance10`, with cases.jsonl and act/progress, call/verdict, he
 
 A case is right if all of these hold, set before the list was ever played (`README.md`, and the second written down here for the first time):
   the words    as `by_kind.py` judges an answer: its first sound within 1 s, to its end, no silence with nobody speaking
-  together     a dance (an act called dance or wiggle) that it began for this answer, and at least a second of its sound while the dance went on
+  together     a dance (an act called dance or wiggle, or `music_…`: the library calls each of those eight a dance, `music_waltz` "a slow dance") that it began for this answer, and at least a second of its sound while the dance went on
   the dance    came to its own end (`done`)
+A dance is this answer's if its cause, or who asked for it, is the line that is answered: so `pai-mind` asks for both a mark in its words and a call (`answer.cause_id`), and never by the answer's own id. One that a thought
+began, or another line, is none. Where no dance is this answer's, the other moves that are stand beside it by name: it may have danced under another name (`sway`, or a move drawn by the model). Then it's `?`, for a hand to read.
 A dance that somebody's next question ended is `?`: the list had no patience, and that is no fault of the lamp's. So is a case with two answers, or one whose end nobody told. `?` is no yes."""
 import argparse, collections, importlib.util, json, math
 from pathlib import Path
@@ -28,31 +30,33 @@ K = load("by_kind", HERE.parent / "voice_among_people" / "by_kind.py")
 V = K.V
 IDS = [f"dance-{n:02}" for n in range(1, 11)]
 TOGETHER = V.S
-dances = lambda body: body["kind"] != "speech" and any(name in (body.get("what") or "") for name in ("dance", "wiggle"))
+dances = lambda body: body["kind"] != "speech" and any(name in (body.get("what") or "") for name in ("dance", "wiggle", "music_"))
 
 
 def judged(told, trials):
     says, *_, of = V.read(told)
     answers = {one["cause"]: one for one in says if one["kind"] == "an answer"}
     words = {one["cause"]: one for one in K.cases(told)}
-    lines = {body["id"]: at for at, body in of["mind/decision"] if body["cause"] == "line"}
     began = {}
     for at, body in of["act/progress"]:
         if body.get("cause") in answers and body["status"] == "started":
             began.setdefault(body["cause"], at)
     acts = collections.defaultdict(dict)
     for at, body in of["act/progress"]:
-        if dances(body):
+        if body["kind"] == "move" or dances(body):
             one = acts[body["id"]]
             if body["status"] == "started":
-                one.update(at=at, start=body["at_us"], what=body["what"], cause=body.get("cause"))
+                one.update(at=at, start=body["at_us"], what=body["what"], of={body.get("cause"), body.get("asked_by")} - {None}, dance=dances(body))
             elif body["status"] != "waits":
                 one.update(end=body["at_us"], ended=body["status"], why=body.get("why"))
     for n, trial in enumerate(trials):
         since, until = trial["said"][0]["from"], trials[n + 1]["said"][0]["from"] if n + 1 < len(trials) else math.inf
         here = [cause for cause, at in began.items() if since <= at < until]
-        danced = [one for one in acts.values() if "start" in one and since <= one["at"] < until and (not here or one["cause"] in (None, *here) or one["cause"] not in lines)]
-        what = ", ".join(one["what"] for one in danced) or "no dance"
+        moved = [one for one in acts.values() if "start" in one and since <= one["at"] < until]
+        its = [one for one in moved if len(here) == 1 and one["of"] & {here[0], *answers[here[0]]["answers"]}]
+        danced = [one for one in its if one["dance"]]
+        others = [one["what"] for one in moved if one["dance"] and one not in its]
+        what = ", ".join(one["what"] for one in danced) or "no dance" + (f"; not this answer's: {', '.join(others)}" if others else "")
         if len(here) != 1:
             yield trial["id"], "?" if here else "no", what, "two answers" if here else "no answer"
             continue
@@ -62,6 +66,9 @@ def judged(told, trials):
             continue
         sound = lambda one: sum(max(0, min(part["end_us"], one.get("end", math.inf)) - max(part["start_us"], one["start"])) for part in answer["parts"] if part["level"] >= V.SOUNDS)
         both = max(danced, key=sound, default=None)
+        if not both and its and not wrong:
+            yield trial["id"], "?", what, "it moved: " + ", ".join(one["what"] for one in its)
+            continue
         if not both:
             wrong.append("no dance")
         elif sound(both) < TOGETHER:
