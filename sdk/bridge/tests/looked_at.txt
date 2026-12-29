@@ -11,6 +11,12 @@ body/gesture: name state source why by mark
 body/now: ask reflex other since_us sits_since_us stand_motion arm_seat
 gate/hold: scopes why word_us told_to_wait
 hearing/turn: line state since_us request words began_after
+lamps/ask/reply: accepted why
+lamps/ask/request:
+lamps/heard: id from to mine text in_a_row at_us
+lamps/near: lamps at_us
+lamps/sent: id got at_us
+lamps/speaking: from on ms words name at_us
 light/mark: claim kind blink
 light/mark_drawn: source clock_id at_us
 light/request: claim light pattern fade_ms pixels drawn id cause
