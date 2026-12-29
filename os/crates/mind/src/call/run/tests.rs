@@ -3169,6 +3169,9 @@ async fn the_judge_is_told_that_another_lamp_was_speaking() {
 async fn in_another_lamps_name_time_the_judge_is_asked_and_the_lamp_wakes_without_one() {
     for (case, said, heard_sound, called) in [
         ("another", Some("radio"), false, None),
+        ("gives-nothing", Some(""), false, Some(CalledWhy::Name)),
+        // The name sounded in the other's time and the line begins after it, as a sleeping lamp's may.
+        ("after", Some("radio"), false, None),
         ("person", Some("lamp"), false, Some(CalledWhy::ForMe)),
         ("no-judge", None, false, Some(CalledWhy::Name)),
         ("sound", Some("radio"), true, None),
@@ -3191,8 +3194,13 @@ async fn in_another_lamps_name_time_the_judge_is_asked_and_the_lamp_wakes_withou
         let on = json!({"from": "lamp-b", "on": true, "name": true, "at_us": monotonic_us()});
         speaking.publish_json(monotonic_us(), &on).unwrap();
         tokio::time::sleep(Duration::from_millis(100)).await;
-        if heard_sound {
+        if heard_sound || case == "after" {
             heard_the_name(&mut names).await;
+        }
+        if case == "after" {
+            let off = json!({"from": "lamp-b", "on": false, "at_us": monotonic_us()});
+            speaking.publish_json(monotonic_us(), &off).unwrap();
+            tokio::time::sleep(Duration::from_millis(100)).await;
         }
         let words = if heard_sound {
             "What is that?"
@@ -3211,4 +3219,60 @@ async fn in_another_lamps_name_time_the_judge_is_asked_and_the_lamp_wakes_withou
             );
         }
     }
+}
+
+/// Every question is kept open until the test fails it.
+#[derive(Default)]
+struct Held {
+    open: std::sync::Mutex<Vec<tokio::sync::mpsc::Sender<crate::model::Piece>>>,
+}
+
+impl Model for Held {
+    fn ask(&self, _ask: crate::model::Ask) -> tokio::sync::mpsc::Receiver<crate::model::Piece> {
+        let (tx, rx) = tokio::sync::mpsc::channel(1);
+        self.open.lock().unwrap().push(tx);
+        rx
+    }
+}
+
+/// The question about a call made in another lamp's name time hangs, and the person calls again two seconds later, in nobody's
+/// time: the second call wakes the lamp at once, with the first still open. When the first one's question fails at last, it calls
+/// nobody: they have been answered since.
+#[tokio::test]
+async fn a_second_call_does_not_wait_behind_the_first_ones_question() {
+    let model = Arc::new(Held::default());
+    let mut lamp = Lamp::new("second-call", Some(model.clone()));
+    lamp.room();
+    let mut speaking = (lamp.bus)
+        .publisher_declared(
+            pai_msgs::LampsSpeaking::TOPIC,
+            &pai_msgs::LampsSpeaking::declaration(),
+            "lamps",
+        )
+        .unwrap();
+    let on = json!({"from": "lamp-b", "on": true, "name": true, "at_us": monotonic_us()});
+    speaking.publish_json(monotonic_us(), &on).unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    lamp.says("l-1", "Hey Lamp.");
+    let off = json!({"from": "lamp-b", "on": false, "at_us": monotonic_us()});
+    speaking.publish_json(monotonic_us(), &off).unwrap();
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert!(!model.open.lock().unwrap().is_empty(), "the first is asked");
+    lamp.room();
+    let began = Instant::now();
+    lamp.says("l-2", "Hey Lamp.");
+    let second = lamp.settled("l-2").await;
+    let took = began.elapsed();
+    assert_eq!(second.called.why, Some(CalledWhy::Name), "{second:?}");
+    assert!(took < Duration::from_millis(500), "{took:?}");
+    // The first question fails at last.
+    for open in model.open.lock().unwrap().drain(..) {
+        let failed = crate::model::Piece::Failed("slow".into());
+        let _ = open.try_send(failed);
+    }
+    let first = lamp.settled("l-1").await;
+    assert!(
+        !first.called.open,
+        "they have been answered since: {first:?}"
+    );
 }
