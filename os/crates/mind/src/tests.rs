@@ -26326,7 +26326,8 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         (
             "identical, somebody may be hurt, and no reason since",
             None,
-            words(&["name: 1", "yes", "no"]),
+            // Which line it was can be known before the danger is: then one more question goes out, and takes the first "no".
+            words(&["name: 1", "yes", "no", "no"]),
             false,
             4,
             repeat,
