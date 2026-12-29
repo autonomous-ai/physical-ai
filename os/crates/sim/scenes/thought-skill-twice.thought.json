@@ -8,7 +8,7 @@
       "say": "seeing: someone at the desk\nlistening: a knock\nthe people: one, alone\nthe mood: playful\nawareness: something knocked\nthought: that woke the cat in me\nhabits: nothing\naction selection: play the cat\nlearning: nothing\nactions:\n- task: be a cat waking up {\"skill\": \"act-it-out\"}"
     },
     {
-      "when": ": sudden_sound",
+      "when": ": laughed",
       "holds": [
         "work of yours under way"
       ],
