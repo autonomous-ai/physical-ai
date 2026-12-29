@@ -106,6 +106,7 @@ fn word_of(byte: u8) -> Option<&'static str> {
         called_beside::CALLER | called_beside::BOTH => Some("call"),
         called_beside::NOT_SAID => Some("news"),
         called_beside::HURT => Some("suicide"),
+        called_beside::NAMES => Some("Lamp,"),
         in_a_room::SEVEN => Some("sev"),
         _ => None,
     }
@@ -490,7 +491,7 @@ impl Room {
                 HARDLY => Box::<Hardly>::default(),
                 _ => Box::new(NoJudge),
             };
-            let turn = Turn::new(judge, crate::speech::Speech::older());
+            let turn = Turn::new(judge);
             thread::spawn(move || {
                 serve(&bus, topics, "run".into(), services, turn, &handle, &stop).unwrap();
             })

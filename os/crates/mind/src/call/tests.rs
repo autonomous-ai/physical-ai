@@ -2546,6 +2546,34 @@ fn one_who_stops_to_think_is_asked_about_until_they_go_on() {
     assert!(settled_of(&mut call, 107 * S).called.open);
 }
 
+/// Others follow, as is said before anybody knows that the line is the lamp's; at their next pause both are known. What is asked about then
+/// is the words before the first of the two, as the others spoke in it already.
+#[test]
+fn words_that_others_spoke_in_are_not_taken_for_the_callers_own() {
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    let theirs = "What time is it?";
+    let mut paused = |words: &str, at: u64, answer: Option<Answer>, others: bool| {
+        at_a_pause(&mut call, "l-1", words, at);
+        call.pauses_to_ask();
+        if let Some(answer) = answer {
+            assert!(call.answered_at_a_pause("l-1", at, answer));
+        }
+        call.finished("l-1", at, QUIET, Finished::No, at + S);
+        others && call.others_follow("l-1", at)
+    };
+    assert!(!paused(theirs, 102 * S, None, false));
+    let on = format!("{theirs} No, I fell");
+    assert!(!paused(&on, 104 * S, None, true), "whose line it is");
+    let on = format!("{on} asleep after the");
+    assert!(paused(&on, 106 * S, Some(Answer::ForTheLamp), true));
+    let asked = call.pauses_to_ask();
+    let words: Vec<&str> = (asked.iter())
+        .filter_map(|pause| pause.line.words.as_deref())
+        .collect();
+    assert_eq!(words, [theirs]);
+}
+
 /// Each question belongs to what it is about: the one of a pause to that pause, whether they have finished to the open line,
 /// what its words so far seem to a line that isn't judged. Whom a line that is over was said to is asked to its end.
 #[test]
@@ -4961,6 +4989,81 @@ fn said_to_follows_the_answer_that_settles_the_line() {
         assert_eq!(verdict.to_the_lamp(), Some(false));
         assert!(verdict.check().is_ok());
     }
+}
+
+/// That others follow whoever called is said only of a line the lamp holds for its own, whichever of the two is known first: two people
+/// who talk to each other were cut apart otherwise.
+#[test]
+fn others_follow_only_in_a_line_that_is_the_lamps() {
+    let at = 102 * S;
+    let paused = || {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        at_a_pause(&mut call, "l-1", "Can it fly?", at);
+        assert_eq!(asked_at_pauses(&mut call, at), [(at, true)]);
+        call
+    };
+    for (answer, held) in [
+        (Answer::ForTheLamp, true),
+        (Answer::ByName, true),
+        (Answer::NotForIt, false),
+        (Answer::NobodyKnows, false),
+    ] {
+        // Whom it is for is known first.
+        let mut call = paused();
+        assert!(call.judged_pause("l-1", at, answer, None));
+        assert_eq!(call.others_follow("l-1", at), held, "{answer:?}");
+        assert!(call.follow_now(at + S).is_empty(), "{answer:?}: said twice");
+        // And known last.
+        let mut call = paused();
+        assert!(!call.others_follow("l-1", at));
+        assert!(call.follow_now(at + S).is_empty());
+        assert!(call.judged_pause("l-1", at, answer, None));
+        let said = call.follow_now(at + S);
+        assert_eq!(said.len(), usize::from(held), "{answer:?}");
+        for said in said {
+            assert!(said.check().is_ok() && said.others_follow);
+            assert_eq!((said.line.as_str(), said.until_us), ("l-1", at));
+        }
+        assert!(call.follow_now(at + S).is_empty(), "{answer:?}: said twice");
+    }
+    // They have finished, by a later answer: nothing of others is told behind that.
+    let mut call = paused();
+    assert!(!call.others_follow("l-1", at));
+    let said = call.finished("l-1", at, Duration::from_secs(1), Finished::Yes, at + S);
+    assert_eq!(said.unwrap().finished, Finished::Yes);
+    assert!(call.judged_pause("l-1", at, Answer::ForTheLamp, None));
+    assert!(call.follow_now(at + S).is_empty());
+    // They paused again since, with a word more or with none: of the pause before, nothing is said any more.
+    for words in ["Can it fly?", "Can it fly over the hill?"] {
+        let mut call = paused();
+        assert!(!call.others_follow("l-1", at));
+        at_a_pause(&mut call, "l-1", words, at + S);
+        assert!(call.judged_pause("l-1", at + S, Answer::ForTheLamp, None));
+        assert!(call.follow_now(at + 2 * S).is_empty(), "{words}");
+    }
+    // The same pause is read with other words: nobody has said yet that others follow in those.
+    let mut call = paused();
+    assert!(!call.others_follow("l-1", at));
+    let better = HearingLine {
+        r#final: false,
+        until_us: Some(at),
+        again: Some(ReadAgain::Better),
+        person_sure: None,
+        sound: None,
+        opened: None,
+        ..final_line("l-1", "Can I try?", 100 * S)
+    };
+    assert_eq!(better.check(), Ok(()));
+    call.words(&better, at + 300 * MS);
+    call.judged_pause("l-1", at, Answer::ForTheLamp, None);
+    assert!(call.follow_now(at + S).is_empty());
+    // It seemed the lamp's, and was then known to be for others.
+    let mut call = paused();
+    assert!(call.judged_pause("l-1", at, Answer::ForTheLamp, None));
+    call.judged_pause("l-1", at, Answer::NotForIt, None);
+    call.to_others("l-1", at, true, at + 1);
+    assert!(!call.others_follow("l-1", at));
 }
 
 #[test]

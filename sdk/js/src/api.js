@@ -350,95 +350,95 @@ export const topics = Object.freeze({
   get lamp_selftest() { return this.robot_selftest; },
   get lamp_shutdown_request() { return this.robot_shutdown_request; },
   /** No longer sent: add-ons do not run any more, and nothing replaces this. */
-  addon_ask: new Topic("addon/ask"),
+  addon_ask: new Topic("addon/ask", "No longer sent: add-ons do not run any more, and nothing replaces this."),
   /** No longer sent: add-ons do not run any more, and nothing replaces this. */
-  addon_decision: new Topic("addon/decision"),
+  addon_decision: new Topic("addon/decision", "No longer sent: add-ons do not run any more, and nothing replaces this."),
   /** No longer sent: add-ons do not run any more, and nothing replaces this. */
-  addon_proposal: new Topic("addon/proposal"),
+  addon_proposal: new Topic("addon/proposal", "No longer sent: add-ons do not run any more, and nothing replaces this."),
   /** No longer sent: nothing replaces it yet, since a program cannot write into the robot's memory. */
-  apps_remember: new Topic("apps/remember"),
+  apps_remember: new Topic("apps/remember", "No longer sent: nothing replaces it yet, since a program cannot write into the robot's memory."),
   /** No longer sent: it only answered apps/remember, which was always refused. */
-  apps_remembered: new Topic("apps/remembered"),
+  apps_remembered: new Topic("apps/remembered", "No longer sent: it only answered apps/remember, which was always refused."),
   /** No longer sent: the answer of your own say tells whether it was spoken, and act/progress how each thing the robot says goes. */
-  apps_said: new Topic("apps/said"),
+  apps_said: new Topic("apps/said", "No longer sent: the answer of your own say tells whether it was spoken, and act/progress how each thing the robot says goes."),
   /** No longer sent: read talking_to in world/state: lamp when the last words were for the robot, each_other when they weren't and two or more people are in view, else unknown. */
-  attention_addressed: new Topic("attention/addressed"),
+  attention_addressed: new Topic("attention/addressed", "No longer sent: read talking_to in world/state: lamp when the last words were for the robot, each_other when they weren't and two or more people are in view, else unknown."),
   /** No longer sent: read tasks/status, which holds the list of tasks and changes when one of them does. */
-  brain_events: new Topic("brain/events"),
+  brain_events: new Topic("brain/events", "No longer sent: read tasks/status, which holds the list of tasks and changes when one of them does."),
   /** No longer sent: what the robot writes back in the phone app's chat is not sent any more, and nothing replaces it. */
-  chat_out: new Topic("chat/out"),
+  chat_out: new Topic("chat/out", "No longer sent: what the robot writes back in the phone app's chat is not sent any more, and nothing replaces it."),
   /** No longer sent: the robot's questions about other devices are not sent any more, and nothing replaces them. */
-  devices_ask: new Topic("devices/ask"),
+  devices_ask: new Topic("devices/ask", "No longer sent: the robot's questions about other devices are not sent any more, and nothing replaces them."),
   /** No longer sent: nothing on the robot sent it, and nothing replaces it. */
-  devices_event: new Topic("devices/event"),
+  devices_event: new Topic("devices/event", "No longer sent: nothing on the robot sent it, and nothing replaces it."),
   /** No longer sent: read light/drawn for the light the ring is showing. */
-  expression_light: new Topic("expression/light"),
+  expression_light: new Topic("expression/light", "No longer sent: read light/drawn for the light the ring is showing."),
   /** No longer sent: nothing replaces the claim; asleep in expression/state says whether the robot is asleep. */
-  expression_sleep_claim: new Topic("expression/sleep_claim"),
+  expression_sleep_claim: new Topic("expression/sleep_claim", "No longer sent: nothing replaces the claim; asleep in expression/state says whether the robot is asleep."),
   /** No longer sent: nothing replaces this receipt; world/state says in privacy whether the camera may see. */
-  eyes_camera_closed: new Topic("eyes/camera_closed"),
+  eyes_camera_closed: new Topic("eyes/camera_closed", "No longer sent: nothing replaces this receipt; world/state says in privacy whether the camera may see."),
   /** No longer sent: a program cannot set quiet hours on this robot, the owner sets them in the app. */
-  goals_set: new Topic("goals/set"),
+  goals_set: new Topic("goals/set", "No longer sent: a program cannot set quiet hours on this robot, the owner sets them in the app."),
   /** No longer sent: read quiet_hours (true or false) in world/state; focus windows and the nudge limit are gone. */
-  goals_state: new Topic("goals/state"),
+  goals_state: new Topic("goals/state", "No longer sent: read quiet_hours (true or false) in world/state; focus windows and the nudge limit are gone."),
   /** Stays on the robot: no program gets it. */
-  humans_seems: new Topic("humans/seems"),
+  humans_seems: new Topic("humans/seems", "Stays on the robot: no program gets it."),
   /** No longer sent: the ring's dot for a computer's camera or microphone is not asked for over this any more, and nothing replaces it. */
-  light_mark: new Topic("light/mark"),
+  light_mark: new Topic("light/mark", "No longer sent: the ring's dot for a computer's camera or microphone is not asked for over this any more, and nothing replaces it."),
   /** No longer sent: the ring no longer says that it drew such a dot, and nothing replaces it. */
-  light_mark_drawn: new Topic("light/mark_drawn"),
+  light_mark_drawn: new Topic("light/mark_drawn", "No longer sent: the ring no longer says that it drew such a dot, and nothing replaces it."),
   /** No longer sent: it is the robot's own, for hearing its name while it sleeps; read name/heard, which tells when it was called. */
-  mic2_sleep_audio: new Topic("mic2/sleep_audio"),
+  mic2_sleep_audio: new Topic("mic2/sleep_audio", "No longer sent: it is the robot's own, for hearing its name while it sleeps; read name/heard, which tells when it was called."),
   /** No longer sent: a program cannot push the robot's mood any more. */
-  mood_nudge: new Topic("mood/nudge"),
+  mood_nudge: new Topic("mood/nudge", "No longer sent: a program cannot push the robot's mood any more."),
   /** The mood, made by the bridge for programs released before: familiarity is always unknown, and awake and attention are no longer in it. */
-  mood_state: new Topic("mood/state"),
+  mood_state: new Topic("mood/state", "The mood, made by the bridge for programs released before: familiarity is always unknown, and awake and attention are no longer in it."),
   /** No longer sent: read name/heard, which tells each hearing of the name with how sure it is. */
-  name_near: new Topic("name/near"),
+  name_near: new Topic("name/near", "No longer sent: read name/heard, which tells each hearing of the name with how sure it is."),
   /** No longer sent: read name/heard, which tells each hearing of the name with how sure it is. */
-  name_rising: new Topic("name/rising"),
+  name_rising: new Topic("name/rising", "No longer sent: read name/heard, which tells each hearing of the name with how sure it is."),
   /** No longer sent: no topic says whether the setup walk is under way. */
-  onboarding_pending: new Topic("onboarding/pending"),
+  onboarding_pending: new Topic("onboarding/pending", "No longer sent: no topic says whether the setup walk is under way."),
   /** No longer sent: nothing on the robot says it any more, and nothing replaces it. */
-  peek_monitor: new Topic("peek/monitor"),
+  peek_monitor: new Topic("peek/monitor", "No longer sent: nothing on the robot says it any more, and nothing replaces it."),
   /** No longer sent: skills do not ask before they act this way any more, and nothing replaces it. */
-  skills_ask: new Topic("skills/ask"),
+  skills_ask: new Topic("skills/ask", "No longer sent: skills do not ask before they act this way any more, and nothing replaces it."),
   /** No longer sent: read tasks/status for the tasks under way; think_slow tells its own steps to on_step. */
-  tasks_step: new Topic("tasks/step"),
+  tasks_step: new Topic("tasks/step", "No longer sent: read tasks/status for the tasks under way; think_slow tells its own steps to on_step."),
   /** No longer sent: read voice/state, which says whether the robot is listening, thinking or speaking. */
-  voice_activity: new Topic("voice/activity"),
+  voice_activity: new Topic("voice/activity", "No longer sent: read voice/state, which says whether the robot is listening, thinking or speaking."),
   /** No longer sent: read world/events and take the events of kind arrived. */
-  voice_arrival: new Topic("voice/arrival"),
+  voice_arrival: new Topic("voice/arrival", "No longer sent: read world/events and take the events of kind arrived."),
   /** No longer sent: read gate/senses: open says whether the robot may hear, and it may see too unless why is touched. */
-  voice_camera_permit: new Topic("voice/camera_permit"),
+  voice_camera_permit: new Topic("voice/camera_permit", "No longer sent: read gate/senses: open says whether the robot may hear, and it may see too unless why is touched."),
   /** No longer sent: what a line led to is not told any more, and nothing replaces it. */
-  voice_decision: new Topic("voice/decision"),
+  voice_decision: new Topic("voice/decision", "No longer sent: what a line led to is not told any more, and nothing replaces it."),
   /** No longer sent: the times of an exchange are not told any more, and nothing replaces them. */
-  voice_exchange: new Topic("voice/exchange"),
+  voice_exchange: new Topic("voice/exchange", "No longer sent: the times of an exchange are not told any more, and nothing replaces them."),
   /** No longer sent: read robot/online to know whether the robot is online. */
-  voice_link: new Topic("voice/link"),
+  voice_link: new Topic("voice/link", "No longer sent: read robot/online to know whether the robot is online."),
   /** No longer sent: read voice/state, which says when the robot is speaking. */
-  voice_playout: new Topic("voice/playout"),
+  voice_playout: new Topic("voice/playout", "No longer sent: read voice/state, which says when the robot is speaking."),
   /** No longer sent: read privacy and muted in world/state. */
-  voice_privacy: new Topic("voice/privacy"),
+  voice_privacy: new Topic("voice/privacy", "No longer sent: read privacy and muted in world/state."),
   /** No longer sent: read voice/state, which says whether the robot is listening, thinking or speaking. */
-  voice_progress: new Topic("voice/progress"),
+  voice_progress: new Topic("voice/progress", "No longer sent: read voice/state, which says whether the robot is listening, thinking or speaking."),
   /** No longer sent: nothing on the robot sends it, and nothing replaces it. */
-  voice_remarked: new Topic("voice/remarked"),
+  voice_remarked: new Topic("voice/remarked", "No longer sent: nothing on the robot sends it, and nothing replaces it."),
   /** No longer sent: read voice/state, which says when the robot is speaking. */
-  voice_sound: new Topic("voice/sound"),
+  voice_sound: new Topic("voice/sound", "No longer sent: read voice/state, which says when the robot is speaking."),
   /** No longer sent: read voice/state, which says whether the robot is listening, thinking or speaking. */
-  voice_timing: new Topic("voice/timing"),
+  voice_timing: new Topic("voice/timing", "No longer sent: read voice/state, which says whether the robot is listening, thinking or speaking."),
   /** No longer sent: nothing says how a voice sounded, and nothing replaces it. */
-  voice_tone: new Topic("voice/tone"),
+  voice_tone: new Topic("voice/tone", "No longer sent: nothing says how a voice sounded, and nothing replaces it."),
   /** No longer sent: read voice/heard and voice/said, which have the words of each request. */
-  voice_turn: new Topic("voice/turn"),
+  voice_turn: new Topic("voice/turn", "No longer sent: read voice/heard and voice/said, which have the words of each request."),
   /** No longer sent: the voice's own counts are not told to programs. */
-  voice_turn_accounting: new Topic("voice/turn_accounting"),
+  voice_turn_accounting: new Topic("voice/turn_accounting", "No longer sent: the voice's own counts are not told to programs."),
   /** No longer sent: the robot's records of its turns are not told to programs any more. */
-  voice_turn_record: new Topic("voice/turn_record"),
+  voice_turn_record: new Topic("voice/turn_record", "No longer sent: the robot's records of its turns are not told to programs any more."),
   /** No longer sent: take the time from voice/heard to the first speaker/played after it. */
-  voice_turn_time: new Topic("voice/turn_time"),
+  voice_turn_time: new Topic("voice/turn_time", "No longer sent: take the time from voice/heard to the first speaker/played after it."),
 });
 
 export const services = Object.freeze({

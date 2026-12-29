@@ -63,9 +63,13 @@ import argparse
 import json
 import re
 import sys
-import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # before Python 3.11, where the developer kit's own tests run this too
+    import tomli as tomllib
 
 # Bus calls: method or path -> (kind, index of the name argument).
 TOPIC_CALLS = {

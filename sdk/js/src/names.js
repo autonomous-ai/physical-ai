@@ -4,14 +4,20 @@ import { theRobot } from "./client.js";
 import { CATALOG } from "./catalog.js";
 
 export class Topic {
-  constructor(name) {
+  #kept;
+
+  // `kept`: what is said of a released name that the catalog no longer lists.
+  constructor(name, kept) {
     this.name = name;
+    this.#kept = kept;
     Object.freeze(this);
   }
 
   /** What the reference says of this topic: summary, kind, fields, example. */
   get info() {
-    return CATALOG.topics[this.name];
+    const listed = CATALOG.topics[this.name];
+    if (listed !== undefined || this.#kept === undefined) return listed;
+    return { group: "", kind: "unknown", summary: this.#kept, type: "unknown", fields: [], example: null };
   }
 
   latest(options) {

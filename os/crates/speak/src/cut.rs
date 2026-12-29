@@ -22,12 +22,12 @@ impl Cut {
     }
 
     /// No more words come for now: what is left, if there is anything to say in it. It is a piece as any other, so what follows it
-    /// is no first one: behind "Done" the next sentence was cut after its third word.
+    /// is no first one: behind "Done" the next sentence was cut after its third word. Spaces alone stay held, as words may
+    /// still follow them and are counted after them.
     pub fn rest(&mut self) -> Option<String> {
-        let rest = std::mem::take(&mut self.pending);
-        let some = !rest.trim().is_empty();
+        let some = !self.pending.trim().is_empty();
         self.begun |= some;
-        some.then_some(rest)
+        some.then(|| std::mem::take(&mut self.pending))
     }
 
     /// Nobody brings the rest any more: what is left if it is a sentence, whole but for the space after it.

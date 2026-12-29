@@ -511,7 +511,12 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
 
   **A round of only acts, heights and stops (`act`, `set_pose`, `stop`) never waits**: asked twice,
   the body plays one again and nothing is set twice (on 23 Dec a look asked for by voice came 14 s late,
-  behind an 11 s line of room sound).
+  behind an 11 s line of room sound). **Nor does a look on the web (`web_search`)**: the answer says that
+  it looks, the same look asked again in the same words is that look (`Mind::looks_already`), and a
+  newer line already under way as it began that comes with words, a no or what they went on to say
+  ("I mean Hanoi"), lets it go before what it found is told, as for an answer's acts: that line has a look
+  of its own. A line begun after the look takes none of it back. On 29 Dec three of four look-ups on the test lamp waited
+  1.7 to 2.8 s on a newer line with no words before `pai-search` was asked.
 
   Still under way after 15 s (a television, a fan), they are asked, as a person speaking over the
   answer would have been heard long before. The voice reads an answer on past a line of room sound
@@ -593,7 +598,12 @@ A person's own service, which may refuse a second one, is sent it whole.
 `pai-cloud` says that the relay has one for the talk's model, the lamp's own model is asked there, on a
 connection of its own, which the warming opens too. When it gives no answer's head in 4 s, no
 connection, a 5xx, or a 401, 403 or 404, the same ask goes to the relay's own address. One that breaks
-off an answer it began loses that one. Either way it is left alone until the relay has been asked again. Only the relay's own address gives way: never the person's
+off an answer it began loses that one. **With no connection, or refused, it is left alone until the relay has been asked again,** as
+that is the server's own doing. **After an answer that stopped midway it keeps its place:** it had begun, so it is there. **After silence it is left only until it answers one:** the model behind both
+addresses may be the one that is silent. The next questions go to the relay's own address, and beside them the nearer one is asked
+the same, one at a time, as with the next model below; and if it has answered another question since the silent one was asked, nothing goes past
+it. Given up for up to ten minutes at each silence, it sent 91 of 100 questions the longer way for two hours, and each answer took about twice as long
+(29 Dec 2026, #13122). Only the relay's own address gives way: never the person's
 model, nor an address the settings pin elsewhere.
 It stands for one route, the talk's, whose address ends `/deepseek`: a model on another of the relay's routes, as our Qwen, is
 asked at its own address (`near::is_the_talks`). The check at the start goes where an ask goes, and names the model behind too.
@@ -602,13 +612,15 @@ asked at its own address (`near::is_the_talks`). The check at the start goes whe
 [door](../deploy/robots/lamp/models), stands behind the lamp's own. A question the lamp's own gives no answer to is asked of
 the next at once, the same messages and functions, with the next one's own name and fields: refused with any status, no
 connection, no head in 8 s (`FIRST_WITHIN`), or broken off before a word of it was handed on. An answer already begun is
-never asked again. After silence the next question goes to the lamp's own first. **A refusal is kept**: one that says that the
+never asked again. **A refusal is kept**: one that says that the
 lamp may not ask at all or not now (401, 402, 403, 404, 5xx), and not what was wrong with this question. A 429 isn't kept, as it
 may be the usage limit. The questions after
 it go past that model at once, the talk's and the judge's, and beside them it is asked the same, one at a time, until it takes
 one; then the next question is its own again. On the lamp it had been asked 352 times in twelve minutes of an outage, about
-0.3 s each and three to four of them an answer (27 Dec 2026). There is no clock in it and no count. With no other model there it
-is asked each time. One refusal stays as it is,
+0.3 s each and three to four of them an answer (27 Dec 2026). **So is silence**, no connection or no head in 8 s, unless it
+has had a word on another question since this one was asked: then one question was lost, and it is there. Until then each question
+waited anew: 83 in under four minutes, 8 s each, as the network went (29 Dec 2026). There is no clock in it and no count that
+decides. With no other model there it is asked each time. One refusal stays as it is,
 the usage limit (`usage_limit`), which the person is told. The judge asked on the talk's model (`--judge talk`) is asked
 alone: when that gives no answer the judge's own model is asked at once, in the words counted for that one
 ([call.md](call.md)). What is different with a model stands in its line of the door (`door::Manner`), and no
@@ -627,8 +639,8 @@ to do, a newer line, not in time (3 s), or that there was none, and why.
 
 **Who wants not to be heard** (`unheard.rs`): "Stop listening for a while, this is private." Left to the talk, the lamp said "Okay. Ears
 shut." and stayed awake. So a question of its own goes beside the talk's request, of the person's words alone (`unheard.md`, on the model that
-thinks first alone): do they want the lamp not to hear them from now on? Nobody waits for
-it. With a yes before the talk's first word the mind itself calls `go_to_sleep`, lets the answer begun meanwhile go, and the talk answers from
+thinks first alone): do they want the lamp not to hear them from now on? In a line called by its name it goes out as the answer is begun, in any other once the
+line is known to be the lamp's. Nobody waits for it. With a yes before the talk's first word the mind itself calls `go_to_sleep`, lets the answer begun meanwhile go, and the talk answers from
 what the call gave back. With a later yes the lamp sleeps once that answer is over, whatever it said, and what they say until then counts as after
 any wish to sleep ("no, stay with us"). Behind the mind's own call the answer isn't looked back at, and what a look already on its way finds waits
 for the question and is let go with a yes: after "Mute your microphone" it had muted the speaker, for when the lamp is awake again. With no yes or no within 3 s nothing is done, and the talk may still say that it doesn't hear while it
@@ -746,6 +758,12 @@ While the model is asked, the talker's first ask of its own model goes out too (
 the person no second wait. That ask is made of what it would be made of after the yes, and it only reads: nothing is
 said, done, kept or written in the day's record, and work that waits for a yes still waits. A yes goes on from what
 the model has written by then.
+
+**Only where the lamp may well be meant** (`Call::may_be_meant`): a talk with it is open, its name was heard in the line, or nearly, or the line is
+known to be the lamp's. Out of nothing, with no name in it, a line is asked first whom it is for, and its answer is begun with the yes, at the pause
+or at its end, together with whether they have finished. Among people nine in ten answers begun ahead were for somebody else and thrown away, 3,028 in four
+hours of a morning, each one paid for (#13122, 29 Dec); of the lamp's own lines 16 in those hours had neither a name nor an open talk, and wait 0.4 s
+longer. Where the world can't say whether a talk is open, it is begun ahead as before. One that was begun, and then they said more, is begun anew.
 
 **Begun over the answer before it** (contract [0.405](contract/0.405.md)): the voice stands still while somebody speaks, and tells how
 much of that answer was heard only once their line is settled. So the talk begun at the pause is told it from where the voice stands
@@ -883,9 +901,12 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
   asked in (`found`, 0.239), and the turn's record names that line (`answers`). Memory answers nobody while it
   forgets, so the note is told on a thread of its own and stays till memory has taken it: a due timer never waits
   behind it. One whose look-up began before a forget goes, as what was forgotten may stand in what was found.
-- **Let go:** by a person's stop, a mute or a forget since the line, or when nobody is there any more and the lamp doesn't
-  know who asked: nobody could say whether whoever comes next is that person.
-  After any of the first three no other look goes out either, also when the model was still writing.
+- **Let go:** by a person's stop, a mute or a forget since the line, a newer line already under way as the look began that
+  comes with words, a no or what they went on to say ("what's the weather?", "in Hamburg"): it stands in that answer's place, as for the
+  answer's acts, only that the look no longer waits on it before it begins (`looks_in_place_of`; a line begun after the look takes none
+  of it back), or when nobody is there any more
+  and the lamp doesn't know who asked: nobody could say whether whoever comes next is that person.
+  After any of the first four no other look goes out either, also when the model was still writing.
 - **Said once:** the thinking may know the answer by itself and say it while the web is asked. What was found
   waits until the voice has said that, or let go of it. Its turn is told what the lamp has said since the
   question, as far as they heard it, and may leave it at that (`[quiet]`). Cut short before the answer, it is

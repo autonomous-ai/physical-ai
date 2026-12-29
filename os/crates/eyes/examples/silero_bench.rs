@@ -1,5 +1,5 @@
 //! Silero VAD's cost a window, under tract (pai-eyes until now) against the
-//! network computed here (`pai_silero::network`), on the same pinned file, for
+//! network computed here (`own_speech::silero`), on the same pinned file, for
 //! a lamp micro-bench: `silero_bench MODEL [SECONDS]`. The signal is made up
 //! here (tones in noise, the same every run): no sound is read or kept.
 //!

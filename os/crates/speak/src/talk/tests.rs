@@ -185,6 +185,25 @@ fn words_whole_for_now_are_said_before_the_talk_ends() {
 }
 
 /// Words come as they are written: it is quiet between them, and it isn't over.
+/// A blank line stands before the look back, and what comes after it has a mark: its place is counted over all that was written.
+#[test]
+fn a_mark_behind_a_blank_line_keeps_its_place() {
+    let mut scene = Scene::new();
+    scene.talk.take(piece(1, "Done.\n\n", None)).unwrap();
+    let whole = TalkPiece {
+        whole_so_far: true,
+        ..piece(2, "", None)
+    };
+    scene.talk.take(whole).unwrap();
+    let marked = TalkPiece {
+        marks: vec![mark("m-1", 7, Some("happy"))],
+        ..piece(3, "It is on.", WHOLE)
+    };
+    scene.talk.take(marked).unwrap();
+    scene.ask();
+    assert_eq!(scene.all.concat(), "Done.\n\n[happy] It is on.");
+}
+
 #[test]
 fn a_talk_still_being_written_is_not_over() {
     let mut scene = Scene::new();

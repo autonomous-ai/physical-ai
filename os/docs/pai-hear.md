@@ -60,11 +60,7 @@ not decide who should answer or whether to stop the speaker.
 
 ## How a line goes
 
-1. **It begins** when the echo canceller's own speech detector hears somebody and Silero VAD doesn't rule it out within the same 300 ms,
-   and takes those 300 ms along. It **goes on** while both hear speech. The first takes nearly every piece of music for a voice. Silero,
-   which `pai-eyes` reads too (`crates/silero`, `models/speech/SOURCE.md`), hears a voice 0.2 s longer than it lasts, as long as it rings on
-   in the room, and is never sure of a short word that comes out of the quiet. Without Silero's file the first one decides alone.
-   Counted: `tools/brain-counts/when-speech-begins`.
+1. **It begins** when the speech detector hears speech, and takes the 300 ms before that along.
 2. **Speech to text** gets the sound as it comes. The room's lines go to Parakeet, a talk's lines to Nova, from their
    first sound, on a connection kept open while the talk is (the product owner's split; `world/state`'s
    `conversation_open` as the line begins). A room's line that is called is read again whole by Nova (contract 0.265).
@@ -127,7 +123,7 @@ Then the line is open since before the call and grows quiet for nobody, so no pa
    which the mind says that it isn't the end, or that others follow. Until 29 December only the second did, and a call into
    talk that was under way already isn't told so: nobody was asked any more, until all of them were silent.
 2. **The mind is asked whose words they are** (`hearing/line` with `since_name`), one question at
-   a time. It sees the words before and after the name, the name's approximate position and
+   a time. Words that come while it is asked are asked about with its answer, though nothing comes after them. It sees the words before and after the name, the name's approximate position and
    whatever is known of the first and latest voice compared to the caller's ([0.412](contract/0.412.md)).
    **Where nobody can read the others,** no words follow the caller's. Then they are cut out once the mind says that they have finished
    and somebody has spoken behind them for longer than the longest word of the line, with Nova listening and no word heard.
@@ -169,6 +165,15 @@ known better (`voices`), it is a line like any, and the answer waits for it agai
 the mind says whether they have finished, and also when somebody else has spoken on after them (`others_follow`, contract
 [0.450](contract/0.450.md)). From then on it goes as above, also when the voice has spoken on before that answer came. Where
 one person speaks alone, nothing more is heard or asked.
+
+The mind says that only of a line which is the lamp's, so it holds without a name that was heard, too: a line stood open for 47 s for
+want of one (29 Dec). The name's place is then where it stands in the words, as a reader wrote it; one that is heard later in the line takes
+its place. Where it is in neither, nothing says where the caller began, and nothing is cut out: asked without a name, the model had 5 of 40
+requests right (#13122). Known to be for somebody else after all (`to_others`), such a line is left whole.
+
+Whose words are whose needn't be asked where the caller had paused before the others began: the mind then says `yes` for that earlier pause, and
+the line is over there, with what was heard up to it (0.450). That holds only of a line that opens with the call. What the caller says behind that
+pause, before the others, goes with the others' words.
 
 **Called more than once in one line,** each call is cut out in its turn, the first one first. If by words that reach past the
 next call the first one asked for nothing whole, the next one is asked about.
@@ -316,7 +321,7 @@ what the system had already taken of that one request may still go out.
 
 | Part | Source |
 |---|---|
-| Speech detection | [`speech.rs`](../crates/hear/src/speech.rs) uses `sonora-agc2` and, when its model is available, Silero VAD. |
+| Speech detection | `sonora-agc2`, in [turn handling](../crates/hear/src/turn.rs) |
 | End of turn | [Turn handling](../crates/hear/src/turn.rs), `pai-turn-end-wire` and the `pai-turn-end` worker |
 | Streaming and whole-line recognition | [Stream](../crates/hear/src/stream.rs) and [whole line](../crates/hear/src/whole.rs) |
 | Speaker comparison | [Requests](../crates/hear/src/somebody.rs) and [service](../crates/same-voice/src/whose.rs) |

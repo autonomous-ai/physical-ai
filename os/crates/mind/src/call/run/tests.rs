@@ -1342,7 +1342,47 @@ async fn a_stop_over_a_line_of_its_own_is_one_until_that_line_is_over() {
     assert!(after.over.is_empty());
 }
 
-/// The talker's model has the line while the other one still thinks whom it was said to.
+/// Out of nothing, with no talk open and no name in it, a line is for somebody else nine times in ten: no answer is begun to it, at its pause
+/// or at its end. Is it for the lamp all the same, the answer begins with the yes, at the pause as ever, and once. Called by its name it is begun
+/// at once, before anybody has said whom it is for.
+#[tokio::test]
+async fn an_answer_is_begun_ahead_only_where_the_lamp_may_be_meant() {
+    for (name, words, word, after_ms, asks) in [
+        ("ahead-person", "what time is it?", "person", 0, 0),
+        ("ahead-lamp", "what time is it?", "lamp", 400, 1),
+        ("ahead-named", "Hey Lamp, what time is it?", "lamp", 0, 1),
+    ] {
+        let model = Arc::new(AtAPause {
+            to_whom: Scripted::new(vec![
+                Turn::says(&[&word[..2], &word[2..]])
+                    .every(Duration::from_millis(200));
+                2
+            ]),
+            finished: Scripted::new(vec![Turn::says(&["done"])]),
+        });
+        let talker = Scripted::new(vec![Turn::says(&["Half past nine."]); 2]);
+        let mut lamp = Lamp::with_talker(name, Some(model.clone()), Some(talker.clone()));
+        let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+        lamp.room();
+        let began = Instant::now();
+        let until_us = pause_with(&mut lamp, "l-1", None, words);
+        if asks > 0 {
+            talk_begun(&talker).await;
+            let took = began.elapsed();
+            assert!(took >= Duration::from_millis(after_ms), "{name}: {took:?}");
+        }
+        wait_for_pause(&mut pauses, until_us).await;
+        let over = json!({"line": "l-1", "final": true, "called": {"open": false, "why": null},
+            "who": null, "start_us": until_us - 900_000, "words": words});
+        lamp.lines.publish_json(monotonic_us(), &over).unwrap();
+        let open = lamp.settled("l-1").await.called.open;
+        assert_eq!(open, asks > 0, "{name}");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(talker.asked().len(), asks, "{name}");
+    }
+}
+
+/// The talker's model has the line while the other one still thinks whom it was said to, where a talk with the lamp is open.
 #[tokio::test]
 async fn the_talk_begins_beside_the_question() {
     let question = Scripted::new(vec![
@@ -1350,7 +1390,7 @@ async fn the_talk_begins_beside_the_question() {
     ]);
     let talker = Scripted::new(vec![Turn::says(&["Here you go."])]);
     let mut lamp = Lamp::with_talker("beside", Some(question.clone()), Some(talker.clone()));
-    lamp.room();
+    lamp.room_in_a_talk(None, true);
     lamp.says("l-1", "Can you pass me that?");
     talk_begun(&talker).await;
     let called = lamp.settled("l-1").await.called;
@@ -1521,7 +1561,7 @@ async fn a_mute_ends_the_question_and_the_talk_beside_it() {
         speech.publish_json(at, &may).unwrap();
     };
     say(true);
-    lamp.room();
+    lamp.room_in_a_talk(None, true);
     lamp.says("l-1", "Where are my keys?");
     talk_begun(&talker).await;
     let muted = Instant::now();
@@ -1851,6 +1891,35 @@ async fn other_words_of_a_line_that_is_settled_are_asked_about_before_they_are_a
         assert_eq!(lamp.mind.as_ref().unwrap().readings_waiting(), (0, 0));
         lamp.stop.store(true, Ordering::Relaxed);
         answering.join().unwrap().unwrap();
+    }
+}
+
+/// The better reading is there before the talk has the line, as it has it from the very verdict the reading is handed on with: 34 of
+/// 60 plays had it so, and their last verdict said that the line was the lamp's (29 Dec, #13122). It says what the talk will make of
+/// it: no line where the model alone had called and no word was read, and a call still where the reading failed or they are in need.
+#[tokio::test]
+async fn a_reading_that_is_there_before_the_talk_has_the_line_lets_it_go_too() {
+    for (n, (first, again, open)) in [
+        ("What time is it?", "none", false),
+        ("What time is it?", "not_read", true),
+        ("I want to die.", "none", true),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let model = Scripted::new(vec![Turn::says(&["lamp"]); 2]);
+        let talker = Scripted::new(vec![Turn::says(&["Ten."]); 4]);
+        let mut lamp = Lamp::with_talker(&format!("before{n}"), Some(model), Some(talker));
+        lamp.room();
+        lamp.reads("l-1", Some(first), Some("coming"));
+        assert!(lamp.settled("l-1").await.called.open, "{first}");
+        // Nobody reads the verdicts for the talk here, so it never has the line.
+        let last = lamp.read_until_had("l-1", None, again).await;
+        assert_eq!(lamp.mind.as_ref().unwrap().readings_waiting(), (0, 1));
+        assert_eq!(last.called.open, open, "{first} {again}");
+        let to = (!open).then_some(pai_msgs::SaidTo::NotKnown);
+        assert_eq!(last.said_to, to, "{first} {again}");
+        lamp.stop.store(true, Ordering::Relaxed);
     }
 }
 
@@ -2358,6 +2427,258 @@ async fn at_a_pause_the_voice_is_told_that_others_spoke_on() {
     // Everybody is quiet now: it is over all the same.
     let over = over.await.unwrap();
     assert_eq!((over.finished, over.others_follow), (Finished::Yes, false));
+}
+
+/// Says of words with "asleep" in them that they are another's. Of the first one's own: "middle" and "wait", until `whole`.
+#[derive(Default)]
+struct TalksOn {
+    whole: Arc<AtomicBool>,
+    /// What it was told each time, and whether by the question that says that it said "middle".
+    told: std::sync::Mutex<Vec<(String, bool)>>,
+    slow: bool,
+    /// How long each half of its word takes of others' words, if longer.
+    others_ms: u64,
+    /// It has no word for its own longer question.
+    fails: bool,
+}
+
+impl Model for TalksOn {
+    fn ask(&self, ask: crate::model::Ask) -> tokio::sync::mpsc::Receiver<crate::model::Piece> {
+        use crate::for_me::{AT_A_LONGER_PAUSE, AT_A_PAUSE};
+        let asks = |question: &str| ask.messages[0]["content"] == question.trim_end();
+        let longer = asks(AT_A_LONGER_PAUSE);
+        if !longer && !asks(AT_A_PAUSE) {
+            return Scripted::new(vec![Turn::says(&["lamp"])]).ask(ask);
+        }
+        let words = ask.messages[1]["content"].to_string();
+        self.told.lock().unwrap().push((words.clone(), longer));
+        let word = match (words.contains("asleep"), longer) {
+            (true, false) => "another",
+            (true, true) => "wait",
+            (false, true) if self.fails => "hm",
+            _ if self.whole.load(Ordering::SeqCst) => "done",
+            (false, true) => "wait",
+            (false, false) => "middle",
+        };
+        // Its first answer comes only once somebody else has spoken on.
+        let every = Duration::from_millis(match words.contains("asleep") {
+            true => self.others_ms.max(60),
+            false if self.slow => 400,
+            false => 10,
+        });
+        Scripted::new(vec![Turn::says(&[&word[..2], &word[2..]]).every(every)]).ask(ask)
+    }
+}
+
+/// They ask, and pause; others speak on in the same line, and it is said that they do. From then on their own words are what is judged,
+/// by their own silence, and never the others' half a sentence: of that nobody had said that it was in the middle. Asked about all of
+/// it, a model said "no" 23 times while they waited 19.7 s for an answer (the lamp, 29 Dec, 18:00:53). Whose pause it was is known by
+/// the words, however soon the others pause again, before the judge has said anything or behind it.
+#[tokio::test]
+async fn once_others_speak_on_the_first_ones_own_words_are_judged() {
+    let ms = Duration::from_millis;
+    for (name, slow, before_ms) in [
+        // Asked while the others spoke already; or known to be whole only once it is asked again.
+        ("own-late", true, 0),
+        ("own-again", false, 0),
+        // The others pause a second time before anybody has said of the first that it was theirs.
+        ("own-twice", false, 40),
+    ] {
+        let model = Arc::new(TalksOn {
+            slow,
+            ..Default::default()
+        });
+        model.whole.store(slow, Ordering::SeqCst);
+        let mut lamp = Lamp::new(name, Some(model.clone()));
+        let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+        lamp.room();
+        let theirs_us = pause_with(&mut lamp, "l-1", None, "Hey Lamp, what time is it?");
+        if !slow {
+            wait_for_pause(&mut pauses, theirs_us).await;
+        }
+        tokio::time::sleep(ms(100)).await;
+        let on = "Hey Lamp, what time is it? No, I fell asleep";
+        let mut others_us = vec![pause_with(&mut lamp, "l-1", None, on)];
+        if before_ms > 0 {
+            tokio::time::sleep(ms(before_ms)).await;
+            let more = format!("{on} after the first half");
+            others_us.push(pause_with(&mut lamp, "l-1", None, &more));
+        }
+        let (by, mut said) = (Instant::now() + Duration::from_secs(10), Vec::new());
+        let done = |said: &CallPause| said.finished == Finished::Yes;
+        let mut follows = false;
+        while !said.iter().any(done) {
+            assert!(Instant::now() < by, "{name}: {said:?}");
+            said.extend(answer(&mut pauses));
+            if !follows && said.iter().any(|said: &CallPause| said.others_follow) {
+                follows = true;
+                // They pause again behind it, twice in a row: it stays whose the words before the others were.
+                for more in ["and the score", "and the score was"] {
+                    let more = format!("{on} after the first half {more}");
+                    others_us.push(pause_with(&mut lamp, "l-1", None, &more));
+                    tokio::time::sleep(ms(5)).await;
+                }
+                model.whole.store(true, Ordering::SeqCst);
+            }
+            tokio::time::sleep(ms(2)).await;
+        }
+        let follow = said.iter().find(|said| said.others_follow).unwrap();
+        assert!(others_us.contains(&follow.until_us), "{name}");
+        let done = said.iter().find(|said| done(said)).unwrap();
+        assert_eq!(done.until_us, theirs_us, "{name}: they were done there");
+        let told = model.told.lock().unwrap();
+        let wrong = |told: &&(String, bool)| told.0.contains("asleep") && told.1;
+        // Behind it the line is judged as ever, until the ear has ended it there.
+        let last = told.iter().rposition(|told| !told.0.contains("asleep"));
+        let wrong = told[..last.unwrap()].iter().filter(wrong).count();
+        assert_eq!(
+            wrong, 0,
+            "{name}: told to be in the middle of others' words"
+        );
+    }
+}
+
+/// Whoever talks on makes pauses too, and one can come before the model has said a word of the one before it. The last pause of whoever
+/// called is still their own, and not that of the others.
+#[tokio::test]
+async fn others_who_pause_twice_before_an_answer_leave_the_first_ones_words_alone() {
+    // How many of the others' pauses the model has answered before two come at once.
+    for (name, answered) in [("own-one-by-one", 3), ("own-known", 1), ("own-at-once", 0)] {
+        let model = Arc::new(TalksOn::default());
+        let mut lamp = Lamp::new(name, Some(model.clone()));
+        let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+        lamp.room();
+        let mut on = "Hey Lamp, what time is it?".to_owned();
+        let theirs_us = pause_with(&mut lamp, "l-1", None, &on);
+        wait_for_pause(&mut pauses, theirs_us).await;
+        for (n, more) in [
+            " No, I fell asleep after",
+            " the film last",
+            " night and then",
+        ]
+        .iter()
+        .enumerate()
+        {
+            on += more;
+            pause_with(&mut lamp, "l-1", None, &on);
+            if n < answered {
+                wait_for_pause(&mut pauses, theirs_us).await;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        model.whole.store(true, Ordering::SeqCst);
+        let (by, mut done_us) = (Instant::now() + Duration::from_secs(5), None);
+        while done_us.is_none() && Instant::now() < by {
+            let done = |said: &CallPause| said.finished == Finished::Yes;
+            done_us = answer(&mut pauses).filter(done).map(|said| said.until_us);
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+        assert_eq!(done_us, Some(theirs_us), "{name}: they had finished there");
+    }
+}
+
+/// The ear can end the line at the asker's own pause only where the line opens with its name. Where it couldn't, the line is still open once
+/// all are silent: the newest words are asked about again, or a "no" holds it for two minutes. Also one that is the lamp's by its words
+/// alone has its own pause asked about to the end.
+#[tokio::test]
+async fn once_their_own_pause_is_done_a_line_still_open_is_asked_about_again() {
+    for (name, theirs) in [
+        ("still-named", "Hey Lamp, what's the weather like tomorrow?"),
+        ("still-unnamed", "And what's the weather like tomorrow?"),
+    ] {
+        let model = Arc::new(TalksOn::default());
+        let mut lamp = Lamp::new(name, Some(model.clone()));
+        let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+        lamp.room();
+        let theirs_us = pause_with(&mut lamp, "l-1", None, theirs);
+        wait_for_pause(&mut pauses, theirs_us).await;
+        let on = format!("{theirs} No, I fell asleep after the");
+        pause_with(&mut lamp, "l-1", None, &on);
+        model.whole.store(true, Ordering::SeqCst);
+        let by = Instant::now() + Duration::from_secs(3);
+        let is_done =
+            |said: CallPause| (said.finished, said.until_us) == (Finished::Yes, theirs_us);
+        let (mut done, mut after) = (false, 0);
+        let asked = || {
+            let told = model.told.lock().unwrap();
+            told.iter().filter(|told| told.0.contains("asleep")).count()
+        };
+        while Instant::now() < by {
+            if !done && answer(&mut pauses).is_some_and(is_done) {
+                (done, after) = (true, asked());
+            }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+        assert!(
+            done,
+            "{name}: they had finished there, and nobody was asked"
+        );
+        assert!(
+            asked() > after,
+            "{name}: nobody asks about the open line any more"
+        );
+    }
+}
+
+/// Others who pause sooner than the model answers: each "another" comes a pause too late for the newest words, and is true all the same of
+/// those it was said of. Dropped, nobody ever knew that others had spoken on (Touch's play on #13122, 29 Dec).
+#[tokio::test]
+async fn others_quicker_than_the_model_are_known_all_the_same() {
+    let model = Arc::new(TalksOn {
+        others_ms: 250,
+        ..Default::default()
+    });
+    let mut lamp = Lamp::new("own-quick", Some(model.clone()));
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    lamp.room();
+    let theirs_us = pause_with(&mut lamp, "l-1", None, "Hey Lamp, what time is it?");
+    wait_for_pause(&mut pauses, theirs_us).await;
+    let mut said: Vec<CallPause> = Vec::new();
+    let mut words = "Hey Lamp, what time is it? No, I fell asleep".to_owned();
+    pause_with(&mut lamp, "l-1", None, &words);
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    model.whole.store(true, Ordering::SeqCst);
+    // They never pause for long enough for an answer.
+    for _ in 0..40 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        said.extend(std::iter::from_fn(|| answer(&mut pauses)));
+        if said.iter().any(|said| said.finished == Finished::Yes) {
+            break;
+        }
+        words.push_str(" again");
+        pause_with(&mut lamp, "l-1", None, &words);
+    }
+    let done = said.iter().find(|said| said.finished == Finished::Yes);
+    let done = done.unwrap_or_else(|| panic!("{said:?}"));
+    assert_eq!(done.until_us, theirs_us);
+    assert!(said.iter().any(|said| said.others_follow), "{said:?}");
+}
+
+/// Nobody can say whether they had finished with their own words: that is said of the pause the line is in, so how it sounded decides and
+/// it doesn't stay open.
+#[tokio::test]
+async fn where_nobody_can_say_it_of_their_own_words_the_line_does_not_stay_open() {
+    let model = Arc::new(TalksOn {
+        fails: true,
+        ..Default::default()
+    });
+    let mut lamp = Lamp::new("own-fails", Some(model));
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    lamp.room();
+    let theirs_us = pause_with(&mut lamp, "l-1", None, "Hey Lamp, what time is it?");
+    wait_for_pause(&mut pauses, theirs_us).await;
+    let on = "Hey Lamp, what time is it? No, I fell asleep";
+    let others_us = pause_with(&mut lamp, "l-1", None, on);
+    let by = Instant::now() + Duration::from_secs(10);
+    let mut said: Vec<CallPause> = Vec::new();
+    let known =
+        |said: &CallPause| said.finished == Finished::NotKnown && said.until_us == others_us;
+    while !said.iter().any(known) {
+        assert!(Instant::now() < by, "{said:?}");
+        said.extend(answer(&mut pauses));
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    assert!(said.iter().any(|said| said.others_follow));
 }
 
 /// The model takes longer than a pause may last by its sound: until its answer is there the mind says that it is asking,

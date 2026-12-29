@@ -2304,17 +2304,19 @@ impl Mind {
     pub async fn hear(&self, line: Line, out: mpsc::Sender<String>) -> Heard {
         // Before this line supersedes the answer it tells of.
         self.held.told_unheard(line.cut.as_ref());
-        let turn = self.supersede(repair::takes_back(&line.words));
+        let turn = self.supersede(line.start_us, repair::takes_back(&line.words));
         self.hear_as(turn, new_id("d"), line, out, None, None).await
     }
 
     /// Publish a retraction before waking an earlier answer. The spoken
     /// line may still be waiting for the earlier one to leave the floor.
-    fn supersede(&self, takes_back: bool) -> u64 {
+    /// `start_us`: when the line began; `takes_back`: whether its words take back the answer before it.
+    fn supersede(&self, start_us: u64, takes_back: bool) -> u64 {
         let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
         if takes_back {
             self.said_no.fetch_max(turn, Ordering::SeqCst);
         }
+        self.looks_in_place_of(turn, start_us);
         self.turned.notify_waiters();
         turn
     }
@@ -3879,7 +3881,10 @@ impl Mind {
         // the answer nothing, and a person's repeat ("set a timer" twice) still sets one.
         // A round of only moves and heights doesn't wait: asked twice, the body plays one again,
         // and nothing is set twice (the main test lamp, 23 Dec 16:12: a look asked for came 14 s
-        // late, behind an 11 s line of room sound).
+        // late, behind an 11 s line of room sound). Nor does a look on the web: the answer says that
+        // it looks, the same look asked again is that look ([`Mind::looks_already`]), and a newer line under way that
+        // comes with words lets it go ([`Mind::ended_by_them`]); three of four look-ups waited 1.7 to 2.8 s on
+        // a newer line with no words before `pai-search` was asked (Nova, 29 Dec).
         // A stop goes before that wait and before all that is asked beside it, wherever the model put
         // it. A newer line, or the voice letting this answer go, doesn't keep it: it ends only what
         // was asked before its own line ended (contract 0.122). Taken back by a newer line, or in a
@@ -3893,7 +3898,7 @@ impl Mind {
                 stop(self.actors.clone(), asked, answer.ask_id(at)).await
             }
         };
-        if calls.iter().any(|call| !acts::is_harmless_twice(call)) {
+        if (calls.iter()).any(|call| !acts::is_harmless_twice(call) && call.name != search::NAME) {
             self.wait_on_newer_lines(turn, line, answer, false).await;
         }
         let mut results = Vec::new();
@@ -4035,7 +4040,7 @@ impl Mind {
             }
             if call.name == search::NAME {
                 let heard = answer.text[answer.told..].to_owned();
-                let result = self.web_search(line, call, &heard).await;
+                let result = self.web_search((turn, line), call, &heard).await;
                 answer.lookup_started |= result["ok"] == true;
                 results.push(result);
                 continue;
@@ -5790,9 +5795,9 @@ impl Mind {
     /// A `web_search` the model called: begun, and told when it is there ([`looked`]). A read, not an
     /// act: nothing joins the decision's acts.
     /// `heard`: what they have heard with the call.
-    async fn web_search(&self, line: &Line, call: &Call, heard: &str) -> Value {
+    async fn web_search(&self, (turn, line): (u64, &Line), call: &Call, heard: &str) -> Value {
         match search::query_of(&call.args) {
-            Some(query) => self.look_up(line, query, heard).await,
+            Some(query) => self.look_up((turn, line), query, heard).await,
             None => serde_json::json!({"ok": false, "why": search::why::NO_QUERY}),
         }
     }
