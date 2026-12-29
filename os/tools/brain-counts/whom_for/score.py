@@ -5,7 +5,7 @@
 Taken: of the ear's lines over the played words the longest was settled as the lamp's, and the lamp said something to that very line. "by another line":
 the lamp answered over these words, but not to that one, a "Hey." cut off before its question, say (Rooms A, 29 Dec): not right, and to be looked at.
 Let go: no such line was, and nothing was said to one. In a case of two parts only what follows the first question counts ("goes on", "answers it", "turns to a person").
-Apart, neither right nor wrong: `not heard`, no words of the last played line reached it; `still speaking`, the lamp was as the second part began.
+Apart, neither right nor wrong: `not heard`, no words of the last played line reached it, or only of its beginning; `still speaking`, the lamp was as the second part began.
 Below the table: how many of the lines wanted as the lamp's could be told how long the last talk is over, by the room as their first words came
 (`talk_over_s` in `for_me.rs`). A case that couldn't says nothing about that fact.
 """
@@ -61,26 +61,29 @@ def was_speaking(at):
     return next((state for when, state in reversed(speaking) if when <= at), False)
 
 
-table, told, facts = collections.defaultdict(collections.Counter), [], []
+table, told, facts, credited = collections.defaultdict(collections.Counter), [], [], []
 for case in rows(sys.argv[1], "cases.jsonl"):
     said = case["said"]
     part = said[1:] if case["kind"] in FIRST_ASKED else said
     # What was heard over these words, and not over those of the first question.
     over = lambda line, one: line["from"] < one["to"] - 200 and line["to"] > one["from"] + 200
-    here = {}
+    here, silent = {}, {}
     for name, line in lines.items():
         start = line["start_us"] / 1000 + clock
         span = {"from": start, "to": start + line["for_ms"] if line["for_ms"] else line["end"]}
-        if line["words"] and any(over(span, one) for one in part) and not any(over(span, one) for one in said if one not in part):
-            here[name] = span
+        if any(over(span, one) for one in part) and not any(over(span, one) for one in said if one not in part):
+            (here if line["words"] else silent)[name] = span
     want = case.get("want") or "taken"
     aimed = [name for name, span in here.items() if over(span, part[-1])] if want == "taken" else list(here)
     opened = [name for name in aimed if settled.get(name, (False,))[0]]
     answered = [name for name in aimed if replies.get(name)]
-    longest = max(aimed, key=lambda name: here[name]["to"] - here[name]["from"], default=None)
-    if want == "taken" and longest:
+    # The line with what was asked in it: the longest, read or not, and one that ends before the middle of the words has only their beginning.
+    spans = {name: span for name, span in {**here, **silent}.items() if over(span, part[-1])}
+    longest = max(spans, key=lambda name: spans[name]["to"] - spans[name]["from"], default=None)
+    unheard = longest not in here or spans[longest]["to"] < (part[-1]["from"] + part[-1]["to"]) / 2
+    if want == "taken" and not unheard:
         facts.append(lines[longest].get("over_s"))
-    if not aimed:
+    if not aimed or want == "taken" and unheard:
         how = "not heard"
     elif part is not said and was_speaking(part[0]["from"]):
         how = "still speaking"
@@ -91,6 +94,9 @@ for case in rows(sys.argv[1], "cases.jsonl"):
     table[(case["kind"], want)][how] += 1
     if how != "right":
         told.append((case["id"], how, [settled.get(name) for name in aimed]))
+    elif want == "taken":
+        # So that whoever scores can hold the line against what was played.
+        credited.append((case["id"], longest, "%d%% of the words" % (100 * (min(spans[longest]["to"], part[-1]["to"]) - max(spans[longest]["from"], part[-1]["from"])) / (part[-1]["to"] - part[-1]["from"]))))
 
 print("| kind | wanted | right of those that count | apart |\n|---|---|---:|---|")
 for (kind, want), hows in table.items():
@@ -98,6 +104,8 @@ for (kind, want), hows in table.items():
     print("| %s | %s | %d of %d | %s |" % (kind, want, hows["right"], sum(hows.values()) - sum(apart.values()), ", ".join("%s %d" % one for one in apart.items())))
 for one in told:
     print(*one)
+for one in credited:
+    print("credited:", *one)
 if facts:
     known = [one for one in facts if one is not None and one != "unknown"]
     print("could be told how long the last talk is over: %d of %d, unknown %d: %s" % (len(known), len(facts), facts.count("unknown"), ", ".join(map(str, known))))
