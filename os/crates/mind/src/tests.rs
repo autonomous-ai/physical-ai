@@ -2505,6 +2505,65 @@ fn a_day_told_in_part_says_so() {
     );
 }
 
+/// Told by time, the line memory found best for the words is told so: the few best by its `rank` say
+/// "closest", wherever they stand by time, and a recall with no rank says it of none.
+#[test]
+fn the_lines_memory_found_closest_say_so_wherever_they_stand_by_time() {
+    use bus_door::Recalling::{ForAMoment, ForTheLine, ThinkingBack};
+    let said = |id: u64, rank: Option<u64>| {
+        let mut one = json!({"kind": "exchange", "id": id, "heard": format!("line {id}")});
+        if let Some(rank) = rank {
+            one["rank"] = rank.into();
+        }
+        one
+    };
+    let ranks = [6, 5, 1, 4, 2, 3, 7];
+    let entries: Vec<Value> = (ranks.iter().enumerate())
+        .map(|(at, rank)| said(at as u64 + 1, Some(*rank)))
+        .collect();
+    let reply = json!({ "entries": entries });
+    for why in [ForTheLine, ForAMoment, ThinkingBack] {
+        let lines = bus_door::recalled_lines(&reply, None, why);
+        let closest: Vec<bool> = lines
+            .iter()
+            .map(|line| line.contains(bus_door::CLOSEST_MARK))
+            .collect();
+        let expected: Vec<bool> = ranks
+            .iter()
+            .map(|rank| *rank <= bus_door::CLOSEST)
+            .collect();
+        assert_eq!(closest, expected, "{why:?} {lines:?}");
+    }
+    let unranked = json!({"entries": [said(1, None), said(2, None)]});
+    let lines = bus_door::recalled_lines(&unranked, None, ForTheLine);
+    assert!(
+        !lines
+            .iter()
+            .any(|line| line.contains(bus_door::CLOSEST_MARK)),
+        "{lines:?}"
+    );
+    // The mark stands with the line's own words, before what is said of them.
+    let answered = json!({"entries": [
+        {"kind": "exchange", "id": 1, "heard": "line 1", "said": "ok", "rank": 1},
+        {"kind": "kept", "id": 2, "text": "a thing", "rank": 2}
+    ]});
+    let lines = bus_door::recalled_lines(&answered, None, ForTheLine);
+    assert!(
+        lines[0].ends_with(&format!(
+            "line 1{} (recall has what you answered)",
+            bus_door::CLOSEST_MARK
+        )),
+        "{lines:?}"
+    );
+    assert!(
+        lines[1].ends_with(&format!("a thing{}", bus_door::CLOSEST_MARK)),
+        "{lines:?}"
+    );
+    // The model is told what the mark means.
+    let acts = pai_msgs::ActLibrary::default();
+    assert!(crate::prompt(&acts, None, None, &lines).contains("\"closest\""));
+}
+
 /// What memory says of the days asked for is told less what it gave of them.
 #[test]
 fn what_a_day_has_besides_is_counted_without_what_was_found() {

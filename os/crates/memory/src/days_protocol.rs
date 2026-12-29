@@ -832,7 +832,8 @@ pub const ROOM_BYTES: usize = 32 * 1024;
 pub(crate) const ROOM_ANSWER: usize = pai_bus::MOST_BYTES - 4 * 1024;
 
 /// A `with_room` recall ([`Days::recall_with_room`]): the best lines that fit,
-/// by time. `id` is the line's number in the whole store, which `correct`
+/// by time. `rank`, with a question, is each one's place among them best first (1 the best), which
+/// the order by time no longer says. `id` is the line's number in the whole store, which `correct`
 /// takes; `speaker` is `this` for the one asked for, `other` for another one
 /// memory knows, and absent when nobody knows. `kept_that_day` stands with a kept one: how many were
 /// kept that day in all, as a question finds the ones that fit it. `said_those_days`, when days are
@@ -847,7 +848,7 @@ fn with_the_room(
     words_first: bool,
     vector_wait: &mut Option<std::time::Duration>,
 ) -> Result<Value> {
-    let (found, mut more) =
+    let (found, mut more, by_question) =
         store.recall_with_room(person, asked, wider, words_first, vector_wait)?;
     // Each scope's days, tasks and guests are read once for all its lines.
     let mut dressed = std::collections::HashMap::new();
@@ -884,6 +885,7 @@ fn with_the_room(
     let mut speakers = store.speakers_of_lines(&found)?;
     let (mut words, mut bytes) = (0, 0);
     let mut told = Vec::new();
+    let mut ranked = 0;
     for (line, day) in found.into_iter().zip(days) {
         let mut entry = dressed.remove(&line.number).unwrap_or_default();
         entry["id"] = json!(line.number);
@@ -913,6 +915,12 @@ fn with_the_room(
             more = true;
             break;
         }
+        // Its place among those told, best first, before they go by time: only a line the question
+        // found has one, not what was kept on the days asked nor their other lines. With two scopes
+        // the fused order takes the best of each in turn.
+        if by_question.contains(&line.number) {
+            entry["rank"] = json!(ranked + 1);
+        }
         let text = line.entry.bytes();
         let wire = entry.to_string().len() + 1;
         if words + text > asked.max_bytes || bytes + wire > ROOM_ANSWER {
@@ -921,6 +929,7 @@ fn with_the_room(
         }
         words += text;
         bytes += wire;
+        ranked += usize::from(entry.get("rank").is_some());
         told.push((line.entry.at_unix_ms(), line.number, entry));
     }
     told.sort_by_key(|(at, number, _)| (*at, *number));
@@ -3724,6 +3733,82 @@ mod tests {
                 .unwrap();
             assert_eq!(one["kept_that_day"], many, "{person:?} {query} {found}");
         }
+    }
+
+    /// The lines go by time, so each says its place among them best first: the best one by a
+    /// question's words was said before the others and comes first by time only by chance.
+    #[test]
+    fn a_question_tells_each_line_its_place_best_first() {
+        let (_scratch, mut store) = Scratch::new("rank-best-first");
+        let send = |store: &mut Days, request: Value| -> Value {
+            let line = answer(store, request.to_string().as_bytes(), NOW).line;
+            let told: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(told["ok"], true, "{request} {told}");
+            told
+        };
+        let said = [
+            "my brother lives by the harbour",
+            "the harbour ferry is late on sundays",
+            "the window in the hall sticks",
+            "the harbour wall was painted blue",
+        ];
+        for (at, heard) in said.iter().enumerate() {
+            send(
+                &mut store,
+                json!({"op":"append","at_unix_ms":NOW - 60_000 * (10 - at as u64),"heard":heard,"said":"ok"}),
+            );
+        }
+        let asked = |store: &mut Days, query: Option<&str>, day: Option<&str>| -> Vec<Value> {
+            let mut ask = json!({"op":"recall","with_room":true,"limit":200,"max_bytes":32768,
+                "recall_v2":true,"stem":true,"told_first":true});
+            if let Some(query) = query {
+                ask["query"] = query.into();
+            }
+            if let Some(day) = day {
+                (ask["day_from"], ask["day_to"]) = (day.into(), day.into());
+            }
+            send(store, ask)["entries"].as_array().unwrap().clone()
+        };
+        let recall = |store: &mut Days, query: Option<&str>| asked(store, query, None);
+        let found = recall(&mut store, Some("which window sticks in the harbour hall"));
+        let heard: Vec<&str> = found
+            .iter()
+            .map(|one| one["heard"].as_str().unwrap())
+            .collect();
+        // By time, as before.
+        let by_time: Vec<&str> = said
+            .iter()
+            .copied()
+            .filter(|one| heard.contains(one))
+            .collect();
+        assert_eq!(heard, by_time, "{found:?}");
+        let best = found.iter().find(|one| one["rank"] == 1).expect("a first");
+        assert_eq!(best["heard"], "the window in the hall sticks", "{found:?}");
+        let mut ranks: Vec<u64> = found
+            .iter()
+            .map(|one| one["rank"].as_u64().unwrap())
+            .collect();
+        ranks.sort_unstable();
+        assert_eq!(ranks, (1..=found.len() as u64).collect::<Vec<_>>());
+        // With no question there is no best, only the newest.
+        assert!(
+            recall(&mut store, None)
+                .iter()
+                .all(|one| one.get("rank").is_none())
+        );
+        // What was kept that day and the day's other lines come beside what the question found, and
+        // have no place among them.
+        send(
+            &mut store,
+            json!({"op":"remember","at_unix_ms":NOW - 1_000,"text":"Buy milk on the way home"}),
+        );
+        let day = asked(&mut store, Some("sticks"), Some("2026-10-13"));
+        assert_eq!(day.len(), said.len() + 1, "{day:?}");
+        assert!(day.iter().any(|one| one["kind"] == "kept"), "{day:?}");
+        let ranked: Vec<&Value> = day.iter().filter(|one| one.get("rank").is_some()).collect();
+        assert_eq!(ranked.len(), 1, "{day:?}");
+        assert_eq!(ranked[0]["heard"], "the window in the hall sticks");
+        assert_eq!(ranked[0]["rank"], 1);
     }
 
     /// Words that find nothing of a day don't mean that nothing was said on it: they say what of it comes

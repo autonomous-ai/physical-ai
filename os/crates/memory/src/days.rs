@@ -1546,7 +1546,8 @@ impl Days {
     /// was said on them: the days say which lines, the question which come first
     /// when they don't all fit. With `words_first`,
     /// words and names alone, and the question's meaning is begun for the next.
-    /// Whether there was more.
+    /// Whether there was more, and the numbers of those the question's words, names or meaning
+    /// found: not what was kept on the days asked, nor their other lines.
     pub(crate) fn recall_with_room(
         &mut self,
         person: &Person,
@@ -1554,7 +1555,7 @@ impl Days {
         wider: Wider,
         words_first: bool,
         vector_wait: &mut Option<std::time::Duration>,
-    ) -> Result<(Vec<Numbered>, bool)> {
+    ) -> Result<(Vec<Numbered>, bool, BTreeSet<u64>)> {
         let room = Person::everyone();
         let mut scopes = vec![person];
         if person != &room {
@@ -1583,12 +1584,16 @@ impl Days {
         let mut ranked = Vec::new();
         let mut all = BTreeMap::new();
         let mut besides = Vec::new();
+        let mut by_question = BTreeSet::new();
         for (scope, meant) in scopes.into_iter().zip(&meant) {
             let meant = wider.fused.then_some(meant.as_slice());
             let (found, more, _) =
                 self.find_more_fused(scope, ask, &[], false, false, wider, meant)?;
             any_more |= more;
             let lines = self.numbered_lines(scope, found)?;
+            if query.is_some() {
+                by_question.extend(lines.iter().map(|line| line.number));
+            }
             for list in [lines, self.kept_on(scope, ask, wider)?] {
                 ranked.push(list.iter().map(|line| line.number).collect::<Vec<_>>());
                 all.extend(list.into_iter().map(|line| (line.number, line)));
@@ -1616,7 +1621,7 @@ impl Days {
         besides.retain(|line| !order.contains(&line.number));
         besides.sort_by_key(|line| std::cmp::Reverse((line.entry.at_unix_ms(), line.number)));
         found.append(&mut besides);
-        Ok((found, any_more))
+        Ok((found, any_more, by_question))
     }
 
     /// `found` of `scope`, each with its number. Corrections can have changed
