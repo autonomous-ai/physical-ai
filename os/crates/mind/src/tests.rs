@@ -27746,19 +27746,25 @@ async fn a_worry_is_no_warning_where_nobody_else_talks() {
     }
 }
 
-/// Two others talk about a sore back, and the lamp wished to ask who that is. Then somebody asked it something: a worry is one from before
-/// their words and is left out, a danger is a warning. With nobody having spoken to it since, the worry waits for a pause of theirs.
+/// Two others talk about a sore back, and the lamp wished to ask who that is. A danger is a warning, whatever goes on. A worry that is none
+/// finds no room while their talk goes on, like any remark. Once that is over it is said, unless somebody asked the lamp something since: then
+/// it is one from before their words and is left out.
 #[tokio::test]
 async fn a_worry_beside_others_talk_is_left_out_behind_a_word_to_the_lamp() {
-    for (since, danger, said, warns) in [
-        (true, "no", false, false),
-        (true, "yes", true, true),
-        (false, "no", true, false),
+    use moment::quiet::{OTHERS_TALK, SUPERSEDED};
+    for (goes_on, since, danger, why) in [
+        ("yes", true, "no", Some(OTHERS_TALK)),
+        ("yes", false, "no", Some(OTHERS_TALK)),
+        ("no", true, "no", Some(SUPERSEDED)),
+        ("no", false, "no", None),
+        ("yes", true, "yes", None),
+        ("yes", false, "yes", None),
     ] {
-        let what = format!("spoken to it since {since}, a danger {danger}");
+        let (said, warns) = (why.is_none(), danger == "yes");
+        let what = format!("it goes on {goes_on}, spoken to it since {since}, a danger {danger}");
         // Its words, their talk goes on, the wish can wait, somebody may be hurt; the words can wait, and whether they tell of a danger.
         // The last is there for whoever asks a second time whether somebody may be hurt: that made a warning of it.
-        let turns = ["Who is that?", "yes", "no", "yes", "no", danger, "yes"];
+        let turns = ["Who is that?", goes_on, "no", "yes", "no", danger, "yes"];
         let turns = turns.map(|word| Turn::says(&[word]));
         let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns.into());
         let at = crate::clock::now_us();
@@ -27783,7 +27789,6 @@ async fn a_worry_beside_others_talk_is_left_out_behind_a_word_to_the_lamp() {
         assert_eq!(decision.said, said, "{what}: {:?}", decision.quiet);
         let warned = stage.said_warns.lock().unwrap().clone();
         assert_eq!(warned, vec![warns; usize::from(said)], "{what}");
-        let why = (!said).then_some(moment::quiet::SUPERSEDED);
         assert_eq!(decision.quiet.as_deref(), why, "{what}");
     }
 }
