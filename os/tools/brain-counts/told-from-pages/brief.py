@@ -9,6 +9,8 @@ LAMP_SENSOR_RELAY_BASE, LAMP_SENSOR_RELAY_KEY, TALK. Only a list of played quest
  - `was`     the note as it was
  - `brief`   as #13127 has it: the paragraph moved, and BRIEF last
  - `last`    BRIEF last, and the paragraph where it was, so that the two changes can be told apart
+ - `breath`  as `agent-builder/lookup-brief-2` has it: `search::TELLING` worded anew, in place of the old, the paragraph where it
+             was and nothing last. `brief` is no longer asked
 Each answer is printed under a letter that says nothing of its way; the key is the last line. They are read before that line is.
 
 **Why it isn't said by a test:** five rounds of other words changed nothing in what it tells of its pages (29 Dec, #13080). And the paragraph that moves is the one that says when to look again and when to say
@@ -42,7 +44,13 @@ TELL, AGAIN = "\nTell them now, in one short spoken turn, in your own voice.", (
 # To the letter as on `e81b6ae28e`, `search::BRIEF`.
 BRIEF = ("Of all that, tell only what answers what they asked, the way a person says it aloud in passing: one or two short sentences in plain everyday words. More figures and other hours stay unsaid unless "
          "they ask for it. When what you found is old, still say from when; a price may be out of date: say so. When their answer isn't in what you found, tell them so, with what you did find.")
-WAYS = ("was", "brief", "last")
+# To the letter as on `agent-builder/lookup-brief-2`, `search::TELLING`, and the `TELLING` they replace.
+OLD = ("Say what you found in a sentence or two. A price you find may be out of date: say so. For Autonomous's own products, give only the price "
+       "autonomous.ai's own product page shows; if someone looking at the page sees another, believe them and never argue.")
+BREATH = ("Tell what you found the way you'd say it aloud, in one breath: what answers their question, in plain everyday words, and how sure the pages "
+          "let you be. Other figures and hours wait until they ask. A price you find may be out of date: say so. For Autonomous's own products, give "
+          "only the price autonomous.ai's own product page shows; if someone looking at the page sees another, believe them and never argue.")
+WAYS = ("was", "breath", "last")
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 
 
@@ -50,6 +58,10 @@ def told(note, way):
     """The note as `way` words it. What was said since may stand behind its last sentence, as on the lamp."""
     if way == "was":
         return note
+    if way == "breath":
+        if note.count(OLD) != 1:
+            raise ValueError("the note has another shape")
+        return note.replace(OLD, BREATH)
     before, tell, after = note.rpartition(TELL)
     first = next((mark for mark in AGAIN if mark in after), None)
     if not tell or not first:
@@ -92,12 +104,13 @@ def question(one, way):
 
 def test():
     pages = json.dumps([{"date": "2026-12-22", "text": "81 to 88.", "title": "Kestrels lose", "url": "https://k.invalid"}])
-    head, telling = f'You looked something up on the web for the person: "q". They had asked, 6 s ago: "Who won?". {PAGES}{pages}', " Say what you found in a sentence or two. Never argue."
+    head, telling = f'You looked something up on the web for the person: "q". They had asked, 6 s ago: "Who won?". {PAGES}{pages}', f" {OLD}"
     for again in ("They still wait for an answer if what they asked isn't in it.", "They have heard what you told them, so you say only what is new."):
         for since in ("", "\nYou have said since: \"Hm.\""):
             note = f"{head}{TELL}{telling} {again}{since}"
             assert told(note, "was") == note
             assert told(note, "brief") == f"{head}\n{again}{TELL}{telling} {BRIEF}{since}"
+            assert told(note, "breath") == f"{head}{TELL} {BREATH} {again}{since}"
             assert told(note, "last") == f"{head}{TELL}{telling} {again} {BRIEF}{since}"
     assert spoken("[feel curious] Seven to one, [nod] yes.") == 4
     rows = [{"what": "part", "is": "p", "text": "Who you are."}, {"what": "part", "is": "t", "text": json.dumps(promised.ASK["tools"])},
@@ -133,13 +146,13 @@ def main():
         words, calls = promised.ask(question(one, way), one["tools"])
         return words, [call["arguments"] for call in calls]
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        asked = [[(way, pool.submit(answered, one, way)) for way in dice.sample(WAYS, 3)] for one in whole]
+        asked = [[(way, pool.submit(answered, one, way)) for way in dice.sample(WAYS, len(WAYS))] for one in whole]
         for n, (one, three) in enumerate(zip(whole, asked), 1):
             note = one["messages"][-1][1]
             print(f"\n## {n} · {note.split(PAGES)[0][51:]}")
             for page in [] if options.no_pages else json.JSONDecoder().raw_decode(note.split(PAGES)[-1])[0]:
                 print(f"   {(page.get('date') or '')[:10]} {page.get('title', '')[:80]} | {' '.join(page.get('text', '').split())[:260]}")
-            for letter, (way, answer) in zip("ABC", three):
+            for letter, (way, answer) in zip("ABCD", three):
                 try:
                     words, calls = answer.result()
                 except OSError as why:
