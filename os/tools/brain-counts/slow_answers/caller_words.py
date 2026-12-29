@@ -3,6 +3,7 @@
 
     LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... python3 -B caller_words.py
     caller_words.py --voices     the question as it is, but told whose voice each word is in
+    caller_words.py --silent     the question as it is, but told for how long the caller has said nothing
     caller_words.py --dry        what one call is told, without a call
     caller_words.py --test
 
@@ -25,7 +26,14 @@ Bars, set before any call. Right is: exactly the caller's words, and finished, a
 `--voices`, set before any call, the same lines and bars, 148 calls. Nothing on the lamp tells this today: it is what the question would be worth if something did.
 - `exact`    each word's voice is right
 - `one off`  one of the two edges of the caller's words is a word too early or too late, in turns, as a word at an edge is cut
-`exact` misses: telling the voices isn't the cure, and nobody builds it for this question. `exact` holds and `one off` misses: it's worth it only if the edges are known to the word. Both hold: it's worth building."""
+`exact` misses: telling the voices isn't the cure, and nobody builds it for this question. `exact` holds and `one off` misses: it's worth it only if the edges are known to the word. Both hold: it's worth building.
+
+10:02: `exact` missed, 3 and 13 of 20.
+
+`--silent` (Hear 2's, set before any call), the same lines, 222 calls. At an ordinary pause the mind is told how long it has been quiet. Beside others there is no silence, but once the newest piece is another's voice the ear
+knows since when the caller's isn't heard. So the latest voice is told as another's, and behind it stands SILENT, with 1, 3 and 6 s.
+Bars at 3 s: the name alone, and a whole request, others behind it, 18 of 20 each; others' words taken for the caller's in at most 2 of these 40. At 1 s: half a request, others behind it, finished in at most 2 of 20.
+All held: Hear 2 brings the seconds from the ear. One missed: the two questions have to come apart."""
 import collections
 import concurrent.futures
 import json
@@ -40,6 +48,8 @@ from pathlib import Path
 QUESTION = (Path(__file__).parents[3] / "crates/mind/src/caller_words.md").read_text(encoding="utf-8").rstrip()
 ASKS = "Have they finished what they wanted to say to you?"
 WHOLE = " A call by your name alone can be whole: they called, and now they wait for you."
+SILENT = " The caller's voice was last heard {} seconds ago; others have been talking since."
+SECONDS = {"silent 1 s": 1, "silent 3 s": 3, "silent 6 s": 6}
 ARMS = {"now": QUESTION, "whole": QUESTION.replace(ASKS, ASKS + WHOLE)}
 
 # What others said before, and what they say behind it: a few words, and as many as in a room that talks on.
@@ -84,12 +94,15 @@ def by_voice(before, theirs, behind, off):
     return "By the sound: " + ", ".join(parts) + "."
 
 
-def told(before, theirs, behind, latest, off=None):
-    """As `for_me::caller_words` tells it; with `off` whose voice each word is in, in place of the two comparisons."""
+def told(before, theirs, behind, latest, off=None, silent=None):
+    """As `for_me::caller_words` tells it; with `off` whose voice each word is in, in place of the two comparisons; with `silent` for how many seconds the caller has said nothing, where others speak behind them."""
+    since = ""
+    if silent and behind:
+        latest, since = "different", SILENT.format(silent) if silent > 1 else SILENT.format(silent).replace("seconds", "second")
     words = " ".join(filter(None, (before, theirs, behind)))
     at = len(before.split()) + next(n for n, word in enumerate(theirs.split()) if "lamp" in word.lower())
     return (f"Your name sounded near word {at + 1} (counting from one), {json.dumps(words.split()[at])}.\n"
-            f"{by_voice(before, theirs, behind, off) if off else f'Compared with the caller, the first voice is unknown and the latest voice is {latest}.'}\n"
+            f"{by_voice(before, theirs, behind, off) if off else f'Compared with the caller, the first voice is unknown and the latest voice is {latest}.{since}'}\n"
             f"Heard: {json.dumps(words, ensure_ascii=False)}")
 
 
@@ -105,6 +118,12 @@ def read(text, theirs):
         return None if answer is None else (bool(answer["finished"]), bare(answer["theirs"]) == bare(theirs))
     except (ValueError, KeyError, TypeError, AttributeError):
         return None
+
+
+def mixed(text, theirs):
+    """Whether others' words are among those it gave the caller."""
+    own = collections.Counter(bare(theirs))
+    return bool(collections.Counter(bare(json.loads(re.search(r"\{.*\}", text, re.S)[0])["theirs"])) - own)
 
 
 def ask(system, user):
@@ -124,14 +143,14 @@ def edges(arm, before):
 def one(job):
     arm, (kind, right, before, theirs, behind, latest) = job
     try:
-        text, took = ask(ARMS.get(arm, QUESTION), told(before, theirs, behind, latest, edges(arm, before)))
+        text, took = ask(ARMS.get(arm, QUESTION), told(before, theirs, behind, latest, edges(arm, before), SECONDS.get(arm)))
     except (OSError, ValueError, KeyError) as error:
         return arm, kind, right, theirs, type(error).__name__, None, 0
     return arm, kind, right, theirs, text, read(text, theirs), took
 
 
 def table(got):
-    rows, wrong, times = collections.defaultdict(lambda: [0, 0, 0, 0]), [], []
+    rows, wrong, times = collections.defaultdict(lambda: [0, 0, 0, 0, 0]), [], []
     for arm, kind, right, theirs, text, answer, took in got:
         row = rows[kind, arm]
         row[3] += 1
@@ -143,11 +162,12 @@ def table(got):
         finished, exact = answer
         row[0] += finished
         row[1] += finished and exact
+        row[4] += finished and mixed(text, theirs)
         if right is not None and (finished and exact) != right:
             wrong.append((arm, kind, theirs, text))
-    print("| the caller said | question | finished | and exactly theirs | no answer | of |\n|---|---|---:|---:|---:|---:|")
-    for (kind, arm), (finished, exact, none, of) in sorted(rows.items()):
-        print(f"| {kind} | {arm} | {finished} | {exact} | {none} | {of} |")
+    print("| the caller said | question | finished | and exactly theirs | with others' words in it | no answer | of |\n|---|---|---:|---:|---:|---:|---:|")
+    for (kind, arm), (finished, exact, none, of, others) in sorted(rows.items()):
+        print(f"| {kind} | {arm} | {finished} | {exact} | {others} | {none} | {of} |")
     if times := sorted(times):
         print(f"\n{times[len(times) // 2]:.2f} s in the middle, nine in ten {times[len(times) * 9 // 10]:.2f} s, {len(got)} calls\n")
     for arm, kind, theirs, text in sorted(wrong):
@@ -176,8 +196,11 @@ def test():
     assert by_voice("a b", "c", "", (0, 1)) == "By the sound: words 1 to 2 in another voice, word 3 in the caller's voice."
     assert by_voice("a b", "c", "d", (0, -1)) == "By the sound: words 1 to 2 in another voice, word 3 in the caller's voice, word 4 in another voice."
     assert edges("now", ROOM[0][0]) is None and edges("one off", ROOM[1][0]) == (1, 0)
+    assert "different. The caller's voice was last heard 3 seconds ago; others have been talking since.\nHeard" in told("a b", "Lamp", "c", "unknown", None, 3)
+    assert "last heard" not in told("a b", "Lamp", "", "unknown", None, 3) and "1 second ago" in told("a", "Lamp", "c", "unknown", None, 1)
+    assert mixed('{"theirs":"Lamp still"}', "Lamp?") and not mixed('{"theirs":"what time"}', "Lamp, what time?")
     print("ok")
 
 
 if __name__ == "__main__":
-    test() if sys.argv[1:] == ["--test"] else print(ARMS["whole"], "\n\n" + told(*list(cases())[1][2:])) if sys.argv[1:] == ["--dry"] else main(("exact", "one off") if sys.argv[1:] == ["--voices"] else ARMS)
+    test() if sys.argv[1:] == ["--test"] else print(ARMS["whole"], "\n\n" + told(*list(cases())[1][2:])) if sys.argv[1:] == ["--dry"] else main({"--voices": ("exact", "one off"), "--silent": SECONDS}.get(" ".join(sys.argv[1:]), ARMS))
