@@ -110,7 +110,7 @@ def lay_out(told):
 
     if not clocks:
         return [], 0
-    lines = collections.defaultdict(lambda: {"start": None, "end": None, "finals": [], "told": [], "why": None, "pauses": [], "other": None, "verdict": None, "again": None, "better": None})
+    lines = collections.defaultdict(lambda: {"start": None, "end": None, "finals": [], "told": [], "why": None, "open": None, "pauses": [], "other": None, "verdict": None, "again": None, "better": None})
     decided, asked, acts, views = {}, {}, collections.defaultdict(list), []
     for at, topic, body in told:
         if topic == "hearing/line" and body.get("opened", "person") != "typed":
@@ -134,8 +134,12 @@ def lay_out(told):
         elif topic == "call/pause" and (body.get("others_follow") or body.get("theirs")):
             line = lines[body["line"]]
             line["other"] = min(line["other"] or at, at)
-        elif topic == "call/verdict" and body.get("settled") and body["called"]["open"] and body.get("line"):
+        elif topic == "call/verdict" and body.get("settled") and body.get("line"):
             line = lines[body["line"]]
+            # Better words may take a yes back, and the last word on a line is what it was (Brain Loop and Customize on #13122, 29 Dec).
+            line["open"] = body["called"]["open"]
+            if not line["open"]:
+                continue
             line["why"] = line["why"] or body["called"].get("why")
             line["verdict"] = line["verdict"] or at
         elif topic == "mind/decision" and body.get("cause") == "line":
@@ -188,11 +192,12 @@ def lay_out(told):
         spoke = bisect.bisect_right(ends, line["start"])
         in_talk = spoke > 0 and line["start"] - ends[spoke - 1] <= A_TALK
         how = "by its name, or a hand" if line["why"] not in ("for_me", None) else "by the words, within 25 s of its own" if in_talk else "by the words, a first line"
-        said.append({"how": how, "at": own, "from": line["start"], "until": line["end"], "line": name, "all": sound - own, "most": sound - first_pause, "view": views[at][1] if at >= 0 else None, "ask": marks[-2], "thinks_from": marks[-3], "other": line["other"] is not None,
+        said.append({"back": not line["open"], "how": how, "at": own, "from": line["start"], "until": line["end"], "line": name, "all": sound - own, "most": sound - first_pause, "view": views[at][1] if at >= 0 else None, "ask": marks[-2], "thinks_from": marks[-3], "other": line["other"] is not None,
                      "among": line["other"] is not None or covered([one for other, some in talk.items() if other != name for one in some], line["start"], sound) > 0,
                      "did": sorted({act[2] for act in ahead}), **dict(zip(PARTS, parts))})
-    # For the lamp, and never answered aloud: they are in no time here.
-    return sorted(said, key=lambda one: one["at"]), sum(line["verdict"] is not None and name not in speech for name, line in lines.items())
+    # For the lamp, and never answered aloud: they are in no time here. Those whose yes was taken back stand by themselves.
+    quiet = [line["open"] for name, line in lines.items() if line["verdict"] is not None and name not in speech]
+    return sorted(said, key=lambda one: one["at"]), collections.Counter("for it" if one else "taken back" for one in quiet)
 
 
 def meanwhile(told, one, minds):
@@ -272,8 +277,8 @@ def main(argv):
     args = asks.parse_args(argv)
     told = [row for run in args.runs for row in slow.rows(run) if args.begins <= slow.clock(row[0])[:5] < args.ends]
     said, silent = lay_out(told)
-    print(f"{len(said)} answers said aloud; for the lamp and not answered aloud: {silent}; by topic: {dict(collections.Counter(topic for _, topic, _ in told))}\n")
-    for name, some in (("all", said), ("somebody else talked meanwhile", [one for one in said if one["among"]]), ("nobody else talked", [one for one in said if not one["among"]])):
+    print(f"{len(said)} answers said aloud, {sum(one['back'] for one in said)} of them to a line whose yes was taken back later; not answered aloud: {silent['for it']} for the lamp to the end, {silent['taken back']} taken back; by topic: {dict(collections.Counter(topic for _, topic, _ in told))}\n")
+    for name, some in (("all", said), *([("without those whose yes was taken back", [one for one in said if not one["back"]])] if any(one["back"] for one in said) else []), ("somebody else talked meanwhile", [one for one in said if one["among"]]), ("nobody else talked", [one for one in said if not one["among"]])):
         print("\n".join(tell(name, some)))
     print("\n".join(by_how(said)))
     minds = journal(args.journal)
@@ -333,7 +338,7 @@ def test():
     said, silent = lay_out(told)
     parts = [{part: round(one[part]) for part in PARTS} for one in said]
     assert parts[0] == dict(zip(PARTS, (3_000, 500, 100, 100, 300, 500, 100, 900, 1_400, 500))), parts[0]
-    assert (round(said[0]["all"]), round(said[0]["most"]), said[0]["view"], said[0]["did"], silent) == (7_400, 7_400, 3, ["light"], 1), said[0]
+    assert (round(said[0]["all"]), round(said[0]["most"]), said[0]["view"], said[0]["did"], dict(silent)) == (7_400, 7_400, 3, ["light"], {"for it": 1}), said[0]
     assert [one["among"] for one in said] == [True, False]
     # The mind's journal of the second: it began 100 ms after the verdict, asked after 50, first piece after 300, first words after 400.
     with tempfile.NamedTemporaryFile("w", suffix=".txt") as file:
@@ -349,6 +354,10 @@ def test():
     # Asked whose words they are at 3,900, while the neighbour spoke: whoever asked was done at 3,000 all the same.
     whose = lay_out([*told, row(4_000, "hearing/line", line="a", final=False, start_us=us(1_000), words="w w w", until_us=us(3_900), since_name=True)])[0][0]
     assert round(whose["talk on"]) == 3_000, whose
+    # A yes that better words take back, of one answered and of one never answered.
+    no = lambda at, line: row(at, "call/verdict", line=line, settled=True, called={"open": False}, at_us=us(at))
+    back, never = lay_out(sorted([*told, no(22_950, "c"), no(30_100, "q")], key=lambda one: one[0]))
+    assert [one["back"] for one in back] == [False, True] and dict(never) == {"taken back": 1}, (back, never)
     # Its better reading, said again twice until the mind had it: the reader took 200 ms, however often that was told.
     for repeats in (0, 1, 2):
         again = [row(at, "hearing/line", line="r", final=True, start_us=us(1_000), words="w w", again="better") for at in (2_300, *[2_300 + 100 * n for n in range(1, repeats + 1)])]
