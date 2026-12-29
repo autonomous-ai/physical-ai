@@ -8,6 +8,7 @@ use crate::{
     line::Read,
     since_name::{Followed, SinceName},
     stream::{Said, Service, Stream},
+    turn::{BLOCK, LEAD},
     whole::{OfTwo, Whole},
     words::{COVERED, Word, Words},
 };
@@ -518,19 +519,27 @@ pub async fn whole_read(whole: &Whole, sound: &[i16]) -> ReadWhole {
     }
 }
 
-/// The words of a short piece of `sound` by a live reader that is given all of it at once. None when it has none, or not in the time
-/// that last words are waited for.
-pub async fn read_at_once(service: &Service, sound: &[i16]) -> Option<String> {
+/// The words of a short piece of `sound` by a live reader that is given all of it at once. `Failed` when it hasn't said in
+/// the time that last words are waited for.
+///
+/// Such a piece ends in the middle of speech, and a reader makes the last word of what is cut off there: "Hey" was "Wait." in 9 of 120
+/// (hear-m2 on #13080, 29 Dec). So it has the quiet behind it that a line has before it.
+pub async fn read_at_once(service: &Service, sound: &[i16]) -> Read {
     let by = Instant::now() + LAST_WORDS;
-    let mut live = timeout_at(by, Stream::open(service)).await.ok()?.ok()?;
-    if !live.start_with(sound) {
-        return None;
+    let Ok(Ok(mut live)) = timeout_at(by, Stream::open(service)).await else {
+        return Read::Failed;
+    };
+    let sound = [sound, &[0; LEAD * BLOCK]].concat();
+    if !live.start_with(&sound) {
+        return Read::Failed;
     }
     let mut words = Words::default();
-    let mut rest = Rest::ask(&mut live, &words, sound.len() as f64 / 16_000.0)?;
+    let Some(mut rest) = Rest::ask(&mut live, &words, sound.len() as f64 / 16_000.0) else {
+        return Read::Failed;
+    };
     while rest.is == Is::Asked {
         let Ok(Some(Said::Heard(heard))) = timeout_at(by, live.said()).await else {
-            return None;
+            return Read::Failed;
         };
         let (to, asked_for) = (heard.to, heard.asked_for);
         words.add(heard);
@@ -538,10 +547,12 @@ pub async fn read_at_once(service: &Service, sound: &[i16]) -> Option<String> {
     }
     // Half of what was said can be another word than all of it.
     if rest.is == Is::Missed {
-        return None;
+        return Read::Failed;
     }
     live.close();
-    words.settled().map(str::to_owned)
+    words
+        .settled()
+        .map_or(Read::Nothing, |words| Read::Words(words.to_owned()))
 }
 
 /// The words since the lamp's name, when there are more; none when they are heard no longer. Uncalled, never.

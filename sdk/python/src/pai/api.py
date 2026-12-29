@@ -333,6 +333,8 @@ class topics:
     """The sound the VOICE plays, put on the bus instead of into a sound card (`pai-sound --speaker bus:speaker1`, for a developer's computer beside pai-sim): the voice publishes it and a simulator plays it."""
     stop_heard = Topic("stop/heard")
     """A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, `word_us` (0.338), when that was o…"""
+    stop_looked = Topic("stop/looked")
+    """What the stop model makes of a hint over the lamp's own voice, looked at twice (0.551), by `pai-stop` alone (`WRITERS`), once for each score of 0.3 and more: `word_us`, when the hint came, on the s…"""
     tasks_engines = Topic("tasks/engines")
     """The lamp's own engines' health and readiness and the engine choice (#10724 step 1, tasks.md): `default`, the lamp's default agent as last read (absent until one is read), and for each engine with a…"""
     tasks_status = Topic("tasks/status")

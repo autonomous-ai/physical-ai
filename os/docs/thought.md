@@ -693,13 +693,13 @@ A `note` records an event on today's page. The parser strips `today:` and leaves
 It drops a legacy `about them:` note or an explicit `about` target while keeping the rest of the
 step. A `to keep:` event still takes its picture. Only `pai-learn` writes the personal list.
 
-A `look` names one of the tool's five places, and is the whole-arm look there (`left` is
-`aim_left`). **A `light` says for how many seconds,** and is then the `light` tool's call, checked by the one
+A `look` names one of the tool's places, and is the whole-arm look there (`left` is
+`aim_left`). `act: look desk` is the same look, under the other label. **A `light` says for how many seconds,** and is then the `light` tool's call, checked by the one
 list and sent to `pai-act` as `kind: call`; one the list refuses is left out, as a loose move is (0.195).
 With `until: "someone"` it is for while nobody is there, and ends as somebody comes ([light.md](light.md)).
 
 An `act` names an act of the library (contract 0.197), as its file is called: `happy wiggle` is
-`happy_wiggle`. How a person wrote in the app that they would like the lamp to be (`setup/character`,
+`happy_wiggle`, and so is `act happy wiggle`, the label written twice. How a person wrote in the app that they would like the lamp to be (`setup/character`,
 [0.375](contract/0.375.md)) stands right after who it is, and a change of it is in the next step. The opening ends with the list `pai-act` says on `act/library`, each name with what
 it shows, and takes a newer one with no restart. The stream judges no name: `pai-act` refuses one it
 lacks, `unknown_act`, and the next moment says so. Five words are the body's and no file's: `stand`,
@@ -911,6 +911,12 @@ about half a second later. The step itself writes no numbers: beside its own las
 again once the head had turned (12 times in 13; asked by itself it was right 14 in 14, Builder 4's count,
 c8031141609 on #12872). With no place in the answer the last one stays with its own picture. The camera closing,
 sleep and a forget let the question go.
+**Once found it is asked for as that same one** (`where-again.md`, `find::First`): beside the picture it was first found in, small, and the place it
+had there. By its words alone "the small white object" was another white thing in 5 of 10 rooms where both were in view and nothing in 3; so asked it was the
+right one in 9 (29 December, #13080; `os/tools/brain-counts/qwen/which_one.py`). **While the head has turned so far that it lies outside the picture,
+nobody asks:** either question then named the other one, 9 times in 10. That goes by where it was found last and how the lamp stood then and now (`First::is_out_of`); where
+that isn't known it is asked. The first picture goes once whoever was in it has gone, also where they were seen by their body alone, looked at anew
+before each question: then its words are all there is again, and where it was stays.
 
 **What it noticed** (`Stream::noticed`, 0.162), for the talk: `aware`, the newest step's awareness that said
 anything; `saw`, what it last saw in a picture, and when that was taken; `felt`, the feeling it holds; and `withheld`, the

@@ -16,7 +16,7 @@
 
 `body.md` isn't part of the opening: it is what the lamp is made of. Only `pai-mind` is built with it today, right after `character.md`.
 
-`where.md` isn't part of the opening: it is the question beside the steps of where the thing it attends to is (contract 0.134), THING being the thing.
+`where.md` isn't part of the opening: it is the question beside the steps of where the thing it attends to is (contract 0.134), THING being the thing. `where-again.md` is the same once it was found: that same one, by the picture and the PLACE of then.
 
 `fits.md` and `fits-step.md` aren't part of the opening: they are the question beside the steps of whether one of the skills fits this moment, SKILLS being their list, and then of which of its kinds, SKILL and STEPS (contract 0.326, [thought.md](../../../../docs/thought.md#does-a-skill-fit-this-moment)).
 

@@ -826,8 +826,16 @@ impl Asking {
                 let (heard, waited, taken) = (&heard, &waited, Arc::clone(&taken));
                 async move { for_me::finished(&*model, first, heard, waited, silence, taken).await }
             };
+            // The talk's model is asked the first question afresh as well: only for it was that counted.
+            let of_the_talk = |talks: Arc<dyn Model>| {
+                let (heard, waited, taken) = (&heard, &waited, Arc::clone(&taken));
+                let first = for_me::AT_A_PAUSE_YOURS;
+                async move {
+                    for_me::finished_by_now(&*talks, first, heard, waited, silence, taken).await
+                }
+            };
             let said = match talks {
-                Some(talks) => match ask(talks, for_me::AT_A_PAUSE_YOURS).await {
+                Some(talks) => match of_the_talk(talks).await {
                     Err(why) if !why.in_reach() => {
                         eprintln!(
                             "pai-call: line {line} at a pause: {}: the judge's own model is asked",
@@ -966,6 +974,8 @@ pub fn serve(
     let mut asked_stops = stops_asked(bus)?;
     let mut heard = bus.subscribe_typed(HearingHeard::TOPIC, SUBSCRIBER, HearingHeard::TYPE)?;
     let mut read_words = word_reads(bus)?;
+    // The quick reading that nobody was asked about, for as long as the better one hasn't come.
+    let mut passed_over: Option<HearingWord> = None;
     let mut own = Saying::on(bus)?;
     let mut holds = held(bus)?;
     // The word the gate last said it holds the lamp for.
@@ -1437,15 +1447,27 @@ pub fn serve(
         let now_us = clock_now();
         any |= take(&mut read_words, &mut counts, |message| {
             match message.parse::<HearingWord>() {
-                Ok(word) if word.check().is_ok() => {
+                Ok(mut word) if word.check().is_ok() => {
+                    let quick = passed_over.take_if(|quick| quick.word_us == word.word_us);
+                    // The better reader couldn't read it, so the quick one's words stand for its own.
+                    if let Some(quick) = quick.filter(|_| word.words_unknown) {
+                        word = HearingWord {
+                            first: false,
+                            ..quick
+                        };
+                    }
                     let asks = if word.first {
                         call.first_read(&word)
                     } else {
                         call.word_read(&word, now_us)
                     };
-                    if asks {
-                        let saying = own.between(word.from_us, word.until_us);
-                        let noticed = call.noticed(word.from_us, word.until_us);
+                    let saying = own.between(word.from_us, word.until_us);
+                    let noticed = call.noticed(word.from_us, word.until_us);
+                    // Over its own voice the quick reader writes "Is it waiting?" for words of the lamp's. Where the ears
+                    // noticed nobody, that alone ends no talk: the better reading, which follows, tells.
+                    if word.first && !noticed && saying.is_some() {
+                        passed_over = asks.then_some(word);
+                    } else if asks {
                         let asked = asking.is_some_and(|asking| {
                             asking.ask_word(bus, &word, (saying, noticed), now_us, &questions)
                         });

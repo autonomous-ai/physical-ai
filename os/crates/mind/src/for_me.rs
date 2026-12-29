@@ -738,14 +738,7 @@ pub struct Quiet {
 pub fn told_at_a_pause(heard: &Heard, waited: &[Duration], quiet: Quiet) -> String {
     let mut text = told(heard);
     if waited.is_empty() {
-        // Words broken off can read like a whole sentence, and hardly ever sound like one: told both, the model let 9 of 80 go
-        // and not 19, and knew 78 of 80 whole ones where it had known 77 (#13080, 29 Dec).
-        if let Some(sure) = heard.sounded_finished {
-            let _ = write!(
-                text,
-                "\nHow they sounded as they stopped, by the melody of their voice alone and not by the words: {sure} of 100 that they had finished."
-            );
-        }
+        by_the_sound(&mut text, heard);
         return text;
     }
     if let Some(sound) = quiet.sound {
@@ -775,6 +768,17 @@ pub fn told_at_a_pause(heard: &Heard, waited: &[Duration], quiet: Quiet) -> Stri
     let quiet = quiet.word.as_secs_f32();
     let _ = write!(text, " That is {quiet:.1} s of silence now.");
     text
+}
+
+/// Words broken off can read like a whole sentence, and hardly ever sound like one: told both, the model let 9 of 80 go
+/// and not 19, and knew 78 of 80 whole ones where it had known 77 (#13080, 29 Dec).
+fn by_the_sound(text: &mut String, heard: &Heard) {
+    if let Some(sure) = heard.sounded_finished {
+        let _ = write!(
+            text,
+            "\nHow they sounded as they stopped, by the melody of their voice alone and not by the words: {sure} of 100 that they had finished."
+        );
+    }
 }
 
 /// Only evidence for a noise changes the ordinary question about speech.
@@ -892,7 +896,8 @@ pub async fn own_words(model: &dyn Model, heard: &Heard) -> bool {
 /// something; `noticed`, whether the ears had noticed somebody speaking in it. Two small questions side by side, each with only
 /// what it needs: what they wanted, by their words alone, and whether what differs from the lamp's words is its own, written
 /// wrong. Whom the line was said to, asked in place of that, lost 32 of 64 real ones ("Lamp, stop." was said to the lamp, and that
-/// is no stop yet; #13080, 29 Dec).
+/// is no stop yet; #13080, 29 Dec). A scrap has an answer of its own: what a reader makes of the lamp's voice is most often "Good."
+/// or "What", and among stop, wait and something said to somebody else that was a stop.
 pub async fn told_to_stop(
     model: &dyn Model,
     words: &str,
@@ -933,7 +938,7 @@ pub async fn told_to_stop(
     let want = match want?.to_ascii_lowercase().as_str() {
         "stop" => CallKind::Stop,
         "wait" => CallKind::Pause,
-        "else" => return Ok(None),
+        "else" | "scrap" => return Ok(None),
         _ => return Err(NoAnswer(NoAnswer::ANOTHER_WORD.into())),
     };
     // With no answer to that one a clear "stop" is still a stop.
@@ -1114,6 +1119,49 @@ pub async fn finished(
         "wait" if !first => Ok(AtPause::Middle),
         "ask" if !first => Ok(AtPause::SaySomething),
         _ => Err(NoAnswer(NoAnswer::ANOTHER_WORD.into())),
+    }
+}
+
+/// [`finished`], and once the model has said "middle" two questions at once: whether it is time to say something, as there,
+/// and the first one afresh, with the silence and how they sounded and nothing of its own answer. Told that it had said
+/// "middle", it said so again of 39 whole lines in 40 (#13080, 29 Dec): it read its answer and not the words. A "done" of either
+/// is one. Where a sound without a word came after they stopped, only the one is asked: the other was never counted so.
+pub async fn finished_by_now(
+    model: &dyn Model,
+    at_first: &str,
+    heard: &Heard,
+    waited: &[Duration],
+    quiet: Quiet,
+    taken: Taken,
+) -> Result<AtPause, NoAnswer> {
+    let as_told = finished(model, at_first, heard, waited, quiet, taken);
+    if waited.is_empty() || quiet.sound.is_some() {
+        return as_told.await;
+    }
+    let mut text = told(heard);
+    by_the_sound(&mut text, heard);
+    let _ = write!(
+        text,
+        "\nThen silence, {:.1} s now.",
+        quiet.word.as_secs_f32()
+    );
+    let afresh = async {
+        let ask = Ask::line(at_first.trim_end(), &text, Vec::new())
+            .of("whether they have finished, afresh", A_WORD);
+        let word = one_of(model.ask(ask), &AT_FIRST).await;
+        word.is_ok_and(|word| word.eq_ignore_ascii_case("done"))
+    };
+    tokio::pin!(as_told, afresh);
+    tokio::select! {
+        biased;
+        said = &mut as_told => match said {
+            Ok(AtPause::Middle) if afresh.await => Ok(AtPause::Finished),
+            said => said,
+        },
+        done = &mut afresh => match done {
+            true => Ok(AtPause::Finished),
+            false => as_told.await,
+        },
     }
 }
 
@@ -2261,6 +2309,7 @@ mod tests {
             (["Stop.", "no"], Ok(Some(CallKind::Stop))),
             (["wait", "no"], Ok(Some(CallKind::Pause))),
             (["else", "no"], Ok(None)),
+            (["scrap", "no"], Ok(None)),
             (["stop", "yes"], Ok(None)),
             (["lamp", "no"], Err(NoAnswer("another word".into()))),
         ] {
@@ -2597,6 +2646,54 @@ mod tests {
             told_at_a_pause(&sounded, then, quiet(None)),
             told(&logo()) + silence
         );
+        // Once it has said "middle", the first question is asked afresh beside the other, word for word as it was counted
+        // (`asked_afresh.py`): a "done" of either ends the line, and nothing else of it does.
+        for (as_told, afresh, answer) in [
+            ("wait", "done", Ok(AtPause::Finished)),
+            ("wait", "middle", Ok(AtPause::Middle)),
+            ("wait", "another", Ok(AtPause::Middle)),
+            ("wait", "hm", Ok(AtPause::Middle)),
+            ("done", "middle", Ok(AtPause::Finished)),
+            ("ask", "middle", Ok(AtPause::SaySomething)),
+        ] {
+            let model = Scripted::new(vec![Turn::says(&[as_told]), Turn::says(&[afresh])]);
+            let taken: Taken = Arc::new(|_: &str| {});
+            let said = finished_by_now(
+                &*model,
+                AT_A_PAUSE_YOURS,
+                &sounded,
+                then,
+                quiet(None),
+                taken,
+            );
+            assert_eq!(said.await, answer, "{as_told} {afresh}");
+            let asked = model.asked();
+            assert_eq!(asked[0].system, AT_A_LONGER_PAUSE.trim_end());
+            assert_eq!(asked[0].words, told(&logo()) + silence);
+            if let Some(afresh) = asked.get(1) {
+                assert_eq!(afresh.system, AT_A_PAUSE_YOURS.trim_end());
+                assert_eq!(
+                    afresh.words,
+                    told_at_a_pause(&sounded, first, quiet(None)) + "\nThen silence, 1.1 s now."
+                );
+            } else {
+                assert_ne!(as_told, "wait");
+            }
+        }
+        for (waited, sound) in [(first, None), (then, Some(ms(500)))] {
+            let model = Scripted::new(vec![Turn::says(&["done"]), Turn::says(&["done"])]);
+            let taken: Taken = Arc::new(|_: &str| {});
+            let said = finished_by_now(
+                &*model,
+                AT_A_PAUSE_YOURS,
+                &sounded,
+                waited,
+                quiet(sound),
+                taken,
+            );
+            assert_eq!(said.await, Ok(AtPause::Finished));
+            assert_eq!(model.asked().len(), 1);
+        }
         // Its word is the answer, though the end of its stream never comes.
         let model = Scripted::new(vec![Turn::says(&["done"]).ending(End::Hang)]);
         let taken: Taken = Arc::new(|_: &str| {});

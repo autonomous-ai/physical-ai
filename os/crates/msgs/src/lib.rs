@@ -307,6 +307,7 @@ mod attention;
 pub use attention::*;
 mod speaker_check;
 mod tasks;
+pub use sound_pair::{StopLooked, stop_looked_topics};
 pub use speaker_check::*;
 pub use tasks::*;
 mod agent_step;
@@ -418,6 +419,7 @@ mod microphone_sound;
 pub use microphone_sound::*;
 mod speaker_play;
 pub use speaker_play::*;
+pub mod sound_pair;
 mod speaker_state;
 pub use speaker_state::*;
 mod world;
@@ -2499,6 +2501,9 @@ impl NameHeard {
     /// may still show a mention rather than a call. Both `pai-mind` and
     /// `pai-act` when alone use this bar.
     pub const ITS_NAME: f32 = 0.9;
+    /// From here on it is nearly heard: no call by itself, and one with words that say so. 4 of 16 "Hey Lamp"s on a lamp were between the two
+    /// (hear-m2 on #12464, 24 Dec), and 11 of 75 of a sleeping one (#13038, 28 Dec).
+    pub const NEARLY: f32 = 0.8;
     /// The name counts for a line if it began to be heard no more than this
     /// before the line began: the name is the first thing said, and the voice
     /// takes a moment to be sure someone is speaking.
@@ -4029,6 +4034,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(body_topics())
         .chain(arbitration_topics())
         .chain(stop_topics())
+        .chain(stop_looked_topics())
         .chain(sleep_audio_topics())
         .chain(over_voice_topics())
         .chain(speaker_audio_topics())

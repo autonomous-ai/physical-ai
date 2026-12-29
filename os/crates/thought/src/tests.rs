@@ -3409,12 +3409,17 @@ async fn where_a_thing_is_comes_from_a_question_of_its_own_at_every_step() {
     );
     let asked = model.where_is.lock().unwrap();
     assert_eq!(asked.len(), 4, "{asked:?}");
-    for (at, asked) in asked.iter().enumerate() {
-        assert!(asked.contains("Where is the mug?"), "{asked}");
-        assert_eq!(asked.matches("image_url\":{").count(), 1, "{at}: {asked}");
-        assert!(!asked.contains("opening"), "no history goes with it");
-    }
+    assert!(asked[0].contains("Where is the mug?"), "{}", asked[0]);
+    assert_eq!(asked[0].matches("image_url\":{").count(), 1);
     assert!(asked[0].contains(&base64(b"large 1")), "{}", asked[0]);
+    // Once found it is asked for as that same one: beside the picture of then, small, and the place it had there. It stays the first.
+    for (at, asked) in asked.iter().enumerate().skip(1) {
+        assert!(asked.contains("the mug was at"), "{at}: {asked}");
+        assert!(asked.contains(": 400, "), "{at}: {asked}");
+        assert_eq!(asked.matches("image_url\":{").count(), 2, "{at}: {asked}");
+        assert!(asked.contains(&base64(b"small 1")), "{at}: {asked}");
+    }
+    assert!(!asked.iter().any(|asked| asked.contains("opening")));
 }
 
 /// A step that only thinks is asked at a thought's own temperature. One that is asked what it wants to do is asked at a reply's:
@@ -3445,6 +3450,134 @@ async fn a_step_that_only_thinks_is_asked_as_a_thought() {
     };
     assert_eq!(only(thinks.asked()), [true; 3]);
     assert_eq!(only(other.asked()), [false; 3]);
+}
+
+/// Once the head has turned away from the thing, nobody asks where it is: another like it would be found. That goes by where it was
+/// found last, as somebody may have moved it. The picture it is known by goes with whoever was in it, also by their body alone, and
+/// also when they went while the question was under way (Reviewer 1 on #13080, 29 Dec).
+#[tokio::test]
+async fn a_thing_is_asked_for_only_where_it_may_be_seen() {
+    let anna = json!({"people": [{"face": {"n": 4}}]});
+    let ben = json!({"people": [{"face": {"n": 5}}]});
+    let back = json!({"signals": {"body": {"score": 0.8}}, "people": []});
+    let empty = json!({"people": []});
+    let at = |x: u32| format!("{{\"x\": {x}, \"y\": 500}}");
+    // Who is in view first and then, how far the head has turned, where it is found first and then, and whether the last look asks
+    // for it, and by the picture it was first found in.
+    for (what, first, then, base_yaw, places, asks, known) in [
+        ("turned a little", &anna, &anna, 0.1, [400, 400], true, true),
+        ("turned away", &anna, &anna, 2.0, [400, 400], false, false),
+        (
+            "moved, and followed",
+            &anna,
+            &anna,
+            1.0,
+            [400, 900],
+            true,
+            true,
+        ),
+        (
+            "somebody else is there",
+            &anna,
+            &ben,
+            0.0,
+            [400, 400],
+            true,
+            false,
+        ),
+        ("nobody is", &anna, &empty, 0.0, [400, 400], true, false),
+        ("a body went", &back, &empty, 0.0, [400, 400], true, false),
+        (
+            "nobody ever was",
+            &empty,
+            &empty,
+            0.0,
+            [400, 400],
+            true,
+            true,
+        ),
+    ] {
+        let still = RECORD.replace("actions:", "attending: thing, the mug\nactions:");
+        let answers = [at(places[0]), at(places[1])];
+        let answers = answers.map(|answer| &*String::leak(answer));
+        let model = std::sync::Arc::new(Finds {
+            records: Mutex::new((0..30).map(|_| still.clone()).collect()),
+            places: Mutex::new((0..30).map(|n| answers[usize::from(n > 0)]).collect()),
+            where_is: Mutex::default(),
+        });
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        for (n, base_yaw, world) in [(0, 0.0, first), (1, 0.0, first), (2, base_yaw, then)] {
+            let now_us = (n + 1) * 10_000_000;
+            let view = View {
+                world: world.clone(),
+                nobody_here: *world == empty,
+                people: world["people"].as_array().map_or(0, |all| all.len() as u8),
+                ..beside()
+            };
+            let mut fresh = Fresh {
+                frames: vec![Frame {
+                    at_us: now_us - 100_000,
+                    jpeg: format!("small {n}").into_bytes(),
+                    changed_pct: None,
+                    large: Some(format!("large {n}").into_bytes()),
+                    pose: Some(pai_msgs::head_settle::Pose {
+                        base_yaw,
+                        shoulder: 0.0,
+                        elbow: 0.0,
+                        head_roll: 0.0,
+                        head_pitch: 0.0,
+                    }),
+                }],
+                ..Fresh::default()
+            };
+            for later in [0, 300_000, 600_000] {
+                stream.poll(now_us + later, &view, std::mem::take(&mut fresh));
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        }
+        let asked = model.where_is.lock().unwrap();
+        let (large, small) = (base64(b"large 2"), base64(b"small 0"));
+        let then: Vec<_> = asked.iter().filter(|one| one.contains(&large)).collect();
+        assert_eq!(!then.is_empty(), asks, "{what}: {asked:?}");
+        assert_eq!(then.iter().any(|one| one.contains(&small)), known, "{what}");
+    }
+}
+
+/// Whoever leaves while the question runs is in no picture that goes out after.
+#[tokio::test]
+async fn a_picture_of_who_left_while_it_was_asked_goes_nowhere() {
+    let still = RECORD.replace("actions:", "attending: thing, the mug\nactions:");
+    let model = std::sync::Arc::new(Finds {
+        records: Mutex::new((0..9).map(|_| still.clone()).collect()),
+        places: Mutex::new((0..9).map(|_| r#"{"x": 400, "y": 500}"#).collect()),
+        where_is: Mutex::default(),
+    });
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    for (n, face) in [(0_u64, 4), (1, 5), (2, 5)] {
+        let now_us = (n + 1) * 1_000_000;
+        let view = View {
+            world: json!({"people": [{"face": {"n": face}}]}),
+            people: 1,
+            ..beside()
+        };
+        let fresh = Fresh {
+            frames: vec![Frame {
+                at_us: now_us - 100_000,
+                jpeg: format!("small {n}").into_bytes(),
+                changed_pct: None,
+                large: Some(format!("large {n}").into_bytes()),
+                pose: None,
+            }],
+            ..Fresh::default()
+        };
+        // One look alone, and no more: what one look asks for, the next one gets, with somebody else there.
+        stream.poll(now_us, &view, fresh);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let asked = model.where_is.lock().unwrap();
+    assert!(asked.len() > 1, "{asked:?}");
+    let hers = base64(b"small 0");
+    assert!(!asked.iter().any(|one| one.contains(&hers)), "{asked:?}");
 }
 
 /// The camera closing lets the question of where a thing is go, as it carries a picture.
@@ -9008,6 +9141,88 @@ fn the_opening_tells_each_tool_by_the_lists_name_and_with_its_words() {
     }
 }
 
+/// One wish, written under either label: 12 times in a day among people `look: desk` was written as an act and went out as
+/// `look_desk`, which there is none of (28 Dec).
+#[test]
+fn a_look_at_a_place_is_the_same_look_under_either_label() {
+    let one = |line: &str| {
+        let record = record::parse(&format!("actions:\n- {line}\n")).unwrap();
+        assert_eq!(
+            (record.actions.len(), record.dropped.len()),
+            (1, 0),
+            "{line}"
+        );
+        record.actions[0].clone()
+    };
+    let inputs = pai_msgs::RobotTool::named("look")
+        .unwrap()
+        .inputs(pai_msgs::ToolCaller::Thinking);
+    let places: Vec<String> =
+        serde_json::from_value(inputs.unwrap()["properties"]["at"]["enum"].clone()).unwrap();
+    assert!(places.len() > 3);
+    for place in places {
+        let look = one(&format!("look: {place}"));
+        assert_eq!(look.kind, Kind::Body, "{place}");
+        // `look left` is the head alone, as it always was, and no whole-arm look.
+        let sided = ["left", "right", "up", "down"].contains(&place.as_str());
+        for written in [
+            "look desk",
+            "look_desk",
+            "Look-desk.",
+            "look: desk",
+            "act: look desk",
+        ] {
+            let act = one(&format!("act: {}", written.replace("desk", &place)));
+            assert_eq!(act.kind, Kind::Body, "{written} {place}");
+            assert!(
+                act.what == look.what || sided,
+                "{written} {place}: {}",
+                act.what
+            );
+        }
+    }
+    // What is no place goes on to `pai-act`, which tells the thinking that there is none.
+    for (written, asks) in [
+        ("look air", "look_air"),
+        ("look away", "look_away"),
+        ("lookout", "lookout"),
+    ] {
+        let act = one(&format!("act: {written}"));
+        assert_eq!((act.kind, act.what.as_str()), (Kind::Act, asks));
+    }
+}
+
+/// `act: act scanning` is `act: scanning`: the label written twice. No act of ours begins with the word.
+#[test]
+fn an_act_with_its_label_written_twice_is_that_act() {
+    let files = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../acts/acts");
+    let mut looked = 0;
+    for file in std::fs::read_dir(files).unwrap() {
+        let file = file.unwrap().path();
+        let name = file.file_stem().unwrap().to_str().unwrap().to_owned();
+        assert!(!name.starts_with("act_"), "{name}");
+        looked += 1;
+    }
+    assert!(looked > 20);
+    for written in [
+        "scanning",
+        "act scanning",
+        "act_scanning",
+        "act.scanning",
+        "act: scanning",
+    ] {
+        let record = record::parse(&format!("actions:\n- act: {written}\n")).unwrap();
+        assert_eq!(
+            (record.actions[0].kind, record.actions[0].what.as_str()),
+            (Kind::Act, "scanning"),
+            "{written}"
+        );
+    }
+    let one = record::parse("actions:\n- act: act\n- act: acting shy\n").unwrap();
+    let what: Vec<&str> = one.actions.iter().map(|act| act.what.as_str()).collect();
+    assert_eq!(what, ["act", "acting_shy"]);
+}
+
 /// A light with its time is the `light` tool's call: its own act beside a talk, checked by the
 /// list. One the tool doesn't take, or that would stay, is left out, and the record stands.
 #[test]
@@ -11346,6 +11561,23 @@ async fn what_gave_way_to_a_question_is_asked_for_behind_the_answer() {
             "{at_s}"
         );
     }
+}
+
+/// They have stopped speaking, and nobody has read yet what they said.
+fn unread() -> View {
+    let mut view = among(false);
+    view.world["signals"] = json!({"turn": {"state": "ended", "since_us": 1, "words": null}});
+    view
+}
+
+/// It gave way as they began to speak. Between their last sound and their words nobody knows yet that there is something to answer.
+#[tokio::test]
+async fn what_gave_way_is_not_asked_for_before_their_words_are_read() {
+    let (_, mut stream) = gave_way(RECORD).await;
+    stream.poll(4_000_000, &among(true), Fresh::default());
+    goes_on(&mut stream, 5, &among(true)).await;
+    let asked = goes_on(&mut stream, 6, &unread()).await;
+    assert!(asked.is_empty(), "{asked:?}");
 }
 
 /// They spoke once more before it was said: it waits for that too.
