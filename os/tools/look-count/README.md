@@ -41,3 +41,5 @@ A line of JSON for each question, in `OUT.jsonl`:
 `OUT.jsonl.proxy.log` says which engine answered, and never the words.
 
 **No line says whether the answer is right.** Somebody checks each against the web, near the time in `at`: a weather or a score is right for an hour.
+
+`thinks-it-knows-24.json` is half of `tonight-lamp-list.json`, line for line: sport, opening hours, people in office and travel, six each. Those are the ones a lamp that is told how much it knows may answer from memory. Played beside a change of that kind, with the same 24 of the last whole play as the "before": **looked up in no more than one fewer, and none more told wrong as if it were sure.**
