@@ -1,0 +1,20 @@
+254 sentences asked for, 254 came: first sound after 420 ms in the middle, late (from 900 ms) 3
+the others, middle: connected 0, answered 416, first sound 0
+  late by `answered`: 3, of it 940 to 1133 ms, middle 1064
+  on a kept connection: late 3 of 243
+  on a new connection: late 0 of 11
+  asked for within 1 s of another: late 0 of 132
+  after 1 to 15 s with none: late 1 of 36
+  after 15 s or more with none: late 2 of 85
+  up to 15 letters: late 0 of 49
+  more than 15 letters: late 3 of 205
+what `answered` took more than its middle, in seconds: 0.1: 6, 0.2: 4, 0.3: 4, 0.4: 2, 0.5: 1, 0.6: 1, 0.7: 1
+  while it stood, another sentence was asked at the same door and answered: 1 of 3
+  sent within 0.05 s of another late one: 0; within 10 s of one: 0 of 3
+  16 to 40: all of it here within 20 ms of its first sound: the late 0 of 3, the others 1 of 164
+  up to 15 letters: all of it is here 190 ms after its first sound, nine of ten within 276 ms, of 49
+  more than 15 letters: all of it is here 295 ms after its first sound, nine of ten within 582 ms, of 205
+
+| maker | asked | came | first sound within 200 ms | the middle, ms | nine in ten | up to 40 letters | more |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| elevenlabs | 254 | 254 | 0 of 254 | 420 | 537 | 0 of 216 | 0 of 38 |

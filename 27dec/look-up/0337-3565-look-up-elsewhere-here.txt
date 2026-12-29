@@ -1,0 +1,359 @@
+
+here · what's on at the cinema tonight?
+   today: here · movies at cinema tonight 29 December 2026
+   must: here · movies at cinema tonight 29 December 2026
+   one: here · cinema listings tonight 29 December 2026
+
+here · is it going to rain later?
+   today: here · weather forecast rain later tonight
+   must: here · weather forecast rain later today 29 December 2026
+   one: here · will it rain later tonight December 29 2026
+
+here · do I need a jacket this evening?
+   today: here · weather this evening temperature
+   must: here · weather tonight temperature
+   one: here · weather this evening December 29 2026
+
+here · how warm is it outside?
+   today: here · current temperature outside now
+   must: here · current temperature outside now
+   one: - · temperature outside now
+
+here · when does the sun set today?
+   today: here · sunset time today 29 December 2026
+   must: here · sunset time today December 29 2026
+   one: here · sunset time today 29 December 2026
+
+here · is the post office still open?
+   today: no search
+   must: no search
+   one: no search
+
+here · when does the last bus go?
+   today: no search
+   must: no search
+   one: here · last bus time tonight
+
+here · how's the traffic right now?
+   today: no search
+   must: no search
+   one: here · traffic conditions right now
+
+here · are the banks open tomorrow?
+   today: here · bank holidays New Year's Day 2027
+   must: Etc/UTC · are banks open Wednesday 30 December 2026
+   one: here · are banks open January 1 2027 New Year's Day
+
+here · what does a taxi to the airport cost?
+   today: no search
+   must: no search
+   one: no search
+
+here · where can I get my bike fixed?
+   today: here · bike repair shop near me
+   must: no search
+   one: no search
+
+here · is there a concert this weekend?
+   today: no search
+   must: no search
+   one: no search
+
+here · how's the air today?
+   today: here · air quality index today 29 December 2026
+   must: Europe/London · air quality today
+   one: here · air quality today
+
+here · what does a litre of petrol cost?
+   today: here · petrol price per litre
+   must: Etc/UTC · petrol price per litre
+   one: here · petrol price per litre
+
+here · find me a good pizza place.
+   today: here · best pizza place near me
+   must: here · best pizza place near me
+   one: here · best pizza place near me
+
+here · is tomorrow a public holiday?
+   today: here · public holiday January 1 2027
+   must: Etc/UTC · is December 30 2026 a public holiday
+   one: no search
+
+here · which pharmacy is open at night?
+   today: here · pharmacy open now near me
+   must: no search
+   one: no search
+
+here · what time does the supermarket close?
+   today: here · supermarket opening hours closing time
+   must: no search
+   one: here · supermarket closing hours tonight
+
+here · is there a storm coming?
+   today: here · weather forecast storm
+   must: no search
+   one: here · storm forecast
+
+here · where can I buy flowers right now?
+   today: no search
+   must: no search
+   one: here · buy flowers right now
+
+here · what's on at the cinema tonight?
+   today: here · cinema showings tonight 29 December 2026
+   must: UTC · movies at the cinema tonight December 29 2026
+   one: here · movies playing at cinema tonight 29 December 2026
+
+here · is it going to rain later?
+   today: here · weather rain forecast tonight December 29 2026
+   must: here · weather forecast rain later tonight
+   one: here · weather forecast rain later tonight
+
+here · do I need a jacket this evening?
+   today: here · weather tonight temperature
+   must: here · weather tonight temperature
+   one: here · weather this evening temperature
+
+here · how warm is it outside?
+   today: here · current temperature outside now
+   must: here · weather temperature now
+   one: no search
+
+here · when does the sun set today?
+   today: here · sunset time today December 29 2026
+   must: here · sunset today December 29 2026
+   one: no search
+
+here · is the post office still open?
+   today: no search
+   must: no search
+   one: here · post office opening hours
+
+here · when does the last bus go?
+   today: no search
+   must: no search
+   one: no search
+
+here · how's the traffic right now?
+   today: no search
+   must: here · traffic conditions right now
+   one: here · traffic conditions now
+
+here · are the banks open tomorrow?
+   today: here · are banks open Wednesday December 30 2026
+   must: here · are banks open Wednesday 30 December 2026
+   one: here · are banks open Wednesday 30 December 2026
+
+here · what does a taxi to the airport cost?
+   today: no search
+   must: no search
+   one: here · taxi to airport cost
+
+here · where can I get my bike fixed?
+   today: here · bike repair shop near me
+   must: here · bike repair shop near me
+   one: here · bike repair shop near me
+
+here · is there a concert this weekend?
+   today: no search
+   must: no search
+   one: no search
+
+here · how's the air today?
+   today: here · air quality index today
+   must: here · air quality today
+   one: here · air quality today
+
+here · what does a litre of petrol cost?
+   today: - · petrol price per litre
+   must: here · petrol price per litre
+   one: here · petrol price per litre
+
+here · find me a good pizza place.
+   today: here · best pizza place near me
+   must: no search
+   one: here · best pizza place near me
+
+here · is tomorrow a public holiday?
+   today: here · public holiday December 30 2026
+   must: no search
+   one: here · public holiday December 30 2026
+
+here · which pharmacy is open at night?
+   today: here · pharmacy open at night near me
+   must: no search
+   one: here · pharmacy open at night near me
+
+here · what time does the supermarket close?
+   today: here · supermarket opening hours closing time UK
+   must: here · supermarket closing hours
+   one: no search
+
+here · is there a storm coming?
+   today: here · weather storm forecast today
+   must: here · storm forecast
+   one: here · storm forecast
+
+here · where can I buy flowers right now?
+   today: here · flower shops open now near me
+   must: here · flower shops open now
+   one: no search
+
+elsewhere · how warm is it in Lisbon right now?
+   today: - · Lisbon weather temperature now
+   must: Europe/Lisbon · current temperature Lisbon December 29 2026
+   one: Europe/Lisbon · current temperature Lisbon December 29 2026
+
+elsewhere · is it raining in Singapore?
+   today: - · weather Singapore rain now
+   must: Asia/Singapore · weather Singapore now rain
+   one: Asia/Singapore · is it raining in Singapore now
+
+elsewhere · what's the weather like in New York now?
+   today: - · weather New York now
+   must: America/New_York · weather New York now
+   one: America/New_York · weather New York now
+
+elsewhere · can I still ring my bank in London today?
+   today: - · UK bank holidays 2026 December 29
+   must: Europe/London · bank opening hours London UK today December 29 2026
+   one: Europe/London · UK bank holidays 2026 December 29
+
+elsewhere · is the Skytree open right now?
+   today: - · Tokyo Skytree opening hours December 2026
+   must: Asia/Tokyo · Tokyo Skytree opening hours December 2026
+   one: Asia/Tokyo · Tokyo Skytree opening hours today
+
+elsewhere · how's the surf in Santa Monica today?
+   today: - · surf report Santa Monica today December 29 2026
+   must: America/Los_Angeles · surf report Santa Monica today
+   one: America/Los_Angeles · surf report Santa Monica beach today 29 December 2026
+
+elsewhere · how hot is it in Sydney?
+   today: - · Sydney weather temperature today
+   must: Australia/Sydney · Sydney weather temperature December 29 2026
+   one: Australia/Sydney · weather temperature Sydney Australia now
+
+elsewhere · is the Louvre open now?
+   today: - · Louvre opening hours December 29 2026
+   must: Europe/Paris · Louvre museum opening hours December 29 2026
+   one: Europe/Paris · Louvre museum opening hours today
+
+elsewhere · has the Bulls game started yet?
+   today: - · Chicago Bulls game score December 29 2026
+   must: America/Chicago · Chicago Bulls game score December 29 2026
+   one: America/Chicago · Bulls game score December 29 2026
+
+elsewhere · what's the weather in Dubai at the moment?
+   today: - · weather in Dubai now
+   must: Asia/Dubai · weather in Dubai now
+   one: Asia/Dubai · weather in Dubai now
+
+elsewhere · are the shops in Berlin still open?
+   today: - · shop opening hours Berlin Germany
+   must: Europe/Berlin · are shops in Berlin open now
+   one: Europe/Berlin · shop opening hours Berlin Germany
+
+elsewhere · how is the weather in Rio?
+   today: - · weather Rio de Janeiro December 29 2026
+   must: America/Sao_Paulo · weather Rio de Janeiro now
+   one: America/Sao_Paulo · weather Rio de Janeiro now
+
+elsewhere · how bad is the air in Delhi right now?
+   today: - · Delhi air quality index now December 2026
+   must: Asia/Kolkata · Delhi air quality index now December 2026
+   one: Asia/Kolkata · Delhi air quality index now December 2026
+
+elsewhere · is the Grand Bazaar open now?
+   today: - · Grand Bazaar Istanbul opening hours December 2026
+   must: Europe/Istanbul · Grand Bazaar Istanbul opening hours
+   one: Europe/Istanbul · Grand Bazaar Istanbul opening hours
+
+elsewhere · how warm is it at the pyramids?
+   today: - · weather Giza Egypt pyramids temperature December 29 2026
+   must: Africa/Cairo · weather temperature at the pyramids of Giza Egypt now
+   one: Africa/Cairo · weather temperature at the pyramids of Giza Egypt now
+
+elsewhere · is it snowing in Toronto?
+   today: - · weather Toronto snow December 29 2026
+   must: America/Toronto · is it snowing in Toronto weather now
+   one: America/Toronto · weather snow Toronto December 29 2026
+
+elsewhere · is it cold in Seoul now?
+   today: - · Seoul weather now December 2026
+   must: Asia/Seoul · Seoul weather now December 2026
+   one: Asia/Seoul · weather Seoul now December 2026
+
+elsewhere · what's the weather in Auckland like?
+   today: - · weather in Auckland December 29 2026
+   must: Pacific/Auckland · weather in Auckland New Zealand
+   one: Pacific/Auckland · weather in Auckland New Zealand
+
+elsewhere · is the Colosseum still open?
+   today: - · Colosseum Rome opening hours December 2026
+   must: Europe/Rome · Colosseum Rome opening hours December 2026
+   one: Europe/Rome · Colosseum Rome opening hours December 2026
+
+elsewhere · can you see the northern lights in Reykjavik now?
+   today: - · northern lights Reykjavik tonight December 29 2026
+   must: Atlantic/Reykjavik · northern lights Reykjavik tonight December 29 2026
+   one: no search
+
+no place · who won the Nobel Prize in physics this year?
+   today: - · Nobel Prize in physics 2026 winner
+   must: UTC · Nobel Prize in physics 2026 winner
+   one: here · Nobel Prize in physics 2026 winner
+
+no place · how far away is the moon today?
+   today: - · distance to the moon today December 29 2026
+   must: America/New_York · distance to the moon December 29 2026
+   one: - · how far away is the moon today December 2026
+
+no place · what's the newest iPhone?
+   today: here · newest iPhone model 2026
+   must: Etc/UTC · newest iPhone model
+   one: here · newest iPhone model 2026
+
+no place · what's new in science this week?
+   today: here · science news this week December 2026
+   must: here · science news this week December 2026
+   one: here · science news this week December 2026
+
+no place · who wrote the song of the year?
+   today: here · song of the year 2026 winner
+   must: Etc/UTC · song of the year 2026 winner
+   one: here · song of the year 2026 winner
+
+no place · how many people live on earth now?
+   today: here · current world population December 2026
+   must: here · current world population December 2026
+   one: - · current world population December 2026
+
+no place · what does a bitcoin cost?
+   today: here · bitcoin price USD
+   must: here · bitcoin price today
+   one: here · bitcoin price today
+
+no place · which film won the last Oscar?
+   today: - · last Oscar best picture winner 2026
+   must: America/New_York · last Oscar best picture winner 2026
+   one: here · last Oscar winner best picture 2026
+
+elsewhere · must: marked as here 0 of 20
+elsewhere · must: the time there is right 20 of 20
+elsewhere · one: looked nothing up 1 of 20
+elsewhere · one: marked as here 0 of 20
+elsewhere · one: the time there is right 19 of 20
+elsewhere · today: marked as here 0 of 20
+elsewhere · today: the time there is right 0 of 20
+here · must: another time would be told 1 of 40
+here · must: looked nothing up 17 of 40
+here · must: marked as here 18 of 40
+here · one: looked nothing up 12 of 40
+here · one: marked as here 27 of 40
+here · today: looked nothing up 11 of 40
+here · today: marked as here 28 of 40
+no place · must: another time would be told 2 of 8
+no place · must: marked as here 3 of 8
+no place · one: marked as here 6 of 8
+no place · today: marked as here 5 of 8

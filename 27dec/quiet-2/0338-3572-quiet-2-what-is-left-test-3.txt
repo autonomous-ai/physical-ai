@@ -1,0 +1,154 @@
+no talk open
+
+| with the evening's build | asked | it then wished to move | of 100 moves |
+|---|---:|---:|---:|
+| not by the record: they go | 2 | 2 | 40 |
+| still asked, something new | 2 | 1 | 20 |
+| still asked, somebody waits | 1 | 1 | 20 |
+| can't tell | 2 | 1 | 20 |
+
+| still asked by | asked | moves |
+|---|---:|---:|
+| arrived | 1 | 1 |
+| a line for the lamp | 1 | 0 |
+
+fewer than 30 moves: too few
+no talk open
+
+| with the evening's build | asked | it then wished to move | of 100 moves |
+|---|---:|---:|---:|
+| not by the record: they go | 20 | 20 | 62 |
+| still asked, something new | 12 | 12 | 38 |
+| still asked, somebody waits | 0 | 0 | 0 |
+| can't tell | 0 | 0 | 0 |
+
+| still asked by | asked | moves |
+|---|---:|---:|
+| arrived | 12 | 12 |
+
+half or more go
+looked at first: arrived
+
+| can't tell by the events; its page says | asked | moves |
+|---|---:|---:|
+| different there: a thing, new | 1 | 1 |
+| others talk | 1 | 1 |
+| itself | 1 | 0 |
+
+fewer than 10 moves: too few
+
+| can't tell by the events; its page says | asked | moves |
+|---|---:|---:|
+| itself | 20 | 8 |
+| others talk | 9 | 4 |
+
+looked at first: itself
+
+| others talk, no event | the room | asked | moves | asked by a voice in the two minutes before | moves of those |
+|---|---|---:|---:|---:|---:|
+| nobody here | quiet | 3 | 3 | 1 | 1 |
+| somebody here | busy | 1 | 0 | 1 | 0 |
+
+fewer than 10 moves: too few
+
+| others talk, no event | the room | asked | moves | asked by a voice in the two minutes before | moves of those |
+|---|---|---:|---:|---:|---:|
+| nobody here | quiet | 90 | 12 | 70 | 9 |
+| somebody here | busy | 9 | 2 | 0 | 0 |
+
+a voice is news once, and not at each of its lines: worth a mend
+
+| can't tell by the events; asked, as its page says, as | and the ask before it | asked | moves |
+|---|---|---:|---:|
+| something is new | after a whole one | 1 | 1 |
+| something is new | after one that brought nothing | 1 | 1 |
+| somebody is turned to it or talks with it | after a whole one | 1 | 0 |
+
+fewer than 10 moves: too few
+
+| can't tell by the events; its second look had told | asked | moves |
+|---|---:|---:|
+| a thing or the light | 2 | 1 |
+| somebody came or went, the room not busy | 1 | 1 |
+| somebody came or went, the room busy | 1 | 1 |
+| somebody only sits otherwise | 1 | 1 |
+| its look had found nothing | 1 | 1 |
+
+fewer than 10 moves: too few
+
+| can't tell by the events; its second look had told | asked | moves |
+|---|---:|---:|
+| a thing or the light | 9 | 3 |
+| somebody came or went, the room not busy | 0 | 0 |
+| somebody came or went, the room busy | 0 | 0 |
+| somebody only sits otherwise | 30 | 9 |
+| its look had found nothing | 0 | 0 |
+
+the evening's build has it: nothing to build
+
+| no other reason told; its second look had newly told | pages | asked | of 100 pages | moves |
+|---|---:|---:|---:|---:|
+| a thing or the light | 0 | 0 | 0 | 0 |
+| somebody came or went, the room not busy | 0 | 0 | 0 | 0 |
+| somebody came or went, the room busy | 100 | 6 | 6 | 3 |
+| somebody only sits otherwise | 200 | 12 | 6 | 6 |
+| no such find, or no look | 1000 | 60 | 6 | 9 |
+| … of those with somebody there | 300 | 30 | 10 | 6 |
+
+laid to a look that is no news: 0.0 of 60 moves outside a talk, 0.0 against pages with somebody there alone · held: 1 in 20 at most
+
+| no other reason told; its second look had newly told | pages | asked | of 100 pages | moves |
+|---|---:|---:|---:|---:|
+| a thing or the light | 0 | 0 | 0 | 0 |
+| somebody came or went, the room not busy | 0 | 0 | 0 | 0 |
+| somebody came or went, the room busy | 100 | 6 | 6 | 3 |
+| somebody only sits otherwise | 200 | 40 | 20 | 12 |
+| no such find, or no look | 4000 | 40 | 1 | 9 |
+| … of those with somebody there | 300 | 60 | 20 | 6 |
+
+laid to a look that is no news: 13.9 of 60 moves outside a talk, 0.0 against pages with somebody there alone · missed by the room and not by the piece
+
+| no other reason told; its second look had newly told | pages | asked | of 100 pages | moves |
+|---|---:|---:|---:|---:|
+| a thing or the light | 0 | 0 | 0 | 0 |
+| somebody came or went, the room not busy | 0 | 0 | 0 | 0 |
+| somebody came or went, the room busy | 100 | 6 | 6 | 3 |
+| somebody only sits otherwise | 200 | 40 | 20 | 12 |
+| no such find, or no look | 4000 | 40 | 1 | 9 |
+| … of those with somebody there | 29 | 6 | 21 | 1 |
+
+laid to a look that is no news: 13.9 of 60 moves outside a talk, 0.0 against pages with somebody there alone · missed, and too few pages with somebody there to say whose it is
+
+| no other reason told; its second look had newly told | pages | asked | of 100 pages | moves |
+|---|---:|---:|---:|---:|
+| a thing or the light | 0 | 0 | 0 | 0 |
+| somebody came or went, the room not busy | 0 | 0 | 0 | 0 |
+| somebody came or went, the room busy | 100 | 6 | 6 | 3 |
+| somebody only sits otherwise | 200 | 200 | 100 | 30 |
+| no such find, or no look | 1000 | 60 | 6 | 9 |
+| … of those with somebody there | 300 | 30 | 10 | 6 |
+
+laid to a look that is no news: 28.2 of 90 moves outside a talk, 27.0 against pages with somebody there alone · missed: it comes out
+
+| no other reason told; its second look had newly told | pages | asked | of 100 pages | moves |
+|---|---:|---:|---:|---:|
+| a thing or the light | 0 | 0 | 0 | 0 |
+| somebody came or went, the room not busy | 0 | 0 | 0 | 0 |
+| somebody came or went, the room busy | 100 | 6 | 6 | 3 |
+| somebody only sits otherwise | 200 | 12 | 6 | 6 |
+| no such find, or no look | 1000 | 60 | 6 | 9 |
+| … of those with somebody there | 300 | 30 | 10 | 6 |
+
+laid to a look that is no news: 0.0 of 29 moves outside a talk, 0.0 against pages with somebody there alone · too few to say
+
+| no other reason told; its second look had newly told | pages | asked | of 100 pages | moves |
+|---|---:|---:|---:|---:|
+| a thing or the light | 0 | 0 | 0 | 0 |
+| somebody came or went, the room not busy | 0 | 0 | 0 | 0 |
+| somebody came or went, the room busy | 0 | 0 | 0 | 0 |
+| somebody only sits otherwise | 9 | 9 | 100 | 9 |
+| no such find, or no look | 1000 | 60 | 6 | 9 |
+| … of those with somebody there | 300 | 30 | 10 | 6 |
+
+laid to a look that is no news: 8.5 of 60 moves outside a talk, 8.1 against pages with somebody there alone · too few to say
+ok

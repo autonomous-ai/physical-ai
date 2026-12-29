@@ -1,0 +1,40 @@
+list 1
+said 40 under96 0 under99 4 missing 2 voice 1229 speaker 23037
+.10 08.1 P7885 H1171 sure=100 ms=6591 dB=17 words=20 voice=- sound=? to=lamp R!@20395
+*11 08.2 P1812 H1178 sure=98 ms=1010 dB=2 words=5 voice=+ sound=+ to=? -
+.15 13.1 P8052 H1220 sure=100 ms=6691 dB=17 words=21 voice=- sound=? to=lamp R!@16995
+*16 13.2 P2487 H2222 sure=98 ms=120 dB=None words=1 voice=+ sound=+ to=? -
+.25 21.1 P8254 H1002 sure=100 ms=6827 dB=16 words=21 voice=- sound=? to=lamp R!@15723
+*26 21.2 P2243 H1017 sure=96 ms=990 dB=11 words=2 voice=+ sound=+ to=? -
+.34 28.1 P8155 H834 sure=100 ms=7091 dB=16 words=21 voice=- sound=? to=lamp R!@20864
+*35 28.2 P2137 H1704 sure=98 ms=179 dB=None words=1 voice=+ sound=+ to=lamp R@10140
+?36 29.1 P7854 H1063 sure=None ms=4130 dB=3 words=11 voice=- sound=? to=lamp R@15307
+.37 29.1 P7854 H963 sure=100 ms=99 dB=18 words=1 voice=- sound=? to=lamp -
+?38 29.1 P7854 H5323 sure=None ms=2241 dB=3 words=9 voice=- sound=? to=lamp -
+.39 29.2 P2155 H266 sure=100 ms=1740 dB=15 words=2 voice=- sound=? to=? -
+list 2
+said 32 under96 0 under99 2 missing 0 voice 759 speaker 13127
+*17 17.1 P2206 H758 sure=98 ms=1031 dB=18 words=3 voice=- sound=? to=lamp R@8281
+.25 25.1 P5964 H1024 sure=100 ms=3120 dB=19 words=11 voice=- sound=? to=lamp R@13211
+*26 25.1 P5964 H4855 sure=97 ms=809 dB=16 words=3 voice=- sound=? to=lamp R@22792
+list 3
+said 77 under96 1 under99 1 missing 0 voice 763 speaker 2996
+.15 06.1 P1535 H793 sure=100 ms=590 dB=14 words=3 voice=- sound=? to=person -
+.16 06.2 P3107 H938 sure=100 ms=2060 dB=15 words=5 voice=- sound=? to=person -
+*17 06.3 P1474 H838 sure=94 ms=390 dB=14 words=3 voice=- sound=? to=person -
+list 4
+said 41 under96 1 under99 1 missing 0 voice 637 speaker 979
+*25 13.1 P1733 H-184 sure=92 ms=70 dB=3 words=1 voice=- sound=? to=person -
+.26 13.1 P1733 H866 sure=100 ms=750 dB=17 words=4 voice=- sound=? to=self -
+list 5
+said 52 under96 0 under99 2 missing 0 voice 828 speaker 13518
+.32 13.1 P3226 H1194 sure=100 ms=1930 dB=14 words=7 voice=- sound=? to=lamp R!@12391
+*33 13.2 P2078 H1519 sure=97 ms=319 dB=None words=3 voice=+ sound=+ to=lamp -
+.34 13.3 P2209 H1313 sure=100 ms=819 dB=13 words=3 voice=- sound=? to=lamp R@32057
+.48 19.1 P3588 H965 sure=100 ms=2410 dB=18 words=6 voice=- sound=? to=lamp R!@15512
+.49 19.2 P2085 H974 sure=100 ms=920 dB=2 words=5 voice=+ sound=+ to=person -
+*50 19.3 P2083 H1222 sure=98 ms=850 dB=0 words=4 voice=+ sound=+ to=lamp R@30685
+list 6
+said 15 under96 1 under99 2 missing 0 voice 645 speaker 2838
+*9 06.1 P1732 H1073 sure=93 ms=300 dB=None words=2 voice=+ sound=+ to=person -
+*12 08.1 P1422 H797 sure=98 ms=510 dB=15 words=1 voice=- sound=? to=person -

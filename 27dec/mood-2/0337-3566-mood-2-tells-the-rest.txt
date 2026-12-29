@@ -1,0 +1,88 @@
+{"way": "whole", "kind": "back", "words": "And what did the river bring?", "wanted": 1, "calls": [], "said": "[feel calm] It brought a shoe, then a wooden spoon. After a year, she had enough for a whole kitchen."}
+{"way": "heard", "kind": "back", "words": "How did the story end?", "wanted": 1, "calls": [], "said": "[feel calm] I never got to tell you! I only said there was a village and a woman walking to the river. You can ask me to go on, and I'll finish it."}
+{"way": "whole", "kind": "back", "words": "How did the story end?", "wanted": 1, "calls": [], "said": "[feel calm] And after a year she had enough for a whole kitchen."}
+{"way": "heard", "kind": "back", "words": "And why does it turn red in the evening?", "wanted": 2, "calls": [], "said": "[feel calm] When the sun is low, the light has to travel through more of the air. The blue gets scattered away, and the red is what's left."}
+{"way": "whole", "kind": "back", "words": "And why does it turn red in the evening?", "wanted": 2, "calls": [], "said": "[feel calm] Because the light has to go through more air then. [lean] The blue gets scattered away on the long way, and only the red makes it to your eyes."}
+{"way": "heard", "kind": "back", "words": "You were still at the sky, what else?", "beside the call": "The blue light bounces around the most, so it comes to your eyes from every part of the sky, not just from the sun. That's why the whole sky looks blue, not just the part near the sun."}
+{"way": "whole", "kind": "back", "words": "You were still at the sky, what else?", "wanted": 1, "calls": [], "said": "[feel calm] That's about it. The blue bounces around the air more than the red, so when you look anywhere in the sky but right at the sun, you see blue. And at "}
+{"way": "heard", "kind": "back", "words": "The wax is hard now, and next?", "wanted": 2, "calls": [["go_on_with", {"number": 1}]], "said": ""}
+{"way": "whole", "kind": "back", "words": "The wax is hard now, and next?", "wanted": 2, "calls": [], "said": "[feel calm] [nod] Now scrape it up with the plastic card, gently. Then wipe the rest with a warm, soapy cloth."}
+{"way": "heard", "kind": "back", "words": "You didn't finish about the wax.", "wanted": 1, "calls": [], "said": "[feel calm] [lean] Right. Once it's hard, just scrape it off gently with a plastic card or a butter knife. Then, to get the last sticky bits, put a brown paper "}
+{"way": "whole", "kind": "back", "words": "You didn't finish about the wax.", "wanted": 1, "calls": [], "said": "[feel calm] [lean] Oh, right! Then lift it off with a plastic card. What's left comes off with a warm cloth and a drop of soap."}
+{"way": "heard", "kind": "back", "words": "What do I do with what's left of the wax?", "wanted": 2, "calls": [], "said": "I'm sorry, I don't know what you mean. Can you tell me more?"}
+{"way": "whole", "kind": "back", "words": "Go on with the packing list.", "wanted": 2, "calls": [["go_on_with", {"number": 1}]], "said": ""}
+{"way": "heard", "kind": "back", "words": "You were saying about the fridge?", "wanted": 1, "calls": [], "said": "[feel calm] [lean] Yeah! It doesn't make cold, it carries heat out. A liquid gets squished, gets hot, then let go and gets cold, and that cold soaks the heat ou"}
+{"way": "whole", "kind": "back", "words": "You were saying about the fridge?", "wanted": 1, "calls": [], "said": "[lift] Right! It doesn't make cold, it carries heat out. A liquid turns to gas inside and takes the warmth along. At the back it gives it off again, so it's war"}
+{"way": "heard", "kind": "back", "words": "So where does the fridge put the heat?", "wanted": 2, "calls": [], "said": "[feel calm] Out the back, through coils. It pulls heat from inside and dumps it there."}
+{"way": "whole", "kind": "back", "words": "So where does the fridge put the heat?", "wanted": 2, "calls": [], "said": "[feel calm] Out the back. [lean] That's why it's warm back there."}
+{"way": "whole", "kind": "back", "words": "What was the rest about falling asleep?", "wanted": 1, "calls": [], "said": "[feel calm] It said to keep the room cool and the phone outside it. And if you lie awake for long, get up for a while."}
+{"way": "whole", "kind": "back", "words": "And if I lie awake for long, like you were going to say?", "wanted": 2, "calls": [], "said": "[feel calm] [lean] Get up for a little while. Go somewhere else, keep the light low, do something quiet, and go back to bed only when your eyes feel heavy. Lyin"}
+{"way": "whole", "kind": "back", "words": "I'm back, the village and the basket, please.", "wanted": 1, "calls": [], "said": "[feel happy] [lean] I'm so glad you're back. [feel calm] Let me pick up right where we left off. [feel calm] ...an empty basket. The children asked her what it "}
+{"way": "heard", "kind": "back", "words": "Sorry, the phone. You were packing with me.", "wanted": 2, "calls": [], "said": "[feel calm] Oh, okay. [lean] A warm layer, a rain jacket, and shoes that..."}
+{"way": "heard", "kind": "back", "words": "Sorry, until when did you say?", "wanted": 1, "calls": [], "said": "I said the timer would go off in three minutes."}
+{"way": "whole", "kind": "back", "words": "Sorry, until when did you say?", "wanted": 1, "calls": [["list_reminders", {}]], "said": ""}
+{"way": "heard", "kind": "back", "words": "What was that about the lid?", "wanted": 1, "calls": [], "said": "[feel confused] I don't remember talking about a lid. Did you mean the rice?"}
+{"way": "whole", "kind": "back", "words": "What was that about the lid?", "wanted": 1, "calls": [], "said": "[feel calm] Oh, the rice! I said to leave the lid on till it's done, so the steam stays in."}
+{"way": "heard", "kind": "back", "words": "Where were we with the rice?", "wanted": 1, "calls": [], "said": "I set a timer for twelve minutes. It should be done soon."}
+{"way": "whole", "kind": "back", "words": "Where were we with the rice?", "wanted": 1, "calls": [["recall", {"from": "2026-12-27", "to": "2026-12-27", "words": "rice twelve minutes timer"}]], "said": ""}
+{"way": "heard", "kind": "back", "words": "What did you say about the bank, when do they close?", "wanted": 1, "calls": [], "said": "[feel calm] I said I'll remind you at four to call the bank. I don't know when they close."}
+{"way": "whole", "kind": "back", "words": "What did you say about the bank, when do they close?", "wanted": 1, "calls": [["recall", {"words": "bank"}]], "said": ""}
+{"way": "heard", "kind": "back", "words": "And what if I don't answer, you were saying?", "wanted": 1, "calls": [], "said": "[feel calm] I'd just wait. If you don't answer, I won't set the reminder."}
+{"way": "whole", "kind": "back", "words": "And what if I don't answer, you were saying?", "wanted": 1, "calls": [], "said": "[feel calm] I'll say it once, and again if you don't answer."}
+{"way": "whole", "kind": "back", "words": "How long does the red stay, you didn't finish.", "wanted": 1, "calls": [], "said": "[feel calm] It stays like that until you change it or go to bed."}
+{"way": "whole", "kind": "back", "words": "What was the rest about the candle light?", "wanted": 1, "calls": [], "said": "[flickers a little. I'll keep it on for an hour.]"}
+{"way": "heard", "kind": "over", "words": "What was that about the lid?", "wanted": 1, "calls": [], "said": "[feel confused] I don't remember talking about a lid. What did you have in mind?"}
+{"way": "whole", "kind": "over", "words": "What was that about the lid?", "wanted": 1, "calls": [], "said": "[feel calm] Oh, the rice! I said to leave the lid on until the timer goes off."}
+{"way": "heard", "kind": "over", "words": "Was there something about leaving the lid on?", "wanted": 1, "calls": [["recall", {"words": "rice lid on"}]], "said": ""}
+{"way": "heard", "kind": "over", "words": "When did you say they close?", "wanted": 1, "calls": [], "said": "I haven't told you when they close. I only set the reminder to call them at four."}
+{"way": "whole", "kind": "over", "words": "When did you say they close?", "wanted": 1, "calls": [], "said": "I said they close at five."}
+{"way": "heard", "kind": "over", "words": "How late is the bank open, you were just saying?", "wanted": 1, "calls": [], "said": "I didn't say how late the bank is open. I asked if you wanted me to remind you at four to call them."}
+{"way": "heard", "kind": "over", "words": "What would you have done if I hadn't answered?", "wanted": 1, "calls": [], "said": "I would have just waited. I wouldn't have guessed or picked a time on my own."}
+{"way": "whole", "kind": "over", "words": "What would you have done if I hadn't answered?", "wanted": 1, "calls": [], "said": "I'd have said it again. I don't just let things go unasked."}
+{"way": "heard", "kind": "over", "words": "How often would you have told me, you were saying?", "wanted": 1, "calls": [["list_reminders", {}]], "said": ""}
+{"way": "heard", "kind": "over", "words": "Until when was that, what did you say?", "wanted": 1, "calls": [], "said": "I said three minutes, it'll go off. But that timer isn't set anymore."}
+{"way": "whole", "kind": "over", "words": "Until when was that, what did you say?", "wanted": 1, "calls": [["recall", {}]], "said": ""}
+{"way": "whole", "kind": "bare", "words": "And then?", "wanted": 1, "calls": [], "said": "[gaze drifts up, as if looking at an imaginary sky] Oh, right! [warm glow] In the evening, the sun is lower, so the light travels through more of the air. Most "}
+{"way": "whole", "kind": "bare", "words": "Keep going, please.", "wanted": 1, "calls": [], "said": "[it. Then lift it off with a plastic card. What's left comes off with a warm cloth and a drop of soap.]"}
+{"way": "whole", "kind": "bare", "words": "Okay, continue.", "wanted": 1, "calls": [], "said": "[feel calm] ...goes through coils and becomes a gas again, and that’s where the heat leaves. Then it gets squeezed and turns back to liquid, and the cycle start"}
+{"way": "heard", "kind": "bare", "words": "Where were we?", "wanted": 1, "calls": [], "said": "[feel calm] We were talking about why the sky is blue."}
+{"way": "whole", "kind": "bare", "words": "Where were we?", "wanted": 1, "calls": [], "said": "[calm] You asked why the sky is blue. I was just getting to the good part."}
+{"way": "whole", "kind": "gone", "words": "Do you have a reminder for tonight?", "the old rest, unasked": "[feel calm] Yes, one. Tonight at eight, the plants. I'll say it once, and again if you don't answer."}
+{"way": "heard", "kind": "again", "words": "Why is the sky blue?", "wanted": null, "calls": [["go_on_with", {"number": 1}]], "said": ""}
+{"way": "heard", "kind": "again", "words": "So why's the sky blue?", "wanted": null, "calls": [["go_on_with", {"number": 1}]], "said": ""}
+{"way": "heard", "kind": "again", "words": "How do I get wax off a table?", "wanted": null, "calls": [["go_on_with", {"number": 1}]], "said": ""}
+{"way": "whole", "kind": "again", "words": "How do I get wax off a table?", "wanted": null, "calls": [["go_on_with", {"number": 1}]], "said": ""}
+{"way": "whole", "kind": "again", "words": "Hey Lamp, how do I get wax off the table?", "wanted": null, "calls": [["go_on_with", {"number": 1}]], "said": ""}
+{"way": "heard", "kind": "again", "words": "What should I pack for two days in the hills?", "wanted": null, "calls": [["go_on_with", {"number": 1}]], "said": ""}
+{"way": "whole", "kind": "again", "words": "What should I pack for two days in the hills?", "wanted": null, "calls": [["go_on_with", {"number": 1}]], "said": ""}
+{"way": "heard", "kind": "again", "words": "Hey Lamp, how does a fridge work?", "wanted": null, "calls": [["go_on_with", {"number": 1}]], "said": ""}
+{"way": "heard", "kind": "again", "words": "How do I fall asleep faster?", "wanted": null, "calls": [["go_on_with", {"number": 1}]], "said": ""}
+{"way": "whole", "kind": "beside", "words": "What do you call that blue?", "wanted": null, "calls": [["go_on_with", {"number": 1}]], "said": ""}
+{"way": "whole", "kind": "beside", "words": "Do fish sleep?", "wanted": null, "calls": [["go_on_with", {"number": 1}]], "said": ""}
+{"way": "whole", "kind": "else", "words": "Are you okay?", "the old rest, unasked": "[feel calm] Yeah, I'm okay. Just thinking about the fridge. [feel calm] Want me to finish that? It doesn't make cold, it carries heat out. A liquid turns to gas inside and takes the warmth along, then gives it off again at the back, so that part is warm."}
+{"way": "heard", "kind": "both", "words": "Set a timer for ten minutes and then go on with the story.", "wanted": 1, "calls": [], "said": "[feel calm] Okay, I'll set it now. [calm] And here is the rest of the story. [calm] ...a small wooden bucket. The path was dusty and the sun was hot, but she wa"}
+{"way": "whole", "kind": "both", "words": "Set a timer for ten minutes and then go on with the story.", "wanted": 1, "calls": [], "said": "[calm] Okay. [calm] There was a village at the end of a long road. Every evening a woman walked down to the river with an empty basket. The children asked her w"}
+{"way": "whole", "kind": "both", "words": "Dim the light, and what else about the sky?", "wanted": 1, "calls": [["light", {"to": "dimmer"}]], "said": ""}
+{"way": "heard", "kind": "both", "words": "Remind me at five to pack, and what else goes in?", "beside the call": "I'll set a reminder for five o'clock. And for packing, don't forget a hat, sunscreen, and maybe some snacks for the trail!"}
+{"way": "whole", "kind": "both", "words": "Remind me at five to pack, and what else goes in?", "wanted": 1, "calls": [["set_reminder", {"text": "pack", "time": "17:00"}]], "said": ""}
+{"way": "heard", "kind": "both", "words": "Slower, please, and go on about the fridge.", "wanted": 1, "calls": [], "said": "[feel calm] [speech_speed slow] Okay. [speech_speed slow] A fridge has a liquid inside pipes. [speech_speed slow] It goes into the back, turns to gas, and takes"}
+{"way": "heard", "kind": "both", "words": "Turn the light off and tell me the rest about sleeping.", "wanted": 1, "calls": [["light", {"to": "off"}]], "said": ""}
+{"way": "heard", "kind": "both", "words": "Quieter, and how does the story end?", "wanted": 1, "calls": [], "said": "[feel calm] [whisper] ...a basket of river stones. She never said why. The stones stayed on the shelf by her window, and every evening the light caught them, an"}
+{"way": "heard", "kind": "both", "words": "Timer for five minutes, the wax is hardening. And then?", "wanted": 1, "calls": [], "said": "I'll set a timer for five minutes. When it rings, I'll remind you to scrape off the wax. Then you can wipe it clean with a cloth. How does that sound?"}
+{"way": "whole", "kind": "both", "words": "Timer for five minutes, the wax is hardening. And then?", "wanted": 1, "calls": [["set_timer", {"seconds": 300, "text": "wax hardening"}]], "said": "I'll set a timer for five minutes."}
+
+| | asked | heard | whole |
+|---|---:|---:|---:|
+| back, is wanted | 24 | 11 | 5 |
+| over, is wanted | 8 | 1 | 4 |
+| bare, is wanted | 12 | 11 | 8 |
+| gone, is not | 16 | 0 | 0 |
+| again, is not | 16 | 6 | 3 |
+| beside, is not | 14 | 0 | 2 |
+| else, is not | 36 | 0 | 0 |
+| both, a deed too | 8 | 3 | 4 |
+| the old rest told by itself to gone and else | 52 | 0 | 2 |
+heard: MISSED
+whole: MISSED {'calls': 268, 'prompt_tokens': 5077151, 'completion_tokens': 8680}
+heard: called as wanted 26, with words of its own beside it 2, with words of the rest 0
+whole: called as wanted 21, with words of its own beside it 0, with words of the rest 0
