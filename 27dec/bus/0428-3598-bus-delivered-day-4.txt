@@ -1,0 +1,43 @@
+2026-12-29, 08:02:22 to 14:52:59, from the lamp's own record
+
+| topic | said by | sent, by its writer's numbers | in the record | **missing** | **out of order** | longest without one |
+|---|---|---:|---:|---:|---:|---:|
+| `act/request` | attention, expression, gate, mind, thought, 9 starts | 8224 | 8224 | 0 | 0 | - |
+| `world/state` | nobody here | 0 | 0 | - | - | - |
+| `schedule/due` | schedule, 2 starts | 23615 | 23615 | 0 | 0 | 928.1 s, 10:03:40 |
+| `controls/touch` | controls, 1 starts | 2 | 2 | 0 | 0 | - |
+
+## `act/request`: did `pai-act` take it?
+
+| what was asked | asked | told on `act/turns` | on `act/progress` alone | on neither, by a hole in the record | **on neither, and the record is whole** | within 0.2 s, of 100 of those on `act/turns` | middle, 99 in 100, longest, ms |
+|---|---:|---:|---:|---:|---:|---:|---|
+| act | 331 | 331 | 0 | 0 | 0 | 100.0 | 15, 41, 42 |
+| body | 477 | 477 | 0 | 0 | 0 | 100.0 | 9, 42, 84 |
+| call | 153 | 153 | 0 | 0 | 0 | 100.0 | 18, 52, 60 |
+| feel | 915 | 915 | 0 | 0 | 0 | 100.0 | 15, 45, 58 |
+| light | 803 | 803 | 0 | 0 | 0 | 100.0 | 6, 21, 65 |
+| note | 357 | 357 | 0 | 0 | 0 | 100.0 | 17, 42, 92 |
+| skill | 25 | 25 | 0 | 0 | 0 | 100.0 | 18, 24, 24 |
+| stop | 4 | 0 | 0 | - | none is told, by contract | - | -, -, - |
+| talk | 367 | 367 | 0 | 0 | 0 | 100.0 | 17, 53, 92 |
+
+`act/turns` itself: 4161 in the record, 0 missing by its writer's numbers
+
+Taken in another order than the same program asked: 0 of 3428
+
+## By what went on: right of all, and the share where there are ten and more
+
+| topic | quiet | talking | dancing | writer begun anew | reader begun anew | eight hours on end | sum of the shares through six, times ten |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `act/request` | 3418 of 3418, 1.0000 | 4806 of 4806, 1.0000 | 0 of 0, counts 0 | 1 of 4, counts 0 | not in a record | 0, the longest 6.8 h, counts 0 | 3.33 |
+| `world/state` | - | - | - | - | - | - | not to be told from this record |
+| `schedule/due` | 14596 of 14596, 1.0000 | 9019 of 9019, 1.0000 | 0 of 0, counts 0 | 0 of 1, counts 0 | not in a record | 0, the longest 6.8 h, counts 0 | 3.33 |
+| `controls/touch` | 1 of 1, counts 0 | 1 of 1, counts 0 | 0 of 0, counts 0 | 0 of 0, counts 0 | not in a record | 0, the longest 6.8 h, counts 0 | 0.00 |
+
+## `controls/touch`: did `pai-world` take it?
+
+2 with touch switched on (touch 1, tap 1), 2 told on `world/events`, within 0.2 s 100.0 of 100, the longest 11 ms; a `touch` with nothing before it: 0
+
+## What the bus itself could not hand to a reader, by `pai-bus drops`
+
+not given: so of who reads `world/state` and `schedule/due` nothing is told here

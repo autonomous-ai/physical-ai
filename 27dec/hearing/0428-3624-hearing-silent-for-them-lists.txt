@@ -1,0 +1,36 @@
+run 1: 0 lines
+run 2: 0 lines
+run 3: 0 lines
+run 4: 0 lines
+run 5: 0 lines
+run 6: 0 lines
+run 7: 0 lines
+run 8: 0 lines
+run 9: 13 lines
+run 10: 0 lines
+run 11: 0 lines
+run 12: 0 lines
+run 13: 0 lines
+run 14: 0 lines
+run 15: 0 lines
+run 16: 0 lines
+run 17: 0 lines
+run 18: 0 lines
+run 19: 0 lines
+run 20: 0 lines
+run 21: 1 lines
+run 22: 0 lines
+run 23: 0 lines
+
+14 lines begun over its voice and told as somebody else's before they were settled
+
+| | in the end | lines | longer silent, s: middle · longest | behind their last sound, s: middle · longest | over 0.5 s | over 1 s | last word "not yet" |
+|---|---|---:|---:|---:|---:|---:|---:|
+| reached | the lamp | 1 | 0.6 · 0.6 | 1.8 · 1.8 | 1 | 1 | 1 |
+| reached | somebody else | 12 | 0.5 · 1.6 | 1.7 · 2.8 | 12 | 12 | 10 |
+| not reached | the lamp | 0 | – | – | 0 | 0 | 0 |
+| not reached | somebody else | 1 | 1.0 · 1.0 | 2.0 · 2.0 | 1 | 1 | 1 |
+
+not reached, why: to: Phone 1
+
+19:55:30, the lamp's in the end: REACHED, to Person, a talk open: yes, told for others 0.6 s before it was settled

@@ -1,0 +1,601 @@
+## 00:00 to 24:00
+
+| asked for | asks | begun: the middle, ms | nine in ten | the longest | over 2 s |
+|---|---:|---:|---:|---:|---:|
+| who a line is for | 2289 | 318 | 668 | 4816 | 13 |
+| whether they have finished | 1974 | 319 | 676 | 2301 | 5 |
+| the talk | 1598 | 635 | 1044 | 8358 | 37 |
+| the talk itself | 694 | 806 | 2325 | 2977 | 98 |
+| whether they want not to be heard | 649 | 1133 | 2250 | 2982 | 106 |
+| what it waits for | 641 | 269 | 624 | 2443 | 3 |
+| a small one before its own words | 409 | 300 | 579 | 2484 | 1 |
+| whether what it waits for is over | 373 | 280 | 621 | 4746 | 3 |
+| whether a guest may | 258 | 324 | 608 | 2131 | 3 |
+| a moment's words | 248 | 560 | 825 | 2213 | 3 |
+| whether they want the rest | 240 | 935 | 3851 | 16257 | 58 |
+| whether it was answered | 215 | 696 | 1716 | 5066 | 14 |
+| whether words are its own | 155 | 266 | 553 | 1011 | 0 |
+| whose words they are | 145 | 859 | 2982 | 6884 | 24 |
+| whether it goes on with the line before | 89 | 994 | 2725 | 7261 | 18 |
+| whether a word is its name | 76 | 902 | 2553 | 4698 | 13 |
+| whether a stop word was its own | 72 | 767 | 2604 | 6201 | 11 |
+| whether it did it | 67 | 286 | 575 | 899 | 0 |
+| what a stop word was | 67 | 727 | 3049 | 6210 | 10 |
+| which let-offs stand | 36 | 20139 | 38672 | 54770 | 34 |
+| whether it is the same ask | 32 | 229 | 367 | 811 | 0 |
+| whether it is a danger | 15 | 263 | 330 | 453 | 0 |
+| whether they asked for what it keeps | 5 | 5235 | 14378 | 14378 | 4 |
+| whether they have had it | 3 | 263 | 272 | 272 | 0 |
+| a look it promised | 1 | 833 | 833 | 833 | 0 |
+| a picture checked before its words | 1 | 789 | 789 | 789 | 0 |
+| whether it is still to sleep | 1 | 2459 | 2459 | 2459 | 1 |
+
+no answer from the first who was asked: 2 {'transport': 2}; given up by the program over 2 s without a word: 752 of 1914
+
+each answer that stood still for 1.5 s and more before the talk was asked:
+  19:37:23  2.5 s   576362-line-24
+      -0.1 s  the talk: headers 1925, begun 1926 ms
+      -0.1 s  whether they have finished: headers 333, begun 334 ms
+      +0.0 s  whether they want the rest: given up at 2892 ms without a word
+      +0.3 s  what it waits for: headers 222, begun 222 ms
+      +1.1 s  whether a stop word was its own: headers 767, begun 767 ms
+      +1.1 s  who a line is for: headers 1441, begun 1441 ms
+      +1.7 s  whether they want the rest: headers 1056, begun 1689 ms
+      +1.7 s  whether they want the rest: headers 1073, begun 1710 ms
+      +2.6 s  whether they want not to be heard: headers 1077, begun 2554 ms
+      +2.8 s  the talk: headers 748, begun 748 ms
+      +2.9 s  what a stop word was: headers 3283, begun 3283 ms
+      +2.9 s  what a stop word was: headers 3041, begun 3041 ms
+      +2.9 s  whether a stop word was its own: headers 3055, begun 3056 ms
+      +5.2 s  whether words are its own: headers 267, begun 267 ms
+  19:44:54  5.2 s   576362-line-55
+      -0.1 s  whether they have finished: headers 597, begun 597 ms
+      +0.7 s  whether what it waits for is over: headers 490, begun 590 ms
+      +1.5 s  what it waits for: headers 676, begun 676 ms
+      +2.2 s  whether they want the rest: headers 597, begun 4986 ms
+      +5.2 s  whether they want the rest: given up at 8008 ms without a word
+      +5.2 s  whether they want the rest: headers 6297, begun 6297 ms
+      +5.8 s  the talk itself: headers 515, begun 589 ms
+  19:45:38  2.8 s   576362-line-60
+      -0.0 s  who a line is for: headers 1693, begun 1693 ms
+      +1.8 s  whether they have finished: headers 483, begun 531 ms
+      +1.9 s  who a line is for: headers 477, begun 684 ms
+      +2.2 s  the talk: given up at 921 ms without a word
+      +2.3 s  who a line is for: given up at 1145 ms without a word
+      +2.6 s  whether they want the rest: headers 505, begun 506 ms
+      +2.8 s  who a line is for: headers 475, begun 563 ms
+      +2.9 s  whether they want not to be heard: given up at 1576 ms without a word
+      +2.9 s  whether they want not to be heard: given up at 566 ms without a word
+      +2.9 s  the talk: headers 2739, begun 2740 ms
+      +3.0 s  who a line is for: headers 493, begun 731 ms
+      +3.1 s  whether they have finished: headers 482, begun 831 ms
+      +3.2 s  the talk: given up at 854 ms without a word
+      +3.8 s  who a line is for: headers 475, begun 588 ms
+      +4.8 s  the talk itself: headers 730, begun 1827 ms
+      +4.8 s  whether they want not to be heard: headers 1650, begun 2199 ms
+      +5.3 s  what a stop word was: headers 629, begun 629 ms
+      +5.3 s  whether a stop word was its own: headers 631, begun 631 ms
+      +5.8 s  whether a stop word was its own: headers 552, begun 553 ms
+      +5.8 s  what a stop word was: headers 554, begun 554 ms
+  19:47:39  1.9 s   576362-line-71
+      +1.1 s  whose words they are: headers 1128, begun 1128 ms
+      +1.1 s  whether they want not to be heard: headers 754, begun 1003 ms
+      +1.3 s  whether they have finished: given up at 1386 ms without a word
+      +1.9 s  whether they want the rest: headers 1741, begun 1741 ms
+      +4.0 s  the talk: headers 3404, begun 3574 ms
+  19:47:51  15.6 s   576362-line-72
+      -0.2 s  whether words are its own: headers 553, begun 608 ms
+      -0.1 s  who a line is for: headers 569, begun 637 ms
+      +0.0 s  whether they want the rest: headers 740, begun 740 ms
+      +1.2 s  whether they want the rest: headers 988, begun 1409 ms
+      +1.8 s  whether it goes on with the line before: headers 652, begun 653 ms
+      +2.2 s  whether what it waits for is over: headers 2027, begun 2112 ms
+      +2.4 s  whether they have finished: given up at 1194 ms without a word
+      +2.4 s  who a line is for: headers 959, begun 1147 ms
+      +2.7 s  who a line is for: given up at 1914 ms without a word
+      +3.2 s  what it waits for: headers 661, begun 774 ms
+      +4.3 s  the talk: headers 4986, begun 4986 ms
+      +5.7 s  whether they want not to be heard: given up at 6474 ms without a word
+      +6.6 s  whether a word is its name: given up at 5375 ms without a word
+      +6.7 s  whether they want the rest: headers 6287, begun 6287 ms
+      +13.6 s  whether it goes on with the line before: headers 540, begun 541 ms
+      +13.9 s  who a line is for: headers 556, begun 720 ms
+      +13.9 s  who a line is for: headers 623, begun 765 ms
+      +14.2 s  whether they have finished: headers 657, begun 1067 ms
+      +15.3 s  whether they want not to be heard: headers 567, begun 724 ms
+      +15.6 s  whether they want the rest: headers 6290, begun 16257 ms
+      +16.8 s  whether they want the rest: headers 1130, begun 1131 ms
+      +16.8 s  whether they want not to be heard: headers 1131, begun 1278 ms
+      +17.0 s  whether it goes on with the line before: headers 2279, begun 2279 ms
+      +17.2 s  whether it goes on with the line before: headers 1798, begun 1798 ms
+  19:52:08  2.7 s   576362-line-95
+      -0.3 s  whether they have finished: headers 303, begun 303 ms
+      -0.3 s  whether words are its own: headers 653, begun 653 ms
+      -0.1 s  who a line is for: headers 873, begun 874 ms
+      +0.1 s  the talk: headers 900, begun 901 ms
+      +1.1 s  whether what it waits for is over: headers 1029, begun 1030 ms
+      +1.4 s  what it waits for: headers 225, begun 225 ms
+      +1.5 s  whether they want the rest: headers 575, begun 2512 ms
+      +2.6 s  whether they want the rest: headers 580, begun 3650 ms
+      +4.1 s  who a line is for: headers 271, begun 271 ms
+      +4.3 s  whether it goes on with the line before: headers 555, begun 555 ms
+      +4.6 s  the talk: headers 580, begun 581 ms
+      +4.6 s  who a line is for: headers 852, begun 852 ms
+      +4.7 s  whether they want the rest: headers 563, begun 563 ms
+      +4.7 s  whether they have finished: headers 825, begun 825 ms
+      +5.5 s  the talk: headers 2352, begun 2352 ms
+  19:52:13  1.8 s   576362-line-96
+      -0.4 s  whether it goes on with the line before: headers 555, begun 555 ms
+      -0.1 s  the talk: headers 580, begun 581 ms
+      -0.0 s  who a line is for: headers 852, begun 852 ms
+      +0.0 s  whether they want the rest: headers 563, begun 563 ms
+      +0.0 s  whether they have finished: headers 825, begun 825 ms
+      +0.8 s  the talk: headers 2352, begun 2352 ms
+      +1.7 s  whether they want the rest: headers 1317, begun 1652 ms
+      +1.8 s  whether they want not to be heard: headers 2141, begun 2664 ms
+  19:55:33  5.7 s   76362-line-118
+      -0.1 s  who a line is for: headers 242, begun 242 ms
+      -0.1 s  whether they want the rest: given up at 1263 ms without a word
+      -0.0 s  whether they want not to be heard: given up at 1288 ms without a word
+      -0.0 s  whether they want the rest: given up at 1300 ms without a word
+      +0.3 s  whether what it waits for is over: headers 208, begun 208 ms
+      +0.8 s  what it waits for: headers 262, begun 262 ms
+      +1.1 s  the talk: headers 574, begun 574 ms
+      +1.1 s  whether they want the rest: headers 840, begun 841 ms
+      +1.2 s  whether they want the rest: headers 829, begun 829 ms
+      +1.5 s  whether they want not to be heard: headers 1006, begun 1754 ms
+      +5.3 s  whether they want the rest: headers 1372, begun 5237 ms
+      +5.7 s  whether they want the rest: headers 1214, begun 5671 ms
+      +7.8 s  the talk itself: headers 933, begun 1990 ms
+      +8.3 s  the talk: headers 493, begun 493 ms
+  19:58:15  4.3 s   76362-line-128
+      -0.5 s  who a line is for: headers 287, begun 287 ms
+      -0.5 s  who a line is for: headers 234, begun 251 ms
+      -0.4 s  whether they have finished: headers 331, begun 331 ms
+      +0.1 s  whether they want not to be heard: given up at 734 ms without a word
+      +3.0 s  whether they want not to be heard: given up at 3001 ms without a word
+      +3.1 s  the talk: headers 2864, begun 2864 ms
+      +4.3 s  whether they want the rest: headers 591, begun 591 ms
+      +5.5 s  the talk itself: headers 914, begun 1137 ms
+  19:58:47  3.4 s   76362-line-129
+      -0.2 s  whether they want not to be heard: headers 780, begun 1462 ms
+      -0.0 s  who a line is for: headers 1726, begun 1726 ms
+      +3.4 s  whether they want the rest: headers 565, begun 565 ms
+  19:59:43  4.4 s   76362-line-133
+      -0.5 s  whether they have finished: headers 1646, begun 1646 ms
+      -0.1 s  whether they have finished: headers 386, begun 387 ms
+      -0.0 s  whose words they are: headers 662, begun 663 ms
+      +1.4 s  what it waits for: headers 1306, begun 1306 ms
+      +1.9 s  whether they want the rest: headers 1003, begun 1917 ms
+      +2.0 s  whether they want not to be heard: headers 1004, begun 1948 ms
+      +3.1 s  the talk: headers 2655, begun 2655 ms
+      +3.3 s  whether they want the rest: headers 1244, begun 1244 ms
+      +4.3 s  whether they want the rest: headers 1043, begun 4270 ms
+      +5.2 s  the talk: headers 618, begun 618 ms
+      +7.3 s  the talk itself: headers 1573, begun 2135 ms
+  20:03:32  1.6 s   76362-line-148
+      -0.4 s  whether they have finished: headers 318, begun 318 ms
+      -0.1 s  whether they have finished: headers 323, begun 323 ms
+      +0.3 s  whether what it waits for is over: headers 265, begun 265 ms
+      +0.9 s  what it waits for: headers 471, begun 471 ms
+      +0.9 s  the talk: headers 564, begun 564 ms
+      +1.6 s  whether they want the rest: headers 898, begun 5948 ms
+      +2.4 s  the talk: headers 645, begun 645 ms
+  20:04:26  4.3 s   76362-line-151
+      -0.0 s  who a line is for: headers 647, begun 647 ms
+      +0.0 s  whether they want the rest: headers 559, begun 641 ms
+      +0.4 s  whether what it waits for is over: headers 359, begun 360 ms
+      +0.6 s  the talk: headers 962, begun 962 ms
+      +0.9 s  what it waits for: headers 325, begun 325 ms
+      +2.0 s  whether it goes on with the line before: headers 674, begun 674 ms
+      +2.4 s  whether they want not to be heard: given up at 3001 ms without a word
+      +3.7 s  whether a stop word was its own: headers 4152, begun 4152 ms
+      +4.2 s  whether they want the rest: headers 2162, begun 4835 ms
+      +5.6 s  the talk: headers 975, begun 975 ms
+      +6.6 s  the talk itself: headers 651, begun 975 ms
+  20:05:42  1.8 s   04443f8-line-1
+      -0.1 s  whether they have finished: headers 268, begun 268 ms
+      +0.2 s  whether they want not to be heard: given up at 516 ms without a word
+      +0.6 s  whether it is the same ask: headers 501, begun 501 ms
+      +2.5 s  the talk: headers 2152, begun 2152 ms
+  20:12:36  1.5 s   4443f8-line-35
+      -0.2 s  whether a word is its name: headers 517, begun 518 ms
+      +0.0 s  whether they have finished: headers 652, begun 653 ms
+      +0.7 s  whether they want the rest: headers 569, begun 570 ms
+      +1.5 s  the talk: headers 727, begun 727 ms
+      +1.5 s  whether they want the rest: given up at 1404 ms without a word
+      +1.6 s  whether they want the rest: given up at 1434 ms without a word
+      +2.6 s  whether they want not to be heard: headers 1435, begun 2443 ms
+      +3.0 s  the talk itself: headers 821, begun 1386 ms
+      +3.5 s  who a line is for: headers 545, begun 545 ms
+      +4.1 s  the talk: headers 986, begun 987 ms
+  20:17:03  3.2 s   4443f8-line-54
+      -0.1 s  whether words are its own: headers 341, begun 341 ms
+      -0.0 s  who a line is for: headers 350, begun 351 ms
+      +0.7 s  what it waits for: headers 538, begun 538 ms
+      +1.1 s  the talk: headers 694, begun 695 ms
+      +2.5 s  what a stop word was: headers 995, begun 995 ms
+      +2.6 s  whether they want not to be heard: given up at 3001 ms without a word
+      +2.7 s  whether they have finished: headers 413, begun 413 ms
+      +2.8 s  what a stop word was: headers 586, begun 586 ms
+      +2.9 s  who a line is for: headers 586, begun 587 ms
+      +3.0 s  whether a stop word was its own: headers 1130, begun 1130 ms
+      +3.0 s  whether a stop word was its own: headers 828, begun 829 ms
+      +3.0 s  whether it goes on with the line before: headers 748, begun 749 ms
+      +3.2 s  whether they want the rest: headers 563, begun 3190 ms
+      +3.2 s  whether they want the rest: headers 1769, begun 3218 ms
+      +3.2 s  who a line is for: headers 349, begun 349 ms
+      +3.3 s  whether they have finished: headers 560, begun 560 ms
+      +4.1 s  whether they have finished: headers 749, begun 750 ms
+      +4.3 s  the talk itself: headers 564, begun 1076 ms
+      +5.1 s  who a line is for: headers 363, begun 363 ms
+      +5.1 s  who a line is for: headers 405, begun 405 ms
+      +5.3 s  whether they have finished: headers 650, begun 650 ms
+      +6.2 s  whether words are its own: headers 211, begun 211 ms
+  20:19:48  1.6 s   4443f8-line-62
+      -0.2 s  whether words are its own: headers 352, begun 352 ms
+      -0.1 s  the talk: headers 993, begun 993 ms
+      -0.0 s  who a line is for: headers 391, begun 391 ms
+      +0.3 s  whether they want not to be heard: headers 1504, begun 1762 ms
+      +0.6 s  whether they want the rest: headers 1478, begun 2063 ms
+      +0.9 s  what it waits for: headers 816, begun 816 ms
+      +1.6 s  whether they want the rest: headers 1629, begun 1629 ms
+      +1.6 s  whether they want the rest: given up at 3044 ms without a word
+      +2.5 s  the talk itself: headers 508, begun 843 ms
+  20:27:47  3.4 s   4443f8-line-88
+      -0.0 s  whether it is still to sleep: given up at 3831 ms without a word
+      +0.3 s  whether what it waits for is over: headers 224, begun 224 ms
+      +0.7 s  what it waits for: headers 263, begun 263 ms
+      +1.2 s  the talk: headers 555, begun 555 ms
+      +2.6 s  who a line is for: headers 248, begun 248 ms
+      +3.0 s  whether they have finished: headers 222, begun 222 ms
+      +3.2 s  who a line is for: headers 363, begun 363 ms
+  20:46:04  3.5 s   443f8-line-175
+      -0.0 s  whether a word is its name: headers 1065, begun 1065 ms
+      +0.0 s  whether they have finished: headers 501, begun 501 ms
+      +1.4 s  the talk: headers 914, begun 915 ms
+      +2.8 s  who a line is for: headers 298, begun 298 ms
+      +3.5 s  whether they want the rest: headers 2182, begun 2182 ms
+      +4.7 s  whether they want not to be heard: headers 613, begun 1178 ms
+      +4.8 s  who a line is for: headers 383, begun 383 ms
+      +5.2 s  who a line is for: headers 708, begun 708 ms
+      +5.5 s  whether they have finished: headers 912, begun 912 ms
+  20:47:00  2.1 s   443f8-line-180
+      -0.5 s  whether they have finished: headers 793, begun 793 ms
+      -0.0 s  who a line is for: headers 400, begun 400 ms
+      +0.1 s  the talk: headers 553, begun 553 ms
+      +0.4 s  whether they want not to be heard: given up at 1606 ms without a word
+      +2.0 s  whether they want the rest: headers 1465, begun 1466 ms
+      +3.1 s  who a line is for: headers 226, begun 226 ms
+      +3.2 s  whether they have finished: headers 322, begun 322 ms
+      +5.0 s  who a line is for: headers 252, begun 252 ms
+  20:47:56  6.3 s   443f8-line-185
+      -0.4 s  whether they have finished: headers 651, begun 651 ms
+      -0.0 s  who a line is for: headers 401, begun 401 ms
+      +0.9 s  whether they want not to be heard: headers 553, begun 2364 ms
+      +3.7 s  who a line is for: headers 329, begun 329 ms
+      +4.8 s  whether they have finished: headers 324, begun 325 ms
+      +4.9 s  who a line is for: headers 419, begun 419 ms
+      +5.0 s  who a line is for: headers 539, begun 539 ms
+      +5.3 s  whether they want not to be heard: given up at 669 ms without a word
+      +6.3 s  whether they want the rest: headers 2720, begun 2721 ms
+      +7.0 s  who a line is for: headers 282, begun 282 ms
+      +7.1 s  whether they have finished: headers 307, begun 308 ms
+      +8.0 s  who a line is for: headers 681, begun 681 ms
+  20:49:50  4.2 s   443f8-line-195
+      -0.2 s  who a line is for: headers 446, begun 446 ms
+      +0.0 s  whether a word is its name: headers 570, begun 570 ms
+      +0.0 s  whether they want the rest: given up at 4818 ms without a word
+      +0.1 s  whether they want not to be heard: given up at 4831 ms without a word
+      +0.6 s  whether they want not to be heard: given up at 5132 ms without a word
+      +0.7 s  whether words are its own: headers 320, begun 320 ms
+      +0.7 s  whether what it waits for is over: headers 598, begun 598 ms
+      +1.2 s  who a line is for: headers 746, begun 746 ms
+      +1.2 s  whether they want the rest: given up at 4137 ms without a word
+      +1.3 s  who a line is for: headers 398, begun 399 ms
+      +1.3 s  the talk: headers 813, begun 813 ms
+      +1.3 s  whether they want not to be heard: given up at 4264 ms without a word
+      +1.4 s  what it waits for: headers 489, begun 489 ms
+      +2.0 s  whether they want not to be heard: given up at 1079 ms without a word
+      +2.0 s  whether it goes on with the line before: headers 1207, begun 1207 ms
+      +2.9 s  whether they want the rest: headers 603, begun 2640 ms
+      +4.1 s  who a line is for: headers 342, begun 342 ms
+      +4.2 s  whether they want the rest: headers 3677, begun 3678 ms
+      +4.2 s  whether they have finished: headers 487, begun 487 ms
+      +4.3 s  whether they want the rest: given up at 3962 ms without a word
+      +4.3 s  whether they want not to be heard: given up at 3878 ms without a word
+      +4.3 s  who a line is for: headers 497, begun 497 ms
+      +5.5 s  whether they want not to be heard: headers 858, begun 1298 ms
+      +5.8 s  the talk itself: headers 873, begun 1599 ms
+      +5.9 s  whether they have finished: headers 348, begun 348 ms
+      +5.9 s  whether words are its own: headers 275, begun 275 ms
+      +6.0 s  who a line is for: headers 392, begun 392 ms
+      +6.5 s  whether they have finished: headers 574, begun 574 ms
+      +6.8 s  whether words are its own: headers 200, begun 200 ms
+      +6.9 s  the talk: headers 1012, begun 1012 ms
+      +7.0 s  who a line is for: headers 495, begun 496 ms
+  20:50:32  3.9 s   443f8-line-200
+      -0.5 s  whether they want the rest: headers 1228, begun 1228 ms
+      -0.2 s  who a line is for: headers 592, begun 593 ms
+      +0.1 s  whether they want not to be heard: given up at 1916 ms without a word
+      +0.2 s  whether a word is its name: headers 757, begun 758 ms
+      +0.5 s  who a line is for: headers 397, begun 397 ms
+      +0.6 s  whether it goes on with the line before: headers 562, begun 563 ms
+      +0.9 s  whether they want not to be heard: given up at 716 ms without a word
+      +1.4 s  the talk: headers 891, begun 891 ms
+      +1.5 s  who a line is for: headers 288, begun 289 ms
+      +2.4 s  who a line is for: headers 569, begun 569 ms
+      +2.7 s  whether they have finished: headers 492, begun 492 ms
+      +2.9 s  who a line is for: headers 668, begun 668 ms
+      +3.8 s  whether they want not to be heard: given up at 2658 ms without a word
+      +3.9 s  whether they want the rest: headers 1911, begun 1911 ms
+      +4.9 s  whether it goes on with the line before: headers 2725, begun 2725 ms
+      +5.7 s  a moment's words: headers 524, begun 525 ms
+      +5.8 s  whether they want not to be heard: headers 1014, begun 1895 ms
+      +6.0 s  who a line is for: headers 248, begun 249 ms
+      +6.1 s  whether words are its own: headers 404, begun 405 ms
+      +6.4 s  whether they have finished: headers 722, begun 722 ms
+      +6.5 s  the talk itself: headers 2260, begun 2548 ms
+      +6.6 s  who a line is for: headers 372, begun 372 ms
+  20:53:25  5.0 s   443f8-line-212
+      -0.0 s  who a line is for: headers 293, begun 294 ms
+      +0.6 s  the talk: headers 666, begun 666 ms
+      +1.6 s  whether they want not to be heard: headers 1082, begun 1710 ms
+      +2.1 s  whether they want not to be heard: given up at 3144 ms without a word
+      +2.5 s  whether it goes on with the line before: headers 601, begun 601 ms
+      +5.0 s  whether they want the rest: headers 4761, begun 4762 ms
+      +7.7 s  whether it goes on with the line before: headers 4586, begun 4586 ms
+  20:53:55  1.7 s   443f8-line-220
+      -0.3 s  whether they have finished: headers 617, begun 617 ms
+      -0.1 s  the talk: headers 681, begun 681 ms
+      +0.0 s  whether they want not to be heard: given up at 912 ms without a word
+      +0.4 s  whether it is the same ask: headers 335, begun 336 ms
+      +1.7 s  whether they want the rest: headers 1549, begun 1549 ms
+      +2.7 s  whose words they are: headers 2135, begun 2135 ms
+  20:57:06  7.2 s   443f8-line-234
+      -0.0 s  whether they have finished: headers 457, begun 457 ms
+      +0.4 s  whether they want not to be heard: given up at 832 ms without a word
+      +0.7 s  the talk: headers 509, begun 509 ms
+      +1.4 s  whether it goes on with the line before: headers 575, begun 575 ms
+      +1.5 s  whether they want not to be heard: headers 600, begun 1496 ms
+      +4.2 s  whether it goes on with the line before: headers 2076, begun 2076 ms
+      +5.4 s  whether it goes on with the line before: headers 1324, begun 1326 ms
+      +7.2 s  whether they want the rest: headers 2170, begun 2170 ms
+      +7.9 s  whether it goes on with the line before: headers 2306, begun 2307 ms
+      +8.2 s  whether it goes on with the line before: headers 2195, begun 2197 ms
+      +8.8 s  the talk itself: headers 552, begun 1472 ms
+  20:57:54  15.5 s   443f8-line-243
+      -0.5 s  who a line is for: headers 604, begun 604 ms
+      -0.4 s  whether they have finished: headers 681, begun 681 ms
+      -0.0 s  whether a word is its name: headers 1186, begun 1186 ms
+      +1.0 s  the talk: headers 709, begun 709 ms
+      +3.2 s  whether they want the rest: headers 616, begun 616 ms
+      +7.0 s  whether it goes on with the line before: headers 2499, begun 2499 ms
+      +7.8 s  whether it goes on with the line before: headers 1689, begun 1690 ms
+      +8.2 s  whether it goes on with the line before: headers 1066, begun 1066 ms
+      +9.2 s  whether it goes on with the line before: headers 1389, begun 1390 ms
+      +9.5 s  whether it goes on with the line before: headers 660, begun 660 ms
+      +14.7 s  whether they want the rest: headers 852, begun 11437 ms
+      +15.7 s  the talk: headers 731, begun 731 ms
+  22:00:05  1.7 s   443f8-line-367
+      +1.8 s  the talk: headers 1570, begun 1570 ms
+      +2.4 s  who a line is for: headers 866, begun 868 ms
+      +3.0 s  whether it goes on with the line before: headers 677, begun 677 ms
+      +3.6 s  whether they want not to be heard: headers 594, begun 1257 ms
+      +3.8 s  the talk itself: headers 747, begun 1976 ms
+      +4.0 s  the talk: headers 1325, begun 1325 ms
+      +4.5 s  who a line is for: headers 3442, begun 3443 ms
+  22:00:11  1.7 s   443f8-line-368
+      +0.0 s  who a line is for: headers 4130, begun 4130 ms
+      +1.9 s  the talk: headers 1621, begun 1622 ms
+      +2.3 s  whether it goes on with the line before: headers 666, begun 666 ms
+  23:36:46  4.8 s   443f8-line-735
+      -0.4 s  whether they want not to be heard: given up at 644 ms without a word
+      -0.3 s  whether they want the rest: given up at 712 ms without a word
+      -0.3 s  who a line is for: headers 302, begun 302 ms
+      -0.3 s  whether they want the rest: given up at 740 ms without a word
+      -0.0 s  whether it was answered: headers 661, begun 662 ms
+      +0.1 s  whether they want not to be heard: headers 607, begun 733 ms
+      +0.5 s  what it waits for: headers 405, begun 405 ms
+      +1.1 s  whether they want the rest: headers 538, begun 1015 ms
+      +1.2 s  the talk: headers 794, begun 794 ms
+      +4.8 s  whether they want the rest: headers 694, begun 4701 ms
+      +5.5 s  the talk itself: headers 625, begun 688 ms
+  23:37:37  8.1 s   443f8-line-738
+      -0.4 s  whether they want the rest: headers 563, begun 564 ms
+      -0.1 s  the talk: headers 734, begun 734 ms
+      -0.0 s  whether they want not to be heard: headers 775, begun 932 ms
+      +0.3 s  whether it was answered: headers 1047, begun 1048 ms
+      +4.4 s  whether they have finished: headers 237, begun 237 ms
+      +4.4 s  who a line is for: headers 293, begun 293 ms
+      +4.4 s  who a line is for: headers 362, begun 363 ms
+      +4.6 s  whether it goes on with the line before: headers 605, begun 605 ms
+      +4.7 s  whether they want not to be heard: given up at 556 ms without a word
+      +4.8 s  who a line is for: headers 302, begun 302 ms
+      +5.0 s  whether it goes on with the line before: headers 562, begun 563 ms
+      +5.1 s  whether they want not to be heard: given up at 600 ms without a word
+      +8.0 s  whether they want the rest: headers 634, begun 8414 ms
+      +8.1 s  whether it goes on with the line before: headers 1160, begun 1160 ms
+      +9.0 s  who a line is for: headers 248, begun 248 ms
+      +9.0 s  whether they have finished: headers 295, begun 295 ms
+      +9.1 s  who a line is for: headers 399, begun 399 ms
+      +9.1 s  whether it goes on with the line before: headers 531, begun 531 ms
+      +9.7 s  the talk itself: headers 637, begun 1583 ms
+  00:12:05  1.6 s   0656-bc044e606
+      +1.6 s  the talk: headers 984, begun 1197 ms
+      +2.5 s  whether they want not to be heard: headers 1021, begun 2341 ms
+      +2.9 s  the talk: headers 951, begun 1031 ms
+  00:13:23  1.8 s   0656-bc4ea05e9
+      +1.8 s  the talk: headers 1159, begun 1435 ms
+      +3.1 s  the talk: headers 966, begun 1090 ms
+      +4.0 s  the talk itself: headers 539, begun 909 ms
+  00:14:46  1.7 s   0656-bc9de226a
+      +1.7 s  the talk: headers 1086, begun 1345 ms
+      +3.0 s  whether they want not to be heard: headers 1441, begun 2882 ms
+      +3.0 s  the talk: headers 1019, begun 1214 ms
+      +4.4 s  the talk: headers 1091, begun 1277 ms
+  00:21:14  2.3 s   0656-be1015fca
+      +0.9 s  the talk: headers 723, begun 724 ms
+      +2.3 s  whether they want the rest: headers 885, begun 886 ms
+      +3.1 s  whether they want not to be heard: headers 679, begun 812 ms
+      +3.3 s  the talk: headers 608, begun 608 ms
+  00:21:27  12.0 s   0656-be1c20989
+      +1.0 s  the talk: headers 875, begun 875 ms
+      +10.9 s  whether it goes on with the line before: headers 602, begun 602 ms
+      +12.0 s  whether they want the rest: headers 1471, begun 1471 ms
+      +12.7 s  the talk: headers 540, begun 541 ms
+  00:22:23  1.8 s   0656-be51bb71b
+      +0.9 s  the talk: headers 751, begun 751 ms
+      +1.8 s  whether they want the rest: headers 1533, begun 1534 ms
+      +2.5 s  whether they want not to be heard: headers 551, begun 682 ms
+      +2.6 s  the talk: headers 629, begun 629 ms
+  00:22:54  3.8 s   0656-be6eb3a98
+      +0.9 s  the talk: headers 656, begun 656 ms
+      +3.8 s  whether they want the rest: headers 2721, begun 2721 ms
+      +4.4 s  whether they want not to be heard: headers 510, begun 611 ms
+      +4.6 s  the talk: headers 655, begun 655 ms
+      +5.2 s  the talk itself: headers 516, begun 598 ms
+      +5.7 s  the talk: headers 482, begun 482 ms
+  00:23:59  3.0 s   0656-bead37047
+      +0.8 s  the talk: headers 665, begun 665 ms
+      +3.0 s  whether they want the rest: headers 546, begun 546 ms
+      +3.8 s  whether they want not to be heard: headers 573, begun 694 ms
+      +3.8 s  the talk: headers 614, begun 614 ms
+      +4.4 s  the talk itself: headers 526, begun 608 ms
+      +5.1 s  the talk: headers 704, begun 704 ms
+  00:24:27  3.2 s   0656-bec749bf6
+      +0.7 s  whether they want the rest: headers 536, begun 537 ms
+      +1.0 s  the talk: headers 877, begun 877 ms
+      +2.0 s  whether they want the rest: headers 570, begun 1315 ms
+      +3.2 s  the talk: headers 1025, begun 1025 ms
+      +3.2 s  whether they want not to be heard: headers 939, begun 1079 ms
+      +3.9 s  the talk: headers 588, begun 588 ms
+      +4.6 s  the talk itself: headers 546, begun 681 ms
+      +5.2 s  the talk: headers 525, begun 525 ms
+  01:02:03  4.5 s   43f8-line-1054
+      -0.1 s  who a line is for: headers 201, begun 201 ms
+      +0.3 s  what it waits for: headers 193, begun 194 ms
+      +0.8 s  the talk: headers 446, begun 446 ms
+      +2.8 s  whether it goes on with the line before: headers 1146, begun 1146 ms
+      +2.8 s  whether they want not to be heard: given up at 3001 ms without a word
+      +4.0 s  whether they have finished: headers 242, begun 242 ms
+      +4.0 s  who a line is for: headers 265, begun 265 ms
+      +4.1 s  who a line is for: headers 313, begun 314 ms
+      +4.4 s  whether they want not to be heard: given up at 535 ms without a word
+      +4.4 s  whether it goes on with the line before: headers 650, begun 651 ms
+      +4.5 s  whether they want the rest: given up at 4502 ms without a word
+      +4.5 s  whether they want the rest: headers 1791, begun 4502 ms
+      +5.7 s  the talk itself: headers 553, begun 1218 ms
+      +6.1 s  whether they have finished: headers 256, begun 257 ms
+      +6.1 s  whether words are its own: headers 261, begun 261 ms
+      +6.4 s  who a line is for: headers 432, begun 432 ms
+      +6.5 s  the talk: headers 597, begun 598 ms
+      +6.6 s  whether they have finished: headers 471, begun 471 ms
+      +7.5 s  who a line is for: headers 225, begun 225 ms
+  01:06:54  1.7 s   43f8-line-1074
+      -0.3 s  who a line is for: headers 236, begun 237 ms
+      -0.0 s  whether it was answered: headers 556, begun 556 ms
+      +0.2 s  whether they want not to be heard: headers 504, begun 566 ms
+      +0.2 s  the talk: headers 570, begun 570 ms
+      +0.4 s  whether they want not to be heard: given up at 3511 ms without a word
+      +1.2 s  whether they want not to be heard: given up at 2456 ms without a word
+      +1.7 s  whether they want the rest: headers 1663, begun 1663 ms
+      +2.7 s  the talk itself: headers 530, begun 1005 ms
+      +3.6 s  the talk: headers 891, begun 892 ms
+      +4.4 s  the talk: headers 510, begun 510 ms
+  01:10:50  1.9 s   43f8-line-1096
+      -0.3 s  whether they have finished: headers 460, begun 460 ms
+      +0.0 s  whether they have finished: headers 234, begun 234 ms
+      +0.1 s  the talk: headers 467, begun 467 ms
+      +1.3 s  whether they want not to be heard: headers 1477, begun 1843 ms
+      +1.9 s  whether they want the rest: headers 1941, begun 1942 ms
+      +2.5 s  the talk itself: headers 547, begun 609 ms
+  01:11:17  2.8 s   43f8-line-1097
+      -0.1 s  whether they have finished: headers 246, begun 246 ms
+      -0.1 s  who a line is for: headers 248, begun 248 ms
+      -0.0 s  who a line is for: headers 307, begun 307 ms
+      +1.3 s  the talk: headers 932, begun 932 ms
+      +1.4 s  whether they want not to be heard: given up at 1704 ms without a word
+      +2.0 s  whether they want not to be heard: headers 1488, begun 1958 ms
+      +2.8 s  whether they want the rest: headers 2422, begun 2422 ms
+      +4.6 s  the talk itself: headers 559, begun 1802 ms
+  01:11:44  4.8 s   43f8-line-1098
+      -0.2 s  whether they have finished: headers 205, begun 205 ms
+      +0.5 s  the talk: headers 560, begun 561 ms
+      +0.6 s  whether they want not to be heard: headers 758, begun 927 ms
+      +4.8 s  whether they want the rest: headers 3850, begun 3851 ms
+  02:59:19  1.5 s   0656-e165ac3ea
+      -0.1 s  whether they want not to be heard: given up at 727 ms without a word
+      +0.9 s  the talk: headers 604, begun 604 ms
+      +1.5 s  whether they want the rest: headers 1036, begun 1036 ms
+      +3.2 s  the talk: headers 537, begun 537 ms
+      +3.4 s  whether it goes on with the line before: headers 891, begun 891 ms
+      +3.6 s  whether they want not to be heard: headers 1712, begun 2131 ms
+      +3.9 s  the talk itself: headers 529, begun 666 ms
+  03:02:14  3.8 s   43f8-line-1516
+      -0.2 s  whether they have finished: headers 279, begun 279 ms
+      +1.4 s  the talk: headers 1762, begun 1762 ms
+      +2.6 s  whether they want not to be heard: given up at 3000 ms without a word
+      +3.7 s  whether they want the rest: headers 983, begun 983 ms
+      +5.4 s  the talk itself: headers 552, begun 1621 ms
+  03:03:55  2.1 s   43f8-line-1525
+      -0.0 s  whether a word is its name: headers 882, begun 882 ms
+      +0.7 s  the talk: headers 500, begun 501 ms
+      +2.1 s  whether they want the rest: headers 1703, begun 1703 ms
+      +2.9 s  whether they want not to be heard: headers 672, begun 810 ms
+  03:53:18  3.2 s   eac49a-line-28
+      -0.1 s  the talk itself: headers 1090, begun 2325 ms
+      -0.1 s  who a line is for: headers 223, begun 235 ms
+      +0.3 s  whether what it waits for is over: headers 191, begun 191 ms
+      +0.4 s  the talk: given up at 636 ms without a word
+      +0.6 s  what it waits for: headers 183, begun 184 ms
+      +0.7 s  whether they want the rest: headers 567, begun 567 ms
+      +0.8 s  the talk: headers 432, begun 432 ms
+      +1.1 s  whether they want the rest: headers 575, begun 1129 ms
+      +2.7 s  whether they want not to be heard: given up at 3001 ms without a word
+      +3.2 s  whether they want the rest: headers 719, begun 3164 ms
+      +3.2 s  which let-offs stand: given up at 5767 ms without a word
+      +5.2 s  the talk itself: headers 522, begun 1896 ms
+      +5.9 s  the talk: headers 611, begun 612 ms
+  03:58:28  2.3 s   ab8ba4-line-17
+      -0.3 s  the talk: headers 519, begun 519 ms
+      +0.2 s  whether they want not to be heard: headers 967, begun 1178 ms
+      +2.3 s  whether they want the rest: headers 2169, begun 2169 ms
+      +2.3 s  which let-offs stand: given up at 42764 ms without a word
+      +3.1 s  the talk itself: headers 536, begun 788 ms
+  03:58:56  2.5 s   ab8ba4-line-18
+      -0.3 s  whether they have finished: headers 275, begun 275 ms
+      +0.1 s  the talk: headers 406, begun 406 ms
+      +0.3 s  whether they want not to be heard: given up at 791 ms without a word
+      +0.4 s  whether it is the same ask: headers 199, begun 199 ms
+      +2.1 s  whether they want not to be heard: headers 1432, begun 2094 ms
+      +2.5 s  whether they want the rest: headers 1193, begun 1193 ms
+      +2.5 s  which let-offs stand: given up at 27720 ms without a word
+      +3.3 s  the talk itself: headers 520, begun 686 ms
+      +3.9 s  the talk: headers 479, begun 479 ms
+  03:59:51  4.5 s   ab8ba4-line-20
+      -0.2 s  the talk: headers 505, begun 505 ms
+      +0.0 s  whether they want not to be heard: given up at 853 ms without a word
+      +0.8 s  the talk: headers 488, begun 488 ms
+      +3.0 s  whether they want not to be heard: given up at 3001 ms without a word
+      +4.5 s  whether they want the rest: headers 4099, begun 4099 ms
+  04:00:14  8.6 s   ab8ba4-line-21
+      -0.1 s  whether they have finished: headers 238, begun 238 ms
+      +0.3 s  whether it is the same ask: headers 197, begun 197 ms
+      +0.6 s  whether they want not to be heard: given up at 735 ms without a word
+      +0.9 s  the talk: headers 538, begun 538 ms
+      +1.8 s  whether they want not to be heard: headers 1357, begun 1738 ms
+      +8.6 s  whether they want the rest: headers 2453, begun 2453 ms
+      +10.1 s  the talk itself: headers 551, begun 1416 ms
+      +10.2 s  which let-offs stand: headers 1808, begun 28369 ms
+  04:01:09  1.9 s   ab8ba4-line-24
+      -0.0 s  whether they have finished: headers 202, begun 202 ms
+      +0.3 s  whether it is the same ask: headers 212, begun 212 ms
+      +0.5 s  the talk: headers 550, begun 550 ms
+      +0.8 s  the talk: headers 459, begun 459 ms
+      +1.2 s  whether they want not to be heard: given up at 1408 ms without a word
+      +1.9 s  whether they want not to be heard: headers 1091, begun 1880 ms
+      +1.9 s  whether they want the rest: headers 1065, begun 1067 ms
+      +2.6 s  the talk itself: headers 542, begun 679 ms
+      +3.3 s  the talk: headers 575, begun 575 ms
+      +3.7 s  a moment's words: headers 475, begun 475 ms

@@ -1,0 +1,13 @@
+run 1: 6 lines
+
+6 lines begun over its voice and told as somebody else's before they were settled
+
+| | in the end | lines | longer silent, s: middle · longest | behind their last sound, s: middle · longest | over 0.5 s | over 1 s | last word "not yet" |
+|---|---|---:|---:|---:|---:|---:|---:|
+| reached | the lamp | 0 | – | – | 0 | 0 | 0 |
+| reached | somebody else | 6 | 1.4 · 67.6 | 1.1 · 1.7 | 6 | 5 | 0 |
+| not reached | the lamp | 0 | – | – | 0 | 0 | 0 |
+| not reached | somebody else | 0 | – | – | 0 | 0 | 0 |
+
+not reached, why: none
+

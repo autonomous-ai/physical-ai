@@ -1,0 +1,16 @@
+| kind | right | of | of 10 | what was wrong |
+|---|---:|---:|---:|---|
+| a short answer | 5 | 9 | 5.6 | stood still for a sound without a word 4 |
+| a long story | 1 | 1 | 10.0 | – |
+| you talk over it | 0 | 0 | – | nothing on this lamp |
+all: 6 of 10, virtual 0; in it 0 that nobody heard at all, as they failed or found no moment
+no case here: none
+asked for again, whole, as the voice had found no moment, and heard then: 0
+answers of which one part was heard and another never came, though nobody ended it: 0
+asked for and never heard: none
+
+the wrong ones:
+  t1229g-tongue10  03:57:30  a short answer, 4.3 s, first sound 572 ms: stood still for a sound without a word
+  t1229g-tongue10  03:58:08  a short answer, 5.6 s, first sound 910 ms: stood still for a sound without a word
+  t1229g-tongue10  04:00:45  a short answer, 6.9 s, first sound 649 ms: stood still for a sound without a word
+  t1229g-tongue10  04:01:11  a short answer, 6.4 s, first sound 649 ms: stood still for a sound without a word

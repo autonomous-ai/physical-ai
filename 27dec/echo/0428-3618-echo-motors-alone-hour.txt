@@ -1,0 +1,6 @@
+silent, and its joints turned | minutes | lines without a word | a minute | lines with words | a minute
+---|---:|---:|---:|---:|---:
+still, 0 to 1 degrees a second | 9.7 | 1 | 0.10 | 55 | 5.67
+slow, 1 to 10 degrees a second | 3.2 | 2 | 0.63 | 6 | 1.89
+fast, 10 to any degrees a second | 2.7 | 5 | 1.84 | 4 | 1.47
+NOT TO BE SAID: too few

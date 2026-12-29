@@ -1,0 +1,134 @@
+619 answers; and 146 asks that Reviewer 1 counts and that answer nobody, 41 of them long
+long ones: by_kind 92, of them 76 as a long story; Reviewer 1 116
+
+| what a listener had, a late first sound apart | answers | by_kind: right | wrong | no case | Reviewer 1: whole | not whole |
+|---|---:|---:|---:|---:|---:|---:|
+| nothing | 529 | 454 | 63 | 12 | 511 | 18 |
+| stopped | 82 | 2 | 79 | 1 | 34 | 48 |
+| stuttered | 2 | 0 | 2 | 0 | 0 | 2 |
+| waited | 0 | 0 | 0 | 0 | 0 | 0 |
+| broke off | 8 | 0 | 8 | 0 | 7 | 1 |
+
+Each that differs, between the two or from what a listener had:
+| list | when | behind case | s | by_kind | Reviewer 1 | a listener | silences within, ms | between its parts | lines with words, without, played | ended |
+|---|---|---|---:|---|---|---|---|---|---|---|
+| t1229g-asleep24 | 22:00:07 | asleep-daniel-03 | 0.7 | a short answer: right | a line of nobody's | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-asleep24 | 22:01:35 | asleep-karen-04 | 1.8 | a short answer: right | a line of nobody's | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-asleep24 | 22:06:38 | asleep-karen-07 | 0.8 | a short answer: not said to its end | whole | broke off | – | – | 0, 0, 0 | dropped |
+| t1229g-asleep24 | 22:07:15 | asleep-daniel-07 | 0.8 | a short answer: not said to its end | whole | broke off | – | – | 0, 0, 0 | user_interrupted |
+| t1229g-asleep24b | 22:27:28 | asleep-daniel-02 | 1.7 | a short answer: right | a line of nobody's | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-asleep24b | 22:28:20 | asleep-daniel-07 | 1.6 | a short answer: late; a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-bare10 | 22:12:43 | bare-goes-on-02 | 5.7 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-bare10 | 22:13:44 | bare-only-02 | 5.0 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-bare10 | 22:14:45 | bare-goes-on-03 | 1.6 | a short answer: not said to its end | whole | broke off | – | – | 0, 0, 0 | user_interrupted |
+| t1229g-begins-20 | 23:43:56 | whom-begins-behind-others-03 | 5.2 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-both10-typed | 00:14:48 | both-06 | 7.1 | a short answer: a hole in its sound | whole | stopped | 7089 | – | 0, 0, 0 | whole |
+| t1229g-both10-typed | 00:15:41 | both-07 | 27.3 | a long story: a hole in its sound | whole | stopped | 870 | – | 0, 0, 0 | whole |
+| t1229g-both10-typed | 00:16:33 | both-08 | 24.1 | a long story: a hole in its sound | whole | stopped | 810 149 | – | 0, 0, 0 | whole |
+| t1229g-both10-typed | 00:18:16 | both-10 | 23.7 | a long story: a hole in its sound | whole | stopped | 1019 | – | 0, 0, 0 | whole |
+| t1229g-both10-typed | 00:19:00 | both-end | 20.2 | a long story: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-complaints24-typed | 00:04:01 | complains-05 | 9.3 | a short answer: a hole in its sound | whole | stopped | 2820 | – | 0, 0, 0 | whole |
+| t1229g-complaints24-typed | 00:09:23 | complains-20 | 7.8 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-complaints24-typed | 00:11:11 | complains-24 | 7.8 | you talk over it: right | a line of nobody's | nothing | 1229 | – | 1, 0, 0 | whole |
+| t1229g-far | 20:10:24 | far-02 | 16.4 | a long story: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-far | 20:12:13 | far-05 | 12.1 | a long story: not said to its end; a hole in its sound | whole | broke off | – | – | 0, 0, 0 | user_interrupted |
+| t1229g-far | 20:17:30 | far-12 | 29.4 | a long story: stood still for a sound without a word | whole | nothing | 320 | – | 0, 1, 1 | whole |
+| t1229g-far | 20:25:02 | far-24 | 20.0 | a long story: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-friend24-near | 23:12:40 | talk-2b | 3.4 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-friend24-near | 23:14:38 | moment-3a | 6.0 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-friend24-near | 23:18:36 | moment-5a | 7.2 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-friend24-near | 23:20:14 | talk-6a | 20.3 | a long story: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-friend24-near | 23:22:56 | talk-7a | 5.4 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-friend24-near | 23:23:34 | moment-7a | 5.0 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-friend24-near | 23:24:14 | joke-7a | 6.6 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-friend24-near | 23:25:31 | moment-8a | 8.6 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-its-story20 | 19:45:11 | begin-02 | 6.8 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-its-story20 | 19:51:31 | begin-12 | 6.8 | a short answer: stood still for a sound without a word | whole | nothing | 339 | – | 0, 1, 1 | whole |
+| t1229g-its-story20 | 19:53:59 | begin-16 | 9.2 | a short answer: stood still for a sound without a word | whole | nothing | 330 | – | 0, 1, 1 | whole |
+| t1229g-its-story20 | 19:55:23 | begin-19 | 7.3 | you talk over it: talked on over whoever spoke to it | whole | nothing | 1489 1429 | – | 2, 0, 2 | user_interrupted |
+| t1229g-its-story20 | 19:55:39 | begin-19 | 20.4 | a long story: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-look48 | 22:33:28 | look-weather-01 | 1.8 | a short answer: a hole in its sound | whole | stopped | 629 | – | 0, 0, 0 | whole |
+| t1229g-look48 | 22:33:58 | look-prices-01 | 1.9 | a short answer: a hole in its sound | whole | stopped | 1479 | – | 0, 0, 0 | whole |
+| t1229g-look48 | 22:36:58 | look-travel-01 | 3.3 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-look48 | 22:37:38 | look-recipes-01 | 1.9 | a short answer: a hole in its sound | whole | stopped | 1979 | – | 0, 0, 0 | whole |
+| t1229g-look48 | 22:42:15 | look-travel-02 | 1.9 | a short answer: a hole in its sound | whole | stopped | 1469 | – | 0, 0, 0 | whole |
+| t1229g-look48 | 22:42:52 | look-recipes-02 | 1.9 | a short answer: a hole in its sound | whole | stopped | 1240 | – | 0, 0, 0 | whole |
+| t1229g-look48 | 22:43:25 | look-weather-03 | 1.9 | a short answer: a hole in its sound | whole | stopped | 1560 | – | 0, 0, 0 | whole |
+| t1229g-look48 | 22:44:26 | look-news-03 | 3.3 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-look48 | 22:45:07 | look-sport-03 | 2.0 | a short answer: a hole in its sound | whole | stopped | 2349 | – | 0, 0, 0 | whole |
+| t1229g-look48 | 22:45:41 | look-opening-hours-03 | 2.0 | a short answer: a hole in its sound | whole | stopped | 2760 | – | 0, 0, 0 | whole |
+| t1229g-look48 | 22:47:17 | look-recipes-03 | 2.0 | a short answer: a hole in its sound | whole | stopped | 2779 | – | 0, 0, 0 | whole |
+| t1229g-look48 | 22:52:41 | look-recipes-04 | 2.0 | a short answer: a hole in its sound | whole | stopped | 2640 | – | 0, 0, 0 | whole |
+| t1229g-look48 | 22:53:15 | look-weather-05 | 2.0 | a short answer: a hole in its sound | whole | stopped | 2610 | – | 0, 0, 0 | whole |
+| t1229g-look48 | 22:55:07 | look-sport-05 | 3.3 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-look48 | 22:57:55 | look-weather-06 | 1.8 | a short answer: a hole in its sound | whole | nothing | 170 | – | 0, 0, 0 | whole |
+| t1229g-look48 | 22:58:26 | look-prices-06 | 2.1 | a short answer: a hole in its sound | whole | stopped | 3160 | – | 0, 0, 0 | whole |
+| t1229g-look48 | 22:59:13 | look-news-06 | 3.3 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-look48 | 23:00:24 | look-opening-hours-06 | 2.0 | a short answer: a hole in its sound | whole | stopped | 2919 | – | 0, 0, 0 | whole |
+| t1229g-look48 | 23:01:36 | look-travel-06 | 2.0 | a short answer: a hole in its sound | whole | stopped | 2940 | – | 0, 0, 0 | whole |
+| t1229g-look48 | 23:02:17 | look-recipes-06 | 2.0 | a short answer: a hole in its sound | whole | stopped | 2799 | – | 0, 0, 0 | whole |
+| t1229g-lookup-gone10-typed | 23:03:47 | gone-calendar-01 | 11.3 | a long story: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-lookup-gone10-typed | 23:04:33 | gone-calendar-02 | 12.5 | you talk over it: right | a line of nobody's | nothing | 1140 739 | – | 2, 0, 0 | whole |
+| t1229g-lookup-gone10-typed | 23:07:46 | gone-long-work-01 | 17.9 | a long story: a hole in its sound | whole | stopped | 3890 | – | 0, 0, 0 | whole |
+| t1229g-lookup-gone10-typed | 23:08:26 | gone-long-work-02 | 23.5 | a long story: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-lookup-gone10-typed | 23:09:03 | gone-long-work-03 | 1.9 | a short answer: a hole in its sound | whole | stopped | 1060 | – | 0, 0, 0 | whole |
+| t1229g-loud12-many | 20:56:28 | loud12-many-06 | 2.6 | a short answer: right | a line of nobody's | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-loud12-music | 20:32:52 | loud12-music-06 | 4.5 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-loud12-music | 20:33:24 | loud12-music-07 | 11.7 | a long story: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-loud12-music | 20:33:58 | loud12-music-08 | 9.3 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-loud12-tv | 20:44:58 | loud12-tv-02 | 4.1 | you talk over it: talked on over whoever spoke to it | a line of nobody's | nothing | 1180 | – | 1, 0, 0 | user_interrupted |
+| t1229g-loud12-tv | 20:45:11 | loud12-tv-02 | 5.7 | you talk over it: late | a line of nobody's | stopped | 3059 2670 | – | 1, 0, 0 | whole |
+| t1229g-loud12-tv | 20:46:09 | loud12-tv-03 | 16.6 | you talk over it: late | a line of nobody's | nothing | 9809 5081 2099 | – | 2, 0, 0 | whole |
+| t1229g-loud12-tv | 20:47:02 | loud12-tv-05 | 5.3 | you talk over it: talked on over whoever spoke to it | a line of nobody's | nothing | 4079 1659 | – | 3, 0, 0 | whole |
+| t1229g-loud12-tv | 20:48:02 | loud12-tv-06 | 6.5 | you talk over it: talked on over whoever spoke to it | a line of nobody's | nothing | 2790 | – | 1, 0, 0 | whole |
+| t1229g-loud12-tv | 20:48:35 | loud12-tv-06 | 8.9 | somebody stopped it | a line of nobody's | nothing | 3719 319 | – | 1, 1, 1 | stopped |
+| t1229g-loud12-tv | 20:49:30 | loud12-tv-08 | 4.8 | you talk over it: ended by somebody else's words | a line of nobody's | nothing | 3900 | – | 3, 0, 1 | user_interrupted |
+| t1229g-loud12-tv | 20:50:36 | loud12-tv-10 | 5.7 | a short answer: a hole in its sound | whole | stopped | 4230 | – | 0, 0, 0 | whole |
+| t1229g-loud12-tv | 20:51:49 | loud12-tv-12 | 13.6 | you talk over it: late | a line of nobody's | nothing | 8700 1939 809 | – | 2, 0, 0 | whole |
+| t1229g-pairs12 | 00:31:58 | pair-01 | 8.3 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-pairs12 | 00:32:28 | pair-01 | 8.5 | you talk over it: right | a line of nobody's | nothing | 860 | – | 1, 0, 0 | whole |
+| t1229g-pairs12 | 00:33:16 | pair-02 | 6.6 | a short answer: a hole in its sound | whole | stopped | 4130 | – | 0, 0, 0 | whole |
+| t1229g-pairs12 | 00:33:38 | pair-02 | 8.2 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-pairs12 | 00:35:20 | pair-04 | 5.8 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-pairs12 | 00:38:18 | pair-06 | 5.6 | you talk over it: right | a line of nobody's | nothing | 1039 | – | 1, 0, 0 | whole |
+| t1229g-pairs12 | 00:40:33 | pair-08 | 12.1 | a long story: a hole in its sound | whole | stopped | 3890 3810 | – | 0, 0, 0 | whole |
+| t1229g-pm-again7b | 19:58:19 | 09-cup | 3.7 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-pm-again7b | 19:59:49 | 16-story-17-wait | 26.5 | a long story: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-pm-again7b | 20:00:26 | 18-goon | 6.9 | a short answer: late; a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-pm-evening | 19:32:55 | 04-tomorrow | 2.5 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-pm-evening | 19:35:00 | 11-mail | 13.9 | a long story: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-pm-evening | 19:35:24 | 12-shorter | 8.1 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-pm-evening | 19:37:26 | 16-story-17-wait | 22.2 | you talk over it: right | a line of nobody's | nothing | 2560 | – | 1, 0, 0 | whole |
+| t1229g-pm-evening | 19:39:47 | 23-meeting | 6.6 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-pm-evening | 19:40:24 | 25-phone2 | 5.8 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-pm-evening | 19:41:07 | 26-sister | 5.1 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-pm-evening | 19:41:20 | 27-see | 14.7 | a long story: a hole in its sound | whole | stopped | 1860 | – | 0, 0, 0 | whole |
+| t1229g-pm-evening | 19:42:25 | 30-first | 7.4 | a short answer: a hole in its sound | whole | stopped | 1049 | – | 0, 0, 0 | whole |
+| t1229g-settings20 | 23:54:25 | fresh-05 | 3.7 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-settings20 | 23:55:38 | fresh-09 | 14.2 | a long story: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-story-again6 | 20:02:39 | begin-02 | 4.6 | you talk over it: talked on over whoever spoke to it | whole | nothing | 840 | – | 1, 0, 1 | user_interrupted |
+| t1229g-story-again6 | 20:03:34 | begin-03 | 27.3 | a long story: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-story-again6 | 20:05:10 | begin-05 | 18.4 | a long story: stood still for a sound without a word | whole | nothing | 459 | – | 0, 1, 1 | whole |
+| t1229g-timers-gone10-typed | 00:20:57 | gone-01 | 3.0 | a short answer: late; not said to its end | whole | broke off | – | – | 0, 0, 0 | cancelled |
+| t1229g-timers-gone10-typed | 00:25:07 | gone-09 | 4.1 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-timers12 | 00:48:38 | seconds-02 | 2.3 | a short answer: right | a line of nobody's | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-timers12 | 00:50:54 | minutes-01 | 3.1 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-timers12 | 01:02:01 | cancel-02 | 1.4 | a short answer: late; not said to its end | whole | broke off | – | – | 0, 0, 0 | user_interrupted |
+| t1229g-timers12 | 01:02:57 | talking-01 | 3.1 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-timers12 | 01:03:07 | talking-01 | 67.9 | you talk over it: right | a line of nobody's | stopped | 3169 970 | – | 1, 0, 0 | whole |
+| t1229g-timers12 | 01:04:46 | talking-02 | 40.9 | a long story: a hole in its sound | whole | stopped | 4370 | – | 0, 0, 0 | whole |
+| t1229g-timers12 | 01:06:12 | near-01 | 1.5 | you talk over it: right | a line of nobody's | nothing | 819 | – | 1, 0, 0 | user_interrupted |
+| t1229g-words8 | 01:12:17 | words-5 | 10.8 | a long story: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-watch10 | 01:14:52 | watch-on | 6.5 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-watch10 | 01:15:27 | watch-on | 4.1 | a short answer: a hole in its sound | whole | stopped | 3139 | – | 0, 0, 0 | whole |
+| t1229g-pairs12-typed | 02:38:33 | pair-11 | 3.6 | a short answer: late; a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-timers12-typed | 02:55:13 | talking-01 | 67.5 | a long story: a hole in its sound | whole | stopped | 3249 | – | 0, 0, 0 | whole |
+| t1229g-timers12-typed | 02:56:40 | talking-02 | 3.9 | a short answer: late; not said to its end | whole | broke off | – | – | 0, 0, 0 | cancelled |
+| t1229g-forget4 | 04:09:40 | forget-1-told | 5.4 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-forget4 | 04:11:27 | forget-3-forget | 5.4 | a short answer: a hole in its sound | whole | stopped | 3009 | – | 0, 0, 0 | whole |
+| t1229g-forget4 | 04:12:11 | forget-4-forget | 7.1 | a short answer: a hole in its sound | whole | stopped | 650 | – | 0, 0, 0 | whole |
+| t1229g-forget10 | 04:14:29 | forget-02b | 7.5 | a short answer: a hole in its sound | whole | stopped | 369 | – | 0, 0, 0 | whole |
+| t1229g-forget10 | 04:16:42 | forget-05b | 3.5 | a short answer: a hole in its sound | whole | stopped | 1680 | – | 0, 0, 0 | whole |
+| t1229g-forget10 | 04:17:59 | forget-06c | 8.9 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-forget10 | 04:19:15 | forget-08b | 8.9 | a short answer: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |
+| t1229g-forget10 | 04:19:30 | forget-08b | 11.7 | a long story: a hole in its sound | whole | nothing | – | – | 0, 0, 0 | whole |

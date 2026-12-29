@@ -1,0 +1,22 @@
+Moves at rest, which the world keeps no end of, left out of "what was done": 0
+
+## 2026-12-30, 02:28 to 05:00
+
+| kind | cases | within half a second | of 100 | the middle, ms | nine in ten, ms | not within 2.5 s |
+|---|---:|---:|---:|---:|---:|---:|
+| **who is here** | **0** | – | – | – | – | – |
+| **who has left** | **0** | – | – | – | – | – |
+| **a full room** | **0** | – | – | – | – | – |
+| what was said | 583 | 583 | 100 | 5 | 10 | 0 |
+| what was done | 1417 | 1356 | 96 | 3 | 7 | 61 |
+| **how long** | **0** | – | – | – | – | – |
+| the air | 1149 | 1148 | 100 | 2 | 4 | 0 |
+| after a forget | 9 | 9 | 100 | 2 | 3 | 0 |
+
+| an act's end the world hadn't in time: kind, how it ended, whose, of what | |
+|---|---:|
+| speech, done, by nobody named, of something | 58 |
+| move, done, by nobody named, of something | 2 |
+| light, stopped, by nobody named, of something | 1 |
+
+**3158 cases on this lamp, 3096 right.** Under nine of ten: none. Fewer than ten cases: who is here, who has left, a full room, how long, after a forget.

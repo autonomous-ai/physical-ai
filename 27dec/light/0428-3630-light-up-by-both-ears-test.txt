@@ -1,0 +1,16 @@
+| got up behind a line at | a person by its sound | speech by the classes | together | |
+|---|---:|---:|---:|---|
+| 07:01:40 | 80 | 5 | 17 | **nobody's** |
+
+- of 1 it got up for, 1 have both: nobody's by both 1, by its sound alone, as today, 0
+| got up behind a line at | a person by its sound | speech by the classes | together | |
+|---|---:|---:|---:|---|
+| 07:01:40 | 99 | 90 | 100 | a person's |
+
+- of 1 it got up for, 1 have both: nobody's by both 0, by its sound alone, as today, 0
+| got up behind a line at | a person by its sound | speech by the classes | together | |
+|---|---:|---:|---:|---|
+| 07:01:40 | 30 | 40 | 22 | **nobody's** |
+
+- of 1 it got up for, 1 have both: nobody's by both 1, by its sound alone, as today, 1
+test: green
