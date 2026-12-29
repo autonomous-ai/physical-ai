@@ -83,6 +83,9 @@ not decide who should answer or whether to stop the speaker.
    that was never over has no time.
    If that fails too, it is told with the words that were there before it broke off, marked `sound.early`, and with
    `words_unknown` if there were none. The next line opens a new connection.
+   The request is made on a new connection: one kept from before the break can take the line and say nothing until it has
+   stalled. If it fails there too, a reading of a called line that was begun at a pause and is still out is let go, so nobody
+   waits for it; one that has answered is kept.
 
 Of each line read live to its end the journal says its id, which reader had it, how many words and how sure that reader was
 of them on average and of the word it was least sure of, each from 0 to 1, or `not said` by a reader that gives no such number; never a word of it. A line read whole
