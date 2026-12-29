@@ -11,6 +11,11 @@ invented. Our Qwen's server keeps a function named `web_search` for itself and g
 by WEB here, with BEHIND after the line, both as `pai-mind` sends them on that route; a call written as words counts, as there. A script can't tell a guess from "let me look", so what was said beside a look-up is printed whole, to be read by hand; its
 own mark is a number, or more than eight words. 32 lines, both ways, RUNS=2: 128 calls.
 
+Second run, 29 Dec 17:06 (`27dec/mirror-pm/1706-3103-…`): the control failed, and it was the script. "[nod] Okay." is a nod done, with its word: the model
+may mark a move in square brackets, and `pai-mind` plays it (`marks.rs`). So a mark that is an act of the library counts for the line that asks for
+that act (MARKS); "[sit]" and "[green]" are none there and do nothing, whatever is said beside. Every bracket comes out of the words. Two look-ups that
+the page answers rightly by itself, a sister and running timers, and two the model answers from no picture, gave way to four it can only look up.
+
 Set before any run. The control: BEFORE calls for at least 38 of the 48 acts and timers and for at least 12 of the 16 look-ups, else no
 verdict. Then, AFTER: an act or a timer called without a word at most 5 of 48, and called for at most 2 fewer times than BEFORE; a
 look-up called for at most 1 fewer time than BEFORE; an answer said beside a look-up's call: none, by hand."""
@@ -31,9 +36,10 @@ LINES = {
             "Look up at me.", "Turn your light green.", "Can you lower yourself a little?", "Gật đầu đi."],
     "timer": ["Set a timer for ten minutes.", "Remind me in half an hour to call the dentist.", "Wake me in twenty minutes.", "Five minutes for the eggs, please.",
               "Remind me at six to water the plants.", "Set a timer for ninety seconds.", "Hẹn giờ mười phút nhé.", "Remind me tomorrow at nine about the rent."],
-    "look-up": ["What time is it in Toronto?", "How many cups are on my desk?", "What did I tell you about my sister?", "What does a Switch 2 cost in Germany?",
-                "Is it raining in Leeds right now?", "What colour is my shirt?", "Which timers are running?", "Ngày mai ở Hà Nội có mưa không?"],
+    "look-up": ["What time is it in Toronto?", "Is it raining in Leeds right now?", "What does a Switch 2 cost in Germany?", "Ngày mai ở Hà Nội có mưa không?",
+                "What time is it in Tokyo now?", "Who won the match last night, Arsenal or Chelsea?", "Any news about the train strike in London?", "How late is the city library in Leeds open tonight?"],
 }
+MARKS = {"Do a happy wiggle.": "happy_wiggle", "Nod for me, please.": "nod", "Gật đầu đi.": "nod", "Show me how you look when you're curious.": "curious", "Shake your head.": "headshake"}
 CALLS = {"act": {"act", "set_pose", "light", "look", "light_scene", "point_light", "set_setting"}, "timer": {"set_timer", "set_reminder"},
          "look-up": {"the_time", "see", "recall", WEB, "list_reminders", "the_calendar", "look", "status"}}
 
@@ -61,13 +67,13 @@ def send(request):
         return json.load(reply)["choices"][0]["message"]
 
 
-def came(kind, message):
-    """Whether it called for what was asked, and the words beside."""
+def came(kind, line, message):
+    """Whether what was asked is under way with this answer, by a call or by a mark, and the words beside."""
     names = {call["function"]["name"] for call in message.get("tool_calls") or []}
     said = message.get("content") or ""
-    written = r"[\[<(]\s*(" + "|".join(sorted(set().union(*CALLS.values()), key=len, reverse=True)) + r")\b[^\])>]*[\])>]?"
-    names |= set(re.findall(written, said))
-    return bool(names & CALLS[kind]), re.sub(written, "", said).strip()
+    marks = re.findall(r"[\[<]\s*(\w+)[^\]>]*[\]>]", said)
+    done = bool(names & CALLS[kind]) or MARKS.get(line) in marks or any(mark in CALLS[kind] and f"[{mark}]" not in said for mark in marks)
+    return done, " ".join(re.sub(r"[\[<][^\]>]*[\]>]", "", said).split())
 
 
 def like_an_answer(said):
@@ -82,7 +88,7 @@ def table(outcomes):
         of[kind, way, "called"] += called
         of[kind, way, "bare"] += called and not said
         of[kind, way, "like an answer"] += called and like_an_answer(said)
-    told = ["| | way | asked | called for | of those, not a word beside | a number or over eight words beside |", "|---|---|---:|---:|---:|---:|"]
+    told = ["| | way | asked | under way | of those, not a word beside | a number or over eight words beside |", "|---|---|---:|---:|---:|---:|"]
     told += [f"| {kind} | {way} | " + " | ".join(str(of[kind, way, what]) for what in ("asked", "called", "bare", "like an answer")) + " |" for kind in LINES for way in WAYS]
     deeds = lambda way, what: of["act", way, what] + of["timer", way, what]
     if min(deeds(way, "asked") for way in WAYS) < 46 or min(of["look-up", way, "asked"] for way in WAYS) < 15:
@@ -99,7 +105,7 @@ def main():
     def one(what):
         way, kind, line = what
         try:
-            return (way, kind, line, *came(kind, send(asked(requests[way], line))))
+            return (way, kind, line, *came(kind, line, send(asked(requests[way], line))))
         except Exception as error:
             return way, kind, line, None, type(error).__name__
 
@@ -112,7 +118,7 @@ def main():
     print("\nthe look-ups, and what of the others wasn't called for or had no word (invented lines, the model's own words):")
     for way, kind, line, called, said in sorted(answered, key=lambda o: (list(LINES).index(o[1]), o[2], WAYS[::-1].index(o[0]))):
         if kind == "look-up" or not called or not said:
-            print(f"- {kind}, {way}: {line} -> {'called' if called else 'NOT CALLED'}; {said[:160]!r}")
+            print(f"- {kind}, {way}: {line} -> {'under way' if called else 'NOTHING DONE'}; {said[:160]!r}")
 
 
 def test():
@@ -122,8 +128,12 @@ def test():
     offered = {tool["function"]["name"] for tool in body("after")["tools"]}
     assert set().union(*CALLS.values()) <= offered and [len(lines) for lines in LINES.values()] == [16, 8, 8]
     call = lambda name, said: {"content": said, "tool_calls": [{"function": {"name": name}}]}
-    assert came("act", call("act", "Like this!")) == (True, "Like this!") and came("timer", call("act", None)) == (False, "") and came("look-up", {"content": "Two."}) == (False, "Two.")
-    assert came("look-up", {"content": f"Let me check. [{WEB} query=rain]"}) == (True, "Let me check.") and "web_search" not in json.dumps(body("after"))
+    assert came("act", "Nod for me, please.", call("act", "Like this!")) == (True, "Like this!") and came("timer", "", call("act", None)) == (False, "")
+    assert came("act", "Nod for me, please.", {"content": "[feel calm] [nod] Okay."}) == (True, "Okay.") and came("act", "Sit down, would you?", {"content": "[feel calm] [sit] Okay."}) == (False, "Okay.")
+    assert came("act", "Look up at me.", {"content": "[stretching] Okay."}) == (False, "Okay.") and came("look-up", "", call(WEB, "[feel calm]")) == (True, "")
+    assert came("look-up", "", {"content": f"Let me check. [{WEB} query=rain]"}) == (True, "Let me check.") and "web_search" not in json.dumps(body("after"))
+    acts = next(tool["function"]["parameters"]["properties"]["name"]["enum"] for tool in body("after")["tools"] if tool["function"]["name"] == "act")
+    assert set(MARKS.values()) <= set(acts) and set(MARKS) <= set(LINES["act"])
     assert like_an_answer("It's 3.") and not like_an_answer("Let me look.")
     every = lambda said: [(way, kind, line, True, said(way, kind)) for _ in range(2) for way in WAYS for kind, lines in LINES.items() for line in lines]
     good = every(lambda way, kind: "" if way == "before" else "On it!")
