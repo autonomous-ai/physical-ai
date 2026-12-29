@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Row 3, while no talk is open: which of the thinking's moves does "what stays is no news" (`af2bbd47a6`, laid on the evening of 29 Dec) take away, and what is left to look at after it?
+
+    python3 -B what_is_left.py RECORD [--day YYYY-MM-DD] [--from 10:44] [--to 12:00]        RECORD: the folder with `day.*.jsonl`, of a build before it
+    python3 -B what_is_left.py --test
+
+No model is asked, no word is printed, nothing is written. Each thought that was asked what it wants to do while no talk was open, by whether it would be asked with that build (`Stream::is_asked`, `View::waits_for_it`, `weigh::is_new`):
+- *still asked, somebody waits*: a hand on it, or somebody in need · *still asked, something new*: an event that is news there (all but facing, facing_away, near, moved_back), or a line for the lamp
+- *not by the record*: nothing of that, and a face turned to it or one of those four alone had it asked. These go; at most so many, as a find of its own or an act that went wrong asks as well and isn't told apart here
+- *can't tell*: none of all that. Its voice may have owed an answer, or something it looked up had come: the record's world doesn't say
+A move is a wish for one (`with_me.MOVES`), not a move that began: the shares count, not the sums. **It says too much is gone where a wish that isn't asked for now comes with the next question.**
+
+**Set before the run.** Of the moves: half or more go: the build is worth what was said of it, and the evening shows it. Under a third: said so at once, as then the row needs another mend for tomorrow night. Of those still asked by
+something new, the one event with the most moves, if it has a third of them and at least five, is looked at first. Fewer than 30 moves in all: too few."""
+import argparse
+import collections
+import datetime
+import json
+import os
+import tempfile
+
+import why_it_moved as why
+from with_me import MOVES, ZONE, moments
+
+STAYS = {"facing", "facing_away", "near", "moved_back"}
+WAITS, NEWS, GOES, UNKNOWN = "still asked, somebody waits", "still asked, something new", "not by the record: they go", "can't tell"
+
+
+def row(one):
+    moment = one["messages"][-1][1]
+    events = set(why.EVENTS.findall(why.section(moment, "Events since the last moment")))
+    news = events & (why.NEW - STAYS)
+    if "What has happened since" in moment and "they said to you" in moment.split("What has happened since", 1)[-1] or '"open":true' in why.section(moment, "Heard since the last moment"):
+        news = news | {"a line for the lamp"}
+    if one["waits"]:
+        return WAITS, news
+    if news:
+        return NEWS, news
+    return (GOES if events & STAYS or one["turned"] else UNKNOWN), news
+
+
+def count(found):
+    asked, moved, by = collections.Counter(), collections.Counter(), collections.defaultdict(lambda: [0, 0])
+    for one in found:
+        if one["talk"] or why.ONLY_THINKS in one["messages"][-1][1]:
+            continue
+        name, news = row(one)
+        does = any(kind in MOVES for kind in one["wished"])
+        asked[name] += 1
+        moved[name] += does
+        for event in news if name == NEWS else ():
+            by[event][0] += 1
+            by[event][1] += does
+    return asked, moved, by
+
+
+def tell(asked, moved, by):
+    total, left = sum(moved.values()), moved[NEWS]
+    print("no talk open\n\n| with the evening's build | asked | it then wished to move | of 100 moves |\n|---|---:|---:|---:|")
+    for name in (GOES, NEWS, WAITS, UNKNOWN):
+        print(f"| {name} | {asked[name]} | {moved[name]} | {100 * moved[name] / total if total else 0:.0f} |")
+    print("\n| still asked by | asked | moves |\n|---|---:|---:|")
+    order = sorted(by.items(), key=lambda one: (-one[1][1], -one[1][0], one[0]))
+    for event, (n, moves) in order:
+        print(f"| {event} | {n} | {moves} |")
+    if total < 30:
+        return print("\nfewer than 30 moves: too few")
+    share = moved[GOES] / total
+    print("\n" + ("half or more go" if share >= 0.5 else "under a third go: another mend is needed" if share < 1 / 3 else "between a third and a half go"))
+    if order and order[0][1][1] >= 5 and order[0][1][1] * 3 >= left:
+        print(f"looked at first: {order[0][0]}")
+
+
+def test():
+    event = lambda *names: "Events since the last moment:\n" + "".join(f"  - 0 s ago: {name}\n" for name in names)
+    page = lambda text, wished=(), **more: {"messages": [("user", text)], "wished": list(wished), "waits": False, "talk": False, "turned": False, **more}
+    look = [next(iter(MOVES))]
+    found = [page(event("facing (f1)"), look), page(event("near (f1)", "arrived (f1)"), look), page("", look, turned=True), page("", look), page(event("facing"), look, waits=True), page(event("called"), look, talk=True),
+             page(why.ONLY_THINKS + event("arrived"), look), page('Heard since the last moment:\n  - {"open":true}\n'), page(event("face_came"))]
+    asked, moved, by = count(found)
+    assert asked == {GOES: 2, NEWS: 2, UNKNOWN: 2, WAITS: 1} and moved == {GOES: 2, NEWS: 1, UNKNOWN: 1, WAITS: 1}, (asked, moved)
+    assert dict(by) == {"arrived": [1, 1], "a line for the lamp": [1, 0]}, dict(by)
+    tell(asked, moved, by)
+    tell(*count(found[:1] * 20 + [page(event("arrived"), look)] * 12))
+    # A day as the lamp writes it, through the same reader: a face alone, a talk, a hand on it, and an answer that broke off.
+    worlds = ({"facing_lamp": 1}, {"facing_lamp": 1, "conversation_open": True}, {"signals": {"head": {"hand": True}}}, {"facing_lamp": 1})
+    with tempfile.TemporaryDirectory() as folder:
+        with open(os.path.join(folder, "day.1.jsonl"), "w") as file:
+            for n, world in enumerate(worlds):
+                about = {"by": "stream", "id": f"s-{n}", "at_ms": 1_000 * n}
+                for more in ({"what": "facts", "facts": {}, "words": {"world": world}}, {"what": "asked", "facts": {"round": 1, "cause": "clock"}, "words": {"messages": [{"role": "user", "content": event("facing")}]}},
+                             {"what": "answered", "facts": {"ended": "whole" if n < 3 else "cut"}, "words": {"text": f"seeing: a desk\nactions:\n- {look[0]}: x\n"}}):
+                    file.write(json.dumps({**about, **more}) + "\n")
+        asked, moved, _ = count(moments(folder, 0, 10_000))
+    assert asked == moved == {GOES: 1, WAITS: 1}, (asked, moved)
+    print("ok")
+
+
+def main():
+    given = argparse.ArgumentParser()
+    given.add_argument("record", nargs="?")
+    given.add_argument("--day", default=datetime.datetime.now(ZONE).strftime("%Y-%m-%d"))
+    given.add_argument("--from", dest="begin", default="10:44")
+    given.add_argument("--to", default="12:00")
+    given.add_argument("--test", action="store_true")
+    given = given.parse_args()
+    if given.test:
+        return test()
+    ms = lambda clock: int(datetime.datetime.fromisoformat(f"{given.day}T{clock}").replace(tzinfo=ZONE).timestamp() * 1000)
+    return tell(*count(moments(given.record, ms(given.begin), ms(given.to))))
+
+
+if __name__ == "__main__":
+    main()

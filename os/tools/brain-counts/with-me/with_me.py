@@ -120,12 +120,13 @@ def moments(folder, since, until):
         elif what == "facts":
             world = of(row, "words", "world") or {}
             turned = bool(world.get("conversation_open") or (world.get("facing_lamp") or 0) > 0)
-            worlds[name] = (where(world), with_it(world), turned, turn_seen(world), (world.get("people_in_view") or 0) > 0 or of(world, "here", "someone") is not False)
+            worlds[name] = (where(world), with_it(world), turned, turn_seen(world), (world.get("people_in_view") or 0) > 0 or of(world, "here", "someone") is not False,
+                            with_it({**world, "facing_lamp": 0}), bool(world.get("conversation_open")))
         elif what == "asked" and row["facts"].get("round") == 1 and row["facts"].get("cause") in ("clock", "change"):
             messages = [(one.get("role"), told(one.get("content"), parts)) for one in of(row, "words", "messages") or []]
             asked[name] = (row["at_ms"], row["facts"]["cause"], row["facts"].get("model"), messages)
         elif what == "answered" and name in asked:
-            (at, cause, model, messages), (place, busy, turned, seen, here) = asked.pop(name), worlds.pop(name, (None, False, False, False, False))
+            (at, cause, model, messages), (place, busy, turned, seen, here, waits, talk) = asked.pop(name), worlds.pop(name, (None, *[False] * 6))
             # When its own time began, how often it has moved in it, and when last.
             own = None if busy else own or (at, 0, None)
             text = of(row, "words", "text")
@@ -134,7 +135,7 @@ def moments(folder, since, until):
                 continue
             seeing = re.search(r"^seeing: *(.+)", text, re.M)
             if place and seeing and messages and all(words is not None for _, words in messages) and since <= at < until:
-                found.append({"at": at, "cause": cause, "model": model, "messages": messages, "where": place, "seeing": seeing[1], "wished": wished, "own": own, "turned": turned, "seen": seen, "here": here})
+                found.append({"at": at, "cause": cause, "model": model, "messages": messages, "where": place, "seeing": seeing[1], "wished": wished, "own": own, "turned": turned, "seen": seen, "here": here, "waits": waits, "talk": talk})
             if own and any(one in MOVES for one in wished):
                 own = (own[0], own[1] + 1, at)
     return found
