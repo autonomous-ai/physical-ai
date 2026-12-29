@@ -149,6 +149,22 @@ class Reasons(unittest.TestCase):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 results.count(results.verified([d], [record]))
 
+    def test_zero_needs_a_current_face_reading(self):
+        import blind_day
+        from test_blind_day import ask
+        for case, signals, allowed in [
+                ("saw nobody", {"faces": {"at_us": 5_000_000}}, True),
+                ("closed camera", {}, False),
+                ("expired look", {"turn": {"state": "ended"}}, False),
+                ("no reading", {"faces": None}, False)]:
+            with self.subTest(case=case):
+                state = dict(at_ms=5000, here=dict(someone=True, since_us=1),
+                             people_in_view=0, signals=signals)
+                rows = [ask(4900, "root"), (5000, "world/state", state)]
+                line, = blind_day.render(rows, "blind")
+                self.assertIn("in view 0," if allowed else "in view unknown,", line)
+                self.assertEqual(results.unseen_allowed(line, 1), {1} if allowed else set())
+
     def test_three_readers_against_actual_public_rows(self):
         import blind_day
         from test_blind_day import ask
@@ -159,6 +175,8 @@ class Reasons(unittest.TestCase):
             for signals, label in (({}, "none"), (None, "unknown"), (dict(body={}), "no points"),
                                    (dict(body=shoulders(0.8)), "somebody"),
                                    (dict(body=shoulders(0.1)), "faint")):
+                if signals is not None:
+                    signals["faces"] = dict(at_us=5_000_000)
                 state = dict(at_ms=5000, here=dict(someone=True, since_us=1),
                              people_in_view=faces, signals=signals)
                 rows = [ask(4900, "root"), (5000, "world/state", state)]

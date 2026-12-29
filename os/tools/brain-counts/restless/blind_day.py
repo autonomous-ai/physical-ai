@@ -9,7 +9,7 @@ Take every opening in Mirror's a. Neither delivery nor the reason for silence
 chooses the order. c is a subset revealed with the key. Never send --holder
 to a file, the counts service or an issue. Use the same frozen input each time.
 
-In view counts faces at the first opening. Body describes the same look
+In view needs a current face reading at the first opening. Body describes the same look
 using Mirror's shoulder check. Only a fresh zero with body faint or none
 supports an unseen vote. Off-camera listeners are possible.
 Arrival means a recorded start of desk presence or a new tracked stay near
@@ -192,9 +192,13 @@ def render(rows, mode):
         world = worlds[i]
         visible = near = facing = body = "unknown"
         count = world.get("people_in_view")
-        if opening - times[i] < WORLD_LASTS_MS and type(count) is int and count >= 0:
+        # World also reports zero after its face reading expires. It drops
+        # signals.faces at that same boundary (world/src/signals.rs).
+        signals = world.get("signals") or {}
+        if (opening - times[i] < WORLD_LASTS_MS and type(count) is int and count >= 0
+                and isinstance(signals.get("faces"), dict)):
             visible = count
-            body = body_at(world.get("signals"))
+            body = body_at(signals)
             people = world.get("people") or []
             near = sum(bool(p.get("near")) for p in people)
             facing = sum(bool(p.get("facing")) for p in people)

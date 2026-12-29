@@ -12,6 +12,7 @@ def history():
     for i in range(61):
         at = 900_000 + i * 1000
         yield at, "world/state", dict(at_ms=at, seq=200 + i, people=[],
+                                      signals=dict(faces=dict(at_us=at * 1000)),
                                       here=dict(someone=True, since_us=100_000_000))
 
 
@@ -115,9 +116,9 @@ class Context(unittest.TestCase):
 
     def test_body_at_the_selected_look_only(self):
         at, topic, world = list(history())[-1]
-        present = dict(world, people_in_view=0, signals=dict(body={
+        present = dict(world, people_in_view=0, signals=dict(world["signals"], body={
             "at_us": 1, "keypoints": [{}] * 5 + [dict(x=0.2, score=1), dict(x=0.6, score=1)]}))
-        empty = dict(world, people_in_view=0, signals={})
+        empty = dict(world, people_in_view=0)
         rows = [ask(at - 1, "root"), (at, topic, present), (at, topic, empty)]
         for mode in ("blind", "holder"):
             self.assertIn("body somebody", blind.render(rows, mode)[0])
