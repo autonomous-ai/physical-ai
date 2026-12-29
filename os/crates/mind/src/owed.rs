@@ -6690,6 +6690,7 @@ mod tests {
             },
             world: None,
             private_room: false,
+            secret: false,
         };
         // As the next line is taken, before the work is said again.
         mind.settle_told(None);
