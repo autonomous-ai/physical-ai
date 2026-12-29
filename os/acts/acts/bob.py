@@ -6,7 +6,7 @@ from pai_act.flow import Flow, burst, glow, over, run
 
 
 async def bob(robot, size=1.0, speed=1.0):
-    """Springs up and holds it, shining; again, higher; then highest of all, wiggling, light racing round: hooray!"""
+    """Springs up and holds it, shining; again, higher; then highest of all, wiggling, light racing round: cheerful."""
     side = random.choice((-1, 1))
     more = random.uniform(0.94, 1.0)
 
