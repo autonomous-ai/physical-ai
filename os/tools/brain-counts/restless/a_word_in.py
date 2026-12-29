@@ -26,7 +26,8 @@ What is counted, and the bars, are Reviewer 5's (#13080, 29 December, 10:27), fr
 
 - **Silent, or only not read?** Nobody "had spoken" goes by lines with words alone. So for each chance in a and c: in the ten seconds before it, and since the last line with words, was there a line without a word in which the ears are sure
   of a person (`person_sure`, 50 of 100 and more), one that couldn't be read (`words_unknown`), or a face seen speaking? A line without a word and with nobody in it stands apart, it can be a chair. No bar, and no row above changes by it
-  (Reviewer 5 on #13122, 29 December, 12:49).
+  (Reviewer 5 on #13122, 29 December, 12:49). The lamp's own voice is a person to the ears and no reader has a word of it: a line in which it spoke stands apart too (Hear 2, 13:07).
+- **The same by the last line with words** (`hearing/line`), beside `heard.spoke_ms_ago`: once that counts voices nobody could read, there are fewer chances with nothing better in the lamp, and only this one compares with the days before.
 
 None is judged under 20. **What it can't tell:** whether a thing was worth saying, or still true by then; whether a wish it calls said or answered already really was (those are in a, by the lamp's own code, and once more
 without them beside it); a danger, which may go over others' talk and counts against b."""
@@ -50,7 +51,7 @@ ROOM, NOBODY, DARK, TALK = "room", "nobody at it", "not known", "others' talk, a
 AGAIN = re.compile(r"-again-\d+$")
 TOPICS = ("act/request", "act/progress", "world/state", "world/doing", "mind/decision", "voice/line", "call/verdict", "hearing/line")
 BEFORE, SURE = 10_000, 50
-SIGNS = ("a line without a word, a person by the ears", "a line that couldn't be read", "a face seen speaking", "a line without a word, nobody by the ears")
+SIGNS = ("a line without a word, a person by the ears", "a line that couldn't be read", "a face seen speaking", "a line without a word, nobody by the ears", "a line without a word, while the lamp itself spoke")
 
 
 def room(world, phone):
@@ -69,8 +70,26 @@ def like(one, other):
     return one == other or bool(one) and len(one & other) >= 0.6 * len(one | other)
 
 
-def matters(found):
+def with_words(found):
+    """When somebody was last heard with words, as `pai-world` has it (`said.rs`): a line's latest words, never later than its end, and not what nobody or the lamp itself said."""
+    over, nobody, times = {}, {}, collections.defaultdict(list)
+    for at, topic, body in found:
+        if topic == "call/verdict" and body.get("settled"):
+            nobody[body.get("line")] = body.get("said_to") in ("nobody", "own")
+        elif topic == "hearing/line":
+            if body.get("final"):
+                over.setdefault(body.get("line"), at)
+            if body.get("words"):
+                times[body.get("line")].append(min(at, over.get(body.get("line"), at)))
+    return sorted(at for line, its in times.items() if not nobody.get(line) for at in its)
+
+
+def matters(found, by_words=False):
     """One for each thing it wished to say, in the order in which they were first wished for."""
+    if by_words:
+        words, told = with_words(found), found
+        ago = lambda at: next((at - words[n - 1] for n in [bisect.bisect_right(words, at)] if n), None)
+        found = [(at, topic, {**body, "heard": {**(body.get("heard") or {}), "spoke_ms_ago": ago(at)}} if topic == "world/state" else body) for at, topic, body in told]
     wishes, spoken, codes, heard, lines, states, phone, starts, calls = {}, {}, collections.defaultdict(list), {}, [], [], 0, {}, []
     for at, topic, body in found:
         if topic == "world/doing":
@@ -145,23 +164,30 @@ def matters(found):
 
 def unread(found, chances):
     """What else was heard or seen in the ten seconds before each chance, since the last line with words: a set of SIGNS for each."""
-    lines, faces = {}, []
+    lines, faces, own = {}, [], []
     for at, topic, body in found:
         if topic == "hearing/line":
             one = lines.setdefault(body.get("line"), {"over": None, "words": False, "sure": None, "failed": False, "for": 0})
             one["words"] |= bool(body.get("words"))
             if body.get("final") and one["over"] is None:
                 one.update({"over": at, "sure": body.get("person_sure"), "failed": bool(body.get("words_unknown")), "for": (body.get("sound") or {}).get("for_ms") or 0})
-        elif topic == "world/state" and any(isinstance(who, dict) and who.get("speaking") for who in body.get("people") or []):
-            faces.append(at)
+        elif topic == "world/state":
+            if any(isinstance(who, dict) and who.get("speaking") for who in body.get("people") or []):
+                faces.append(at)
+            if body.get("lamp_last_spoke_ms_ago") is not None:
+                own.append(at - body["lamp_last_spoke_ms_ago"])
+    own.sort()
+    itself = lambda line: bisect.bisect_left(own, line["over"] - max(line["for"], 1_000)) < bisect.bisect_right(own, line["over"])
     mute = [one for one in lines.values() if one["over"] is not None and not one["words"]]
     out = []
     for one in chances:
         end = one["room"]
         begin = end - min(BEFORE, BEFORE if one["silent for"] is None else one["silent for"])
         its = [line for line in mute if line["over"] > begin and line["over"] - line["for"] <= end]
+        lamps = [line for line in its if itself(line)]
+        its = [line for line in its if line not in lamps]
         sure = [line for line in its if not line["failed"] and (line["sure"] or 0) >= SURE]
-        out.append({name for name, so in zip(SIGNS, (sure, [line for line in its if line["failed"]], faces[bisect.bisect_right(faces, begin):bisect.bisect_right(faces, end)], [line for line in its if not line["failed"] and line not in sure])) if so})
+        out.append({name for name, so in zip(SIGNS, (sure, [line for line in its if line["failed"]], faces[bisect.bisect_right(faces, begin):bisect.bisect_right(faces, end)], [line for line in its if not line["failed"] and line not in sure], lamps)) if so})
     return out
 
 
@@ -207,13 +233,19 @@ def tell(found):
     for name, its in (("of all", known), ("of those held back once for others", [one for one in known if set(one["codes"]) & KEPT])):
         print(f"| {name} | {sum(one['next visit'] and not one['heard'] for one in its)} | {sum(one['next visit'] and bool(one['heard']) for one in its)} |")
     if any(topic == "hearing/line" for _, topic, _ in found):
+        other = [one for one in matters(found, by_words=True) if not one["before"] and not one["turned"] and one["room"]]
+        both = [other, [one for one in other if set(one["codes"]) & KEPT]]
+        result["by words"] = tuple((len(its), sum(bool(one["heard"]) for one in its)) for its in both)
+        print("\n| the same, with room by the last line with words | how many | heard |\n|---|---:|---:|")
+        for name, (many, good) in zip("ac", result["by words"]):
+            print(f"| {name} | {many} | {good} |")
         columns = [unread(found, its) for its in (a, c)]
         print(f"\n| in the ten seconds before the chance, since the last line with words | a, of {len(a)} | c, of {len(c)} |\n|---|---:|---:|")
         for name in SIGNS:
             print(f"| {name} | {' | '.join(str(sum(name in signs for signs in its)) for its in columns)} |")
         result["unread"] = tuple(sum(bool(signs & set(SIGNS[:3])) for signs in its) for its in columns)
         print(f"| **one of the first three: perhaps no silence** | {' | '.join(map(str, result['unread']))} |")
-        print(f"| none of the four | {' | '.join(str(sum(not signs for signs in its)) for its in columns)} |")
+        print(f"| none of these | {' | '.join(str(sum(not signs for signs in its)) for its in columns)} |")
     else:
         print("\nNo line heard is in the record: whether a silence was one isn't known.")
     left = [one for one in fair if one["heard"] and one["began in"] == DARK]
@@ -311,6 +343,18 @@ def test():
     rows = order([*world(0, 30_000, **each), *world(30_000, 95_000, heard={"spoke_ms_ago": 5_000}), ask(29_000, "a", "whose umbrella"), held(29_100, "a", "others_are_talking"), line(24_000, person_sure=99), line(26_000, person_sure=2)])
     assert unread(rows, matters(rows)) == [{SIGNS[3]}] and tell(rows)["unread"] == (0, 0)
     assert tell(order([*rows, line(27_000, person_sure=80)]))["unread"] == (1, 1)
+    # The lamp's own voice, taken for a person: it spoke until 26 s, and the line that has it is over at 26.5 s. A line after that is somebody's.
+    spoke = [(at, "world/state", {"here": {"someone": True, "since_us": 1}, "watching_s": 60, "lamp_last_spoke_ms_ago": max(0, at - 26_000), **quiet, **(each if at < 30_000 else {})}) for at in range(20_000, 95_000, 500)]
+    rows = [ask(29_000, "a", "whose umbrella"), held(29_100, "a", "others_are_talking"), *spoke]
+    for more, want in (([line(26_500, person_sure=99)], {4}), ([line(28_500, person_sure=99, sound={"for_ms": 900})], {0}), ([line(28_500, person_sure=99, sound={"for_ms": 4_000})], {4})):
+        its = order(rows + more)
+        assert unread(its, matters(its)) == [{SIGNS[n] for n in want}], (more, want)
+    # The world says that somebody spoke a second ago, all along, and no line had words since 5 s: by the words there was room. What the lamp itself or nobody said is no line of anybody's.
+    rows = [*world(0, 95_000, heard={"spoke_ms_ago": 1_000}), ask(29_000, "a", "whose umbrella"), held(29_100, "a", "others_are_talking")]
+    for more, want in (([line(5_000, words="x")], 29_000), ([line(5_000, words="x"), line(40_000, words="y")], 29_000), ([line(28_000, words="x")], 31_000), ([line(28_000, words="x"), (28_900, "call/verdict", {"line": "l-28000", "settled": True, "said_to": "own"})], 29_000),
+                       ([line(5_000), (28_500, "hearing/line", {"line": "l-5000", "final": True, "words": "x"})], 29_000)):
+        its = order(rows + more)
+        assert (matters(its)[0]["room"], matters(its, by_words=True)[0]["room"]) == (None, want), (more, want)
     # A longer pause asked for by the command, through a file as the bus writes it.
     with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as file:
         for at, topic, body in order([*world(0, 90_000, heard={"spoke_ms_ago": 5_000}), ask(1_000, "a", "whose umbrella"), *said(2_000, "a", "Whose umbrella?")]):
