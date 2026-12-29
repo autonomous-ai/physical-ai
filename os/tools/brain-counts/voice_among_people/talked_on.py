@@ -14,6 +14,7 @@ goes by each beginning from half a second behind the line's on, as the row does:
   "no word"           the ear had said that there's no word in it so far, and in the end there were
   both                both stood
   it had ended        neither, and the line was told as over, so whoever spoke had made a pause as long as an end
+  another line        none of these, and the last told by the ear was of another line: the voice keeps the newest alone (`desk.rs`, `talks`), and whoever still speaks is forgotten
   nothing             none of these
 
 Set before any run: a cause with three or more of them is named to its owner. With fewer it's a list of single cases, and nothing is built."""
@@ -52,7 +53,14 @@ def talked_on(told):
             elif state != "judged not for it":
                 no_word = what is False or no_word and what is not True
                 ended = state == "ended"
-        return "both" if others and no_word else '"not for you"' if others else '"no word"' if no_word else "it had ended" if ended else "nothing"
+        return "both" if others and no_word else '"not for you"' if others else '"no word"' if no_word else "it had ended" if ended else "another line" if newest(at) not in (None, line) else "nothing"
+
+    turns = sorted((lamp(at), body["line"]) for at, body in of["hearing/turn"])
+    told_at = [at for at, _ in turns]
+
+    def newest(at):
+        here = bisect.bisect(told_at, at)
+        return turns[here - 1][1] if here else None
 
     # What was told of each line, by when it was told and not by since when it was so: the voice can go by nothing earlier.
     events = collections.defaultdict(list)
@@ -71,9 +79,16 @@ def talked_on(told):
             if line in one["answers"] or not one["begins"] < since < one["ends"] + 150_000 or not words_of.get(line) or not verdicts.get(line):
                 continue
             end = over.get(line, one["ends"])
-            loud = sorted((part["start_us"], part["end_us"]) for part in one["parts"] if part["level"] >= V.SOUNDS and part["end_us"] > since)
-            spans = []
-            for start, stop in loud:
+            # It stands still where no piece is played: soft between two words it sounds on, and so it does where the record lost a piece (`silence`).
+            whole, spans = [], []
+            for parts in one["asks"]:
+                played = sorted((part for part in parts if part["end_us"] > since and part["to"] > part["from"]), key=lambda part: part["start_us"])
+                for n, part in enumerate(played):
+                    if n and K.silence(played[n - 1], part) < STILL:
+                        whole[-1][1] = max(whole[-1][1], part["end_us"])
+                    else:
+                        whole.append([part["start_us"], part["end_us"]])
+            for start, stop in sorted(whole):
                 if spans and start - spans[-1][1] < STILL:
                     spans[-1][1] = max(spans[-1][1], stop)
                 else:
