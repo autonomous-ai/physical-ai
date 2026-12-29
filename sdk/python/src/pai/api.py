@@ -351,95 +351,95 @@ class topics:
     """`kind` (`arrived`, `left`, `paused`, `touch`, `outcome`, `hand_on`, `hand_off`, and a kind for each other change in the picture: the table in world.md), `at_us`, `ref` (null when none)."""
     world_state = Topic("world/state")
     """One snapshot of the moment from pai-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking_`…"""
-    addon_ask = Topic("addon/ask")
+    addon_ask = Topic("addon/ask", "No longer sent: add-ons do not run any more, and nothing replaces this.")
     """No longer sent: add-ons do not run any more, and nothing replaces this."""
-    addon_decision = Topic("addon/decision")
+    addon_decision = Topic("addon/decision", "No longer sent: add-ons do not run any more, and nothing replaces this.")
     """No longer sent: add-ons do not run any more, and nothing replaces this."""
-    addon_proposal = Topic("addon/proposal")
+    addon_proposal = Topic("addon/proposal", "No longer sent: add-ons do not run any more, and nothing replaces this.")
     """No longer sent: add-ons do not run any more, and nothing replaces this."""
-    apps_remember = Topic("apps/remember")
+    apps_remember = Topic("apps/remember", "No longer sent: nothing replaces it yet, since a program cannot write into the robot's memory.")
     """No longer sent: nothing replaces it yet, since a program cannot write into the robot's memory."""
-    apps_remembered = Topic("apps/remembered")
+    apps_remembered = Topic("apps/remembered", "No longer sent: it only answered apps/remember, which was always refused.")
     """No longer sent: it only answered apps/remember, which was always refused."""
-    apps_said = Topic("apps/said")
+    apps_said = Topic("apps/said", "No longer sent: the answer of your own say tells whether it was spoken, and act/progress how each thing the robot says goes.")
     """No longer sent: the answer of your own say tells whether it was spoken, and act/progress how each thing the robot says goes."""
-    attention_addressed = Topic("attention/addressed")
+    attention_addressed = Topic("attention/addressed", "No longer sent: read talking_to in world/state: lamp when the last words were for the robot, each_other when they weren't and two or more people are in view, else unknown.")
     """No longer sent: read talking_to in world/state: lamp when the last words were for the robot, each_other when they weren't and two or more people are in view, else unknown."""
-    brain_events = Topic("brain/events")
+    brain_events = Topic("brain/events", "No longer sent: read tasks/status, which holds the list of tasks and changes when one of them does.")
     """No longer sent: read tasks/status, which holds the list of tasks and changes when one of them does."""
-    chat_out = Topic("chat/out")
+    chat_out = Topic("chat/out", "No longer sent: what the robot writes back in the phone app's chat is not sent any more, and nothing replaces it.")
     """No longer sent: what the robot writes back in the phone app's chat is not sent any more, and nothing replaces it."""
-    devices_ask = Topic("devices/ask")
+    devices_ask = Topic("devices/ask", "No longer sent: the robot's questions about other devices are not sent any more, and nothing replaces them.")
     """No longer sent: the robot's questions about other devices are not sent any more, and nothing replaces them."""
-    devices_event = Topic("devices/event")
+    devices_event = Topic("devices/event", "No longer sent: nothing on the robot sent it, and nothing replaces it.")
     """No longer sent: nothing on the robot sent it, and nothing replaces it."""
-    expression_light = Topic("expression/light")
+    expression_light = Topic("expression/light", "No longer sent: read light/drawn for the light the ring is showing.")
     """No longer sent: read light/drawn for the light the ring is showing."""
-    expression_sleep_claim = Topic("expression/sleep_claim")
+    expression_sleep_claim = Topic("expression/sleep_claim", "No longer sent: nothing replaces the claim; asleep in expression/state says whether the robot is asleep.")
     """No longer sent: nothing replaces the claim; asleep in expression/state says whether the robot is asleep."""
-    eyes_camera_closed = Topic("eyes/camera_closed")
+    eyes_camera_closed = Topic("eyes/camera_closed", "No longer sent: nothing replaces this receipt; world/state says in privacy whether the camera may see.")
     """No longer sent: nothing replaces this receipt; world/state says in privacy whether the camera may see."""
-    goals_set = Topic("goals/set")
+    goals_set = Topic("goals/set", "No longer sent: a program cannot set quiet hours on this robot, the owner sets them in the app.")
     """No longer sent: a program cannot set quiet hours on this robot, the owner sets them in the app."""
-    goals_state = Topic("goals/state")
+    goals_state = Topic("goals/state", "No longer sent: read quiet_hours (true or false) in world/state; focus windows and the nudge limit are gone.")
     """No longer sent: read quiet_hours (true or false) in world/state; focus windows and the nudge limit are gone."""
-    humans_seems = Topic("humans/seems")
+    humans_seems = Topic("humans/seems", "Stays on the robot: no program gets it.")
     """Stays on the robot: no program gets it."""
-    light_mark = Topic("light/mark")
+    light_mark = Topic("light/mark", "No longer sent: the ring's dot for a computer's camera or microphone is not asked for over this any more, and nothing replaces it.")
     """No longer sent: the ring's dot for a computer's camera or microphone is not asked for over this any more, and nothing replaces it."""
-    light_mark_drawn = Topic("light/mark_drawn")
+    light_mark_drawn = Topic("light/mark_drawn", "No longer sent: the ring no longer says that it drew such a dot, and nothing replaces it.")
     """No longer sent: the ring no longer says that it drew such a dot, and nothing replaces it."""
-    mic2_sleep_audio = Topic("mic2/sleep_audio")
+    mic2_sleep_audio = Topic("mic2/sleep_audio", "No longer sent: it is the robot's own, for hearing its name while it sleeps; read name/heard, which tells when it was called.")
     """No longer sent: it is the robot's own, for hearing its name while it sleeps; read name/heard, which tells when it was called."""
-    mood_nudge = Topic("mood/nudge")
+    mood_nudge = Topic("mood/nudge", "No longer sent: a program cannot push the robot's mood any more.")
     """No longer sent: a program cannot push the robot's mood any more."""
-    mood_state = Topic("mood/state")
+    mood_state = Topic("mood/state", "The mood, made by the bridge for programs released before: familiarity is always unknown, and awake and attention are no longer in it.")
     """The mood, made by the bridge for programs released before: familiarity is always unknown, and awake and attention are no longer in it."""
-    name_near = Topic("name/near")
+    name_near = Topic("name/near", "No longer sent: read name/heard, which tells each hearing of the name with how sure it is.")
     """No longer sent: read name/heard, which tells each hearing of the name with how sure it is."""
-    name_rising = Topic("name/rising")
+    name_rising = Topic("name/rising", "No longer sent: read name/heard, which tells each hearing of the name with how sure it is.")
     """No longer sent: read name/heard, which tells each hearing of the name with how sure it is."""
-    onboarding_pending = Topic("onboarding/pending")
+    onboarding_pending = Topic("onboarding/pending", "No longer sent: no topic says whether the setup walk is under way.")
     """No longer sent: no topic says whether the setup walk is under way."""
-    peek_monitor = Topic("peek/monitor")
+    peek_monitor = Topic("peek/monitor", "No longer sent: nothing on the robot says it any more, and nothing replaces it.")
     """No longer sent: nothing on the robot says it any more, and nothing replaces it."""
-    skills_ask = Topic("skills/ask")
+    skills_ask = Topic("skills/ask", "No longer sent: skills do not ask before they act this way any more, and nothing replaces it.")
     """No longer sent: skills do not ask before they act this way any more, and nothing replaces it."""
-    tasks_step = Topic("tasks/step")
+    tasks_step = Topic("tasks/step", "No longer sent: read tasks/status for the tasks under way; think_slow tells its own steps to on_step.")
     """No longer sent: read tasks/status for the tasks under way; think_slow tells its own steps to on_step."""
-    voice_activity = Topic("voice/activity")
+    voice_activity = Topic("voice/activity", "No longer sent: read voice/state, which says whether the robot is listening, thinking or speaking.")
     """No longer sent: read voice/state, which says whether the robot is listening, thinking or speaking."""
-    voice_arrival = Topic("voice/arrival")
+    voice_arrival = Topic("voice/arrival", "No longer sent: read world/events and take the events of kind arrived.")
     """No longer sent: read world/events and take the events of kind arrived."""
-    voice_camera_permit = Topic("voice/camera_permit")
+    voice_camera_permit = Topic("voice/camera_permit", "No longer sent: read gate/senses: open says whether the robot may hear, and it may see too unless why is touched.")
     """No longer sent: read gate/senses: open says whether the robot may hear, and it may see too unless why is touched."""
-    voice_decision = Topic("voice/decision")
+    voice_decision = Topic("voice/decision", "No longer sent: what a line led to is not told any more, and nothing replaces it.")
     """No longer sent: what a line led to is not told any more, and nothing replaces it."""
-    voice_exchange = Topic("voice/exchange")
+    voice_exchange = Topic("voice/exchange", "No longer sent: the times of an exchange are not told any more, and nothing replaces them.")
     """No longer sent: the times of an exchange are not told any more, and nothing replaces them."""
-    voice_link = Topic("voice/link")
+    voice_link = Topic("voice/link", "No longer sent: read robot/online to know whether the robot is online.")
     """No longer sent: read robot/online to know whether the robot is online."""
-    voice_playout = Topic("voice/playout")
+    voice_playout = Topic("voice/playout", "No longer sent: read voice/state, which says when the robot is speaking.")
     """No longer sent: read voice/state, which says when the robot is speaking."""
-    voice_privacy = Topic("voice/privacy")
+    voice_privacy = Topic("voice/privacy", "No longer sent: read privacy and muted in world/state.")
     """No longer sent: read privacy and muted in world/state."""
-    voice_progress = Topic("voice/progress")
+    voice_progress = Topic("voice/progress", "No longer sent: read voice/state, which says whether the robot is listening, thinking or speaking.")
     """No longer sent: read voice/state, which says whether the robot is listening, thinking or speaking."""
-    voice_remarked = Topic("voice/remarked")
+    voice_remarked = Topic("voice/remarked", "No longer sent: nothing on the robot sends it, and nothing replaces it.")
     """No longer sent: nothing on the robot sends it, and nothing replaces it."""
-    voice_sound = Topic("voice/sound")
+    voice_sound = Topic("voice/sound", "No longer sent: read voice/state, which says when the robot is speaking.")
     """No longer sent: read voice/state, which says when the robot is speaking."""
-    voice_timing = Topic("voice/timing")
+    voice_timing = Topic("voice/timing", "No longer sent: read voice/state, which says whether the robot is listening, thinking or speaking.")
     """No longer sent: read voice/state, which says whether the robot is listening, thinking or speaking."""
-    voice_tone = Topic("voice/tone")
+    voice_tone = Topic("voice/tone", "No longer sent: nothing says how a voice sounded, and nothing replaces it.")
     """No longer sent: nothing says how a voice sounded, and nothing replaces it."""
-    voice_turn = Topic("voice/turn")
+    voice_turn = Topic("voice/turn", "No longer sent: read voice/heard and voice/said, which have the words of each request.")
     """No longer sent: read voice/heard and voice/said, which have the words of each request."""
-    voice_turn_accounting = Topic("voice/turn_accounting")
+    voice_turn_accounting = Topic("voice/turn_accounting", "No longer sent: the voice's own counts are not told to programs.")
     """No longer sent: the voice's own counts are not told to programs."""
-    voice_turn_record = Topic("voice/turn_record")
+    voice_turn_record = Topic("voice/turn_record", "No longer sent: the robot's records of its turns are not told to programs any more.")
     """No longer sent: the robot's records of its turns are not told to programs any more."""
-    voice_turn_time = Topic("voice/turn_time")
+    voice_turn_time = Topic("voice/turn_time", "No longer sent: take the time from voice/heard to the first speaker/played after it.")
     """No longer sent: take the time from voice/heard to the first speaker/played after it."""
 
 

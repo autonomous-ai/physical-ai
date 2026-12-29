@@ -2389,7 +2389,7 @@ def render_api(catalog: dict) -> str:
             if name in OLD_NAMES:
                 lines.append(f"    {api_name(OLD_NAMES[name])} = {api_name(name)}")
         for name, said in gone_names(catalog) if kind == "topics" else []:
-            lines += [f"    {api_name(name)} = Topic({json.dumps(name)})", f'    """{said}"""']
+            lines += [f"    {api_name(name)} = Topic({json.dumps(name)}, {json.dumps(said, ensure_ascii=False)})", f'    """{said}"""']
     return "\n".join(lines) + "\n"
 
 
@@ -2421,7 +2421,7 @@ def render_api_js(catalog: dict) -> str:
             if name in OLD_NAMES:
                 lines.append(f"  get {api_name(OLD_NAMES[name])}() {{ return this.{api_name(name)}; }},")
         for name, said in gone_names(catalog) if kind == "topics" else []:
-            lines += [js_doc(said), f"  {api_name(name)}: new Topic({json.dumps(name)}),"]
+            lines += [js_doc(said), f"  {api_name(name)}: new Topic({json.dumps(name)}, {json.dumps(said, ensure_ascii=False)}),"]
         lines.append("});")
     return "\n".join(lines) + "\n"
 
