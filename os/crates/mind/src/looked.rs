@@ -264,19 +264,9 @@ impl Looked {
         } else {
             String::new()
         };
-        // What it is to do comes after the pages and the look-again guidance, nearest where the model
-        // writes; when pages came, their brevity ends it ([`search::BRIEF`]). [`since_note`] may follow.
-        let again = match again.trim() {
-            "" => String::new(),
-            again => format!("\n{again}"),
-        };
-        let brief = match found["ok"] == true {
-            true => format!(" {}", search::BRIEF),
-            false => String::new(),
-        };
         format!(
-            "You looked something up on the web for the person: {}.{asked} {}{before}{besides}{again}\nTell \
-             them now, in one short spoken turn, in your own voice. {}{brief}",
+            "You looked something up on the web for the person: {}.{asked} {}{before}{besides}\nTell them \
+             now, in one short spoken turn, in your own voice. {}{again}",
             json!(self.query),
             came(found),
             search::TELLING,
@@ -1337,14 +1327,6 @@ mod tests {
         ] {
             assert!(told.contains(part), "{part}: {told}");
         }
-        // Its brevity ends the found-answer part, after the pages, the look-again guidance and TELLING
-        // (Jade read 43 words of a weather page, 29 Dec); what was said since may follow it.
-        let at = |part: &str| told.rfind(part).unwrap_or_else(|| panic!("{part}: {told}"));
-        assert!(at(search::BRIEF) > at("Rain until six"), "{told}");
-        assert!(at(search::BRIEF) > at("They still wait"), "{told}");
-        assert!(at("They still wait") < at("Tell them now"), "{told}");
-        assert!(at(search::BRIEF) > at(search::TELLING), "{told}");
-        assert!(told.contains(&format!("{}\"", search::BRIEF)), "{told}");
         ends(&room, "did", None, None);
         mind.tell_found();
         assert!(mind.looked.lock().unwrap().is_empty());
@@ -1736,10 +1718,6 @@ mod tests {
                 ask.contains("You told them then") && ask.contains("say only what is new"),
                 "{ask}"
             );
-            // Heard a look before, it still ends with the brevity of what came, after the rest.
-            let at = |part: &str| ask.rfind(part).unwrap_or_else(|| panic!("{part}: {ask}"));
-            assert!(at("say only what is new") < at("Tell them now"), "{ask}");
-            assert!(at(search::TELLING) < at(search::BRIEF), "{ask}");
         }
     }
 
@@ -2089,9 +2067,6 @@ mod tests {
         let told = model.asked()[2].words.clone();
         let knows = |what: &str| told.contains(&format!("Still to come: \"{what}\"."));
         assert!(knows("rain in Hue") != knows("gold price"), "{told}");
-        // What is still to come stands before the brevity of what came.
-        let at = |part: &str| told.rfind(part).unwrap_or_else(|| panic!("{part}: {told}"));
-        assert!(at("Still to come") < at(search::BRIEF), "{told}");
         // Heard, it isn't told as still to come, also before it has left the list.
         ends(&room, "did", None, None);
         let first = room.asked.lock().unwrap()[0].id.clone();
@@ -2420,8 +2395,6 @@ mod tests {
             assert!(worded(&mind, &turn_asked(&room, 1).await).await.said);
             let ask = model.asked()[2].messages.last().unwrap().to_string();
             assert!(ask.contains(told), "{ask}");
-            // With no pages there is nothing to keep short: the honest telling stays as it was.
-            assert!(!ask.contains(search::BRIEF), "{ask}");
         }
     }
 
