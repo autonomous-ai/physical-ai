@@ -1,0 +1,17 @@
+11 lines with words and a near hearing of its name, in 0.2 h
+
+| best hearing | lines | by name | judged yes | told | not told | not asked |
+|---|---:|---:|---:|---:|---:|---:|
+| 0.5 to 0.7 | 5 | 3 | 0 | 2 | 0 | 0 |
+| 0.7 to 0.8 | 3 | 1 | 0 | 2 | 0 | 0 |
+| 0.8 to 0.9 | 3 | 1 | 0 | 2 | 0 | 0 |
+
+let go: 6, said to be for: {'person': 4, 'nobody': 2}
+as played calls: the judge had it: {'told': 6}
+as a day among people: 4 let go with 0.7 and more, 16.5 an hour: nothing to build on it
+  19:00:00  0.82  told, for person: the sound came -3.6 s from the last of 2 questions, which knew 0.82   1971f-line-136
+  19:00:05  0.77  told, for nobody: the sound came -1.0 s from the last of 2 questions, which knew 0.77   1971f-line-137
+  19:04:19  0.79  told, for person: the sound came -5.9 s from the last of 2 questions, which knew 0.79   1971f-line-178
+  19:04:28  0.65  told, for nobody: the sound came -1.1 s from the last of 2 questions, which knew 0.65   1971f-line-179
+  19:05:21  0.67  told, for person: the sound came -5.7 s from the last of 2 questions, which knew 0.67   1971f-line-188
+  19:10:16  0.86  told, for person: the sound came -4.9 s from the last of 2 questions, which knew 0.86   1971f-line-223

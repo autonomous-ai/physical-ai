@@ -1,0 +1,11 @@
+144 lines with words and a near hearing of its name, in 6.8 h
+
+| best hearing | lines | by name | judged yes | told | not told | not asked |
+|---|---:|---:|---:|---:|---:|---:|
+| 0.5 to 0.7 | 76 | 0 | 4 | 72 | 0 | 0 |
+| 0.7 to 0.8 | 32 | 0 | 2 | 30 | 0 | 0 |
+| 0.8 to 0.9 | 36 | 2 | 2 | 32 | 0 | 0 |
+
+let go: 134, said to be for: {'person': 109, 'own': 1, 'self': 1, 'phone': 10, 'nobody': 11, 'not_known': 2}
+as played calls: the judge had it: {'told': 134}
+as a day among people: 62 let go with 0.7 and more, 9.1 an hour: nothing to build on it

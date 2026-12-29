@@ -1,0 +1,25 @@
+12 lines for the lamp in which others were said to follow; open over 1 s after that: 6; with an earlier yes: 1
+
+| open over 1 s after it was known | lines | open after it: middle, s | all of them together, s |
+|---|---:|---:|---:|
+| with an earlier yes | 1 | 5.0 | 5.0 |
+| without one | 5 | 46.3 | 516214.1 |
+
+let go of again, a plain no to the same words behind it: 4 of 6 open over 1 s, 10 noes; open from the first of them: the middle 46.0 s, all together 258132.9 s
+
+was it the right place, of 1 with `theirs` told: the same place 1, cut short 0, others before them 0 (too few, 10 wanted)
+
+by their last pause: 4 of 6 open over 1 s had one before the others'; the right place, of 2 with `theirs` told: the same place 1, cut short 1, others before them 0 (too few, 10 wanted)
+
+  10:45:24  open 1.6 after it was known; no yes before; words at the yes -, at their last pause -, theirs 6; noes behind it 2, open 1.2 from the first   84f66-line-249
+  10:53:01  open 46.3 after it was known; no yes before; words at the yes -, at their last pause -, theirs -; noes behind it 4, open 46.0 from the first   84f66-line-309
+  11:25:38  open -0.8 after it was known; no yes before; words at the yes -, at their last pause -, theirs -; noes behind it 0   84f66-line-491
+  11:25:41  open -0.8 after it was known; no yes before; words at the yes -, at their last pause -, theirs -; noes behind it 0   84f66-line-492
+  11:42:07  open 5.0 after it was known; yes 7.0 s before that pause; words at the yes 6, at their last pause 6, theirs 5, the same place; noes behind it 0   84f66-line-606
+  11:48:19  open -1.0 after it was known; no yes before; words at the yes -, at their last pause -, theirs -; noes behind it 0   84f66-line-667
+  11:49:37  open 4.9 after it was known; no yes before; words at the yes -, at their last pause 12, theirs -; noes behind it 1, open -1.6 from the first   84f66-line-682
+  13:57:09  open -0.9 after it was known; no yes before; words at the yes -, at their last pause 6, theirs -; noes behind it 0   4f66-line-1518
+  14:26:34  open -1.9 after it was known; no yes before; words at the yes -, at their last pause 1, theirs -; noes behind it 4, open -2.2 from the first   4f66-line-1798
+  14:39:43  open 0.4 after it was known; no yes before; words at the yes -, at their last pause -, theirs -; noes behind it 0   4f66-line-1864
+  08:58:09  open 258087.9 after it was known; no yes before; words at the yes -, at their last pause 5, theirs -; noes behind it 3, open 258087.3 from the first   e178a-line-229
+  09:07:55  open 258073.4 after it was known; no yes before; words at the yes -, at their last pause 2, theirs 7; noes behind it 0   e178a-line-344
