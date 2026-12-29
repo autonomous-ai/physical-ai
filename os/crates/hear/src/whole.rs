@@ -23,9 +23,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-const CONNECT: Duration = Duration::from_secs(5);
+pub(crate) const CONNECT: Duration = Duration::from_secs(5);
 /// How long the service may send nothing.
-const STALL: Duration = Duration::from_secs(10);
+pub(crate) const STALL: Duration = Duration::from_secs(10);
 
 /// One request goes out in pieces of so many bytes, half a second of sound.
 const PIECE: usize = 16_000;

@@ -13,6 +13,7 @@ use crate::{
     reading::{self, Ahead, LAST_WORDS, Live, Sound, Told},
     somebody::{Asked, Asker, Of},
     stream::{Service, Stream},
+    stuck::{self, Stuck},
     talk::Talk,
     turn::{BLOCK, BLOCK_US, LEAD, PAUSE_US, Step, Turn},
     whole::{OfTwo, Whole},
@@ -205,6 +206,8 @@ struct Ear {
     /// Where the open line's sound goes.
     sound: Option<mpsc::UnboundedSender<Sound>>,
     readings: Vec<Reading>,
+    /// Whether one of them will never come back.
+    stuck: Stuck<tokio::task::Id>,
     /// Read, and waiting for its sound, which comes with it.
     over: Vec<HearingLine>,
     again: Again,
@@ -840,6 +843,10 @@ impl Ear {
         // Before whatever has come since: a line's sound finds it only once its words are told.
         let mut waited = std::mem::take(&mut self.behind).into_iter();
         while let Some((line, told)) = waited.next().or_else(|| self.told.try_recv().ok()) {
+            // Not what the ears say of a voice: that comes another way.
+            if !matches!(told, Heard::Sure(..) | Heard::Voice(..)) {
+                self.stuck.came_back(Instant::now());
+            }
             // What comes of a line behind its end keeps its place.
             if self.behind.iter().any(|(of, _)| *of == line) {
                 self.behind.push((line, told));
@@ -1186,6 +1193,18 @@ impl Ear {
         });
     }
 
+    /// Whether a line that is over waits for a reading that will never come ([`stuck`]).
+    fn never_comes_back(&mut self) -> bool {
+        let open = self.lines.open();
+        let waiting: Vec<_> = (self.readings.iter())
+            .filter(|reading| open != Some(reading.line.as_str()) && !reading.task.is_finished())
+            .map(|reading| reading.task.id())
+            .collect();
+        let service = &self.services.live;
+        self.stuck
+            .ends(&waiting, Instant::now(), || stuck::look(service.clone()))
+    }
+
     /// The senses shut: no sound is kept, and none goes out any more.
     fn shut(&mut self) {
         self.said_by.clear();
@@ -1437,6 +1456,7 @@ pub fn serve(
         held: None,
         sound: None,
         readings: Vec::new(),
+        stuck: Stuck::default(),
         over: Vec::new(),
         again: Again::default(),
         ahead: Vec::new(),
@@ -1699,10 +1719,21 @@ pub fn serve(
                 .with("read_again", ear.counts.again)
                 .with("sound_lost", ear.counts.lost);
             let _ = health.publish_json(monotonic_us(), &how);
+            if ear.never_comes_back() {
+                break;
+            }
         }
     }
+    let never = !stop.load(Ordering::Relaxed);
     ear.shut();
     let _ = health.publish_json(monotonic_us(), &Diagnostic::stopping(NAME));
+    if never {
+        return Err(io::Error::other(format!(
+            "the reading of a line has not come back in {} s while speech to text answers: ending, to be begun anew; \
+             what was being said is lost",
+            stuck::LIMIT.as_secs()
+        )));
+    }
     log("stopped on purpose");
     Ok(())
 }
