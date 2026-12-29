@@ -23,6 +23,8 @@ use std::{
 };
 
 /// Whose words these are; of them only the ask's id is read.
+/// How often the interfaces are read again, for a network that came or went.
+const LINK_READ_AGAIN: Duration = Duration::from_secs(2);
 const SPEAKER: &[Writer] = &[Writer::new("pai-speak.service", "pai")];
 /// The one unit a turn is taken from: it says that a person spoke, never their words, which this
 /// program, talking to the network, is not given.
@@ -369,7 +371,7 @@ pub fn run(root: PathBuf) -> io::Result<()> {
                 Err(error) => return Err(error.into()),
             }
         }
-        if read.elapsed() >= Duration::from_secs(2) {
+        if read.elapsed() >= LINK_READ_AGAIN {
             on_link = OnLink::read();
             read = Instant::now();
             program
