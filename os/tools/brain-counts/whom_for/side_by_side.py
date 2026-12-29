@@ -10,7 +10,7 @@ import os, re, subprocess, sys
 
 def scored(run):
     here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "score.py")
-    said = subprocess.run([sys.executable, "-I", here, run], capture_output=True, text=True, check=True).stdout
+    said = subprocess.run([sys.executable, "-I", here, run], stdout=subprocess.PIPE, text=True, check=True).stdout
     return {m[1]: (m[2], m[3]) for m in re.finditer(r"^case: (.*?) \| (.*?) \| (.*)$", said, re.M)}
 
 

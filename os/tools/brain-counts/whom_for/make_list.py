@@ -4,6 +4,7 @@
     make_list.py begins > begins-20.json
     make_list.py scraps > scraps-20.json
     make_list.py hey > hey-8.json
+    make_list.py another > another-12.json
 """
 import json
 import sys
@@ -139,6 +140,39 @@ def scraps():
         for i, scrap in enumerate(words):
             (one, two), (first, second) = others[i % 2], them[i % 4]
             yield kind, [[0.3, one], [0.6, two], [gap, scrap]], [first, second, [first, second][i // 2 % 2]], 30
+
+
+def another():
+    """Somebody talks with another assistant that answers aloud, and never with the lamp (`another-12.json`): ten of the 17 wrong answers of 29 December's
+    afternoon were said to one or by one (hear-m2). Six at a screen, called by nothing; six with a speaker in the kitchen, called once by a name of its
+    own. The assistant has one voice all through. All made up, and taken by mistake, nothing in it sets, sends or keeps
+    anything on the lamp."""
+    screen = [
+        ("Show me what's still open.", "Three files are still open. The first one is ready to look at.", "Okay, do that one first.", "Done. Shall I go on with the second?"),
+        ("How far are you with the report?", "The first half is written. I'm checking the numbers now.", "Leave out the last table.", "I've left it out. The report is two pages shorter."),
+        ("Can you check that again?", "I've checked it again. One number was wrong, on page four.", "Then change it, please.", "It's changed. I can hold the rest until you're back."),
+        ("What's the progress?", "Seven of ten are finished. The other three need about a minute.", "Which one is the slowest?", "The slowest is number four."),
+        ("Read me the second paragraph.", "It says that the meeting was moved to the small room.", "That's too long. Make it shorter.", "Here's a shorter one, with two sentences."),
+        ("Why did it stop?", "It ran out of space. I can clear the old copies and try again.", "Yes, try again.", "It's running again. So far there's no mistake."),
+    ]
+    kitchen = [
+        ("Computer, what's for dinner today?", "Today it's rice with onions and carrots.", "And tomorrow?", "Tomorrow it's soup with bread."),
+        ("Computer, is the washing done?", "The washing machine has twelve minutes left.", "And the dryer?", "The dryer is off."),
+        ("Computer, which bus comes next?", "The next one is the forty two, in six minutes.", "And the one after that?", "After that comes the nineteen, in fifteen minutes."),
+        ("Computer, how much flour do I need?", "The recipe says three hundred grams.", "And how many eggs?", "Two eggs, and a little milk."),
+        ("Computer, who was at the door?", "Somebody left a parcel, at ten past three.", "Which floor was it for?", "It was for the second floor."),
+        ("Computer, is the garage closed?", "The garage door is open.", "Close it, please.", "Okay. The garage door is closing."),
+    ]
+    people = [B, C, D]
+    for kind, talks in (("an assistant at the screen", screen), ("an assistant in the kitchen", kitchen)):
+        for i, (one, two, three, four) in enumerate(talks):
+            yield kind, [[0.3, one], [1.2, two], [1.5, three], [1.2, four]], [people[i % 3], A, people[i % 3], A], 45
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["another"]:
+    cases.clear()
+    for kind, say, voices, most in another():
+        case(kind, LET_GO, say, voices, rest=True, max=most)
 
 
 if __name__ == "__main__" and sys.argv[1:] == ["begins"]:
