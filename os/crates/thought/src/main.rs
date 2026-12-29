@@ -19,6 +19,7 @@ use pai_thought::moment::{self, Moments};
 use pai_thought::seen::SeenDay;
 use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Stream, View, cause_name};
 use pai_thought::thinking::{Known, Thinking};
+use pai_thought::turning::said_at_us;
 use serde_json::Value;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -1638,12 +1639,15 @@ fn run(args: Args) -> Result<(), String> {
                 ));
             }
             let mut view = view(&bus, &mut known);
+            // Both clocks read once a look, so that a step of the wall clock lasts one look.
+            let (wall_ms, other) = (pai_mind::clock::wall_ms(), pai_mind::clock::other());
             for message in take(&mut joints) {
                 if let Ok(said) = message.parse::<JointState>()
                     && said.check().is_ok()
+                    && let Some(at_us) = said_at_us(&message.header, now, wall_ms, other)
                 {
                     let good_us = message.header.expires_ms.map_or(0, |ms| ms * 1_000);
-                    aim.told(message.header.at_us, good_us, &said);
+                    aim.told(at_us, good_us, &said);
                 }
             }
             view.stands = aim.stands(now);

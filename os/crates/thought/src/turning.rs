@@ -5,7 +5,7 @@
 //! camera's aim turns: two pictures in a row within a slow turn look alike, and by them the wait was over on the way in 20 to 51 of 100.
 use crate::describe::{SAME_PLACE, same_place};
 use crate::stream::{Frame, View};
-use pai_bus::{Bus, Subscriber, Writer};
+use pai_bus::{Bus, Header, Subscriber, Writer};
 use pai_msgs::body_command::{GAZE_TOPIC, GAZE_TYPE};
 use pai_msgs::head_settle::{Head, Pose, SETTLE_AT_MOST_US, head_by};
 use pai_msgs::{JointState, Place};
@@ -25,6 +25,20 @@ pub fn sent(bus: &Bus, name: &str) -> std::io::Result<Subscriber> {
 pub fn sent(bus: &Bus, name: &str) -> std::io::Result<Subscriber> {
     let _ = SENDERS;
     bus.subscribe_typed(GAZE_TOPIC, name, GAZE_TYPE)
+}
+
+/// When a message was said, on the clock of `now_us`, which reads `wall_ms` by the wall. `at_us` tells it only where the header names the clock:
+/// `pai-body` counts from its own start, and held against the time of a picture that was always long ago, so on a lamp nothing would ever have
+/// waited (Bus on #13165). In a scene (`other`) a message that names none is the real body's, whose hours aren't the scene's.
+pub fn said_at_us(header: &Header, now_us: u64, wall_ms: Option<u64>, other: bool) -> Option<u64> {
+    match header.clock {
+        Some(_) => Some(header.at_us),
+        None if other => None,
+        None => {
+            let ago_ms = wall_ms?.saturating_sub(header.at_unix_ms);
+            Some(now_us.saturating_sub(ago_ms * 1_000))
+        }
+    }
 }
 
 /// What the body says of the camera's aim (`body/joint_states`).

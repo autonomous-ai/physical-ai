@@ -14368,6 +14368,42 @@ fn the_aim_stands_since_its_last_turn_ended() {
     assert_eq!(aim.stands(1_080), None);
 }
 
+/// The body counts its `at_us` from its own start, 20 s behind the lamp's here, and names no clock: only the wall clock says when it was. Its word,
+/// 80 ms old, is good on ours, and the aim stands since then. Who names the clock is taken at its word, and in a scene nobody else is.
+#[test]
+fn what_the_body_says_is_told_on_the_lamps_clock() {
+    use crate::turning::{Aim, said_at_us};
+    let (now_us, wall_ms) = (90_000_000, 1_766_000_000_000);
+    let header = |at_us, clock: Option<&str>| pai_bus::Header {
+        topic: pai_msgs::JointState::TOPIC.into(),
+        kind: pai_bus::Kind::Latest,
+        enc: pai_bus::JSON.into(),
+        type_name: None,
+        source: "body".into(),
+        boot: "0123456789abcdef".into(),
+        seq: 1,
+        at_us,
+        at_unix_ms: wall_ms - 80,
+        expires_ms: Some(1_000),
+        clock: clock.map(str::to_owned),
+    };
+    let from_its_start = header(69_920_000, None);
+    let at_us = said_at_us(&from_its_start, now_us, Some(wall_ms), false).unwrap();
+    assert_eq!(at_us, now_us - 80_000);
+    let mut aim = Aim::default();
+    aim.told(at_us, 1_000_000, &joints(0.0));
+    assert_eq!(aim.stands(now_us), Some(Some(at_us)));
+    assert_eq!(
+        said_at_us(&from_its_start, now_us, Some(wall_ms), true),
+        None
+    );
+    assert_eq!(said_at_us(&from_its_start, now_us, None, false), None);
+    for other in [false, true] {
+        let named = said_at_us(&header(7, Some("a-boot")), now_us, Some(wall_ms), other);
+        assert_eq!(named, Some(7), "{other}");
+    }
+}
+
 /// A picture of just before `now_us`, its base turned by `yaw`.
 fn seen_at(now_us: u64, yaw: f64) -> Fresh {
     Fresh {
