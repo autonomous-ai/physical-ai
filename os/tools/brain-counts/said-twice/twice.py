@@ -108,7 +108,7 @@ def asked(page, case, way):
 
 
 def ask(messages, tools):
-    body = {"model": os.environ["TALK"], "messages": messages, "tools": tools, "temperature": 0.3, "reasoning_effort": "none", "max_tokens": 300, "stream": False}
+    body = {"model": os.environ["TALK"], "messages": messages, **({"tools": tools} if tools else {}), "temperature": 0.3, "reasoning_effort": "none", "max_tokens": 300, "stream": False}
     call = urllib.request.Request(os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(), {"Content-Type": "application/json", "Authorization": "Bearer " + os.environ["LAMP_SENSOR_RELAY_KEY"]})
     with urllib.request.urlopen(call, timeout=60) as answer:
         message = json.load(answer)["choices"][0]["message"]
