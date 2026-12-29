@@ -266,10 +266,9 @@ impl Mind {
                     guest.quiet = None;
                 }
                 Some("no") => {}
-                _ => {
-                    guest.can_wait = false;
-                    guest.quiet = Some(quiet::NO_VERDICT);
-                }
+                // It could only have found a reason to speak at once. What was known before stands: told as nobody's verdict, a remark
+                // that waits for the end of their talk was lost, 7 of 12 on 29 December (#13122).
+                _ => guest.can_wait = false,
             }
             eprintln!(
                 "pai-mind: the finished words can't wait: {}",

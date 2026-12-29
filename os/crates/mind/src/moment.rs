@@ -1066,9 +1066,7 @@ impl Mind {
                 taken: vec![talk.id.clone()],
                 ..Taken::default()
             };
-            return self
-                .quiet(&mut reply, kept, decide(false, Some(why)))
-                .await;
+            return self.quiet(&mut reply, kept, decide(false, Some(why))).await;
         }
         if !ahead && matches!(owed, Some(Owed::SoundOnly)) {
             return self.alert(ids, by, decide(true, None), &mut reply).await;

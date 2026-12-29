@@ -28071,6 +28071,35 @@ async fn a_warning_may_first_appear_in_the_draft() {
     assert_eq!(*stage.said_warns.lock().unwrap(), [true]);
 }
 
+/// Their talk goes on and the wish can wait, and whether its finished words can has no answer: they are talking all the same, and it
+/// waits for the end of that. Only where nobody could tell whether they go on is it told as that.
+#[tokio::test]
+async fn no_answer_about_the_finished_words_leaves_what_was_known() {
+    for (goes_on, why) in [
+        ("yes", moment::quiet::OTHERS_TALK),
+        ("", moment::quiet::NO_VERDICT),
+    ] {
+        let turns = ["What kind of soup is it?", goes_on, "no", "no", ""];
+        let turns = turns.map(|word| match word {
+            "" => Turn::says(&[""]).ending(crate::model::End::Hang),
+            word => Turn::says(&[word]),
+        });
+        let (mind, _, room, stage, _) =
+            in_a_room(Room::default(), Some(Went::Did), turns.into());
+        let at = crate::clock::now_us();
+        *room.world.lock().unwrap() = Some(json!({"happened": {"n": 7, "entries": [{
+            "kind": "heard", "n": 7, "at_us": at, "since_us": at, "ref": "h-1.2-3",
+            "to_the_lamp": false, "heard": {"words": "Dinner?", "faced": false, "called": {"open": false}}
+        }]}}));
+        let talk = json!({"id": "s-7-1", "what": "ask what soup it is"});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(1);
+        let decision = mind.talk_by(talk, by, |_| {}).await;
+        assert_eq!(decision.quiet.as_deref(), Some(why), "{goes_on:?}");
+        assert!(stage.said.lock().unwrap().is_empty(), "{goes_on:?}");
+    }
+}
+
 /// A second line can have the very same words. The verdict on the first cannot clear the second.
 #[tokio::test]
 async fn a_new_line_invalidates_the_early_answer_about_their_talk() {
