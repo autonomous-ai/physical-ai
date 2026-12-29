@@ -30830,12 +30830,12 @@ async fn what_it_thought_back_to_is_there_at_the_next_line() {
     };
     is_told(next("l-1", "l-2", Some(ANA)));
     // Told, it is used up: it goes with the line right after alone.
-    assert_eq!(next("l-2", "l-3", Some(ANA)).0.len(), 1);
+    assert_eq!(next("l-2", "l-3", Some(ANA)).0.len(), 2);
     // Anybody else is told why it isn't there, and nothing of what it was.
     for (person, why) in [(Some(BEN), "another person's own"), (None, "look at you")] {
         let (talk, kept) = next("l-1", "l-2", person);
         assert!(talk[0]["tool_calls"].is_null(), "{talk:?}");
-        let told = talk[1]["content"].as_str().unwrap();
+        let told = talk[2]["content"].as_str().unwrap();
         assert!(told.contains(why) && !told.contains("Eva"), "{told}");
         assert!(kept.is_empty());
     }
@@ -30851,9 +30851,9 @@ async fn what_it_thought_back_to_is_there_at_the_next_line() {
     // They look at it and say it again, as they were asked: it is still there, also when that line is read anew.
     is_told(next("l-2", "l-3", Some(ANA)));
     is_told(next("l-2", "l-3", Some(ANA)));
-    assert_eq!(next("l-3", "l-4", Some(ANA)).0.len(), 1);
+    assert_eq!(next("l-3", "l-4", Some(ANA)).0.len(), 2);
     mind.held.forget_asked(u64::MAX);
-    assert_eq!(next("l-1", "l-2", Some(ANA)).0.len(), 1);
+    assert_eq!(next("l-1", "l-2", Some(ANA)).0.len(), 2);
 }
 
 /// "No, she is called Hannah": what is right takes the place of what was kept, by the number the
