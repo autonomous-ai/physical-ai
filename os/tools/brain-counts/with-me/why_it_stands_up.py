@@ -14,6 +14,9 @@ So the summary says now what of the three the code names came first: *a line tak
 And of the times behind a line taken for the lamp's: *by its name* (`name_confirmed`, in any word on that line so far) or not, and *a face in view* (`people_in_view`) in the `BEFORE` s before or within `BEFORE` s after, or none (added 30 Dec, 3:25). One with neither is a lamp that gets up for words from nowhere:
 that it answers them is right, but does anybody there see it stand?
 
+And of those behind a wish of its own (added 30 Dec, 5:35): how many within `BEFORE` s of a `move.fold` that began before that wish, so *it had just begun to lie down*. By prints 3559 and 3560 six of eight. A thought that waits until it has seen what its last act did (`turning.rs`, contract 0.558) shouldn't do that:
+**bar for the first day with it: at most 1 in 10 of the times it got up by its own wish, over ten and more.**
+
 **Bar, set before the run: a kind stands before at least 4 of 5 of the times, and at least three times as often as by chance.** Held: that kind lifts it, and its owner gets it with the times. Missed: the list is said and no more.
 """
 import argparse, bisect, collections, datetime, pathlib, sys  # noqa: E401
@@ -108,6 +111,16 @@ def show(rows):
             lifted["by its name" if any(named) else "without its name", "a face in view" if any(abs(at - when) <= BEFORE * 1000 for when in told.faces) else "nobody in view"] += 1
     print("- of those behind a line: " + (" · ".join(f"{name}, {face} {n}" for (name, face), n in lifted.most_common()) or "none"))
     show.lifted = lifted
+    own, again = 0, 0
+    for at in up:
+        near = {kind: last(kind, at) for kind in kinds if last(kind, at) is not None}
+        wishes = [ago for kind, ago in near.items() if kind.startswith(("asked: act,", "asked: body,", "asked: skill,")) and kind.endswith("by thought")]
+        if wishes and not any(kind.startswith("a line, taken") for kind in near):
+            own += 1
+            folds = [ago for kind, ago in near.items() if kind.startswith("a move started: move.fold")]
+            again += bool(folds) and max(folds) > min(wishes)
+    print(f"- of the {own} for a wish of its own, just after it had begun to lie down: {again}")
+    show.again = own, again
     print(f"\n| told in the {BEFORE} s before | of {len(up)} times | by chance, of 100 folded seconds | |\n|---|---:|---:|---|")
     held = []
     for kind in sorted(kinds, key=lambda kind: -sum(last(kind, at) is not None for at in up)):
@@ -144,6 +157,9 @@ def test():
     seen = [(row[0], WORLD, {**row[2], "people_in_view": 1}) if row[1] == WORLD and row[0] < 150 * s else (row[0], VERDICT, {**row[2], "name_confirmed": True}) if row[1] == VERDICT and row[2].get("called") and row[0] > 150 * s else row for row in sorted(lifted, key=lambda row: row[0])]
     show(seen)
     assert dict(show.lifted) == {("without its name", "a face in view"): 1, ("by its name", "nobody in view"): 1}, show.lifted
+    fold = [(496 * s, ACT, {"kind": "move", "status": "started", "what": "move.fold"}), (92 * s, ASK, {"from": "thought", "action": {"kind": "body"}})]
+    show(sorted([row for row in sorted(lifted, key=lambda row: row[0]) if row[1] != ACT and not (row[1] == VERDICT and row[2].get("called"))] + fold, key=lambda row: row[0]))
+    assert show.again == (2, 1), "one wish behind its own lying down, one without: %s of %s" % show.again[::-1]
     # Standing already, or folding and up again before it was down, is no standing up from its fold.
     assert told([say(1, "standing"), say(2, "folding"), say(3, "rising")])[1] == []
     print("test: green")
