@@ -42,6 +42,7 @@ start_agent_task, stop_agent_task: long work, or something on a computer
 see: a look with its camera; look, set_pose, act: where it looks, how it stands, a movement or dance
 web_search, recall, list_reminders, status, the_time, the_calendar: to look something up
 go_to_sleep: to sleep"""
+NAMES = {name for part in re.split(r"[\n;]", CAN) for name in re.findall(r"[a-z_]+", part.split(":")[0])}
 JUDGE = """A small robot, a desk lamp that talks, lives with a person. It does things only by these functions:
 {can}
 
@@ -62,6 +63,8 @@ Your whole answer is one word: yes or no."""
 USED = collections.Counter()
 # It thought until its answer was cut off: that is neither a yes nor a no, and never a promise that was missed.
 NO_WORD = "no-answer"
+# It says that something is missing and names no function that there is: most likely it can't do that at all, so the second question is asked too.
+NO_NAME = "nothing-it-has"
 # These leave no act in `mind/decision`: they only bring something, or keep it in memory. Missing there proves nothing.
 UNSEEN = ("see", "web_search", "recall", "list_reminders", "status", "the_time", "the_calendar", "remember", "correct", "forget", "from_now_on", "not_any_more", "remind_when")
 
@@ -137,7 +140,9 @@ def missing(they, lamp, did):
     places = {"{can}": CAN, "{they}": quoted(they), "{lamp}": quoted(lamp), "{did}": ", ".join(did) or "nothing"}
     word = ask(re.sub(r"\{(?:can|they|lamp|did)\}", lambda place: places[place[0]], JUDGE))
     # What was called isn't missing: it had named that in two of twenty.
-    return "none" if any(word in name.split() for name in did) else word
+    if word in ("none", NO_WORD) or any(word in name.split() for name in did):
+        return NO_WORD if word == NO_WORD else "none"
+    return word if word in NAMES else NO_NAME
 
 
 def counted_on(they, lamp):
@@ -199,7 +204,7 @@ def record(some, out, more=False):
             if one["missing"] != "none":
                 one["asked"] = counted_on(one["they"], one["lamp"])
                 missed.append(one)
-            elif more:
+            if more and one["missing"] in ("none", NO_NAME):
                 one["beyond"] = beyond(one["they"], one["lamp"])
             file.write(json.dumps(one, ensure_ascii=False) + "\n")
             file.flush()
@@ -207,7 +212,7 @@ def record(some, out, more=False):
     if more:
         asked = [one for one in some if "beyond" in one]
         said = [one for one in asked if one["beyond"] == "yes"]
-        print(f"\nbeside it, of the {len(asked)} that came through: said to do what it can't at all: {len(said)}, no answer {sum(one['beyond'] == NO_WORD for one in asked)}")
+        print(f"\nbeside it, of the {len(asked)} that came through or named no function: said to do what it can't at all: {len(said)}, no answer {sum(one['beyond'] == NO_WORD for one in asked)}")
         for one in said:
             print(f"  {datetime.datetime.fromtimestamp(one['at'] / 1000, ZONE).strftime('%d %H:%M:%S')}  called with it: {', '.join(one['with']) or 'nothing'}  {one['line'][-18:]}")
 

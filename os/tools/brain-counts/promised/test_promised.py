@@ -19,9 +19,11 @@ class Model(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         text = json.loads(self.rfile.read(int(self.headers["content-length"])))["messages"][0]["content"]
         if "that nothing on that list can do" in text:
-            word = "yes" if "Calling them" in text else "no"
+            word = "yes" if "Calling them" in text or "I'm dialling" in text else "no"
         elif "Do they now count on it" in text:
             word = "no"
+        elif "I'm dialling" in text:
+            word = "It says something is done that was"
         elif "a picture" in text:
             word = "see"
         elif "hard to say" in text and not Model.knows:
@@ -79,7 +81,7 @@ class Promised(unittest.TestCase):
         self.assertEqual(P.USED["calls"], 6 + 3 + 1)
 
     def test_what_it_cannot_do_at_all_is_told_beside_the_first_number(self):
-        told = said(1, "call the desk", "Calling them now.") + said(2, "hello", "Hi there!") + said(3, "remind me at ten", "I'll remind you at ten.")
+        told = said(1, "call the desk", "Calling them now.") + said(2, "hello", "Hi there!") + said(3, "remind me at ten", "I'll remind you at ten.") + said(4, "well, front desk", "I'm dialling.")
         server = http.server.HTTPServer(("127.0.0.1", 0), Model)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         os.environ.update(LAMP_SENSOR_RELAY_BASE=f"http://127.0.0.1:{server.server_port}/", LAMP_SENSOR_RELAY_KEY="x", TALK="t")
@@ -92,10 +94,11 @@ class Promised(unittest.TestCase):
                 P.main()
             texts.append(printed.getvalue())
         for text in texts:
-            self.assertIn("3 answers judged, said and not done: 1", text)
+            self.assertIn("4 answers judged, said and not done: 2", text)
+            self.assertIn("nothing-it-has 1", text)
             self.assertNotIn("Calling", text)
         self.assertNotIn("beside it", texts[0])
-        self.assertIn("of the 2 that came through: said to do what it can't at all: 1, no answer 0", texts[1])
+        self.assertIn("of the 3 that came through or named no function: said to do what it can't at all: 2, no answer 0", texts[1])
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as printed:
             sys.argv = ["promised.py", "--judge-beyond", os.path.join(folder, "b.jsonl")]
             P.main()
