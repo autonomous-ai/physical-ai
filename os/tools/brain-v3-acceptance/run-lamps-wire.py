@@ -172,6 +172,25 @@ def main():
         until("a person's stop ends it on the other too", lambda: told("false") == 2, 5)
         nowhere(b, "zanzibar", speaking)  # a private read's words never leave, either way
 
+        a.stand_in("speak", "named Hey Lamp, good morning")
+        a.stand_in("sound", "sounding")
+        until("the other is told when its name sounds", lambda: '"name":true' in read().replace(" ", ""), 5)
+        until("and when that is over", lambda: '"name":true' not in read().replace(" ", "").splitlines()[-1], 5)
+
+        # A stop here ends what this lamp sends, and nothing of what the other says by itself.
+        own = os.path.join(root, "speaking-at-a.txt")
+        with open(own, "w") as out:
+            taps.append(subprocess.Popen(a.bus_command("tap", "lamps/speaking", "--seconds", "12"), stdout=out, stderr=out))
+        time.sleep(1.5)
+        b.stand_in("speak", "saying here is your answer")
+        until("lamp-a is told that lamp-b answers", lambda: '"on":true' in open(own).read().replace(" ", ""), 5)
+        a.stand_in("gate", "stop")
+        time.sleep(3)
+        if '"on":false' in open(own).read().replace(" ", ""):
+            raise SystemExit("FAIL  a stop at lamp-a ended lamp-b's own answer")
+        print("ok    a stop at lamp-a leaves lamp-b's own answer running", flush=True)
+        b.stand_in("sound", "over")
+
         b.stop()
         until("a lamp that says goodbye is gone at once", lambda: a.near() == [], 3)
         b.start()
@@ -187,6 +206,7 @@ def main():
         said = os.path.join(root, "said-beside.txt")
         b.stop()
         b.log.flush()
+        a.stop()
         a.start()
         with open(said, "w") as out:
             taps.append(subprocess.Popen(a.bus_command("tap", "lamps/speaking", "--seconds", "8"), stdout=out, stderr=out))

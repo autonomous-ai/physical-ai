@@ -421,6 +421,8 @@ pub struct Call {
     taps: VecDeque<u64>,
     /// When its name, called while it slept, woke it last.
     woke_us: Option<u64>,
+    /// When another lamp said the name in what it was saying: from when, and until when once it was over.
+    others_name: Vec<(u64, Option<u64>)>,
     /// When what the gate last asked to stop for was: a stop said, or the hand that asked it.
     stopped_us: Option<u64>,
     /// Where the lamp's words last ended, played to their end or cut, by the voice's own clock.
@@ -1820,6 +1822,10 @@ impl Call {
 
     /// Put to sleep, it woke at its name, sure of it at `at_us` (contract 0.521). It listens then, and who the next line is for
     /// is asked as of any: a hand is somebody at the lamp, a name may have been called beside a television.
+    pub fn others_say_the_name(&mut self, times: Vec<(u64, Option<u64>)>) {
+        self.others_name = times;
+    }
+
     pub fn woken_by_its_name(&mut self, at_us: u64) {
         self.woke_us = Some(at_us);
     }
@@ -2147,13 +2153,26 @@ impl Call {
     ///
     /// Asleep the ears tell no word of a line in which its name isn't written, and say by its turn that it had some. Only one without any
     /// is "Lamp?", which its sound calls by itself.
+    ///
+    /// In a time another lamp said the name, neither its sound nor its word calls by itself: whom the line was for is asked.
     fn is_named(&self, line: &Line) -> bool {
+        let until_us = line.ended_us.unwrap_or(u64::MAX);
+        let by_another = |from_us: u64, to_us: u64| {
+            (self.others_name.iter())
+                .any(|&(from, to)| from <= to_us && to.is_none_or(|to| to >= from_us))
+        };
+        self.has_the_name(line)
+            && ((line.opening.names && !by_another(line.start_us, until_us))
+                || (self.best_hearing(line))
+                    .is_some_and(|(at, score)| sure_of_it(line, score) && !by_another(at, at)))
+    }
+
+    /// Whether it has the name in it, whoever said it.
+    fn has_the_name(&self, line: &Line) -> bool {
         let withheld = line.asleep && line.wordless && !line.unread && !line.no_word;
         !(line.opening.mention || withheld)
             && (line.opening.names
-                || self.best_hearing(line).is_some_and(|(_, score)| {
-                    score >= LEAST_SCORE || line.opening.nearly && score >= NEAR_SCORE
-                }))
+                || (self.best_hearing(line)).is_some_and(|(_, score)| sure_of_it(line, score)))
     }
 
     /// The verdict on `line` at `now_us`, and the best hearing of the name
@@ -2185,10 +2204,14 @@ impl Call {
             Some(CalledWhy::Name)
         } else if line.better_comes {
             return None;
+        } else if line.answer == Some(Answer::NobodyKnows) && self.has_the_name(line) {
+            // Another lamp's time, and nobody to say whom it was for: a person may have called just then, so it wakes.
+            Some(CalledWhy::Name)
         } else if let Some(answer) = line.answer {
             matches!(answer, Answer::ForTheLamp | Answer::ByName).then_some(CalledWhy::ForMe)
         } else if line.wordless {
-            None
+            // No words to ask anybody about.
+            self.has_the_name(line).then_some(CalledWhy::Name)
         } else if line.heard || now_us < last_us.saturating_add(LINE_LONGEST_US) {
             return None;
         } else {
@@ -2241,6 +2264,11 @@ impl Line {
     fn has(&self, at_us: u64) -> bool {
         self.start_us <= at_us && self.ended_us.is_none_or(|ended_us| at_us <= ended_us)
     }
+}
+
+/// Whether a hearing of `score` in `line` is the name.
+fn sure_of_it(line: &Line, score: f32) -> bool {
+    score >= LEAST_SCORE || line.opening.nearly && score >= NEAR_SCORE
 }
 
 /// The verdict on `line`, judged already: for good, once its words are read

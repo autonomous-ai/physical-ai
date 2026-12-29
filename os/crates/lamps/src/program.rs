@@ -10,6 +10,7 @@ use pai_msgs::{
     ActRequest, GateStop, HearingTurn, LAMPS_MOST, LampsAsk, LampsAskReply, LampsHeard, LampsNear,
     LampsSent, LampsSpeaking, SpeakerPlayed, TurnState, VoiceSaying, is_lamp_name, lan::OnLink,
 };
+use pai_name::own::{Own, its_name};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use std::{
     io::{self, Read},
@@ -66,6 +67,8 @@ struct Program {
     near: Publisher,
     speaking: Publisher,
     own: Speaking,
+    /// When its own name sounds in what it says, by the reckoning `pai-name` tells its own voice by.
+    named: Own,
     others: Others,
     /// The names last said on `lamps/near`; none before the first.
     there: Option<Vec<String>>,
@@ -81,11 +84,11 @@ impl Program {
             #[cfg(feature = "compare-words")]
             self.hand_on(&message.from, data);
             if let Some(say) = self.others.hear(&message.from, data, Instant::now()) {
-                let ms = match say {
-                    Say::On => None,
-                    Say::Off { ms } => Some(ms),
+                let (on, name, ms) = match say {
+                    Say::On { name } => (true, name, None),
+                    Say::Off { ms } => (false, false, Some(ms)),
                 };
-                self.speaks(message.from, say == Say::On, ms);
+                self.speaks(message.from, on, name, ms);
             }
             return;
         }
@@ -106,13 +109,14 @@ impl Program {
         }
     }
 
-    fn speaks(&mut self, from: String, on: bool, ms: Option<u64>) {
+    fn speaks(&mut self, from: String, on: bool, name: bool, ms: Option<u64>) {
         let at_us = monotonic_us();
         let speaking = LampsSpeaking {
             from,
             on,
             ms,
             words: None,
+            name,
             at_us,
         };
         said(self.speaking.publish_json(at_us, &speaking));
@@ -130,6 +134,7 @@ impl Program {
             on: true,
             ms: None,
             words: Some(words),
+            name: false,
             at_us,
         };
         said(self.speaking.publish_json(at_us, &speaking));
@@ -160,12 +165,16 @@ impl Program {
     fn says(&mut self, saying: &VoiceSaying) {
         let say = self.own.says(&saying.of, Instant::now());
         self.tell(say);
+        // A private read's words are reckoned with nowhere, so no time of them leaves.
+        if !saying.private_read {
+            self.named.says(saying);
+        }
         #[cfg(feature = "compare-words")]
         {
             // Said once as it begins to come, and once more with its end.
             if saying.to.is_none() && !saying.private_read && self.own.under_way(&saying.of) {
                 let words = pai_msgs::lamps_line(&saying.words, pai_lamps::speaking::WORDS_MOST);
-                let mut data = Say::On.data();
+                let mut data = Say::On { name: false }.data();
                 data["words"] = words.into();
                 self.frame(data);
             }
@@ -238,6 +247,9 @@ impl Program {
         let now = Instant::now();
         let say = self.own.tick(now);
         self.tell(say);
+        let named = self.named.is_saying(monotonic_us());
+        let say = self.own.name(named, now);
+        self.tell(say);
         self.link
             .hello(now)
             .iter()
@@ -274,7 +286,7 @@ impl Program {
             self.there = Some(lamps.clone());
         }
         for from in self.others.over(&lamps, Instant::now()) {
-            self.speaks(from, false, None);
+            self.speaks(from, false, false, None);
         }
     }
 }
@@ -336,6 +348,7 @@ pub fn run(root: PathBuf) -> io::Result<()> {
         near,
         speaking,
         own: Speaking::default(),
+        named: Own::new(its_name),
         others: Others::default(),
         there: None,
         stem,
@@ -401,11 +414,15 @@ pub fn run(root: PathBuf) -> io::Result<()> {
         while let Some(message) = played.recv(Duration::ZERO)? {
             program.gone_by(&message);
             if let Ok(sound) = message.parse::<SpeakerPlayed>()
-                && sound.ended.is_some()
                 && let Some(of) = &sound.of
             {
-                let say = program.own.ended(of, Instant::now());
-                program.tell(say);
+                if sound.to > sound.from {
+                    program.named.heard(of, sound.to, sound.end_us);
+                }
+                if sound.ended.is_some() {
+                    let say = program.own.ended(of, Instant::now());
+                    program.tell(say);
+                }
             }
         }
         program.radio(&on_link)?;

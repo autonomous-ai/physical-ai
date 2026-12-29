@@ -242,6 +242,9 @@ pub struct LampsSpeaking {
     /// for what judges a line heard meanwhile: kept nowhere, used and then gone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<String>,
+    /// Its own name is sounding in what it says just now: whoever hears "Lamp" in this time asks whom it was for.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub name: bool,
     pub at_us: u64,
 }
 
