@@ -14,8 +14,8 @@ Five of the row's six kinds; the sixth, "stopped by voice", is `reviewer-1`'s co
 - **Mute on and off:** the ears as `gate/senses` tells them, shut as `muted`, `put_to_sleep` or `slide`, and open again. A time of day each, and who
   asked where the record has that. Not judged: whether somebody meant it to end is `who_woke_it.py`'s and the list's to say.
 - **Muted through a restart:** `gate/senses` was silent for longer than it lasts, while it was shut by a person. Shut the same way after it: held.
-  `--restarts` gives the times at which somebody began `pai-gate` anew on purpose, which may take less: shut by a person before it, and never
-  open for a call or a hand's sake in the 8 s after, is held. One with the ears open before it is no case.
+  `--restarts` gives the times at which somebody began `pai-gate` anew on purpose, which may take less: shut by a person before it, shut the same
+  way again after it and never awake in the 12 s after (the list calls its name some 15 s after), is held. Ears that only listen for a moment (`like_its_name`, `touched`) are no fault, if they shut again. One with the ears open before it is no case.
 
 **Bar, set before any run (29 Dec 2026):** 9 of 10 of each kind, and at least ten cases of it; fewer say nothing."""
 import argparse, collections, json, os, sys, tempfile  # noqa: E401
@@ -92,7 +92,7 @@ class Row:
     def ears(self, at, body):
         why = body.get("why")
         if why != "gate_stopping":  # Its last word as it is stopped: shut, and says nothing of whose mute it was.
-            self.told_senses.append((at, why if not body["open"] and why in SHUT else "open" if body["open"] else "shut"))
+            self.told_senses.append((at, why if not body["open"] and why in SHUT else "listens" if body["open"] and why in LISTENS else "open" if body["open"] else "shut"))
         shut = why if not body["open"] and why in SHUT else self.shut if why in LISTENS else None if body["open"] else self.shut
         silent = self.senses_at is not None and at - self.senses_at > LASTS_S
         by = self.asked[1] if self.asked and at - self.asked[0] < 1.0 else "not in the record"
@@ -109,9 +109,9 @@ def restarts(row, times):
     for time in times:
         day = lambda at: (at + 7 * 3600) % 86400  # noqa: E731
         before = [one for one in row.told_senses if time - 5 <= day(one[0]) < time]
-        after = [one for one in row.told_senses if time + 0.2 <= day(one[0]) < time + 8]
+        after = [one for one in row.told_senses if time + 0.2 <= day(one[0]) < time + 12]
         if before and before[-1][1] in SHUT:
-            row.cases["muted through a restart, on purpose"].append((before[-1][0], 0.0 if after and all(state == before[-1][1] for _, state in after) else None))
+            row.cases["muted through a restart, on purpose"].append((before[-1][0], 0.0 if after and after[-1][1] == before[-1][1] and all(state in (before[-1][1], "listens") for _, state in after) else None))
 
 
 def read(files, first=None, last=None):
@@ -170,6 +170,14 @@ def test():
     zero = (1_798_477_200 + 7 * 3600) % 86400
     restarts(row, [zero + 10, zero + 25, zero + 35])
     assert [case[1] for case in row.cases["muted through a restart, on purpose"]] == [0.0, None], row.cases
+    for says, held in ((lambda s: {"open": True, "why": "like_its_name"} if 13 <= s < 15 else {"open": False, "why": "put_to_sleep"}, 0.0),  # A line of somebody else's: it listened, and slept on.
+                       (lambda s: {"open": False, "why": "put_to_sleep"} if s < 10 or s > 14 else {"open": True}, None),  # Awake, and put to sleep anew.
+                       (lambda s: {"open": False, "why": "put_to_sleep"} if s < 10 else {"open": False, "why": "muted"}, None)):
+        row = Row()
+        for n in range(60):
+            row.take(1_798_477_200.0 + n / 2, SENSES, says(n / 2))
+        restarts(row, [zero + 10])
+        assert [case[1] for case in row.cases["muted through a restart, on purpose"]] == [held], (held, row.cases)
     row = Row()  # A dance with words beside it: a spoken stop has to end the dance as well.
     for s, topic, body in ((0, VOICE, {"state": "speaking"}), (1, ACT, {"head": {"now": {"from": "talk", "what": "dance_529"}}}), (5, nobody.ASK, {"from": "gate", "action": {"kind": "stop", "what": "said"}}),
                            (5.1, VOICE, {"state": "resting"}), (5.15, ACT, {"head": {}})):
