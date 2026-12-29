@@ -24,6 +24,11 @@ spec.loader.exec_module(V)
 LONG, SOON_MS, SILENT, HOLE = 10 * V.S, 1_000, 500_000, 100_000
 # What a listener hears and the first heads didn't (Echo on #13165, 29 December, 22:51): a piece that comes late, as a click or a drag, and nothing for a second between two parts.
 LATE, BETWEEN = 5_000, 1_000_000
+
+
+def silence(part, after):
+    """How long nothing was heard between two pieces of one ask, in us. Where the record lost a message the samples say so, and their sound was heard: it's no silence."""
+    return after["start_us"] - part["end_us"] - max(0, after["from"] - part["to"]) * V.S // 24_000
 AGAIN = re.compile(r"-p\d+-s\d+$")          # as `pai-mind` names an answer that it asks for again, whole (`aloud.rs`)
 KINDS = ("a short answer", "a long story", "you talk over it")
 
@@ -63,7 +68,7 @@ def cases(told):
         told_end = one["ended"] is not None or one["act"] is not None
         stopped = any(line in stops for line in into) or (one["act"] or {}).get("why") in ("stopped", "touched")
         whole = one["ended"] in (None, "whole") and not (one["act"] and one["act"]["status"] != "done")
-        holes = [after["start_us"] - part["end_us"] for parts in one["asks"] for part, after in zip(parts, parts[1:]) if after["start_us"] - part["end_us"] >= LATE]
+        holes = [silent for parts in one["asks"] for part, after in zip(parts, parts[1:]) if (silent := silence(part, after)) >= LATE]
         asks = sorted((parts for parts in one["asks"] if parts), key=lambda parts: parts[0]["start_us"])
         between = any(after[0]["start_us"] - max(part["end_us"] for part in before) >= BETWEEN for before, after in zip(asks, asks[1:]))
         first = round((began_us[one["id"]] - asked_us.get(one.get("cause") or one["id"], began_us[one["id"]])) / 1000) if one["id"] in began_us else None

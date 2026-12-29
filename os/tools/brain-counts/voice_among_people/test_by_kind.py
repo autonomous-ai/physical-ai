@@ -51,6 +51,21 @@ class ByKind(unittest.TestCase):
         self.assertEqual(self.one(lambda day: second(day, 16)), ("a short answer", ["a silence between two parts"]))
         self.assertEqual(self.one(lambda day: second(day, 13.4)), ("a short answer", []))
 
+    def test_a_message_the_record_lost_is_no_silence(self):
+        """The samples say that its sound went on (43 of 473 answers in the lists of 29 December). Where it also stood still, that is left."""
+        part = lambda start, end, begins, to: {"start_us": start, "end_us": end, "from": begins, "to": to}
+        self.assertEqual(K.silence(part(0, 100_000, 0, 2400), part(200_000, 300_000, 4800, 7200)), 0)
+        self.assertEqual(K.silence(part(0, 100_000, 0, 2400), part(600_000, 700_000, 4800, 7200)), 400_000)
+        self.assertEqual(K.silence(part(0, 100_000, 0, 2400), part(500_000, 600_000, 2400, 4800)), 400_000)
+
+        def lost(day):
+            tell = day.tell
+            def but_one(when, topic, /, **body):
+                if not (topic == "speaker/played" and body["from"] == 24_000):
+                    tell(when, topic, **body)
+            day.tell = but_one
+        self.assertEqual(self.one(lost), ("a short answer", []))
+
     def test_what_somebody_stopped_is_no_case(self):
         def stop(day):
             day.somebody("stop", 11, 11.5, lamp=False)
