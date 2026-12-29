@@ -10,13 +10,14 @@ world, but then goes through a likeness of `Seat` in Python. Here the day goes t
 SEAT_REPLAY is `seat-replay` as it was sent for the PM's Mac, or built there with Cargo. It is run twice: on the world that day, and on this build's.
 
 What the eyes said stays as it was that day, `again` and `unlike` too. The files made here lie in a folder that only this user can open, and are deleted at
-the end. Of the world's words only numbers, passing ids and `near` are written to the second one. Only counts are printed.
+the end. A record with headers keeps them, so a program that began anew is told apart; a plain one can't
+tell that. Rooms 16's reader sees each file first, and where a line is broken or something was lost there is no count. Of the world's words only numbers, passing ids and `near` are written to the second one. Only counts are printed.
 
 Bars, before any run:
 - on the world that day it gives what `seat-replay` gave for that day by itself: else the day was read differently here
 - by this build's world at most 1 in 10 openings begins anew, at each of the four offsets: `pai-seen` is green, whose sitting it is
 """
-import argparse, datetime, importlib.util, json, pathlib, subprocess, sys, tempfile  # noqa: E401
+import argparse, base64, datetime, gzip, importlib.util, json, pathlib, subprocess, sys, tempfile  # noqa: E401
 
 HERE = pathlib.Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("by_this_world", HERE / "by_this_world.py")
@@ -33,42 +34,93 @@ def numbers(state):
     return {"people": [{key: one[key] for key in ("track", "ids", "near") if key in one} for one in state.get("people") or []]}
 
 
-def seats(program, lines, name):
-    """The counter's own table for these messages."""
-    with open(name, "w") as to:
-        to.writelines(json.dumps({"t": topic, "at": at, "b": body}) + "\n" for at, topic, body in lines)
-    run = subprocess.run([sys.executable, "-B", "-I", str(READER), "--binary", str(program), str(name)], capture_output=True, text=True)
+def seats(program, names, *window):
+    """The counter's own table for these files. It reads each line first, and gives none if something is broken or was lost."""
+    run = subprocess.run([sys.executable, "-B", "-I", str(READER), "--binary", str(program), *window, *map(str, names)], capture_output=True, text=True)
     if run.returncode:
-        sys.exit("seat-replay: " + run.stderr[-300:])
+        sys.exit("No count, the record isn't whole. seat-replay: " + run.stderr[-400:].strip())
     head, *rows = run.stdout.strip().splitlines()[2:]
-    return [dict(zip(head.split(), map(int, row.split()))) for row in rows]
+    return [dict(zip(head.split(), map(int, row.split()))) for row in rows], run.stderr.strip()
 
 
-def both(world, program, names, ends):
-    """The table by the world that day, and by this build's."""
+def packed(name):
+    with open(name, "rb") as plain:
+        zipped = plain.read(2) == b"\x1f\x8b"
+    with (gzip.open if zipped else open)(name, "rt") as lines:
+        for line in lines:
+            yield json.loads(line)
+
+
+def within(names, ends):
+    """The recording's own lines in the window: every header as it was, so a program that began anew is told apart, and what the recorder said was lost."""
+    made_on = None
+    for name in names:
+        for one in packed(name):
+            if "recording" in one:
+                if made_on and made_on["boot"] != one["recording"]["boot"]:
+                    sys.exit("No count: the lamp began anew between two files. One stretch at a time, please.")
+                if not made_on:
+                    made_on = one["recording"]
+                    yield one
+                continue
+            if "header" in one:
+                at, topic = one["header"]["at_unix_ms"], one["header"]["topic"]
+            else:
+                at, topic = made_on["recv_unix_ms"] + (one["recv_us"] - made_on["recv_us"]) // 1000 if "recv_us" in one else None, one["topic"]
+            if not topic.startswith(btw.NOT_READ) and (at is None or (ends[0] is None or at >= ends[0]) and (ends[1] is None or at < ends[1])):
+                yield one
+
+
+def both(world, program, names, ends, window=()):
+    """The table by the world that day, and by this build's; what isn't in the record; and what the reader had to say."""
+    that_day, said_of_it = seats(program, names, *window)
+    kinds = {"t" in next(packed(name)) for name in names}
+    if len(kinds) > 1:
+        sys.exit("No count: two kinds of record in one run.")
+    plain = kinds.pop()
     with tempfile.TemporaryDirectory(prefix="this-world-") as folder:
         folder = pathlib.Path(folder)
-        ahead, _, topics = btw.record(names, ends, folder / "rec.jsonl")
+        if plain:
+            _, _, topics = btw.record(names, ends, folder / "rec.jsonl")
+        else:
+            topics = set()
+            with open(folder / "rec.jsonl", "w") as to:
+                for one in within(names, ends):
+                    topics.add(one.get("header", {}).get("topic"))
+                    to.write(json.dumps(one) + "\n")
         with open(folder / "said", "w+") as said:
             run = subprocess.run([world, "replay", str(folder / "rec.jsonl")], stdout=said, stderr=subprocess.PIPE, text=True)
             if run.returncode:
                 sys.exit("pai-world: " + run.stderr[-300:])
             said.seek(0)
             new = [numbers(json.loads(line)["replayed"]) for line in said]
-        that_day = [(at, topic, json.loads(body)) for name in names for at, _, topic, body in btw.lines(name)
-                    if topic in KEPT and (ends[0] is None or at >= ends[0]) and (ends[1] is None or at < ends[1])]
-        that_day = [(at, topic, numbers(body) if topic == ws.WORLD else body) for at, topic, body in that_day]
-        asked = sum(topic == ws.WORLD for _, topic, _ in that_day)
+        fresh, asked = iter(new), 0
+        with open(folder / "anew.jsonl", "w") as to:
+            if plain:
+                for name in names:
+                    for at, _, topic, body in btw.lines(name):
+                        if topic in KEPT and (ends[0] is None or at >= ends[0]) and (ends[1] is None or at < ends[1]):
+                            asked += topic == ws.WORLD
+                            to.write(json.dumps({"t": topic, "at": at, "b": next(fresh, None) if topic == ws.WORLD else json.loads(body)}) + "\n")
+            else:
+                for one in within(names, ends):
+                    if one.get("header", {}).get("topic") in KEPT:
+                        if one["header"]["topic"] == ws.WORLD:
+                            asked += 1
+                            one["payload_b64"] = base64.b64encode(json.dumps(next(fresh, None)).encode()).decode()
+                        to.write(json.dumps(one) + "\n")
         # `record` keeps a message at the very last millisecond, the counter doesn't.
-        if not asked or not 0 <= len(new) - asked <= 1:
+        if not asked or not 0 <= len(new) - asked <= plain:
             sys.exit(f"the world was asked {asked} times and answered {len(new)}")
-        fresh = iter(new)
-        anew = [(at, topic, next(fresh) if topic == ws.WORLD else body) for at, topic, body in that_day]
-        missing = [topic for topic in btw.WANTED if topic not in topics]
-        return seats(program, that_day, folder / "that-day.jsonl"), seats(program, anew, folder / "anew.jsonl"), missing
+        anew, _ = seats(program, [folder / "anew.jsonl"])
+    if plain:
+        said_of_it = "A plain record: whether the eyes began anew in between can't be told, and it's taken as if they hadn't. " + said_of_it
+    return that_day, anew, [topic for topic in btw.WANTED if topic not in topics], said_of_it
 
 
-def show(that_day, anew, missing):
+def show(that_day, anew, missing, said_of_it):
+    if said_of_it:
+        print(said_of_it)
     print("All the world leans on is in the record." if not missing else f"**Not in the record: {', '.join(missing)}**")
     for name, rows in (("the world that day", that_day), ("this build's world", anew)):
         print(f"\n**The real `pai-seen`, by {name}**\n")
@@ -80,28 +132,68 @@ def show(that_day, anew, missing):
     print(f"\n- by this build's world at most 1 in 10 anew at each offset: {'held' if held else '**missed**'}")
 
 
-def test(world, program):
-    """One face leaves and is back under a new passing id, which the eyes know again; the lamp's world that day gave them a new number each time."""
-    start = 1_798_110_000_000
-    with tempfile.TemporaryDirectory(prefix="this-world-test-") as folder:
-        name = pathlib.Path(folder) / "bus.jsonl"
-        with open(name, "w") as to:
-            def say(at, topic, body):
+def played(folder, is_packed, restart=False, lose=False, cut=False):
+    """Nine times somebody leaves and is back, and the eyes know them again. With `restart` the eyes begin anew in the first gap, and a passing id comes a
+    second time for whoever is there then."""
+    start, boot, counts, lost = 1_798_110_000_000, "a" * 16, {}, 0
+    name = pathlib.Path(folder) / "bus.jsonl"
+    visits = [("f1", {}, 4, 0 if restart else 3), ("f2", {"f2": "f1"}, 5, 62 if restart else 3)] + ([("f2", {}, 9, 3)] if restart else [])
+    visits += [(f"f{n}", {f"f{n}": f"f{n - 1}"}, 9, 3) for n in range(3, 11)]
+    with open(name, "w") as to:
+        if is_packed:
+            to.write(json.dumps({"recording": {"format": 1, "boot": "b" * 16, "recv_us": 10**9, "recv_unix_ms": start}}) + "\n")
+
+        def say(at, topic, body):
+            nonlocal lost
+            own = boot if topic == ws.FACES else "a" * 16
+            counts[topic, own] = counts.get((topic, own), 0) + 1
+            if lose and topic == ws.FACES and counts[topic, own] in (30, 31):
+                lost += 1
+                return
+            if not is_packed:
                 to.write(json.dumps({"t": topic, "at": at, "b": body}) + "\n")
-            for second in range(120):
-                visit, away = second // 12, second % 12 >= 9
-                for quarter in range(4):
-                    at, face = start + second * 1000 + quarter * 250, f"f{visit + 1}"
-                    say(at, ws.PRESENCE, {"someone": True, "nobody_s": 0})
-                    look = {"faces": [] if away else [{"id": face, "xmin": .3, "xmax": .5, "ymin": .3, "ymax": .6, "confidence": .95}]}
-                    if visit and not away:
-                        look["again"] = {face: f"f{visit}"}
-                    say(at + 1, ws.FACES, look)
-                    say(at + 2, ws.WORLD, {"people": [] if away else [{"track": face, "ids": [face], "near": True}]})
-        that_day, anew, _ = both(world, program, [name], (None, None))
-    assert all((row["openings"], row["fresh"]) == (9, 9) for row in that_day), that_day
-    assert all(row["openings"] == 9 and row["fresh"] < 9 for row in anew), anew
-    print(f"test: green, anew by the world that day {that_day[0]['fresh']} of 9, by this build's {[row['fresh'] for row in anew]} of 9")
+                return
+            source = {ws.WORLD: "lamp_world", ws.FACES: "lamp_eyes"}.get(topic, "record")
+            at_us = 10**9 + (at - start) * 1000
+            row = {"n": sum(counts.values()), "recv_us": at_us, "header": {"topic": topic, "kind": "latest", "enc": "json", "source": source,
+                   "boot": own, "seq": counts[topic, own], "at_us": at_us, "at_unix_ms": at}}
+            if lost and topic == ws.FACES:
+                row["gap"], lost = lost, 0
+            to.write(json.dumps({**row, "payload_b64": base64.b64encode(json.dumps(body).encode()).decode()}) + "\n")
+        at = start
+        for n, (face, again, stays_s, gone_s) in enumerate(visits):
+            for quarter in range(4 * (stays_s + gone_s)):
+                away = quarter >= 4 * stays_s
+                if restart and n == 2 and not quarter:
+                    boot = "c" * 16
+                say(at, ws.PRESENCE, {"someone": True, "nobody_s": 0})
+                look = {"faces": [] if away else [{"id": face, "xmin": .3, "xmax": .5, "ymin": .3, "ymax": .6, "confidence": .95}]}
+                say(at + 1, ws.FACES, {**look, **({"again": again} if again and not away else {})})
+                say(at + 2, ws.WORLD, {"people": [] if away else [{"track": f"{face}-{n}", "ids": [face], "near": True}]})
+                at += 250
+        if cut:
+            to.write('{"t": "humans/fa')
+    return name
+
+
+def test(world, program):
+    for is_packed in (False, True):
+        with tempfile.TemporaryDirectory(prefix="this-world-test-") as folder:
+            that_day, anew, _, _ = both(world, program, [played(folder, is_packed)], (None, None))
+        assert all(row["openings"] == row["fresh"] == 9 for row in that_day), that_day
+        assert all((row["openings"], row["fresh"]) == (9, 0) for row in anew), anew
+    with tempfile.TemporaryDirectory(prefix="this-world-test-") as folder:
+        _, anew, _, _ = both(world, program, [played(folder, True, restart=True)], (None, None))
+    assert all(row["fresh"] == 1 for row in anew), f"whoever has an id after the eyes began anew isn't who had it before (Arena on #13080): {anew}"
+    for broken in ({"is_packed": True, "lose": True}, {"is_packed": False, "cut": True}):
+        with tempfile.TemporaryDirectory(prefix="this-world-test-") as folder:
+            try:
+                both(world, program, [played(folder, **broken)], (None, None))
+            except SystemExit as no:
+                assert str(no).startswith("No count"), no
+            else:
+                raise AssertionError(f"counted although {broken}")
+    print("test: green. Of 9 back again: by the world that day 9 anew, by this build's 0; 1 where the eyes began anew; no count where something was lost or cut")
 
 
 def main():
@@ -118,7 +210,8 @@ def main():
         return test(args.world, args.seats)
     day = args.day or datetime.datetime.now(ws.ZONE).date().isoformat()
     ends = [datetime.datetime.fromisoformat(f"{day}T{at}:00").replace(tzinfo=ws.ZONE).timestamp() * 1000 if at else None for at in (args.since, args.to)]
-    show(*both(args.world, args.seats, sorted(args.files, key=lambda name: next(btw.lines(name), (0,))[0]), ends))
+    window = ["--day", day, *(["--from", args.since] if args.since else []), *(["--to", args.to] if args.to else [])]
+    show(*both(args.world, args.seats, sorted(args.files, key=lambda name: next(btw.lines(name), (0,))[0]), ends, window))
 
 
 if __name__ == "__main__":
