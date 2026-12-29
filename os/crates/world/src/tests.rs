@@ -328,6 +328,66 @@ fn a_call_ends_with_its_own_lines_no_and_with_no_other() {
     }
 }
 
+/// Something sounded like its name in the middle of what they say to somebody else, and at their next pause the mind has it so: the call ends
+/// there, while they talk on. A line of a talk it had already stays one, and so does a call whose line has ended, until it is judged for good.
+#[test]
+fn a_call_taken_back_while_they_still_speak_ends_there() {
+    let turn = |state: &str, at: u64| -> HearingTurn {
+        let turn = serde_json::json!({"line": "l-7", "state": state, "since_us": at});
+        serde_json::from_value(turn).unwrap()
+    };
+    let early = |fields: serde_json::Value| -> CallVerdict {
+        let mut verdict = serde_json::json!({
+            "line": "l-7", "called": {"open": false}, "waited_ms": 0, "at_us": T0 + S, "settled": false
+        });
+        for (name, value) in fields.as_object().unwrap() {
+            verdict[name] = value.clone();
+        }
+        let verdict: CallVerdict = serde_json::from_value(verdict).unwrap();
+        assert!(verdict.check().is_ok(), "{verdict:?}");
+        verdict
+    };
+    let call =
+        || early(serde_json::json!({"called": {"open": true, "why": "name"}, "kind": "start"}));
+    let no = || early(serde_json::json!({}));
+    let seems = || early(serde_json::json!({"seems_for_it": true}));
+    let other = || early(serde_json::json!({"line": "l-6"}));
+    for (what, talked, back, ended, open) in [
+        ("taken back", false, no(), false, false),
+        ("it may still be for it", false, seems(), false, true),
+        ("another line's", false, other(), false, true),
+        ("in a talk it had already", true, no(), false, true),
+        ("behind its end", false, no(), true, true),
+    ] {
+        let mut world = World::new();
+        if talked {
+            world.voice_state(&state(Voice::Speaking), T0 - 2 * S);
+            world.voice_state(&state(Voice::Resting), T0 - S);
+        }
+        world.hearing_turn(&turn("speaking", T0), T0);
+        world.verdict(&call(), T0 + S);
+        assert!(world.snapshot(T0 + S, false).conversation_open, "{what}");
+        if ended {
+            world.hearing_turn(&turn("ended", T0 + 2 * S), T0 + 2 * S);
+        }
+        world.verdict(&back, T0 + 2 * S);
+        // They talk on, for longer than its own words keep a talk open.
+        for n in 2..40 {
+            let at = T0 + n * S;
+            if !ended {
+                world.hearing_turn(&turn("speaking", T0), at);
+            }
+            let told = world.snapshot(at, false).conversation_open;
+            assert_eq!(told, open, "{what}, {n} s");
+        }
+        if !open {
+            world.verdict(&call(), T0 + 40 * S);
+            let again = world.snapshot(T0 + 40 * S, false).conversation_open;
+            assert!(again, "its name in a later piece");
+        }
+    }
+}
+
 /// A head turned roughly this way isn't yet a look at the lamp: their eyes say it where they were
 /// read, in both places the moment tells it.
 #[test]
