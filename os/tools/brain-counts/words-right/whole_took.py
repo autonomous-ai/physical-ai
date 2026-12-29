@@ -4,7 +4,8 @@ answers that waited 1.5 to 2.2 s for their better reading)
   whole_took.py JOURNAL ... [--at 01:09:43 ...] [--slow 1.2]     text of the journal, packed or not
 
 It reads `a whole line of 2.9 s: connected 40 ms, sent 3 ms, answered 610 ms, read 1 ms; 654 ms in all`; behind the length stands `, not read` or `, given up` where it
-failed or nobody waited for it. A line of the same length begun within 6 s behind a failed one is its second try. `--at` shows what ended in the 8 s behind each time.
+failed or nobody waited for it. In a home with two languages a line is read in both, side by side, and the slower one is waited for: two of one length that began
+together, neither a second try, are told as such a pair. A line of the same length begun within 6 s behind a failed one is its second try. `--at` shows what ended in the 8 s behind each time.
 """
 import collections, gzip, re, statistics, sys
 
@@ -63,6 +64,17 @@ def main(arguments):
         of = [r for r in all_of if low <= r["long"] < high]
         ms = sorted(r["took"] for r in of if r["ended"] == "read")
         print(f"| {label} | {len(ms)} | " + (f"{statistics.median(ms) / 1000:.2f} | {ms[-(-9 * len(ms) // 10) - 1] / 1000:.2f}" if ms else "- | -") + f" | {len(of) - len(ms)} |")
+    # The journal's clock may count whole seconds alone, so "together" is within 1.5 s.
+    pairs, left = [], [r for r in all_of if not r["second"]]
+    while left:
+        one = left.pop(0)
+        begun = lambda r: r["end"] - r["took"] / 1000
+        other = next((r for r in left if r["long"] == one["long"] and abs(begun(r) - begun(one)) <= 1.5), None)
+        if other:
+            left.remove(other)
+            pairs.append(sorted((one["took"], other["took"])))
+    if pairs:
+        print(f"\nread twice side by side, {len(pairs)} lines: the quicker one {statistics.median(p[0] for p in pairs) / 1000:.2f} s in the middle, the slower one, which is waited for, {statistics.median(p[1] for p in pairs) / 1000:.2f}")
     if times:
         print("\n| behind | ended | long, s | how | second try | in all, s | " + " | ".join(PARTS) + " |\n|---|---|---:|---|---|---:|" + "---:|" * 4)
     for at in times:
