@@ -6356,10 +6356,10 @@ def scene_made_timers(messages, report, args, requests, on_the_second=False):
     text = lambda m: m.payload["text"].lower().strip(" .")
 
     def tells(name):
-        # One that somebody spoke over before a letter of it was heard told nobody anything: it is owed still.
+        # One that somebody spoke over before its name was heard told nobody which it is: it is owed still.
         # In the model's words, or in the lamp's own where those aren't there in time: with its ring the name alone.
         its = (f"your {name} timer is done", f"your timer is done. {name}")
-        return [m for m in lines if (alone(m, name) or any(words in text(m) for words in its)) and really_said(messages, m)]
+        return [m for m in lines if (alone(m, name) and really_said(messages, m)) or (any(words in text(m) for words in its) and names_it(messages, m, name))]
     # The mind has it said word for word, as a skill does: an app that says the same word tells nobody of a timer.
     alone = lambda m, name: text(m) == name and m.payload.get("app") in (None, "mind")
     due_of = {}
@@ -6461,7 +6461,7 @@ def scene_made_timers_prompt(messages, report, args, requests):
     nexts = [(m, item) for m in on(messages, "schedule/next") for item in m.payload.get("items") or []]
     asked_of = [request_text(r).replace('\\"', '"') for r in requests or []]
     cases = list(the_cases(report, args))
-    tells = lambda name: [m for m in lines if name in m.payload["text"].lower() and really_said(messages, m)]
+    tells = lambda name: [m for m in lines if names_it(messages, m, name)]
     due_of = {item.get("text"): dues[item["id"]] for _, item in reversed(nexts) if item["id"] in dues}
     said = [(case["timer"], *said_from_to(messages, m), due_of.get(case["timer"], float("inf"))) for case in cases for m in tells(case["timer"])]
     for case in cases:
@@ -6521,6 +6521,11 @@ def really_said(messages, line):
             break
         said += letter
     return said
+
+
+def names_it(messages, line, name):
+    """Whether the name of a timer was heard in what the lamp said of it: a sentence cut before its name told nobody which one it is."""
+    return name.lower() in really_said(messages, line).lower()
 
 
 # How late a timer that is due in the middle of a story may have been told: the sentence under way ends first.
@@ -6586,7 +6591,7 @@ def scene_made_timers_steps(messages, report, args, requests):
         thing, wrong = case["timer"], []
         name = f"{case['what']}, {thing}"
         kept = [(m, item) for m in nexts for item in m.payload.get("items") or [] if item.get("text") == thing]
-        told = [m for m in lines if f"your {thing} timer is done" in m.payload["text"].lower()]
+        told = [m for m in lines if f"your {thing} timer is done" in m.payload["text"].lower() and names_it(messages, m, thing)]
         if not kept:
             one_case(report, name, ["never set: nothing shown"], "")
             continue
