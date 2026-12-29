@@ -2078,6 +2078,8 @@ pub struct Stream {
     own_time: Option<OwnTime>,
     /// Whether it is asked what it wants to do ([`Stream::is_asked`]).
     weigh: crate::weigh::Weigh,
+    /// Its eyes were shut, and it hasn't seen the room since from where it stands.
+    unseen: bool,
     /// The routines due that it has been told of.
     due_before: Vec<String>,
     deeds: crate::weigh::Deeds,
@@ -2433,6 +2435,7 @@ impl Stream {
                 weigh.comes();
                 weigh
             },
+            unseen: false,
             due_before: Vec::new(),
             deeds: crate::weigh::Deeds::default(),
             looked: false,
@@ -5523,6 +5526,11 @@ impl Stream {
         let busy = view.world["room"] == "busy";
         let nobody = (self.alone || view.nobody_here) && !busy;
         let deed = self.deeds.came(&view.now, &view.world);
+        // The room as it finds it once its eyes are open again. That they open is told while it still gets up, and what it sees then passes by.
+        let stands = (view.now.posture.as_ref()).is_some_and(|posture| posture.stand == "standing");
+        self.unseen |= view.now.eyes_shut.is_some();
+        let first_look = self.unseen && view.now.eyes_shut.is_none() && stands && self.sees();
+        self.unseen &= !first_look;
         // A voice there counts once somebody is known to have spoken: a beep read as "Okay." came every 2.7 s of an hour alone (29 Dec).
         let nobodys =
             |to: &pai_msgs::SaidTo| matches!(to, pai_msgs::SaidTo::Nobody | pai_msgs::SaidTo::Own);
@@ -5532,6 +5540,7 @@ impl Stream {
             || due
             || !fresh.found.is_empty()
             || deed
+            || first_look
             || spoke && nobody
             || fresh.passed && !busy
         {

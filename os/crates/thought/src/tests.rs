@@ -11433,6 +11433,64 @@ async fn a_line_for_somebody_else_is_no_news_whoever_faces_the_lamp() {
     }
 }
 
+/// The slide was shut and opens. What it sees while it gets up passes by; the room as it stands before it is new, once. To fold and stand again with
+/// its eyes open brings nothing: it saw the room all the while.
+#[tokio::test]
+async fn the_first_it_sees_after_its_eyes_were_shut_is_new() {
+    let looks = |stand: &str, shut: bool| {
+        let mut view = awake();
+        view.now.posture = Some(pai_mind::now::Posture {
+            stand: stand.into(),
+            ..Default::default()
+        });
+        let why = json!({"why": "slide", "since_us": 1});
+        view.now.eyes_shut = shut.then(|| serde_json::from_value(why).unwrap());
+        let picture = Frame {
+            at_us: 0,
+            jpeg: b"room".to_vec(),
+            changed_pct: None,
+            large: None,
+            pose: None,
+        };
+        let frames = Vec::from_iter((!shut).then_some(picture));
+        let fresh = Fresh {
+            frames,
+            ..Fresh::default()
+        };
+        (fresh, view)
+    };
+    let moments = [
+        // Before its first thought everything is new.
+        (looks("standing", false), true),
+        (looks("standing", false), false),
+        (looks("folded", true), false),
+        (looks("rising", false), false),
+        (looks("standing", false), true),
+        (looks("standing", false), false),
+        (looks("rising", false), false),
+        (looks("standing", false), false),
+        (looks("standing", false), false),
+    ];
+    let moments = moments
+        .iter()
+        .enumerate()
+        .map(|(n, ((fresh, view), asked))| {
+            let mut fresh = fresh.clone();
+            for frame in &mut fresh.frames {
+                frame.at_us = (n as u64 + 1) * 10_000_000;
+            }
+            ((fresh, view.clone()), *asked)
+        });
+    let (moments, asked): (Vec<_>, Vec<_>) = moments.unzip();
+    let (_, told, _) = restless(&moments).await;
+    // With pictures it asks other things too, and each thought is told how its body stands.
+    let thoughts = told.iter().filter(|told| told.contains("Your body: "));
+    let was = Vec::from_iter(thoughts.map(|told| !told.contains(crate::weigh::WEIGHED)));
+    // The newest may still wait for its picture as this ends.
+    assert!(was.len() + 1 >= asked.len(), "{was:?}");
+    assert_eq!(was, asked[..was.len()]);
+}
+
 /// Which of the world's events are news by themselves: what somebody does to the lamp or in the room, and not how they sit there.
 #[test]
 fn how_somebody_sits_is_no_news() {
