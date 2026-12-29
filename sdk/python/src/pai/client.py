@@ -2782,6 +2782,17 @@ def _own_library() -> dict[str, bytes]:
             if "__pycache__" in file.parts or not file.is_file() or not (file.suffix == ".py" or file.name in _SHIPPED_BESIDE):
                 continue
             found[f"{package.name}/{file.relative_to(package).as_posix()}"] = file.read_bytes()
+    if "websockets/LICENSE" not in found:  # an installed one keeps it in its metadata, not its package
+        from importlib import metadata
+
+        try:
+            kept = metadata.files("websockets") or []
+        except metadata.PackageNotFoundError:  # not installed, only on the path
+            kept = []
+        for file in kept:
+            if file.name == "LICENSE" and Path(file.locate()).is_file():
+                found["websockets/LICENSE"] = Path(file.locate()).read_bytes()
+                break
     return found
 
 
