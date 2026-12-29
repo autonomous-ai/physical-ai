@@ -1745,22 +1745,24 @@ now asks for it.)",
                 .filter(|paused| !self.was_heard(paused, telling.as_ref(), false));
             let kept: Vec<_> = kept.collect();
             let waits = kept.iter().any(|paused| speaks.somebody_came(&paused.told));
-            // Whoever told it to wait is asked whether they want the rest, and the program says it: with its words the talk would too.
-            // What an agent wrote is read on by itself.
-            let (told, kept): (Vec<_>, Vec<_>) = kept.into_iter().partition(|paused| {
-                !waits && !speaks.secret && !paused.waited && paused.told.job.is_none()
-            });
-            let told: Vec<String> = (told.iter())
-                .filter_map(|paused| self.with_its_words(&paused.told, speaks.world))
-                .collect();
+            // Of one they only spoke over nobody is asked any more: the talk gives them what they come back for. Whoever told it to wait is
+            // asked, and the program says the rest: with its words the talk would too. What an agent wrote is read on by itself.
+            let is_kept = |paused: &&Paused| waits || paused.waited || paused.told.job.is_some();
+            let (kept, over): (Vec<&Paused>, Vec<&Paused>) = kept.into_iter().partition(is_kept);
             // A program's note was said to nobody's words.
-            let about = kept.iter().map(|paused| match paused.told.about.as_str() {
+            let about = |paused: &&Paused| match paused.told.about.as_str() {
                 "" => "an answer of yours".to_owned(),
                 about => format!("your answer to \"{about}\""),
-            });
-            let about: Vec<String> = about.collect();
-            let kept = (!about.is_empty()).then(|| still_kept(&about.join(", and of "), waits));
-            let notes: Vec<String> = told.into_iter().chain(kept).collect();
+            };
+            let kept: Vec<String> = kept.iter().map(about).collect();
+            let kept = (!kept.is_empty()).then(|| still_kept(&kept.join(", and of "), waits));
+            // A sign-in's code is given again by its own tool alone.
+            let words = |paused: &&Paused| {
+                let told =
+                    (!speaks.secret).then(|| self.with_its_words(&paused.told, speaks.world));
+                told.flatten().unwrap_or_else(|| not_kept(&about(paused)))
+            };
+            let notes: Vec<String> = over.iter().map(words).chain(kept).collect();
             (!notes.is_empty()).then(|| Cut::Paused(notes.join("\n")))
         };
         let Some(told) = telling.as_ref() else {
@@ -2035,6 +2037,15 @@ fn still_kept(about: &str, waits: bool) -> String {
         "Tell of it only if what they say now asks for it."
     };
     format!("(For you to know: the rest of {about}, which was cut off, is still kept. {then})")
+}
+
+/// The same of what they only spoke over. Told that its rest was kept, and without its words, the talk made one up, or said that it had
+/// never spoken of such a thing (Qwen, 30 Dec, #13165).
+fn not_kept(about: &str) -> String {
+    format!(
+        "(For you to know: {about}: that was cut off, and you don't have the words that were left. If they come back to it, say that you \
+were cut off there, and tell it anew.)"
+    )
 }
 
 /// The moves `asked` for and not refused: nobody saw one that was.
@@ -2761,7 +2772,13 @@ moving too, which makes a sound of its own. "
                 panic!("{case}: it is told that a rest is kept");
             };
             assert_eq!(note.contains("Three four"), words, "{case}: {note}");
-            assert_eq!(note.contains("is still kept"), !words, "{case}: {note}");
+            let kept = ["waited", "job", "came"].contains(&case);
+            assert_eq!(note.contains("is still kept"), kept, "{case}: {note}");
+            assert_eq!(
+                note.contains("don't have the words"),
+                case == "secret",
+                "{case}: {note}"
+            );
         }
     }
 
