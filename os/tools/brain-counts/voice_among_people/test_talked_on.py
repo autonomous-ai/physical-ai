@@ -38,15 +38,19 @@ class TalkedOn(unittest.TestCase):
         self.assertEqual(self.cause(lambda day: None, hole=None), ["never silent"])
         self.assertEqual(self.cause(lambda day: pausing(day)), ["nothing"])
         self.assertEqual(self.cause(lambda day: pausing(day, words=False)), ['"no word"'])
-        self.assertEqual(self.cause(lambda day: pausing(day) or day.tell(10.8, "call/verdict", line="you", settled=False, called={"open": False}, at_us=int(10.8 * D.S))), ['"not for you"'])
+        self.assertEqual(self.cause(lambda day: pausing(day) or day.tell(10.8, "call/pause", line="you", to_others=True, at_us=int(10.8 * D.S))), ['"not for you"'])
+        # A verdict alone lets nothing go on while the line is open (`desk.rs`, `judged`).
+        self.assertEqual(self.cause(lambda day: pausing(day) or day.tell(10.8, "call/verdict", line="you", settled=False, called={"open": False}, at_us=int(10.8 * D.S))), ["nothing"])
         # Said once it sounded again: not what let it.
-        self.assertEqual(self.cause(lambda day: pausing(day) or day.tell(11.2, "call/verdict", line="you", settled=False, called={"open": False}, at_us=int(11.2 * D.S))), ["nothing"])
-        # A verdict stands though a pause is told once more behind it; a word read takes "no word" back, a verdict for it both.
-        others = lambda day, at, open_=False: day.tell(at, "call/verdict", line="you", settled=False, called={"open": open_}, at_us=int(at * D.S))
+        self.assertEqual(self.cause(lambda day: pausing(day) or day.tell(11.2, "call/pause", line="you", to_others=True, at_us=int(11.2 * D.S))), ["nothing"])
+        # It stands though a pause is told once more behind it; a word read takes "no word" back, "not for others" that, a verdict for it both.
+        others = lambda day, at, so=True: day.tell(at, "call/pause", line="you", to_others=so, at_us=int(at * D.S))
+        opened = lambda day, at: day.tell(at, "call/verdict", line="you", settled=False, called={"open": True}, at_us=int(at * D.S))
+        self.assertEqual(self.cause(lambda day: others(day, 10.6) or others(day, 10.8, False)), ["nothing"])
         self.assertEqual(self.cause(lambda day: others(day, 10.55) or pausing(day)), ['"not for you"'])
         self.assertEqual(self.cause(lambda day: others(day, 10.55) or pausing(day, words=False)), ["both"])
         self.assertEqual(self.cause(lambda day: pausing(day, words=False) or day.tell(10.7, "hearing/turn", line="you", state="resumed", since_us=int(10.7 * D.S), words=True)), ["nothing"])
-        self.assertEqual(self.cause(lambda day: pausing(day, words=False) or others(day, 10.7) or others(day, 10.75, True)), ["nothing"])
+        self.assertEqual(self.cause(lambda day: pausing(day, words=False) or others(day, 10.7) or opened(day, 10.75)), ["nothing"])
 
     def test_it_prints_no_word(self):
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as out:
