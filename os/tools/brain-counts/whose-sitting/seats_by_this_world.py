@@ -278,4 +278,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except SystemExit as no:
+        if isinstance(no.code, str):
+            print(no.code)  # why there's no count belongs in the print, and not only beside it
+        raise

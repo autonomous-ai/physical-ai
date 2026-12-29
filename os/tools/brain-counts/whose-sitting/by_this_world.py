@@ -86,14 +86,17 @@ def in_order(names, folder, ends=(None, None)):
                     if "recording" in one:
                         openers.append(one["recording"])
                         continue
+                    if (one.get("header", {}).get("topic") or one.get("t") or "").startswith(NOT_READ):
+                        continue
                     at = one["header"]["at_unix_ms"] if "header" in one else one.get("at", at)
                     if at is not None and (ends[0] is not None and at < ends[0] or ends[1] is not None and at > ends[1]):
                         continue
                     if "recv_us" in one:
                         key = (one["recv_us"], one.get("n") or 0)
-                        if "header" in one:
-                            first.append((key[0], at)) if not first else None
-                            if abs((at - first[0][1]) * 1000 - (key[0] - first[0][0])) > 10_000_000:
+                        if "header" in one and one["header"]["topic"] in (ws.FACES, ws.PRESENCE, ws.WORLD):
+                            sent = one["header"]["at_us"]
+                            first.append((sent, at)) if not first else None
+                            if abs((at - first[0][1]) * 1000 - (sent - first[0][0])) > 10_000_000:
                                 sys.exit("No count: the lamp began anew within the window, or its clock was set. One stretch at a time, please, by --from and --to.")
                     elif "header" in one:
                         key = max(key, (one["header"]["at_us"], 0))
