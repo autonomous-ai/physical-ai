@@ -57,6 +57,25 @@ fn a_reading_whose_thread_is_blocked_ends_it_while_the_service_answers() {
     assert!(why.contains("has not come back"), "{why}");
 }
 
+/// A shut drops the reading that waits, so there is nothing to count until the next line: its reading waits behind the
+/// blocked thread as well, and that one ends it.
+#[test]
+fn after_a_shut_the_next_line_ends_a_blocked_ear() {
+    let mut room = Room::new("shut-then-stuck");
+    room.senses(true);
+    holds(&room);
+    says_a_line(&mut room);
+    room.senses(false);
+    thread::sleep(Duration::from_millis(500));
+    // The gate's word alone: `Room::senses` would wait for a connection, which the blocked thread never opens.
+    room.senses.lock().unwrap().open = Some(true);
+    gate(&room.senses);
+    says_a_line(&mut room);
+    let ended = ends_within(&mut room, crate::stuck::LIMIT.as_secs() + 20).expect("it ends");
+    let why = ended.unwrap_err().to_string();
+    assert!(why.contains("has not come back"), "{why}");
+}
+
 /// A mute, a closed slide and sleep are the gate's word, which the next start reads: none of them ends it, and one
 /// begun while the gate says shut hears nothing.
 #[test]
