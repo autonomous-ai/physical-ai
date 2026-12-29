@@ -1,0 +1,72 @@
+no talk open
+
+| with the evening's build | asked | it then wished to move | of 100 moves |
+|---|---:|---:|---:|
+| not by the record: they go | 0 | 0 | 0 |
+| still asked, something new | 127 | 24 | 65 |
+| still asked, somebody waits | 1 | 0 | 0 |
+| can't tell | 46 | 13 | 35 |
+
+| still asked by | asked | moves |
+|---|---:|---:|
+| conversation_over | 66 | 15 |
+| left | 16 | 5 |
+| room_quiet | 16 | 3 |
+| room_busy | 26 | 2 |
+| conversation | 5 | 2 |
+| hand_off | 5 | 0 |
+| hand_on | 4 | 0 |
+| arrived | 2 | 0 |
+| health | 2 | 0 |
+
+under a third go: another mend is needed
+looked at first: conversation_over
+
+| can't tell by the events; its page says | asked | moves |
+|---|---:|---:|
+| others talk | 27 | 5 |
+| different there: a thing, new | 9 | 4 |
+| none of these | 5 | 3 |
+| different there: somebody came or went | 3 | 1 |
+| different there: somebody sits otherwise | 1 | 0 |
+| itself | 1 | 0 |
+
+no one of them has half: left alone
+
+| others talk, no event | the room | asked | moves | asked by a voice in the two minutes before | moves of those |
+|---|---|---:|---:|---:|---:|
+| nobody here | quiet | 20 | 2 | 6 | 0 |
+| somebody here | busy | 3 | 2 | 0 | 0 |
+| nobody here | busy | 3 | 1 | 0 | 0 |
+| somebody here | quiet | 1 | 0 | 0 | 0 |
+
+fewer than 10 moves: too few
+
+| can't tell by the events; asked, as its page says, as | and the ask before it | asked | moves |
+|---|---|---:|---:|
+| something is new | after a whole one | 34 | 9 |
+| something is new | after one that brought nothing | 6 | 2 |
+| none of these | after a whole one | 5 | 1 |
+| none of these | after one that brought nothing | 1 | 1 |
+
+the door: something is new, after a whole one
+
+| can't tell by the events; its second look had told | asked | moves |
+|---|---:|---:|
+| a thing or the light | 14 | 7 |
+| somebody came or went, the room not busy | 4 | 1 |
+| somebody came or went, the room busy | 0 | 0 |
+| somebody only sits otherwise | 1 | 0 |
+| its look had found nothing | 27 | 5 |
+
+left alone: what's left has no cause of its own that I can name
+
+| no other reason told; its second look had newly told | pages | asked | of 100 pages | moves |
+|---|---:|---:|---:|---:|
+| a thing or the light | 14 | 14 | 100 | 7 |
+| somebody came or went, the room not busy | 4 | 4 | 100 | 1 |
+| somebody came or went, the room busy | 6 | 0 | 0 | 0 |
+| somebody only sits otherwise | 2 | 1 | 50 | 0 |
+| its look had found nothing | 1265 | 27 | 2 | 5 |
+
+laid to a look that is no news: 0.0 of 37 moves outside a talk · too few to say

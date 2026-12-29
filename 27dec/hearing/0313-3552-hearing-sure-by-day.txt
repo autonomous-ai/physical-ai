@@ -1,0 +1,18 @@
+2124 lines read and settled
+
+| sure of a person, of 100 | lines | 0 to 49 | 50 to 79 | 80 to 95 | 96 to 100 | not told | 50 to 95, of 100 told |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| called, "lamp" written | 9 | 0 | 0 | 0 | 8 | 1 | 0 |
+| for the lamp, else | 47 | 3 | 4 | 6 | 33 | 1 | 22 |
+| told as somebody's, long | 686 | 4 | 39 | 86 | 546 | 11 | 19 |
+| told as somebody's, short | 533 | 3 | 181 | 191 | 151 | 7 | 71 |
+| told as nobody's | 849 | 849 | 0 | 0 | 0 | 0 | 0 |
+| **surely a person's** | 742 | 7 | 43 | 92 | 587 | 13 | 19 |
+| called, "lamp" written, soft or far | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| for the lamp, else, soft or far | 17 | 3 | 3 | 3 | 8 | 0 | 35 |
+| told as somebody's, long, soft or far | 217 | 4 | 29 | 53 | 124 | 7 | 39 |
+| told as somebody's, short, soft or far | 416 | 2 | 156 | 154 | 98 | 6 | 76 |
+| told as nobody's, soft or far | 779 | 779 | 0 | 0 | 0 | 0 | 0 |
+| **surely a person's, soft or far** | 234 | 7 | 32 | 56 | 132 | 7 | 39 |
+
+all: ONLY IF THE WORDS KEEP THEM · soft or far: NOT TO BE BUILT
