@@ -2,6 +2,7 @@
 """Somebody calls the lamp while others talk, and they talk on behind it: which words are the caller's, and have they finished? The question of `mind/src/caller_words.md`, never counted before.
 
     LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... python3 -B caller_words.py
+    caller_words.py --voices     the question as it is, but told whose voice each word is in
     caller_words.py --dry        what one call is told, without a call
     caller_words.py --test
 
@@ -17,7 +18,14 @@ Bars, set before any call. Right is: exactly the caller's words, and finished, a
 - the name alone, and a whole request, others behind it: 18 of 20 each
 - half a request, a few words behind it: at most 1 of 10 finished. With many behind it nobody can say, so that is shown and has no bar
 - nothing behind it: a whole request 5 of 6 finished, half a one at most 1 of 6
-`now` holds all of them: the question isn't the fault, and I leave it alone. `now` misses one and `whole` holds all: that one sentence is built. Both miss: it isn't the sentence, and nothing is built from this."""
+`now` holds all of them: the question isn't the fault, and I leave it alone. `now` misses one and `whole` holds all: that one sentence is built. Both miss: it isn't the sentence, and nothing is built from this.
+
+29 Dec, 9:55: both missed. Of 20 each: the name alone 0 and 4, a whole request 9 and 14. Others' words were taken for the caller's in 17 of the 40 by `now`. By words alone nobody can tell where one stops and the next begins.
+
+`--voices`, set before any call, the same lines and bars, 148 calls. Nothing on the lamp tells this today: it is what the question would be worth if something did.
+- `exact`    each word's voice is right
+- `one off`  one of the two edges of the caller's words is a word too early or too late, in turns, as a word at an edge is cut
+`exact` misses: telling the voices isn't the cure, and nobody builds it for this question. `exact` holds and `one off` misses: it's worth it only if the edges are known to the word. Both hold: it's worth building."""
 import collections
 import concurrent.futures
 import json
@@ -66,11 +74,22 @@ def cases():
         yield "the name alone, nothing behind it", None, before, name, "", "unknown"
 
 
-def told(before, theirs, behind, latest):
-    """As `for_me::caller_words` tells it."""
+def by_voice(before, theirs, behind, off):
+    """Whose voice each word is in, as one sentence. `off`: (first edge, second edge) of the caller's words, in words."""
+    of = len(f"{before} {theirs} {behind}".split())
+    begins = len(before.split()) + off[0]
+    ends = min(max(len(before.split()) + len(theirs.split()) + off[1], begins + 1), of)
+    span = lambda a, b: f"word {a}" if a == b else f"words {a} to {b}"
+    parts = [f"{span(1, begins)} in another voice", f"{span(begins + 1, ends)} in the caller's voice"] + ([f"{span(ends + 1, of)} in another voice"] if ends < of else [])
+    return "By the sound: " + ", ".join(parts) + "."
+
+
+def told(before, theirs, behind, latest, off=None):
+    """As `for_me::caller_words` tells it; with `off` whose voice each word is in, in place of the two comparisons."""
     words = " ".join(filter(None, (before, theirs, behind)))
     at = len(before.split()) + next(n for n, word in enumerate(theirs.split()) if "lamp" in word.lower())
-    return (f"Your name sounded near word {at + 1} (counting from one), {json.dumps(words.split()[at])}.\nCompared with the caller, the first voice is unknown and the latest voice is {latest}.\n"
+    return (f"Your name sounded near word {at + 1} (counting from one), {json.dumps(words.split()[at])}.\n"
+            f"{by_voice(before, theirs, behind, off) if off else f'Compared with the caller, the first voice is unknown and the latest voice is {latest}.'}\n"
             f"Heard: {json.dumps(words, ensure_ascii=False)}")
 
 
@@ -97,10 +116,15 @@ def ask(system, user):
         return json.load(reply)["choices"][0]["message"].get("content") or "", time.monotonic() - began
 
 
+def edges(arm, before):
+    # Which edge, and to which side: by the line, so that the same one is off in the same way each time.
+    return {"exact": (0, 0), "one off": ((-1, 0), (1, 0), (0, -1), (0, 1))[[others for others, *_ in ROOM].index(before) % 4]}.get(arm)
+
+
 def one(job):
     arm, (kind, right, before, theirs, behind, latest) = job
     try:
-        text, took = ask(ARMS[arm], told(before, theirs, behind, latest))
+        text, took = ask(ARMS.get(arm, QUESTION), told(before, theirs, behind, latest, edges(arm, before)))
     except (OSError, ValueError, KeyError) as error:
         return arm, kind, right, theirs, type(error).__name__, None, 0
     return arm, kind, right, theirs, text, read(text, theirs), took
@@ -130,8 +154,8 @@ def table(got):
         print(f"wrong, {arm}, {kind}: {theirs} | {' '.join(text.split())[:200]}")
 
 
-def main():
-    jobs = [(arm, case) for case in cases() for arm in ARMS]
+def main(arms):
+    jobs = [(arm, case) for case in cases() for arm in arms]
     with concurrent.futures.ThreadPoolExecutor(4) as four:
         # A first call by itself: refused, nothing more is asked.
         first = one(jobs[0])
@@ -148,8 +172,12 @@ def test():
     assert told("one two", "Hey, Lamp.", "three", "unknown").splitlines()[0] == 'Your name sounded near word 4 (counting from one), "Lamp.".'
     assert read('so {"theirs":"hey lamp","finished":true}', "Hey, Lamp.") == (True, True) and read('{"theirs":"","finished":false}', "Lamp") == (False, False)
     assert read("no", "Lamp") is None and read('{"theirs":"Lamp still","finished":true}', "Lamp?") == (True, False)
+    assert by_voice("a b", "c d", "e f g", (0, 0)) == "By the sound: words 1 to 2 in another voice, words 3 to 4 in the caller's voice, words 5 to 7 in another voice."
+    assert by_voice("a b", "c", "", (0, 1)) == "By the sound: words 1 to 2 in another voice, word 3 in the caller's voice."
+    assert by_voice("a b", "c", "d", (0, -1)) == "By the sound: words 1 to 2 in another voice, word 3 in the caller's voice, word 4 in another voice."
+    assert edges("now", ROOM[0][0]) is None and edges("one off", ROOM[1][0]) == (1, 0)
     print("ok")
 
 
 if __name__ == "__main__":
-    test() if sys.argv[1:] == ["--test"] else print(ARMS["whole"], "\n\n" + told(*list(cases())[1][2:])) if sys.argv[1:] == ["--dry"] else main()
+    test() if sys.argv[1:] == ["--test"] else print(ARMS["whole"], "\n\n" + told(*list(cases())[1][2:])) if sys.argv[1:] == ["--dry"] else main(("exact", "one off") if sys.argv[1:] == ["--voices"] else ARMS)
