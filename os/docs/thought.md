@@ -891,6 +891,20 @@ from `voice/line`'s `own: reminder`), and nobody owes it an answer. As a line li
 Not said of one that rang in an empty room, nor of a wake-up call as long as nobody has answered it, also when a step has chosen to
 call again (`Stream::nobody_had`).
 
+**It waits until it has seen what it turned to** (`turning.rs`, `Stream::waits_to_see`, contract 0.558; the PM's on #13165, 29 Dec). The next thought
+began in the very moment the last one had wished for a look, so it was shown the picture from before: it had seen the new place in 20 of 147 looks and 49 of
+366 acts. So a thought of the clock's waits
+
+- behind an act of its own that takes the head (`look`, `act`): from the wish, or from when it goes out early, to the first picture from after its end, whichever
+  end that is. One that `act/now` no longer names is over as well
+- behind a thing it has **newly** named: until "where is it?" is answered, and then until the head has been sent there and two pictures in a row show one place.
+  The arm begins a little after it is sent, so that counts only once a picture shows that it has left, or where the thing was in the middle already. An
+  arm that is held never leaves: then it is given what the body is given to settle (`head_settle::SETTLE_AT_MOST_US`). The head sent to no thing, for a face or a call, ends it
+
+It never waits for a picture that can't come: with the eyes shut, while pictures rest, after a look at the camera that failed, with no `pai-act` heard, or with nobody who sends the
+head. And nothing waits that somebody waits for: whatever begins a thought begins it at once, and so does something new to weigh. What people say to each other
+begins none by itself, and goes with the next one, as ever. *Not in it:* a thing it goes on looking at and that has been moved.
+
 **Sent to sleep, it doesn't think on by the clock** (`Stream::rests`, the PM's on #13006, 27 Dec). With its eyes and ears shut
 because somebody told it to sleep (`gate/senses`, `why: "put_to_sleep"`), nothing in the room is new to it, and each step
 asked the model the same thing: 33 times a minute on the virtual lamp. A step still begins with whatever happens, and what

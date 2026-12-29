@@ -1,0 +1,152 @@
+//! Whether its head is still on the way to where it wished to look, so that the thought behind a look has seen what is there. The next one
+//! began in the very moment the last had wished: behind a look it had seen the place in 20 of 147, behind an act in 49 of 366 (29 Dec, #13165).
+//!
+//! It asks "do I stand?" and not "am I there?": a head that is held, or has nowhere to turn, stands too.
+use crate::describe::{SAME_PLACE, same_place};
+use crate::stream::{Frame, View};
+use pai_bus::{Bus, Subscriber, Writer};
+use pai_msgs::Place;
+use pai_msgs::body_command::{GAZE_TOPIC, GAZE_TYPE};
+use pai_msgs::head_settle::{Pose, SETTLE_AT_MOST_US};
+
+/// Who sends the head to what the stream attends to. The bridge writes the same topic, for a computer's aims.
+pub const SENDERS: &[Writer] = &[Writer::new("pai-attention.service", "pai")];
+
+/// Where the head is sent, from `pai-attention` alone. Each word of it is good for 250 ms and comes once after each look of the eyes, so whoever
+/// asks for the newest finds none every second time (Bus on #13165).
+#[cfg(target_os = "linux")]
+pub fn sent(bus: &Bus, name: &str) -> std::io::Result<Subscriber> {
+    bus.subscribe_from(GAZE_TOPIC, name, GAZE_TYPE, SENDERS)
+}
+
+/// Off Linux no sender is named, so a writer list would take nothing.
+#[cfg(not(target_os = "linux"))]
+pub fn sent(bus: &Bus, name: &str) -> std::io::Result<Subscriber> {
+    let _ = SENDERS;
+    bus.subscribe_typed(GAZE_TOPIC, name, GAZE_TYPE)
+}
+
+/// The way to a thing it has just named and found.
+struct Way {
+    /// When it was found, and then when the head was sent.
+    since_us: u64,
+    /// How the lamp stood then, if it has to turn for the thing: the arm begins a little after it is sent, and two pictures may still show the
+    /// old place. None where the thing lies in the middle already, and once a picture shows that it has left.
+    leaves: Option<Pose>,
+    sent: bool,
+    /// How often in a row it was told since that the head is sent to no thing. The first may have been said before `pai-attention` knew.
+    to_none: u8,
+}
+
+#[derive(Default)]
+pub(crate) struct Turning {
+    /// Its own acts that have the head or wait for it, and when it asked for each.
+    acts: Vec<(String, u64)>,
+    /// When the newest of them ended.
+    ended_us: Option<u64>,
+    way: Option<Way>,
+    /// The look at a thing the head was last sent on. It counts pictures: a newer one of the same thing has another number.
+    look: Option<u32>,
+    /// Whether anybody ever said where the head is sent.
+    hears: bool,
+    /// The two newest pictures: when each was taken, and how the lamp stood.
+    seen: [Option<(u64, Option<Pose>)>; 2],
+}
+
+impl Turning {
+    /// Whether anybody sends the head. Else there is nothing to wait for behind a thing it names.
+    pub fn is_sent_by_somebody(&self) -> bool {
+        self.hears
+    }
+
+    /// It asks for an act of its own that takes the head.
+    pub fn asks(&mut self, ask: &str, at_us: u64) {
+        if !self.acts.iter().any(|(id, _)| id == ask) {
+            self.acts.push((ask.to_owned(), at_us));
+        }
+    }
+
+    /// An act came to its end, whichever that was.
+    pub fn ends(&mut self, ask: &str, at_us: u64) {
+        if let Some(n) = self.acts.iter().position(|(id, _)| id == ask) {
+            self.acts.swap_remove(n);
+            self.ended_us = self.ended_us.max(Some(at_us));
+        }
+    }
+
+    /// It knows where the thing is that it had just named: `at` in its picture. The head is about to be sent there, or it isn't.
+    pub fn found(&mut self, at: Place, now_us: u64) {
+        let off = (at.x - 0.5).abs().max((at.y - 0.5).abs());
+        let stands = self.seen[1].and_then(|(_, pose)| pose);
+        self.way = Some(Way {
+            since_us: now_us,
+            leaves: stands.filter(|_| off > SAME_PLACE),
+            sent: false,
+            to_none: 0,
+        });
+    }
+
+    /// It attends to something else now, or to nothing.
+    pub fn lets_go(&mut self) {
+        self.way = None;
+    }
+
+    /// What `pai-act` says now, where the head was sent since, and the pictures that came.
+    pub fn sees(&mut self, view: &View, sent: &[Option<u32>], frames: &[Frame], now_us: u64) {
+        // Had, and no longer named: it is over, though nobody told its end. With no `pai-act` there is nothing to wait for.
+        match &view.head {
+            Some((said_us, held)) => {
+                let had = self.acts.len();
+                (self.acts).retain(|(id, asked_us)| said_us <= asked_us || held.contains(id));
+                if self.acts.len() < had {
+                    self.ended_us = Some(now_us);
+                }
+            }
+            None => self.acts.clear(),
+        }
+        for look in sent {
+            self.hears = true;
+            let another = look.is_some() && *look != self.look;
+            self.look = look.or(self.look);
+            let Some(way) = &mut self.way else { continue };
+            match look {
+                Some(_) if another && !way.sent => {
+                    (way.since_us, way.sent) = (now_us, true);
+                }
+                // Somebody's face or a call has the head now, or had it all along.
+                None if way.sent || way.to_none > 0 => self.way = None,
+                None => way.to_none += 1,
+                Some(_) => way.to_none = 0,
+            }
+        }
+        for frame in frames {
+            self.seen = [self.seen[1], Some((frame.at_us, frame.pose))];
+            if let Some(way) = &mut self.way {
+                way.leaves = (way.leaves).filter(|stood| same_place(Some(*stood), frame.pose));
+            }
+            self.stands(now_us);
+        }
+        self.stands(now_us);
+    }
+
+    /// Ends what the pictures have shown.
+    fn stands(&mut self, now_us: u64) {
+        let [before, newest] = self.seen;
+        if let (Some(way), Some(before), Some(newest)) = (&self.way, before, newest) {
+            // A head that is held never leaves: no longer than the body is given to settle.
+            let left =
+                way.leaves.is_none() || now_us.saturating_sub(way.since_us) >= SETTLE_AT_MOST_US;
+            if left && before.0 > way.since_us && same_place(before.1, newest.1) {
+                self.way = None;
+            }
+        }
+        if newest.is_some_and(|(at_us, _)| Some(at_us) >= self.ended_us) {
+            self.ended_us = None;
+        }
+    }
+
+    /// Whether no picture shows yet where it looks.
+    pub fn is_away(&self) -> bool {
+        !self.acts.is_empty() || self.ended_us.is_some() || self.way.is_some()
+    }
+}

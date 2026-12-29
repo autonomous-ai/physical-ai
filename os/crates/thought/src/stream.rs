@@ -526,6 +526,8 @@ pub struct View {
     /// What has the voice or waits for it, by the ids of the asks, and when `act/now` said so. None
     /// while it isn't heard.
     pub voice: Option<(u64, Vec<String>)>,
+    /// The same of the head.
+    pub head: Option<(u64, Vec<String>)>,
     /// The talk its voice is in now (`world/state`'s `signals.talk`, contract 0.162).
     pub talk: Option<Talk>,
     /// Somebody here is in need, since when (`signals.in_need_us`, contract 0.339).
@@ -690,6 +692,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         knows_us: 0,
         works: None,
         voice: None,
+        head: None,
         talk: Talk::of(state),
         in_need_us: state["signals"]["in_need_us"].as_u64(),
         owes: Owed::of(state),
@@ -815,6 +818,9 @@ pub struct Fresh {
     pub model_answered: bool,
     /// The id of the newest change among these: an event's ref.
     pub cause_id: Option<String>,
+    /// Where the head was sent since, each time it was said (`body/gaze_command`, contract 0.558): the look at a thing
+    /// (`thing.look`), or none.
+    pub sent: Vec<Option<u32>>,
     /// One of `events` is more than words to the lamp and the turn to it that goes with them: something fell, a hand, somebody came.
     pub to_look_at: bool,
 }
@@ -2180,6 +2186,10 @@ pub struct Stream {
     attended: std::collections::VecDeque<(String, u64)>,
     /// Where the thing it attends to is, being asked ([`Self::find`]).
     finding: Option<crate::find::Finding>,
+    /// Whether that is the first question about a thing it has just named.
+    names_anew: bool,
+    /// Whether its head is still on the way ([`crate::turning`]).
+    turning: crate::turning::Turning,
     /// The model asked whether a skill fits: its own, thinking first ([`Self::picking_with`]).
     picks: Arc<dyn Model>,
     /// The skills that are on, and what memory gives of the day, told beside them.
@@ -2469,6 +2479,8 @@ impl Stream {
             first_found: None,
             attended: std::collections::VecDeque::new(),
             finding: None,
+            names_anew: false,
+            turning: crate::turning::Turning::default(),
             skills: (Vec::new(), String::new()),
             skills_run: String::new(),
             asked_skill: std::collections::HashMap::new(),
@@ -4409,6 +4421,11 @@ impl Stream {
         let Some(place) = self.finding.as_mut().and_then(crate::find::Finding::taken) else {
             return;
         };
+        if std::mem::take(&mut self.names_anew)
+            && let Some(at) = place
+        {
+            self.turning.found(at, self.polled_us);
+        }
         if let (Some(asked), Some(place), Some((held, _))) =
             (self.finding.take(), place, &mut self.attends)
             && held.step == asked.step
@@ -5744,8 +5761,10 @@ impl Stream {
                 did.went.push_str(", so you keep it until there is room");
             }
             self.saying.retain(|say| say.ask != did.ask);
+            self.turning.ends(&did.ask, did.at_us);
             self.keep_act(now_us, did);
         }
+        self.turning.sees(view, &fresh.sent, &fresh.frames, now_us);
         let looks = Vec::<pai_msgs::TalkLook>::deserialize(&view.world["signals"]["looking"]);
         let looks = looks.unwrap_or_default().into_iter().map(|look| look.line);
         self.together.append(&mut fresh.together);
@@ -5921,6 +5940,9 @@ impl Stream {
             for act in &acts {
                 let words = format!("{} {}", record::name(act.action.kind), act.action.what);
                 self.asked.push_back((act.id.clone(), words));
+                if view.head.is_some() && takes_the_head(act.action.kind) {
+                    self.turning.asks(&act.id, now_us);
+                }
             }
             if let Some(running) = self.running.as_mut() {
                 running.early = Some(acts.clone());
@@ -6113,6 +6135,7 @@ impl Stream {
                                     // Where a thing is comes with the answer of [`Self::find`].
                                     at: None,
                                 };
+                                self.turning.lets_go();
                                 if let Some((was, what)) = self.attends.replace((named, which)) {
                                     self.attended.push_back((
                                         attended(was.to, what.as_deref()),
@@ -6125,6 +6148,9 @@ impl Stream {
                                 (self.finding, self.first_found) = (None, None);
                                 self.keep_no_thing_by_who_has_gone(view);
                                 self.find(running.newest.as_ref(), running.then());
+                                // With nobody who sends the head there, there is nothing to wait for.
+                                self.names_anew =
+                                    self.finding.is_some() && self.turning.is_sent_by_somebody();
                             }
                             // No part ever sees such an ask, so its end is told here, as every
                             // other's is (contract 0.115): once, in the next moment.
@@ -6278,6 +6304,12 @@ impl Stream {
                                     });
                                 }
                                 if !gone.contains(&ask) {
+                                    if view.head.is_some()
+                                        && takes_the_head(action.kind)
+                                        && step.check().is_ok()
+                                    {
+                                        self.turning.asks(&ask, now_us);
+                                    }
                                     self.asked.push_back((ask, words));
                                 }
                             }
@@ -6381,8 +6413,10 @@ impl Stream {
             let cause = if changed || self.pending || self.stirred && due {
                 Some(Cause::Change)
             } else {
-                (due && !self.awaits_a_start(view) && !self.rests(view, now_us))
-                    .then_some(Cause::Clock)
+                (due && !self.awaits_a_start(view)
+                    && !self.rests(view, now_us)
+                    && !self.waits_to_see(view, now_us))
+                .then_some(Cause::Clock)
             };
             match cause {
                 Some(_) if self.waits_for_larger(view, now_us) => self.pending |= changed,
@@ -6394,6 +6428,18 @@ impl Stream {
             }
         }
         out
+    }
+
+    /// Whether the clock's next thought waits until a picture shows where its head turned to by its own wish. Not while somebody waits for it or
+    /// something new is there to weigh, nor where no picture can be had: then it thinks on with what it has.
+    fn waits_to_see(&self, view: &View, now_us: u64) -> bool {
+        let pictures = self.sees()
+            && self.look_failed_us.is_none()
+            && self.wants_picture(now_us)
+            && view.now.eyes_shut.is_none();
+        let asks_where = self.names_anew && self.finding.is_some();
+        let nothing_new = !view.waits_for_it() && !self.weigh.is_due();
+        pictures && nothing_new && (asks_where || self.turning.is_away())
     }
 
     /// Whether the thought that begins now is asked what it wants to do. While somebody waits for it always, and to wake somebody who hasn't
@@ -6562,6 +6608,11 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
         })
         .map(|(n, action)| request(step, n, action, at_us));
     feels.into_iter().chain(acts).collect()
+}
+
+/// Whether an act of its own moves the head: a look, or one of the library's.
+fn takes_the_head(kind: ActionKind) -> bool {
+    matches!(kind, ActionKind::Body | ActionKind::Act)
 }
 
 /// One ask of `step`'s to `pai-act`.
