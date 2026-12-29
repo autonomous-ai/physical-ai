@@ -22,6 +22,9 @@ Beside it: how often each was first, and the same with the words alone, which is
 Set before that run: the longest in the middle is where the next mend goes. If it is *waits*, then a thought that nobody waits for holds up one that somebody does.
 **Taken in too early** (added after twelve plays of `thought-acts-first`, one of them red): a line goes out before anybody has said whom it's for. A thought that begins by itself just then takes it in as anybody's, looks at ten
 pictures and takes its time, and the next has nothing new to answer. How many of the lines for the lamp that befalls. *Set before that run: one in ten or more, and it has to be mended before the row can be green.*
+**Read, 29 Dec 12:12, 57 lines:** 18 within two seconds. *thinks* is the longest, 2.3 s in the middle (*heard* 0.9, *waits* 0.5, *begins* 0.1), so acting first is the right mend; taken in too early 2 of 57.
+**What it would bring** (reckoned, not measured): the same lines with *thinks* no longer than `ACTS_S`, what it took from a Mac on 29 Dec, nine in ten 0.8 and once 1.8. And the same with *heard*, or *waits*, at the best quarter
+of what they are, so that one sees what comes next. A word that came sooner stays the first.
 It prints counts and seconds: no word, name, place, line id or time of day."""
 import argparse
 import collections
@@ -41,6 +44,7 @@ ANEW = 30_000        # ms: no message is told this much later than it was stampe
 ASKED_BY = ("thought", "talk")
 S.WANTED += ("act/request", "thought/step")
 PARTS = ("heard", "waits", "thinks", "begins")
+ACTS_S = 600
 
 
 def boots(told):
@@ -132,6 +136,20 @@ def show(whole):
         print(f"\n| of {len(parts)} lines whose first move or light the thinking asked for | " + " | ".join(PARTS) + " |\n|---|" + "---:|" * len(PARTS))
         for name, of in (("in the middle, s", 0.5), ("nine in ten, s", 0.9)):
             print(f"| {name} | " + " | ".join(second(S.middle(list(some), of)) for some in zip(*parts)) + " |")
+    if parts:
+        quarter = [S.middle(list(some), 0.25) for some in zip(*parts)]
+        ways = (("acting first", (None, None, ACTS_S, None)), ("... and heard as in the best quarter", (quarter[0], None, ACTS_S, None)), ("... and no longer wait than in the best quarter", (None, quarter[1], ACTS_S, None)),
+                ("... and both", (quarter[0], quarter[1], ACTS_S, None)))
+        print("\n| reckoned, of all lines | in the middle, s | within 2 s |\n|---|---:|---:|")
+        for name, most in ways:
+            new = []
+            for one in whole:
+                was = [one[kind] for kind in ("speech", "move", "light") if one[kind] is not None]
+                if one.get("parts"):
+                    was.append(sum(ms if top is None else min(ms, top) for ms, top in zip(one["parts"], most)))
+                new.append(min(was, default=None))
+            had = [ms for ms in new if ms is not None]
+            print(f"| {name} | {second(S.middle(had))} | {sum(ms <= WITHIN for ms in had)} of {len(new)} ({100 * sum(ms <= WITHIN for ms in had) / len(new):.0f} of 100) |")
     too = sum(one["too early"] for one in whole)
     print(f"\ntaken in by a thought before it was known whom it's for: **{too} of {len(whole)}** · from the line until that is known: {second(S.middle([one['known'] for one in whole]))} s in the middle, {second(S.middle([one['known'] for one in whole], 0.9))} nine in ten")
     soon = sum(ms is not None and ms <= WITHIN for ms in first)
