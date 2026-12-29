@@ -225,8 +225,8 @@ Khi kết luận một câu không dành cho đèn, bộ xét gửi người ngh
    (`earlier_save_failed`). Mô hình thấy cả hai kết quả rồi mới có thể yêu cầu lại.
    Câu hỏi riêng về những lời dặn đã hết hiệu lực cũng không thể xoá lời dặn đang được giữ lại.
    Với lời nhắc một lần, đặt lời nhắc mới trước khi huỷ lời nhắc cũ. Trong khi
-   `forget_everything` chờ xác nhận, những yêu cầu sau trong cùng câu trả lời cũng
-   chờ (`forget_pending`). Lệnh dừng vẫn đi trước.
+   `forget_everything` chờ xác nhận, chỉ những yêu cầu lưu hoặc xoá phía sau trong cùng
+   câu trả lời phải chờ (`forget_pending`). Đèn vẫn có thể tắt ngay. Lệnh dừng vẫn đi trước.
 6. Nếu đã hành động, mô hình được hỏi tiếp, được cho biết hành động ra sao và vẫn có các hàm: nó nói kết quả, hoặc làm
    bước kế ("hủy hẹn giờ" thì đọc các hẹn giờ, rồi hủy một cái). Lượt không gọi hàm nào là lượt cuối; mô hình gọi mãi thì
    dừng sau 8 lượt (`MOST_ROUNDS`). Khi có điều người ta đã dặn đèn từ đó về sau, một câu hỏi nhỏ đi bên cạnh câu trả lời:
