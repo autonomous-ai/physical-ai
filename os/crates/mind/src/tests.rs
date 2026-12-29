@@ -1092,6 +1092,30 @@ fn the_forget_tool_asks_for_the_words_as_they_stand_in_the_told_line() {
     );
 }
 
+/// "Forget Boris" of a guest list took the whole list (#13157): when one part of a told line goes, the
+/// model is told to correct the line to how it stands now first, and only then forget that part.
+#[test]
+fn the_forget_tool_keeps_the_rest_of_a_line_when_one_part_goes() {
+    let tools = acts::tools(&Default::default(), &[], &[]);
+    let named = |name: &str| (tools.iter()).any(|tool| tool["function"]["name"] == name);
+    assert!(named(crate::remembered::CORRECT));
+    let forget = (tools.iter()).find(|tool| tool["function"]["name"] == acts::FORGET);
+    let forget = &forget.unwrap()["function"];
+    let told = forget["description"].as_str().unwrap();
+    let part = "They drop one part of a told line (one name off a list, one detail): first \
+                correct the line to how it stands now, then forget that part.";
+    assert!(told.contains(part), "{told}");
+    let words = forget["parameters"]["properties"]["words"]["description"]
+        .as_str()
+        .unwrap();
+    // The second route's bound for one function's text, which the mind's tools stay under.
+    assert!(
+        told.len() + words.len() <= 1_024,
+        "{}",
+        told.len() + words.len()
+    );
+}
+
 /// The thinking model, of what still stands: "yes" to a thing with these words in it.
 struct SameThing(&'static str, Mutex<usize>);
 impl crate::model::Model for SameThing {

@@ -2593,6 +2593,48 @@ mod tests {
         );
     }
 
+    /// "Forget Boris" of a told guest list (#13157, Nova and Jade 29 Dec), as the mind's forget
+    /// tool asks it: the line corrected to how it stands now, then a forget of the part that goes.
+    /// Anna and Clara are still found and Boris never is (#13109: a kept thing without the forget's
+    /// words stays); a forget of the whole list still takes all of it.
+    #[test]
+    fn forgetting_one_part_of_a_told_line_after_correcting_it_keeps_the_rest() {
+        let (_scratch, mut store) = Scratch::new("forget-one-part");
+        let mut at = NOW - 60_000;
+        let mut send = |mut request: Value| -> Value {
+            at += 1_000;
+            if ["append", "remember"].contains(&request["op"].as_str().unwrap()) {
+                request["at_unix_ms"] = at.into();
+            }
+            let line = answer(&mut store, request.to_string().as_bytes(), at).line;
+            let told: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(told["ok"], true, "{request} {told}");
+            told
+        };
+        send(
+            json!({"op":"append","heard":"my guests for Saturday are Anna, Boris and Clara","said":"Got it."}),
+        );
+        send(json!({"op":"remember","text":"My guests for Saturday are Anna, Boris and Clara"}));
+        // "Hey Lamp, forget Boris": the correction, then the forget of the part.
+        send(json!({"op":"remember","text":"My guests for Saturday are Anna and Clara"}));
+        assert_ne!(
+            send(json!({"op":"forget_about","about":[["Boris"]]}))["removed"],
+            0
+        );
+        let recall = |word: &str| json!({"op":"recall","query":word,"max_bytes":32768,"with_room":true,"limit":200});
+        let guests = send(recall("guests"))["entries"].to_string();
+        assert!(guests.contains("Anna and Clara"), "{guests}");
+        assert!(!guests.contains("Boris"), "{guests}");
+        assert_eq!(send(recall("Boris"))["entries"], json!([]));
+        // The control: "forget my guest list" still takes the whole of it.
+        assert_ne!(
+            send(json!({"op":"forget_about","about":[["guests"]]}))["removed"],
+            0
+        );
+        assert_eq!(send(recall("guests"))["entries"], json!([]));
+        assert_eq!(send(recall("Clara"))["entries"], json!([]));
+    }
+
     /// A forget about a thing after a long talk (lamp-06c1, 21 Nov: ~101
     /// matching turns): every matching turn goes, none other, and each is
     /// told, in the answer and its pages and in the account's history

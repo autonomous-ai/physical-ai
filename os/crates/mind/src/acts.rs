@@ -1326,9 +1326,12 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
                 UNTIL: {"type": "string", "description": "its end"}},
                 "required": ["text"]}),
         ),
+        // A dropped part took the whole line with it, "forget Boris" the guest list of Anna, Boris and Clara: memory
+        // keeps a correction without the forget's words (#13109), so the line as it stands now is corrected first
+        // (#13157, Nova and Jade 29 Dec).
         function(
             FORGET,
-            "Forget one thing for good, only when clearly asked: \"forget what I told you about Anna\", never \"never mind\" or \"forget it\". Everything with all the words, as written, goes. If closest still holds what they meant, forget that too, by its own words. Unsure: ask.",
+            "Forget one thing for good, only when clearly asked: \"forget what I told you about Anna\", never \"never mind\" or \"forget it\". Everything with all the words, as written, goes. If closest still holds what they meant, forget that too, by its own words. They drop one part of a told line (one name off a list, one detail): first correct the line to how it stands now, then forget that part. Unsure: ask.",
             json!({"type": "object", "properties": {"words": {
                 "type": "array", "items": {"type": "string"}, "description": FORGET_WORDS}},
                 "required": ["words"]}),
