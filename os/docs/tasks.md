@@ -3038,7 +3038,8 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     behind it): a task whose reads find its agent's run gone
     (`observe_gone`: `harness show` refused `UNKNOWN_HARNESS` or `GONE`,
     Harness has no such agent; or, on the lamp's direct path only,
-    `observe_failed`, its run pruned or from before a restart)
+    `observe_failed`, its run pruned or from before a restart and no
+    Hermes run kept for it, #13137)
     `GONE_READS` (3) times in a row (a computer's agent read
     `observe_failed` any other way, its computer `DISCONNECTED`, asleep or
     off its network, or a timeout, is never counted: it is waited out, and
@@ -6908,7 +6909,8 @@ With a session built:
     machine (`direct::lamp_path`) makes no Harness `ps` due
     (`progress::Tracker::due`), its look is the run's in place of `harness
     show` (`direct::lamp_observe`; a run gone here, pruned or from before a
-    restart, is `observe_failed` and read as `missing`), and its close never
+    restart, is `observe_failed` and read as `missing`, unless the session
+    kept a Hermes run for it, #13137), and its close never
     asks Harness (`close_told`, gone). Each such call took ~2 s on the lamp on
     the one `tasks-harness` worker that launches also run on, so a hand-over
     could wait behind it (`turn accepted in 6346 ms` on the lamp). Hermes
@@ -7173,6 +7175,25 @@ same as OpenClaw's skills. What is Hermes's own:
   itself is never asked to stop. No clock of pai-tasks' own ends a turn: a
   quiet one is the stuck check's (above), and Hermes's own lease lets go of a
   session no turn renews.
+- **A run under way at a restart** (#13137, lamp-4ace 29 Dec: Hermes
+  answered 3.5 s after pai-tasks restarted, and every read after it failed
+  `observe_failed`). The same file keeps, for the newest runs handed over
+  (at most 64, the adapter's ended runs kept), the run's id, its session's
+  key and the task's launch name, written when Hermes takes the run (its
+  `202`); no words. A read of a task that pai-tasks no longer has a turn for
+  (`direct::lamp_observe`, `Direct::observe_or_resume`) asks the session for
+  the run it kept for that launch name (`AgentSession::resume`) and follows
+  it again from its first event, as this turn: a run that ended meanwhile
+  gives its answer at once, one still running is followed to its end, and a
+  run Hermes no longer knows (`404`) ends `failed` with that reason at once
+  (told as any failure; not a drop, which would also end the turns queued
+  since). Nothing is sent again, so nothing runs twice.
+  Only a task with no kept run (or on another engine) still reads
+  `observe_failed`. Hermes keeps a finished run's status for polling 1 h in
+  memory (`_RUN_STATUS_TTL`) and 24 h in its run-idempotency store
+  (`RETENTION_SECONDS`), and a run's event buffer 5 min (`_RUN_STREAM_TTL`;
+  after that the run is read from its status), all longer than the store's
+  5 min gone bound.
 - **The robot's own tools.** Hermes's settings name a server `robot`
   (`/usr/bin/python3 -m pai.agent_tools`, from the SDK lamp-update puts in
   `/usr/local/lib/pai/sdk-python`), started once for all its work. It has one

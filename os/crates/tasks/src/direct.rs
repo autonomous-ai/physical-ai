@@ -734,6 +734,42 @@ struct Run {
 }
 
 impl Run {
+    /// A turn queued now, not yet handed over.
+    fn new(
+        engine: EngineKind,
+        name: &str,
+        work: Option<u64>,
+        agent: &str,
+        kind: TurnKind,
+        message: String,
+        asked: &str,
+    ) -> Run {
+        Run {
+            engine,
+            name: name.to_owned(),
+            work,
+            agent: agent.to_owned(),
+            kind,
+            folder: None,
+            message,
+            asked: asked.to_owned(),
+            queued_at: SystemTime::now(),
+            queued_since: Instant::now(),
+            tries: 0,
+            reset_spent: false,
+            rotated: false,
+            run: None,
+            sent_at: None,
+            progress: None,
+            end: None,
+            question: None,
+            stop_asked: false,
+            stop_taken: false,
+            sending: false,
+            maybe_taken: false,
+            unresolved_since: None,
+        }
+    }
     fn in_flight(&self) -> bool {
         self.run.is_some() && self.end.is_none()
     }
@@ -1213,29 +1249,17 @@ impl Direct {
     pub(crate) fn ended_for_tests(&self, agent: &str, end: End) {
         let engine = self.engine;
         self.lock().runs.push(Run {
-            work: None,
-            engine,
-            name: "lamp-test".into(),
-            agent: agent.to_owned(),
-            kind: TurnKind::Spoken,
-            folder: None,
-            message: String::new(),
-            asked: String::new(),
-            queued_at: SystemTime::now(),
-            queued_since: Instant::now(),
-            tries: 0,
-            reset_spent: false,
-            rotated: false,
             run: Some(RunId("run-test".into())),
-            sent_at: None,
-            progress: None,
             end: Some(end),
-            question: None,
-            stop_asked: false,
-            stop_taken: false,
-            sending: false,
-            maybe_taken: false,
-            unresolved_since: None,
+            ..Run::new(
+                engine,
+                "lamp-test",
+                None,
+                agent,
+                TurnKind::Spoken,
+                String::new(),
+                "",
+            )
         });
     }
 
@@ -1704,29 +1728,16 @@ impl Direct {
         let engine = self.engine;
         let mut inner = self.lock();
         inner.runs.push(Run {
-            engine,
-            name: name.to_owned(),
-            work,
-            agent: agent.clone(),
-            kind,
             folder: folder.map(Path::to_path_buf),
-            message: crate::one_session::hand_over(name, words),
-            asked: words.to_owned(),
-            queued_at: SystemTime::now(),
-            queued_since: Instant::now(),
-            tries: 0,
-            reset_spent: false,
-            rotated: false,
-            run: None,
-            sent_at: None,
-            progress: None,
-            end: None,
-            question: None,
-            stop_asked: false,
-            stop_taken: false,
-            sending: false,
-            maybe_taken: false,
-            unresolved_since: None,
+            ..Run::new(
+                engine,
+                name,
+                work,
+                &agent,
+                kind,
+                crate::one_session::hand_over(name, words),
+                words,
+            )
         });
         inner.prune();
         drop(inner);
@@ -2751,6 +2762,48 @@ impl Direct {
         self.lock().find(agent).map(observation_of_run)
     }
 
+    /// [`Self::observe`], and for a turn not here (pai-tasks restarted
+    /// under it) the run the session handed over for the store's task
+    /// `work`, launch `name`, before the restart, followed again as this
+    /// turn (#13137, [`AgentSession::resume`]): never sent again. `None`
+    /// when the session kept no run for it.
+    pub fn observe_or_resume(&self, agent: &str, name: &str, work: u64) -> Option<Observation> {
+        if let Some(seen) = self.observe(agent) {
+            return Some(seen);
+        }
+        let (run, progress) = {
+            let mut session = self.session();
+            let run = session.resume(name)?;
+            let progress = session.progress(&run);
+            (run, progress)
+        };
+        let mut inner = self.lock();
+        if inner.find(agent).is_none() {
+            eprintln!(
+                "tasks: direct: {name}: run {} from before the restart followed again for task {work}",
+                run.0
+            );
+            inner.runs.push(Run {
+                run: Some(run),
+                progress,
+                ..Run::new(
+                    self.engine,
+                    name,
+                    Some(work),
+                    agent,
+                    TurnKind::Spoken,
+                    String::new(),
+                    "",
+                )
+            });
+            inner.prune();
+        }
+        let seen = inner.find(agent).map(observation_of_run);
+        drop(inner);
+        self.changed.notify_all();
+        seen
+    }
+
     /// Whether `agent`'s turn is here and hasn't begun: another is before it, or the agent has no room.
     /// One whose hand-over may have reached the agent isn't: nobody can say that it didn't begin.
     pub fn waits(&self, agent: &str) -> bool {
@@ -3475,20 +3528,25 @@ pub fn lamp_path(engine: &str, machine: &str, agent: &str) -> bool {
 }
 
 /// A direct-path task's look ([`lamp_path`]) in place of Harness's `show`:
-/// its run's, or `observe_failed` (what `show` of an agent Harness never
-/// had says) once the run is gone here (pruned, or from before a restart).
+/// its run's (one from before a restart picked up again by the store's
+/// task `work`, launch `name`, [`Direct::observe_or_resume`]), or
+/// `observe_failed` (what `show` of an agent Harness never had says) once
+/// the run is gone here and the session kept none for it (pruned, or from
+/// before a restart on an engine that keeps no runs).
 /// `None`: not the direct path's, so Harness is asked as before.
 pub fn lamp_observe(
     engine: &str,
     machine: &str,
     agent: &str,
+    name: &str,
+    work: u64,
 ) -> Option<Result<Observation, String>> {
     let direct = lamps()
         .into_iter()
         .find(|direct| direct.path(engine, machine, agent))?;
     Some(
         direct
-            .observe(agent)
+            .observe_or_resume(agent, name, work)
             .ok_or_else(|| "observe_failed".to_owned()),
     )
 }

@@ -2296,8 +2296,18 @@ fn hermes_direct(
     Arc<AtomicBool>,
     pai_agent_gateway::hermes::fake::Fake,
 ) {
-    use pai_agent_gateway::hermes::{self, fake::Fake as Server};
-    let server = Server::start();
+    let server = pai_agent_gateway::hermes::fake::Fake::start();
+    let (direct, stop) = hermes_direct_on(&server, call_timeout, settle);
+    (direct, stop, server)
+}
+
+/// [`hermes_direct`] on `server`, as a pai-tasks started again finds it.
+fn hermes_direct_on(
+    server: &pai_agent_gateway::hermes::fake::Fake,
+    call_timeout: Duration,
+    settle: Duration,
+) -> (Arc<Direct>, Arc<AtomicBool>) {
+    use pai_agent_gateway::hermes;
     let session = hermes::Session::new(hermes::Config {
         url: server.url(),
         key_path: server.key_path(),
@@ -2320,7 +2330,128 @@ fn hermes_direct(
     direct.set_lamp_machine(Box::new(|| Some(MACHINE.to_owned())));
     direct.start().unwrap();
     until("ready", || direct.is_ready());
-    (direct, stop, server)
+    (direct, stop)
+}
+
+/// pai-tasks stops (a restart): its pump ends, and its session with it.
+fn restart(direct: Arc<Direct>, stop: &AtomicBool) {
+    stop.store(true, Ordering::Release);
+    until("the pump gone", || Arc::strong_count(&direct) == 1);
+    drop(direct);
+}
+
+/// A Hermes task of the store's number `work`, handed over and running on
+/// `server`: its agent id and its run's id.
+fn hermes_work(
+    direct: &Direct,
+    server: &pai_agent_gateway::hermes::fake::Fake,
+    work: u64,
+) -> (String, String) {
+    let launch = launch(EngineKind::Hermes, "Where is the meeting?");
+    let agent = joined(direct.launch_work(Some(work), &launch));
+    until("handed over", || {
+        direct
+            .observe(&agent)
+            .is_some_and(|seen| seen.state == "working")
+            && server.run_ids().len() == 1
+    });
+    (agent, server.run_ids()[0].clone())
+}
+
+/// #13137: pai-tasks restarted while Hermes ran a task. The store's read
+/// after the restart picks the run up again by the task's launch name and
+/// gets its answer, not `observe_failed`; nothing is sent again.
+#[test]
+fn a_hermes_run_under_way_at_a_restart_still_gives_its_answer() {
+    let (direct, stop, server) = hermes_direct(Duration::from_secs(2), Duration::from_secs(2));
+    let (agent, run) = hermes_work(&direct, &server, 369);
+    let name = launch(EngineKind::Hermes, "").name;
+    restart(direct, &stop);
+    let (direct, stop) = hermes_direct_on(&server, Duration::from_secs(2), Duration::from_secs(2));
+    assert_eq!(direct.observe(&agent), None, "today's read: observe_failed");
+    let seen = direct
+        .observe_or_resume(&agent, &name, 369)
+        .expect("picked up");
+    assert_eq!(seen.state, "working");
+    server.push(
+        &run,
+        "run.completed",
+        serde_json::json!({"output": "Room 4, at 3."}),
+    );
+    until("answered", || {
+        direct
+            .observe(&agent)
+            .is_some_and(|seen| seen.answer == "Room 4, at 3.")
+    });
+    stop.store(true, Ordering::Release);
+    assert_eq!(direct.observe(&agent).unwrap().state, "idle");
+    assert_eq!(runs_posted(&server).len(), 1, "nothing sent again");
+}
+
+/// #13137: the run ended while pai-tasks was down (lamp-4ace, 29 Dec:
+/// Hermes answered 3.5 s after the restart): its answer is read back.
+#[test]
+fn a_hermes_run_that_ended_during_a_restart_still_gives_its_answer() {
+    let (direct, stop, server) = hermes_direct(Duration::from_secs(2), Duration::from_secs(2));
+    let (agent, run) = hermes_work(&direct, &server, 369);
+    let name = launch(EngineKind::Hermes, "").name;
+    restart(direct, &stop);
+    server.push(
+        &run,
+        "run.completed",
+        serde_json::json!({"output": "Room 4, at 3."}),
+    );
+    let (direct, stop) = hermes_direct_on(&server, Duration::from_secs(2), Duration::from_secs(2));
+    direct
+        .observe_or_resume(&agent, &name, 369)
+        .expect("picked up");
+    until("answered", || {
+        direct
+            .observe(&agent)
+            .is_some_and(|seen| seen.answer == "Room 4, at 3.")
+    });
+    stop.store(true, Ordering::Release);
+    assert_eq!(runs_posted(&server).len(), 1, "nothing sent again");
+}
+
+/// #13137: a run Hermes no longer knows after the restart ends the task
+/// `failed` at once (the store keeps and tells it), never a drop that would
+/// end a task queued since; nothing is sent again, and a task the session
+/// kept no run for still reads `observe_failed`.
+#[test]
+fn a_hermes_run_unknown_after_a_restart_fails_and_leaves_queued_tasks() {
+    let (direct, stop, server) = hermes_direct(Duration::from_secs(2), Duration::from_secs(2));
+    let (agent, run) = hermes_work(&direct, &server, 369);
+    let name = launch(EngineKind::Hermes, "").name;
+    restart(direct, &stop);
+    server.forget(&run);
+    let (direct, stop) = hermes_direct_on(&server, Duration::from_secs(2), Duration::from_secs(2));
+    assert_eq!(
+        direct.observe_or_resume("some-other-agent", "lamp-other", 7),
+        None
+    );
+    direct
+        .observe_or_resume(&agent, &name, 369)
+        .expect("picked up");
+    until("failed", || {
+        direct
+            .observe(&agent)
+            .is_some_and(|seen| seen.state == "failed")
+    });
+    let mut other = launch(EngineKind::Hermes, "Look for my keys");
+    other.name = "lamp-370".into();
+    let next = joined(direct.launch_work(Some(370), &other));
+    until("the next task handed over and working", || {
+        direct
+            .observe(&next)
+            .is_some_and(|seen| seen.state == "working")
+    });
+    stop.store(true, Ordering::Release);
+    assert_ne!(
+        direct.observe(&agent).unwrap().answer,
+        pai_agent_gateway::DROPPED
+    );
+    assert_eq!(runs_posted(&server).len(), 2, "nothing sent again");
 }
 
 /// The `POST /v1/runs` the server read (not its runs' `/stop`s).
@@ -3044,7 +3175,7 @@ fn a_running_turn_does_not_keep_its_path_when_the_default_moves_under_it() {
     let own_running = lamp_path("hermes", MACHINE, &running);
     let own_ended = lamp_path("hermes", MACHINE, "an-ended-agent");
     let other = lamp_path("hermes", MACHINE, "a-harness-agent");
-    let looked = lamp_observe("hermes", MACHINE, "an-ended-agent").is_some();
+    let looked = lamp_observe("hermes", MACHINE, "an-ended-agent", "lamp-test", 1).is_some();
     set_test_default(None);
     set_test_lamp(None);
     assert_eq!(
@@ -3082,7 +3213,9 @@ fn a_switch_ends_the_old_agents_running_and_queued_turns() {
     let seen: Vec<(String, String, bool)> = [&running, &queued]
         .into_iter()
         .map(|agent| {
-            let look = lamp_observe("hermes", MACHINE, agent).unwrap().unwrap();
+            let look = lamp_observe("hermes", MACHINE, agent, "lamp-test", 1)
+                .unwrap()
+                .unwrap();
             (look.state, look.answer, lamp_path("hermes", MACHINE, agent))
         })
         .collect();

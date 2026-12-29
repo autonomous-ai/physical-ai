@@ -899,17 +899,21 @@ mod tests {
             tracker.due(std::slice::from_ref(&openclaw), 10),
             Some(OFFICE.to_owned())
         );
-        assert_eq!(crate::direct::lamp_observe("openclaw", OFFICE, A), None);
+        assert_eq!(
+            crate::direct::lamp_observe("openclaw", OFFICE, A, "lamp-1", 1),
+            None
+        );
         // On: none for the OpenClaw task alone.
         let direct = crate::direct::tests::lamp_owning(A, "done");
         direct.set_lamp_machine(Box::new(|| Some(OFFICE.to_owned())));
         crate::direct::set_test_lamp(Some(direct));
         let mut tracker = Tracker::started(RUN);
         let alone = tracker.due(std::slice::from_ref(&openclaw), 10);
-        let owned = crate::direct::lamp_observe("openclaw", OFFICE, A).map(|seen| seen.is_ok());
-        let gone = crate::direct::lamp_observe("openclaw", OFFICE, B);
-        let hermes_seen = crate::direct::lamp_observe("hermes", OFFICE, B);
-        let other_machine = crate::direct::lamp_observe("openclaw", HOME, B);
+        let owned = crate::direct::lamp_observe("openclaw", OFFICE, A, "lamp-1", 1)
+            .map(|seen| seen.is_ok());
+        let gone = crate::direct::lamp_observe("openclaw", OFFICE, B, "lamp-1", 1);
+        let hermes_seen = crate::direct::lamp_observe("hermes", OFFICE, B, "lamp-1", 1);
+        let other_machine = crate::direct::lamp_observe("openclaw", HOME, B, "lamp-1", 1);
         let both = tracker.due(&[openclaw.clone(), hermes.clone()], 10);
         crate::direct::set_test_lamp(None);
         assert_eq!(alone, None);

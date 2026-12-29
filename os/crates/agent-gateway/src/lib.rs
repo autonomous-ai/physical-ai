@@ -232,6 +232,15 @@ pub trait AgentSession: Send {
             .map(|progress| progress.run)
     }
 
+    /// The run this session handed over for `task_id` before pai-tasks
+    /// restarted, picked up again and followed (#13137): never sent again.
+    /// `None` when it kept none; always for an engine that keeps no runs
+    /// past a restart (only Hermes keeps them).
+    fn resume(&mut self, task_id: &str) -> Option<RunId> {
+        let _ = task_id;
+        None
+    }
+
     /// Stops `run` (OpenClaw's `chat.abort`).
     fn abort(&mut self, run: &RunId) -> Result<(), Error>;
 

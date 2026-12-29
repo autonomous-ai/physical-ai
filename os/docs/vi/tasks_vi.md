@@ -3593,7 +3593,8 @@ Khi đã có phiên:
     của đèn (`direct::lamp_path`) không làm `ps` nào của Harness đến hạn
     (`progress::Tracker::due`), lần nhìn của nó lấy từ lượt chạy thay cho
     `harness show` (`direct::lamp_observe`; lượt đã mất ở đây, bị dọn hoặc từ
-    trước khi khởi động lại, là `observe_failed` và được đọc là `missing`), và
+    trước khi khởi động lại, là `observe_failed` và được đọc là `missing`, trừ
+    khi phiên đã giữ một lượt Hermes cho nó, #13137), và
     việc đóng của nó không hỏi Harness (`close_told`, gone). Mỗi lần gọi như
     vậy mất ~2 s trên đèn, trên đúng worker `tasks-harness` mà các lần launch
     cũng chạy, nên một lần giao việc có thể phải chờ sau nó (`turn accepted in
@@ -3867,6 +3868,25 @@ grant skill-start của nó, giống hệt kỹ năng của OpenClaw. Phần ri�
   dừng. pai-tasks không có đồng hồ riêng nào kết thúc một lượt: lượt im lặng
   là việc của kiểm tra kẹt (ở trên), và lease của chính Hermes tự nhả phiên
   khi không còn lượt nào gia hạn nó.
+- **Lượt chạy đang dở lúc khởi động lại** (#13137, lamp-4ace 29/12: Hermes
+  trả lời 3,5 s sau khi pai-tasks khởi động lại, và mọi lần đọc sau đó đều
+  `observe_failed`). Cùng file đó giữ, cho các lượt chạy giao gần nhất (tối
+  đa 64, số lượt đã xong mà adapter giữ), id của lượt chạy, khóa phiên của nó
+  và tên launch của việc, ghi lúc Hermes nhận lượt chạy (`202` của nó); không
+  có lời nói nào. Một lần đọc việc mà pai-tasks không còn lượt nào cho nó
+  (`direct::lamp_observe`, `Direct::observe_or_resume`) hỏi phiên về lượt
+  chạy đã giữ cho tên launch đó (`AgentSession::resume`) và theo dõi lại nó
+  từ sự kiện đầu tiên, như lượt này: lượt đã xong trong lúc đó cho câu trả
+  lời ngay, lượt còn chạy được theo tới khi xong, và lượt Hermes không còn
+  biết (`404`) kết thúc `failed` ngay với lý do đó (được báo như mọi thất
+  bại; không phải một lần rớt, vốn cũng kết thúc các lượt đang xếp hàng sau
+  đó). Không gì được gửi lại, nên không gì chạy hai lần. Chỉ việc
+  không có lượt chạy nào được giữ (hoặc trên engine khác) mới vẫn đọc
+  `observe_failed`. Hermes giữ trạng thái của lượt đã xong để hỏi 1 giờ trong
+  bộ nhớ (`_RUN_STATUS_TTL`) và 24 giờ trong kho idempotency của run
+  (`RETENTION_SECONDS`), và bộ đệm sự kiện của lượt 5 phút
+  (`_RUN_STREAM_TTL`; sau đó lượt được đọc từ trạng thái), đều dài hơn mốc 5
+  phút "đã mất" của kho.
 - **Tool của chính robot.** Cài đặt của Hermes có một server `robot`
   (`/usr/bin/python3 -m pai.agent_tools`, từ SDK mà lamp-update đặt ở
   `/usr/local/lib/pai/sdk-python`), khởi động một lần cho mọi việc. Nó có một
@@ -5510,7 +5530,8 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   mọi lần giao việc sau): một việc mà các lần đọc thấy run của agent đã mất
   (`observe_gone`: `harness show` bị từ chối `UNKNOWN_HARNESS` hoặc
   `GONE`, Harness không có agent đó; hoặc, chỉ trên đường trực tiếp của
-  đèn, `observe_failed`, run đã bị dọn hay từ trước một lần khởi động lại;
+  đèn, `observe_failed`, run đã bị dọn hay từ trước một lần khởi động lại
+  mà không có lượt Hermes nào được giữ cho nó, #13137;
   agent trên máy tính đọc `observe_failed` vì cách khác, máy tính
   `DISCONNECTED`, đang ngủ hay rời mạng, hoặc quá giờ, không bao giờ được
   đếm: việc được chờ, và câu trả lời được báo khi máy quay lại; P2 của

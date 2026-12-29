@@ -258,6 +258,11 @@ impl Fake {
         }
     }
 
+    /// Hermes no longer knows `run` (its status swept): 404 from now on.
+    pub fn forget(&self, run: &str) {
+        self.inner.lock().runs.retain(|r| r.id != run);
+    }
+
     pub fn run_ids(&self) -> Vec<String> {
         self.inner
             .lock()

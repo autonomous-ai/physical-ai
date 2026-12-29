@@ -20,7 +20,7 @@ use crate::openclaw::{TAIL_MAX, brief, tail};
 use crate::{DROPPED, Outcome, Phase, Progress, RunId, ToolStep, TurnKind};
 
 /// Ended runs kept, so late calls for them still answer.
-const KEEP_ENDED: usize = 64;
+pub(crate) const KEEP_ENDED: usize = 64;
 
 /// Terminal run statuses (`api_server_run_idempotency.TERMINAL_STATUSES`).
 pub(crate) const TERMINAL: [&str; 4] = ["completed", "failed", "cancelled", "interrupted"];

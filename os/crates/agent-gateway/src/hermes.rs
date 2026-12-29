@@ -51,7 +51,7 @@ use serde_json::{Value, json};
 use self::follow::{Ctx, Shared};
 use self::http::{HttpError, Req, Resp};
 use self::sessions::{Kept, Sessions};
-use crate::{AgentSession, Engine, Error, Outcome, Progress, RunId, Turn};
+use crate::{AgentSession, Engine, Error, Outcome, Progress, RunId, Turn, TurnKind};
 
 /// The API server's loopback address (`API_SERVER_HOST`/`PORT` defaults).
 pub const SERVER_URL: &str = "http://127.0.0.1:8642";
@@ -505,7 +505,7 @@ impl Session {
         }
     }
 
-    fn follow(&mut self, run: RunId, session: String) {
+    fn follow(&mut self, run: RunId, session: String, resumed: bool) {
         self.followers
             .retain(|f| f.thread.as_ref().is_some_and(|t| !t.is_finished()));
         let stop = Arc::new(AtomicBool::new(false));
@@ -523,6 +523,7 @@ impl Session {
             stream_idle: self.cfg.stream_idle,
             settle: self.cfg.settle,
             poll: self.cfg.poll,
+            resumed,
         };
         let id = run.clone();
         let thread = std::thread::Builder::new()
@@ -721,8 +722,8 @@ impl AgentSession for Session {
             .lock()
             .runs
             .register(run.clone(), &turn.task_id, &turn.message, turn.kind);
-        self.sessions.ran(&key, &run);
-        self.follow(run.clone(), key.clone());
+        self.sessions.ran(&key, &run, &turn.task_id);
+        self.follow(run.clone(), key.clone(), false);
         self.log(&format!(
             "task {} handed over as {} (key {key}{})",
             turn.task_id,
@@ -764,6 +765,30 @@ impl AgentSession for Session {
 
     fn known(&self, task_id: &str) -> Option<RunId> {
         self.shared.lock().runs.known(task_id)
+    }
+
+    /// The run the file keeps for `task_id` ([`sessions::Handed`], written
+    /// at its 202), followed again from its first event: its status ends
+    /// it as Hermes says, a run Hermes no longer knows (404) ends failed with
+    /// that reason, not as a drop ([`follow`]). Nothing is sent: no run
+    /// starts twice.
+    fn resume(&mut self, task_id: &str) -> Option<RunId> {
+        if let Some(run) = self.known(task_id) {
+            return Some(run);
+        }
+        let handed = self.sessions.handed(task_id)?;
+        self.ensure(self.call_deadline(), false).ok()?;
+        let run = RunId(handed.run);
+        self.shared
+            .lock()
+            .runs
+            .register(run.clone(), task_id, "", TurnKind::Spoken);
+        self.follow(run.clone(), handed.session.clone(), true);
+        self.log(&format!(
+            "task {task_id}: run {} (key {}) handed over before a restart; followed again",
+            run.0, handed.session
+        ));
+        Some(run)
     }
 
     /// `POST /v1/runs/{id}/stop`, then a settle: the run's own end

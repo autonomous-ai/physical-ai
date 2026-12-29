@@ -683,6 +683,70 @@ fn a_session_a_restart_of_pai_tasks_left_behind_is_deleted() {
     assert!(all_gone(&f));
 }
 
+/// #13137: pai-tasks restarted mid-run. The run Hermes took is in the file
+/// with its task, so the new session follows it again to its answer, and
+/// sends nothing.
+#[test]
+fn a_run_handed_over_before_a_restart_is_followed_again_to_its_answer() {
+    let f = Fake::start();
+    let mut s = ready(&f);
+    let run = s.send(&turn("t1", "x")).unwrap();
+    following(&f, &run, 1);
+    drop(s);
+    let mut s = ready(&f);
+    assert_eq!(s.resume("t2"), None, "no run kept for another task");
+    assert_eq!(s.resume("t1"), Some(run.clone()));
+    following(&f, &run, 2);
+    f.push(&run.0, "message.delta", json!({"delta": "Vienna."}));
+    f.push(&run.0, "run.completed", json!({"output": "Vienna."}));
+    let (text, _) = answered(s.wait(&run, 5 * SECOND).unwrap());
+    assert_eq!(text, "Vienna.");
+    assert_eq!(s.resume("t1"), Some(run), "the same run, once followed");
+    assert_eq!(runs_posted(&f).len(), 1, "nothing sent again");
+}
+
+/// #13137: the run ended while pai-tasks was down: its answer is read back.
+#[test]
+fn a_run_that_ended_during_a_restart_still_gives_its_answer() {
+    let f = Fake::start();
+    let mut s = ready(&f);
+    let run = s.send(&turn("t1", "x")).unwrap();
+    following(&f, &run, 1);
+    drop(s);
+    f.push(
+        &run.0,
+        "run.completed",
+        json!({"output": "Two days in Hue."}),
+    );
+    let mut s = ready(&f);
+    assert_eq!(s.resume("t1"), Some(run.clone()));
+    let (text, _) = answered(s.wait(&run, 5 * SECOND).unwrap());
+    assert_eq!(text, "Two days in Hue.");
+    assert_eq!(runs_posted(&f).len(), 1, "nothing sent again");
+}
+
+/// #13137: a run Hermes no longer knows after the restart ends failed with
+/// that reason (never a drop, which would end the turns queued since);
+/// nothing is sent again.
+#[test]
+fn a_run_hermes_no_longer_knows_after_a_restart_ends_failed() {
+    let f = Fake::start();
+    let mut s = ready(&f);
+    let run = s.send(&turn("t1", "x")).unwrap();
+    drop(s);
+    f.forget(&run.0);
+    let mut s = ready(&f);
+    assert_eq!(s.resume("t1"), Some(run.clone()));
+    match s.wait(&run, 5 * SECOND).unwrap() {
+        Outcome::Failed { why, .. } => {
+            assert_ne!(why, DROPPED);
+            assert!(why.contains("no longer knows"), "{why}");
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(runs_posted(&f).len(), 1, "nothing sent again");
+}
+
 #[test]
 fn an_unconfirmed_hand_over_is_sent_again_with_its_key_and_replayed() {
     let f = Fake::start();

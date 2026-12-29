@@ -1792,6 +1792,9 @@ pub struct ObservationJob {
     /// machine's agent only when told which (`--machine`, since 0.4.2).
     pub machine_id: String,
     pub agent_id: String,
+    /// The task's launch name: a direct Hermes task's run from before a
+    /// restart is found by it (`crate::direct::lamp_observe`, #13137).
+    pub name: String,
     /// The task's engine ([`engine_of`]): a direct OpenClaw task is read
     /// from its gateway run, never by Harness's `show`
     /// (`crate::direct::lamp_observe`).
@@ -5226,6 +5229,7 @@ impl<P: Persistence> Engine<P> {
             request_id: read.request_id,
             machine_id: machine_of(task).to_owned(),
             agent_id: task.dispatch.agent_id.clone().expect("accepted task"),
+            name: task.launch.name.clone(),
             engine: engine_of(task),
         };
         self.save(next)?;

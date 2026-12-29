@@ -7059,6 +7059,8 @@ fn serve_with_port<C: Clock, A: Adapter>(
                                     &job.engine.bus_name(),
                                     &job.machine_id,
                                     &job.agent_id,
+                                    &job.name,
+                                    job.task_id,
                                 )
                                 .unwrap_or_else(|| adapter.observe(&job.machine_id, &job.agent_id));
                                 Outcome::Observe(job, result, began.elapsed().as_millis())

@@ -8,7 +8,8 @@
 //! reopens the stream from the last `seq` (`Last-Event-ID`); the gateway
 //! not answering (refused), or no longer knowing the run (404, a restart),
 //! ends it at once with [`crate::DROPPED`]: the person is told to try
-//! again, and nothing is run again.
+//! again, and nothing is run again. A run picked up again after a restart
+//! of pai-tasks that Hermes no longer knows ends failed with that reason.
 //!
 //! A session its turn still holds after the settle (`409
 //! session_active_turn`) is asked for again at each later look; when a drop
@@ -72,6 +73,10 @@ pub(crate) struct Ctx {
     pub settle: Duration,
     /// The pause between status reads while settling.
     pub poll: Duration,
+    /// Picked up again after a restart of pai-tasks
+    /// ([`super::Session::resume`]): Hermes no longer knowing it (404) is
+    /// its end, failed, never a drop that ends the turns queued here.
+    pub resumed: bool,
 }
 
 enum Stream {
@@ -92,6 +97,8 @@ enum Status {
     /// Unanswered (reset, timeout, 5xx): tried again within the settle.
     Retry(String),
     Gone(String),
+    /// Hermes no longer knows the run (404).
+    Unknown(String),
     Refused(String),
 }
 
@@ -266,6 +273,7 @@ fn to_its_end(ctx: &Ctx, id: &RunId) {
                 ctx.pause(ctx.poll);
             }
             Status::Gone(why) => return ctx.end(id, &why, true),
+            Status::Unknown(why) => return ctx.end(id, &why, !ctx.resumed),
             Status::Refused(why) => return ctx.end(id, &why, false),
         }
     }
@@ -377,7 +385,7 @@ fn status_once(ctx: &Ctx, id: &RunId) -> Status {
             if ended { Status::Ended } else { Status::Live }
         }
         Ok(r) if r.status == 404 => {
-            Status::Gone(format!("the gateway no longer knows run {}", id.0))
+            Status::Unknown(format!("the gateway no longer knows run {}", id.0))
         }
         Ok(r) if matches!(r.status, 401 | 403) => Status::Refused(r.error_words()),
         Ok(r) => Status::Retry(r.error_words()),
