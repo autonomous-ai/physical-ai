@@ -1,0 +1,12 @@
+read: 6 cases, 6 of this list · 128 times a line · journal 238 lines, 1 on whether a wish was meant · record 0 rows, 0 answers of the talk
+
+| case | wanted | the wish | behind their second line | asked whether it was meant |
+|---|---|---|---|---:|
+| until-1 | ends | they asked for it | still there | 0 |
+| until-2 | ends | no wish kept | still there | 0 |
+| until-3 | ends | no wish kept | still there | 0 |
+| until-4 | ends | no line heard | no line heard | 0 |
+| until-5 | stands | no wish kept | still there | 0 |
+| until-6 | is ended | – | still there | 0 |
+
+Kept 1 of 5 · over with their word 0 of 5 · asked behind it 0 times · ended by a mere question 0

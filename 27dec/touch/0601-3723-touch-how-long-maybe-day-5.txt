@@ -1,0 +1,36 @@
+08:02:22 to 18:01:59, 10.0 h; rows: gate/hold 34752, stop/heard 29, stop/settled 34888, hearing/turn 157737
+| it was at | holds | in the middle | nine in ten | the longest | over 2 s | a stop came of it |
+|---|---:|---:|---:|---:|---:|---:|
+| a move, words or not | 13 | 2.16 s | 4.88 s | 7.6 s | 8 | 0 |
+| its words alone | 3 | 2.25 s | 2.25 s | 3.1 s | 3 | 1 |
+
+why the long ones lasted: in an open line 9, no line 2; over a move: in an open line 7, no line 1
+| long hold | lasted | sounds in it | the longest took | quick reading, better reading, from its beginning | why | over a move | a stop |
+|---|---:|---:|---:|---|---|---|---|
+| 17:01:38 | 7.6 s | 1 | 7.6 s | never, 1.0 | in an open line | yes | no |
+| 09:26:48 | 5.0 s | 1 | 5.0 s | never, 1.0 | no line | yes | no |
+| 11:30:15 | 4.9 s | 1 | 4.9 s | never, 1.9 STOP | in an open line | yes | no |
+| 18:01:53 | 3.1 s | 1 | 3.1 s | never, 0.8 | in an open line | no | yes |
+| 14:28:53 | 2.9 s | 1 | 2.9 s | 0.6, 1.3 STOP | in an open line | yes | no |
+| 11:07:10 | 2.8 s | 1 | 2.8 s | never, 1.2 | in an open line | yes | no |
+| 10:49:54 | 2.4 s | 1 | 2.4 s | 0.7, 1.4 | in an open line | yes | no |
+| 11:42:33 | 2.2 s | 1 | 2.2 s | 0.7, 1.3 | no line | no | no |
+| 11:25:29 | 2.2 s | 1 | 2.2 s | 0.7 STOP, 1.5 STOP | in an open line | no | no |
+| 17:31:14 | 2.2 s | 1 | 2.2 s | never, 1.2 | in an open line | yes | no |
+| 16:25:21 | 2.0 s | 1 | 2.0 s | 0.7, 1.3 | in an open line | yes | no |
+
+the quick reading: told in 8 of 16 holds with one sound; the better one in 16
+no word for stop in it, and none it was: 7; the arm could go on 1.35 s sooner in the middle, 2.3 at most; it would be held 0.67 s in the middle, 0.7 at most
+a stop came of it: 0; the quick reading had no word for it in 0
+the better reading comes 0.65 s behind the quick one in the middle; from it to the end of the hold 0.91 s
+
+the steps, 15 holds of one sound that came to nothing: to the better reading 1.23 s in the middle, 1.9 at most; from there to the word that it was none 0.90 s, 6.6 at most
+over 2 s: 10; the reading took the longer part in 5, what came behind it in 5
+
+| from the better reading to the word that it was none, one sound | holds | in the middle | the longest | over 2 s there alone |
+|---|---:|---:|---:|---:|
+| while it spoke: two questions, both waited for | 5 | 0.83 s | 4.0 s | 1 |
+| in silence, over a move: one question | 10 | 0.99 s | 6.6 s | 2 |
+a stop came of it, and the better reading was there: 1; it had no word for stop either in 1
+
+bar over a move, 9 of 10 within 2 s and none over 5: MISSED, 5 of 13, the longest 7.6 s
