@@ -14819,6 +14819,28 @@ async fn behind_its_own_look_it_waits_for_no_picture_that_cant_come() {
     }
 }
 
+/// It lies down by its own wish: the next thought of the clock's begins once it is down, and is told so. In the night to 30 December it got up
+/// again six times within 4 to 7 s of that, as a thought that hadn't seen it yet wished for a small gesture, and any gesture stands it up whole
+/// (Light on #13165).
+#[tokio::test]
+async fn once_it_lies_down_the_next_thought_waits_until_it_is_down() {
+    for does in [
+        "seeing: a desk\nactions:\n- act: fold",
+        "seeing: a desk\nactions:\n- body: fold",
+    ] {
+        let began = began_behind(does, |s, _| {
+            let fresh = seen_by(s);
+            let fresh = match s {
+                7 => look_ended(fresh, 6_500_000, "did"),
+                _ => fresh,
+            };
+            (fresh, awake())
+        })
+        .await;
+        assert_eq!(began[..3], [1, 7, 8], "{does}: {began:?}");
+    }
+}
+
 /// A light may stand for long and something it says takes its time, and neither turns its head: the next thought begins as ever.
 #[tokio::test]
 async fn behind_what_turns_nothing_it_waits_for_no_end() {
