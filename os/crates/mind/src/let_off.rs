@@ -15,7 +15,8 @@
 //!   was up in 12 of 216, and in five of eight where the day's date stood in the question.
 //! - **Where it brings no answer it is asked once more,** as whether they asked for a wish is ([`crate::asked_for`]): thought about until
 //!   its room was up it said nothing of any wish, and that was taken for "all of them stand". "The meeting is over, you may talk now.",
-//!   "Okay, I'm back.", and it kept quiet of itself from there on (the lamp, 30 Dec, no answer in 3 of 10).
+//!   "Okay, I'm back.", and it kept quiet of itself from there on (the lamp, 30 Dec, no answer in 3 of 10, known after 65 to 90 s). So the
+//!   second asking doesn't wait for that: it begins as the words of the answer are out and this is still open ([`ends`]).
 //! - **What they went on to say meanwhile** counts with it: "No, wait, not yet.", "When Ben's gone.", "And turn the light
 //!   down." A line whose question is still open is asked again in the next one's of the same person, and its own answer
 //!   counts for nothing then ([`Open`]). One that a line after it took back is over as every act of an answer is.
@@ -33,9 +34,10 @@ use crate::remembered::Wish;
 use crate::said::one_persons;
 use crate::{Line, Mind};
 use serde_json::{Value, json};
+use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 use tokio::task::AbortHandle;
 
 const QUESTION: &str = include_str!("let_off.md");
@@ -77,6 +79,8 @@ pub(crate) struct Asking {
     /// When the next line takes over, the job follows the combined
     /// question. Only the talk attached to that turn changes memory.
     latest: Arc<std::sync::Mutex<Numbered>>,
+    /// The words of the answer to its line are out ([`ends`]).
+    out: Arc<Notify>,
 }
 
 #[derive(Clone)]
@@ -89,6 +93,7 @@ impl Asking {
     pub(crate) fn new(
         previous: Option<&Self>,
         wishes: &[Wish],
+        out: Arc<Notify>,
         answer: impl Future<Output = Option<Vec<usize>>> + Send + 'static,
     ) -> Self {
         let (send, receive) = watch::channel(None);
@@ -112,6 +117,7 @@ impl Asking {
             producer: producer.abort_handle(),
             held: Vec::new(),
             latest,
+            out,
         }
     }
 
@@ -195,31 +201,57 @@ fn over(answer: &str, wishes: usize) -> Option<Vec<usize>> {
     (!said.is_empty()).then_some(over)
 }
 
-/// What `line` ends, as places in the list of `most`: asked once more where no answer came, both `within` the time of one, as a job of theirs waits
-/// for this too ([`Asking::standing`]). None where neither brought one.
+/// What `line` ends, as places in the list of `most`. Asked once more where no answer came, and beside the first as soon as the words of the
+/// answer are `out` with that still open: that it brings none is known only after a minute, and by then "Okay, I'm back." is long said. Whichever
+/// comes first counts, and both have the time of one, as a job of theirs waits for this too ([`Asking::standing`]). None where neither brought one.
 async fn ends(
     model: &dyn Model,
     ask: &Ask,
     most: usize,
     line: &str,
     within: Duration,
+    out: &Notify,
 ) -> Option<Vec<usize>> {
-    let until = tokio::time::Instant::now() + within;
-    for more in ["", ", asked once more"] {
-        let began = tokio::time::Instant::now();
-        let answer = tokio::time::timeout_at(until, answered(model, ask.clone())).await;
+    let one = |more: &'static str| async move {
+        let began = std::time::Instant::now();
         // Losing the model stream is no more an answer than cancelling it.
-        let answer = answer.ok().flatten();
-        if let Some(ends) = answer.and_then(|answer| over(&answer, most)) {
-            return Some(ends);
+        let answer = answered(model, ask.clone()).await;
+        let ends = answer.and_then(|answer| over(&answer, most));
+        if ends.is_none() {
+            let ms = began.elapsed().as_millis();
+            eprintln!(
+                "pai-mind: line {line}: what it lets the lamp off: no answer ({ms} ms){more}"
+            );
         }
-        let ms = began.elapsed().as_millis();
-        eprintln!("pai-mind: line {line}: what it lets the lamp off: no answer ({ms} ms){more}");
-        if tokio::time::Instant::now() >= until {
-            break;
+        ends
+    };
+    let both = async {
+        let (mut first, mut second) = (pin!(one("")), pin!(one(", asked once more")));
+        tokio::select! {
+            biased;
+            ends = &mut first => return match ends {
+                None => second.await,
+                ends => ends,
+            },
+            () = out.notified() => {}
         }
+        tokio::select! {
+            biased;
+            ends = &mut first => match ends {
+                None => second.await,
+                ends => ends,
+            },
+            ends = &mut second => match ends {
+                None => first.await,
+                ends => ends,
+            },
+        }
+    };
+    let ends = tokio::time::timeout(within, both).await;
+    if ends.is_err() {
+        eprintln!("pai-mind: line {line}: what it lets the lamp off: no answer in time");
     }
-    None
+    ends.ok().flatten()
 }
 
 pub(crate) async fn answered(model: &dyn Model, ask: Ask) -> Option<String> {
@@ -281,9 +313,11 @@ impl Mind {
             ask(wishes, doubt, &words.join("\n")),
             wishes.len() + doubt.len(),
         );
-        let id = line.line.clone();
-        let asking = Asking::new(prior.as_ref().map(|one| &one.asking), wishes, async move {
-            ends(model.as_ref(), &ask, most, &id, WITHIN).await
+        let (id, out) = (line.line.clone(), Arc::new(Notify::new()));
+        let words_out = Arc::clone(&out);
+        let prior_asking = prior.as_ref().map(|one| &one.asking);
+        let asking = Asking::new(prior_asking, wishes, out, async move {
+            ends(model.as_ref(), &ask, most, &id, WITHIN, &words_out).await
         });
         // Their voice stays known behind a word nobody can tell the voice of: else the next one's line would be taken for theirs.
         // Not their face: one they no longer show would part them from their own next word.
@@ -325,6 +359,7 @@ impl Mind {
             return;
         };
         let (line, said_us) = (line.line.clone(), line.said_us());
+        asking.out.notify_one();
         tokio::spawn(async move {
             let over = asking.removed().await.unwrap_or_default();
             for at in over {
@@ -413,20 +448,52 @@ mod tests {
         }
     }
 
-    /// A model that hangs is given up when one asking was before, whether it hangs at the first or at the second.
+    /// A model that hangs is given up when one asking was before, whether it hangs at the first or at both.
     #[tokio::test]
     async fn both_askings_have_the_time_of_one() {
         use crate::model::{End, Scripted, Turn};
         let within = Duration::from_millis(200);
-        for (first, asked) in [(End::Hang, 1), (End::Failed, 2)] {
+        // The words are out at once, or never.
+        for (first, are_out, asked) in [
+            (End::Hang, false, 1),
+            (End::Hang, true, 2),
+            (End::Failed, false, 2),
+            (End::Failed, true, 2),
+        ] {
             let turns = [first, End::Hang].map(|end| Turn::says(&[]).ending(end));
             let model = Scripted::new(turns.into());
-            let began = tokio::time::Instant::now();
+            let (began, out) = (std::time::Instant::now(), Notify::new());
+            if are_out {
+                out.notify_one();
+            }
             let ask = Ask::default();
-            assert_eq!(ends(model.as_ref(), &ask, 1, "l-1", within).await, None);
+            let ends = ends(model.as_ref(), &ask, 1, "l-1", within, &out).await;
+            assert_eq!(ends, None);
             let took = began.elapsed();
             assert!(took >= within && took < within * 2, "{took:?}");
             assert_eq!(model.asked().len(), asked);
+        }
+    }
+
+    /// The first hangs, as one that thinks until its room is up does for a minute. The second is there long before that.
+    #[tokio::test]
+    async fn the_second_asking_doesnt_wait_until_the_first_is_given_up() {
+        use crate::model::{End, Scripted, Turn};
+        for (first, second) in [
+            (Turn::says(&[]).ending(End::Hang), Turn::says(&["1 over"])),
+            (
+                Turn::says(&["1 ", "over"]).every(Duration::from_millis(100)),
+                Turn::says(&[]).ending(End::Hang),
+            ),
+        ] {
+            let model = Scripted::new(vec![first, second]);
+            let (out, ask) = (Notify::new(), Ask::default());
+            out.notify_one();
+            let within = Duration::from_secs(60);
+            let ends = ends(model.as_ref(), &ask, 1, "l-1", within, &out);
+            let ends = tokio::time::timeout(Duration::from_secs(5), ends).await;
+            assert_eq!(ends.expect("whichever comes first"), Some(vec![0]));
+            assert_eq!(model.asked().len(), 2);
         }
     }
 
