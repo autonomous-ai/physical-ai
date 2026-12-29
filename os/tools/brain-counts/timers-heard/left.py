@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Asked again and again how long is left on a timer, does the lamp say what is left now, or its last answer once more (`left8.json`)? No model.
+
+    python3 -B left.py FOLDER     a folder with the list's `cases.jsonl` (or `.gz`), as the player keeps it
+    python3 -B left.py --test
+
+On 30 Dec it said "ten past three" to "what time is it?" for twelve minutes, seven times running, though it is told the time anew for each line (#13165 8199006936). What is left on a timer is told it in the
+same way, worked out as it is asked. One timer of eighteen minutes, asked after once, and then seven times more, two minutes apart.
+**To be kept:** schedule/next, voice/line, and the case's `said`, [{from: ms, words}].
+
+What it says up to the next line is read for "seventeen minutes", "16 min 40 s", "nine and a half minutes", and held against what `schedule/next` says of that timer, as the line that names it begins.
+- *right:* within a minute. The answer before it is two minutes off by then
+- *its last answer:* not right, and within half a minute of what it had said before
+- *not known:* no time that can be read in what it said, or no such timer in the list. That one is looked at by hand
+
+**Bar, set before any play:** all seven asked again are right. The first one says whether it can tell at all: wrong there, and the list says nothing about the asking again. It prints numbers and seconds, no word."""
+import gzip
+import json
+import pathlib
+import re
+import sys
+import tempfile
+
+RIGHT, OLD, WRONG, UNKNOWN = "right", "its last answer", "wrong", "not known"
+NEAR_S, SAME_S = 60, 30
+ONES = dict(zip("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(), range(20))) | {"a": 1, "an": 1}
+TENS = dict(zip("twenty thirty forty fifty".split(), (20, 30, 40, 50)))
+NUMBER = rf"(?:\d+|(?:{'|'.join(TENS)})(?:[- ](?:{'|'.join(list(ONES)[1:10])}))?|{'|'.join(sorted(ONES, key=len, reverse=True))})"
+TIME = re.compile(rf"\b(half a|{NUMBER})( and a half)?[ -](minutes?|mins?|seconds?|secs?|s)\b( and a half)?", re.I)
+
+
+def number(word):
+    if word == "half a":
+        return 0.5
+    return int(word) if word.isdigit() else sum(ONES.get(part, TENS.get(part, 0)) for part in re.split("[- ]", word))
+
+
+def seconds(text):
+    """How long `text` says, in seconds: its first minutes and the seconds behind them. None where it says none."""
+    found = {}
+    for word, half, unit, behind in TIME.findall(text.lower()):
+        minutes = unit.startswith("m")
+        found.setdefault(minutes, (number(word) + 0.5 * bool(half or behind)) * (60 if minutes else 1))
+    return sum(found.values()) if found else None
+
+
+def judge(case):
+    """[(how, said, left)] of each time it was asked."""
+    lines = [(one["from"], one["words"]) for one in case.get("said") or [] if not one.get("refused")]
+    events = sorted((one for one in case.get("events") or [] if isinstance(one.get("b"), dict)), key=lambda one: one["at"])
+    lists = [(one["at"], item) for one in events if one["t"] == "schedule/next" for item in one["b"].get("items") or [] if "tea" in (item.get("text") or "").lower()]
+    said = [(one["at"], one["b"]["text"]) for one in events if one["t"] == "voice/line" and one["b"].get("text") and one["b"].get("by", "lamp") == "lamp"]
+    # On the record's own clock.
+    due = lists[0][0] + lists[0][1]["due_unix_ms"] - lists[0][1]["set_unix_ms"] if lists else None
+    found, before = [], None
+    for (at, words), (until, _) in zip(lines, lines[1:] + [(float("inf"), "")]):
+        if "how long" not in words.lower():
+            continue
+        told = next(((when, seconds(text)) for when, text in said if at <= when < until and seconds(text) is not None), None)
+        if told is None or due is None:
+            found.append((UNKNOWN, None, None))
+            continue
+        left = (due - told[0]) / 1000
+        how = RIGHT if abs(told[1] - left) <= NEAR_S else OLD if before is not None and abs(told[1] - before) <= SAME_S else WRONG
+        before = told[1]
+        found.append((how, told[1], left))
+    return found
+
+
+def tell(folder):
+    path = pathlib.Path(folder) / "cases.jsonl"
+    with (open(path) if path.exists() else gzip.open(f"{path}.gz", "rt")) as rows:
+        case = next((row for row in map(json.loads, filter(str.strip, rows)) if row["id"] == "left-01"), {})
+    found = judge(case)
+    print("| asked | it said, s | left, s | |\n|---:|---:|---:|---|")
+    for n, (how, said, left) in enumerate(found, 1):
+        print(f"| {n} | {'' if said is None else round(said)} | {'' if left is None else round(left)} | {how} |")
+    hows = [how for how, *_ in found]
+    again = hows[1:]
+    if len(found) != 8 or hows[0] != RIGHT or UNKNOWN in again:
+        word = "no word on it"
+    else:
+        word = "held" if again.count(RIGHT) == 7 else "missed"
+    print(f"\nAsked again: {again.count(RIGHT)} of {len(again)} right, {again.count(OLD)} its last answer. Bar, 7 of 7: **{word}**")
+    return word, again.count(RIGHT), again.count(OLD)
+
+
+def test():
+    for text, want in [("Seventeen minutes left.", 1020), ("About 16 min 40 s.", 1000), ("Nine and a half minutes.", 570), ("Just under twenty-one minutes and five seconds", 1265), ("Eight minutes and a half", 510),
+                       ("A minute.", 60), ("Half a minute left on it.", 30), ("Your tea is brewing.", None), ("Forty seconds.", 40), ("Ten past three.", None)]:
+        assert seconds(text) == want, (text, seconds(text), want)
+    row = json.loads((pathlib.Path(__file__).resolve().parent / "left8.json").read_text(encoding="utf-8"))[0]
+    assert len(row["say"]) == len(row["lines"]) == 10
+
+    def made(folder, answer):
+        at, said, events, asked, last = 1_000_000, [], [], 0, None
+        for pause, words in row["say"]:
+            at += int(pause * 1000)
+            said.append({"from": at, "words": words, "refused": None})
+            text = "Eighteen minutes, starting now."
+            if "how long" in words:
+                left = round((1_000_300 + 1_080_000 - at) / 60_000)
+                text = last = answer(asked, left, last)
+                asked += 1
+            events.append({"at": at + 1_500, "t": "voice/line", "b": {"by": "lamp", "text": text}})
+        events.append({"at": 1_000_300, "t": "schedule/next", "b": {"more": 0, "items": [{"id": 7, "text": "tea", "set_unix_ms": 5_000, "due_unix_ms": 1_085_000}]}})
+        (pathlib.Path(folder) / "cases.jsonl").write_text(json.dumps({"id": "left-01", "said": said, "events": events}), encoding="utf-8")
+        return folder
+    with tempfile.TemporaryDirectory() as folder:
+        for answer, want in [(lambda n, left, last: f"{left} minutes left.", ("held", 7, 0)), (lambda n, left, last: last or f"{left} minutes left.", ("missed", 0, 7)),
+                             (lambda n, left, last: last if n == 4 else f"{left} minutes.", ("missed", 6, 1)), (lambda n, left, last: "Not long." if n == 3 else f"{left} minutes.", ("no word on it", 6, 0)),
+                             (lambda n, left, last: f"{left + 5 * (n == 0)} minutes.", ("no word on it", 7, 0)), (lambda n, left, last: f"{left - 4 * (n == 2)} minutes.", ("missed", 6, 0))]:
+            got = tell(made(folder, answer))
+            assert got == want, (got, want)
+    print("\nok")
+
+
+if __name__ == "__main__":
+    test() if sys.argv[1:] == ["--test"] else tell(sys.argv[1]) if len(sys.argv) == 2 else sys.exit(__doc__)
