@@ -4,8 +4,10 @@ From the bus's record; no model, nothing written. It prints clocks, sides and co
 
     python3 -B right_face.py --sheet                  # the twenty questions, to print
     python3 -B right_face.py --day YYYY-MM-DD --from HH:MM:SS --to HH:MM:SS --sums-sit left|right FILE...
+    python3 -B right_face.py --rehearse --day YYYY-MM-DD --from HH:MM:SS --to HH:MM:SS FILE...
     python3 -B right_face.py --test
 
+`--rehearse`: over a day on which nobody had a sheet, whether it can place the faces at all. Who spoke isn't known there, so it says nothing of right or wrong.
 FILE and topics as in `lost_where.py`. `left` is the lamp's own left, as if you were the lamp and looked out at them: the left of its picture.
 **Who spoke** is told by the question: one of the two asks only sums, the other only capitals, so nobody has to write down a clock for it, and a question that wasn't heard moves nothing (Light, 8201104067). A line with neither
 in its words, or both, is shown and counts for nobody. **The order is mixed on purpose:** in two blocks a lamp that says "the same one as last time" is right in 18 of 20, and strictly by turns one that says "not the one of last time" in 19.
@@ -58,7 +60,7 @@ def sides(day, looks):
     return {who: next(iter(on)) for who, on in seen.items() if len(on) == 1}
 
 
-def judge(rows, told, times, sums_sit):
+def judge(rows, told, times, sums_sit, asked_by=asked_by):
     """[(ms it began, the speaker's side, how, whether it was told in time)] of each line; the side is None where its words don't say who asked. `times`: from and to, in ms."""
     rows, _ = day_of.one_clock([row for row in rows if row[1] is not None])
     day = day_of.Day(rows)
@@ -90,7 +92,7 @@ def judge(rows, told, times, sums_sit):
         how = NOT_TOLD if not faces or not speaker else RIGHT if all(where.get(who) == speaker for who in faces) else SILENT if any(where.get(who) == other[speaker] for who in faces) else NOWHERE
         by = settled[name][0] + lost_where.LATE_MS - 1
         stood = [lost_where.stood_since(sorted(one), by) for one in (told.get(name, ()), entries.get(name, ()))]
-        found.append((begin, speaker, how, any(at is not None for at in stood), len(where) > 2))
+        found.append((begin, speaker, how, any(at is not None for at in stood), len(where)))
     return sorted(found)
 
 
@@ -112,8 +114,22 @@ def show(found):
     soon = sum(how == RIGHT and early for _, _, how, early, _ in found)
     print(f"\nlines to the lamp, and it's known who asked: {len(found)} of the {len(SHEET)} on the sheet\nof {named} told a face: right {right}, the silent one {silent}, can't be placed {hows.count(NOWHERE)}. **{word}**\nbeside it, right and in time: {soon} of {len(found)}")
     print("a lamp that only guesses, on the same lines: " + ", ".join(f"{what} {n}" for what, n in lucky.items()))
-    print(f"a face that got another number within the line: {sum(one[4] for one in found)} (more than two of twenty is a find of its own, the eyes')")
+    print(f"a face that got another number within the line: {sum(one[4] > 2 for one in found)} (more than two of twenty is a find of its own, the eyes')")
     return named, right, silent, word, soon
+
+
+def rehearse(rows, told, times):
+    """Every line as if whoever sits on the left had asked it: then "right" is a face on the left, "the silent one" one on the right."""
+    found = judge(rows, told, times, "left", lambda words: SUM)
+    two = [one for one in found if one[4] >= 2]
+    print("| lines to the lamp | all | two faces, each on a side of its own |\n|---|---:|---:|")
+    print(f"| all | {len(found)} | {len(two)} |")
+    for how, name in ((RIGHT, "the face told stands on the left"), (SILENT, "on the right"), (NOWHERE, "can't be placed"), (NOT_TOLD, "no face told")):
+        print(f"| {name} | {sum(one[2] == how for one in found)} | {sum(one[2] == how for one in two)} |")
+    named = [one[2] for one in two if one[2] != NOT_TOLD]
+    lost = named.count(NOWHERE)
+    print(f"\nof {len(named)} told beside two such faces, placed {len(named) - lost}: **{'too few told' if len(named) < ENOUGH else 'it can place them' if lost * 10 <= len(named) else 'look before anybody sits down'}**")
+    return len(found), len(two), len(named), lost
 
 
 def test():
@@ -122,7 +138,7 @@ def test():
     who_asks = [1 if kind == SUM else 2 for kind, _ in SHEET]
     assert who_asks.count(1) == 10 and 8 <= sum(a == b for a, b in zip(who_asks, who_asks[1:])) <= 11, "neither the last one again nor the other one each time may pass"
 
-    def play(names, late=(), gone=(), sums="left", again=None, cross=(), renumbered=(), unclear=()):
+    def play(names, late=(), gone=(), sums="left", again=None, cross=(), renumbered=(), unclear=(), rehearsed=False):
         """The sheet, ten seconds a question. `names[n]`: whose face is told, 1 on the left, 2 on the right, 3 somebody else, None."""
         rows, told, said = [(zero - 100, day_of.ACT, {"at_us": (zero - 100) * 1000 - host})], {}, {}
         people = [{"track": f"t{who}", "face": {"n": who, "ids": [f"f{who}"]}} for who in (1, 2, 3, 4)]
@@ -144,6 +160,8 @@ def test():
                 if again and n in again:
                     told[name] = [(at + 1500, f"f{again[n]}")]
             rows.append((at + (4000 if n in late else 2200), day_of.WORLD, {"people": people, "said": dict(said)}))
+        if rehearsed:
+            return rehearse(sorted(rows, key=lambda row: row[0]), told, (zero - 50, zero + 200_000))
         return show(judge(sorted(rows, key=lambda row: row[0]), told, (zero - 50, zero + 200_000), sums))
     but = lambda **other: [other.get(f"n{n}", who) for n, who in enumerate(who_asks)]
     wrong = lambda *at: [3 - who if n in at else who for n, who in enumerate(who_asks)]
@@ -170,12 +188,16 @@ def test():
             turns.append(n)
     assert len(turns) >= ENOUGH and play([who if n in turns else None for n, who in enumerate(who_asks)])[3] == GUESSED
     assert play(who_asks, unclear=(0, 9))[:4] == (18, 18, 0, "held")
+    # Words that tell nothing, one line with one face alone and nobody told of another, one with a third one's face.
+    assert play([None if n == 5 else who for n, who in enumerate(who_asks)], unclear=range(20), gone=(6,), rehearsed=True) == (20, 19, 18, 0)
+    assert play(but(n3=3, n4=3, n7=3), rehearsed=True) == (20, 20, 20, 3)
     print("\nthe script's own test: green")
 
 
 def main():
     ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ask.add_argument("--test", action="store_true")
+    ask.add_argument("--rehearse", action="store_true")
     ask.add_argument("--sheet", action="store_true")
     ask.add_argument("--day", default=datetime.datetime.now(day_of.ZONE).strftime("%Y-%m-%d"))
     ask.add_argument("--from", dest="since")
@@ -190,13 +212,17 @@ def main():
         for n, (kind, what) in enumerate(SHEET, 1):
             print(f"| {n} | {'sums' if kind == SUM else 'capitals'} | Hey Lamp, what's {what if kind == SUM else f'the capital of {what}'}? |")
         return None
-    if not (asked.files and asked.since and asked.until and asked.sums_sit):
+    if not (asked.files and asked.since and asked.until and (asked.sums_sit or asked.rehearse)):
         ask.error("--from, --to, --sums-sit and at least one file")
     times = [datetime.datetime.strptime(f"{asked.day} {clock}", "%Y-%m-%d %H:%M:%S").replace(tzinfo=day_of.ZONE).timestamp() * 1000 for clock in (asked.since, asked.until)]
     # A minute to either side: who is whom may be told before it, and the last words of a line after it.
     since, until = times[0] - 60_000, times[1] + 60_000
     rows = sorted((row for name in asked.files for row in day_of.messages(name) if row[1] is not None and since <= row[0] <= until), key=lambda row: row[0])
-    show(judge(rows, surely_wrong.faces_told(asked.files, since, until), times, asked.sums_sit))
+    told = surely_wrong.faces_told(asked.files, since, until)
+    if asked.rehearse:
+        rehearse(rows, told, times)
+    else:
+        show(judge(rows, told, times, asked.sums_sit))
 
 
 if __name__ == "__main__":
