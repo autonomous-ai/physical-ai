@@ -248,7 +248,11 @@ struct Ear {
     middle_us: Option<u64>,
     /// The lamp was called in the open line while somebody else spoke, and whose words the mind is asked about.
     called: bool,
+    /// That reading broke off, and the line is still open.
+    broke_off: bool,
     asked_whose: Option<called_beside::Asked>,
+    /// How that reading went: said in the journal once the line is over.
+    beside: Option<called_beside::Went>,
     /// By their sound, who called and who speaks since.
     voices: called_beside::Voices,
     bus: Bus,
@@ -324,6 +328,9 @@ async fn kept_or_open(
 impl Ear {
     /// No line is open any more.
     fn over(&mut self) {
+        if let Some(went) = self.beside.take() {
+            log(&went.told(self.asked_whose.is_some()));
+        }
         (self.sound, self.called, self.asked_whose) = (None, false, None);
         self.calls.clear();
         (self.no_word_us, self.middle_us) = (None, None);
@@ -773,7 +780,9 @@ impl Ear {
         } else {
             OpenedBy::Person
         };
-        (self.called, self.asked_whose) = (false, None);
+        (self.called, self.broke_off, self.asked_whose) = (false, false, None);
+        // Of a line that was cut in time nothing is said: it stood open for nobody.
+        self.beside = None;
         // Of a line that was cut, what others said since may hold a call too.
         self.calls.retain(|call| call.began_us > spoke_us);
         let (by, service) = self.reader();
@@ -886,8 +895,10 @@ impl Ear {
                     log(&format!(
                         "line {line}: what followed the lamp's name isn't heard"
                     ));
-                    // Asked for once more, it is read anew: the next time others are known to follow.
+                    // Asked for once more, it is read anew: at the next pause that isn't the line's end. That others speak in it was
+                    // known already, by the sound before the name say, so nobody has to say so again.
                     if self.lines.open() == Some(line.as_str()) {
+                        self.broke_off |= self.called;
                         (self.called, self.asked_whose) = (false, None);
                     }
                 }
@@ -1445,7 +1456,9 @@ pub fn serve(
         no_word_us: None,
         middle_us: None,
         called: false,
+        broke_off: false,
         asked_whose: None,
+        beside: None,
         voices: called_beside::Voices::default(),
         bus: bus.clone(),
         topics,
@@ -1639,7 +1652,7 @@ pub fn serve(
                 && !ear.whose_words(&answer)
             {
                 // Also true once they have spoken on: it is what stands in the words.
-                if answer.others_follow {
+                if answer.others_follow || (ear.broke_off && answer.finished == Finished::No) {
                     ear.others_follow();
                 }
                 // Nobody waits for one that only goes on, so nothing said of its pauses keeps it open.

@@ -595,6 +595,28 @@ fn a_reading_of_what_follows_that_broke_off_begins_again() {
     assert_eq!(again.line, first.line);
 }
 
+/// The same of a call among others who had spoken before the name: the reading began with it, and by the words at a pause nobody has to say
+/// that others follow. It broke off, and nobody was asked whose the words are for nine seconds, until all of them were silent (29 Dec).
+#[test]
+fn a_reading_begun_at_the_name_that_broke_off_begins_again() {
+    let mut with = WithRadio::new("beside-broke-named");
+    with.speaks(RADIO, 3_000);
+    with.calls(CALLER, 2_000);
+    // It breaks off before the mind has answered.
+    let first = with.asked();
+    with.speaks(BREAKS_OFF, 500);
+    with.speaks(RADIO, 2_000);
+    // The mind says of a pause that it isn't the end, and nothing of others.
+    with.room.hears(300, false);
+    let after_us = first.until_us.map(|us| us + 2_000_000);
+    let paused = with.told_quietly(|line| !line.since_name && line.until_us > after_us);
+    with.answers(&paused, Finished::No, false);
+    // Asked anew, of all the words so far.
+    let again = with.asked();
+    assert!(again.until_us > first.until_us);
+    assert_eq!(again.line, first.line);
+}
+
 impl WithRadio {
     /// Everybody pauses, and by the words others have spoken on after whoever called.
     fn others_follow(&mut self) -> HearingLine {
