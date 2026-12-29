@@ -940,7 +940,9 @@ fn done_at_a_pause_before_the_others_theirs_is_over_there() {
         (theirs.line.as_str(), count(&theirs).as_str()),
         (done.line.as_str(), "call 6")
     );
-    with.radio_after(&[&theirs]);
+    // The rest is a line that goes on beside theirs, as soon as they speak in it again.
+    with.speaks(RADIO, 500);
+    with.comes(TurnState::GoesOn);
 }
 
 /// Called again behind that pause, with the others between: the first call is over where it was done, and whose words are the second one's

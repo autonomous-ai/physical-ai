@@ -470,7 +470,11 @@ impl Mind {
         let first = self.first(&line, read, &left, &care);
         let by = By::default();
         let pieces = (self.model).ask_telling(first.ask.clone(), by.taken());
-        let unheard = self.unheard_asked(None, &line);
+        // Known by the name to be the lamp's, it is asked now, and any other once it is known ([`Self::first_of`]).
+        let unheard = match line.why {
+            Some(pai_msgs::CalledWhy::ForMe) | None => None,
+            Some(_) => self.unheard_asked(None, &line),
+        };
         let judging = match left.questions.first() {
             Some(asked) => {
                 let person = first.person.as_deref();
