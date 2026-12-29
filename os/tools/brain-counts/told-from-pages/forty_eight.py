@@ -9,6 +9,9 @@ RECORD: the folder with `day.*.jsonl`. BUS as in `seconds.py`: hearing/line voic
 
 **First over last night, as what it should say there is known:** words of its own beside the call 40 of 46 (Mood 2), heard within 8 s 39 of 48, a promise with nothing after it 4. If it says otherwise, it is
 the script that is wrong, and tonight isn't read with it.
+*It said 3, not 4 (29 Dec, 8:52).* It had taken a look for kept once its answer was **written**; for the flight to Seoul that third answer was never heard. A promise is kept when they **hear** what came. So
+now each answer of a find is held against the bus: did its turn begin to sound (`act/progress` started, of its own `found-…`)? And it counted 49 questions: one was the mind's own note that it had been
+called and hadn't caught the rest, which nobody asked.
 
 What is on trial tonight, by bars set before (Mood 2, 29 Dec, 6:29; mine, 6:38):
  - words of its own beside the call: at most 5 of 48 and the sentence stays · 6 to 24, it helps and isn't enough · more, it goes out
@@ -28,6 +31,8 @@ import tempfile
 import seconds
 import with_me
 
+# How the mind's own note ends, where a line held nothing to answer (`held.rs`): no question of anybody's.
+NOTHING_ASKED = "Choose as a person would.)"
 LOOKS = re.compile(r"\b(let me|i'?ll|i will|i'?m|lemme|just)\b[^.!?]{0,40}\b(look|check|find|search|see|try|dig|ask)\w*\b|\b(checking|looking)\b|one (second|moment)|hang on|hold on|once more", re.I)
 AGAIN = re.compile(r"\b(let me|i'?ll|i will|i'?m)\b[^.!?]{0,40}\b(again|once more|another|other words|different words|keep looking)\b", re.I)
 
@@ -60,11 +65,12 @@ def questions(record, since, until):
             looked += looks
             say = next((call["args"]["say"] for call in calls if isinstance(call.get("args"), dict) and call["args"].get("say")), "")
             words = plain(with_me.of(row, "words", "text"))
+            words = "" if words == "nothing" else words
             said += [words or (f"({say})" if say else "")]
         said = [one for one in said if one]
         if last.startswith(seconds.NOTE):
             finds.append({"at": asked["at_ms"], "said": " ".join(said), "looks": looked})
-        elif asked and asked["facts"].get("cause") == "line":
+        elif asked and asked["facts"].get("cause") == "line" and not last.rstrip().endswith(NOTHING_ASKED):
             lines.append({"at": asked["at_ms"], "line": asked["facts"].get("cause_id"), "they": " ".join(last.split())[-160:], "said": said, "looks": looked, "by": by, "finds": []})
     lines.sort(key=lambda one: one["at"])
     for find in sorted(finds, key=lambda one: one["at"]):
@@ -81,17 +87,37 @@ def questions(record, since, until):
     return sorted(best.values(), key=lambda one: one["at"])
 
 
+def sounded(lines, rows):
+    """Marks each find whose turn began to sound. A turn is the find's that was asked for last before the bus first named it: the next look is called in that one's own answer, so its note comes later."""
+    named, began = {}, set()
+    for at, topic, body in rows:
+        if topic in seconds.TURN:
+            for name in seconds.FOUND.findall(json.dumps(body)):
+                named.setdefault(name, at)
+            if topic == "act/progress" and str(body.get("id", "")).startswith("found-") and body.get("status") == "started":
+                began.add(body["id"])
+    finds = sorted((find for one in lines for find in one["finds"]), key=lambda find: find["at"])
+    for find in finds:
+        find["heard"] = False
+    for name, at in named.items():
+        of = [find for find in finds if find["at"] <= at]
+        if of and name in began:
+            of[-1]["heard"] = True
+
+
 def show(lines, times):
     """`times`: when each look-up's find was heard, by when its talk was asked."""
     looked = [one for one in lines if one["looks"]]
-    beside, empty, broken, unasked, heard = [], [], [], [], []
+    beside, empty, broken, unasked, silent, heard = [], [], [], [], [], []
     for n, one in enumerate(lines, 1):
         when = times.get(one["at"])
         print(f"\n## {n} · {one['they']}\n   meanwhile, {one['by'][0] + chr(39) + 's' if one['by'] else 'no look'}: {' '.join(one['said'])!r}" + (f" · the find is heard after {when / 1000:.1f} s" if when else ""))
         for at, find in enumerate(one["finds"]):
-            print(f"   told: {find['said']!r}" + (f" · looks {find['looks']} more" if find["looks"] else ""))
-            follows = find["looks"] or at + 1 < len(one["finds"])
-            if AGAIN.search(find["said"][-120:]) and not follows:
+            print(f"   told: {find['said']!r}" + (f" · looks {find['looks']} more" if find["looks"] else "") + ("" if find["heard"] else " · **NEVER HEARD**"))
+            follows = any(later["heard"] for later in one["finds"][at + 1:])
+            if find["said"] and not find["heard"]:
+                silent.append((n, find["said"][-110:]))
+            if find["heard"] and AGAIN.search(find["said"][-120:]) and not follows:
                 broken.append((n, find["said"][-110:]))
             if at + 1 < len(one["finds"]) and not find["looks"] and find["said"] and not AGAIN.search(find["said"][-120:]) and one["looks"] < 2:
                 unasked.append((n, find["said"][-110:]))
@@ -107,13 +133,14 @@ def show(lines, times):
     print(f"| says that it looks, and there is no look | {len(empty)} | more than 1 goes out |")
     print(f"| promises another look, and nothing follows | {len(broken)} | at most 1 |")
     print(f"| another look nobody announced | {len(unasked)} | at most 1 |")
+    print(f"| written, and never heard | {len(silent)} | to know |")
     print(f"| the find is heard within 8 s | {within} of {len(lines)} | 43 of 48 |")
     if heard:
         print(f"\nheard, the middle {seconds.middle(heard):.1f} s, nine in ten {seconds.middle(heard, 0.9):.1f}; {len(heard)} heard at all")
-    for name, some in (("says that it looks, with no look", empty), ("promises, and nothing follows", broken), ("not announced", unasked)):
+    for name, some in (("says that it looks, with no look", empty), ("promises, and nothing follows", broken), ("not announced", unasked), ("written, never heard", silent)):
         for n, words in some:
             print(f"- {name}: {n}: … {words!r}")
-    return {"beside": len(beside), "empty": len(empty), "broken": len(broken), "unasked": len(unasked), "within": within}
+    return {"beside": len(beside), "empty": len(empty), "broken": len(broken), "unasked": len(unasked), "silent": len(silent), "within": within}
 
 
 def test():
@@ -136,11 +163,19 @@ def test():
     turn("l-4", 120_000, "Is it open?", "line", (300, "", look("Checking")))
     turn("f-4", 121_200, note, "moment", (500, "Yes, till nine.", []))
     turn("f-5", 123_200, note, "moment", (500, "Till nine.", []))
+    # A look that was made, whose answer nobody heard: the promise isn't kept.
+    turn("l-5", 160_000, "Is there a flight?", "line", (300, "", look("Checking")))
+    turn("f-6", 161_200, note, "moment", (500, "None. Let me try once more.", look("Again")))
+    turn("f-7", 163_200, note, "moment", (500, "Still none.", []))
+    turn("l-6", 190_000, "(They said something you didn't catch. Choose as a person would.)", "line", (300, "[quiet]", []))
+    heard = [("f-1", 1200), ("f-2", 41_200), ("f-3", 43_200), ("f-4", 121_200), ("f-5", 123_200), ("f-6", 161_200)]
+    bus = [(t + at + 400, "act/request", {"id": f"found-{name}"}) for name, at in [*heard, ("f-7", 163_200)]] + [(t + at + 900, "act/progress", {"id": f"found-{name}", "status": "started"}) for name, at in heard]
     with tempfile.TemporaryDirectory() as folder:
         (pathlib.Path(folder) / "day.1.jsonl").write_text("".join(json.dumps(row) + "\n" for row in out), encoding="utf-8")
         found = questions(folder, t - 1, t + 200_000)
+    sounded(found, sorted(bus, key=lambda row: row[0]))
     got = show(found, {t: 7000, t + 40_000: 8500})
-    assert got == {"beside": 1, "empty": 1, "broken": 1, "unasked": 1, "within": 1}, got
+    assert got == {"beside": 1, "empty": 1, "broken": 2, "unasked": 1, "silent": 1, "within": 1} and len(found) == 5, (got, len(found))
     print("\nthe script's own test: green")
 
 
@@ -157,7 +192,9 @@ def main():
     rows = sorted((row for name in asked.bus for row in seconds.bus(name) if since <= row[0] < until), key=lambda row: row[0])
     # `seconds.read` gives steps from the question's end; the talk's own asking is one of them, so its time names the look-up.
     times = {look["asked at"]: look[seconds.HEARD] for look in seconds.read(asked.record, rows, since, until) if seconds.HEARD in look}
-    show(questions(asked.record, since, until), times)
+    lines = questions(asked.record, since, until)
+    sounded(lines, rows)
+    show(lines, times)
 
 
 if __name__ == "__main__":
