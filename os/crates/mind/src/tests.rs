@@ -26217,7 +26217,7 @@ async fn a_small_worry_they_left_open_is_not_asked_again() {
 
 /// While two others talk it wishes to "mention the pan", and "somebody may be hurt" is said of that; the wish can wait and tells of no
 /// danger, its finished words do. Being a small worry holds back a repeat of what they left open and nothing else: the fire is a
-/// warning, and a first word about the air is said at their next pause.
+/// warning, and a first word about the air waits for room as any remark does.
 #[tokio::test]
 async fn a_small_worry_said_for_the_first_time_is_not_held_back() {
     struct Says(&'static str);
@@ -26302,8 +26302,10 @@ async fn a_small_worry_said_for_the_first_time_is_not_held_back() {
         let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
         let by = std::time::Instant::now() + Duration::from_secs(3);
         let decision = mind.talk_by(talk, by, |_| {}).await;
-        assert!(decision.said, "{wish}: {:?}", decision.quiet);
-        assert_eq!(*stage.said_warns.lock().unwrap(), [warns], "{wish}");
+        let quiet = (!warns).then_some(moment::quiet::OTHERS_TALK);
+        assert_eq!(decision.quiet.as_deref(), quiet, "{wish}");
+        let warned = stage.said_warns.lock().unwrap().clone();
+        assert_eq!(warned, vec![true; usize::from(warns)], "{wish}");
     }
 }
 
@@ -27573,8 +27575,8 @@ async fn a_small_worry_from_before_their_words_is_left_out() {
 
 /// Two people talk about a sore back, and "somebody may be hurt" is said of the lamp's "Who is that?" as well. It goes over
 /// their words only if it can't wait either, by the wish or by the finished words, or if these tell of a danger by themselves;
-/// and what can't wait only if somebody may be hurt. Else it is a remark, and the voice waits for a pause. Without an answer it
-/// stays a warning.
+/// and what can't wait only if somebody may be hurt. Else it is a remark like any other: while their talk goes on it waits for
+/// room. Without an answer it stays a warning.
 #[tokio::test]
 async fn only_what_may_hurt_and_cant_wait_goes_over_others_talk() {
     // Of the wish, whether it can't wait and whether somebody may be hurt. Of the finished words: where it can wait, whether they
@@ -27617,12 +27619,52 @@ async fn only_what_may_hurt_and_cant_wait_goes_over_others_talk() {
             !enough || began.elapsed() < Duration::from_secs(5),
             "{what}"
         );
-        assert!(decision.said, "{what}: {:?}", decision.quiet);
-        assert_eq!(*stage.said_warns.lock().unwrap(), [warns], "{what}");
+        // What can't wait is said at a pause of theirs, also where nobody may be hurt.
+        let said = warns || wait == "yes";
+        let quiet = (!said).then_some(moment::quiet::OTHERS_TALK);
+        assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
+        let warned = stage.said_warns.lock().unwrap().clone();
+        assert_eq!(warned, vec![warns; usize::from(said)], "{what}");
         let danger = include_str!("need-danger.md").trim_end();
         let asked = model.asked();
         let asked = asked.iter().filter(|ask| ask.system == danger).count();
         assert_eq!(asked, words.len() / 2, "{what}: of the words alone");
+    }
+}
+
+/// "Who is that?" gets a yes to "may somebody be hurt?" where others talked near it, and is no danger. While their talk goes on it is kept until
+/// there is room; is it over, it is said, as a remark. Where nobody says in time whether it goes on it stays a warning, as with any answer that is missing here.
+#[tokio::test]
+async fn a_worry_goes_into_their_talk_no_more_than_any_remark() {
+    for (goes_on, quiet, warns) in [
+        ("yes", Some(moment::quiet::OTHERS_TALK), false),
+        ("no", None, false),
+        ("", None, true),
+    ] {
+        let says = |word: &str| match word {
+            "" => Turn::says(&[""]).ending(crate::model::End::Hang),
+            word => Turn::says(&[word]),
+        };
+        // Its words, their talk goes on, the wish can wait, somebody may be hurt; the words can wait and tell of no danger.
+        let turns = ["Who is that?", goes_on, "no", "yes", "no", "no"];
+        let turns = turns.iter().map(|word| says(word)).collect();
+        let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        let at = crate::clock::now_us();
+        *room.world.lock().unwrap() = Some(json!({"happened": {"n": 7, "entries": [{
+            "kind": "heard", "n": 7, "at_us": at, "since_us": at, "ref": "h-1.2-3", "to_the_lamp": false,
+            "heard": {"words": "My back is killing me.", "faced": false, "called": {"open": false}}
+        }]}}));
+        let talk = json!({"id": "s-7-1", "what": "ask who that is"});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(1);
+        let decision = mind.talk_by(talk, by, |_| {}).await;
+        assert_eq!(decision.quiet.as_deref(), quiet, "{goes_on:?}");
+        let warned = stage.said_warns.lock().unwrap().clone();
+        assert_eq!(
+            warned,
+            vec![warns; usize::from(quiet.is_none())],
+            "{goes_on:?}"
+        );
     }
 }
 

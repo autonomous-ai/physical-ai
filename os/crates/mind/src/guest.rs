@@ -281,7 +281,7 @@ impl Mind {
 
     /// Somebody may be hurt, as another question has it. Whether that goes over whatever others say to each other: not if it
     /// can wait, as the `wish` has it and the finished `words` where they are others, and the words tell of no danger by
-    /// themselves either. Then it is said at their next pause. That other question is asked of what people said too, and
+    /// themselves either. Then it is a remark like any other. That other question is asked of what people said too, and
     /// somebody's sore back made a warning of "Who is that?": six of fifteen remarks went into the middle of a talk (28 Dec, the
     /// first day among people). Whether it can wait is asked of it too, and a danger that somebody had just named could, 3 times
     /// of 20: with the words alone beside it, none of 60 remarks was a warning, and 19 of those 20 were (28 Dec, #13038).
