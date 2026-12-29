@@ -19,6 +19,7 @@ of what's said, and it stays as it is. Between, or fewer than 40 wishes: another
 import argparse
 import collections
 import datetime
+import re
 
 import what_is_left as left
 import why_it_moved as why
@@ -53,29 +54,46 @@ def reason(one):
     return SPEAKS if signals.get("line") or one["world"].get("someone_talking") is True else ALONE
 
 
+GOES, STAYS, OPEN = BRANCH = ("no longer asked", "asked as before", "not known")
+
+
+def by_the_branch(one):
+    """Whether the piece would still ask it, by its own two conditions and nothing of the rows above (Brain Loop, 29 Dec, 21:18): `waits_for_it`, an answer its voice is at or owes, a hand, a need; and `is_due`, something new, a line for the
+    lamp or what its second look found among it. How somebody sits or turns, and a line said turned its way, are no news with the builds it stands on."""
+    signals = one["world"].get("signals")
+    if not isinstance(signals, dict):
+        return OPEN
+    moment = one["messages"][-1][1]
+    waits = with_it({**one["world"], "conversation_open": False, "facing_lamp": 0}) or signals.get("looking") or signals.get("talk") or left.SAYS[0][1] in moment
+    busy = one["world"].get("room") == "busy"
+    looks = [set(re.findall(r"[a-z]+", words.lower())) & why.differs.SOMEBODY for words in why.DIFFERENT.findall(moment)]
+    found = any(not somebody for somebody in looks) or not busy and any(why.differs.CAME.search(words) for words in why.DIFFERENT.findall(moment))
+    return STAYS if waits or found or left.row(one)[1] - {"faced_line"} else GOES
+
+
 def is_act(one, act):
     return any(does.split(": ", 1)[1].split(" ")[0].split(",")[0].rstrip(".") == act for does in one["does"])
 
 
 def count(found, act):
-    """({row: [asked, wished to move, for the act, wished to speak]}, {how long ago a line was heard: [asked, moves]} of those with nothing new, {why it would be asked all the same or not: [asked, moves, for the act, to speak]} of them)"""
-    out, ago, parted = {name: [0, 0, 0, 0] for name in ROWS}, {name: [0, 0] for _, name in AGO}, {name: [0, 0, 0, 0] for name in REASONS}
+    """Four tables. ({row: [asked, wished to move, for the act, wished to speak]}, {how long ago a line was heard: [asked, moves]} of those with nothing new, {why it would be asked all the same or not: [asked, moves, for the act, to speak]} of them, {by the piece's own conditions: the same four} of all)"""
+    out, ago, parted, branch = {name: [0, 0, 0, 0] for name in ROWS}, {name: [0, 0] for _, name in AGO}, {name: [0, 0, 0, 0] for name in REASONS}, {name: [0, 0, 0, 0] for name in BRANCH}
     for one in found:
         if not one["talk"] or why.ONLY_THINKS in one["messages"][-1][1]:
             continue
         name, moves = row(one), any(kind in MOVES for kind in one["wished"])
-        its = out[name]
-        its[0], its[1], its[2], its[3] = its[0] + 1, its[1] + moves, its[2] + is_act(one, act), its[3] + ("talk" in one["wished"])
+        for its in (out[name], branch[by_the_branch(one)]):
+            its[0], its[1], its[2], its[3] = its[0] + 1, its[1] + moves, its[2] + is_act(one, act), its[3] + ("talk" in one["wished"])
         if name == NOTHING:
             its = parted[reason(one)]
             its[0], its[1], its[2], its[3] = its[0] + 1, its[1] + moves, its[2] + is_act(one, act), its[3] + ("talk" in one["wished"])
             late = of(one["world"], "heard", "spoke_ms_ago")
             its = ago[next(name for most, name in AGO if (late if isinstance(late, (int, float)) else float("inf")) < most or most == float("inf"))]
             its[0], its[1] = its[0] + 1, its[1] + moves
-    return out, ago, parted
+    return out, ago, parted, branch
 
 
-def tell(out, ago, parted, act):
+def tell(out, ago, parted, branch, act):
     print(f"| in an open talk | asked | wished to move | for {act} | wished to speak |\n|---|---:|---:|---:|---:|")
     for name, its in out.items():
         print(f"| {name} | " + " | ".join(map(str, its)) + " |")
@@ -84,6 +102,9 @@ def tell(out, ago, parted, act):
         print(f"| {name} | {its[0]} | {its[1]} |")
     print(f"\n| nothing new, and without the open talk it is | asked | wished to move | for {act} | wished to speak |\n|---|---:|---:|---:|---:|")
     for name, its in parted.items():
+        print(f"| {name} | " + " | ".join(map(str, its)) + " |")
+    print(f"\n| all of them, by the piece's own conditions | asked | wished to move | for {act} | wished to speak |\n|---|---:|---:|---:|---:|")
+    for name, its in branch.items():
         print(f"| {name} | " + " | ".join(map(str, its)) + " |")
     total, idle = sum(its[1] for its in out.values()), parted[ALONE][1] + parted[SPEAKS][1]
     if total and parted[UNKNOWN][1] * 10 > total:
@@ -97,7 +118,7 @@ def test():
     heard = 'Heard since the last moment:\n  - {"called":{"open":true},"text":"so"}\n'
     event = "Events since the last moment:\n  - 0 s ago: laughed\n"
     found = [page(left.SAYS[0][1] + ".\n"), page("", world={"lamp_last_spoke_ms_ago": 0}), page(heard), page(event, "nod"), page(""), page("Events since the last moment:\n  - 0 s ago: facing\n", world={}), page("", talk=False), page(why.ONLY_THINKS)]
-    out, ago, parted = count(found, "listening")
+    out, ago, parted, branch = count(found, "listening")
     assert out == {VOICE: [2, 2, 2, 0], NEWS: [2, 2, 1, 0], OTHERS: [0, 0, 0, 0], AGAIN: [0, 0, 0, 0], NOTHING: [2, 2, 2, 0]}, out
     # Arena's cases: a thirteenth entry puts a line above the twelve; and a second reading has a heading of its own.
     many = lambda head, line: f"{head} since the last moment:\n  (1 earlier, not told)\n" + f"  - 0 s ago: {line}\n" * 12
@@ -109,11 +130,18 @@ def test():
         assert reason(page("", world={"signals": signals, **more})) == why_, signals
     # Arena's twenty and twenty: half with nothing new, and not one that would go.
     held = [page(event)] * 20 + [page("", world={"signals": {"in_need_us": 5}})] * 20
-    out_, ago_, parted_ = count(held, "listening")
+    out_, ago_, parted_, branch_ = count(held, "listening")
+    assert branch_[STAYS][1] == 40 and branch_[GOES][1] == 0
     assert out_[NOTHING][1] == 20 and parted_[ALONE][1] == parted_[SPEAKS][1] == 0
-    tell(out_, ago_, parted_, "listening")
-    tell(out, ago, parted, "listening")
-    tell({VOICE: [9, 9, 3, 0], NEWS: [20, 12, 3, 0], OTHERS: [0, 0, 0, 0], AGAIN: [0, 0, 0, 0], NOTHING: [90, 30, 20, 1]}, ago, {KEEPS: [9, 3, 0, 0], SPEAKS: [40, 17, 9, 0], ALONE: [41, 10, 11, 1], UNKNOWN: [0, 0, 0, 0]}, "listening")
+    tell(out_, ago_, parted_, branch_, "listening")
+    tell(out, ago, parted, branch, "listening")
+    quiet, busy = {"signals": {}}, {"signals": {}, "room": "busy"}
+    differs = lambda words: f'this is different there now: "{words}"\n'
+    for text, world, told in (("", quiet, GOES), (left.SAYS[0][1], quiet, STAYS), (heard, quiet, STAYS), (heard.replace("true", "false"), quiet, GOES), (heard.replace("true", "false"), {"signals": {"head": {"hand": True}}}, STAYS),
+                              ("Events since the last moment:\n  - 0 s ago: faced_line\n", quiet, GOES), (differs("a red box"), busy, STAYS), (differs("the man leans back"), quiet, GOES), (differs("another person has appeared"), busy, GOES),
+                              (differs("another person has appeared"), quiet, STAYS), ("", {}, OPEN)):
+        assert by_the_branch(page(text, world=world)) == told, (text, world, told)
+    tell({VOICE: [9, 9, 3, 0], NEWS: [20, 12, 3, 0], OTHERS: [0, 0, 0, 0], AGAIN: [0, 0, 0, 0], NOTHING: [90, 30, 20, 1]}, ago, {KEEPS: [9, 3, 0, 0], SPEAKS: [40, 17, 9, 0], ALONE: [41, 10, 11, 1], UNKNOWN: [0, 0, 0, 0]}, branch, "listening")
     print("ok")
 
 
