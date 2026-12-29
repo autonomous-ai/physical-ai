@@ -936,6 +936,83 @@ fn invalid_text_says_why_before_a_set_reaches_the_store() {
     assert!(script.finish().is_empty());
 }
 
+/// As they say it: "on Friday at noon", and "make it Monday". A day that can't be read is told as that, with what a day may
+/// be: the talk's model had asked for the same eight times (30 Dec).
+#[test]
+fn a_reminder_is_set_for_a_weekday_and_moved_to_one() {
+    let schedule = Schedule::new();
+    let actions = schedule.actions();
+    let due = |told: &Value| told["result"]["local"].as_str().unwrap()[..16].to_owned();
+    // It is Wednesday, 14 October.
+    let set = actions.call(
+        "set_reminder",
+        json!({"text":"Buy flowers","time":"12:00","day":"friday"}),
+    );
+    assert_eq!(due(&set), "2026-10-16T12:00", "{set}");
+    let moved = actions.call(
+        "move_reminder",
+        json!({"text":"buy flowers","time":"10:00","day":"monday"}),
+    );
+    assert_eq!(due(&moved), "2026-10-19T10:00", "{moved}");
+    for (name, day) in [
+        ("set_reminder", "2026-02-29"),
+        ("set_reminder", "in three days"),
+        ("move_reminder", "someday"),
+    ] {
+        let args = json!({"text":"Buy flowers","time":"12:00","day":day});
+        let told = actions.app(name, args);
+        assert_eq!(told["code"], "bad_day", "{day}: {told}");
+        let why = told["error"].as_str().unwrap();
+        assert!(why.contains("a weekday as in friday"), "{why}");
+    }
+    let list = actions.call("list_reminders", json!({}));
+    assert_eq!(texts(&list), ["Buy flowers"], "{list}");
+}
+
+/// "Move it to Friday" of one that comes every Monday: it comes on Fridays then, and is told so. One that comes every day has
+/// no weekday, and nobody hears that it was moved.
+#[test]
+fn a_weekly_reminder_moved_to_a_weekday_comes_on_that_one() {
+    let schedule = Schedule::new();
+    let actions = schedule.actions();
+    let due = |told: &Value| told["result"]["local"].as_str().unwrap()[..16].to_owned();
+    // It is Wednesday, 14 October.
+    let set = json!({"text":"Bins","time":"09:00","every":"weekly","weekday":"monday"});
+    let set = actions.call("repeat_reminder", set);
+    assert_eq!(due(&set), "2026-10-19T09:00", "{set}");
+    // Without a weekday in it, a move changes the time alone.
+    for (day, time, comes) in [
+        ("friday", "10:00", "2026-10-16T10:00"),
+        ("next", "11:00", "2026-10-16T11:00"),
+    ] {
+        let moved = actions.call(
+            "move_reminder",
+            json!({"text":"bins","time":time,"day":day}),
+        );
+        assert_eq!(moved["result"]["moved"], true, "{day}: {moved}");
+        assert_eq!(moved["result"]["weekday"], "friday", "{day}: {moved}");
+        assert_eq!(due(&moved), comes, "{day}: {moved}");
+    }
+    let list = actions.call("list_reminders", json!({}));
+    assert_eq!(texts(&list), ["Bins"], "{list}");
+    assert_eq!(list["result"]["items"][0]["repeat"]["weekday"], "friday");
+
+    let daily = json!({"text":"Water","time":"09:00","every":"daily"});
+    let daily = actions.call("repeat_reminder", daily);
+    let told = actions.call(
+        "move_reminder",
+        json!({"text":"water","time":"10:00","day":"friday"}),
+    );
+    assert_eq!(told["result"]["moved"], false, "{told}");
+    let next = told["result"]["next"].as_str().unwrap();
+    assert!(next.contains("comes every day"), "{next}");
+    let list = actions.call("list_reminders", json!({}));
+    let ids: Vec<_> = (list["result"]["items"].as_array().unwrap().iter())
+        .map(|item| item["id"].clone())
+        .collect();
+    assert!(ids.contains(&daily["result"]["id"]), "{list}");
+}
+
 #[test]
 fn malformed_arguments_and_unknown_fields_never_reach_the_store() {
     let script = Script::new(vec![]);
@@ -949,14 +1026,6 @@ fn malformed_arguments_and_unknown_fields_never_reach_the_store() {
         ("set_reminder", json!({"text":"x","time":"24:00"})),
         ("set_reminder", json!({"text":"x","time":"9:00"})),
         ("set_reminder", json!({"text":"x","time":"12:60"})),
-        (
-            "set_reminder",
-            json!({"text":"x","time":"12:00","day":"2026-02-29"}),
-        ),
-        (
-            "set_reminder",
-            json!({"text":"x","time":"12:00","day":"Friday"}),
-        ),
         (
             "set_reminder",
             json!({"text":"x","time":"12:00","zone":"+07:00"}),
