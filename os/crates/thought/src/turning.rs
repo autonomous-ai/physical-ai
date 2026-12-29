@@ -1,7 +1,8 @@
 //! Whether its head is still on the way to where it wished to look, so that the thought behind a look has seen what is there. The next one
 //! began in the very moment the last had wished: behind a look it had seen the place in 20 of 147, behind an act in 49 of 366 (29 Dec, #13165).
 //!
-//! It asks "do I stand?" and not "am I there?": a head that is held, or has nowhere to turn, stands too.
+//! It asks "do I stand?" and not "am I there?": a head that is held, or has nowhere to turn, stands too. That the body says, by how fast the
+//! camera's aim turns: two pictures in a row within a slow turn look alike, and by them the wait was over on the way in 20 to 51 of 100.
 use crate::describe::{SAME_PLACE, same_place};
 use crate::stream::{Frame, View};
 use pai_bus::{Bus, Subscriber, Writer};
@@ -30,10 +31,12 @@ pub fn sent(bus: &Bus, name: &str) -> std::io::Result<Subscriber> {
 struct Way {
     /// When it was found, and then when the head was sent.
     since_us: u64,
-    /// How the lamp stood then, if it has to turn for the thing: the arm begins a little after it is sent, and two pictures may still show the
+    /// How the lamp stood then, if it has to turn for the thing: the arm begins a little after it is sent, and a picture may still show the
     /// old place. None where the thing lies in the middle already, and once a picture shows that it has left.
     leaves: Option<Pose>,
     sent: bool,
+    /// Since when the head is free to go there: an act of its own has it first.
+    free_us: u64,
     /// How often in a row it was told since that the head is sent to no thing. The first may have been said before `pai-attention` knew.
     to_none: u8,
 }
@@ -49,8 +52,10 @@ pub(crate) struct Turning {
     look: Option<u32>,
     /// Whether anybody ever said where the head is sent.
     hears: bool,
-    /// The two newest pictures: when each was taken, and how the lamp stood.
-    seen: [Option<(u64, Option<Pose>)>; 2],
+    /// The newest picture: when it was taken, and how the lamp stood.
+    seen: Option<(u64, Option<Pose>)>,
+    /// Since when the body says that the camera's aim doesn't turn.
+    still_us: Option<u64>,
 }
 
 impl Turning {
@@ -77,9 +82,10 @@ impl Turning {
     /// It knows where the thing is that it had just named: `at` in its picture. The head is about to be sent there, or it isn't.
     pub fn found(&mut self, at: Place, now_us: u64) {
         let off = (at.x - 0.5).abs().max((at.y - 0.5).abs());
-        let stands = self.seen[1].and_then(|(_, pose)| pose);
+        let stands = self.seen.and_then(|(_, pose)| pose);
         self.way = Some(Way {
             since_us: now_us,
+            free_us: now_us,
             leaves: stands.filter(|_| off > SAME_PLACE),
             sent: false,
             to_none: 0,
@@ -117,7 +123,7 @@ impl Turning {
             let Some(way) = &mut self.way else { continue };
             match look {
                 Some(_) if another && !way.sent => {
-                    (way.since_us, way.sent) = (now_us, true);
+                    (way.since_us, way.free_us, way.sent) = (now_us, now_us, true);
                 }
                 // Somebody's face or a call has the head now, or had it all along.
                 None if way.sent || way.to_none > 0 && *said_us > way.since_us => {
@@ -129,24 +135,35 @@ impl Turning {
                 Some(_) => way.to_none = 0,
             }
         }
+        match view.turning {
+            Some((_, true)) => self.still_us = None,
+            Some((at_us, false)) => {
+                self.still_us.get_or_insert(at_us);
+            }
+            // With no body heard nobody can tell when it stands.
+            None => (self.still_us, self.way) = (None, None),
+        }
+        if let Some(way) = self.way.as_mut().filter(|_| !self.acts.is_empty()) {
+            way.free_us = now_us;
+        }
         for frame in frames {
-            self.seen = [self.seen[1], Some((frame.at_us, frame.pose))];
+            self.seen = Some((frame.at_us, frame.pose));
             if let Some(way) = &mut self.way {
                 way.leaves = (way.leaves).filter(|stood| same_place(Some(*stood), frame.pose));
             }
-            self.stands(now_us);
         }
-        self.stands(now_us);
+        self.shows(now_us);
     }
 
-    /// Ends what the pictures have shown.
-    fn stands(&mut self, now_us: u64) {
-        let [before, newest] = self.seen;
-        if let (Some(way), Some(before), Some(newest)) = (&self.way, before, newest) {
+    /// Ends what the newest picture shows.
+    fn shows(&mut self, now_us: u64) {
+        let newest = self.seen;
+        if let (Some(way), Some(still_us), Some((taken_us, _))) = (&self.way, self.still_us, newest)
+        {
             // A head that is held never leaves: no longer than the body is given to settle.
             let left =
-                way.leaves.is_none() || now_us.saturating_sub(way.since_us) >= SETTLE_AT_MOST_US;
-            if left && before.0 > way.since_us && same_place(before.1, newest.1) {
+                way.leaves.is_none() || now_us.saturating_sub(way.free_us) >= SETTLE_AT_MOST_US;
+            if left && taken_us > way.since_us && taken_us >= still_us {
                 self.way = None;
             }
         }

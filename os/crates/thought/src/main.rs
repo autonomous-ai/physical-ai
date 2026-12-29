@@ -6,6 +6,8 @@ use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_ipc::day_record::DayRecord;
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_mind::{door, route};
+use pai_msgs::JointState;
+use pai_msgs::head_settle::{Head, head_by};
 use pai_msgs::memory_moment;
 use pai_msgs::{
     ActProgress, ActRequest, ActSort, ActStatus, Actor, CallVerdict, HearingLine, MemoryPages,
@@ -827,6 +829,14 @@ fn view(bus: &Bus, known: &mut Known) -> View {
         view.now.chosen(&act);
         view.now.waits(&act);
     }
+    view.turning = (bus.latest(JointState::TOPIC).ok().flatten())
+        .filter(|said| !said.expired)
+        .and_then(|said| Some((said.header.at_us, said.parse::<JointState>().ok()?)))
+        .and_then(|(at_us, joints)| match head_by(&joints, true) {
+            Head::Moving => Some((at_us, true)),
+            Head::Stopped(_) => Some((at_us, false)),
+            Head::Still(_) | Head::Absent => None,
+        });
     // Said each second: one that has stopped is no `pai-tasks` to wait for.
     let heard = |said: &Message| {
         let ago_us = pai_mind::clock::now_us().saturating_sub(said.header.at_us);

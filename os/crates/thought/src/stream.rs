@@ -528,6 +528,9 @@ pub struct View {
     pub voice: Option<(u64, Vec<String>)>,
     /// The same of the head.
     pub head: Option<(u64, Vec<String>)>,
+    /// Whether the camera's aim turns, and when the body said so (`body/joint_states`, [`pai_msgs::head_settle::head_by`]). None while no
+    /// body is heard, or it doesn't say how fast it turns.
+    pub turning: Option<(u64, bool)>,
     /// The talk its voice is in now (`world/state`'s `signals.talk`, contract 0.162).
     pub talk: Option<Talk>,
     /// Somebody here is in need, since when (`signals.in_need_us`, contract 0.339).
@@ -596,9 +599,12 @@ impl View {
     /// Whether anybody waits for what it does next: a talk with it, an answer that it owes, a hand on it, or somebody in need. A face that
     /// is turned to it isn't that by itself: whoever works at its desk has theirs its way all day (29 Dec, #13122).
     pub fn waits_for_it(&self) -> bool {
-        self.conversation_open
-            || self.talk.is_some()
-            || !self.owes.is_empty()
+        self.conversation_open || self.talk.is_some() || self.needs_it_now()
+    }
+
+    /// The same but for an open talk by itself: there a line begins a thought as it comes, and the clock's has nobody behind it.
+    fn needs_it_now(&self) -> bool {
+        !self.owes.is_empty()
             || self.now.hand.is_some()
             || self.world["signals"]["head"]["hand"] == true
             || self.in_need_us.is_some()
@@ -693,6 +699,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         works: None,
         voice: None,
         head: None,
+        turning: None,
         talk: Talk::of(state),
         in_need_us: state["signals"]["in_need_us"].as_u64(),
         owes: Owed::of(state),
@@ -6426,7 +6433,7 @@ impl Stream {
         out
     }
 
-    /// Whether the clock's next thought waits until a picture shows where its head turned to by its own wish. Not while somebody waits for it or
+    /// Whether the clock's next thought waits until a picture shows where its head turned to by its own wish. Not while somebody needs it now or
     /// something new is there to weigh, nor where no picture can be had: then it thinks on with what it has.
     fn waits_to_see(&self, view: &View, now_us: u64) -> bool {
         let pictures = self.sees()
@@ -6434,7 +6441,7 @@ impl Stream {
             && self.wants_picture(now_us)
             && view.now.eyes_shut.is_none();
         let asks_where = self.names_anew && self.finding.is_some();
-        let nothing_new = !view.waits_for_it() && !self.weigh.is_due();
+        let nothing_new = !view.needs_it_now() && !self.weigh.is_due();
         pictures && nothing_new && (asks_where || self.turning.is_away())
     }
 

@@ -897,12 +897,15 @@ began in the very moment the last one had wished for a look, so it was shown the
 
 - behind an act of its own that takes the head (`look`, `act`): from the wish, or from when it goes out early, to the first picture from after its end, whichever
   end that is. One that `act/now` no longer names is over as well
-- behind a thing it has **newly** named: until "where is it?" is answered, and then until the head has been sent there and two pictures in a row show one place.
-  The arm begins a little after it is sent, so that counts only once a picture shows that it has left, or where the thing was in the middle already. An
-  arm that is held never leaves: then it is given what the body is given to settle (`head_settle::SETTLE_AT_MOST_US`). The head sent to no thing, for a face or a call, ends it
+- behind a thing it has **newly** named: until "where is it?" is answered, and then until the head has been sent there and a picture is there from after the
+  body said that the camera's aim stands (`body/joint_states`, `head_settle::head_by`). The arm begins a little after it is sent, so that counts only once a picture shows that it
+  has left, or where the thing was in the middle already. An arm that is held never leaves: then it is given what the body is given to settle
+  (`head_settle::SETTLE_AT_MOST_US`), from when no act of its own has the head. The head sent to no thing, for a face or a call, ends it. *By pictures alone, two in a row that stand,
+  it was over on the way in 20 to 51 of 100 of a day's turns (29 Dec)*
 
-It never waits for a picture that can't come: with the eyes shut, while pictures rest, after a look at the camera that failed, with no `pai-act` heard, or with nobody who sends the
-head. And nothing waits that somebody waits for: whatever begins a thought begins it at once, and so does something new to weigh. What people say to each other
+It never waits for a picture that can't come: with the eyes shut, while pictures rest, after a look at the camera that failed, with no `pai-act` heard, no body heard, or nobody who sends the
+head. And nothing waits that somebody needs now, with a hand on the lamp, in need or owed an answer: whatever begins a thought begins it at once, and so does something new to weigh. In an open talk it waits as anywhere
+else: what is said there begins a thought as it comes. What people say to each other
 begins none by itself, and goes with the next one, as ever. *Not in it:* a thing it goes on looking at and that has been moved.
 
 **Sent to sleep, it doesn't think on by the clock** (`Stream::rests`, the PM's on #13006, 27 Dec). With its eyes and ears shut

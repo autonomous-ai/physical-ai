@@ -14287,6 +14287,7 @@ async fn turns_in_which_it_thinks(
 ) -> Vec<u64> {
     let quiet = "thought: a quiet room\nactions:\n";
     let first = match line.strip_prefix("attending") {
+        Some(_) if line.contains("actions:") => format!("thought: x\n{line}"),
         Some(_) => format!("thought: x\n{line}\nactions:\n"),
         None => format!("thought: x\nactions:\n- {line}\n"),
     };
@@ -14305,6 +14306,7 @@ async fn turns_in_which_it_thinks(
             view: awake(),
         };
         now.view.head = Some((now_us, Vec::from_iter(act.clone())));
+        now.view.turning = Some((now_us, false));
         now.fresh.sent = vec![(now_us - 100_000, None)];
         at(turn, act.as_deref(), &mut now);
         let before = model.records.lock().unwrap().len();
@@ -14408,7 +14410,7 @@ async fn nothing_that_happens_waits_for_its_head() {
         ("something to look at", |now| {
             now.fresh.events = vec!["a loud noise".into()];
         }),
-        ("a talk", |now| now.view.conversation_open = true),
+        ("somebody in need", |now| now.view.in_need_us = Some(1)),
         ("eyes shut", |now| {
             now.view.now.eyes_shut = Some(pai_msgs::EyesShut {
                 why: pai_msgs::EyesShutBy::Desk,
@@ -14435,29 +14437,45 @@ async fn nothing_that_happens_waits_for_its_head() {
 async fn the_thought_behind_a_thing_it_named_has_seen_it() {
     let (aside, middle) = (r#"{"x": 900, "y": 500}"#, r#"{"x": 520, "y": 500}"#);
     let named = "attending: thing, the mug";
-    let sent = |now: &mut Turn500, turn: u64, yaw: f64, to: Option<u32>| {
+    // Asked at turn 2 and known at 3.
+    let sent = |now: &mut Turn500, turn: u64, yaw: f64, turns: bool, to: bool| {
         now.fresh = seen_at(turn * 500_000, yaw);
-        now.fresh.sent = vec![(turn * 500_000 - 100_000, to)];
+        now.fresh.sent = vec![(turn * 500_000 - 100_000, to.then_some(7))];
+        now.view.turning = Some((turn * 500_000, turns));
     };
-    // Asked at turn 2, known at 3, sent there at 4. The arm begins at 6, though the pictures of 5 and 6 stand at one place. It stands from 8 on.
+    // Sent at 4, the arm begins at 6 and stands at 8: the first picture from after that is there at 9.
     let began = turns_in_which_it_thinks(named, &[aside], 11, |turn, _, now| {
         let yaw = 0.2 * (turn.clamp(5, 8) - 5) as f64;
-        sent(now, turn, yaw, (turn >= 4).then_some(7));
+        sent(now, turn, yaw, (6..8).contains(&turn), turn >= 4);
     })
     .await;
     assert_eq!(began, [1, 9, 10, 11]);
-    // It has it in the middle already: no turn comes.
-    let began = turns_in_which_it_thinks(named, &[middle], 8, |turn, _, now| {
-        sent(now, turn, 0.0, (turn >= 4).then_some(7));
+    // So slow a turn that two pictures within it look alike: it has left at 7, and stands at 10.
+    let began = turns_in_which_it_thinks(named, &[aside], 12, |turn, _, now| {
+        let yaw = 0.06 * (turn.clamp(5, 10) - 5) as f64;
+        sent(now, turn, yaw, (6..10).contains(&turn), turn >= 4);
     })
     .await;
-    assert_eq!(began, [1, 6, 7, 8]);
+    assert_eq!(began, [1, 11, 12]);
+    // It has it in the middle already: no turn comes.
+    let began = turns_in_which_it_thinks(named, &[middle], 7, |turn, _, now| {
+        sent(now, turn, 0.0, false, turn >= 4);
+    })
+    .await;
+    assert_eq!(began, [1, 5, 6, 7]);
     // The arm is held: it never leaves, and is given what the body is given to settle.
     let began = turns_in_which_it_thinks(named, &[aside], 9, |turn, _, now| {
-        sent(now, turn, 0.0, (turn >= 4).then_some(7));
+        sent(now, turn, 0.0, false, turn >= 4);
     })
     .await;
     assert_eq!(began, [1, 8, 9]);
+    // As that is over it is just turning, at last (Arena): it waits until it stands.
+    let began = turns_in_which_it_thinks(named, &[aside], 12, |turn, _, now| {
+        let yaw = 0.05 * (turn.clamp(7, 10) - 7) as f64;
+        sent(now, turn, yaw, (8..10).contains(&turn), turn >= 4);
+    })
+    .await;
+    assert_eq!(began, [1, 11, 12]);
     // It isn't in the picture: there is nowhere to go.
     let nowhere = r#"{"x": null, "y": null}"#;
     let began = turns_in_which_it_thinks(named, &[nowhere], 5, |_, _, _| {}).await;
@@ -14469,7 +14487,8 @@ async fn the_thought_behind_a_thing_it_named_has_seen_it() {
                 now,
                 turn,
                 0.2 * turn as f64,
-                (4..until).contains(&turn).then_some(7),
+                true,
+                (4..until).contains(&turn),
             );
         })
         .await;
@@ -14478,14 +14497,63 @@ async fn the_thought_behind_a_thing_it_named_has_seen_it() {
     // Found at 3, with an aim from before that; one more to no thing, as `pai-attention` doesn't know yet; then it is sent (Bus).
     let began = turns_in_which_it_thinks(named, &[aside], 10, |turn, _, now| {
         let yaw = 0.2 * (turn.clamp(5, 7) - 5) as f64;
-        sent(now, turn, yaw, (turn >= 5).then_some(7));
+        sent(now, turn, yaw, turn == 6, turn >= 5);
     })
     .await;
     assert_eq!(began, [1, 8, 9, 10]);
-    // Nobody sends the head at all.
+    // Nobody sends the head at all, or no body is heard.
     let began =
         turns_in_which_it_thinks(named, &[aside], 3, |_, _, now| now.fresh.sent.clear()).await;
     assert_eq!(began, [1, 2, 3]);
+    let began =
+        turns_in_which_it_thinks(named, &[aside], 4, |_, _, now| now.view.turning = None).await;
+    assert_eq!(began, [1, 3, 4]);
+}
+
+/// It names a thing and wishes for an act in one breath: the act has the head first, and only once that is over the time runs in which the
+/// arm may leave for the thing.
+#[tokio::test]
+async fn a_thing_it_named_waits_for_the_act_before_it() {
+    let both = "attending: thing, the mug\nactions:\n- act: scanning\n";
+    let began =
+        turns_in_which_it_thinks(both, &[r#"{"x": 900, "y": 500}"#], 16, |turn, act, now| {
+            now.fresh.sent = vec![(turn * 500_000 - 100_000, (turn >= 4).then_some(7))];
+            if turn == 10 {
+                now.fresh.did = ended(act.unwrap(), 4_900_000, "did");
+            }
+            if turn >= 10 {
+                now.view.head = Some((turn * 500_000, vec![]));
+            }
+            // The arm begins at 12 and stands at 14.
+            let yaw = 0.2 * (turn.clamp(11, 14) - 11) as f64;
+            now.fresh.frames = seen_at(turn * 500_000, yaw).frames;
+            now.view.turning = Some((turn * 500_000, (12..14).contains(&turn)));
+        })
+        .await;
+    assert_eq!(began, [1, 15, 16]);
+}
+
+/// In an open talk it waits as well: "look at this" turns the head, and the clock's next thought told what had been there before. What
+/// somebody says to it under the turn begins one at once (Reviewer 5 on #13165).
+#[tokio::test]
+async fn in_a_talk_it_waits_until_it_has_seen_too() {
+    for (says, begins) in [(false, 9), (true, 5)] {
+        let began = turns_in_which_it_thinks("look: desk", &[], 9, |turn, act, now| {
+            now.view.conversation_open = true;
+            if turn == 5 && says {
+                let called = json!({"open": true, "why": "for_me"});
+                now.fresh.called = vec![("l-1".into(), serde_json::from_value(called).unwrap())];
+            }
+            if turn == 8 {
+                now.fresh.did = ended(act.unwrap(), 3_950_000, "did");
+            }
+            if turn >= 8 {
+                now.view.head = Some((turn * 500_000, vec![]));
+            }
+        })
+        .await;
+        assert_eq!(began[..2], [1, begins], "{says}");
+    }
 }
 
 /// A thing it goes on looking at is sent for by a new number with each newer picture: that is no other place, and holds nothing up (Bus on #13165).
