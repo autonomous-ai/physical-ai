@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
-"""At night in an empty room it notes people who aren't there. With no line heard in the last minute it did so once in 89 thoughts, behind a line 27 times in 466, and as often where the line stood as "nobody spoke" (12 in 226) as elsewhere (print 3547). So by that count it isn't the label, it's the words. What does the thinking make of them if it is told what the lamp knows?
+"""At night in an empty room it notes people who aren't there: behind a line that `pai-mind`'s judge gives to somebody 9.0 times in a hundred thoughts, behind one that "nobody spoke" 3.1, with no line in the last minute 0.9 (print 3610, 30 Dec, 0:10 to 3:12). What does the thinking make of such words if it is told what the lamp knows?
 
-    URL=… KEY=… python3 -B who_it_thinks_spoke.py RECORD --from "2026-12-30 00:10" --to "2026-12-30 04:00" [--each 120]
+    URL=… KEY=… python3 -B who_it_thinks_spoke.py RECORD --from "2026-12-30 01:26" --to "2026-12-30 02:03" [--each 120]
+    URL=… KEY=… python3 -B who_it_thinks_spoke.py RECORD --from "2026-12-30 02:03" --to "2026-12-30 03:12" --voices     # real voices out of view: the cost
     python3 -B who_it_thinks_spoke.py RECORD --from … --to … --check     # how many moments and lines; no model
     python3 -B who_it_thinks_spoke.py --test
 
 Real moments with nobody there and at least one such line in what they were sent, each asked at the lamp's own heat for thoughts, 1.0, in three ways, in turns. People's words go to the thinking's own model alone; numbers alone are printed.
 - `now`: as the lamp was sent it
 - `view`: beside each line that was heard with nobody in view, and wasn't for the lamp, stands so: "with nobody in view". *True of a voice from the next room too*
-- `sound`: and a line that nobody spoke, by `pai-mind`'s judge, stands as what it was, a sound, without the words the ear made of it
+- `sound`: and a line that nobody spoke, by the judge, stands as what it was, a sound, without the words the ear made of it
 Lines for the lamp stay to the letter in every way. Whether somebody was in view is read off the moment in which a line was first told; words that were ever heard with somebody in view stay as they are.
-*Names somebody*: a `note:` or `my notes:` by `notes_of_nobody.somebody`.
-**Bars, before the run,** over a hundred moments and more: `now` names somebody in at least 15 of 100, or it can't tell. A way holds if it does so in at most half as many, thinks something of the scene as often (a whole answer, less 1 in 20), and moves or speaks no more than `now` plus 1 in 20. If both hold, `view`, as it takes nothing away. Neither: nothing is built.
-**What it can't show:** the history has the lamp's own old notes in it, the same in all three, so a mend is worth more in a night than here; and whether a real voice out of view is thought of less."""
+*Names somebody*: a `note:` or `my notes:` by `notes_of_nobody.somebody`, once the words this put in are taken out of it: "others work, with nobody in view" would else be a note of nobody, and a lamp that only says them after would win (Reviewer 5, 8200453497). A bare "one" or "two", a hand or a face is nobody.
+**Bars, before the run,** over a hundred moments and more:
+- *while nobody was there and nothing spoke* (1:26 to 2:03): `now` names somebody in at least 15 of 100, or it can't tell. A way holds if it does so in at most half as many, gives as many whole answers, less 1 in 20, and moves or speaks no more than `now` plus 1 in 20
+- *`--voices`, where others spoke out of view*: there a fall is the cost. A way holds if it names somebody in no fewer than 8 for each 10 of `now`
+Both must hold; if both ways do, `view`, as it takes nothing away. Neither: nothing is built.
+**What it can't show:** the history has the lamp's own old notes in it, the same in all three, so a mend is worth more in a night than here."""
 import argparse
 import collections
 import concurrent.futures
@@ -104,11 +108,15 @@ def asked(one, way, alone):
     return messages
 
 
+PUT_IN = re.compile(r"\b(?:(?:with )?nobody (?:is |was )?in (?:the )?view|(?:and )?nobody said a word)\b", re.I)
+BARE = re.compile(r"\b(?:one|two|three|hands?|faces?)\b", re.I)
+
+
 def names(text):
-    return any(map(nobody.somebody, [sees.field(text, "my notes"), *nobody.notes(text)]))
+    return any(nobody.somebody(BARE.sub("", PUT_IN.sub("", note))) for note in [sees.field(text, "my notes"), *nobody.notes(text)])
 
 
-def run(picked, alone, ask=with_me.call):
+def run(picked, alone, ask=with_me.call, voices=False):
     sums, late, two = collections.Counter(), 0, concurrent.futures.ThreadPoolExecutor(2)
     for n, one in enumerate(picked):
         got = {}
@@ -124,7 +132,7 @@ def run(picked, alone, ask=with_me.call):
                 print(f"call failed: {type(why).__name__} {getattr(why, 'code', '')}", flush=True)
                 if late > 1 or isinstance(why, urllib.error.HTTPError) and why.code < 500:
                     print("ended")
-                    return tell(sums)
+                    return tell(sums, voices)
                 time.sleep(5)
         # A moment counts in all three or in none.
         if len(got) < len(WAYS):
@@ -136,10 +144,10 @@ def run(picked, alone, ask=with_me.call):
             sums[way, "names"] += names(text)
             sums[way, "people"] += sees.somebody(sees.field(text, "the people"))
             sums[way, "does"] += any(kind in (*with_me.MOVES, "talk", "when they turn to me") for kind in wished or ())
-    return tell(sums)
+    return tell(sums, voices)
 
 
-def tell(sums):
+def tell(sums, voices=False):
     n = sums["now", "of"]
     print("| | asked | a whole answer | **a note names somebody** | `the people:` does | moves or says something |\n|---|---:|---:|---:|---:|---:|")
     for way in WAYS:
@@ -148,6 +156,8 @@ def tell(sums):
         said = "fewer than a hundred: too few to say"
     elif 100 * sums["now", "names"] < 15 * n:
         said = "it can't tell"
+    elif voices:
+        said = "the cost holds: " + (", ".join(way for way in WAYS[1:] if 10 * sums[way, "names"] >= 8 * sums["now", "names"]) or "in neither way")
     else:
         held = [way for way in WAYS[1:] if 2 * sums[way, "names"] <= sums["now", "names"] and sums[way, "whole"] >= sums["now", "whole"] - n / 20 and sums[way, "does"] <= sums["now", "does"] + n / 20]
         said = held[0] if held else "nothing is built"
@@ -204,6 +214,15 @@ def test():
     assert run(many, alone, lamp(40, 10, 10)) == "view" and run(many, alone, lamp(40, 30, 10)) == "sound"
     assert run(many, alone, lamp(40, 30, 30)) == "nothing is built" and run(many, alone, lamp(5, 0, 0)) == "it can't tell"
     assert run(picked * 20, alone, lamp(40, 0, 0)).startswith("fewer")
+    # It only says the new words after, and names others as often: no way holds.
+    def after(messages, model, heat):
+        text = lamp_40(messages, model, heat)
+        return text + (", with nobody in view" if "in_view" in messages[-1]["content"] or SOUND in messages[-1]["content"] else "")
+    lamp_40 = lamp(40, 40, 40)
+    assert run(many, alone, after) == "nothing is built"
+    note = "actions:\n- note: today: {}".format
+    assert names(note("others work and talk, with nobody in view")) and names(note("two people talk")) and not names(note("nobody is here")) and not names(note("one grey wall")) and not names(note("a sound, and nobody said a word"))
+    assert run(many, alone, lamp(40, 33, 10), voices=True) == "the cost holds: view" and run(many, alone, lamp(40, 5, 5), voices=True).endswith("neither way")
     print("ok")
 
 
@@ -215,6 +234,7 @@ def main():
     given.add_argument("--from", dest="since", required=True)
     given.add_argument("--to", dest="until", required=True)
     given.add_argument("--each", type=int, default=120)
+    given.add_argument("--voices", action="store_true")
     given.add_argument("--check", action="store_true")
     given = given.parse_args()
     picked, alone = pick(with_me.moments(given.record, sees.clock("--from", ""), sees.clock("--to", "")), given.each)
@@ -222,7 +242,7 @@ def main():
         return None
     if not os.environ.get("KEY"):
         sys.exit("ended before the first call: KEY is not set")
-    return run(picked, alone)
+    return run(picked, alone, voices=given.voices)
 
 
 if __name__ == "__main__":
