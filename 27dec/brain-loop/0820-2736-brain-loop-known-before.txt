@@ -1,0 +1,8 @@
+| | asks | tokens in | known from before, each | more than half known | first word, s | the whole, s |
+|---|---:|---:|---|---:|---:|---:|
+| words | 6 | 9101 | not told not told not told not told not told not told | 0 | 0.57 | 0.97 |
+| one | 6 | 9578 | 0 0 0 0 0 0 | 0 | 1.03 | 1.46 |
+| ten | 6 | 10316 | 0 0 0 0 0 0 | 0 | 1.28 | 1.67 |
+| apart | 6 | 10321 | 0 0 0 0 0 0 | 0 | 1.27 | 2.41 |
+| first | 6 | 9578 | 0 0 0 0 0 0 | 0 | 1.06 | 1.65 |
+| after | 6 | 9101 | not told not told not told not told not told not told | 0 | 0.67 | 1.00 |
