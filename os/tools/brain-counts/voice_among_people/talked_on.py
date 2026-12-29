@@ -3,12 +3,14 @@
 
     python3 -B -I talked_on.py [--from HH:MM] [--to HH:MM] RUN...
 
-RUN as voice_among_people.py reads it, with act/progress, call/verdict, hearing/line, hearing/turn, mind/decision, speaker/played, voice/saying. The answers are those of `by_kind.py` with "talked
+RUN as voice_among_people.py reads it, with act/progress, call/pause, call/verdict, hearing/line, hearing/turn, mind/decision, speaker/played, voice/saying. The answers are those of `by_kind.py` with "talked
 on over whoever spoke to it"; the line is each that began over them and was judged to be for the lamp. For each it prints when the voice stood still and went on, against the line's beginning, and
-the last thing told of that line before it went on. Clocks, seconds and states: no word, no name.
+what stood of that line as it went on. "Not for you" and "no word" stand until the opposite is told: that somebody goes on speaking takes back neither (`desk.rs`, `to_others` and `wordless`), so the
+last thing told isn't always the reason. Silent is where no piece of it was played: its own soft moment between two words is none, nor is a piece the record lost (`silence()` in
+`by_kind.py`). And what is told less than REACH before its sound can't have let it go on any more, as the sound was on its way by then. Clocks, seconds and states: no word, no name.
 
   never silent        it sounded on for half a second and more behind the line's beginning, without a silence of 0.1 s
-  "not for you"       a verdict said that the line isn't for the lamp, and in the end it was
+  "not for you"       a verdict, or the mind's word at a pause (`call/pause`), said that the line isn't for the lamp, and in the end it was
   "no word"           the ear said that there's no word in it, and in the end there were
   it had ended        the line was told as over, so whoever spoke had made a pause as long as an end
   a pause             the last told was a pause: nobody had said more, and it went on all the same
@@ -22,7 +24,25 @@ spec = importlib.util.spec_from_file_location("by_kind", os.path.join(HERE, "by_
 K = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(K)
 V = K.V
-STILL = 100_000
+# From "not for you" to its sound it was 0.09 s twice in the first print, so what lets it go on can be told as late as that; a step of the voice and the card's own 40 ms are the least.
+STILL, REACH = 100_000, 50_000
+V.TOPICS = (*V.TOPICS, "call/pause")
+
+
+def stands(told):
+    """Which of what was told of a line let the voice go on: the newest of "not for you" and "no word" that nothing has taken back, else the last told."""
+    kept, last = {}, None
+    for when, what, state in sorted(told, key=lambda event: event[0]):
+        if what in ('"not for you"', '"no word"'):
+            kept.pop(what, None)
+            kept[what] = when
+        elif state in ("judged for it", "at a pause: for it"):
+            kept.pop('"not for you"', None)
+        elif what == "a word":
+            kept.pop('"no word"', None)
+            continue
+        last = what
+    return list(kept)[-1] if kept else last or "nothing"
 
 
 def talked_on(told):
@@ -39,11 +59,16 @@ def talked_on(told):
     # What was told of each line, by when it was told and not by since when it was so: the voice can go by nothing earlier.
     events = collections.defaultdict(list)
     for at, body in of["hearing/turn"]:
+        if body.get("words") is True:
+            events[body["line"]].append((lamp(at), "a word", "with words"))
         what = '"no word"' if body.get("words") is False else {"ended": "it had ended", "pausing": "a pause"}.get(body["state"])
         events[body["line"]].append((lamp(at), what, body["state"]))
     for at, body in of["call/verdict"]:
         if body.get("line"):
             events[body["line"]].append((body.get("at_us") or lamp(at), None if body["called"]["open"] else '"not for you"', "judged for it" if body["called"]["open"] else "judged not for it"))
+    for at, body in of["call/pause"]:
+        if body.get("to_others") is not None:
+            events[body["line"]].append((body.get("at_us") or lamp(at), '"not for you"' if body["to_others"] else None, "at a pause: for others" if body["to_others"] else "at a pause: for it"))
     for one in says:
         if one["clock"] not in wrong or one["kind"] != "an answer":
             continue
@@ -51,9 +76,17 @@ def talked_on(told):
             if line in one["answers"] or not one["begins"] < since < one["ends"] + 150_000 or not words_of.get(line) or not verdicts.get(line):
                 continue
             end = over.get(line, one["ends"])
-            loud = sorted((part["start_us"], part["end_us"]) for part in one["parts"] if part["level"] >= V.SOUNDS and part["end_us"] > since)
             spans = []
-            for start, stop in loud:
+            for parts in one["asks"]:
+                played = sorted((part for part in parts if part["end_us"] > since and part["to"] > part["from"]), key=lambda part: part["start_us"])
+                for n, part in enumerate(played):
+                    if n and K.silence(played[n - 1], part) < STILL:
+                        spans[-1][1] = max(spans[-1][1], part["end_us"])
+                    else:
+                        spans.append([part["start_us"], part["end_us"]])
+            # One part of an answer behind the other, with nothing between them, is one sound.
+            whole, spans = sorted(spans), []
+            for start, stop in whole:
                 if spans and start - spans[-1][1] < STILL:
                     spans[-1][1] = max(spans[-1][1], stop)
                 else:
@@ -63,8 +96,7 @@ def talked_on(told):
             if spans and spans[0][0] <= since + STILL and spans[0][1] >= since + K.SILENT:
                 causes.append(("never silent", (spans[0][1] - since) / V.S))
             for start in again:
-                last = max((event for event in events[line] if event[0] <= start), key=lambda event: event[0], default=None)
-                causes.append((last[1] or "nothing" if last else "nothing", (start - since) / V.S))
+                causes.append((stands([event for event in events[line] if event[0] <= start - REACH]), (start - since) / V.S))
             yield {"clock": one["clock"], "causes": causes, "spoke": (end - since) / V.S, "spans": [((max(start, since) - since) / V.S, (stop - since) / V.S) for start, stop in spans if start < end],
                    "told": [((when - since) / V.S, state) for when, _, state in sorted(events[line], key=lambda event: event[0])]}
 
