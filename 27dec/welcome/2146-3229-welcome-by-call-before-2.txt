@@ -1,0 +1,33 @@
+9 of 24 calls woke it
+lost by the gate itself: 9; before it or behind it: 6
+
+how it ended: woke 9 · GATE kept shut 9 · not its name 5 · not heard 1
+by voice, lost: Karen 7 · Moira 6 · Daniel 2
+by kind, lost: asleep, one breath 5 · asleep, half a second 5 · asleep, a second and a half 5
+
+| call | voice | kind | sound | opened after, ms | open for, ms | lines | words | "lamp" | judged after, ms | awake behind the last word, ms | end |
+|---|---|---|---:|---:|---:|---:|---|---|---:|---:|---|
+| asleep-moira-01 | Moira | asleep, one breath | 0.93 | 1219 | 1989 | 2 | yes | yes | 1956 | 613 | woke |
+| asleep-karen-01 | Karen | asleep, one breath | 0.93 | 1050 | 1492 | 1 | yes | yes | 1473 | 680 | woke |
+| asleep-daniel-01 | Daniel | asleep, one breath | 1.00 | 1370 | 1816 | 1 | yes | yes | 1790 | 1480 | woke |
+| asleep-moira-02 | Moira | asleep, one breath | 0.82 | - | - | 0 | no | no | - | - | GATE kept shut |
+| asleep-karen-02 | Karen | asleep, one breath | 0.98 | 1378 | 1857 | 1 | yes | no | 1840 | - | not its name |
+| asleep-daniel-02 | Daniel | asleep, half a second | 0.99 | 1375 | 1704 | 2 | yes | no | 1693 | - | not its name |
+| asleep-moira-03 | Moira | asleep, half a second | 0.89 | - | - | 0 | no | no | - | - | GATE kept shut |
+| asleep-karen-03 | Karen | asleep, half a second | 0.62 | - | - | 0 | no | no | - | - | GATE kept shut |
+| asleep-daniel-03 | Daniel | asleep, a second and a half | 0.99 | 1296 | 1694 | 2 | yes | no | 1679 | -3009 | woke |
+| asleep-moira-04 | Moira | asleep, a second and a half | 0.90 | 1291 | 1760 | 1 | yes | no | 1741 | - | not its name |
+| asleep-karen-04 | Karen | asleep, a second and a half | 0.70 | - | - | 0 | no | no | - | - | GATE kept shut |
+| asleep-daniel-04 | Daniel | asleep, one breath | 0.98 | 1284 | 1975 | 1 | yes | yes | 1941 | 1534 | woke |
+| asleep-moira-05 | Moira | asleep, one breath | 0.91 | 577 | 2439 | 1 | yes | yes | 2415 | 999 | woke |
+| asleep-karen-05 | Karen | asleep, one breath | 0.89 | - | - | 0 | no | no | - | - | GATE kept shut |
+| asleep-daniel-05 | Daniel | asleep, one breath | 1.00 | 1288 | 2046 | 1 | yes | yes | 2032 | 1241 | woke |
+| asleep-moira-06 | Moira | asleep, one breath | 0.56 | - | - | 0 | no | no | - | - | not heard |
+| asleep-karen-06 | Karen | asleep, half a second | 0.96 | 1535 | 1692 | 2 | yes | no | 1679 | - | not its name |
+| asleep-daniel-06 | Daniel | asleep, half a second | 0.97 | 1211 | 1750 | 2 | yes | yes | 1724 | -728 | woke |
+| asleep-moira-07 | Moira | asleep, half a second | 0.85 | - | - | 0 | no | no | - | - | GATE kept shut |
+| asleep-karen-07 | Karen | asleep, a second and a half | 0.87 | - | - | 0 | no | no | - | - | GATE kept shut |
+| asleep-daniel-07 | Daniel | asleep, a second and a half | 1.00 | 1366 | 1660 | 1 | yes | no | 1656 | - | not its name |
+| asleep-moira-08 | Moira | asleep, a second and a half | 0.89 | - | - | 0 | no | no | - | - | GATE kept shut |
+| asleep-karen-08 | Karen | asleep, one breath | 0.86 | - | - | 0 | no | no | - | - | GATE kept shut |
+| asleep-daniel-08 | Daniel | asleep, one breath | 1.00 | 1297 | 2319 | 1 | yes | yes | 2282 | 1337 | woke |
