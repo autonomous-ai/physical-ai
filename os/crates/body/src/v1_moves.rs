@@ -193,7 +193,8 @@ mod tests {
             let as_played = file.step_ms == clip.step_ms && file.frames == clip.frames;
             assert_ne!(as_played, AS_DRAWN.contains(&name), "{name}");
             // The act has the name of what it shows, which need not be its recording's (`sway`).
-            let plays = format!("robot.play({name:?}");
+            // `lit` plays it with a light of its own beside it.
+            let plays = ["robot.play(", "lit(robot, "].map(|call| format!("{call}{name:?}"));
             let (called, act) = std::fs::read_dir(recordings().join("../acts"))
                 .unwrap()
                 .map(|file| file.unwrap().path())
@@ -202,7 +203,7 @@ mod tests {
                     let called = path.file_stem().unwrap().to_str().unwrap().to_owned();
                     (called, std::fs::read_to_string(path).unwrap())
                 })
-                .find(|(_, act)| act.contains(&plays))
+                .find(|(_, act)| plays.iter().any(|plays| act.contains(plays)))
                 .unwrap_or_else(|| panic!("{name}: no act plays it"));
             // Its sound, if it has one, stands above it (`VOICE`, contract 0.221).
             let begins = format!("async def {called}(robot");
