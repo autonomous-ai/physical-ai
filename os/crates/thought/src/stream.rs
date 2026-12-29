@@ -818,9 +818,9 @@ pub struct Fresh {
     pub model_answered: bool,
     /// The id of the newest change among these: an event's ref.
     pub cause_id: Option<String>,
-    /// Where the head was sent since, each time it was said (`body/gaze_command`, contract 0.558): the look at a thing
+    /// Where the head was sent since, each time it was said and when (`body/gaze_command`, contract 0.558): the look at a thing
     /// (`thing.look`), or none.
-    pub sent: Vec<Option<u32>>,
+    pub sent: Vec<(u64, Option<u32>)>,
     /// One of `events` is more than words to the lamp and the turn to it that goes with them: something fell, a hand, somebody came.
     pub to_look_at: bool,
 }

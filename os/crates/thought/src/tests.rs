@@ -14305,7 +14305,7 @@ async fn turns_in_which_it_thinks(
             view: awake(),
         };
         now.view.head = Some((now_us, Vec::from_iter(act.clone())));
-        now.fresh.sent = vec![None];
+        now.fresh.sent = vec![(now_us - 100_000, None)];
         at(turn, act.as_deref(), &mut now);
         let before = model.records.lock().unwrap().len();
         for out in stream.poll(now_us, &now.view, now.fresh) {
@@ -14437,7 +14437,7 @@ async fn the_thought_behind_a_thing_it_named_has_seen_it() {
     let named = "attending: thing, the mug";
     let sent = |now: &mut Turn500, turn: u64, yaw: f64, to: Option<u32>| {
         now.fresh = seen_at(turn * 500_000, yaw);
-        now.fresh.sent = vec![to];
+        now.fresh.sent = vec![(turn * 500_000 - 100_000, to)];
     };
     // Asked at turn 2, known at 3, sent there at 4. The arm begins at 6, though the pictures of 5 and 6 stand at one place. It stands from 8 on.
     let began = turns_in_which_it_thinks(named, &[aside], 11, |turn, _, now| {
@@ -14463,7 +14463,7 @@ async fn the_thought_behind_a_thing_it_named_has_seen_it() {
     let began = turns_in_which_it_thinks(named, &[nowhere], 5, |_, _, _| {}).await;
     assert_eq!(began, [1, 3, 4, 5]);
     // On the way a face takes the head, or it is never sent: it thinks on, though the head turns all the time.
-    for (until, begins) in [(6, 6), (0, 4)] {
+    for (until, begins) in [(6, 6), (0, 5)] {
         let began = turns_in_which_it_thinks(named, &[aside], 6, |turn, _, now| {
             sent(
                 now,
@@ -14475,6 +14475,13 @@ async fn the_thought_behind_a_thing_it_named_has_seen_it() {
         .await;
         assert_eq!(began[..2], [1, begins], "{until}");
     }
+    // Found at 3, with an aim from before that; one more to no thing, as `pai-attention` doesn't know yet; then it is sent (Bus).
+    let began = turns_in_which_it_thinks(named, &[aside], 10, |turn, _, now| {
+        let yaw = 0.2 * (turn.clamp(5, 7) - 5) as f64;
+        sent(now, turn, yaw, (turn >= 5).then_some(7));
+    })
+    .await;
+    assert_eq!(began, [1, 8, 9, 10]);
     // Nobody sends the head at all.
     let began =
         turns_in_which_it_thinks(named, &[aside], 3, |_, _, now| now.fresh.sent.clear()).await;
@@ -14488,7 +14495,7 @@ async fn a_thing_it_goes_on_looking_at_holds_no_thought_up() {
         "attending: thing, the mug",
         &[r#"{"x": 520, "y": 500}"#],
         12,
-        |turn, _, now| now.fresh.sent = vec![Some(turn as u32)],
+        |turn, _, now| now.fresh.sent = vec![(turn * 500_000 - 100_000, Some(turn as u32))],
     )
     .await;
     assert_eq!(began[1..], (began[1]..=12).collect::<Vec<_>>());
@@ -14497,16 +14504,26 @@ async fn a_thing_it_goes_on_looking_at_holds_no_thought_up() {
 const LOOKS_LEFT: &str = "seeing: a desk\nactions:\n- look: left";
 const ONLY_SEES: &str = "seeing: a desk\nactions: none";
 
-/// It looks left with its first thought, whose answer is there at 2 s. A picture comes each second, taken 0.1 s before it is there. At which
+const SCANS: &str = "seeing: a desk\nactions:\n- act: scanning";
+const TURNS_NOTHING: [&str; 2] = [
+    "seeing: a desk\nactions:\n- light: warm",
+    "seeing: a desk\nactions:\n- talk: ask whose umbrella that is",
+];
+
+/// It does what `first` says with its first thought, whose answer is there at 2 s. A picture comes each second, taken 0.1 s before it is there. At which
 /// seconds its thoughts began.
-async fn began_behind_a_look(mut at_s: impl FnMut(u64, &mut Stream) -> (Fresh, View)) -> Vec<u64> {
-    let mut turns = vec![Turn::says(&[LOOKS_LEFT])];
+async fn began_behind(
+    first: &'static str,
+    mut at_s: impl FnMut(u64, &mut Stream) -> (Fresh, View),
+) -> Vec<u64> {
+    let mut turns = vec![Turn::says(&[first])];
     turns.extend((0..12).map(|_| Turn::says(&[ONLY_SEES])));
     let model = Scripted::new(turns);
     let mut stream = Stream::new(model.clone(), "opening".into());
     let (mut began, mut over) = (Vec::new(), false);
     for s in 1..=9 {
         let (fresh, mut view) = at_s(s, &mut stream);
+        // `pai-act` names it until its end is told.
         over |= fresh.did.iter().any(|did| did.ask == "1-0");
         view.head = Some((
             s * 1_000_000,
@@ -14518,7 +14535,7 @@ async fn began_behind_a_look(mut at_s: impl FnMut(u64, &mut Stream) -> (Fresh, V
             .iter()
             .any(|out| matches!(out, Out::Step(step, _) if !step.actions.is_empty()));
         assert_eq!(looks, s == 2, "{out:?}");
-        tokio::time::sleep(Duration::from_millis(5)).await;
+        let_pass(20).await;
         if model.asked().len() > before {
             began.push(s);
         }
@@ -14559,15 +14576,16 @@ fn look_ended(fresh: Fresh, at_us: u64, went: &str) -> Fresh {
 /// end, whichever end that is. On 29 December the first thought behind a look had seen where it looked in 20 of 147 (#13165).
 #[tokio::test]
 async fn behind_its_own_look_it_waits_for_the_first_picture_from_after_its_end() {
-    for went in [
-        "did",
-        "failed, blocked",
-        "cut, by attention",
-        "dropped, busy",
+    for (does, went) in [
+        (LOOKS_LEFT, "did"),
+        (LOOKS_LEFT, "failed, blocked"),
+        (LOOKS_LEFT, "cut, by attention"),
+        (LOOKS_LEFT, "dropped, busy"),
+        (SCANS, "did"),
     ] {
         // That picture is there already as the end is told, or it is the next one.
         for (ended_us, begins) in [(5_500_000, 6), (5_950_000, 7)] {
-            let began = began_behind_a_look(|s, _| {
+            let began = began_behind(does, |s, _| {
                 let fresh = seen_by(s);
                 let fresh = match s {
                     6 => look_ended(fresh, ended_us, went),
@@ -14576,7 +14594,11 @@ async fn behind_its_own_look_it_waits_for_the_first_picture_from_after_its_end()
                 (fresh, awake())
             })
             .await;
-            assert_eq!(began[..2], [1, begins], "{went}, {ended_us}: {began:?}");
+            assert_eq!(
+                began[..2],
+                [1, begins],
+                "{does}, {went}, {ended_us}: {began:?}"
+            );
         }
     }
 }
@@ -14584,7 +14606,7 @@ async fn behind_its_own_look_it_waits_for_the_first_picture_from_after_its_end()
 /// Whatever happens under the turn begins the next thought at once, as ever. The one behind that is the clock's and waits.
 #[tokio::test]
 async fn what_happens_under_its_own_look_begins_a_thought_at_once() {
-    let began = began_behind_a_look(|s, _| {
+    let began = began_behind(LOOKS_LEFT, |s, _| {
         let mut fresh = seen_by(s);
         if s == 4 {
             fresh.events.push("somebody came in".into());
@@ -14604,7 +14626,7 @@ async fn what_happens_under_its_own_look_begins_a_thought_at_once() {
 #[tokio::test]
 async fn behind_its_own_look_it_waits_for_no_picture_that_cant_come() {
     for what in ["none", "failed", "eyes shut"] {
-        let began = began_behind_a_look(|s, stream| {
+        let began = began_behind(LOOKS_LEFT, |s, stream| {
             let mut view = awake();
             if s < 4 {
                 return (seen_by(s), view);
@@ -14626,43 +14648,68 @@ async fn behind_its_own_look_it_waits_for_no_picture_that_cant_come() {
     }
 }
 
-/// While it is kept, somebody asks the lamp the time and is answered. That ends nothing: once there is room its voice is asked again, with when
-/// it was chosen, and may leave it still. On 29 December 32 of 175 kept remarks were let go for a line to the lamp, whatever that was about
-/// (#13165). A stop in place of the question ends it, and so does a remark of its own since.
+/// A light may stand for long and something it says takes its time, and neither turns its head: the next thought begins as ever.
 #[tokio::test]
-async fn a_question_of_theirs_doesnt_end_what_waits_for_room() {
+async fn behind_what_turns_nothing_it_waits_for_no_end() {
+    for does in TURNS_NOTHING {
+        let began = began_behind(does, |s, _| (seen_by(s), awake())).await;
+        assert_eq!(began[..3], [1, 2, 3], "{does}: {began:?}");
+    }
+}
+
+/// While it is kept, somebody asks the lamp the time and is answered, or a line is taken for the lamp's that never was and nobody answers it.
+/// Neither ends it: once there is room its voice is asked again, with when it was chosen, and may leave it still. On 29 December 32 of 175 kept
+/// remarks were let go for a line to the lamp, whatever that was about (#13165). A stop, a "wait" (also what a stop is told as that was half
+/// heard) and a remark of its own since do end it.
+#[tokio::test]
+async fn a_line_of_theirs_doesnt_end_what_waits_for_room_and_a_stop_or_a_wait_does() {
+    let judged = |line: &str, at_us: u64, kind: Option<&str>| {
+        let called = match kind {
+            None => json!({"open": true, "why": "for_me"}),
+            Some(_) => json!({"open": false}),
+        };
+        let mut verdict = json!({"line": line, "called": called, "waited_ms": 9, "at_us": at_us, "settled": true});
+        if let Some(kind) = kind {
+            verdict["kind"] = kind.into();
+        }
+        let mut fresh = Fresh::default();
+        fresh.judged(serde_json::from_value(verdict).unwrap());
+        fresh
+    };
     let mut answering = among(false);
     answering.world["signals"] =
         json!({"line": {"line": "line-1", "since_us": 5_000_000, "text": "what time is it?"}});
-    let asks = || {
-        let mut fresh = Fresh::default();
-        fresh.is_over(5_000_000, "they spoke to you");
-        fresh.lines.push("they said: \"what time is it?\"".into());
-        fresh.line_ids.push("line-1".into());
-        fresh
-    };
     let answer = || it_said(6_000_000, "It's ten past ten.", Some("line-1"));
 
-    let (model, mut stream) = found_no_room(&[]).await;
-    stream.poll(5_000_000, &answering, asks());
-    assert!(
-        goes_on(&mut stream, 5, &answering).await.is_empty(),
-        "their question is answered first"
-    );
-    stream.poll(6_000_000, &answering, answer());
-    let asked = goes_on(&mut stream, 30, &among(false)).await;
-    let [say] = asked.as_slice() else {
-        panic!("{asked:?}: {}", all_told(&stream, &model));
-    };
-    assert_eq!(say.id, "1-0-again-1");
-    assert_eq!(say.action.args["chosen_us"], 1_000_000);
+    for answered in [true, false] {
+        let (model, mut stream) = found_no_room(&[]).await;
+        stream.poll(5_000_000, &answering, judged("line-1", 5_000_000, None));
+        assert!(
+            goes_on(&mut stream, 5, &answering).await.is_empty(),
+            "their line comes first"
+        );
+        if answered {
+            stream.poll(6_000_000, &answering, answer());
+        }
+        let asked = goes_on(&mut stream, 30, &among(false)).await;
+        let [say] = asked.as_slice() else {
+            panic!(
+                "answered: {answered}, {asked:?}: {}",
+                all_told(&stream, &model)
+            );
+        };
+        assert_eq!(say.id, "1-0-again-1");
+        assert_eq!(say.action.args["chosen_us"], 1_000_000);
+    }
 
-    let mut stops = Fresh::default();
-    stops.is_hushed(7_000_000, "they stopped you");
     let remarks = it_said(7_000_000, "Whose umbrella is that?", None);
-    for (since, what) in [(stops, "a stop"), (remarks, "a remark of its own")] {
+    for (since, what) in [
+        (judged("line-2", 7_000_000, Some("stop")), "a stop"),
+        (judged("line-2", 7_000_000, Some("pause")), "a wait"),
+        (remarks, "a remark of its own"),
+    ] {
         let (_, mut stream) = found_no_room(&[]).await;
-        stream.poll(5_000_000, &answering, asks());
+        stream.poll(5_000_000, &answering, judged("line-1", 5_000_000, None));
         stream.poll(6_000_000, &answering, answer());
         stream.poll(7_000_000, &among(false), since);
         assert!(
@@ -14670,20 +14717,4 @@ async fn a_question_of_theirs_doesnt_end_what_waits_for_room() {
             "{what}"
         );
     }
-}
-
-/// Their talk was taken for a line to the lamp, and no answer to it ever comes: once that talk is closed and nobody speaks, its voice is asked again
-/// all the same (Reviewer 5 on #13165).
-#[tokio::test]
-async fn a_line_taken_for_its_own_by_mistake_doesnt_end_what_waits_for_room() {
-    let (model, mut stream) = found_no_room(&[]).await;
-    let mut called = among(true);
-    called.world["signals"] =
-        json!({"line": {"line": "line-1", "since_us": 5_000_000, "text": "pass me the salt"}});
-    let mut fresh = Fresh::default();
-    fresh.is_over(5_000_000, "they spoke to you");
-    stream.poll(5_000_000, &called, fresh);
-    assert!(goes_on(&mut stream, 6, &called).await.is_empty());
-    let asked = goes_on(&mut stream, 30, &among(false)).await;
-    assert_eq!(asked.len(), 1, "{}", all_told(&stream, &model));
 }
