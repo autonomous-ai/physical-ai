@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The seven kinds of `pai-thought`'s row on the board, each with its own number: how many of its thoughts were new? From the lamp's own record; no model is asked.
 
-    new_by_kind.py RECORD --from "2026-12-29 19:35" --to "2026-12-30 00:10" [--without "2026-12-30 01:26" "2026-12-30 02:27"]
+    new_by_kind.py RECORD --from "2026-12-29 19:35" --to "2026-12-30 00:10" [--without "2026-12-30 01:26" "2026-12-30 02:27"]...
     new_by_kind.py --test
 
 Prints numbers alone, never a word. What a thought is, and when it is new against its last ten minutes, is `what_it_sees.py`'s, beside this: each is held against *all* of the last ten minutes, of whatever kind.
@@ -13,8 +13,9 @@ Prints numbers alone, never a word. What a thought is, and when it is new agains
 | right after a talk | none is, and one was within the last two minutes |
 | a sound | `sudden_sound` within the last minute |
 | somebody comes or goes | `arrived`, `left`, `face_came` or `face_gone` within the last minute |
-| people talk | somebody is there, and words were heard within the last half minute |
-| somebody works | somebody is there |
+| people talk | a face is in view, and words were heard within the last half minute |
+| somebody works | a face is in view |
+| *somebody here, out of sight* | `here.someone` true or not known, and no face. No kind of the row; shown beside it. *Before 30 Dec, 03:50, these stood under the two above; that nobody can say what they do is dev.sh's (8199009612)* |
 | nobody there | *alone*, or *at night*, by which hours are given. Words the ear makes out of an empty room don't put anybody there |
 
 *There* is as the thinking has it (`View::nobody_here`): a face in view, or `here.someone`. When something happened is when a thought had it for the first time.
@@ -29,7 +30,8 @@ import what_it_sees as sees
 from what_it_sees import with_me
 
 MINUTE = 60_000
-KINDS = ("in a talk", "right after a talk", "a sound", "somebody comes or goes", "people talk", "somebody works", "nobody there")
+BESIDE = ("in a talk", "somebody here, out of sight")
+KINDS = (BESIDE[0], "right after a talk", "a sound", "somebody comes or goes", "people talk", "somebody works", "nobody there", BESIDE[1])
 COMES = {"arrived", "left", "face_came", "face_gone"}
 
 
@@ -59,7 +61,8 @@ def kinds(found, named):
         known = entries if known is None else known | entries
         sound, comes = at if "sudden_sound" in new else sound, at if new & COMES else comes
         ms = with_me.of(world, "heard", "spoke_ms_ago")
-        there = (world.get("people_in_view") or 0) > 0 or with_me.of(world, "here", "someone") is not False
+        seen = (world.get("people_in_view") or 0) > 0
+        there = seen or with_me.of(world, "here", "someone") is not False
         if world.get("conversation_open"):
             talk, kind = at, "in a talk"
         elif at - talk <= 2 * MINUTE:
@@ -68,21 +71,21 @@ def kinds(found, named):
             kind = "a sound"
         elif at - comes <= MINUTE:
             kind = "somebody comes or goes"
-        elif there and isinstance(ms, (int, float)) and ms < MINUTE / 2:
+        elif seen and isinstance(ms, (int, float)) and ms < MINUTE / 2:
             kind = "people talk"
         else:
-            kind = "somebody works" if there else "nobody there"
+            kind = "somebody works" if seen else BESIDE[1] if there else "nobody there"
         yield at, sees.bag(sees.field(text, "thought")), kind
 
 
-def count(found, without=(0, 0)):
+def count(found, without=()):
     late, of, new = collections.deque(), collections.Counter(), collections.Counter()
     for at, words, kind in found:
         while late and at - late[0][0] > sees.TEN_MIN:
             late.popleft()
         if len(words) < 2:
             continue
-        if not without[0] <= at < without[1]:
+        if not any(since <= at < until for since, until in without):
             of[kind] += 1
             new[kind] += not any(sees.alike(words, past) for _, past in late)
         late.append((at, words))
@@ -93,7 +96,7 @@ def tell(of, new):
     print("| | whole thoughts | new | of 100 | |\n|---|---:|---:|---:|---|")
     for kind in KINDS:
         n = of[kind]
-        print(f"| {'*in a talk, no kind of the row*' if kind == KINDS[0] else kind} | {n} | {new[kind]} | {f'{100 * new[kind] / n:.1f}' if n else '-'} | {'' if n >= 10 else 'too few: counts 0'} |")
+        print(f"| {f'*{kind}, no kind of the row*' if kind in BESIDE else kind} | {n} | {new[kind]} | {f'{100 * new[kind] / n:.1f}' if n else '-'} | {'' if n >= 10 else 'too few: counts 0'} |")
     return {kind: new[kind] / of[kind] if of[kind] >= 10 else 0.0 for kind in KINDS}
 
 
@@ -124,12 +127,12 @@ def test():
                (90, "they talk much", {**one, "heard": {"spoke_ms_ago": 20_000}}), (100, "a red cup", {**one, "heard": {"spoke_ms_ago": 40_000}}),
                (110, "a loud bang", {**one, **event(3, "sudden_sound")}), (180, "they ask me", {**one, "conversation_open": True}),
                (250, "that was fun", one), (299, "their red cup", {**one, **event(4, "sudden_sound")}), (320, "a red cup", one), (1_000, "a red cup", {"people_in_view": 0})])
-    assert got[0] == ["nobody there", "nobody there", *["somebody comes or goes"] * 2, "somebody works", "people talk", "somebody works", "a sound", "in a talk", "right after a talk", "right after a talk", "a sound", "somebody works"], got[0]
+    assert got[0] == ["nobody there", "nobody there", *["somebody comes or goes"] * 2, "somebody works", "people talk", "somebody works", "a sound", "in a talk", "right after a talk", "right after a talk", "a sound", BESIDE[1]], got[0]
     of, new = got[1]
-    assert (of["nobody there"], new["nobody there"], of["somebody works"], new["somebody works"], new["a sound"]) == (2, 2, 3, 2, 1), got[1]
+    assert (of["nobody there"], new["nobody there"], of["somebody works"], new["somebody works"], new["a sound"]) == (2, 2, 2, 1, 1), got[1]
     many = [(n * 10, f"q{chr(97 + n)}q w{chr(97 + n)}w", empty) for n in range(20)]
     # Left out of the count, and still what others are held against.
-    of, new = day([*many, *((n + 300, words, world) for n, words, world in many)], without=(0, 1_000_000 + 300_000))[1]
+    of, new = day([*many, *((n + 300, words, world) for n, words, world in many)], without=[(0, 1_000_000 + 200_000), (1_000_000 + 200_000, 1_000_000 + 300_000)])[1]
     assert (of["nobody there"], new["nobody there"]) == (20, 0)
     assert tell(*day(many)[1])["nobody there"] == 1.0 and tell(*day(many[:9])[1])["nobody there"] == 0.0
     print("test: green")
@@ -139,5 +142,6 @@ if __name__ == "__main__":
     if "--test" in sys.argv:
         test()
     else:
-        out = [sees.datetime.datetime.strptime(sys.argv[sys.argv.index("--without") + n], "%Y-%m-%d %H:%M").replace(tzinfo=with_me.ZONE).timestamp() * 1_000 for n in (1, 2)] if "--without" in sys.argv else (0, 0)
+        clock = lambda text: sees.datetime.datetime.strptime(text, "%Y-%m-%d %H:%M").replace(tzinfo=with_me.ZONE).timestamp() * 1_000  # noqa: E731
+        out = [(clock(sys.argv[n + 1]), clock(sys.argv[n + 2])) for n, word in enumerate(sys.argv) if word == "--without"]
         tell(*count(kinds(sees.thoughts(sys.argv[1], sees.clock("--from", "2026-01-01 00:00"), sees.clock("--to", "2099-01-01 00:00")), events(sys.argv[1])), out))
