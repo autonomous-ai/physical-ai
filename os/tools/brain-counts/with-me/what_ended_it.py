@@ -120,7 +120,7 @@ def kept(told, gone, codes=NO_ROOM):
             how, end = TAKEN, newer[0]
         else:
             how, end = UNKNOWN, last_at
-        out.append({"root": root, "words": what_it_sees.bag(one["words"]), "by": newer[1] if how == TAKEN else None, "at": first, "how": how, "s": (end - first) / 1000, "again": one["tries"] - 1, "no room": sum(code in codes for _, code in one["codes"]), "noes": [at for at, code in one["codes"] if code in codes], "asked": one["asked"], "last": None if last in codes else last})
+        out.append({"root": root, "words": what_it_sees.bag(one["words"]), "by": newer[1] if how == TAKEN else None, "at": first, "how": how, "s": (end - first) / 1000, "again": one["tries"] - 1, "no room": sum(code in codes for _, code in one["codes"]), "noes": [at for at, code in one["codes"] if code in codes], "asked": one["asked"], "last": None if last in codes else last, "gave way": last in GAVE_WAY})
     return out
 
 

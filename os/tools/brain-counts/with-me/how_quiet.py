@@ -23,7 +23,9 @@ Each place goes to what stood there in most of its looks. **Set before the secon
 - *when it was over.* A line to the lamp ends what it kept the moment it is judged one (`Fresh::is_over`), and so does any word of the lamp's own; its page tells so later, and till then a quiet was counted that could win nothing. Of builds before 0f42062cd4, `--ends-by-a-line`
 - *by how much.* The program takes its number as the end reaches it, some tenths of a second behind the no: a quiet that was longer by less than a second is as good as its number, and goes to *too short*
 - *a line that nobody spoke* sets no quiet back since `bdf4432363` (`voices.rs`): `--nobody-spoke` for that build and later ones
-Set before the third run: the same bars."""
+Set before the third run: the same bars.
+- *its voice had another of its own to weigh* (Reviewer 5, 8199765246): `kept_for_room` asks nothing as long as `Stream::saying` has one in it, any talk a step wrote, from its `act/request` until it is settled or said. A place goes there if all but at most one of its looks with room fall into one: a single look with nothing in the way would have been enough to ask.
+**Read:** half or more busy so, that is the cause, and what goes first is the question. Half or more still "nothing": a red test, and a line in the journal. Under ten: too few to say."""
 import argparse
 import bisect
 import collections
@@ -32,6 +34,7 @@ import gzip
 import json
 import pathlib
 import sys
+import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import what_ended_it as kept  # noqa: E402
@@ -39,15 +42,15 @@ import with_me  # noqa: E402
 
 ENOUGH, LOOK, AS_GOOD = 3_000, 2_000, 1_000
 SHORT, OTHER = "too short for its number", "something else holds it"
-WAITS, WHO, AGAIN, NOTHING = "it waits for somebody", "it can't tell who is there", "asked again", "nothing that can be seen here"
+BUSY, WAITS, WHO, AGAIN, NOTHING = "its voice had another of its own to weigh", "it waits for somebody", "it can't tell who is there", "asked again", "nothing that can be seen here"
 
 
 def verdicts(name):
-    """Of the bus: ({line: judged as nobody's or the lamp's own}, when a line was judged to be the lamp's, when the lamp began to speak)."""
-    nobodys, theirs, own = set(), [], []
+    """Of the bus: the lines judged as nobody's or the lamp's own; when a line was judged to be the lamp's, and when a stop or a wait; when the lamp began to speak, and when with a remark; and from when to when its voice had a talk of the thinking's."""
+    nobodys, theirs, stops, own, remarks, asked, busy, answers = set(), [], [], [], [], {}, [], set()
     with (gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace")) as file:
         for text in file:
-            if '"call/verdict"' not in text and '"act/progress"' not in text:
+            if not any(topic in text for topic in ('"call/verdict"', '"act/progress"', '"act/request"', '"mind/decision"')):
                 continue
             try:
                 one = json.loads(text)
@@ -59,9 +62,28 @@ def verdicts(name):
                     nobodys.add(body.get("line"))
                 if with_me.of(body, "called", "open") is True or body.get("kind") in ("stop", "pause"):
                     theirs.append(at)
-            elif topic == "act/progress" and body.get("kind") == "speech" and body.get("status") == "started":
-                own.append(at)
-    return nobodys, theirs, own
+                if body.get("kind") in ("stop", "pause"):
+                    stops.append(at)
+            elif topic == "act/request" and body.get("from") == "thought" and with_me.of(body, "action", "kind") == "talk":
+                asked[body["id"]] = at
+            elif topic == "mind/decision":
+                if body.get("cause") == "line":
+                    answers.update(body.get("says") or [])
+                elif body.get("quiet"):
+                    busy += [(asked.pop(name), at) for name in [body.get("cause_id")] if name in asked]
+                else:
+                    asked.update({said: asked[body["cause_id"]] for said in body.get("says") or [] if body.get("cause_id") in asked})
+            elif topic == "act/progress" and body.get("kind") == "speech":
+                if body.get("status") == "started":
+                    own.append(at)
+                    if body.get("id") not in answers:
+                        remarks.append(at)
+                elif body.get("status") in ("done", "failed", "stopped"):
+                    # The talk and each line of it have an end; the last one told ends it.
+                    for name in (body.get("id"), body.get("cause")):
+                        if name in asked:
+                            busy.append((asked[name], at))
+    return {"nobodys": nobodys, "theirs": theirs, "stops": stops, "own": own, "remarks": remarks, "busy": sorted(busy)}
 
 
 def noise(name, nobodys=frozenset()):
@@ -107,7 +129,7 @@ class Quiet:
         return max((self.of(at) or 0 for at in looks), default=0)
 
 
-def in_the_way(row, quiet, number, since, until):
+def in_the_way(row, quiet, number, since, until, busy=()):
     """What stood in the way in most looks that had room by the quiet."""
     root = row[-1]
     if any(at > root["noes"][-1] for at in root["asked"]):
@@ -119,6 +141,10 @@ def in_the_way(row, quiet, number, since, until):
         if (quiet.of(quiet.at[n]) or 0) <= number:
             continue
         there = quiet.who[n]
+        # Not the one that is kept: it is asked for after this, or not at all.
+        if any(begins <= quiet.at[n] < ends for begins, ends in busy if begins not in root["asked"]):
+            way[BUSY] += 1
+            continue
         all_known = all(person for _, person in there)
         if there and all_known and any(person and not has(there, (face, person)) for face, person in to):
             way[WAITS] += 1
@@ -126,6 +152,9 @@ def in_the_way(row, quiet, number, since, until):
             way[WHO] += 1
         else:
             way[NOTHING] += 1
+    if way[BUSY] and way[NOTHING] <= 1:
+        return BUSY
+    del way[BUSY]
     return way.most_common(1)[0][0] if way else NOTHING
 
 
@@ -142,7 +171,7 @@ def steps(name):
                     continue
 
 
-def count(rows, quiet, ended, over=()):
+def count(rows, quiet, ended, over=(), hushed=(), busy=()):
     """[(the number it waited for, the longest quiet behind the last no, whether another remark's no had set it, heard, thrown)] of each place."""
     out = []
     for row in rows:
@@ -152,10 +181,12 @@ def count(rows, quiet, ended, over=()):
             continue
         number, root, _ = max(known)
         last, end = max(at for *_, at in noes), row[-1]["at"] + row[-1]["s"] * 1000
-        end = min([end, *over[bisect.bisect_right(over, last):][:1]])
+        # What gave way to somebody's words is ended by a stop or another remark of its own alone (`hushed_since`).
+        ends = hushed if row[-1]["gave way"] else over
+        end = min([end, *ends[bisect.bisect_right(ends, last):][:1]])
         stepped = next(iter(ended[bisect.bisect_right(ended, last):]), end)
         longest = quiet.longest(stepped, end)
-        out.append((number, longest, root != row[-1]["root"], row[-1]["how"] == "heard", in_the_way(row, quiet, number, stepped, end) if longest > number + AS_GOOD else None))
+        out.append((number, longest, root != row[-1]["root"], row[-1]["how"] == "heard", in_the_way(row, quiet, number, stepped, end, busy) if longest > number + AS_GOOD else None))
     return out
 
 
@@ -194,7 +225,7 @@ def test():
 
     ana, ben, new = (1, "p-ana"), (2, "p-ben"), (9, None)
 
-    def day(waits, comes, taken=False, before=(ana,), behind=(ana,), again=False, over=()):
+    def day(waits, comes, taken=False, before=(ana,), behind=(ana,), again=False, over=(), busy=()):
         """Places an hour apart: its voice says no after `waits` ms of quiet; behind it somebody speaks, and then it is quiet for `comes` ms until they go."""
         told, gone, seen = [], [], []
         for n in range(24):
@@ -209,7 +240,7 @@ def test():
                 told.append((at + 7_000, "mind/decision", {"id": f"d-{at}-2", "cause": "moment", "cause_id": f"r{n}-again-1", "quiet": "late"}))
             gone.append((end, f"{'other' if taken else 'thing'} {n}", "they went before there was room for it"))
             seen += [(t, at - waits, before) for t in range(at - waits, at + 300, 100)] + ([(at + 300, at + 300, before)] if taken else []) + [(at + 1_000, at + 1_000, None)] + [(t, at + 1_000, behind) for t in range(at + 1_100, end + 1, 100)]
-        return count(kept.places(kept.kept(told, gone)), Quiet(seen), [(n + 1) * 3_600_000 + 1_500 for n in range(24)], [(n + 1) * 3_600_000 + at for n in range(24) for at in over])
+        return count(kept.places(kept.kept(told, gone)), Quiet(seen), [(n + 1) * 3_600_000 + 1_500 for n in range(24)], [(n + 1) * 3_600_000 + at for n in range(24) for at in over], busy=[((n + 1) * 3_600_000 + since, (n + 1) * 3_600_000 + until) for n in range(24) for since, until in busy])
     # Longer by less than a second is as good as its number; and once they spoke to the lamp nothing was to be won.
     assert tell(day(5_500, 6_000)) == SHORT and tell(day(2_000, 6_000, over=[2_000])) is None
     assert tell(day(8_000, 6_000)) == SHORT and tell(day(2_000, 6_000)) == OTHER
@@ -218,6 +249,16 @@ def test():
     assert tell(day(8_000, 2_000)) is None
     way = lambda **more: {one[4] for one in day(2_000, 6_000, **more)}  # noqa: E731
     assert way(before=(ana, ben)) == {WAITS} and way(before=(ana, ben), behind=(ana, new)) == {NOTHING} and way(behind=(new,)) == {WHO} and way() == {NOTHING} and way(again=True) == {AGAIN + ", and no more on the record"}
+    assert way(busy=[(1_200, 3_000), (3_000, 5_000), (5_000, 9_000)]) == {BUSY} and way(busy=[(1_200, 3_000), (4_000, 9_000)]) == {NOTHING}
+    with tempfile.TemporaryDirectory() as folder:
+        name = pathlib.Path(folder, "bus.jsonl")
+        name.write_text("\n".join(json.dumps({"at": at, "t": topic, "b": body}) for at, topic, body in [
+            ask(1_000, "a", "x"), no(3_000, "a"), ask(5_000, "b", "y"), (6_000, "mind/decision", {"cause": "moment", "cause_id": "b", "says": ["b-s1"]}),
+            (6_500, "act/progress", {"id": "b-s1", "kind": "speech", "status": "started"}), (8_000, "act/progress", {"id": "b-s1", "kind": "speech", "status": "done"}),
+            (9_000, "mind/decision", {"cause": "line", "cause_id": "l-1", "says": ["c-s1"]}), (9_500, "act/progress", {"id": "c-s1", "kind": "speech", "status": "started"}),
+            (9_900, "call/verdict", {"line": "l-2", "called": {"open": False}, "said_to": "nobody"}), (9_950, "call/verdict", {"line": "l-3", "called": {"open": False}, "kind": "stop"})]))
+        got = verdicts(str(name))
+        assert got == {"nobodys": {"l-2"}, "theirs": [9_950], "stops": [9_950], "own": [6_500, 9_500], "remarks": [6_500], "busy": [(1_000, 3_000), (5_000, 8_000)]}, got
     assert way(again="late") == {AGAIN + ": late"}
     assert way(before=(ana, ben), behind=()) == {NOTHING}, "turned away, with no face to see, nobody has left"
     # A gap in the looks at the world is no quiet.
@@ -241,9 +282,10 @@ def main():
     ms = lambda clock: datetime.datetime.fromisoformat(f"{given.day}T{clock}").replace(tzinfo=with_me.ZONE).timestamp() * 1000  # noqa: E731
     bus, gone = [one for name in given.bus for one in kept.of_the_bus(name)], kept.pages(given.record)
     heard, out = [verdicts(name) for name in given.bus], []
-    nobodys = set().union(*(one[0] for one in heard)) if given.nobody_spoke else set()
-    over = sorted(at for _, theirs, own in heard for at in (*(theirs if given.ends_by_a_line else ()), *own))
-    if given.ends_by_a_line and not any(theirs for _, theirs, _ in heard):
+    every = lambda what: [one for some in heard for one in some[what]]  # noqa: E731
+    nobodys = set(every("nobodys")) if given.nobody_spoke else set()
+    over, hushed = sorted([*(every("theirs") if given.ends_by_a_line else ()), *every("own")]), sorted([*every("stops"), *every("remarks")])
+    if given.ends_by_a_line and not every("theirs"):
         sys.exit("no call/verdict in it: when it was over can't be said")
     quiet = Quiet(one for name in given.bus for one in noise(name, nobodys))
     ended = sorted(at for name in given.bus for at in steps(name))
@@ -251,7 +293,7 @@ def main():
         sys.exit("no world/state, or no thought/step in it: nothing can be said")
     for since, until in ([ms(clock) for clock in span.split("-")] for span in given.span or ["00:00-23:59"]):
         found = kept.kept([one for one in bus if since <= one[0] <= until], [one for one in gone if since <= one[0] <= until + kept.LATER], kept.NO_ROOM | kept.GAVE_WAY if given.gave_way else kept.NO_ROOM)
-        out += count(kept.places(found), quiet, ended, over)
+        out += count(kept.places(found), quiet, ended, over, hushed, every("busy"))
     return tell(out) and None
 
 
