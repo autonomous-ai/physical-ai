@@ -304,6 +304,12 @@ people 290 such remarks were 24 different things, 40 of them one thing in seven 
   if it no longer fits. The ask has an id of its own, `<step>-<n>-again-<how often>`.
 - **It is let go** as what waits for a turn is: a person stopped, muted or spoke to the lamp, the lamp said something, they went,
   or somebody else is there. So at a forget. One is kept, the newest.
+- **So does what gave way to somebody's words** (`Stream::gave_way`, #13080, 29 December): one that wasn't said as they spoke first
+  (`superseded`, `user_interrupted`). It had to be wished for anew, and that wish, in the step that was told their question too, was taken
+  for a second answer to it: "something is burning" gave way to "what time is it?" and was never told. It is kept if anybody spoke since
+  its voice was asked; if nobody did, the mind has weighed it with their words known, and that was the answer. It waits until they are
+  answered, and the answer doesn't end it, nor does their word to the lamp: a stop, a mute or another remark of its own does. The mind
+  then weighs it as a thought from before their last words ([mind.md](mind.md)): said if somebody may be hurt, else left unsaid.
 - **It waits for all of them:** a wish doesn't say for which of those in view it was. While one it knows is out of view, and all who are
   there are known, it isn't said to whoever stayed. Whoever talks with somebody looks at them, so they are often back in a moment. Of
   strangers nobody can tell, as a face's number changes.
@@ -353,9 +359,9 @@ second while awake and keeps the newest ten. **When something moves in them, som
 a change began the step (a touch, someone arriving), the moment shows all ten** (`PICTURES_SHOWN`, by the PM's daytime test of 24 December, or `--pictures N`, 1 to 10), oldest first, so the model
 sees the movement; **when nothing changes, the newest alone** (`Stream::to_show`). Something moves
 when at least `MOVING_PCT` = 2% of a picture changed since the one before it, as `pai-eyes`
-measured it (`changed_pct`), and, with neither a face nor a body in view, the ten are all of one place (`describe::same_place`): with
-nobody there a picture that differs because the lamp's own head turned shows no movement. With somebody there it may be them, also while the head follows them. In an hour alone that was so in 320 of the 440 thoughts by the clock that ten went
-with, and ten take 0.4 s longer (29 December, #13080; `os/tools/brain-counts/qwen/its_own_head.py`). That number is a first one,
+measured it (`changed_pct`), and a face or a body is in view. With nobody
+there a picture that differs shows the lamp's own head or its breath: in forty minutes alone that was so in 140 of the 141 thoughts by the clock
+that ten went with, and ten take 0.4 s longer (29 December, #13080; `os/tools/brain-counts/qwen/its_own_head.py`). That number is a first one,
 not measured on a lamp yet. The moment's words say `Your camera's newest picture is attached (0 s
 ago).` or `Your camera's last 10 pictures are attached, oldest first, about a third of a second
 apart; the last is the newest (0 s ago).`, and the pictures follow them in the same user message
@@ -687,13 +693,13 @@ A `note` records an event on today's page. The parser strips `today:` and leaves
 It drops a legacy `about them:` note or an explicit `about` target while keeping the rest of the
 step. A `to keep:` event still takes its picture. Only `pai-learn` writes the personal list.
 
-A `look` names one of the tool's five places, and is the whole-arm look there (`left` is
-`aim_left`). **A `light` says for how many seconds,** and is then the `light` tool's call, checked by the one
+A `look` names one of the tool's places, and is the whole-arm look there (`left` is
+`aim_left`). `act: look desk` is the same look, under the other label. **A `light` says for how many seconds,** and is then the `light` tool's call, checked by the one
 list and sent to `pai-act` as `kind: call`; one the list refuses is left out, as a loose move is (0.195).
 With `until: "someone"` it is for while nobody is there, and ends as somebody comes ([light.md](light.md)).
 
 An `act` names an act of the library (contract 0.197), as its file is called: `happy wiggle` is
-`happy_wiggle`. How a person wrote in the app that they would like the lamp to be (`setup/character`,
+`happy_wiggle`, and so is `act happy wiggle`, the label written twice. How a person wrote in the app that they would like the lamp to be (`setup/character`,
 [0.375](contract/0.375.md)) stands right after who it is, and a change of it is in the next step. The opening ends with the list `pai-act` says on `act/library`, each name with what
 it shows, and takes a newer one with no restart. The stream judges no name: `pai-act` refuses one it
 lacks, `unknown_act`, and the next moment says so. Five words are the body's and no file's: `stand`,
@@ -905,6 +911,12 @@ about half a second later. The step itself writes no numbers: beside its own las
 again once the head had turned (12 times in 13; asked by itself it was right 14 in 14, Builder 4's count,
 c8031141609 on #12872). With no place in the answer the last one stays with its own picture. The camera closing,
 sleep and a forget let the question go.
+**Once found it is asked for as that same one** (`where-again.md`, `find::First`): beside the picture it was first found in, small, and the place it
+had there. By its words alone "the small white object" was another white thing in 5 of 10 rooms where both were in view and nothing in 3; so asked it was the
+right one in 9 (29 December, #13080; `os/tools/brain-counts/qwen/which_one.py`). **While the head has turned so far that it lies outside the picture,
+nobody asks:** either question then named the other one, 9 times in 10. That goes by where it was found last and how the lamp stood then and now (`First::is_out_of`); where
+that isn't known it is asked. The first picture goes once whoever was in it has gone, also where they were seen by their body alone, looked at anew
+before each question: then its words are all there is again, and where it was stays.
 
 **What it noticed** (`Stream::noticed`, 0.162), for the talk: `aware`, the newest step's awareness that said
 anything; `saw`, what it last saw in a picture, and when that was taken; `felt`, the feeling it holds; and `withheld`, the

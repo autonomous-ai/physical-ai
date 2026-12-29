@@ -28,7 +28,7 @@ pub fn take(stops: &mut Subscriber, stream: &mut Stream, fresh: &mut Fresh) -> O
             fresh.own.push(told(stop.by).to_owned());
             fresh.stirred = true;
             // What it keeps to say was chosen before it.
-            fresh.is_over(stop.said(), "they stopped you");
+            fresh.is_hushed(stop.said(), "they stopped you");
         }
     }
     if fresh.own.len() == before {

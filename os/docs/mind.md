@@ -620,7 +620,7 @@ a model that isn't asked what its words left undone. `mind/decision` names who a
 
 **What its words left undone** (`undone.rs`): once an answer is out, the model is shown what it has done and does the rest it promised. Before
 that the model that thinks first is asked whether they count on the answer (`counts_on.md`): on "Shall I keep that?" nobody does, on "Let me
-look." they do. Only a yes brings the look. Where that one fails or has said neither within 3 s, the talk's own model is asked the same. With
+look." they do, and on "Sorry! Is this better?" too, which says that something was changed. Only a yes brings the look. Where that one fails or has said neither within 3 s, the talk's own model is asked the same. With
 no yes or no from both the look is left out, as with a newer line, and the next line is told what was done. The journal says of each
 answer whether they count on it, and how its look ended: what it called, by our functions' names and with what was left out of it, nothing left
 to do, a newer line, not in time (3 s), or that there was none, and why.
@@ -692,7 +692,7 @@ that is asked by itself, beside the first question (`own_words.md`): what it was
 question, also when the rest of it wasn't said yet, and what the microphone heard. Only a line taken for the lamp's waits
 for that answer, and a yes makes it `own`. A sound like "stop" over the lamp's
 own voice that stands in no line gets two questions of its own, side by side. What did they want of the lamp (`stop_word.md`)? That one
-sees only the words that aren't the lamp's, cut out by comparing the two texts. And was it the lamp's own voice (`own_word.md`)? That one is
+sees only the words that aren't the lamp's, cut out by comparing the two texts, and may call them a `scrap`, a greeting or a piece of a sentence that asks for nothing: so a reader most often writes the lamp's own voice. And was it the lamp's own voice (`own_word.md`)? That one is
 told what differs, and whether the ears had noticed somebody speaking. "It was said to the lamp" is true of "Lamp, stop." and ends nothing. When the ears find a noise likelier than speech
 (`person_sure`, [contract 0.306](contract/0.306.md)), the judge hears how likely a noise was and may answer `nobody`.
 The question about noise came from the lamp hearing its own motors as words (core-loop-m2, 26 Dec). When the ears

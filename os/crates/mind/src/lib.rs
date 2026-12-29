@@ -3060,9 +3060,13 @@ impl Mind {
             // Old words said again tell nothing of what was done beside them: an old promise is no new one. A move beside
             // them is seen, and needs no word.
             let seen = calls.iter().all(|call| acts::is_a_move(&call.name));
-            // "Let me check" tells of the look alone, not of the timer set beside it.
+            // "Let me check" tells of the look alone, not of the timer set beside it. A program that took the line tells its part itself.
             let tells = !bridges
-                || (calls.iter()).all(|call| search::looks(call) || acts::is_a_move(&call.name));
+                || (calls.iter()).all(|call| {
+                    search::looks(call)
+                        || acts::is_a_move(&call.name)
+                        || call.name == app_phrases::START_APP
+                });
             let worded = !said.is_empty() && (!repeats || seen) && tells;
             let (others, came): (Vec<Call>, Vec<Value>) = (calls.iter().cloned())
                 .zip(results.iter().cloned())

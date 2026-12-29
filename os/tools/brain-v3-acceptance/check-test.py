@@ -1854,7 +1854,7 @@ def first_minute_test():
     expect("first-hold-stop: no stop asked fails", hold_scene("stop", gate=False), 1, "FAIL gate-stop")
     expect("first-hold-stop: speaking after the stop fails", hold_scene("stop", spoke=True), 1, "FAIL stays-stopped")
 
-    def mood_scene(felt_after_ms=300, drop_after_s=5.4, named="happy"):
+    def mood_scene(felt_after_ms=300, drop_after_s=5.4, named="happy", told_late_ms=None):
         r = Recording().world(4.0)
         r.add(5.4, "thought/step", {"id": "s1", "at_us": int(5.4 * S), "cause": "change", "actions": [],
                                      "answers": {"mood": named and named + ", big", "seeing": "someone came in"}})
@@ -1863,10 +1863,18 @@ def first_minute_test():
         from_s, to_s = 5.4 + felt_after_ms / 1000, 5.4 + drop_after_s if drop_after_s else 1e9
         for at in [1.0 + n for n in range(139)] + [from_s] + ([to_s] if drop_after_s else []):
             felt = {"felt": {"kind": "happy", "until_us": int(to_s * S)}} if from_s <= at < to_s else {}
+            if felt and told_late_ms is not None:
+                felt["felt"]["since_us"] = int((from_s - told_late_ms / 1000) * S)
             r.add(at, "expression/state", {"mood": felt})
         r.world(140.0)
         return r.run("thought-mood")
     expect("thought-mood: happy in 300 ms, ended by calm after 5 s, passes", mood_scene(), 0, "PASS calm-ends-it-after-5s")
+    expect("thought-mood: told 68 ms after it began, and gone after its whole 5 s, passes",
+           mood_scene(felt_after_ms=68, drop_after_s=5.0, told_late_ms=68), 0, "PASS calm-ends-it-after-5s")
+    expect("thought-mood: told 68 ms after it began, and gone 100 ms too soon, fails",
+           mood_scene(felt_after_ms=68, drop_after_s=4.9, told_late_ms=68), 1, "FAIL calm-ends-it-after-5s")
+    expect("thought-mood: gone after 2 s, though it says it began 3 s before the step that named it, fails",
+           mood_scene(felt_after_ms=0, drop_after_s=2, told_late_ms=3000), 1, "FAIL calm-ends-it-after-5s")
     expect("thought-mood: happy 2 s late fails", mood_scene(felt_after_ms=2000), 1, "FAIL felt-within-1s")
     expect("thought-mood: ended at once fails", mood_scene(drop_after_s=2), 1, "FAIL calm-ends-it-after-5s")
     expect("thought-mood: ended only after 20 s fails", mood_scene(drop_after_s=21), 1, "FAIL calm-ends-it-after-5s")
@@ -2858,9 +2866,10 @@ def lets_go_test():
            "FAIL attends")
 
 
-def looks_alone_scene(left_s=94.0, flip=None, still=None, stuck=None, refused=None, talks=False, up=(0, -10, 45, 140)):
+def looks_alone_scene(left_s=94.0, flip=None, still=None, stuck=None, refused=None, talks=False, up=(0, -10, 45, 140), raised=0):
     """He left at 94 s; four looks 8 s apart from 100 s, each a turn out and back; `flip` goes the other way, `still`
-    doesn't move, `stuck` doesn't come back and `refused` isn't played."""
+    doesn't move, `stuck` doesn't come back and `refused` isn't played. From before the look up until it is over the head stands
+    `raised` so many counts higher by itself."""
     r = Recording().world(5.0)
     if left_s:
         r.add(left_s, "world/events", {"kind": "left", "at_us": int(left_s * S)})
@@ -2878,6 +2887,8 @@ def looks_alone_scene(left_s=94.0, flip=None, still=None, stuck=None, refused=No
         t, where = tick / 10, [0, 0]
         # The arm's part of the look up (`clips::up`): shoulder and elbow, 16 s after the first look.
         arm = up[2:] if 116.5 <= t < 118.0 and still != "look up" else (0, 0)
+        if 110.0 <= t < 116.5:
+            where[0] = -raised
         for at, joint, counts, stays in turns:
             if at + 0.5 <= t < at + 2.0 or stays and at + 0.5 <= t < at + 7.0:
                 where[joint] = counts
@@ -2893,6 +2904,7 @@ def looks_alone_test():
     expect("thought-looks-alone: looks before he left don't count", run(looks_alone_scene(left_s=130.0)), 1, "FAIL look-left-asked")
     expect("thought-looks-alone: the wrong way fails", run(looks_alone_scene(flip="look left")), 1, "FAIL look-left-seen")
     expect("thought-looks-alone: a look that moves nothing fails", run(looks_alone_scene(still="look up")), 1, "FAIL look-up-seen")
+    expect("thought-looks-alone: a head that glanced up by itself before looks up all the same", run(looks_alone_scene(raised=90)), 0, "PASS look-up-seen")
     expect("thought-looks-alone: a look up the head has no room for fails", run(looks_alone_scene(up=(0, -17, 0, 0))), 1, "went 17 counts")
     expect("thought-looks-alone: an arm that only leans back is no look up", run(looks_alone_scene(up=(0, 0, 60, 60))), 1, "FAIL look-up-seen")
     expect("thought-looks-alone: a head that stays there fails", run(looks_alone_scene(stuck="look right")), 1, "FAIL look-right-back")

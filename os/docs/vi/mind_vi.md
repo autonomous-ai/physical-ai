@@ -456,7 +456,7 @@ Với mọi câu khác nghe được lúc đèn đang nói, điều đó đượ
 lời ấy có phải một câu hỏi không, kể cả khi chưa nói hết, micro nghe được gì. Chỉ câu được cho là
 nói với đèn mới chờ câu trả lời này, và nếu là "yes" thì câu ấy thành `own`.
 Âm giống "stop" chồng lên giọng của chính đèn mà không nằm trong câu nào thì được hỏi hai câu riêng, cùng lúc. Họ muốn gì ở đèn (`stop_word.md`)?
-Câu này chỉ thấy những lời không phải của đèn, tách ra bằng cách so hai văn bản. Và đó có phải giọng của chính đèn không (`own_word.md`)? Câu này được
+Câu này chỉ thấy những lời không phải của đèn, tách ra bằng cách so hai văn bản, và có thể trả lời `scrap`: một lời chào hay một mẩu câu không đòi hỏi gì, vì giọng của chính đèn thường bị chép lại thành như vậy. Và đó có phải giọng của chính đèn không (`own_word.md`)? Câu này được
 biết chỗ nào khác với lời đèn, và tai có nhận ra ai đang nói lúc ấy không. "Câu ấy nói với đèn" đúng với "Lamp, stop." nhưng không làm đèn dừng.
 Khi tai nhận thấy âm thanh có khả năng là tiếng động hơn là tiếng người nói
 (`person_sure`, [hợp đồng 0.306](../contract/0.306.md)), mô hình được biết khả năng đó và có thể trả lời `nobody`.
@@ -594,6 +594,7 @@ và phải hủy truy vấn khi tác vụ bị bỏ. Dịch vụ áp dụng th�
 
 **Lần nhìn lại kết thúc ra sao** (`undone.rs`): với mỗi câu trả lời, nhật ký ghi người ta có trông vào câu trả lời đó không, và lần nhìn
 lại đã kết thúc thế nào: nó gọi hàm nào (chỉ tên hàm), không còn gì để làm, có câu mới hơn, không kịp (3 giây), hay không có lần nhìn lại nào và vì sao.
+Câu "Xin lỗi! Thế này đỡ hơn chưa?" cũng được tính là trông vào: nó nói rằng đèn đã đổi gì đó.
 
 **Lời từ chối việc đèn tự làm** (`a_no.rs`): "Uống ngụm nước nhé?" "Hôm nay thôi, cảm ơn." "Ừ.", rồi một giờ sau đèn lại hỏi. Lần nhìn lại coi đó
 là câu trả lời cho lời mời và không thấy gì để làm. Vì vậy, khi lần nhìn lại không làm gì, hoặc không ai trông vào câu trả lời, đèn hỏi thêm một

@@ -1662,6 +1662,66 @@ fn the_place_of_the_thing_goes_with_the_aim_until_someone_speaks() {
     assert_eq!(attention.aim(at + S).thing, thing(0.0, 2_000, 3));
 }
 
+/// The stream names the thing it looks at in other words, and where that is isn't known yet: the head stays where it was, and is told of
+/// one look for each place found. To nothing, to a person, or a thing named first of all, nothing is kept (#13080, 29 Dec).
+#[test]
+fn a_thing_not_found_yet_is_not_let_go_of() {
+    let said = |step: &str, to: &str, at: Option<f32>| -> ThoughtAttends {
+        let mut said = json!({ "step": step, "to": to, "since_us": 1 });
+        if let Some(x) = at {
+            said["seen_at_us"] = json!(u64::from(step.as_bytes()[2]));
+            said["at"] = json!({ "x": x, "y": 0.5 });
+        }
+        let said: ThoughtAttends = serde_json::from_value(said).unwrap();
+        said.check().unwrap();
+        said
+    };
+    let mut attention = Attention::new();
+    look(&mut attention, T0, vec![]);
+    let mut looks = |step: &str, to: &str, at: Option<f32>, now_us: u64| {
+        let age = at.map(|_| S);
+        attention.attends_aged(&said(step, to, at), age, None, None, now_us);
+        let thing = attention.aim(now_us).thing;
+        thing.map(|thing| (thing.x, thing.age_ms, thing.look))
+    };
+    assert_eq!(
+        looks("s-1", "thing", None, T0),
+        None,
+        "none was found before"
+    );
+    assert_eq!(
+        looks("s-1", "thing", Some(0.75), T0 + S),
+        Some((0.5, 1_000, 1))
+    );
+    // In other words, twice, and then it is found: one look more, which a head that is on it already doesn't turn for.
+    assert_eq!(
+        looks("s-2", "thing", None, T0 + 2 * S),
+        Some((0.5, 2_000, 1))
+    );
+    assert_eq!(
+        looks("s-3", "thing", None, T0 + 3 * S),
+        Some((0.5, 3_000, 1))
+    );
+    assert_eq!(
+        looks("s-3", "thing", Some(0.5), T0 + 4 * S),
+        Some((0.0, 1_000, 2))
+    );
+    // To nothing it lets go, and what was before that is over.
+    assert_eq!(looks("s-4", "nothing", None, T0 + 5 * S), None);
+    assert_eq!(looks("s-5", "thing", None, T0 + 6 * S), None);
+    assert_eq!(
+        looks("s-5", "thing", Some(0.75), T0 + 7 * S),
+        Some((0.5, 1_000, 3))
+    );
+    assert_eq!(looks("s-6", "person", None, T0 + 8 * S), None);
+    // Said no more for longer than a word of the world's lasts: nothing is kept either.
+    assert_eq!(
+        looks("s-7", "thing", Some(0.75), T0 + 9 * S),
+        Some((0.5, 1_000, 4))
+    );
+    assert_eq!(looks("s-8", "thing", None, T0 + 60 * S), None);
+}
+
 /// Someone who comes is looked at: the stream chose the mug before it knew of
 /// them. Once it has thought again and still chooses it, the head goes back.
 #[test]

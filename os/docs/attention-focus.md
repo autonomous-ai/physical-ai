@@ -175,7 +175,8 @@ aim was:
   said where it is (`signals.mind.attends`' `at`, 0.134): as a face's place, from the
   picture's middle, with that picture's own age. `look` counts them: the same
   number is the same look said again. The head goes there and stays
-  for as long as this is said. It ends as `let_go` does. `named_ms` in it says how
+  for as long as this is said. While the stream attends to a thing whose place isn't known yet, the
+  last thing's look goes on being said: not found yet is not let go of. It ends as `let_go` does. `named_ms` in it says how
   long ago the stream turned to the thing, however often it was placed since: a look
   that came while the lamp rested belonged to then, and the body doesn't make up for it
   when somebody's voice wakes the lamp (0.241).

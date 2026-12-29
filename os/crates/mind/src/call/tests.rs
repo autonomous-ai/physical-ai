@@ -958,7 +958,7 @@ fn the_judge_gets_the_score_and_its_place_also_above_the_bar() {
     }
 }
 
-/// A name nearly heard, and nearly written after a greeting, is a call; neither
+/// A name nearly heard, and nearly written after a greeting, is a call, and so is one written as a call behind other words; neither
 /// is one alone, nor a greeting to someone else.
 #[test]
 fn a_near_hearing_calls_a_line_that_nearly_opens_with_the_call() {
@@ -971,6 +971,12 @@ fn a_near_hearing_calls_a_line_that_nearly_opens_with_the_call() {
         (0.85, "Hello Max, what time is it?", false),
         (0.89, "What time is it?", false),
         (0.89, "I said hey to Lynn.", false),
+        // Something beeped, and the reader made a word of it. Or somebody spoke before.
+        (0.84, "Yes. Hey Lamp, who am I?", true),
+        (0.8, "Hi. Hey Lamp, what time is it?", true),
+        (0.79, "Yes. Hey Lamp, who am I?", false),
+        (0.84, "Yes. Hey Lan, who am I?", false),
+        (0.84, "Yes. We bought a lamp.", false),
     ] {
         let mut call = Call::new();
         begun(&mut call, "l-1", 100 * S);

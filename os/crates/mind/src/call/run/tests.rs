@@ -831,7 +831,11 @@ async fn a_tap_calls_when_the_gate_asked_no_stop_for_that_hand() {
 /// that moment beside it, and the stop is said before the word is known. Its next word is one of the story: nothing is said.
 #[tokio::test]
 async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
-    let model = Scripted::new(vec![Turn::says(&["stop"]), Turn::says(&["no"])]);
+    let model = Scripted::new(
+        ["stop", "no", "wait", "no"]
+            .map(|word| Turn::says(&[word]))
+            .to_vec(),
+    );
     let mut lamp = Lamp::new("over", Some(model.clone()));
     lamp.room();
     let bus = lamp.bus.clone();
@@ -868,13 +872,16 @@ async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
     while lamp.verdicts.recv(Duration::ZERO).unwrap().is_some() {}
     // The word's sound begins behind that line: nobody speaks in it.
     let from_us = monotonic_us();
-    for (word_us, words, kind) in [
+    for (word_us, words, kind, asked_before) in [
         (
             story_us + 1_900_000,
-            "then the little stop fox",
+            Some("then the little stop fox"),
             Some(CallKind::Stop),
+            0,
         ),
-        (story_us + 1_950_000, "the little fox", None),
+        (story_us + 1_950_000, Some("the little fox"), None, 2),
+        // The better reader couldn't read this one: the quick reading is asked about after all.
+        (story_us + 1_970_000, None, Some(CallKind::Pause), 2),
     ] {
         lamp.room();
         let listened = json!({"until_us": word_us - 1});
@@ -882,7 +889,15 @@ async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
         let heard = json!({"score": 0.9, "ago_ms": 0, "word_us": word_us, "over": {"words": true}});
         stops.publish_json(monotonic_us(), &heard).unwrap();
         tokio::time::sleep(Duration::from_millis(100)).await;
-        let around = json!({"word_us": word_us, "from_us": from_us, "until_us": story_us + 2_000_000, "words": words});
+        // By the quick reading nobody is asked: the ears noticed nobody there.
+        let mut around = json!({"word_us": word_us, "from_us": from_us, "until_us": story_us + 2_000_000,
+            "words": "the little wait", "first": true});
+        read.publish_json(monotonic_us(), &around).unwrap();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(model.asked().len(), asked_before);
+        around["first"] = false.into();
+        around["words"] = words.into();
+        around["words_unknown"] = words.is_none().into();
         read.publish_json(monotonic_us(), &around).unwrap();
         until(&mut known, word_us).await;
         // Said on another topic than that the word is known, so it may come a moment later.
@@ -896,7 +911,14 @@ async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
         );
     }
     let asked = model.asked();
-    assert_eq!(asked.len(), 2, "its own words alone ask nothing");
+    assert_eq!(asked.len(), 4, "its own words alone ask nothing");
+    assert!(
+        asked[3]
+            .words
+            .contains("Your microphone heard: \"the little wait\""),
+        "{}",
+        asked[3].words
+    );
     assert_eq!(
         asked[1].words,
         "You were saying: \"and then the little fox\"\nYour microphone heard: \"then the little stop fox\"\n\
@@ -1996,7 +2018,11 @@ async fn at_a_pause_the_talks_model_says_whether_they_have_finished() {
             finished: script(finished),
         })
     };
-    let (streams, talks) = (asks(&[], &[]), asks(&["lamp"], &["middle", "wait", "done"]));
+    // From the second look on two questions at once: is it time to say something, and the first one afresh.
+    let (streams, talks) = (
+        asks(&[], &[]),
+        asks(&["lamp"], &["middle", "wait", "middle", "wait", "done"]),
+    );
     let mut lamp = Lamp::judged_by(
         "pause-talks",
         Some(streams.clone()),
@@ -2020,7 +2046,10 @@ async fn at_a_pause_the_talks_model_says_whether_they_have_finished() {
         crate::for_me::AT_A_LONGER_PAUSE,
     );
     let questions: Vec<&str> = asked.iter().map(|ask| ask.system.as_str()).collect();
-    assert_eq!(questions, [yours, longer, longer].map(str::trim_end));
+    assert_eq!(
+        questions,
+        [yours, longer, yours, longer, yours].map(str::trim_end)
+    );
 }
 
 /// The radio has spoken on after them. The hearing is told so with the `no`, and has their words cut out.
@@ -2906,6 +2935,38 @@ async fn asleep_a_line_told_without_the_words_it_had_is_no_call() {
     }
 }
 
+/// The same at a name only nearly heard: the ears tell a line whose name is written in the piece up to it as such (contract 0.547), and that is
+/// a call without anybody asked. One without any word is none.
+#[tokio::test]
+async fn asleep_a_name_nearly_heard_calls_by_what_is_written() {
+    for (words, named, why) in [
+        (Some("Heyland, is anybody sitting here?"), true, true),
+        (Some("Hey Lamp, what time is it?"), false, true),
+        (None, false, false),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&["person"])]);
+        let mut lamp = Lamp::new("nearly-asleep", Some(model.clone()));
+        lamp.room();
+        let mut gate = (lamp.bus)
+            .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")
+            .unwrap();
+        let mut names = (lamp.bus)
+            .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+            .unwrap();
+        let start_us = monotonic_us();
+        let name = json!({"score": 0.85, "ago_ms": 0});
+        names.publish_json(start_us + 1_000, &name).unwrap();
+        let opened = json!({"open": true, "why": "like_its_name"});
+        gate.publish_json(monotonic_us(), &opened).unwrap();
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        let over = json!({"line": "l-1", "final": true, "called": {"open": false, "why": null}, "who": null,
+            "start_us": start_us, "words": words, "sound": {"for_ms": 1_500, "named": named}});
+        lamp.lines.publish_json(monotonic_us(), &over).unwrap();
+        let called = lamp.settled("l-1").await.called;
+        assert_eq!((called.open, model.asked().len()), (why, 0), "{words:?}");
+    }
+}
+
 /// The name was read in the piece up to it alone (contract 0.547): the line is a call, and nobody is asked, though its sound was weak and its
 /// words have another name. Where the line has the lamp in passing, or others spoke before the name, the model is asked as ever.
 #[tokio::test]
@@ -2932,5 +2993,24 @@ async fn a_name_that_only_the_piece_up_to_it_has_calls_the_line() {
         assert_eq!(model.asked().len(), asked, "{words} {named}");
         let why = (asked == 0).then_some(CalledWhy::Name);
         assert_eq!(called.why.filter(|_| called.open), why, "{words} {named}");
+    }
+}
+
+/// "Hi. Hey Lamp, what time is it?" is a call, whatever its sound, and nobody is asked. The same with another's name is for the judge.
+#[tokio::test]
+async fn a_greeting_before_the_call_takes_nothing_back() {
+    for (words, asked) in [
+        ("Hi. Hey Lamp, what time is it?", 0),
+        ("Hi. Hey Max, what time is it?", 1),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&["person"])]);
+        let mut lamp = Lamp::new("greets-twice", Some(model.clone()));
+        lamp.room();
+        let over = json!({"line": "l-1", "final": true, "called": {"open": false, "why": null}, "who": null,
+            "start_us": monotonic_us(), "words": words, "sound": {"for_ms": 1_500, "heard_by": "nova"}});
+        lamp.lines.publish_json(monotonic_us(), &over).unwrap();
+        let called = lamp.settled("l-1").await.called;
+        assert_eq!(model.asked().len(), asked, "{words}");
+        assert_eq!(called.open, asked == 0, "{words}");
     }
 }
