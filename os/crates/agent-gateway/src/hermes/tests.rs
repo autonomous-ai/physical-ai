@@ -349,11 +349,10 @@ fn a_session_its_turn_still_holds_is_deleted_once_let_go() {
 }
 
 /// A run a drop ended here while its turn goes on in Hermes (#13125): the
-/// turn's lease refuses the delete, so the run is asked to stop once, the
-/// looks after that ask for nothing, and the session goes when the run's end
-/// comes.
+/// turn's lease refuses the delete, so the run is asked to stop, once, and
+/// the session goes at a look after the run's end.
 #[test]
-fn a_turn_a_drop_left_running_is_stopped_once_and_its_session_goes_at_its_end() {
+fn a_turn_a_drop_left_running_is_stopped_once_and_its_session_goes_after_its_end() {
     let f = Fake::start();
     f.knobs(|k| {
         k.turn_holds_lease = true;
@@ -374,35 +373,71 @@ fn a_turn_a_drop_left_running_is_stopped_once_and_its_session_goes_at_its_end() 
         let _ = s.ready(SECOND);
         !f.reqs("POST", &stop).is_empty()
     }));
-    let deletes = f.reqs("DELETE", "/api/sessions/").len();
     for _ in 0..3 {
         s.ready(5 * SECOND).unwrap();
     }
-    assert_eq!(f.reqs("DELETE", "/api/sessions/").len(), deletes);
     assert!(f.has_session(&id));
+    assert_eq!(f.reqs("POST", &stop).len(), 1);
     f.push(&run.0, "run.cancelled", json!({}));
-    assert!(all_gone(&f));
+    assert!(eventually(5 * SECOND, || {
+        let _ = s.ready(SECOND);
+        f.sessions().is_empty() && held(&f).is_empty()
+    }));
     assert_eq!(f.reqs("POST", &stop).len(), 1);
 }
 
-/// A session an earlier start left that a turn still holds (#13125) is
-/// asked for again at the next start, not at every look.
+/// A run that ended by itself while its turn still holds the session past
+/// the settle (#13128's pre-review): its session goes at a later look once
+/// the turn lets go, and the ended run is not asked to stop.
 #[test]
-fn a_held_session_from_an_earlier_start_is_asked_for_again_at_the_next_start() {
+fn a_session_held_past_a_runs_own_end_goes_at_a_later_look() {
+    let f = Fake::start();
+    let mut s = ready(&f);
+    f.knobs(|k| k.deletes_refused = 10_000);
+    let run = s.send(&turn("t1", "x")).unwrap();
+    following(&f, &run, 1);
+    let id = held(&f)[0].clone();
+    f.push(&run.0, "run.completed", json!({"output": "ok"}));
+    answered(s.wait(&run, 5 * SECOND).unwrap());
+    // Past the settle: the run's thread has let go of the delete.
+    std::thread::sleep(3 * SECOND);
+    f.knobs(|k| k.deletes_refused = 0);
+    for _ in 0..3 {
+        s.ready(5 * SECOND).unwrap();
+    }
+    assert!(!f.has_session(&id));
+    assert!(held(&f).is_empty());
+    assert!(
+        f.reqs("POST", &format!("/v1/runs/{}/stop", run.0))
+            .is_empty()
+    );
+}
+
+/// A session an earlier start left that a turn still holds (#13125) is
+/// asked for again at each look, its refusal logged once, not every look.
+#[test]
+fn a_held_session_is_asked_for_at_each_look_and_its_refusal_logged_once() {
     let f = Fake::start();
     std::fs::write(f.state_path(), r#"{"sessions": ["left"]}"#).unwrap();
     f.set_messages("left", Vec::new());
-    f.knobs(|k| k.deletes_refused = u32::MAX);
-    let mut s = ready(&f);
-    assert_eq!(f.reqs("DELETE", "/api/sessions/left").len(), 1);
-    s.reset().unwrap();
-    s.ready(5 * SECOND).unwrap();
-    assert_eq!(f.reqs("DELETE", "/api/sessions/left").len(), 1);
-    assert_eq!(held(&f), vec!["left".to_owned()]);
-    drop(s);
-    f.knobs(|k| k.deletes_refused = 0);
-    let _next = ready(&f);
+    f.knobs(|k| k.deletes_refused = 3);
+    let lines = Arc::new(Mutex::new(Vec::<String>::new()));
+    let sink = lines.clone();
+    let mut s = Session::new(config(&f)).with_logger(Arc::new(move |l: &str| {
+        sink.lock().unwrap().push(l.to_owned())
+    }));
+    for _ in 0..4 {
+        s.ready(5 * SECOND).unwrap();
+    }
+    assert_eq!(f.reqs("DELETE", "/api/sessions/left").len(), 4);
     assert!(all_gone(&f));
+    let refusals = lines
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|l| l.starts_with("session left not deleted yet"))
+        .count();
+    assert_eq!(refusals, 1);
 }
 
 /// A conversation Hermes made shorter goes on in another session: both go.
@@ -867,8 +902,8 @@ fn a_reset_leaves_a_run_under_way_alone() {
     let f = Fake::start();
     std::fs::write(f.state_path(), r#"{"sessions": ["left"]}"#).unwrap();
     f.set_messages("left", Vec::new());
-    // Not `ready`: its look would delete what was left behind first.
-    let mut s = session(&f);
+    f.knobs(|k| k.deletes_refused = 1);
+    let mut s = ready(&f);
     let run = s.send(&turn("t1", "x")).unwrap();
     following(&f, &run, 1);
     assert!(f.has_session("left"));

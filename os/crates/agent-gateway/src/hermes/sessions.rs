@@ -1,8 +1,8 @@
 //! The sessions Hermes holds for this lamp, one for each turn handed over.
 //! A session holds the person's words, so it is written in a file before
 //! its turn is handed over and stays there until Hermes has deleted it: one
-//! left behind (the gateway gone, pai-tasks restarted) is still known, and
-//! deleted at the next look.
+//! left behind (the gateway gone, pai-tasks restarted, a turn still holding
+//! it) is still known, and asked for again at each later look.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -31,9 +31,11 @@ pub(crate) struct Sessions {
     ids: Mutex<Vec<String>>,
     /// The run each session of this start was handed over as.
     runs: Mutex<HashMap<String, RunId>>,
-    /// The sessions whose delete a turn refused in this start: asked for
-    /// again only when their run's end comes, or at the next start.
+    /// The sessions whose delete a turn refused in this start: the refusal
+    /// is logged once.
     refused: Mutex<HashSet<String>>,
+    /// The sessions whose run was asked to stop in this start: asked once.
+    stopped: Mutex<HashSet<String>>,
 }
 
 impl Sessions {
@@ -52,6 +54,7 @@ impl Sessions {
             ids: Mutex::new(ids),
             runs: Mutex::default(),
             refused: Mutex::default(),
+            stopped: Mutex::default(),
         }
     }
 
@@ -78,6 +81,7 @@ impl Sessions {
         drop(ids);
         lock(&self.runs).remove(id);
         lock(&self.refused).remove(id);
+        lock(&self.stopped).remove(id);
     }
 
     /// Session `id` was handed over as `run`.
@@ -89,13 +93,14 @@ impl Sessions {
         lock(&self.runs).get(id).cloned()
     }
 
-    /// A turn refused `id`'s delete.
-    pub(crate) fn refused(&self, id: &str) {
-        lock(&self.refused).insert(id.to_owned());
+    /// A turn refused `id`'s delete: whether for the first time.
+    pub(crate) fn refused(&self, id: &str) -> bool {
+        lock(&self.refused).insert(id.to_owned())
     }
 
-    pub(crate) fn was_refused(&self, id: &str) -> bool {
-        lock(&self.refused).contains(id)
+    /// Whether `id`'s run is to be asked to stop now: the first time only.
+    pub(crate) fn stop_once(&self, id: &str) -> bool {
+        lock(&self.stopped).insert(id.to_owned())
     }
 
     fn save(&self, ids: &[String]) {

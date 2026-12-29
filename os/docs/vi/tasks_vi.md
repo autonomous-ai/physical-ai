@@ -3835,22 +3835,20 @@ grant skill-start của nó, giống hệt kỹ năng của OpenClaw. Phần ri�
   xong. Hermes từ chối xóa khi lượt còn giữ phiên, nên việc xóa được hỏi lại,
   và câu trả lời không bao giờ chờ nó. Các id nằm trong
   `/var/lib/pai-tasks/hermes-direct.json` (0600, `direct::KEPT_FILE`) từ
-  trước lúc giao cho tới khi xóa xong: phiên bị bỏ lại do rớt hay khởi động
-  lại được xóa ở một lần nhìn sau, cách nhau tối đa 30 s khi rảnh, và cuộc
-  trò chuyện duy nhất mà bản trước giữ cũng vậy.
-  Việc xóa mà một lượt vẫn từ chối sau khoảng settle của lượt chạy (`409
-  session_active_turn`: lượt giữ lease của phiên; một lượt chạy phía này đã
-  kết thúc, do rớt, có thể vẫn chạy trong Hermes) không bao giờ được hỏi lại
-  ở một lần nhìn: lượt chạy được yêu cầu dừng một lần (`POST
-  /v1/runs/{id}/stop`, cách hủy duy nhất API của Hermes có; lượt chạy đã kết
-  thúc thì chỉ trả lại trạng thái), và việc xóa được hỏi lại khi sự kiện kết
-  thúc của lượt chạy tới trên stream của nó. Không có kết thúc (stream mất,
-  pai-tasks đang dừng), hoặc phiên do lần khởi động trước để lại, thì phiên ở
-  lại trong file tới lần khởi động sau. Mỗi lần bị từ chối chỉ ghi log một lần
-  (#13125: lamp-74ff ghi cùng một lỗi 409 mỗi 30 s suốt hơn 20 phút).
-  pai-tasks không có đồng hồ riêng nào kết thúc một lượt: lượt im lặng là
-  việc của kiểm tra kẹt (ở trên), và lease của chính Hermes tự nhả phiên khi
-  không còn lượt nào gia hạn nó.
+  trước lúc giao cho tới khi xóa xong: phiên bị bỏ lại do rớt, khởi động lại
+  hay do một lượt còn giữ nó được hỏi xóa lại ở mỗi lần nhìn sau
+  (`direct::IDLE_READY_EVERY`, 30 s, khi rảnh), và cuộc trò chuyện duy nhất
+  mà bản trước giữ cũng vậy. Lời từ chối của một lượt (`409
+  session_active_turn`, lease của nó trên phiên) chỉ ghi log một lần cho mỗi
+  phiên, không phải mỗi lần nhìn (#13125: lamp-74ff ghi cùng một lỗi 409 mỗi
+  30 s suốt hơn 20 phút). Lượt chạy mà phía này kết thúc do rớt (gateway mất,
+  hoặc trạng thái không trả lời trong 30 s) có thể vẫn chạy trong Hermes: khi
+  việc xóa phiên của nó bị từ chối, nó được yêu cầu dừng (`POST
+  /v1/runs/{id}/stop`, cách hủy duy nhất API của Hermes có), một lần, để
+  không gì chạy hai lần. Lượt chạy tự kết thúc thì không bao giờ bị yêu cầu
+  dừng. pai-tasks không có đồng hồ riêng nào kết thúc một lượt: lượt im lặng
+  là việc của kiểm tra kẹt (ở trên), và lease của chính Hermes tự nhả phiên
+  khi không còn lượt nào gia hạn nó.
 - **Tool của chính robot.** Cài đặt của Hermes có một server `robot`
   (`/usr/bin/python3 -m pai.agent_tools`, từ SDK mà lamp-update đặt ở
   `/usr/local/lib/pai/sdk-python`), khởi động một lần cho mọi việc. Nó có một
@@ -3942,10 +3940,12 @@ một phiên giả (`<kịch bản>::openclaw`, `<kịch bản>::hermes`): giao 
 độ, hàng đợi, kẹt, rớt, chạy kỹ năng, make; và thêm phần riêng của Hermes:
 các việc chạy song song, các lượt của một việc theo thứ tự, lời giao launcher, bước chờ
 phiên của chính nó sẵn sàng. `pai_agent_gateway::hermes::tests` kiểm phiên
-mà một lượt vẫn giữ
-(`a_turn_a_drop_left_running_is_stopped_once_and_its_session_goes_at_its_end`,
-`a_held_session_from_an_earlier_start_is_asked_for_again_at_the_next_start`). Chưa chạy trên đèn: toàn bộ đường này (chưa có
-hàng kiểm tra trên đèn Hermes).
+mà một lượt vẫn giữ:
+`a_turn_a_drop_left_running_is_stopped_once_and_its_session_goes_after_its_end`,
+`a_session_held_past_a_runs_own_end_goes_at_a_later_look`,
+`a_held_session_is_asked_for_at_each_look_and_its_refusal_logged_once`.
+Chưa chạy trên đèn: toàn bộ đường này (chưa có hàng kiểm tra trên đèn
+Hermes).
 
 #### Codex và Claude Code chạy trực tiếp (`PAI_TASKS_CODEX_DIRECT`, `PAI_TASKS_CLAUDE_DIRECT`, bật trong sản phẩm)
 

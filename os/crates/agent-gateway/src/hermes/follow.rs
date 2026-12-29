@@ -11,9 +11,8 @@
 //! again, and nothing is run again.
 //!
 //! A session its turn still holds after the settle (`409
-//! session_active_turn`) has its run asked to stop once, and its delete is
-//! asked again when the run's end comes on its stream, never on a clock;
-//! no end, the session waits for the next start.
+//! session_active_turn`) is asked for again at each later look; when a drop
+//! ended its run here, the run is asked to stop, once ([`stop_dropped`]).
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,7 +22,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use super::http::{self, Chunk, HttpError, Req, Sse, SseParser};
-use super::runs::{Applied, Runs, TERMINAL};
+use super::runs::{Applied, Runs};
 use super::sessions::{self, Kept, Sessions};
 use super::{ApprovalPolicy, ApprovalRequest, Logger};
 use crate::{DROPPED, RunId};
@@ -141,21 +140,17 @@ impl Ctx {
 pub(crate) fn follow(ctx: Ctx, id: RunId) {
     to_its_end(&ctx, &id);
     if !ctx.open(&id) {
-        match delete_within_settle(&ctx) {
-            Ok(()) => ctx.sessions.gone(&ctx.session),
-            Err(Kept::Busy(why)) => let_go(&ctx, &id, &why),
-            Err(Kept::Failed(e)) => {
-                (ctx.log)(&format!("session {} not deleted yet: {e}", ctx.session));
-            }
-        }
+        delete_session(&ctx, &id);
     }
 }
 
 /// Hermes says the run's end a moment before its turn lets go of the
 /// session, and refuses the delete until then: asked again every `poll`,
 /// within `settle`. Still there after that (or the gateway gone), it stays
-/// in the file.
-fn delete_within_settle(ctx: &Ctx) -> Result<(), Kept> {
+/// in the file for [`super::Session::ready`]'s next looks. A run a drop
+/// ended here may still go on in Hermes: asked to stop, once
+/// ([`stop_dropped`]).
+fn delete_session(ctx: &Ctx, id: &RunId) {
     let until = Instant::now() + ctx.settle;
     loop {
         match sessions::delete(
@@ -165,105 +160,64 @@ fn delete_within_settle(ctx: &Ctx) -> Result<(), Kept> {
             &ctx.pictures,
             ctx.call_timeout,
         ) {
+            Ok(()) => return ctx.sessions.gone(&ctx.session),
             Err(Kept::Busy(_)) if !ctx.stopped() && Instant::now() < until => ctx.pause(ctx.poll),
-            done => return done,
+            Err(Kept::Busy(why)) => {
+                let first = ctx.sessions.refused(&ctx.session);
+                let stop = if ctx.stopped() {
+                    String::new()
+                } else {
+                    stop_dropped(
+                        &ctx.base,
+                        &ctx.key,
+                        &ctx.shared,
+                        &ctx.sessions,
+                        &ctx.session,
+                        id,
+                        ctx.call_timeout,
+                    )
+                };
+                if first || !stop.is_empty() {
+                    (ctx.log)(&format!(
+                        "session {} not deleted yet: {why}{stop}",
+                        ctx.session
+                    ));
+                }
+                return;
+            }
+            Err(Kept::Failed(e)) => {
+                return (ctx.log)(&format!("session {} not deleted yet: {e}", ctx.session));
+            }
         }
     }
 }
 
-/// The session's turn still holds it (`why`) though run `id` ended here (a
-/// run this side ended, by a drop, may still go on there): the run is asked
-/// to stop, once, and the delete is asked again when the run's end comes on
-/// its stream. No end (the stream gone, the session dropped), the session
-/// stays in the file for the next start, not asked for at every look.
-pub(crate) fn let_go(ctx: &Ctx, id: &RunId, why: &str) {
-    ctx.sessions.refused(&ctx.session);
-    let stopped = if ctx.stopped() {
-        "not asked to stop".to_owned()
-    } else {
-        stop_run(ctx, id)
-    };
-    (ctx.log)(&format!(
-        "session {} not deleted yet: {why}; its run {}: {stopped}",
-        ctx.session, id.0
-    ));
-    if ctx.stopped() || !its_end_came(ctx, id) {
-        return (ctx.log)(&format!(
-            "session {}: no end of its run; tried again at the next start",
-            ctx.session
-        ));
+/// Session `session`'s delete was refused, its turn still holding it: when
+/// its run `id` was ended here by a drop (a 30 s status outage, say), not by
+/// its own end, that turn may still go on in Hermes, so it is asked to stop
+/// (`POST /v1/runs/{id}/stop`, Hermes' one cancel, `api_server_runs.py`
+/// `_handle_stop_run`), once: nothing is run twice. What came of it, for the
+/// log; empty when not asked.
+pub(crate) fn stop_dropped(
+    base: &str,
+    key: &str,
+    shared: &Shared,
+    sessions: &Sessions,
+    session: &str,
+    id: &RunId,
+    within: Duration,
+) -> String {
+    if !shared.lock().runs.dropped(id) || !sessions.stop_once(session) {
+        return String::new();
     }
-    match delete_within_settle(ctx) {
-        Ok(()) => ctx.sessions.gone(&ctx.session),
-        Err(Kept::Busy(why)) => (ctx.log)(&format!(
-            "session {} still held after its run's end ({why}); tried again at the next start",
-            ctx.session
-        )),
-        Err(Kept::Failed(e)) => {
-            (ctx.log)(&format!("session {} not deleted yet: {e}", ctx.session));
-        }
-    }
-}
-
-/// `POST /v1/runs/{id}/stop`, Hermes' one way to end a turn (a hard
-/// interrupt of its agent, `api_server_runs.py` `_handle_stop_run`; a run
-/// already ended answers its status): what came of it, for the log.
-fn stop_run(ctx: &Ctx, id: &RunId) -> String {
     let path = format!("/v1/runs/{}/stop", id.0);
-    let req = Req::new("POST", &path).header("Authorization", ctx.auth());
-    match http::call(&ctx.base, &req, Instant::now() + ctx.call_timeout) {
+    let req = Req::new("POST", &path).header("Authorization", format!("Bearer {key}"));
+    let came = match http::call(base, &req, Instant::now() + within) {
         Ok(r) if r.status == 200 => "asked to stop".to_owned(),
         Ok(r) => r.error_words(),
         Err(e) => e.to_string(),
-    }
-}
-
-/// Reads run `id`'s stream, from past the last event seen, until its end
-/// (`run.<terminal status>`): whether it came. The stream ending, breaking
-/// or going silent past `stream_idle` (the server writes a keepalive every
-/// 10 s), or the session stopping, is no end.
-fn its_end_came(ctx: &Ctx, id: &RunId) -> bool {
-    let path = format!("/v1/runs/{}/events", id.0);
-    let last_seq = ctx.shared.lock().runs.get(id).and_then(|r| r.last_seq);
-    let mut req = Req::new("GET", &path)
-        .header("Authorization", ctx.auth())
-        .header("Accept", "text/event-stream");
-    if let Some(seq) = last_seq {
-        req = req.header("Last-Event-ID", seq.to_string());
-    }
-    let Ok(mut resp) = http::stream(&ctx.base, &req, Instant::now() + ctx.call_timeout) else {
-        return false;
     };
-    if resp.status != 200 {
-        return false;
-    }
-    let mut parser = SseParser::default();
-    let mut last_byte = Instant::now();
-    while !ctx.stopped() {
-        match resp
-            .body
-            .next_line(ctx.stream_idle.min(Duration::from_millis(500)))
-        {
-            Ok(Some(line)) => {
-                last_byte = Instant::now();
-                let Some(Sse::Event { data, .. }) = parser.line(&line) else {
-                    continue;
-                };
-                let end = serde_json::from_str::<Value>(&data).is_ok_and(|evt| {
-                    evt.get("event")
-                        .and_then(Value::as_str)
-                        .and_then(|name| name.strip_prefix("run."))
-                        .is_some_and(|status| TERMINAL.contains(&status))
-                });
-                if end {
-                    return true;
-                }
-            }
-            Err(Chunk::Idle) if last_byte.elapsed() < ctx.stream_idle => {}
-            _ => return false,
-        }
-    }
-    false
+    format!("; its run {}, ended here by a drop: {came}", id.0)
 }
 
 fn to_its_end(ctx: &Ctx, id: &RunId) {

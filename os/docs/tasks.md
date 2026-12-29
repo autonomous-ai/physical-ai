@@ -7144,19 +7144,18 @@ same as OpenClaw's skills. What is Hermes's own:
   the session, so it is asked again, and the answer never waits for it. The
   ids are in `/var/lib/pai-tasks/hermes-direct.json` (0600,
   `direct::KEPT_FILE`) from before the hand-over until the delete: a session
-  left behind by a drop or a restart is deleted at a later look, at most 30 s
-  apart while idle, and so is the one conversation an earlier version kept.
-  A delete a turn still refuses after the run's settle (`409
-  session_active_turn`: the turn holds the session's lease; a run this side
-  ended, by a drop, may still go on in Hermes) is never asked again at a
-  look: the run is asked to stop once (`POST /v1/runs/{id}/stop`, the only
-  cancel Hermes's API has; a run already ended answers its status), and the
-  delete is asked again when the run's end comes on its stream. No end (the
-  stream gone, pai-tasks stopping), or a session an earlier start left, and
-  it stays in the file until the next start. Each refusal is logged once
-  (#13125: lamp-74ff logged the same 409 every 30 s for 20+ min). No clock of
-  pai-tasks' own ends a turn: a quiet one is the stuck check's (above), and
-  Hermes's own lease lets go of a session no turn renews.
+  left behind by a drop, a restart or a turn still holding it is asked for
+  again at each later look (`direct::IDLE_READY_EVERY`, 30 s, while idle),
+  and so is the one conversation an earlier version kept. A turn's refusal
+  (`409 session_active_turn`, its lease on the session) is logged once per
+  session, not at every look (#13125: lamp-74ff logged the same 409 every
+  30 s for 20+ min). A run this side ended by a drop (the gateway gone, or
+  its status unanswered for 30 s) may still go on in Hermes: once its delete
+  is refused, it is asked to stop (`POST /v1/runs/{id}/stop`, the only
+  cancel Hermes's API has), once, so nothing runs twice. A run that ended by
+  itself is never asked to stop. No clock of pai-tasks' own ends a turn: a
+  quiet one is the stuck check's (above), and Hermes's own lease lets go of a
+  session no turn renews.
 - **The robot's own tools.** Hermes's settings name a server `robot`
   (`/usr/bin/python3 -m pai.agent_tools`, from the SDK lamp-update puts in
   `/usr/local/lib/pai/sdk-python`), started once for all its work. It has one
@@ -7248,9 +7247,11 @@ session (`<scenario>::openclaw`, `<scenario>::hermes`): hand-over, progress,
 queue, stuck, drop, skill run, make; and adds Hermes's own:
 its tasks side by side, one task's turns in order, its launcher words, its wait for its own
 session's readiness. `pai_agent_gateway::hermes::tests` covers a session a
-turn still holds
-(`a_turn_a_drop_left_running_is_stopped_once_and_its_session_goes_at_its_end`,
-`a_held_session_from_an_earlier_start_is_asked_for_again_at_the_next_start`). Not yet on a lamp: the whole path (no Hermes lamp row).
+turn still holds:
+`a_turn_a_drop_left_running_is_stopped_once_and_its_session_goes_after_its_end`,
+`a_session_held_past_a_runs_own_end_goes_at_a_later_look`,
+`a_held_session_is_asked_for_at_each_look_and_its_refusal_logged_once`.
+Not yet on a lamp: the whole path (no Hermes lamp row).
 
 #### Codex and Claude Code run directly
 
