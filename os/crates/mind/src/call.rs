@@ -1828,7 +1828,7 @@ impl Call {
     }
 
     /// Whether a stop word heard at `at_us` was the name, heard at its bar.
-    fn is_the_name(&self, at_us: u64) -> bool {
+    pub fn is_the_name(&self, at_us: u64) -> bool {
         self.hearings.iter().any(|&(began_us, score)| {
             score >= LEAST_SCORE
                 && at_us.saturating_add(BEFORE_THE_NAME_US) >= began_us

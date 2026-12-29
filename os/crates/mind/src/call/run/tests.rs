@@ -954,6 +954,26 @@ async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
          What differs: \"stop\", where you said nothing else.\nYour ears noticed nobody speaking just then.\n\
          Is all of it your own voice?"
     );
+    // The name, and the better reader couldn't read that one either: by the quick reader's "wait" nobody is asked.
+    lamp.room();
+    let word_us = monotonic_us();
+    let name = json!({"score": 0.99, "ago_ms": 0});
+    says(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+        .publish_json(word_us + 100_000, &name)
+        .unwrap();
+    let heard = json!({"score": 0.9, "ago_ms": 0, "word_us": word_us, "over": {"words": true}});
+    stops.publish_json(monotonic_us(), &heard).unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    for first in [true, false] {
+        let mut around = json!({"word_us": word_us, "from_us": from_us, "until_us": word_us + 1, "words_unknown": !first});
+        if first {
+            around["words"] = "the little wait".into();
+            around["first"] = true.into();
+        }
+        read.publish_json(monotonic_us(), &around).unwrap();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+    assert_eq!(model.asked().len(), 4, "the name was a \"wait\"");
 }
 
 /// A noise opened the line, and the lamp's answer began behind that and before the line's end: "One oh four" was read as "104.",
