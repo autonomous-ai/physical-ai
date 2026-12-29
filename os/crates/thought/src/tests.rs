@@ -640,6 +640,7 @@ fn awake() -> View {
 fn beside() -> View {
     View {
         faced: true,
+        conversation_open: true,
         ..awake()
     }
 }
@@ -11189,7 +11190,65 @@ async fn in_its_own_time_it_is_asked_what_it_wants_to_do_when_something_is_new()
     );
 }
 
-/// With somebody there nothing is different: it is asked every time. So it is once they turn to it, by that alone.
+/// Somebody works at its desk with their face its way, and says nothing to it: that they turn to it, come near or sit back asks nothing, however
+/// often, nor do they as somebody new. What happens asks as ever. It is told all the while that somebody is turned to it, as that is so. At
+/// each thought it made 115 moves an hour (#13122).
+#[tokio::test]
+async fn whoever_sits_at_its_desk_asks_nothing_by_that() {
+    let sits = |visit: &str, facing: bool, near: bool| {
+        let world = json!({"people": [{"track": "t-1", "visit": {"id": visit}, "facing": facing, "near": near, "turned": "away"}]});
+        let view = View {
+            faced: facing,
+            world,
+            ..awake()
+        };
+        (Fresh::default(), view)
+    };
+    let first = "visit-1-t-1";
+    let moments = [
+        // Before its first thought everything is new.
+        (sits(first, false, false), true),
+        (sits(first, true, false), false),
+        (sits(first, false, false), false),
+        (sits(first, true, true), false),
+        (sits(first, true, false), false),
+        ((new(), sits(first, true, false).1), true),
+        (sits(first, true, true), false),
+        (sits("visit-9-t-1", true, true), false),
+    ];
+    let (_, told, _) = restless(&moments.clone().map(|(moment, _)| moment)).await;
+    assert_eq!(told.len(), moments.len());
+    for (n, (told, ((_, view), asked))) in told.iter().zip(&moments).enumerate() {
+        assert_eq!(!told.contains(crate::weigh::WEIGHED), *asked, "{n}: {told}");
+        assert_eq!(told.contains(crate::weigh::NEW), *asked, "{n}");
+        let with = told.contains("Somebody is turned to you or talking with you now.");
+        assert_eq!(with, view.faced, "{n}");
+    }
+}
+
+/// Which of the world's events are news by themselves: what somebody does to the lamp or in the room, and not how they sit there.
+#[test]
+fn how_somebody_sits_is_no_news() {
+    use pai_msgs::WorldEventKind as Kind;
+    for kind in [Kind::Facing, Kind::FacingAway, Kind::Near, Kind::MovedBack] {
+        assert!(!crate::weigh::is_new(kind), "{kind:?}");
+    }
+    for kind in [
+        Kind::Arrived,
+        Kind::Left,
+        Kind::Called,
+        Kind::FacedLine,
+        Kind::Laughed,
+        Kind::HandRaised,
+        Kind::HandOn,
+        Kind::Touch,
+        Kind::SuddenSound,
+    ] {
+        assert!(crate::weigh::is_new(kind), "{kind:?}");
+    }
+}
+
+/// With somebody in a talk with it nothing is different: it is asked every time.
 #[tokio::test]
 async fn with_somebody_there_it_is_asked_every_time() {
     let there = || (Fresh::default(), beside());
