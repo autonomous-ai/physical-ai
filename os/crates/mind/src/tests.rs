@@ -19102,6 +19102,45 @@ fn in_a_room(room: Room, says_end: Option<Went>, turns: Vec<Turn>) -> InARoom {
     (mind, model, room, stage, kept)
 }
 
+/// The older half of a parted sentence is called for good when the newer one has had its turn, and the voice keeps its place for that
+/// older one. The world tells of it as the line being answered, and its own turn waited for just that to end: for three minutes, until
+/// somebody called anew (29 Dec, 18:20). A line that still waits here is answered by nobody. One whose answer the voice still says is.
+#[tokio::test]
+async fn an_older_line_does_not_wait_for_its_own_answer() {
+    for (what, owed, waits_too, at_once) in [
+        ("the voice owes it to this very line", "l-79", false, true),
+        ("or to one whose answer was taken back", "l-80", true, true),
+        ("the voice still says another's", "l-80", false, false),
+    ] {
+        let turns = ["Argentina.", "Argentina, in Qatar."].map(|words| Turn::says(&[words]));
+        let (mind, model, room, stage, _) =
+            in_a_room(Room::default(), Some(Went::Did), turns.into());
+        let newer = said_ago("l-80", "who won the world cup in 2022?", 2);
+        mind.hear_aloud(newer.clone()).await.expect("answered");
+        if waits_too {
+            let unheard = aloud::Waiting::unheard(newer);
+            mind.waiting.lock().unwrap().push(unheard);
+        }
+        let being = json!({"signals": {"talk": {"line": owed, "since_us": 1}}});
+        *room.world.lock().unwrap() = Some(being);
+        let mut older = tokio::spawn({
+            let mind = mind.clone();
+            async move { mind.hear_aloud(said_ago("l-79", "hey lamp,", 4)).await }
+        });
+        let soon = tokio::time::timeout(Duration::from_secs(2), &mut older).await;
+        assert_eq!(soon.is_ok(), at_once, "{what}");
+        if !at_once {
+            assert_eq!(model.asked().len(), 1, "{what}");
+            *room.world.lock().unwrap() = Some(json!({}));
+            let after = tokio::time::timeout(Duration::from_secs(5), older).await;
+            after.expect("once that is over").unwrap();
+        }
+        assert_eq!(model.asked().len(), 2, "{what}");
+        assert_eq!(stage.said.lock().unwrap().len(), 2, "{what}");
+        assert!(!mind.waits("l-79") && !mind.waits("l-80"), "{what}");
+    }
+}
+
 /// Somebody called with a question, and before a word of its answer is heard somebody says something else to the lamp. Only one
 /// more of theirs takes the answer along. Another's is answered behind it, and so is one of which nobody can tell whose it is
 /// (27 Dec, #13006: three such lines, and whoever had called heard nothing for 13 s).

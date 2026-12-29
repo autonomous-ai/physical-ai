@@ -646,6 +646,18 @@ pub(crate) struct Waiting {
     decided: bool,
 }
 
+#[cfg(test)]
+impl Waiting {
+    /// `line`, whose answer nobody heard.
+    pub(crate) fn unheard(line: Line) -> Self {
+        Self {
+            line,
+            at_us: clock::now_us(),
+            decided: false,
+        }
+    }
+}
+
 /// The answer the voice has, until that is over.
 pub(crate) struct OnItsWay {
     /// The line it answers.
@@ -1090,7 +1102,9 @@ impl Mind {
         (self.held.answers_the_need(talk.lines) || !anothers).then_some(owed)
     }
 
-    /// Whether a line is being answered, or its answer is still being said.
+    /// Whether a line is being answered, or its answer is still being said. Asked by a line that waits its turn. The voice keeps its place for
+    /// an answer it is owed as well, and the world tells of that line as the one being answered: where it still waits here, nobody answers it,
+    /// and whoever waited for that to be over waited for itself (29 Dec: three minutes, until somebody called anew).
     async fn still_answering(&self) -> bool {
         if self.answering.load(Ordering::SeqCst) > 0 {
             return true;
@@ -1098,7 +1112,8 @@ impl Mind {
         let senses = self.senses.clone();
         let world = tokio::task::spawn_blocking(move || senses.world()).await;
         let world = world.ok().flatten();
-        world.as_ref().and_then(crate::talk_in).is_some()
+        let being = world.as_ref().and_then(crate::talk_in);
+        being.is_some_and(|talk| !self.waits(&talk.line))
     }
 
     /// One answer to `lines`, the oldest first, made and said: and whether neither a newer line nor
