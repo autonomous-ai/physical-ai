@@ -13,9 +13,8 @@ use std::{
 };
 
 pub(super) const PARTS: [&str; 7] = ["sound", "hear", "speak", "mind", "act", "world", "name"];
-const TOOLS: [&str; 3] = [
+const TOOLS: [&str; 2] = [
     "/usr/bin/systemd-nspawn",
-    "/usr/bin/espeak-ng",
     "/usr/bin/pocketsphinx_continuous",
 ];
 const QUESTION: &str = "private voice question";
@@ -321,11 +320,18 @@ pub(crate) fn run(
         .filter(|m| m.is_file() && m.len() < 128)
         .and_then(|_| fs::read_to_string(reply).ok())
         .unwrap_or_default();
-    if done.is_ok() && verdict(&receipt, sequence, attempt) {
+    judged(done.is_ok(), &receipt, sequence, attempt)
+}
+
+/// What the guest's receipt says of this build and attempt. `ended_well` is
+/// whether the guest ended with success.
+fn judged(ended_well: bool, receipt: &str, sequence: u64, attempt: u64) -> Result<(), Unproved> {
+    if ended_well && verdict(receipt, sequence, attempt) {
         return Ok(());
     }
-    if done.is_ok() && mismatch(&receipt, sequence, attempt) {
-        // Ends as the reading step's failure does, for the way back.
+    // Whatever the guest's end: it fails on a mismatch. The line ends as the
+    // reading step's failure does, for the way back.
+    if mismatch(receipt, sequence, attempt) {
         return Err(Unproved {
             why: format!(
                 "{QUESTION}: build {sequence} attempt {attempt} heard other words, failed at verification"
@@ -369,8 +375,17 @@ impl super::Run<'_, '_> {
             ));
         }
         let programs = folders(self.config, manifest, changes)?;
-        let folder = self.records.folder().to_owned();
         let build = manifest.sequence;
+        // A later build of the new voice: one right answer, and another
+        // round asks again. The way back is another there.
+        if !former {
+            self.ask(&programs, build)?;
+            self.former_voice = Some(former);
+            return Ok(());
+        }
+        // The change from the old voice: two right answers before two wrong
+        // ones, asked one after the other, each in a fresh guest.
+        let folder = self.records.folder().to_owned();
         let mut count = match checks::read(&folder, build) {
             Ok(count) => count,
             Err(used_up) => {
@@ -386,14 +401,30 @@ impl super::Run<'_, '_> {
         if count.wrong >= checks::NEEDED {
             return Err(waits);
         }
-        if count.right >= checks::NEEDED {
-            self.former_voice = Some(former);
-            return Ok(());
-        }
         // Before any paid question: a count that cannot be kept is no limit.
         count
             .save(&folder)
             .map_err(|_| format!("{QUESTION}: the count cannot be written"))?;
+        while count.right < checks::NEEDED {
+            match self.ask(&programs, build) {
+                Ok(()) => count.right += 1,
+                Err(unproved) if unproved.wrong => count.wrong += 1,
+                Err(unproved) => return Err(unproved.why),
+            }
+            count
+                .save(&folder)
+                .map_err(|_| format!("{QUESTION}: the count cannot be written"))?;
+            if count.wrong >= checks::NEEDED {
+                self.say(&waits);
+                return Err(waits);
+            }
+        }
+        self.former_voice = Some(former);
+        Ok(())
+    }
+
+    /// One private question, given up as soon as somebody speaks.
+    fn ask(&mut self, programs: &Folders, build: u64) -> Result<(), Unproved> {
         let mut quiet = || {
             use crate::quiet::Heard;
             let mut free = true;
@@ -411,31 +442,12 @@ impl super::Run<'_, '_> {
         let result = self
             .world
             .systemd
-            .private_voice(&programs, build, &mut quiet);
+            .private_voice(programs, build, &mut quiet);
         self.say(&format!(
             "private voice question for build {build} took {} ms",
             began.elapsed().as_millis()
         ));
-        match result {
-            Ok(()) => count.right += 1,
-            Err(unproved) if unproved.wrong => count.wrong += 1,
-            Err(unproved) => return Err(unproved.why),
-        }
-        count
-            .save(&folder)
-            .map_err(|_| format!("{QUESTION}: the count cannot be written"))?;
-        if count.wrong >= checks::NEEDED {
-            self.say(&waits);
-            return Err(waits);
-        }
-        if count.right < checks::NEEDED {
-            return Err(format!(
-                "{QUESTION}: build {build} right {}, wrong {}; asked again next round",
-                count.right, count.wrong
-            ));
-        }
-        self.former_voice = Some(former);
-        Ok(())
+        result
     }
 
     pub(super) fn check_voice(&mut self, former: bool, since: u64) -> Result<(), String> {
@@ -542,6 +554,25 @@ mod tests {
             "4 17 verification failed\n",
         ] {
             assert!(!mismatch(other, 4, 17));
+        }
+    }
+
+    #[test]
+    fn a_wrong_answer_counts_though_the_guest_ends_in_failure() {
+        let said = |ended_well, receipt| judged(ended_well, receipt, 4, 17);
+        // The guest exits unsuccessfully on a mismatch, and that is handed on.
+        for ended_well in [false, true] {
+            assert!(
+                said(ended_well, "4 17 answer mismatch\n")
+                    .unwrap_err()
+                    .wrong
+            );
+        }
+        assert!(said(true, "4 17 answer whole\n").is_ok());
+        // Only a guest that ended well can have proved the voice.
+        assert!(!said(false, "4 17 answer whole\n").unwrap_err().wrong);
+        for unfinished in ["", "4 17 reply failed\n", "4 16 answer mismatch\n"] {
+            assert!(!said(false, unfinished).unwrap_err().wrong);
         }
     }
 

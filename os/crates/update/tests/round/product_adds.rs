@@ -1809,76 +1809,108 @@ fn kept_the_voice(outcome: &Outcome, lamp: &Lamp) {
     assert!(!lamp.calls.borrow().iter().any(|c| c == "reload"));
 }
 
+/// A lamp with nothing counted, whose questions answer as `answers` says.
+fn answering(answers: &str) -> Lamp {
+    let lamp = uncounted_lamp();
+    answers_are(&lamp, answers);
+    lamp
+}
+
+fn answers_are(lamp: &Lamp, answers: &str) {
+    fs::write(lamp.root.join("answers"), answers).unwrap();
+}
+
 #[test]
-fn two_right_answers_switch_the_voice_one_question_a_round() {
-    let mut lamp = uncounted_lamp();
-    let first = lamp.round();
-    kept_the_voice(&first, &lamp);
-    assert_eq!(all_questions(&lamp), 1);
+fn two_right_answers_one_after_the_other_switch_in_the_first_round() {
+    let mut lamp = answering("yy");
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
     assert_eq!(all_questions(&lamp), 2);
 }
 
 #[test]
-fn a_wrong_answer_between_two_right_ones_still_switches() {
-    let mut lamp = uncounted_lamp();
-    let wrong = lamp.root.join("wrong-answer");
-    let first = lamp.round();
-    kept_the_voice(&first, &lamp);
-    fs::write(&wrong, "").unwrap();
-    let second = lamp.round();
-    kept_the_voice(&second, &lamp);
-    fs::remove_file(&wrong).unwrap();
-    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
-    assert_eq!(all_questions(&lamp), 3);
+fn one_wrong_answer_is_decided_by_a_third_question_in_the_same_round() {
+    for answers in ["yny", "nyy"] {
+        let mut lamp = answering(answers);
+        assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+        assert_eq!(all_questions(&lamp), 3, "{answers}");
+    }
 }
 
 #[test]
 fn two_wrong_answers_keep_the_voice_and_nothing_more_is_asked() {
-    let mut lamp = uncounted_lamp();
-    fs::write(lamp.root.join("wrong-answer"), "").unwrap();
-    for _ in 0..2 {
-        let outcome = lamp.round();
-        kept_the_voice(&outcome, &lamp);
+    for (answers, asked) in [("nn", 2), ("ynn", 3), ("nyn", 3)] {
+        let mut lamp = answering(answers);
+        // Even a voice that would answer later is not asked again for this
+        // build.
+        for _ in 0..3 {
+            let outcome = lamp.round();
+            kept_the_voice(&outcome, &lamp);
+        }
+        assert_eq!(all_questions(&lamp), asked, "{answers}");
     }
-    // Even a voice that would now answer is not asked again for this build.
-    fs::remove_file(lamp.root.join("wrong-answer")).unwrap();
-    for _ in 0..3 {
-        let outcome = lamp.round();
-        kept_the_voice(&outcome, &lamp);
-    }
-    assert_eq!(all_questions(&lamp), 2);
 }
 
 #[test]
-fn a_question_that_did_not_finish_is_not_counted() {
-    let mut lamp = uncounted_lamp();
-    let fixture = lamp.root.join("question-fixture");
-    fs::remove_file(&fixture).unwrap();
-    for _ in 0..4 {
+fn a_question_that_did_not_finish_ends_the_round_and_is_not_counted() {
+    let mut lamp = answering("----y-");
+    for _ in 0..5 {
         let outcome = lamp.round();
         kept_the_voice(&outcome, &lamp);
     }
-    fs::write(&fixture, "").unwrap();
-    let outcome = lamp.round();
-    kept_the_voice(&outcome, &lamp);
+    // The one right answer is kept: one more is enough.
+    answers_are(&lamp, "y");
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
-    assert_eq!(all_questions(&lamp), 6);
+    assert_eq!(all_questions(&lamp), 7);
+}
+
+#[test]
+fn a_power_cut_between_the_questions_keeps_what_was_answered() {
+    // After a right answer one more is asked, and after a wrong one the
+    // wrong one still counts.
+    for (cut, then, switches) in [("yx", "y", true), ("nx", "yy", true), ("nx", "yn", false)] {
+        let mut lamp = answering(cut);
+        let gone = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| lamp.round()));
+        assert!(gone.is_err());
+        answers_are(&lamp, then);
+        let outcome = lamp.round();
+        if switches {
+            assert_eq!(outcome, Outcome::Switched(2), "{:?}", lamp.said);
+        } else {
+            kept_the_voice(&outcome, &lamp);
+        }
+        assert_eq!(all_questions(&lamp), 2 + then.len(), "{cut} {then}");
+    }
 }
 
 #[test]
 fn a_newer_build_is_counted_from_nothing() {
-    let mut lamp = uncounted_lamp();
-    fs::write(lamp.root.join("wrong-answer"), "").unwrap();
-    for _ in 0..2 {
-        lamp.round();
-    }
-    fs::remove_file(lamp.root.join("wrong-answer")).unwrap();
+    let mut lamp = answering("nn");
+    let outcome = lamp.round();
+    kept_the_voice(&outcome, &lamp);
     question_build(&mut lamp, 3, None);
-    let first = lamp.round();
-    kept_the_voice(&first, &lamp);
     assert_eq!(lamp.round(), Outcome::Switched(3), "{:?}", lamp.said);
     assert_eq!(all_questions(&lamp), 4);
+}
+
+#[test]
+fn a_later_build_of_the_new_voice_is_asked_once_and_not_counted() {
+    let mut lamp = switched_from_the_old_voice();
+    next_boot(&lamp);
+    lamp.round();
+    let count = lamp.root.join("var/lib/lampos-update").join(COUNT);
+    let _ = fs::remove_file(&count);
+    lamp.calls.borrow_mut().clear();
+    publish_newer_voice(&mut lamp);
+    let _ = fs::remove_file(&count);
+    // Other words twice over: asked again each round, as before the count.
+    answers_are(&lamp, "nnny");
+    for _ in 0..3 {
+        let outcome = lamp.round();
+        assert!(matches!(outcome, Outcome::NotQuiet(_)), "{outcome:?}");
+    }
+    assert_eq!(lamp.round(), Outcome::Switched(3), "{:?}", lamp.said);
+    assert_eq!(all_questions(&lamp), 4);
+    assert!(!count.exists());
 }
 
 #[test]
@@ -1890,8 +1922,6 @@ fn a_count_that_cannot_be_read_keeps_the_voice_for_that_build_only() {
     kept_the_voice(&outcome, &lamp);
     assert_eq!(all_questions(&lamp), 0);
     question_build(&mut lamp, 3, None);
-    let first = lamp.round();
-    kept_the_voice(&first, &lamp);
     assert_eq!(lamp.round(), Outcome::Switched(3), "{:?}", lamp.said);
 }
 
@@ -1905,6 +1935,7 @@ fn a_count_that_cannot_be_written_switches_nothing() {
         let outcome = lamp.round();
         kept_the_voice(&outcome, &lamp);
     }
+    assert_eq!(all_questions(&lamp), 0);
 }
 
 fn question_build(lamp: &mut Lamp, sequence: u64, old_unit: Option<&str>) {

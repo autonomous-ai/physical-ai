@@ -431,12 +431,23 @@ impl Systemd for FakeSystemd {
         if !quiet() {
             return Err("the lamp is talking".to_owned().into());
         }
-        // The question runs to its end and reads other words.
-        if self.root.join("wrong-answer").is_file() {
-            return Err(Unproved {
-                why: "heard other words, failed at verification".into(),
-                wrong: true,
-            });
+        // One letter a question, taken in turn: y right, n other words,
+        // - not finished, x the power goes while it is asked.
+        let answers = self.root.join("answers");
+        if let Ok(mut left) = fs::read_to_string(&answers)
+            && !left.is_empty()
+        {
+            let next = left.remove(0);
+            fs::write(&answers, left).unwrap();
+            return match next {
+                'y' => Ok(()),
+                'n' => Err(Unproved {
+                    why: "heard other words, failed at verification".into(),
+                    wrong: true,
+                }),
+                '-' => Err("yielded to activity".into()),
+                _ => panic!("power cut"),
+            };
         }
         assert_eq!(parts.len(), 8);
         assert!(parts.values().all(|p| p.is_dir()));
