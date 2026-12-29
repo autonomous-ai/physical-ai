@@ -5,7 +5,7 @@
 //! mistake in them would be read as something seen. What it writes is kept for the day by
 //! [`crate::seen::SeenDay`].
 use crate::record::labelled;
-use crate::stream::{Call, Frame, Who, ago, for_how_long, quoted, with_pictures};
+use crate::stream::{Call, Frame, View, Who, ago, for_how_long, quoted, with_pictures};
 use pai_mind::model::{Ask, Model};
 use pai_msgs::head_settle::Pose;
 use serde_json::json;
@@ -182,6 +182,7 @@ struct Running {
     at_ms: u64,
     asked: Instant,
     who: Who,
+    somebody: bool,
     /// The one last written down of the same place, if it was shown that beside it.
     beside: Option<Beside>,
 }
@@ -203,6 +204,10 @@ struct Place {
     /// When that was taken on the wall clock.
     at_ms: u64,
     who: Who,
+    /// Whether anybody was in it at all, also by their body alone, whom `who` doesn't know.
+    somebody: bool,
+    /// They have left since: nobody was here.
+    left: bool,
     /// When the last picture of it was taken that showed this or nothing else.
     looked_us: u64,
 }
@@ -213,8 +218,9 @@ pub struct Describer {
     running: Option<Running>,
     cost: Cost,
     began_us: Option<u64>,
-    /// Who is in view now ([`Self::in_view`]).
+    /// Who is in view now ([`Self::in_view`]), and whether anybody is.
     who: Who,
+    somebody: bool,
     /// The places it has written down, the last one written last.
     places: Vec<Place>,
     /// [`WITHIN`], shorter in a test.
@@ -229,16 +235,30 @@ impl Describer {
             cost: Cost::default(),
             began_us: None,
             who: Who::default(),
+            somebody: false,
             places: Vec::new(),
             within: WITHIN,
         }
     }
 
     /// Who is in view now. A picture of somebody who gave way to somebody else is let go: nobody's goes out beside
-    /// another's. While nobody is there they stay: what came meanwhile is new when it looks there.
-    pub fn in_view(&mut self, who: Who) {
-        self.places.retain(|place| !place.who.gave_way_to(&who));
-        self.who = who;
+    /// another's. While nobody is there they stay: what came meanwhile is new when it looks there. Whoever comes then may be somebody
+    /// else, and by a body alone nobody can say, before or after: only one it knows again keeps their picture. That nobody was *here* counts,
+    /// not that the picture was empty, as it is while the head is turned away.
+    pub fn in_view(&mut self, view: &View) {
+        let (who, somebody) = (Who::of(&view.world), view.sees_somebody());
+        for place in &mut self.places {
+            place.left |= place.somebody && view.nobody_here && !somebody;
+        }
+        self.places.retain(|place| {
+            let another = place.left && somebody && !place.who.is_there_again(&who);
+            !another && !place.who.gave_way_to(&who)
+        });
+        // Whoever is back is there as before, and may leave anew.
+        for place in &mut self.places {
+            place.left &= !somebody;
+        }
+        (self.who, self.somebody) = (who, somebody);
     }
 
     /// A new picture at `now_us`, taken at `at_ms` on the wall clock: described if none is being
@@ -291,6 +311,7 @@ impl Describer {
             at_ms,
             asked: Instant::now(),
             who: self.who.clone(),
+            somebody: self.somebody,
             beside,
         });
         self.cost.asked += 1;
@@ -308,6 +329,7 @@ impl Describer {
             at_ms,
             asked,
             who,
+            somebody,
             beside,
             ..
         } = self.running.take()?;
@@ -346,6 +368,8 @@ impl Describer {
                     },
                     at_ms,
                     who,
+                    somebody,
+                    left: false,
                     looked_us: at_us,
                 });
                 if self.places.len() > MOST_PLACES {
@@ -639,13 +663,17 @@ mod tests {
     /// Who was in the older picture may leave, and join; once somebody else is there in their place it is let go.
     #[tokio::test]
     async fn nobodys_picture_goes_out_beside_anothers() {
-        let who = |people: serde_json::Value| Who::of(&json!({ "people": people }));
+        let who = |people: serde_json::Value| View {
+            people: people.as_array().unwrap().len() as u8,
+            world: json!({ "people": people }),
+            ..View::default()
+        };
         let (one, known) = (
             json!([{"face": {"n": 4}, "person": null}]),
             json!([{"face": {"n": 4}, "person": "ana"}]),
         );
         let (model, mut describer) = describer(&["seen: A cup.", "changed: no", "seen: A cup."]);
-        describer.in_view(who(one));
+        describer.in_view(&who(one));
         assert!(describer.show(&frame(0, 1), 0, 1));
         ended(&mut describer).await;
         for still in [
@@ -653,11 +681,11 @@ mod tests {
             json!([]),
             json!([{"face": {"n": 4}}, {"face": {"n": 5}}]),
         ] {
-            describer.in_view(who(still));
+            describer.in_view(&who(still));
         }
         assert!(describer.show(&frame(20 * S, 2), 20 * S, 2));
         ended(&mut describer).await;
-        describer.in_view(who(json!([{"face": {"n": 6}, "person": "ben"}])));
+        describer.in_view(&who(json!([{"face": {"n": 6}, "person": "ben"}])));
         assert!(describer.show(&frame(40 * S, 3), 40 * S, 3));
         ended(&mut describer).await;
         let asked = model.asked.lock().unwrap();
@@ -665,6 +693,59 @@ mod tests {
             .map(|asked| asked.contains(&frame(0, 1).data_url()))
             .collect();
         assert_eq!(older, [true, true, false]);
+    }
+
+    /// Nobody was here, and then somebody is: by a body without a face, before or after, nobody can say that it's the same one, so the older
+    /// picture goes. One it knows again keeps it, and so does whoever was only out of the picture as the head was turned away.
+    #[tokio::test]
+    async fn who_sits_there_with_no_face_may_be_somebody_else() {
+        let view = |people: serde_json::Value, body: bool, nobody_here: bool| View {
+            people: people.as_array().unwrap().len() as u8,
+            nobody_here,
+            world: json!({"people": people, "signals": {"body": body.then_some(json!({"score": 0.8}))}}),
+            ..View::default()
+        };
+        let back = || view(json!([]), true, false);
+        let ana = |n: u64| view(json!([{"face": {"n": n}, "person": "ana"}]), true, false);
+        let one = || view(json!([{"face": {"n": 4}, "person": null}]), true, false);
+        let (nobody, away) = (view(json!([]), false, true), view(json!([]), false, false));
+        for (what, was, between, now, kept) in [
+            (
+                "a back, and a back after nobody was here",
+                back(),
+                &nobody,
+                back(),
+                false,
+            ),
+            ("a back, and then a face", back(), &nobody, one(), false),
+            ("a face, and then a back", one(), &nobody, back(), false),
+            ("the head was turned away", back(), &away, back(), true),
+            (
+                "ana, and ana again by another number",
+                ana(4),
+                &nobody,
+                ana(9),
+                true,
+            ),
+            (
+                "nobody is there yet: what came is new",
+                back(),
+                &nobody,
+                view(json!([]), false, true),
+                true,
+            ),
+        ] {
+            let (model, mut describer) = describer(&["seen: A cup.", "seen: A cup."]);
+            describer.in_view(&was);
+            assert!(describer.show(&frame(0, 1), 0, 1), "{what}");
+            ended(&mut describer).await;
+            describer.in_view(between);
+            describer.in_view(&now);
+            assert!(describer.show(&frame(20 * S, 2), 20 * S, 2), "{what}");
+            ended(&mut describer).await;
+            let asked = model.asked.lock().unwrap();
+            assert_eq!(asked[1].contains(&frame(0, 1).data_url()), kept, "{what}");
+        }
     }
 
     /// One at a time and no oftener than [`EVERY`]. The next is shown the picture last written

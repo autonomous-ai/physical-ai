@@ -788,7 +788,8 @@ the day.
   the lamp that somebody pushed or turned it on the desk; then everything it sees is new, once for each place.
 - **The pictures kept for it:** the last one written down of each place, small, of the newest 32 places, in this
   program's memory alone. A closed camera (the slide, a mute) and a forget end them all at once. One with somebody in it stays while nobody is
-  there, so what came to an empty desk is new, and goes once they have left and somebody else is there.
+  there, so what came to an empty desk is new, and goes once they have left and somebody else is there. After nobody was here (`here`, not an empty picture, as while the head is turned away) whoever comes may be somebody else:
+  only one it knows again by face or memory keeps the older picture, and by a body alone, before or after, nobody is (`Describer::in_view`).
 - **Of what kind it is** the model says beside it, with a yes or a no each: `thing:` whether a thing came, is gone, lies somewhere else or is
   open, lit or done now, `who:` whether somebody came into the picture or went out of it. Asked for a line of words for each kind it wrote the same
   thing into two of them, 12 of 12 (29 December). All is told as before. What is a reason to ask the

@@ -1651,7 +1651,7 @@ fn run(args: Args) -> Result<(), String> {
                     // The wall clock when it was taken, not when it came.
                     let wall_ms = wall_ms.map(|wall_ms| wall_ms.saturating_sub(now.saturating_sub(frame.at_us) / 1_000));
                     if let (Some(_), Some(at_ms)) = (&seen, wall_ms) {
-                        describer.in_view(stream::Who::of(&view.world));
+                        describer.in_view(&view);
                         describer.show(&frame, now, at_ms);
                     }
                     if let Some(at_ms) = wall_ms {
