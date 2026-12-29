@@ -29574,6 +29574,74 @@ async fn a_better_reading_beside_another_change_is_asked_anew_with_no_question()
     }
 }
 
+/// The better reader can lose the lamp's name (61 of 62 calls it was lost in were real, `docs/mind.md`). An answer begun for "Hey Lamp" speaks to nobody
+/// else, so it isn't thrown away for that: whether both ask the same is asked, as with any other words. Ten of ten answers to a call that woke the lamp
+/// were thrown away, six for this, and came 1.9 s later (hear-m2 on #13165, 29 Dec). The word behind the greeting can as well be what they want: "Hey,
+/// louder, please." (Reviewer 1, there), also where the answer was begun with "Lamp" in its place.
+#[tokio::test]
+async fn an_answer_begun_for_its_name_outlives_a_reading_that_lost_it_and_no_other_wish() {
+    let word = |word: &str| Turn::says(&[word]);
+    let slow = || word("New.").every(Duration::from_millis(400));
+    let keys = "Hey Lamp, where are my keys?";
+    for (first, then, turns, said) in [
+        (
+            keys,
+            "Hey, ma'am. Where are my keys?",
+            vec![word("yes"), slow()],
+            "Old.",
+        ),
+        (
+            keys,
+            "Helen, where are my keys?",
+            vec![word("yes"), slow()],
+            "Old.",
+        ),
+        (
+            keys,
+            "Hey, man, where are my cups?",
+            vec![word("no"), word("New.")],
+            "New.",
+        ),
+        (
+            "Hey Lamp, please.",
+            "Hey, louder, please.",
+            vec![word("no"), word("New.")],
+            "New.",
+        ),
+        (
+            "Hey, louder, please.",
+            "Hey, louder, please.",
+            vec![word("no"), word("New.")],
+            "New.",
+        ),
+        (
+            "Hey Lamp.",
+            "Hey, stop.",
+            vec![word("no"), word("New.")],
+            "New.",
+        ),
+    ] {
+        let turns = [vec![word("Old.")], turns].concat();
+        let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        let mut line = said_ago("h-1.2-3", first, 1);
+        line.why = Some(pai_msgs::CalledWhy::Name);
+        mind.begin(line.clone(), &tokio::runtime::Handle::current());
+        asked_times(&model, 1).await;
+        line.words = then.into();
+        mind.hear_aloud(line).await.expect("answered");
+        let asked = model.asked();
+        assert!(
+            asked.len() > 1 && asked[1].words.ends_with(&format!("Then: \"{then}\"")),
+            "{then}: whether it is the same is asked"
+        );
+        assert_eq!(
+            stage.said.lock().unwrap()[0].1,
+            format!("{said} "),
+            "{first} {then}"
+        );
+    }
+}
+
 /// Begun at a pause, before anybody knew that the line ends there: when it ended is no new thing to
 /// be told, but what the lamp was at as it was said is.
 #[tokio::test]
