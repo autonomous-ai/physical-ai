@@ -1,0 +1,27 @@
+| the first thought behind a look at a thing | a new name | the same name, found elsewhere |
+|---|---:|---:|
+| saw it | 32 | 137 |
+| an older picture | 97 | 304 |
+| no picture | 0 | 0 |
+| still on its way after 5 s | 17 | 28 |
+
+- a new name: the first thought saw it in 32 of 129 · bar half: **missed**
+- the way 2.5 s in the middle, nine in ten under 4.6 · until a thought that saw it began 4.8 s
+- thoughts begun after the name was said and before the head was sent: 186, in 124 of 129
+
+- the same name: the first thought saw it in 137 of 441 · bar half: **missed**
+- the way 1.6 s in the middle, nine in ten under 4.2 · until a thought that saw it began 2.5 s
+
+| the first thought of all, by what began it: had seen it | the clock | something that happened | not said |
+|---|---:|---:|---:|
+| behind a new name, from the name on | 1 of 74 | 2 of 55 | 0 of 0 |
+| the same name, from the sending on | 68 of 231 | 69 of 210 | 0 of 0 |
+
+- of the clock's, behind a new name · bar 9 of 10: **missed**
+
+| two pictures in a row that stand | looks | left the old place after, the middle | nine in ten under | too early, pictures 0.25 s apart | too early, pictures 0.33 s apart | too early, pictures 0.60 s apart |
+|---|---:|---:|---:|---:|---:|---:|
+| a new name | 129 | 0.43 s | 2.12 s | 89 of 100 | 75 of 100 | 53 of 100 |
+| the same name | 441 | 0.54 s | 2.84 s | 86 of 100 | 73 of 100 | 50 of 100 |
+
+- too early in at most 1 of 10, at every spacing: **missed**
