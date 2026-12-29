@@ -64,6 +64,7 @@ SCENES += ("come-back", "come-back-told", "made-returns", "photo-question", "pho
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
 SCENES += ("thought-hello-waits",)
+SCENES += ("thought-acts-first",)
 SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
@@ -5269,6 +5270,27 @@ def scene_thought_lets_go(messages, report, args, requests):
                  f"{let_go - front:.0f} counts round, from {on_him - front:.0f}")
     report.check((called - front) * (on_him - front) > 0 and abs(called - front) >= LOOK_STAYS_COUNTS, "head-back",
                  f"{CALLED_BACK_US // 1_000_000} s after his call the head is {called - front:.0f} counts round")
+
+
+ACTS_BEFORE_US = 1_000_000   # the script writes for 3 s and more behind the act; a second of it is more than any look of the stream takes
+
+
+def scene_thought_acts_first(messages, report, args, requests):
+    """He says something to it: the lean is asked of the body before the thought about it is whole, once, and the body does it. By receipt."""
+    firsts = [m for m in steps(messages) if any(a.get("what") == "lean" for a in m.payload.get("actions") or [])]
+    if not need(report, firsts, "step", "the step that leans"):
+        return
+    report.check(len(firsts) == 1, "one-step", f"{len(firsts)} step(s) lean")
+    step = firsts[0]
+    asks = [m for m in on(messages, "act/request") if m.payload.get("cause") == step.payload["id"] and (m.payload.get("action") or {}).get("what") == "lean"]
+    if not need(report, asks, "asked", "the lean asked of the body"):
+        return
+    report.check(len(asks) == 1, "asked-once", f"it is asked {len(asks)} time(s)")
+    early = step.recv_us - asks[0].recv_us
+    report.check(early >= ACTS_BEFORE_US, "before-the-thought", f"it is asked {early / 1e6:.1f} s before the thought is whole")
+    ends = [m for m in on(messages, "act/progress") if m.payload.get("id") == asks[0].payload["id"] and m.payload.get("status") not in ("asked", "waiting", "started", "given")]
+    report.check([m.payload["status"] for m in ends] == ["done"], "it-leans", f"how it ended: {[m.payload['status'] for m in ends]}")
+    report.check(any(a.get("kind") == "note" for a in step.payload["actions"]), "the-rest", "the step has its note as well")
 
 
 THING_AT_US = (3_000_000, 6_000_000)     # the head is at the thing this long after its place is known,
