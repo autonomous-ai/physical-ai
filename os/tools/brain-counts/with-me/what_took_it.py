@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""The thinking names a thing and the head turns to it. In 26 to 42 of 100 it stood there, and within 5 s something had the head again (`seen_what_it_attends.py`, print 3394). What? (Light on #13165, 30 Dec; the PM's row 4, "moves less by itself".)
+No model, no word, no name of a thing.
+
+    what_took_it.py --day YYYY-MM-DD --from HH:MM --to HH:MM FILE...      with body/gaze_command, body/joint_states, mind/state, act/progress, act/request, attention/focus
+    what_took_it.py --test
+
+A look counts when the head is sent to a thing of a *new name* and turns (as there, *another place* by the program's own measure). It *stood* where it first came to rest. Then, up to `WITHIN` ms after the sending and before the next sending to a thing, what had the head when it left that place:
+- *an act*: a move under way (`act/progress`), by who asked for it (`act/request`'s `from`), and *asked for before the head was sent* (the thought that named the thing wished for the move in the same breath) or *after*. `asked_by`: a person asked for it, and that is apart
+- *a face*: the head sent to no thing, by `attention/focus`'s own reason in that moment
+Is it both, the one that began last stands. And for how long it had stood.
+
+**Bar, set before the run, over twenty taken and more: one kind has at least half of them.** Held: it goes to its owner, with the number an hour. Missed: the table is said, and nothing is built by it.
+"""
+import argparse, bisect, collections, datetime, pathlib, sys  # noqa: E401
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import seen_what_it_attends as seen  # noqa: E402
+
+sp, ot, WITHIN = seen.sp, seen.ot, seen.WITHIN
+ASK, FOCUS = "act/request", "attention/focus"
+
+
+def count(rows):
+    """(looks at a new name behind which the head turned, [(what took it, ms it had stood)], hours of joints)"""
+    poses, looks, away, focus, asks, moves, look, name, had, hours = [], [], [], [], {}, {}, None, None, None, 0.0
+    for at, topic, body in rows:
+        if topic == ot.JOINTS:
+            pose = dict(zip(body.get("name") or [], body.get("position") or []))
+            if {"base_yaw", *sp.ARM} <= pose.keys():
+                speeds = dict(zip(body.get("name") or [], body.get("velocity") or []))
+                if poses and at - poses[-1][0] < 1_000:
+                    hours += (at - poses[-1][0]) / 3_600_000
+                poses.append((at, {**pose, "speeds": speeds if pose.keys() <= speeds.keys() else None}))
+        elif topic == ot.GAZE:
+            now = (body.get("thing") or {}).get("look")
+            if now is None:
+                away.append(at)
+            elif now != look:
+                looks.append((at, name != had))
+                had, look = name, now
+        elif topic == ot.MIND:
+            said = body.get("attends") or {}
+            name = said.get("step") if said.get("to") == "thing" else name
+        elif topic == FOCUS:
+            focus.append((at, body.get("why") or "none"))
+        elif topic == ASK and body.get("id"):
+            asks.setdefault(body["id"], (at, body.get("from") or "not said"))
+        elif topic == sp.ACT and body.get("kind") == "move" and body.get("id"):
+            one = moves.setdefault(body["id"], {"began": None, "ended": float("inf"), "person": False, "from": body.get("from")})
+            one["person"] |= bool(body.get("asked_by"))
+            if body.get("status") == "started":
+                one["began"] = at
+            elif body.get("status") in ("done", "stopped", "failed"):
+                one["ended"] = at
+                one["began"] = one["began"] or at - (body.get("took_ms") or 0)
+    times, turned, out = [at for at, _ in poses], 0, []
+    began = sorted((one["began"], one["ended"], key) for key, one in moves.items() if one["began"])
+    for (sent, new), after in zip(looks, [*(at for at, _ in looks[1:]), float("inf")]):
+        if not new or after - sent < 500:
+            continue
+        way = poses[max(bisect.bisect_right(times, sent) - 1, 0):bisect.bisect_right(times, min(sent + WITHIN, after))]
+        if len(way) < 5 or sent - way[0][0] > sp.FRESH or sp.moved(way[0][1], way[-1][1]) <= sp.SAME_PLACE:
+            continue
+        turned += 1
+        elsewhere = [at for at, pose in way if sp.moved(pose, way[-1][1]) > sp.SAME_PLACE]
+        arrived = next(at for at, _ in way if at > elsewhere[-1])
+        busy = [one for one in began if one[1] >= sent and one[0] <= way[-1][0]]
+        gone = away[bisect.bisect_left(away, sent):bisect.bisect_right(away, way[-1][0])]
+        stood = seen.stood(way, arrived, [(a, b) for a, b, _ in busy], gone)
+        if stood == arrived:
+            continue
+        n = next(n for n, (at, _) in enumerate(way) if at == stood)
+        left = next(at for at, pose in way[n:] if sp.moved(way[n][1], pose) > sp.SAME_PLACE)
+        by = [(a, "act", key) for a, b, key in busy if a <= left and b >= stood]
+        # The first of the row of aims without a thing that lasts until it leaves: since then a face has it.
+        by += [(at, "face", None) for at in gone if stood <= at <= left][:1]
+        _, kind, key = max(by, key=lambda one: one[0])
+        if kind == "face":
+            k = bisect.bisect_right(focus, (left, "~")) - 1
+            what = "a face or a call: " + (focus[k][1] if k >= 0 else "not said")
+        else:
+            asked, whose = asks.get(key, (None, moves[key]["from"] or "nobody known"))
+            what = "an act a person asked for" if moves[key]["person"] else f"an act, {whose}" + ("" if asked is None else ", asked before the head was sent" if asked <= sent else ", asked behind it")
+        out.append((what, left - stood))
+    return turned, out, hours
+
+
+def show(turned, taken, hours):
+    kinds = collections.Counter(what for what, _ in taken)
+    print(f"{turned} looks at a new name behind which the head turned, in {hours:.1f} h · {len(taken)} stood and were taken elsewhere\n")
+    print("| what had the head then | times | an hour | it had stood, the middle |\n|---|---:|---:|---:|")
+    for what, times in kinds.most_common():
+        long = sorted(ms for one, ms in taken if one == what)
+        print(f"| {what} | {times} | {times / max(hours, 0.01):.1f} | {long[len(long) // 2] / 1000:.1f} s |")
+    most = kinds.most_common(1)
+    held = len(taken) >= 20 and most[0][1] * 2 >= len(taken)
+    print("\n- one kind has at least half: " + ("too few to say" if len(taken) < 20 else f"held, {most[0][0]}" if held else "**missed**"))
+    return held
+
+
+def test():
+    s, names = 1000, ["base_yaw", *sp.ARM]
+
+    def day(*more, on=0.3):
+        """Sent at 10 s, there by 11 s, and from 13 s on elsewhere by `on`."""
+        yaw = lambda at: 0.5 * min(max((at - 10 * s) / s, 0), 1) + (on if at >= 13 * s else 0)  # noqa: E731
+        rows = [(at, ot.JOINTS, {"name": names, "position": [yaw(at), 0.0, 0.0, 0.0, 0.0]}) for at in range(0, 20 * s, 80)]
+        rows += [(1, ot.MIND, {"attends": {"to": "thing", "step": "s-1"}}), (8 * s, ot.MIND, {"attends": {"to": "thing", "step": "s-2"}}), (10 * s, ot.GAZE, {"thing": {"look": 2}})]
+        return count(sorted([*rows, *more], key=lambda row: row[0]))
+
+    def act(asked, began, by="thought", **more):
+        return [(asked, ASK, {"id": "a", "from": by}), (began, sp.ACT, {"id": "a", "kind": "move", "status": "started", **more}), (15 * s, sp.ACT, {"id": "a", "kind": "move", "status": "done"})]
+    face = [(12_500, ot.GAZE, {}), (12_400, FOCUS, {"why": "heard"}), (3 * s, FOCUS, {"why": "none"})]
+    of = lambda *more, **how: [what for what, _ in day(*more, **how)[1]]  # noqa: E731
+    assert of(*act(9 * s, 12_900)) == ["an act, thought, asked before the head was sent"] and of(*act(12 * s, 12_900)) == ["an act, thought, asked behind it"]
+    assert of(*act(12 * s, 12_900, asked_by="x")) == ["an act a person asked for"] and of(*act(12 * s, 12_900, "attention")) == ["an act, attention, asked behind it"]
+    assert of(*face) == ["a face or a call: heard"]
+    assert of(*face, *act(12 * s, 12_900)) == ["an act, thought, asked behind it"] and of(*face, *act(12 * s, 12_100)) == ["a face or a call: heard"], "the one that began last"
+    assert day()[:2] == (1, []) and day(*act(12 * s, 12_900), on=0.0)[:2] == (1, []), "it went on by itself, or it stayed"
+    turned, taken, hours = day(*face)
+    assert turned == 1 and 1_900 <= taken[0][1] <= 2_300, taken
+    assert not show(turned, taken, hours) and show(20, taken * 20, hours)
+    print("test: green")
+
+
+def main():
+    if "--test" in sys.argv:
+        return test()
+    ask = argparse.ArgumentParser()
+    ask.add_argument("--day", required=True)
+    ask.add_argument("--from", dest="since", required=True)
+    ask.add_argument("--to", required=True)
+    ask.add_argument("files", nargs="+")
+    args = ask.parse_args()
+    since, until = (datetime.datetime.combine(datetime.date.fromisoformat(args.day), datetime.time.fromisoformat(at), ot.ZONE).timestamp() * 1000 for at in (args.since, args.to))
+    until += 86_400_000 * (until < since)     # past midnight
+    show(*count(sorted((one for name in args.files for one in ot.messages(name, (sp.ACT, ASK, FOCUS)) if since <= one[0] <= until), key=lambda one: one[0])))
+
+
+if __name__ == "__main__":
+    main()
