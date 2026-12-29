@@ -11,6 +11,7 @@ Topics: act/request, act/progress, thought/step. No model, no word, nothing writ
 - *not known*: the thought isn't in the record
 Below it, for the same piece (Brain Loop, 29 Dec, 22:03: any end of a move ends the stay as well): how many moves of its body ended, whoever had asked for them, by the program's own measure (`outcome_told`: one that had begun, done or cut, and not
 what an act is drawn with), and in how many minutes none did.
+And how many thoughts a minute it had, with the minutes in which it had fewer than twelve: there the model was slow or away, and that it did little is no calm (the PM, 30 Dec, 0:24).
 Beside it how many thoughts an hour of each kind, so that one sees how many of the clock's it takes for one deed.
 
 **Set before any run (29 Dec, 22:00), for the hour alone:** with N thoughts an hour under the pause, as Brain Loop's count gives it, what's left is the deeds of the first kind and, of the clock's, their share per thought times N. 6 an hour or more: the
@@ -25,6 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import by_itself  # noqa: E402
 
 HAPPENED, CLOCK, UNKNOWN = KINDS = ("something that happened", "the clock", "not known")
+FEW = 12
 OF = {"change": HAPPENED, "clock": CLOCK}
 
 
@@ -67,6 +69,21 @@ def moves(told, begin, end):
     return len(times), whole, whole - len({int((at - begin) // 60_000) for at in times if at < begin + whole * 60_000}), max(b - a for a, b in zip(edges, edges[1:])) / 1_000
 
 
+def pace(told, begin, end):
+    """(thoughts a minute in the middle, the whole minutes, which of them had fewer than `FEW`)"""
+    each = collections.Counter(int((at - begin) // 60_000) for at, topic, _ in told if topic == "thought/step" and begin <= at < end)
+    whole = int((end - begin) // 60_000)
+    many = [each[n] for n in range(whole)]
+    return sorted(many)[whole // 2] if whole else 0, whole, [n for n, its in enumerate(many) if its < FEW]
+
+
+def tell_pace(middle, whole, slow, begin):
+    when = " ".join(datetime.datetime.fromtimestamp(begin / 1_000 + 60 * n, by_itself.ZONE).strftime("%H:%M") for n in slow[:20])
+    print(f"\nthoughts a minute, in the middle: {middle} · minutes with fewer than {FEW}: {len(slow)} of {whole}{': ' + when if slow else ''}")
+    if len(slow) * 4 > whole:
+        print("more than a quarter of the time it could hardly think: no number of this hour says that it is calm")
+
+
 def tell_moves(ended, whole, still, longest):
     print(f"\nmoves of its body that ended: {ended} · minutes without any: {still} of {whole} · longest stretch without one: {longest:.0f} s")
 
@@ -105,6 +122,9 @@ def test():
               move(begin + 95_000, "d", "started", "move.drawn"), move(begin + 96_000, "d", "done", "move.drawn"), move(begin + 97_000, "e", "done", "light.warm", "light"), move(begin + 200_000, "f", "started"), move(begin + 230_000, "f", "done")]
     assert moves(walked, begin, begin + 300_000) == (3, 5, 3, 209.0), moves(walked, begin, begin + 300_000)
     tell_moves(*moves(walked, begin, begin + 300_000))
+    thinks = [(begin + 60_000 * n + 1_000 * k, "thought/step", {"id": f"p-{n}-{k}"}) for n in range(5) for k in range((15, 15, 11, 0, 20)[n])]
+    assert pace(thinks, begin, begin + 300_000) == (15, 5, [2, 3]), pace(thinks, begin, begin + 300_000)
+    tell_pace(*pace(thinks, begin, begin + 300_000), begin)
     tell({HAPPENED: [9, 1], CLOCK: [900, 3], UNKNOWN: [0, 0]}, 1, 4)
     print("ok")
 
@@ -126,3 +146,4 @@ if __name__ == "__main__":
         told = [row for name in given.bus for row in by_itself.rows(name) if row[1] != "world/state" and begin - by_itself.NEAR_MS * (row[1] == "thought/step") <= row[0] < end]
         tell(*count(told, begin, end))
         tell_moves(*moves(told, begin, end))
+        tell_pace(*pace(told, begin, end), begin)
