@@ -52,6 +52,7 @@ pub mod manifest;
 pub mod migration;
 pub mod models;
 pub mod openclaw_install;
+pub mod opencode_install;
 pub mod own;
 pub mod preinstall;
 pub mod private_stores;
