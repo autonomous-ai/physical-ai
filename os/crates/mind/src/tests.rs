@@ -22101,9 +22101,11 @@ async fn a_stop_and_a_wait_have_a_decision_too() {
     tokio::time::sleep(Duration::from_millis(200)).await;
     stop.store(true, Ordering::SeqCst);
     serving.join().unwrap().unwrap();
-    let told: Vec<_> = (kept.all().into_iter())
+    let mut told: Vec<_> = (kept.all().into_iter())
         .map(|one| (one.cause_id, one.said, one.quiet.unwrap()))
         .collect();
+    // The reader may have begun between the two, and has the first one from the next round.
+    told.sort();
     let of = |line: &str, why: &str| (line.to_owned(), false, why.to_owned());
     assert_eq!(told, [of("h-2", "stop"), of("h-3", "pause")]);
     assert!(model.asked().is_empty());
