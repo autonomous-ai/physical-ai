@@ -281,7 +281,7 @@ thought of the clock's. With the same before it, what it chose last still stands
 - **New is** what somebody or something did: who came, left, touched it or spoke to it, a sudden sound, the air, the
   slide, a mute, a part of it that fails, work that has ended, and of what people say to each other only that the room gets busy or
   quiet. Beside that what its second look finds new where it looked before (a thing that came, is gone or changed, and until the room is `busy` who came into the picture or went; never how somebody sits now), what it looked up, a routine as it falls due, and a
-  voice where nobody is, until the room is `busy`: that nobody is there says only that nobody is at the lamp. **Never what it did itself**, nor a face that came or went by its number alone.
+  voice where nobody is, once `call/verdict` says that somebody spoke (not `nobody`, not the lamp's `own`), until the room is `busy`: that nobody is there says only that nobody is at the lamp. **Never what it did itself**, nor a face that came or went by its number alone.
 - **What somebody is seen to do is new too,** once each time: a yawn, a stretch, a cheer, a drink, a bite, a hand that lets go of its head, and
   music that begins or ends. The world tells these as facts that change and with no event (`Deeds`). A fact that is gone for a moment and there
   again is of the same time, and music nobody can make out just now hasn't ended.

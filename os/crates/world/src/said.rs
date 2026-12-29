@@ -4,6 +4,11 @@ use crate::PENDING_MOST;
 use pai_msgs::{CallVerdict, SaidTo};
 use std::collections::VecDeque;
 
+/// Whether `verdict` says that nobody spoke, or that it was the lamp itself.
+pub(crate) fn nobodys(verdict: &CallVerdict) -> bool {
+    matches!(verdict.said_to, Some(SaidTo::Nobody | SaidTo::Own))
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Said {
     /// The newest, as many as may wait for their judgment.
@@ -40,7 +45,7 @@ impl Said {
 
     /// Whom a line was for is settled, or settled anew by its better words. That may be read before the line itself.
     pub fn judged(&mut self, verdict: &CallVerdict) {
-        let nobody = matches!(verdict.said_to, Some(SaidTo::Nobody | SaidTo::Own));
+        let nobody = nobodys(verdict);
         let known = self.lines.iter().any(|known| known.id == verdict.line);
         if verdict.settled && (nobody || known) {
             self.line(&verdict.line).nobody = nobody;

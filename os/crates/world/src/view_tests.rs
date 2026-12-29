@@ -3361,6 +3361,65 @@ fn a_room_where_two_talk_to_each_other_turns_busy_and_quiet_again() {
     );
 }
 
+/// A beep that the ear reads as a short word every few seconds is nobody's talk, nor is the lamp's own voice: the room stays quiet, and
+/// what people have said there counts as before. Nor does one that had been taken for the lamp leave anything behind.
+#[test]
+fn words_that_nobody_said_make_no_room_busy() {
+    let mut run = Replay::new();
+    let room = |run: &mut Replay, at: u64| run.world.view(at, false).state.room;
+    room(&mut run, T0);
+    let quiet = T0 + 300 * S;
+    assert_eq!(room(&mut run, quiet), Room::Quiet);
+    let say = |run: &mut Replay, id: &str, at: u64, to: &str| {
+        let line = json!({"line": id, "final": true, "called": {"open": false}, "start_us": at,
+            "words": "okay", "opened": "person"});
+        run.feed(Input::HearingLine, "voice", at, line);
+        let mut judged = verdict(id, false, true, at + S);
+        judged["said_to"] = to.into();
+        run.feed(Input::Verdict, "mind", at + S, judged);
+    };
+    for n in 0..20 {
+        let to = if n % 2 == 0 { "nobody" } else { "own" };
+        let at = quiet + (2 + 3 * n) * S;
+        say(&mut run, &format!("n-{n}"), at, to);
+        assert_eq!(room(&mut run, at + S), Room::Quiet, "{n}");
+    }
+    // Two of people's among them, and it is; a minute after the last of theirs it is quiet, however long it beeps.
+    let talk = quiet + 100 * S;
+    say(&mut run, "p-1", talk, "person");
+    say(&mut run, "n-a", talk + 2 * S, "nobody");
+    say(&mut run, "p-2", talk + 5 * S, "person");
+    assert_eq!(room(&mut run, talk + 6 * S), Room::Busy);
+    say(&mut run, "n-b", talk + 40 * S, "nobody");
+    say(&mut run, "n-c", talk + 60 * S, "nobody");
+    assert_eq!(room(&mut run, talk + 65 * S), Room::Busy);
+    assert_eq!(room(&mut run, talk + 66 * S), Room::Quiet);
+    // One of them turns to the lamp, and a beep taken for a call as well is taken back: the minute runs from the true call.
+    let again = talk + 200 * S;
+    say(&mut run, "p-3", again, "person");
+    say(&mut run, "p-4", again + 5 * S, "person");
+    assert_eq!(room(&mut run, again + 6 * S), Room::Busy);
+    let call = |run: &mut Replay, id: &str, at: u64| {
+        let line = json!({"line": id, "final": true, "called": {"open": false}, "start_us": at,
+            "words": "okay", "opened": "person"});
+        run.feed(Input::HearingLine, "voice", at, line);
+        run.feed(
+            Input::Verdict,
+            "mind",
+            at + S,
+            verdict(id, true, true, at + S),
+        );
+    };
+    call(&mut run, "c-1", again + 30 * S);
+    call(&mut run, "n-d", again + 40 * S);
+    let mut back = verdict("n-d", false, true, again + 42 * S);
+    back["said_to"] = "nobody".into();
+    back["again"] = "had".into();
+    run.feed(Input::Verdict, "mind", again + 42 * S, back);
+    assert_eq!(room(&mut run, again + 90 * S), Room::Busy);
+    assert_eq!(room(&mut run, again + 91 * S), Room::Quiet);
+}
+
 #[test]
 fn a_switch_is_told_as_it_changes_and_what_was_there_at_the_start_is_not() {
     use WorldEventKind as Kind;
