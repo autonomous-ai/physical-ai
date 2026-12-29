@@ -38,10 +38,13 @@ def letters(text):
     return "".join(one for one in text.lower() if one.isalnum())
 
 
-def newest(row, parts):
-    """The newest words of theirs that this ask had."""
-    said = [with_me.told(one.get("content"), parts) or "" for one in with_me.of(row, "words", "messages") or [] if one.get("role") == "user"]
-    return letters(said[-1])[-600:] if said else ""
+def newest(row, parts, lines):
+    """Which of `lines` this ask is about: the one that stands last in what it was told. The line before it is told as well, and a fact may
+    stand behind it."""
+    said = letters("".join(with_me.told(one.get("content"), parts) or "" for one in with_me.of(row, "words", "messages") or [] if one.get("role") == "user"))
+    at = {line["id"]: said.rfind(letters(line["say"][0][1].split(",", 1)[1])) for line in lines}
+    last = max(at, key=at.get)
+    return last if at[last] >= 0 else None
 
 
 def read(folder, since, until, lines):
@@ -50,16 +53,14 @@ def read(folder, since, until, lines):
     for row in with_me.rows(folder):
         if row.get("what") == "part":
             parts[row["is"]] = row["text"]
-        elif since <= row.get("at_ms", 0) < until and row.get("id"):
+        # The talk's own rows: the thinking and the acts write into the same record, and its asks have the person's words too.
+        elif since <= row.get("at_ms", 0) < until and row.get("id") and row.get("by") == "mind":
             rows.append(row)
     rows.sort(key=lambda row: row["at_ms"])
     begins = {}
     for row in rows:
-        if row["what"] == "asked":
-            theirs = newest(row, parts)
-            for line in lines:
-                if line["id"] not in begins and letters(line["say"][0][1].split(",", 1)[1]) in theirs:
-                    begins[line["id"]] = row["at_ms"]
+        if row["what"] == "asked" and (line := newest(row, parts, lines)):
+            begins.setdefault(line, row["at_ms"])
     starts = sorted(begins.values()) + [until]
     out = {}
     for line in lines:
@@ -69,12 +70,12 @@ def read(folder, since, until, lines):
         rounds = [[call.get("name") for call in with_me.of(row, "words", "calls") or []] for row in own if row["what"] == "answered"]
         deed, look = DEEDS.get(line.get("deed"), ()), LOOKS.get(line.get("look"), ())
         done = [with_me.of(row, "words", "result", "ok") for row in own if row["what"] == "result" and with_me.of(row, "facts", "call") in deed]
-        ended = [row for row in own if row["what"] == "ended"]
+        ended = [row for row in own if row["what"] == "ended" and with_me.of(row, "words", "sent")]
         out[line["id"]] = {
             "both": any(set(names) & set(deed) and set(names) & set(look) for names in rounds),
             "calls": [names for names in rounds if names],
             "done": done,
-            "sent": [with_me.of(row, "words", "sent") or "" for row in ended],
+            "sent": [with_me.of(row, "words", "sent") for row in ended],
             "after": (ended[-1]["at_ms"] - began) / 1000 if ended else None,
         }
     return out
@@ -101,14 +102,16 @@ def show(found, lines):
 
 def test():
     t, lines = 1_798_500_000_000, json.loads((HERE / "both10.json").read_text(encoding="utf-8"))
-    rows = []
+    rows, before = [], ["Something older."]
 
-    def answer(name, at, theirs, rounds, sent):
+    def answer(name, at, theirs, rounds, sent, by="mind"):
         """One answer: what they said, the calls of each round with what the calls came to, and what went to the voice."""
-        put = lambda what, facts, words: rows.append({"what": what, "id": name, "at_ms": t + at, "facts": facts, "words": words})
+        put = lambda what, facts, words: rows.append({"what": what, "by": by, "id": name, "at_ms": t + at, "facts": facts, "words": words})
         rows.append({"what": "part", "is": name, "text": theirs})
         for calls in rounds:
-            put("asked", {}, {"messages": [{"role": "user", "content": "Something older."}, {"role": "user", "content": {"part": name}}]})
+            behind = [{"role": "user", "content": "(For you to know, not said by anybody: " + "a long fact " * 80 + ")"}]
+            put("asked", {}, {"messages": [{"role": "user", "content": before[0]}, {"role": "user", "content": {"part": name}}, *behind]})
+            before[0] = theirs if by == "mind" else before[0]
             put("answered", {"ended": "whole"}, {"text": "", "calls": [{"name": call, "args": {}} for call in calls]})
             for call in calls:
                 put("result", {"call": call}, {"result": {"ok": True}})
@@ -118,6 +121,8 @@ def test():
     said = [line["say"][0][1].replace("Hey Lamp, ", "Hey Lamp ").replace("?", ".") for line in lines]
     answer("a", 0, said[0], [["set_timer", "web_search"], []], "Let me check. Your timer runs.")
     answer("b", 5_000, "What was looked up is there.", [[]], "It isn't raining.")
+    answer("t", 6_500, said[1], [["set_timer", "web_search"]], "A thought of its own.", by="stream")
+    answer("w", 7_000, "Shall it say something?", [[]], "")
     answer("c", 20_000, said[1], [["look_up_web"], ["set_timer"], []], "Sunny.")
     with tempfile.TemporaryDirectory() as folder:
         (pathlib.Path(folder) / "day.1.jsonl").write_text("".join(json.dumps(one) + "\n" for one in rows), encoding="utf-8")
@@ -126,7 +131,7 @@ def test():
     first, second = found["both-01"], found["both-02"]
     assert set(found) == {"both-01", "both-02"}, found
     assert first["both"] and first["done"] == [True] and first["sent"] == ["Let me check. Your timer runs.", "It isn't raining."] and first["after"] == 6.0, first
-    assert not second["both"] and second["done"] == [True] and second["sent"] == ["Sunny."], second
+    assert not second["both"] and second["done"] == [True] and second["sent"] == ["Sunny."] and second["after"] == 3.0, second
     assert len({letters(line["say"][0][1]) for line in lines}) == 11
     show(found, lines)
     print("\nthe script's own test: green")
