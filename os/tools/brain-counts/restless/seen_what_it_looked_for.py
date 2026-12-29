@@ -52,8 +52,8 @@ def runs(found):
 
 
 def thoughts(found, offset):
-    """[(began us, ended us, newest picture us or None)]: a step is told as it ends, so its end is the recorder's time put on the lamp's clock."""
-    return sorted((body["at_us"], int((at - offset) * 1000), body.get("seen_at_us")) for at, topic, body in found if topic == "thought/step")
+    """[(began us, ended us, newest picture us or None, what began it)]: a step is told as it ends, so its end is the recorder's time put on the lamp's clock."""
+    return sorted(((body["at_us"], int((at - offset) * 1000), body.get("seen_at_us"), body.get("cause")) for at, topic, body in found if topic == "thought/step"), key=lambda one: one[0])
 
 
 def offset_of(found, topic):
@@ -63,17 +63,17 @@ def offset_of(found, topic):
 
 
 def sort(wish, end, steps):
-    """(which of the four the first thought behind the wish is, seconds from the wish to the end of the first that saw it, how many thoughts were over before that one)."""
-    first = bisect.bisect_right(steps, (wish, float("inf"), 0))
+    """(which of the four the first thought behind the wish is, seconds from the wish to the end of the first that saw it, how many thoughts were over before that one, what began the first)."""
+    first = bisect.bisect_right([one[0] for one in steps], wish)
     behind = steps[first:first + 60]
     if not behind:
         return None
-    began, over, seen = behind[0]
+    began, over, seen, cause = behind[0]
     which = SAW if seen is not None and seen >= end else OVER if over < end else UNDER if began <= end else OLD
-    for n, (_, over, seen) in enumerate(behind):
+    for n, (_, over, seen, _) in enumerate(behind):
         if seen is not None and seen >= end:
-            return which, (over - wish) / 1e6, n
-    return which, None, None
+            return which, (over - wish) / 1e6, n, cause
+    return which, None, None, cause
 
 
 def judged(found, asks):
@@ -109,6 +109,16 @@ def show(found):
             sums[name, place] = which
             middle = lambda values, digits=1: f"{statistics.median(values):.{digits}f}" if values else "-"
             print(f"| {name}, {place} | {len(told)} | **{which[SAW]}** | {which[UNDER]} | {which[OVER]} | {which[OLD]} | {middle([took for took, _ in told])} s | {middle([one[1] for one in saw])} s | {middle([one[2] for one in saw], 0)} |")
+    # Whatever happens begins a thought at once, and is meant to under a turn as well: only one of the clock's could wait (Brain Loop, #13165).
+    print("\n| the first thought, by what began it: saw it | the clock | something that happened | not told |\n|---|---:|---:|---:|")
+    held = []
+    for name, is_look in (("looks", True), ("acts", False)):
+        by = {cause: [one[0] == SAW for _, look, _, one in its if one and look == is_look and one[3] == cause] for cause in ("clock", "change", None)}
+        print(f"| {name} | " + " | ".join(f"{sum(some)} of {len(some)}" for some in by.values()) + " |")
+        clock = by["clock"]
+        if len(clock) >= 10:
+            held.append(f"- {name}, the clock's, 9 of 10 (the bar of the build that waits): " + ("held" if 10 * sum(clock) >= 9 * len(clock) else "missed"))
+    print("\n" + "\n".join(held))
     all_of = sums.get(("looks", "all"), collections.Counter())
     n = sum(all_of.values())
     if n < 10:
@@ -120,7 +130,7 @@ def test():
     s = 1_000_000
     ask = lambda name, at, **more: (at * 1000 + 500_000, "act/request", {"id": name, "from": "thought", "action": {"kind": more.pop("kind", "body")}, **more})
     end = lambda name, at, took, **more: (int(at * 1000) + 500_000, "act/progress", {"id": name, "status": "done", "kind": "move", "what": "move.look_left", "at_us": int(at * s), "took_ms": took, **more})
-    step = lambda began, over, seen: (int(over * 1000) + 500_000, "thought/step", {"at_us": int(began * s), "seen_at_us": None if seen is None else int(seen * s)})
+    step = lambda began, over, seen: (int(over * 1000) + 500_000, "thought/step", {"cause": "change" if began in (20.1, 31.5) else "clock", "at_us": int(began * s), "seen_at_us": None if seen is None else int(seen * s)})
     found = sorted([ask("a", 10), end("a", 13, 3000), step(8, 10, 8), step(10.1, 12, 10), step(12.1, 14, 12), step(14.1, 16, 14),    # the first is over before it, the third saw it
                     ask("b", 20), end("b", 21, 1000), step(20.1, 22, 20), step(22.1, 24, 22),                                          # ended under it
                     ask("c", 30), end("c", 31, 1000), step(31.5, 33, 31.2),                                                            # saw it at once
@@ -134,9 +144,10 @@ def test():
     steps = thoughts(found, offset)
     got = [sort(wish, over, steps) for _, wish, over, _ in its]
     assert [one[0] for one in got] == [OVER, UNDER, SAW, OLD], got
-    assert got[0][1:] == (6.0, 2) and got[1][1:] == (4.0, 1) and got[2][1:] == (3.0, 0) and got[3][1] is None, got
+    assert got[0][1:3] == (6.0, 2) and got[1][1:3] == (4.0, 1) and got[2][1:3] == (3.0, 0) and got[3][1] is None, got
     # The very moment of the end counts as seen, one before it doesn't.
-    assert sort(0, 100, [(1, 200, 100)])[0] == SAW and sort(0, 100, [(1, 200, 99)])[0] == UNDER and sort(0, 100, [(1, 99, 0)])[0] == OVER and sort(0, 100, [(101, 200, 99)])[0] == OLD
+    for (began, over, seen), which in (((1, 200, 100), SAW), ((1, 200, 99), UNDER), ((1, 99, 0), OVER), ((101, 200, 99), OLD)):
+        assert sort(0, 100, [(began, over, seen, "clock")])[0] == which
     import contextlib, io
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
@@ -149,6 +160,7 @@ def test():
     with contextlib.redirect_stdout(again):
         show([*found, *later])
     assert "| looks, all | 8 | **2** | 2 | 2 | 2 | 1.0 s | 4.0 s | 1 |" in again.getvalue() and "ran 2 times" in again.getvalue(), again.getvalue()
+    assert "| looks | 0 of 2 | 1 of 2 | 0 of 0 |" in out.getvalue(), out.getvalue()
     assert "| looks, all | 4 | **1** | 1 | 1 | 1 |" in out.getvalue() and "| looks, nobody | 4 |" in out.getvalue() and "4 looks: no verdict." in out.getvalue() and "don't go by one clock" in out.getvalue(), out.getvalue()
     print("OK")
 
