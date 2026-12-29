@@ -94,7 +94,7 @@ class Bus:
     def __init__(self):
         self.early, self.judged, self.here, self.now = [], [], [], 0
         self.of_line = collections.defaultdict(list)        # each line's verdicts: when, whether it is taken for said to the lamp, and whether for good
-        self.said, self.over, self.nobodys = [], {}, collections.defaultdict(list)        # each time a line had words, when it was over, and whether anybody said it, as settled
+        self.said, self.over, self.settled = [], {}, collections.defaultdict(list)        # each time a line had words: when they were spoken, since when that's known, whose line; when it was over; and whom it was for, as settled
         self.begun, self.calls = {}, []        # when a line was first told as called; and [from, to] of each that was settled as a call
         self.world = None        # (from, to) in ms: only there `world/state` is read
         self.at, self.what = collections.defaultdict(list), collections.defaultdict(list)
@@ -193,7 +193,7 @@ class Bus:
             if body.get("settled"):
                 self.calls.append((begun, self.now))
         if topic == "call/verdict" and body.get("line") and body.get("settled"):
-            self.nobodys[body["line"]].append((self.now, body.get("said_to") in ("nobody", "own")))
+            self.settled[body["line"]].append((self.now, body.get("said_to")))
         if topic == "call/verdict" and body.get("line"):
             self.of_line[body["line"]].append((self.now, bool((body.get("called") or {}).get("open")), bool(body.get("settled"))))
         if topic == "call/verdict":
@@ -207,7 +207,7 @@ class Bus:
             if body.get("final"):
                 self.over.setdefault(line, self.now)
             if body.get("words"):
-                self.said.append((min(self.now, self.over.get(line, self.now)), line))        # a second reading of it is nobody speaking then
+                self.said.append((min(self.now, self.over.get(line, self.now)), self.now, line))        # a second reading of it is nobody speaking then
             return bool(body.get("words"))
         if topic == "speaker/played":
             return str(body.get("of"))
@@ -282,12 +282,21 @@ class Bus:
         """When somebody last spoke, as `pai-world`'s `said.rs` has it: by a line's words, until it's settled that nobody said them or the lamp did, as a television's. By what was settled at `at`, and a moment before."""
         out = []
         for by in (at, at - NEAR_MS):
-            for when, line in reversed(self.said[:bisect.bisect_right(self.said, (at, "\uffff"))]):
-                settled = [nobody for told, nobody in self.nobodys.get(line, ()) if told <= by]
-                if not (settled and settled[-1]):
+            for when, known, line in reversed(self.said[:bisect.bisect_right(self.said, (at, float("inf")))]):
+                if known <= by and self.was_for(line, by) not in ("nobody", "own"):
                     out.append(when)
                     break
         return out
+
+    def was_for(self, line, at):
+        """Whom it was for by the newest word on it that was settled by then; None: nobody had said."""
+        return next((whom for told, whom in reversed(self.settled.get(line, ())) if told <= at), None)
+
+    def others_since(self, at, since):
+        """Whether a line that was heard since then was for another person or for somebody on the phone, by what was settled at `at` (`LastWith::of`): by when it was heard, not by when it was judged."""
+        heard = {line: known for _, known, line in reversed(self.said)}        # the first words of each
+        lately = (line for line, told in self.settled.items() if told[0][0] <= at and told[-1][0] >= since)
+        return any(self.was_for(line, at) in ("person", "phone") and since <= max(heard.get(line, self.settled[line][0][0]), self.over.get(line, 0)) <= at for line in lately)
 
     def around(self, topic, at, before=NEAR_MS, after=300):
         times = self.at[topic]
@@ -680,8 +689,7 @@ def check(page, at, bus):
         # With none told, by the sensors. A line is told by when it was said, so one judged just behind that may be from before it.
         ages = [span(told, coarse=True)[1] for told in re.findall(r"(?:The last one you saw was|What you took as said to you|last touched you) " + LONG + " ago", page)]
         contact = at - min(ages) if ages else max((one for one in (last(bus.faces, at), last(bus.at["controls/touch"], at), last(bus.to_it, at)) if one is not None), default=None)
-        first = bisect.bisect_left(bus.at["call/verdict"], contact - NEAR_MS) if contact is not None else 0
-        said = [to for to in bus.what["call/verdict"][first:bisect.bisect_right(bus.at["call/verdict"], at)] if to[1] in ("person", "phone")]
+        said = bus.others_since(at, contact - NEAR_MS if contact is not None else 0)
         say("that others have talked to each other", "" if said else None if contact is None else "nobody had, since the last sign of anybody")
     return out
 
@@ -854,8 +862,8 @@ def test():
         send(s, "light/drawn", on=True, colour="warm", level=1)
     send(200, "hearing/line", words="x")
     send(201, "call/verdict", settled=True, called={"open": True})
-    send(900, "hearing/line", words="x")
-    send(901, "call/verdict", settled=True, called={"open": False}, said_to="person")
+    send(900, "hearing/line", line="l-9", words="x")
+    send(901, "call/verdict", line="l-9", settled=True, called={"open": False}, said_to="person")
     send(195, "speaker/played", of="d")
     bus.settle()
     told = lambda s, *lines: {kind: what for kind, what in check("A new moment (clock).\n" + "\n".join(lines), t + s * 1000, bus) if what is not None or "how long" not in kind}
@@ -1042,6 +1050,20 @@ def test():
     on_tv = lambda page, s_: dict(check(page, t + s_ * 1000, tv))
     assert on_tv("You see no face now. Someone last spoke here 3 min ago.", 380)["how long ago somebody spoke"] == "" and on_tv("You see no face now. Someone last spoke here 30 s ago.", 380)["how long ago somebody spoke"] == "it was longer ago"
     assert on_tv("You see no face now. Someone last spoke here 1 s ago.", 351)["how long ago somebody spoke"] == ""        # not settled yet
+    # Learn's three, 30 December: words that came later; one taken back; and one heard before and judged since.
+    late = Bus()
+    for n in range(0, 200):
+        late.take(json.dumps({"t": "gate/senses", "at": t + n * 1000, "b": {"open": True}}).encode())
+    judged = lambda line, whom: {"line": line, "settled": True, "called": {"open": False}, "said_to": whom}
+    for n, topic, body in ((50, "hearing/line", {"line": "l-1", "final": True, "words": "x"}), (100, "hearing/line", {"line": "l-2", "final": True}), (135, "hearing/line", {"line": "l-2", "final": True, "words": "x"}),
+                           (110, "hearing/line", {"line": "l-3", "final": True, "words": "x"}), (111, "call/verdict", judged("l-3", "own")), (140, "controls/touch", {}), (145, "hearing/line", {"line": "l-4", "final": True, "words": "x"}),
+                           (146, "call/verdict", judged("l-4", "person")), (149, "call/verdict", judged("l-4", "nobody")), (150, "call/verdict", judged("l-3", "phone"))):
+        late.take(json.dumps({"t": topic, "at": t + n * 1000, "b": body}).encode())
+    late.settle()
+    ago_, talked = (lambda s_, told: dict(check(f"You see no face now. Someone last spoke here {told} ago.", t + s_ * 1000, late))["how long ago somebody spoke"]), "that others have talked to each other"
+    assert (ago_(120, "70 s"), ago_(120, "20 s"), ago_(139, "39 s")) == ("", "it was longer ago", ""), [ago_(120, "70 s"), ago_(120, "20 s"), ago_(139, "39 s")]
+    told_ = lambda s_, since_: dict(check(f"What you took as said to you {since_} ago came from nobody you saw. People have talked here since then, to each other or on the phone, not to you.", t + s_ * 1000, late))[talked]
+    assert told_(180, "40 s").startswith("nobody had") and told_(148, "8 s") == "" and told_(180, "90 s") == "", (told_(180, "40 s"), told_(148, "8 s"), told_(180, "90 s"))
     since = "People have talked here since then, to each other or on the phone, not to you."
     assert on_tv(f"What you took as said to you 3 min ago came from nobody you saw. {since}", 380)["that others have talked to each other"] == "" and on_tv(f"What you took as said to you 40 s ago came from nobody you saw. {since}", 380)["that others have talked to each other"].startswith("nobody had")
     # Learn's five, 29 December, each beside its right twin.
