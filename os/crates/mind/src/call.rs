@@ -1067,12 +1067,18 @@ impl Call {
         self.to_others(line, until_us, false, now_us)
     }
 
-    /// The model's service has the question about that pause: from now on an answer is being written.
-    pub fn taken(&mut self, line: &str, until_us: u64) {
+    /// The model's service has `question` about a pause: from now on an answer is being written. The line waits for the one whether
+    /// they have finished. For the one whom its words are for only while the other is asked behind it: beside it, that one says nothing of
+    /// whether the other was taken (hear-m2 on #13122, 29 Dec).
+    pub fn taken(&mut self, line: &str, question: Question) {
         let line = self.lines.iter_mut().find(|known| known.id == line);
         let pause = line.and_then(|line| line.pause.as_mut());
-        if let Some(pause) = pause.filter(|pause| pause.until_us == until_us) {
-            pause.taken = true;
+        if let Some(pause) = pause {
+            pause.taken |= match question {
+                Question::Finished(at) => pause.until_us == at,
+                Question::WhomAtAPause(at) => pause.until_us == at && pause.behind,
+                Question::Whom { .. } | Question::SoFar => false,
+            };
         }
     }
 

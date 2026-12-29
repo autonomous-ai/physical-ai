@@ -2329,8 +2329,12 @@ fn with_no_talk_open_the_second_question_waits_for_the_first() {
     let (words, held) = ("what time is it", Finished::Asked);
     let (_, to_whom, waits) = at_first("l-1", "Hey Lamp, what time is it", true);
     assert!(!to_whom && !waits, "by its name");
-    let (_, to_whom, waits) = at_first("l-1", words, false);
+    let (mut call, to_whom, waits) = at_first("l-1", words, false);
     assert!(to_whom && !waits, "in a talk");
+    // Its service has the one question and never takes the other: nobody waits for that.
+    assert_eq!(call.being_asked(102 * S).len(), 1);
+    call.taken("l-1", Question::WhomAtAPause(102 * S));
+    assert!(call.being_asked(110 * S).is_empty());
     for (answer, asks, unanswered) in [
         (Answer::ForTheLamp, true, false),
         (Answer::NobodyKnows, true, true),
@@ -2343,6 +2347,9 @@ fn with_no_talk_open_the_second_question_waits_for_the_first() {
             held,
             "the line is held"
         );
+        let later = 102 * S + CallPause::EVERY.as_micros() as u64;
+        call.taken("l-1", Question::WhomAtAPause(102 * S));
+        assert_eq!(call.being_asked(later).len(), 1, "as its service has it");
         assert!(call.answered_at_a_pause("l-1", 102 * S, answer));
         let nobodys = call.is_nobodys("l-1", 102 * S, 103 * S);
         assert_eq!(nobodys.is_some(), !asks);
@@ -3019,9 +3026,9 @@ fn that_a_pause_is_being_asked_about_is_said_again_until_there_is_an_answer() {
     assert_eq!(said[0].check(), Ok(()));
     // Its service hasn't taken the question: it may not be there at all.
     assert!(call.being_asked(at + 1 + every).is_empty());
-    call.taken("l-1", at - 1);
+    call.taken("l-1", Question::Finished(at - 1));
     assert!(call.being_asked(at + 1 + every).is_empty(), "another pause");
-    call.taken("l-1", at);
+    call.taken("l-1", Question::Finished(at));
     assert!(call.being_asked(at + every).is_empty(), "too soon");
     assert_eq!(call.being_asked(at + 1 + every).len(), 1);
     // They go on: another pause is asked about for itself.
@@ -3032,7 +3039,7 @@ fn that_a_pause_is_being_asked_about_is_said_again_until_there_is_an_answer() {
     assert_eq!(call.pauses_to_ask().len(), 1);
     assert_eq!(call.being_asked(next + 1)[0].until_us, next);
     assert!(call.being_asked(next + 9 * every).is_empty(), "taken anew");
-    call.taken("l-1", next);
+    call.taken("l-1", Question::Finished(next));
     call.finished("l-1", next, QUIET, Finished::No, next + 2);
     assert_eq!(
         call.pauses_to_ask().len(),
@@ -3395,7 +3402,7 @@ fn a_line_for_nobody_is_not_held_open() {
     // Said to nobody first: nobody waits for the other answer, which would hold it for as long as the model takes.
     let mut call = paused();
     assert_eq!(call.being_asked(at + 1).len(), 1);
-    call.taken("l-1", at);
+    call.taken("l-1", Question::Finished(at));
     assert!(call.answered_at_a_pause("l-1", at, Answer::NotForIt));
     let said = call.is_nobodys("l-1", at, at + 1).unwrap();
     assert_eq!(said.finished, Finished::NotKnown);

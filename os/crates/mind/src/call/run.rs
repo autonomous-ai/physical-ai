@@ -346,7 +346,7 @@ enum Told {
         in_reach: bool,
     },
     /// The model's service has the question whether they have finished.
-    Taken { line: String, until_us: u64 },
+    Taken { line: String, question: Question },
 }
 
 /// A question the model is being asked. Dropped, its call of the model ends.
@@ -383,8 +383,7 @@ impl Questions {
         });
     }
 
-    fn taken(&self, line: &str, until_us: u64) {
-        let asked = Question::Finished(until_us);
+    fn taken(&self, line: &str, asked: Question) {
         for one in self.open.borrow_mut().iter_mut() {
             one.taken |= one.line == line && one.question == asked;
         }
@@ -591,7 +590,8 @@ impl Asking {
         let taken: crate::model::Taken = Arc::new(move |_: &str| {
             if let Some(until_us) = until_us {
                 let line = paused.clone();
-                let _ = to.send(Told::Taken { line, until_us });
+                let question = Question::WhomAtAPause(until_us);
+                let _ = to.send(Told::Taken { line, question });
             }
         });
         let task = self.runtime.spawn(async move {
@@ -838,7 +838,8 @@ impl Asking {
             let (to, of) = (told.clone(), line.clone());
             let taken: crate::model::Taken = Arc::new(move |_: &str| {
                 let line = of.clone();
-                let _ = to.send(Told::Taken { line, until_us });
+                let question = Question::Finished(until_us);
+                let _ = to.send(Told::Taken { line, question });
             });
             let ask = |model: Arc<dyn Model>, first| {
                 let (heard, waited, taken) = (&heard, &waited, Arc::clone(&taken));
@@ -1417,9 +1418,9 @@ pub fn serve(
                         mind.was_said_to(&line, to);
                     }
                 }
-                Told::Taken { line, until_us } => {
-                    questions.taken(&line, until_us);
-                    call.taken(&line, until_us);
+                Told::Taken { line, question } => {
+                    questions.taken(&line, question);
+                    call.taken(&line, question);
                 }
                 Told::SoFar {
                     line,

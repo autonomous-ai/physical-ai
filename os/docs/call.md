@@ -302,7 +302,7 @@ The voice says the words so far of a line still open when whoever began it pause
 has called), and have they finished (`at_a_pause.md`). In a line that is called, and while a talk with the lamp is open, both go out
 at once. In any other the second waits for the first, and is asked only of words for the lamp: 84 of 100 such questions were of what people said
 to each other, where the answer changes nothing (29 Dec, #13122). That goes by each pause anew, so a call behind other words is asked
-both at once from there on. Where nobody can say whom it was for, it is asked all the same, and nobody waits for it. Whether they have finished
+both at once from there on. Where nobody can say whom it was for, it is asked all the same, and nobody waits for it. A line in which its name was heard, and stands in no reading, goes the slower way too. Whether they have finished
 goes to the voice on `call/pause`: the line ends there, or stays open. Until that is there, or the words turn out to be somebody else's, `call/pause` says
 `asked`, at once and each half second, and the line waits for it. Of words said to nobody here "no" isn't said: how it sounded decides. It says "another" where a radio, or
 somebody who talks to others, has spoken on after whoever called: the voice is told "no" with `others_follow`, and has the
