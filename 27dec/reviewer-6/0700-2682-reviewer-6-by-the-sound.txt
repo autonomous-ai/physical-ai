@@ -1,0 +1,10 @@
+50 silences the mind asked about, the sound's number in 44, 88 of 100
+
+| lines for the lamp | silences | by the sound at least 50 | under 50 | not there |
+|---|---:|---:|---:|---:|
+| the end, a yes at once | 28 | 20 | 6 | 2 |
+| **the end, "not yet" first** | 3 | 3 | 0 | 0 |
+| the middle, "not yet" | 1 | 0 | 0 | 1 |
+| **the middle, a yes, and more came** | 17 | 15 | 0 | 2 |
+
+waited through after a first "not yet": 3192 ms in the middle, 5784 at the most
