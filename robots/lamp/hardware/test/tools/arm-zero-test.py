@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Host test for arm-zero.sh: the whole script against five stand-in servos on a pseudo terminal, with stand-ins for systemctl, journalctl, fuser
 # and sleep. No lamp, no servo. An owner runs it alone, so what matters most is what it must NOT do: write to a servo when the arm lies otherwise
-# than it asks for, touch any other servo, or leave the lamp's body program stopped.
+# than it asks for, touch any other servo, or leave the lamp's body program stopped. For calibrating, a stand-in hand moves the joints.
 #
 #   python3 arm-zero-test.py
 import concurrent.futures, os, pty, random, select, signal, subprocess, sys, tempfile, threading, time, tty
@@ -10,6 +10,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # A lamp as its factory calibration left it: the raw count of each servo folded, and its stored zero.
 ZERO = {1: -661, 2: -1740, 3: 1488, 4: -1765, 5: -383}; READS = {1: 2025, 2: 2067, 3: 2047, 4: 2027, 5: 2004}
 POSES = 'BODY_POSES="--home 2004,2027,2025 --folded-arm 2067,2047 --stand 1010,2027,2025,2498,2048 --pitch-window 1740,2030 --torque on --body v2"\n'
+LIMITS = {1: (818, 3270), 2: (0, 4095), 3: (0, 4095), 4: (767, 3383), 5: (778, 2447)}
+# How far a hand can turn each joint from where the folded lamp has it: the ends the factory stored, 20 counts wider than it found them.
+ENDS = {**{i: (LIMITS[i][0] + 20 - READS[i], LIMITS[i][1] - 20 - READS[i]) for i in (1, 4, 5)}, 2: (0, 1400), 3: (0, 1700)}
 put = lambda v: 0x800 | -v if v < 0 else v
 got = lambda v: -(v & 0x7FF) if v & 0x800 else v
 
@@ -19,6 +22,7 @@ class Bus(threading.Thread):
         super().__init__(daemon=True)
         self.zero = dict(zero or ZERO); self.raw = {i: (reads[i] + self.zero[i]) % 4096 for i in reads}; self.fault = fault
         self.torque = {i: 1 for i in reads}; self.lock = {i: 1 for i in reads}; self.writes = []; self.rnd = random.Random(7); self.t0 = time.time()
+        self.angle = {i: 0 for i in reads}; self.asked = threading.Event(); self.slip = 0
         self.master, slave = pty.openpty(); tty.setraw(slave); self.port = os.ttyname(slave); self.slave = slave; self.on = True
 
     def value(self, i, a):
@@ -27,7 +31,11 @@ class Bus(threading.Thread):
         if a == 31: return put(self.zero[i])
         if a == 56:
             wave = int((time.time() - self.t0) * 40) if self.fault == "hand" and i == 2 else 0
-            return (self.raw[i] - self.zero[i] + wave) % 4096
+            return int(self.raw[i] + self.angle[i] + (self.slip if i == 2 else 0) - self.zero[i] + wave) % 4096
+        if a == 9: return LIMITS[i][0]
+        if a == 11:
+            if i == 5: self.asked.set()                                       # the script is about to ask for the moves
+            return LIMITS[i][1]
         return 0
 
     def run(self):
@@ -63,7 +71,22 @@ class Bus(threading.Thread):
                 os.write(self.master, bytes([0xFF, 0xFF] + a + [~sum(a) & 0xFF]))
 
 
-def go(reads=READS, zero=None, fault="", answer="yes", poses=POSES, names="pai", body="active", journal="", files=(), interrupt=0):
+def move(bus, i, to, speed=3500):
+    """A hand turns joint i to this many counts from its folded place."""
+    while abs(bus.angle[i] - to) > .5:
+        step = min(speed * .004, abs(to - bus.angle[i])); bus.angle[i] += step if to > bus.angle[i] else -step; time.sleep(.004)
+
+
+def video(bus, enter, joints=(3, 2, 1, 4, 5), start={}, end={}, before_enter=lambda b: None):
+    """The moves of the video: every joint to both ends and back, then the arm folded, hands off, Enter."""
+    if not bus.asked.wait(60): return
+    time.sleep(.6)
+    for i in joints:
+        lo, hi = ENDS[i]; move(bus, i, hi - start.get(i, 0)); time.sleep(.15); move(bus, i, lo - start.get(i, 0)); time.sleep(.15); move(bus, i, end.get(i, 0) - (start.get(i, 0) if i in end else 0))
+    before_enter(bus); time.sleep(.5); enter()
+
+
+def go(reads=READS, zero=None, fault="", answer="yes", poses=POSES, names="pai", body="active", journal="", files=(), interrupt=0, hand=None, seconds="60"):
     """One run of the script. What it said, its exit code, the bus after it, and what it asked of systemctl."""
     bus = Bus({**READS, **reads}, zero, fault); bus.start()
     with tempfile.TemporaryDirectory() as d:
@@ -71,14 +94,27 @@ def go(reads=READS, zero=None, fault="", answer="yes", poses=POSES, names="pai",
         open(etc + "/lamp.env", "w").write(poses); open(d + "/var/lib/lamp-test/factory.env", "w").write("LAMP_ID=0000\nRESULT_UNSET=PASS\n")
         open(d + "/var/lib/lampos-update/state.json", "w").write('{"installed": {"sequence": 28786}}')
         for f in files: open(d + f, "w").write("{}")
-        if answer is not None: open(d + "/tty", "w").write(answer + "\n")
+        keyboard = d + "/tty"
+        if hand:                      # calibrating reads the keyboard while the joints move: a terminal of its own
+            km, ks = pty.openpty(); keyboard = os.ttyname(ks); os.write(km, (answer + "\n").encode())
+            def echo():               # what a terminal shows is read, or macOS lets nobody leave it
+                try:
+                    while os.read(km, 256): pass
+                except OSError: pass
+            threading.Thread(target=echo, daemon=True).start()
+            def enter():
+                try: os.write(km, b"\n")
+                except OSError: pass      # the script has ended already
+            threading.Thread(target=hand, args=(bus, enter), daemon=True).start()
+        elif answer is not None: open(keyboard, "w").write(answer + "\n")
         stub = {"systemctl": f'echo "$@" >> {d}/calls\n[ "$1" = is-active ] || exit 0\ncase $2 in *-body) echo {body} ;; *) echo inactive; exit 3 ;; esac',
                 "journalctl": f'case "$*" in *list-boots*) date "+ 0 abc x %F %T Z" ;; *) printf "%s\\n" "{journal}" ;; esac', "fuser": "exit 1", "sleep": "exit 0"}
         for n, text in stub.items():
             open(f"{d}/bin/{n}", "w").write("#!/bin/bash\n" + text + "\n"); os.chmod(f"{d}/bin/{n}", 0o755)
         # as its owner runs it: the script itself on the standard input
-        r = subprocess.Popen(["bash"], stdin=open(HERE + "/arm-zero.sh"), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, start_new_session=True,
-                             env={"PATH": d + "/bin:" + os.environ["PATH"], "LAMP_ROOT": d, "ARM_ZERO_PORT": bus.port, "ARM_ZERO_TTY": d + "/tty", "ARM_ZERO_WAIT": "30"})
+        r = subprocess.Popen(["bash"] + (["-s", "calibrate"] if hand else []), stdin=open(HERE + "/arm-zero.sh"), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, start_new_session=True,
+                             preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL),      # a test started in the background ignores Ctrl-C
+                             env={"PATH": d + "/bin:" + os.environ["PATH"], "LAMP_ROOT": d, "ARM_ZERO_PORT": bus.port, "ARM_ZERO_TTY": keyboard, "ARM_ZERO_WAIT": "30", "ARM_ZERO_MOVE_S": seconds})
         if interrupt:
             time.sleep(interrupt); os.killpg(r.pid, signal.SIGINT)      # Ctrl-C goes to all of it
         out = r.communicate(timeout=120)[0]
@@ -126,6 +162,23 @@ CASES = {
     "folded numbers changed by hand": dict(reads={2: 1057}, poses=POSES.replace("--folded-arm 2067", "--folded-arm 1000")),
     "no folded numbers": dict(reads={2: 1057}, poses="# nothing\n"),
     "Ctrl-C while it looks": dict(reads={2: 1057}, interrupt=2.5),
+    "by hand: shoulder a quarter turn off": dict(reads={2: 1057, 3: 2049, 5: 2007}, hand=video),
+    "by hand: shoulder off by 600": dict(reads={2: 1467}, hand=video),
+    "by hand: both arm joints off": dict(reads={2: 1057, 3: 3071}, hand=video),
+    "by hand: base off by 500": dict(reads={1: 2525}, hand=video),
+    "by hand: head off by a quarter turn": dict(reads={5: 980}, hand=video),
+    "by hand: nothing off": dict(reads={}, hand=video),
+    "by hand: base turned 74 at the start": dict(reads={1: 2099, 2: 1057}, hand=lambda b, e: video(b, e, start={1: 74}, end={1: 74})),
+    "by hand: bad line": dict(reads={2: 1057}, fault="bad line", hand=video),
+    "by hand: not folded at the start": dict(reads={2: 1057 + 300}, hand=lambda b, e: video(b, e, start={2: 300}, end={2: 300})),
+    "by hand: head never moved": dict(reads={2: 1057}, seconds="14", hand=lambda b, e: video(b, e, joints=(3, 2, 1, 4))),
+    "by hand: Enter too early, then all": dict(reads={2: 1057}, hand=lambda b, e: (video(b, e, joints=(3, 2)), time.sleep(1), video(b, e, joints=(1, 4, 5)))),
+    "by hand: arm not folded at the end": dict(reads={2: 1057}, hand=lambda b, e: (video(b, e, end={2: 400}), time.sleep(5), move(b, 2, 0), e())),
+    "by hand: base left to the side": dict(reads={2: 1057}, hand=lambda b, e: (video(b, e, end={1: 700}), time.sleep(5), move(b, 1, 0), e())),
+    "by hand: the shoulder slips": dict(reads={2: 1057}, hand=lambda b, e: (video(b, e, before_enter=lambda b: setattr(b, "slip", 164)), time.sleep(5), e(), time.sleep(5), e())),
+    "by hand: the shoulder's number jumps": dict(reads={2: 1057}, hand=lambda b, e: (b.asked.wait(60), time.sleep(1), setattr(b, "slip", 1024), video(b, e))),
+    "by hand: Ctrl-C": dict(reads={2: 1057}, interrupt=9, hand=video),
+    "by hand: a hand still on it": dict(reads={2: 1057}, seconds="22", hand=lambda b, e: (video(b, e), [move(b, 2, k % 2 * 40, 60) for k in range(40)])),
     "the body still waits": dict(reads={2: 1057}, journal="pai-body: found shoulder 2067 elbow 2047 head pitch 2004: x: it holds its arm and waits for a hand to bring it back"),
     "the body fails": dict(reads={2: 1057}, body="failed", journal="pai-body failed: no answer"),
 }
@@ -149,11 +202,26 @@ for k in ("the owner says no", "no keyboard", "an update under way"):
     check(f"{k}: nothing changed, the body not even stopped", untouched(R[k], False) and "stop pai-body" not in R[k]["calls"] and R[k]["bus"].writes == [], R[k])
 r = R["Ctrl-C while it looks"]; check("Ctrl-C while it looks: nothing written, the body started again", r["eeprom"] == [] and r["bus"].zero == ZERO and r["code"] != 0 and "start --no-block pai-body" in r["calls"] and r["out"].count("Stopped. You can run it again") == 1 and "Traceback" not in r["out"] and "DONE" not in r["out"], r)
 r = R["the servo keeps its old number"]; check("a number that isn't taken: said so, the old one still there", r["code"] == 3 and r["bus"].zero == ZERO and "its old one" in r["out"] and "DONE" not in r["out"] and "start --no-block pai-body" in r["calls"], r)
+quarter = lambda r: r["code"] == 0 and r["bus"].zero == {**ZERO, 2: 1346} and r["bus"].value(2, 56) == 2067 and "The shoulder read" in r["out"] and "DONE" in r["out"]
+r = R["by hand: shoulder a quarter turn off"]; check("calibrating by hand: only the shoulder's zero is set, to the same number as the first way", quarter(r) and {w[0] for w in r["eeprom"]} == {2} and "(arm-zero.sh calibrate)" in r["record"] and all(f"  {n}: done" in r["out"] for n in ("base", "shoulder", "elbow", "wrist", "head")), r)
+r = R["by hand: shoulder off by 600"]; check("by hand: any angle", r["code"] == 0 and r["bus"].zero == {**ZERO, 2: ZERO[2] - 600 + 4096 if ZERO[2] - 600 < -2047 else ZERO[2] - 600} and r["bus"].value(2, 56) == 2067, r)
+r = R["by hand: both arm joints off"]; check("by hand: both arm joints", r["code"] == 0 and (r["bus"].value(2, 56), r["bus"].value(3, 56)) == (2067, 2047) and {i: r["bus"].zero[i] for i in (1, 4, 5)} == {i: ZERO[i] for i in (1, 4, 5)}, r)
+r = R["by hand: base off by 500"]; check("by hand: the base, found by its two ends", r["code"] == 0 and abs(r["bus"].value(1, 56) - 2025) <= 25 and {w[0] for w in r["eeprom"]} == {1}, r)
+r = R["by hand: head off by a quarter turn"]; check("by hand: the head, found by its two ends", r["code"] == 0 and abs(r["bus"].value(5, 56) - 2004) <= 25 and {w[0] for w in r["eeprom"]} == {5}, r)
+r = R["by hand: nothing off"]; check("by hand: a lamp that is right is left alone", r["code"] == 10 and r["eeprom"] == [] and "All five joints already read right" in r["out"] and "start --no-block pai-body" in r["calls"], r)
+r = R["by hand: base turned 74 at the start"]; check("by hand: a base a little to the side is no fault", quarter(r) and {w[0] for w in r["eeprom"]} == {2}, r)
+r = R["by hand: bad line"]; check("by hand: a third of the answers lost or changed", quarter(r) and {w[0] for w in r["eeprom"]} == {2}, r)
+r = R["by hand: Enter too early, then all"]; check("by hand: Enter too early is said, and it goes on", quarter(r) and "not yet. Still to move, to both ends: base, wrist, head" in r["out"], r)
+r = R["by hand: arm not folded at the end"]; check("by hand: the arm has to be folded again at the end", quarter(r) and "does not lie as it did at the start" in r["out"], r)
+r = R["by hand: base left to the side"]; check("by hand: the base has to be straight at the end", quarter(r) and "The base is turned to the side" in r["out"], r)
+for k, why in (("not folded at the start", "did not lie all the way down at the start"), ("head never moved", "the time is up"), ("the shoulder slips", "does not come back to its number"), ("the shoulder's number jumps", "jumped from"), ("a hand still on it", "the time is up")):
+    r = R["by hand: " + k]; check(f"by hand, {k}: nothing changed, and it says why", untouched(r) and why in r["out"], r)
+r = R["by hand: Ctrl-C"]; check("by hand, Ctrl-C: nothing written, the body started again", r["eeprom"] == [] and r["bus"].zero == ZERO and "start --no-block pai-body" in r["calls"] and r["out"].count("Stopped. You can run it again") == 1, r)
 r = R["the body still waits"]; check("the body still waits for a hand: not DONE", r["code"] == 4 and "DONE" not in r["out"] and "did not start (waits)" in r["out"], r)
 r = R["the body fails"]; check("the body fails: not DONE", r["code"] == 4 and "DONE" not in r["out"] and "did not start (failed)" in r["out"], r)
 cut = open(HERE + "/arm-zero.sh").read(); cut = cut[:cut.rindex('main "$@"')]
 c = subprocess.run(["bash"], input=cut, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
 check("a download cut before its last line runs nothing", c.stdout == "", dict(out=c.stdout, code=c.returncode, bus=Bus(READS), eeprom=[], calls=""))
 if "-v" in sys.argv:
-    print("\n--- what the owner sees ---\n" + R["shoulder a quarter turn off"]["out"]); print("--- and when the arm is not all the way down ---\n" + R["arm raised 10 degrees"]["out"])
+    print("\n--- what the owner sees ---\n" + R["shoulder a quarter turn off"]["out"]); print("--- calibrating by hand ---\n" + R["by hand: shoulder a quarter turn off"]["out"])
 print(f"\n{'all passed' if not bad else str(len(bad)) + ' FAILED: ' + '; '.join(bad)}"); sys.exit(bool(bad))

@@ -1,21 +1,26 @@
 #!/bin/bash
-# arm-zero.sh — for a lamp whose arm lies folded as it should while the lamp says it is bent back too far: the shoulder or the
-# elbow servo then reads a quarter turn off its folded number. This sets that one servo's stored zero, so that the folded arm
-# reads its number again, and starts the lamp's body program. Its owner can run it alone, logged in to the lamp:
+# arm-zero.sh — for a lamp whose arm lies folded as it should while the lamp says it is bent back too far: a servo's stored zero does
+# not fit the arm any more. This sets it, so that the folded arm reads its factory number again, and starts the lamp's body program.
+# Its owner can run it alone, logged in to the lamp:
 #
-#   curl -fsSL URL-OF-THIS-FILE | sudo bash
+#   curl -fsSL URL-OF-THIS-FILE | sudo bash                    the arm stays folded, one question, 20 seconds
+#   curl -fsSL URL-OF-THIS-FILE | sudo bash -s calibrate       the owner moves every joint to both ends by hand, then folds the arm
 #
-# It asks one question. It changes nothing unless all of this holds: no update is under way, all five servos answer and stand
-# still with their torque off, the head lies on its stop, exactly one arm joint is off, by a quarter turn (within 5 degrees), and
-# the other one reads folded. The number before is kept in /var/lib/lamp-test/arm-zero.log and in the lamp's factory record, and is
-# written back when the new one does not read right. The numbers in lamp.env (--folded-arm, --stand) are never touched.
+# The first way corrects one arm joint that reads a quarter turn off (within 5 degrees), when the other one reads folded and the head
+# lies on its stop. Calibrating corrects any joint by any angle: the shoulder and the elbow by the folded arm, the base, the wrist and
+# the head by their two ends, which the factory stored in the servo. It also shows that every servo follows the hand and comes back to
+# the same number. A joint that reads right is left alone. Neither way changes anything while an update is under way, when a servo does
+# not answer, or when something is not as it should be. The numbers before are kept in /var/lib/lamp-test/arm-zero.log and in the
+# lamp's factory record, and written back when a new one does not read right. The numbers in lamp.env (--folded-arm, --stand) and the
+# servos' limits are never touched.
 #
-# Exit: 0 set, and the body started; 10 both joints already read right; anything else: not set, or set but the arm did not start.
+# Exit: 0 set, and the body started; 10 everything already read right; anything else: not set, or set but the arm did not start.
 # For tools/arm-zero-test.py: LAMP_ROOT is a folder standing for /, ARM_ZERO_PORT the servo port, ARM_ZERO_TTY the keyboard.
 
 # All in one function, called on the last line: a download that breaks off runs nothing.
 main() {
-  local X PORT TTY ENVF f u n said code since state
+  local X PORT TTY ENVF WAY f u n said code since state
+  WAY=${1:-}; case $WAY in ""|calibrate) ;; *) echo "Only 'calibrate' can follow. Nothing was changed."; return 2 ;; esac
   X=${LAMP_ROOT:-}; PORT=${ARM_ZERO_PORT:-/dev/ttyACM0}; TTY=${ARM_ZERO_TTY:-/dev/tty}
   [ -n "$X" ] || [ "$(id -u)" = 0 ] || { echo "Please paste the whole line, with sudo in it."; return 2; }
   if [ -f "$X/etc/pai/body/lamp.env" ]; then BODY=pai-body; ENVF=$X/etc/pai/body/lamp.env
@@ -29,6 +34,7 @@ main() {
   done
 
   echo
+  [ -z "$WAY" ] || echo "Calibrating: you will move every joint of the arm by hand, as in the video. It takes about 3 minutes."
   echo "The arm must lie folded all the way down, with nothing in its way."
   { : < "$TTY"; } 2>/dev/null || { echo "Please log in to the lamp first and paste the line there. Nothing was changed."; return 2; }
   printf 'Is it folded, and are your hands off the lamp? Type yes and press Enter: '
@@ -42,14 +48,18 @@ main() {
   systemctl stop "$BODY"
   n=0; while fuser "$PORT" >/dev/null 2>&1; do n=$((n + 1)); [ $n -lt 40 ] || { echo "The lamp's arm program did not stop. Nothing was changed."; return 2; }; sleep .25; done
 
-  ARM_X=$X ARM_PORT=$PORT ARM_ENV=$ENVF python3 - <<'PY'
+  ARM_X=$X ARM_PORT=$PORT ARM_ENV=$ENVF ARM_WAY=$WAY ARM_TTY=$TTY python3 - <<'PY'
 import json, os, re, select, signal, subprocess, sys, termios, time
 
-X, PORT, ENVF = os.environ["ARM_X"], os.environ["ARM_PORT"], os.environ["ARM_ENV"]
+X, PORT, ENVF, WAY, TTY = (os.environ["ARM_" + k] for k in ("X", "PORT", "ENV", "WAY", "TTY"))
 NAME = {1: "base", 2: "shoulder", 3: "elbow", 4: "wrist", 5: "head"}
 QUARTER, WITHIN = 1024, 57       # a quarter turn, and how far from one a joint may be: 57 counts are 5 degrees
 FOLDED = 80                      # so near its folded number a joint is folded, as the body program itself takes it (FOUND_SLACK)
 HEAD = 150                       # and the head this near its own: on its stop
+# How near two hands find the same end again, by 48 pairs of hand calibrations of our lamps: the base within 6 counts nine times in ten
+# (118 at most), the head within 19 (62), the wrist, which has no hard stop, within 128 (163).
+END = {1: 120, 4: 300, 5: 100}
+STRAIGHT = 250                   # the base and the wrist this near straight ahead: the body program starts from there
 seen = {}
 
 
@@ -90,7 +100,7 @@ home = re.search(r"--home (\d+),(\d+),(\d+)(?!\d)", poses[-1]) if poses else Non
 arm = re.search(r"--folded-arm (\d+),(\d+)(?!\d)", poses[-1]) if poses else None
 if not home or not arm:
     leave("the lamp has no folded numbers of its own.")
-FOLD = {2: int(arm.group(1)), 3: int(arm.group(2))}; REST = int(home.group(1))
+FOLD = {2: int(arm.group(1)), 3: int(arm.group(2))}; REST = int(home.group(1)); HOME = {4: int(home.group(2)), 1: int(home.group(3))}
 if any(abs(v - 2048) > 100 for v in FOLD.values()):
     leave("the lamp's folded numbers (%d, %d) are not the factory's." % (FOLD[2], FOLD[3]))
 
@@ -99,13 +109,13 @@ t = termios.tcgetattr(fd); t[0] = t[1] = t[3] = 0; t[2] = termios.CS8 | termios.
 t[4] = t[5] = getattr(termios, "B1000000", termios.B38400); termios.tcsetattr(fd, termios.TCSANOW, t)
 
 
-def ask(i, inst, params, n):
+def ask(i, inst, params, n, wait=.1):
     """One packet to servo i and its answer's n bytes, None unless it is that servo's, whole and with a right checksum."""
     pkt = [0xFF, 0xFF, i, len(params) + 2, inst] + params
     termios.tcflush(fd, termios.TCIFLUSH); os.write(fd, bytes(pkt + [~sum(pkt[2:]) & 0xFF]))
-    buf, end = b"", time.time() + .1
+    buf, end = b"", time.time() + wait
     while time.time() < end:
-        if select.select([fd], [], [], .02)[0]:
+        if select.select([fd], [], [], wait / 5)[0]:
             buf += os.read(fd, 64)
         k = buf.find(bytes([0xFF, 0xFF, i, n + 2]))
         if k >= 0 and len(buf) >= k + 6 + n:
@@ -159,37 +169,122 @@ seen.update({i: "%d%s (zero %d)" % (now[i], " for %d" % {**FOLD, 5: REST}[i] if 
 moved = [NAME[i] for i in NAME if abs(apart(now[i], before[i])) > 6]
 if moved:
     leave("the %s was moving. Keep your hands off the lamp and run it again." % " and the ".join(moved))
-if abs(apart(now[5], REST)) > HEAD:
-    leave("the head does not lie in its folded place. Lay it down as in the photo and run it again.")
-off = {i: apart(now[i], FOLD[i]) for i in FOLD}
-turned = [i for i in off if abs(abs(off[i]) - QUARTER) <= WITHIN]; right = [i for i in off if abs(off[i]) <= FOLDED]
-if len(right) == 2:
-    say("Both arm joints already read right, so there was nothing to change."); support(); sys.exit(10)
-if len(turned) != 1 or len(right) != 1:
-    leave("the arm does not read as one that lies folded with one joint a quarter turn off. Press it gently all the way down and run it again.")
 
-i = turned[0]; new = apart((now[i] + zero[i]) % 4096, FOLD[i])
-new = 1 if new == 0 else -2047 if new == -2048 else new       # 0 is what a new servo has; -2048 does not fit the register
-note = "%s: %s zero %d to %d, folded it read %d for %d" % (time.strftime("%F %T %z"), NAME[i], zero[i], new, now[i], FOLD[i])
+
+def folded_once():
+    """The first way: one arm joint a quarter turn off, everything else right. {servo: how far its zero has to go}"""
+    if abs(apart(now[5], REST)) > HEAD:
+        leave("the head does not lie in its folded place. Lay it down as in the photo and run it again.")
+    off = {i: apart(now[i], FOLD[i]) for i in FOLD}
+    turned = [i for i in off if abs(abs(off[i]) - QUARTER) <= WITHIN]; right = [i for i in off if abs(off[i]) <= FOLDED]
+    if len(right) == 2:
+        return {}
+    if len(turned) != 1 or len(right) != 1:
+        leave("the arm does not read as one that lies folded with one joint a quarter turn off. Press it gently all the way down and run it again.")
+    return {turned[0]: off[turned[0]]}
+
+
+def by_hand():
+    """Calibrating: every joint is moved to both ends, and the arm is folded again. {servo: how far its zero has to go}"""
+    lim = {i: (read(i, 9, 2), read(i, 11, 2)) for i in END}
+    if any(hi - lo > 4000 for lo, hi in lim.values()):
+        leave("the ends of the base, the wrist or the head are not stored in this lamp.")
+    ends = {i: (lo + 20, hi - 20) for i, (lo, hi) in lim.items()}                       # the factory stored them 20 counts wider than it found them
+    need = {2: 700, 3: 700, **{i: hi - lo - 2 * END[i] for i, (lo, hi) in ends.items()}}
+    keys = os.open(TTY, os.O_RDONLY | os.O_NONBLOCK)
+    way = {i: 0 for i in NAME}; lo = dict(way); hi = dict(way); last = dict(now); at = {i: time.time() for i in NAME}; todo = [1, 2, 3, 4, 5]
+    say("The arm is loose now. Hold the head with one hand all the time, so that it doesn't fall.")
+    say("Move every joint slowly to both ends, as in the video. Don't use force.")
+    until = time.time() + float(os.environ.get("ARM_ZERO_MOVE_S") or 900); told = time.time(); short = 0
+
+    def follow():
+        """Every joint read once. The way it went counts on past 4,095, and a number that jumps is no hand."""
+        for i in NAME:
+            d = ask(i, 2, [56, 2], 2, .025); t = time.time()                             # a lost answer must not cost the end of a move
+            if d is None:
+                if t - at[i] > 4:
+                    leave("the %s servo stopped answering while it was moved." % NAME[i])
+                continue
+            p = d[0] | d[1] << 8; most = 400 + 4000 * (t - at[i])                       # a hand turns a joint by less than a turn a second
+            if abs(apart(p, last[i])) > most:
+                again = position(i)
+                if abs(apart(again, last[i])) > most + 400:
+                    leave("the number of the %s jumped from %d to %d while it was moved. Its servo has to be changed." % (NAME[i], last[i], again))
+                p = again
+            way[i] += apart(p, last[i]); last[i] = p; at[i] = t; lo[i] = min(lo[i], way[i]); hi[i] = max(hi[i], way[i])
+
+    def entered():
+        return bool(select.select([keys], [], [], 0)[0]) and b"\n" in os.read(keys, 1024)
+
+    while True:
+        follow()
+        for i in [i for i in todo if hi[i] - lo[i] >= need[i]]:
+            todo.remove(i); told = time.time(); say("  %s: done" % NAME[i])
+            if not todo:
+                say("Every joint is done. Turn the base and the head straight, lay the arm all the way down and take your hands off.\nThen press Enter.")
+        if time.time() > until:
+            leave("the time is up.")
+        if todo and time.time() - told > 25:
+            told = time.time(); say("  still to move, to both ends: " + ", ".join(NAME[i] for i in todo))
+        if not entered():
+            continue
+        if todo:
+            say("  not yet. Still to move, to both ends: " + ", ".join(NAME[i] for i in todo)); continue
+        t = time.time() + 1.5
+        while time.time() < t: follow()
+        rest = dict(way); t = time.time() + 2
+        while time.time() < t: follow()
+        if any(abs(way[i] - rest[i]) > 6 for i in NAME):
+            say("Something still moves. Take your hands off the lamp and press Enter again."); continue
+        seen.update({i: "%d%s (zero %d)" % (last[i], " for %d" % {**FOLD, 5: REST}[i] if i in (2, 3, 5) else "", zero[i]) for i in NAME})
+        if any(lo[i] < -120 for i in FOLD):
+            leave("the arm did not lie all the way down at the start. Lay it down and run it again.")
+        bad = [i for i in FOLD if abs(way[i]) > FOLDED]                                 # folded twice by hand it lies the same within 77; one tooth of the shaft is 164
+        if bad:
+            short += 1
+            if short == 3:
+                leave("the %s does not come back to its number: %d at the start, %d now." % (NAME[bad[0]], now[bad[0]], last[bad[0]]))
+            say("The arm does not lie as it did at the start. Lay it all the way down, take your hands off and press Enter again."); continue
+        off = {i: apart(last[i], FOLD[i]) for i in FOLD}; off = {i: v for i, v in off.items() if abs(v) > FOLDED}
+        for i, (a, b) in ends.items():
+            low, high = apart(now[i] + lo[i], a), apart(now[i] + hi[i], b); gap = apart(high, low)
+            if abs(gap) > 2 * END[i]:
+                leave("the two ends of the %s are not as far apart as the factory found them." % NAME[i])
+            if abs(apart(low + gap // 2, 0)) > END[i]:
+                off[i] = apart(low + gap // 2, 0)
+        side = [NAME[i] for i in HOME if abs(apart(last[i] - off.get(i, 0), HOME[i])) > STRAIGHT]
+        if side:
+            say("The %s is turned to the side. Turn it straight, take your hands off and press Enter again." % " and the ".join(side)); continue
+        now.update(last); return off
+
+
+off = by_hand() if WAY else folded_once()
+if not off:
+    say("%s already read right, so there was nothing to change." % ("All five joints" if WAY else "Both arm joints")); support(); sys.exit(10)
+new = {}
+for i, v in sorted(off.items()):
+    z = apart(zero[i] + v, 0); new[i] = 1 if z == 0 else -2047 if z == -2048 else z     # 0 is what a new servo has; -2048 does not fit the register
+note = "%s: %s" % (time.strftime("%F %T %z"), "; ".join("%s zero %d to %d, folded it read %d for %d" % (NAME[i], zero[i], new[i], now[i], apart(now[i] - off[i], 2048) + 2048) for i in new))
 keep = X + "/var/lib/lamp-test"; os.makedirs(keep, exist_ok=True)
 with open(keep + "/arm-zero.log", "a") as f:
     f.write(note + " (about to be written)\n"); f.flush(); os.fsync(f.fileno())
 for s in (signal.SIGINT, signal.SIGTERM):
     signal.signal(s, signal.SIG_IGN)                          # not between the unlock and the lock
-said, at = set_zero(i, new)
-if said != new or abs(apart(at, FOLD[i])) > 8:
-    back, _ = set_zero(i, zero[i])
+at = {i: set_zero(i, new[i]) for i in new}
+if any(at[i][0] != new[i] or abs(apart(at[i][1], now[i] - off[i])) > 8 for i in new):
+    back = {i: set_zero(i, zero[i])[0] for i in new}
     with open(keep + "/arm-zero.log", "a") as f:
-        f.write("  not taken: the servo said %s and read %s; put back to %s\n" % (said, at, back))
-    say("The servo did not take its new number, and has %s again." % ("its old one" if back == zero[i] else "neither the new nor the old one"))
-    support(", tried %d, said %d at %d" % (new, said, at)); sys.exit(3)
+        f.write("  not taken: %s; put back to %s\n" % (at, back))
+    say("%s did not take its new number, and has %s again." % ("The servo" if len(new) == 1 else "A servo", "its old one" if all(back[i] == zero[i] for i in new) else "neither the new nor the old one"))
+    support(", tried %s, got %s" % (new, at)); sys.exit(3)
 with open(keep + "/arm-zero.log", "a") as f:
-    f.write("  written: it reads %d\n" % at)
+    f.write("  written: %s\n" % ", ".join("%s reads %d" % (NAME[i], at[i][1]) for i in new))
 if os.path.exists(keep + "/factory.env"):
     with open(keep + "/factory.env", "a") as f:
-        f.write('SERVO_ZERO_SET="%s (arm-zero.sh)"\n' % note)
-say("The %s read %d. It reads %d again, as it left the factory." % (NAME[i], now[i], at))
-support(", %s set to %d" % (NAME[i], new))
+        f.write('SERVO_ZERO_SET="%s (arm-zero.sh%s)"\n' % (note, " calibrate" if WAY else ""))
+for i in new:
+    say("The %s read %d. It reads %d again, as it left the factory." % (NAME[i], now[i], at[i][1]))
+support("".join(", %s set to %d" % (NAME[i], new[i]) for i in new))
 PY
   code=$?
   case $code in 0) ;; 10|130) return $code ;; *) echo "Please send us a photo of this text."; return $code ;; esac
