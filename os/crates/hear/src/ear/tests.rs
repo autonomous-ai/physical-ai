@@ -27,6 +27,7 @@ use tokio_tungstenite::tungstenite::{
 
 mod asleep;
 mod called_beside;
+mod cut;
 mod in_a_room;
 
 /// Smart Turn isn't there: 600 ms of quiet end a line.
@@ -421,15 +422,46 @@ impl Room {
         let root = root.join(format!("hear-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let bus = Bus::new(&root).unwrap();
-        let runtime = tokio::runtime::Runtime::new().unwrap();
-        let listener = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
+        // As on the lamp: one thread for all of the reading.
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let at = listener.local_addr().unwrap();
         let (opens, opened) = mpsc::unbounded_channel();
-        runtime.spawn(hearing(listener, opens, slow));
-        let reads = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
+        std::thread::spawn({
+            let own = tokio::runtime::Runtime::new().unwrap();
+            move || {
+                own.block_on(async move {
+                    listener.set_nonblocking(true).unwrap();
+                    hearing(TcpListener::from_std(listener).unwrap(), opens, slow).await
+                })
+            }
+        });
+        let at = if name.starts_with("cut") {
+            cut::relay(at)
+        } else {
+            at
+        };
+        let reads = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let read_at = reads.local_addr().unwrap();
         let (asks, asked) = mpsc::unbounded_channel();
-        runtime.spawn(reading(reads, asks, slow));
+        std::thread::spawn({
+            let own = tokio::runtime::Runtime::new().unwrap();
+            move || {
+                own.block_on(async move {
+                    reads.set_nonblocking(true).unwrap();
+                    reading(TcpListener::from_std(reads).unwrap(), asks, slow).await
+                })
+            }
+        });
+        let read_at = if name.starts_with("cut") {
+            cut::relay(read_at)
+        } else {
+            read_at
+        };
         let service = |address: String| Service {
             address,
             key: "the-key".into(),
