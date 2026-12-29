@@ -3175,6 +3175,8 @@ async fn in_another_lamps_name_time_the_judge_is_asked_and_the_lamp_wakes_withou
         ("person", Some("lamp"), false, Some(CalledWhy::ForMe)),
         ("no-judge", None, false, Some(CalledWhy::Name)),
         ("sound", Some("radio"), true, None),
+        // Read without the name and nobody to say: a sound alone wakes it no more than it would with no lamp beside it.
+        ("sound-nobody", None, true, None),
     ] {
         let model = said.map(|said| Scripted::new(vec![Turn::says(&[said]); 3]));
         let judge = model.clone().map(|model| model as Arc<dyn Model>);
