@@ -22,13 +22,15 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SLACK, TOLD_US = 2.0, 1_000_000
+SLACK, TOLD_US = 1.5, 1_000_000
 KNOWN_WORDS = {"arrive", "leave", "sit", "stand", "say", "talk", "speak", "sound", "phone", "look", "end", "known", "another", "lamp", "laugh", "knock", "stop", "slide", "camera",
                "mute", "unmute", "touch", "air", "does", "remind", "photo", "print", "restart", "face"}
 CALL = re.compile(r"^(hey |hi |ok |okay )?lamp\b", re.I)
 # As `pai-world` has them (`lib.rs`, `talk.rs`), in seconds: what each word on the page is to mean.
 TALKING, VERDICT, RUN, MINUTE, GONE = 2.0, 30.0, 3, 60.0, 20.0
 RIGHT, WRONG, OPEN = "right", "wrong", "open"
+# Stage, 29 Dec, before any number was there: of 100 that were judged this many are right, each fact by itself, as here the senses are.
+BAR = 99
 
 
 def seconds(text):
@@ -164,12 +166,12 @@ def table(rows):
     judged, left = [row for row in rows if "pages" in row], [row for row in rows if "not" in row]
     pages, clean = sum(row["pages"] for row in judged), sum(row["clean"] for row in judged)
     print(f"{len(judged)} scenes, {pages} pages, {clean} without a wrong one of these facts: {100 * clean / max(pages, 1):.0f} of 100. {len(left)} scenes not judged.\n")
-    print("| on the page | judged | wrong | of 100 | open | scenes with a wrong one |\n|---|---:|---:|---:|---:|---|")
+    print("| on the page | judged | wrong | of 100 | the bar | open | scenes with a wrong one |\n|---|---:|---:|---:|---|---:|---|")
     for fact in sorted({fact for row in judged for fact in row["facts"]}):
         n = {how: sum(row["facts"].get(fact, {}).get(how, 0) for row in judged) for how in (RIGHT, WRONG, OPEN)}
         where = [f"{row['scene']} {row['facts'][fact][WRONG]}" for row in judged if row["facts"].get(fact, {}).get(WRONG)]
         told = n[RIGHT] + n[WRONG]
-        print(f"| {fact} | {told} | {n[WRONG]} | {100 * n[WRONG] / max(told, 1):.1f} | {n[OPEN]} | {', '.join(where[:12])}{f' and {len(where) - 12} more' if len(where) > 12 else ''} |")
+        print(f"| {fact} | {told} | {n[WRONG]} | {100 * n[WRONG] / max(told, 1):.1f} | {'too few' if told < 100 else 'held' if 100 * n[RIGHT] >= BAR * told else 'missed'} | {n[OPEN]} | {', '.join(where[:12])}{f' and {len(where) - 12} more' if len(where) > 12 else ''} |")
     print("\n| the first of each | at, s | it says | the scene has | `world/state` says so too |\n|---|---:|---|---|---|")
     for row in judged:
         for fact in dict.fromkeys(one["fact"] for one in row["wrong"]):
@@ -233,7 +235,7 @@ def test():
     assert "nothing" in play([])["not"]
     with contextlib.redirect_stdout(io.StringIO()) as out:
         table([play([(12, page()), (13, page(people_in_view=0))]), play([])])
-    assert "1 scenes, 2 pages, 1 without a wrong one of these facts: 50 of 100. 1 scenes not judged." in out.getvalue() and "| people_in_view | 2 | 1 | 50.0 | 0 | a 1 |" in out.getvalue(), out.getvalue()
+    assert "1 scenes, 2 pages, 1 without a wrong one of these facts: 50 of 100. 1 scenes not judged." in out.getvalue() and "| people_in_view | 2 | 1 | 50.0 | too few | 0 | a 1 |" in out.getvalue(), out.getvalue()
     print("ok")
 
 
