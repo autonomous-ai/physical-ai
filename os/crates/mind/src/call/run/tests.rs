@@ -1996,7 +1996,11 @@ async fn at_a_pause_the_talks_model_says_whether_they_have_finished() {
             finished: script(finished),
         })
     };
-    let (streams, talks) = (asks(&[], &[]), asks(&["lamp"], &["middle", "wait", "done"]));
+    // From the second look on two questions at once: is it time to say something, and the first one afresh.
+    let (streams, talks) = (
+        asks(&[], &[]),
+        asks(&["lamp"], &["middle", "wait", "middle", "wait", "done"]),
+    );
     let mut lamp = Lamp::judged_by(
         "pause-talks",
         Some(streams.clone()),
@@ -2020,7 +2024,10 @@ async fn at_a_pause_the_talks_model_says_whether_they_have_finished() {
         crate::for_me::AT_A_LONGER_PAUSE,
     );
     let questions: Vec<&str> = asked.iter().map(|ask| ask.system.as_str()).collect();
-    assert_eq!(questions, [yours, longer, longer].map(str::trim_end));
+    assert_eq!(
+        questions,
+        [yours, longer, yours, longer, yours].map(str::trim_end)
+    );
 }
 
 /// The radio has spoken on after them. The hearing is told so with the `no`, and has their words cut out.
