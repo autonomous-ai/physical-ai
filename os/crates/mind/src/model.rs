@@ -672,6 +672,10 @@ impl ChatModel {
     /// since, that one question was lost, and it is there.
     fn said_nothing(&self, heads: u64) {
         if self.out.heads.load(Ordering::SeqCst) != heads {
+            eprintln!(
+                "pai-mind: {}: a question got no answer, though others were answered meanwhile: it keeps its place",
+                self.told()
+            );
             return;
         }
         let out = Some("silent before");
