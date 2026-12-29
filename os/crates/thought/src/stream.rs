@@ -4205,7 +4205,18 @@ impl Stream {
             return Some(Vec::new());
         }
         let looked_for = |line: &str| self.looked_for.iter().any(|of| of == line);
+        let written: Vec<_> = (record.actions.iter())
+            .map(|action| (action.kind, action.what.clone()))
+            .collect();
         let (record, _, _) = its_own(record, None, called, looked_for, None);
+        // What stood before a move is the voice's now, and may be its own again by the end: the move would have its number, and its
+        // words be taken for asked already and heard by nobody (Mood 2 on #13122).
+        let moved_up = |(n, action): (usize, &record::Action)| {
+            is_shown(action) && written.get(n) != Some(&(action.kind, action.what.clone()))
+        };
+        if record.actions.iter().enumerate().any(moved_up) {
+            return Some(Vec::new());
+        }
         let alone = |action: &record::Action| {
             let kept = [ActionKind::Note, ActionKind::Intention];
             action.answers.is_none() && (is_shown(action) || kept.contains(&action.kind))

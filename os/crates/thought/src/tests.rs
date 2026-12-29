@@ -13666,14 +13666,15 @@ async fn a_move_gone_out_before_the_answer_broke_is_known_to_the_next_step() {
 async fn a_yes_taken_back_while_it_writes_moves_it_no_second_time() {
     let behind = "seeing: a desk\nlistening: not for me: a long day\nthe people: two\nthe mood: still\nawareness: they talk\nthought: \
                   stay\nattending: nothing\nhabits: nothing\naction selection: lean\nlearning: nothing\nmy notes: nothing";
-    for acts in [
-        "- act: lean\n- talk: ask what kept them",
-        "- talk: ask what kept them\n- act: lean",
+    for (acts, early) in [
+        ("- act: lean\n- talk: ask what kept them", true),
+        // The words stood before it: it would have gone with their number, so all of it waits.
+        ("- talk: ask what kept them\n- act: lean", false),
     ] {
         let first = format!("actions:\n{acts}\nseeing: a");
         let model = Scripted::new(vec![
             Turn::says(&[RECORD]),
-            Turn::says(&[&first, &behind["seeing: a".len()..]]).every(Duration::from_millis(60)),
+            Turn::says(&[&first, &behind["seeing: a".len()..]]).every(Duration::from_millis(400)),
             Turn::says(&[RECORD]),
         ]);
         let mut stream = Stream::new(model.clone(), "opening".into());
@@ -13708,20 +13709,39 @@ async fn a_yes_taken_back_while_it_writes_moves_it_no_second_time() {
         };
         let mut outs = stream.poll(4_100_000, &view, line);
         let mut taken_back = false;
-        for n in 0..40 {
+        let began = Instant::now();
+        let whole = |outs: &[Out]| {
+            (outs.iter()).any(
+                |out| matches!(out, Out::Step(step, _) if step.answers.awareness == "they talk"),
+            )
+        };
+        for n in 0..500 {
+            if whole(&outs) {
+                break;
+            }
             tokio::time::sleep(Duration::from_millis(10)).await;
             let went = outs.iter().any(|out| matches!(out, Out::Early(_)));
-            let fresh = match went && !taken_back {
+            // The actions are there at 400 ms and the rest at 800.
+            let written = began.elapsed() > Duration::from_millis(500);
+            let now = (went || !early && written) && !taken_back;
+            let fresh = match now {
                 true => Fresh {
                     called: verdict(false),
                     ..Fresh::default()
                 },
                 false => Fresh::default(),
             };
-            taken_back |= went;
+            taken_back |= now;
             outs.extend(stream.poll(4_200_000 + n, &view, fresh));
         }
-        assert!(taken_back, "{acts}: nothing went early");
+        let went: Vec<_> = (outs.iter())
+            .filter_map(|out| match out {
+                Out::Early(acts) => Some(acts.iter().map(|act| act.id.clone())),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        assert_eq!(went.len(), usize::from(early), "{acts}");
         let (step, gone) = (outs.iter())
             .find_map(|out| match out {
                 Out::Step(step, finished) if step.answers.awareness == "they talk" => {
@@ -13735,7 +13755,12 @@ async fn a_yes_taken_back_while_it_writes_moves_it_no_second_time() {
         let leans = |act: &&&pai_msgs::ActRequest| {
             act.action.what == "lean" || act.action.args.contains_key(pai_msgs::MindTalk::MOVES)
         };
-        assert_eq!(rest.iter().filter(leans).count(), 0, "{acts}: {rest:?}");
+        let once = 1 - went.len();
+        assert_eq!(rest.iter().filter(leans).count(), once, "{acts}: {rest:?}");
+        assert!(
+            rest.iter().all(|act| !went.contains(&act.id)),
+            "{acts}: a number twice"
+        );
         assert!(
             rest.iter()
                 .any(|act| act.action.kind == pai_msgs::ActionKind::Talk),
