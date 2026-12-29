@@ -278,10 +278,10 @@ thought of the clock's. With the same before it, what it chose last still stands
   462 times an hour, and made 115 moves of 5 cm or more an hour that nobody asked for (29 December, #13122). The page says all the while that somebody is turned to it.
 - **What stays is no news:** that somebody is turned to it, is near it or sat back again is a fact on its page, like the light. Such shifts of people at a desk
   had asked 276 times in 39 minutes, 264 times just after the same one had. Nor is it new the first time in their visit: the world had begun 108 visits of three or
-  four people in 19 minutes (29 December, #13122), so nothing says which time is the first. The head looks up at them by itself (`pai-attention`).
+  four people in 19 minutes (29 December, #13122), so nothing says which time is the first. The head looks up at them by itself (`pai-attention`), unless the thinking has it look at a thing just then.
 - **New is** what somebody or something did: who came, left, touched it or spoke to it, a sudden sound, the air, the
   slide, a mute, a part of it that fails, work that has ended, and of what people say to each other only that the room gets busy or
-  quiet. Beside that what its second look finds new where it looked before (a thing that came, is gone or changed, and until the room is `busy` who came into the picture or went; never how somebody sits now), what it looked up, a routine as it falls due, and a
+  quiet. Beside that what its second look finds new where it looked before (a thing that came, is gone or changed, and until the room is `busy` who came into the picture or went; never how somebody sits now), the room as it first sees it standing after its eyes were shut, what it looked up, a routine as it falls due, and a
   voice where nobody is, once `call/verdict` says that somebody spoke (not `nobody`, not the lamp's `own`), until the room is `busy`: that nobody is there says only that nobody is at the lamp. **Never what it did itself**, nor a face that came or went by its number alone.
 - **What somebody is seen to do is new too,** once each time: a yawn, a stretch, a cheer, a drink, a bite, a hand that lets go of its head, and
   music that begins or ends. The world tells these as facts that change and with no event (`Deeds`). A fact that is gone for a moment and there
