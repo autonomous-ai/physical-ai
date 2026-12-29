@@ -1,0 +1,264 @@
+#!/usr/bin/env python3
+"""Does the world say what is so within half a second? On a real lamp's own record: each case is something its senses or its programs said, and how long after it `world/state` had it.
+
+    world_true.py --from 08:02 --to 12:15 {BUS}
+    world_true.py --test
+
+| kind | a case | right once `world/state` |
+|---|---|---|
+| who is here | another number of faces in view, that stays for 0.6 s | has that number |
+| who has left | the last face goes, and none is there for 0.6 s | has nobody in view |
+| a full room | the same with three faces or more, before or after | has that number |
+| what was said | a line with words is over; and what it was, said to the lamp or not, is settled | has the line under its id; and has it so |
+| what was done | an act has ended (`act/progress`), that isn't a piece of another | has it under its id, with that end |
+| how long | once a minute: how long ago the last face and the last touch were | is right to half a second |
+| the air | another reading | has its carbon dioxide and its fine dust |
+| after a forget | everything is forgotten, or one person | has no line with words from before |
+
+A face counts as `humans/faces/tracked` has it: 0.70 sure or a tenth of the picture tall; one that is neither may count or not. Where `world/state` wasn't recorded nothing is a case.
+**No word, no name and no id is printed.** The two passes read a day of the bus in some minutes, as `world/state` is large: ask for the hours that are wanted."""
+import argparse
+import bisect
+import collections
+import datetime
+import json
+import pathlib
+import re
+import sys
+
+import page_lines
+
+HALF, WAITS, STAYS, BEFORE = 500, 2_500, 600, 150
+WORLD = "world/state"
+TOPICS = ("humans/faces/tracked", "hearing/line", "call/verdict", "act/progress", "controls/touch", "air/state", "memory/forgot")
+KINDS = ("who is here", "who has left", "a full room", "what was said", "what was done", "how long", "the air", "after a forget")
+WENT = {"done": ("did",), "failed": ("failed",), "stopped": ("cut", "dropped")}
+
+
+def faces(body):
+    seen = body.get("faces") or []
+    tall = lambda one: (one.get("ymax") or 0) - (one.get("ymin") or 0)
+    return sum((one.get("confidence") or 0) >= 0.7 or tall(one) >= 0.1 for one in seen), len(seen)
+
+
+def happened(state):
+    return ((state.get("happened") or {}).get("entries")) or []
+
+
+def to_the_lamp(state, line):
+    """As `WorldHappened::to_the_lamp`: the newest judgment of that line, else what it was heard with. None: it doesn't say."""
+    its = [one for one in happened(state) if one.get("ref") == line]
+    for one in reversed(its):
+        if one.get("judged") is not None:
+            called, by = one["judged"], one
+            break
+    else:
+        one = next((one for one in its if (one.get("heard") or {}).get("called") is not None), None)
+        if one is None:
+            return None
+        called, by = one["heard"]["called"], one
+    if by.get("to_the_lamp") is not None:
+        return by["to_the_lamp"]
+    return True if called.get("open") else False if by.get("said_to") is not None else None
+
+
+def cases(said):
+    """[(kind, when, test of a `world/state`)] of what was `said`: {topic: [(when, body)]}, each in order."""
+    out = []
+    looks = [(at, faces(body)) for at, body in said["humans/faces/tracked"]]
+    at_look = [at for at, _ in looks]
+    before = None
+    for n, (at, (low, high)) in enumerate(looks):
+        if before is not None and (high < before[0] or low > before[1]):
+            stays = looks[n:bisect.bisect_right(at_look, at + STAYS)]
+            if looks[-1][0] >= at + STAYS and all(is_low <= high and is_high >= low for _, (is_low, is_high) in stays) and len(stays) > 1:
+                kind = "a full room" if max(low, before[0]) >= 3 else "who has left" if high == 0 else "who is here"
+                out.append((kind, at, lambda state, low=low, high=high: low <= (state.get("people_in_view") or 0) <= high))
+        before = low, high
+    told = set()
+    for at, body in said["hearing/line"]:
+        line = body.get("line")
+        if body.get("final") and (body.get("words") or "").strip() and line and line not in told:
+            told.add(line)
+            out.append(("what was said", at, lambda state, line=line: any(one.get("ref") == line and one.get("heard") for one in happened(state))))
+    for at, body in said["call/verdict"]:
+        line = body.get("line")
+        if body.get("settled") and line in told and not body.get("again"):
+            meant = bool((body.get("called") or {}).get("open")) or body.get("kind") in ("stop", "pause")
+            if meant or body.get("said_to") is not None:
+                out.append(("what was said", at, lambda state, line=line, meant=meant: to_the_lamp(state, line) is meant))
+    acts = {body.get("id") for _, body in said["act/progress"]}
+    ended = set()
+    for at, body in said["act/progress"]:
+        ask, went = body.get("id"), WENT.get(body.get("status"))
+        rests = body.get("kind") == "move" and not body.get("cause")        # its own small life at rest is no act the world keeps
+        if went and ask and ask not in ended and body.get("cause") not in acts and not rests:
+            ended.add(ask)
+            out.append(("what was done", at, lambda state, ask=ask, went=went: any(one.get("ref") == ask and (one.get("went") or {}).get("outcome") in went for one in happened(state))))
+    air = None
+    for at, body in said["air/state"]:
+        now = body.get("co2_ppm"), body.get("pm2_5")
+        if air is not None and now != air and None not in now:
+            out.append(("the air", at, lambda state, now=now: (state.get("air") or {}).get("co2_ppm") == now[0] and abs(((state.get("air") or {}).get("pm2_5_ug_m3") or -9) - now[1]) < 0.06))
+        air = now
+    for at, body in said["memory/forgot"]:
+        out.append(("after a forget", at, forgotten(body.get("person"))))
+    seen = [at for at, (_, high) in looks if high]
+    touched = [at for at, _ in said["controls/touch"]]
+    first = max((times[0] for times in (at_look, [at for at, _ in said["air/state"]]) if times), default=0)
+    for at in range((first // 60_000 + 1) * 60_000, (at_look[-1] if at_look else 0), 60_000):
+        if not (looks[bisect.bisect_right(at_look, at) - 1][1][1] == 0 and at_look[bisect.bisect_right(at_look, at) - 1] > at - 2_000):
+            continue        # somebody is in view, or the eyes don't look
+        for times, way in ((seen, ("seen", "face_ms_ago")), (touched, ("touch", "ms_ago"))):
+            n = bisect.bisect_right(times, at)
+            if n:
+                out.append(("how long", at, AGE(times[n - 1], *way)))
+    return sorted(out, key=lambda one: one[1])
+
+
+class AGE:
+    """An age told once a minute, held against when it was. The first `world/state` from then on alone counts: right or wrong, and no waiting for a better one."""
+    def __init__(self, was, *way):
+        self.was, self.way = was, way
+
+    def __call__(self, state, at):
+        told = (state.get(self.way[0]) or {}).get(self.way[1])
+        return None if told is None else abs((at - self.was) - told) <= HALF
+
+
+def forgotten(person):
+    def test(state):
+        then = (state.get("happened") or {}).get("forgot_us")
+        if person not in (None, "everyone"):
+            return not any(person in (one.get("person"), (one.get("heard") or {}).get("person")) for one in happened(state))
+        return then is not None and not any((one.get("heard") or {}).get("words") and one.get("at_us", 0) < then for one in happened(state))
+    return test
+
+
+def read(files, since, until, topics):
+    for line in page_lines.rows(files, "*.jsonl*"):
+        text = line[:400].decode("utf-8", "replace")
+        found = page_lines.TOPIC.search(text)
+        when = page_lines.WHEN.search(text)
+        if not found or found[1] not in topics or when and not since <= int(when[1]) < until:
+            continue
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        at = row.get("at_unix_ms") or row.get("at")
+        body = row.get("b") if isinstance(row.get("b"), dict) else row.get("body") if isinstance(row.get("body"), dict) else None
+        if at and body is not None and since <= at < until:
+            yield found[1], at, body
+
+
+def held(todo, states):
+    """{kind: [ms until it was so, or None]} of cases against `states`: [(when, body)] in order. A case with no `world/state` in its first second isn't one."""
+    out, open_, n = collections.defaultdict(list), [], 0
+    for at, state in states:
+        while n < len(todo) and todo[n][1] - BEFORE <= at:
+            open_.append([*todo[n], None])
+            n += 1
+        left = []
+        for one in open_:
+            kind, when, test, began = one
+            if isinstance(test, AGE):
+                if at < when:
+                    left.append(one)
+                elif at <= when + 2_000 and (right := test(state, at)) is not None:
+                    out[kind].append(0 if right else None)
+                continue
+            if began is None and at > when + 1_100:
+                continue
+            one[3] = began or at
+            if test(state):
+                out[kind].append(max(0, at - when))
+            elif at > when + WAITS:
+                out[kind].append(None)
+            else:
+                left.append(one)
+        open_ = left
+    return out
+
+
+def show(name, found):
+    print(f"\n## {name}\n\n| kind | cases | within half a second | of 100 | the middle, ms | nine in ten, ms | not within {WAITS / 1000:.1f} s |\n|---|---:|---:|---:|---:|---:|---:|")
+    all_, right_ = 0, 0
+    for kind in KINDS:
+        got = found.get(kind) or []
+        right = sum(one is not None and one <= HALF for one in got)
+        came = sorted(one for one in got if one is not None)
+        all_, right_ = all_ + len(got), right_ + right
+        middle = (f"{came[len(came) // 2]} | {came[min(len(came) - 1, len(came) * 9 // 10)]}" if came else "– | –") if kind != "how long" else "– | –"
+        print(f"| {kind} | {len(got)} | {right} | {100 * right / len(got):.0f} | {middle} | {len(got) - len(came)} |" if got else f"| **{kind}** | **0** | – | – | – | – | – |")
+    few = [kind for kind in KINDS if len(found.get(kind) or []) < 10]
+    under = [kind for kind in KINDS if (got := found.get(kind)) and sum(one is not None and one <= HALF for one in got) < 0.9 * len(got)]
+    print(f"\n**{all_} cases on this lamp, {right_} right.** Under nine of ten: {', '.join(under) or 'none'}. Fewer than ten cases: {', '.join(few) or 'none'}.")
+
+
+def test():
+    t, state = 1_767_000_000_000, {}
+    said = collections.defaultdict(list)
+    face = {"ymin": 0.1, "ymax": 0.5, "confidence": 0.9}
+    count = lambda s: 0 if s < 20 else 1 if s < 40 else 4 if s < 60 else 0
+    for n in range(0, 1_300):
+        said["humans/faces/tracked"].append((t + n * 100, {"faces": [face] * count(n / 10)}))
+    said["hearing/line"] = [(t + 30_000, {"line": "l-1", "words": "x", "final": True}), (t + 31_000, {"line": "l-2", "words": " ", "final": True})]
+    said["call/verdict"] = [(t + 30_400, {"line": "l-1", "settled": True, "called": {"open": False}, "said_to": "person"})]
+    said["act/progress"] = [(t + 33_000, {"id": "a-1", "status": "started"}), (t + 35_000, {"id": "a-1", "status": "done", "cause": "l-1"}), (t + 35_000, {"id": "a-1/2", "status": "done", "cause": "a-1"})]
+    said["controls/touch"] = [(t + 50_000, {})]
+    said["air/state"] = [(t + n * 5_000, {"co2_ppm": 600 + n // 6, "pm2_5": 7.0}) for n in range(26)]
+    said["memory/forgot"] = [(t + 100_000, {})]
+    late = {"faces": 200, "line": 100, "act": 900, "forget": 300}
+
+    def world(n):
+        at = n * 100
+        entries = []
+        if at >= 30_000 + late["line"] and at < 100_000 + late["forget"]:
+            entries.append({"ref": "l-1", "at_us": 1, "heard": {"words": "x"}, **({"judged": {"open": False}, "said_to": "person"} if at >= 30_500 else {})})
+        if at >= 35_000 + late["act"]:
+            entries.append({"ref": "a-1", "at_us": 2, "went": {"outcome": "did"}})
+        return {"people_in_view": count((at - late["faces"]) / 1000), "seen": {"face_ms_ago": max(0, at - 59_900)}, "touch": {"ms_ago": at - 50_000} if at >= 50_000 else None,
+                "air": {"co2_ppm": 600 + at // 5_000 // 6, "pm2_5_ug_m3": 7.0}, "happened": {"entries": entries, **({"forgot_us": 100} if at >= 100_300 else {})}}
+    todo = cases(said)
+    kinds = collections.Counter(kind for kind, *_ in todo)
+    assert kinds == {"who is here": 1, "a full room": 2, "what was said": 2, "what was done": 1, "the air": 4, "after a forget": 1, "how long": kinds["how long"]} and kinds["how long"] >= 1, kinds
+    found = held(todo, [(t + n * 100, world(n)) for n in range(1_300)])
+    assert found["who is here"] == [200] and found["a full room"] == [200, 200] and found["what was said"] == [100, 100] and found["what was done"] == [900] and found["after a forget"] == [300], dict(found)
+    assert found["the air"] == [0] * 4 and set(found["how long"]) == {0}, dict(found)
+    late["faces"] = 9_000
+    assert held(todo, [(t + n * 100, world(n)) for n in range(1_300)])["who is here"] == [None]
+    assert held(todo, [(t + n * 100, world(n)) for n in range(250, 1_300)])["who is here"] == []        # not recorded then
+    import contextlib
+    import io
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        show("a test", found)
+    assert "who has left** | **0**" in out.getvalue() and "| what was done | 1 | 0 | 0 | 900 | 900 | 0 |" in out.getvalue(), out.getvalue()
+    print("ok")
+
+
+def main():
+    ask = argparse.ArgumentParser()
+    ask.add_argument("bus", nargs="?", type=pathlib.Path)
+    ask.add_argument("--day", default="2026-12-29")
+    ask.add_argument("--from", dest="since", default="00:00")
+    ask.add_argument("--to", dest="until", default="23:59")
+    ask.add_argument("--test", action="store_true")
+    asked = ask.parse_args()
+    if asked.test or not asked.bus:
+        return test()
+    at = lambda clock: int(datetime.datetime.fromisoformat(f"{asked.day}T{clock}:00").replace(tzinfo=page_lines.ZONE).timestamp() * 1000)
+    since, until = at(asked.since), at(asked.until)
+    said = collections.defaultdict(list)
+    for topic, when, body in read([asked.bus], since, until, TOPICS):
+        said[topic].append((when, body))
+    for rows in said.values():
+        rows.sort(key=lambda one: one[0])
+    todo = cases(said)
+    if not todo:
+        sys.exit("no case in that time")
+    show(f"{asked.day}, {asked.since} to {asked.until}", held(todo, ((when, body) for _, when, body in read([asked.bus], since, until, (WORLD,)))))
+
+
+if __name__ == "__main__":
+    main()
