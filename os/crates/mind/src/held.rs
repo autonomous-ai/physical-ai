@@ -1975,7 +1975,7 @@ fn still_kept(about: &str, waits: bool) -> String {
 /// never spoken of such a thing (Qwen, 30 Dec, #13165).
 fn not_kept(about: &str) -> String {
     format!(
-        "(For you to know: {about}: that was cut off, and you don't have the words that were left. If they come back to it, say that you \
+        "(For you to know: {about}: that was cut off, and the words that were left are gone. If they come back to it, say that you \
 were cut off there, and tell it anew.)"
     )
 }
@@ -2930,12 +2930,12 @@ moving too, which makes a sound of its own. "
         held.whole("d-2");
         let later = next(&held);
         assert!(
-            later.contains("don't have the words that were left") && !later.contains("Five"),
+            later.contains("the words that were left are gone") && !later.contains("Five"),
             "{later}"
         );
         assert_eq!(goes_on(&held), "Three four. Five six.");
         // Refused before its first word, it is offered again.
-        assert!(next(&held).contains("don't have the words that were left"));
+        assert!(next(&held).contains("the words that were left are gone"));
         // Cut in the middle, it goes on from there.
         assert_eq!(goes_on(&held), "Three four. Five six.");
         held.telling("l-4", "d-4", "Three four. Five six.");
