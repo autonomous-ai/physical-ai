@@ -12,8 +12,8 @@ Wrong, whatever the words: not taken, or taken and no word and no act, or taken 
 Apart, in no number: the line wasn't heard at all; a stop wasn't heard as one, and then the line behind it as well, as that's the ear's and not the talk's; the timer rang into it; or a "back" came less than twenty minutes behind what it goes
 back to.
 
-**Bars, set before it's played (Builder 4's, #13122 8187660042):** 54 of 60 right, and of the ten "back" nine. With fewer than 60 that count: nine in ten. The last quarter isn't slower than the first: from the end of their words to the lamp's first sound, the middle
-of each, at most 0.3 s more. An hour with fewer than 50 that count says nothing."""
+**Bars, set before it's played (Builder 4's, #13122 8187660042):** 54 of 60 right, and of the ten "back" nine. With fewer than 60 that count: nine in ten. The last twenty cases aren't slower than the first twenty: from the end of their words to the
+lamp's first sound, the middle of each, at most 0.3 s more. For that small talk, questions and second lines alone, 13 of the first and 7 of the last, as the two ends of the hour hold different kinds; with fewer than five on a side no verdict (Builder 4, #13165 8190500267). An hour with fewer than 50 that count says nothing."""
 import argparse
 import bisect
 import collections
@@ -25,7 +25,8 @@ import statistics
 import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
-BACK_MS, SLOWER_S, ENOUGH, RUNG_MS = 20 * 60_000, 0.3, 50, 6_000
+BACK_MS, SLOWER_S, ENOUGH, RUNG_MS, TOLD_MS = 20 * 60_000, 0.3, 50, 6_000, 2_000
+ENDS, ALIKE = 20, ("small talk", "question", "a second line")
 
 
 def rows(folder, name):
@@ -59,6 +60,7 @@ def read(folder):
     played = {one["id"]: one for one in rows(folder, "cases.jsonl")}
     plan = [one for one in json.loads((HERE / "an-hour.json").read_text())]
     lines, settled, replies, speaks, light, volume, acts, rings, clock = {}, {}, collections.defaultdict(list), [], [], [], [], [], None
+    begun, rested, over_at = None, None, 0
     for one in rows(folder, "bus.jsonl"):
         topic, at, body = one["t"], one["at"], one.get("b") or {}
         if topic == "hearing/line" and body.get("start_us"):
@@ -70,10 +72,19 @@ def read(folder):
         elif topic == "call/verdict" and body.get("settled"):
             settled[body["line"]] = bool((body.get("called") or {}).get("open")) or body.get("kind") in ("stop", "pause")
         elif topic == "voice/line" and body.get("own") == "reminder":
-            rings.append(at)
+            # Told of once it's over, 2 to 4 s behind its first sound and once 31: it began where the voice did, or behind the line said right before it.
+            its = begun is not None and (rested is None or at - rested < TOLD_MS)
+            rings.append((max(begun, over_at) if its else at, at))
+            over_at = at
         elif topic == "voice/line" and body.get("text"):
             replies[body.get("answers")].append((at, body["text"]))
+            over_at = at
         elif topic == "voice/state":
+            # From its first sound until it rests: what it holds back for a while isn't over.
+            if body.get("state") == "speaking":
+                begun, rested = begun if begun is not None and rested is None else at, None
+            elif not body.get("holds") and rested is None:
+                rested = at
             speaks.append((at, body.get("state") == "speaking"))
         elif topic == "light/state" and body.get("level") is not None:
             light.append((at, body["level"]))
@@ -105,7 +116,7 @@ def read(folder):
         sound = next((at for at in begins if last["to"] - 300 <= at < until), None)
         if case["want"] == "taken" and case["kind"] != "a stop" and words and sound is not None:
             row["after_s"] = max(0.0, (sound - last["to"]) / 1000)
-        if any(said[0]["from"] - RUNG_MS <= at <= last["to"] + 1_000 for at in rings):
+        if any(began <= last["to"] + 1_000 and at >= said[0]["from"] - RUNG_MS for began, at in rings):
             row["says"] = "rung into"
         elif not whole:
             row["says"] = "not heard"
@@ -159,22 +170,22 @@ def told(folder, marks):
         print(f"| {kind} | {' | '.join(str(its[name]) for name in names)} |")
     total = sum(kinds.values(), collections.Counter())
     print(f"| **all** | {' | '.join(str(total[name]) for name in names)} |")
-    quarter = len(all_of) // 4
-    waits = [[row["after_s"] for row in part if row["after_s"] is not None] for part in (all_of[:quarter], all_of[-quarter:])]
+    # What rang into a line may be the reminder's own first sound.
+    waits = [[row["after_s"] for row in part if row["after_s"] is not None and row["case"]["kind"] in ALIKE and row["says"] != "rung into"] for part in (all_of[:ENDS], all_of[-ENDS:])]
     slower = None if min(map(len, waits)) < 5 else statistics.median(waits[1]) - statistics.median(waits[0])
-    print("\nfirst sound behind their words, the middle: " + " · ".join(f"{name} quarter {statistics.median(part):.1f} s of {len(part)}" if part else f"{name} quarter none" for name, part in zip(("first", "last"), waits)))
+    print(f"\nfirst sound behind their words, the middle, {', '.join(ALIKE)}: " + " · ".join(f"{name} {ENDS} cases {statistics.median(part):.1f} s of {len(part)}" if part else f"{name} {ENDS} cases none" for name, part in zip(("first", "last"), waits)))
     counts, back = total["right"] + total["wrong"], kinds["back"]
     if total["to read"]:
         print(f"{total['to read']} are still to be read: no verdict")
         return None
-    if counts < ENOUGH or slower is None:
+    if counts < ENOUGH:
         print(f"{counts} count: too few, no verdict")
         return None
     needed, needed_back = -(-counts * 9 // 10), -(-(back["right"] + back["wrong"]) * 9 // 10)
     parts = (("the hour", total["right"] >= needed, f"{total['right']} of {counts}, bar {needed}"), ("going back", back["right"] >= needed_back, f"{back['right']} of {back['right'] + back['wrong']}, bar {needed_back}"),
-             ("as quick at the end", slower <= SLOWER_S, f"{slower:+.1f} s, bar +{SLOWER_S}"))
-    print("\n" + "\n".join(f"{'held  ' if held else 'MISSED'} {name}: {how}" for name, held, how in parts))
-    return all(held for _, held, _ in parts)
+             ("as quick at the end", None if slower is None else slower <= SLOWER_S, "under five on a side, no verdict" if slower is None else f"{slower:+.1f} s, bar +{SLOWER_S}"))
+    print("\n" + "\n".join(f"{'      ' if held is None else 'held  ' if held else 'MISSED'} {name}: {how}" for name, held, how in parts))
+    return False if any(held is False for _, held, _ in parts) else None if slower is None else True
 
 
 def test():
@@ -182,8 +193,8 @@ def test():
     assert len({one["id"] for one in plan}) == len(plan) == 60 and sum(one["kind"] == "back" for one in plan) == 10
     assert holds([["45"]], "That's 45 dollars.") and not holds([["45"]], "It was 145.") and holds([["384"]], "About 384,400 km") and not holds([["4"]], "At 14 or 4.5") and holds([["9:10"]], "At 9:10.")
 
-    def play(folder, spoil=None, slow=0, close=False, rung=None):
-        """The whole hour, right everywhere but at `spoil`, slower by `slow` in the last quarter."""
+    def play(folder, spoil=None, slow=0, close=False, rung=None, at_end=None, slow_kinds=None, few=False):
+        """The whole hour, right everywhere but at `spoil`, slower by `slow` in the last twenty cases, of `slow_kinds` alone where they are given."""
         cases, bus, at, level, volume = [], [], 1_000_000, 3, 60
         put = lambda ms, topic, body: bus.append({"t": topic, "at": ms, "b": body})
         put(at - 5_000, "light/state", {"on": True, "level": level})
@@ -206,7 +217,7 @@ def test():
                 put(at + 2_700, "call/verdict", {"line": name, "settled": True, "called": {"open": taken}})
                 at += 2_000
             if taken:
-                begins = at + 1_500 + (slow if n >= 45 else 0)
+                begins = at + 1_500 + (slow if n >= 40 and (slow_kinds is None or case["kind"] in slow_kinds) else 0)
                 # Behind a stop it says one word.
                 begins += 5_000 * (case["kind"] == "a stop")
                 put(begins, "voice/state", {"state": "speaking"})
@@ -224,7 +235,16 @@ def test():
                         put(at + 1_000, "speaker/volume", {"volume": volume})
             if rung == case["id"]:
                 put(said[0]["from"] + 500, "voice/line", {"by": "lamp", "own": "reminder", "text": "Your soup."})
+            if at_end and at_end[0] == case["id"]:
+                # It rings so long before or behind the line's end, and is told of as it's over, 4 s later. The lamp's answer waits.
+                bus[:] = [one for one in bus if one["t"] != "voice/state" or one["at"] < said[0]["from"]]
+                put(at + at_end[1], "voice/state", {"state": "speaking"})
+                put(at + at_end[1] + 4_000, "voice/state", {"state": "resting"})
+                put(at + at_end[1] + 4_100, "voice/line", {"by": "lamp", "own": "reminder", "text": "Your soup."})
             cases.append({"id": case["id"], "said": said})
+        bus.sort(key=lambda one: one["at"])
+        if few:
+            cases = [one for n, one in enumerate(cases) if n < 40 or plan[n]["kind"] != "small talk"]
         for name, some in (("cases.jsonl", cases), ("bus.jsonl", bus)):
             (pathlib.Path(folder) / name).write_text("".join(json.dumps(one) + "\n" for one in some))
         return folder
@@ -239,6 +259,11 @@ def test():
         assert says("hour-31") == "right" and says("hour-31", close=True) == "too early" and says("hour-28") == "right" and says("hour-28", spoil="hour-28 goes on") == "wrong: spoke on" and says("hour-09") == "right" and says("hour-41") == "to read"
         # A stop that the ear had for no call: neither it nor the line behind it is the talk's. And the timer that rings into a line.
         assert (says("hour-28", spoil="hour-28"), says("hour-29", spoil="hour-28"), says("hour-33", rung="hour-33")) == ("not heard", "behind no stop", "rung into")
+        # A ring that begins half a second before a line's end is told of 3.6 s behind it, and is in the line all the same. One that begins 3 s behind it isn't.
+        assert says("hour-33", at_end=("hour-33", -500)) == "rung into" and says("hour-33", at_end=("hour-33", 3_000)) != "rung into"
+        # Slower in the acts alone is no slower end, as they stand on one side; and four that can be compared are too few.
+        assert told(play(folder, slow=900, slow_kinds=("back", "a setting", "asking for an act")), read_all) is True
+        assert told(play(folder, few=True), read_all) is None
         assert told(play(folder), read_all | {name: False for name in ("hour-41", "hour-45")}) is False, "two of the ten are too many"
     print("ok")
 
