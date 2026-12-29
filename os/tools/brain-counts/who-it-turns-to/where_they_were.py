@@ -67,7 +67,7 @@ def near(face):
 
 
 def stands(body):
-    """What of somebody is in the picture, by the points it is sure of, as `head_of` in `pai-attention` reckons it: where their head must be, and how large. None for a body too small to be at the lamp."""
+    """What of somebody is in the picture, by the points it is sure of, as `head_of` in `pai-attention` reckons it: where their head must be, and how large. None where no point is sure."""
     points = body.get("keypoints") or []
     head, shoulders = [one for one in points[:5] if one["score"] >= SURE], [one for one in points[5:7] if one["score"] >= SURE]
     if len(shoulders) < 2:
@@ -75,7 +75,7 @@ def stands(body):
     left, right = shoulders
     wide = math.hypot((left["x"] - right["x"]) * 4 / 3, left["y"] - right["y"])
     if wide * 0.5 < NEAR:
-        return None
+        return FAR
     if head:
         return HEAD
     middle = (left["y"] + right["y"]) / 2 - 0.6 * wide
@@ -86,8 +86,9 @@ def stands(body):
 
 ABOVE, SMALL, EDGE = "the head above the picture, and large enough to look up to", "the head above the picture, too small for the head to be aimed at", "the head at the upper edge, still inside"
 HEAD, NONE, PART = "points of the head, and no face", "shoulders, no head to be seen", "a part of a body"
+FAR = "a body, too small to be at the lamp"
 MIXED, SOME, EMPTY, UNLOOKED = "above in one picture and otherwise in another", "above in one picture and nobody in another", "looked for a body, and none there", "no body looked for in those nine seconds"
-HOW = (ABOVE, MIXED, SOME, SMALL, EDGE, HEAD, NONE, PART, EMPTY, UNLOOKED)
+HOW = (ABOVE, MIXED, SOME, SMALL, EDGE, HEAD, NONE, PART, FAR, EMPTY, UNLOOKED)
 
 
 def body_of(shots):
@@ -147,8 +148,8 @@ def count(rows):
     did, gaps = collections.Counter(), []
 
     def taken(at, stamp):
-        """When the picture was taken, by the camera's own time on the lamp's clock; when it was told where that can't be so."""
-        shot = stamp * 1000 + ahead / 1000 if isinstance(stamp, (int, float)) else at
+        """When the picture was taken, by the camera's own time, in seconds since 1970 (`camera_image.rs`); when it was told where that can't be so."""
+        shot = stamp * 1000 if isinstance(stamp, (int, float)) else at
         return shot if at - 5000 <= shot <= at else at
     bodies = [(taken(at, stamp), all_) for at, stamp, all_ in kept.bodies]
 
@@ -259,12 +260,15 @@ def test():
         points = [{"x": 0.5, "y": max(shoulders - 0.15, 0), "score": head}] * 5 + [{"x": 0.5 - apart / 2, "y": shoulders, "score": 0.9}, {"x": 0.5 + apart / 2, "y": shoulders, "score": 0.9}]
         return {"score": 0.8, "keypoints": points + [{"x": 0.5, "y": 0.9, "score": 0.1}] * 10}
     # Learn's cases (#13080, 29 Dec): size, the upper edge, one against eight, a picture told late, and none at all.
-    assert [stands(person(0.20)), stands(person(0.12, apart=0.18)), stands(person(0.26)), stands(person(0.7)), stands(person(0.6, head=0.9)), stands(person(0.2, apart=0.1))] == [ABOVE, SMALL, EDGE, NONE, HEAD, None]
+    assert [stands(person(0.20)), stands(person(0.12, apart=0.18)), stands(person(0.26)), stands(person(0.7)), stands(person(0.6, head=0.9)), stands(person(0.2, apart=0.1))] == [ABOVE, SMALL, EDGE, NONE, HEAD, FAR]
+    assert body_of([[FAR]] * 8) == FAR and body_of([[FAR], []]) == FAR, "somebody far off is not nobody"
     assert body_of([[ABOVE], [ABOVE]]) == ABOVE and body_of([[ABOVE], [ABOVE], []]) == SOME and body_of([[ABOVE]] + [[HEAD]] * 8) == MIXED and body_of([[], [None]]) == EMPTY and body_of([]) == UNLOOKED and body_of([[HEAD, PART]]) == HEAD
 
     def line_with(*shots):
         """A line at 1000 s; `shots`: told at, taken at (s), the bodies."""
-        base = [one for one in rows if one[1] != BODIES]
+        # The lamp's own clock runs from its start, 900 s behind the world's here; the camera's stamp is of the world's, as Learn found.
+        base = [(at, topic, {**body, "start_us": body["start_us"] - 900 * s * 1000} if topic == LINE else body) for at, topic, body in rows if topic not in (BODIES, WORLD)]
+        base.append((900 * s, WORLD, {"happened": {"entries": [{"at_us": 0}]}}))
         return count(sorted([*base, *((round(told * s), BODIES, {"stamp": taken, "bodies": bodies}) for told, taken, bodies in shots)], key=lambda one: one[0]))[0]
     late = line_with((999.05, 998.95, [person(0.2)]), (1000.0, 999.9, []))
     assert late[EMPTY] == 1 and late[ABOVE] == 0, "taken more than a second before, told within it"
