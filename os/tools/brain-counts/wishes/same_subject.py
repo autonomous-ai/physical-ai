@@ -9,6 +9,7 @@ BUS: files or folders with `voice/line` and `mind/decision`. RECORD: the folder 
 person found by reading, so this counts those three and finds no fourth.
 For each of its own remarks on a subject it had told of before that day:
 - **on its page**: whether its own earlier words on it stood in what the thinking was given as it wished (the instructions left out) · *only the subject*: the words match somewhere there, but not what it had said · *nothing* · *no page*: not in the record
+- **asked for by**: who asked for the remark, by `act/request`: the thinking, or a skill of its own. *Added 29 Dec, 18:00:* for six of the first run's eight the record had no page, so the thinking may never have wished for them
 - **its judge**: whether `mind/decision` had it as about an earlier one (`about`), and whether that was taken up
 
 **Set before the run,** from ten such repeats on. Its earlier words on the page in fewer than half of them: a fact is missing, and it's the one `docs/curiosity.md` was drawn for; that's what is built after Wednesday, by its own counts. On the
@@ -27,10 +28,15 @@ sys.path[:0] = [str(HERE), str(HERE.parent / "with-me"), str(HERE.parent / "rest
 import real_talk  # noqa: E402
 from with_me import ZONE, rows, told  # noqa: E402
 
-SUBJECTS = {"dust": r"\bdust\w*|\bparticles?\b", "lines on a screen": r"\blines?\b(?=.*\b(screen|monitor|code|terminal)\b)|\b(screen|monitor|code|terminal)\b(?=.*\blines?\b)", "somebody looks tired": r"\btired\b|\bsleepy\b|\bexhausted\b|\byawn\w*"}
+SUBJECTS = {"dust": r"\bdust\w*|\bparticles?\b", "lines on a screen": r"\blines?\b(?=.*\b(screen|monitor|code|terminal)\b)|\b(screen|monitor|code|terminal)\b(?=.*\blines?\b)", "somebody looks tired": r"\btired\b|\bsleepy\b|\bexhausted\b|\byawn\w*|\bare you ok(?:ay)?\b"}
 PAGE = WORDS, SUBJECT, NOTHING, NO_PAGE = ("its own earlier words", "only the subject", "nothing of it", "no page in the record")
 JUDGE = KNEW_TAKEN, KNEW_OPEN, KNEW, NOT = ("about an earlier one, taken up", "about an earlier one, left open", "about an earlier one", "about none")
 plain = lambda text: re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+
+
+def wishers(told_):
+    """{the wish's id: who asked for it}, by `act/request`."""
+    return {body.get("id"): str(body.get("from") or "not said") for _, topic, body in told_ if topic == "act/request"}
 
 
 def remarks(told_):
@@ -68,8 +74,8 @@ def step(wish):
     return re.sub(r"-\d+$", "", wish or "")
 
 
-def count(said, given, subjects):
-    """[(subject, ms, minutes since it last told of it, page, judge)] of each repeat, and how often each subject came."""
+def count(said, given, subjects, by=None):
+    """[(subject, ms, minutes since it last told of it, page, judge, who asked for it)] of each repeat, and how often each subject came."""
     out, often = [], collections.Counter()
     for name, words in subjects.items():
         match, before = re.compile(words, re.I | re.S), []
@@ -81,18 +87,19 @@ def count(said, given, subjects):
                 page = given.get(step(wish), given.get(wish))
                 flat = plain(page or "")
                 known = NO_PAGE if page is None else WORDS if any(plain(old)[:40] in flat for _, old in before) else SUBJECT if match.search(page) else NOTHING
-                out.append((name, at, (at - before[-1][0]) / 60_000, known, judge))
+                out.append((name, at, (at - before[-1][0]) / 60_000, known, judge, (by or {}).get(wish, "no ask on the bus")))
             before.append((at, text))
     return sorted(out, key=lambda one: one[1]), often
 
 
 def tell(repeats, often, everything):
     print(f"it said {everything} things by itself: " + " · ".join(f"{name} {n}" for name, n in often.items()))
-    print("\n| when | subject | minutes since | on its page | its judge |\n|---|---|---:|---|---|")
-    for name, at, since, known, judge in repeats:
-        print(f"| {datetime.datetime.fromtimestamp(at / 1000, ZONE):%H:%M:%S} | {name} | {since:.0f} | {known} | {judge} |")
+    print("\n| when | subject | minutes since | on its page | its judge | asked for by |\n|---|---|---:|---|---|---|")
+    for name, at, since, known, judge, who in repeats:
+        print(f"| {datetime.datetime.fromtimestamp(at / 1000, ZONE):%H:%M:%S} | {name} | {since:.0f} | {known} | {judge} | {who} |")
     pages_, judged = collections.Counter(one[3] for one in repeats), collections.Counter(one[4] for one in repeats)
     print("\non its page: " + " · ".join(f"{name} {pages_[name]}" for name in PAGE) + "\nits judge: " + " · ".join(f"{name} {judged[name]}" for name in JUDGE))
+    print("asked for by: " + " · ".join(f"{who} {n}" for who, n in collections.Counter(one[5] for one in repeats).most_common()))
     known = len(repeats) - pages_[NO_PAGE]
     if known < 10:
         return print("\nfewer than ten repeats with a page: too few to say, read one by one")
@@ -114,11 +121,13 @@ def test():
             for name, text in (("s-2", 'You said: "It\'s a bit dusty in here."'), ("s-3", "The air has more dust than an hour ago."), ("s-6", "Somebody types.")):
                 file.write(json.dumps({"by": "stream", "what": "asked", "id": name, "at_ms": 1, "facts": {"round": 1}, "words": {"messages": [{"role": "system", "content": "Speak of dust once."}, {"role": "user", "content": text}]}}) + "\n")
         given = pages(folder, {step(one[2]) for one in said})
-    repeats, often = count(said, given, SUBJECTS)
+    by = wishers([(0, "act/request", {"id": "s-2-1", "from": "thought"}), (0, "act/request", {"id": "s-3-1", "from": "skill"})])
+    repeats, often = count(said, given, SUBJECTS, by)
+    assert [one[5] for one in repeats] == ["thought", "skill", "no ask on the bus"], repeats
     assert [(one[0], round(one[2]), one[3], one[4]) for one in repeats] == [("dust", 5, WORDS, KNEW_OPEN), ("dust", 15, SUBJECT, NOT), ("dust", 20, NOTHING, NOT)], repeats
     assert often == {"dust": 4, "somebody looks tired": 1}, often
     tell(repeats, often, len(said))
-    tell([("dust", 0, 1, WORDS, KNEW)] * 4 + [("dust", 0, 1, NOTHING, NOT)] * 8, often, 12)
+    tell([("dust", 0, 1, WORDS, KNEW, "thought")] * 4 + [("dust", 0, 1, NOTHING, NOT, "thought")] * 8, often, 12)
     print("ok")
 
 
@@ -136,10 +145,11 @@ def main():
         return test()
     ms = lambda clock: int(datetime.datetime.fromisoformat(f"{given.day}T{clock}").replace(tzinfo=ZONE).timestamp() * 1000)
     begin, end = ms(given.begin), ms(given.to)
-    real_talk.WANTED = ("voice/line", "mind/decision")
-    said = remarks([row for name in given.bus for row in real_talk.rows(name) if begin <= row[0] < end])
+    real_talk.WANTED = ("voice/line", "mind/decision", "act/request")
+    heard = [row for name in given.bus for row in real_talk.rows(name) if begin <= row[0] < end]
+    said = remarks(heard)
     subjects = {**SUBJECTS, **dict(one.split("=", 1) for one in given.subject)}
-    return tell(*count(said, pages(given.record, {step(one[2]) for one in said} | {one[2] for one in said}), subjects), len(said))
+    return tell(*count(said, pages(given.record, {step(one[2]) for one in said} | {one[2] for one in said}), subjects, wishers(heard)), len(said))
 
 
 if __name__ == "__main__":
