@@ -25,7 +25,7 @@ import tempfile
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 WANTED = ("act/request", "act/progress", "thought/step")
 UNSEEN = {"feel", "note", "web_search", "task", "remember"}
-LATELY_MS = 600_000
+LATELY_MS, HOLE_MS = 600_000, 60_000
 
 
 def rows(name):
@@ -45,9 +45,11 @@ def rows(name):
 
 
 def deeds(told):
-    asked, began, steps, first, last = {}, {}, {}, None, None
-    for at, topic, body in told:
-        first, last = at if first is None else min(first, at), at if last is None else max(last, at)
+    asked, began, steps, long, before = {}, {}, {}, 0, None
+    for at, topic, body in sorted(told, key=lambda one: one[0]):
+        # A minute without a thought or an act is a lamp without power (29 Dec, 10:04 to 10:11), and no time in which it did nothing.
+        long += at - before if before is not None and at - before < HOLE_MS else 0
+        before = at
         if topic == "thought/step":
             steps[body.get("id")] = body.get("answers") or {}
         elif topic == "act/request":
@@ -62,7 +64,7 @@ def deeds(told):
             step = steps.get(cause) or {}
             out.append({"at": began[name], "kind": "a skill" if "-fits-" in name else "says" if kind == "talk" else kind, "what": what, "seeing": step.get("seeing", ""), "thought": step.get("thought", "")})
     out.sort(key=lambda one: one["at"])
-    return out, len(asked), (last - first) / 3_600_000 if first is not None else 0
+    return out, len(asked), long / 3_600_000
 
 
 def clock(at):
@@ -101,6 +103,7 @@ def test():
         with open(os.path.join(folder, "bus.jsonl"), "w") as file:
             file.write("\n".join(json.dumps({"t": topic, "at": at, "b": body}) for at, topic, body in told))
         done, again = tell(list(rows(folder)), True)
+    assert abs(deeds(told)[2] * 3_600_000 - 95_100) < 1, deeds(told)[2]
     assert [(one["kind"], one["what"]) for one in done] == [("body", "look_left"), ("body", "look_left"), ("a skill", "stretch-hint")] and again["body"] == 1 and done[0]["seeing"] == "a red cup", done
     print("ok")
 
