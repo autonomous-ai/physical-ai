@@ -1,0 +1,16 @@
+{'body/joint_states': 185874, 'body/gaze_command': 31832, 'attention/focus': 15535, 'mind/state': 16340}
+
+To the right in the picture is more of the base's degrees, as the body has it.
+
+| in 4.1 hours | times | an hour |
+|---|---:|---:|
+| looks | 1107 | 268 |
+| let go | 284 | 69 |
+| let go of, and a look again within 3 s | 104 | 25 |
+| a look more under the same name | 952 | 231 |
+| elsewhere in the room, under the same name | 76 | 18 |
+| a look more under a new name | 77 | 19 |
+| elsewhere in the room, under a new name | 44 | 11 |
+| turns of the base | 354 | 86 |
+
+- one thing under one name lies in another direction of the room at 76 of 952 looks more · bar 1 in 20: **missed**

@@ -1,0 +1,15 @@
+1207 whole readings: read 307, given up 900 ; second tries 0
+of those read: the middle 1.29 s, nine in ten 2.18 s, the longest 8.07 s
+
+| mean s | readings | connected | sent | answered | read |
+|---|---:|---:|---:|---:|---:|
+| under 1.2 s | 127 | 0.08 | 0.01 | 0.85 | 0.00 |
+| 1.2 s and more | 180 | 0.14 | 0.08 | 1.56 | 0.00 |
+the largest part of the 180 slow ones: {'answered': 178, 'connected': 2} ; second tries among them 0
+
+| the line is | readings | in all, s: the middle | nine in ten | given up or not read |
+|---|---:|---:|---:|---:|
+| under 3 s | 131 | 1.14 | 1.53 | 133 |
+| 3 to 6 s | 67 | 1.26 | 1.88 | 141 |
+| 6 to 12 s | 47 | 1.40 | 1.99 | 174 |
+| 12 s and more | 62 | 2.03 | 3.07 | 452 |
