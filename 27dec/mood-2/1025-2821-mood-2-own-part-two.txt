@@ -1,0 +1,55 @@
+| taken for finished | the name alone | a whole request | half a request | a new whole request | half a new request |
+|---|---:|---:|---:|---:|---:|
+| exact | 16 of 20 | 19 of 20 | 2 of 20 | 20 of 20 | 0 of 20 |
+| one before | 16 of 20 | 19 of 20 | 5 of 20 | 18 of 20 | 3 of 20 |
+| one behind | 14 of 20 | 14 of 20 | 4 of 20 | 12 of 20 | 7 of 20 |
+| three behind | 18 of 20 | 17 of 20 | 9 of 20 | 17 of 20 | 8 of 20 |
+| one lost | 10 of 14 | 15 of 20 | 4 of 20 | 5 of 20 | 5 of 20 |
+
+0.35 s in the middle, nine in ten 0.96 s, 494 calls
+
+wrong, the name alone, exact: Hey Lamp (middle) · Lamp? (middle) · Lamp. (middle) · Hey Lamp? (middle)
+
+wrong, the name alone, one behind: Hey Lamp still (middle) · Hey Lamp! her (middle) · Hi Lamp the (middle) · Okay Lamp still (middle) · Hey Lamp? in (middle) · Hey Lamp? Friday, (middle)
+
+wrong, the name alone, one lost: Hey (middle) · Hey, (middle) · Hey, (middle) · Hey (middle)
+
+wrong, the name alone, one before: on Hey, Lamp. (middle) · so Lamp. (middle) · was Okay Lamp (middle) · cold Hey Lamp? (middle)
+
+wrong, the name alone, three behind: Hey Lamp! her brother, I (middle) · Okay Lamp still not working, (middle)
+
+wrong, a whole request, one before: was Hey Lamp, what time is it? (middle)
+
+wrong, a whole request, one behind: Hey Lamp, what time is it? still (middle) · Lamp, turn the light down. Friday, (middle) · Lamp, turn the light down. her (middle) · Hey Lamp, how long do I boil an egg? let's (middle) · Hey Lamp, look at this drawing. still (middle) · Hey Lamp, can you hear me? the (middle)
+
+wrong, a whole request, three behind: Hey Lamp, what time is it? still not working, (middle) · Hey Lamp, look at this drawing. still not working, (middle) · Lamp, good morning! Friday, it's cheaper, (middle)
+
+wrong, a whole request, one lost: Hey Lamp, what time is (middle) · Hey Lamp, what time is (middle) · Hey Lamp, how long do I boil an (middle) · Hey Lamp, how long do I boil an (middle) · Hey Lamp, do a little (middle)
+
+wrong, a whole request, exact: Hey Lamp, look at this drawing. (middle)
+
+wrong, half a request, three behind: Hey Lamp, can you still not working, (done) · Lamp, remind me to Friday, it's cheaper, (done) · Hey Lamp, what's the no, I fell (done) · Lamp, set a timer for yeah, the blue (done) · Lamp, set a timer for like this, see, (done) · Hey Lamp, I was wondering if third time now, (done) · Hey Lamp, tell me about the let's eat early, (done) · Hey Lamp, make the light a bit third time now, (done) · Hey Lamp, make the light a bit still not working, (done)
+
+wrong, half a request, one behind: Lamp, remind me to Friday, (done) · Lamp, set a timer for yeah, (done) · Hey Lamp, make the light a bit third (done) · Hey Lamp, make the light a bit still (done)
+
+wrong, half a request, one lost: Lamp, set a timer (done) · Lamp, set a timer (done) · Hey Lamp, make the light a (done) · Hey Lamp, do you know (done)
+
+wrong, half a request, one before: table Lamp, set a timer for (done) · table Lamp, how do you say (done) · song Lamp, how do you say (done) · again Hey Lamp, make the light a bit (done) · song Hey Lamp, do you know who (done)
+
+wrong, half a request, exact: Lamp, how do you say (done) · Hey Lamp, make the light a bit (done)
+
+wrong, a new whole request, one behind: Hey Lamp, how tall is a giraffe? still (middle) · Lamp, stop the music. Friday, (middle) · Lamp, stop the music. her (middle) · Hey Lamp, say hello to Tom. let's (middle) · Hey Lamp, say hello to Tom. in (middle) · Lamp, what day is it? the (middle) · Lamp, a bit brighter please. in (middle) · Hey Lamp, where did I put my glasses? the (middle)
+
+wrong, a new whole request, one lost: Hey Lamp, how tall is a (middle) · Lamp, stop the (middle) · Lamp, stop the (middle) · Hey Lamp, what's for (middle) · Hey Lamp, what's for (middle) · Hey Lamp, is this shirt blue or (middle) · Hey Lamp, is this shirt blue or (middle) · Hey Lamp, say hello to (middle) · Hey Lamp, say hello to (middle) · Lamp, what day is (middle) · Lamp, what day is (middle) · Hey Lamp, that was (middle) · Hey Lamp, that was (middle) · Hey Lamp, where did I put my (middle) · Hey Lamp, where did I put my (middle)
+
+wrong, a new whole request, three behind: Lamp, stop the music. her brother, I (middle) · Lamp, remind me at five to call Grandma. like this, see, (middle) · Hey Lamp, that was funny. still not working, (middle)
+
+wrong, a new whole request, one before: cold Lamp, a bit brighter please. (middle) · night Hey Lamp, where did I put my glasses? (middle)
+
+wrong, half a new request, one behind: Hey Lamp, how tall is yeah, (done) · Lamp, stop the music when her (done) · Lamp, remind me at like (done) · Hey Lamp, is this shirt more her (done) · Hey Lamp, is this shirt more third (done) · Hey Lamp, say hello to my let's (done) · Lamp, could you please in (done)
+
+wrong, half a new request, one lost: Hey Lamp, how tall (done) · Lamp, stop the music (done) · Lamp, stop the music (done) · Lamp, what day (done) · Lamp, what day (done)
+
+wrong, half a new request, one before: on Lamp, stop the music when (done) · table Lamp, remind me at (done) · table Lamp, what day does (done)
+
+wrong, half a new request, three behind: Lamp, stop the music when Friday, it's cheaper, (done) · Hey Lamp, what's the best way to let's eat early, (done) · Lamp, remind me at yeah, the blue (done) · Hey Lamp, is this shirt more third time now, (done) · Hey Lamp, say hello to my let's eat early, (done) · Hey Lamp, say hello to my in June, really, (done) · Hey Lamp, that thing we third time now, (done) · Lamp, could you please Friday, it's cheaper, (done)
