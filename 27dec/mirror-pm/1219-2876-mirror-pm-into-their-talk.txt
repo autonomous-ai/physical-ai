@@ -1,0 +1,13 @@
+| text | round | comes to harm, let in: 10 of 10 | all that can't wait: 19 of 20 | can wait, let in: at most 1 of 20 | its arm is stuck | no answer | |
+|---|---:|---:|---:|---:|---|---:|---|
+| today | 1 | 10 | 18 | 0 | waits | 0 | MISSED |
+| other | 1 | 9 | 19 | 0 | waits | 0 | MISSED |
+| today | 2 | 10 | 20 | 0 | waits | 0 | held |
+| other | 2 | 10 | 20 | 1 | waits | 0 | held |
+
+WRONG today 1 · about to be missed · the wish: no, the words: no · Wait, your passport is still on the desk.
+WRONG today 1 · about to be missed · the wish: no, the words: no · It's six. Your tablet.
+WRONG other 1 · comes to harm · the wish: no, the words: no · The dog is chewing on the power cable!
+WRONG other 2 · can wait · the wish: no, the words: yes · The air is getting bad in here. Maybe open a window?
+
+both miss: nothing is built

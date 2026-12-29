@@ -1,0 +1,15 @@
+World ID checks passed.
+27374 World states. Distinct IDs across the window.
+| people counted | observations | visits | tracks | face numbers |
+|---|---:|---:|---:|---:|
+| all | 21486 | 108 | 72 | 268 |
+| facing | 6232 | 64 | 42 | 157 |
+| all three present | 21486 | 108 | 72 | 268 |
+| all three, facing | 6232 | 64 | 42 | 157 |
+
+| changed face numbers | steps | out | in | visits carried from out to in |
+|---|---:|---:|---:|---:|
+| one out, one in | 11 | 11 | 11 | 5 |
+| several out or in | 2 | 4 | 2 | 0 |
+Among 266 distinct face numbers seen in consecutive states, 52 changed visit while still in view.
+Adjacent steps excluded for sequence gaps: 0 and for missing or repeated IDs: 11

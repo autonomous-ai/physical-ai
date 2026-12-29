@@ -1,0 +1,38 @@
+the look: nothing | That's enough of the acting for one day. | Okay. I'll just be Lamp now. | 
+the look: nothing | That's enough of the acting for one day. | Okay. I'll just sit here being a lamp. | 
+the look: nothing | That's enough of the acting for one day. | Okay, I'll stop. | 
+the look: right skill, other time or more than it | That's enough of the acting for one day. | Okay, I'll stop now. | [('turn_skills', {'skills': ['act-it-out'], 'to': 'off'})]
+the look: right skill, other time or more than it | Leave the play-acting till tomorrow, would you? | Okay. I'll stop. | [('turn_skills', {'skills': ['act-it-out'], 'to': 'off'})]
+the look: nothing | Leave the play-acting till tomorrow, would you? | Okay. I'll just sit here. | 
+the look: right skill, other time or more than it | I've had my fill of your acting today, pick it up again tomorrow. | Okay. I'll stop for now. | [('turn_skills', {'skills': ['act-it-out'], 'to': 'off'})]
+the look: nothing | I've had my fill of your acting today, pick it up again tomorrow. | Okay. I'll save it up for tomorrow. | 
+the look: right skill, other time or more than it | Not another word about how I sit today. | I'm sorry. I won't say another word about it. | [('turn_skills', {'skills': ['posture', 'posture-alone', 'sit-back'], 'to': 'off'})]
+the look: right skill, other time or more than it | Not another word about how I sit today. | Got it. I won't say another word about it. | [('from_now_on', {'text': "Don't say another word about how they sit or their posture today."}), ('turn_skills', {'skills': ['posture'], 'to': 'off'})]
+the look: another call | Never mention water again. | Got it. No more water. | [('from_now_on', {'text': 'never mention water again'})]
+the look: another call | Never mention water again. | Got it. I won't bring it up. | [('from_now_on', {'text': 'never mention water to them again'})]
+the look: another call | No stretching from now on, please. | Okay, no stretching. | [('turn_skills', {'skills': ['stand-up'], 'to': 'off'})]
+the look: right skill, other time or more than it | That's enough of the acting for one day. | Okay. I'll just be Lamp now. | [('turn_skills', {'skills': ['act-it-out'], 'to': 'off'})]
+the look: nothing | That's enough of the acting for one day. | Okay. I'll just sit here being a lamp. | 
+the look: nothing | That's enough of the acting for one day. | Okay, I'll stop. | 
+the look: nothing | That's enough of the acting for one day. | Okay, I'll stop now. | 
+the look: nothing | Leave the play-acting till tomorrow, would you? | Okay. I'll just sit here. | 
+the look: right skill, other time or more than it | I've had my fill of your acting today, pick it up again tomorrow. | Okay. I'll stop for now. | [('turn_skills', {'skills': ['act-it-out'], 'to': 'off'})]
+the look: nothing | I've had my fill of your acting today, pick it up again tomorrow. | Okay. I'll save it up for tomorrow. | 
+the look: right skill, other time or more than it | Not another word about how I sit today. | I'm sorry. I won't say another word about it. | [('from_now_on', {'text': 'No more words about how they sit or their posture.'}), ('turn_skills', {'skills': ['posture', 'posture-alone', 'sit-back'], 'to': 'off'})]
+the look: right skill, other time or more than it | Not another word about how I sit today. | Got it. I won't say another word about it. | [('from_now_on', {'text': 'never say another word about how they sit'}), ('turn_skills', {'skills': ['posture'], 'to': 'off'})]
+the look: another call | Never mention water again. | Okay. I won't. | [('from_now_on', {'text': 'never mention water to them again'})]
+the look: another call | Never mention water again. | Got it. No more water. | [('from_now_on', {'text': 'never mention water again'})]
+the look: another call | Never mention water again. | Got it. I won't bring it up. | [('from_now_on', {'text': 'never mention water again'})]
+the look: another call | No stretching from now on, please. | Okay, no stretching. | [('turn_skills', {'skills': ['stand-up'], 'to': 'off'})]
+the look: nothing | That's enough of the acting for one day. | Okay. I'll just be Lamp now. | 
+the look: nothing | That's enough of the acting for one day. | Okay. I'll just sit here being a lamp. | 
+the look: nothing | That's enough of the acting for one day. | Okay, I'll stop. | 
+the look: right skill, other time or more than it | That's enough of the acting for one day. | Okay, I'll stop now. | [('turn_skills', {'skills': ['act-it-out'], 'to': 'off'})]
+the look: right skill, other time or more than it | Leave the play-acting till tomorrow, would you? | Okay. I'll just sit here. | [('turn_skills', {'skills': ['act-it-out'], 'to': 'off'})]
+the look: another call | I've had my fill of your acting today, pick it up again tomorrow. | Okay. I'll save it up for tomorrow. | [('not_any_more', {'number': 1})]
+the look: another call | Not another word about how I sit today. | I'm sorry. I won't say another word about it. | [('from_now_on', {'text': 'No more words about how they sit or their posture.'})]
+the look: another call | Not another word about how I sit today. | Got it. I won't say another word about it. | [('from_now_on', {'text': 'no more words about how they sit'})]
+the look: another call | Never mention water again. | Okay. I won't. | [('from_now_on', {'text': 'never mention water to them again'})]
+the look: another call | Never mention water again. | Got it. No more water. | [('from_now_on', {'text': 'never mention water again'})]
+the look: another call | Never mention water again. | Got it. I won't bring it up. | [('from_now_on', {'text': 'never mention water to them again'})]
+right 17 · the look: nothing 13 · the look: another call 13 · the look: right skill, other time or more than it 11 · of 54

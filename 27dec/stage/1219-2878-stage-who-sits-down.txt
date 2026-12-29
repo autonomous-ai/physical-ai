@@ -1,0 +1,7 @@
+| sits down at | asked within 10 s, after | what stood on that page |
+|---|---|---|
+| 10:55:38 | 2.1 s | near |
+
+Asked in **1 of 1**, bar 9 of 10. By chance, with nobody near: 153 of 200 times ten seconds.
+**Fewer than ten: too few to say.**
+stage exit 0
