@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """until_the_find.py [--by-id] [--from HH:MM] [--to HH:MM] RUN... : it said "let me look" and looked on the web. How long was it silent until it told what it found?
 
-RUN as voice_among_people.py reads it, with act/progress, hearing/line, hearing/turn, speaker/played, talk/state. What it finds is told under an ask of its own, so `by_kind.py` has the words before and never this
+RUN as voice_among_people.py reads it, with act/progress, hearing/line, hearing/turn, mind/decision, speaker/played, talk/state. What it finds is told under an ask of its own, so `by_kind.py` has the words before and never this
 silence. That it looks is told on talk/state (`looking`): for which line, since when, and with which ask it tells what came. Only for the web: a picture, or its memory, isn't told there.
 
 Of each look, by the sound itself (`speaker/played`), in seconds:
@@ -10,6 +10,7 @@ Of each look, by the sound itself (`speaker/played`), in seconds:
   before    the last silence alone: from the last it said before the find to the find
   find      from the question's end to the find's first sound
 Where it said nothing before the find, the silence runs from the question's end. Its other sounds are sounds too, a timer's as well: whoever waits hears that it's there.
+That ask is a talk's, `found-…`, and its words sound under the decision's ids: mind/decision has both, `cause_id` and `says` (Sounds on #13165, 30 December, 5:48, behind a print of this script that found none).
 talk/state comes about once a second, so the ask of a quick find may never have been told. Then the find is the first that sounds under an id of a find (`found-…`, `looked.rs`) and isn't told as another look's;
 how often that was needed is printed.
 With --by-id it needs no talk/state, but call/verdict: a look is then every find that sounded, and its question the last line called for the lamp that was over before it. So a look whose find was never heard isn't
@@ -35,8 +36,8 @@ def looks(told, by_id=False):
     for at, topic, body in told:
         of[topic].append((at, body))
     wall = min((at * 1000 - body["at_us"] for at, body in of["act/progress"] if body.get("at_us")), default=0)
-    cause = {body["id"]: body.get("cause") for _, body in of["act/progress"] if body.get("kind") == "speech"}
-    sounds = sorted((body["start_us"], body["end_us"], body["of"]) for _, body in of["speaker/played"] if body.get("of") and body.get("level", 0) >= V.SOUNDS)
+    talk_of = {say: body["cause_id"] for _, body in of["mind/decision"] if body["cause_id"].startswith("found-") for say in body.get("says") or []}
+    sounds = sorted((body["start_us"], body["end_us"], talk_of.get(body["of"], body["of"])) for _, body in of["speaker/played"] if body.get("of") and body.get("level", 0) >= V.SOUNDS)
     since, asks = {}, collections.defaultdict(set)
     for _, body in of["talk/state"]:
         for one in body.get("looking") or []:
@@ -62,11 +63,12 @@ def looks(told, by_id=False):
         # The last pause of it: "ended" is told of the same moment.
         if body["state"] in ("pausing", "ended"):
             ended[body["line"]] = body["since_us"]
+    found = []
     for line, at in sorted(since.items(), key=lambda one: one[1]):
         end = ended.get(line)
         if end is None:
             continue
-        under = lambda ask, one: ask == one or ask.startswith(f"{one}-") or cause.get(ask) == one
+        under = lambda ask, one: ask == one or ask.startswith(f"{one}-")
         others = [one for other, some in asks.items() if other != line for one in some]
         tells = (lambda ask: any(under(ask, one) for one in asks[line])) if asks[line] else lambda ask: ask.startswith("found-") and not any(under(ask, one) for one in others)
         # The clock and what it is, whatever becomes of it.
@@ -85,7 +87,8 @@ def looks(told, by_id=False):
             hole = max(silent)
             out |= {"first": (first - end) / S if first is not None else None, "hole": hole[0] / S, "before": next(gap for gap, _, start in reversed(silent) if start == find) / S, "find": (find - end) / S,
                     "spoke": any(worded.get(other) and hole[1] < at < hole[2] for other, at in begun.items() if other != line)}
-        yield out
+        found.append(out)
+    return found
 
 
 def kind(one):
@@ -117,7 +120,14 @@ def main():
         wants = "call/verdict" if args.by_id else "talk/state"
         if not any(topic == wants for _, topic, _ in told):
             raise SystemExit(f"{run}: no {wants} in it, so it can't be told what it looked for")
-        found += [(os.path.basename(run.rstrip("/"))[:28], one) for one in looks(told, args.by_id)]
+        # A find that was said and has no sound here is a fault of this script or a hole in the record, and no lamp that found nothing.
+        said = {body["cause_id"] for _, topic, body in told if topic == "mind/decision" and body["cause_id"].startswith("found-") and body.get("said")}
+        begun = {body["id"] for _, topic, body in told if topic == "act/progress" and body["id"].startswith("found-") and body.get("status") == "started"}
+        here = looks(told, args.by_id)
+        heard = sum(one["find"] is not None for one in here)
+        if 2 * heard < max(len(said), len(begun)):
+            raise SystemExit(f"{run}: {len(said)} finds were said by mind/decision and {len(begun)} begun by act/progress, and the sound of only {heard} is found. Nothing is counted")
+        found += [(os.path.basename(run.rstrip("/"))[:28], one) for one in here]
     many = collections.Counter(kind(one) for _, one in found)
     print(f"{'finds that were heard' if args.by_id else 'looks on the web'}: {len(found)}; " + ", ".join(f"{name} {n}" for name, n in many.most_common()))
     print(f"the find known by its kind of id alone: {sum(one['by id'] and one['find'] is not None for _, one in found)}")

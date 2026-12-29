@@ -14,6 +14,13 @@ def load(name, file):
 U, D = load("find", "until_the_find.py"), load("day", "test_voice_among_people.py")
 
 
+def is_find(day, name, talk):
+    """As on a lamp: the talk is called `found-…`, and its words sound under the decision's own id."""
+    for row in day.rows:
+        if row["t"] == "mind/decision" and row["b"]["id"] == f"d-{name}":
+            row["b"] |= {"cause_id": talk, "says": [f"d-{name}-s1"], "said": True}
+
+
 def day(*before, find=14, build=lambda day: None, tells="found-9"):
     """They ask from 5 to 8 s. It sounds in each of `before`, and tells what it found from `find` on."""
     day = D.Day()
@@ -24,10 +31,7 @@ def day(*before, find=14, build=lambda day: None, tells="found-9"):
         day.lamp(f"b{n}", since, to, "secret look")
     if find:
         day.lamp("find", find, find + 2, "secret find")
-        for row in day.rows:
-            for key in ("of", "id"):
-                if row["b"].get(key) == "d-find-s1":
-                    row["b"][key] = "found-9-p1-s1"
+        is_find(day, "find", "found-9")
     build(day)
     return [(row["at"], row["t"], row["b"]) for row in day.rows]
 
@@ -64,10 +68,7 @@ class Find(unittest.TestCase):
         def more(day):
             day.somebody("aside", 8.2, 8.6, lamp=False)
             day.lamp("rest", 30, 32, "secret rest")
-            for row in day.rows:
-                for key in ("of", "id"):
-                    if row["b"].get(key) == "d-rest-s1":
-                        row["b"][key] = "found-10-p1-s1"
+            is_find(day, "rest", "found-10")
         for before in (((9, 12),), ((9, 9.4), (13, 13.5)), ((9, 10),)):
             told = day(*before, build=more)
             (state,), (ids,) = U.looks(told), U.looks([row for row in told if row[1] != "talk/state"], by_id=True)
@@ -84,6 +85,9 @@ class Find(unittest.TestCase):
         out = printed(day((9, 10)))
         self.assertNotIn("secret", out)
         self.assertIn("looks on the web: 1; over 3 s 1", out)
+        # Said, and its sound can't be found: no print that says "0".
+        with self.assertRaises(SystemExit):
+            printed([(at, topic, {**body, "says": []} if topic == "mind/decision" else body) for at, topic, body in day((9, 10))])
         with self.assertRaises(SystemExit):
             printed([row for row in day((9, 10)) if row[1] != "talk/state"])
 
