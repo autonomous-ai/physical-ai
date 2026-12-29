@@ -101,6 +101,18 @@ def why(bus, at):
     return "none of these", "", None, None
 
 
+def stood(bus, at):
+    """The line of the call a page at `at` stood on, with how long that line was told as called: from the first time to when it was taken back or settled; and how often it was told so."""
+    calls = [one for one in bus.verdicts if at - CALL_MS <= one[0] <= at and one[2]]
+    if not calls:
+        return {}
+    line = calls[-1][1]
+    its = [one for one in bus.verdicts if one[1] == line]
+    first = next(one[0] for one in its if one[2])
+    over = next((one[0] for one in its if one[0] > calls[-1][0] and (not one[2] or one[4])), None)
+    return {line: (None if over is None else (over - first) / 1000, sum(one[2] for one in its))}
+
+
 def had(bus, at):
     stood = newest(bus.facts, at)
     return set(stood[1]) if stood and at - stood[0] <= WORLD_MS else {"not recorded"}
@@ -122,14 +134,15 @@ def tell(mine, bus, shift):
             old.update(to=at, pages=old["pages"] + 1, back=back if back is not None else old["back"], facts=old["facts"] | had(bus, at + shift))
         else:
             times[cause] += 1
-            stretches.append({"from": at, "to": at, "pages": 1, "cause": cause, "by": by, "since": since, "back": back, "facts": had(bus, at + shift)})
+            stretches.append({"from": at, "to": at, "pages": 1, "cause": cause, "by": by, "since": since, "back": back, "facts": had(bus, at + shift), "calls": {}})
+        stretches[-1]["calls"] |= stood(bus, at + shift)
     print(f"{len(mine)} pages, {pages} with one of the two wrong, {both} with both.\n\n| what held it | pages | times |\n|---|---:|---:|")
     for cause in CAUSES:
         print(f"| {cause} | {count[cause]} | {times[cause]} |")
     some = lambda s: "" if s is None else f"{s:.0f} s"
-    print("\n| clock | pages | what held it | the world had | called by | since that call, first page | since it was taken back, last page |\n|---|---:|---|---|---|---:|---:|")
+    print("\n| clock | pages | what held it | the world had | called by | since that call, first page | since it was taken back, last page | lines called | each told as called for, and how often |\n|---|---:|---|---|---|---:|---:|---:|---|")
     for one in stretches:
-        print(f"| {clock(one['from'])} to {clock(one['to'])} | {one['pages']} | {one['cause']} | {', '.join(sorted(one['facts']))} | {one['by']} | {some(one['since'])} | {some(one['back'])} |")
+        print(f"| {clock(one['from'])} to {clock(one['to'])} | {one['pages']} | {one['cause']} | {', '.join(sorted(one['facts']))} | {one['by']} | {some(one['since'])} | {some(one['back'])} | {len(one['calls']) or ''} | {' · '.join(f"{some(long) or 'never over'}, {often}" for long, often in one['calls'].values())} |")
     if not bus.verdicts or not bus.voice or not bus.turn:
         print("\n**`call/verdict`, `voice/state` or `hearing/turn` isn't in these files. No count.**")
     return dict(count)
@@ -177,6 +190,9 @@ def test():
         assert got == {want: 2}, (how, got)
     # Somebody was with it: the page is right and isn't counted.
     assert tell([(t + 200_000, "r", page)], made(verdicts=[called, (210, "a", True, True)], voice=[listens]), 0) == {}
+    # One line called twice over 17 s, and a second one behind it: how long each stood.
+    bus = made(verdicts=[(180, "a", True, False), (190, "a", True, False), (197, "a", False, False), (199, "b", True, False), (210, "b", False, True)])
+    assert [stood(bus, t + s * 1000) for s in (150, 195, 200)] == [{}, {"a": (17, 2)}, {"b": (11, 1)}]
     # Two clocks: the bus runs 5 s ahead of the record.
     assert tell([(t + 191_000, "r", page)], made(verdicts=[called, no, final], voice=[listens]), 5_000) == {CAUSES[1]: 1}
     print("\nok")
