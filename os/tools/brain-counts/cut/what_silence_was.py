@@ -48,7 +48,9 @@ def question(first, words, asked, said, deed):
     ask = E.with_line(first, words)
     system = E.text_of(ask[0])
     assert system.count(DEEDS) == 1 and system.rindex("\n\n") < system.index(DEEDS), "the list of deeds isn't the last of it"
-    return [{**ask[0], "content": system + deed}, *ask[1:-1], {"role": "user", "content": asked}, {"role": "assistant", "content": said}, ask[-1]]
+    # The newest stands last: this one is older than what is there.
+    system = re.sub(re.escape(DEEDS) + r".*", lambda head: head[0] + deed, system, count=1)
+    return [{**ask[0], "content": system}, *ask[1:-1], {"role": "user", "content": asked}, {"role": "assistant", "content": said}, ask[-1]]
 
 
 def looks_back():
@@ -88,7 +90,7 @@ def test(first):
     each = list(jobs())
     assert collections.Counter(one[0] for one in each) == {"stop": 12, "forget": 12}
     asked = question(first, *each[0][1:])
-    assert [one["role"] for one in asked[-3:]] == ["user", "assistant", "user"] and asked[0]["content"].endswith('"text":"stretch"}, done') and "Stop." in E.text_of(asked[-1])
+    assert [one["role"] for one in asked[-3:]] == ["user", "assistant", "user"] and re.search(DEEDS + r".*\n- 10 s ago.*stretch\"}, done\n- 6 s ago.*\n- 1 s ago.*$", asked[0]["content"]) and "Stop." in E.text_of(asked[-1])
     offered = {tool["function"]["name"] for tool in first["tools"]}
     assert TAKES <= offered and any("[quiet]" in tool["function"]["description"] for tool in first["tools"] if tool["function"]["name"] == "stop")
     assert [kind_of(*one) for one in (("[quiet]", []), ("", []), ("Okay.", []), ("", [["stop", {}]]), ("[nod]", []))] == ["chosen", "nothing", "words", "a call", "a mark alone"]
