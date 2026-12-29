@@ -129,7 +129,7 @@ completed. No existing test is migrated by this constructor seam.
 
 One datagram: a line of JSON, a line end, then the payload's bytes untouched.
 
-    {"topic":"body/joint_states","kind":"latest","enc":"json","type":"pai_msgs/JointState","source":"body","boot":"9f3a6c1e04b7d25a","seq":412,"at_us":98123456,"at_unix_ms":1791878400123,"expires_ms":500}
+    {"topic":"body/joint_states","kind":"latest","enc":"json","type":"pai_msgs/JointState","source":"body","boot":"9f3a6c1e04b7d25a","seq":412,"at_us":98123456,"at_unix_ms":1791878400123,"expires_ms":1000}
     {"name":["yaw"],"position":[0.12]}
 
 `enc` says how to read the payload: `json`, `none` (there is none), or
@@ -151,7 +151,43 @@ with none, or a read that failed), says no `clock`. A build from before `clock` 
 does any field it does not know, and reads the rest as before; a header
 without it reads to a new build as one with no clock. Controls' state
 publisher says it whenever Controls' stamp clock is this boot's (queue
-#3997, C). The `kind` is one of two:
+#3997, C).
+
+### Whose time `at_us` is
+
+Its writer's own. Most programs of the brain give the lamp's monotonic clock
+(`pai_bus::monotonic_us`) without saying `clock`. **Six count from their own
+start,** so what they said a moment ago looks long past beside anybody else's
+time:
+
+| Writer | What |
+|---|---|
+| `pai-body` | `body/joint_states`, `body/limits`, `body/hand`, `body/gesture`, its motors and its report. Its ends on `act/progress` go by the lamp's clock |
+| `pai-air` | `air/state` and its report |
+| `pai-health` | `board/state`, `robot/online` and its report. `robot/health` and `board/heat` go by the lamp's clock |
+| `pai-keeper`, `pai-settings`, `pai-selftest` | their own reports |
+
+`pai-ears` does so too, but only without its privacy switch.
+
+**Before a reader holds an `at_us` against its own `now`, or against another
+program's, look in the writer's code who stamps it.** On 30 December 2026 a wait
+in `pai-thought` would never have come about on a lamp for this (contract
+0.558); three readers and every test had passed it (#13165).
+
+- **What all writers share is `at_unix_ms`.** On the reader's clock a message was
+  said at `now_us` less how long ago that is by the wall clock, both clocks read
+  at once: `pai_thought::turning::said_at_us`, `pai_world::read` for `air/state`.
+  Or it is taken as it comes in, as `pai-world` takes the body's.
+- **A test gives writer and reader two clocks,** some 20 s apart. With one clock
+  for both it is green whatever the reader does.
+- **On a scene** (the virtual lamp) `expires_ms` runs by the scene's clock: at ten
+  times life a second of it is a tenth of a second. A topic can have two writers
+  there, the real program and the scene; the scene's names the scene's clock in
+  `clock`.
+- **How long a value lasts is in each header,** and not on this page: the example
+  above is one message.
+
+The `kind` is one of two:
 
 - `latest`: a value that replaces the one before it (where the joints are).
   The publisher sends it, then puts the same bytes in `latest`, written
@@ -461,7 +497,7 @@ topic, F2 of #10152's plan) that this one does not provide.
 | `gate/senses` | `pai-gate.service` as `pai` | pai-eyes (`eyes_permit`, `crates/eyes/src/permit.rs`), whose camera it opens and shuts; pai-thought (`thought`, `crates/thought/src/glimpse.rs`): no picture goes to the model without it; pai-world (`world`) |
 | `seen/opt_in` | `pai-seen.service` as `pai` | pai-eyes (`eyes_visits`, `crates/eyes/src/visits.rs`) |
 | `consent/state` | `pai-setup-settings.service` as root | pai-eyes (`eyes_consent`), pai-ears (`ears_consent`), pai-seen (`seen_consent`), pai-skills (`skills_consent`) and pai-cloud (`cloud_consent`, with `PAI_SEEN_MORE_DOINGS=on`, #10709), each through `pai_msgs::ConsentFollow` |
-| `body/gaze_command` | pai-attention (the head's aim, after each look), pai-skills (a skill's `look_at`, #10709) or pai-bridge services as `pai` | pai-body (`crates/body/src/targets.rs`); pai-thought, from pai-attention alone (`crates/thought/src/turning.rs`) |
+| `body/gaze_command` | pai-attention (the head's aim, after each look) or pai-bridge services as `pai`. A skill's look is asked of pai-act | pai-body (`crates/body/src/targets.rs`); pai-thought, from pai-attention alone (`crates/thought/src/turning.rs`) |
 | `body/mood_command` | pai-voice as `root`, pai-skills or pai-bridge as `pai` | pai-body (`crates/body/src/targets.rs`) |
 | `body/request` | declared `pai_msgs/BodyRequest`, an event (`pai_msgs::body_command::request`, listed by `declaration_of`), the mood socket's JSON; not checked at the bus: pai-body judges each sender itself ([below](#who-sent-a-message-bussubscribe_passing_callers)) by unit and user, as on its mood socket ([body.md](body.md), "Who may ask"). pai-skills as `pai` is its one publisher: a skill's gestures, moves and held moods, on a lamp (#10709, C8), on the mood socket while pai-body's own subscriber (`pai_body`) is not on the topic; pai-voice, pai-control and pai-bridge may send and send none on it yet | pai-body (`crates/body/src/bin/pai-body/intake.rs`, `senders.rs`) |
 | `humans/hands/wanted` | `pai-control.service` as `pai` | pai-eyes (`eyes_hands`, `crates/eyes/src/hands_look.rs`): no other process can make the eyes look for hands with nobody near; a standing "wanted" is said again every 10 s, so eyes that start later learn it within that |
