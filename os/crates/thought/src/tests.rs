@@ -14685,8 +14685,17 @@ const TURNS_NOTHING: [&str; 2] = [
 /// seconds its thoughts began.
 async fn began_behind(
     first: &'static str,
-    mut at_s: impl FnMut(u64, &mut Stream) -> (Fresh, View),
+    at_s: impl FnMut(u64, &mut Stream) -> (Fresh, View),
 ) -> Vec<u64> {
+    let thoughts = thoughts_behind(first, at_s).await;
+    thoughts.into_iter().map(|(s, _)| s).collect()
+}
+
+/// The same, each with the moment it was told.
+async fn thoughts_behind(
+    first: &'static str,
+    mut at_s: impl FnMut(u64, &mut Stream) -> (Fresh, View),
+) -> Vec<(u64, String)> {
     let mut turns = vec![Turn::says(&[first])];
     turns.extend((0..12).map(|_| Turn::says(&[ONLY_SEES])));
     let model = Scripted::new(turns);
@@ -14707,8 +14716,8 @@ async fn began_behind(
             .any(|out| matches!(out, Out::Step(step, _) if !step.actions.is_empty()));
         assert_eq!(looks, s == 2, "{out:?}");
         let_pass(20).await;
-        if model.asked().len() > before {
-            began.push(s);
+        if let Some(asked) = model.asked().get(before) {
+            began.push((s, asked.words.clone()));
         }
     }
     began
@@ -14772,6 +14781,31 @@ async fn behind_its_own_look_it_waits_for_the_first_picture_from_after_its_end()
             );
         }
     }
+}
+
+/// It lies down, and thinks on once it lies, as somebody who knows it: of the eight times it got up by its own wish on the evening of 29 December and
+/// in the night behind it six came 4 to 7 s after it had begun to lie down, out of the next thought, which wished a small gesture (Light on #13165).
+#[tokio::test]
+async fn it_lies_before_it_thinks_on() {
+    let thoughts = thoughts_behind("seeing: a desk\nactions:\n- act: fold", |s, _| {
+        let fresh = seen_by(s);
+        let fresh = match s {
+            7 => look_ended(fresh, 6_500_000, "did"),
+            _ => fresh,
+        };
+        let (stand, share) = match s {
+            ..=2 => ("standing", 100),
+            3..=6 => ("folding", 100 - 15 * s),
+            _ => ("folded", 0),
+        };
+        let world = json!({"self": {"posture": {"stand": stand, "share": share}}});
+        let now = pai_mind::now::Now::of(&world);
+        (fresh, View { now, ..awake() })
+    })
+    .await;
+    let (begins, told) = &thoughts[1];
+    assert_eq!(*begins, 7, "{thoughts:?}");
+    assert!(told.contains("Your body: folded, 0% up"), "{told}");
 }
 
 /// Whatever happens under the turn begins the next thought at once, as ever. The one behind that is the clock's and waits.
