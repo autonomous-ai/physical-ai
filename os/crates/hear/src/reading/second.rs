@@ -118,13 +118,13 @@ impl Second {
         self.live.is_none() || self.words.none_in(spoke)
     }
 
-    /// Whose reading the line is: what the `first` had, in `language` and so sure of it, or this one's. `write` puts the lamp's name
-    /// where the sound has it. In which language it is, is told only where both were read.
     /// What this one has of the line.
     pub(crate) fn words(&self) -> &Words {
         &self.words
     }
 
+    /// Whose reading the line is: what the `first` had, in `language` and so sure of it, or this one's. `write` puts the lamp's name
+    /// where the sound has it. In which language it is, is told only where both were read.
     pub fn surer(
         &self,
         first: Read,
