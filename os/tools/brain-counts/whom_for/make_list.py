@@ -1,8 +1,10 @@
 """Whom is a line for? The list for the lamp (night-run.py's form), seven kinds, 50 cases, about 25 minutes. No case leaves anything set.
 
     make_list.py > lamp-list.json      others-28.json are its cases for somebody else, lamps-22.json those for the lamp
+    make_list.py begins > begins-20.json
 """
 import json
+import sys
 
 A, B, C, D = "Samantha", "Daniel", "Karen", "Moira"
 TAKEN, LET_GO = "taken", "let go"
@@ -12,7 +14,7 @@ cases = []
 def case(kind, want, say, voices, **more):
     n = 1 + sum(one["kind"] == kind for one in cases)
     cases.append({"id": "whom-%s-%02d" % (kind.replace(" ", "-"), n), "row": "Whom it's for", "kind": kind, "want": want, "say": say, "voices": voices,
-                  "max": 30, "quiet": 2, "begin": 10, **more})
+                  **{"max": 30, "quiet": 2, "begin": 10, **more}})
 
 
 # It has just answered, and they go on without its name.
@@ -100,7 +102,28 @@ for i, say in enumerate([
 ]):
     case("about a lamp", LET_GO, [[0.3, say[0]], [0.6, say[1]]], [[A, B], [C, D], [B, A]][i % 3], rest=True)
 
+def begins():
+    """They begin a talk without its name (`begins-20.json`): ten out of silence, ten half a minute after two others have talked."""
+    alone = ["I'm a little nervous about tomorrow.", "Did you miss me?", "I had the strangest dream last night.", "What are you looking at?", "Oh no, I dropped my cup.",
+             "How far is it to the moon?", "I got the job!", "My back is killing me.", "Do you know any jokes?", "I'm off to bed."]
+    behind = ["Finally finished that report.", "You've been quiet today.", "Hello there, little one.", "It's my birthday tomorrow.", "What day is it?",
+              "I'm so tired of this rain.", "I think I'll have soup tonight.", "What's the opposite of sour?", "I can't stop yawning.", "I like your light."]
+    others = [("Is the big room free?", "From two o'clock, I think."), ("Did the parcel come?", "Yes, it's on the shelf.")]
+    voices, them = [A, B, C, D], [(B, C), (D, A), (A, B), (C, D)]
+    for i, words in enumerate(alone):
+        yield "begins out of silence", [[0.3, words]], [voices[i % 4]], 16
+    for i, words in enumerate(behind):
+        one, two = others[i % 2]
+        yield "begins behind others", [[0.3, one], [0.6, two], [25, words]], [*them[i % 4], next(v for v in voices if v not in them[i % 4])], 30
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["begins"]:
+    cases.clear()
+    for kind, say, voices, most in begins():
+        case(kind, TAKEN, say, voices, rest=True, max=most)
+
+
 # The kinds in turn, so that a list cut short still says something of each.
 kinds = list(dict.fromkeys(one["kind"] for one in cases))
 turns = [[one for one in cases if one["kind"] == kind] for kind in kinds]
-print(json.dumps([turn[n] for n in range(8) for turn in turns if n < len(turn)], indent=1))
+print(json.dumps([turn[n] for n in range(max(map(len, turns))) for turn in turns if n < len(turn)], indent=1))
