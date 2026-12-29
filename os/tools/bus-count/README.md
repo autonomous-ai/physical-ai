@@ -24,3 +24,5 @@ every program waits for, so an age here is never better than a lamp's own. It as
 memory: with every file opened and closed asked about too, 42,000 calls a second, all programs stood still together for up to 120 ms, and that
 read as `pai-world` being late (25 Dec). Which connection is whose isn't asked: a reader that took a message was sent it, and what the other
 sends returned is said of the readers that didn't. With two such readers at once it can name the one for the other.
+
+The virtual plays behind the MEMORY rows `memory/recall`, `/people`, `/week` and `/today` (25 Dec, head `578b828612`) are kept in `plays-51860549590/`: the artifacts counts-0 to counts-7 of CI run 51860549590 (lampOS bus count, `bus/count-19`), as `gh run download` gave them on 29 Dec; ages and counts only, no words.
