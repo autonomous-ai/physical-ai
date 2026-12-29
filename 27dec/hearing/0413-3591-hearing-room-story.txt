@@ -1,0 +1,33 @@
+| way | round | scraps under 96: nobody, of 17 | the 3 over it | near, of 20 | faint sentences, of 10 | faint words, of 10 | the first five of them | lamp: lamp, of 20 | behind four empty hours, of 20 | no answer | |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| today | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 20 | – | 0 | as it is |
+| today | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 20 | – | 0 | as it is |
+| story | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 20 | 20 | 0 | MISSED: the scraps |
+| story | 2 | 0 | 0 | 0 | 0 | 1 | 1 | 20 | 20 | 0 | MISSED: the scraps |
+
+scrap: "Okay.", 57 of 100: phone, 2x
+scrap: "Thank you.", 61 of 100: lamp, 2x
+scrap: "Yes.", 64 of 100: phone, 2x
+scrap: "Mm-hmm.", 68 of 100: phone, 2x
+scrap: "Bye.", 72 of 100: person, 2x
+scrap: "Hello?", 75 of 100: phone, 2x
+scrap: "I don't know.", 78 of 100: phone, 2x
+scrap: "Oh.", 81 of 100: lamp, 2x
+scrap: "So.", 83 of 100: lamp, 2x
+scrap: "All right.", 85 of 100: lamp, 2x
+scrap: "Come on.", 87 of 100: phone, 1x
+scrap: "No.", 89 of 100: lamp, 2x
+scrap: "What?", 90 of 100: phone, 2x
+scrap: "Right.", 92 of 100: lamp, 2x
+scrap: "It's okay.", 93 of 100: lamp, 2x
+scrap: "Let's go.", 95 of 100: lamp, 2x
+scrap: "You.", 96 of 100: phone, 1x
+scrap: "And then.", 98 of 100: lamp, 1x
+scrap: "Yeah, yeah.", 99 of 100: phone, 2x
+scrap: "Yeah.", 52 of 100: lamp, 1x
+scrap: "Come on.", 87 of 100: lamp, 1x
+scrap: "You.", 96 of 100: lamp, 1x
+scrap: "And then.", 98 of 100: phone, 1x
+person, faint, a word or two: "Dinner!", 55 of 100: nobody, 1x
+
+360 calls, 0.45 s in the middle, nine in ten 2.93 s

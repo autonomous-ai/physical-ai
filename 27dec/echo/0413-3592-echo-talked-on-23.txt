@@ -1,0 +1,27 @@
+lines for the lamp that it talked on over: 6
+  "not for you": 4, to be named to its owner
+  "no word": 2
+
+t1229g-far  20:16:30  they spoke for 2.5 s: "not for you" at 1.82
+  it sounded 0.00 to 0.24, 1.82 to 3.31
+  told 0.08 speaking, 0.64 pausing, 0.96 resumed, with words, 1.16 pausing, with words, 1.80 so far for others, 1.82 pausing, with words, 2.46 ended, 2.70 ended, with words, 2.75 judged not for it, 3.29 judged for it
+
+t1229g-its-story20  19:55:23  they spoke for 2.4 s: "not for you" at 1.71
+  it sounded 0.00 to 0.22, 1.71 to 2.70
+  told 0.06 speaking, 0.50 pausing, 0.56 resumed, 0.76 resumed, with words, 1.06 pausing, with words, 1.31 judged not for it, 1.38 pausing, with words, 1.69 judged not for it, 1.69 so far for others, 1.74 pausing, with words, 2.36 ended, 2.36 ended, with words, 2.38 judged not for it, 2.67 judged for it
+
+t1229g-loud12-tv  20:44:58  they spoke for 3.0 s: "not for you" at 1.40
+  it sounded 0.00 to 0.22, 1.40 to 3.06
+  told 0.06 speaking, 0.31 pausing, 0.64 pausing, with words, 1.14 resumed, with words, 1.25 judged not for it, 1.36 resumed, with words, 1.39 judged not for it, 1.39 so far for others, 1.46 resumed, with words, 1.94 pausing, with words, 2.90 judged not for it, 2.90 so far not for others, 2.98 ended, 3.24 ended, with words, 3.25 judged not for it, 3.59 judged for it
+
+t1229g-loud12-tv  20:47:02  they spoke for 18.3 s: "no word" at 1.71
+  it sounded 1.71 to 3.39
+  told 0.07 speaking, 1.43 pausing, 1.69 pausing, no word, 2.03 resumed, 2.45 pausing, 2.61 resumed, 2.81 pausing, 2.88 resumed, 3.07 pausing, 3.20 resumed, 3.51 pausing, 3.75 pausing, no word, 4.25 resumed, 7.15 pausing, 7.41 pausing, no word, 8.25 resumed
+
+t1229g-loud12-tv  20:48:02  they spoke for 23.9 s: "not for you" at 3.01
+  it sounded 0.00 to 0.22, 3.01 to 8.37
+  told 0.06 speaking, 0.56 pausing, 0.56 resumed, 0.92 resumed, with words, 2.36 pausing, with words, 2.86 resumed, with words, 2.99 so far for others, 3.08 resumed, with words, 3.70 pausing, with words, 4.24 resumed, with words, 4.48 pausing, with words, 4.68 resumed, with words, 5.38 pausing, with words, 5.46 resumed, with words, 5.72 pausing, with words, 6.92 resumed, with words
+
+t1229g-story-again6  20:02:39  they spoke for 2.1 s: "no word" at 1.06
+  it sounded 0.00 to 0.22, 1.06 to 2.62
+  told 0.06 speaking, 0.28 pausing, 0.50 resumed, 0.84 pausing, 1.04 pausing, no word, 2.14 ended, 2.46 ended, with words, 2.47 judged not for it, 2.82 judged for it
