@@ -1,0 +1,63 @@
+broke off with nobody speaking into it: 8
+  nothing told: 7
+  a line it didn't count: 1
+
+t1229g-asleep24  22:06:38  after 0.5 s: nothing told
+  -2.75  its own line ended
+  -2.75  its own line ended, with words
+  -2.74  its own line judged for the lamp, start
+  -2.74  its own line judged for the lamp, start
+  -0.54  its ask started
+  +0.67  line 1 speaking
+  +0.67  line 1 speaking, with words
+
+t1229g-asleep24  22:07:15  after 0.5 s: nothing told
+  -3.30  its own line ended
+  -3.30  its own line ended, with words
+  -2.94  its own line judged for the lamp, start
+  -2.94  its own line judged for the lamp, start
+  -0.54  its ask started
+  +0.56  line 1 speaking
+  +0.56  line 1 speaking, with words
+
+t1229g-bare10  22:14:45  after 1.4 s: nothing told
+  -3.78  its own line pausing, with words
+  -2.04  its own line ended
+  -2.04  its own line ended, with words
+  -2.02  its own line judged for the lamp, start
+  -2.02  its own line judged for the lamp, start
+  -1.42  its ask started
+  +0.28  line 1 speaking
+  +1.16  line 1 pausing
+  +1.16  line 1 pausing, with words
+
+t1229g-both10-typed  00:14:04  after 5.3 s: nothing told
+  +0.00  its ask stopped, why stopped, by person
+  +0.11  another ask done
+
+t1229g-far  20:12:13  after 12.1 s: nothing told
+  +0.00  its ask stopped, why user_interrupted, by person
+  +0.08  another ask done
+  +0.12  another ask done
+
+t1229g-far  20:19:37  after 8.4 s: a line it didn't count
+  -3.82  line 1 resumed, with words
+  -2.94  line 1 pausing, with words
+  -2.38  line 1 resumed, with words
+  -2.01  line 1 pausing, with words
+  -1.39  line 1 resumed, with words
+  -1.38  line 1 pausing, with words
+  -0.30  line 1 resumed, with words
+  -0.18  line 1 pausing, with words
+
+t1229g-far  20:26:36  after 8.2 s: nothing told
+  +0.00  its ask stopped, why stopped, by person
+  +0.04  another ask done
+
+t1229g-timers-gone10-typed  00:20:57  after 3.0 s: nothing told
+  -3.05  its ask started
+  -3.05  line 1 ended
+  -3.05  line 1 ended, no word
+  -3.04  line 1 judged not for it
+  -0.06  line 2 judged for the lamp
+  +0.00  its ask stopped, why cancelled, by pai-act
