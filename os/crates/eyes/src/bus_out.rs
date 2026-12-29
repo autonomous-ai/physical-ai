@@ -185,6 +185,8 @@ struct Here {
     times: usize,
     /// The last look they were in.
     seen_us: u64,
+    /// Last look missing this face since its last accepted print.
+    missing_us: Option<u64>,
     /// Those of [`Ids::prints`] who were in one look with them, by their newest ids: other people,
     /// however alike.
     beside: Vec<u32>,
@@ -264,6 +266,11 @@ impl Ids {
                 }
             };
             ids.push(id);
+        }
+        for here in &mut self.prints {
+            if !ids.contains(&here.id) {
+                here.missing_us = Some(now_us);
+            }
         }
         self.last.clone_from(&ids);
         self.looked_us = now_us;
@@ -363,6 +370,59 @@ impl Ids {
         self.gone.drain(..).map(|one| one.told()).collect()
     }
 
+    /// Place alone linked this box over a missing look. Do two different
+    /// pictures since then agree on a print plainly unlike the one before?
+    /// The reads are already kept for `print_of`; move them with their face.
+    fn replacement(&mut self, at: usize) -> Option<Here> {
+        let old = &self.prints[at];
+        let missing = old.missing_us?;
+        let mut reads = self
+            .read
+            .iter()
+            .rev()
+            .filter(|(id, t, _)| *id == old.id && *t > missing);
+        let (_, now, current) = reads.next()?;
+        let (_, first, before) = reads.find(|(_, t, _)| t < now)?;
+        if who::likeness(before, current) < who::SAME_PERSON {
+            return None;
+        }
+        let print: Vec<_> = one_long(before)
+            .into_iter()
+            .zip(one_long(current))
+            .map(|(a, b)| a + b)
+            .collect();
+        if who::likeness(&one_long(&old.print), &one_long(&print)) >= who::HOLD_LIKENESS {
+            return None;
+        }
+        let (old, first) = (old.id, *first);
+        let index = self.index_of(old)?;
+        let tracked = self.seen.iter_mut().find(|(id, ..)| *id == old)?;
+        self.next += 1;
+        let id = self.next;
+        tracked.0 = id;
+        self.last[index] = id;
+        let mut moved = 0;
+        for (read, t, _) in &mut self.read {
+            if *read == old && *t >= first {
+                *read = id;
+                moved += 1;
+            }
+        }
+        self.compared_of(old).prints -= moved;
+        let new = self.compared_of(id);
+        new.prints = moved;
+        new.since_us = first;
+        Some(Here {
+            id,
+            told: None,
+            print,
+            times: 2,
+            seen_us: self.looked_us,
+            missing_us: None,
+            beside: Vec::new(),
+        })
+    }
+
     /// The eyes read this print of the face with id `id`, in the last look.
     /// Its first print says whether that face was here before under another
     /// id: the one most alike of those out of view, when the two are one
@@ -382,30 +442,37 @@ impl Ids {
                 print: one_long(print),
                 times: 1,
                 seen_us: self.looked_us,
+                missing_us: None,
                 beside: Vec::new(),
             },
             Some(at) => {
                 let here = &mut self.prints[at];
-                // An id goes on by the place: what is plainly another's print says nothing of whoever it is of. With one
-                // print alone nobody can say which of the two is the poor one.
+                // A single contrary print cannot displace the sitter. With one
+                // print on each side we cannot tell which is the poor one.
                 let theirs = who::likeness(&one_long(&here.print), print) >= who::HOLD_LIKENESS;
                 if here.times > 1 && !theirs {
-                    return;
+                    let Some(other) = self.replacement(at) else {
+                        return;
+                    };
+                    other
+                } else {
+                    here.missing_us = None;
+                    for (all, one) in here.print.iter_mut().zip(one_long(print)) {
+                        *all += one;
+                    }
+                    here.times += 1;
+                    // Who they are is told once.
+                    if self.again.iter().any(|(new, _)| *new == id) {
+                        return;
+                    }
+                    let Some(here) = self.prints.remove(at) else {
+                        return;
+                    };
+                    here
                 }
-                for (all, one) in here.print.iter_mut().zip(one_long(print)) {
-                    *all += one;
-                }
-                here.times += 1;
-                // Who they are is told once.
-                if self.again.iter().any(|(new, _)| *new == id) {
-                    return;
-                }
-                let Some(here) = self.prints.remove(at) else {
-                    return;
-                };
-                here
             }
         };
+        let id = here.id;
         let print = one_long(&here.print);
         // Whoever it is alike to and who isn't in view, the most alike first.
         let mut alike: Vec<(f32, u32)> = (self.prints.iter())
@@ -1837,6 +1904,103 @@ mod tests {
         off.of(&[], 100_000);
         assert_eq!(off.of(&[at(0.25)], 200_000), [2]);
         assert_eq!(off.followed(2), None);
+    }
+
+    const SEAT: [f32; 4] = [0.1, 0.2, 0.3, 0.5];
+
+    fn sitter(axis: usize) -> Vec<f32> {
+        let mut print = vec![0.0; who::PRINT];
+        print[axis] = 1.0;
+        print
+    }
+
+    fn occupied() -> Ids {
+        let mut ids = Ids {
+            follows: true,
+            ..Ids::default()
+        };
+        for t in [0, 1] {
+            assert_eq!(ids.of(&[SEAT], t), [1]);
+            ids.printed_at(0, &sitter(1));
+        }
+        ids
+    }
+
+    #[test]
+    fn another_sitter_after_a_missing_look_gets_both_reads_and_the_first_can_return() {
+        let mut ids = occupied();
+        ids.of(&[], 2);
+        for t in [3, 4] {
+            assert_eq!(ids.of(&[SEAT], t), [1]);
+            ids.printed_at(0, &sitter(2));
+        }
+        assert_eq!(ids.of(&[SEAT], 5), [2]);
+        assert_eq!(ids.followed(2), None);
+        assert_eq!(ids.tells_unlike(), [(2, vec![1])]);
+        let said = |face: &str| who::SaidBy {
+            face: face.into(),
+            from_us: 3,
+            to_us: 4,
+        };
+        assert_eq!(ids.print_of(&said("f2")), Some(sitter(2)));
+        assert_eq!(ids.print_of(&said("f1")), None);
+        ids.of(&[], 6);
+        for t in [7, 8] {
+            ids.of(&[SEAT], t);
+            ids.printed_at(0, &sitter(1));
+        }
+        assert_eq!(ids.of(&[SEAT], 9), [3]);
+        assert_eq!(ids.tells_again(), [(3, 1)]);
+        assert_eq!(ids.tells_unlike(), [(3, vec![2])]);
+    }
+
+    #[test]
+    fn the_interruption_belongs_to_one_face_even_when_the_detector_reorders_them() {
+        let beside = [0.6, 0.2, 0.8, 0.5];
+        let mut ids = Ids::default();
+        for t in [0, 1] {
+            assert_eq!(ids.of(&[SEAT, beside], t), [1, 2]);
+            ids.printed_at(0, &sitter(1));
+            ids.printed_at(1, &sitter(2));
+        }
+        assert_eq!(ids.of(&[beside], 2), [2]);
+        for t in [3, 4] {
+            assert_eq!(ids.of(&[beside, SEAT], t), [2, 1]);
+            ids.printed_at(0, &sitter(4));
+            ids.printed_at(1, &sitter(3));
+        }
+        assert_eq!(ids.of(&[SEAT, beside], 5), [3, 2]);
+        assert_eq!(ids.unlike(3), [1]);
+        assert_eq!(ids.index_of(1), None);
+    }
+
+    #[test]
+    fn poor_prints_need_an_interruption_and_agreement_across_distinct_looks() {
+        let mut ids = occupied();
+        for t in [2, 3] {
+            ids.of(&[SEAT], t);
+            ids.printed_at(0, &sitter(2));
+        }
+        assert_eq!(ids.id_at(0), Some(1));
+        ids.of(&[], 4);
+        // The same picture can be printed for the voice and the name.
+        for (t, axis) in [(5, 2), (5, 2), (6, 3), (7, 1), (8, 3), (9, 3)] {
+            ids.of(&[SEAT], t);
+            ids.printed_at(0, &sitter(axis));
+            assert_eq!(ids.id_at(0), Some(1));
+        }
+        ids.of(&[], 10);
+        ids.of(&[SEAT], 11);
+        ids.printed_at(0, &sitter(2));
+        ids.of(&[], 12);
+        ids.of(&[SEAT], 13);
+        ids.printed_at(0, &sitter(2));
+        assert_eq!(ids.id_at(0), Some(1));
+        ids.forget_prints();
+        ids.of(&[SEAT], 14);
+        ids.printed_at(0, &sitter(2));
+        assert_eq!(ids.id_at(0), Some(1));
+        assert!(ids.unlike(1).is_empty());
     }
 
     /// A print near `towards` of the axes: two of one axis are one person's.
