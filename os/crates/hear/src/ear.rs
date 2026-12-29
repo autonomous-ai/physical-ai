@@ -1255,11 +1255,13 @@ impl Ear {
         });
     }
 
-    /// The same awake, in the open line, where the sound alone is no call. Asked of the room's own reader only: that one was counted, and
-    /// hears the room anyhow. An ordinary "the lamp" in the piece is no call.
+    /// The same awake, in the open line, however sure the sound was: by itself that is no call. Asked of the room's own reader only: that one
+    /// was counted, and hears the room anyhow. An ordinary "the lamp" in the piece is no call.
     fn reads_a_name(&mut self, heard: NameHeard, sent_us: u64) {
-        let told = heard.rising || heard.score >= NameHeard::ITS_NAME;
-        if told || self.services.by != HeardBy::Parakeet || self.services.asleep.stays_here() {
+        if heard.rising
+            || self.services.by != HeardBy::Parakeet
+            || self.services.asleep.stays_here()
+        {
             return;
         }
         let Some(line) = self.lines.open().map(str::to_owned) else {

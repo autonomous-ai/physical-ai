@@ -539,14 +539,15 @@ fn asleep_a_name_that_nobody_can_write_is_told_as_no_word_at_all() {
     room.turn_is(TurnState::Ended, Some(false));
 }
 
-/// Awake, something sounds a little like the lamp's name, and in the whole line nobody writes it. The piece up to it, read by itself, has a
-/// call, and the line says so. It says nothing where the piece has other words, and where the sound was sure, which calls by itself.
+/// Awake, something sounds like the lamp's name, a little or surely, and in the whole line nobody writes it. The piece up to it, read by itself, has a
+/// call, and the line says so. It says nothing where the piece has other words, however sure the sound was.
 #[test]
 fn awake_a_name_that_only_the_piece_has_goes_with_the_line() {
     for (name, first, score, named) in [
         ("piece-name", ITS_NAME, 0.6, true),
         ("piece-none", called_beside::CALLER, 0.6, false),
-        ("piece-sure", ITS_NAME, 0.95, false),
+        ("piece-sure", ITS_NAME, 0.95, true),
+        ("piece-sure-none", called_beside::CALLER, 0.95, false),
     ] {
         let (mut room, _says) = asleep(name);
         room.senses(true);

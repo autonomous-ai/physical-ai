@@ -9273,7 +9273,7 @@ How a line sounded, as numbers: never the sound.
 | `early` | boolean (may be absent) | — | Its words are those speech to text had while the line was being said: its reading of the whole line came back empty, so some may be wrong or missing (contract 0.133). |
 | `voice` | integer (may be absent) | µs | Whose voice it was, among those heard lately (contract 0.215): the same number for each line of one voice. |
 | `finished` | integer (may be absent) | — | How sure the ear is, by the melody of their voice alone and not by the words, that they had finished as they stopped, in hundredths (contract 0.546). |
-| `named` | boolean (may be absent) | — | The room's own reader, given the piece up to where something sounded a little like the lamp's name and no more, wrote a call by it (contract 0.547). |
+| `named` | boolean (may be absent) | — | The room's own reader, given the piece up to where something sounded like the lamp's name and no more, wrote a call by it (contract 0.547). |
 | `sure` | integer (may be absent) | — | How sure `voice` is, as `WhoseVoice::sure` (contract 0.548). |
 
 <a id="type-impulse"></a>
