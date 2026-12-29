@@ -13,6 +13,19 @@ dùng thư mục nào, hãy nói tên thư mục với đèn. Đèn chuyển câ
 lần cho chính tác nhân đó. Bạn cũng có thể dừng công việc. Nếu máy tính yêu cầu
 bạn nhấp chuột hoặc nhấn phím, hãy làm việc đó trên máy tính. Xem [0.485](../contract/0.485.md).
 
+## Tác nhân biết nó đang chạy trên máy tính nào (#13129)
+
+Tác nhân do đèn khởi chạy trên máy tính của bạn được cho biết trong phần giới thiệu công việc rằng
+nó đang chạy trên chính máy tính đó, bằng tên bạn biết (tên đèn dùng để gọi
+máy, lấy từ `targets.names.json`). Nó làm việc trực tiếp trên máy đó, với tệp
+và ứng dụng của máy, và không tìm máy đó ở nơi khác hay qua Harness. Lời bạn
+nói vẫn là mục tiêu của công việc, không đổi. Tác nhân trên đám mây và tác nhân
+của chính đèn không nhận câu này. Trước đây, khi được nhờ "find Zorbat in Kitsu
+on the MK1 MacBook Pro", tác nhân đi tìm chiếc MacBook đó qua Harness trong khi
+đang chạy trên nó, rồi báo là không với tới được. Câu này nằm ở
+`handover::on_computer`, được đưa vào phần giới thiệu (`Occasion::prompt`) bởi `Engine::begin_launch`, nơi mọi lần
+giao việc cho máy tính đều đi qua.
+
 ## Hướng dẫn cho robot đã cài đặt (#10751)
 
 Hermes và OpenClaw đọc nội dung của `/etc/pai/ROBOT.md` trong tệp
