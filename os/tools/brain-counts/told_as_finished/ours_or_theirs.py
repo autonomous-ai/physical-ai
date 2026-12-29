@@ -114,14 +114,17 @@ def letters(words):
 def pauses(told):
     """Each pause the lamp's judge answered: the words, what stood before, how it sounded, its first answer, and what came after."""
     told = sorted(told, key=lambda row: row[0])
-    finals, before, called, first, asked, voice_of = {}, [], set(), {}, {}, {}
+    finals, before, called, first, follow = {}, [], set(), {}, {}
     for at, topic, body in told:
         if topic == "hearing/line" and body.get("final"):
             finals.setdefault(body["line"], (at, body))
         elif topic == "call/verdict" and (body.get("called") or {}).get("open"):
             called.add(body.get("line"))
         elif topic == "call/pause" and body.get("finished") in ("yes", "no"):
-            first.setdefault((body["line"], body["until_us"]), body["finished"])
+            key = (body["line"], body["until_us"])
+            first.setdefault(key, body["finished"])
+            # At any look of this pause: the first "no" can come before the others do.
+            follow[key] = follow.get(key, False) or bool(body.get("others_follow"))
     who = lambda body: (body.get("sound") or {}).get("voice")
     out, seen = [], set()
     ordered = sorted(finals.values(), key=lambda one: one[0])
@@ -145,7 +148,7 @@ def pauses(told):
             told_as = lambda name: name if name in ("you", "somebody") else "voice " + chr(65 + names.setdefault(name, len(names)) % 26)
             rows = [f'- {(at - when) // 1000} s ago, {told_as(name)} said: "{words}"' for when, name, words in before[-MOST_BEFORE:]]
             out.append({"words": body["words"], "before": "\n".join(rows) or "- nothing", "by": told_as("somebody" if who(body) is None else f"v{who(body)}"), "sound": (body.get("sound") or {}).get("finished"),
-                        "lamp": first[key], "went_on": more or soon is not None, "called": body["line"] in called})
+                        "lamp": first[key], "went_on": more or soon is not None, "called": body["line"] in called, "follow": follow[key], "after": max(end_at - at, 0)})
     return out
 
 
@@ -157,6 +160,14 @@ def real(names, dry):
     for called in (True, False):
         for went_on in (False, True):
             print(f"| {'for the lamp' if called else 'for others'}, {'went on' if went_on else 'over'} | {kinds[called, went_on, 'yes']} | {kinds[called, went_on, 'no']} |")
+    left = [one for one in some if one["called"] and not one["went_on"] and one["lamp"] == "no"]
+    ms = lambda its: "-" if not its else f"{sorted(one['after'] for one in its)[len(its) // 2] / 1000:.1f} s"
+    print(f"\n| for the lamp, over, and it said no at first: {len(left)} | pauses | line over that long after the pause was told, the middle | after 3 s and more |\n|---|---:|---:|---:|")
+    for name, which in (("others spoke on in the same line, by the judge", lambda one: one["follow"]), ("nobody else, the sound sure of the end (50 and more)", lambda one: not one["follow"] and (one["sound"] or 0) >= 50),
+                        ("nobody else, the sound not sure", lambda one: not one["follow"] and one["sound"] is not None and one["sound"] < 50), ("nobody else, no word of the sound", lambda one: not one["follow"] and one["sound"] is None)):
+        its = [one for one in left if which(one)]
+        print(f"| {name} | {len(its)} | {ms(its)} | {sum(one['after'] >= 3000 for one in its)} |")
+    print(f"\nand of the {sum(one['called'] and not one['went_on'] and one['lamp'] == 'yes' for one in some)} with a yes at first: {ms([one for one in some if one['called'] and not one['went_on'] and one['lamp'] == 'yes'])}")
     if dry:
         return
     draw, picked = random.Random(6), []
@@ -186,6 +197,7 @@ def test():
             line(22_600, "c", words="Peru?", final=True, sound={"voice": 4})]
     got = pauses(told)
     assert [(one["words"], one["lamp"], one["went_on"], one["called"]) for one in got] == [("What time", "no", True, True), ("What time is it?", "yes", False, True), ("And in", "yes", True, False)], got
+    assert [(one["follow"], one["after"]) for one in got] == [(False, 2400), (False, 400), (False, 450)], got
     assert got[0]["before"] == '- 1 s ago, voice A said: "They close at five."\n- 1 s ago, you said: "Mm-hm."' and got[0]["by"] == "voice B" and got[1]["sound"] == 97, got[0]
     seen = []
 
