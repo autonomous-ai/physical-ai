@@ -768,6 +768,8 @@ pub struct Fresh {
     pub model_answered: bool,
     /// The id of the newest change among these: an event's ref.
     pub cause_id: Option<String>,
+    /// One of `events` is more than words to the lamp and the turn to it that goes with them: something fell, a hand, somebody came.
+    pub to_look_at: bool,
 }
 
 impl Fresh {
@@ -2198,6 +2200,8 @@ pub struct Stream {
     let_go: usize,
     /// The newest change's id since the last whole step.
     cause_id: Option<String>,
+    /// Something has happened since the last step began that isn't only words to it ([`Fresh::to_look_at`]).
+    to_look_at: bool,
     /// The day's record of what each step was given and answered, with the model's name.
     record: Option<(DayRecord, String)>,
     /// The steps are told of a line of self-harm (contract 0.121), or may be: their rows have ids and
@@ -2436,6 +2440,7 @@ impl Stream {
             seen_counts: (0, 0),
             let_go: 0,
             cause_id: None,
+            to_look_at: false,
             record: None,
             withheld: None,
             carried_us: None,
@@ -4092,9 +4097,11 @@ impl Stream {
     /// The next step looks again, however much is said. Who has come since is seen, not guessed from words of before they were there.
     fn goes_by_what_it_saw(&self, view: &View) -> bool {
         let now = Who::of(&view.world);
-        // A line that waits says nothing of what began the step: something fell while two others talked.
+        // A line that waits says nothing of what began the step: something fell while two others talked. And where something fell and
+        // then they asked "what was that?", the words are the newest cause, and it looks all the same.
         let by_a_line = (self.cause_id.as_ref()).is_some_and(|id| self.line_ids.contains(id));
         by_a_line
+            && !self.to_look_at
             && self.last_seeing.is_some()
             && (self.last_look.as_ref()).is_some_and(|(who, somebody)| {
                 (*somebody || !view.sees_somebody()) && now.0.iter().all(|one| who.has(one))
@@ -5200,6 +5207,7 @@ impl Stream {
         self.stirred = false;
         self.alone = view.nobody_here;
         self.last_look = None;
+        self.to_look_at = false;
         let asked = self.is_asked(view, now_us);
         self.running = Some(Running {
             asked_of: asked.then(|| self.weigh.now()),
@@ -5532,6 +5540,7 @@ impl Stream {
             self.waiting = None;
         }
         let changed = fresh.changed();
+        self.to_look_at |= fresh.to_look_at;
         if changed && fresh.cause_id.is_some() {
             self.cause_id = fresh.cause_id;
         }

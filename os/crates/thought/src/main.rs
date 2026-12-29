@@ -1237,6 +1237,12 @@ fn run(args: Args) -> Result<(), String> {
                         if let Some(reference) = &event.r#ref {
                             fresh.cause_id = Some(reference.clone());
                         }
+                        fresh.to_look_at |= !matches!(
+                            event.kind,
+                            WorldEventKind::Called
+                                | WorldEventKind::FacedLine
+                                | WorldEventKind::Facing
+                        );
                         fresh.events.push(event_told(&event, no_start));
                     }
                 }

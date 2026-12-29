@@ -13138,46 +13138,56 @@ async fn a_line_is_heard_by_what_it_saw_just_before_and_the_next_step_looks_agai
     assert!(!blind.windows(2).any(|two| two[0] && two[1]), "{blind:?}");
 }
 
-/// Two others talk, and then something falls: that began the step and not their words, so it looks.
+/// Two others talk, and then something falls: that began the step and not their words, so it looks. So it does where somebody asks what it was.
 #[tokio::test]
-async fn what_happens_beside_others_talk_is_looked_at() {
-    let model = Scripted::new((0..3).map(|_| Turn::says(&[RECORD])).collect());
-    let mut stream = Stream::new(model.clone(), "opening".into());
-    let view = View {
-        people: 1,
-        world: json!({"people_in_view": 1, "people": [{"face": {"n": 1}, "person": null}]}),
-        ..awake()
-    };
-    let falls = Fresh {
-        events: vec!["a loud crash (sound-9)".into()],
+async fn what_happens_beside_a_talk_is_looked_at() {
+    let crash = "a loud crash (sound-9)";
+    let others = Fresh {
+        events: vec![crash.into()],
         cause_id: Some("sound-9".into()),
+        to_look_at: true,
         ..heard("did you see the game")
     };
-    for (n, fresh) in (1_u64..).zip([Fresh::default(), falls]) {
-        let now_us = n * 4_000_000;
-        let frame = Frame {
-            at_us: now_us - 100_000,
-            jpeg: vec![1],
-            changed_pct: None,
-            large: None,
-            pose: None,
+    let asks = Fresh {
+        events: vec![crash.into(), "called (line-3)".into()],
+        to_look_at: true,
+        ..called("what was that")
+    };
+    for falls in [others, asks] {
+        let model = Scripted::new((0..3).map(|_| Turn::says(&[RECORD])).collect());
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let view = View {
+            people: 1,
+            world: json!({"people_in_view": 1, "people": [{"face": {"n": 1}, "person": null}]}),
+            ..awake()
         };
-        stream.poll(
-            now_us,
-            &view,
-            Fresh {
-                frames: vec![frame],
-                ..fresh
-            },
-        );
-        tokio::time::sleep(Duration::from_millis(20)).await;
-        stream.poll(now_us + 1_000, &view, Fresh::default());
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        for (n, fresh) in (1_u64..).zip([Fresh::default(), falls]) {
+            let now_us = n * 4_000_000;
+            let frame = Frame {
+                at_us: now_us - 100_000,
+                jpeg: vec![1],
+                changed_pct: None,
+                large: None,
+                pose: None,
+            };
+            stream.poll(
+                now_us,
+                &view,
+                Fresh {
+                    frames: vec![frame],
+                    ..fresh
+                },
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            stream.poll(now_us + 1_000, &view, Fresh::default());
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let asked = model.asked();
+        let moments = asked
+            .iter()
+            .map(|ask| &ask.messages.last().unwrap()["content"]);
+        let falls =
+            (moments.into_iter()).find(|moment| moment.to_string().contains("a loud crash"));
+        assert!(falls.unwrap().is_array(), "it looks: {falls:?}");
     }
-    let asked = model.asked();
-    let moments = asked
-        .iter()
-        .map(|ask| &ask.messages.last().unwrap()["content"]);
-    let falls = (moments.into_iter()).find(|moment| moment.to_string().contains("a loud crash"));
-    assert!(falls.unwrap().is_array(), "it looks: {falls:?}");
 }
