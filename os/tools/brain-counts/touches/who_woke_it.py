@@ -41,7 +41,8 @@ class Sleep:
         if topic == NAME:
             self.sounds.append((at, body.get("score") or 0))
         elif topic == LINE and (body.get("words") or "").strip():
-            self.words.append((at, bool(LAMP.search(body["words"])), body.get("again") == "better"))
+            self.words.append((at, bool(LAMP.search(body["words"])), body.get("again") == "better", body.get("line")))
+            self.later()
         elif topic == TURN and body.get("words") and body.get("state") == "ended":  # Before its end a yes may still come to nothing.
             self.had_words.append(at)
         elif topic == VERDICT and body.get("settled") and (body.get("called") or {}).get("open"):  # One not settled is the sound's early sign.
@@ -67,6 +68,7 @@ class Sleep:
         began = self.opened or at - NEAR_S
         best = max((score for when, score in self.sounds if began - NEAR_S <= when <= at), default=None)
         words = [one for one in self.words if began - 0.5 <= one[0] <= at + 0.3]
+        lines = {one[3] for one in words}
         named, better = any(one[1] for one in words), any(one[1] and one[2] for one in words)
         words_at_all = words or any(began - 0.5 <= when <= at + 0.3 for when in self.had_words)
         whys = [why for when, why in self.whys if began - 0.5 <= when <= at + 0.3]
@@ -82,8 +84,15 @@ class Sleep:
             door = "words without it"
         else:
             door = "the sound alone" if best is not None and best >= SURE else "nothing known"
-        self.out.append({"at": at, "began": began, "best": best, "readings": len(words), "named": named, "better": better, "why": whys[-1] if whys else "–", "door": door})
+        self.out.append({"at": at, "began": began, "best": best, "readings": len(words), "lines": lines, "named": named, "better": better, "why": whys[-1] if whys else "–", "door": door})
         self.opened, self.by_hand = None, False
+
+
+    def later(self):
+        """The reading that named it may be told only behind the waking: it is of the line that woke it all the same."""
+        at, named, _, line = self.words[-1]
+        if named and self.out and self.out[-1]["door"] == "words without it" and line in self.out[-1]["lines"] and at - self.out[-1]["at"] <= NEAR_S:
+            self.out[-1].update(door="its name written", named=True)
 
 
 def read(files, first=None, last=None):
@@ -116,7 +125,7 @@ def test():
     say = lambda at, topic, body: rows.append((at, topic, body))  # noqa: E731
     want = []
     for n, (score, words, wakes, asks, door) in enumerate([(0.95, "Hey Lamp.", True, False, "its name written"), (0.95, None, True, False, "the sound alone"), (0.95, "good evening", True, False, "words without it"),
-                                                           (0.7, "good evening", False, False, "slept on"), (None, None, True, True, "asked"), (0.7, None, True, False, "nothing known"), (0.95, "", True, False, "words without it")]):
+                                                           (0.7, "good evening", False, False, "slept on"), (None, None, True, True, "asked"), (0.7, None, True, False, "nothing known"), (0.95, "", True, False, "words without it"), (0.7, "late", True, False, "its name written")]):
         at = n * 30
         want.append(door)
         for half in range(20):
@@ -127,6 +136,8 @@ def test():
             say(at + 11, TURN, {"line": "l", "state": "ended", "words": True})  # Read, and not told.
         if words:
             say(at + 11, LINE, {"line": "l", "words": words})
+        if words == "late":
+            say(at + 13, LINE, {"line": "l", "words": "Hey Lamp, late"})  # Told a second behind the waking.
         if door == "the sound alone":
             say(at + 11, TURN, {"line": "l", "state": "speaking", "words": True})  # Heard as it was said, and lost at its end.
         if asks:
