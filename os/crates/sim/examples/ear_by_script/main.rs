@@ -13,6 +13,7 @@
 //! - `sounds SCORE`: something in it sounds so much like the lamp's name;
 //! - `words TEXT`: its words so far, as they talk on; `grows MS TEXT`: the same, a word each so many ms;
 //! - `pause TEXT`: they stop, with these words so far; `on`: they speak again; `over [TEXT]`: the line ends, without TEXT no word was in it;
+//!   `unread`: it ends, and nobody could read it;
 //! - `wait MS`;
 //! - `expect answered yes|no`: the mind wants to answer; whether a word is heard isn't shown, as the voice has nothing to speak with here; `expect talk-open MS`: `world/state` had a talk open for no longer than that; `expect finished MS`: behind the last pause the
 //!   voice was told within so many ms that they have finished; `expect asked N`: the models were asked no more than so often whom it was for and
@@ -20,7 +21,12 @@
 //!
 //! The bars in the scripts beside this file are those of the build they came with (30 Dec 2026): on an older one some are missed, and rightly.
 //!
-//! It prints what was told and when, never fewer lines for a failure, and ends with 1 if an `expect` isn't met.
+//! What the real ear tells and this doesn't, so what can't be shown here (Hearing on #13122, 29 Dec): a better reading that comes after the first; that the
+//! words of a pause are there 0.2 to 0.4 s behind it, so `finished` is the mind's part alone; how far it has listened (`hearing/heard`), and how sure it is
+//! that a person speaks. No word of the lamp's sounds either.
+//!
+//! It prints what was told and when, never fewer lines for a failure, and ends with 1 if an `expect` isn't met. Then the play's folder stays, with
+//! what the programs wrote.
 use pai_bus::{Bus, Publisher, Subscriber, monotonic_us};
 use pai_model_standin::{Script, Standin};
 use pai_msgs::{
@@ -49,12 +55,16 @@ impl Drop for Running {
     }
 }
 
-/// The folder of one play, gone with it.
+/// The folder of one play, gone with it, unless it was missed.
 struct Folder(PathBuf);
 
 impl Drop for Folder {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        if self.0.join("missed").exists() {
+            println!("        what the programs wrote: {}", self.0.display());
+        } else {
+            let _ = fs::remove_dir_all(&self.0);
+        }
     }
 }
 
@@ -67,6 +77,8 @@ struct Ear {
     told: Vec<(u64, &'static str, Value)>,
     line: String,
     began_us: u64,
+    /// When they were heard last in it.
+    spoke_us: u64,
     /// How the open line stands, as it was told last: the ear says so again every 100 ms, and who hears nothing takes the line for over.
     open: Option<(Value, Instant)>,
 }
@@ -100,6 +112,7 @@ impl Ear {
             told: Vec::new(),
             line: String::new(),
             began_us: 0,
+            spoke_us: 0,
             open: None,
         })
     }
@@ -129,6 +142,20 @@ impl Ear {
 
     fn turn(&mut self, state: &str, words: Option<bool>) -> std::io::Result<()> {
         let now_us = monotonic_us();
+        // Behind a pause they go on, since then: that is what ends the pause.
+        let paused = (self.open.as_ref()).is_some_and(|(turn, _)| turn["state"] != "speaking");
+        let state = if state == "speaking" && paused {
+            if self
+                .open
+                .as_ref()
+                .is_some_and(|(turn, _)| turn["state"] == "resumed")
+            {
+                return Ok(());
+            }
+            "resumed"
+        } else {
+            state
+        };
         let mut turn = json!({"line": self.line, "state": state, "since_us": now_us});
         if state == "speaking" {
             turn["since_us"] = self.began_us.into();
@@ -147,6 +174,17 @@ impl Ear {
         words: Option<&str>,
         until_us: Option<u64>,
     ) -> std::io::Result<()> {
+        self.told_as(over, words, until_us, false)
+    }
+
+    /// The same; `unread`: nobody could read it.
+    fn told_as(
+        &mut self,
+        over: bool,
+        words: Option<&str>,
+        until_us: Option<u64>,
+        unread: bool,
+    ) -> std::io::Result<()> {
         let mut line = json!({"line": self.line, "final": over, "called": {"open": false},
             "start_us": self.began_us, "opened": "person"});
         if let Some(words) = words {
@@ -154,6 +192,13 @@ impl Ear {
         }
         if let Some(until_us) = until_us {
             line["until_us"] = until_us.into();
+        }
+        if over {
+            let for_ms = (self.spoke_us - self.began_us) / 1_000;
+            line["sound"] = json!({"for_ms": for_ms, "heard_by": "nova"});
+            if unread {
+                line["words_unknown"] = true.into();
+            }
         }
         self.lines.publish_json(monotonic_us(), &line)?;
         Ok(())
@@ -165,6 +210,7 @@ impl Ear {
         match verb {
             "line" => {
                 (self.line, self.began_us) = (rest.to_owned(), monotonic_us());
+                (self.open, self.spoke_us) = (None, self.began_us);
                 self.turn("speaking", None)?;
             }
             "on" => self.turn("speaking", None)?,
@@ -176,7 +222,10 @@ impl Ear {
                     &json!({"score": score, "ago_ms": 0, "hearing": now_us}),
                 )?;
             }
-            "words" => self.line(false, Some(rest), None)?,
+            "words" => {
+                self.spoke_us = monotonic_us();
+                self.line(false, Some(rest), None)?;
+            }
             "grows" => {
                 let (every, text) = rest.split_once(' ').expect("grows MS TEXT");
                 let ends = text
@@ -185,12 +234,14 @@ impl Ear {
                     .chain([text.len()]);
                 for end in Vec::from_iter(ends) {
                     self.turn("speaking", None)?;
+                    self.spoke_us = monotonic_us();
                     self.line(false, Some(&text[..end]), None)?;
                     self.wait(ms(every))?;
                 }
             }
             "pause" => {
                 let now_us = monotonic_us();
+                self.spoke_us = now_us;
                 self.turn("pausing", None)?;
                 self.line(false, Some(rest), Some(now_us))?;
                 self.told.push((now_us, "they pause", Value::Null));
@@ -199,6 +250,10 @@ impl Ear {
                 let words = Some(rest).filter(|rest| !rest.is_empty());
                 self.turn("ended", Some(words.is_some()))?;
                 self.line(true, words, None)?;
+            }
+            "unread" => {
+                self.turn("ended", None)?;
+                self.told_as(true, None, None, true)?;
             }
             "wait" => self.wait(ms(rest))?,
             _ => return Ok(false),
@@ -363,7 +418,10 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
                 continue;
             }
             "they pause" => (paused_us, finished_us) = (Some(*at_us), None),
-            "pause" if said["finished"] == "yes" => finished_us = finished_us.or(Some(*at_us)),
+            // It names its pause: a late answer to the one before is none to this.
+            "pause" if said["finished"] == "yes" && said["until_us"].as_u64() == paused_us => {
+                finished_us = finished_us.or(Some(*at_us));
+            }
             "decision" => answered |= said["said"] == true,
             _ => {}
         }
@@ -398,6 +456,12 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
             "answered" => answered == (bar == "yes"),
             "talk-open" => open_us / 1_000 <= most(),
             "finished" => finished_ms.is_some_and(|ms| ms <= most()),
+            // Counted by two pieces of the mind's own texts: with those worded anew it would be none, and well.
+            "asked" if asked == 0 => {
+                return Err(std::io::Error::other(
+                    "none of the two questions was asked, or this doesn't know them any more",
+                ));
+            }
             "asked" => asked as u64 <= most(),
             _ => return Err(std::io::Error::other(format!("nothing to expect: {what}"))),
         };
@@ -410,6 +474,9 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
         open_us as f64 / 1e6,
         finished_ms.map_or("-".to_owned(), |ms| format!("{ms} ms")),
     );
+    if !met {
+        fs::write(at("missed"), "")?;
+    }
     Ok(met)
 }
 
