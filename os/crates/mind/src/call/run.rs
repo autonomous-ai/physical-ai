@@ -1449,8 +1449,10 @@ pub fn serve(
             match message.parse::<HearingWord>() {
                 Ok(mut word) if word.check().is_ok() => {
                     let quick = passed_over.take_if(|quick| quick.word_us == word.word_us);
-                    // The better reader couldn't read it, so the quick one's words stand for its own.
-                    if let Some(quick) = quick.filter(|_| word.words_unknown) {
+                    // The better reader couldn't read it, so the quick one's words stand for its own; not for the name's, which it
+                    // often writes as "Wait".
+                    let stands_in = word.words_unknown && !call.is_the_name(word.word_us);
+                    if let Some(quick) = quick.filter(|_| stands_in) {
                         word = HearingWord {
                             first: false,
                             ..quick
