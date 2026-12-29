@@ -35,10 +35,12 @@ import argparse, base64, bisect, collections, datetime, gzip, json, math, pathli
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TOPICS = ("humans/faces/tracked", "call/verdict", "hearing/line", "hearing/turn", "speaker/played", "voice/saying", "body/posture", "light/drawn", "light/show", "gate/senses", "ears/level",
           "thought/step", "controls/touch", "voice/state", "tasks/progress", "attention/focus", "body/now", "expression/state", "ears/classes", "diagnostics", "robot/health", "body/joint_states", "voice/line", "act/progress")
+WORLD = "world/state"        # only with `--world`: whole it is 0.7 GB an hour
 # Each part by the name the page has for it, and what it says all the while it works.
 PART = {"body": "body/posture", "voice": "voice/state", "ears": "ears/level", "eyes": "humans/faces/tracked", "gate": "gate/senses", "tasks": "tasks/progress", "attention": "attention/focus",
         "expression": "expression/state", "light": "light/drawn"}
 TOPIC = re.compile(r'"(?:t|topic)"\s*:\s*"([^"]+)"')
+WHEN = re.compile(r'"(?:at_unix_ms|at)"\s*:\s*(\d{13})\b')
 NEAR_MS, HERE_MS, HOLE_MS = 1_500, 100_000, 180_000
 GAP_MS = 10_000
 TURNED = 0.1        # 6 degrees within a second: what somebody in the room sees move. How it breathes is under it.
@@ -70,6 +72,7 @@ def span(found, coarse=False):
 
 class Bus:
     def __init__(self):
+        self.world = None        # (from, to) in ms: only there `world/state` is read
         self.at, self.what = collections.defaultdict(list), collections.defaultdict(list)
         self.by_joint = collections.defaultdict(list)       # when each joint turned so
         self.joints, self.moves = collections.deque(), []       # the last second of them; and [from, to] of each time one turned by `TURNED` within a second
@@ -77,8 +80,12 @@ class Bus:
     def take(self, line):
         head = line[:700].decode(errors="replace")
         found = TOPIC.search(head) or TOPIC.search(line[-300:].decode(errors="replace"))
-        if not found or found[1] not in TOPICS:
+        if not found or found[1] not in TOPICS and not (self.world and found[1] == WORLD):
             return
+        if found[1] == WORLD:        # by its time alone first: not one row more is opened than is asked for
+            when = WHEN.search(head)
+            if when and not self.world[0] <= int(when[1]) < self.world[1]:
+                return
         try:
             one = json.loads(line)
             body = json.loads(base64.b64decode(one["payload_b64"])) if "payload_b64" in one else one["b"]
@@ -174,6 +181,11 @@ class Bus:
             return lit(body.get("chosen")), lit(asked.get("light")), (asked.get("claim") or {}).get("source") in SIGNS
         if topic == "ears/classes":
             return body.get("status") != "unavailable"
+        if topic == "voice/state":
+            return str(body.get("state"))
+        if topic == WORLD:        # never the truth of a line: only which of its own facts a wrong one stood on
+            signals = body.get("signals") or {}
+            return tuple(name for name, holds in (("talk open", body.get("conversation_open")), ("a face turned", body.get("facing_lamp")), ("an answer under way", signals.get("talk")), ("a look-up owed", signals.get("looking"))) if holds)
         if topic == "gate/senses":
             return bool(body.get("open"))
         if topic == "diagnostics":        # what a part says of itself: no person is in it
@@ -496,6 +508,19 @@ def pages(record):
     return out, answered
 
 
+def with_whom(text, at, bus):
+    """What the lamp went by where nobody was turned to it or talking with it: how it stood just then, and since when. No words, no names."""
+    if not any(kind == "that somebody is turned to it or talking with it" and what for kind, what in check(text, at, bus)):
+        return
+    def now(topic):
+        n = bisect.bisect_right(bus.at[topic], at + 300) - 1
+        return "never told" if n < 0 else f"{bus.what[topic][n] if isinstance(bus.what[topic][n], str) else ', '.join(bus.what[topic][n]) or 'none of the four'}, for {(at - bus.at[topic][bus.first(topic, n)]) / 1000:.0f} s"
+    def ago(times):
+        n = bisect.bisect_right(times, at + 300) - 1
+        return f"{(at - times[n]) / 1000:.0f} s" if n >= 0 else "never"
+    yield f"| {now(WORLD)} | {now('hearing/turn')} | {now('voice/state')} | {ago(bus.to_it)} | {ago(bus.at['speaker/played'])} |"
+
+
 MET = {0, 3, 4}        # base yaw, head roll, head pitch: `pai-body` says of these alone that one met resistance
 
 
@@ -557,6 +582,10 @@ def show(name, mine, bus, shift):
     if down:
         print("\n| told as not working, and was at work | part | for | in its own words | what it last said of itself | what the whole's health last said of it | its topic had been coming for |\n|---|---|---|---|---|---|---|")
         print("\n".join(down[:40]))
+    whom = [f"| {clock(at)}:{at // 1000 % 60:02} {row}" for at, _, text in mine for row in with_whom(text, at + shift, bus)]
+    if whom:
+        print("\n| told of somebody with it, and nobody was | what the world had | the line being said | its voice | last word to it, before | last word of its own, before |\n|---|---|---|---|---:|---:|")
+        print("\n".join(whom[:30]))
     off = list(told_amiss(mine, bus, shift))
     if off:
         print("\n| told as not as it should be, last at | part | s | pages | in its own words | joints that turned meanwhile (1 base, 4 roll, 5 pitch of the head) |\n|---|---|---:|---:|---|---|")
@@ -677,6 +706,13 @@ def test():
     near = list(closer("x\nYour body: folded, 0% up, for 1 min.\nYou spoke last, 5 min ago, and nobody has answered yet.", t + 1_340_000, bus))
     assert near == ["| for 1 min | folded since 30.0 s ← before that standing |", "| last, 5 min | played `d` from 1145.0 to 1145.0 s before; its line: never told |"], near
     show("a test", [(t + 1_100_000, "r-1", "A new moment (clock).\nSomeone has been here with you for 18 min.")] * 60, bus, 0)
+    bus.world = t, t + 1_095_000
+    send(1099, "world/state", conversation_open=False)        # after what was asked for: not opened
+    send(1090, "world/state", conversation_open=True, facing_lamp=0, signals={"talk": None})
+    send(1080, "voice/state", state="listening")
+    bus.settle()
+    whom = list(with_whom("x\n" + turned, t + 1_100_000, bus))
+    assert whom == ["| talk open, for 10 s | never told | listening, for 20 s | 899 s | 905 s |"] and not list(with_whom("x\n" + turned, t + 202_000, bus)), whom
     # Its base, roll and pitch turn in turns behind 1410 s: by 1418 s none of them can be stuck since 1408 s; at 1413 s one still can.
     for n in range(300):
         s_ = 1400 + n / 10
@@ -699,11 +735,19 @@ def main():
     p.add_argument("--test", action="store_true")
     p.add_argument("bus", nargs="?", type=pathlib.Path)
     p.add_argument("record", nargs="?", type=pathlib.Path)
+    p.add_argument("--world", action="store_true", help="read `world/state` too, from --from to --to: which of its facts a wrong 'somebody is with it' stood on")
     p.add_argument("--turns", action="store_true", help="only each turn of a joint, and the act beside it")
     args = p.parse_args()
     if args.test:
         return test()
     bus = Bus()
+    given, answered = [], {}
+    if args.world:        # the day is the record's, as the clock is
+        given, answered = pages(rows([args.record], "day.*.jsonl*"))
+        if not (given and args.since and args.to):
+            sys.exit("--world wants --from, --to and a record with a page in it")
+        noon = datetime.datetime.fromtimestamp(given[-1][0] / 1000, ZONE)
+        bus.world = tuple(int(noon.replace(hour=int(told[:2]), minute=int(told[3:]), second=0, microsecond=0).timestamp() * 1000) for told in (args.since, args.to))
     for line in rows([args.bus], "*.jsonl*"):
         bus.take(line)
     bus.settle()
@@ -714,7 +758,8 @@ def main():
             print(f"| {datetime.datetime.fromtimestamp(begun / 1000, ZONE):%H:%M:%S} | {long:.1f} | {far:.0f} | {joint + 1} | {f'{act[2]}, {act[1]}' if act else '**none**'} |")
         print(f"\n{len(turns)} turns, {sum(act is None for *_, act in turns)} beside no act")
         return None
-    given, answered = pages(rows([args.record], "day.*.jsonl*"))
+    if not args.world:
+        given, answered = pages(rows([args.record], "day.*.jsonl*"))
     if not given:
         sys.exit("no page in the record")
     shifts = sorted(at - answered[name] for at, name in zip(bus.at["thought/step"], bus.what["thought/step"]) if name in answered)
