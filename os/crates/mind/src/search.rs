@@ -59,6 +59,13 @@ pub const TELLING: &str = "Say what you found in a sentence or two. A price you 
 date: say so. For Autonomous's own products, give only the price autonomous.ai's own product page \
 shows; if someone looking at the page sees another, believe them and never argue.";
 
+/// The last words of a turn that tells what was found, after the pages and all else it is told. Told
+/// only [`TELLING`], between up to five pages and the look-again guidance, the voice read 43 words to
+/// "What's the weather in Hanoi tomorrow?", 17 s of speech (Jade, 29 Dec).
+pub const BRIEF: &str = "Of all that, tell only what answers what they asked, the way a person \
+says it aloud in passing: one or two short sentences in plain everyday words. The rest the pages \
+hold, other days and hours, more figures, where it comes from, stays unsaid unless they ask for it.";
+
 /// The function as the model is given it, the same whether an area is set or not. `says`: it is offered on a
 /// person's line, and the call has the words they hear meanwhile.
 pub fn tool(says: bool) -> Value {

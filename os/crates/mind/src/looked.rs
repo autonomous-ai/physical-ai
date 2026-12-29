@@ -264,9 +264,19 @@ impl Looked {
         } else {
             String::new()
         };
+        // What it is to do comes last, after the pages and the look-again guidance, nearest where
+        // the model writes; when pages came, their brevity is the very last ([`search::BRIEF`]).
+        let again = match again.trim() {
+            "" => String::new(),
+            again => format!("\n{again}"),
+        };
+        let brief = match found["ok"] == true {
+            true => format!(" {}", search::BRIEF),
+            false => String::new(),
+        };
         format!(
-            "You looked something up on the web for the person: {}.{asked} {}{before}{besides}\nTell them \
-             now, in one short spoken turn, in your own voice. {}{again}",
+            "You looked something up on the web for the person: {}.{asked} {}{before}{besides}{again}\nTell \
+             them now, in one short spoken turn, in your own voice. {}{brief}",
             json!(self.query),
             came(found),
             search::TELLING,
@@ -289,13 +299,14 @@ pub(crate) fn of_its_own(found: &Value) -> String {
         .map(|ago| format!(", {}", crate::ago(Duration::from_secs(ago))))
         .unwrap_or_default();
     format!(
-        "You looked something up on the web of your own accord{ago}: {}. {}\nTell them now, in one short spoken \
-         turn, in your own voice. {} The newest dated page says how it stands. A page of another day, or whose \
-         date isn't known, doesn't contradict it. When the newest dated page is too old to hold now, say from \
-         when it is.",
+        "You looked something up on the web of your own accord{ago}: {}. {}\nThe newest dated page says how it \
+         stands. A page of another day, or whose date isn't known, doesn't contradict it. When the newest dated \
+         page is too old to hold now, say from when it is.\nTell them now, in one short spoken turn, in your own \
+         voice. {} {}",
         found["query"],
         came(&json!({"ok": true, "results": found["results"]})),
         search::TELLING,
+        search::BRIEF,
     )
 }
 
@@ -1327,6 +1338,13 @@ mod tests {
         ] {
             assert!(told.contains(part), "{part}: {told}");
         }
+        // The brevity of it is the found text's last words: after the pages and the look-again
+        // guidance, where the model writes (Jade read 43 words of a weather page, 29 Dec).
+        let at = |part: &str| told.rfind(part).unwrap_or_else(|| panic!("{part}: {told}"));
+        assert!(at(search::BRIEF) > at("Rain until six"), "{told}");
+        assert!(at(search::BRIEF) > at("They still wait"), "{told}");
+        assert!(at(search::BRIEF) > at(search::TELLING), "{told}");
+        assert!(told.contains(&format!("{}\"", search::BRIEF)), "{told}");
         ends(&room, "did", None, None);
         mind.tell_found();
         assert!(mind.looked.lock().unwrap().is_empty());
@@ -2395,6 +2413,8 @@ mod tests {
             assert!(worded(&mind, &turn_asked(&room, 1).await).await.said);
             let ask = model.asked()[2].messages.last().unwrap().to_string();
             assert!(ask.contains(told), "{ask}");
+            // With no pages there is nothing to keep short: the honest telling stays as it was.
+            assert!(!ask.contains(search::BRIEF), "{ask}");
         }
     }
 
