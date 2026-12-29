@@ -632,8 +632,10 @@ struct Wording<'a> {
     /// ([`crate::asked_before`]).
     draft: Option<oneshot::Sender<String>>,
     left_open: Option<Checked>,
-    /// What was said lately, when they have spoken since the step that chose these words began.
-    before_theirs: Option<String>,
+    /// What was said lately, for the words the thinking chose.
+    lately: String,
+    /// They have spoken since the step that chose these words began.
+    before_theirs: bool,
     /// Its rows of the day's record.
     telling: crate::record::Telling,
     /// Who it tells what was looked up, when it does: it may look again for them.
@@ -1041,8 +1043,7 @@ impl Mind {
             found
         );
         // What somebody asked to be told once is as true after their next line.
-        let before_theirs = (known && talk.asked.is_none() && self.spoke_since(talk.chosen_us))
-            .then(|| lately.clone());
+        let before_theirs = known && talk.asked.is_none() && self.spoke_since(talk.chosen_us);
         if had == Ok(true) {
             let kept = Taken {
                 taken: vec![talk.id.clone()],
@@ -1217,6 +1218,7 @@ impl Mind {
                 answer: left_open,
                 waits: pending.as_ref().is_some_and(|(_, waits)| *waits),
             }),
+            lately,
             before_theirs,
             telling,
             again,
@@ -1342,6 +1344,7 @@ impl Mind {
             already,
             draft,
             left_open,
+            lately,
             before_theirs,
             mut telling,
             again,
@@ -1553,6 +1556,8 @@ impl Mind {
             }
         };
         let mut danger = false;
+        // Somebody may be hurt, and it is no danger: a remark, that is said all the same.
+        let mut worry = false;
         // What is known of others' talk, for a warning that shows later.
         let mut beside = Guest::default();
         let unfit = if to != SaidFor::Own {
@@ -1591,7 +1596,10 @@ impl Mind {
                             None => guest.await,
                         }
                     };
-                    danger = self.talks_over(guest, wish, &own_words, until).await;
+                    danger = self
+                        .talks_over(guest, wish, &lately, &own_words, until)
+                        .await;
+                    worry = !danger;
                     None
                 }
                 // Let into their talk because it can't wait, it is a warning to the voice too if somebody may be hurt.
@@ -1617,25 +1625,27 @@ impl Mind {
         // words weren't clear yet, came a second after the whole answer to them (#13006, 28 Dec). A danger is as true then,
         // and the finished words may name one that the wish left out. What can't wait isn't old yet: "Your train leaves in five
         // minutes!" (Quiet on #13038, 28 Dec).
-        let unfit = match &before_theirs {
-            Some(lately)
-                if to == SaidFor::Own
-                    && !danger
-                    && !beside.cant_wait
-                    && unfit.is_none()
-                    && !own_words.is_empty() =>
-            {
-                let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
-                match self.may_be_hurt(lately, &own_words, until).await {
-                    Err(Warning) => {
-                        let guest = std::future::ready(beside);
-                        danger = self.talks_over(guest, wish, &own_words, until).await;
-                        None
-                    }
-                    Ok(_) => Some(quiet::SUPERSEDED),
+        let unfit = if before_theirs
+            && to == SaidFor::Own
+            && !danger
+            && !worry
+            && !beside.cant_wait
+            && unfit.is_none()
+            && !own_words.is_empty()
+        {
+            let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
+            match self.may_be_hurt(&lately, &own_words, until).await {
+                Err(Warning) => {
+                    let guest = std::future::ready(beside);
+                    danger = self
+                        .talks_over(guest, wish, &lately, &own_words, until)
+                        .await;
+                    None
                 }
+                Ok(_) => Some(quiet::SUPERSEDED),
             }
-            _ => unfit,
+        } else {
+            unfit
         };
         // So that the voice can tell it from a remark.
         let to = if danger { SaidFor::Danger } else { to };
