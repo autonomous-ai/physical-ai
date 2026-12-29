@@ -247,16 +247,19 @@ impl Describer {
     /// not that the picture was empty, as it is while the head is turned away.
     pub fn in_view(&mut self, view: &View) {
         let (who, somebody) = (Who::of(&view.world), view.sees_somebody());
+        // By the world's own word too: in an empty room a faint body comes and goes, 663 of a day's 814 with nobody here in the minute behind
+        // it, and by each of those every picture would go (Reviewer 1 on #13122, 29 Dec).
+        let back = somebody && !view.nobody_here;
         for place in &mut self.places {
             place.left |= place.somebody && view.nobody_here && !somebody;
         }
         self.places.retain(|place| {
-            let another = place.left && somebody && !place.who.is_there_again(&who);
+            let another = place.left && back && !place.who.is_there_again(&who);
             !another && !place.who.gave_way_to(&who)
         });
         // Whoever is back is there as before, and may leave anew.
         for place in &mut self.places {
-            place.left &= !somebody;
+            place.left &= !back;
         }
         (self.who, self.somebody) = (who, somebody);
     }
@@ -725,6 +728,13 @@ mod tests {
                 ana(4),
                 &nobody,
                 ana(9),
+                true,
+            ),
+            (
+                "a faint body where the world has nobody",
+                back(),
+                &nobody,
+                view(json!([]), true, true),
                 true,
             ),
             (

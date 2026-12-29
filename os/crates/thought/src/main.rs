@@ -1646,12 +1646,15 @@ fn run(args: Args) -> Result<(), String> {
             let wall_ms = pai_mind::clock::wall_ms();
             (view.closed, view.wall_ms) = (!gate_open, wall_ms);
             view.sent_to_sleep = permit.sent_to_sleep(std::time::Instant::now());
+            // At every look and not with a picture alone: that nobody was here is known too while the camera gives none or the line is down.
+            if !view.world.is_null() {
+                describer.in_view(&view);
+            }
             match glimpses.taken() {
                 Some(pai_thought::glimpse::Given::Picture(frame)) if view.awake && eyes_open => {
                     // The wall clock when it was taken, not when it came.
                     let wall_ms = wall_ms.map(|wall_ms| wall_ms.saturating_sub(now.saturating_sub(frame.at_us) / 1_000));
                     if let (Some(_), Some(at_ms)) = (&seen, wall_ms) {
-                        describer.in_view(&view);
                         describer.show(&frame, now, at_ms);
                     }
                     if let Some(at_ms) = wall_ms {
