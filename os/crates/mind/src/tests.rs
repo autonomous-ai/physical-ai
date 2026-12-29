@@ -27703,6 +27703,48 @@ async fn a_worry_is_no_warning_where_nobody_else_talks() {
     }
 }
 
+/// Two others talk about a sore back, and the lamp wished to ask who that is. Then somebody asked it something: a worry is one from before
+/// their words and is left out, a danger is a warning. With nobody having spoken to it since, the worry waits for a pause of theirs.
+#[tokio::test]
+async fn a_worry_beside_others_talk_is_left_out_behind_a_word_to_the_lamp() {
+    for (since, danger, said, warns) in [
+        (true, "no", false, false),
+        (true, "yes", true, true),
+        (false, "no", true, false),
+    ] {
+        let what = format!("spoken to it since {since}, a danger {danger}");
+        // Its words, their talk goes on, the wish can wait, somebody may be hurt; the words can wait, and whether they tell of a danger.
+        // The last is there for whoever asks a second time whether somebody may be hurt: that made a warning of it.
+        let turns = ["Who is that?", "yes", "no", "yes", "no", danger, "yes"];
+        let turns = turns.map(|word| Turn::says(&[word]));
+        let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns.into());
+        let at = crate::clock::now_us();
+        *room.world.lock().unwrap() = Some(json!({"happened": {"n": 7, "entries": [{
+            "kind": "heard", "n": 7, "at_us": at, "since_us": at, "ref": "h-1.2-3", "to_the_lamp": false,
+            "heard": {"words": "My back is killing me.", "faced": false, "called": {"open": false}}
+        }]}}));
+        let ended_us = at - if since { 5_000_000 } else { 30_000_000 };
+        mind.lines.lock().unwrap().push_back(LineKept {
+            id: "l-1".into(),
+            words: "Is it going to rain?".into(),
+            by: Sayer::default(),
+            care: false,
+            ended_us: Some(ended_us),
+            at_us: ended_us,
+        });
+        let talk = json!({"id": "s-7-1", "what": "ask who that is",
+            "args": {(pai_msgs::MindTalk::CHOSEN_US): at - 20_000_000}});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(1);
+        let decision = mind.talk_by(talk, by, |_| {}).await;
+        assert_eq!(decision.said, said, "{what}: {:?}", decision.quiet);
+        let warned = stage.said_warns.lock().unwrap().clone();
+        assert_eq!(warned, vec![warns; usize::from(said)], "{what}");
+        let why = (!said).then_some(moment::quiet::SUPERSEDED);
+        assert_eq!(decision.quiet.as_deref(), why, "{what}");
+    }
+}
+
 /// "Your train leaves in five minutes!", chosen just before somebody said something to the lamp, while two others talk: it can't
 /// wait and hurts nobody, so it is said at a pause of theirs. A remark that can wait is one from before, and is left out.
 #[tokio::test]
