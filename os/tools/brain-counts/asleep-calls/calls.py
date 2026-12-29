@@ -15,7 +15,9 @@ The doors, in order; a call stands at the first it didn't get through:
   too low     it did, and never as sure as opens the ears (0.6)
   ears shut   sure enough, and the ears stayed shut
   not read    the ears opened, and nobody had a word of it
-  not its name  somebody read words, and the ear told nobody which, as its name wasn't among them: asleep it keeps such a line to itself (`hearing/turn`'s `words`; Touch, 29 Dec, 21:09)
+  lost at its end  words of it were heard while it was still being said, and at its end there were none: the reading failed or came too late
+  not its name  it was read to its end, and the ear told nobody which, as its name wasn't among them: asleep it keeps such a line to itself (`hearing/turn`'s `words` as the line ends: while it is open that is a yes from the first word on, also where the whole is then
+              never read; Touch, 29 Dec, 21:09)
   no words    the ears opened, no word came, and nothing says which of the two it was
   other words words, and never "lamp" among them
   slept on    "lamp" was written, and it slept on
@@ -37,7 +39,7 @@ OPENS = 0.6  # NameHeard::OPENS_EARS on `bdf4432363`
 SURE = 0.9
 TOPICS = ("name/heard", "gate/senses", "hearing/turn", "hearing/line", "call/verdict", "act/progress")
 LAMP = re.compile(r"\blamp\b", re.I)
-DOORS = ("awake", "no sound", "too low", "ears shut", "not read", "not its name", "no words", "other words", "slept on", "no answer", "answered")
+DOORS = ("awake", "no sound", "too low", "ears shut", "not read", "lost at its end", "not its name", "no words", "other words", "slept on", "no answer", "answered")
 WOKEN = ("no answer", "answered")
 
 
@@ -110,8 +112,9 @@ def of_the_calls(cases, told):
         elif ears is None:
             door = "no sound" if best is None else "too low" if best < OPENS else "ears shut"
         elif not words:
-            had = [body["words"] for at, topic, body in told if topic == "hearing/turn" and since <= at < after and body.get("line") in turns and body.get("words") is not None]
-            door = "not its name" if any(had) else "not read" if had else "no words"
+            had = [(body.get("state") == "ended", body["words"]) for at, topic, body in told if topic == "hearing/turn" and since <= at < after and body.get("line") in turns and body.get("words") is not None]
+            whole = [words for ended, words in had if ended]
+            door = "not its name" if any(whole) else "no words" if not whole else "lost at its end" if any(words for _, words in had) else "not read"
         else:
             door = "other words" if named is None else "slept on"
         second = lambda at, zero: None if at is None else round((at - zero) / 1000, 1)
@@ -150,7 +153,7 @@ def test():
     base, cases, told = 1_000_000, [], []
     # What each call finds: how sure, the ears, words, awake, a voice.
     plan = [("answered", 0.95, True, "hey lamp what", True, True), ("too low", 0.4, False, None, False, False), ("no sound", None, False, None, False, False), ("ears shut", 0.7, False, None, False, False),
-            ("no words", 0.8, True, None, False, False), ("not read", 0.8, True, None, False, False), ("not its name", 0.8, True, None, False, False), ("other words", 0.8, True, "hey mom", False, False), ("slept on", 0.9, True, "Hey, Lamp.", False, False), ("no answer", 0.9, True, "lamp", True, False),
+            ("no words", 0.8, True, None, False, False), ("not read", 0.8, True, None, False, False), ("not its name", 0.8, True, None, False, False), ("lost at its end", 0.8, True, None, False, False), ("other words", 0.8, True, "hey mom", False, False), ("slept on", 0.9, True, "Hey, Lamp.", False, False), ("no answer", 0.9, True, "lamp", True, False),
             ("awake", 0.9, False, "lamp", False, True)]
     for n, (door, sure, ears, words, wakes, speaks) in enumerate(plan):
         at = base + n * 40_000
@@ -162,8 +165,8 @@ def test():
             told.append((at + 650, "gate/senses", {"open": True, "why": "like_its_name"}))
         if words:
             told += [(at + 700, "hearing/line", {"line": f"l-{n}"}), (at + 1_500, "hearing/line", {"line": f"l-{n}", "words": words})]
-        if door in ("not read", "not its name"):
-            told += [(at + 700, "hearing/turn", {"line": f"l-{n}", "state": "speaking"}), (at + 750, "call/verdict", {"line": f"l-{n}", "called": {"open": True}}),
+        if door in ("not read", "not its name", "lost at its end"):
+            told += [(at + 700, "hearing/turn", {"line": f"l-{n}", "state": "speaking", **({"words": True} if door != "not read" else {})}), (at + 750, "call/verdict", {"line": f"l-{n}", "called": {"open": True}}),
                      (at + 2_600, "hearing/turn", {"line": f"l-{n}", "state": "ended", "words": door == "not its name"}), (at + 2_700, "call/verdict", {"line": f"l-{n}", "called": {"open": False}, "settled": True})]
         if wakes:
             told += [(at + 1_600, "call/verdict", {"line": f"l-{n}", "called": {"open": True}, "settled": True}), (at + 1_700, "gate/senses", {"open": True})]
@@ -171,7 +174,7 @@ def test():
             told.append((at + 4_000, "act/progress", {"kind": "speech", "status": "started"}))
     calls = of_the_calls(cases, told)
     assert [one["door"] for one in calls] == [one[0] for one in plan], [(one["id"], one["door"]) for one in calls]
-    assert not any(one["called"] for one in calls if one["id"] in ("not read", "not its name")), "an early sign is no call"
+    assert not any(one["called"] for one in calls if one["id"] in ("not read", "not its name", "lost at its end")), "an early sign is no call"
     first = calls[0]
     assert (first["ears"], first["read"], first["woke"], first["spoke"], first["called"]) == (0.7, 0.8, 1.7, 2.0, True), first
     # What the next call brings is never this one's.
