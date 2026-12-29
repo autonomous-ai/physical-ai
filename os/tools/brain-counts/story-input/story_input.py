@@ -82,20 +82,28 @@ def match(versions, wanted, written):
             (False, False): "neither"}[wanted in versions, written in versions]
 
 
-def current(messages):
+def current(messages, *, latest_line=False):
     # The last user message in the initial ask. Exclude system/history,
     # tool results and later protocol messages.
+    if latest_line:
+        # Ask::line puts the request last. Never fall back to history.
+        messages = messages[-1:]
     for msg in reversed(messages):
         if msg.get("role") == "user":
             content = msg.get("content")
             if isinstance(content, list):
                 content = " ".join(p.get("text", "") for p in content if isinstance(p, dict) and p.get("type") == "text")
+            if latest_line and isinstance(content, str):
+                # all_said puts each earlier unanswered line before a newline.
+                before, _, content = content.rstrip().rpartition("\n")
+                if before:
+                    # whose::now labels the speaker before the current words.
+                    content = re.sub(r"^\([^()]*:\) ", "", content)
             return tokens(content)
     return []
 
 
-def report(cases, bus, day):
-    heard, replies, lag = select(bus)
+def first_users(heard, day, *, latest_line=False):
     asks = defaultdict(list)
     for row in day:
         if row.get("by") not in ("mind", "talker") or row.get("what") != "asked":
@@ -107,7 +115,13 @@ def report(cases, bus, day):
         if hidden(row) or hidden(f) or not isinstance(w, dict) or hidden(w):
             asks[key].append(None)
         else:
-            asks[key].append(current(w.get("messages") or []))
+            asks[key].append(current(w.get("messages") or [], latest_line=latest_line))
+    return asks
+
+
+def report(cases, bus, day):
+    heard, replies, lag = select(bus)
+    asks = first_users(heard, day)
     for name, (offset, position) in PROBES.items():
         found = [c for c in cases if c.get("id") == name and c.get("said")]
         if len(found) != 1:
