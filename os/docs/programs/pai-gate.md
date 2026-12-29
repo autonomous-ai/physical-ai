@@ -12,12 +12,13 @@ The hard stops: what the lamp must not do now, whatever any model wants. It can 
 
 ## A lamp that was put to sleep
 
-Sleep is a person's mute that its name, a press of the button or a hand kept on its head ends. The gate keeps it on disk like any other, so it holds through a restart. A plain mute hears no name.
+Sleep is a person's mute that its name, a press of the button or a hand kept on its head ends. The gate keeps it on disk like any other, so it holds through a restart. A plain mute hears no name, nor does a sleep on a lamp that a paired computer has muted beside it; the button lifts both.
 
 - **Its ears open for a moment** at a sound like its name, sure to 0.6 or more (`name/heard`). `gate/senses` then says `open` with why `like_its_name`, and nothing shows it. A short touch opens them too, with why `touched`, for as long as `call/open` says; by itself it doesn't wake the lamp.
 - **They stay open for one line,** the one that sound was in, until it's known whom it was for, and shut again without a word if it was for nobody. With no line begun they shut once `pai-hear` has listened past that sound.
 - **What wakes it by its name:** the settled `call/verdict` on that line, never the early one, which comes from the sound alone. Until its name is written, `pai-hear` tells nobody a word of the line. Where the line had no word at all, a sound of 0.9 or more is enough: that was "Lamp?". So it is when no ear is there to listen.
-- **What wakes it by hand** is asked by `pai-controls` on `gate/mute`: a short press of the button, or a hand kept on the head for a second. A closed slide is a sleep as well, and ends as it opens.
+- **What wakes it by hand** is asked by `pai-controls` on `gate/mute`: a short press of the button, or a hand kept on the head for a second.
+- **A closed slide is more than a sleep:** nothing opens its ears, its name neither, and nothing sounds, not what was set either. As it opens the lamp is awake, also one that had been put to sleep before: that sleep became the slide's as it closed. A plain mute stays.
 - **"Stop" or "wait" said to it asleep** doesn't wake it.
 - **Meanwhile** `gate/may_say` lets it answer whoever is speaking to it, and the camera stays shut until it's awake.
 
