@@ -11,7 +11,9 @@ A look counts when the head is sent to a thing of a *new name* and turns (as the
 Only what was under way as the head began to leave counts (Arena, 30 Dec, 1:28): *over before it left* is a row of its own. Were it several at once, nobody can tell by this which had the head: *more than one at once*, with both names, and in no kind's favour. Both stay among those the half is of. And for how long it had stood.
 
 **First run, 29 Dec, 8:02 to 17:49 (print 3410): missed,** 70 of 139 were taken, no kind had half. But 33 of them were "an act, nobody known", and that was this script: a move that belongs to a larger act has that act's id with an ending, and `act/progress` names a cause itself.
-So the owner is looked up by the id, then by the id without its endings, then by the cause; what has none even so is listed by the move's own name. *A miss stays a miss:* a kind that has half by this over the same day is a guess for the next day and no more.
+So the owner is looked up by the id, then by the id without its endings, then by the act its cause names, then by the thought it names; what has none even so is listed by the move's own name. *A miss stays a miss:* a kind that has half by this over the same day is a guess for the next day and no more.
+
+Second run, the same day (print 3425): 50 of the 70 had "more than one at once", and in 42 of those one of the two was `move.drawn` with no owner. That is what an act of the library's asks of the body, so the act itself, told twice; now it is one.
 
 **Bar, set before the run, over twenty taken and more: one kind has at least half of them.** Held: it goes to its owner, with the number an hour. Missed: the table is said, and nothing is built by it.
 """
@@ -68,6 +70,9 @@ def count(rows):
                 return asks[whole]
             whole = whole.rpartition("-")[0]
         one = moves[key]
+        # What an act of the library's asks of a part has that act's id as its cause (`Playing::ask`): one act, told twice.
+        if one["cause"] in asks:
+            return asks[one["cause"]]
         return None, "thought" if one["cause"] in thoughts else one["from"], one["cause"]
 
     def mover(key, step, said_at):
@@ -145,6 +150,8 @@ def test():
     part = lambda name, **more: [(12_900, sp.ACT, {"id": name, "kind": "move", "status": "started", "what": "move.nod", **more})]  # noqa: E731
     assert of((9 * s, ASK, {"id": "a", "from": "thought", "cause": "s-2"}), *part("a-1-m2")) == [named], "a part of an act has its id with an ending"
     assert of((3 * s, ASK, {"id": "b", "from": "thought", "cause": "s-2"}), *part("own", cause="s-2")) == [named], "or it names the cause"
+    whole = [(9 * s, ASK, {"id": "s-2-1", "from": "thought", "cause": "s-2"}), (12_850, sp.ACT, {"id": "s-2-1", "kind": "move", "status": "started"})]
+    assert of(*whole, *part("act-77.1-0", cause="s-2-1")) == [named], "an act and the move it asks of the body are one"
     assert of(*part("own")) == ["an act, no owner found: move.nod"] and of(*part("own", **{"from": "reflex"})) == ["an act, reflex"]
     assert of(*act(12 * s, 12_900, asked_by="x")) == ["an act a person asked for"] and of(*act(12 * s, 12_900, "attention")) == ["an act, attention"]
     assert of(*face) == ["a face or a call: heard"]
