@@ -6,4 +6,6 @@
 
 `behind_words.py` asks of the mend that lets a hand end what the lamp was told to do: how often would a hand fall into a nod behind its last word, which it takes, and how often into the middle of a dance, which it gives?
 
+`reacts.py` and `stops.py` go over the recordings of `tools/touch-plays`: how soon a person notices something after a hand, and whether a hand stops the lamp when it should and only then.
+
 `what_else.py`, on `bus/touches-nobody-made`, asks the other question: what else happened just before such a touch.
