@@ -10,6 +10,8 @@ neither says it is left out and told.
 judge and the world get it. A number is never used again once the senses were shut, so nothing is held against a line from before that, or in another folder.
 - *one voice, one number:* of two lines of one voice that both have a number, how many have the same. **Bar: 9 of 10.**
 - *two under one:* of two lines of two voices, how many have the same. **Bar: at most 1 in 10.**
+- *a pair is of its shorter line,* whichever came first, and of the lamp's own voice if one of the two was said over that. So what a short line costs stands in its own row, and has **a bar of its
+  own: of pairs with a line of 0.5 to 1.2 s in it, two under one in at most 1 in 10.** (Until 2e705e038d a pair was of its later line, and a short one with another's number could stand among the long.)
 - *a number:* of lines with 1.2 s and more, spoken while the lamp was silent. **Bar: 9 of 10.** Shorter ones, and those over its own voice, are told apart: nobody is asked about the latter.
 - *why none:* of those lines of 1.2 s and more without a number, the first that holds. It was the first or second that this voice said since the senses opened, as a voice has none before its second line ·
   a later line told whose it was, so it was known a little late · it was soft, its loudest under 12 dB over the room · it was 1.2 to 2 s long, so half of it may have been quiet · none of these.
@@ -25,6 +27,9 @@ import sys
 BEFORE = 10
 LINE, SENSES, PLAYED = "hearing/line", "gate/senses", "speaker/played"
 LENGTHS = ((0, 500, "under 0.5 s"), (500, 1200, "0.5 to 1.2 s"), (1200, 1 << 40, "1.2 s and more"))
+OVER = "over its own voice"
+# Whose row a pair stands in: the first of these that one of its two lines is.
+FIRST = (OVER, *(name for *_, name in LENGTHS))
 
 
 def cases(folder):
@@ -106,7 +111,7 @@ def count(told, sums):
             times[voice] += 1
             kind = next(name for least, most, name in LENGTHS if least <= length < most)
             if over:
-                kind = "over its own voice"
+                kind = OVER
             row = sums[kind]
             row["lines"] += 1
             row["number"] += number is not None
@@ -122,9 +127,10 @@ def count(told, sums):
                 for other in held[-BEFORE:]:
                     if other[2] is not None:
                         pair = "same" if other[1] == voice else "two"
-                        row[pair] += 1
-                        row[pair + " one"] += other[2] == number
-            held.append([line, voice, number])
+                        its_row = sums[min(kind, other[3], key=FIRST.index)]
+                        its_row[pair] += 1
+                        its_row[pair + " one"] += other[2] == number
+            held.append([line, voice, number, kind])
 
 
 def of(part, whole):
@@ -133,22 +139,27 @@ def of(part, whole):
 
 def show(sums, missed, voices, folders):
     print(f"{folders} lists, {voices} voices.\n\n| lines | how many | a number | one voice, one number | two under one | a first line under another's |\n|---|---:|---:|---:|---:|---:|")
-    names = [name for *_, name in LENGTHS] + ["over its own voice"]
+    names = [name for *_, name in LENGTHS] + [OVER]
     for name in names:
         row = sums[name]
         if row["lines"]:
             print(f"| {name} | {row['lines']} | {of(row['number'], row['lines'])} | {of(row['same one'], row['same'])} | {of(row['two one'], row['two'])} | {of(row['first wrong'], row['first'])} |")
     long = sums["1.2 s and more"]
+    short = sums["0.5 to 1.2 s"]
     every = sum((sums[name] for name in names[:3]), collections.Counter())
-    bars = (("a number, 1.2 s and more", long["number"], long["lines"], 0.9, True), ("one voice, one number", every["same one"], every["same"], 0.9, True), ("two under one", every["two one"], every["two"], 0.1, False))
+    bars = (("a number, 1.2 s and more", long["number"], long["lines"], 0.9, True), ("one voice, one number", every["same one"], every["same"], 0.9, True), ("two under one", every["two one"], every["two"], 0.1, False),
+            ("two under one, with a line of 0.5 to 1.2 s", short["two one"], short["two"], 0.1, False))
     print("\nBars, all lines while the lamp was silent:")
+    came = {}
     for name, part, whole, bar, least in bars:
         holds = "nothing to count" if not whole else "holds" if (part / whole >= bar if least else part / whole <= bar) else "MISSED"
+        came[name] = holds
         print(f"- {name}: {of(part, whole)}, bar {'at least' if least else 'at most'} {bar * 100:.0f} of 100: {holds}")
     why = sums["why"]
     if why:
         print("\nWhy no number, 1.2 s and more: " + " · ".join(f"{name} {many}" for name, many in why.most_common()) + ".")
     print("\nLeft out: " + (", ".join(f"{name} {many}" for name, many in missed.items() if many) or "nothing") + ".")
+    return came
 
 
 def test():
@@ -177,6 +188,22 @@ def test():
     assert sums["why"] == {"it was the voice's first since the senses opened": 1}, sums["why"]
     assert (long["first"], long["first wrong"]) == (1, 0), long
     assert missed == {"nobody wrote down which voice it was": 1, "said, and no line of it": 1}, missed
+    # Learn's: ten stretches of forty long lines, two voices in turns and each its own number, and once a third voice, 800 ms, with the first one's. Wherever the short line stands, the price of it is its own.
+    for first in (True, False):
+        for over in (False, True):
+            told = []
+            for _ in range(10):
+                long_ones = [("said", f"l{n}", "AB"[n % 2], n % 2 + 1, 2000, False, 20) for n in range(40)]
+                odd = [("said", "s", "C", 1, 800, over, 20)]
+                told += [("shut",)] + (odd + long_ones if first else long_ones + odd)
+            sums = collections.defaultdict(collections.Counter)
+            count(told, sums)
+            came = show(sums, collections.Counter(), 3, 1)
+            row, other = (sums[OVER], sums["0.5 to 1.2 s"]) if over else (sums["0.5 to 1.2 s"], sums[OVER])
+            assert (row["two one"], row["two"], other["two"]) == (50, 100, 0), (first, over, row)
+            assert (sums["1.2 s and more"]["two one"], sums["1.2 s and more"]["two"]) == (0, 1750), sums["1.2 s and more"]
+            assert came["two under one"] == "holds"
+            assert came["two under one, with a line of 0.5 to 1.2 s"] == ("nothing to count" if over else "MISSED"), came
     print("holds")
 
 
