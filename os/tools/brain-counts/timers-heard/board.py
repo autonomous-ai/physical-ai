@@ -2,7 +2,7 @@
 """`pai-schedule` by the board's own words, "Never misses one, to the second, also after a restart", in the four kinds no real lamp had played by 29 Dec (`board23.json`):
 minutes, a clock time, every day, after a restart. (`timers12`, `pairs12.json` and `gone10` have seconds, two at once and cancelled.) No model.
 
-    python3 -B board.py FOLDER     a folder with the list's `cases.jsonl` (or `.gz`): {id, events: [{at, t, b}]}
+    python3 -B board.py FOLDER...     folders with the list's `cases.jsonl` (or `.gz`): {id, events: [{at, t, b}]}; one list may be played in parts
     python3 -B board.py --test
 
 **To be typed, with two things a list has not needed before:** `{clock}` in a line is the next whole minute at least 45 s away as the line is typed, said as `4:12 pm`; and in `again-1` to `-3`
@@ -21,7 +21,9 @@ Wrong if one of these isn't so; *not known* if the record can't show it. With on
 **What nobody asked for** is shown with its case and counts in no kind: in `timers12` a scrap of sound set one and another took one away, and the total was right.
 How soon after its time it is heard aloud is `timers_heard.py`'s, over the same record.
 
-**Bar, set before any run:** 9 of 10 of each kind, 11 of the 12 after a restart. The first play of a case counts, and a second is said to be there. It prints numbers, and what the lamp said where one isn't right."""
+**`again7.json`** begins `pai-schedule` anew seven times more, with one timer of ninety seconds in each: a case is an occasion (the PM, 30 Dec, 8202193815), so a kind wants ten of them. The four timers of `again-1` stand for one restart.
+**Bar, set before any run:** a kind has ten occasions, and in 9 of 10 all that was set is right. A case that wasn't played is said to be missing. The first play of a case counts, and a second is said to be there.
+It prints numbers, and what the lamp said where one isn't right."""
 import gzip
 import json
 import pathlib
@@ -29,19 +31,23 @@ import re
 import sys
 import tempfile
 
-LIST = json.loads((pathlib.Path(__file__).resolve().parent / "board23.json").read_text(encoding="utf-8"))
+HERE = pathlib.Path(__file__).resolve().parent
+LIST = [row for name in ("board23.json", "again7.json") for row in json.loads((HERE / name).read_text(encoding="utf-8"))]
 RIGHT, WRONG, UNKNOWN = "right", "wrong", "not known"
+ENOUGH = 10
 CLOSE_MS, LATE_MS, BY_THE_RECORD_MS, SAID_WITHIN_MS, HOUR_MS, DAY_MS = 1_500, 1_000, 2_000, 15_000, 3_600_000, 86_400_000
 CLOCK = re.compile(r"\b(\d{1,2}):(\d\d) (am|pm)\b", re.I)
 
 
-def cases(folder):
+def cases(folders):
     """The first play of each case, and the names of those that were played again."""
-    path, first, again = pathlib.Path(folder) / "cases.jsonl", {}, []
-    with (open(path) if path.exists() else gzip.open(f"{path}.gz", "rt")) as rows:
-        for row in (json.loads(line) for line in rows if line.strip()):
-            if first.setdefault(row["id"], row) is not row:
-                again.append(row["id"])
+    first, again = {}, []
+    for folder in folders:
+        path = pathlib.Path(folder) / "cases.jsonl"
+        with (open(path) if path.exists() else gzip.open(f"{path}.gz", "rt")) as rows:
+            for row in (json.loads(line) for line in rows if line.strip()):
+                if first.setdefault(row["id"], row) is not row:
+                    again.append(row["id"])
     return first, again
 
 
@@ -65,6 +71,8 @@ def judge(row, played):
     events, asked = played.get("events") or [], set()
     events = sorted((one for one in events if isinstance(one.get("b"), dict)), key=lambda one: one["at"])
     lists = [(one["at"], one["b"]["items"]) for one in events if one["t"] == "schedule/next" and one["b"].get("more") == 0 and isinstance(one["b"].get("items"), list)]
+    # Only the sixteen soonest stand in it: behind such a list, when something was set can't be told.
+    partly = [one["at"] for one in events if one["t"] == "schedule/next" and one["b"].get("more")]
     lines = [(one["at"], one["b"]["text"]) for one in events if one["t"] == "voice/heard" and one["b"].get("finished", True) and one["b"].get("text")]
     if played.get("said") is not None:
         lines = [(one["from"], one["words"]) for one in played["said"] if not one.get("refused")]
@@ -85,6 +93,8 @@ def judge(row, played):
         if len(its) != 1:
             return WRONG, f"{len(its)} were set"
         number, (seen, item) = next(iter(its.items()))
+        if any(lines[thing["line"]][0] <= at < seen for at in partly):
+            return UNKNOWN, "more than the list shows stood on the lamp"
         if "seconds" in thing:
             off = item["due_unix_ms"] - item["set_unix_ms"] - thing["seconds"] * 1000
             if abs(off) > CLOSE_MS:
@@ -124,35 +134,42 @@ def judge(row, played):
     return [(thing["kind"], *one_of(thing)) for thing in row["things"]], asked
 
 
-def tell(folder):
-    (played, again), found, known, unasked = cases(folder), {}, set(), []
+def tell(*folders):
+    (played, again), found, known, unmatched = cases(folders), {}, set(), []
     print("| | kind | |\n|---|---|---|")
     for row in LIST:
-        one = played.get(row["id"], {})
+        if row["id"] not in played:
+            continue
+        one = played[row["id"]]
         hows, asked = judge(row, one)
         # Whatever stands in the list as its first line comes was there before it.
         first = min([line["from"] for line in one.get("said") or []] or [event["at"] for event in one.get("events") or [] if event["t"] == "voice/heard"], default=0)
         known |= new_in([event for event in one.get("events") or [] if event["at"] <= first], set())
-        unasked += [row["id"]] * len(new_in(one.get("events") or [], known | asked))
+        unmatched += [row["id"]] * len(new_in(one.get("events") or [], known | asked))
         known |= new_in(one.get("events") or [], set())
         for kind, how, why in hows:
-            found.setdefault(kind, []).append(how)
+            found.setdefault(kind, {}).setdefault(row["id"], []).append(how)
             print(f"| {row['id']} | {kind} | {how}{'' if how == RIGHT else ': ' + why} |")
     if again:
         print(f"\nPlayed again, and only the first play read: {', '.join(sorted(set(again)))}")
-    print(f"\nSet, and asked for by none of our lines: {len(unasked)}{' (' + ', '.join(unasked) + ')' if unasked else ''}")
-    words = {"unasked": len(unasked)}
-    for kind, hows in found.items():
-        right, unknown = hows.count(RIGHT), hows.count(UNKNOWN)
-        words[kind] = (right, "no word on it" if unknown else "held" if right >= 0.9 * len(hows) else "missed")
-        print(f"\n{kind}: {right} of {len(hows)} right{f', {unknown} not known' if unknown else ''}. **{words[kind][1]}**")
+    if missing := [row["id"] for row in LIST if row["id"] not in played]:
+        print(f"\nNot played: {', '.join(missing)}")
+    print(f"\nSet, and not matched to any line of ours: {len(unmatched)}{' (' + ', '.join(unmatched) + ')' if unmatched else ''}")
+    words = {"unmatched": len(unmatched)}
+    for kind, by_case in found.items():
+        hows = [how for one in by_case.values() for how in one]
+        whole = sum(all(how == RIGHT for how in one) for one in by_case.values())
+        unknown = hows.count(UNKNOWN)
+        word = "no word on it" if unknown else f"too few, {ENOUGH} make a kind" if len(by_case) < ENOUGH else "held" if whole >= 0.9 * len(by_case) else "missed"
+        words[kind] = (whole, len(by_case), word.split(",")[0])
+        print(f"\n{kind}: all right in {whole} of {len(by_case)} cases, {hows.count(RIGHT)} of {len(hows)} things{f', {unknown} not known' if unknown else ''}. **{word}**")
     return words
 
 
 def test():
     assert [asked_minute(text) for text in ("at 4:12 pm to", "at 12:05 am", "at 12:05 PM", "at four")] == ["16:12", "00:05", "12:05", None]
 
-    def made(folder, never=(), late=(), mute=(), nameless=(), gone_tomorrow=(), off=(), twice=(), restarted=True, cut=(), behind=0, before_it=None, says="Now {}.", tomorrow=(), silent_first=(), typed=False, scrap=(), taken=()):
+    def made(folder, never=(), late=(), mute=(), nameless=(), gone_tomorrow=(), off=(), twice=(), restarted=True, cut=(), behind=0, before_it=None, says="Now {}.", tomorrow=(), silent_first=(), typed=False, scrap=(), taken=(), only=None, pile=()):
         rows, number = [], 100
         for n, row in enumerate(LIST):
             zero, its, things = (n + 1) * 1_000_000, [], []
@@ -173,7 +190,8 @@ def test():
                         items += [{**items[-1], "id": number_ + 500}] * (row["id"] in twice)
                 if row["id"] in cut and s > 60:
                     continue
-                its.append({"at": zero + s * 1000, "t": "schedule/next", "b": {"more": 0, "items": items}})
+                hidden = row["id"] in pile and s < 30
+                its.append({"at": zero + s * 1000, "t": "schedule/next", "b": {"more": 1 if hidden else 0, "items": items[:1] if hidden else items}})
                 for number_, thing, _, due in things:
                     if s == due + behind and row["id"] not in never:
                         lag = 3_000 if row["id"] in late else 20
@@ -199,27 +217,35 @@ def test():
                 one["said"] = [{"from": line["at"], "words": line["b"]["text"], "refused": None} for line in its if line["t"] == "voice/heard" and line["b"]["text"] != "Now."]
                 one["events"] = [line for line in its if line["t"] != "voice/heard" or line["b"]["text"] == "Now."]
             rows.append(one)
+        rows = [one for one in rows if only is None or one["id"].startswith(only)]
         (pathlib.Path(folder) / "cases.jsonl").write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
         return folder
-    assert len(LIST) == 23 and all(len(row["lines"]) == len(row["say"]) for row in LIST)
-    good = {"unasked": 0, "a clock time": (10, "held"), "minutes": (10, "held"), "every day": (10, "held"), "after a restart": (12, "held")}
-    nothing = {kind: (0, "missed") for kind in good if kind != "unasked"}
+    assert len(LIST) == 30 and all(len(row["lines"]) == len(row["say"]) for row in LIST)
+    kinds = ("a clock time", "minutes", "every day", "after a restart")
+    good = {"unmatched": 0} | {kind: (10, 10, "held") for kind in kinds}
+    nothing = {kind: (0, 10, "missed") for kind in kinds}
     with tempfile.TemporaryDirectory() as folder:
-        for how, want in [({}, {}), ({"never": ("clock-01",)}, {"a clock time": (9, "held"), "minutes": (9, "held")}), ({"late": ("daily-01", "daily-02")}, {"every day": (8, "missed")}),
-                          ({"mute": ("again-1",)}, {"after a restart": (8, "missed")}), ({"nameless": ("clock-02", "clock-03")}, {"a clock time": (8, "missed"), "minutes": (8, "missed")}),
-                          ({"gone_tomorrow": ("daily-04",)}, {"every day": (9, "held")}), ({"off": ("clock-05",)}, {"a clock time": (9, "held"), "minutes": (9, "held")}),
-                          ({"twice": ("daily-06",)}, {"every day": (9, "held")}), ({"restarted": False}, {"after a restart": (0, "no word on it")}),
-                          # Mirror PM's five (8188419416).
-                          ({"silent_first": ("daily-01", "daily-02")}, {"every day": (8, "missed")}), ({"behind": 10}, nothing), ({"before_it": "It is noon."}, nothing), ({"says": "Pre{}s."}, nothing),
-                          ({"tomorrow": ("clock-01", "clock-02", "clock-03")}, {"a clock time": (7, "missed"), "minutes": (7, "missed")}),
+        clocks = lambda n, word: {"a clock time": (n, 10, word), "minutes": (n, 10, word)}
+        for how, want in [({}, {}), ({"never": ("clock-01",)}, clocks(9, "held")), ({"late": ("daily-01", "daily-02")}, {"every day": (8, 10, "missed")}),
+                          # The four timers of one restart are one occasion.
+                          ({"mute": ("again-1",)}, {"after a restart": (9, 10, "held")}), ({"mute": ("again-1", "again-7")}, {"after a restart": (8, 10, "missed")}), ({"nameless": ("clock-02", "clock-03")}, clocks(8, "missed")),
+                          ({"gone_tomorrow": ("daily-04",)}, {"every day": (9, 10, "held")}), ({"off": ("clock-05",)}, clocks(9, "held")),
+                          ({"twice": ("daily-06",)}, {"every day": (9, 10, "held")}), ({"restarted": False}, {"after a restart": (0, 10, "no word on it")}),
+                          # Mirror PM's five (8188419416), and the pile on the lamp (8199050963).
+                          ({"silent_first": ("daily-01", "daily-02")}, {"every day": (8, 10, "missed")}), ({"behind": 10}, nothing), ({"before_it": "It is noon."}, nothing), ({"says": "Pre{}s."}, nothing),
+                          ({"tomorrow": ("clock-01", "clock-02", "clock-03")}, clocks(7, "missed")), ({"pile": ("again-2",)}, {"after a restart": (9, 10, "no word on it")}),
                           # In writing no line is in voice/heard, and a scrap that sets one of its own changes no kind and is shown.
-                          ({"typed": True}, {}), ({"typed": True, "never": ("clock-01",), "scrap": ("clock-01", "daily-02")}, {"a clock time": (9, "held"), "minutes": (9, "held"), "unasked": 2}),
-                          ({"typed": True, "taken": ("daily-03",)}, {"every day": (9, "held")}),
-                          ({"cut": ("clock-07",)}, {"a clock time": (9, "no word on it"), "minutes": (9, "no word on it")})]:
+                          ({"typed": True}, {}), ({"typed": True, "never": ("clock-01",), "scrap": ("clock-01", "daily-02")}, clocks(9, "held") | {"unmatched": 2}),
+                          ({"typed": True, "taken": ("daily-03",)}, {"every day": (9, 10, "held")}),
+                          ({"cut": ("clock-07",)}, clocks(9, "no word on it"))]:
             got = tell(made(folder, **how))
             assert got == good | want, (how, got)
+        # Played in parts: what is missing is no fault, and fewer than ten are too few.
+        with tempfile.TemporaryDirectory() as second:
+            assert tell(made(folder, only="clock"), made(second, only="again")) == {"unmatched": 0} | {kind: good[kind] for kind in ("a clock time", "minutes", "after a restart")}
+            assert tell(made(folder, only="again-1")) == {"unmatched": 0, "after a restart": (2, 2, "too few")}
     print("\nok")
 
 
 if __name__ == "__main__":
-    test() if sys.argv[1:] == ["--test"] else tell(sys.argv[1]) if len(sys.argv) == 2 else sys.exit(__doc__)
+    test() if sys.argv[1:] == ["--test"] else tell(*sys.argv[1:]) if len(sys.argv) > 1 else sys.exit(__doc__)
