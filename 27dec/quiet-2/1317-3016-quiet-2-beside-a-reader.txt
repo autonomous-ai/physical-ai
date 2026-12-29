@@ -1,0 +1,11 @@
+ok
+| an hour | minutes | finds of a thing | again within ten minutes | asked by then | with any wish | with a move | *today: asked* | *today: with a move* |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| beside a reader, nobody heard for a minute | 0 | 0.0 | 0.0 | 1941.2 | 970.6 | 0.0 | 1941.2 | 0.0 |
+| one person in view, whoever speaks in the room | 31 | 2.0 | 0.0 | 70.6 | 19.6 | 13.7 | 463.1 | 78.5 |
+
+asked by, beside a reader, nobody heard for a minute: room_quiet 2
+
+asked by, one person in view, whoever speaks in the room: faced_line 18 · air 6 · conversation_over 4 · health 2 · room_busy 2 · room_quiet 2 · sudden_sound 2 · hand_on 1 · hand_off 1 · a find of its own 1
+
+under half an hour: too little to say

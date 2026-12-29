@@ -1,0 +1,11 @@
+2007 lines, 1577 with words; without a word: a person 136, the lamp 15, not read 6, a noise 273
+
+| a silence of | how many | a person | the lamp | not read | a noise | nothing | a person, of 100 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 10 to 30 s | 195 | 29 | 1 | 2 | 59 | 104 | 15 |
+| 30 to 60 s | 42 | 13 | 0 | 0 | 18 | 11 | 31 |
+| 60 to 300 s | 14 | 6 | 0 | 0 | 2 | 6 | 43 |
+| 10 to 300 s | 251 | 48 | 1 | 2 | 79 | 121 | 19 |
+
+Where a person spoke in it, the first of them began 2 s after the last word that could be read, in the middle
+Longer than 300 s, left out: 4
