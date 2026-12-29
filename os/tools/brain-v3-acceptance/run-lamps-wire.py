@@ -146,6 +146,22 @@ def main():
         if open(heard).read().count("good morning from a") != 1:
             raise SystemExit("FAIL  the line was heard more than once")
 
+        # Messages between lamps are counted until a person speaks here, as pai-hear alone tells.
+        def count(number, text):
+            reply = a.run("call", "lamps/ask", "pai_msgs/LampsAsk",
+                          json.dumps({"op": "tell", "id": text.replace(" ", "-"), "text": text}), "--private", "on")
+            if '"accepted":true' not in reply.replace(" ", ""):
+                raise SystemExit(f"FAIL  the ask: {reply!r}")
+            until(f"message {number} in a row arrives", lambda: text in open(heard).read(), 5)
+            said = next(line for line in open(heard).read().splitlines() if text in line).replace(" ", "")
+            if f'"in_a_row":{number},' not in said and f'"in_a_row":{number}}}' not in said:
+                raise SystemExit(f"FAIL  not {number} in a row: {said!r}")
+
+        count(2, "and again")
+        a.stand_in("hear", "turn l-1")
+        time.sleep(1)
+        count(1, "after a person spoke")
+
         speaking = os.path.join(root, "speaking.txt")
         with open(speaking, "w") as out:
             taps.append(subprocess.Popen(b.bus_command("tap", "lamps/speaking", "--seconds", "40"), stdout=out, stderr=out))
