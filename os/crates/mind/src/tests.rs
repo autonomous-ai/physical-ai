@@ -2208,9 +2208,6 @@ fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
     // it up (the PM's 19:31 on #12464: "I don't have a live weather source").
     assert!(speaking.contains("You: \"Can't tell from my desk. Is it raining?\""));
     assert!(!speaking.contains("have to look it up"));
-    // "Tell me about pandas." "I don't know that one. Is it the bears?" Its character is new to the world, and nothing told it that
-    // it may know a thing: 3 of 16 were told nothing, and 10 that it had only heard of it (a lamp, 29 Dec, #13122).
-    assert!(speaking.contains("asked about a thing you tell them what it is or how it works"));
     // Asked to do something, it does it, not only says it (#12464, 23 Dec: "do a happy wiggle" and
     // "show me how you look when you're curious" were answered in words and no move was asked).
     assert!(speaking.contains("asks you to do something one of your functions does, you call it"));
@@ -2252,7 +2249,7 @@ fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
 /// Work a person gives the lamp is its agent's, in who it is and not only in one function's text: with a
 /// look on the web said "at once" and the agent named nowhere in the persona, the talk looked j1 and j3 up
 /// and answered them, and j2 from what it knew; one of four jobs went to the agent (Jade, 29 Dec 21:51,
-/// on 89bf129e83). A thing asked about stays the talk's to tell (Builder 4's "tell me about pandas"), so
+/// on 89bf129e83). A question answered in a sentence or two stays the talk's, so
 /// the work is what takes a while; what it came to is told as its answer says. The persona is the same
 /// for every line (#13151), so it names the function only where it is there; the hand-off said in
 /// words stands in the function's own text, and comes and goes with it.
@@ -2265,7 +2262,7 @@ fn the_persona_gives_work_that_takes_a_while_to_the_agent() {
          there you hand it over with all they asked, and tell them what it answers.",
         tasks::START_TASK
     )));
-    assert!(speaking.contains("asked about a thing you tell them what it is or how it works"));
+    assert!(speaking.contains("A question answered in a sentence or two stays yours."));
     assert!(!PERSONA.contains(AGENT_ON_IT));
     let start = (tasks::tools(&[]).into_iter())
         .find(|tool| tool["function"]["name"] == tasks::START_TASK)
