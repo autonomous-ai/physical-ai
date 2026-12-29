@@ -63,10 +63,13 @@ def arrival(times, worlds, i, opening):
     age_us = now * 1000 - since
     if age_us < 0:
         return "unknown"
-    # A new World can begin already occupied. The first snapshot by
-    # itself cannot establish that the person just came in.
+    # World may publish snapshots before its first presence reading.
+    # That reading sets the initial state, even when already occupied.
     if age_us < 60_000_000 and not here.get("unwatched"):
-        if since // 1000 > first or here.get("nobody_since_us") is not None:
+        prior = any(worlds[j]["at_ms"] < since // 1000
+                    and type((worlds[j].get("here") or {}).get("someone")) is bool
+                    for j in range(start, i))
+        if prior or here.get("nobody_since_us") is not None:
             return "yes"
         uncertain = True
     for j in range(start, i + 1):

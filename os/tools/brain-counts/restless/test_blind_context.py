@@ -41,6 +41,20 @@ class Context(unittest.TestCase):
         rows[-1][2].update(seq=2, here=dict(someone=True, since_us=959_000_500))
         self.assertEqual(sample(rows)[0], "unknown")
 
+    def test_world_before_first_presence_is_not_an_empty_desk(self):
+        rows = list(history())[-4:]
+        for _, _, world in rows[:2]:
+            del world["here"]
+        for _, _, world in rows[2:]:
+            world["here"]["since_us"] = 959_000_000
+        self.assertEqual(sample(rows)[0], "unknown")
+        rows[0][2]["here"] = dict(someone=False, since_us=957_000_000)
+        self.assertEqual(sample(rows)[0], "yes")
+        rows[0][2]["seq"] = 500  # The earlier presence predates a restart.
+        self.assertEqual(sample(rows)[0], "unknown")
+        rows[-1][2]["people"] = [dict(near=True, here_s=0, visit=dict(id="stay"))]
+        self.assertEqual(sample(rows)[0], "yes")
+
     def test_first_observed_stay_after_confirmed_empty(self):
         rows = list(history())
         rows[-1][2].update(at_ms=3500, seq=3, here=dict(someone=True, since_us=3_000_000,
