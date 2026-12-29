@@ -6348,9 +6348,9 @@ def scene_made_world_gap(messages, report, args, requests):
     report.check(any(case["answer"] in m.payload["text"].lower() for m in lines_of_its_own(messages) if m.at_us > asks.at_us), "answered", "the question is answered")
 
 
-def scene_made_timers(messages, report, args, requests):
+def scene_made_timers(messages, report, args, requests, behind_us=None):
     """Each timer asked for is kept with its own length, and told once by its name: not early, and within ten seconds of its time or of the
-    pause after it. One that was called off is gone, and is never told."""
+    pause after it, or within `behind_us` of the one it had to wait for. One that was called off is gone, and is never told."""
     nexts, lines, spans = on(messages, "schedule/next"), lines_of_its_own(messages), speaking_spans(messages)
     late, behind, dues, cases = [], [], due_times(messages), list(the_cases(report, args))
     text = lambda m: m.payload["text"].lower().strip(" .")
@@ -6403,7 +6403,7 @@ def scene_made_timers(messages, report, args, requests):
             (late if waited is None else behind).append(took)
             if after < -1.5:
                 wrong.append(f"told {-after:.1f} s early")
-            if begun - pause > TIMER_TOLD_WITHIN_US:
+            if begun - pause > (behind_us if waited and behind_us else TIMER_TOLD_WITHIN_US):
                 wrong.append(f"told {took:.1f} s after its time" + (" and the one before it" if waited else " and their pause" if pause != due_us else ""))
         one_case(report, name, wrong, f"told once, {took:.1f} s after " + ("the one before it" if waited else "its time") if told and not in_part else "")
     if late:
@@ -6698,7 +6698,12 @@ def scene_made_reminders(messages, report, args, requests):
 
 
 scene_made_timers_restarted = scene_made_timers
-scene_made_timers_pairs = scene_made_timers
+
+
+def scene_made_timers_pairs(messages, report, args, requests):
+    """Two timers a second or two apart: the second begins within half a second of the first one's end, or the scene is red (Mirror PM, 29 Dec, #13080:
+    the build of the night before, late with 31 of 32, would have passed with the count alone)."""
+    scene_made_timers(messages, report, args, requests, TOLD_BEHIND_ANOTHER_US)
 
 
 def scene_made_asleep(messages, report, args, requests):
