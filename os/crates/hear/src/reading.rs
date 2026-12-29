@@ -179,6 +179,7 @@ pub async fn read(
     // Since when they pause, until the whole reading of a called line has begun there.
     let (mut called, mut unread) = (false, None);
     if live.is_none() {
+        whole.anew();
         told(Told::Broke("no live connection as it began".into()));
     }
     let mut pause: Option<(u64, Rest)> = None;
@@ -333,13 +334,17 @@ pub async fn read(
                             since_name.hears(&samples);
                         }
                         if in_one.as_mut().is_some_and(|live| !live.hear(&samples)) {
-                            told(broke(&mut in_one, "speech to text takes no more sound".into()));
+                            told(broke(
+                                whole,
+                                &mut in_one,
+                                "speech to text takes no more sound".into(),
+                            ));
                         }
                         live.as_mut().is_none_or(|live| live.hear(&samples))
                     }
                 };
                 if !taken {
-                    told(broke(&mut live, "speech to text takes no more sound".into()));
+                    told(broke(whole, &mut live, "speech to text takes no more sound".into()));
                 }
             }
             () = goes_on(&mut second, &sound) => {}
@@ -374,13 +379,13 @@ pub async fn read(
                         rest.heard(live, &words, to, asked_for);
                     }
                 }
-                Err(why) => told(broke(&mut live, why)),
+                Err(why) => told(broke(whole, &mut live, why)),
             },
             said = next(&mut in_one) => match said {
                 Ok(heard) => {
                     words_in_one.add(heard);
                 }
-                Err(why) => told(broke(&mut in_one, why)),
+                Err(why) => told(broke(whole, &mut in_one, why)),
             }
         }
     };
@@ -442,7 +447,7 @@ pub async fn read(
                 told(Told::Read(read, of_two));
                 return Some((sound, ahead));
             }
-            Some(why) => told(broke(&mut Some(stream), why)),
+            Some(why) => told(broke(whole, &mut Some(stream), why)),
         }
     }
     if let Some((all, words)) = in_pieces_all {
@@ -453,8 +458,6 @@ pub async fn read(
         told(Told::Read(read, of_two));
         return Some((sound, ahead));
     }
-    // Every line whose live reading broke, or never was, is read whole here.
-    whole.anew();
     let (read, of_two, why) = whole_read(whole, &sound).await;
     if let Some(why) = why {
         told(Told::Broke(why));
@@ -467,8 +470,10 @@ pub async fn read(
     Some((sound, ahead))
 }
 
-/// The live reading is over before its line is, and `why`: a nearer server isn't asked for the next one.
-fn broke(live: &mut Option<Stream>, why: String) -> Told {
+/// The live reading is over before its line is, and `why`: a nearer server isn't asked for the next one, and the line's
+/// whole readings, the one begun ahead at a pause of a called line too, go out on a new connection ([`Whole::anew`]).
+fn broke(whole: &Whole, live: &mut Option<Stream>, why: String) -> Told {
+    whole.anew();
     if let Some(stream) = live.take() {
         stream.failed(&why);
     }
@@ -1163,11 +1168,9 @@ mod tests {
         assert_eq!(told.len(), 4);
     }
 
-    /// The internet was cut while the connection of the line before was kept (E25 on Kai, 29 Dec: a called line of 3.6 s waited
-    /// 10002 ms on it, and a stop came before its trouble line). A line whose live reading broke is read whole on a new
-    /// connection, which fails at once where the network is gone.
-    #[tokio::test]
-    async fn a_line_whose_live_reading_broke_waits_on_no_kept_connection() {
+    /// The service for whole lines whose connection is kept after its first answer and then says nothing, as one does whose
+    /// network is gone; it takes no new one. The first line is read before it is given.
+    async fn kept() -> Whole {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = format!("http://{}/whole", listener.local_addr().unwrap());
         tokio::spawn(async move {
@@ -1190,10 +1193,43 @@ mod tests {
         });
         let whole = Whole::new(&service(address)).unwrap();
         assert!(whole.read(&[0; 16_000]).await.unwrap().is_some());
+        whole
+    }
+
+    /// The internet was cut while the connection of the line before was kept (E25 on Kai, 29 Dec: a called line of 3.6 s waited
+    /// 10002 ms on it, and a stop came before its trouble line). A line whose live reading broke is read whole on a new
+    /// connection, which fails at once where the network is gone.
+    #[tokio::test]
+    async fn a_line_whose_live_reading_broke_waits_on_no_kept_connection() {
+        let whole = kept().await;
         let told = tokio::time::timeout(Duration::from_secs(3), line(None, &whole))
             .await
             .expect("the whole reading waited on the kept connection");
         assert_eq!(told.last(), Some(&Told::Whole(Read::Failed, None)));
+    }
+
+    /// The same for a called line with no live connection: its whole reading begun ahead at its pause goes out on a new
+    /// connection too, and the reading again after the line waits on no kept one (Reviewer-lead on #13180).
+    #[tokio::test]
+    async fn a_called_lines_reading_begun_ahead_waits_on_no_kept_connection() {
+        let whole = kept().await;
+        let (says, sounds) = mpsc::unbounded_channel();
+        says.send(Sound::Heard(vec![9; 16_000])).unwrap();
+        says.send(Sound::Called).unwrap();
+        says.send(Sound::Pause {
+            since_us: 7,
+            spoke: 1.0,
+        })
+        .unwrap();
+        says.send(Sound::Over { spoke: 1.0 }).unwrap();
+        let reads = async {
+            let (_, mut ahead) = read(None.into(), &whole, sounds, drop).await.unwrap();
+            ahead.join_next().await.map(|read| read.unwrap().0)
+        };
+        let ahead = tokio::time::timeout(Duration::from_secs(3), reads)
+            .await
+            .expect("the reading begun ahead waited on the kept connection");
+        assert_eq!(ahead, Some(Read::Failed));
     }
 
     /// The network went in the middle of the line: "Hey Lamp," was there, and is told as what it is.
