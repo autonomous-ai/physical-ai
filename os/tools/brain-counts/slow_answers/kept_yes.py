@@ -12,6 +12,9 @@ says that others follow, the line would be over that much sooner ("won": from th
 Whether it's the right place: later the mind may say which words were the asker's (`theirs`, of the better reader's words). As many words as the line had at the yes, give or take
 two: the same place. More: the asker had gone on, and the yes would have cut them short. Fewer: somebody had spoken before them.
 
+**By their last pause** (Hearing's `fdfdd88106` on #13122, 8185119420): no old yes counts there. Once others follow, whoever asked is judged by the last pause before that one, anew. The same
+question of place, asked of that pause: as many words as the asker's are later said to be, or were they cut short. Hearing's bar and mine: at most 1 in 10 cut short.
+
 **What was known is let go** (Builder 4 on #13122, 8184469281): "others follow" is said once, and at the same words the mind then says "no, in the middle" again and again. How
 many such noes a line had behind it with no word more, and how long it still lay open from the first of them. Set before the first run: worth keeping it where that is so in half
 or more of the lines that lay open over 1 s after it was known.
@@ -62,7 +65,10 @@ def lay_out(told):
         yes = max(((us, at) for us, at in line["yes"] if us < pause_us and at <= knew), default=None)
         words = yes and line["words"].get(yes[0])
         said = line["theirs"] and line["theirs"][1]
-        place = None if not (words and said) else "the same place" if abs(said - words) <= SAME else "cut short" if said > words else "others before them"
+        where = lambda had: None if not (had and said) else "the same place" if abs(said - had) <= SAME else "cut short" if said > had else "others before them"
+        place = where(words)
+        last = max((us for us in line["words"] if us < pause_us and line["words"][us]), default=None)
+        paused = last and line["words"][last]
         # The words of which others were last said to follow; a no to just these is one that has let go of it.
         of, noes = None, []
         for at, until_us, finished, others, cut in line["answers"]:
@@ -70,7 +76,7 @@ def lay_out(told):
                 of = line["said"].get(until_us)
             elif finished == "no" and not cut and of and line["said"].get(until_us) == of:
                 noes.append(at)
-        out.append({"noes": len(noes), "after_no": line["end"] - noes[0] if noes else None, "line": name, "at": wall(yes[0] if yes else pause_us), "yes": bool(yes), "between": yes and (pause_us - yes[0]) / 1000, "won": line["end"] - knew, "words": words, "theirs": said, "place": place})
+        out.append({"paused": paused, "by_pause": where(paused), "noes": len(noes), "after_no": line["end"] - noes[0] if noes else None, "line": name, "at": wall(yes[0] if yes else pause_us), "yes": bool(yes), "between": yes and (pause_us - yes[0]) / 1000, "won": line["end"] - knew, "words": words, "theirs": said, "place": place})
     return sorted(out, key=lambda one: one["at"])
 
 
@@ -88,8 +94,12 @@ def tell(some):
     out += ["", f"let go of again, a plain no to the same words behind it: {len(let_go)} of {len(open_)} open over 1 s, {sum(one['noes'] for one in let_go)} noes; open from the first of them: the middle {s(slow.middle([one['after_no'] for one in let_go]))} s, "
             f"all together {s(sum(one['after_no'] for one in let_go))} s"]
     out += ["", f"was it the right place, of {of} with `theirs` told: " + ", ".join(f"{name} {placed[name]}" for name in ("the same place", "cut short", "others before them")) + ("" if of >= ENOUGH else f" (too few, {ENOUGH} wanted)"), ""]
+    by_pause = collections.Counter(one["by_pause"] for one in some if one["by_pause"])
+    of = sum(by_pause.values())
+    out += [f"by their last pause: {sum(bool(one['paused']) for one in open_)} of {len(open_)} open over 1 s had one before the others'; the right place, of {of} with `theirs` told: "
+            + ", ".join(f"{name} {by_pause[name]}" for name in ("the same place", "cut short", "others before them")) + ("" if of >= ENOUGH else f" (too few, {ENOUGH} wanted)"), ""]
     for one in some:
-        out.append(f"  {slow.clock(one['at'])}  open {s(one['won'])} after it was known; {'yes ' + s(one['between']) + ' s before that pause' if one['yes'] else 'no yes before'}; words at the yes {one['words'] or '-'}, theirs {one['theirs'] or '-'}{', ' + one['place'] if one['place'] else ''}; noes behind it {one['noes']}{', open ' + s(one['after_no']) + ' from the first' if one['noes'] else ''}   {one['line'][-14:]}")
+        out.append(f"  {slow.clock(one['at'])}  open {s(one['won'])} after it was known; {'yes ' + s(one['between']) + ' s before that pause' if one['yes'] else 'no yes before'}; words at the yes {one['words'] or '-'}, at their last pause {one['paused'] or '-'}, theirs {one['theirs'] or '-'}{', ' + one['place'] if one['place'] else ''}; noes behind it {one['noes']}{', open ' + s(one['after_no']) + ' from the first' if one['noes'] else ''}   {one['line'][-14:]}")
     return "\n".join(out)
 
 
@@ -118,6 +128,10 @@ def test():
 
     some = lay_out(line("a", 0, theirs=8) + line("b", 30_000, yes=False) + line("c", 60_000, theirs=12) + line("d", 90_000, open_=False))
     assert [(one["yes"], round(one["won"]), one["place"]) for one in some] == [(True, 15_700, "the same place"), (False, 15_700, None), (True, 15_700, "cut short")], some
+    # With no yes the last pause is there all the same; a pause of theirs after the yes is the later place.
+    later = lay_out(line("e", 0, theirs=12) + [row(3_000, "hearing/line", line="e", final=False, start_us=0, words="a b c d e f g h i j k", until_us=2_900_000)])[0]
+    assert (some[1]["paused"], some[1]["by_pause"]) == (7, None) and (later["place"], later["by_pause"]) == ("cut short", "the same place"), (some[1], later)
+    assert "by their last pause: 1 of 1" in tell([later])
     assert round(some[0]["between"]) == 1_830 and "with an earlier yes: 2" in tell(some)
     assert tell([]).startswith("0 lines")
     # The same words, two noes behind it, and one to new words, which is none of them.
