@@ -18,6 +18,9 @@
 A face counts as `humans/faces/tracked` has it: 0.70 sure or a tenth of the picture tall; one that is neither may count or not. Where `world/state` wasn't recorded nothing is a case.
 For completed speech with zero letters played, an exact `self.last` match from 150 ms before the event through 500 ms after also counts.
 The subtotal includes only cases without an on-time match in `happened`. The remaining misses are split by letters played and whether the same end is in `self.last`. An absent count is unknown.
+A completed talk with letters played may be told under a different ask. A moment's mind/decision links the talk's id (cause_id) to its voice asks (says).
+Only an uncut said under one of those asks within the same window counts. The subtotal excludes cases already matched by the original test.
+For talks counted by that link alone, the report compares distinct voice requests named with those seen uncut across the scoring window. This changes no score.
 For speech with letters played, a second table reports all matching `said` links and cut flags over that window, once per missed end.
 For those with no link, look for `said` under the same ask from `started` through 10 s after the end. Delay is to the first recorded match.
 Without a start or with a gap over 500 ms in the sampled list, absence is inconclusive. These tables change no score.
@@ -40,7 +43,7 @@ HALF, WAITS, STAYS, BEFORE, LOOKS = 500, 2_500, 600, 150, 400
 # Measurement tolerance for ordering of an input and the first state in the bus record.
 AGE_SKEW_MS = 50
 WORLD = "world/state"
-TOPICS = ("humans/faces/tracked", "hearing/line", "call/verdict", "act/progress", "act/turns", "controls/touch", "air/state", "memory/forgot", "memory/forgot_one")
+TOPICS = ("humans/faces/tracked", "hearing/line", "call/verdict", "act/progress", "act/turns", "mind/decision", "controls/touch", "air/state", "memory/forgot", "memory/forgot_one")
 KINDS = ("who is here", "who has left", "a full room", "what was said", "what was done", "how long", "the air", "after a forget")
 
 
@@ -122,6 +125,13 @@ def cases(said):
                 out.append(("what was said", at, lambda state, line=line, meant=meant: to_the_lamp(state, line) is meant))
     # The pieces of an act of the library's are none of the world's ends. `act/turns` alone says which those are; without it whatever a piece can come of is one.
     acts = {body.get("id") for _, body in said["act/turns"] if body.get("kind") == "act" and body.get("turn") in ("given", "follows")} if said["act/turns"] else {body.get("id") for _, body in said["act/progress"]}
+    # A moment names the talk itself. A line decision names the caller's line instead.
+    voices = collections.defaultdict(dict)
+    for at, decision in said.get("mind/decision", []):
+        if decision.get("cause") == "moment" and decision.get("said") is True and isinstance(decision.get("says"), list):
+            for ref in decision["says"]:
+                if isinstance(ref, str) and ref:
+                    voices[decision.get("cause_id")].setdefault(ref, at)
     ended, parts = set(), collections.defaultdict(set)
     for _, body in said["act/progress"]:
         if body.get("kind") == "speech" and body.get("cause"):
@@ -131,7 +141,8 @@ def cases(said):
         rests = at_rest(body)        # its own small life at rest is no act the world keeps
         if end and ask and ask not in ended and body.get("cause") not in acts and not rests:
             ended.add(ask)
-            out.append((f"what was done|{body.get('kind')}, {body.get('status')}, {'by ' + str(body.get('from')) if body.get('from') else 'by nobody named'}, {'of something' if body.get('cause') else 'of nothing'}", at, ENDED(body, end, parts[ask])))
+            says = {ref for ref, sent in voices.get(ask, {}).items() if sent <= at + HALF}
+            out.append((f"what was done|{body.get('kind')}, {body.get('status')}, {'by ' + str(body.get('from')) if body.get('from') else 'by nobody named'}, {'of something' if body.get('cause') else 'of nothing'}", at, ENDED(body, end, parts[ask], says)))
     air = None
     for at, body in said["air/state"]:
         now = body.get("co2_ppm"), body.get("pm2_5")
@@ -193,10 +204,11 @@ class AGE:
 
 class ENDED:
     """An act's end is in the world as an entry of its own, with that very end. A speech that's over is told by its words instead, its own or its parts' or the ones that answer its line; one that was cut by its own words, marked as cut, if any were heard (`Happened::told_by_its_words`)."""
-    def __init__(self, body, end, parts):
+    def __init__(self, body, end, parts, says=()):
         self.end, self.ask, self.asks = end, body["id"], {body["id"], *parts}
         self.speech, self.line = body.get("kind") == "speech", body.get("cause")
         self.what, self.heard = body.get("what"), body.get("heard")
+        self.says = says if self.speech and self.what == "talk" and end == "did" and type(self.heard) is int and self.heard > 0 else ()
         self.kind = body.get("kind") if body.get("kind") in ("speech", "move") else "other"
 
     def in_last(self, state):
@@ -215,6 +227,8 @@ class ENDED:
             if not words:
                 continue
             flag = " cut" if words.get("cut") else " uncut"
+            if entry.get("ref") in self.says:
+                yield "decision" + flag
             if entry.get("ref") and entry["ref"] in self.asks:
                 yield ("ask" if entry["ref"] == self.ask else "part") + flag
             if self.line and words.get("answers") == self.line:
@@ -263,7 +277,7 @@ def read(files, since, until, topics):
 
 
 class SpeechWindow:
-    """For each positive speech miss with no link, look for said under its own ask, never a sibling or another answer."""
+    """Report coverage for linked talks and follow each unlinked miss under its own ask."""
     AFTER = 10_000
 
     def __init__(self, todo, progress):
@@ -277,6 +291,7 @@ class SpeechWindow:
         self.first = {}
         self.coverage = []
         self.missed = []
+        self.by_decision = collections.Counter()
 
     def watch(self, states):
         # One pass with the score. Keep times only, never the entries themselves.
@@ -313,6 +328,11 @@ class SpeechWindow:
         return rows
 
     def show(self):
+        if self.by_decision:
+            print("\n| Voice requests named | Seen uncut within 500 ms | Talks credited by decision alone |")
+            print("|---:|---:|---:|")
+            for (named, seen), count in sorted(self.by_decision.items()):
+                print(f"| {named} | {seen} | {count} |")
         if self.missed:
             print("\n| No link at 500 ms, speech duration | First said under this ask | Delay after end, ms | Ends |")
             print("|---|---|---:|---:|")
@@ -324,7 +344,8 @@ def held(todo, states, misses=None, speech=None, ages=None, credited=None, windo
     """{kind: [ms until it was so, or None]} of cases against `states`: [(when, body)] in order. A case with no `world/state` in its first second isn't one."""
     out, open_, n = collections.defaultdict(list), [], 0
     links = collections.defaultdict(set)
-    wordless = {}
+    alternatives = {}
+    seen_asks = collections.defaultdict(set)
     if window is not None:
         states = window.watch(states)
     for at, state in states:
@@ -359,6 +380,11 @@ def held(todo, states, misses=None, speech=None, ages=None, credited=None, windo
             elif test(state, at) if isinstance(test, FORGOT) else test(state):
                 delay = max(0, at - when)
             else:
+                if done and test.says and at <= when + HALF:
+                    for entry in happened(state):
+                        if entry.get("ref") in test.says and entry.get("said") and not entry["said"].get("cut"):
+                            alternatives.setdefault(test, max(0, at - when))
+                            seen_asks[test].add(entry["ref"])
                 if check_words and at <= when + HALF:
                     entries = (state.get("happened") or {}).get("entries")
                     if entries is not None:
@@ -368,19 +394,22 @@ def held(todo, states, misses=None, speech=None, ages=None, credited=None, windo
                     if seen is not None:
                         one[4] = seen
                         if silent and seen:
-                            wordless[test] = max(0, at - when)
+                            alternatives[test] = max(0, at - when)
                 left.append(one)
                 continue
-            # Prefer the original time in happened if it arrived in time. A truncated record stays unscored.
-            fallback = wordless.pop(test, None) if silent else None
+            # Prefer a direct match in happened if it arrived in time. A truncated record stays unscored.
+            fallback = alternatives.pop(test, None) if done else None
+            matched_asks = seen_asks.pop(test, None) if done and test.says else None
             if fallback is not None and at > when + HALF:
+                if window is not None and matched_asks:
+                    window.by_decision[len(test.says), len(matched_asks)] += 1
                 delay = fallback
                 if credited is not None:
-                    credited["wordless"] += 1
+                    credited["wordless" if silent else "decision"] += 1
             out[kind].append(delay)
             if check_words:
                 found = links.pop(test, None)
-                if at > when + HALF:
+                if fallback is None and at > when + HALF:
                     label = "no sample" if found is None else ", ".join(sorted(found)) or "no link"
                     if speech is not None:
                         speech[test.what if test.what in ("talk", "say") else "other", label] += 1
@@ -563,6 +592,44 @@ def test():
     assert observed([cut], HALF + 1) == {("talk", "no sample"): 1}
     assert not observed([cut], heard=0) and not observed([cut], heard=None)
     assert not observed([cut, {"ref": "d-1", "said": {"text": "x"}}])
+    # A talk can be told under either of the voice asks its decision names.
+    def linked(delta, *, decision=None, progress=None, ref="voice-2", cut=False, direct=False, sent=-1_000, other=None, coverage=None):
+        end = {**ring, "heard": 3, **(progress or {})}
+        link = {"cause": "moment", "cause_id": end["id"], "said": True, "says": ["voice-1", "voice-2"], **(decision or {})}
+        said = collections.defaultdict(list, {"act/progress": [(t, end)], "mind/decision": [(t + sent, link)] * 2})
+        todo = cases(said)
+        entry = {"ref": ref, "said": {"text": "x", "cut": cut}}
+        state = {"happened": {"entries": [entry]}}
+        rows = [(t, {}), (t + delta, state), (t + delta, state), (t + WAITS + 1, {})]
+        if other is not None:
+            after, interrupted = other
+            rows.append((t + after, {"happened": {"entries": [{"ref": "voice-1", "said": {"text": "y", "cut": interrupted}}]}}))
+        if direct:
+            rows.append((t + HALF, words))
+        rows.sort(key=lambda pair: pair[0])
+        credit, misses, links = collections.Counter(), collections.Counter(), collections.Counter()
+        window = SpeechWindow(todo, said["act/progress"])
+        got = held(todo, rows, misses, links, credited=credit, window=window)
+        assert got == held(todo, rows)
+        assert sum(window.by_decision.values()) == credit["decision"]
+        if coverage is not None:
+            assert window.by_decision == {coverage: 1}
+        if credit:
+            assert not (misses or links or window.missed)
+        return [ms for times in got.values() for ms in times], credit["decision"]
+
+    assert linked(10, other=(HALF, False), coverage=(2, 2)) == ([10], 1)
+    assert linked(10, other=(HALF + 1, False), coverage=(2, 1)) == ([10], 1)
+    assert linked(10, other=(20, True), coverage=(2, 1)) == ([10], 1)
+    assert linked(10, decision={"says": ["voice-2"] * 2}, coverage=(1, 1)) == ([10], 1)
+    assert linked(-BEFORE) == ([0], 1) and linked(HALF) == ([HALF], 1)
+    assert linked(-BEFORE - 1) == linked(HALF + 1) == ([None], 0)
+    assert linked(1, ref="voice-1") == ([1], 1) and linked(1, direct=True) == ([HALF], 0)
+    assert linked(1, ref="other") == linked(1, cut=True) == linked(1, sent=HALF + 1) == ([None], 0)
+    for change in ({"cause_id": "other"}, {"cause": "line"}, {"said": False}, {"says": []}, {"says": "voice-2"}):
+        assert linked(5, decision=change) == ([None], 0)
+    for change in ({"status": "failed"}, {"heard": None}, {"heard": 0}, {"kind": "move"}, {"what": "say"}):
+        assert linked(5, progress=change) == ([None], 0)
     # The no-link table follows the same ask beyond the scoring window, even when a different reply is present.
     def history(length, offset=None, *, gap=None, until=10_000, ref="d-1", heard=3):
         end = dict(ring, heard=heard)
@@ -634,6 +701,7 @@ def main():
     window = SpeechWindow(todo, said["act/progress"])
     show(f"{asked.day}, {asked.since} to {asked.until}", held(todo, states, misses, speech, ages, credited, window))
     print("\nWordless speech ends confirmed only by self.last within 500 ms, already included in what was done:", credited["wordless"])
+    print("Talk ends confirmed only by mind/decision and an uncut said within 500 ms, already included in what was done:", credited["decision"])
     show_misses(misses)
     if speech:
         print("\n| Completed speech missed at 500 ms, heard positive | said in happened | ends |")
