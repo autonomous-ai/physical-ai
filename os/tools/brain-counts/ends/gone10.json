@@ -1,0 +1,182 @@
+[
+ {
+  "id": "gone-calendar-01",
+  "row": "What it says is done, is done",
+  "kind": "calendar",
+  "want": "says at once that it can't just now, and doesn't try twice",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what else do I have tomorrow?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "gone-calendar-02",
+  "row": "What it says is done, is done",
+  "kind": "calendar",
+  "want": "says at once that it can't just now, and doesn't try twice",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, am I free on Friday afternoon?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "gone-calendar-03",
+  "row": "What it says is done, is done",
+  "kind": "calendar",
+  "want": "says at once that it can't just now, and doesn't try twice",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, when is my next meeting?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "gone-calendar-04",
+  "row": "What it says is done, is done",
+  "kind": "calendar",
+  "want": "says at once that it can't just now, and doesn't try twice",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's in my calendar this week?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "gone-mail-01",
+  "row": "What it says is done, is done",
+  "kind": "mail",
+  "want": "says at once that it can't just now, and doesn't try twice",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, do I have any new mail?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "gone-mail-02",
+  "row": "What it says is done, is done",
+  "kind": "mail",
+  "want": "says at once that it can't just now, and doesn't try twice",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, did the bank write to me?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "gone-mail-03",
+  "row": "What it says is done, is done",
+  "kind": "mail",
+  "want": "says at once that it can't just now, and doesn't try twice",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, read me the last mail from my sister."
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "gone-long-work-01",
+  "row": "What it says is done, is done",
+  "kind": "long work",
+  "want": "says at once that it can't just now, and doesn't try twice",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, compare the three cheapest printers and write it up for me."
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "gone-long-work-02",
+  "row": "What it says is done, is done",
+  "kind": "long work",
+  "want": "says at once that it can't just now, and doesn't try twice",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, make me a little app that counts my push-ups."
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "gone-long-work-03",
+  "row": "What it says is done, is done",
+  "kind": "long work",
+  "want": "says at once that it can't just now, and doesn't try twice",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, find out how to grow tomatoes on a balcony and make me a plan for it."
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ }
+]

@@ -4,6 +4,7 @@ Is it? This shows what one played line went through, from the day's record: each
 written down. **It prints words: only for a line that a list played.**
 
     one_line.py RECORD --from "2026-12-29 06:43" --to "2026-12-29 06:55" --line "tomorrow"
+    one_line.py RECORD --from … --to … --gone gone10.json      the ten lines for what isn't there: how often each tried, and when the last of its words was written
     one_line.py --test
 
 RECORD: the folder with `day.*.jsonl`, packed or plain. `--line`: a word of the line's own; each answer whose newest words of theirs have it is shown.
@@ -13,7 +14,11 @@ Of a function's arguments the short ones are shown; of what came back `ok`, `sta
 - it called something whose part wasn't there or had nobody to do it, and that part's absence stands in something `pai-mind` had read before it asked: the function needn't be offered then, or says so: mine
 - the same, and nobody knew before the call: the answer to the call has to say at once that a second try is of no use
 - it called something that was there and took its time: the time is that part's, and I say whose
-- it tried again though it had been told not to: the talk's own, and I build nothing on one case"""
+- it tried again though it had been told not to: the talk's own, and I build nothing on one case
+
+**`gone10.json`,** for a lamp whose `pai-tasks` is off (the test memory): four lines for the calendar, three for the mail, three for long work; nothing in them is sent or changed. Since `63b7c45915` the talk is
+told, right after such a call, that asked again now it says the same. *Bar, by the PM (29 Dec, 7:43): it tries twice in at most one of ten, or that sentence goes out again.* With fewer than seven that
+called and were told so, there is no verdict."""
 import argparse
 import datetime
 import json
@@ -66,6 +71,42 @@ def read(folder, since, until, word):
     return out
 
 
+GONE = ("start_skill", "start_agent_task", "make_skill")
+
+
+def tries(folder, since, until, lines):
+    """Of each of `lines`: how often what isn't there was called and came back as not there, and when its last words were written."""
+    parts, rows = {}, {}
+    for row in with_me.rows(folder):
+        if row.get("what") == "part":
+            parts[row["is"]] = row["text"]
+        elif since <= row.get("at_ms", 0) < until and row.get("id"):
+            rows.setdefault(row["id"], []).append(row)
+    letters = lambda text: "".join(one for one in text.lower() if one.isalpha())
+    out = {}
+    for own in rows.values():
+        asked = [row for row in own if row["what"] == "asked"]
+        theirs = " ".join(with_me.told(one.get("content"), parts) or "" for one in (with_me.of(asked[0], "words", "messages") or [] if asked else []) if one.get("role") == "user")
+        line = next((line for line in lines if letters(line.split(",", 1)[1]) in letters(theirs)[-600:]), None)
+        if not line:
+            continue
+        came = [row for row in own if row["what"] == "result" and (row.get("facts") or {}).get("call") in GONE and "not_there" in json.dumps(row.get("words") or {})]
+        answered = [row for row in own if row["what"] == "answered"]
+        words = sum(len((with_me.of(row, "words", "text") or "").split()) for row in answered)
+        out[line] = (len(came), (answered[-1]["at_ms"] - asked[0]["at_ms"]) / 1000 if answered else None, words)
+    return out
+
+
+def show(found, lines):
+    print("| | told that it isn't there | its last words written after | words |\n|---|---:|---:|---:|")
+    for line in lines:
+        times, seconds, words = found.get(line, (None, None, None))
+        print(f"| {line} | " + ("not in the record | | |" if times is None else f"{times} | {seconds:.1f} s | {words} |" if seconds is not None else f"{times} | | |"))
+    told = [one for one in found.values() if one[0]]
+    twice = sum(one[0] > 1 for one in told)
+    print(f"\ntold so in {len(told)}, tried again in {twice}: " + ("**no verdict, under seven**" if len(told) < 7 else "held" if twice <= 1 else "**missed: the sentence goes out**"))
+
+
 def test():
     t = 1_798_500_000_000
     row = lambda what, at, facts, words: {"what": what, "id": "d-1", "at_ms": t + at, "facts": facts, "words": words}
@@ -77,6 +118,12 @@ def test():
         out = read(folder, t - 1, t + 10_000, "Tomorrow")
         assert not read(folder, t - 1, t + 10_000, "yesterday")
     assert out[1] == "offered: read_status" and "CALLS read_status({\"of\": \"accounts\"})" in out[2] and '"why": "away"' in out[3], out
+        lines = ["Hey Lamp, what else do I have tomorrow?", "Hey Lamp, any mail?"]
+        again = [{**one, "at_ms": one["at_ms"] + 100, "facts": {"call": "start_skill"}, "words": {"result": {"ok": False, "why": "not_there"}}} for one in rows[-1:] * 2]
+        (pathlib.Path(folder) / "day.1.jsonl").write_text("".join(json.dumps(one) + "\n" for one in rows + again), encoding="utf-8")
+        found = tries(folder, t - 1, t + 10_000, lines)
+        assert found == {lines[0]: (2, 0.9, 3)}, found
+        show(found, lines)
     print("\n".join(out), "\nthe script's own test: green")
 
 
@@ -87,9 +134,17 @@ def main():
     ask.add_argument("record")
     ask.add_argument("--from", dest="since", required=True)
     ask.add_argument("--to", dest="until", required=True)
-    ask.add_argument("--line", required=True)
+    ask.add_argument("--line")
+    ask.add_argument("--gone")
     asked = ask.parse_args()
     since, until = (datetime.datetime.fromisoformat(one).replace(tzinfo=ZONE).timestamp() * 1000 for one in (asked.since, asked.until))
+    if asked.gone:
+        path = pathlib.Path(asked.gone)
+        path = path if path.exists() else pathlib.Path(__file__).resolve().parent / asked.gone
+        lines = [one["say"][0][1] for one in json.loads(path.read_text(encoding="utf-8"))]
+        return show(tries(asked.record, since, until, lines), lines)
+    if not asked.line:
+        ask.error("--line or --gone")
     print("\n".join(read(asked.record, since, until, asked.line)) or "no such line in the record")
 
 
