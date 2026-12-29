@@ -22,6 +22,7 @@ that, so the two would agree in every mistake. The two clocks are laid on each o
 | a part doesn't work | that part's own topic, come since it was told as down |
 | for how long its body has stood so, somebody has been speaking, it hasn't spoken | `body/posture`, `hearing/turn`, `speaker/played` |
 | that it hasn't moved, how long ago it last did | `body/joint_states`: a joint turned by a tenth of a radian within a second, since then |
+| for how long it has sat the same way | `body/joint_states`: a joint of its arm turned by a tenth of a radian within a second, since then |
 | the numbers in "The picture": in view, turned to it, the last face, words, touch, the air | as the same facts above; `air/state` within half a minute |
 | it has the time to itself, and since when | no line settled as said to it since, no near face turned to it for three seconds; "on your own": no near face |
 | somebody is turned to it or talking with it | a face turned to it within 10 s, a word to it or of its own within 30 s, a line just being said that turns out to be a call, or a hand; by a face under 0.14 alone it counts as right and has a row of its own |
@@ -457,6 +458,14 @@ def check(page, at, bus):
     if still:
         low, _ = span(still.groups())
         say("that it hasn't moved", None if low < 5_000 or not bus.around("body/joint_states", at) or at - low < began else "its joints had turned" if bus.moved(at - low + 2_000, at - NEAR_MS) else "")
+    sat = find(r"You have sat the same way for " + LONG)
+    if sat:
+        low, _ = span(sat.groups())
+        known = low >= 5_000 and bus.around("body/joint_states", at) and at - low >= began
+        turned = bus.turned_since(at - low + 3_000, at - NEAR_MS) if known else set()
+        # Its arm alone says how it sits: the head and the base turn after whoever is there. By the body's own word a talk leaves it as it sits.
+        spoke = bool(bus.at["speaker/played"]) and any(at - low <= one <= at for one in bus.at["speaker/played"][bisect.bisect_left(bus.at["speaker/played"], at - low):][:1])
+        say("for how long it has sat the same way", None if not known else f"its arm had turned since{', and it had spoken' if spoke else ''}" if turned & ARM else "")
     # What it did and, since 29 December, where it only looked: whichever was later is what it says of its last move.
     own = find(r"You have the time to yourself: .* In that time you have (?:moved|only turned to look elsewhere)[^\n]*")
     moved = re.findall(r"last " + LONG + " ago", own[0]) if own else []
@@ -591,6 +600,7 @@ def with_whom(text, at, bus):
 
 
 JOINT = {"base_yaw": 0, "head_roll": 3, "head_pitch": 4}
+ARM = {1, 2}        # what lifts and folds it
 MET = {0, 3, 4}        # base yaw, head roll, head pitch: `pai-body` says of these alone that one met resistance
 
 
@@ -815,6 +825,14 @@ def test():
     assert len(right) == 7 and set(right.values()) == {""}, right
     false = drawn(people_in_view=3, facing_lamp=0, seen={"face_ms_ago": 40_000}, heard={"spoke_ms_ago": 90_000}, touch={"ms_ago": 5_000}, air={"co2_ppm": 900, "pm2_5_ug_m3": 40})
     assert len(false) == 7 and all(false.values()), false
+    # Its arm turns at 230 s, its head at 260 s: "the same way for 1 min" at 280 s is wrong by the arm, "for 30 s" is right though the head turned.
+    sitting = Bus()
+    for n in range(3000):
+        for topic, body in (("gate/senses", {"open": True}), ("body/joint_states", {"position": [0, 0.4 * (n > 2300), 0, 0, 0.4 * (n > 2600)]})):
+            sitting.take(json.dumps({"t": topic, "at": t + n * 100, "b": body}).encode())
+    sitting.settle()
+    so = lambda long: dict(check(f"You have sat the same way for {long}.", t + 280_000, sitting))["for how long it has sat the same way"]
+    assert (so("1 min"), so("30 s"), so("3 s")) == ("its arm had turned since", "", None), (so("1 min"), so("30 s"), so("3 s"))
     # Named, it is wrong as soon as that one turned: the roll at 1414 s, the base at 1411 s.
     one = "Working in you, but not as it should: body, for {} s: {} met resistance and stopped pushing, and has not moved since."
     assert of(1418, one.format(10, "head_roll"), "that a joint met resistance") == "the joint it names had turned since" and of(1413, one.format(5, "head_roll"), "that a joint met resistance") == ""

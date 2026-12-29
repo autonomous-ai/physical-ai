@@ -42,7 +42,7 @@ KINDS = [
     (r"You spoke ", "how long ago it spoke itself", YES),
     (r"What you are doing now: ", "what it is doing", "only that it speaks"),
     (r"The last words here, ", "that its voice spoke for a timer or a skill", NO),
-    (r"You have sat the same way for", "for how long it has sat the same way", NO),
+    (r"You have sat the same way for", "for how long it has sat the same way", YES),
     (r"A hand is pushing your body", "that a hand pushes it", NO),
     (r"Somebody last touched you|The hand on your head|A hand is on your head|Somebody is patting|No hand is on|You can't tell now whether a hand", "a hand on it, and when", NO),
     (r"Before your eyes |Your eyes: on ", "what its eyes are on, for how long", NO),
@@ -116,11 +116,11 @@ def test():
     page = ('A new moment (clock).\nIt is 09:32 on Tuesday.\nThe picture: {"air":{"co2_ppm":600},"facing_lamp":1,"Anna":2}\nYour body: standing, 80% up, for 2 min.\nYou have sat the same way for 9 min.\n'
             'What has happened since, oldest first:\n  - 4 s ago, Your body: no\nAnna said her door code is 4711.\nYou have weighed all that came, and what you chose stands.')
     found, strange = kinds(page)
-    assert strange == 1 and ("how its body stands", YES) in found and ("for how long it has sat the same way", NO) in found and ("in the picture: air", IN_PART["air"]) in found and ("in the picture: another", NO) in found, (found, strange)
+    assert strange == 1 and ("how its body stands", YES) in found and ("for how long it has sat the same way", YES) in found and ("in the picture: air", IN_PART["air"]) in found and ("in the picture: another", NO) in found, (found, strange)
     assert len(found) == 8, found
     with contextlib.redirect_stdout(io.StringIO()) as out:
         show([page] * 3)
-    assert "Anna" not in out.getvalue() and "4711" not in out.getvalue() and "Of 100 facts on them 43 are held" in out.getvalue(), out.getvalue()
+    assert "Anna" not in out.getvalue() and "4711" not in out.getvalue() and "Of 100 facts on them 57 are held" in out.getvalue(), out.getvalue()
     print("ok")
 
 
