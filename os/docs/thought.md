@@ -362,7 +362,10 @@ when at least `MOVING_PCT` = 2% of a picture changed since the one before it, as
 measured it (`changed_pct`). **With nobody here it is the newest alone, whatever began the step:** a picture that differs then shows the lamp's own head or
 its breath (140 of 141 such thoughts by the clock in forty minutes alone), and a noise is in none of the ten. Hands on the desk without a face, and who
 has just gone out, are somebody here. In two hours alone nearly nine in ten thoughts carried them, at 0.4 s each (29 December, #13080; `os/tools/brain-counts/qwen/its_own_head.py`, `what_it_sees.py`). That number is a first one,
-not measured on a lamp yet. The moment's words say `Your camera's newest picture is attached (0 s
+not measured on a lamp yet. **A step begun by somebody's words goes without a picture when the step just before looked** (`Stream::goes_by_what_it_saw`): they are
+waiting, and any new picture has the model's service read the whole opening anew, 1.1 s to the first word where it is 0.34 without (29 December, #12192).
+It is told what that step saw and how long ago in its place, and the next step looks again, however much is said: never two in a row without looking.
+Whoever has come since is looked at. What somebody holds up as they speak is seen one step later; the talk has its own eyes for "what's this?". The moment's words say `Your camera's newest picture is attached (0 s
 ago).` or `Your camera's last 10 pictures are attached, oldest first, about a third of a second
 apart; the last is the newest (0 s ago).`, and the pictures follow them in the same user message
 as `image_url` parts (`data:image/jpeg;base64,…`, `Conversation::ask_seeing`). The history holds no

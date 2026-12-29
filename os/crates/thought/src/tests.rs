@@ -13074,3 +13074,66 @@ async fn a_step_under_way_brings_no_picture_back() {
             .any(|ask| ask.words.contains("Two pictures"))
     );
 }
+
+/// Somebody waits for what was begun by their words: that step goes by what the one before it saw. The one after it looks again, also when
+/// they go on talking, and whoever has come since is looked at.
+#[tokio::test]
+async fn a_line_is_heard_by_what_it_saw_just_before_and_the_next_step_looks_again() {
+    let model = Scripted::new((0..6).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let with = |tracks: &[u64]| {
+        let people: Vec<serde_json::Value> = (tracks.iter())
+            .map(|n| json!({"face": {"n": n}, "person": null}))
+            .collect();
+        View {
+            people: u8::try_from(tracks.len()).unwrap(),
+            world: json!({"people_in_view": tracks.len(), "people": people}),
+            ..awake()
+        }
+    };
+    let seen = |at_us: u64, lines: Fresh| Fresh {
+        frames: vec![Frame {
+            at_us,
+            jpeg: vec![1],
+            changed_pct: None,
+            large: None,
+            pose: None,
+        }],
+        ..lines
+    };
+    let steps = [
+        (with(&[1]), Fresh::default()),
+        (with(&[1]), called("it was a long day")),
+        (with(&[1]), called("and the train was late")),
+        (with(&[1, 2]), called("hello you two")),
+        (with(&[1, 2]), Fresh::default()),
+    ];
+    for (n, (view, lines)) in (1_u64..).zip(steps) {
+        let now_us = n * 4_000_000;
+        stream.poll(now_us, &view, seen(now_us - 100_000, lines));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        stream.poll(now_us + 1_000, &view, Fresh::default());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let asked = model.asked();
+    let told: Vec<(String, usize)> = (asked.iter())
+        .map(|ask| match &ask.messages.last().unwrap()["content"] {
+            serde_json::Value::Array(parts) => (
+                parts[0]["text"].as_str().unwrap().to_owned(),
+                parts.len() - 1,
+            ),
+            words => (words.as_str().unwrap().to_owned(), 0),
+        })
+        .collect();
+    let of = |line: &str| told.iter().find(|(words, _)| words.contains(line)).unwrap();
+    let first = of("it was a long day");
+    assert_eq!(first.1, 0, "{}", first.0);
+    assert!(
+        first
+            .0
+            .contains("No picture from your camera comes with this moment.\nWhat you saw before, ")
+    );
+    assert!(of("hello you two").1 > 0, "somebody new has come");
+    let blind: Vec<bool> = told.iter().map(|(_, pictures)| *pictures == 0).collect();
+    assert!(!blind.windows(2).any(|two| two[0] && two[1]), "{blind:?}");
+}

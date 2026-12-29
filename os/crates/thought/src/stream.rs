@@ -2056,6 +2056,8 @@ pub struct Stream {
     /// beside a new picture, so the stream can tell what in it is new (the PM's 21:18 on #12464,
     /// item 1), and said with a step shown none (contract 0.123). With when that picture was taken.
     last_seeing: Option<pai_msgs::MindNotice>,
+    /// Who was there for the step just before, if that one looked: who its picture could tell apart, and whether anybody was in view.
+    last_look: Option<(Who, bool)>,
     /// The picture its newest words on what it sees were first said of ([`Described`]).
     described: Option<Described>,
     /// The newest step's awareness that said anything, and when that step began.
@@ -2351,6 +2353,7 @@ impl Stream {
             notes: std::collections::VecDeque::new(),
             last_whole_us: None,
             last_seeing: None,
+            last_look: None,
             described: None,
             last_aware: None,
             last_people: None,
@@ -2751,6 +2754,7 @@ impl Stream {
         // What it said it saw describes who was in front of it: a forget drops it too (Reviewer 1
         // on #12745).
         self.last_seeing = None;
+        self.last_look = None;
         self.described = None;
         self.last_aware = None;
         self.last_people = None;
@@ -3927,6 +3931,15 @@ impl Stream {
         }
         if shown == 0 {
             text.push_str("No picture from your camera comes with this moment.\n");
+            // Held back for the words' sake: what it saw stands in for it, as old as it is.
+            if let Some(seeing) = (self.last_seeing.as_ref()).filter(|_| self.sees()) {
+                let words: String = seeing.what.chars().take(SAID_CHARS).collect();
+                text.push_str(&format!(
+                    "What you saw before, {}: \"{}\"\n",
+                    ago(now_us.saturating_sub(seeing.at_us)),
+                    words.replace('"', "'").replace(['\n', '\r'], " ")
+                ));
+            }
         }
         if let Some(failed) = self.look_failed_us {
             text.push_str(&format!(
@@ -4074,6 +4087,18 @@ impl Stream {
         !self.recent.is_empty()
     }
 
+    /// Somebody has said something, and the step just before looked: then this one goes by what that one saw, and is there sooner. Any new
+    /// picture has the model's service read the whole opening anew, 1.1 s to the first word where it is 0.34 without (29 Dec, #12192).
+    /// The next step looks again, however much is said. Who has come since is seen, not guessed from words of before they were there.
+    fn goes_by_what_it_saw(&self, view: &View) -> bool {
+        let now = Who::of(&view.world);
+        !self.lines.is_empty()
+            && self.last_seeing.is_some()
+            && (self.last_look.as_ref()).is_some_and(|(who, somebody)| {
+                (*somebody || !view.sees_somebody()) && now.0.iter().all(|one| who.has(one))
+            })
+    }
+
     /// How many of the newest pictures this moment shows. While somebody is here or in view, all of them when something moves in them,
     /// someone spoke, or a change began the step (a touch, someone arriving), so the model sees the movement; the newest alone when
     /// nothing changes; none without one of now. With nobody here the newest alone, whatever began the step: a picture that differs shows
@@ -4081,6 +4106,9 @@ impl Stream {
     /// at 0.4 s each (29 Dec, #13080; `qwen/its_own_head.py`). Here is more than in view: hands on the desk without a face, and who has
     /// just gone out, are shown as they move (Mirror PM and Quiet 2 there).
     fn to_show(&self, cause: Cause, view: &View) -> usize {
+        if cause == Cause::Change && self.goes_by_what_it_saw(view) {
+            return 0;
+        }
         let anybody = view.sees_somebody() || !view.nobody_here;
         let changed = |frame: &Frame| frame.changed_pct.is_some_and(|pct| pct >= MOVING_PCT);
         let moving = || self.recent.iter().any(changed);
@@ -5169,6 +5197,7 @@ impl Stream {
         self.pending = false;
         self.stirred = false;
         self.alone = view.nobody_here;
+        self.last_look = None;
         let asked = self.is_asked(view, now_us);
         self.running = Some(Running {
             asked_of: asked.then(|| self.weigh.now()),
@@ -5862,6 +5891,7 @@ impl Stream {
                                 && !step.answers.seeing.trim().is_empty()
                             {
                                 let seeing = step.answers.seeing.trim();
+                                self.last_look = Some((running.who.clone(), running.somebody));
                                 if let Some((at_us, url, pose)) = running.small
                                     && (self.described.as_ref()).is_none_or(|described| {
                                         described.what != seeing
