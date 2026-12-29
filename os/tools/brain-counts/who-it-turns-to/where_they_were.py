@@ -14,6 +14,8 @@ where it stood, and the lines are counted by themselves.
 - *known*: how long before the line somebody near was last seen, by `gone` as the line began
 - *there*: the first near face seen within `SOON` after the line began. In the same direction of the room as whoever was seen last, within half of what the picture holds to a side
   (33 degrees): a head turned to where they were would have had them well in view
+- *a body*: somebody near is in the picture and no face of theirs, by `humans/bodies/tracked`. Above the picture, a look up finds them; turned away, none does. **Bar: the head above the picture in 1 in 5
+  of those lines, and a look up at the call is the piece to build, not one to the sides**: the base goes 22 degrees either way, and the camera has 67 to a side already
 - *the side*: the same, by left or right of where the head points alone
 - *by chance*: the same two for a place at the middle, so for a head that stays as it is
 
@@ -27,9 +29,9 @@ import argparse, base64, bisect, collections, datetime, gzip, json, math, re  # 
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TOPIC = re.compile(r'"(?:t|topic)"\s*:\s*"([^"]+)"')
-WORLD, VERDICT, LINE, FACES, JOINTS = "world/state", "call/verdict", "hearing/line", "humans/faces/tracked", "body/joint_states"
+WORLD, VERDICT, LINE, FACES, JOINTS, BODIES = "world/state", "call/verdict", "hearing/line", "humans/faces/tracked", "body/joint_states", "humans/bodies/tracked"
 HALF = 760 * 360 / 4096         # degrees of the base for half the picture (`--gaze`)
-SOON, NEAR = 30_000, 0.10
+SOON, NEAR, SURE = 30_000, 0.10, 0.3
 LATELY = (10, 60, 300)          # seconds
 
 
@@ -40,7 +42,7 @@ def messages(name):
         try:
             for text in lines:
                 found = TOPIC.search(text[:600]) or TOPIC.search(text[-300:])
-                if not found or found[1] not in (WORLD, VERDICT, LINE, FACES, JOINTS):
+                if not found or found[1] not in (WORLD, VERDICT, LINE, FACES, JOINTS, BODIES):
                     continue
                 try:
                     one = json.loads(text)
@@ -58,13 +60,34 @@ def near(face):
     return face["ymax"] - face["ymin"] >= NEAR
 
 
+def stands(body):
+    """What of somebody near is in the picture though no face of theirs is: as `head_of` in `pai-attention` has it, the points it is sure of and their size."""
+    points = body.get("keypoints") or []
+    head, shoulders = [one for one in points[:5] if one["score"] >= SURE], [one for one in points[5:7] if one["score"] >= SURE]
+    if len(shoulders) < 2:
+        return "a part of a body" if head or shoulders else None
+    left, right = shoulders
+    wide = math.hypot((left["x"] - right["x"]) * 4 / 3, left["y"] - right["y"])
+    if wide * 0.5 < NEAR:
+        return None
+    if not head:
+        top = (left["y"] + right["y"]) / 2 - 0.6 * wide
+        return "a body, the head above the picture" if top < 0.05 else "a body, no head to be seen"
+    return "a body and a head, no face: turned away or looking down"
+
+
+HOW = ("a body, the head above the picture", "a body and a head, no face: turned away or looking down", "a body, no head to be seen", "a part of a body")
+
+
 def gather(rows):
-    kept = collections.namedtuple("Kept", "looks far base worlds lines verdicts ahead")([], [], [], [], {}, {}, [None])
+    kept = collections.namedtuple("Kept", "looks far bodies base worlds lines verdicts ahead")([], [], [], [], [], {}, {}, [None])
     for at, topic, body in rows:
         if topic == FACES:
             kept.looks.append((at, [face["xmin"] / 2 + face["xmax"] / 2 for face in body.get("faces") or [] if near(face)]))
             if any(not near(face) for face in body.get("faces") or []):
                 kept.far.append((at, True))
+        elif topic == BODIES:
+            kept.bodies.append((at, [how for how in map(stands, body.get("bodies") or []) if how]))
         elif topic == JOINTS:
             turn = dict(zip(body.get("name") or [], body.get("position") or [])).get("base_yaw")
             if turn is not None and (not kept.base or at - kept.base[-1][0] >= 100):
@@ -106,6 +129,9 @@ def count(rows):
             did["somebody near in view"] += 1
             continue
         did["nobody near in view"] += 1
+        if kept.bodies:
+            had = {how for at, all_ in kept.bodies if began - 1000 <= at <= began + 1000 for how in all_}
+            did[next((how for how in HOW if how in had), "nothing of anybody")] += 1
         n = bisect.bisect_right(world_at, began) - 1
         gone = [one for one in (kept.worlds[n][1] if n >= 0 else []) if one.get("wide", 0) * 1.6 >= NEAR]
         last = max(gone, key=lambda one: one["last_us"], default=None)
@@ -140,7 +166,7 @@ def count(rows):
 
 def show(did, gaps):
     print("| | lines |\n|---|---:|")
-    for what in ("lines for the lamp", "the eyes didn't look", "somebody near in view", "nobody near in view", "somebody far off in view", *(f"seen in the last {lately} s" for lately in LATELY), *(f"by the pictures themselves, {lately} s" for lately in LATELY), "a near face within 30 s after", "both known",
+    for what in ("lines for the lamp", "the eyes didn't look", "somebody near in view", "nobody near in view", "somebody far off in view", *HOW, "nothing of anybody", *(f"seen in the last {lately} s" for lately in LATELY), *(f"by the pictures themselves, {lately} s" for lately in LATELY), "a near face within 30 s after", "both known",
                  "of these by the joints too", "it left by the side", "there", "on that side", "there, for a head that stays"):
         print(f"| {what} | {did[what]} |")
     if gaps:
@@ -186,6 +212,12 @@ def test():
     rows += [(1_002 * s, LINE, {"line": "l", "final": True, "start_us": 1_000 * s * 1000}), (1_003 * s, VERDICT, {"line": "l", "settled": True, "called": {"open": True}})]
     lost = count(sorted([*rows, (900 * s, WORLD, {"happened": {"entries": [{"at_us": 900 * s * 1000}]}})], key=lambda one: one[0]))[0]
     assert (lost["seen in the last 60 s"], lost["by the pictures themselves, 60 s"], lost["by the pictures themselves, 10 s"], lost["somebody far off in view"]) == (0, 1, 0, 1), lost
+    def person(shoulders, head=0.9):
+        points = [{"x": 0.5, "y": shoulders - 0.15, "score": head}] * 5 + [{"x": 0.35, "y": shoulders, "score": 0.9}, {"x": 0.65, "y": shoulders, "score": 0.9}] + [{"x": 0.5, "y": 0.9, "score": 0.1}] * 10
+        return {"score": 0.8, "keypoints": points}
+    assert [stands(person(0.6)), stands(person(0.2, head=0.1)), stands(person(0.7, head=0.1))] == [HOW[1], HOW[0], HOW[2]]
+    beside = [*rows, (1_000 * s, BODIES, {"bodies": [person(0.2, head=0.1)]})]
+    assert count(sorted(beside, key=lambda one: one[0]))[0][HOW[0]] == 1
     show(did, [5.0])
     print("\ntest: green")
 
