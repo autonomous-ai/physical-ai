@@ -4,7 +4,8 @@
     python3 -B -I hands.py FILE... [--from HH:MM[:SS]] [--to HH:MM[:SS]] [--times]
     python3 -B -I hands.py --test
 
-FILE as for `nobody.py`, whose reader this uses: `bus.jsonl`, its folder, or one of `pai-bus record`; several are one stretch.
+FILE as for `nobody.py`, whose reader this uses: `bus.jsonl`, its folder, or one of `pai-bus record`; several are one stretch, as is a folder
+with one file for each topic.
 No model is asked, nothing is started or written. It prints counts, times of day and lengths: no word, no name, no id.
 
 - **A contact** is what the pads or a button saw from its beginning to its end: `controls/touch_state` names it ten times a second, and
@@ -220,7 +221,17 @@ def test():
         with open(name, "w") as out:
             for at, topic, body in sorted(rows, key=lambda r: r[0]):
                 print(json.dumps({"t": topic, "at": round(at * 1000), "b": body}), file=out)
-        hands = read([folder])
+        # The same with one file for each topic, in a folder and one by one.
+        apart = os.path.join(folder, "apart")
+        os.mkdir(apart)
+        for topic in {row[1] for row in rows}:
+            with open(os.path.join(apart, topic.replace("/", "-") + ".jsonl"), "w") as out:
+                for at, _, body in sorted((r for r in rows if r[1] == topic), key=lambda r: r[0]):
+                    print(json.dumps({"t": topic, "at": round(at * 1000), "b": body}), file=out)
+        judged = lambda files: [(h.began, w) for h, w in read(files).judged()]  # noqa: E731
+        whole = judged([name])
+        assert len(whole) == 12 and whole == judged([apart]) == judged([os.path.join(apart, one) for one in sorted(os.listdir(apart))])
+        hands = read([name])
         got = {round(h.began / 1e7): wrong for h, wrong in hands.judged()}
     want = {1: [], 2: [], 3: ["not told"], 4: ["told twice"], 5: ["told late", "no stop asked"], 6: ["stop asked late"], 7: ["no stop asked"],
             8: [], 9: [], 10: [], 11: [], 12: ["no stop asked"]}

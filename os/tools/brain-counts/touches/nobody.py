@@ -127,18 +127,28 @@ def seconds(text):
     return parts[0] * 3600 + parts[1] * 60 + parts[2]
 
 
+def each_file(names):
+    """A folder with one file for each topic is all of its files."""
+    for name in names:
+        if os.path.isdir(name) and not any(os.path.exists(os.path.join(name, one)) for one in ("bus.jsonl", "bus.jsonl.gz")):
+            yield from sorted(os.path.join(at, one) for at, _, ones in os.walk(name) for one in ones if one.endswith((".jsonl", ".jsonl.gz")))
+        else:
+            yield name
+
+
 def rows(files, first=None, last=None):
     """(wall seconds, topic, body) of what is wanted in all of `files`, by time; the topic None for a line that can't be read."""
+    read = [list(messages(name)) for name in each_file(files)]
+    # What was kept from before the recording began comes first, with its own old time. A file without the pads goes by those that have them.
+    begins = [next((at for at, topic, _ in one if topic == STATE), None) for one in read]
+    known = [at for at in begins if at is not None]
     found = []
-    for name in files:
-        begun = None
-        for at, topic, body in messages(name):
+    for one, begun in zip(read, begins):
+        begun = begun if begun is not None else min(known, default=None)
+        for at, topic, body in one:
             if topic is None:
                 found.append((0, len(found), None, None))
                 continue
-            # What was kept from before the recording began comes first, with its own old time.
-            if begun is None and topic == STATE:
-                begun = at
             if begun is None or at < begun:
                 continue
             day = (at + 7 * 3600) % 86400
