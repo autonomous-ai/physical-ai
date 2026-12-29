@@ -1,0 +1,51 @@
+# today, 8:02 to 10:24
+
+| what became of 132 wishes to speak | with it | in the room | nobody | all |
+|---|---:|---:|---:|---:|
+| unsaid, stopped: others_are_talking | 39 | 14 | 0 | 53 |
+| unsaid, stopped: nobody_it_is_for | 11 | 12 | 4 | 27 |
+| unsaid, stopped: asked_before | 20 | 2 | 4 | 26 |
+| unsaid, stopped: the_talks | 16 | 0 | 0 | 16 |
+| said | 1 | 3 | 0 | 4 |
+| unsaid, stopped: already_said | 2 | 1 | 0 | 3 |
+| unsaid, stopped: superseded | 1 | 0 | 0 | 1 |
+| unsaid, stopped: model_failed | 1 | 0 | 0 | 1 |
+| unsaid, stopped: withdrawn | 1 | 0 | 0 | 1 |
+| *all* | 92 | 32 | 8 | 132 |
+
+**Unsaid as others are talking, 53:** how long nobody had said a word as it wished, and beside it a talk with the lamp open in 27, somebody turned to it in 0
+- somebody speaks: with it 22, in the room 4
+- 1.5 to 5 s: with it 10, in the room 6
+- 5 to 20 s: with it 6, in the room 3
+- 20 to 60 s: with it 1, in the room 1
+
+**Things, not wishes:** the same thing wished again within five minutes counted once: 17, of them said 3. Wished for once 10, twice or three times 3, more often 4, most 99 times
+What stood before the last try of those never said: nobody_it_is_for 8 · asked_before 2 · others_are_talking 2 · already_said 1 · the_talks 1
+
+# the 28th
+
+| what became of 529 wishes to speak | with it | in the room | all |
+|---|---:|---:|---:|
+| unsaid, stopped: others_are_talking | 109 | 187 | 296 |
+| unsaid, stopped: held | 8 | 58 | 66 |
+| unsaid, stopped: on_a_call | 30 | 21 | 51 |
+| unsaid, stopped: the_talks | 29 | 1 | 30 |
+| unsaid, stopped: already_said | 16 | 10 | 26 |
+| said | 12 | 10 | 22 |
+| unsaid, stopped: their_turn | 13 | 1 | 14 |
+| unsaid, stopped: withdrawn | 8 | 1 | 9 |
+| unsaid, stopped: asked_before | 3 | 4 | 7 |
+| unsaid, stopped: superseded | 4 | 0 | 4 |
+| unsaid, stopped: user_interrupted, by person | 3 | 0 | 3 |
+| unsaid, stopped: late | 0 | 1 | 1 |
+| *all* | 235 | 294 | 529 |
+
+**Unsaid as others are talking, 296:** how long nobody had said a word as it wished, and beside it a talk with the lamp open in 57, somebody turned to it in 44
+- somebody speaks: with it 66, in the room 92
+- 1.5 to 5 s: with it 28, in the room 33
+- 5 to 20 s: with it 12, in the room 33
+- 20 to 60 s: with it 3, in the room 28
+- over a minute: in the room 1
+
+**Things, not wishes:** the same thing wished again within five minutes counted once: 187, of them said 21. Wished for once 106, twice or three times 51, more often 30, most 51 times
+What stood before the last try of those never said: others_are_talking 103 · on_a_call 21 · the_talks 15 · their_turn 9 · held 8 · already_said 6 · asked_before 2 · user_interrupted 1 · withdrawn 1
