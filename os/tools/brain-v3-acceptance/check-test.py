@@ -5172,7 +5172,7 @@ def known_next_morning_test():
         """`kept`: the names in memory. `told`: whom the talk was told it saw. `older`: what older turns of the two morning requests say."""
         r = Recording().world(1.0)
         for n, (at, words) in enumerate(zip((9.0, 40.0, 79271.0, 79302.0), lines)):
-            r.add(at, "voice/heard", {"text": words, "line": f"l{n}", "finished": True})
+            r.add(at, "hearing/line", {"words": words, "line": f"l{n}", "final": True}).add(at, "voice/heard", {"text": words, "finished": True})
         for at in (11.0, 42.0)[:faces]:
             r.outcome(at, f"f{at}", "l0", who="act", what="remember_face")
         for (_, person), name in zip(check.VISITORS, kept):
