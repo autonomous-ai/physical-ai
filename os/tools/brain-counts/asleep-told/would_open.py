@@ -20,6 +20,19 @@ STEPS = (0.9, 0.8, 0.6, 0.5)  # ITS_NAME, NEARLY, OPENS_EARS, and the least that
 FEW, OPENS = 20, 0.6
 
 
+def stretches(told, jump_ms=60_000):
+    """The rows of each start of the lamp by themselves: after a power cut its clock begins anew, and what was heard before it would seem to lie in
+    a line said behind it."""
+    out, before = [], None
+    for row in told:
+        apart = row[0] - row[1] / 1000
+        if before is None or abs(apart - before) > jump_ms:
+            out.append([])
+        before = apart
+        out[-1].append(row)
+    return out
+
+
 def calls(told):
     """The strongest sound of each call (0: none was told), and how many sure sounds lay in no call."""
     names, lines = [], {}
@@ -57,8 +70,9 @@ def main():
         if unstamped:
             print(f"NOT COUNTED, no stamp in it ({unstamped} rows without at_us): {'/'.join(bus.split('/')[-2:])}")
             continue
-        found, more = calls(told)
-        all_, others = all_ + found, others + more
+        for part in stretches([row for row in told if row[1]]):
+            found, more = calls(part)
+            all_, others = all_ + found, others + more
     if not all_:
         print("NOTHING TO SAY: nobody called it by a written name")
         raise SystemExit(2)

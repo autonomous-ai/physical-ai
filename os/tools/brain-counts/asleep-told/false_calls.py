@@ -9,7 +9,7 @@ long each held, how sure the sound was, and what stood in the line in its end: "
 none. And for how long `world/state` had a talk open by it, where none was open before: the thinking goes by that. *Other words* may also be a real call that no reader could write; its sound can't tell. Beside them the calls by a sure sound that stayed calls. Prints the clock and numbers, never a word. Asks no model and writes nothing."""
 import argparse, collections, gzip, re, time
 from asleep_told import BEFORE_US, LAMP, SURE, rows
-from would_open import CALL
+from would_open import CALL, stretches
 
 KINDS = ("called in its words", "\"lamp\" in others' sentence", "other words", "no word, or not read")
 
@@ -19,7 +19,8 @@ def kind(words):
 
 
 def judged(told):
-    """Each line that was taken for a call by its name's sound: when, for how many seconds, how sure, its kind, and whether it stayed one."""
+    """Each line that was taken for a call by its name's sound: when, for how many seconds, how sure, its kind, whether it stayed one, and
+    whether it was taken back before its end."""
     lines, names, verdicts, end = {}, [], {}, []
     for at, stamp, topic, body in told:
         if topic == "name/heard" and body.get("score"):
@@ -38,17 +39,17 @@ def judged(told):
             if body.get("settled"):
                 one["done"] = True
                 if one["early"]:
-                    end.append((one["early"], ((one["back"] or at) - one["early"]) / 1000, body["line"], bool(called.get("open"))))
+                    end.append((one["early"], ((one["back"] or at) - one["early"]) / 1000, body["line"], bool(called.get("open")), bool(one["back"])))
             elif called.get("open") and called.get("why") == "name":
                 one["early"], one["back"] = one["early"] or at, None
             elif one["early"] and not called.get("open"):
                 one["back"] = one["back"] or at
     out = []
-    for at, seconds, which, stayed in end:
+    for at, seconds, which, stayed, back in end:
         line = lines.get(which)
         if line:
             sure = max((score for first, score in names if line["start"] - BEFORE_US <= first <= (line["over"] or first)), default=0)
-            out.append((at, seconds, sure, kind(line["words"]), stayed))
+            out.append((at, seconds, sure, kind(line["words"]), stayed, back))
     return out
 
 
@@ -92,15 +93,16 @@ def main():
         if missing or unstamped:
             print(f"NOT COUNTED: {where}: " + (f"not in it: {', '.join(missing)}" if missing else f"no stamp in {unstamped} rows"))
             continue
-        found, changes = judged(told), list(talks(bus))
+        found, changes = [one for part in stretches([row for row in told if row[1]]) for one in judged(part)], list(talks(bus))
         world += [stood(changes, one[0]) for one in found if not one[4]]
         all_ += found
-        hours += (told[-1][0] - told[0][0]) / 3_600_000
+        hours += sum(part[-1][0] - part[0][0] for part in stretches([row for row in told if row[1]])) / 3_600_000
     if not hours:
         raise SystemExit(2)
     false = [one for one in all_ if not one[4]]
     right = [one for one in all_ if one[4]]
     print(f"{hours:.2f} hours; taken for a call by the sound while they spoke {len(all_)}: stayed one {len(right)}, taken back {len(false)}, {len(false) / hours:.1f} an hour")
+    print(f"taken back before the line was over {sum(one[5] for one in all_)}; of those a call after all at its end {sum(one[5] for one in right)} (bar: at most 1 a day)")
     if false:
         long_ = sorted(one[1] for one in false)
         print(f"each held {long_[len(long_) // 2]:.1f} s in the middle, {long_[-1]:.1f} s the longest, {sum(long_):.0f} s in all")
@@ -111,7 +113,7 @@ def main():
         for name in KINDS:
             of = [one for one in false if one[3] == name]
             print(f"| {name} | {len(of)} | {sum(one[2] >= 0.95 for one in of)} | {sum(one[3] == name for one in right)} |")
-        print("\n" + "\n".join(f"{clock(at, '%H:%M:%S')}  {seconds:5.1f} s  {sure:.2f}{'' if sure >= SURE else ' (less than sure)'}  {name}" for at, seconds, sure, name, _ in false))
+        print("\n" + "\n".join(f"{clock(at, '%H:%M:%S')}  {seconds:5.1f} s  {sure:.2f}{'' if sure >= SURE else ' (less than sure)'}  {name}" for at, seconds, sure, name, *_ in false))
 
 
 if __name__ == "__main__":

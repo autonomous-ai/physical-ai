@@ -1,6 +1,6 @@
 """python3 test_would_open.py: made-up calls."""
 import json, os, subprocess, sys, tempfile
-from would_open import calls
+from would_open import calls, stretches
 
 SECOND = 1_000_000
 name = lambda s, score, hearing=None: (s * 1000, int(s * SECOND), "name/heard", {"score": score, "ago_ms": 200, "hearing": int((hearing or s - 0.2) * SECOND)})
@@ -15,6 +15,10 @@ assert calls([name(5, 0.95), line(10, 12, "Hey Lamp.")]) == ([0], 1), "a name lo
 assert calls([line(10, 12, "Hey Lamp.", opened="typed")]) == ([], 0)
 assert calls([name(10.3, 0.95), line(10, 12, "Hey Lamp."), name(20.3, 0.7), line(20, 22, "Hi Lamp!")]) == ([0.95, 0.7], 0)
 assert calls([name(10.3, 0.95), line(10, 12, "Hey, man."), name(12.5, 0.99), line(10, 13, "Hey Lamp.")]) == ([0.95], 1), "ended twice, one call"
+# The power goes at 100 s and the lamp's clock begins anew: a sound from before the cut lies in no line behind it.
+cut = lambda row, by: (row[0] + by, *row[1:])
+day = [name(10.3, 0.95), line(10, 12, "Hey Lamp.")] + [cut(row, 500_000) for row in (line(10, 12, "Hey Lamp."), name(20.3, 0.7))]
+assert [calls(part) for part in stretches(day)] == [([0.95], 0), ([0], 0)]
 # A record without the lamp's clock is refused, and not answered with "0 of 1".
 with tempfile.TemporaryDirectory() as folder:
     for stamped, code, says in ((True, 0, "1 of 1 calls sound at least 0.9"), (False, 2, "NOT COUNTED, no stamp in it (2 rows")):
