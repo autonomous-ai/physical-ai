@@ -104,6 +104,49 @@ def messages(name):
             pass
 
 
+def one_clock(rows):
+    """The same rows with one clock through a day in which the lamp began anew, sorted by Unix time: its own clock begins at nothing then, so a line of the afternoon would be looked for in the morning
+    (29 Dec, 10:04: no power for seven minutes). Each piece's times are put on the first one's clock. What is numbered since the start, a face or a voice, is kept apart from the same number before.
+    Returns the rows and how many pieces they were."""
+    stamps = [(n, at * 1000 - body["at_us"]) for n, (at, topic, body) in enumerate(rows) if topic in (ACT, VERDICT) and isinstance(body, dict) and body.get("at_us")]
+    cuts, offsets = [], [stamps[0][1]] if stamps else []
+    for (before, was), (n, now) in zip(stamps, stamps[1:]):
+        # The one clock runs with the other but for what a message takes to come; only a new start puts it off by all the time the lamp had been on.
+        if now - was > 60 * S:
+            cuts.append(max(range(before + 1, n + 1), key=lambda at: rows[at][0] - rows[at - 1][0]))
+            offsets.append(now)
+    out, piece = [], 0
+    for n, (at, topic, body) in enumerate(rows):
+        while piece < len(cuts) and n >= cuts[piece]:
+            piece += 1
+        out.append((at, topic, moved(topic, body, offsets[piece] - offsets[0], piece * 1_000_000) if piece and body else body))
+    return out, len(cuts) + 1
+
+
+def moved(topic, body, by, apart):
+    body = json.loads(json.dumps(body))
+    for key in ("at_us", "start_us"):
+        if body.get(key):
+            body[key] += by
+    if topic == FACES:
+        for one in body.get("faces") or []:
+            lips = (one.get("speaking") or {}).get("lips")
+            if lips:
+                lips["end_us"] += by
+    elif topic == LINE:
+        for one in [body.get("sound") or {}, *(body.get("voices") or [])]:
+            if one.get("voice") is not None:
+                one["voice"] += apart
+    elif topic == WORLD:
+        for one in body.get("people") or []:
+            face = one.get("face")
+            if face and face.get("n") is not None:
+                face.update(n=face["n"] + apart, **({"was": [n + apart for n in face["was"]]} if face.get("was") else {}))
+        number = lambda who: f"face {int(who[5:]) + apart}" if isinstance(who, str) and who.startswith("face ") else who
+        body["said"] = {name: (how[0], number(how[1])) for name, how in (body.get("said") or {}).items()}
+    return body
+
+
 class Day:
     def __init__(self, rows):
         self.looks, self.lines, self.to_it, self.reads, self.bad = [], {}, {}, {}, 0
@@ -167,7 +210,9 @@ class Day:
         # From here on everybody goes by who they were as they were seen, and not by a passing id.
         known = [{self.who(name, at) for name, *_ in near if name in self.was_then} for at, near in self.looks]
         self.looks = [(at, [(self.who(name, at), *how) for name, *how in near]) for at, near in self.looks]
-        self.reads = {(self.who(name, at), end_us): (fit, at) for (name, end_us), (fit, at) in self.reads.items()}
+        # A read is of whoever had that id as its second ended, not as it was told (Learn, 29 Dec); told twice, also under two ids of one face, it is one.
+        then = lambda end_us, at: at if self.offset is None else (end_us + self.offset) // 1000
+        self.reads = {(self.who(name, then(end_us, at)), end_us): (fit, at) for (name, end_us), (fit, at) in self.reads.items()}
         self.said = {name: ((how[0], how[1] and self.who(how[1], at)), at) for name, (how, at) in self.said.items()}
         self.together = set()
         for seen in map(sorted, known):

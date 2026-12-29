@@ -58,7 +58,19 @@ def test():
         rows.append((at + 2000, day.LINE, {"line": name, "final": True, "words": "Lamp, hi", "start_us": at * 1000 - host, "sound": {"for_ms": 2000, "over_room_db": 8 + n % 8, "voice": 1}}))
         rows.append((at + 2100, day.VERDICT, {"line": name, "at_us": (at + 2100) * 1000 - host, "settled": True, "called": {"open": True, "why": "name"}, "kind": "start"}))
         rows.append((at + 2200, day.WORLD, {"people": [{"track": "f1", "ids": ["f1"]}], "said": {name: ("face", "f1")}}))
-    assert every(sorted(rows, key=lambda row: row[0]))
+    rows.sort(key=lambda row: row[0])
+    assert every(rows)
+    # The lamp begins anew: its clock, its lines' times and its numbers begin at nothing. Both pieces read as two whole ones.
+    later = [(at + 900_000, topic, three_models.moved(topic, body, -900_000_000 - 1_000_000_000, 0) if topic != day.WORLD else body) for at, topic, body in rows]
+    later = [(at, topic, {**body, "at_us": body["at_us"] + 900_000_000} if body.get("at_us") else {**body, "start_us": body["start_us"] + 900_000_000, "line": "b" + body["line"]} if topic == day.LINE else body)
+             for at, topic, body in later]
+    for _, topic, body in later:
+        for one in body.get("faces") or [] if topic == day.FACES else []:
+            one["speaking"]["lips"]["end_us"] += 900_000_000
+    both, pieces = three_models.one_clock(sorted([*rows, *later], key=lambda row: row[0]))
+    found = why_unread.read(both)[0]
+    assert pieces == 2 and sum(n for (_, _, read), n in found.items() if read) == 60 and not sum(n for (_, _, read), n in found.items() if not read), (pieces, found)
+    assert three_models.one_clock(rows) == (rows, 1)
     # And one that falls is said, and the others run.
     assert not every([(1, day.LINE, {})])
     print("the script's own test: green")
@@ -83,8 +95,9 @@ def main():
             unread += row[1] is None
             if row[1] is not None and since <= row[0] <= until:
                 rows.append(row)
-    print(f"{len(rows)} messages, {unread} not read")
-    sys.exit(not every(sorted(rows, key=lambda row: row[0])))
+    rows, pieces = three_models.one_clock(sorted(rows, key=lambda row: row[0]))
+    print(f"{len(rows)} messages, {unread} not read; the lamp began {pieces - 1} times anew in them")
+    sys.exit(not every(rows))
 
 
 if __name__ == "__main__":
