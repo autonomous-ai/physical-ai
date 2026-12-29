@@ -74,6 +74,42 @@ class Seals(unittest.TestCase):
             results.verified(days, manifest(days))
 
 
+class Spoken(unittest.TestCase):
+    def test_saying_everything_fails_even_when_every_worthwhile_line_was_heard(self):
+        data = day("2026-12-30", 30, 30, 30)
+        votes = data["rooms16"].replace(" Y", " N", 10)
+        data.update(reviewer5=votes, arena=votes)
+        counts = results.count([data])
+        for group in ("a", "c"):
+            self.assertIn("worth it 20, heard 20, held", results.report(counts[group]))
+        self.assertEqual(counts["spoken"], {"N": 10, "Y": 20})
+        self.assertIn("heard 30, better quiet 10, missed", results.spoken_report(counts["spoken"]))
+
+    def test_twentieth_spoken_can_be_on_next_day(self):
+        first = day("2026-12-30", 24, 19, 24)
+        votes = first["rooms16"].replace(" Y", " N", 2)
+        first.update(rooms16=votes, reviewer5=votes)
+        self.assertIn("too few", results.spoken_report(results.count([first])["spoken"]))
+        second = day("2026-12-31", 1, 1)
+        for grade, expected in [("Y", "2, held"), ("N", "3, missed")]:
+            second.update(rooms16="01 " + grade, arena="01 " + grade)
+            days = [dict(d, sample="print-" + d["day"]) for d in (second, first)]
+            counts = results.count(results.verified(days, manifest(days)))
+            self.assertIn("heard 20, better quiet " + expected, results.spoken_report(counts["spoken"]))
+
+    def test_unknown_and_split_are_heard_once_and_silence_is_excluded(self):
+        data = day("2026-12-30", 4, 3, 2)
+        data.update(rooms16="01 U\n02 Y\n03 N\n04 N",
+                    reviewer5="04 N\n03 N\n02 N\n01 U",
+                    arena="03 Y\n04 Y\n01 N\n02 U")
+        self.assertEqual(results.count([data])["spoken"], {"U": 1, "split": 1, "N": 1})
+
+    def test_zero_and_no_rounding(self):
+        self.assertIn("too few", results.spoken_report(Counter()))
+        self.assertIn("missed", results.spoken_report(Counter(N=21, Y=188)))
+        self.assertIn("held", results.spoken_report(Counter(N=21, Y=189)))
+
+
 class Three(unittest.TestCase):
     def test_all_27_votes(self):
         for votes in product("YNU", repeat=3):

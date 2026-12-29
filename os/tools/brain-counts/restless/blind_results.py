@@ -20,6 +20,10 @@ including its last newline. Optional first line: @ DAY BUILD SAMPLE ROLE
 (space-separated, role as above). Optional last line: salt TOKEN. Each other
 line is an opening number and Y (worth it), N (quiet) or U (unknown), or
 blind_day.py's key. No words or recordings needed.
+
+The last row (#13122, 8175564905) asks the reverse question. Of all heard
+matters in this mixed set, at most one in ten should have been kept quiet
+by majority vote. Count a+c once. Show uncertainty and splits separately.
 """
 from argparse import ArgumentParser
 from collections import Counter
@@ -89,7 +93,7 @@ def vote(first, second, third):
 def count(days):
     seen = set()
     builds = set()
-    totals = {"a": Counter(), "c": Counter()}
+    totals = {"a": Counter(), "c": Counter(), "spoken": Counter()}
     for day in days:
         stamp = date.fromisoformat(day["day"])
         size = day["openings"]
@@ -107,6 +111,8 @@ def count(days):
                    for name in READERS]
         for number, (groups, outcome) in key.items():
             verdict = vote(*(r[number][0] for r in readers))
+            if outcome == "heard":
+                totals["spoken"][verdict] += 1
             for group in groups.split("+"):
                 totals[group][verdict] += 1
                 if verdict == "Y" and outcome == "heard":
@@ -118,6 +124,13 @@ def report(tally):
     n, m = tally["Y"], tally["heard"]
     status = "too few to judge" if n < 20 else ("held" if 10 * m >= 9 * n else "missed")
     return (f"worth it {n}, heard {m}, {status} | better quiet {tally['N']}, "
+            f"unknown {tally['U']}, no majority {tally['split']}")
+
+
+def spoken_report(tally):
+    heard, quiet = sum(tally.values()), tally["N"]
+    status = "too few to judge" if heard < 20 else ("held" if 10 * quiet <= heard else "missed")
+    return (f"heard {heard}, better quiet {quiet}, {status} | worth it {tally['Y']}, "
             f"unknown {tally['U']}, no majority {tally['split']}")
 
 
@@ -139,8 +152,9 @@ def main():
         totals = count(verified(days, seals))
     except (OSError, AttributeError, TypeError, KeyError, ValueError):
         raise SystemExit("Check the seals, samples, build, days, openings, key and three tables. No result.")
-    for group, tally in totals.items():
-        print(group, report(tally))
+    for group in ("a", "c"):
+        print(group, report(totals[group]))
+    print("spoken", spoken_report(totals["spoken"]))
 
 
 if __name__ == "__main__":
