@@ -37656,3 +37656,55 @@ async fn why_a_skill_spoke_keeps_no_words_of_need_and_none_forgotten() {
         assert_eq!(told.contains("they have been crying"), told_why, "{case}");
     }
 }
+
+/// "Let me check the weather" and then the search: the words have no sentence's end, and the voice says the first four at once. The fifth
+/// is whole for it before the search has answered, whether the model wrote them itself or left them to the call's `say`. On the lamp it was
+/// held until then, 19 of 19 silences in the middle of a sentence (Sounds on #13165, 30 December).
+#[tokio::test]
+async fn what_it_says_before_it_looks_is_whole_for_the_voice_while_it_looks() {
+    for (written, say) in [
+        ("Let me check the weather", None),
+        ("", Some("Let me check the weather")),
+    ] {
+        let mut search = json!({"query": "weather today"});
+        if let Some(say) = say {
+            search["say"] = json!(say);
+        }
+        let turns = vec![
+            Turn::says(&[written]).calling(search::NAME, search),
+            // Nothing more is ever written, so whatever comes, comes before that.
+            Turn::says(&[]).undone().ending(End::Hang),
+        ];
+        let stage = Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        };
+        let (mind, _, _, stage) = acting(turns, stage);
+        let hearing = tokio::spawn({
+            let mind = mind.clone();
+            async move { mind.hear_aloud(line("l-1", "How is it out?")).await }
+        });
+        let pieces = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let pieces = stage.pieces.lock().unwrap().clone();
+                if pieces.iter().any(|(piece, _)| piece.whole_so_far) {
+                    return pieces;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("whole for the voice while it looks");
+        let words: String = pieces
+            .iter()
+            .map(|(piece, _)| piece.text.as_str())
+            .collect();
+        assert_eq!(
+            words.trim_end(),
+            "Let me check the weather",
+            "{written:?} {say:?}"
+        );
+        assert!(!hearing.is_finished());
+        hearing.abort();
+    }
+}
