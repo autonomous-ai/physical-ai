@@ -41,8 +41,8 @@
 //! - **Whoever asks the same question again wants it from the beginning.** That is about what the lamp was telling, so without being told
 //!   that it picked the old answer in 18 of 32, and they heard its second half, or both. Told, in none; another question about the same
 //!   thing brought one in 2 of 28 in place of 5, and whoever came back to it got it in 30 of 32, 28 before (Mood 2, 29 Dec).
-//! - **A deed waits for none of those.** "Set a timer for three minutes" was understood after 0.9 s, and in 4 of 20 set only after
-//!   2.5 to 3.9 s, as that question held the talk's calls back with its words (30 Dec); and a timer runs from when it is set. Where the
+//! - **A deed waits for none of those.** "Set a timer for three minutes" was understood after 0.9 s, and two timers were set only after
+//!   2.5 and 3.9 s, as that question held the talk's calls back with its words (30 Dec); and a timer runs from when it is set. Where the
 //!   talk has called something that lasts they asked for something new, and the older rest is kept as it was. What takes something away
 //!   ([`undone::takes_away`]) waits as before.
 //! - **Else the answer waits for that one too:** told that such a rest comes by itself behind its answer, the talk made it up in

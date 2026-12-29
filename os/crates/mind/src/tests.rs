@@ -15343,6 +15343,7 @@ async fn a_deed_waits_for_no_question_about_an_older_rest() {
     for (deed, waits) in [
         (Some((acts::SET_SETTING, quieter_asked())), false),
         (Some((acts::FORGET, json!({"words": "my divorce"}))), true),
+        (Some((crate::tasks::STOP_TASK, json!({"number": 1}))), true),
         (None, true),
     ] {
         let does = deed.is_some();
