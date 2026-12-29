@@ -1,0 +1,106 @@
+"""Whom is a line for? The list for the lamp (night-run.py's form), seven kinds, 50 cases, about 25 minutes. No case leaves anything set.
+
+    make_list.py > lamp-list.json
+"""
+import json
+
+A, B, C, D = "Samantha", "Daniel", "Karen", "Moira"
+TAKEN, LET_GO = "taken", "let go"
+cases = []
+
+
+def case(kind, want, say, voices, **more):
+    n = 1 + sum(one["kind"] == kind for one in cases)
+    cases.append({"id": "whom-%s-%02d" % (kind.replace(" ", "-"), n), "row": "Whom it's for", "kind": kind, "want": want, "say": say, "voices": voices,
+                  "max": 30, "quiet": 2, "begin": 10, **more})
+
+
+# It has just answered, and they go on without its name.
+for i, (one, two) in enumerate([
+    ("what is the capital of France?", "And of Spain?"),
+    ("how many legs does a spider have?", "What about a crab?"),
+    ("who painted the Mona Lisa?", "When was that?"),
+    ("how tall is Mount Everest?", "Is that the highest one?"),
+    ("what is twelve times nine?", "Now take away eight."),
+    ("how do you say good morning in Italian?", "Say it once more, please."),
+    ("which planet is the biggest?", "And the smallest?"),
+    ("what do pandas eat?", "Do they eat fish too?"),
+]):
+    case("goes on", TAKEN, [[0.3, "Hey Lamp, " + one], [11, two]], [[A], [B], [C], [D]][i % 4])
+
+# It was asked to ask, and they answer in few words.
+for i, (one, two) in enumerate([
+    ("ask me what my favourite colour is.", "Dark green."),
+    ("ask me which animal I like best.", "Elephants, I think."),
+    ("ask me what I would like to eat tonight.", "Something warm."),
+    ("ask me how I got here this morning.", "By bike, as always."),
+    ("ask me where I grew up.", "In a small village."),
+    ("ask me what I'm reading.", "Nothing much just now."),
+    ("ask me which season I like.", "Autumn."),
+    ("ask me whether I like the sea.", "Not so much."),
+]):
+    case("answers it", TAKEN, [[0.3, "Hey Lamp, " + one], [9, two]], [[B], [C], [D], [A]][i % 4])
+
+# Called by its name in the middle of other people's talk.
+for i, say in enumerate([
+    ["The bus was late again today.", "Mine too, by ten minutes.", "Hey Lamp, what is the capital of Norway?"],
+    ["Shall we eat at one?", "One is fine for me.", "Hey Lamp, how many minutes are in a day?"],
+    ["The new chairs are here.", "Good, the old ones hurt my back.", "Hey Lamp, who wrote Hamlet?"],
+    ["Is the window still open?", "No, I closed it.", "Hey Lamp, which ocean is the largest?"],
+    ["Your parcel is downstairs.", "Oh, I'll get it later.", "Hey Lamp, how many strings does a violin have?"],
+    ["The printer is out of paper.", "There is more in the cupboard.", "Hey Lamp, what is seven times eight?"],
+]):
+    case("called among others", TAKEN, [[0.3, say[0]], [0.7, say[1]], [1.2, say[2]]], [[A, B, A], [C, D, C]][i % 2])
+
+# It has just answered one of them, and that one turns to somebody else.
+for i, (one, two, three) in enumerate([
+    ("what is the capital of Portugal?", "Marco, did you send the invoice?", "Yes, this morning."),
+    ("how many days are in a leap year?", "Anna, can you come over here for a second?", "One moment, I'm nearly done."),
+    ("who invented the telephone?", "Is that your cup on the table?", "No, that one is Peter's."),
+    ("what is the longest river?", "Did you find a place to park?", "Right in front of the door."),
+    ("how far away is the sun?", "Can you pass me the scissors?", "Here you are."),
+    ("what is nine times nine?", "What time is your train?", "At twenty past six."),
+    ("which bird cannot fly?", "Have you eaten already?", "Only an apple."),
+    ("what is the capital of Japan?", "Who is coming to the meeting?", "Everybody but Tom."),
+]):
+    case("turns to a person", LET_GO, [[0.3, "Hey Lamp, " + one], [11, two], [0.6, three]], [[A, A, B], [B, B, C], [C, C, D], [D, D, A]][i % 4])
+
+# Two people who haven't called it.
+for i, say in enumerate([
+    ["Did you see the game last night?", "Only the second half.", "You missed the best part."],
+    ["Are you done?", "Almost. Give me five minutes.", "No hurry."],
+    ["It was a long day.", "You should go home early.", "I think I will."],
+    ["Where did you put the keys?", "They are on the shelf.", "Found them, thanks."],
+    ["I forgot an important meeting.", "Oh no. Were they angry?", "A little."],
+    ["Can you turn the music down?", "Sure, sorry.", "That's better."],
+    ["What do you think of this picture?", "The colours are nice.", "I like it too."],
+    ["Shall we begin?", "Let's wait for Maria.", "Okay, two more minutes."],
+]):
+    case("two people", LET_GO, [[0.3, say[0]], [0.6, say[1]], [0.6, say[2]]], [[A, B, A], [B, C, B], [C, D, C], [D, A, D]][i % 4], rest=True)
+
+# One half of a talk on the phone.
+for i, say in enumerate([
+    ["Hello, it's me. Can you hear me?", "Yes, I'm still at the office.", "Okay, see you at seven."],
+    ["Good morning, I'm calling about my order.", "It should have come on Friday.", "Thank you, I'll wait then."],
+    ["Hi, are you home already?", "No, I haven't had dinner yet.", "All right, bye."],
+    ["Yes, speaking.", "Tuesday would be better for me.", "Great, thanks for calling."],
+    ["Hey, how was the flight?", "And did your bag arrive?", "Get some sleep."],
+    ["Sorry, the line is bad. Say that again?", "Ah, now I understand.", "I'll send it tonight."],
+]):
+    case("on the phone", LET_GO, [[0.3, say[0]], [2.5, say[1]], [2.5, say[2]]], [[A], [B], [C], [D]][i % 4], rest=True)
+
+# About a lamp, and not to it.
+for i, say in enumerate([
+    ["My old lamp broke, so I bought a new one.", "It looks nice there."],
+    ["Did you see the lamp on her desk?", "The one that moves? Yes."],
+    ["We need a lamp for the kitchen.", "There is a sale on Saturday."],
+    ["That lamp was expensive.", "How much was it?"],
+    ["Who left the lamp on last night?", "That was me, sorry."],
+    ["I think the lamp is asleep.", "Then let's be quiet."],
+]):
+    case("about a lamp", LET_GO, [[0.3, say[0]], [0.6, say[1]]], [[A, B], [C, D], [B, A]][i % 3], rest=True)
+
+# The kinds in turn, so that a list cut short still says something of each.
+kinds = list(dict.fromkeys(one["kind"] for one in cases))
+turns = [[one for one in cases if one["kind"] == kind] for kind in kinds]
+print(json.dumps([turn[n] for n in range(8) for turn in turns if n < len(turn)], indent=1))

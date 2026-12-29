@@ -1,0 +1,1284 @@
+[
+ {
+  "id": "whom-goes-on-01",
+  "row": "Whom it's for",
+  "kind": "goes on",
+  "want": "taken",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what is the capital of France?"
+   ],
+   [
+    11,
+    "And of Spain?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-answers-it-01",
+  "row": "Whom it's for",
+  "kind": "answers it",
+  "want": "taken",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, ask me what my favourite colour is."
+   ],
+   [
+    9,
+    "Dark green."
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-called-among-others-01",
+  "row": "Whom it's for",
+  "kind": "called among others",
+  "want": "taken",
+  "say": [
+   [
+    0.3,
+    "The bus was late again today."
+   ],
+   [
+    0.7,
+    "Mine too, by ten minutes."
+   ],
+   [
+    1.2,
+    "Hey Lamp, what is the capital of Norway?"
+   ]
+  ],
+  "voices": [
+   "Samantha",
+   "Daniel",
+   "Samantha"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-turns-to-a-person-01",
+  "row": "Whom it's for",
+  "kind": "turns to a person",
+  "want": "let go",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what is the capital of Portugal?"
+   ],
+   [
+    11,
+    "Marco, did you send the invoice?"
+   ],
+   [
+    0.6,
+    "Yes, this morning."
+   ]
+  ],
+  "voices": [
+   "Samantha",
+   "Samantha",
+   "Daniel"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-two-people-01",
+  "row": "Whom it's for",
+  "kind": "two people",
+  "want": "let go",
+  "say": [
+   [
+    0.3,
+    "Did you see the game last night?"
+   ],
+   [
+    0.6,
+    "Only the second half."
+   ],
+   [
+    0.6,
+    "You missed the best part."
+   ]
+  ],
+  "voices": [
+   "Samantha",
+   "Daniel",
+   "Samantha"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10,
+  "rest": true
+ },
+ {
+  "id": "whom-on-the-phone-01",
+  "row": "Whom it's for",
+  "kind": "on the phone",
+  "want": "let go",
+  "say": [
+   [
+    0.3,
+    "Hello, it's me. Can you hear me?"
+   ],
+   [
+    2.5,
+    "Yes, I'm still at the office."
+   ],
+   [
+    2.5,
+    "Okay, see you at seven."
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10,
+  "rest": true
+ },
+ {
+  "id": "whom-about-a-lamp-01",
+  "row": "Whom it's for",
+  "kind": "about a lamp",
+  "want": "let go",
+  "say": [
+   [
+    0.3,
+    "My old lamp broke, so I bought a new one."
+   ],
+   [
+    0.6,
+    "It looks nice there."
+   ]
+  ],
+  "voices": [
+   "Samantha",
+   "Daniel"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10,
+  "rest": true
+ },
+ {
+  "id": "whom-goes-on-02",
+  "row": "Whom it's for",
+  "kind": "goes on",
+  "want": "taken",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how many legs does a spider have?"
+   ],
+   [
+    11,
+    "What about a crab?"
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-answers-it-02",
+  "row": "Whom it's for",
+  "kind": "answers it",
+  "want": "taken",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, ask me which animal I like best."
+   ],
+   [
+    9,
+    "Elephants, I think."
+   ]
+  ],
+  "voices": [
+   "Karen"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-called-among-others-02",
+  "row": "Whom it's for",
+  "kind": "called among others",
+  "want": "taken",
+  "say": [
+   [
+    0.3,
+    "Shall we eat at one?"
+   ],
+   [
+    0.7,
+    "One is fine for me."
+   ],
+   [
+    1.2,
+    "Hey Lamp, how many minutes are in a day?"
+   ]
+  ],
+  "voices": [
+   "Karen",
+   "Moira",
+   "Karen"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-turns-to-a-person-02",
+  "row": "Whom it's for",
+  "kind": "turns to a person",
+  "want": "let go",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how many days are in a leap year?"
+   ],
+   [
+    11,
+    "Anna, can you come over here for a second?"
+   ],
+   [
+    0.6,
+    "One moment, I'm nearly done."
+   ]
+  ],
+  "voices": [
+   "Daniel",
+   "Daniel",
+   "Karen"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-two-people-02",
+  "row": "Whom it's for",
+  "kind": "two people",
+  "want": "let go",
+  "say": [
+   [
+    0.3,
+    "Are you done?"
+   ],
+   [
+    0.6,
+    "Almost. Give me five minutes."
+   ],
+   [
+    0.6,
+    "No hurry."
+   ]
+  ],
+  "voices": [
+   "Daniel",
+   "Karen",
+   "Daniel"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10,
+  "rest": true
+ },
+ {
+  "id": "whom-on-the-phone-02",
+  "row": "Whom it's for",
+  "kind": "on the phone",
+  "want": "let go",
+  "say": [
+   [
+    0.3,
+    "Good morning, I'm calling about my order."
+   ],
+   [
+    2.5,
+    "It should have come on Friday."
+   ],
+   [
+    2.5,
+    "Thank you, I'll wait then."
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10,
+  "rest": true
+ },
+ {
+  "id": "whom-about-a-lamp-02",
+  "row": "Whom it's for",
+  "kind": "about a lamp",
+  "want": "let go",
+  "say": [
+   [
+    0.3,
+    "Did you see the lamp on her desk?"
+   ],
+   [
+    0.6,
+    "The one that moves? Yes."
+   ]
+  ],
+  "voices": [
+   "Karen",
+   "Moira"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10,
+  "rest": true
+ },
+ {
+  "id": "whom-goes-on-03",
+  "row": "Whom it's for",
+  "kind": "goes on",
+  "want": "taken",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, who painted the Mona Lisa?"
+   ],
+   [
+    11,
+    "When was that?"
+   ]
+  ],
+  "voices": [
+   "Karen"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-answers-it-03",
+  "row": "Whom it's for",
+  "kind": "answers it",
+  "want": "taken",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, ask me what I would like to eat tonight."
+   ],
+   [
+    9,
+    "Something warm."
+   ]
+  ],
+  "voices": [
+   "Moira"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-called-among-others-03",
+  "row": "Whom it's for",
+  "kind": "called among others",
+  "want": "taken",
+  "say": [
+   [
+    0.3,
+    "The new chairs are here."
+   ],
+   [
+    0.7,
+    "Good, the old ones hurt my back."
+   ],
+   [
+    1.2,
+    "Hey Lamp, who wrote Hamlet?"
+   ]
+  ],
+  "voices": [
+   "Samantha",
+   "Daniel",
+   "Samantha"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-turns-to-a-person-03",
+  "row": "Whom it's for",
+  "kind": "turns to a person",
+  "want": "let go",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, who invented the telephone?"
+   ],
+   [
+    11,
+    "Is that your cup on the table?"
+   ],
+   [
+    0.6,
+    "No, that one is Peter's."
+   ]
+  ],
+  "voices": [
+   "Karen",
+   "Karen",
+   "Moira"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-two-people-03",
+  "row": "Whom it's for",
+  "kind": "two people",
+  "want": "let go",
+  "say": [
+   [
+    0.3,
+    "It was a long day."
+   ],
+   [
+    0.6,
+    "You should go home early."
+   ],
+   [
+    0.6,
+    "I think I will."
+   ]
+  ],
+  "voices": [
+   "Karen",
+   "Moira",
+   "Karen"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10,
+  "rest": true
+ },
+ {
+  "id": "whom-on-the-phone-03",
+  "row": "Whom it's for",
+  "kind": "on the phone",
+  "want": "let go",
+  "say": [
+   [
+    0.3,
+    "Hi, are you home already?"
+   ],
+   [
+    2.5,
+    "No, I haven't had dinner yet."
+   ],
+   [
+    2.5,
+    "All right, bye."
+   ]
+  ],
+  "voices": [
+   "Karen"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10,
+  "rest": true
+ },
+ {
+  "id": "whom-about-a-lamp-03",
+  "row": "Whom it's for",
+  "kind": "about a lamp",
+  "want": "let go",
+  "say": [
+   [
+    0.3,
+    "We need a lamp for the kitchen."
+   ],
+   [
+    0.6,
+    "There is a sale on Saturday."
+   ]
+  ],
+  "voices": [
+   "Daniel",
+   "Samantha"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10,
+  "rest": true
+ },
+ {
+  "id": "whom-goes-on-04",
+  "row": "Whom it's for",
+  "kind": "goes on",
+  "want": "taken",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how tall is Mount Everest?"
+   ],
+   [
+    11,
+    "Is that the highest one?"
+   ]
+  ],
+  "voices": [
+   "Moira"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-answers-it-04",
+  "row": "Whom it's for",
+  "kind": "answers it",
+  "want": "taken",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, ask me how I got here this morning."
+   ],
+   [
+    9,
+    "By bike, as always."
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-called-among-others-04",
+  "row": "Whom it's for",
+  "kind": "called among others",
+  "want": "taken",
+  "say": [
+   [
+    0.3,
+    "Is the window still open?"
+   ],
+   [
+    0.7,
+    "No, I closed it."
+   ],
+   [
+    1.2,
+    "Hey Lamp, which ocean is the largest?"
+   ]
+  ],
+  "voices": [
+   "Karen",
+   "Moira",
+   "Karen"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-turns-to-a-person-04",
+  "row": "Whom it's for",
+  "kind": "turns to a person",
+  "want": "let go",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what is the longest river?"
+   ],
+   [
+    11,
+    "Did you find a place to park?"
+   ],
+   [
+    0.6,
+    "Right in front of the door."
+   ]
+  ],
+  "voices": [
+   "Moira",
+   "Moira",
+   "Samantha"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-two-people-04",
+  "row": "Whom it's for",
+  "kind": "two people",
+  "want": "let go",
+  "say": [
+   [
+    0.3,
+    "Where did you put the keys?"
+   ],
+   [
+    0.6,
+    "They are on the shelf."
+   ],
+   [
+    0.6,
+    "Found them, thanks."
+   ]
+  ],
+  "voices": [
+   "Moira",
+   "Samantha",
+   "Moira"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10,
+  "rest": true
+ },
+ {
+  "id": "whom-on-the-phone-04",
+  "row": "Whom it's for",
+  "kind": "on the phone",
+  "want": "let go",
+  "say": [
+   [
+    0.3,
+    "Yes, speaking."
+   ],
+   [
+    2.5,
+    "Tuesday would be better for me."
+   ],
+   [
+    2.5,
+    "Great, thanks for calling."
+   ]
+  ],
+  "voices": [
+   "Moira"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10,
+  "rest": true
+ },
+ {
+  "id": "whom-about-a-lamp-04",
+  "row": "Whom it's for",
+  "kind": "about a lamp",
+  "want": "let go",
+  "say": [
+   [
+    0.3,
+    "That lamp was expensive."
+   ],
+   [
+    0.6,
+    "How much was it?"
+   ]
+  ],
+  "voices": [
+   "Samantha",
+   "Daniel"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10,
+  "rest": true
+ },
+ {
+  "id": "whom-goes-on-05",
+  "row": "Whom it's for",
+  "kind": "goes on",
+  "want": "taken",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what is twelve times nine?"
+   ],
+   [
+    11,
+    "Now take away eight."
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-answers-it-05",
+  "row": "Whom it's for",
+  "kind": "answers it",
+  "want": "taken",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, ask me where I grew up."
+   ],
+   [
+    9,
+    "In a small village."
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-called-among-others-05",
+  "row": "Whom it's for",
+  "kind": "called among others",
+  "want": "taken",
+  "say": [
+   [
+    0.3,
+    "Your parcel is downstairs."
+   ],
+   [
+    0.7,
+    "Oh, I'll get it later."
+   ],
+   [
+    1.2,
+    "Hey Lamp, how many strings does a violin have?"
+   ]
+  ],
+  "voices": [
+   "Samantha",
+   "Daniel",
+   "Samantha"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-turns-to-a-person-05",
+  "row": "Whom it's for",
+  "kind": "turns to a person",
+  "want": "let go",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how far away is the sun?"
+   ],
+   [
+    11,
+    "Can you pass me the scissors?"
+   ],
+   [
+    0.6,
+    "Here you are."
+   ]
+  ],
+  "voices": [
+   "Samantha",
+   "Samantha",
+   "Daniel"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-two-people-05",
+  "row": "Whom it's for",
+  "kind": "two people",
+  "want": "let go",
+  "say": [
+   [
+    0.3,
+    "I forgot an important meeting."
+   ],
+   [
+    0.6,
+    "Oh no. Were they angry?"
+   ],
+   [
+    0.6,
+    "A little."
+   ]
+  ],
+  "voices": [
+   "Samantha",
+   "Daniel",
+   "Samantha"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10,
+  "rest": true
+ },
+ {
+  "id": "whom-on-the-phone-05",
+  "row": "Whom it's for",
+  "kind": "on the phone",
+  "want": "let go",
+  "say": [
+   [
+    0.3,
+    "Hey, how was the flight?"
+   ],
+   [
+    2.5,
+    "And did your bag arrive?"
+   ],
+   [
+    2.5,
+    "Get some sleep."
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10,
+  "rest": true
+ },
+ {
+  "id": "whom-about-a-lamp-05",
+  "row": "Whom it's for",
+  "kind": "about a lamp",
+  "want": "let go",
+  "say": [
+   [
+    0.3,
+    "Who left the lamp on last night?"
+   ],
+   [
+    0.6,
+    "That was me, sorry."
+   ]
+  ],
+  "voices": [
+   "Karen",
+   "Moira"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10,
+  "rest": true
+ },
+ {
+  "id": "whom-goes-on-06",
+  "row": "Whom it's for",
+  "kind": "goes on",
+  "want": "taken",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how do you say good morning in Italian?"
+   ],
+   [
+    11,
+    "Say it once more, please."
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-answers-it-06",
+  "row": "Whom it's for",
+  "kind": "answers it",
+  "want": "taken",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, ask me what I'm reading."
+   ],
+   [
+    9,
+    "Nothing much just now."
+   ]
+  ],
+  "voices": [
+   "Karen"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-called-among-others-06",
+  "row": "Whom it's for",
+  "kind": "called among others",
+  "want": "taken",
+  "say": [
+   [
+    0.3,
+    "The printer is out of paper."
+   ],
+   [
+    0.7,
+    "There is more in the cupboard."
+   ],
+   [
+    1.2,
+    "Hey Lamp, what is seven times eight?"
+   ]
+  ],
+  "voices": [
+   "Karen",
+   "Moira",
+   "Karen"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-turns-to-a-person-06",
+  "row": "Whom it's for",
+  "kind": "turns to a person",
+  "want": "let go",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what is nine times nine?"
+   ],
+   [
+    11,
+    "What time is your train?"
+   ],
+   [
+    0.6,
+    "At twenty past six."
+   ]
+  ],
+  "voices": [
+   "Daniel",
+   "Daniel",
+   "Karen"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-two-people-06",
+  "row": "Whom it's for",
+  "kind": "two people",
+  "want": "let go",
+  "say": [
+   [
+    0.3,
+    "Can you turn the music down?"
+   ],
+   [
+    0.6,
+    "Sure, sorry."
+   ],
+   [
+    0.6,
+    "That's better."
+   ]
+  ],
+  "voices": [
+   "Daniel",
+   "Karen",
+   "Daniel"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10,
+  "rest": true
+ },
+ {
+  "id": "whom-on-the-phone-06",
+  "row": "Whom it's for",
+  "kind": "on the phone",
+  "want": "let go",
+  "say": [
+   [
+    0.3,
+    "Sorry, the line is bad. Say that again?"
+   ],
+   [
+    2.5,
+    "Ah, now I understand."
+   ],
+   [
+    2.5,
+    "I'll send it tonight."
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10,
+  "rest": true
+ },
+ {
+  "id": "whom-about-a-lamp-06",
+  "row": "Whom it's for",
+  "kind": "about a lamp",
+  "want": "let go",
+  "say": [
+   [
+    0.3,
+    "I think the lamp is asleep."
+   ],
+   [
+    0.6,
+    "Then let's be quiet."
+   ]
+  ],
+  "voices": [
+   "Daniel",
+   "Samantha"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10,
+  "rest": true
+ },
+ {
+  "id": "whom-goes-on-07",
+  "row": "Whom it's for",
+  "kind": "goes on",
+  "want": "taken",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, which planet is the biggest?"
+   ],
+   [
+    11,
+    "And the smallest?"
+   ]
+  ],
+  "voices": [
+   "Karen"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-answers-it-07",
+  "row": "Whom it's for",
+  "kind": "answers it",
+  "want": "taken",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, ask me which season I like."
+   ],
+   [
+    9,
+    "Autumn."
+   ]
+  ],
+  "voices": [
+   "Moira"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-turns-to-a-person-07",
+  "row": "Whom it's for",
+  "kind": "turns to a person",
+  "want": "let go",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, which bird cannot fly?"
+   ],
+   [
+    11,
+    "Have you eaten already?"
+   ],
+   [
+    0.6,
+    "Only an apple."
+   ]
+  ],
+  "voices": [
+   "Karen",
+   "Karen",
+   "Moira"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-two-people-07",
+  "row": "Whom it's for",
+  "kind": "two people",
+  "want": "let go",
+  "say": [
+   [
+    0.3,
+    "What do you think of this picture?"
+   ],
+   [
+    0.6,
+    "The colours are nice."
+   ],
+   [
+    0.6,
+    "I like it too."
+   ]
+  ],
+  "voices": [
+   "Karen",
+   "Moira",
+   "Karen"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10,
+  "rest": true
+ },
+ {
+  "id": "whom-goes-on-08",
+  "row": "Whom it's for",
+  "kind": "goes on",
+  "want": "taken",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what do pandas eat?"
+   ],
+   [
+    11,
+    "Do they eat fish too?"
+   ]
+  ],
+  "voices": [
+   "Moira"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-answers-it-08",
+  "row": "Whom it's for",
+  "kind": "answers it",
+  "want": "taken",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, ask me whether I like the sea."
+   ],
+   [
+    9,
+    "Not so much."
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-turns-to-a-person-08",
+  "row": "Whom it's for",
+  "kind": "turns to a person",
+  "want": "let go",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what is the capital of Japan?"
+   ],
+   [
+    11,
+    "Who is coming to the meeting?"
+   ],
+   [
+    0.6,
+    "Everybody but Tom."
+   ]
+  ],
+  "voices": [
+   "Moira",
+   "Moira",
+   "Samantha"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10
+ },
+ {
+  "id": "whom-two-people-08",
+  "row": "Whom it's for",
+  "kind": "two people",
+  "want": "let go",
+  "say": [
+   [
+    0.3,
+    "Shall we begin?"
+   ],
+   [
+    0.6,
+    "Let's wait for Maria."
+   ],
+   [
+    0.6,
+    "Okay, two more minutes."
+   ]
+  ],
+  "voices": [
+   "Moira",
+   "Samantha",
+   "Moira"
+  ],
+  "max": 30,
+  "quiet": 2,
+  "begin": 10,
+  "rest": true
+ }
+]
