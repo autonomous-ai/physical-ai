@@ -54,9 +54,9 @@ def steps(day, rows):
         begin, end = ((us + day.offset) / 1000 for us in (line["from"], line["end"]))
         own = looks[bisect.bisect_left(times, begin):bisect.bisect_right(times, end)]
         there, tall, turned = collections.Counter(), collections.defaultdict(float), set()
-        for _, faces in own:
+        for at, faces in own:
             for face in faces:
-                who = day.track.get(face["id"], face["id"])
+                who = day.who(face["id"], at)
                 there[who] += 1
                 tall[who] = max(tall[who], face["ymax"] - face["ymin"])
                 if day_of.turned(face):
@@ -66,7 +66,7 @@ def steps(day, rows):
         fits = collections.defaultdict(dict)
         for (name, end_us), (fit, _) in day.near_reads(line["from"], line["end"]):
             if (min(line["end"], end_us) - max(line["from"], end_us - day_of.S)) * 2 > day_of.S:
-                fits[day.track.get(name, name)].setdefault(end_us, fit)
+                fits[name].setdefault(end_us, fit)
         fit = {who: sum(all_.values()) / len(all_) for who, all_ in fits.items()}
         people = [who for who, count in there.items() if count * 2 >= len(own)]
         passing = [who for who in there if who not in people]
@@ -97,7 +97,7 @@ def read(rows):
         world = WORLD[4] if how is None else WORDS.get(how[0][0], WORLD[3])
         found[lips, world, min(line["near"], 2)] += 1
         if world == WORLD[0] and line["by"]:
-            same[0] += day.track.get(how[0][1], how[0][1]) == line["by"]
+            same[0] += how[0][1] == line["by"]
             same[1] += 1
     return found, same, steps(day, [row for row in rows if row[1] is not None])
 

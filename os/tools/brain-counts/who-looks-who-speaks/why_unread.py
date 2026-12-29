@@ -42,8 +42,8 @@ def read(rows):
             continue
         untold += 1
         looks = [faces for _, faces in day.looks_in(line["from"], line["end"]) if faces]
-        nearest = collections.Counter(day.track.get(faces[0][0], faces[0][0]) for faces in looks).most_common(1)[0][0]     # `Day` has them tallest first
-        fits = [fit for (face, end_us), (fit, _) in day.near_reads(line["from"], line["end"]) if day.track.get(face, face) == nearest
+        nearest = collections.Counter(faces[0][0] for faces in looks).most_common(1)[0][0]     # `Day` has them tallest first
+        fits = [fit for (face, end_us), (fit, _) in day.near_reads(line["from"], line["end"]) if face == nearest
                 and (min(line["end"], end_us) - max(line["from"], end_us - day_of.S)) * 2 > day_of.S]
         not_nearest += bool(fits) and sum(fits) / len(fits) < who_said_it.DID_NOT
     return found, untold, not_nearest

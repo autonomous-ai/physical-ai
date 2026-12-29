@@ -14,6 +14,9 @@ The voice can be the wrong one too. So soft lines are held against the loud ones
 **Bars, before any run.** Fewer than 20 have no verdict.
 - under 12 dB over the room: the named face is that voice's own in 9 of 10
 - and in no more than 1 of 10 fewer than at 12 dB and more
+**And where the voices can't say** (on the 28th they could judge 4 of 71; set on the 29th at 10:10, before any day with lips in soft lines): of the soft lines whose named face was read at most 1 in 3 is named
+by one second of lips alone. *Why a third:* with the speaker out of the picture one second fell on a listener 5 times of 17, whole stretches 0 of 5; so a third of 5 in 17 is 1 wrong in 10, the bar above, and that
+only if every speaker were out of the picture.
 If one of them falls in the evening of the 29th, the ear no longer opens the reading (`eyes/src/ears_line.rs`), the same evening."""
 import argparse
 import collections
@@ -38,7 +41,10 @@ def read(rows):
         found[band, "lines"] += 1
         found[band, "a face was named"] += seen_by == "face"
         if seen_by == "face" and line["voice"] is not None:
-            named.append((line, day.track.get(face, face), band))
+            named.append((line, face, band))
+        if seen_by == "face":
+            reads = sum(who == face for (who, _), _ in day.near_reads(line["from"], line["end"]))
+            found[band, "named by two seconds of lips or more" if reads > 1 else "named by one second alone" if reads else "named, and no read of it here"] += 1
     for line, face, band in named:
         others = collections.Counter(other for one, other, _ in named if one is not line and one["voice"] == line["voice"] and abs(one["from"] - line["from"]) <= NEAR_US)
         own, count = (others.most_common(1) or [(None, 0)])[0]
@@ -47,7 +53,7 @@ def read(rows):
         elif own == face:
             found[band, "its own face"] += 1
         else:
-            there = {day.track.get(one, one) for _, faces in day.looks_in(line["from"], line["end"]) for one, *_ in faces}
+            there = {one for _, faces in day.looks_in(line["from"], line["end"]) for one, *_ in faces}
             found[band, "another, its own in view" if own in there else "another, its own not in view"] += 1
     return found
 
@@ -57,6 +63,10 @@ def show(found):
     print(f"| of lines of a second or more | {SOFT} | {LOUD} |\n|---|---:|---:|")
     for row in rows:
         print(f"| {row} | {found[SOFT, row]} | {found[LOUD, row]} |")
+    for band in (SOFT, LOUD):
+        alone, of = found[band, "named by one second alone"], found[band, "named by one second alone"] + found[band, "named by two seconds of lips or more"]
+        day_of.share(f"{band}: named by one second of lips alone, of those with a read", alone, of, 1 / 3 if band == SOFT else "", False)
+        print(f"  - named, and no read of it lies in the line: {found[band, 'named, and no read of it here']}")
     share = {}
     for band in (SOFT, LOUD):
         right, of = found[band, rows[3]], sum(found[band, row] for row in rows[3:])
@@ -87,6 +97,7 @@ def test():
     line(500, 1, 5, "f1", "f1")
     rows.append((zero + 9_000_000, day_of.WORLD, {"people": [{"track": "f1", "ids": ["f1"]}, {"track": "f2", "ids": ["f2"]}], "said": said}))
     found = read(sorted(rows, key=lambda row: row[0]))
+    assert found.pop((SOFT, "named, and no read of it here")) == 6 == found.pop((LOUD, "named, and no read of it here"))
     assert dict(found) == {(LOUD, "lines"): 6, (LOUD, "a face was named"): 6, (LOUD, "its own face"): 6, (SOFT, "lines"): 7, (SOFT, "a face was named"): 6, (SOFT, "its own face"): 1,
                            (SOFT, "another, its own in view"): 1, (SOFT, "another, its own not in view"): 1, (SOFT, "that voice has no face yet"): 2}, found
     show(found)
@@ -98,6 +109,20 @@ def test():
     for faces, right in ((({"n": 1, "ids": ["f1"]}, {"n": 2, "ids": ["f3"]}), 0), (({"n": 1, "ids": ["f1"]}, {"n": 2, "ids": ["f3"], "was": [1]}), 1)):
         world = [(zero + 9_000_000 + n, day_of.WORLD, {"people": [{"track": "f1", "ids": ["f1", "f3"], "face": face}], "said": said}) for n, face in enumerate(faces)]
         assert read(sorted(rows + world, key=lambda row: row[0]))[SOFT, "its own face"] == right
+    # The eyes began anew, and another face has the first one's passing id (Arena, 29 Dec). The number beside the line says whose it was, and the world as it stood then whose the looks were.
+    rows = [(1_000_000, day_of.ACT, {"at_us": (1_000_000 - 5_000) * 1000})]
+    for n in range(4):
+        line(n, 1, 5 if n == 3 else 15, None, "f1")
+        entry = {"ref": f"l-{n}", "heard": {"face": "f1", "seen_by": "face"}, "face": {"n": 2 if n == 3 else 1}}
+        whole = {"people": [{"track": "f1", "ids": ["f1"], "face": {"n": 2 if n == 3 else 1, "ids": ["f1"]}}], "happened": {"entries": [entry]}}
+        rows.append((zero + n * 5000 + 100, day_of.WORLD, {"people": whole["people"]}))
+        rows.append((zero + n * 5000 + 2500, day_of.WORLD, {"people": whole["people"], "said": day_of.said_in(whole)}))
+    found = read(sorted(rows, key=lambda row: row[0]))
+    assert (found[SOFT, "its own face"], found[SOFT, "another, its own not in view"], found[LOUD, "its own face"]) == (0, 1, 3), found
+    # A second of lips that lies half in one line and half in the next is neither's, as with the world.
+    halves = day_of.Day([(1_000_000, day_of.ACT, {"at_us": (1_000_000 - 5_000) * 1000}), *((zero + at, day_of.LINE, {"line": f"l-{at}", "final": True, "words": "x", "start_us": (zero + at) * 1000 - host, "sound": {"for_ms": 2000, "over_room_db": 8}}) for at in (0, 2000)),
+                         *((zero + 2600 + more, day_of.FACES, {"faces": [{"id": f"f{more}", "ymin": 0.1, "ymax": 0.4, "yaw": 0.1, "speaking": {"lips": {"fit": 1.0, "end_us": (zero + 2500) * 1000 - host + more}}}]}) for more in (-1, 0, 1))])
+    assert [[face for (face, _), _ in halves.near_reads(line["from"], line["end"])] for line in halves.lines.values()] == [["f-1"], ["f1"]]
     print("the script's own test: green")
 
 

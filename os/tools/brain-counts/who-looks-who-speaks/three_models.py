@@ -60,8 +60,10 @@ def said_in(world):
 
 
 def said_by(entries):
-    heard = {one["ref"]: one["heard"] for one in entries if isinstance(one, dict) and isinstance(one.get("heard"), dict) and one.get("ref")}
-    return {name: (one.get("seen_by"), one.get("face")) for name, one in heard.items()}
+    """Whose face said it: by the number of the very face, which stands beside the line, else by the eyes' passing id, which another face may have after the eyes began anew (Arena, 29 Dec, #13080)."""
+    heard = {one["ref"]: one for one in entries if isinstance(one, dict) and isinstance(one.get("heard"), dict) and one.get("ref")}
+    number = lambda one: f"face {one['face']['n']}" if isinstance(one.get("face"), dict) and one["face"].get("n") is not None and one["heard"].get("face") else one["heard"].get("face")
+    return {name: (one["heard"].get("seen_by"), number(one)) for name, one in heard.items()}
 
 
 def messages(name):
@@ -104,9 +106,10 @@ def messages(name):
 
 class Day:
     def __init__(self, rows):
-        self.looks, self.lines, self.to_it, self.reads, self.track, self.bad = [], {}, {}, {}, {}, 0
+        self.looks, self.lines, self.to_it, self.reads, self.bad = [], {}, {}, {}, 0
+        self.was_then, self.older = {}, {}
         self.moved, offset = {}, []
-        self.place, self.said, self.calls, self.turns, self.heads, spoke, self.sounded = {}, {}, {}, [], [], None, []
+        self.said, self.calls, self.turns, self.heads, spoke, self.sounded = {}, {}, [], [], None, []
         for at, topic, body in rows:
             if topic is None:
                 self.bad += 1
@@ -149,24 +152,39 @@ class Day:
                     if how != (self.said.get(name) or (None,))[0]:
                         self.said[name] = (how, at)
                 for one in body.get("people") or []:
-                    for name in one.get("ids") or []:
-                        self.place[name] = one["track"]
-                        self.track.setdefault(name, one["track"])
                     # Whose very face it is, where the world says so: whoever sits down where another has just been goes on under that one's `track` and `ids`, and two people would be one here (Learn, 29 Dec,
                     # #13080). One that was here before has its older numbers beside it.
                     face = one.get("face") or {}
-                    if face.get("n") is not None:
-                        for name in face.get("ids") or []:
-                            self.track[name] = f"face {(face.get('was') or [face['n']])[0]}"
+                    who = one["track"] if face.get("n") is None else f"face {face['n']}"
+                    if face.get("was"):
+                        self.older[who] = f"face {face['was'][0]}"
+                    for name in {*(face.get("ids") or []), *(one.get("ids") or [])} if face.get("n") is None else face.get("ids") or []:
+                        self.is_now(name, who, at)
+                    self.is_now(("place", one["track"]), who, at)
         # Unix less the lamp's own clock, by what came soonest after its stamp.
         self.offset = min(offset) if offset else None
         self.lines = {name: line for name, line in self.lines.items() if line["ms"] >= 1000}
+        # From here on everybody goes by who they were as they were seen, and not by a passing id.
+        known = [{self.who(name, at) for name, *_ in near if name in self.was_then} for at, near in self.looks]
+        self.looks = [(at, [(self.who(name, at), *how) for name, *how in near]) for at, near in self.looks]
+        self.reads = {(self.who(name, at), end_us): (fit, at) for (name, end_us), (fit, at) in self.reads.items()}
+        self.said = {name: ((how[0], how[1] and self.who(how[1], at)), at) for name, (how, at) in self.said.items()}
         self.together = set()
-        for _, near in self.looks:
-            seen = sorted({self.track[name] for name, *_ in near if name in self.track})
+        for seen in map(sorted, known):
             self.together.update((a, b) for n, a in enumerate(seen) for b in seen[n + 1:])
         for line in self.lines.values():
             self.of_line(line)
+
+    def is_now(self, name, who, at):
+        then = self.was_then.setdefault(name, [])
+        if not then or then[-1][1] != who:
+            then.append((at, who))
+
+    def who(self, name, at):
+        """Who `name` was at `at`: the last that the world had said by then, else the first it said after."""
+        then = self.was_then.get(name)
+        who = then[max(0, bisect.bisect_right(then, (at, "\uffff")) - 1)][1] if then else name
+        return self.older.get(who, who)
 
     def over_own(self, line, ends):
         """Whether the lamp's voice sounded while the line was said."""
@@ -179,9 +197,9 @@ class Day:
     def of_line(self, line):
         begin, end = line["from"], line["from"] + line["ms"] * 1000
         line["end"], fits, first = end, collections.defaultdict(list), None
-        # A second counts for the line it lies in for its larger part.
+        # A second counts for the line it lies in for more than half, as the world has it.
         for (name, end_us), (fit, at) in self.near_reads(begin, end):
-            fits[self.track.get(name, name)].append(fit)
+            fits[name].append(fit)
             came = at * 1000 - self.offset if self.offset is not None else None
             first = came if first is None or came is not None and came < first else first
         middle = {who: sorted(all_)[len(all_) // 2] for who, all_ in fits.items()}
@@ -193,14 +211,14 @@ class Day:
             near, turned_to = max(near, len(faces)), turned_to + any(to for _, to, _, _ in faces)
             for name, _, looks, _ in faces:
                 if looks is not None:
-                    looking[self.track.get(name, name), looks] += 1
+                    looking[name, looks] += 1
         line.update(near=near, turned=turned_to > 0, looking=looking)
 
     def near_reads(self, begin, end):
         if not hasattr(self, "sorted"):
             self.sorted = sorted(self.reads.items(), key=lambda one: one[0][1])
             self.ends = [name[1] for name, _ in self.sorted]
-        return self.sorted[bisect.bisect_left(self.ends, begin + S // 2):bisect.bisect_right(self.ends, end + S // 2)]
+        return self.sorted[bisect.bisect_right(self.ends, begin + S // 2):bisect.bisect_left(self.ends, end + S // 2)]
 
     def looks_in(self, begin, end):
         if self.offset is None:
@@ -240,7 +258,7 @@ def show(day):
 
     world = collections.Counter((day.said[name][0][0] or "can't be told") if name in day.said else "not in the record" for name in day.lines)
     print("- the world's own last word on these lines: " + ", ".join(f"{what} {n}" for what, n in world.most_common()))
-    both = [(day.track.get(day.said[name][0][1], day.said[name][0][1]), line["by"]) for name, line in day.lines.items() if name in day.said and day.said[name][0][0] == "face" and line["by"]]
+    both = [(day.said[name][0][1], line["by"]) for name, line in day.lines.items() if name in day.said and day.said[name][0][0] == "face" and line["by"]]
     share("where the world names a face and just one fits here, it is the same one", sum(a == b for a, b in both), len(both))
 
     print("\n## Where they look (XGaze)\n")
@@ -315,13 +333,12 @@ def show(day):
     print("\n## Called by name: to whom it turned, and who had said it (for Light)\n")
     rows, after = collections.Counter(), collections.defaultdict(list)
     for name, at in day.calls.items():
-        turn = next((track for when, track in day.turns if at - 200 <= when <= at + 3000), None)
+        turn = next((day.who(("place", track), when) if ("place", track) in day.was_then else track for when, track in day.turns if at - 200 <= when <= at + 3000), None)
         how = day.said.get(name)
         (seen_by, face), known = how if how else ((None, None), at)
-        whose = day.place.get(face, face)
         what = ("can't be told" if seen_by not in ("face", "nobody_in_view") else "nobody in view said it, and it had turned to nobody" if seen_by == "nobody_in_view" and turn is None
                 else "**nobody in view said it, and it had turned to somebody**" if seen_by == "nobody_in_view" else "somebody in view said it, and it turned to nobody" if turn is None
-                else "the same person" if day.place.get(turn, turn) == whose else "**somebody else in view said it**")
+                else "the same person" if turn == face else "**somebody else in view said it**")
         rows[what] += 1
         after[what].append((known - at) / 1000)
     print("| | calls | known after, middle |\n|---|---:|---:|")
