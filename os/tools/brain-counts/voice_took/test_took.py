@@ -36,6 +36,12 @@ class Took(unittest.TestCase):
                      "16 to 40: all of it here within 20 ms of its first sound: the late 0 of 3, the others 0 of 4"):
             self.assertIn(part, told)
 
+    def test_who_made_it(self):
+        lines = [line(10, 0, 150, 20), line(20, 0, 150, 60, letters=60), line(30, 0, 100, 100), line(40, 0, 300, 20, how="openai"),
+                 "50.000000 lamp pai-speak[7]: pai-speak: 5 letters from elevenlabs, Busy: connected 0 ms, answered 90 ms, first sound never, whole never; 90 ms in all"]
+        told = T.by_maker(T.read(lines))
+        self.assertEqual(told[2:], ["| elevenlabs | 4 | 3 | 2 of 3 | 200 | 210 | 2 of 2 | 0 of 1 |", "| openai | 1 | 1 | 0 of 1 | 320 | 320 | 0 of 1 | 0 of 0 |"])
+
     def test_without_times_too(self):
         bare = [one.split(": ", 1)[1] for one in (line(1, 0, 150, 20), line(2, 0, 1000, 20))]
         self.assertIn("late by `answered`: 1", "\n".join(T.told(T.read(bare))))

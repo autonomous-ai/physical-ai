@@ -11,6 +11,7 @@ import collections, re, sys
 
 LATE_MS = 900                      # from the request; to the ear some 0.1 s more, the lists' "a second"
 AT_ONCE_MS = 20
+SOON_MS = 200                      # the bar the board has for a voice's first sound
 FRESH_MS = 40                      # a kept connection takes the words in under 1 ms, a new one opens in 70 or more
 PARTS = ("connected", "answered", "first sound")
 LINE = re.compile(r"^(?:(\d+\.\d+) )?.*?pai-speak: (\d+) letters from (\w+)(, nearer)?(, again)?(?:, ([^:]*))?: (.*); (\d+) ms in all")
@@ -24,9 +25,9 @@ def read(lines):
         found = LINE.match(line)
         if not found:
             continue
-        at, letters, _, nearer, again, ended, parts, all_ms = found.groups()
+        at, letters, maker, nearer, again, ended, parts, all_ms = found.groups()
         one = {name: int(ms) if ms else None for name, ms in TOOK.findall(parts)}
-        one.update(letters=int(letters), nearer=bool(nearer), again=bool(again), ended=ended, all=int(all_ms))
+        one.update(letters=int(letters), maker=maker, nearer=bool(nearer), again=bool(again), ended=ended, all=int(all_ms))
         one["over"] = float(at) if at else None
         one["began"] = one["over"] - one["all"] / 1000 if at else None
         heard = [one.get(part) for part in PARTS]
@@ -47,6 +48,18 @@ def middle(values):
 
 def laid_to(one, usual):
     return max(PARTS, key=lambda part: one[part] - usual[part])
+
+
+def by_maker(asked):
+    """Who made it, and how soon its first sound was here. Phonon writes no such line: where a sound came and none of these stands in the journal, it was Phonon or a kept one."""
+    out = [f"| maker | asked | came | first sound within {SOON_MS} ms | the middle, ms | nine in ten | up to 40 letters | more |", "|---|---:|---:|---:|---:|---:|---:|---:|"]
+    for maker, count in collections.Counter(one["maker"] for one in asked).most_common():
+        came = [one for one in asked if one["maker"] == maker and one["to_first"] is not None]
+        soon = lambda some: f"{sum(one['to_first'] <= SOON_MS for one in some)} of {len(some)}"
+        took = sorted(one["to_first"] for one in came)
+        out.append(f"| {maker} | {count} | {len(came)} | {soon(came)} | {middle(took) if took else '–'} | {took[len(took) * 9 // 10] if took else '–'} | "
+                   f"{soon([one for one in came if one['letters'] <= 40])} | {soon([one for one in came if one['letters'] > 40])} |")
+    return out
 
 
 def where(came, late, usual):
@@ -116,4 +129,5 @@ def told(asked):
 
 
 if __name__ == "__main__":
-    print("\n".join(told(read(sys.stdin))))
+    asked = read(sys.stdin)
+    print("\n".join([*told(asked), "", *by_maker(asked)]))
