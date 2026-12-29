@@ -1077,7 +1077,7 @@ impl Call {
             pause.taken |= match question {
                 Question::Finished(at) => pause.until_us == at,
                 Question::WhomAtAPause(at) => pause.until_us == at && pause.behind,
-                Question::Whom { .. } | Question::SoFar => false,
+                Question::Whom { .. } | Question::SoFar(_) => false,
             };
         }
     }

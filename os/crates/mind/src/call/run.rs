@@ -345,7 +345,7 @@ enum Told {
         /// Whether the model answered at all.
         in_reach: bool,
     },
-    /// The model's service has the question whether they have finished.
+    /// The model's service has one of the two questions about a pause.
     Taken { line: String, question: Question },
 }
 
