@@ -26,6 +26,19 @@ class Ready(unittest.TestCase):
     def spent(self, one):
         return {why: round(ms, -1) for why, ms in one["spent"].items() if ms >= 20}
 
+    def test_a_find_told_in_a_turn_of_its_own(self):
+        """Asked at 20 s under the look's name, its sound there at 20.4, and it waits for the answer that still sounds until 21."""
+        us = lambda at: int(at * S)
+        rows = [(9.9, "mind/decision", {"id": "d-1", "cause": "line", "cause_id": "l-1"}), (10.3, "voice/saying", {"of": "d-1-s1", "at": 0, "words": "x", "from": 0}),
+                (10.4, "act/progress", {"id": "d-1-s1", "kind": "speech", "status": "started", "cause": "d-1", "at_us": us(10.4), "took_ms": 400}),
+                (10.4, "speaker/played", {"of": "d-1-s1", "from": 0, "to": 240, "start_us": us(10.4), "end_us": us(21), "level": 0.3}),
+                (20.4, "voice/saying", {"of": "found-7-s1", "at": 0, "words": "x", "from": 0}),
+                (21.1, "act/progress", {"id": "found-7-s1", "kind": "speech", "status": "started", "cause": "found-7", "at_us": us(21.1), "took_ms": 1100})]
+        told = [(WALL + round(at * 1000), topic, body) for at, topic, body in rows]
+        (find,), (answer,) = R.read(told, finds=True), R.read(told)
+        self.assertEqual((find["id"], round(find["maker"]), self.spent(find)), ("found-7-s1", 400, {"its own": 600, "nothing": 100}))
+        self.assertEqual((answer["id"], round(answer["maker"])), ("d-1-s1", 300))
+
     def test_what_it_waits_for(self):
         one = day(10.3, 10.4)
         self.assertEqual((round(one["maker"]), round(one["waits"]), self.spent(one)), (300, 100, {"nothing": 100}))

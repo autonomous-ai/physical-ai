@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """An answer whose sound is there, and nobody hears it yet: what does it wait for?
 
-    python3 -B -I ready_and_waits.py [--from HH:MM] [--to HH:MM] RUN...
+    python3 -B -I ready_and_waits.py [--finds] [--from HH:MM] [--to HH:MM] RUN...
+
+With --finds not the answers to a line, but what it looked up on the web and tells in a turn of its own (`looked.rs`; its ask is `found-…`): from the voice's being asked until it is heard.
 
 RUN as in `../voice_among_people/voice_among_people.py`; it wants act/progress, call/verdict, hearing/line, hearing/turn, mind/decision,
 speaker/played, voice/saying, and call/pause. No model, no journal; it prints counts, times and ids, no word of anybody's.
@@ -35,7 +37,7 @@ WHY = ("they talk", "the asker", "not judged", "its own", "nothing")
 middle = V.middle
 
 
-def read(told):
+def read(told, finds=False):
     of = collections.defaultdict(list)
     for at, topic, body in sorted(told, key=lambda one: one[0]):
         of[topic].append((at, body))
@@ -48,6 +50,11 @@ def read(told):
         return at * 1000 - statistics.median([clock for _, clock in clocks[max(0, here - 10):here + 10]] or [0])
 
     lines = {body["id"]: {body["cause_id"], *body.get("also", [])} for _, body in of["mind/decision"] if body["cause"] == "line"}
+    if finds:
+        # Its ask or what it's asked by has the look's name. It answers no line that anybody still speaks.
+        named = lambda body: next((name for name in (body.get("cause"), body["id"]) if name and name.startswith("found-")), None)
+        of["act/progress"] = [(at, {**body, "cause": named(body)}) for at, body in of["act/progress"] if body["kind"] == "speech" and named(body)]
+        lines = {body["cause"]: set() for _, body in of["act/progress"]}
     says = {}
     for at, body in of["voice/saying"]:
         if body["at"] == 0:
@@ -150,9 +157,9 @@ def read(told):
     return out
 
 
-def tell(found):
+def tell(found, what="answers"):
     have = [one for one in found if one]
-    print(f"{len(found)} answers heard, {len(have)} of them with the moment their sound came")
+    print(f"{len(found)} {what} heard, {len(have)} of them with the moment their sound came")
     if not have:
         return
     late = [one for one in have if one["maker"] + one["waits"] > 1000]
@@ -185,6 +192,7 @@ def main():
     asks = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     asks.add_argument("--from", dest="begins", default="00:00")
     asks.add_argument("--to", dest="ends", default="24:00")
+    asks.add_argument("--finds", action="store_true")
     asks.add_argument("runs", nargs="+")
     args = asks.parse_args()
     clock = lambda at: datetime.datetime.fromtimestamp(at / 1000, V.ZONE).strftime("%H:%M")
@@ -192,7 +200,7 @@ def main():
     rows = [row for run in runs for row in run]
     print("in it: " + (", ".join(f"{topic} {count}" for topic, count in sorted(collections.Counter(topic for _, topic, _ in rows).items())) or "nothing"))
     # Each run by itself: two can have a line of the same id.
-    tell([one for run in runs for one in read(run)])
+    tell([one for run in runs for one in read(run, args.finds)], "finds" if args.finds else "answers")
 
 
 if __name__ == "__main__":
