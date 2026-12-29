@@ -72,6 +72,7 @@ def span(found, coarse=False):
 
 class Bus:
     def __init__(self):
+        self.early, self.now = [], 0
         self.world = None        # (from, to) in ms: only there `world/state` is read
         self.at, self.what = collections.defaultdict(list), collections.defaultdict(list)
         self.by_joint = collections.defaultdict(list)       # when each joint turned so
@@ -98,6 +99,7 @@ class Bus:
             self.what["faces near"].append(size)
         if found[1] == "body/joint_states":
             return self.turns(at, body.get("position") or [])
+        self.now = at
         value = self.cut(found[1], body)
         if value is not None:
             self.at[found[1]].append(at)
@@ -153,13 +155,15 @@ class Bus:
                 its.append(its[-1] if at and value == self.what[topic][at - 1] else at)
         return self.firsts[topic][n]
 
-    @staticmethod
-    def cut(topic, body):
+    def cut(self, topic, body):
         """Only what is held against a line."""
         if topic == "humans/faces/tracked":
             faces = body.get("faces") or []
             tall = lambda one: (one.get("ymax") or 0) - (one.get("ymin") or 0)
             return sum((one.get("confidence") or 0) >= 0.7 or tall(one) >= 0.1 for one in faces), len(faces)
+        if topic == "call/verdict" and self.world:        # the early ones too, for `with_whom` alone: they are taken back or settled later
+            called = body.get("called") or {}
+            self.early.append((self.now, " ".join(filter(None, ("called by " + str(called.get("why")) if called.get("open") else "not called", str(body["kind"]) if body.get("kind") else "", "settled" if body.get("settled") else "early", "seems for it" if body.get("seems_for_it") else "")))))
         if topic == "call/verdict":
             return (bool((body.get("called") or {}).get("open")), body.get("said_to")) if body.get("settled") else None
         if topic == "hearing/line":
@@ -182,7 +186,7 @@ class Bus:
         if topic == "ears/classes":
             return body.get("status") != "unavailable"
         if topic == "voice/state":
-            return str(body.get("state"))
+            return " ".join([str(body.get("state")), *(name for name in ("remark", "holds") if body.get(name))])
         if topic == WORLD:        # never the truth of a line: only which of its own facts a wrong one stood on
             signals = body.get("signals") or {}
             return tuple(name for name, holds in (("talk open", body.get("conversation_open")), ("a face turned", body.get("facing_lamp")), ("an answer under way", signals.get("talk")), ("a look-up owed", signals.get("looking"))) if holds)
@@ -518,7 +522,8 @@ def with_whom(text, at, bus):
     def ago(times):
         n = bisect.bisect_right(times, at + 300) - 1
         return f"{(at - times[n]) / 1000:.0f} s" if n >= 0 else "never"
-    yield f"| {now(WORLD)} | {now('hearing/turn')} | {now('voice/state')} | {ago(bus.to_it)} | {ago(bus.at['speaker/played'])} |"
+    lately = [f"{what}, {(at - when) / 1000:.0f} s" for when, what in sorted(bus.early) if at - 30_000 < when <= at + 300][-3:]
+    yield f"| {now(WORLD)} | {now('hearing/turn')} | {now('voice/state')} | {ago(bus.to_it)} | {ago(bus.at['speaker/played'])} | {' · '.join(lately) or 'none'} |"
 
 
 MET = {0, 3, 4}        # base yaw, head roll, head pitch: `pai-body` says of these alone that one met resistance
@@ -584,7 +589,7 @@ def show(name, mine, bus, shift):
         print("\n".join(down[:40]))
     whom = [f"| {clock(at)}:{at // 1000 % 60:02} {row}" for at, _, text in mine for row in with_whom(text, at + shift, bus)]
     if whom:
-        print("\n| told of somebody with it, and nobody was | what the world had | the line being said | its voice | last word to it, before | last word of its own, before |\n|---|---|---|---|---:|---:|")
+        print("\n| told of somebody with it, and nobody was | what the world had | the line being said | its voice | last word to it, before | last word of its own, before | what was judged in the 30 s before |\n|---|---|---|---|---:|---:|---|")
         print("\n".join(whom[:30]))
     off = list(told_amiss(mine, bus, shift))
     if off:
@@ -709,10 +714,11 @@ def test():
     bus.world = t, t + 1_095_000
     send(1099, "world/state", conversation_open=False)        # after what was asked for: not opened
     send(1090, "world/state", conversation_open=True, facing_lamp=0, signals={"talk": None})
-    send(1080, "voice/state", state="listening")
+    send(1080, "voice/state", state="listening", holds=True)
+    send(1090, "call/verdict", settled=False, called={"open": True, "why": "name"}, kind="start")
     bus.settle()
     whom = list(with_whom("x\n" + turned, t + 1_100_000, bus))
-    assert whom == ["| talk open, for 10 s | never told | listening, for 20 s | 899 s | 905 s |"] and not list(with_whom("x\n" + turned, t + 202_000, bus)), whom
+    assert whom == ["| talk open, for 10 s | never told | listening holds, for 20 s | 899 s | 905 s | called by name start early, 10 s |"] and not list(with_whom("x\n" + turned, t + 202_000, bus)), whom
     # Its base, roll and pitch turn in turns behind 1410 s: by 1418 s none of them can be stuck since 1408 s; at 1413 s one still can.
     for n in range(300):
         s_ = 1400 + n / 10
