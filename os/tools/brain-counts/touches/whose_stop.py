@@ -4,7 +4,7 @@
     python3 -B -I whose_stop.py FILE --at HH:MM:SS,HH:MM:SS,...
     python3 -B -I whose_stop.py --test
 
-FILE as for `nobody.py`. For each time: every ask of the gate's to stop from 2 s before it to 1 s behind (`act/request`, `from: gate`), what asked for it
+FILE as for `nobody.py`. First every stop of the gate's in the record, with its time. Then for each time: every ask of the gate's to stop from 2 s before it to 1 s behind (`act/request`, `from: gate`), what asked for it
 (`said`, `wait`, `touch`), by which way (a line's own id, a word heard before any line, a press), the newest word that may have been a stop before it
 (`stop/heard`), what the mind had said of a stop just before (`call/verdict`), and whether a line was open. No ask of the gate's there: it wasn't the gate.
 It says nothing of whether "stop" is heard well, and counts none. No model is asked, nothing is started or written, no word and no id is printed."""
@@ -45,6 +45,11 @@ def show(rows, times):
     stops = [(at, body) for at, body in asks if body.get("from") == "gate" and (body.get("action") or {}).get("kind") == "stop"]
     ends = [(at, str(body.get("from"))) for at, body in asks if (body.get("action") or {}).get("kind") in ("stop", "withdraw")]
     print(f"in the whole record: {len(asks)} rows of act/request, {len(stops)} stops of the gate's" + f", {sum(topic == HOLD for _, topic, _ in rows)} rows of gate/hold. *With neither topic nothing below says anything*")
+    for at, _ in stops[:40]:
+        at_day = (at + 7 * 3600) % 86400
+        for one in around(rows, at_day)[0][:1]:
+            heard = "no word heard before it" if one["heard_ms"] is None else f"a word heard {-one['heard_ms']} ms before it, {one['sure']}"
+            print(f"  {nobody.clock(at)}  `{one['what']}`, {one['way']}; {heard}; a line open: {'yes' if one['line'] else 'no'}; the mind had said: {one['judged']}")
     for time in times:
         stops, near = around(rows, nobody.seconds(time))
         if not near:
