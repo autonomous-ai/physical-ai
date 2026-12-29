@@ -99,8 +99,8 @@ fn from(bus: &Bus, topic: &str, of: &str, writers: &'static [Writer]) -> io::Res
 /// What a reading tells the loop.
 enum Heard {
     First(Told),
-    /// Whether the lamp's name is written in the piece up to it, of which hearing.
-    ItsName(u64, bool),
+    /// What was read of the piece up to the lamp's name, of which hearing, and whether it is a call there.
+    ItsName(u64, Read, bool),
     /// The piece up to something like the lamp's name was read by itself: the line that it calls the lamp in, if it does.
     Named(Option<String>),
     /// The line's sound, after its first words.
@@ -640,8 +640,10 @@ impl Ear {
         let task = self.runtime.spawn(async move {
             let mut better = pin!(reading::whole_read(&whole, &around.sound));
             let quick = async {
-                let service = quick?;
-                reading::read_at_once(&service, &around.sound).await
+                match reading::read_at_once(&quick?, &around.sound).await {
+                    Read::Words(words) => Some(words),
+                    _ => None,
+                }
             };
             let read = tokio::select! {
                 read = &mut better => Some(read),
@@ -791,7 +793,6 @@ impl Ear {
             self.addresses.push((id.clone(), whole.address.clone()));
         }
         let line = id.clone();
-        let better = self.services.talk.clone();
         let task = self.runtime.spawn(async move {
             let live = match by {
                 HeardBy::Nova => talk.line(&service, also.as_deref()).await,
@@ -799,7 +800,6 @@ impl Ear {
                     at_pauses: kept_or_open(next, service).await,
                     in_one: None,
                     second: None,
-                    better,
                 },
             };
             let tell = |told| {
@@ -860,9 +860,14 @@ impl Ear {
                         self.lines.named(&line);
                     }
                 }
-                Heard::ItsName(hearing, written) => {
+                Heard::ItsName(hearing, read, calls) => {
                     self.readings.retain(|reading| reading.line != line);
-                    self.services.asleep.its_name_read(hearing, written);
+                    self.services.asleep.its_name_read(hearing, read);
+                    let untold: Vec<String> = self.lines.untold().map(|line| line.id).collect();
+                    let its = |line: &String| calls && self.its_name_is_in(line);
+                    if let Some(line) = untold.into_iter().find(its) {
+                        self.lines.named(&line);
+                    }
                 }
                 Heard::First(Told::Grew(words)) => {
                     // Only the open line grows: one that is over has its words with its end.
@@ -1124,7 +1129,11 @@ impl Ear {
         }
         let waits = self.lines.waits(&verdict.line)
             || self.over.iter().any(|over| over.line == verdict.line);
-        if let Some(coming) = self.again.judged(verdict, waits) {
+        // Called, and not yet for good: a sleeping lamp keeps the line from the better reader until then, and a reading begun now would be
+        // over with the lamp's own "no", for good.
+        let kept_here = verdict.called.open && self.services.asleep.stays_here();
+        let coming = (!kept_here).then(|| self.again.judged(verdict, waits));
+        if let Some(coming) = coming.flatten() {
             let line = &coming.line.line;
             let begun = self.ahead.iter().position(|(of, _)| of == line);
             let begun = begun.map(|at| self.ahead.swap_remove(at).1);
@@ -1239,8 +1248,10 @@ impl Ear {
         self.services.asleep.reads_its_name(hearing);
         let piece = slept.up_to_the_name(surest_us).to_vec();
         self.reads_by_itself(hearing, piece, move |words| {
-            let written = words.is_some_and(pai_msgs::address::has_name);
-            Heard::ItsName(hearing, written)
+            use pai_msgs::address::{has_name, needs_judge};
+            let calls =
+                matches!(&words, Read::Words(words) if has_name(words) && !needs_judge(words));
+            Heard::ItsName(hearing, words, calls)
         });
     }
 
@@ -1271,7 +1282,8 @@ impl Ear {
         let piece = sound[from..to].to_vec();
         self.reads_by_itself(first_us, piece, move |words| {
             use pai_msgs::address::{has_name, needs_judge};
-            let calls = words.is_some_and(|words| has_name(words) && !needs_judge(words));
+            let calls =
+                matches!(&words, Read::Words(words) if has_name(words) && !needs_judge(words));
             Heard::Named(calls.then_some(line))
         });
     }
@@ -1280,17 +1292,15 @@ impl Ear {
     fn reads_by_itself(
         &mut self,
         hearing: u64,
-        mut sound: Vec<i16>,
-        tell: impl FnOnce(Option<&str>) -> Heard + Send + 'static,
+        sound: Vec<i16>,
+        tell: impl FnOnce(Read) -> Heard + Send + 'static,
     ) {
-        // A reader makes the last word of what is cut off behind it: it has the quiet that a line has before it.
-        sound.resize(sound.len() + LEAD * BLOCK, 0);
         let (tells, (_, service)) = (self.tells.clone(), self.reader());
         let line = format!("name-{hearing}");
         let of = line.clone();
         let task = self.runtime.spawn(async move {
             let words = reading::read_at_once(&service, &sound).await;
-            let _ = tells.send((of, tell(words.as_deref())));
+            let _ = tells.send((of, tell(words)));
         });
         // A mute ends it as every other reading.
         self.readings.push(Reading {
@@ -1559,8 +1569,9 @@ pub fn serve(
             ear.sound_of(&message, &mut follows);
         }
         if let Some((before, since)) = ear.services.asleep.look() {
-            if let Some(before) = before {
-                ear.slept_through(&before);
+            match before {
+                Some(before) => ear.slept_through(&before),
+                None => ear.services.asleep.its_name_never_came(),
             }
             for message in &since {
                 heard_at = Some(Instant::now());

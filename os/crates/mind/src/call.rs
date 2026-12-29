@@ -72,7 +72,7 @@ pub const LEAST_SCORE: f32 = NameHeard::ITS_NAME;
 /// written as such. With any word after the greeting, "Hey man" and "Hello
 /// Max" called too, 4 of 112 such lines (hear-m2, #12464). It goes with the
 /// words' bridge.
-pub const NEAR_SCORE: f32 = 0.8;
+pub const NEAR_SCORE: f32 = NameHeard::NEARLY;
 /// A stop word heard no more than this before the name's start is the name
 /// itself: "Hey Lamp" sets the stop model off. On the test lamp on 24 Dec it
 /// did in 4 of 8 calls, and 3 were never answered (hear-m2, #12464): the stop

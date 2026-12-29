@@ -282,8 +282,8 @@ impl Inputs {
         if let Some((presence, said_us)) = newest_said::<RoomPresence>(&mut self.presence) {
             readings.presence(&presence, said_us, now);
         }
-        if let Some(faces) = newest::<Faces>(&mut self.faces) {
-            readings.faces(&faces, now);
+        if let Some(faces) = newest::<pai_msgs::FacesAged>(&mut self.faces) {
+            readings.tracked(&faces, now);
         }
         if let Some(numbers) = newest::<Numbers>(&mut self.world) {
             readings.numbers(numbers, now);
@@ -700,7 +700,7 @@ fn serve_following(
         if let Some(line) = plan.sitting_line(word(desk)) {
             eprintln!("pai-seen: {line}");
         }
-        if plan.sitting.wipes() {
+        if plan.timers_changed() {
             doing_said = None;
         }
         if plan.posture.wipes()

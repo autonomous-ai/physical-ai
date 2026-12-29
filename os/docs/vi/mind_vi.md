@@ -84,7 +84,9 @@ kế: họ nhìn vào đèn, nói lại, và nó vẫn còn đó.
 Mỗi yêu cầu gửi một bên hành động mang id của hành động (`<decision>-a<n>`), nguyên nhân của nó
 (câu) và một claim ở mức ưu tiên của người, giữ 10 s trên đồng hồ đơn điệu của máy. Bên hành động
 từ chối, không có mặt hoặc không trả lời trong 1,5 s thì mô hình được báo bằng một mã ngắn
-(`not_there`, `no_answer`, `not_allowed`, hoặc `why` của nó), và mô hình nói ra điều đó.
+(`not_there`, `no_answer`, `not_allowed`, hoặc `why` của nó), và mô hình nói ra điều đó. `not_there` được báo bằng lời, và ngay sau
+lời gọi còn kèm rằng hỏi lại lúc này thì câu trả lời vẫn thế: thiếu điều đó, đèn thử xem lịch hai lần và mất 18 giây (29/12). Với lời
+gọi của một câu trả lời trước đó thì không nói vậy, vì đến lúc ấy bên đó có thể đã có mặt.
 
 Một hành động mà bên hành động đã nhận chỉ được nói là đã làm xong khi kết quả của nó nói vậy
 (`act/progress`, bài kiểm tra 35 trong danh sách của bộ óc, `src/outcomes.rs`). Sau các hành động
@@ -203,6 +205,7 @@ Nếu câu hỏi chỉ có trên màn hình máy tính, đèn cho bạn biết c
 Khi kết luận một câu không dành cho đèn, bộ xét gửi người nghe qua `call/verdict.said_to` ([0.425](../contract/0.425.md)). Kết luận tại chỗ ngắt chỉ được dùng khi vẫn đúng với câu cuối cùng. Câu gọi đèn, bảo dừng hoặc bảo chờ không có trường này.
 
 1. Câu đến từ một trong hai cửa. Câu mới hơn của chính người đang được trả lời dừng câu trả lời cũ ở mảnh kế tiếp. Câu của người khác, hoặc không biết của ai, được trả lời sau câu đó (`behind.rs`, [0.506](../contract/0.506.md)).
+   Khi không biết câu mới là của ai và chưa ai nghe được chữ nào của câu trả lời, bộ xét được hỏi ngay ở chỗ ngắt của câu mới: lời ấy có phải phần còn lại của câu trước không (`goes_on.md`)? Nếu phải, cả hai câu nhận chung một câu trả lời. Không ai phải chờ câu hỏi này.
    Câu trả lời mà lời của nó đã được nghe thì đọc nốt vòng của mô hình, tối đa 3 s
    (`PROMISED_WITHIN`), và nhờ các hành động mô hình đã gọi, vì lời của nó đã hứa. Nó không nói
    gì thêm và không hỏi vòng thứ hai. Nếu câu mới hơn rút lại câu trả lời thì các hành động đó
@@ -444,7 +447,7 @@ bàn tay nào gọi, ngay khi câu nói xong ([call.md](../call.md)). Trong lúc
 được hỏi đúng câu ấy về những lời đã nghe được, chỉ để đèn sáng lên ([hợp đồng 0.399](../contract/0.399.md)). Nó được cho biết ai đang trong tầm nhìn, người nói quay về đèn
 thế nào, những gì đã nói trước đó, cả lời của chính đèn, và câu vừa nói cùng với lời chính đèn đang nói lúc nghe câu ấy
 (`voice/saying`, [hợp đồng 0.356](../contract/0.356.md)). Khi đèn đang chờ trả lời (lời cuối của đèn là một câu hỏi
-đã nói trọn và từ đó chưa ai nói gì), mô hình của dòng suy nghĩ được hỏi cùng lúc: câu này có trả lời điều đó không (`answers.md`), kèm câu đèn đã hỏi và hỏi cách đây bao lâu. Người nói tiếp theo hoặc đã trả lời, hoặc đã chuyển sang chuyện khác. Nếu
+đã nói trọn và từ đó chưa ai nói gì), mô hình của dòng suy nghĩ được hỏi cùng lúc: câu này có trả lời điều đó không (`answers.md`), kèm câu đèn đã hỏi và hỏi cách đây bao lâu. Khi đèn vừa đáp lời ai đó và cuộc trò chuyện vẫn còn mở (`conversation_open` của `world/state`), kể cả sau điều đèn tự nói thêm vào lời đáp ấy, nó được hỏi thay vào đó: câu này có nối tiếp cuộc trò chuyện ấy không (`talks_on.md`), kèm điều người ta đã nói với đèn, lời đáp của đèn và đã cách đây bao lâu: một người bạn thường kể chuyện bằng hơn một câu, và câu thứ hai không có tên đèn. "My cat died this morning." "Oh no. I'm so sorry." "She was sixteen." đã không đến với ai, dù không có ai khác trong tầm nhìn (29/12). Khi cuộc trò chuyện đã khép, những gì theo sau trong ngày phần lớn là tiếng ậm ừ từ một cuộc họp: 24 trên 24 vào ngày 28/12. Lời đèn tự nói ra mà không hỏi gì thì không chờ ai cả. Người nói tiếp theo hoặc đã trả lời, hoặc đã chuyển sang chuyện khác. Nếu
 "yes" thì câu ấy là nói với đèn, dù câu hỏi đầu cho là nói với ai khác; câu đã được cho là nói với đèn thì không phải chờ. Khi phải chọn một trong
 sáu, mô hình của phần trò chuyện đã cho 16 trên 40 câu trả lời như vậy là nói với người khác (28/12). Giọng nói được gọi là
 "voice A" và "voice B", không bao giờ bằng mã hay tên.
@@ -455,7 +458,7 @@ Với mọi câu khác nghe được lúc đèn đang nói, điều đó đượ
 lời ấy có phải một câu hỏi không, kể cả khi chưa nói hết, micro nghe được gì. Chỉ câu được cho là
 nói với đèn mới chờ câu trả lời này, và nếu là "yes" thì câu ấy thành `own`.
 Âm giống "stop" chồng lên giọng của chính đèn mà không nằm trong câu nào thì được hỏi hai câu riêng, cùng lúc. Họ muốn gì ở đèn (`stop_word.md`)?
-Câu này chỉ thấy những lời không phải của đèn, tách ra bằng cách so hai văn bản. Và đó có phải giọng của chính đèn không (`own_word.md`)? Câu này được
+Câu này chỉ thấy những lời không phải của đèn, tách ra bằng cách so hai văn bản, và có thể trả lời `scrap`: một lời chào hay một mẩu câu không đòi hỏi gì, vì giọng của chính đèn thường bị chép lại thành như vậy. Và đó có phải giọng của chính đèn không (`own_word.md`)? Câu này được
 biết chỗ nào khác với lời đèn, và tai có nhận ra ai đang nói lúc ấy không. "Câu ấy nói với đèn" đúng với "Lamp, stop." nhưng không làm đèn dừng.
 Khi tai nhận thấy âm thanh có khả năng là tiếng động hơn là tiếng người nói
 (`person_sure`, [hợp đồng 0.306](../contract/0.306.md)), mô hình được biết khả năng đó và có thể trả lời `nobody`.
@@ -514,7 +517,8 @@ câu hỏi hay kết quả vào nhật ký.
 
 **Cuộc trò chuyện nói rằng nó đang tra, và kể điều tìm được khi đã có** (0.240, `looked.rs`). Lời gọi chỉ
 bắt đầu việc tra, và mang theo câu người đó nghe trong lúc chờ (`say`): chỉ hỏi mô hình một lần, và không có
-"để mình xem" nào mà không tra. Câu ấy không được nói khi mô hình đã tự viết lời bên cạnh lời gọi. Khi tra xong,
+"để mình xem" nào mà không tra. Mô tả của hàm cho mô hình biết câu ấy được nói thay cho nó. Trong thời gian thiếu điều này, mô hình của đèn tự nói chín từ thay vì bốn,
+và điều tìm được đến tai người nghe chậm hơn 2,4 giây (29/12). Câu ấy không được nói khi mô hình đã tự viết lời bên cạnh lời gọi. Khi tra xong,
 `pai-mind` xin `pai-act` một lượt nói, như với lời nhắc đến giờ (`asked_by`, id `found-…`). Không tìm thấy gì cũng được nói ra, và cả lý do khi
 không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc việc tra bị lỗi.
 
@@ -592,6 +596,7 @@ và phải hủy truy vấn khi tác vụ bị bỏ. Dịch vụ áp dụng th�
 
 **Lần nhìn lại kết thúc ra sao** (`undone.rs`): với mỗi câu trả lời, nhật ký ghi người ta có trông vào câu trả lời đó không, và lần nhìn
 lại đã kết thúc thế nào: nó gọi hàm nào (chỉ tên hàm), không còn gì để làm, có câu mới hơn, không kịp (3 giây), hay không có lần nhìn lại nào và vì sao.
+Câu "Xin lỗi! Thế này đỡ hơn chưa?" cũng được tính là trông vào: nó nói rằng đèn đã đổi gì đó.
 
 **Lời từ chối việc đèn tự làm** (`a_no.rs`): "Uống ngụm nước nhé?" "Hôm nay thôi, cảm ơn." "Ừ.", rồi một giờ sau đèn lại hỏi. Lần nhìn lại coi đó
 là câu trả lời cho lời mời và không thấy gì để làm. Vì vậy, khi lần nhìn lại không làm gì, hoặc không ai trông vào câu trả lời, đèn hỏi thêm một

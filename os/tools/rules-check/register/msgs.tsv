@@ -72,6 +72,8 @@ msgs/lib.rs Light::LOOKS	plumbing	the names a caller may ask the light for, as L
 msgs/lib.rs NameHeard::AT_THE_START_US	signal	how far into a line the name may begin and still be its opening: pai-mind's own, moved here so that pai-act goes by the same while no mind is there
 msgs/lib.rs NameHeard::BEFORE_US	signal	how long before a line the name may begin and still be its opening: pai-mind's own, moved here so that pai-act goes by the same while no mind is there
 msgs/lib.rs NameHeard::ITS_NAME	plumbing	0.9 as before, in one place: it was pai-name's own bar for `name/heard`
+msgs/lib.rs NameHeard::NEARLY	signal	0.8 as before, pai-mind's bar for a name nearly heard, in one place
+msgs/lib.rs NameHeard::OPENS_EARS	signal	0.6, how much like its name a sound is at which pai-gate opens a sleeping lamp's ears, and what is written decides; which sounds leave a sleeping lamp hangs on it, so the PM chooses it
 msgs/lib.rs NameHeard::SAID_BEFORE_US	signal	how long before the name's start its "Hey" may begin: pai-mind's own, moved here so that pai-hear hands on the same words
 msgs/lib.rs OwnSound::BREATH_MS	plumbing	How long the old voice's breath sounds; the sound is made to it
 msgs/lib.rs OwnSound::DBFS	signal	how loud a sound with no words is made, the lamp's own and at most a skill's, by a trial heard on a lamp (#849)
@@ -112,6 +114,11 @@ msgs/setup_lines.rs LINES	plumbing	set-up's own words for when there may be no i
 msgs/skills_turn.rs SkillTurn::WORDS	plumbing	the three states a skill can be asked to stand in, as the talk's function lists them
 msgs/skills_turn.rs SkillsTurnRequest::MOST	plumbing	a bound on the message's size: as many names as one ask may carry
 msgs/sound_classes.rs SOUND_KINDS_MOST	plumbing	the message's size: the top few by name (PM, 25 Dec); every score is beside its name and no bar keeps one back
+msgs/sound_pair.rs BYTES	plumbing	the size of an answer's attachment: both sounds, 16 bits each
+msgs/sound_pair.rs HEARD	plumbing	the microphone's samples in four seconds at 16 kHz
+msgs/sound_pair.rs LASTS_US	signal	four seconds: a word takes one at the most, and before it the lamp alone is heard, which tells how its voice reaches the microphone; with three a decibel less of it was taken out, with eight nothing more
+msgs/sound_pair.rs PLAYED	plumbing	the speaker's samples in four seconds at 24 kHz
+msgs/sound_pair.rs StopLooked::HINT	signal	the stop model's score from which a hint over the lamp's own voice is looked at again: on nine recordings 228 of 280 stops reach it, 178 the bar; it was the journal's own "near" before; it only starts a look, which is told and decides nothing
 msgs/speaker_play.rs SpeakerPlay::SAMPLES_MOST	plumbing	a bound on the message's size: 100 ms, as a computer's sound to the speaker has
 msgs/speaker_play.rs SpeakerPlayed::COMING_MOST	plumbing	How much one message may carry; nothing is decided by it
 msgs/speaker_play.rs SpeakerPlayed::STRETCH	plumbing	The length of sound one level tells of, as the message is said

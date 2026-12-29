@@ -826,8 +826,16 @@ impl Asking {
                 let (heard, waited, taken) = (&heard, &waited, Arc::clone(&taken));
                 async move { for_me::finished(&*model, first, heard, waited, silence, taken).await }
             };
+            // The talk's model is asked the first question afresh as well: only for it was that counted.
+            let of_the_talk = |talks: Arc<dyn Model>| {
+                let (heard, waited, taken) = (&heard, &waited, Arc::clone(&taken));
+                let first = for_me::AT_A_PAUSE_YOURS;
+                async move {
+                    for_me::finished_by_now(&*talks, first, heard, waited, silence, taken).await
+                }
+            };
             let said = match talks {
-                Some(talks) => match ask(talks, for_me::AT_A_PAUSE_YOURS).await {
+                Some(talks) => match of_the_talk(talks).await {
                     Err(why) if !why.in_reach() => {
                         eprintln!(
                             "pai-call: line {line} at a pause: {}: the judge's own model is asked",
@@ -880,6 +888,19 @@ fn tell_pause(pauses: &mut Publisher, asking: Option<&Asking>, said: &CallPause,
         mind.words_are_for_others(&said.line, others);
     }
     let _ = pauses.publish_json(now_us, said);
+}
+
+/// Asks whether `line` is the rest of the one that is being answered ([`crate::behind`]).
+fn ask_if_it_is_the_rest(
+    asking: Option<&Asking>,
+    answering: Option<&Answering>,
+    line: &HearingLine,
+) {
+    if let Some((asking, (mind, _))) = asking.zip(answering) {
+        // Counted on the judge's own model, not on the talk's.
+        let asked = (Arc::clone(&asking.model), &asking.runtime);
+        aloud::ask_if_it_is_the_rest(mind, line.clone(), asked);
+    }
 }
 
 /// Tells the voice whose answer `line`, which is over, leaves alone, if one is under way ([`crate::behind`]).
@@ -953,6 +974,8 @@ pub fn serve(
     let mut asked_stops = stops_asked(bus)?;
     let mut heard = bus.subscribe_typed(HearingHeard::TOPIC, SUBSCRIBER, HearingHeard::TYPE)?;
     let mut read_words = word_reads(bus)?;
+    // The quick reading that nobody was asked about, for as long as the better one hasn't come.
+    let mut passed_over: Option<HearingWord> = None;
     let mut own = Saying::on(bus)?;
     let mut holds = held(bus)?;
     // The word the gate last said it holds the lamp for.
@@ -1424,15 +1447,27 @@ pub fn serve(
         let now_us = clock_now();
         any |= take(&mut read_words, &mut counts, |message| {
             match message.parse::<HearingWord>() {
-                Ok(word) if word.check().is_ok() => {
+                Ok(mut word) if word.check().is_ok() => {
+                    let quick = passed_over.take_if(|quick| quick.word_us == word.word_us);
+                    // The better reader couldn't read it, so the quick one's words stand for its own.
+                    if let Some(quick) = quick.filter(|_| word.words_unknown) {
+                        word = HearingWord {
+                            first: false,
+                            ..quick
+                        };
+                    }
                     let asks = if word.first {
                         call.first_read(&word)
                     } else {
                         call.word_read(&word, now_us)
                     };
-                    if asks {
-                        let saying = own.between(word.from_us, word.until_us);
-                        let noticed = call.noticed(word.from_us, word.until_us);
+                    let saying = own.between(word.from_us, word.until_us);
+                    let noticed = call.noticed(word.from_us, word.until_us);
+                    // Over its own voice the quick reader writes "Is it waiting?" for words of the lamp's. Where the ears
+                    // noticed nobody, that alone ends no talk: the better reading, which follows, tells.
+                    if word.first && !noticed && saying.is_some() {
+                        passed_over = asks.then_some(word);
+                    } else if asks {
                         let asked = asking.is_some_and(|asking| {
                             asking.ask_word(bus, &word, (saying, noticed), now_us, &questions)
                         });
@@ -1520,6 +1555,8 @@ pub fn serve(
         }
         for pause in call.pauses_to_ask() {
             let (line, until_us) = (&as_seen(bus, pause.line.clone()), pause.until_us);
+            // By its end it is known then, and nobody waits for it.
+            ask_if_it_is_the_rest(asking, answering, line);
             let sounds = call.sounds(&line.line);
             let (from_us, to_us) = said_from(line, now_us);
             let saying = own.between(from_us, to_us);
@@ -1640,6 +1677,7 @@ pub fn serve(
         }
         // Before anybody has judged whom it was for: an answer owed to somebody else waits for that no longer.
         for line in over.iter().filter(|line| line.r#final) {
+            ask_if_it_is_the_rest(asking, answering, line);
             tell_what_it_leaves(&mut pauses, answering, line, now_us);
         }
         settled.coming.retain(|(line, _)| call.knows(&line.line));

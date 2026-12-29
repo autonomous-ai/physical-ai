@@ -7,6 +7,7 @@
 //! every sample the card took to the microphone's ([`microphone`]), silence too. The rest ([`serve`]) is the bus.
 pub mod card;
 pub mod microphone;
+pub mod pair;
 pub mod player;
 pub mod reference;
 pub mod serve;

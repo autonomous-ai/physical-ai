@@ -318,8 +318,8 @@ impl List {
         (self.lines.iter()).any(|known| known.id == line && known.heard_us.is_some())
     }
 
-    /// Who said `line` is known only now, or that nobody in view did: its own entry says so, when it named
-    /// nobody.
+    /// Who said `line` is known only now, or that nobody in view did, or that it wasn't whom its entry names: the entry
+    /// says so from now on.
     pub(crate) fn said_by(
         &mut self,
         line: &str,
@@ -329,21 +329,18 @@ impl List {
     ) {
         let mut its = (self.entries.iter_mut().chain(&mut self.new))
             .filter(|told| told.r#ref.as_deref() == Some(line));
-        let entry = its.find(|told| {
-            told.heard
-                .as_ref()
-                .is_some_and(|heard| heard.face.is_none())
-        });
-        if let Some(entry) = entry
+        if let Some(entry) = its.find(|told| told.heard.is_some())
             && let Some(heard) = &mut entry.heard
         {
             heard.unseen = matches!(by, SaidBy::Unseen(_));
             heard.not_by = not_by;
             heard.seen_by = by.told();
-            if let SaidBy::Face { face, who, .. } = by {
-                (heard.face, heard.who, heard.person) = (Some(face.clone()), *who, person);
-                entry.face = face_n.map(|n| HappenedFace { n, away_s: None });
-            }
+            (heard.face, heard.who) = match by {
+                SaidBy::Face { face, who, .. } => (Some(face.clone()), *who),
+                _ => (None, None),
+            };
+            heard.person = person;
+            entry.face = face_n.map(|n| HappenedFace { n, away_s: None });
         }
     }
 

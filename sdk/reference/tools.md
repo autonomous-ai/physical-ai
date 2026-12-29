@@ -119,7 +119,7 @@ Done by `pai-eyes`.
 
 For talk:
 
-Take a picture and look: the room, the desk, somebody, what they wear, do or show you.
+Take a picture and look: the room, the desk, somebody, what they wear, do or show you. The few words that go with this call are its `say`, which they hear while you look, so you write none beside it.
 
 - `say`: string. two to four words they hear meanwhile, no answer yet.
 

@@ -1297,7 +1297,7 @@ impl GateSenses {
     /// `why` while the ears are open on a lamp that somebody sent to sleep, as a hand has just touched it. The sleep still
     /// stands (`gate/muted`), so the eyes stay shut ([`Self::may_see`]).
     pub const TOUCHED: &str = "touched";
-    /// `why` while the ears are open on such a lamp because its name was surely heard, until it is known whether anybody spoke to it.
+    /// `why` while the ears are open on such a lamp because its name was at least nearly heard, until it is known whether anybody spoke to it.
     /// Nobody has asked for anything yet, so nothing shows it, and whoever hears the room is the only reader that is given it.
     pub const LIKE_ITS_NAME: &str = "like_its_name";
     /// `why` as the gate is stopped on purpose: nobody reads the slide or a

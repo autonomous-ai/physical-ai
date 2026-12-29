@@ -1519,7 +1519,7 @@ fn a_sound_like_its_name_with_nobody_there_is_over_once_the_ear_has_listened() {
 /// With no ear to listen, or one that has gone, nothing is opened. Then its name alone wakes it, and a sound like it doesn't.
 #[test]
 fn with_no_ear_there_its_name_alone_wakes_it() {
-    for (score, wakes) in [(0.97, true), (0.6, false)] {
+    for (score, wakes) in [(0.97, true), (0.85, false), (0.6, false)] {
         let mut gate = read_unmuted();
         gate.controls(&pressed(1, true), 9 * S);
         gate.muted(Mute::PutToSleep);
@@ -1661,11 +1661,47 @@ fn a_bare_name_that_no_reader_could_write_is_a_call_all_the_same() {
     assert!(!gate.senses(12 * S).open);
 }
 
+/// Hardly heard, its ears open as well, and only what is written wakes it: a line for the lamp, by the mind's word. One without any word says
+/// nothing then, and it sleeps on.
+#[test]
+fn a_name_hardly_heard_opens_its_ears_and_wakes_it_by_a_verdict_alone() {
+    for called in [true, false] {
+        let mut gate = pricks_up_its_ears(NameHeard::OPENS_EARS);
+        gate.turn(&turn("l-1", "speaking", None), 11 * S);
+        gate.listened(&listened(11 * S, Some("l-1")), 11 * S);
+        gate.turn(&turn("l-1", "ended", Some(called)), 11 * S + S / 2);
+        gate.controls(&pressed(1, true), 11 * S + S / 2);
+        if called {
+            assert!(!gate.spoken_awake() && gate.senses(11 * S + S / 2).open);
+            let mut verdict = judged("l-1", None, 11 * S + S / 2);
+            (verdict.called.open, verdict.settled) = (true, true);
+            gate.verdict(&verdict, 11 * S + S / 2);
+        }
+        gate.controls(&pressed(1, true), 12 * S);
+        assert_eq!(gate.spoken_awake(), called);
+        assert!(!gate.senses(12 * S).open);
+    }
+}
+
+/// "Lamp? Lamp!", nearly heard and then surely, in one line that no reader could write: as much a call as the second alone.
+#[test]
+fn a_sure_name_behind_one_nearly_heard_is_a_call_without_a_word() {
+    for (again, wakes) in [(0.97, true), (0.85, false)] {
+        let mut gate = pricks_up_its_ears(0.85);
+        gate.turn(&turn("l-1", "speaking", None), 11 * S);
+        gate.listened(&listened(11 * S, Some("l-1")), 11 * S);
+        assert!(!gate.woken_by(&like_its_name(again, false), 11 * S, 11 * S));
+        assert!(!gate.spoken_awake(), "they may go on");
+        gate.turn(&turn("l-1", "ended", Some(false)), 11 * S + S / 2);
+        assert_eq!(gate.spoken_awake(), wakes);
+    }
+}
+
 /// Something only a little like its name opens nothing. What open ears hear goes out to be read, to a server, and whoever sent the lamp to
 /// sleep was told that it listens for its name alone.
 #[test]
 fn a_sound_only_a_little_like_its_name_opens_no_ears() {
-    for score in [0.5, 0.7, 0.89] {
+    for score in [0.3, 0.5, 0.59] {
         let mut gate = read_unmuted();
         gate.controls(&pressed(1, true), 9 * S);
         gate.muted(Mute::PutToSleep);
