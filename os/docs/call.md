@@ -297,7 +297,8 @@ heard and the false calls over a day.
 
 The voice says the words so far of a line still open when whoever began it pauses (`hearing/line`'s
 `until_us`). The judge then asks two short questions at once: have they finished (`at_a_pause.md`),
-and whom did they say it to (`for_me.md`; not of a line its name or a hand has called). The first
+and whom did they say it to (`for_me.md`; not of a line its name or a hand has called, nor of a stop: words that are "stop" or "wait"
+and nothing else, over what the lamp says or does, are told as that at the pause, as at the line's end). The first
 answer goes to the voice on `call/pause`: the line ends there, or stays open. Until it is there, `call/pause` says
 `asked`, at once and each half second, and the line waits for it. Of words said to nobody here "no" isn't said: how it sounded decides. It says "another" where a radio, or
 somebody who talks to others, has spoken on after whoever called: the voice is told "no" with `others_follow`, and has the

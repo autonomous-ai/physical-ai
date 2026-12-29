@@ -726,6 +726,40 @@ impl Call {
         }
     }
 
+    /// The words at a pause are a stop or a "wait" and nothing else, over what the lamp says or does: said there and then, by
+    /// the very reading that tells at the line's end ([`asked::stop_or_pause`]). Whom they are for was asked first, and four of
+    /// eleven stops were told as said to others, so the voice spoke on (Reviewer 1 on #13080, 29 Dec). If they go on, the whole
+    /// line has the last word.
+    fn stops_at_a_pause(&mut self, heard: &HearingLine, now_us: u64) {
+        let kind = (heard.words.as_deref())
+            .filter(|_| is_spoken(heard) && !heard.since_name)
+            .and_then(asked::stop_or_pause);
+        let Some((kind, until_us)) = kind.zip(heard.until_us) else {
+            return;
+        };
+        let Some(index) = self.lines.iter().position(|line| line.id == heard.line) else {
+            return;
+        };
+        let line = &self.lines[index];
+        let pause = (line.pause.as_ref()).filter(|pause| pause.until_us == until_us);
+        let Some(up_to_us) = pause.map(|pause| pause.listened_us) else {
+            return;
+        };
+        let told = line.stops()
+            && matches!(line.asked, Some(asked) if asked == kind || asked == CallKind::Stop);
+        if line.heard || told || !(line.over_words || line.over_a_move) || self.speaks_anew(index) {
+            return;
+        }
+        self.known_in(index, up_to_us, Answer::Asks(kind), now_us);
+    }
+
+    /// Whether the lamp has begun to say something since the line at `index` began, and no stop was heard in that line before.
+    fn speaks_anew(&self, index: usize) -> bool {
+        let line = &self.lines[index];
+        let since = |began_us: u64| began_us > line.start_us;
+        line.asked.is_none() && self.speaks() && self.speech_began_us.is_some_and(since)
+    }
+
     /// The words of `heard`, a line still open, call the lamp as soon as they open with its name, as the
     /// name's sound does (contract 0.350): `pai-hear` reads the line better meanwhile, and the lamp looks
     /// up while they still speak. An open line has only words that are settled (contract 0.158), and the
@@ -890,8 +924,8 @@ impl Call {
         let index = self.lines.iter().position(|known| known.id == line)?;
         let line = &self.lines[index];
         let pause = (line.pause.as_ref()).filter(|pause| pause.until_us == until_us)?;
-        // One that called the lamp is for the lamp, whatever was asked of its words before that.
-        let others = others && !line.calls();
+        // One that called the lamp, or told it to stop, is for the lamp, whatever was asked of its words before that.
+        let others = others && !line.calls() && !line.stops();
         let known = line.calls() || matches!(pause.to, ToWhom::Said(_));
         if !known || line.heard || line.ended_us.is_some() || line.to_others == others {
             return None;
@@ -1411,6 +1445,7 @@ impl Call {
     ) {
         if !heard.r#final {
             self.paused(heard);
+            self.stops_at_a_pause(heard, now_us);
             let line = self.lines.iter_mut().find(|line| line.id == heard.line);
             if let Some(line) = line.filter(|_| heard.words.is_some()) {
                 line.read_us.get_or_insert(now_us);
@@ -1436,7 +1471,6 @@ impl Call {
         let Some(index) = self.lines.iter().position(|line| line.id == heard.line) else {
             return;
         };
-        let speaks = self.speaks();
         if self.lines[index].settled || self.read_before(index, heard) {
             return;
         }
@@ -1552,18 +1586,15 @@ impl Call {
                 // say something else since, the stop was not for that. One
                 // heard in its sound was asked before that began, and says when
                 // its line ended: only what answers a later line goes on.
-                let new_speech = line.asked.is_none()
-                    && speaks
-                    && self
-                        .speech_began_us
-                        .is_some_and(|began_us| began_us > line.start_us);
+                let (over_it, new_speech) =
+                    (line.over_words || line.over_a_move, self.speaks_anew(index));
+                let line = &self.lines[index];
                 // A stop just after its words, the lamp quiet, has nothing to ask (the owner's
                 // third, 23 Dec: 11 s after the second).
                 let just_after = self.words_ended_us.is_some_and(|ended_us| {
                     line.start_us >= ended_us && line.start_us - ended_us <= WINDOW_US
                 });
-                let wanted =
-                    line.over_words || line.over_a_move || kind == CallKind::Stop && just_after;
+                let wanted = over_it || kind == CallKind::Stop && just_after;
                 if wanted && !new_speech {
                     self.ask(index, kind, now_us);
                 }
