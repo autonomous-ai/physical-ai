@@ -337,6 +337,10 @@ a time, always with the newest words, whom it was said to (`for_me.md`). The tal
 part of a line, the judge took 20 of 28 lines between people for the lamp's, and the talk's model none or one. A yes is said
 once, as `seems_for_it` on `call/verdict` (contract [0.399](contract/0.399.md)), and no more is asked. It calls nothing: the
 light alone goes by it, until the line is settled or the judge knows that it is for somebody else. A no, or no answer, isn't said. With no talk there, nobody is asked.
+**So is a line that only the sound of its name has called,** by the words that came since, but for the first ones: those are the name itself, often written as something else. Who talks on without a pause gives the judge no moment to say
+whose they are, and the lamp took itself for spoken to until they were through, 62 s once (29 Dec, #13122). That it was for somebody else takes the call
+back there, by an early verdict that isn't open. For nobody, or no answer, says nothing: half a sentence to the lamp is often taken for nobody's. With its
+name written in any reading it isn't asked.
 
 ## A typed line
 

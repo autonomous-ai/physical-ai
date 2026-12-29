@@ -314,7 +314,7 @@ enum Told {
         better: bool,
     },
     /// Whether a line's words so far were for the lamp, as somebody still says it.
-    SoFar { line: String, for_it: bool },
+    SoFar { line: String, for_it: Option<bool> },
     /// Which words of a line are the caller's, or that they may still be speaking.
     Theirs {
         line: String,
@@ -406,7 +406,7 @@ impl Questions {
                 one.began.elapsed().as_millis()
             );
             if one.question == Question::SoFar {
-                call.answered_so_far(&one.line, false, now_us);
+                call.answered_so_far(&one.line, None, now_us);
             }
             false
         });
@@ -692,13 +692,15 @@ impl Asking {
         let task = self.runtime.spawn(async move {
             let began = Instant::now();
             let to = for_me::ask(&*model, &heard).await;
-            let for_it = to.as_ref().is_ok_and(|to| to.for_lamp());
+            // Half a sentence said to the lamp is often taken for nobody's: only that it was for somebody is a no.
+            let known = |to: &for_me::To| to.for_lamp() || to.for_others();
+            let for_it = (to.as_ref().ok().filter(|to| known(to))).map(|to| to.for_lamp());
             // How many words, never which.
             eprintln!(
                 "pai-call: line {line}, {} words so far, seems for the lamp: {} (asked, {} ms)",
                 heard.words.split_whitespace().count(),
                 match &to {
-                    Ok(_) => for_it.to_string(),
+                    Ok(to) => to.for_lamp().to_string(),
                     Err(why) => format!("no answer ({})", why.0),
                 },
                 began.elapsed().as_millis()
@@ -1552,7 +1554,7 @@ pub fn serve(
             let asked = asking
                 .is_some_and(|asking| asking.ask_so_far(bus, &line, now_us, &questions, told_with));
             if !asked {
-                call.answered_so_far(&line.line, false, now_us);
+                call.answered_so_far(&line.line, None, now_us);
             }
         }
         for pause in call.pauses_to_ask() {
