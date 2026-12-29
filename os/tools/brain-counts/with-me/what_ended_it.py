@@ -85,8 +85,9 @@ def kept(told, gone, codes=NO_ROOM):
         if topic == "act/request":
             action = body.get("action") or {}
             if body.get("from") == "thought" and action.get("kind") == "talk" and not action.get("answers") and not body.get("asked_by"):
-                one = wishes.setdefault(AGAIN.sub("", body["id"]), {"words": plain(str(action.get("what") or "")), "codes": [], "tries": 0, "heard": None})
+                one = wishes.setdefault(AGAIN.sub("", body["id"]), {"words": plain(str(action.get("what") or "")), "codes": [], "tries": 0, "heard": None, "asked": []})
                 one["tries"] += 1
+                one["asked"].append(at)
         elif topic == "mind/decision":
             root = AGAIN.sub("", str(body.get("cause_id")))
             for name in body.get("says") or []:
@@ -119,7 +120,7 @@ def kept(told, gone, codes=NO_ROOM):
             how, end = TAKEN, newer[0]
         else:
             how, end = UNKNOWN, last_at
-        out.append({"root": root, "words": what_it_sees.bag(one["words"]), "by": newer[1] if how == TAKEN else None, "at": first, "how": how, "s": (end - first) / 1000, "again": one["tries"] - 1, "no room": sum(code in codes for _, code in one["codes"]), "noes": [at for at, code in one["codes"] if code in codes]})
+        out.append({"root": root, "words": what_it_sees.bag(one["words"]), "by": newer[1] if how == TAKEN else None, "at": first, "how": how, "s": (end - first) / 1000, "again": one["tries"] - 1, "no room": sum(code in codes for _, code in one["codes"]), "noes": [at for at, code in one["codes"] if code in codes], "asked": one["asked"]})
     return out
 
 
