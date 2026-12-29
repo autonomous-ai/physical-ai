@@ -13,6 +13,25 @@ pub(super) const DROPS: u8 = 1;
 pub(super) const REFUSES: u8 = 2;
 pub(super) static WAY: AtomicU8 = AtomicU8::new(WHOLE);
 
+thread_local! {
+    pub(super) static NEAR: pai_ipc::near::Near = pai_ipc::near::Near::default();
+    pub(super) static AT: std::cell::Cell<u16> = const { std::cell::Cell::new(0) };
+}
+
+/// `pai-cloud` names the nearer server, or none, having asked the relay for the `n`th time.
+fn nearer_is(near: bool, n: u64) {
+    if std::env::var("NEAR").is_err() {
+        return;
+    }
+    let url = near.then(|| format!("http://127.0.0.1:{}", AT.with(std::cell::Cell::get)));
+    let now = pai_msgs::RelayNear {
+        read_us: n,
+        listening: url,
+        ..Default::default()
+    };
+    NEAR.with(|near| near.told(pai_ipc::near::Service::Listening, &now));
+}
+
 pub(super) fn relay(to: SocketAddr) -> SocketAddr {
     let door = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let at = door.local_addr().unwrap();
@@ -147,7 +166,8 @@ fn says(
 
 fn plays(name: &str, way: u8, with: &With, spoken: usize) -> String {
     WAY.store(WHOLE, Ordering::SeqCst);
-    let mut room = Room::new(name);
+    let also = std::env::var("ALSO").is_ok().then_some("vi");
+    let mut room = Room::with(name, FOR_THE_LAMP, also, false);
     let bus = Bus::new(&room.root).unwrap();
     let stop = Arc::new(AtomicBool::new(false));
     let _judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
@@ -158,6 +178,7 @@ fn plays(name: &str, way: u8, with: &With, spoken: usize) -> String {
         .publisher_declared(StopHeard::TOPIC, &StopHeard::declaration(), "stop")
         .unwrap();
     room.senses(true);
+    nearer_is(true, 1);
     talk_stays_open(&bus, stop.clone());
     thread::sleep(Duration::from_millis(400));
     let mut out = format!("{name}: ");
@@ -179,6 +200,9 @@ fn plays(name: &str, way: u8, with: &With, spoken: usize) -> String {
     let done = overs(&mut room, Duration::from_secs(3), spoken).len();
     out += &format!("in the cut {done} of {spoken} | ");
     WAY.store(WHOLE, Ordering::SeqCst);
+    // It is begun anew: none for a moment, then the same one again.
+    nearer_is(false, 2);
+    nearer_is(true, 3);
     let began = Instant::now();
     for _ in 0..3 {
         n += 1;
@@ -251,7 +275,15 @@ fn hearing_cut() {
             if name != only {
                 continue;
             }
-            eprintln!("PLAY {}", plays(&name, way, &with, 4));
+            eprintln!(
+                "PLAY {}",
+                plays(
+                    &name,
+                    way,
+                    &with,
+                    std::env::var("LINES").map_or(4, |n| n.parse().unwrap())
+                )
+            );
         }
     }
 }

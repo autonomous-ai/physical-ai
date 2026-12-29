@@ -445,6 +445,7 @@ impl Room {
         } else {
             at
         };
+        cut::AT.with(|kept| kept.set(at.port()));
         let reads = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let read_at = reads.local_addr().unwrap();
         let (asks, asked) = mpsc::unbounded_channel();
@@ -463,13 +464,21 @@ impl Room {
             read_at
         };
         let service = |address: String| Service {
+            path: if address.ends_with("called") {
+                "called"
+            } else {
+                "listen"
+            },
+            near: if name.starts_with("cut") && address.starts_with("ws") {
+                cut::NEAR.with(Clone::clone)
+            } else {
+                Default::default()
+            },
             address,
             key: "the-key".into(),
             signs: "Bearer",
             language: "en".into(),
             terms: Vec::new(),
-            path: "listen",
-            near: Default::default(),
         };
         let caller = Caller {
             pid: 1,
