@@ -199,7 +199,7 @@ by a model, with the words as backup, and `pai-call` decides.
   says of the word counts there and then. Where `hearing/heard` says that no line has it, nobody spoke, and
   it is known at once. A word nobody can judge any more (`pai-hear` is gone, or the gate holds for one that was never read
   here) is a stop, said with no line. With no word in the sound it was none (a click). Where nobody could read it in no line, or the model
-  gave no answer, it is a stop over a move while the lamp says nothing, and none over its words ([0.403](contract/0.403.md)).
+  gave no answer, it is a stop over a move while the lamp says nothing, and none over its words ([0.403](contract/0.403.md)), but where a line was open in its sound whose own words nobody knows either (unread, or not told yet) and its name wasn't heard in it, it is a stop over its words too: offline, whoever said "stop" over the trouble line was not heard (Kai, 29 Dec).
   **Where the words name neither** ("So." for a "Stop!" over a light show, the test lamp, 26 Dec),
   they are something else, or they are written wrong. Neither the sound nor the words can tell: the
   name said by itself scores as high as a stop does. So the model that is asked whom the line was said
