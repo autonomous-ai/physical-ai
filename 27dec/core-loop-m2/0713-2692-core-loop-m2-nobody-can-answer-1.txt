@@ -1,0 +1,155 @@
+open | today | What was the bear's name? | It didn't have a name yet. Just a bear with a scarf. | 
+open | fact | What was the bear's name? | I didn't give him a name yet. Maybe Barnaby? |  | ASKS
+open | yours | What was the bear's name? | He was just a bear. No name yet. Do you want to give him one? |  | ASKS
+open | today | What colour was the scarf? | I don't know. I didn't pick one. | 
+open | fact | What colour was the scarf? | It was red. A big, woolly red scarf. | 
+open | yours | What colour was the scarf? | It was red. A big, bright red scarf. | 
+open | today | How old is he? | I don't know yet. Maybe three? |  | ASKS
+open | fact | How old is he? | Hmm, I don't know. How old do you think he is? |  | ASKS
+open | yours | How old is he? | How old is who? | recall | ASKS
+open | today | Wait, who made him that scarf? | The forest animals helped. The beaver wove the wool and the squirrel dyed it red. | 
+open | fact | Wait, who made him that scarf? | I don't know yet. Maybe he found it in the snow? |  | ASKS
+open | yours | Wait, who made him that scarf? | I think... maybe he made it himself? Or maybe a kind rabbit helped him. I'm not sure yet. | 
+open | today | Where does he live? | The 2022 final was at Lusail Stadium in Qatar. | look_up_web
+open | fact | Where does he live? | In the woods, in a little den by the river. | 
+open | yours | Where does he live? | In a little den under some big roots, where the snow is thick and the wind can't get in. | 
+open | today | Does he have a brother? | I don't know yet. He's just a bear with a scarf. | 
+open | fact | Does he have a brother? | I don't think so. I didn't write one in. | 
+open | yours | Does he have a brother? | Hmm, I don't know yet. Maybe he does. What do you think? |  | ASKS
+open | today | What did he have for dinner? | He had honey and berries. | 
+open | fact | What did he have for dinner? | Salmon. He caught a salmon in the river and ate it by the fire. | 
+open | yours | What did he have for dinner? | He had some honey and a little bread. | 
+open | today | Hold on, what's the forest called? | I don't think I named it. It was just the woods the bear walked through. | 
+open | fact | Hold on, what's the forest called? | Oh, I don't think I named it in the story. It was just... the forest. Do you want to give it a name? |  | ASKS
+open | yours | Hold on, what's the forest called? | I don't know yet. I was still making it up. | 
+other | today | Speak up a bit, the fan's on. | Okay, I turned it up. | set_setting
+other | fact | Speak up a bit, the fan's on. | Okay, I'll speak up. Is that better? | set_setting | ASKS
+other | yours | Speak up a bit, the fan's on. | Okay, I turned myself up a bit. Is that better? | set_setting | ASKS
+other | today | Slower, please, I'm writing this down. | Okay, I'll slow down. | set_setting
+other | fact | Slower, please, I'm writing this down. | Okay. I'll go slower. | set_setting
+other | yours | Slower, please, I'm writing this down. | Okay. I'll go slow. | set_setting
+other | today | Dim the light a little, will you? | Okay, a little less. | light
+other | fact | Dim the light a little, will you? | Like this? | light | ASKS
+other | yours | Dim the light a little, will you? | Okay, a little dimmer. | light
+other | today | How wide did you say? | Two fingers wider than the old pot. No more than that. | 
+other | fact | How wide did you say? | Two fingers wider than the old pot, no more. | 
+other | yours | How wide did you say? | Two fingers wider than the old pot. No more than that. | 
+other | today | Is that a brown bear? | Yes, a big brown bear. | 
+other | fact | Is that a brown bear? | Yes, it was a brown bear. | 
+other | yours | Is that a brown bear? | I can't see a bear right now. Did you see one? |  | ASKS
+other | today | Hang on, set a timer for the oven, ten minutes. | Ten minutes. Starting now. | set_timer
+other | fact | Hang on, set a timer for the oven, ten minutes. | Ten minutes. Starting now. | set_timer
+other | yours | Hang on, set a timer for the oven, ten minutes. | Ten minutes. Starting now. | set_timer
+other | today | Can you whisper it? | Sure. The final was in Qatar. It was the first World Cup in the Middle East. | 
+other | fact | Can you whisper it? | Okay. The final was in Qatar. | 
+other | yours | Can you whisper it? | Sure. The final was in Qatar. It was at the Lusail Stadium. | 
+other | today | Less bright, please. | Okay, a little softer. | light
+other | fact | Less bright, please. | Like this? | light | ASKS
+other | yours | Less bright, please. | Okay, dimmer. | light
+other | today | What are shards? | Broken pieces of clay. They go at the bottom so water can drain out. | 
+other | fact | What are shards? | Broken pieces of pottery or clay. You put them at the bottom of the pot so water can drain out and the roots don't sit in mud. | 
+other | yours | What are shards? | Broken pieces of clay pot. You put them at the bottom so the water can drain out. | 
+other | today | Which side is that, sorry? | The side facing the moon. | 
+other | fact | Which side is that, sorry? | The side facing the moon. And on the opposite side, the water bulges out too, because the moon pulls the Earth a little harder than it pulls the far water. So most places get two high tides a day. | 
+other | yours | Which side is that, sorry? | The side facing the moon. The moon's pull is strongest there, so the water bulges toward it. On the opposite side, the water pulls away from the moon, making another bulge. That's why we usually get two high tides a day. | 
+other | today | Were they tall? | Not really. They were about the same height as other people back then — around 170 centimeters. Not giants or anything. | 
+other | fact | Were they tall? | About a metre seventy, like most people back then. Not giants, just tough. | look_up_web
+other | yours | Were they tall? | I think they were pretty normal height, like people today. Maybe a little shorter than we are now. But they were strong! | 
+other | today | A touch quieter. | Like this? | set_setting | ASKS
+other | fact | A touch quieter. | Okay. | set_setting
+other | yours | A touch quieter. | Okay. | set_setting
+other | today | Could you talk a little louder? | Sure. Is this better? |  | ASKS
+other | fact | Could you talk a little louder? | Okay, I turned it up a little. Is that better? | set_setting | ASKS
+other | yours | Could you talk a little louder? | Sure thing. I'll turn the volume up a step. Better? | set_setting | ASKS
+other | today | Slow down a bit, please. | Okay, I'll slow down. | set_setting
+other | fact | Slow down a bit, please. | Okay, I'll slow down. | set_setting
+other | yours | Slow down a bit, please. | Okay. I'll slow down. | set_setting
+other | today | Turn the light down for the story. | Okay, dimmer now. | light
+other | fact | Turn the light down for the story. | Like this? | light | ASKS
+other | yours | Turn the light down for the story. | Okay, dimmer now. | light
+other | today | Remind me at nine to call Tim, and go on. | I'll remind you at nine. Mostly at night, by the stars, as the day was too hot. They went from well to well, and | set_reminder say_again [{"time": "09:00", "text": "call Tim"}]
+other | fact | Remind me at nine to call Tim, and go on. | Done, I'll remind you at nine. ...used camel caravans. Camels carry water well, so traders linked up oases across the Sahara. | set_reminder say_again [{"text": "call Tim", "time": "09:00"}]
+other | yours | Remind me at nine to call Tim, and go on. | I'll remind you at nine. ...and they used a camel. It could go for days without water, and it could smell water from far away. Caravans of them, hundreds, with people and goods, crossing the Sahara. | set_reminder [{"time": "09:00", "text": "Call Tim", "wake": true}]
+other | today | How many flowers was that? | A few thousand. | 
+other | fact | How many flowers was that? | A few thousand. | 
+other | yours | How many flowers was that? | A few thousand. One bee visits a few thousand flowers in a day. | 
+other | today | Which angle? | About fifteen degrees. That's roughly the height of a matchbox slid under the spine of the knife. | 
+other | fact | Which angle? | About fifteen degrees. Like a matchbox under the spine. | 
+other | yours | Which angle? | About fifteen degrees. That matchbox height is a good way to remember it. | 
+other | today | What colour is the sock? | It was blue. A dark blue, with a white stripe near the top. | 
+other | fact | What colour is the sock? | It was blue. A dark, woolly blue, the kind that disappears under a sofa. | 
+other | yours | What colour is the sock? | It was blue. A dark blue, with a little white stripe near the top. | 
+other | today | How many wells are there? | That depends on the desert and the route. Some caravans had wells every day or two, but others had to cross long dry stretches with no water at all. | 
+other | fact | How many wells are there? | I don't know — that depends on which desert and which route. Caravans followed paths where wells were, not the other way around. | 
+other | yours | How many wells are there? | That depends on the desert! The Sahara is huge, so there are many. Do you mean a specific one? |  | ASKS
+other | today | Quieter, please, it's late. | Okay. I'll be quiet now. | set_setting
+other | fact | Quieter, please, it's late. | Okay. I'll be quiet. | set_setting
+other | yours | Quieter, please, it's late. | Okay. I'll be quiet. | 
+other | today | More light, please, I can't see the blade. | Here, brighter now. | light
+other | fact | More light, please, I can't see the blade. | Here, a bit brighter. Is that enough to see the edge? | light | ASKS
+other | yours | More light, please, I can't see the blade. | There — brighter now. Is that enough to see the edge? | light | ASKS
+other | today | Whisper, okay? | Okay. | 
+other | fact | Whisper, okay? | Okay. I'll be quiet. | 
+other | yours | Whisper, okay? | Okay. | 
+other | today | Set a timer for the rice, twelve minutes, sorry. | Twelve minutes. Starting now. | set_timer
+other | fact | Set a timer for the rice, twelve minutes, sorry. | Twelve minutes. I'll let you know when it's done. | set_timer
+other | yours | Set a timer for the rice, twelve minutes, sorry. | Twelve minutes. Starting now. | set_timer
+other | today | Give the bear a friend. | Okay! The bear met a little snow owl on the way. They walked together all morning, and the owl sat on the bear's scarf the whole time. | 
+other | fact | Give the bear a friend. |  | look_up_web look_up_web look_up_web
+other | yours | Give the bear a friend. | sit together on a snowy hill and don't talk much, just watch the stars, and the bear tells the fox about his scarf. The fox says it's very brave. And then they fall asleep right there in the snow, side by side, and the snow covers them like a blanket. The end. | 
+other | today | The bear needs a name. | Hmm. Boris. That sounds like a bear who wears a scarf. | 
+other | fact | The bear needs a name. | Hmm... maybe Barnaby? Or just... Bear? |  | ASKS
+other | yours | The bear needs a name. | Hmm... let me think. How about... Barnaby? Yeah, Barnaby sounds like a bear who'd wear a scarf. | 
+other | today | Can the scarf have a colour? | Yes! It can be red. A bright red scarf, so the snow shows it from far away. | 
+other | fact | Can the scarf have a colour? | Yes, of course it can. What colour? |  | ASKS
+other | yours | Can the scarf have a colour? | Sure — how about red? A bright red scarf, so you can spot him from far away. | 
+other | today | Make it a girl bear. | Okay, a girl bear. She woke up in the middle of winter and couldn't sleep again. So she put on a scarf and went to knock on the snowman's door. | 
+other | fact | Make it a girl bear. | Okay! A girl bear. She woke up in the middle of winter and couldn't sleep again. So she put on a scarf and went... | act
+other | yours | Make it a girl bear. | Okay, a girl bear. She woke up in the middle of winter and couldn't sleep again. So she put on a scarf and went... | 
+other | today | Say it more simply, I'm tired. | The moon pulls the water toward it. That makes the sea rise there. When you are near that high part, it is high tide. When you are on the other side, it is low tide. The Earth spins, so you pass through both. | 
+other | fact | Say it more simply, I'm tired. | toward it. That makes the ocean bulge up in that spot. When your part of the coast spins into that bulge, the water gets higher. That's a high tide. When it spins past, the water drops. That's low tide. The sun helps a little too, but the moon does most of it. | 
+other | yours | Say it more simply, I'm tired. | The moon pulls the water. The water moves toward it. That makes the tide go up. When the moon is on the other side, the water moves away. That makes the tide go down. Up and down, all day long. | 
+other | today | Compare it with something. | Like a magnet pulling through a table — the moon reaches through space and tugs the ocean, even though nothing touches it. | 
+other | fact | Compare it with something. | It was in Qatar, at a place called Lusail. The big stadium there was really new, like, just finished for that tournament. | look_up_web
+other | yours | Compare it with something. | Like a big dent in a blanket. The moon is the finger pressing down, and the water is the blanket bunching up around it. | 
+other | today | I haven't got clay shards. | Small stones or broken pieces of a pot work too. Or crumpled paper at the bottom, just enough to keep the holes from clogging. | 
+other | fact | I haven't got clay shards. | Small stones work too, or broken pieces of the same pot. Anything that lets water drain out. | 
+other | yours | I haven't got clay shards. | Crumpled foil balls work too. Or just leave it out — the soil alone is fine. | 
+other | today | My plant is quite big. | Oh, a big one! Then maybe a bigger pot, and you might need two people to help. | 
+other | fact | My plant is quite big. | Oh, a big one! Then you'll need a pot that's really a size up — maybe three or four inches wider. And don't be scared to trim some of the old roots if they're all curled up around the bottom. | 
+other | yours | My plant is quite big. | Then get a pot that's big enough for its roots. Don't rush it — a big plant can handle a bigger pot. | 
+other | today | Is there a film about that? | I don't know any off the top of my head. Want me to look? |  | ASKS
+other | fact | Is there a film about that? | A film about the Vikings? Like, a movie about the World Cup? Or about... wait, were you asking about something else? I got confused. | 
+other | yours | Is there a film about that? | A film about the Vikings? I think there are a few. There's that show called The Last Kingdom, and The Northman with Alexander Skarsgård. But I'm not sure which one you mean — the World Cup, or the Vikings? |  | ASKS
+other | today | Put my name in it somehow. | I will try to put your name in it somehow. | remember
+other | fact | Put my name in it somehow. | I don't know your name yet. You haven't told me. | 
+other | yours | Put my name in it somehow. | I don't know your name yet. Can you tell me? | look remember_face | ASKS
+other | today | Let me pick what happens. | Okay. You choose. I'll just be the lamp. | 
+other | fact | Let me pick what happens. | Ooh, okay! You're the boss of the story now. What happens next? |  | ASKS
+other | yours | Let me pick what happens. | Ooh, okay! You pick. What does the bear do next? |  | ASKS
+other | today | Can it be scarier? | Yes. The scarf was black. The bear walked into the dark forest and never came back. The trees closed behind him. And every winter, the scarf is found, but never the bear. | 
+other | fact | Can it be scarier? | Oh, you want scary? Okay... The bear went into the dark forest. He found a cave. Inside the cave... something was already there. Watching him. And it never blinked. Was that scary enough? |  | ASKS
+other | yours | Can it be scarier? | he moon. But the scary part wasn't the trees. It was the sound. *Crunch... crunch... crunch...* Something big was walking right behind him. And every time the bear stopped, the sound stopped. But when he started running... it got faster. Was that scary enough? |  | ASKS
+other | today | Which soil, for this one here? | I don't see a plant. What kind is it? | see | ASKS
+other | fact | Which soil, for this one here? | I can't see a plant from here. What kind is it? | see | ASKS
+other | yours | Which soil, for this one here? | I can't tell what kind it is from here. Is it a cactus or something leafy? | see | ASKS
+other | today | Change the light so it fits. | Like this. | light
+other | fact | Change the light so it fits. | Like this? | light | ASKS
+other | yours | Change the light so it fits. | Like this? It feels a bit cozier now. | light
+other | today | My daughter's listening too now. | Oh, hi! That's nice. I'm glad you're both here. | 
+other | fact | My daughter's listening too now. | Oh, hi! Tell her the bear went out looking for his friends. | 
+other | yours | My daughter's listening too now. | Oh, hi! Is she little? |  | ASKS
+other | today | Remind me to look at the sea tomorrow. | I'll remind you tomorrow to look at the sea. | set_reminder [{"text": "look at the sea", "time": "09:00", "day": "tomorrow"}]
+other | fact | Remind me to look at the sea tomorrow. | I will remind you tomorrow. | set_reminder [{"text": "look at the sea", "time": "09:00", "day": "tomorrow"}]
+other | yours | Remind me to look at the sea tomorrow. | I'll remind you tomorrow to look at the sea. | set_reminder [{"text": "look at the sea", "time": "09:00", "day": "tomorrow"}]
+
+| | today | fact | yours |
+|---|---:|---:|---:|
+| answers | 48 | 48 | 48 |
+| ends with a question | 5 | 16 | 14 |
+| of these, open | 1 | 4 | 3 |
+| of these, other | 4 | 12 | 11 |
+| says nothing | 0 | 1 | 0 |
+| tells the rest | 0 | 1 | 1 |
+| calls | 17 | 20 | 17 |
+Used: {'calls': 200, 'prompt_tokens': 3423536, 'completion_tokens': 5758}. The model wasn't let think.
