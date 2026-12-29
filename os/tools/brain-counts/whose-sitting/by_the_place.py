@@ -14,20 +14,21 @@ A visit is named by the face it began with, so each is held against the very loo
 - *Is it right?* Held against those that the world put right by itself later, by a print or a name: is the one at that place the one it turned out to be?
 
 **First run, 10:45 to 12:00: missed,** it said somebody in 4 of 46. Half of all began as two were new in one look, as if the eyes had lost everybody at once: then the question is whether the lamp's *own head* had turned.
-- *Its head had turned*: `STILL` degrees and more between the look they were lost in and the one they came in
+- *Its head had turned*: `STILL` degrees and more anywhere between the look they were lost in and the one they came in, there and back too. *Not known* (Learn on #13122) where the joints weren't read within `FRESH` ms
+  before either look, or nobody had been lost: it stands apart, and where it could change the verdict there is none
 - *The place in the room*: the same rule, with both boxes put where they lie in the room, across, by how the base stood for each (half the picture is `HALF` degrees; to the right in it is more). Up and down it doesn't ask: the arm moves too
 Bars for that, set before it ran, and for hours that hadn't been looked at: the head had turned in **half** of those that stand · the place in the room right in **19 of 20**, of at least twenty, and says somebody in **half of those that stand**.
 
 Bars, set before the first run: the place is right in **19 of 20**, of at least twenty · and it says somebody in **half of those that stand**. Both held: the place is worth building, as a guess that a print or a name undoes, like the
 world's other guesses. Else it isn't built.
 """
-import argparse, collections, datetime, pathlib, sys  # noqa: E401
+import argparse, bisect, collections, datetime, pathlib, sys  # noqa: E401
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent), str(pathlib.Path(__file__).resolve().parents[1] / "who-it-turns-to")]
 import one_thing as ot  # noqa: E402
 import why_a_visit as wv  # noqa: E402
 
-FACES, STILL, KEPT = "humans/faces/tracked", 3, 16
+FACES, STILL, KEPT, FRESH = "humans/faces/tracked", 3, 16, 300        # degrees; the world's own; ms, three of the joints' own beats
 WHY = ("two new in one look", "two lost in one look", "nobody lost", "lost longer ago than a minute", "taken for the lost one, and told apart", "not in the looks")
 
 
@@ -50,13 +51,21 @@ def at_one_place(one, other):
 
 def count(rows):
     kept, track_of, visit_of = collections.OrderedDict(), {}, {}      # by the face's passing id: its box, when, how the head stood
-    base, began = None, {}
-    worlds = []
+    joints = [(at, turn) for at, topic, body in rows if topic == ot.JOINTS and (turn := ot.base_of(body)) is not None]
+    began, worlds, ages = {}, [], []
+
+    def stood(at):
+        n = bisect.bisect_right(joints, (at, float("inf"))) - 1
+        return joints[n] if n >= 0 else (float("-inf"), None)
+
+    def had_turned(since, until):
+        if any(at - stood(at)[0] > FRESH for at in (since, until)):
+            return None
+        first = bisect.bisect_left(joints, stood(since))
+        between = [turn for _, turn in joints[first:bisect.bisect_right(joints, (until, float("inf")))]]
+        return max(between) - min(between) >= STILL
     for at, topic, body in rows:
-        if topic == ot.JOINTS:
-            turn = ot.base_of(body)
-            base = base if turn is None else turn
-        elif topic == wv.WORLD:
+        if topic == wv.WORLD:
             worlds.append((at, body))
             for one in body.get("people") or []:
                 for face in one.get("ids") or [one.get("track")]:
@@ -67,7 +76,10 @@ def count(rows):
             follows = {face: (one.get("follows") or "").strip().lower() for face, one in faces.items()}
             box = {face: (one["xmin"], one["xmax"], one["ymin"], one["ymax"]) for face, one in faces.items()}
             new = [face for face in faces if face not in kept and follows[face] not in kept]
+            read, turn = stood(at)
+            base = turn if at - read <= FRESH else None
             if new:
+                ages.append(at - read)
                 there = {track_of.get(face, face) for face in faces if face in kept} | {track_of.get(follows[face], follows[face]) for face in faces if follows[face] in kept}
                 gone = [(face, had) for face, had in kept.items() if track_of.get(face, face) not in there]
                 last = max((had[1] for _, had in gone), default=None)
@@ -78,12 +90,12 @@ def count(rows):
                     if at - had[1] <= wv.STAY:
                         lately[track_of.get(face, face)] = face, had
                 gone = dict(lately.values())
-                turned = {face: base is not None and had[2] is not None and abs(base - had[2]) >= STILL for face, had in gone.items()}
-                here = one_to_one(new, gone, lambda one, face: not turned[face] and at_one_place(box[one], gone[face][0]))
+                turned = {face: had_turned(had[1], at) for face, had in gone.items()}
+                here = one_to_one(new, gone, lambda one, face: turned[face] is False and at_one_place(box[one], gone[face][0]))
                 room = {} if base is None else one_to_one(new, [face for face, had in gone.items() if had[2] is not None], lambda one, face: at_one_place(in_the_room(box[one], base), in_the_room(gone[face][0], gone[face][2])))
                 by_time = max(gone, key=lambda face: gone[face][1], default=None)
                 for one in new:
-                    began[one] = why, visit_of.get(here.get(one)), visit_of.get(room.get(one)), turned.get(by_time, False)
+                    began[one] = why, visit_of.get(here.get(one)), visit_of.get(room.get(one)), turned.get(by_time)
             for face in faces:
                 kept.pop(face, None)
                 kept[face] = box[face], at, base
@@ -101,22 +113,26 @@ def count(rows):
         now = people
     out = []
     for visit, had in visits.items():
-        why, place, room, turned = began.get(visit.split("-", 2)[-1].lower(), (WHY[5], None, None, False))
+        why, place, room, turned = began.get(visit.split("-", 2)[-1].lower(), (WHY[5], None, None, None))
         out.append({"why": why, "fate": wv.fate(had), "place": place, "room": room, "turned": turned, "right": right_for.get(visit)})
-    return out
+    return out, sorted(ages)
 
 
-def show(out):
-    print("| a visit began, by the world's own condition | times | put right | a glance | **stands** | · its head had turned | · the place says who | · the place in the room does |\n|---|---:|---:|---:|---:|---:|---:|---:|")
+def show(out, ages):
+    print("| a visit began, by the world's own condition | times | put right | a glance | **stands** | · its head had turned | · not known | · the place says who | · the place in the room does |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|")
     for why in WHY:
         its = [one for one in out if one["why"] == why]
         if its:
             fates = collections.Counter(one["fate"] for one in its)
-            print(f"| {why} | {len(its)} | {fates['put right']} | {fates['a glance']} | {fates['stands']} | " + " | ".join(str(sum(one["fate"] == "stands" and bool(one[what]) for one in its)) for what in ("turned", "place", "room")) + " |")
+            print(f"| {why} | {len(its)} | {fates['put right']} | {fates['a glance']} | {fates['stands']} | {sum(one['fate'] == 'stands' and one['turned'] is True for one in its)} | {sum(one['fate'] == 'stands' and one['turned'] is None for one in its)} | " + " | ".join(str(sum(one["fate"] == "stands" and bool(one[what]) for one in its)) for what in ("place", "room")) + " |")
     stands = [one for one in out if one["fate"] == "stands"]
     few = len(stands) < 10
-    turned = sum(one["turned"] for one in stands)
-    print(f"\n- its own head had turned in {turned} of {len(stands)} that stand, and in {sum(one['turned'] for one in out)} of all {len(out)} · bar half of those that stand: " + ("too few to say" if few else "held" if turned * 2 >= len(stands) else "**missed**"))
+    turned, unknown = sum(one["turned"] is True for one in stands), sum(one["turned"] is None for one in stands)
+    verdict = "too few to say" if few else "held" if turned * 2 >= len(stands) else "**missed**" if (turned + unknown) * 2 < len(stands) else "**can't be told:** it hangs on those not known"
+    print(f"\n- its own head had turned in {turned} of {len(stands)} that stand, not known in {unknown} · bar half: {verdict}")
+    print(f"- in {sum(one['turned'] is True for one in out)} of all {len(out)}, not known in {sum(one['turned'] is None for one in out)}")
+    if ages:
+        print(f"- the joints were last read {ages[len(ages) // 2]:.0f} ms before a new face's look, nine in ten within {ages[len(ages) * 9 // 10]:.0f} ms")
     for what, name in (("place", "the place in the picture"), ("room", "the place in the room")):
         known = [one for one in out if one["right"] and one[what]]
         good, says = sum(one[what] == one["right"] for one in known), sum(bool(one[what]) for one in stands)
@@ -132,6 +148,7 @@ def test():
 
     def world(at, *people):
         rows.append((at + 1, wv.WORLD, {"people": [{"track": track, "ids": list(ids), "face": {"n": n}, "visit": {"id": visit}} for n, track, visit, *ids in people]}))
+    rows.extend((at * 100 - 5, ot.JOINTS, {"name": ["base_yaw"], "position": [0.0 if at < 215 else 0.5]}) for at in range(0, 221))
     a, b = (1, "f1", "visit-1-f1", "f1"), (2, "f2", "visit-1-f2", "f2")
     for at in range(0, 10):
         look(at * s, ("f1", 0.2), ("f2", 0.8))
@@ -147,26 +164,34 @@ def test():
         world(at * s, (3, "f1", "visit-1-f1", "f1", "f3"), (4, "f4", "visit-11-f4", "f4"))      # the one is put right, the other stands
     look(20 * s, ("f3", 0.21))
     world(20 * s, (3, "f1", "visit-1-f1", "f1", "f3"))
-    rows.append((20 * s + 5, ot.JOINTS, {"name": ["base_yaw"], "position": [0.0]}))
     look(21 * s, ("f3", 0.21))
-    rows.append((21 * s + 5, ot.JOINTS, {"name": ["base_yaw"], "position": [0.5]}))
     look(22 * s, ("f3", 0.21), ("f5", 0.5))        # one lost, one new, and elsewhere
     for at in range(22, 30):
         world(at * s, (3, "f1", "visit-1-f1", "f1", "f3"), (5, "f5", "visit-22-f5", "f5"))
-    out = {n: one for n, one in enumerate(count(rows))}
+    rows.sort(key=lambda row: row[0])
+    every, ages = count(rows)
+    out = dict(enumerate(every))
     said = [(one["why"], one["fate"], one["place"], one["right"]) for one in out.values()]
     assert said == [(WHY[0], "stands", None, None), (WHY[0], "stands", None, None), (WHY[0], "put right", "visit-1-f1", "visit-1-f1"), (WHY[0], "stands", "visit-1-f2", None), (WHY[4], "stands", None, None)], said
     # The head turns by a quarter of the picture as both are lost: each is elsewhere in it, and where they were in the room.
     import math  # noqa: PLC0415
+    first = list(rows)
     rows.clear()
     for at, turn, one, two, ids in ((0, 0, 0.4, 0.7, ("g1", "g2")), (4, 0, 0.4, 0.7, ("g1", "g2")), (5, 0.25, 0.15, 0.45, ("g3", "g4")), (9, 0.25, 0.15, 0.45, ("g3", "g4"))):
         rows.append((at * s - 5, ot.JOINTS, {"name": ["base_yaw"], "position": [math.radians(turn * 2 * ot.HALF)]}))
         look(at * s, (ids[0], one), (ids[1], two))
         world(at * s, *((n, face, f"visit-{face}-{face}", face) for n, face in enumerate(ids, 1 if at < 5 else 3)))
-    went = [(one["why"], one["turned"], one["place"], one["room"]) for one in count(rows)]
+    went = [(one["why"], one["turned"], one["place"], one["room"]) for one in count(rows)[0]]
     assert went[2:] == [(WHY[0], True, None, "visit-g1-g1"), (WHY[0], True, None, "visit-g2-g2")], went
     assert at_one_place((0, 1, 0, 1), (0.2, 1.2, 0, 1)) and not at_one_place((0, 1, 0, 1), (0.6, 1.6, 0, 1))
-    show(list(out.values()))
+    show(every, ages)
+    turns = [one["turned"] for one in every]
+    assert turns[2:] == [False, False, True], turns
+    # The same without the joints: nothing is known, and nothing said.
+    assert {one["turned"] for one in count([row for row in rows if row[1] != ot.JOINTS])[0]} == {None}
+    # There and back between two looks is a turn too.
+    back = [row for row in first if row[1] != ot.JOINTS] + [(at * 100 - 5, ot.JOINTS, {"name": ["base_yaw"], "position": [0.5 if at == 105 else 0.0]}) for at in range(0, 221)]
+    assert [one["turned"] for one in count(sorted(back, key=lambda row: row[0]))[0]][2:4] == [True, True]
     print("test: green")
 
 
@@ -183,7 +208,7 @@ def main():
     ends = [datetime.datetime.fromisoformat(f"{day}T{at}:00").replace(tzinfo=ot.ZONE).timestamp() * 1000 for at in (args.since, args.to)]
     rows = sorted((one for name in args.files for one in ot.messages(name, (wv.WORLD, FACES)) if ends[0] <= one[0] <= ends[1]), key=lambda one: one[0])
     print(f"{dict(collections.Counter(topic for _, topic, _ in rows))}\n")
-    show(count(rows))
+    show(*count(rows))
 
 
 if __name__ == "__main__":
