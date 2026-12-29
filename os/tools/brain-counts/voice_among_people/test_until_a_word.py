@@ -41,6 +41,8 @@ class UntilAWord(unittest.TestCase):
         self.assertIn("no word: the middle 600 ms", text)
         self.assertIn("their first word was known: the middle 450 ms", text)
         self.assertIn("there was sound for: the middle 150 ms, nine in ten 150; held for over 0.5 s: 1 of 1, over a second: 0", text)
+        self.assertIn("tells the pause: the middle 250 ms, nine in ten 250, the most 250; not told 0", text)
+        self.assertIn("no word: the middle 200 ms, nine in ten 200, the most 200; not told 0", text)
         self.assertIn("for the lamp 1", text)
         self.assertIn("scraps are 1 of 2, bar a third: held", text)
         self.assertIn("1 of 1, too few to say", text)
