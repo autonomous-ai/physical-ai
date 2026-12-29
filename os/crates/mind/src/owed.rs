@@ -184,7 +184,7 @@ pub(crate) struct Owed {
     check_result: bool,
     /// How often it was begun and cut.
     cut: u32,
-    /// Where a result that is read out goes on, in bytes of its words: with the phrase it was cut in.
+    /// Where a result that is read out goes on, in bytes of its words: with the sentence it was cut in.
     reads_from: usize,
     /// The voice could make none of the words it was given last. Only how the plain ones begin is kept as sound.
     no_voice: bool,
@@ -8327,7 +8327,7 @@ mod tests {
         }
     }
 
-    /// The voice breaks off in the middle of a result they asked for word for word: it goes on with the phrase it was cut in,
+    /// The voice breaks off in the middle of a result they asked for word for word: it goes on with the sentence it was cut in,
     /// twice if need be, and isn't begun anew. Whoever memory forgot meanwhile gets it from the start. Cut by somebody's
     /// words, its rest is first kept like any answer's ([`a_reading_that_was_cut_has_a_rest_like_any_answer`]).
     #[tokio::test]
