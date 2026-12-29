@@ -58,6 +58,12 @@ def same_again(before, after):
     return sum(run in had for run in first) / len(first) if first else 0.0
 
 
+def from_its_sentence(before, after):
+    """It takes up the sentence it was cut in, from its beginning (Reviewer 4's `495fc67a49`, #13165): that is going on, and not once more."""
+    broken = plain(re.split(r"[.!?]\s", before)[-1])[:RUN]
+    return bool(broken) and not re.search(r"[.!?]\s*$", before) and plain(after)[:len(broken)] == broken
+
+
 def heard(text, characters):
     """The words up to as many characters as the voice says were heard, spaces left out."""
     if characters is None:
@@ -103,7 +109,7 @@ def look(folder):
             continue
         had = heard(text(of), over and over[1].get("heard"))
         again = same_again(had, text(next_[1]))
-        out.append((case["id"], kind, (next_[0] - line["to"]) / 1000, "the same again" if again >= SAME else "goes on or says something else: read it", again, f"…{' '.join(had.split()[-10:])} || {' '.join(text(next_[1]).split()[:24])}"))
+        out.append((case["id"], kind, (next_[0] - line["to"]) / 1000, "goes on from the beginning of its sentence" if kind != "again" and from_its_sentence(had, text(next_[1])) else "the same again" if again >= SAME else "goes on or says something else: read it", again, f"…{' '.join(had.split()[-10:])} || {' '.join(text(next_[1]).split()[:24])}"))
     return out
 
 
@@ -139,6 +145,8 @@ def test():
         one, = look(folder)
     assert [(one[2], one[3].split(":")[0]) for one in told_] == [(2.0, "goes on or says something else"), (4.0, "the same again"), (None, "nothing more"), (0.0, "went on by itself"), (None, "no story under way")], told_
     assert one[3:] == ("read it", 0, "What should we call him? || Tom it is. And one night a boat came."), one
+    assert from_its_sentence("It was dark. The lamp turned, and the", "The lamp turned, and the beam went round.")
+    assert not from_its_sentence("It was dark. The lamp turned.", "The lamp turned.") and not from_its_sentence("It was dark. The lamp turned, and", "Then it slept.")
     assert heard("Ab cd ef", 3) == "Ab c"
     print("ok")
 
