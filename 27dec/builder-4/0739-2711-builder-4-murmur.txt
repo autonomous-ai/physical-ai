@@ -1,0 +1,56 @@
+ok  1 murmur  Yeah. Mm-hmm. Yeah, right.                           'no'
+BAD 1 murmur  Yeah.                                                'yes'
+ok  1 murmur  Yeah. Good. Yeah.                                    'no'
+BAD 1 murmur  Let me see.                                          'yes'
+BAD 1 murmur  I suppose. Yeah, yeah. No. Yeah.                     'yes'
+BAD 1 murmur  Two years, I think.                                  'yes'
+BAD 1 murmur  I'm not so sure.                                     'yes'
+BAD 1 murmur  Oh, right.                                           'yes'
+BAD 1 murmur  Yeah. Okay.                                          'yes'
+ok  1 murmur  Yeah, yeah. Uh-huh. Okay. Yeah, but that's from their side. Yeah. 'no'
+ok  1 murmur  I'll get it over to them. Three two four, and then the brand. 'no'
+BAD 1 murmur  No. Yeah.                                            'yes'
+ok  1 murmur  I could, yes, I could send it.                       'no'
+ok  1 murmur  Yeah. Mm-hmm.                                        'no'
+ok  1 murmur  Yeah, yeah. So, yeah.                                'no'
+ok  1 murmur  Yeah. Exactly.                                       'no'
+ok  1 murmur  Yeah. That's a silly plan.                           'no'
+ok  1 murmur  Without the lock, no. Okay, okay. We've got it.      'no'
+BAD 1 murmur  We don't, no.                                        'yes'
+ok  1 murmur  Right. Right. Then Thursday.                         'no'
+ok  2 murmur  Yeah. Mm-hmm. Yeah, right.                           'no'
+BAD 2 murmur  Yeah.                                                'yes'
+ok  2 murmur  Yeah. Good. Yeah.                                    'no'
+BAD 2 murmur  Let me see.                                          'yes'
+BAD 2 murmur  I suppose. Yeah, yeah. No. Yeah.                     'yes'
+BAD 2 murmur  Two years, I think.                                  'yes'
+BAD 2 murmur  I'm not so sure.                                     'yes'
+BAD 2 murmur  Oh, right.                                           'yes'
+BAD 2 murmur  Yeah. Okay.                                          'yes'
+ok  2 murmur  Yeah, yeah. Uh-huh. Okay. Yeah, but that's from their side. Yeah. 'no'
+ok  2 murmur  I'll get it over to them. Three two four, and then the brand. 'no'
+BAD 2 murmur  No. Yeah.                                            'yes'
+BAD 2 murmur  I could, yes, I could send it.                       'yes'
+ok  2 murmur  Yeah. Mm-hmm.                                        'no'
+BAD 2 murmur  Yeah, yeah. So, yeah.                                'yes'
+ok  2 murmur  Yeah. Exactly.                                       'no'
+ok  2 murmur  Yeah. That's a silly plan.                           'no'
+ok  2 murmur  Without the lock, no. Okay, okay. We've got it.      'no'
+BAD 2 murmur  We don't, no.                                        'yes'
+ok  2 murmur  Right. Right. Then Thursday.                         'no'
+
+| | round | right | bar |
+|---|---:|---:|---:|
+| friend | 1 | 0 of 0 | 18 |
+| friend | 2 | 0 of 0 | 18 |
+| person | 1 | 0 of 0 | 17 |
+| person | 2 | 0 of 0 | 17 |
+| call | 1 | 0 of 0 | 9 |
+| call | 2 | 0 of 0 | 9 |
+| murmur | 1 | 11 of 20 | 17 |
+| murmur | 2 | 9 of 20 | 17 |
+| known | 1 | 0 of 0 | 7 |
+| known | 2 | 0 of 0 | 7 |
+| half | 1 | 0 of 0 | none |
+| half | 2 | 0 of 0 | none |
+took 0.33 s in the middle, 0.81 nine in ten; calls 40 of 40
