@@ -1,0 +1,46 @@
+day files 11 reused line IDs 0
+1 5 1 corrected
+1 11 1 corrected
+1 16 2 corrected
+1 31 1 corrected
+run 1 {'ambiguous_overlap': 1, 'corrected': 4, 'no_distinct_swap': 25, 'unclear_final': 2}
+2 9 1 corrected
+2 19 1 corrected
+run 2 {'ambiguous_overlap': 2, 'corrected': 2, 'empty_or_withheld': 4, 'missing_or_ambiguous_ask': 3, 'no_distinct_swap': 44, 'no_line': 2, 'no_live': 1, 'unclear_final': 2}
+3 4 2 corrected
+3 7 1 corrected
+run 3 {'corrected': 2, 'no_distinct_swap': 5, 'unclear_final': 1}
+4 2 1 corrected
+run 4 {'ambiguous_overlap': 2, 'corrected': 1, 'empty_or_withheld': 2, 'no_distinct_swap': 9, 'no_line': 2, 'no_live': 1, 'unclear_final': 1}
+run 5 {'no_distinct_swap': 3}
+6 2 1 corrected
+6 6 1 corrected
+6 18 1 corrected
+6 25 1 corrected
+run 6 {'ambiguous_overlap': 1, 'corrected': 4, 'empty_or_withheld': 2, 'missing_or_ambiguous_ask': 3, 'no_distinct_swap': 36, 'no_line': 13, 'unclear_final': 1}
+7 13 1 corrected
+run 7 {'ambiguous_overlap': 1, 'corrected': 1, 'no_distinct_swap': 12, 'unclear_final': 10}
+run 8 {'ambiguous_overlap': 3, 'no_distinct_swap': 9}
+9 2 1 corrected
+run 9 {'ambiguous_overlap': 4, 'corrected': 1, 'no_distinct_swap': 7}
+run 10 {'no_distinct_swap': 5, 'unclear_final': 10}
+run 11 {'ambiguous_overlap': 4, 'empty_or_withheld': 4, 'no_distinct_swap': 5, 'no_line': 3, 'unclear_final': 20}
+run 12 {'ambiguous_overlap': 2, 'empty_or_withheld': 8, 'no_distinct_swap': 4, 'no_line': 8, 'unclear_final': 14}
+13 31 1 unmatched_input
+run 13 {'no_distinct_swap': 38, 'unclear_final': 9, 'unmatched_input': 1}
+14 7 1 corrected
+14 15 1 corrected
+14 31 1 corrected
+14 37 1 corrected
+run 14 {'corrected': 4, 'no_distinct_swap': 40, 'unclear_final': 4}
+run 15 {'no_distinct_swap': 66, 'no_line': 1, 'unclear_final': 11}
+run 16 {'no_distinct_swap': 37, 'unclear_final': 3}
+17 4 1 corrected
+17 15 1 corrected
+17 17 1 unmatched_input
+run 17 {'ambiguous_overlap': 1, 'corrected': 2, 'no_distinct_swap': 13, 'unclear_final': 3, 'unmatched_input': 1}
+18 7 1 corrected
+18 8 1 corrected
+18 9 1 corrected
+run 18 {'ambiguous_overlap': 1, 'corrected': 3, 'no_distinct_swap': 3, 'unclear_final': 5}
+all 562 {'ambiguous_overlap': 22, 'corrected': 24, 'empty_or_withheld': 20, 'missing_or_ambiguous_ask': 6, 'no_distinct_swap': 361, 'no_line': 29, 'no_live': 2, 'unclear_final': 96, 'unmatched_input': 2}
