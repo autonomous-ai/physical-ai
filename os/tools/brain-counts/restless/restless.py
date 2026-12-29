@@ -37,6 +37,7 @@ PARTS = set("nothing line step remark talk skill due word name moment owed answe
 
 STATE = {"open": re.compile(r'"conversation_open"\s*:\s*true'), "near": re.compile(r'"near"\s*:\s*true'), "seen": re.compile(r'"people_in_view"\s*:\s*[1-9]'),
          "someone": re.compile(r'"here"\s*:\s*\{[^{}]*"someone"\s*:\s*true')}
+STAND = re.compile(r'"posture"\s*:\s*\{[^{}]*"stand"\s*:\s*"([^"]+)"')
 SPOKE = re.compile(r'"spoke_ms_ago"\s*:\s*(\d+)')
 
 
@@ -64,7 +65,10 @@ def rows(file):
             if topic and topic[1] in TOPICS:
                 try:
                     if topic[1] == "world/state":
-                        yield int((AT.search(text[:200]) or AT.search(text[-200:]))[1]), topic[1], where(text)
+                        at, stand = int((AT.search(text[:200]) or AT.search(text[-200:]))[1]), STAND.search(text)
+                        yield at, topic[1], where(text)
+                        if stand:
+                            yield at, "stand", stand[1]
                         continue
                     row = json.loads(text)
                     yield int(row["at"]), topic[1], row["b"]
@@ -196,6 +200,21 @@ def by_start(found):
         yield ms, topic, body
 
 
+def stands(found, shown):
+    """{how it stood: (hours, the unasked moves that began in it)}, by `self.posture` of the world: one that lies folded is calm for another reason."""
+    seen = [(at, body) for at, topic, body in found if topic == "stand"]
+    hours, moves = collections.Counter(), collections.Counter()
+    for (at, stand), (after, _) in zip(seen, seen[1:]):
+        if after - at < 10_000:
+            hours[stand] += (after - at) / 3_600_000
+    times = [at for at, _ in seen]
+    for since, _, kind, who, _ in shown:
+        at = bisect.bisect_right(times, since) - 1
+        if kind == "moves" and who not in (PERSON, ANSWER, CALL) and at >= 0 and since - times[at] < 10_000:
+            moves[seen[at][1]] += 1
+    return {stand: (hours[stand], moves[stand]) for stand, _ in hours.most_common()}
+
+
 def clock(ms):
     return datetime.datetime.fromtimestamp(ms / 1000, ZONE).strftime("%H:%M")
 
@@ -252,6 +271,9 @@ def show(name, found, begin, end, known):
     rate = {kind: sum(one[2] == kind for one in unasked) / hours for kind in BARS}
     fro, most = sum(one for _, one in turns), max(moves.values(), default=0)
     print("\n- **Unasked, an hour:** " + " · ".join(f"{kind} {rate[kind]:.1f} (bar {bar}{'' if rate[kind] <= bar else ', missed'})" for kind, bar in BARS.items()))
+    stood = stands(found, shown)
+    if stood:
+        print("- **How it stood:** " + " · ".join(f"{stand} {60 * its:.0f} min, {n / its:.0f} unasked moves an hour" for stand, (its, n) in stood.items() if its))
     print(f"- **Still minutes:** {sum(still)} of {len(still)} (bar 3 of 4{'' if sum(still) * 4 >= len(still) * 3 else ', missed'}), the longest stretch {longest} min")
     print(f"- **Most unasked moves in one minute:** {most} (bar 3{'' if most <= 3 else ', missed'}), minutes over 3: {sum(n > 3 for n in moves.values())}. "
           "The worst five: " + (", ".join(f"{clock(minute * MINUTE)} {n}" for minute, n in moves.most_common(5)) or "none"))
@@ -287,6 +309,9 @@ def test():
     assert (shape("3fa9-remark-17"), shape("skill:annas_dance-4"), shape(None)) == ("#-remark-#", "skill-…-…-#", "nothing")
     said = [(0, *told("a-1", "started", kind="speech", cause="remark-3")), (1, *told("a-1", "done", kind="speech", cause="remark-3")), (2, *told("a-2", "done", kind="speech", cause="x-line-4"))]
     assert unknown_lines(said) == {("…-#", "remark-#", "nobody"): 1}, unknown_lines(said)
+    lies = [(at * 1_000, "stand", "folded" if at >= 60 else "standing") for at in range(121)]
+    assert {stand: (round(60 * its), n) for stand, (its, n) in stands(lies, [(5_000, 0, "moves", "thought", ""), (6_000, 0, "moves", CALL, ""), (70_000, 0, "moves", "thought", "")]).items()} == {"standing": (1, 1), "folded": (1, 1)}
+    assert STAND.search('{"self": {"posture": {"share": 0, "stand": "folded", "asked": null}}}')[1] == "folded"
     # It looks up at two calls: one was for it when the line was over, one wasn't.
     verdict = lambda line, open_, settled: ("call/verdict", {"line": line, "called": {"open": open_}, "settled": settled})
     calls = [(0, *verdict("l-1", True, False)), (300, *told("n-1", "started", what="move.called")), (4_000, *verdict("l-1", True, True)), (9_000, *verdict("l-2", True, False)),
@@ -329,7 +354,7 @@ def main():
     found = sorted((row for file in files for row in rows(file) if ms(given.begin) <= row[0] < ms(given.to)), key=lambda row: row[0])
     if not found:
         sys.exit("none of the topics in that time")
-    print("messages: " + ", ".join(f"{topic} {n}" for topic, n in collections.Counter(row[1] for row in found).most_common()))
+    print("messages: " + ", ".join(f"{topic} {n}" for topic, n in collections.Counter(row[1] for row in found if row[1] != "stand").most_common()))
     edges, known = [given.begin, *sorted(given.at), given.to], ours()
     for begin, end in zip(edges, edges[1:]):
         # No longer than the record: an hour nobody recorded isn't a still one.
