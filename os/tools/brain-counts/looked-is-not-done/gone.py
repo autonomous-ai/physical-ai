@@ -134,11 +134,11 @@ def test():
         last, its = 418, rows[-1]["events"]
         for n in (*undone, *quiet_due):
             fell = {"told": [{"id": n, "delivery": 1}]} if n in only_told else {"oldest": {"id": n, "delivery": 1}}
-            its += [{"at": (last + 100) * 1000 + again, "t": "schedule/due", "b": {"store_id": "a", **fell}} for again in (0, 500)]
+            its += [{"at": (n * 40 + 184 if n in undone else last + 100) * 1000 + again, "t": "schedule/due", "b": {"store_id": "a", **fell}} for again in (0, 500)]
         its += [{"at": (last + 186) * 1000, "t": "voice/line", "b": {"text": "Your three minutes are up."}}] * alert
         its += [{"at": (last + s) * 1000, "t": "schedule/due", "b": {"store_id": "a", "pending": 0}} for s in range(3, tail + 1, 3)]
         for s in range(3, tail + 1, 3):
-            its.append({"at": (last + s) * 1000, "t": "schedule/next", "b": {"more": more, "items": [{"id": one, "kind": "timer"} for one in sorted(there) if one not in undone or s < 100]}})
+            its.append({"at": (last + s) * 1000, "t": "schedule/next", "b": {"more": more, "items": [{"id": one, "kind": "timer"} for one in sorted(there) if one not in undone or last + s < one * 40 + 184]}})
         if last_due:
             newest = max(one["at"] for one in its if one["t"] == "schedule/due")
             rows = [{**row, "events": [one for one in row["events"] if one["t"] != "schedule/due" or one["at"] == newest]} for row in rows]
