@@ -644,8 +644,9 @@ impl Call {
             }
             Question::Finished(at) => {
                 // In a line that calls the lamp, what was asked before they spoke on says whose the words until then were.
-                let own = |own: &Own| own.is_asked() && own.until_us == at;
-                let own = line.calls() && line.own.iter().any(own);
+                // Once others follow, what is asked of theirs is asked to the end, whatever made the line the lamp's.
+                let own = |own: &Own| own.asked || own.open && line.calls();
+                let own = (line.own.iter()).any(|one| one.until_us == at && own(one));
                 (of_its_words(at) || own) && !line.heard && line.ended_us.is_none()
             }
             // One that was asked before the sound called is about the words before it, and is let go ([`Self::take`]), as is one that a
@@ -1069,8 +1070,9 @@ impl Call {
                 true => until_us,
                 false => line.pause.as_ref()?.until_us,
             };
-            // Said once. What more is said in the line is judged as ever.
+            // Said once. If the line is still open after that, it is judged as ever.
             line.own.clear();
+            to_ask_at(&mut self.pauses, &line.id);
             return Some(CallPause {
                 theirs: None,
                 to_others: None,
