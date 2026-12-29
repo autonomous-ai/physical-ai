@@ -1,0 +1,78 @@
+"""python3 -B -I test_until_the_find.py"""
+import contextlib, importlib.util, io, json, os, sys, tempfile, unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def load(name, file):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(HERE, file))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+U, D = load("find", "until_the_find.py"), load("day", "test_voice_among_people.py")
+
+
+def day(*before, find=14, build=lambda day: None, tells="found-9"):
+    """They ask from 5 to 8 s. It sounds in each of `before`, and tells what it found from `find` on."""
+    day = D.Day()
+    day.somebody("ask", 5, 8, lamp=True)
+    day.tell(8.5, "talk/state", looking=[{"line": "ask", "since_us": int(8.4 * D.S), "what": ["secret"]}])
+    day.tell(12, "talk/state", looking=[{"line": "ask", "since_us": int(8.4 * D.S), "what": ["secret"], **({"ask": tells} if tells else {})}])
+    for n, (since, to) in enumerate(before):
+        day.lamp(f"b{n}", since, to, "secret look")
+    if find:
+        day.lamp("find", find, find + 2, "secret find")
+        for row in day.rows:
+            for key in ("of", "id"):
+                if row["b"].get(key) == "d-find-s1":
+                    row["b"][key] = "found-9-p1-s1"
+    build(day)
+    return [(row["at"], row["t"], row["b"]) for row in day.rows]
+
+
+class Find(unittest.TestCase):
+    def one(self, *before, **more):
+        (one,) = U.looks(day(*before, **more))
+        return U.kind(one), *(one[name] and round(one[name], 1) for name in ("first", "hole", "before", "find"))
+
+    def test_its_silences(self):
+        self.assertEqual(self.one((9, 12)), ("right", 1.0, 2.0, 2.0, 6.0))
+        self.assertEqual(self.one((9, 10)), ("over 3 s", 1.0, 4.0, 4.0, 6.0))
+        # The hole lies inside "Let me check the … weather", and the find comes right behind.
+        self.assertEqual(self.one((9, 9.4), (13, 13.5)), ("over 3 s", 1.0, 3.6, 0.5, 6.0))
+        # It goes from the one into the other with no break.
+        self.assertEqual(self.one((9, 14)), ("right", 1.0, 0.0, 0.0, 6.0))
+
+    def test_nothing_before_and_nothing_heard(self):
+        self.assertEqual(self.one(), ("said nothing before", None, 6.0, 6.0, 6.0))
+        self.assertEqual(self.one((9, 10), find=None)[0], "never heard")
+        # Its ask was never told: known by its kind of id.
+        self.assertEqual(self.one((9, 12), tells=None)[0], "right")
+        # What it says later is no find, if the bus doesn't tell that ask as one.
+        self.assertEqual(self.one((9, 10), tells="found-1")[0], "never heard")
+
+    def test_somebody_speaks_in_it(self):
+        self.assertEqual(self.one((9, 10), build=lambda day: day.somebody("other", 11, 12))[0], "somebody spoke in it")
+        self.assertEqual(self.one((9, 10), build=lambda day: day.somebody("noise", 11, 12, words=False))[0], "over 3 s")
+        # Over its words, not in the silence.
+        self.assertEqual(self.one((9, 10), build=lambda day: day.somebody("other", 9.2, 9.8))[0], "over 3 s")
+
+    def test_it_prints_no_word_and_wants_the_topic(self):
+        def printed(rows):
+            with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as out:
+                with open(os.path.join(folder, "bus.jsonl"), "w") as file:
+                    file.writelines(json.dumps({"t": topic, "at": at, "b": body}) + "\n" for at, topic, body in sorted(rows, key=lambda row: row[0]))
+                sys.argv = ["until_the_find.py", folder]
+                U.main()
+            return out.getvalue()
+        out = printed(day((9, 10)))
+        self.assertNotIn("secret", out)
+        self.assertIn("looks on the web: 1; over 3 s 1", out)
+        with self.assertRaises(SystemExit):
+            printed([row for row in day((9, 10)) if row[1] != "talk/state"])
+
+
+if __name__ == "__main__":
+    unittest.main()
