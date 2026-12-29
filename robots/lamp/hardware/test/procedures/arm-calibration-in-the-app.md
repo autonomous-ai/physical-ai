@@ -132,6 +132,8 @@ counts of its folded place, one of shoulder and elbow reads a quarter turn off
 On a real lamp with Hardware V2, with the shoulder's zero set wrong on purpose:
 the quick repair once and the calibration twice. Each time the shoulder read its
 factory number again, and the lamp then raised its arm by itself. Its spoken
-sentences came from recordings there. They have not been tried yet through
-lampOS's own voice, for which the script asks the say service
-(`/run/pai-say/say.sock`).
+sentences came from recordings there. Through lampOS's own voice, one sentence has
+been tried as the script sends it (the say service, `/run/lampos-say/say.sock`, build
+21233): taken, and spoken in the lamp's voice. A customer has done the quick repair on
+their own lamp, on build 28786. The rule that a joint is done only at the end of its
+way has run on simulated servos only.
