@@ -1,0 +1,15 @@
+# 1
+| against | wait until | the same questions | before, the middle | after | each against itself, the middle | 95 of 100 | quicker, slower | so |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| t1229d-pm-evening | the words | 32 of 32 | 0.40 s | 0.21 | -0.19 | -0.29 to -0.07 | 29, 3 | **quicker** |
+| t1229d-pm-evening | it is over | 32 of 32 | 0.60 s | 0.44 | -0.23 | -0.28 to -0.12 | 24, 8 | **quicker** |
+
+# 2
+| against | wait until | the same questions | before, the middle | after | each against itself, the middle | 95 of 100 | quicker, slower | so |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| t1229b-pm-evening | the words | 32 of 32 | 0.31 s | 0.26 | -0.03 | -0.06 to +0.03 | 18, 14 | **chance** |
+| t1229b-pm-evening | it is over | 32 of 32 | 0.61 s | 0.55 | -0.12 | -0.27 to +0.15 | 18, 14 | **chance** |
+| t1229c-pm-evening | the words | 32 of 32 | 0.31 s | 0.40 | +0.06 | -0.00 to +0.13 | 12, 20 | **chance** |
+| t1229c-pm-evening | it is over | 32 of 32 | 0.61 s | 0.60 | +0.00 | -0.16 to +0.22 | 16, 16 | **chance** |
+| t1229d-pm-evening | the words | 32 of 32 | 0.31 s | 0.21 | -0.08 | -0.16 to -0.06 | 29, 3 | **quicker** |
+| t1229d-pm-evening | it is over | 32 of 32 | 0.61 s | 0.44 | -0.14 | -0.26 to -0.03 | 22, 10 | **quicker** |
