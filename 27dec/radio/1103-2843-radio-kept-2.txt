@@ -1,0 +1,32 @@
+2582 moments, 164 wishes on the bus, 21 of them asks again, turned down as others talked or on a call 74
+08:59:17 kept for    3 s, 1 after each other · turned down in a silence of 2 s at the longest, then came 1 s · its voice was asked again
+09:27:20 kept for    0 s, 1 after each other · turned down in a silence of 0 s at the longest, then came 0 s · let go, you have spoken since)
+09:29:31 kept for    3 s, 1 after each other · turned down in a silence of 0 s at the longest, then came 0 s · its voice was asked again
+09:29:41 kept for    6 s, 1 after each other · turned down in a silence of 4 s at the longest, then came 6 s · its voice was asked again
+09:29:57 kept for    0 s, 1 after each other · turned down in a silence of 8 s at the longest, then came 0 s · its voice was asked again
+09:30:15 kept for   40 s, 1 after each other · turned down in a silence of 13 s at the longest, then came 16 s · let go, they spoke to you)
+09:31:11 kept for   13 s, 3 after each other · turned down in a silence of 1 s at the longest, then came 2 s · its voice was asked again
+09:31:31 kept for    3 s, 1 after each other · turned down in a silence of 1 s at the longest, then came 2 s · let go, they spoke to you)
+09:31:48 kept for   30 s, 3 after each other · turned down in a silence of 4 s at the longest, then came 5 s · let go, they spoke to you)
+09:35:10 kept for    8 s, 1 after each other · turned down in a silence of 11 s at the longest, then came 2 s · let go, they went before there was room for it)
+
+10 keepings: its voice was asked again 5 · let go, they spoke to you) 3 · let go, you have spoken since) 1 · let go, they went before there was room for it) 1
+ended without its voice being asked again 5, of these held back by the measure 0; more than one remark in a keeping 2
+it isn't the measure
+
+Its voice asked again:
+08:59:21 after 0 s of silence: others_are_talking, 1.7 s later
+09:29:37 after 2 s of silence: others_are_talking, 1.8 s later
+09:29:49 after 4 s of silence: others_are_talking, 1.6 s later
+09:29:52 after 6 s of silence: others_are_talking, 1.5 s later
+09:29:55 after 9 s of silence: others_are_talking, 2.0 s later
+09:30:24 after 16 s of silence: others_are_talking, 1.5 s later
+09:30:34 after 0 s of silence: others_are_talking, 1.2 s later
+09:31:07 after 3 s of silence: others_are_talking, 1.4 s later
+09:31:14 after 0 s of silence: others_are_talking, 1.8 s later
+09:31:24 after 0 s of silence: others_are_talking, 1.9 s later
+09:33:44 after 2 s of silence: others_are_talking, 1.7 s later
+09:33:46 after 6 s of silence: said, 8.6 s later
+09:35:05 after 7 s of silence: others_are_talking, 1.7 s later
+09:35:07 after 9 s of silence: others_are_talking, 1.5 s later
+14: others_are_talking 13 · said 1
