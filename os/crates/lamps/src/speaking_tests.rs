@@ -295,3 +295,31 @@ fn a_stop_holds_for_one_that_a_lost_message_had_let_go() {
     own.stop(2_000, now);
     assert_eq!(own.played("say-1", now + SECOND), None);
 }
+
+/// Many answers a lost message let go, none of whose ends ever came, must not push the one just stopped out of what is kept.
+#[test]
+fn what_was_just_stopped_stays_stopped_past_many_let_go() {
+    let mut own = Speaking::default();
+    let now = Instant::now();
+    for i in 0..16u64 {
+        own.says(&format!("old-{i}"), i, now);
+    }
+    own.lost(now);
+    own.says("a-new", 100, now);
+    own.stop(200, now);
+    assert_eq!(own.says("a-new", 300, now), None);
+    assert!(!own.under_way("a-new"));
+}
+
+/// Of those let go, the one that began first is dropped, not the first by name.
+#[test]
+fn the_oldest_let_go_is_dropped_first() {
+    let mut own = Speaking::default();
+    let now = Instant::now();
+    for i in 0..17u64 {
+        own.says(&format!("say-{}", 9 + i), i, now);
+    }
+    own.lost(now);
+    assert_eq!(own.played("say-9", now), None, "began first");
+    assert!(own.played("say-10", now).is_some());
+}

@@ -114,7 +114,11 @@ impl Speaking {
     pub fn lost(&mut self, now: Instant) -> Option<Say> {
         self.let_go.append(&mut self.asks);
         while self.let_go.len() > MOST_STOPPED {
-            self.let_go.pop_first();
+            let first = self.let_go.iter().min_by_key(|(_, began)| **began);
+            let Some(first) = first.map(|(of, _)| of.clone()) else {
+                break;
+            };
+            self.let_go.remove(&first);
         }
         self.tick(now)
     }
@@ -128,7 +132,8 @@ impl Speaking {
     ///
     /// It ends what began before they said it, on the gate's clock, and nothing that began after.
     pub fn stop(&mut self, said_us: u64, now: Instant) -> Option<Say> {
-        for asks in [&mut self.asks, &mut self.let_go] {
+        // Those under way last: the oldest kept are the first to be dropped.
+        for asks in [&mut self.let_go, &mut self.asks] {
             asks.retain(|of, began| {
                 let stopped = *began <= said_us;
                 if stopped {
