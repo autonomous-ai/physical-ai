@@ -640,6 +640,7 @@ fn awake() -> View {
 fn beside() -> View {
     View {
         faced: true,
+        conversation_open: true,
         ..awake()
     }
 }
@@ -11189,7 +11190,46 @@ async fn in_its_own_time_it_is_asked_what_it_wants_to_do_when_something_is_new()
     );
 }
 
-/// With somebody there nothing is different: it is asked every time. So it is once they turn to it, by that alone.
+/// Somebody works at its desk with their face its way, and says nothing to it: it is asked once, as they turn to it, once as they come near
+/// and once as they sit back, however often each comes again while they are there, and anew when they come another time. What happens asks
+/// as ever. It is told all the while that somebody is turned to it, as that is so. At each thought it made 115 moves an hour (#13122).
+#[tokio::test]
+async fn whoever_stays_at_its_desk_is_new_once() {
+    let sits = |visit: &str, facing: bool, near: bool| {
+        let world = json!({"people": [{"track": "t-1", "visit": {"id": visit}, "facing": facing, "near": near, "turned": "away"}]});
+        let view = View {
+            faced: facing,
+            world,
+            ..awake()
+        };
+        (Fresh::default(), view)
+    };
+    let first = "visit-1-t-1";
+    let moments = [
+        (sits(first, true, false), true),
+        (sits(first, true, false), false),
+        (sits(first, false, false), false),
+        (sits(first, true, false), false),
+        (sits(first, true, true), true),
+        (sits(first, true, false), true),
+        (sits(first, false, true), false),
+        (sits(first, true, false), false),
+        ((new(), sits(first, true, false).1), true),
+        (sits(first, true, true), false),
+        (sits("visit-9-t-1", true, false), true),
+        (sits("visit-9-t-1", true, false), false),
+    ];
+    let (_, told, _) = restless(&moments.clone().map(|(moment, _)| moment)).await;
+    assert_eq!(told.len(), moments.len());
+    for (n, (told, ((_, view), asked))) in told.iter().zip(&moments).enumerate() {
+        assert_eq!(!told.contains(crate::weigh::WEIGHED), *asked, "{n}: {told}");
+        assert_eq!(told.contains(crate::weigh::NEW), *asked, "{n}");
+        let with = told.contains("Somebody is turned to you or talking with you now.");
+        assert_eq!(with, view.faced, "{n}");
+    }
+}
+
+/// With somebody in a talk with it nothing is different: it is asked every time.
 #[tokio::test]
 async fn with_somebody_there_it_is_asked_every_time() {
     let there = || (Fresh::default(), beside());
