@@ -559,7 +559,7 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
 | A request on the chat door | whole within 5 s, head at most 16 KiB, body at most 256 KiB |
 
 Each line's journal line says how it ended, when its first words went and when it ended, in ms. Where it had no word it
-says whether the model chose to stay quiet (`quiet was chosen`) or wrote nothing (`no word came`). It
+says whether the model chose to stay quiet (`quiet was chosen`) or wrote no word (`no word came`). It
 then gives each ask of the model: when it was asked, when its first words came (or its acts, when it said
 none before them) and when it was done, all counted from when the line came. The acts are asked once an
 ask is done, so a slow answer says whether the time went before the first ask, in the model, or in the

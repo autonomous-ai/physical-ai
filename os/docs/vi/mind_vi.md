@@ -382,7 +382,7 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
 
 Dòng nhật ký của mỗi câu cho biết nó kết thúc thế nào, lời đầu đi lúc nào và kết thúc lúc nào, tính
 bằng ms. Nếu câu trả lời không có lời nào, dòng đó cho biết mô hình đã chọn im lặng (`quiet was chosen`)
-hay không viết gì cả (`no word came`).
+hay không viết lời nào (`no word came`).
 
 ## Mô hình
 
