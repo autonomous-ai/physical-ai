@@ -87,19 +87,21 @@ def with_words(found):
 
 
 def lasted(found, chances):
-    """For how many ms after each chance nobody began to say words. None where nobody did before the record ends."""
-    begun, worded = {}, set()
+    """For how many ms after each chance nobody said words: nought where somebody was in the middle of some. None where nobody did before the record ends."""
+    begun, over, worded = {}, {}, set()
     for at, topic, body in found:
         if topic == "hearing/line":
             line = body.get("line")
             its = at - ((body.get("sound") or {}).get("for_ms") or 0) if body.get("final") else at
             begun[line] = min(begun.get(line, its), its)
+            if body.get("final"):
+                over.setdefault(line, at)
             if body.get("words"):
                 worded.add(line)
         elif topic == "call/verdict" and body.get("settled") and body.get("said_to") in ("nobody", "own"):
             begun.pop(body.get("line"), None)
-    begins = sorted(at for line, at in begun.items() if line in worded)
-    return [next((begins[n] - one["room"] for n in [bisect.bisect_right(begins, one["room"])] if n < len(begins)), None) for one in chances]
+    spans = [(at, over.get(line, at)) for line, at in begun.items() if line in worded]
+    return [min((max(0, begin - one["room"]) for begin, end in spans if end > one["room"]), default=None) for one in chances]
 
 
 def matters(found, by_words=False):
@@ -265,7 +267,7 @@ def tell(found):
         print(f"| **one of the first three: perhaps no silence** | {' | '.join(map(str, result['unread']))} |")
         print(f"| none of these | {' | '.join(str(sum(not signs for signs in its)) for its in columns)} |")
         rooms = [lasted(found, its) for its in (a, c)]
-        print(f"\n| after the chance nobody began to say words for | a, of {len(a)} | c, of {len(c)} |\n|---|---:|---:|")
+        print(f"\n| after the chance nobody said words for | a, of {len(a)} | c, of {len(c)} |\n|---|---:|---:|")
         for name, low, high in (("under 3 s", 0, 3_000), ("3 to 5 s", 3_000, 5_000), ("5 to 10 s", 5_000, 10_000), ("10 s and more", 10_000, float("inf"))):
             print(f"| {name} | {' | '.join(str(sum(low <= (float('inf') if ms is None else ms) < high or ms is None and high == float('inf') for ms in its)) for its in rooms)} |")
     else:
@@ -380,6 +382,7 @@ def test():
     # A chance at 30 s: the next words begin 4 s after it, told as over 6 s after; a line without words, one of the lamp's own and one from before are none; and nobody at all.
     talk = [*world(0, 30_000, **each), *world(30_000, 95_000), ask(29_000, "a", "whose umbrella"), held(29_100, "a", "others_are_talking")]
     for more, want in (([line(36_000, words="x", sound={"for_ms": 2_000})], 4_000), ([line(33_000), line(36_000, words="x")], 6_000), ([line(33_000, words="x"), (33_500, "call/verdict", {"line": "l-33000", "settled": True, "said_to": "own"})], None),
+                       ([line(33_600, words="x", sound={"for_ms": 4_000})], 0), ([line(33_600, words="x", sound={"for_ms": 4_000}), line(61_000, words="y", sound={"for_ms": 1_000})], 0), ([line(31_400, words="x", sound={"for_ms": 1_000})], 400),
                        ([line(20_000, words="x")], None), ([(34_000, "hearing/line", {"line": "l-36000", "words": "x"}), line(36_000, words="x y")], 4_000)):
         its = order(talk + more)
         assert lasted(its, matters(its)) == [want], (more, want)
