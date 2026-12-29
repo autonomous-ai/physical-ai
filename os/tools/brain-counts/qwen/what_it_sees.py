@@ -34,8 +34,12 @@ TEN_MIN = 600_000
 
 
 def field(text, name):
-    found = re.search(rf"^{name}: *(.*)$", text, re.M)
-    return found[1].strip() if found else ""
+    """What a record says under a label, read as the program reads it (`record.rs`, `labelled`): a bullet, a number, bold and capitals are no other label. Before 29 Dec, 23:00, such a thought was left out as one with too few words."""
+    for line in text.splitlines():
+        label, colon, rest = re.sub(r"^[.)]*", "", line.strip().lstrip("-*#0123456789")).strip().partition(":")
+        if colon and re.sub(r"[_-]", " ", label.strip().strip("*").lower()) == name:
+            return rest.strip().strip("*").strip()
+    return ""
 
 
 def somebody(words):
@@ -165,6 +169,9 @@ def test():
     with contextlib.redirect_stdout(out):
         tell(left, again, took)
     assert "**new: 2 of 3, 67 of 100**" in out.getvalue(), out.getvalue()
+    for text in ("thought: a red cup", "Thought: a red cup", "**thought:** a red cup", "- thought: a red cup", "**Thought: a red cup**", "6. thought: a red cup", "seeing: x\nTHOUGHT : a red cup"):
+        assert field(text, "thought") == "a red cup", (text, field(text, "thought"))
+    assert field("The people: one", "the people") == "one" and field("a thought: x", "thought") == field("actions: none", "thought") == ""
     # Refused and failed answers are no thoughts, whatever their text; one that's whole is, however it writes its heads.
     for ended, text, many in (("refused", "thought: a wholly other idea\nactions: none", 3), ("failed", "", 3), ("whole", "thought: a wholly other idea\nActions: none", 4)):
         more = [{**row, "id": "s-9", "at_ms": 20_000} for row in rows[-3:]]
