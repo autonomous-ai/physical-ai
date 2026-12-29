@@ -488,6 +488,17 @@ pub(super) fn said_from(line: &HearingLine, now_us: u64) -> (u64, u64) {
     (line.start_us, until_us)
 }
 
+/// From when another lamp's voice counts for a line said from `from_us`: from its name's sound where that was heard before
+/// it, as a sleeping lamp's line may begin after its name was said.
+fn since_its_name(from_us: u64, start_us: u64, sounds: &Sounds) -> u64 {
+    match sounds.name {
+        Some((offset_ms, _)) if offset_ms < 0 => {
+            from_us.min(start_us.saturating_sub(offset_ms.unsigned_abs() * 1_000))
+        }
+        _ => from_us,
+    }
+}
+
 /// `line`, over, as the judge is told it, whether it is asked about it or not.
 fn as_judged(bus: &Bus, line: &HearingLine, own: &Saying, now_us: u64) -> Option<String> {
     let (line, world) = (as_seen(bus, line.clone()), room_now(bus)?);
@@ -559,7 +570,10 @@ impl Asking {
                 ended_us.unwrap_or(now_us),
             ),
             saying: beside.saying,
-            others: beside.own.others.for_the_judge(from_us, spoke_us),
+            others: (beside.own.others).for_the_judge(
+                since_its_name(from_us, line.start_us, &beside.sounds),
+                spoke_us,
+            ),
             asking: beside.asking,
             waits: for_me::waits(line, now_us, &world, so_far.as_deref()),
             so_far,
@@ -1249,7 +1263,8 @@ pub fn serve(
                         let mut heard = Heard::of(&seen, now_us, &world)?;
                         let (from, to) = said_from(&seen, now_us);
                         heard.saying = own.between(from, to);
-                        heard.others = own.others.meanwhile(from, to);
+                        heard.others = (own.others)
+                            .meanwhile(since_its_name(from, seen.start_us, &sounds), to);
                         heard.sounds = sounds;
                         // As it was asked at the pause, or what was said there counts for nothing.
                         let so_far = own.so_far(world.happened.as_ref(), now_us, seen.start_us);
@@ -1517,10 +1532,12 @@ pub fn serve(
         for line in call.so_far_to_ask() {
             let line = as_seen(bus, line);
             let (from_us, until_us) = said_from(&line, now_us);
+            let sounds = call.sounds(&line.line);
+            let others_from = since_its_name(from_us, line.start_us, &sounds);
             let told_with = (
-                call.sounds(&line.line),
+                sounds,
                 own.between(from_us, until_us),
-                own.others.for_the_judge(from_us, until_us),
+                own.others.for_the_judge(others_from, until_us),
             );
             let asked = asking
                 .is_some_and(|asking| asking.ask_so_far(bus, &line, now_us, &questions, told_with));

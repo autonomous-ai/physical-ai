@@ -2161,10 +2161,18 @@ impl Call {
             (self.others_name.iter())
                 .any(|&(from, to)| from <= to_us && to.is_none_or(|to| to >= from_us))
         };
+        // Where the name's sound was heard says when it was said better than the line does: a sleeping lamp's line may begin
+        // after it.
+        let heard = self.best_hearing(line);
+        let in_anothers = heard.is_some_and(|(at, _)| by_another(at, at));
         self.has_the_name(line)
-            && ((line.opening.names && !by_another(line.start_us, until_us))
-                || (self.best_hearing(line))
-                    .is_some_and(|(at, score)| sure_of_it(line, score) && !by_another(at, at)))
+            && ((line.opening.names && !in_anothers && !by_another(line.start_us, until_us))
+                || heard.is_some_and(|(at, score)| sure_of_it(line, score) && !by_another(at, at)))
+    }
+
+    /// Whether a line begun after `line` has called the lamp.
+    fn called_since(&self, line: &Line) -> bool {
+        (self.lines.iter()).any(|later| later.start_us > line.start_us && later.calls())
     }
 
     /// Whether it has the name in it, whoever said it.
@@ -2204,8 +2212,12 @@ impl Call {
             Some(CalledWhy::Name)
         } else if line.better_comes {
             return None;
-        } else if line.answer == Some(Answer::NobodyKnows) && self.has_the_name(line) {
-            // Another lamp's time, and nobody to say whom it was for: a person may have called just then, so it wakes.
+        } else if line.answer == Some(Answer::NobodyKnows)
+            && self.has_the_name(line)
+            && !self.called_since(line)
+        {
+            // Another lamp's time, and nobody to say whom it was for: a person may have called just then, so it wakes. Not where
+            // a later line has called it meanwhile: they did, and are being answered.
             Some(CalledWhy::Name)
         } else if let Some(answer) = line.answer {
             matches!(answer, Answer::ForTheLamp | Answer::ByName).then_some(CalledWhy::ForMe)
