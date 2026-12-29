@@ -59,7 +59,7 @@ ahead of the lamp's clock has no minute shown. Kept facts have no such
 label. The automatic lookup before a line or remark stays unchanged.
 Asked for by days alone, and with more than two things in them, the answer also says what it is for (`to_tell`): who
 asks what the two of them talked about hears the two things that mattered most, and is asked whether to go on. Who wants
-all of it, or one thing, gets that. What came of a `recall` is told again with the last exchange at the line right after
+all of it, or one thing, gets that. What came of a `recall` is told again with the last exchange (`as_talk`, with how long ago it was: asked "What time is it?" again, the talk said "Ten past three" for twelve minutes) at the line right after
 it, so a yes has the rest to go on with. What came of one person's memory is told so to them
 alone. Where nobody can tell who says the line, or it is somebody else, that is said in its place, and it goes along to
 the line after that one: they look at the lamp, say it again, and it is still there.
