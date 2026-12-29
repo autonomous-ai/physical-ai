@@ -2,7 +2,7 @@
 """They said "that's too loud now", and nothing was called. One small question of its own behind the answer: what do they want of its voice or its light?
 
     wants.py --dry
-    wants.py [--rounds 2]     # 150 short answers, thinking low, with LOOK_READ_URL, LOOK_READ_KEY and TALK as `count.py`
+    wants.py [--rounds 2]     # 300 short answers, thinking low, with LOOK_READ_URL, LOOK_READ_KEY and TALK as `count.py`
 
 What was counted on 29 December and doesn't do: the look back as it is, 15 of 32 on new lines (`both_in_a_row.py`); a sentence more in it, 14; the function's text allowing a complaint, 8 of 36 for 10
 (`complains.py`). Each of them leaves it to the talk, with fifty functions before it, to see that a complaint is about itself. The mind asks one question of the kind already where they turn a skill off
@@ -10,12 +10,17 @@ What was counted on 29 December and doesn't do: the look back as it is, 15 of 32
 
 Asked only where the answer set nothing. `wants`: eighteen that complain or allow, with an answer that says sorry, promises, asks "is this better?" or only chats, and eleven of `both_in_a_row.py`.
 `nothing`: they speak of something else, like it as it is, only ask, or the lamp has offered it and waits for their word.
-Bars, fixed before any call, of 58 and 92: the right word in 53 · a word that would change something in at most 2. Both held: then the mind asks it, and what is asked for goes the way of any setting. None
+Run at 7:53, `first`, one round of answers too short: 35 of 58, 0 of 92, and 31 of the 150 with none of the words. So now with room to think, as on the lamp, and beside it
+- `plain`  the same, told that the lamp changed nothing whatever it answered, and that asking how it is now is no offer
+Bars, fixed before any call, the same for either, of 58 and 92: the right word in 53 · a word that would change something in at most 2. Both held: then the mind asks it, and what is asked for goes the way of any setting. None
 of the lines is in `settings20`, which plays on the lamp this evening."""
 import argparse
 import concurrent.futures
 import json
+import os
 import re
+import time
+import urllib.request
 
 import count
 
@@ -30,6 +35,9 @@ What do they want changed about the lamp itself, now?
 louder, quieter, faster, slower, brighter or dimmer: they ask for it, allow it, or say that the lamp's own voice, speed or light isn't right for them as it is, whatever the lamp answered.
 nothing: they speak of somebody or something else, only ask or tell something, or like it as it is; or the lamp has asked them whether it should, or which of the two, and they haven't said yet.
 Answer with one of these words: louder, quieter, faster, slower, brighter, dimmer, nothing."""
+STANDS, OFFERS = "So far nothing about its voice or its light has been changed.", "or the lamp has asked them whether it should, or which of the two, and they haven't said yet."
+FORMS = {"first": QUESTION, "plain": QUESTION.replace(STANDS, "Whatever it answered, it has changed nothing about its voice or its light so far.").replace(
+    OFFERS, "or the lamp has offered to change it, or asked which of the two, and waits for their word. Asking how it is now, as if it were changed, is no offer.")}
 WANTS = (("You're so loud.", "Oh, sorry! Is this better?", "quieter"), ("Ow, my ears.", "Oh no! Was that me? Sorry.", "quieter"), ("The whole house can hear you.", "Oops. I'll keep it down.", "quieter"),
          ("That's louder than it needs to be.", "Okay, softer then.", "quieter"), ("My daughter's asleep next door, so not at that volume.", "Oh, okay. I'll keep my voice down.", "quieter"), ("You're almost whispering.", "Am I? I didn't mean to.", "louder"),
          ("I didn't catch a word of that, you're so quiet.", "Oh, sorry! I'll speak up. Seven minutes for soft ones.", "louder"), ("I'm getting old, I need you a bit louder than that.", "Of course. Can you hear me now?", "louder"),
@@ -51,6 +59,17 @@ NOTHING = (("The neighbours were so loud last night.", "Oh no. Did you sleep at 
            ("Is it better to run in the morning?", "Some say so. Do you like mornings?"), ("My sister speaks so fast.", "Ha! Does she slow down when you ask?"), ("The sun is so bright today.", "Then it's a day for a walk."), ("Turn the television down, would you?", "I can't reach it, sorry."), ("How bright are you just now?", "At three of five."))
 
 
+def ask_model(text, spent):
+    """As the lamp asks a small question: thinking low, with room for it. `count.ask_model` gives no room, and at 7:53 31 of 150 came back without one of the words."""
+    body = {"model": os.environ["TALK"], "stream": False, "messages": [{"role": "user", "content": text}], "max_tokens": 1500, "reasoning_effort": "low"}
+    heads = {"Content-Type": "application/json", "User-Agent": "brain-counts/1.0", "Authorization": "Bearer " + os.environ["LOOK_READ_KEY"]}
+    began = time.monotonic()
+    with urllib.request.urlopen(urllib.request.Request(os.environ["LOOK_READ_URL"], json.dumps(body).encode(), heads), timeout=45) as answer:
+        told = json.load(answer)["choices"][0]
+    spent.append(time.monotonic() - began)
+    return told["message"].get("content") or f"(empty, ended by {told.get('finish_reason')})"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dry", action="store_true")
@@ -59,35 +78,37 @@ def main():
     spent = []
 
     def play(row, model=None):
-        they, lamp, _ = row
-        text = QUESTION
+        form, (they, lamp, _) = row
+        text = FORMS[form]
         for place, words in (("{they}", they), ("{lamp}", lamp)):
             text = text.replace(place, f'"{words}"')
         try:
-            said, _ = (model or count.ask_model)([{"role": "user", "content": text}], None, spent, "low")
+            said = (model or ask_model)(text, spent)
         except (OSError, ValueError, KeyError) as error:
             return type(error).__name__
-        word = re.sub(r"[^a-z]", "", said.lower())
-        return word if word in WORDS else "another word"
+        # The first word, as the mind takes it.
+        word = (re.findall(r"[a-z]+", said.lower()) or [""])[0]
+        return word if word in WORDS else f"another word: {said[:60]!r}"
     cases = [("wants", case) for case in WANTS] + [("nothing", (*case, "nothing")) for case in NOTHING]
     if args.dry:
         assert (len(WANTS), len(NOTHING)) == (29, 46), (len(WANTS), len(NOTHING))
-        assert play(WANTS[0], lambda *_: ("Quieter.", []))== "quieter" and play(WANTS[0], lambda *_: ("quieter or nothing", [])) == "another word"
+        assert play(("first", WANTS[0]), lambda *_: "Quieter.") == "quieter" and play(("plain", WANTS[0]), lambda *_: "(empty)").startswith("another word")
+        assert FORMS["plain"].count("changed nothing") == 1 and FORMS["plain"].count("is no offer") == 1
         used = [line["say"][0][1].removeprefix("Hey Lamp, ").lower() for line in json.loads((count.HERE / "settings20.json").read_text())]
         assert not [they for _, (they, *_) in cases if they.lower() in used]
-        return print(len(cases) * args.rounds, "answers\n" + QUESTION)
+        return print(len(cases) * args.rounds * len(FORMS), "answers\n" + FORMS["plain"])
     rows = {}
-    todo = cases * args.rounds
+    todo = [(form, kind, case) for _ in range(args.rounds) for kind, case in cases for form in FORMS]
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
-        for (kind, (they, lamp, right)), word in zip(todo, pool.map(lambda one: play(one[1]), todo)):
-            its = rows.setdefault(kind, {})
+        for (form, kind, (they, lamp, right)), word in zip(todo, pool.map(lambda one: play((one[0], one[2])), todo)):
+            its = rows.setdefault((kind, form), {})
             mark = "right" if word == right else "would change it" if kind == "nothing" and word in WORDS else "silent" if word == "nothing" else "wrong word" if word in WORDS else "no answer"
             its[mark] = its.get(mark, 0) + 1
             if mark != "right":
-                print(f"{kind:7} {mark:15} {they} | {lamp} | {word}, not {right}", flush=True)
-    for kind, its in rows.items():
-        print(f"{kind:7}: " + ", ".join(f"{mark} {many}" for mark, many in sorted(its.items())) + f" · of {sum(its.values())}")
-    print(f"{len(spent)} answers, the middle one after {sorted(second for _, second in spent)[len(spent) // 2]:.1f} s")
+                print(f"{form} {kind:7} {mark:15} {they} | {lamp} | {word}, not {right}", flush=True)
+    for (kind, form), its in sorted(rows.items()):
+        print(f"{kind:7} {form}: " + ", ".join(f"{mark} {many}" for mark, many in sorted(its.items())) + f" · of {sum(its.values())}")
+    print(f"{len(spent)} answers, the middle one after {sorted(spent)[len(spent) // 2]:.1f} s")
 
 
 if __name__ == "__main__":
