@@ -868,6 +868,22 @@ fn done_at_a_pause_before_the_others_theirs_is_over_there() {
     with.radio_after(&[&theirs]);
 }
 
+/// What this can't know: they say something more behind the pause they were done at, "no, stop" say, and others begin right behind it, with no
+/// pause between. That goes with the others' words. With a pause between, the mind says that one.
+#[test]
+fn what_they_say_behind_that_pause_without_another_goes_with_the_others() {
+    let mut with = WithRadio::new("beside-more");
+    with.calls(CALLER, 3_000);
+    with.room.hears(300, false);
+    let done = with.pause();
+    with.speaks(CALLER, 1_000);
+    with.speaks(RADIO, 2_000);
+    with.others_follow();
+    with.answers(&done, Finished::Yes, false);
+    let theirs = with.told(|line| line.r#final);
+    assert_eq!(count(&theirs), "call 6", "of the 8 they said");
+}
+
 /// The same where a radio had spoken before the call: where theirs begins isn't known by that, so whose the words are is asked as ever.
 #[test]
 fn done_at_a_pause_in_a_line_that_others_began_cuts_nothing_by_itself() {

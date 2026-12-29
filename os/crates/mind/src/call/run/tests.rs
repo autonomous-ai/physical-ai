@@ -2360,6 +2360,8 @@ struct TalksOn {
     others_ms: u64,
     /// It has no word for its own longer question.
     fails: bool,
+    /// The longer question about others' words has an end.
+    ends: bool,
 }
 
 impl Model for TalksOn {
@@ -2374,6 +2376,7 @@ impl Model for TalksOn {
         self.told.lock().unwrap().push((words.clone(), longer));
         let word = match (words.contains("asleep"), longer) {
             (true, false) => "another",
+            (true, true) if self.ends => "ask",
             (true, true) => "wait",
             (false, true) if self.fails => "hm",
             _ if self.whole.load(Ordering::SeqCst) => "done",
@@ -2495,6 +2498,33 @@ async fn others_who_pause_twice_before_an_answer_leave_the_first_ones_words_alon
         }
         assert_eq!(done_us, Some(theirs_us), "{name}: they had finished there");
     }
+}
+
+/// The hearing can't end every line where whoever called was done: not one that is the lamp's by its words alone, nor one that others
+/// began. There the newest words are judged as ever, also when nobody says anything more: it would lie open in the silence.
+#[tokio::test]
+async fn a_line_that_can_not_end_where_they_were_done_does_not_stay_open() {
+    let model = Arc::new(TalksOn {
+        ends: true,
+        ..Default::default()
+    });
+    let mut lamp = Lamp::new("own-unnamed", Some(model.clone()));
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    lamp.room();
+    let theirs_us = pause_with(&mut lamp, "l-1", None, "What time is it?");
+    wait_for_pause(&mut pauses, theirs_us).await;
+    let on = "What time is it? No, I fell asleep";
+    let others_us = pause_with(&mut lamp, "l-1", None, on);
+    model.whole.store(true, Ordering::SeqCst);
+    let by = Instant::now() + Duration::from_secs(5);
+    let mut said: Vec<CallPause> = Vec::new();
+    let done = |said: &CallPause, at: u64| said.finished == Finished::Yes && said.until_us == at;
+    while !said.iter().any(|said| done(said, others_us)) {
+        assert!(Instant::now() < by, "{said:?}");
+        said.extend(answer(&mut pauses));
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    assert!(said.iter().any(|said| done(said, theirs_us)), "{said:?}");
 }
 
 /// Others who pause sooner than the model answers: each "another" comes a pause too late for the newest words, and is true all the same of
