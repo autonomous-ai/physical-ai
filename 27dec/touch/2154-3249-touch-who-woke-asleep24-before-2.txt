@@ -1,0 +1,20 @@
+06:21:44 to 06:31:59, asleep 6.3 min; never said in it: gate/mute/done
+| ears opened | open for | how sure | readings | "lamp" in one | in the better one | the call's why | door | meant |
+|---|---:|---:|---:|---|---|---|---|---|
+| 06:22:07 | 2.0 s | 0.93 | 6 | yes | no | name | its name written | ? |
+| 06:23:11 | 1.5 s | 0.93 | 5 | yes | no | name | its name written | ? |
+| 06:23:44 | 1.8 s | 1.00 | 2 | yes | no | name | its name written | ? |
+| 06:24:26 | 1.9 s | 0.98 | 0 | no | no | – | slept on | ? |
+| 06:24:44 | 1.7 s | 0.99 | 0 | no | no | – | slept on | ? |
+| 06:25:42 | 1.7 s | 0.99 | 0 | no | no | name | the sound alone | ? |
+| 06:26:23 | 1.8 s | 0.90 | 0 | no | no | – | slept on | ? |
+| 06:27:02 | 2.0 s | 0.98 | 2 | yes | no | name | its name written | ? |
+| 06:27:38 | 2.4 s | 0.91 | 5 | yes | no | name | its name written | ? |
+| 06:28:37 | 2.0 s | 1.00 | 6 | yes | no | name | its name written | ? |
+| 06:29:19 | 1.7 s | 0.96 | 0 | no | no | – | slept on | ? |
+| 06:29:36 | 1.8 s | 0.97 | 2 | yes | no | name | its name written | ? |
+| 06:30:52 | 1.7 s | 1.00 | 0 | no | no | – | slept on | ? |
+| 06:31:46 | 2.3 s | 1.00 | 5 | yes | no | name | its name written | ? |
+
+its name written: 8, slept on: 5, the sound alone: 1
+bar none of these where nobody called: MISSED, 1

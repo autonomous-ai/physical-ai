@@ -1,0 +1,16 @@
+3 calls among others stood open to their end
+
+| | what | lines |
+|---|---|---:|
+| a | answered, and the reader told nothing more | 0 |
+| b | the question had no answer | 1 |
+| d | answered "all theirs", and the line went on | 1 |
+| c | results came, and none asked again | 0 |
+| never | never asked | 0 |
+| - | asked just before its end | 1 |
+
+| line | its end | | asked | last asked before the end, s | results since | the newest before the end, s | words from the name on | behind the sound, s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| …-line-166 | 20:44:19 | b | 7 | 4.1 | 4 | 0.6 | 34 of 47 | 0.4 |
+| …-line-172 | 20:45:16 | - | 1 | 0.8 | 0 | 0.8 | 3 of 28 | 1.2 |
+| …-line-206 | 20:51:44 | d | 5 | 3.7 | 3 | 0.8 | 40 of 48 | 0.4 |
