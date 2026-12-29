@@ -94,6 +94,7 @@ class Bus:
     def __init__(self):
         self.early, self.judged, self.here, self.now = [], [], [], 0
         self.of_line = collections.defaultdict(list)        # each line's verdicts: when, whether it is taken for said to the lamp, and whether for good
+        self.said, self.over, self.nobodys = [], {}, collections.defaultdict(list)        # each time a line had words, when it was over, and whether anybody said it, as settled
         self.begun, self.calls = {}, []        # when a line was first told as called; and [from, to] of each that was settled as a call
         self.world = None        # (from, to) in ms: only there `world/state` is read
         self.at, self.what = collections.defaultdict(list), collections.defaultdict(list)
@@ -191,6 +192,8 @@ class Bus:
             begun = self.begun.setdefault(body["line"], self.now)
             if body.get("settled"):
                 self.calls.append((begun, self.now))
+        if topic == "call/verdict" and body.get("line") and body.get("settled"):
+            self.nobodys[body["line"]].append((self.now, body.get("said_to") in ("nobody", "own")))
         if topic == "call/verdict" and body.get("line"):
             self.of_line[body["line"]].append((self.now, bool((body.get("called") or {}).get("open")), bool(body.get("settled"))))
         if topic == "call/verdict":
@@ -200,6 +203,11 @@ class Bus:
                 self.judged.append((self.now, " ".join(filter(None, (str(body["kind"]) if halts else "opened" if opened else f"for {body.get('said_to') or 'nobody named'}", "second reading" if body.get("again") else "")))))
             return (opened or halts, body.get("said_to")) if body.get("settled") else None
         if topic == "hearing/line":
+            line = body.get("line") or f"without an id, {self.now}"
+            if body.get("final"):
+                self.over.setdefault(line, self.now)
+            if body.get("words"):
+                self.said.append((min(self.now, self.over.get(line, self.now)), line))        # a second reading of it is nobody speaking then
             return bool(body.get("words"))
         if topic == "speaker/played":
             return str(body.get("of"))
@@ -268,7 +276,18 @@ class Bus:
         self.bodies = [at for at, sure in zip(self.at["humans/bodies/tracked"], self.what["humans/bodies/tracked"]) if sure]
         self.sign_holes, self.face_holes = wide(self.signs), wide(self.faces)
         self.speaking = [at for at, state in zip(self.at["hearing/turn"], self.what["hearing/turn"]) if state in ("speaking", "resumed", "goes_on")]
-        self.words = [at for at, words in zip(self.at["hearing/line"], self.what["hearing/line"]) if words]
+        self.said.sort()
+
+    def spoken(self, at):
+        """When somebody last spoke, as `pai-world`'s `said.rs` has it: by a line's words, until it's settled that nobody said them or the lamp did, as a television's. By what was settled at `at`, and a moment before."""
+        out = []
+        for by in (at, at - NEAR_MS):
+            for when, line in reversed(self.said[:bisect.bisect_right(self.said, (at, "\uffff"))]):
+                settled = [nobody for told, nobody in self.nobodys.get(line, ()) if told <= by]
+                if not (settled and settled[-1]):
+                    out.append(when)
+                    break
+        return out
 
     def around(self, topic, at, before=NEAR_MS, after=300):
         times = self.at[topic]
@@ -368,6 +387,12 @@ def ago(times, at, low, high, began):
     return "" if fits(at - was, low, high) else "it was later" if at - was < low else "it was longer ago"
 
 
+def spoke_ago(bus, at, low, high, began):
+    """`ago` of when somebody last spoke. Right by either: what was settled just then may have been read or not."""
+    found = [ago([one], at, low, high, began) for one in bus.spoken(at)]
+    return "" if "" in found else found[0] if found else None
+
+
 def fits(age, low, high):
     slack = max(5_000, low // 10)
     return low - slack <= age <= high + slack
@@ -465,7 +490,7 @@ def in_the_picture(page, at, bus, began):
         yield "in the picture: how long ago a face was seen", None if None in (sure, every) else "" if "" in (sure, every) or (every, sure) == ("it was later", "it was longer ago") else every
     spoke = inside("heard", "spoke_ms_ago")
     if spoke is not None:        # by the words of a line that is over, or by one that is still being said
-        said, says = ago(bus.words, at, spoke, spoke, began), ago(bus.speaking, at, spoke, spoke, began)
+        said, says = spoke_ago(bus, at, spoke, spoke, began), ago(bus.speaking, at, spoke, spoke, began)
         yield "in the picture: how long ago somebody spoke", None if None in (said, says) else "" if "" in (said, says) or {said, says} == {"it was later", "it was longer ago"} else said
     if inside("conversation_open") is True:
         yield "in the picture: that a talk with it is open", None if not bus.at["call/verdict"] or at - began < 30_000 else "" if a_talk(bus, at) else "no word to it or of its own for 30 s, no hand"
@@ -528,12 +553,12 @@ def check(page, at, bus):
         say("for how long somebody has sat there", None if not faces or at - low < began else "not all that time" if hole(bus.faces, bus.face_holes, at - low, at) else "")
     spoke = next((re.search(r"Someone last spoke here " + LONG + r" ago", line) for line in flat if "Someone last spoke here" in line), None)
     if spoke:
-        say("how long ago somebody spoke", ago(bus.words, at, *span(spoke.groups(), coarse=True), began))
+        say("how long ago somebody spoke", spoke_ago(bus, at, *span(spoke.groups(), coarse=True), began))
     talking = find(r"Someone (is speaking|has paused|is speaking again|else goes on)")
     quiet = find(r"Nothing has been said for " + LONG)
     if quiet:
         low, _ = span(quiet.groups())
-        times = [one for one in (last(bus.words, at - 1_000), last(bus.at["speaker/played"], at - 1_000)) if one and one >= began]
+        times = [one for one in (max(bus.spoken(at - 1_000), default=None), last(bus.at["speaker/played"], at - 1_000)) if one and one >= began]
         speaks = last(bus.speaking, at)
         say("that nothing has been said", "somebody was speaking just then" if talking or speaks and at - speaks < NEAR_MS else None if not times else
             "somebody spoke, or it did" if at - max(times) < low - 5_000 else "")
@@ -651,8 +676,10 @@ def check(page, at, bus):
         say("that nobody has answered it", None if not bus.at["call/verdict"] or since < began else "somebody had" if any(since < one < at - 1_000 for one in bus.to_it[bisect.bisect_left(bus.to_it, since):]) else "")
     others = next((line for line in flat if "People have talked here" in line), None)
     if others:
-        # "Since then": since the last face, touch or word to it. A line is told by when it was said, so one judged just behind that may be from before it.
-        contact = max((one for one in (last(bus.faces, at), last(bus.at["controls/touch"], at), last(bus.to_it, at)) if one is not None), default=None)
+        # "Since then": since the latest of the times the page itself tells just before, of a face, of a hand and of what was said to it (`LastWith`). A later word to it that the page doesn't tell of isn't meant.
+        # With none told, by the sensors. A line is told by when it was said, so one judged just behind that may be from before it.
+        ages = [span(told, coarse=True)[1] for told in re.findall(r"(?:The last one you saw was|What you took as said to you|last touched you) " + LONG + " ago", page)]
+        contact = at - min(ages) if ages else max((one for one in (last(bus.faces, at), last(bus.at["controls/touch"], at), last(bus.to_it, at)) if one is not None), default=None)
         first = bisect.bisect_left(bus.at["call/verdict"], contact - NEAR_MS) if contact is not None else 0
         said = [to for to in bus.what["call/verdict"][first:bisect.bisect_right(bus.at["call/verdict"], at)] if to[1] in ("person", "phone")]
         say("that others have talked to each other", "" if said else None if contact is None else "nobody had, since the last sign of anybody")
@@ -1004,6 +1031,19 @@ def test():
     # A talk told as open: the last word to it was at 212 s, so it can be at 230 s and not at 280 s.
     open_ = lambda s_: dict(check('The picture: {"conversation_open":true}', t + s_ * 1000, seen))["in the picture: that a talk with it is open"]
     assert (open_(230), open_(280)) == ("", "no word to it or of its own for 30 s, no hand"), (open_(230), open_(280))
+    # What nobody said is nobody speaking: a television's line, its words settled as nobody's. And a second reading of a line is no new word.
+    tv = Bus()
+    for n in range(0, 400):
+        tv.take(json.dumps({"t": "gate/senses", "at": t + n * 1000, "b": {"open": True}}).encode())
+    for n, topic, body in ((200, "hearing/line", {"line": "l-1", "final": True, "words": "x"}), (201, "call/verdict", {"line": "l-1", "settled": True, "called": {"open": True}}), (290, "call/verdict", {"line": "l-2", "settled": True, "called": {"open": False}, "said_to": "person"}),
+                           (300, "hearing/line", {"line": "l-1", "final": True, "words": "y"}), (350, "hearing/line", {"line": "tv", "final": True, "words": "x"}), (352, "call/verdict", {"line": "tv", "settled": True, "called": {"open": False}, "said_to": "nobody"})):
+        tv.take(json.dumps({"t": topic, "at": t + n * 1000, "b": body}).encode())
+    tv.settle()
+    on_tv = lambda page, s_: dict(check(page, t + s_ * 1000, tv))
+    assert on_tv("You see no face now. Someone last spoke here 3 min ago.", 380)["how long ago somebody spoke"] == "" and on_tv("You see no face now. Someone last spoke here 30 s ago.", 380)["how long ago somebody spoke"] == "it was longer ago"
+    assert on_tv("You see no face now. Someone last spoke here 1 s ago.", 351)["how long ago somebody spoke"] == ""        # not settled yet
+    since = "People have talked here since then, to each other or on the phone, not to you."
+    assert on_tv(f"What you took as said to you 3 min ago came from nobody you saw. {since}", 380)["that others have talked to each other"] == "" and on_tv(f"What you took as said to you 40 s ago came from nobody you saw. {since}", 380)["that others have talked to each other"].startswith("nobody had")
     # Learn's five, 29 December, each beside its right twin.
     five = Bus()
     for n in range(4_000):
