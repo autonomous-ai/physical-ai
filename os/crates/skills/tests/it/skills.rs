@@ -483,12 +483,15 @@ fn every_skill_folder_says_its_kind_and_version() {
         let version = match skill.name.as_str() {
             "meal-check" => "1.3.0",
             "quiet-focus" | "sip-of-water" | "stuffy-air" | "smoky-air" => "1.2.0",
+            // Their pages say how to skip, turn off and turn on the read by voice.
+            "morning-agenda" | "tomorrows-plan" => "1.2.0",
             // An agent does it by its page now (#12831).
             "look-for-things" => "2.0.0",
             // Each with others in it as its kinds.
             "posture" | "stand-up" => "2.0.0",
-            "light-out" | "morning-agenda" | "morning-mail" | "not-feeling-well"
-            | "rest-your-eyes" | "tomorrows-plan" | "wind-down" => "1.1.0",
+            "light-out" | "morning-mail" | "not-feeling-well" | "rest-your-eyes" | "wind-down" => {
+                "1.1.0"
+            }
             _ => "1.0.0",
         };
         assert_eq!(skill.version.as_deref(), Some(version), "{}", skill.name);
