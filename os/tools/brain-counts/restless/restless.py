@@ -29,6 +29,7 @@ KINDS = {"move": "moves", "light": "lights", "speech": "lines"}
 BARS = {"moves": 20, "lights": 12, "lines": 4}
 REPO = pathlib.Path(__file__).resolve().parents[4]
 MINUTE = 60_000
+PARTS = set("nothing line step remark talk skill due word name moment owed answer reply speech say said act call mind thought task job news timer reminder schedule greeting arrival begun voice typed own".split())
 
 
 STATE = {"open": re.compile(r'"conversation_open"\s*:\s*true'), "near": re.compile(r'"near"\s*:\s*true'), "seen": re.compile(r'"people_in_view"\s*:\s*[1-9]'),
@@ -91,6 +92,21 @@ def asker(asks, end, causes):
     if ask:
         return ANSWER if ask["from"] == "talk" and ask["answers"] else ask["from"]
     return {"reflex": "a reflex", "other": "without an ask"}.get(end.get("from"), "not known")
+
+
+def shape(name):
+    """What an id is made of, and not which one it is: a number is `#`, and any part that isn't a word of the programs' own is `…`, as it may be somebody's."""
+    parts = re.findall(r"[^\W_]+", name or "nothing")
+    return "-".join("#" if any(letter.isdigit() for letter in part) else part if part in PARTS else "…" for part in parts)
+
+
+def unknown_lines(found):
+    """Lines without an asker that this script knows: by what they say of themselves, how often. For a reader of this script, not of the lamp."""
+    asks, seen = {body["id"] for _, topic, body in found if topic == "act/request"}, {}
+    for _, topic, body in found:
+        if topic == "act/progress" and body.get("kind") == "speech" and body["id"] not in asks and body.get("cause") not in asks and not body.get("asked_by") and "-line-" not in (body.get("cause") or ""):
+            seen.setdefault(body["id"], (shape(body["id"]), shape(body.get("cause")), body.get("from") or "nobody"))
+    return collections.Counter(seen.values())
 
 
 def count(found):
@@ -220,6 +236,9 @@ def show(name, found, begin, end, known):
     print(f"- **Most unasked moves in one minute:** {most} (bar 3{'' if most <= 3 else ', missed'}), minutes over 3: {sum(n > 3 for n in moves.values())}. "
           "The worst five: " + (", ".join(f"{clock(minute * MINUTE)} {n}" for minute, n in moves.most_common(5)) or "none"))
     names = collections.Counter((one[4] if one[4].rsplit(".", 1)[-1] in known else f"{one[4].split('.')[0]}, a name not in this repository", one[3]) for one in unasked if one[2] == "moves")
+    lines = unknown_lines(list(by_start(found)))
+    if lines:
+        print("- **Lines whose asker isn't known here:** " + " · ".join(f"id {name}, cause {cause}, from {by}: {n}" for (name, cause, by), n in lines.most_common(8)))
     print("- **Which moves, unasked:** " + (" · ".join(f"{what} by {by} {n}" for (what, by), n in names.most_common(14)) or "none"))
     print("- **Left out, as the inner half of an act counted already:** " + (" · ".join(f"{what} {n}" for what, n in pieces.most_common(4)) or "none"))
     print(f"- **The head turns to somebody:** {len(turns) / hours:.1f} an hour, to and fro {fro} of {len(turns)} (bar 1 in 10{'' if fro * 10 <= len(turns) else ', missed'})")
@@ -245,6 +264,9 @@ def test():
     assert [(place, round(its * 3600), thoughts, moves) for place, its, thoughts, moves in split] == [("with it", 2, 1, 1), ("nobody", 4, 0, 1)], split
     assert [one[:2] for one in shown[:4]] == [(10, 2_010), (3_000, 4_000), (4_000, 4_100), (4_500, 5_000)] and [fro for _, fro in turns] == [False, True, False] and sound == 2, (shown, turns, sound)
     show("a made-up hour", found, 0, 3_600_000, {"look_up"})
+    assert (shape("3fa9-remark-17"), shape("skill:annas_dance-4"), shape(None)) == ("#-remark-#", "skill-…-…-#", "nothing")
+    said = [(0, *told("a-1", "started", kind="speech", cause="remark-3")), (1, *told("a-1", "done", kind="speech", cause="remark-3")), (2, *told("a-2", "done", kind="speech", cause="x-line-4"))]
+    assert unknown_lines(said) == {("…-#", "remark-#", "nobody"): 1}, unknown_lines(said)
     # The power goes for ten minutes, and the first reflex behind it has the id of the first one before it.
     reflex = lambda at: (at, *told("r", "done", **{"from": "reflex", "took_ms": 500}))
     tick = lambda begin, end: [(at, "world/state", "nobody") for at in range(begin, end, 1_000)]
