@@ -1,0 +1,44 @@
+# settings24, 6:05, with the ring beside it
+The ring meanwhile, each change once:
+    -0.4 s      SHOWS expression-called (conversation) warm 2
+     0.0 s      SHOWS expression-called (conversation) blue 2
+     2.1 s      SHOWS skill:guard-mode (skill) blue 1
+    17.3 s      SHOWS expression-called (conversation) blue 2
+    20.8 s      SHOWS expression-called (conversation) warm 2
+    20.8 s      SHOWS expression-called (conversation) blue 2
+    22.5 s      SHOWS skill:guard-mode (skill) blue 1
+    23.3 s      SHOWS light (skill) warm 2
+    28.3 s      SHOWS light (skill) blue 2
+    39.8 s      SHOWS expression-called (conversation) blue 3
+    41.6 s      SHOWS light (skill) blue 2
+    50.9 s      SHOWS skill:guard-mode (skill) blue 1
+    51.1 s      SHOWS expression-called (conversation) blue 2
+    57.4 s      SHOWS light (skill) blue 2
+    59.6 s      SHOWS light (skill) warm 2
+    71.6 s      SHOWS expression-called (conversation) warm 3
+    73.9 s      SHOWS expression-called (conversation) warm 2
+    73.9 s      SHOWS expression-called (conversation) warm 3
+    74.9 s      SHOWS expression-called (conversation) warm 2
+    75.0 s      SHOWS expression-called (conversation) warm 3
+The watch:
+     0.0 s  the model called keep_watch with {"turn":"on"}
+     0.0 s  mark: light blue: asked of the ring at level 1
+     0.0 s  on, asked at the lamp, by someone whose face it does not know
+     8.9 s  its mark shows: counting visits
+    19.6 s  the desk is empty: keeping watch
+    20.8 s  mark: outranked by light: asked for again with a new claim
+    20.8 s  its mark is not shown (outranked by light): no visit counted until it is
+    20.8 s  mark: light blue: asked of the ring at level 1
+    22.6 s  the model called keep_watch with {"turn":"how_it_stands"}
+    50.8 s  mark: outranked by light: asked for again with a new claim
+    50.9 s  mark: light blue: asked of the ring at level 1
+    55.5 s  the model called keep_watch with {"turn":"off"}
+    55.5 s  mark: light given back
+    55.5 s  off, as asked
+    77.6 s  the model called keep_watch with {"turn":"off"}
+
+on for 56 s, its mark not shown for 44 s of them, 78 of 100
+covered: outranked by light 1
+
+# the day so far, to 10:01
+119 min: the person's own light 45.3 of 100 · skill:light-out 30.8 of 100 · light 10.8 of 100 · expression-feeling 5.7 of 100 · expression-called 5.0 of 100 · pai-act 1.1 of 100 · skill:not-feeling-well 0.9 of 100 · pai-act-said 0.3 of 100
