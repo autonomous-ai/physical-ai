@@ -87,8 +87,8 @@ pub enum Told {
     /// The line is over and this is how its reading went. The last.
     Read(Read, Option<OfTwo>),
     /// For the journal, before the [`Told::Read`] of a line read live: how many words that reader had of it, and how sure it was of
-    /// them on average. No mean from one that doesn't say.
-    Sure(usize, Option<f64>),
+    /// them on average and of the one it was least sure of. Neither from one that doesn't say.
+    Sure(usize, Option<(f64, f64)>),
     /// As [`Told::Read`], of a line that was read whole in one request.
     Whole(Read, Option<OfTwo>),
     /// For the journal: why it wasn't read live to its end.
@@ -221,7 +221,7 @@ pub async fn read(
         let many = of
             .settled()
             .map_or(0, |text| text.split_whitespace().count());
-        Told::Sure(many, of.sure())
+        Told::Sure(many, of.sure().zip(of.least()))
     };
     // Whether the words told at this pause are the second language's.
     let mut in_second = false;
@@ -830,10 +830,17 @@ mod tests {
         let whole = whole("500 Not asked", "").await;
         let said = sure_of(&[("May you roy", 0.6), ("hey.", 0.5)]).await;
         let told = line_and_sure(said, &whole).await;
-        let [.., Told::Sure(many, Some(mean)), Told::Read(..)] = &told[..] else {
+        let [.., Told::Sure(many, Some((mean, least))), Told::Read(..)] = &told[..] else {
             panic!("{told:?}");
         };
-        assert_eq!((*many, (mean * 1_000.0).round()), (4, 575.0));
+        // The least of all the line's words, not of its last results alone.
+        assert_eq!((*many, (mean * 1_000.0).round(), *least), (4, 575.0, 0.5));
+        let said = sure_of(&[("May you", 0.3), ("roy hey.", 0.9)]).await;
+        let told = line_and_sure(said, &whole).await;
+        assert!(
+            matches!(&told[..], [.., Told::Sure(4, Some((_, least))), Told::Read(..)] if *least == 0.3),
+            "{told:?}"
+        );
         let unsaid = live(&["May you roy", "hey."], Then::Stays).await;
         let told = line_and_sure(Some(unsaid), &whole).await;
         assert!(

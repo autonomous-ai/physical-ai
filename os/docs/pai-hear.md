@@ -89,7 +89,7 @@ not decide who should answer or whether to stop the speaker.
    `words_unknown` if there were none. The next line opens a new connection.
 
 Of each line read live to its end the journal says its id, which reader had it, how many words and how sure that reader was
-of them on average, from 0 to 1, or `not said` by a reader that gives no such number; never a word of it. A line read whole
+of them on average and of the word it was least sure of, each from 0 to 1, or `not said` by a reader that gives no such number; never a word of it. A line read whole
 in one request has no such line.
 
 **The relay's nearer server** (`relay/near`, contract [0.309](contract/0.309.md)): while `pai-cloud` names one, the

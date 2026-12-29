@@ -176,13 +176,16 @@ impl Woke {
 }
 
 /// The journal's line of how sure a line's reader was of it: numbers, never a word of it.
-fn read_how_sure(line: &str, by: HeardBy, many: usize, mean: Option<f64>) -> String {
+fn read_how_sure(line: &str, by: HeardBy, many: usize, sure: Option<(f64, f64)>) -> String {
     let by = match by {
         HeardBy::Nova => "nova",
         HeardBy::Parakeet => "parakeet",
     };
-    let mean = mean.map_or_else(|| "not said".to_owned(), |mean| format!("{mean:.2}"));
-    format!("line {line}: read by {by}, {many} words, how sure {mean}")
+    let sure = sure.map_or_else(
+        || "not said".to_owned(),
+        |(mean, least)| format!("{mean:.2}, least {least:.2}"),
+    );
+    format!("line {line}: read by {by}, {many} words, how sure {sure}")
 }
 
 struct Ear {
@@ -825,7 +828,7 @@ impl Ear {
                 },
             };
             let tell = |told| match told {
-                Told::Sure(many, mean) => log(&read_how_sure(&line, by, many, mean)),
+                Told::Sure(many, sure) => log(&read_how_sure(&line, by, many, sure)),
                 told => {
                     let _ = tells.send((line.clone(), Heard::First(told)));
                 }
