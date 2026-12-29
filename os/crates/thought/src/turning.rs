@@ -262,7 +262,9 @@ impl Turning {
         for frame in frames {
             self.seen = Some((frame.at_us, frame.pose));
             if let Some(way) = &mut self.way {
-                way.leaves = (way.leaves).filter(|stood| same_place(Some(*stood), frame.pose));
+                // A picture that doesn't say how the lamp stood says nothing of that either way (Bus on #13165).
+                way.leaves = (way.leaves)
+                    .filter(|stood| frame.pose.is_none() || same_place(Some(*stood), frame.pose));
             }
         }
         self.shows(view.stands.flatten(), now_us);

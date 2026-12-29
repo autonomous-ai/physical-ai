@@ -1806,22 +1806,28 @@ pub(crate) struct Came {
 
 impl Call {
     pub(crate) fn start(model: &Arc<dyn Model>, ask: Ask, within: Duration) -> Self {
-        Self::asked(model, ask, Some(within))
+        Self::asked(model, ask, Some(within), Instant::now())
+    }
+
+    /// [`Self::start`] for a step that `began` before it had its pictures ready: its first and last words are told from there on, as its whole
+    /// time is, or the two can't be held against each other (dev.sh on #13165).
+    fn start_since(model: &Arc<dyn Model>, ask: Ask, within: Duration, began: Instant) -> Self {
+        Self::asked(model, ask, Some(within), began)
     }
 
     /// [`Self::start`] with no clock on it: whoever asked lets it go once what it was asked for is
     /// over. A connection that has gone dead ends it all the same (`pai_mind::model`'s `NEXT_WITHIN`).
     pub(crate) fn as_long_as_it_takes(model: &Arc<dyn Model>, ask: Ask) -> Self {
-        Self::asked(model, ask, None)
+        Self::asked(model, ask, None, Instant::now())
     }
 
-    fn asked(model: &Arc<dyn Model>, ask: Ask, within: Option<Duration>) -> Self {
+    fn asked(model: &Arc<dyn Model>, ask: Ask, within: Option<Duration>, began: Instant) -> Self {
         let (tx, answer) = oneshot::channel();
         let model = Arc::clone(model);
         let came = Arc::<Mutex<Came>>::default();
         // From the ask on, as the step's own time: what this program does before the task has its turn comes before the first word, and
         // isn't told as something behind the last (Mood 2 on #13080).
-        let when = (Instant::now(), Arc::clone(&came));
+        let when = (began, Arc::clone(&came));
         let task = tokio::spawn(async move {
             let whole = whole(model, ask, when);
             let said = match within {
@@ -5459,6 +5465,7 @@ impl Stream {
         self.alone = view.nobody_here;
         let before = (self.last_look.take(), std::mem::take(&mut self.to_look_at));
         let asked = self.is_asked(view, now_us);
+        let began = Instant::now();
         self.running = Some(Running {
             asked_of: asked.then(|| self.weigh.now()),
             seen,
@@ -5468,7 +5475,7 @@ impl Stream {
             cause_id,
             line_ids: self.line_ids.clone(),
             at_us: now_us,
-            began: Instant::now(),
+            began,
             when: view.time.clone(),
             acts_first,
             early: None,
@@ -5487,10 +5494,11 @@ impl Stream {
             visits: pai_msgs::WorldVisit::without_a_word(&view.world),
             forgot_us,
             about,
-            call: Call::start(
+            call: Call::start_since(
                 if asked { &self.model } else { &self.thinks },
                 ask,
                 STEP_WITHIN,
+                began,
             ),
         });
     }
