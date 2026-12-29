@@ -1,0 +1,31 @@
+messages: light/show 15192, attention/focus 9561, world/state 7555, speaker/played 7421, act/request 6683, act/progress 5366, thought/step 2904, call/verdict 2287, mind/decision 389
+
+## 16:00 to 18:17: 2.3 h
+
+| where people were | minutes | thoughts an hour | the thinking's own moves an hour | moves of 100 thoughts |
+|---|---:|---:|---:|---:|
+| with it | 97 | 1295 | 161 | 12 |
+| in the room | 40 | 1238 | 190 | 15 |
+| nobody | 0 | 0 | 0 | 0 |
+
+| an hour, by who asked | moves | their seconds | lights | lines |
+|---|---:|---:|---:|---:|
+| its answer | 11.4 | 49 | 0.0 | 6.1 |
+| a call | 8.3 | 3 | 0.0 | 0.0 |
+| thought | 168.2 | 679 | 103.4 | 12.3 |
+| attention | 223.4 | 215 | 0.0 | 0.0 |
+| expression | 3.9 | 2 | 106.4 | 0.0 |
+| a reflex | 21.0 | 15 | 0.0 | 0.0 |
+| a call that was none | 9.6 | 2 | 0.0 | 0.0 |
+| not known | 0.0 | 0 | 0.4 | 3.1 |
+
+- **Unasked, an hour:** moves 426.2 (bar 20, missed) · lights 210.2 (bar 12, missed) · lines 15.3 (bar 4, missed)
+- **How it stood:** standing 135 min, 430 unasked moves an hour · folded 1 min, 278 unasked moves an hour · rising 0 min, 289 unasked moves an hour · folding 0 min, 0 unasked moves an hour
+- **Still minutes:** 4 of 137 (bar 3 of 4, missed), the longest stretch 2 min
+- **Most unasked moves in one minute:** 22 (bar 3, missed), minutes over 3: 97. The worst five: 16:30 22, 16:53 22, 16:36 20, 16:17 19, 16:32 19
+- **Lines whose asker isn't known here:** id …-#-#-#-#, cause …-#-#-#, from nobody: 6 · id skill-#-#-#, cause #-#-#-…-#, from nobody: 1 · id …-#-#-#, cause nothing, from nobody: 1
+- **Which moves, unasked:** move, a name not in this repository by attention 510 · act.listening by thought 103 · act.lean by thought 68 · act.curious by thought 50 · move, a name not in this repository by thought 45 · act.happy_wiggle by thought 38 · act.scanning by thought 36 · move.called by a reflex 36 · move.called by a call that was none 22 · act.sway by thought 18 · move, a name not in this repository by a reflex 12 · act.stretching by thought 7 · act.acknowledge by thought 6 · act.nod by thought 5
+- **Left out, as the inner half of an act counted already:** move.drawn 360 · light.warm 66
+- **The head turns to somebody:** 497.1 an hour, to and fro 219 of 1135 (bar 1 in 10, missed)
+- **Lights shown over the person's own:** light 151 · expression-notice 96 · expression-called 93 · pai-act 67 · expression-feeling 42 · expression-startled 2 · expression-feeling-199674183276 1 · expression-feeling-199794409701 1 · expression-feeling-199932232070 1 · expression-feeling-200145874166 1
+- **It sounded:** 50 s an hour
