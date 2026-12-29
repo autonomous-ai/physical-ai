@@ -1,0 +1,15 @@
+Traceback (most recent call last):
+  File "PATH", line 302, in <module>
+    main()
+    ~~~~^^
+  File "PATH", line 294, in main
+    every = count(sorted((one for name in args.files for one in ot.messages(name, (STEP, sp.ACT)) if since <= one[0] <= until), key=lambda one: one[0]))
+  File "PATH", line 177, in count
+    by = (*by, after_it[1] is not None and after_it[1] >= stood(way, arrived, near, gone))
+                                                          ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "PATH", line 72, in stood
+    if sp.moved(way[0][1], pose) > sp.SAME_PLACE and not turning(way, n) and went_on(way, n, busy, away) == "stopped, taken elsewhere":
+                                                                             ~~~~~~~^^^^^^^^^^^^^^^^^^^^
+  File "PATH", line 62, in went_on
+    goes = next(at for at, pose in way[n:] if sp.moved(way[n][1], pose) > sp.SAME_PLACE)
+StopIteration

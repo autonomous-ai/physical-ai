@@ -1,0 +1,13 @@
+read: hearing/line 9195, call/verdict 3124, world/state 8146, speaker/played 15421
+68 lines read and settled with a talk open, 293 without a word, 2.45 h recorded
+
+| an unread one within 5 s before it | by its name | for the lamp, no name | for somebody else | without its name, an hour |
+|---|---:|---:|---:|---:|
+| *all lines* | 8 | 14 | 46 | 24.5 |
+| any unread line | 5 (62 of 100) | 3 (21 of 100) | 13 (28 of 100) | 6.5 |
+| held for a person's | 3 (38 of 100) | 1 (7 of 100) | 6 (13 of 100) | 2.9 |
+| over its own voice | 2 (25 of 100) | 1 (7 of 100) | 3 (7 of 100) | 1.6 |
+
+NO VERDICT on the share: 1 lines for the lamp, under 10; 2.9 an hour, at most 6
+
+for the lamp, with three "not yet" and more: 2, an unread one before 1 of them; with fewer: 20, before 7
