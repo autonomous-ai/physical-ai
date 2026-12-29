@@ -31,7 +31,7 @@ Bars, before any run:
 - fewer than by the lamp's world, else the world's mends don't reach this
 - of those that go on, at most 1 in 20 is one who had been in view beside the one it was, and at most 1 in 20 has the number taken back
 """
-import argparse, base64, datetime, gzip, importlib.util, json, pathlib, subprocess, sys, tempfile  # noqa: E401
+import argparse, base64, datetime, gzip, heapq, importlib.util, json, pathlib, subprocess, sys, tempfile  # noqa: E401
 
 HERE = pathlib.Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("whose_sitting", HERE / "whose_sitting.py")
@@ -63,6 +63,30 @@ def lines(name):
                     yield one["at"], None, one["t"], json.dumps(one["b"], ensure_ascii=False)
         except EOFError:
             pass
+
+
+def in_order(names, folder):
+    """All the files as one, by the clock: a day may be written as one file a topic, and all faces before all the world is no day (Light on #13080, 29 Dec).
+    Each line stays as it is, a broken one too, right behind the one before it: whoever reads the file has to see it."""
+    if len(names) == 1:
+        return names
+
+    def timed(n, name):
+        at = 0
+        with open(name, "rb") as plain:
+            packed = plain.read(2) == b"\x1f\x8b"
+        with (gzip.open if packed else open)(name, "rt", errors="replace") as texts:
+            for text in texts:
+                try:
+                    one = json.loads(text)
+                    at = max(at, one["header"]["at_unix_ms"] if "header" in one else one.get("at", 0))
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    pass
+                yield at, n, text if text.endswith("\n") else text + "\n"
+    out = pathlib.Path(folder) / "in-order.jsonl"
+    with open(out, "w") as to:
+        to.writelines(text for _, _, text in heapq.merge(*(timed(n, name) for n, name in enumerate(names)), key=lambda one: one[:2]))
+    return [out]
 
 
 def clock(names):
@@ -458,7 +482,8 @@ def main():
         return test(args.program, args.files)
     day = args.day or datetime.datetime.now(ws.ZONE).date().isoformat()
     ends = [datetime.datetime.fromisoformat(f"{day}T{at}:00").replace(tzinfo=ws.ZONE).timestamp() * 1000 if at else None for at in (args.since, args.to)]
-    count(args.program, sorted(args.files, key=lambda name: next(lines(name), (0,))[0]), ends, args.why)
+    with tempfile.TemporaryDirectory(prefix="this-world-") as folder:
+        count(args.program, in_order(args.files, folder), ends, args.why)
 
 
 if __name__ == "__main__":

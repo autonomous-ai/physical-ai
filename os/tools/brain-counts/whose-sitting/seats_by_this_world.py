@@ -176,7 +176,23 @@ def played(folder, is_packed, restart=False, lose=False, cut=False):
     return name
 
 
+def by_topic(name):
+    """The same recording as one file a topic."""
+    files = {}
+    for line in open(name):
+        one = json.loads(line)
+        files.setdefault(one.get("t") or one.get("header", {}).get("topic", ""), []).append(line)
+    names = [name.with_name(f"{n}.jsonl") for n in range(len(files))]
+    for to, topic in zip(names, sorted(files)):
+        to.write_text("".join(files[topic]))
+    return names
+
+
 def test(world, program):
+    for is_packed in (False, True):
+        with tempfile.TemporaryDirectory(prefix="this-world-test-") as folder:
+            name = played(folder, is_packed)
+            assert both(world, program, btw.in_order(by_topic(name), folder), (None, None)) == both(world, program, [name], (None, None)), "one file a topic"
     for is_packed in (False, True):
         with tempfile.TemporaryDirectory(prefix="this-world-test-") as folder:
             that_day, anew, _, _ = both(world, program, [played(folder, is_packed)], (None, None))
@@ -193,7 +209,7 @@ def test(world, program):
                 assert str(no).startswith("No count"), no
             else:
                 raise AssertionError(f"counted although {broken}")
-    print("test: green. Of 9 back again: by the world that day 9 anew, by this build's 0; 1 where the eyes began anew; no count where something was lost or cut")
+    print("test: green. Of 9 back again: by the world that day 9 anew, by this build's 0; 1 where the eyes began anew; no count where something was lost or cut; one file a topic is the same day")
 
 
 def main():
@@ -211,7 +227,8 @@ def main():
     day = args.day or datetime.datetime.now(ws.ZONE).date().isoformat()
     ends = [datetime.datetime.fromisoformat(f"{day}T{at}:00").replace(tzinfo=ws.ZONE).timestamp() * 1000 if at else None for at in (args.since, args.to)]
     window = ["--day", day, *(["--from", args.since] if args.since else []), *(["--to", args.to] if args.to else [])]
-    show(*both(args.world, args.seats, sorted(args.files, key=lambda name: next(btw.lines(name), (0,))[0]), ends, window))
+    with tempfile.TemporaryDirectory(prefix="this-world-") as folder:
+        show(*both(args.world, args.seats, btw.in_order(args.files, folder), ends, window))
 
 
 if __name__ == "__main__":
