@@ -1,0 +1,7 @@
+2781 pauses
+
+| by whom it was read | pauses | until it asks: middle, nine in ten | the pause: middle, nine in ten | the reader: middle, nine in ten | the way: middle, nine in ten |
+|---|---:|---:|---:|---:|---:|
+| all | 2781 | 391, 471 | 205, 212 | 182, 262 | 6, 11 |
+| nova | 104 | 485, 600 | 205, 213 | 265, 362 | 7, 12 |
+| parakeet | 2677 | 389, 456 | 205, 212 | 171, 243 | 6, 11 |
