@@ -60,6 +60,16 @@ class Ready(unittest.TestCase):
         # And the other way round: it only goes on again, and nobody waits for it, though it isn't judged.
         self.assertEqual(self.spent(day(10.2, 11.4, [turn("l-2", "speaking", 10.0), turn("l-2", "goes_on", 10.3), turn("l-2", "ended", 13.0)])), {"they talk": 100, "nothing": 1100})
 
+    def test_words_that_the_mind_gave_to_somebody_else_are_waited_for_by_nobody(self):
+        speaks = [turn("l-2", "speaking", 10.2), turn("l-2", "ended", 11.0), (11.5, "call/verdict", {"line": "l-2", "settled": True, "called": {"open": False}, "at_us": int(11.5 * S)})]
+        said = lambda at, **more: (at, "call/pause", {"line": "l-2", "at_us": int(at * S), **more})
+        self.assertEqual(self.spent(day(10.3, 11.6, speaks)), {"they talk": 700, "not judged": 500, "nothing": 100})
+        self.assertEqual(self.spent(day(10.3, 11.6, speaks + [said(10.7, to_others=True)])), {"they talk": 400, "nothing": 900})
+        self.assertEqual(self.spent(day(10.3, 11.6, speaks + [said(10.7, to_others=True), said(10.9, to_others=False)])), {"they talk": 500, "not judged": 500, "nothing": 300})
+        self.assertEqual(self.spent(day(10.3, 11.6, speaks + [said(11.2, leaves="l-1")])), {"they talk": 700, "not judged": 200, "nothing": 400})
+        # It leaves another answer alone, not this one.
+        self.assertEqual(self.spent(day(10.3, 11.6, speaks + [said(11.2, leaves="l-7")])), {"they talk": 700, "not judged": 500, "nothing": 100})
+
     def test_a_noise_is_waited_for_until_it_is_known_to_be_one(self):
         """Its first pause has no word, said 0.2 s into it; the line stays open for a second more, sounds again, and is judged only then. The voice went on at that word (`desk.rs`, `wordless`)."""
         silent = (10.6, "hearing/turn", {"line": "l-2", "state": "pausing", "since_us": int(10.4 * S), "words": False})

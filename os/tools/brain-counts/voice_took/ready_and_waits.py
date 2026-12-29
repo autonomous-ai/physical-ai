@@ -4,7 +4,7 @@
     python3 -B -I ready_and_waits.py [--from HH:MM] [--to HH:MM] RUN...
 
 RUN as in `../voice_among_people/voice_among_people.py`; it wants act/progress, call/verdict, hearing/line, hearing/turn, mind/decision,
-speaker/played, voice/saying. No model, no journal; it prints counts, times and ids, no word of anybody's.
+speaker/played, voice/saying, and call/pause. No model, no journal; it prints counts, times and ids, no word of anybody's.
 
 `voice/saying` is told as the first sound of a part comes, so of each answer's first ask there are two stretches: from the ask until its sound is
 here (the maker), and from there until it is heard. The second is laid moment by moment to the first of these that holds (`desk.rs`, `quiet`):
@@ -28,6 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("voice", os.path.join(HERE, "../voice_among_people/voice_among_people.py"))
 V = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(V)
+V.TOPICS = (*V.TOPICS, "call/pause")
 S, STEP = 1_000_000, 10_000
 AGAIN = re.compile(r"-p\d+-s\d+$")          # as `pai-mind` names an answer that it asks for again, whole (`aloud.rs`)
 WHY = ("they talk", "the asker", "not judged", "its own", "nothing")
@@ -67,10 +68,26 @@ def read(told):
         if body.get("words") is not None:
             read_so[body["line"]].append((lamp(at), body["words"]))
 
-    def there_already(line, moment):
+    # Nor for one whose words so far are for somebody else, as the mind says on `call/pause`, until it says otherwise or a verdict calls it the lamp's; nor for a line that is over
+    # and leaves this very answer alone (`desk.rs`, `to_others`, `leaves`). Where it stood still all the same, that's the voice's own.
+    for_others, leaves = collections.defaultdict(list), collections.defaultdict(list)
+    for at, body in of["call/pause"]:
+        if body.get("to_others") is not None:
+            for_others[body["line"]].append((body.get("at_us") or lamp(at), body["to_others"]))
+        if body.get("leaves"):
+            leaves[body["line"]].append((body.get("at_us") or lamp(at), body["leaves"]))
+    for at, body in of["call/verdict"]:
+        if body.get("line") and body["called"]["open"]:
+            for_others[body["line"]].append((body.get("at_us") or lamp(at), False))
+    for some in for_others.values():
+        some.sort(key=lambda one: one[0])
+
+    def there_already(line, moment, its=()):
         told = [goes_on for since, goes_on in was[line] if since <= moment]
         words = [some for since, some in read_so[line] if since <= moment]
-        return bool(told) and told[-1] or bool(words) and not words[-1]
+        others = [so for since, so in for_others[line] if since <= moment]
+        left = any(since <= moment and stays in its for since, stays in leaves[line])
+        return bool(told) and told[-1] or bool(words) and not words[-1] or bool(others) and others[-1] or left
 
     for _, body in of["hearing/turn"]:
         began[body["line"]] = min(began.get(body["line"], body["since_us"]), body["since_us"])
@@ -108,8 +125,8 @@ def read(told):
         moment = ready
         while moment < heard:
             step = min(STEP, heard - moment)
-            now = [line for since, to, line, goes_on in talks if since <= moment < to and not goes_on and (line in its or not there_already(line, moment))]
-            unjudged = [line for line in open_ones if began[line] <= moment < settled.get(line, (heard, None))[0] and not there_already(line, moment)]
+            now = [line for since, to, line, goes_on in talks if since <= moment < to and not goes_on and (line in its or not there_already(line, moment, its))]
+            unjudged = [line for line in open_ones if began[line] <= moment < settled.get(line, (heard, None))[0] and not there_already(line, moment, its)]
             if any(line not in its for line in now):
                 why = "they talk"
                 stood[[line for line in now if line not in its][-1]] += step / 1000
