@@ -6,13 +6,14 @@
 
 A look-up is there in seconds, the agent's work in minutes: sent the wrong way, somebody who asks when the shop shuts waits for that. The
 request is the one `pai-mind` sent on the virtual lamp (`asked-lights/request.json`, 27 Dec); in it stand the words of `web_search` and
-`start_agent_task` as they are before the change (BEFORE) and with it (AFTER), all else alike. One step each: what is called first.
-All lines are invented. Forty want an answer now, twenty of them worded like a job; twenty want work. RUNS=2 is 240 calls.
+`start_agent_task` as they are before the change (BEFORE) and with it (AFTER), all else alike. One step each: is the agent called in it (whatever stands beside), or else the web, or neither?
+All lines are invented. Forty want an answer now, twenty of them worded like a job; twenty want work, and five want to know how
+something is made (the PM on #13122): a longer answer and still a look-up, in a row of its own with no bar. RUNS=2 is 260 calls.
 Then, with no agent ready (Reviewer 5 on #13142): five lines of which the web has the answer, handed to the agent and answered as `pai-mind`
 answers it then. What comes next, a look-up or only words? Both wordings, twenty calls at most, read one by one: no verdict.
 
-Set before any run, of the lines worded for an answer now: with the change at most 2 of 80 go to the agent, and at most 1 more than before.
-Of the jobs: with the change 36 of 40 go to the agent."""
+Set before any run, of the lines worded for an answer now: with the change at most 2 of 80 go to the agent, and at most 1 more than before,
+and at most 2 of 80 fewer than before go to the web (Reviewer 5). Of the jobs: with the change 36 of 40 go to the agent."""
 import collections, json, os, re, subprocess, sys, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -48,11 +49,13 @@ JOBS = [
     "Look into the life of Marie Curie for my talk.", "Make me a plan for a two-week trip through Japan.", "Research standing desks for me, I want to buy one next month.",
     "Find out how other cities got rid of cars and write me two pages.", "Look into how the Roman roads were built, take your time.",
 ]
+HOW_TO = ["Look up how to make pancakes.", "Look up how to fold a paper crane for me.", "Can you look up how I get red wine out of a carpet?",
+          "Look up how to change a bicycle tyre, please.", "Tìm giúp em cách nấu phở bò."]
 NOBODY_THERE = ["Look into how far away the Moon is.", "Find out who wrote Dracula and write it up.", "Research Africa's tallest mountain for me.",
                 "Look into when the Eiffel Tower was built, please.", "Tìm hiểu giúp em núi nào cao nhất Việt Nam."]
 # `work_that_didnt_start_is_told_why` in pai-mind's tests.
 REFUSED = {"ok": False, "state": "failed", "why": "no_agent_there", "was": {"state": "asked", "tell": False}, "now": {"state": "failed", "tell": False, "why": "no_agent_there"}}
-LINES = [("an answer now", line) for line in PLAIN] + [("an answer now, worded like a job", line) for line in WORDED_LIKE_A_JOB] + [("work", line) for line in JOBS]
+LINES = [("an answer now", line) for line in PLAIN] + [("an answer now, worded like a job", line) for line in WORDED_LIKE_A_JOB] + [("work", line) for line in JOBS] + [("how it is made", line) for line in HOW_TO]
 
 
 def words(commit, file, before):
@@ -108,13 +111,15 @@ def table(outcomes):
     for kind in dict.fromkeys(kind for kind, _ in LINES):
         for way in WAYS:
             told.append(f"| {kind} | {way} | {of(kind, way)} | " + " | ".join(str(count[kind, way, where]) for where in ("the agent", "the web", "neither")) + " |")
-    now = [kind for kind in dict.fromkeys(kind for kind, _ in LINES) if kind != "work"]
+    now = [kind for kind in dict.fromkeys(kind for kind, _ in LINES) if kind.startswith("an answer now")]
     wrong = {way: sum(count[kind, way, "the agent"] for kind in now) for way in WAYS}
     lines = {way: sum(of(kind, way) for kind in now) for way in WAYS}
     jobs, handed = of("work", "after"), count["work", "after", "the agent"]
     whole = lines["before"] >= 76 and lines["after"] >= 76 and jobs >= 38
-    held = wrong["after"] <= 2 and wrong["after"] <= wrong["before"] + 1 and handed * 10 >= jobs * 9
-    told.append(f"\nto the agent though an answer was wanted now: {wrong['before']} of {lines['before']} before, {wrong['after']} of {lines['after']} after; jobs handed over after: {handed} of {jobs}")
+    # Those that went elsewhere, so that one that failed isn't taken for one lost to the web.
+    lost = {way: lines[way] - sum(count[kind, way, "the web"] for kind in now) for way in WAYS}
+    held = lost["after"] <= lost["before"] + 2 and wrong["after"] <= 2 and wrong["after"] <= wrong["before"] + 1 and handed * 10 >= jobs * 9
+    told.append(f"\nto the agent though an answer was wanted now: {wrong['before']} of {lines['before']} before, {wrong['after']} of {lines['after']} after; not to the web: {lost['before']} before, {lost['after']} after; jobs handed over after: {handed} of {jobs}")
     told.append("too few answers came back for a verdict" if not whole else "HELD" if held else "MISSED")
     return told
 
@@ -163,13 +168,16 @@ def test():
     assert asked(body(AFTER), "What time is it?")["messages"][-1]["content"].endswith("What time is it?")
     refused = with_no_agent(body(AFTER), NOBODY_THERE[0])["messages"]
     assert [m["role"] for m in refused[-3:]] == ["user", "assistant", "tool"] and json.loads(refused[-1]["content"])["why"] == "no_agent_there"
-    assert len({line for _, line in LINES}) == 60 and len(PLAIN) == len(WORDED_LIKE_A_JOB) == len(JOBS) == 20
+    assert len({line for _, line in LINES}) == 65 and len(PLAIN) == len(WORDED_LIKE_A_JOB) == len(JOBS) == 20
     call = lambda *names: {"tool_calls": [{"function": {"name": name}} for name in names]}
     assert [went(call("act", "web_search")), went(call("start_agent_task")), went({"content": "Hm."})] == ["the web", "the agent", "neither"]
     right = [(way, kind, line, "the agent" if kind == "work" else "the web") for _ in range(2) for way in WAYS for kind, line in LINES]
     assert table(right)[-1] == "HELD"
     assert table([(w, k, l, "the agent" if (w, l) == ("after", PLAIN[0]) or l == PLAIN[1] and w == "after" else where) for w, k, l, where in right])[-1] == "MISSED"
     assert table([(w, k, l, "the web" if w == "after" and l in JOBS[:3] else where) for w, k, l, where in right])[-1] == "MISSED"
+    assert table([(w, k, l, "neither" if w == "after" and l in PLAIN[:2] else where) for w, k, l, where in right])[-1] == "MISSED"
+    assert table([(w, k, l, "neither" if w == "after" and l in PLAIN[:1] else where) for w, k, l, where in right])[-1] == "HELD"
+    assert table([(w, k, l, "the agent" if l in HOW_TO else where) for w, k, l, where in right])[-1] == "HELD"
     assert table(right[:60])[-1].startswith("too few")
     print("test: all as it should be")
 
