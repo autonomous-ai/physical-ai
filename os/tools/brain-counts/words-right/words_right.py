@@ -131,8 +131,8 @@ def cases(file):
 def kind(said, words, quiet_ms, over_voice, case):
     if not words.isascii():
         return "another language"
-    if beside := re.match(r"loud12-(tv|many)-", case):
-        return {"tv": "over a television", "many": "beside others who talk"}[beside[1]]
+    if beside := re.match(r"loud12-(tv|many|music)-", case):
+        return {"tv": "over a television", "many": "beside others who talk", "music": "over music"}[beside[1]]
     if re.fullmatch(r"soft15-\d-[12]0", case):
         return "a soft voice"
     if over_voice:
@@ -147,6 +147,18 @@ def kind(said, words, quiet_ms, over_voice, case):
     if CALL.match(words):
         return "a call at rest" if quiet_ms > 35_000 else "a call in a talk"
     return "without its name"
+
+
+BESIDE = ("over a television", "beside others who talk", "over music")
+# How long behind its end a question among others is still looked for: the line may stay open while they talk.
+AMONG_MS = 20_000
+
+
+def taken_for_it(events, begin, until):
+    """Which lines the ear or the mind settled as said to the lamp in that time. Beside a television or people the others have lines too, and the call may lie in one that was open before
+    it: what somebody meets is what the lamp took as theirs."""
+    open_ = [e["b"]["line"] for e in events if e["t"] == "call/verdict" and begin <= e["at"] < until and e["b"].get("line") and e["b"].get("settled") and (e["b"].get("called") or {}).get("open")]
+    return list(dict.fromkeys(open_))
 
 
 def behind(events, told, mine):
@@ -182,7 +194,11 @@ def played(list_name, file):
             upto = said[k + 1]["from"] if k + 1 < len(said) else end + 6_000
             old = {e["b"]["line"] for e in lines if e["at"] < begin - 300}
             mine = list(dict.fromkeys(e["b"]["line"] for e in lines if begin - 300 <= e["at"] < upto and e["b"]["line"] not in old))
-            told = [e for e in lines if e["b"]["line"] in mine and e["at"] < end + 9_000 and not e["b"].get("since_name") and e["b"].get("opened") != "typed"]
+            late = 9_000
+            if kind(s, s["words"], 0, False, str(case.get("id"))) in BESIDE:
+                late = AMONG_MS
+                mine = taken_for_it(events, begin, min(upto, end + late) if k + 1 < len(said) else end + late)
+            told = [e for e in lines if e["b"]["line"] in mine and (late == 9_000 or e["at"] >= begin) and e["at"] < end + late and not e["b"].get("since_name") and e["b"].get("opened") != "typed"]
             state = next((e["b"].get("state") for e in reversed(voice) if e["at"] <= begin), None)
             words = re.sub(r"\[\[.*?\]\]", " ", s["words"]).strip()
             before = max([last] + [at for at in spoke if at < begin])

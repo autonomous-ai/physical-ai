@@ -44,6 +44,26 @@ class Words(unittest.TestCase):
         self.assertIn("| right, and wrong in the end | the last by parakeet, at its end | 1 |", told.getvalue())
         self.assertIn("right at a pause and longer at the end: 1, too long at the pause already: 0, never told before the end: 0", told.getvalue())
 
+    def test_beside_a_television_only_what_the_lamp_took_as_said_to_it_counts(self):
+        call = {"from": 100_000, "to": 102_000, "words": "Hey Lamp, how far away is the moon?", "voice": "Moira"}
+        for_it = lambda at, line, open_=True: {"at": at, "t": "call/verdict", "b": {"line": line, "settled": True, "called": {"open": open_, "why": "name"}}}
+        news = [line(95_000, "tv", "And now the weather.", until_us=1), line(104_500, "tv-2", "It will rain in the north.", final=True), for_it(104_600, "tv-2", False)]
+        # In the television's own line, cut out behind it; with its words in it; and never taken for a call.
+        cases = [{"id": "loud12-tv-01", "said": [call], "events": news + [line(103_000, "tv", "Hey Lamp, how far away is the moon?", "nova", final=True), for_it(103_100, "tv")]},
+                 {"id": "loud12-tv-02", "said": [call], "events": news + [line(116_000, "tv", "Hey Lamp, how far away is the moon? It will rain in the north.", "nova", final=True), for_it(116_100, "tv")]},
+                 {"id": "loud12-many-03", "said": [call], "events": news}]
+        with tempfile.TemporaryDirectory() as folder:
+            with open(folder + "/cases.jsonl", "w") as out:
+                out.write("\n".join(map(json.dumps, cases)))
+            told = io.StringIO()
+            with redirect_stdout(told):
+                w.main([folder])
+        told = told.getvalue()
+        self.assertIn("3 played lines in 1 lists; 1 with no line at all, 0 heard as two or more", told)
+        self.assertRegex(told, r"\| over a television \| 2 \| 1 \(50\) \|")
+        self.assertRegex(told, r"\| beside others who talk \| 1 \| 0 \(0\) \|")
+        self.assertIn("more words 1", told)
+
     def test_what_was_typed_is_no_line_that_nobody_heard(self):
         said = lambda n, words, voice: {"from": n, "to": n + 2_000, "words": words, "voice": voice}
         case = {"id": "1", "said": [said(100_000, "I saw him yesterday.", "Moira"), said(200_000, "write a poem about rain", w.TYPED)],
