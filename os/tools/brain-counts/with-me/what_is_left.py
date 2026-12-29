@@ -10,6 +10,8 @@ No model is asked, no word is printed, nothing is written. Each thought that was
 - *can't tell*: none of all that. Its voice may have owed an answer, or something it looked up had come: the record's world doesn't say
 A move is a wish for one (`with_me.MOVES`), not a move that began: the shares count, not the sums. **It says too much is gone where a wish that isn't asked for now comes with the next question.**
 
+**The second table, 29 Dec, 16:00:** of those that can't be told, 18 of 72, what its own page says had come. *Set before its run:* the one with half of their moves or more, from ten moves on, is looked at first; none: left alone.
+
 **Set before the run.** Of the moves: half or more go: the build is worth what was said of it, and the evening shows it. Under a third: said so at once, as then the row needs another mend for tomorrow night. Of those still asked by
 something new, the one event with the most moves, if it has a third of them and at least five, is looked at first. Fewer than 30 moves in all: too few."""
 import argparse
@@ -37,6 +39,30 @@ def row(one):
     if news:
         return NEWS, news
     return (GOES if events & STAYS or one["turned"] else UNKNOWN), news
+
+
+def untold(found):
+    """{what the page itself says had come: [asked, moved]} of those that can't be told by the events (`why_it_moved.why`): what its second look found, a line heard, its own act or word that ended."""
+    out, late = collections.defaultdict(lambda: [0, 0]), []
+    for one in found:
+        moment = one["messages"][-1][1]
+        if one["talk"] or why.ONLY_THINKS in moment:
+            continue
+        # Each in its turn, so that what was told before is known as told.
+        name = why.why(moment, one["at"], late)
+        if row(one)[0] == UNKNOWN:
+            out[name][0] += 1
+            out[name][1] += any(kind in MOVES for kind in one["wished"])
+    return out
+
+
+def tell_untold(out):
+    print("\n| can't tell by the events; its page says | asked | moves |\n|---|---:|---:|")
+    for name, (asked, moved) in sorted(out.items(), key=lambda one: (-one[1][1], -one[1][0], one[0])):
+        print(f"| {name} | {asked} | {moved} |")
+    total = sum(moved for _, moved in out.values())
+    top = max(out.items(), key=lambda one: one[1][1], default=None)
+    print("\n" + ("fewer than 10 moves: too few" if total < 10 else f"looked at first: {top[0]}" if top[1][1] * 2 >= total else "no one of them has half: left alone"))
 
 
 def count(found):
@@ -82,6 +108,11 @@ def test():
     assert dict(by) == {"arrived": [1, 1], "a line for the lamp": [1, 0]}, dict(by)
     tell(asked, moved, by)
     tell(*count(found[:1] * 20 + [page(event("arrived"), look)] * 12))
+    told = 'What has happened since, oldest first:\n  - 3 s ago, you looked where you had looked 2 min before, and this is different there now: "a red box"\n'
+    seen = untold([page(told, look, at=0), page(told, look, at=1_000, turned=True), page("What has happened since, oldest first:\n  - 1 s ago, your act: nod (did)\n", at=2_000), page(event("talking (h-1)"), look, at=3_000), page(event("arrived"), look, at=4_000)])
+    assert dict(seen) == {"different there: a thing, new": [1, 1], "itself": [1, 0], "others talk": [1, 1]}, dict(seen)
+    tell_untold(seen)
+    tell_untold({"itself": [20, 8], "others talk": [9, 4]})
     # A day as the lamp writes it, through the same reader: a face alone, a talk, a hand on it, and an answer that broke off.
     worlds = ({"facing_lamp": 1}, {"facing_lamp": 1, "conversation_open": True}, {"signals": {"head": {"hand": True}}}, {"facing_lamp": 1})
     with tempfile.TemporaryDirectory() as folder:
@@ -107,7 +138,9 @@ def main():
     if given.test:
         return test()
     ms = lambda clock: int(datetime.datetime.fromisoformat(f"{given.day}T{clock}").replace(tzinfo=ZONE).timestamp() * 1000)
-    return tell(*count(moments(given.record, ms(given.begin), ms(given.to))))
+    found = moments(given.record, ms(given.begin), ms(given.to))
+    tell(*count(found))
+    return tell_untold(untold(found))
 
 
 if __name__ == "__main__":
