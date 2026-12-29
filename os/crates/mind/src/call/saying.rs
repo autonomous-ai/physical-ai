@@ -1,9 +1,11 @@
 //! What the lamp itself was saying as something was heard: its own words by when they sounded, from what `pai-speak` tells of
 //! them (`voice/saying`) and what the speaker played of it (`speaker/played`). Its last line is told of only once it is over
 //! (`voice/line`), so whoever judges what was heard over its voice wouldn't know that voice was its own.
-use super::{LINE_LONGEST_US, SUBSCRIBER, run::MOST_AT_ONCE};
+use super::{LINE_LONGEST_US, SUBSCRIBER, others::Others, run::MOST_AT_ONCE};
 use pai_bus::{Bus, Subscriber};
-use pai_msgs::{SpeakerPlayed, VoiceSaying, WorldHappened};
+#[cfg(all(target_os = "linux", not(test)))]
+use pai_msgs::LampsNear;
+use pai_msgs::{LampsSpeaking, SpeakerPlayed, VoiceSaying, WorldHappened};
 use std::collections::VecDeque;
 use std::time::Duration;
 
@@ -14,6 +16,22 @@ pub(super) struct Saying {
     says: Subscriber,
     played: Subscriber,
     own: Own,
+    lamps: Subscriber,
+    /// The other lamps' voices meanwhile.
+    pub(super) others: Others,
+}
+
+/// What other lamps say of their voices, taken from `pai-lamps` alone, as the kernel names it (Linux, every lamp).
+#[cfg(all(target_os = "linux", not(test)))]
+fn lamps_speaking(bus: &Bus) -> std::io::Result<Subscriber> {
+    let (topic, of) = (LampsSpeaking::TOPIC, LampsSpeaking::TYPE);
+    bus.subscribe_from(topic, SUBSCRIBER, of, LampsNear::WRITERS)
+}
+
+/// Off Linux no kernel names a sender, and no test is `pai-lamps`'s unit: read by its type alone.
+#[cfg(any(not(target_os = "linux"), test))]
+fn lamps_speaking(bus: &Bus) -> std::io::Result<Subscriber> {
+    bus.subscribe_typed(LampsSpeaking::TOPIC, SUBSCRIBER, LampsSpeaking::TYPE)
 }
 
 impl Saying {
@@ -22,11 +40,28 @@ impl Saying {
             says: bus.subscribe_typed(VoiceSaying::TOPIC, SUBSCRIBER, VoiceSaying::TYPE)?,
             played: bus.subscribe_typed(SpeakerPlayed::TOPIC, SUBSCRIBER, SpeakerPlayed::TYPE)?,
             own: Own::default(),
+            lamps: lamps_speaking(bus)?,
+            others: Others::default(),
         })
     }
 
     /// Takes in what was told since.
     pub(super) fn read(&mut self) {
+        let now_us = crate::clock::now_us();
+        for _ in 0..MOST_AT_ONCE {
+            let Ok(Some(message)) = self.lamps.recv(Duration::ZERO) else {
+                break;
+            };
+            if message.gap != 0 || message.publisher_restarted {
+                self.others.lost(now_us);
+            }
+            if let Ok(told) = message.parse::<LampsSpeaking>()
+                && told.check().is_ok()
+            {
+                self.others.takes(told);
+            }
+        }
+        self.others.forget(now_us);
         for _ in 0..MOST_AT_ONCE {
             let Ok(Some(message)) = self.says.recv(Duration::ZERO) else {
                 break;
