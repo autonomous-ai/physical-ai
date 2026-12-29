@@ -16,6 +16,8 @@ in its words, or both, is shown and counts for nobody. **The order is mixed on p
 - *can't be placed:* a face was told, and it never stood beside another one alone, or on both sides. It's not right, and is shown
 
 **Bars, from before any run** (8200768133): right 9 of 10 of those told, of ten told at least. Beside it: right and told in time (less than half a second after it was settled whom the line was for, as in `lost_where.py`), 9 of 10 of all.
+**"Held" stands only if nobody could have guessed it** (Stage, 8201339277): on the very lines a face was told for, a lamp that says always the same one, the one of last time, the other one, or the one before last must stay under the bar. A few questions
+that weren't heard can spoil the order.
 If nine of ten told are the silent one's, the sheet's sides are the likelier fault: no word on it, look by hand."""
 import argparse
 import bisect
@@ -34,6 +36,7 @@ SHEET = [(SUM, "three plus four"), (SUM, "ten plus five"), (CAPITAL, "Peru"), (C
          (CAPITAL, "Kenya"), (SUM, "five plus five"), (SUM, "seven plus four"), (SUM, "two plus nine"), (CAPITAL, "Canada"), (SUM, "nine plus six"), (CAPITAL, "Spain"), (CAPITAL, "Greece"), (SUM, "four plus eight"), (CAPITAL, "Cuba")]
 ASKS = {SUM: re.compile(r"\bplus\b|\+", re.I), CAPITAL: re.compile(r"\bcapital\b", re.I)}
 SIDES = "no word on it: nearly each one is the other's, so look at the sheet's sides first"
+GUESSED = "no word on it: on the lines that are left, guessing would do as well"
 RIGHT, SILENT, NOWHERE, NOT_TOLD = "right", "the silent one", "can't be placed", "not told"
 ENOUGH = 10
 
@@ -87,20 +90,29 @@ def judge(rows, told, times, sums_sit):
         how = NOT_TOLD if not faces or not speaker else RIGHT if all(where.get(who) == speaker for who in faces) else SILENT if any(where.get(who) == other[speaker] for who in faces) else NOWHERE
         by = settled[name][0] + lost_where.LATE_MS - 1
         stood = [lost_where.stood_since(sorted(one), by) for one in (told.get(name, ()), entries.get(name, ()))]
-        found.append((begin, speaker, how, any(at is not None for at in stood)))
+        found.append((begin, speaker, how, any(at is not None for at in stood), len(where) > 2))
     return sorted(found)
+
+
+def guesses(speakers):
+    """{a lamp that only guesses: how many of these lines it would have right}; where it has nothing to go by yet, it's lucky."""
+    by = lambda back, same: sum(n < back or (speakers[n - back] == who) == same for n, who in enumerate(speakers))
+    return {"always the same one": max(map(speakers.count, speakers), default=0), "the one of last time": by(1, True), "the other than last time": by(1, False), "the one before last": by(2, True)}
 
 
 def show(found):
     print("| clock | who spoke sat | the face told | in time |\n|---|---|---|---|")
-    for at, speaker, how, soon in found:
+    for at, speaker, how, soon, _ in found:
         print(f"| {datetime.datetime.fromtimestamp(at / 1000, day_of.ZONE):%H:%M:%S} | {speaker or 'not known by its words, counts for nobody'} | {'' if not speaker else how if how in (RIGHT, NOT_TOLD) else f'**{how}**'} | {'' if not speaker else 'yes' if soon else 'no'} |")
     found = [one for one in found if one[1]]
-    hows = [how for _, _, how, _ in found]
+    hows = [one[2] for one in found]
     named, right, silent = len(hows) - hows.count(NOT_TOLD), hows.count(RIGHT), hows.count(SILENT)
-    word = "too few told" if named < ENOUGH else SIDES if silent * 10 >= named * 9 else "held" if right * 10 >= named * 9 else "missed"
-    soon = sum(how == RIGHT and early for _, _, how, early in found)
+    lucky = guesses([one[1] for one in found if one[2] != NOT_TOLD])
+    word = "too few told" if named < ENOUGH else SIDES if silent * 10 >= named * 9 else GUESSED if right * 10 >= named * 9 and any(n * 10 >= named * 9 for n in lucky.values()) else "held" if right * 10 >= named * 9 else "missed"
+    soon = sum(how == RIGHT and early for _, _, how, early, _ in found)
     print(f"\nlines to the lamp, and it's known who asked: {len(found)} of the {len(SHEET)} on the sheet\nof {named} told a face: right {right}, the silent one {silent}, can't be placed {hows.count(NOWHERE)}. **{word}**\nbeside it, right and in time: {soon} of {len(found)}")
+    print("a lamp that only guesses, on the same lines: " + ", ".join(f"{what} {n}" for what, n in lucky.items()))
+    print(f"a face that got another number within the line: {sum(one[4] for one in found)} (more than two of twenty is a find of its own, the eyes')")
     return named, right, silent, word, soon
 
 
@@ -150,6 +162,13 @@ def test():
     assert play(but(n4=3))[:3] == (20, 19, 0) and play(who_asks, gone=(6,))[:3] == (20, 19, 0) and play(who_asks, cross=(7,))[:3] == (20, 19, 0)
     # Another number for one and the same face in the middle of a line, told by the one or by the other.
     assert play(who_asks, renumbered=(1, 7, 8))[:3] == (20, 20, 0) and play(but(n1=4, n7=4), renumbered=(1, 7, 8))[:3] == (20, 20, 0)
+    assert max(guesses(who_asks).values()) < 18 and guesses([1] * 5 + [2] * 5)["the one of last time"] == 9
+    # Only those lines told that go strictly by turns: all right, and it says nothing.
+    turns = []
+    for n, who in enumerate(who_asks):
+        if not turns or who_asks[turns[-1]] != who:
+            turns.append(n)
+    assert len(turns) >= ENOUGH and play([who if n in turns else None for n, who in enumerate(who_asks)])[3] == GUESSED
     assert play(who_asks, unclear=(0, 9))[:4] == (18, 18, 0, "held")
     print("\nthe script's own test: green")
 
