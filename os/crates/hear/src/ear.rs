@@ -11,7 +11,7 @@ use crate::{
     line::{Lines, Read},
     opened::Door,
     reading::{self, Ahead, LAST_WORDS, Live, Sound, Told},
-    somebody::{Asked, Asker, Of},
+    somebody::{Asked, Asker, Awaited, Of, Person},
     stream::{Service, Stream},
     talk::Talk,
     turn::{BLOCK, BLOCK_US, LEAD, PAUSE_US, Step, Turn},
@@ -107,7 +107,7 @@ enum Heard {
     Sound(Vec<i16>, Ahead),
     Again(Read, Option<OfTwo>, Option<String>),
     /// How sure the ears are that a person speaks in it, up to its pause since then.
-    Sure(u64, u8),
+    Sure(u64, Person),
     /// Whose voice it is.
     Voice(Of, u64, WhoseVoice),
     /// What stands in the sound a stop word was heard in, and why it couldn't be read.
@@ -219,6 +219,10 @@ struct Ear {
     asked: Option<(u64, Vec<String>)>,
     /// Who asks the ears whether a person speaks.
     somebody: Asker,
+    /// What the ears are still to say of a pause.
+    person: Awaited,
+    /// The words of a pause, kept back while a number of it is still being worked out.
+    kept_back: Option<HearingLine>,
     /// Who asks whose voice it is, and of which line that has been asked.
     whose: Asker,
     whose_asked: bool,
@@ -353,7 +357,46 @@ impl Ear {
         }
     }
 
+    /// Tells the line. The words of a pause wait while how it sounded, or whether a person speaks in it, is still being
+    /// worked out ([`Ear::lets_go`]).
     fn say_line(&mut self, line: &HearingLine) {
+        let at_pause =
+            |line: &HearingLine| line.until_us.is_some() && !line.r#final && !line.since_name;
+        // Newer words of the same pause take the place of those kept back. Anything else of the line goes behind them.
+        match &self.kept_back {
+            Some(kept) if kept.line != line.line => {}
+            Some(kept) if at_pause(line) && kept.until_us <= line.until_us => self.kept_back = None,
+            _ => self.no_longer_kept(),
+        }
+        if at_pause(line) && self.is_to_come(line) {
+            self.kept_back = Some(line.clone());
+        } else {
+            self.publish_line(line);
+        }
+    }
+
+    fn is_to_come(&self, line: &HearingLine) -> bool {
+        let Some(until_us) = line.until_us else {
+            return false;
+        };
+        self.turn.sound_to_come(until_us) || self.person.to_come(&line.line, until_us)
+    }
+
+    /// Tells the words kept back, once nothing of their pause is still being worked out.
+    fn lets_go(&mut self) {
+        if (self.kept_back.as_ref()).is_some_and(|line| !self.is_to_come(line)) {
+            self.no_longer_kept();
+        }
+    }
+
+    /// Tells the words kept back, if any, with what there is by now: they go on, or the line ends.
+    fn no_longer_kept(&mut self) {
+        if let Some(line) = self.kept_back.take() {
+            self.publish_line(&line);
+        }
+    }
+
+    fn publish_line(&mut self, line: &HearingLine) {
         let mut line = line.clone();
         if !line.since_name
             && let Some(words) = &line.words
@@ -590,12 +633,14 @@ impl Ear {
             }
             Step::Pauses { since_us } => self.paused(since_us),
             Step::Resumed => {
+                self.no_longer_kept();
                 self.asked = None;
                 self.give(Sound::Speaks);
                 self.give(Sound::Heard(read.to_vec()));
                 self.pauses(false, at_us);
             }
             Step::Ended { spoke_us } => {
+                self.no_longer_kept();
                 let spoke = self.turn.spoke();
                 self.give(Sound::Over { spoke });
                 self.over();
@@ -765,8 +810,9 @@ impl Ear {
     }
 
     /// Whether a person speaks in the open line, which pauses since `since_us`: mostly known as soon as its words are.
-    fn asks_the_ears(&self, since_us: u64) {
+    fn asks_the_ears(&mut self, since_us: u64) {
         if let Some(line) = self.lines.open() {
+            self.person.asked(line, since_us);
             self.somebody.ask(Asked {
                 line: line.to_owned(),
                 of: Of::Line,
@@ -996,7 +1042,7 @@ impl Ear {
                         }
                     }
                 }
-                Heard::Sure(since_us, sure) => self.lines.sure(&line, since_us, sure),
+                Heard::Sure(since_us, said) => self.ears_said(&line, since_us, said),
                 Heard::Voice(of, since_us, whose) => {
                     for known in whose.changed {
                         self.known_better(known);
@@ -1100,6 +1146,20 @@ impl Ear {
                 self.asked = Some((until_us, judges));
             }
             None => self.turn.judged(until_us, Finished::NotKnown),
+        }
+    }
+
+    fn ears_said(&mut self, line: &str, since_us: u64, said: Person) {
+        self.person.said(line, since_us, said);
+        let Person::Sure(sure) = said else {
+            return;
+        };
+        self.lines.sure(line, since_us, sure);
+        if let Some(kept) = &mut self.kept_back
+            && kept.line == line
+            && kept.until_us == Some(since_us)
+        {
+            kept.person_sure = Some(sure);
         }
     }
 
@@ -1222,6 +1282,9 @@ impl Ear {
 
     /// The senses shut: no sound is kept, and none goes out any more.
     fn shut(&mut self) {
+        // Read while the senses were open: it goes first, with what there is of it.
+        self.no_longer_kept();
+        self.person.forget();
         self.said_by.clear();
         (self.told_pause, self.guessed) = (None, None);
         self.more_said.clear();
@@ -1376,6 +1439,7 @@ impl Ear {
     /// Sound was lost, so what comes isn't what followed: the open line is over with what it has.
     fn broken(&mut self) {
         self.counts.lost += 1;
+        self.no_longer_kept();
         if let Some(spoke_us) = self.turn.forget() {
             let spoke = self.turn.spoke();
             self.give(Sound::Over { spoke });
@@ -1434,8 +1498,8 @@ pub fn serve(
     let (tells, told) = mpsc::unbounded_channel();
     let somebody = {
         let tells = tells.clone();
-        Asker::of_somebody(bus, LAST_WORDS, move |line, since_us, sure| {
-            let _ = tells.send((line, Heard::Sure(since_us, sure)));
+        Asker::of_somebody(bus, LAST_WORDS, move |line, since_us, said| {
+            let _ = tells.send((line, Heard::Sure(since_us, said)));
         })?
     };
     let whose = {
@@ -1480,6 +1544,8 @@ pub fn serve(
         care: Care::default(),
         asked: None,
         somebody,
+        person: Awaited::default(),
+        kept_back: None,
         whose,
         whose_asked: false,
         asked_samples: 0,
@@ -1656,6 +1722,7 @@ pub fn serve(
             }
         }
         ear.tells();
+        ear.lets_go();
         while let Some(message) = names.recv(Duration::ZERO)? {
             if let Ok(heard) = message.parse::<NameHeard>()
                 && heard.check().is_ok()

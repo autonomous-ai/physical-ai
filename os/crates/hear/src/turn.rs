@@ -310,6 +310,20 @@ impl Turn {
         }
     }
 
+    /// Whether how the pause since `until_us` sounded is still being worked out: asked and not answered, or to be asked
+    /// with the next block. Not where it can't be judged, and not once they speak on or the line is over.
+    pub fn sound_to_come(&self, until_us: u64) -> bool {
+        self.open.as_ref().is_some_and(|open| {
+            open.quiet > 0
+                && open.spoke_us == until_us
+                && match open.judged {
+                    Judged::Asked(_) => true,
+                    Judged::Not => open.speech >= ASKED_OF,
+                    Judged::Heard(_) | Judged::Cannot => false,
+                }
+        })
+    }
+
     /// The open line is for nobody who judges it: how it sounds ends it.
     pub fn asks_nobody(&mut self) {
         if let Some(open) = &mut self.open {

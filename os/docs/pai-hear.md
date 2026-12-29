@@ -321,8 +321,13 @@ came out nearly as well (the PM's count, 26 Dec).
 speech to text makes words of them. `pai-ears` has a sound model that knows a person from a motor, so at each pause
 `pai-hear` hands it the line's own sound (`ears/somebody`, contract 0.306). What it answers goes with the line as
 `person_sure`, 0 to 100, at the pause and on the final line, and the mind tells it to the model that judges whom the
-line was for. `pai-hear` compares it with nothing and drops nothing. No words wait for it: a line whose answer isn't
-there yet goes without. Counted by Sounds on one lamp's recordings of a morning (26 Dec), the surest second of a whole
+line was for. `pai-hear` compares it with nothing and drops nothing.
+
+**The words of a pause wait** while this number, or how it sounded (`sound.finished`), is still being worked out: whoever
+reads the line decides once, so it is told once and whole. No time of its own bounds that. The words go when both are
+in, when a number can't be had (Smart Turn can't judge, `pai-ears` says nothing within the time it is asked for), and
+when the person goes on or the line ends. Ears that were silent when last asked aren't waited for until they answer
+again. The final line waits for neither: one whose answer isn't there yet goes without. Counted by Sounds on one lamp's recordings of a morning (26 Dec), the surest second of a whole
 line: 52 lines of a person 95 or more, 15 lines of the motors 37 or less. The lamp's own voice is a voice too, and isn't
 told apart by this.
 

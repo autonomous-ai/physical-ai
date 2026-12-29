@@ -32,6 +32,42 @@ mod in_a_room;
 /// Smart Turn isn't there: 600 ms of quiet end a line.
 struct NoJudge;
 
+/// It is, and says nothing until the test lets it: then that they sounded as if they had finished.
+#[derive(Default)]
+struct Late(Option<Token>);
+
+const LATE: &str = "sounds-late";
+static SOUNDED: AtomicBool = AtomicBool::new(false);
+
+impl Classifier for Late {
+    fn submit(&mut self, token: Token, _: &[i16]) -> Submit {
+        self.0 = Some(token);
+        Submit::Accepted
+    }
+    fn poll(&mut self) -> Option<Outcome> {
+        if !SOUNDED.load(Ordering::Relaxed) {
+            return None;
+        }
+        let token = self.0.take()?;
+        let result = Ok(pai_turn_end_wire::Verdict {
+            probability: 0.91,
+            ..Default::default()
+        });
+        Some(Outcome {
+            token,
+            worker: 1,
+            request: 1,
+            result,
+        })
+    }
+    fn availability(&self) -> Availability {
+        Availability::Ready
+    }
+    fn cancel(&mut self) {
+        self.0 = None;
+    }
+}
+
 /// It is, and says at each pause that they hardly sounded as if they had finished.
 #[derive(Default)]
 struct Hardly(Option<Token>);
@@ -504,6 +540,7 @@ impl Room {
             let (bus, stop, handle) = (bus.clone(), stop.clone(), runtime.handle().clone());
             let judge: Box<dyn Classifier> = match name {
                 HARDLY => Box::<Hardly>::default(),
+                LATE => Box::<Late>::default(),
                 _ => Box::new(NoJudge),
             };
             let turn = Turn::new(judge);
@@ -1487,6 +1524,106 @@ fn how_they_sounded_goes_with_the_words_at_a_pause() {
         room.hears(1_000, false);
         assert_eq!(room.over().sound.unwrap().finished, None, "{name}");
     }
+}
+
+/// The words of a pause wait while how it sounded is still being worked out, and no longer than it goes on.
+#[test]
+fn the_words_of_a_pause_wait_for_how_it_sounded() {
+    let mut room = Room::new(LATE);
+    let bus = Bus::new(&room.root).unwrap();
+    let _judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
+    room.senses(true);
+    // Every line told by now, after time enough for the words to be read.
+    let told = |room: &mut Room| {
+        thread::sleep(Duration::from_secs(1));
+        let mut lines = Vec::new();
+        while let Some(message) = room.lines.recv(Duration::from_millis(50)).unwrap() {
+            lines.push(message.parse::<HearingLine>().unwrap());
+        }
+        lines
+    };
+    let at_pause = |line: &HearingLine| line.until_us.is_some() && !line.r#final;
+
+    SOUNDED.store(false, Ordering::Relaxed);
+    room.hears(1_000, true);
+    room.hears(300, false);
+    let kept = told(&mut room);
+    assert!(!kept.iter().any(at_pause), "{kept:?}");
+    SOUNDED.store(true, Ordering::Relaxed);
+    room.hears(100, false);
+    let let_go = told(&mut room);
+    let line = let_go
+        .iter()
+        .find(|line| at_pause(line))
+        .expect("the words");
+    assert_eq!(line.sound.as_ref().unwrap().finished, Some(91));
+    room.hears(2_000, false);
+    told(&mut room);
+
+    // They go on before it is known: the words go as they are.
+    SOUNDED.store(false, Ordering::Relaxed);
+    room.hears(1_000, true);
+    room.hears(300, false);
+    let kept = told(&mut room);
+    assert!(!kept.iter().any(at_pause), "{kept:?}");
+    room.hears(500, true);
+    let let_go = told(&mut room);
+    let line = let_go
+        .iter()
+        .find(|line| at_pause(line))
+        .expect("the words");
+    assert_eq!(line.sound.as_ref().unwrap().finished, None);
+
+    // And where the line ends before it is known: they go before its last message.
+    room.hears(300, false);
+    let kept = told(&mut room);
+    assert!(!kept.iter().any(at_pause), "{kept:?}");
+    room.hears(3_000, false);
+    let ended = told(&mut room);
+    let words = ended.iter().position(at_pause).expect("the words");
+    let last = ended.iter().position(|line| line.r#final).expect("its end");
+    assert!(words < last, "{ended:?}");
+}
+
+/// Ears that are there and silent are waited for as long as they are asked, and the words are told then.
+#[test]
+fn silent_ears_hold_no_words_longer_than_they_are_asked() {
+    let mut room = Room::new("silent-ears");
+    let bus = Bus::new(&room.root).unwrap();
+    let _judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
+    let caller = Caller {
+        pid: 1,
+        uid: 0,
+        unit: Some("pai-hear.service".into()),
+    };
+    let allowed = &[Writer::new("pai-hear.service", "root")];
+    let (service, of) = (Somebody::SERVICE, Somebody::TYPE);
+    let ears = Server::bind_private_for_test(&bus, service, of, "test", allowed, caller);
+    let mut ears = ears.unwrap();
+    let (over, asked) = std::sync::mpsc::channel::<()>();
+    let silent = thread::spawn(move || {
+        let mut unanswered = Vec::new();
+        while asked.try_recv() == Err(std::sync::mpsc::TryRecvError::Empty) {
+            if let Ok(Some(request)) = ears.recv(Duration::from_millis(20)) {
+                unanswered.push(request);
+            }
+        }
+    });
+    room.senses(true);
+    let began = Instant::now();
+    room.hears(1_000, true);
+    room.hears(300, false);
+    let line = loop {
+        let line = room.line().expect("the words at the pause");
+        if line.until_us.is_some() && !line.r#final {
+            break line;
+        }
+    };
+    let waited = began.elapsed();
+    assert!(waited >= LAST_WORDS / 2, "{waited:?}");
+    assert_eq!(line.person_sure, None);
+    drop(over);
+    silent.join().unwrap();
 }
 
 /// The ears are asked of each line's sound. What they say goes with its words, at the pause and at its end; without
