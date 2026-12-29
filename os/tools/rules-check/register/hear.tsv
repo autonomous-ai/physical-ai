@@ -33,6 +33,7 @@ hear/turn.rs SURE	signal	the speech detector's score for sure speech, as pai-voi
 hear/turn.rs YES	signal	the end-of-turn model's score that means done, as pai-voice's
 hear/turn.rs YES_ENDS	reflex	quiet that ends a line the model calls done when the mind says nothing, as pai-voice's
 hear/whole.rs CONNECT	plumbing	a connection's timeout
+hear/whole.rs MOST	plumbing	no number of its own: the reader's own connection and waiting limits added up, for the net's limit (hear/stuck.rs LIMIT); it cuts nothing off
 hear/whole.rs PIECE	plumbing	how much of a whole line goes to the connection at a time, half a second of sound; all of it goes, and the journal can tell when it had
 hear/whole.rs STALL	plumbing	a reading's timeout; after it the line says that its words aren't known
 hear/word.rs KEPT_US	plumbing	how much sound of mic2/over_voice is kept, so that a word told late still has all of it: what one hearing is made from, and a second for its way here
