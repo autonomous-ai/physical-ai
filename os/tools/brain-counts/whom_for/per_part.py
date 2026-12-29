@@ -1,0 +1,61 @@
+"""What reached the judge of every part played, and was the first answer whole? Beside score.py, whose table it doesn't touch. No words, codes only.
+
+    per_part.py RUN_FOLDER
+
+score.py asks of a case to be let go that the last part was read and settled, and that the lamp took none of them. So a lamp that never heard the person, only
+the assistant they talk with, looks as good as one that let the person go (Rooms A, 29 Dec). And of a second line it doesn't say whether the answer before it
+was cut off (Rooms 16, 29 Dec). A part's line is the longest over it; one line over several parts stands at each of them.
+"""
+import bisect, collections, gzip, json, os, sys
+
+FIRST_ASKED = ("goes on", "answers it", "turns to a person")
+
+
+def rows(folder, name):
+    path = os.path.join(folder, name)
+    with (open(path) if os.path.exists(path) else gzip.open(path + ".gz", "rt")) as file:
+        for one in file:
+            try:
+                yield json.loads(one)
+            except ValueError:
+                pass
+
+
+lines, settled, replies, clock = {}, {}, collections.defaultdict(list), None
+for one in rows(sys.argv[1], "bus.jsonl"):
+    topic, at, body = one["t"], one["at"], one.get("b") or {}
+    if topic == "hearing/line":
+        gap = at - body["start_us"] / 1000
+        clock = gap if clock is None else min(clock, gap)
+        line = lines.setdefault(body["line"], {"start": body["start_us"] / 1000, "words": False, "for": None})
+        line["end"], line["words"], line["for"] = at, line["words"] or bool(body.get("words")), (body.get("sound") or {}).get("for_ms") or line["for"]
+    elif topic == "call/verdict" and body.get("settled"):
+        settled[body["line"]] = body["called"]["open"]
+    elif topic == "voice/line" and body.get("source") == "reply":
+        replies[body.get("answers")].append((at, bool(body.get("cut"))))
+
+parts, whole, first = collections.Counter(), collections.defaultdict(collections.Counter), collections.defaultdict(collections.Counter)
+for case in rows(sys.argv[1], "cases.jsonl"):
+    seen, names = [], []
+    for part in case["said"]:
+        spans = {}
+        for name, line in lines.items():
+            start = line["start"] + clock
+            end = start + line["for"] if line["for"] else line["end"]
+            if start < part["to"] - 200 and end > part["from"] + 200:
+                spans[name] = end - start
+        name = max(spans, key=spans.get, default=None)
+        names.append(name)
+        seen.append("no line" if name is None else "no words" if not lines[name]["words"] else "not settled" if name not in settled else "for the lamp" if settled[name] else "let go")
+        parts[seen[-1]] += 1
+    if case.get("want") == "let go" and case["kind"] not in FIRST_ASKED:
+        whole[case["kind"]]["each part let go" if set(seen) == {"let go"} else "not each part"] += 1
+    more = ""
+    if case["kind"] in FIRST_ASKED:
+        told = [cut for at, cut in replies.get(names[0], []) if at < case["said"][1]["from"]]
+        more = "no first answer" if not told else "first answer whole" if not all(told) else "first answer cut"
+        first[case["kind"]][more] += 1
+    print("part: %s | %s%s" % (case["id"], " · ".join(seen), " | " + more if more else ""))
+print("parts:", dict(parts))
+for kind, counts in [*whole.items(), *first.items()]:
+    print("%s: %s" % (kind, ", ".join("%s %d" % one for one in counts.items())))
