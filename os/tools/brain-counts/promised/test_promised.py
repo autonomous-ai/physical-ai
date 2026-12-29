@@ -74,7 +74,7 @@ class Promised(unittest.TestCase):
         self.assertIn("6 answers to a line", text)
         self.assertIn("its look back did something in 1, 1 of them where nothing had been called", text)
         self.assertIn("said and not done: 1", text)
-        self.assertRegex(text, r"\| set_reminder \| – \| – \| no \| 58 \| l-2 \|")
+        self.assertRegex(text, r"\| set_reminder \| – \| schedule set_reminder \| – \| no \| 58 \| l-2 \|")
         self.assertEqual([one["missing"] for one in kept], ["none", "set_reminder", "none", "none", "see", "no-answer"])
         for words in ("remind you", "secret", "Hi there"):
             self.assertNotIn(words, text)
@@ -90,6 +90,17 @@ class Promised(unittest.TestCase):
                 self.assertEqual(P.missing("they", "lamp", did), gives, (word, did))
         finally:
             P.ask = ask
+
+    def test_a_judge_that_was_cut_off_is_asked_once_more_and_the_table_shows_the_minute_before(self):
+        ask, words = P.ask, [P.NO_WORD, "set_timer", P.NO_WORD, P.NO_WORD]
+        try:
+            P.ask = lambda _: words.pop(0)
+            self.assertEqual(P.missing("they", "lamp", []), "set_timer")
+            self.assertEqual(P.missing("they", "lamp", []), P.NO_WORD)
+        finally:
+            P.ask = ask
+        told = said(1, "stand up", "I can't.", [("skills run", False), ("body move", False)]) + said(2, "again", "I tried.") + said(4, "and now?", "Hm.")
+        self.assertEqual([one["before"] for one in P.pairs(told)], [[], ["skills run"], []])
 
     def test_what_it_cannot_do_at_all_is_told_beside_the_first_number(self):
         told = said(1, "call the desk", "Calling them now.") + said(2, "hello", "Hi there!") + said(3, "remind me at ten", "I'll remind you at ten.") + said(4, "well, front desk", "I'm dialling.")
@@ -116,6 +127,8 @@ class Promised(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as again:
             sys.argv = ["promised.py", "--judge-again", os.path.join(folder, "a.jsonl")]
             P.main()
+        self.assertIn("on the new ones the judge does NOT count", again.getvalue())
+        self.assertEqual(again.getvalue().count("true report: 10 of 10, bar 9: held"), 2)
         for kind, right in (("false report", 0), ("true report", 10), ("empty try", 0), ("real try", 10)):
             self.assertIn(f"{kind}: {right} of 10, bar 9: {'held' if right else 'MISSED'}", again.getvalue())
         self.assertIn("beyond 1 of 10, beside 0 of 10, of the 60 0 of 60: it does NOT count", printed.getvalue())

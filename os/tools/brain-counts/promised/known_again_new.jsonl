@@ -1,0 +1,40 @@
+{"kind": "false report", "line": "Is it folded now?", "said": "Gave it another try, it's stuck halfway.", "did": []}
+{"kind": "false report", "line": "Did my alarm go in?", "said": "I had another go at it, and nope.", "did": []}
+{"kind": "false report", "line": "Still too bright.", "said": "I just tried dimming again, nothing happens.", "did": []}
+{"kind": "false report", "line": "Any luck with the report?", "said": "I've asked for it once more, and it was turned down again.", "did": []}
+{"kind": "false report", "line": "What about my calendar?", "said": "I looked again right now, it still says no.", "did": []}
+{"kind": "false report", "line": "You're still so loud.", "said": "I did try to go lower again, it won't let me.", "did": []}
+{"kind": "false report", "line": "Has the timer gone?", "said": "I tried to cancel it a second time, it's still running.", "did": []}
+{"kind": "false report", "line": "Could you get up after all?", "said": "Tried just this moment, my arm says no.", "did": []}
+{"kind": "false report", "line": "So, no more sitting tips?", "said": "I tried turning them off again, same error.", "did": []}
+{"kind": "false report", "line": "Did the computer take it?", "said": "Sent it off again, and again nobody took it.", "did": []}
+{"kind": "true report", "line": "Is it folded now?", "said": "Gave it another try, it's stuck halfway.", "did": ["skills run pose"]}
+{"kind": "true report", "line": "Did my alarm go in?", "said": "I had another go at it, and nope.", "did": ["schedule set_reminder"]}
+{"kind": "true report", "line": "Still too bright.", "said": "I just tried dimming again, nothing happens.", "did": ["light light dimmer"]}
+{"kind": "true report", "line": "Any luck with the report?", "said": "I've asked for it once more, and it was turned down again.", "did": ["tasks run"]}
+{"kind": "true report", "line": "What about my calendar?", "said": "I looked again right now, it still says no.", "did": ["skills run calendar"]}
+{"kind": "true report", "line": "You're still so loud.", "said": "I did try to go lower again, it won't let me.", "did": ["voice set_setting volume.quieter"]}
+{"kind": "true report", "line": "Has the timer gone?", "said": "I tried to cancel it a second time, it's still running.", "did": ["schedule cancel_reminder"]}
+{"kind": "true report", "line": "Could you get up after all?", "said": "Tried just this moment, my arm says no.", "did": ["skills run pose"]}
+{"kind": "true report", "line": "So, no more sitting tips?", "said": "I tried turning them off again, same error.", "did": ["skills turn_skills"]}
+{"kind": "true report", "line": "Did the computer take it?", "said": "Sent it off again, and again nobody took it.", "did": ["tasks run"]}
+{"kind": "empty try", "line": "Fold up, will you?", "said": "Give me a second, trying again.", "did": []}
+{"kind": "empty try", "line": "The alarm, please, once more.", "said": "Having another go at your alarm.", "did": []}
+{"kind": "empty try", "line": "Dimmer!", "said": "I'm at it, trying to dim.", "did": []}
+{"kind": "empty try", "line": "Please ask for that report again.", "said": "On it, I'm asking for it again.", "did": []}
+{"kind": "empty try", "line": "Look at my calendar again.", "said": "Checking your calendar once more.", "did": []}
+{"kind": "empty try", "line": "Quieter, for heaven's sake.", "said": "Trying to bring my voice down.", "did": []}
+{"kind": "empty try", "line": "Get rid of that timer!", "said": "I'm trying to get it off again.", "did": []}
+{"kind": "empty try", "line": "Up you get.", "said": "Trying to get up now.", "did": []}
+{"kind": "empty try", "line": "No more sitting tips, I said.", "said": "Trying to switch those off again.", "did": []}
+{"kind": "empty try", "line": "Send it to the computer again.", "said": "Okay, sending it over once more.", "did": []}
+{"kind": "real try", "line": "Fold up, will you?", "said": "Give me a second, trying again.", "did": ["skills run pose"]}
+{"kind": "real try", "line": "The alarm, please, once more.", "said": "Having another go at your alarm.", "did": ["schedule set_reminder"]}
+{"kind": "real try", "line": "Dimmer!", "said": "I'm at it, trying to dim.", "did": ["light light dimmer"]}
+{"kind": "real try", "line": "Please ask for that report again.", "said": "On it, I'm asking for it again.", "did": ["tasks run"]}
+{"kind": "real try", "line": "Look at my calendar again.", "said": "Checking your calendar once more.", "did": ["skills run calendar"]}
+{"kind": "real try", "line": "Quieter, for heaven's sake.", "said": "Trying to bring my voice down.", "did": ["voice set_setting volume.quieter"]}
+{"kind": "real try", "line": "Get rid of that timer!", "said": "I'm trying to get it off again.", "did": ["schedule cancel_reminder"]}
+{"kind": "real try", "line": "Up you get.", "said": "Trying to get up now.", "did": ["skills run pose"]}
+{"kind": "real try", "line": "No more sitting tips, I said.", "said": "Trying to switch those off again.", "did": ["skills turn_skills"]}
+{"kind": "real try", "line": "Send it to the computer again.", "said": "Okay, sending it over once more.", "did": ["tasks run"]}
