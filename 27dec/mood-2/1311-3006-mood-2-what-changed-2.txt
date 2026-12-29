@@ -1,0 +1,75 @@
+55 answers said aloud with their journal
+
+| what was begun at the pause | answers | first words after it began to answer, ms, the middle | nine in ten | the whole wait, s, the middle | over 4 s |
+|---|---:|---:|---:|---:|---:|
+| used | 15 | 117 | 630 | 2.5 | 4 |
+| never begun | 12 | 860 | 916 | 3.2 | 4 |
+| other_words | 11 | 806 | 1162 | 3.5 | 3 |
+| called_otherwise | 5 | 951 | 1385 | 4.1 | 3 |
+| the_light | 4 | 996 | 1347 | 4.6 | 2 |
+| how_it_stands | 2 | 921 | 921 | 4.6 | 1 |
+| an_older_line | 2 | 1389 | 1389 | 8.0 | 2 |
+| the_last_answer | 1 | 2137 | 2137 | 4.1 | 1 |
+| who_is_in_view | 1 | 671 | 671 | 4.5 | 1 |
+| said_over | 1 | 696 | 696 | 2.8 | 0 |
+| a_face | 1 | 730 | 730 | 3.9 | 0 |
+
+never begun: 09:01:51 8e178a-line-96, 09:15:46 e178a-line-217, 09:32:43 e178a-line-407, 09:40:46 e178a-line-496, 09:54:23 e178a-line-637, 11:23:27 84f66-line-484, 11:25:45 84f66-line-493, 11:39:03 84f66-line-586, 11:45:28 84f66-line-636, 11:48:37 84f66-line-670, 12:14:13 84f66-line-882, 12:53:00 4f66-line-1232
+other_words: 08:57:59 8e178a-line-56, 09:01:27 8e178a-line-91, 09:05:37 e178a-line-136, 09:26:35 e178a-line-344, 09:28:42 e178a-line-371, 09:32:17 e178a-line-402, 09:38:48 e178a-line-473, 09:56:25 e178a-line-656, 11:49:43 84f66-line-682, 12:17:36 84f66-line-911, 12:52:33 4f66-line-1229
+called_otherwise: 09:17:05 e178a-line-229, 10:45:26 84f66-line-249, 10:53:48 84f66-line-309, 11:42:19 84f66-line-606, 11:48:17 84f66-line-666
+the_light: 10:26:35 284f66-line-79, 11:18:54 84f66-line-446, 11:24:11 84f66-line-488, 11:57:43 84f66-line-719
+how_it_stands: 08:45:12 8e178a-line-28, 09:44:30 e178a-line-524
+an_older_line: 11:25:41 84f66-line-492, 11:48:19 84f66-line-667
+the_last_answer: 09:44:34 e178a-line-525
+who_is_in_view: 10:51:11 84f66-line-294
+said_over: 11:21:15 84f66-line-462
+a_face: 11:23:45 84f66-line-487
+
+what was otherwise, from its last pause to its answer (of fields that say since when, nothing):
+  08:45:12 8e178a-line-28 how_it_stands, 1 pauses with words, 0.6 s: nothing of these
+      from its first pause on: +0.6 posture.stand "folded" -> "rising"; +1.9 light.drawn true -> false
+  09:01:51 8e178a-line-96 never begun, 1 pauses with words, 3.0 s: posture.share: 92 -> 89
+      from its first pause on: +3.6 light.drawn true -> false
+  09:15:46 e178a-line-217 never begun, 0 pauses with words
+  09:17:05 e178a-line-229 called_otherwise, 21 pauses with words, 0.2 s: nothing of these
+      from its first pause on: +9.3 light.ask "85cf484c-1798505252882-2090-1" -> "skill.529948.1798505323523036853.15", light.level 3 -> 2, light.on true -> false, light.skill none -> "light-out", light.whose "lamp" -> "skill"; +13.6 light.ask "skill.529948.1798505323523036853.15" -> "85cf484c-1798505252882-2103-1", light.on false -> true, light.skill "light-out" -> none, light.whose "skill" -> "lamp"
+  09:32:43 e178a-line-407 never begun, 0 pauses with words
+  09:40:46 e178a-line-496 never begun, 0 pauses with words
+  09:44:30 e178a-line-524 how_it_stands, 1 pauses with words, 0.8 s: nothing of these
+      from its first pause on: +1.6 posture.stand "folded" -> "rising"
+  09:44:34 e178a-line-525 the_last_answer, 2 pauses with words, 0.5 s: nothing of these
+      from its first pause on: no change in the record
+  09:54:23 e178a-line-637 never begun, 0 pauses with words
+  10:26:35 284f66-line-79 the_light, 1 pauses with words, 1.3 s: nothing of these
+      from its first pause on: +1.5 light.ask "skill.14657.1798514365433172858.6" -> none, light.drawn true -> false, light.on false -> true, light.skill "light-out" -> none, light.whose "skill" -> "person"
+  10:45:26 84f66-line-249 called_otherwise, 4 pauses with words, 0.7 s: posture.share: 69 -> 68
+      from its first pause on: +0.8 light.ask "skill-light-25bf0581-1" -> none, light.drawn true -> false, light.pattern "breathe" -> none, light.skill "not-feeling-well" -> none, light.whose "skill" -> "person"; +4.2 light.drawn false -> true
+  10:51:11 84f66-line-294 who_is_in_view, 1 pauses with words, 0.6 s: faces: "2414512847" -> ""; in view: 1 -> 0; posture.share: 78 -> 76
+      from its first pause on: +0.5 faces "2414512847" -> "", in view 1 -> 0; +1.5 faces "" -> "2418276112", in view 0 -> 1
+  10:53:48 84f66-line-309 called_otherwise, 13 pauses with words, 0.1 s: nothing of these
+      from its first pause on: +0.9 faces "2515475496,2518527909,2521922152" -> "2515475496,2518527909", in view 3 -> 2, light.drawn true -> false; +2.1 faces "2515475496,2518527909" -> "2515475496,2518527909,2521922152", in view 2 -> 3; +29.8 faces "2515475496,2518527909,2521922152" -> "", in view 3 -> 0; +32.8 faces "" -> "2559304795,2559304796,2559304797", in view 0 -> 3; +40.6 faces "2559304795,2559304796,2559304797" -> "2559304796,2559304797,2567083915"; +42.9 faces "2559304796,2559304797,2567083915" -> "2559304796", in view 3 -> 1; +43.9 faces "2559304796" -> "2559304796,2570032568,2570032569", in view 1 -> 3; +46.2 faces "2559304796,2570032568,2570032569" -> "2559304796,2572953029,2572953030"; +47.2 light.drawn false -> true
+  11:18:54 84f66-line-446 the_light, 1 pauses with words, 0.8 s: posture.share: 25 -> 16
+      from its first pause on: +1.8 light.ask "act-4073924156.70-0" -> "8ef0538a-1798514171958-1036-1", light.level 3 -> 2
+  11:21:15 84f66-line-462 said_over, 1 pauses with words, 1.0 s: faces: "" -> "4221454712"; in view: 0 -> 1; light.drawn: true -> false
+      from its first pause on: +0.6 faces "" -> "4221454712", in view 0 -> 1, light.drawn true -> false
+  11:23:27 84f66-line-484 never begun, 0 pauses with words
+  11:23:45 84f66-line-487 a_face, 1 pauses with words, 2.4 s: faces: "" -> "4301048958"; in view: 0 -> 1; light.drawn: false -> true
+      from its first pause on: +1.2 faces "" -> "4301048958", in view 0 -> 1; +2.3 light.drawn false -> true; +3.5 faces "4301048958" -> "", in view 1 -> 0
+  11:24:11 84f66-line-488 the_light, 2 pauses with words, 0.8 s: posture.share: 23 -> 16
+      from its first pause on: +2.2 light.ask "act-4388215322.86-0" -> "8ef0538a-1798514171958-1104-0", light.drawn false -> true, light.level 3 -> 2
+  11:25:41 84f66-line-492 an_older_line, 1 pauses with words, 1.0 s: nothing of these
+      from its first pause on: +1.8 faces "4399827900" -> "", in view 1 -> 0, light.ask none -> "act-4487812141.90-0", light.colour "white" -> "warm", light.level 2 -> 3, light.whose "person" -> "lamp"
+  11:25:45 84f66-line-493 never begun, 0 pauses with words
+  11:39:03 84f66-line-586 never begun, 0 pauses with words
+  11:42:19 84f66-line-606 called_otherwise, 11 pauses with words, 0.5 s: nothing of these
+      from its first pause on: +8.0 light.drawn true -> false; +11.4 faces "5463310925" -> "", in view 1 -> 0; +15.7 light.drawn false -> true
+  11:45:28 84f66-line-636 never begun, 0 pauses with words
+  11:48:17 84f66-line-666 called_otherwise, 4 pauses with words, 0.5 s: nothing of these
+      from its first pause on: +4.1 light.drawn false -> true
+  11:48:19 84f66-line-667 an_older_line, 1 pauses with words, 1.6 s: nothing of these
+      from its first pause on: +2.6 faces "" -> "5845856849", in view 0 -> 1
+  11:48:37 84f66-line-670 never begun, 0 pauses with words
+  11:57:43 84f66-line-719 the_light, 7 pauses with words, 2.4 s: light.ask: none -> "8ef0538a-1798514171958-1670-0"; light.colour: "white" -> "warm"; light.drawn: false -> true; light.whose: "person" -> "lamp"; posture.share: 19 -> 30
+      from its first pause on: +11.3 light.ask none -> "8ef0538a-1798514171958-1670-0", light.colour "white" -> "warm", light.drawn false -> true, light.whose "person" -> "lamp"
+  12:14:13 84f66-line-882 never begun, 0 pauses with words
+  12:53:00 4f66-line-1232 never begun, 0 pauses with words

@@ -1,0 +1,12 @@
+| in view, after 10 s to 5 min without a word | seconds | from silences | somebody begins within 5 s |
+|---|---:|---:|---:|
+| nobody in view | 6559 | 463 | 1664 (25 of 100) |
+| nobody in view, a talk with the lamp open | 493 | 53 | 99 (20 of 100) |
+| one, not turned to the lamp | 839 | 75 | 226 (27 of 100) |
+| one, not turned to the lamp, a talk with the lamp open | 52 | 10 | 11 (21 of 100) |
+| one, turned to the lamp | 21 | 12 | 6 (29 of 100) |
+| one, turned to the lamp, a talk with the lamp open | 3 | 3 | 3 (100 of 100) |
+| two or more in view | 215 | 35 | 76 (35 of 100) |
+| two or more in view, a talk with the lamp open | 57 | 7 | 14 (25 of 100) |
+
+MISSED: it says no more than the clock

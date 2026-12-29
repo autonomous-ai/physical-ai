@@ -1,0 +1,27 @@
+no talk open
+
+| with the evening's build | asked | it then wished to move | of 100 moves |
+|---|---:|---:|---:|
+| not by the record: they go | 136 | 28 | 39 |
+| still asked, something new | 106 | 24 | 33 |
+| still asked, somebody waits | 5 | 2 | 3 |
+| can't tell | 128 | 18 | 25 |
+
+| still asked by | asked | moves |
+|---|---:|---:|
+| faced_line | 52 | 12 |
+| conversation_over | 28 | 7 |
+| room_busy | 7 | 2 |
+| room_quiet | 4 | 2 |
+| air | 8 | 1 |
+| health | 6 | 1 |
+| laughed | 3 | 1 |
+| left | 4 | 0 |
+| arrived | 2 | 0 |
+| hand_off | 2 | 0 |
+| called | 1 | 0 |
+| conversation | 1 | 0 |
+| hand_on | 1 | 0 |
+
+between a third and a half go
+looked at first: faced_line
