@@ -12,7 +12,7 @@ one came, the window ended or `KEPT` ms were over, whichever is first: its box m
 - *inside, the head slow*: neither explains it. They turned away, went, or the finder missed them
 A face counts for what more than half of its looks say; with no such half it is *some of each*. So a head that went fast and then stood still for longer explains nothing by its pace: a face would be found again once it stands.
 
-And of every near face, lost or not, how often the very next look doesn't have it, by the same four. A face there under another number counts as found.
+And of every near face, lost or not, how often the very next look doesn't have it, by the same four. A face there under another number counts as found: one that wasn't there before, and for one face only.
 
 **Bar, set before the run, for each stretch by itself, over 20 lost faces in a turn at least and 50 looks of a kind:**
 - **out at the top**: at least half of the lost, and the next look misses a face there three times as often as one inside with the head slow
@@ -62,6 +62,15 @@ class Day:
         top = one["ymax"] - high if one["ymin"] <= 0 else one["ymin"]
         return {"xmin": one["xmin"] + across, "xmax": one["xmax"] + across, "ymin": top + down, "ymax": top + high + down}
 
+    def found(self, faces, at, some, then, known):
+        """Which faces of the look at `at` are there in the next one under another number. One that was known before is itself there, and nobody else; the others stand for one face each, the likest pair first."""
+        pairs = [(lt.shared(box, it), face, new) for face in faces if face not in some and (box := self.moved(face, at, then)) for new, it in some.items() if new not in known]
+        theirs = {}
+        for share, face, new in sorted(pairs, reverse=True):
+            if share >= lt.SAME and face not in theirs and new not in theirs.values():
+                theirs[face] = new
+        return theirs
+
     def where(self, face, seen, at):
         box, before, after = self.moved(face, seen, at), self.aim(at - AROUND), self.aim(at + AROUND)
         if box is None or before is None or after is None or after[0] <= before[0]:
@@ -88,16 +97,18 @@ def count(rows):
         without = [day.where(face, seen, at) for at in day.times[bisect.bisect_right(day.times, seen):bisect.bisect_left(day.times, ends)]]
         most, times = collections.Counter(without).most_common(1)[0] if without else (NONE, 1)
         did[what, how, most if times * 2 > len(without) else MIXED] += 1
+    known = set()
     for (at, faces), (then, some) in zip(day.looks, day.looks[1:]):
+        known |= set(faces)
         if then - at > lt.KEPT:
             continue
+        found = day.found(faces, at, some, then, known)
         for face, one in faces.items():
             if one["ymax"] - one["ymin"] < lt.NEAR:
                 continue
             where = day.where(face, at, then)
             did["looks", where] += 1
-            box = day.moved(face, at, then)
-            did["missed", where] += face not in some and not (box and any(lt.shared(box, it) >= lt.SAME for it in some.values()))
+            did["missed", where] += face not in some and face not in found
     return did
 
 
@@ -174,6 +185,16 @@ def test():
     assert did["looks", WHERE[3]] == 27 and not did["missed", WHERE[3]], did
     did = count(day(lambda at: 0.0, ("a", 0.4, 0, 1200)))
     assert (did["looks", WHERE[3]], did["missed", WHERE[3]]) == (5, 1), did
+    # Learn's two: B stays and A beside it goes, so A is missed; and one new face halfway between two that went stands for one of them.
+    def beside(then):
+        rows = [(at, ot.JOINTS, {"name": ["base_yaw", "head_pitch", "shoulder", "elbow"], "position": [0.0] * 4}) for at in range(0, s, 50)]
+        box = lambda face, x: {"id": face, "xmin": x - 0.05, "xmax": x + 0.05, "ymin": 0.4, "ymax": 0.6, "follows": None}  # noqa: E731
+        rows += [(105, lt.FACES, {"faces": [box("a", 0.47), box("b", 0.53)]}), (355, lt.FACES, {"faces": [box(face, x) for face, x in then]})]
+        did = count(sorted(rows, key=lambda row: row[0]))
+        return did["looks", WHERE[3]], did["missed", WHERE[3]]
+    assert beside([("b", 0.53)]) == (2, 1), beside([("b", 0.53)])
+    assert beside([("c", 0.5)]) == (2, 1), beside([("c", 0.5)])
+    assert beside([("c", 0.47), ("d", 0.53)]) == (2, 0)
     # The bar, on made counts.
     made = lambda top, quick, slow, looks: collections.Counter({(LOST[1], "in a turn", WHERE[0]): top, (LOST[1], "in a turn", WHERE[2]): quick, (LOST[1], "in a turn", WHERE[3]): slow, **looks})  # noqa: E731
     looks = {("looks", WHERE[0]): 100, ("missed", WHERE[0]): 60, ("looks", WHERE[2]): 100, ("missed", WHERE[2]): 30, ("looks", WHERE[3]): 1000, ("missed", WHERE[3]): 50}
