@@ -1,0 +1,693 @@
+# today, 8:02 to 10:02
+08:03:00 nobody                        unsaid, stopped: nobody_it_is_for after 0.5 s
+08:05:03 nobody                        unsaid, stopped: asked_before after 1.6 s
+08:09:35 nobody                        unsaid, stopped: asked_before after 1.5 s
+08:13:01 nobody                        unsaid, stopped: asked_before after 1.7 s
+08:16:18 in the room somebody speaking unsaid, stopped: asked_before after 1.4 s
+08:16:23 in the room                   unsaid, stopped: nobody_it_is_for after 0.5 s
+08:19:43 in the room                   said after 10.5 s
+08:25:21 nobody                        unsaid, stopped: nobody_it_is_for after 0.5 s
+08:28:04 nobody                        unsaid, stopped: nobody_it_is_for after 0.5 s
+08:37:55 in the room                   unsaid, stopped: nobody_it_is_for after 0.5 s
+08:45:24 with it                       unsaid, stopped: the_talks after 0.1 s
+08:45:27 with it                       unsaid, stopped: the_talks after 0.0 s
+08:45:37 with it                       unsaid, stopped: the_talks after 0.0 s
+08:45:55 in the room                   unsaid, stopped: asked_before after 1.3 s
+08:48:44 nobody                        unsaid, stopped: nobody_it_is_for after 0.7 s
+08:54:03 nobody                        unsaid, stopped: asked_before after 1.8 s
+08:55:21 in the room somebody speaking unsaid, stopped: nobody_it_is_for after 0.6 s
+08:57:51 with it     somebody speaking unsaid, stopped: others_are_talking after 1.8 s
+08:57:57 with it     somebody speaking unsaid, stopped: others_are_talking after 1.5 s
+08:58:19 with it                       unsaid, stopped: asked_before after 1.2 s
+08:58:21 with it                       unsaid, stopped: asked_before after 1.2 s
+08:58:23 with it                       unsaid, stopped: the_talks after 0.0 s
+08:59:14 in the room somebody speaking unsaid, stopped: others_are_talking after 1.6 s
+08:59:17 in the room                   unsaid, stopped: already_said after 0.6 s
+08:59:21 in the room somebody speaking unsaid, stopped: others_are_talking after 1.7 s
+08:59:36 with it     somebody speaking unsaid, stopped: others_are_talking after 1.3 s
+08:59:39 with it     somebody speaking unsaid, stopped: others_are_talking after 1.5 s
+08:59:44 with it     somebody speaking unsaid, stopped: nobody_it_is_for after 0.5 s
+09:01:03 in the room somebody speaking unsaid, stopped: others_are_talking after 2.2 s
+09:01:10 in the room                   unsaid, stopped: nobody_it_is_for after 0.9 s
+09:01:37 with it                       unsaid, stopped: asked_before after 2.0 s
+09:01:39 with it                       unsaid, stopped: the_talks after 0.1 s
+09:01:50 with it     somebody speaking unsaid, stopped: asked_before after 1.4 s
+09:02:02 with it                       unsaid, stopped: asked_before after 1.5 s
+09:02:09 with it                       unsaid, stopped: asked_before after 1.5 s
+09:02:13 with it                       unsaid, stopped: asked_before after 1.2 s
+09:04:32 in the room                   unsaid, stopped: nobody_it_is_for after 0.4 s
+09:05:00 in the room somebody speaking unsaid, stopped: nobody_it_is_for after 0.4 s
+09:05:41 with it                       unsaid, stopped: asked_before after 4.6 s
+09:05:52 with it     somebody speaking unsaid, stopped: asked_before after 5.7 s
+09:06:08 with it                       unsaid, stopped: the_talks after 0.0 s
+09:06:14 with it                       unsaid, stopped: asked_before after 1.6 s
+09:07:53 in the room                   unsaid, stopped: nobody_it_is_for after 0.3 s
+09:07:57 in the room somebody speaking unsaid, stopped: nobody_it_is_for after 0.5 s
+09:08:58 in the room somebody speaking unsaid, stopped: nobody_it_is_for after 0.6 s
+09:11:50 in the room                   unsaid, stopped: others_are_talking after 1.8 s
+09:13:03 in the room                   unsaid, stopped: others_are_talking after 1.7 s
+09:15:52 with it     somebody speaking unsaid, stopped: withdrawn after 2.9 s
+09:15:55 with it                       unsaid, stopped: nobody_it_is_for after 3.9 s
+09:15:58 with it                       unsaid, stopped: others_are_talking after 2.3 s
+09:16:01 with it                       unsaid, stopped: nobody_it_is_for after 0.9 s
+09:16:03 with it     somebody speaking unsaid, stopped: nobody_it_is_for after 0.7 s
+09:16:06 with it                       unsaid, stopped: others_are_talking after 1.6 s
+09:16:08 with it                       unsaid, stopped: others_are_talking after 2.2 s
+09:16:11 with it                       unsaid, stopped: nobody_it_is_for after 0.4 s
+09:16:31 with it                       unsaid, stopped: nobody_it_is_for after 0.5 s
+09:16:53 with it     somebody speaking unsaid, stopped: others_are_talking after 1.7 s
+09:16:58 with it     somebody speaking unsaid, stopped: others_are_talking after 1.4 s
+09:17:01 with it     somebody speaking unsaid, stopped: asked_before after 1.7 s
+09:17:12 with it                       unsaid, stopped: the_talks after 0.0 s
+09:17:17 with it                       unsaid, stopped: the_talks after 0.1 s
+09:17:25 with it                       unsaid, stopped: the_talks after 0.1 s
+09:17:28 with it                       unsaid, stopped: asked_before after 1.3 s
+09:17:32 with it     somebody speaking unsaid, stopped: asked_before after 1.1 s
+09:17:36 with it     somebody speaking unsaid, stopped: asked_before after 1.3 s
+09:19:30 in the room                   unsaid, stopped: others_are_talking after 1.8 s
+09:22:54 with it                       unsaid, stopped: nobody_it_is_for after 0.7 s
+09:25:40 in the room somebody speaking unsaid, stopped: nobody_it_is_for after 0.4 s
+09:27:16 with it                       unsaid, stopped: others_are_talking after 1.4 s
+09:27:20 with it                       said after 6.0 s
+09:27:42 with it                       unsaid, stopped: already_said after 0.5 s
+09:28:49 with it                       unsaid, stopped: asked_before after 1.5 s
+09:28:52 with it                       unsaid, stopped: the_talks after 0.1 s
+09:28:58 with it                       unsaid, stopped: the_talks after 0.1 s
+09:29:04 with it     somebody speaking unsaid, stopped: the_talks after 0.1 s
+09:29:28 with it     somebody speaking unsaid, stopped: others_are_talking after 2.0 s
+09:29:31 with it     somebody speaking unsaid, stopped: others_are_talking after 2.0 s
+09:29:34 with it     somebody speaking unsaid, stopped: others_are_talking after 1.8 s
+09:29:37 with it                       unsaid, stopped: others_are_talking after 1.8 s
+09:29:49 with it                       unsaid, stopped: others_are_talking after 1.6 s
+09:29:52 with it                       unsaid, stopped: others_are_talking after 1.5 s
+09:29:55 with it                       unsaid, stopped: others_are_talking after 2.0 s
+09:30:05 with it     somebody speaking unsaid, stopped: others_are_talking after 2.4 s
+09:30:08 with it     somebody speaking unsaid, stopped: model_failed after 2.9 s
+09:30:12 with it                       unsaid, stopped: others_are_talking after 1.7 s
+09:30:20 with it                       unsaid, stopped: others_are_talking after 2.0 s
+09:30:24 with it                       unsaid, stopped: others_are_talking after 1.5 s
+09:30:26 with it                       unsaid, stopped: already_said after 0.4 s
+09:30:34 with it     somebody speaking unsaid, stopped: others_are_talking after 1.2 s
+09:30:39 with it     somebody speaking unsaid, stopped: others_are_talking after 1.6 s
+09:31:03 with it     somebody speaking unsaid, stopped: others_are_talking after 1.3 s
+09:31:07 with it                       unsaid, stopped: others_are_talking after 1.4 s
+09:31:10 with it     somebody speaking unsaid, stopped: others_are_talking after 1.7 s
+09:31:14 with it     somebody speaking unsaid, stopped: others_are_talking after 1.8 s
+09:31:16 with it     somebody speaking unsaid, stopped: others_are_talking after 1.5 s
+09:31:24 with it     somebody speaking unsaid, stopped: others_are_talking after 1.9 s
+09:31:45 with it                       unsaid, stopped: others_are_talking after 2.0 s
+09:31:48 with it                       unsaid, stopped: others_are_talking after 2.1 s
+09:31:51 with it     somebody speaking unsaid, stopped: others_are_talking after 1.8 s
+09:31:53 with it                       unsaid, stopped: others_are_talking after 2.2 s
+09:31:56 with it                       unsaid, stopped: others_are_talking after 2.3 s
+09:31:59 with it                       unsaid, stopped: others_are_talking after 1.8 s
+09:32:01 with it     somebody speaking unsaid, stopped: others_are_talking after 2.4 s
+09:32:03 with it     somebody speaking unsaid, stopped: others_are_talking after 2.9 s
+09:32:08 with it     somebody speaking unsaid, stopped: others_are_talking after 2.0 s
+09:32:15 with it     somebody speaking unsaid, stopped: others_are_talking after 2.3 s
+09:32:18 with it                       unsaid, stopped: superseded after 1.9 s
+09:32:26 with it                       unsaid, stopped: the_talks after 0.0 s
+09:32:58 with it                       unsaid, stopped: asked_before after 1.8 s
+09:33:00 with it                       unsaid, stopped: asked_before after 1.6 s
+09:33:02 with it                       unsaid, stopped: the_talks after 0.0 s
+09:33:10 with it                       unsaid, stopped: the_talks after 0.0 s
+09:33:41 in the room somebody speaking unsaid, stopped: others_are_talking after 1.1 s
+09:33:44 in the room                   unsaid, stopped: others_are_talking after 1.7 s
+09:33:46 in the room                   said after 8.6 s
+09:34:05 with it                       unsaid, stopped: the_talks after 0.1 s
+09:35:02 in the room                   unsaid, stopped: others_are_talking after 2.1 s
+09:35:05 in the room                   unsaid, stopped: others_are_talking after 1.7 s
+09:35:07 in the room                   unsaid, stopped: others_are_talking after 1.5 s
+09:41:13 with it                       unsaid, stopped: asked_before after 1.5 s
+09:42:54 in the room                   unsaid, stopped: others_are_talking after 2.1 s
+09:43:37 in the room                   unsaid, stopped: nobody_it_is_for after 0.4 s
+09:43:55 in the room                   said after 10.3 s
+09:51:20 with it                       unsaid, stopped: nobody_it_is_for after 0.5 s
+09:51:23 with it                       unsaid, stopped: nobody_it_is_for after 0.4 s
+09:54:44 with it                       unsaid, stopped: nobody_it_is_for after 0.4 s
+09:54:49 with it                       unsaid, stopped: nobody_it_is_for after 0.6 s
+09:55:13 with it     somebody speaking unsaid, stopped: asked_before after 1.6 s
+09:56:02 in the room                   unsaid, stopped: nobody_it_is_for after 0.6 s
+09:56:46 with it                       unsaid, stopped: asked_before after 1.5 s
+10:01:06 in the room                   unsaid, stopped: others_are_talking after 1.6 s
+10:01:09 in the room                   unsaid, stopped: others_are_talking after 1.8 s
+
+| what became of 132 wishes to speak | with it | in the room | nobody | all |
+|---|---:|---:|---:|---:|
+| unsaid, stopped: others_are_talking | 39 | 14 | 0 | 53 |
+| unsaid, stopped: nobody_it_is_for | 11 | 12 | 4 | 27 |
+| unsaid, stopped: asked_before | 20 | 2 | 4 | 26 |
+| unsaid, stopped: the_talks | 16 | 0 | 0 | 16 |
+| said | 1 | 3 | 0 | 4 |
+| unsaid, stopped: already_said | 2 | 1 | 0 | 3 |
+| unsaid, stopped: withdrawn | 1 | 0 | 0 | 1 |
+| unsaid, stopped: model_failed | 1 | 0 | 0 | 1 |
+| unsaid, stopped: superseded | 1 | 0 | 0 | 1 |
+| *all* | 92 | 32 | 8 | 132 |
+
+# the 28th
+10:03:23 with it                       unsaid, stopped: user_interrupted, by person after 2.0 s
+10:03:26 with it     somebody speaking unsaid, stopped: superseded after 0.0 s
+10:04:17 with it     somebody speaking unsaid, stopped: user_interrupted, by person after 1.7 s
+10:06:31 in the room somebody speaking unsaid, stopped: others_are_talking after 1.2 s
+10:15:15 with it                       unsaid, stopped: the_talks after 0.1 s
+10:16:27 with it                       unsaid, stopped: already_said after 0.5 s
+10:22:07 with it     somebody speaking unsaid, stopped: others_are_talking after 4.2 s
+10:22:28 with it     somebody speaking unsaid, stopped: others_are_talking after 1.0 s
+10:23:19 with it     somebody speaking unsaid, stopped: on_a_call after 0.1 s
+10:47:47 with it                       unsaid, stopped: the_talks after 2.7 s
+10:49:36 in the room somebody speaking unsaid, stopped: others_are_talking after 1.5 s
+11:11:02 in the room                   unsaid, stopped: others_are_talking after 1.2 s
+11:25:33 with it                       unsaid, stopped: the_talks after 0.3 s
+11:38:24 in the room                   unsaid, stopped: others_are_talking after 1.2 s
+11:47:46 in the room                   said after 7.6 s
+11:48:29 in the room somebody speaking unsaid, stopped: others_are_talking after 1.0 s
+11:52:13 with it                       unsaid, stopped: others_are_talking after 1.5 s
+11:52:22 in the room                   unsaid, stopped: others_are_talking after 1.3 s
+11:52:42 in the room                   unsaid, stopped: others_are_talking after 0.7 s
+11:52:44 in the room                   unsaid, stopped: others_are_talking after 1.1 s
+11:53:24 in the room                   said after 6.2 s
+11:53:26 in the room                   unsaid, stopped: already_said after 4.6 s
+11:58:18 in the room                   unsaid, stopped: others_are_talking after 1.0 s
+11:58:39 in the room somebody speaking unsaid, stopped: others_are_talking after 0.9 s
+12:04:57 with it     somebody speaking unsaid, stopped: superseded after 1.1 s
+12:06:39 in the room                   unsaid, stopped: the_talks after 0.0 s
+12:14:56 with it     somebody speaking unsaid, stopped: superseded after 7.6 s
+12:15:12 with it                       unsaid, stopped: the_talks after 0.0 s
+12:17:20 in the room somebody speaking unsaid, stopped: others_are_talking after 2.2 s
+12:17:35 in the room                   unsaid, stopped: already_said after 0.8 s
+12:18:11 in the room somebody speaking unsaid, stopped: already_said after 0.9 s
+12:18:13 in the room somebody speaking unsaid, stopped: already_said after 0.7 s
+12:18:15 in the room somebody speaking unsaid, stopped: already_said after 0.7 s
+12:18:32 in the room                   unsaid, stopped: already_said after 0.6 s
+12:18:51 in the room somebody speaking unsaid, stopped: already_said after 0.6 s
+12:20:02 in the room somebody speaking unsaid, stopped: others_are_talking after 2.6 s
+12:20:07 in the room somebody speaking unsaid, stopped: others_are_talking after 2.2 s
+12:20:21 in the room                   unsaid, stopped: others_are_talking after 2.3 s
+12:24:47 in the room                   unsaid, stopped: others_are_talking after 1.3 s
+12:26:05 in the room                   unsaid, stopped: others_are_talking after 2.3 s
+12:32:14 with it                       unsaid, stopped: their_turn after 1.1 s
+12:32:32 with it                       unsaid, stopped: their_turn after 1.6 s
+12:33:08 in the room                   unsaid, stopped: others_are_talking after 2.2 s
+12:33:15 in the room                   unsaid, stopped: others_are_talking after 1.2 s
+12:41:27 in the room                   unsaid, stopped: others_are_talking after 1.6 s
+12:42:26 in the room                   unsaid, stopped: others_are_talking after 1.3 s
+12:43:46 in the room somebody speaking unsaid, stopped: others_are_talking after 0.9 s
+12:56:31 in the room                   said after 3.2 s
+13:25:38 in the room                   unsaid, stopped: others_are_talking after 1.2 s
+13:25:41 in the room                   unsaid, stopped: others_are_talking after 2.4 s
+13:25:48 in the room                   unsaid, stopped: others_are_talking after 1.6 s
+13:25:51 in the room                   unsaid, stopped: others_are_talking after 1.5 s
+13:25:53 in the room                   unsaid, stopped: others_are_talking after 1.4 s
+13:26:10 in the room                   unsaid, stopped: asked_before after 1.5 s
+13:26:12 in the room                   unsaid, stopped: asked_before after 1.7 s
+13:27:19 with it                       unsaid, stopped: the_talks after 0.0 s
+13:30:11 in the room                   unsaid, stopped: already_said after 0.5 s
+13:30:30 in the room                   unsaid, stopped: others_are_talking after 1.4 s
+13:32:04 in the room                   unsaid, stopped: others_are_talking after 2.0 s
+13:32:17 in the room somebody speaking unsaid, stopped: others_are_talking after 1.7 s
+13:32:40 in the room                   unsaid, stopped: others_are_talking after 1.9 s
+13:32:57 in the room                   unsaid, stopped: others_are_talking after 1.8 s
+13:33:47 in the room                   unsaid, stopped: others_are_talking after 1.3 s
+13:33:49 in the room somebody speaking unsaid, stopped: others_are_talking after 1.5 s
+13:33:56 in the room                   unsaid, stopped: others_are_talking after 1.2 s
+13:37:04 in the room                   unsaid, stopped: others_are_talking after 1.2 s
+13:37:36 in the room                   unsaid, stopped: others_are_talking after 1.5 s
+13:41:01 in the room                   unsaid, stopped: others_are_talking after 1.5 s
+13:43:50 in the room                   unsaid, stopped: others_are_talking after 1.5 s
+13:49:57 in the room                   said after 8.5 s
+13:52:12 in the room                   unsaid, stopped: others_are_talking after 1.2 s
+13:53:11 in the room                   unsaid, stopped: others_are_talking after 1.4 s
+13:55:37 in the room somebody speaking unsaid, stopped: others_are_talking after 1.6 s
+13:55:39 in the room somebody speaking unsaid, stopped: others_are_talking after 1.6 s
+13:56:28 in the room                   unsaid, stopped: late after 2.9 s
+13:56:31 in the room somebody speaking unsaid, stopped: others_are_talking after 2.3 s
+13:56:48 in the room somebody speaking unsaid, stopped: others_are_talking after 2.4 s
+13:56:50 in the room                   unsaid, stopped: others_are_talking after 2.0 s
+13:56:52 in the room                   unsaid, stopped: others_are_talking after 1.7 s
+13:56:54 in the room                   unsaid, stopped: others_are_talking after 1.7 s
+13:57:02 in the room                   unsaid, stopped: others_are_talking after 1.8 s
+13:57:05 in the room somebody speaking unsaid, stopped: others_are_talking after 2.2 s
+13:57:24 in the room                   unsaid, stopped: others_are_talking after 2.3 s
+13:57:31 in the room somebody speaking unsaid, stopped: others_are_talking after 2.2 s
+14:01:29 with it     somebody speaking unsaid, stopped: withdrawn after 5.4 s
+14:01:34 with it                       unsaid, stopped: withdrawn after 2.5 s
+14:01:36 with it                       unsaid, stopped: withdrawn after 8.5 s
+14:01:45 with it                       unsaid, stopped: withdrawn after 2.4 s
+14:01:47 with it                       unsaid, stopped: withdrawn after 1.9 s
+14:01:49 with it                       unsaid, stopped: withdrawn after 2.4 s
+14:01:52 with it                       unsaid, stopped: withdrawn after 4.5 s
+14:01:56 with it                       unsaid, stopped: the_talks after 1.0 s
+14:01:58 with it                       unsaid, stopped: the_talks after 0.0 s
+14:06:38 in the room somebody speaking unsaid, stopped: asked_before after 1.5 s
+14:06:41 in the room                   unsaid, stopped: asked_before after 1.8 s
+14:06:44 in the room                   unsaid, stopped: their_turn after 1.5 s
+14:08:32 with it     somebody speaking unsaid, stopped: the_talks after 18.2 s
+14:09:25 with it                       unsaid, stopped: the_talks after 0.6 s
+14:09:27 with it                       said after 3.5 s
+14:10:45 with it                       unsaid, stopped: the_talks after 0.1 s
+14:11:00 with it                       unsaid, stopped: the_talks after 0.1 s
+14:11:02 with it                       said after 4.4 s
+14:15:28 in the room                   unsaid, stopped: others_are_talking after 1.4 s
+14:15:57 in the room                   unsaid, stopped: others_are_talking after 2.2 s
+14:16:07 in the room                   said after 3.9 s
+14:30:46 in the room                   unsaid, stopped: others_are_talking after 1.7 s
+14:33:44 in the room                   unsaid, stopped: others_are_talking after 1.5 s
+14:35:47 in the room                   unsaid, stopped: others_are_talking after 1.6 s
+14:35:49 in the room                   unsaid, stopped: others_are_talking after 1.2 s
+14:37:12 in the room somebody speaking unsaid, stopped: others_are_talking after 1.1 s
+14:42:39 with it                       unsaid, stopped: the_talks after 0.1 s
+14:43:03 with it                       unsaid, stopped: asked_before after 1.5 s
+14:43:06 with it                       unsaid, stopped: asked_before after 1.8 s
+14:44:04 in the room                   unsaid, stopped: others_are_talking after 1.4 s
+14:45:15 in the room                   unsaid, stopped: others_are_talking after 1.0 s
+14:45:57 in the room                   unsaid, stopped: others_are_talking after 1.3 s
+14:46:00 in the room                   unsaid, stopped: others_are_talking after 1.5 s
+14:46:03 in the room somebody speaking unsaid, stopped: others_are_talking after 1.5 s
+14:46:05 in the room                   unsaid, stopped: others_are_talking after 1.1 s
+14:46:55 in the room                   unsaid, stopped: others_are_talking after 0.7 s
+14:46:57 in the room                   unsaid, stopped: others_are_talking after 0.7 s
+14:47:18 in the room                   unsaid, stopped: others_are_talking after 0.7 s
+14:48:28 in the room somebody speaking unsaid, stopped: others_are_talking after 1.1 s
+14:49:30 in the room                   unsaid, stopped: others_are_talking after 1.6 s
+14:49:33 in the room                   unsaid, stopped: others_are_talking after 1.3 s
+14:49:40 in the room somebody speaking unsaid, stopped: others_are_talking after 1.4 s
+14:49:47 in the room                   unsaid, stopped: others_are_talking after 1.5 s
+14:49:49 in the room somebody speaking unsaid, stopped: others_are_talking after 1.2 s
+14:51:35 with it     somebody speaking unsaid, stopped: their_turn after 9.8 s
+14:51:58 with it                       said after 5.5 s
+14:52:02 with it                       unsaid, stopped: already_said after 1.6 s
+14:53:02 in the room somebody speaking unsaid, stopped: others_are_talking after 1.2 s
+14:53:26 in the room somebody speaking unsaid, stopped: others_are_talking after 1.3 s
+14:55:05 in the room somebody speaking unsaid, stopped: others_are_talking after 0.8 s
+14:55:45 in the room                   unsaid, stopped: others_are_talking after 1.5 s
+14:55:48 in the room somebody speaking unsaid, stopped: others_are_talking after 1.5 s
+14:56:03 in the room somebody speaking unsaid, stopped: others_are_talking after 1.4 s
+14:57:09 in the room somebody speaking unsaid, stopped: others_are_talking after 1.3 s
+14:58:10 in the room                   unsaid, stopped: others_are_talking after 0.7 s
+14:58:51 in the room somebody speaking unsaid, stopped: others_are_talking after 1.1 s
+14:59:13 in the room somebody speaking unsaid, stopped: others_are_talking after 1.1 s
+14:59:53 in the room somebody speaking unsaid, stopped: others_are_talking after 1.5 s
+15:00:12 in the room somebody speaking unsaid, stopped: others_are_talking after 2.0 s
+15:00:15 in the room somebody speaking unsaid, stopped: others_are_talking after 1.5 s
+15:00:17 in the room somebody speaking unsaid, stopped: others_are_talking after 1.7 s
+15:00:26 in the room somebody speaking unsaid, stopped: others_are_talking after 2.3 s
+15:05:03 in the room somebody speaking unsaid, stopped: others_are_talking after 1.8 s
+15:05:23 with it     somebody speaking unsaid, stopped: others_are_talking after 1.4 s
+15:11:05 in the room somebody speaking unsaid, stopped: others_are_talking after 1.6 s
+15:12:35 with it                       unsaid, stopped: the_talks after 2.4 s
+15:12:49 with it                       unsaid, stopped: already_said after 0.4 s
+15:12:52 with it                       said after 7.9 s
+15:13:01 with it                       unsaid, stopped: asked_before after 1.6 s
+15:13:59 with it     somebody speaking unsaid, stopped: the_talks after 6.3 s
+15:16:27 in the room somebody speaking unsaid, stopped: others_are_talking after 1.5 s
+15:16:30 in the room somebody speaking unsaid, stopped: others_are_talking after 1.4 s
+15:19:04 in the room somebody speaking unsaid, stopped: others_are_talking after 1.4 s
+15:20:31 in the room somebody speaking unsaid, stopped: others_are_talking after 1.4 s
+15:20:58 in the room somebody speaking unsaid, stopped: others_are_talking after 0.8 s
+15:21:37 in the room somebody speaking unsaid, stopped: others_are_talking after 0.9 s
+15:21:40 in the room somebody speaking unsaid, stopped: others_are_talking after 0.9 s
+15:22:24 in the room somebody speaking unsaid, stopped: others_are_talking after 1.2 s
+15:23:22 in the room somebody speaking unsaid, stopped: others_are_talking after 1.2 s
+15:23:25 in the room                   unsaid, stopped: others_are_talking after 1.5 s
+15:23:28 in the room somebody speaking unsaid, stopped: others_are_talking after 1.8 s
+15:29:40 in the room somebody speaking unsaid, stopped: others_are_talking after 1.2 s
+15:32:15 with it                       unsaid, stopped: others_are_talking after 1.7 s
+15:33:52 in the room                   unsaid, stopped: others_are_talking after 0.8 s
+15:33:56 in the room                   unsaid, stopped: others_are_talking after 0.9 s
+15:35:40 in the room somebody speaking unsaid, stopped: others_are_talking after 1.7 s
+15:37:08 in the room                   unsaid, stopped: others_are_talking after 1.8 s
+15:37:29 in the room somebody speaking unsaid, stopped: others_are_talking after 1.5 s
+15:38:01 with it     somebody speaking unsaid, stopped: others_are_talking after 1.4 s
+15:38:26 in the room                   unsaid, stopped: others_are_talking after 1.7 s
+15:40:06 in the room somebody speaking unsaid, stopped: others_are_talking after 1.4 s
+15:40:24 in the room somebody speaking unsaid, stopped: others_are_talking after 1.1 s
+15:40:38 in the room somebody speaking unsaid, stopped: others_are_talking after 1.5 s
+15:44:27 in the room somebody speaking unsaid, stopped: others_are_talking after 1.2 s
+15:51:21 in the room somebody speaking unsaid, stopped: others_are_talking after 1.1 s
+15:51:24 in the room                   unsaid, stopped: others_are_talking after 1.2 s
+15:52:09 in the room                   unsaid, stopped: others_are_talking after 1.2 s
+15:53:50 in the room somebody speaking unsaid, stopped: others_are_talking after 1.2 s
+15:58:50 in the room                   unsaid, stopped: others_are_talking after 1.2 s
+15:58:54 in the room                   unsaid, stopped: others_are_talking after 1.1 s
+16:00:21 in the room                   unsaid, stopped: others_are_talking after 1.3 s
+16:04:08 in the room                   said after 7.1 s
+16:05:45 in the room                   unsaid, stopped: others_are_talking after 1.7 s
+16:05:48 in the room                   said after 2.9 s
+16:06:04 with it     somebody speaking unsaid, stopped: withdrawn after 11.4 s
+16:06:15 with it                       unsaid, stopped: the_talks after 7.4 s
+16:07:49 in the room                   unsaid, stopped: on_a_call after 0.0 s
+16:07:55 with it                       unsaid, stopped: others_are_talking after 1.7 s
+16:08:08 in the room                   unsaid, stopped: already_said after 0.5 s
+16:09:17 in the room somebody speaking said after 7.1 s
+16:09:20 with it     somebody speaking unsaid, stopped: already_said after 4.9 s
+16:09:30 with it                       unsaid, stopped: already_said after 6.3 s
+16:09:37 with it                       unsaid, stopped: the_talks after 0.2 s
+16:09:43 with it     somebody speaking unsaid, stopped: the_talks after 0.1 s
+16:09:51 with it                       unsaid, stopped: others_are_talking after 1.4 s
+16:11:43 with it                       unsaid, stopped: the_talks after 0.0 s
+16:11:47 with it                       said after 3.0 s
+16:13:05 with it     somebody speaking unsaid, stopped: others_are_talking after 1.3 s
+16:13:09 in the room somebody speaking unsaid, stopped: others_are_talking after 1.4 s
+16:14:27 in the room somebody speaking unsaid, stopped: others_are_talking after 1.9 s
+16:14:40 in the room somebody speaking unsaid, stopped: others_are_talking after 1.1 s
+16:14:47 in the room                   unsaid, stopped: others_are_talking after 1.1 s
+16:15:37 in the room                   unsaid, stopped: others_are_talking after 1.6 s
+16:18:25 with it                       unsaid, stopped: others_are_talking after 1.2 s
+16:18:32 with it     somebody speaking unsaid, stopped: others_are_talking after 1.1 s
+16:18:44 with it     somebody speaking unsaid, stopped: others_are_talking after 1.3 s
+16:18:46 with it     somebody speaking unsaid, stopped: others_are_talking after 1.3 s
+16:19:06 with it     somebody speaking unsaid, stopped: others_are_talking after 1.2 s
+16:19:08 with it                       unsaid, stopped: others_are_talking after 1.1 s
+16:19:11 with it                       unsaid, stopped: others_are_talking after 1.3 s
+16:19:14 with it                       unsaid, stopped: others_are_talking after 1.0 s
+16:19:50 with it     somebody speaking unsaid, stopped: others_are_talking after 1.3 s
+16:22:29 in the room somebody speaking unsaid, stopped: others_are_talking after 2.2 s
+16:24:15 in the room somebody speaking unsaid, stopped: others_are_talking after 0.8 s
+16:25:35 in the room somebody speaking unsaid, stopped: others_are_talking after 1.1 s
+16:25:38 in the room somebody speaking unsaid, stopped: others_are_talking after 1.1 s
+16:25:41 in the room somebody speaking unsaid, stopped: others_are_talking after 1.4 s
+16:26:34 with it                       unsaid, stopped: others_are_talking after 1.2 s
+16:26:46 with it     somebody speaking unsaid, stopped: others_are_talking after 0.7 s
+16:27:08 with it                       unsaid, stopped: others_are_talking after 1.1 s
+16:27:11 with it     somebody speaking unsaid, stopped: others_are_talking after 1.0 s
+16:27:13 with it                       unsaid, stopped: on_a_call after 0.1 s
+16:27:18 with it     somebody speaking unsaid, stopped: on_a_call after 0.1 s
+16:27:25 with it                       unsaid, stopped: on_a_call after 0.1 s
+16:27:30 with it                       unsaid, stopped: on_a_call after 0.0 s
+16:27:33 with it                       unsaid, stopped: on_a_call after 0.0 s
+16:27:38 with it                       unsaid, stopped: on_a_call after 0.0 s
+16:27:40 with it                       unsaid, stopped: on_a_call after 0.1 s
+16:27:43 with it     somebody speaking unsaid, stopped: on_a_call after 0.0 s
+16:27:48 with it     somebody speaking unsaid, stopped: on_a_call after 0.0 s
+16:27:58 with it     somebody speaking unsaid, stopped: on_a_call after 0.1 s
+16:28:04 with it     somebody speaking unsaid, stopped: on_a_call after 0.1 s
+16:28:07 with it     somebody speaking unsaid, stopped: on_a_call after 0.0 s
+16:28:09 with it     somebody speaking unsaid, stopped: on_a_call after 0.0 s
+16:28:34 with it     somebody speaking unsaid, stopped: others_are_talking after 4.2 s
+16:28:41 with it     somebody speaking unsaid, stopped: others_are_talking after 3.9 s
+16:28:46 with it     somebody speaking unsaid, stopped: others_are_talking after 3.9 s
+16:29:07 with it                       unsaid, stopped: others_are_talking after 1.1 s
+16:29:10 with it                       unsaid, stopped: others_are_talking after 1.3 s
+16:29:13 with it                       unsaid, stopped: others_are_talking after 1.4 s
+16:29:52 with it                       unsaid, stopped: others_are_talking after 0.8 s
+16:30:00 with it                       unsaid, stopped: others_are_talking after 1.4 s
+16:30:13 with it                       unsaid, stopped: others_are_talking after 1.7 s
+16:30:17 with it     somebody speaking unsaid, stopped: others_are_talking after 4.3 s
+16:30:20 with it     somebody speaking unsaid, stopped: others_are_talking after 5.8 s
+16:30:23 with it     somebody speaking unsaid, stopped: others_are_talking after 7.0 s
+16:30:36 with it     somebody speaking unsaid, stopped: others_are_talking after 3.9 s
+16:30:42 with it     somebody speaking unsaid, stopped: others_are_talking after 3.9 s
+16:30:45 with it     somebody speaking unsaid, stopped: others_are_talking after 5.3 s
+16:31:17 with it                       unsaid, stopped: others_are_talking after 3.8 s
+16:31:25 with it                       unsaid, stopped: others_are_talking after 4.1 s
+16:31:38 with it                       unsaid, stopped: others_are_talking after 4.1 s
+16:31:45 with it                       unsaid, stopped: user_interrupted, by person after 2.1 s
+16:32:01 with it                       unsaid, stopped: the_talks after 9.7 s
+16:32:11 with it                       unsaid, stopped: the_talks after 0.0 s
+16:32:14 with it                       unsaid, stopped: the_talks after 0.1 s
+16:32:41 in the room                   unsaid, stopped: others_are_talking after 4.2 s
+16:32:56 with it                       unsaid, stopped: others_are_talking after 1.4 s
+16:33:26 with it     somebody speaking unsaid, stopped: others_are_talking after 1.4 s
+16:33:29 with it                       unsaid, stopped: others_are_talking after 0.8 s
+16:34:11 with it                       said after 5.5 s
+16:35:02 with it     somebody speaking unsaid, stopped: others_are_talking after 3.9 s
+16:35:15 with it     somebody speaking unsaid, stopped: their_turn after 1.4 s
+16:35:17 with it     somebody speaking unsaid, stopped: their_turn after 1.1 s
+16:36:08 with it     somebody speaking unsaid, stopped: already_said after 0.6 s
+16:36:11 with it     somebody speaking unsaid, stopped: their_turn after 1.1 s
+16:36:14 with it     somebody speaking unsaid, stopped: their_turn after 0.8 s
+16:36:22 with it     somebody speaking unsaid, stopped: on_a_call after 0.1 s
+16:36:25 with it     somebody speaking unsaid, stopped: on_a_call after 0.1 s
+16:36:33 with it     somebody speaking unsaid, stopped: their_turn after 0.9 s
+16:36:57 with it                       unsaid, stopped: already_said after 0.4 s
+16:37:00 with it                       unsaid, stopped: already_said after 0.9 s
+16:37:06 with it     somebody speaking unsaid, stopped: their_turn after 1.5 s
+16:37:14 with it                       said after 6.0 s
+16:37:20 with it     somebody speaking unsaid, stopped: already_said after 0.4 s
+16:37:37 with it                       unsaid, stopped: others_are_talking after 1.7 s
+16:37:40 with it                       unsaid, stopped: others_are_talking after 1.6 s
+16:37:43 with it                       unsaid, stopped: others_are_talking after 1.7 s
+16:37:46 in the room                   unsaid, stopped: on_a_call after 0.1 s
+16:38:17 in the room somebody speaking unsaid, stopped: already_said after 0.5 s
+16:38:49 in the room somebody speaking unsaid, stopped: others_are_talking after 1.9 s
+16:38:55 in the room                   unsaid, stopped: others_are_talking after 2.0 s
+16:39:29 in the room                   unsaid, stopped: others_are_talking after 0.8 s
+16:39:31 in the room somebody speaking said after 7.5 s
+16:39:45 with it     somebody speaking unsaid, stopped: already_said after 0.4 s
+16:39:47 with it                       unsaid, stopped: others_are_talking after 1.5 s
+16:40:06 with it                       unsaid, stopped: already_said after 0.6 s
+16:40:09 with it                       unsaid, stopped: already_said after 0.5 s
+16:40:15 with it                       unsaid, stopped: already_said after 0.6 s
+16:40:18 with it                       unsaid, stopped: already_said after 0.6 s
+16:40:21 with it                       unsaid, stopped: others_are_talking after 0.9 s
+16:40:45 with it                       unsaid, stopped: their_turn after 1.2 s
+16:40:48 with it     somebody speaking unsaid, stopped: others_are_talking after 3.9 s
+16:40:51 with it     somebody speaking unsaid, stopped: others_are_talking after 2.1 s
+16:40:55 with it                       unsaid, stopped: others_are_talking after 1.4 s
+16:40:57 with it                       unsaid, stopped: others_are_talking after 1.8 s
+16:41:03 with it                       unsaid, stopped: others_are_talking after 0.9 s
+16:41:06 with it     somebody speaking unsaid, stopped: others_are_talking after 0.9 s
+16:42:01 with it     somebody speaking unsaid, stopped: others_are_talking after 4.2 s
+16:43:49 with it                       unsaid, stopped: their_turn after 0.7 s
+16:44:11 with it                       unsaid, stopped: their_turn after 0.7 s
+16:44:45 with it                       unsaid, stopped: others_are_talking after 2.2 s
+16:44:48 with it     somebody speaking unsaid, stopped: others_are_talking after 1.9 s
+16:44:50 with it                       unsaid, stopped: others_are_talking after 2.2 s
+16:44:53 with it     somebody speaking unsaid, stopped: others_are_talking after 1.7 s
+16:45:06 with it                       said after 5.5 s
+16:45:39 with it     somebody speaking said after 5.5 s
+16:49:35 in the room                   unsaid, stopped: others_are_talking after 1.9 s
+16:52:10 in the room somebody speaking unsaid, stopped: others_are_talking after 1.0 s
+16:52:36 in the room somebody speaking unsaid, stopped: others_are_talking after 1.6 s
+16:52:39 in the room somebody speaking unsaid, stopped: others_are_talking after 0.7 s
+16:53:56 with it     somebody speaking said after 6.6 s
+16:54:22 with it                       unsaid, stopped: on_a_call after 0.0 s
+16:55:45 with it     somebody speaking unsaid, stopped: others_are_talking after 0.8 s
+16:57:10 in the room somebody speaking unsaid, stopped: others_are_talking after 1.0 s
+16:57:13 in the room somebody speaking unsaid, stopped: others_are_talking after 1.4 s
+16:57:43 with it     somebody speaking unsaid, stopped: others_are_talking after 2.0 s
+16:57:48 in the room somebody speaking unsaid, stopped: others_are_talking after 1.5 s
+16:58:18 in the room                   unsaid, stopped: on_a_call after 0.1 s
+16:58:37 in the room somebody speaking unsaid, stopped: others_are_talking after 1.3 s
+16:59:04 in the room somebody speaking unsaid, stopped: others_are_talking after 1.0 s
+16:59:19 in the room somebody speaking unsaid, stopped: others_are_talking after 2.0 s
+16:59:25 in the room somebody speaking unsaid, stopped: others_are_talking after 1.1 s
+16:59:29 in the room somebody speaking unsaid, stopped: others_are_talking after 1.2 s
+16:59:43 in the room somebody speaking unsaid, stopped: others_are_talking after 1.7 s
+16:59:46 in the room somebody speaking unsaid, stopped: others_are_talking after 1.7 s
+17:00:10 in the room                   unsaid, stopped: on_a_call after 0.1 s
+17:00:13 in the room somebody speaking unsaid, stopped: on_a_call after 0.0 s
+17:00:26 with it     somebody speaking unsaid, stopped: others_are_talking after 1.9 s
+17:00:35 with it     somebody speaking unsaid, stopped: their_turn after 1.1 s
+17:00:54 with it                       unsaid, stopped: others_are_talking after 0.8 s
+17:01:00 with it                       unsaid, stopped: on_a_call after 0.1 s
+17:01:12 with it                       unsaid, stopped: already_said after 0.4 s
+17:02:00 with it     somebody speaking unsaid, stopped: on_a_call after 0.1 s
+17:02:02 in the room                   unsaid, stopped: on_a_call after 0.1 s
+17:02:51 with it                       unsaid, stopped: others_are_talking after 1.5 s
+17:02:54 with it                       unsaid, stopped: others_are_talking after 1.8 s
+17:03:05 with it     somebody speaking unsaid, stopped: on_a_call after 0.1 s
+17:03:32 in the room                   unsaid, stopped: others_are_talking after 1.8 s
+17:03:35 in the room                   unsaid, stopped: others_are_talking after 3.8 s
+17:03:38 in the room                   unsaid, stopped: others_are_talking after 2.1 s
+17:03:44 in the room                   unsaid, stopped: others_are_talking after 1.3 s
+17:04:19 in the room                   unsaid, stopped: others_are_talking after 1.4 s
+17:04:32 in the room                   unsaid, stopped: others_are_talking after 1.6 s
+17:06:33 in the room                   unsaid, stopped: others_are_talking after 2.0 s
+17:10:01 in the room somebody speaking unsaid, stopped: on_a_call after 0.1 s
+17:10:04 in the room somebody speaking unsaid, stopped: on_a_call after 0.1 s
+17:10:07 in the room                   unsaid, stopped: on_a_call after 0.1 s
+17:10:10 in the room somebody speaking unsaid, stopped: on_a_call after 0.0 s
+17:10:14 in the room somebody speaking unsaid, stopped: others_are_talking after 1.1 s
+17:14:32 in the room somebody speaking unsaid, stopped: others_are_talking after 0.7 s
+17:15:13 in the room                   unsaid, stopped: others_are_talking after 1.4 s
+17:15:20 in the room                   unsaid, stopped: others_are_talking after 1.4 s
+17:21:07 in the room                   unsaid, stopped: others_are_talking after 1.0 s
+17:21:23 in the room somebody speaking unsaid, stopped: others_are_talking after 2.1 s
+17:21:50 with it     somebody speaking unsaid, stopped: others_are_talking after 1.3 s
+17:21:54 in the room                   unsaid, stopped: others_are_talking after 0.8 s
+17:22:10 with it     somebody speaking unsaid, stopped: on_a_call after 0.1 s
+17:22:13 with it                       unsaid, stopped: on_a_call after 0.1 s
+17:23:43 in the room                   unsaid, stopped: on_a_call after 0.0 s
+17:26:08 in the room somebody speaking unsaid, stopped: others_are_talking after 1.6 s
+17:26:18 in the room                   unsaid, stopped: others_are_talking after 0.8 s
+17:27:02 in the room                   unsaid, stopped: others_are_talking after 1.7 s
+17:27:17 in the room                   unsaid, stopped: others_are_talking after 2.0 s
+17:27:22 in the room                   unsaid, stopped: others_are_talking after 2.0 s
+17:27:35 in the room                   unsaid, stopped: others_are_talking after 2.0 s
+17:28:04 with it     somebody speaking unsaid, stopped: others_are_talking after 1.6 s
+17:30:32 with it                       unsaid, stopped: the_talks after 0.1 s
+17:32:30 in the room somebody speaking unsaid, stopped: on_a_call after 0.1 s
+17:40:10 in the room                   unsaid, stopped: others_are_talking after 1.6 s
+17:40:25 in the room                   unsaid, stopped: others_are_talking after 1.4 s
+17:40:41 in the room somebody speaking unsaid, stopped: others_are_talking after 1.6 s
+17:40:44 in the room somebody speaking unsaid, stopped: others_are_talking after 0.8 s
+17:40:49 in the room                   unsaid, stopped: others_are_talking after 1.3 s
+17:40:57 in the room somebody speaking unsaid, stopped: others_are_talking after 1.5 s
+17:41:02 with it     somebody speaking unsaid, stopped: others_are_talking after 1.2 s
+17:41:05 with it     somebody speaking unsaid, stopped: others_are_talking after 0.8 s
+17:41:25 with it     somebody speaking unsaid, stopped: others_are_talking after 1.3 s
+17:42:31 with it     somebody speaking unsaid, stopped: others_are_talking after 1.1 s
+17:42:39 with it                       unsaid, stopped: on_a_call after 0.1 s
+17:42:41 with it                       unsaid, stopped: on_a_call after 0.1 s
+17:42:44 with it                       unsaid, stopped: on_a_call after 0.1 s
+17:43:11 with it     somebody speaking unsaid, stopped: others_are_talking after 1.4 s
+17:43:14 with it     somebody speaking unsaid, stopped: others_are_talking after 1.9 s
+17:43:20 with it     somebody speaking unsaid, stopped: others_are_talking after 1.5 s
+17:43:22 with it     somebody speaking unsaid, stopped: others_are_talking after 1.7 s
+17:43:28 with it                       unsaid, stopped: others_are_talking after 1.6 s
+17:43:36 in the room                   unsaid, stopped: others_are_talking after 1.9 s
+17:43:54 with it     somebody speaking said after 7.2 s
+17:44:20 with it     somebody speaking unsaid, stopped: others_are_talking after 1.6 s
+17:44:30 with it     somebody speaking unsaid, stopped: others_are_talking after 2.0 s
+17:44:38 in the room somebody speaking unsaid, stopped: others_are_talking after 0.9 s
+17:44:48 in the room                   unsaid, stopped: others_are_talking after 0.9 s
+17:45:13 in the room                   said after 7.2 s
+17:45:30 with it                       unsaid, stopped: others_are_talking after 1.4 s
+17:45:51 in the room                   unsaid, stopped: others_are_talking after 1.8 s
+17:45:57 with it     somebody speaking unsaid, stopped: others_are_talking after 1.3 s
+17:46:00 with it                       unsaid, stopped: others_are_talking after 1.4 s
+17:46:03 in the room somebody speaking unsaid, stopped: others_are_talking after 1.8 s
+17:46:17 with it     somebody speaking unsaid, stopped: others_are_talking after 1.7 s
+17:46:21 with it                       unsaid, stopped: others_are_talking after 2.3 s
+17:46:40 with it     somebody speaking unsaid, stopped: others_are_talking after 1.8 s
+17:46:44 with it     somebody speaking unsaid, stopped: others_are_talking after 1.6 s
+17:47:02 with it     somebody speaking unsaid, stopped: others_are_talking after 1.3 s
+17:47:30 with it     somebody speaking unsaid, stopped: others_are_talking after 1.4 s
+17:47:35 with it                       unsaid, stopped: others_are_talking after 1.5 s
+17:47:40 with it                       unsaid, stopped: others_are_talking after 1.7 s
+17:47:43 with it     somebody speaking unsaid, stopped: others_are_talking after 1.8 s
+17:47:46 in the room somebody speaking unsaid, stopped: others_are_talking after 1.5 s
+17:48:28 with it                       unsaid, stopped: others_are_talking after 2.2 s
+17:48:41 with it     somebody speaking unsaid, stopped: others_are_talking after 0.8 s
+17:48:45 with it                       unsaid, stopped: others_are_talking after 1.7 s
+17:48:48 with it     somebody speaking unsaid, stopped: others_are_talking after 2.2 s
+17:48:56 with it     somebody speaking unsaid, stopped: others_are_talking after 1.5 s
+17:49:04 with it     somebody speaking unsaid, stopped: others_are_talking after 0.9 s
+17:49:07 with it     somebody speaking unsaid, stopped: others_are_talking after 1.4 s
+17:49:09 with it     somebody speaking unsaid, stopped: others_are_talking after 1.3 s
+17:49:29 in the room                   unsaid, stopped: others_are_talking after 2.1 s
+17:49:35 in the room somebody speaking unsaid, stopped: others_are_talking after 1.7 s
+17:49:37 in the room somebody speaking unsaid, stopped: others_are_talking after 1.9 s
+17:49:43 in the room                   unsaid, stopped: others_are_talking after 0.6 s
+17:49:49 with it     somebody speaking unsaid, stopped: others_are_talking after 1.6 s
+17:49:52 with it     somebody speaking unsaid, stopped: others_are_talking after 1.4 s
+17:49:55 in the room                   unsaid, stopped: on_a_call after 0.0 s
+17:50:02 in the room somebody speaking unsaid, stopped: others_are_talking after 1.5 s
+17:50:05 with it     somebody speaking unsaid, stopped: others_are_talking after 1.3 s
+17:50:15 in the room somebody speaking unsaid, stopped: others_are_talking after 2.0 s
+17:50:20 in the room somebody speaking unsaid, stopped: others_are_talking after 1.9 s
+17:50:43 with it     somebody speaking unsaid, stopped: others_are_talking after 1.7 s
+17:50:49 in the room somebody speaking unsaid, stopped: on_a_call after 0.1 s
+17:50:51 with it     somebody speaking unsaid, stopped: on_a_call after 0.0 s
+17:50:54 with it                       unsaid, stopped: on_a_call after 0.1 s
+17:50:58 with it     somebody speaking unsaid, stopped: others_are_talking after 1.8 s
+17:51:12 with it     somebody speaking unsaid, stopped: others_are_talking after 1.6 s
+17:51:18 with it     somebody speaking unsaid, stopped: others_are_talking after 1.4 s
+17:51:20 with it     somebody speaking unsaid, stopped: others_are_talking after 2.1 s
+17:51:38 with it     somebody speaking unsaid, stopped: others_are_talking after 0.7 s
+17:52:02 in the room                   unsaid, stopped: on_a_call after 0.1 s
+17:52:08 in the room somebody speaking unsaid, stopped: on_a_call after 0.1 s
+17:52:10 with it                       unsaid, stopped: others_are_talking after 4.4 s
+17:52:13 with it     somebody speaking said after 7.7 s
+17:52:17 in the room somebody speaking unsaid, stopped: withdrawn after 2.5 s
+17:52:19 with it     somebody speaking unsaid, stopped: already_said after 2.4 s
+17:54:16 with it                       unsaid, stopped: on_a_call after 0.1 s
+17:57:20 with it                       unsaid, stopped: the_talks after 12.0 s
+18:00:48 with it     somebody speaking unsaid, stopped: on_a_call after 0.1 s
+18:00:50 with it     somebody speaking unsaid, stopped: on_a_call after 0.1 s
+18:01:15 in the room                   unsaid, stopped: on_a_call after 0.0 s
+18:01:27 in the room                   unsaid, stopped: held after 1.7 s
+18:01:30 in the room                   unsaid, stopped: held after 1.1 s
+18:01:36 in the room                   unsaid, stopped: held after 1.3 s
+18:01:43 in the room                   unsaid, stopped: held after 1.3 s
+18:01:50 in the room somebody speaking unsaid, stopped: held after 1.1 s
+18:01:58 in the room                   unsaid, stopped: held after 1.3 s
+18:02:14 in the room                   unsaid, stopped: held after 1.3 s
+18:02:22 in the room                   unsaid, stopped: held after 1.2 s
+18:02:31 in the room                   unsaid, stopped: held after 1.4 s
+18:02:43 in the room                   unsaid, stopped: held after 1.2 s
+18:02:51 in the room somebody speaking unsaid, stopped: held after 1.6 s
+18:02:54 in the room somebody speaking unsaid, stopped: held after 1.1 s
+18:03:09 in the room                   unsaid, stopped: held after 1.5 s
+18:03:16 in the room                   unsaid, stopped: held after 1.6 s
+18:03:39 in the room                   unsaid, stopped: on_a_call after 0.1 s
+18:03:42 in the room                   unsaid, stopped: on_a_call after 0.0 s
+18:03:49 in the room                   unsaid, stopped: held after 1.4 s
+18:04:24 in the room                   unsaid, stopped: held after 1.2 s
+18:04:38 in the room somebody speaking unsaid, stopped: held after 1.0 s
+18:04:43 in the room                   unsaid, stopped: held after 1.3 s
+18:05:01 in the room                   unsaid, stopped: held after 1.2 s
+18:05:06 in the room somebody speaking unsaid, stopped: held after 1.5 s
+18:05:09 in the room                   unsaid, stopped: held after 1.2 s
+18:05:47 in the room                   unsaid, stopped: held after 2.0 s
+18:05:50 in the room                   unsaid, stopped: held after 1.2 s
+18:05:55 in the room                   unsaid, stopped: held after 1.4 s
+18:06:08 in the room                   unsaid, stopped: held after 2.0 s
+18:06:10 in the room                   unsaid, stopped: held after 1.5 s
+18:06:13 in the room                   unsaid, stopped: held after 1.1 s
+18:06:17 in the room                   unsaid, stopped: held after 1.3 s
+18:06:19 in the room                   unsaid, stopped: held after 1.5 s
+18:06:29 in the room                   unsaid, stopped: held after 1.8 s
+18:06:41 in the room                   unsaid, stopped: held after 1.2 s
+18:06:43 in the room                   unsaid, stopped: held after 1.1 s
+18:06:46 in the room                   unsaid, stopped: held after 1.1 s
+18:06:53 in the room                   unsaid, stopped: held after 1.1 s
+18:06:59 in the room                   unsaid, stopped: held after 1.1 s
+18:07:01 in the room                   unsaid, stopped: held after 1.3 s
+18:07:18 in the room                   unsaid, stopped: held after 1.3 s
+18:08:21 in the room                   unsaid, stopped: held after 1.0 s
+18:08:50 in the room                   unsaid, stopped: held after 1.4 s
+18:09:04 in the room                   unsaid, stopped: held after 1.2 s
+18:09:06 in the room                   unsaid, stopped: held after 1.7 s
+18:09:25 in the room                   unsaid, stopped: on_a_call after 0.0 s
+18:10:21 in the room                   unsaid, stopped: held after 1.1 s
+18:10:24 in the room                   unsaid, stopped: held after 1.1 s
+18:10:26 in the room                   unsaid, stopped: held after 1.4 s
+18:10:29 in the room somebody speaking unsaid, stopped: on_a_call after 0.0 s
+18:10:59 in the room                   unsaid, stopped: held after 1.1 s
+18:11:04 in the room somebody speaking unsaid, stopped: held after 1.8 s
+18:11:24 in the room somebody speaking unsaid, stopped: held after 1.2 s
+18:11:36 in the room                   unsaid, stopped: held after 1.1 s
+18:11:43 with it                       unsaid, stopped: held after 1.5 s
+18:11:47 with it                       unsaid, stopped: held after 1.2 s
+18:11:54 in the room                   unsaid, stopped: held after 1.2 s
+18:11:57 in the room                   unsaid, stopped: held after 1.1 s
+18:11:59 in the room                   unsaid, stopped: held after 1.0 s
+18:12:02 in the room                   unsaid, stopped: held after 1.1 s
+18:12:04 in the room                   unsaid, stopped: held after 1.0 s
+18:12:07 in the room                   unsaid, stopped: held after 0.9 s
+18:12:09 in the room                   unsaid, stopped: held after 1.3 s
+18:12:47 in the room                   unsaid, stopped: held after 0.9 s
+18:12:51 with it     somebody speaking unsaid, stopped: held after 1.1 s
+18:12:54 with it                       unsaid, stopped: held after 3.9 s
+18:12:58 with it                       unsaid, stopped: the_talks after 0.1 s
+18:13:36 with it                       unsaid, stopped: held after 1.1 s
+18:16:17 with it                       unsaid, stopped: the_talks after 0.0 s
+18:16:26 with it                       unsaid, stopped: held after 1.3 s
+18:16:32 with it                       unsaid, stopped: held after 1.1 s
+18:16:46 in the room                   unsaid, stopped: held after 1.2 s
+18:17:03 in the room somebody speaking unsaid, stopped: held after 1.4 s
+18:17:32 with it     somebody speaking unsaid, stopped: held after 1.5 s
+18:17:43 with it     somebody speaking unsaid, stopped: the_talks after 11.9 s
+18:19:30 with it     somebody speaking unsaid, stopped: superseded after 1.5 s
+18:19:33 with it     somebody speaking unsaid, stopped: the_talks after 1.6 s
+18:19:38 with it                       unsaid, stopped: the_talks after 0.1 s
+18:19:45 with it     somebody speaking unsaid, stopped: the_talks after 1.4 s
+
+| what became of 529 wishes to speak | with it | in the room | all |
+|---|---:|---:|---:|
+| unsaid, stopped: others_are_talking | 109 | 187 | 296 |
+| unsaid, stopped: held | 8 | 58 | 66 |
+| unsaid, stopped: on_a_call | 30 | 21 | 51 |
+| unsaid, stopped: the_talks | 29 | 1 | 30 |
+| unsaid, stopped: already_said | 16 | 10 | 26 |
+| said | 12 | 10 | 22 |
+| unsaid, stopped: their_turn | 13 | 1 | 14 |
+| unsaid, stopped: withdrawn | 8 | 1 | 9 |
+| unsaid, stopped: asked_before | 3 | 4 | 7 |
+| unsaid, stopped: superseded | 4 | 0 | 4 |
+| unsaid, stopped: user_interrupted, by person | 3 | 0 | 3 |
+| unsaid, stopped: late | 0 | 1 | 1 |
+| *all* | 235 | 294 | 529 |
