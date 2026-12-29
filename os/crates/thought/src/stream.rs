@@ -182,17 +182,56 @@ impl Talk {
 
 /// A time in which nobody is with the lamp ([`View::with_it`]): since when, how often its body has moved in it, by whoever's wish,
 /// and when last. Told, or it doesn't know how restless it has been: on 28 December it moved some 1,900 times among people who were
-/// busy with each other. A glance ends that time, and the count with it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// busy with each other. A glance ends that time, and the count with it. A move is an act that ended, and its
+/// head come to rest pointing elsewhere with no act under way: with its base swung round 40 degrees a moment ago the lamp was told that
+/// it had last moved nine minutes ago (29 Dec, #13080). In the same words: with a sentence of its own for the looks it had fewer new thoughts.
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct OwnTime {
     since_us: u64,
     /// It was so already as the program started: nobody knows for how long.
     from_start: bool,
     moved: u32,
     last_us: Option<u64>,
+    /// Which way it pointed at rest, by its base; none while an act has the body, and until it rests after one.
+    rests: Option<f64>,
+    /// Until when an act was seen to have it: a picture from before that comes later.
+    acts_until_us: u64,
+    /// The base in the newest picture, and when that was taken.
+    seen: Option<(u64, f64)>,
 }
 
 impl OwnTime {
+    /// Which way the head stood in a picture. The base alone: the arm's joints breathe.
+    fn stood(&mut self, at_us: u64, base_yaw: f64) {
+        use pai_msgs::head_settle::{STILL_RADIANS_A_SECOND, picture_moved};
+        let before = self.seen.replace((at_us, base_yaw));
+        if at_us <= self.acts_until_us {
+            self.rests = None;
+            return;
+        }
+        #[allow(clippy::cast_precision_loss)]
+        let still = before.is_some_and(|(was_us, was)| {
+            let seconds = at_us.saturating_sub(was_us) as f64 / 1e6;
+            seconds > 0.0 && (base_yaw - was).abs() <= STILL_RADIANS_A_SECOND * seconds
+        });
+        if !still {
+            return;
+        }
+        let elsewhere = |was: f64| {
+            picture_moved([was, 0.0], [base_yaw, 0.0])[0].abs() > crate::describe::SAME_PLACE
+        };
+        match self.rests {
+            Some(was) if !elsewhere(was) => {}
+            was => {
+                if was.is_some() {
+                    self.moved += 1;
+                    self.last_us = self.last_us.max(Some(at_us));
+                }
+                self.rests = Some(base_yaw);
+            }
+        }
+    }
+
     fn told(&self, somebody_here: bool, turn_seen: bool, now_us: u64) -> String {
         let who = match (somebody_here, turn_seen) {
             (true, true) => {
@@ -5295,7 +5334,18 @@ impl Stream {
                 from_start,
                 moved: 0,
                 last_us: None,
+                rests: None,
+                acts_until_us: 0,
+                seen: None,
             });
+            if view.now.doing.iter().any(|(who, ..)| who == "body") {
+                own.acts_until_us = now_us;
+            }
+            for frame in &fresh.frames {
+                if let Some(pose) = frame.pose {
+                    own.stood(frame.at_us, pose.base_yaw);
+                }
+            }
             for at_us in &fresh.moved {
                 own.moved += 1;
                 own.last_us = own.last_us.max(Some(*at_us));
