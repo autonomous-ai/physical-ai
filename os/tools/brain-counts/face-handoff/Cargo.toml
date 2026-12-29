@@ -21,3 +21,7 @@ serde_json = "1"
 [[bin]]
 name = "box-proof"
 path = "box.rs"
+
+[[bin]]
+name = "dropout"
+path = "dropout.rs"

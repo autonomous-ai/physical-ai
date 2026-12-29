@@ -43,6 +43,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("val", type=Path)
     parser.add_argument("models", type=Path)
+    parser.add_argument("--dropout", action="store_true",
+                        help="repeat each stable series with one extra missing look")
     args = parser.parse_args()
     cv.setNumThreads(2)
     detector = cv.FaceDetectorYN.create(
@@ -55,7 +57,8 @@ def main():
     folders = sorted(args.val.glob("*/"))
     if len(folders) != 100:
         parser.error("expected the 100 validation folders")
-    with subprocess.Popen(["cargo", "run", "--quiet", "--offline", "--bin", "box-proof"],
+    binary = "dropout" if args.dropout else "box-proof"
+    with subprocess.Popen(["cargo", "run", "--quiet", "--offline", "--bin", binary],
                           stdin=subprocess.PIPE, text=True) as counter:
         for folder in folders:
             values = list(pictures(folder, detector, recogniser))

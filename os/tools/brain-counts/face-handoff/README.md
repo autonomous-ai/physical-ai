@@ -151,3 +151,36 @@ white balance, noise and the detector itself.
 At gains of 0.25, 0.5, 1.5 and 2 relative to the source, in both
 directions, 0/72 cases split (0/2,304 phase runs). The nine unchanged
 cases also had no split. These reuse the same three people throughout.
+
+## One extra missed detection
+
+On the lookup fix b37f17ee6f and the follow-up 6360f28707, use this
+directory from the same counter revision in both worktrees.
+
+```sh
+cargo build
+python3 -B controls.py /path/to/val /path/to/models --dropout > counts.txt
+```
+
+Each row gives the zero-based sorted folder index, hidden frame index,
+clock phase and split flag. Phases 0–7 take one print every eight frames.
+Phase 8 takes every eligible sample. Keep original detections except for
+one eligible look replaced by an empty look. Require two readings on
+each side, the same id by geometry alone, and no split without the added
+gap. This is a sensitivity check. The trials overlap heavily.
+
+| Reading schedule | Eligible clips | Old splits | New splits | Clips with at least one split |
+|---|---:|---:|---:|---:|
+| Every two seconds at four looks per second | 80 | 28/3,052 | 35/3,052 | 1 → 1 |
+| Every eligible look | 91 | 17/2,183 | 19/2,183 | 4 → 5 |
+
+The seven extra scheduled splits are one sequence in folder index 14,
+phase 1. Hiding any one of looks 10–16 leaves the same four readings
+at 1, 9, 17 and 25. The first reading after the gap scores 0.356 against
+the old sum. The two together score 0.269 against it and 0.423 against
+each other. The two extra dense splits are in folder index 41 at 25 and
+26. The series labels do not establish identity.
+
+On unmodified detections both versions split 0/91 controls and 0/72 gain
+changes. The film switches with 1, 3 or 5 empty looks improved from
+15/18 to 18/18 on 6360f28707. The other 2,868 film runs were identical.
