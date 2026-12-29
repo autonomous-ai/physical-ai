@@ -1,0 +1,49 @@
+{'hearing/turn': 76211, 'hearing/line': 15191, 'call/pause': 9679, 'call/verdict': 6708}
+
+## every line: 3668 pauses
+
+| how it sounded | pauses | of 100 | words told after, ms: middle · nine in ten | within 300 ms | by whom it was read |
+|---|---:|---:|---:|---:|---|
+| it was there | 1482 | 40 | 424 · 693 | 0 | parakeet 1342, nova 140 |
+| they had gone on | 0 | 0 | - | 0 |  |
+| hardly any speech | 708 | 19 | 383 · 454 | 10 | parakeet 705, nova 3 |
+| overtaken | 9 | 0 | 366 · 437 | 2 | parakeet 8, nova 1 |
+| never told | 1469 | 40 | 368 · 411 | 101 | parakeet 1461, nova 8 |
+
+| words told after, ms | pauses | it was there | of 100 |
+|---|---:|---:|---:|
+| 0 to 300 | 103 | 0 | 0 |
+| 300 to 350 | 257 | 3 | 1 |
+| 350 to 375 | 801 | 200 | 25 |
+| 375 to 400 | 590 | 251 | 43 |
+| 400 to 425 | 422 | 330 | 78 |
+| 425 to 450 | 337 | 295 | 88 |
+| 450 to 500 | 141 | 132 | 94 |
+| 500 to 600 | 60 | 57 | 95 |
+| 600 to 800 | 240 | 207 | 86 |
+| 800 to 1200 | 8 | 6 | 75 |
+| 1200 to 1000000 | 1 | 1 | 100 |
+
+## lines for the lamp: 372 pauses
+
+| how it sounded | pauses | of 100 | words told after, ms: middle · nine in ten | within 300 ms | by whom it was read |
+|---|---:|---:|---:|---:|---|
+| it was there | 196 | 53 | 433 · 594 | 0 | parakeet 141, nova 55 |
+| they had gone on | 0 | 0 | - | 0 |  |
+| hardly any speech | 26 | 7 | 392 · 473 | 0 | parakeet 24, nova 2 |
+| overtaken | 8 | 2 | 368 · 437 | 1 | parakeet 8 |
+| never told | 142 | 38 | 370 · 404 | 6 | parakeet 138, nova 4 |
+
+| words told after, ms | pauses | it was there | of 100 |
+|---|---:|---:|---:|
+| 0 to 300 | 7 | 0 | 0 |
+| 300 to 350 | 19 | 1 | 5 |
+| 350 to 375 | 73 | 12 | 16 |
+| 375 to 400 | 89 | 41 | 46 |
+| 400 to 425 | 45 | 35 | 78 |
+| 425 to 450 | 40 | 37 | 92 |
+| 450 to 500 | 35 | 34 | 97 |
+| 500 to 600 | 17 | 17 | 100 |
+| 600 to 800 | 19 | 17 | 89 |
+| 800 to 1200 | 2 | 2 | 100 |
+
