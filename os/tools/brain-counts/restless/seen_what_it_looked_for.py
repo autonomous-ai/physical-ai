@@ -21,8 +21,20 @@ newest picture it was shown was taken. All of these are on the host's one steady
 *Not in here:* where its head goes for its `attending` line. That is no act and has no end anybody tells."""
 import argparse, bisect, collections, datetime, os, statistics, sys  # noqa: E401
 
-from restless import KINDS, ZONE, in_them, rows, stretches
+import restless
+from restless import KINDS, STATE, ZONE, in_them, rows, stretches
 
+TALK = "a talk open"
+PLACES = ("nobody", "in the room", "with it", TALK)
+plain_where = restless.where
+
+
+def where(text):
+    """As `restless.py`, with an open talk by itself: while one is open somebody counts as waiting for it (`waits_for_it`), and what waits elsewhere may not wait there."""
+    return TALK if STATE["open"].search(text) else plain_where(text)
+
+
+restless.where = where
 SAW, UNDER, OVER, OLD = "saw it", "ended under it", "over before the end", "no newer picture"
 
 
@@ -95,13 +107,13 @@ def show(found):
     if any(its is None for its, _ in parts):
         return print("The two topics don't go by one clock: no verdict.")
     its = [one for some, _ in parts for one in some]
-    where = stretches(found, "world/state")
+    where_ = stretches(found, "world/state")
     print(f"{sum(n for _, n in parts)} thoughts, {len(its)} looks and acts of its own that ended, {sum(one[1] for one in its)} of them looks. The lamp's clock ran {len(parts)} times.\n")
     print(f"| | n | {SAW} | {UNDER} | {OVER} | {OLD} | wish to end, middle | to the end of the first thought that saw it, middle | thoughts before that one, middle |\n|---|" + "---:|" * 8)
     sums = {}
     for name, is_look in (("looks", True), ("acts", False)):
-        for place in ("all", "nobody", "in the room", "with it"):
-            told = [(took, one) for at, look, took, one in its if one and look == is_look and (place == "all" or in_them(where, [at])[0][place])]
+        for place in ("all", *PLACES):
+            told = [(took, one) for at, look, took, one in its if one and look == is_look and (place == "all" or in_them(where_, [at])[0][place])]
             if not told:
                 continue
             which = collections.Counter(one[0] for _, one in told)
@@ -111,14 +123,20 @@ def show(found):
             print(f"| {name}, {place} | {len(told)} | **{which[SAW]}** | {which[UNDER]} | {which[OVER]} | {which[OLD]} | {middle([took for took, _ in told])} s | {middle([one[1] for one in saw])} s | {middle([one[2] for one in saw], 0)} |")
     # Whatever happens begins a thought at once, and is meant to under a turn as well: only one of the clock's could wait (Brain Loop, #13165).
     print("\n| the first thought, by what began it: saw it | the clock | something that happened | not told |\n|---|---:|---:|---:|")
-    held = []
+    held, clocks = [], collections.Counter()
+    for at, _, _, one in its:
+        if one and one[3] == "clock":
+            for place in in_them(where_, [at])[0] or {"not told": 1}:
+                clocks[place, one[0] == SAW] += 1
     for name, is_look in (("looks", True), ("acts", False)):
         by = {cause: [one[0] == SAW for _, look, _, one in its if one and look == is_look and one[3] == cause] for cause in ("clock", "change", None)}
         print(f"| {name} | " + " | ".join(f"{sum(some)} of {len(some)}" for some in by.values()) + " |")
         clock = by["clock"]
         if len(clock) >= 10:
             held.append(f"- {name}, the clock's, 9 of 10 (the bar of the build that waits): " + ("held" if 10 * sum(clock) >= 9 * len(clock) else "missed"))
-    print("\n" + "\n".join(held))
+    print("\n- **The clock's, looks and acts together, by where people were at the end:** " + " · ".join(
+        f"{place} {clocks[place, True]} of {clocks[place, True] + clocks[place, False]}" for place in (*PLACES, "not told") if clocks[place, True] + clocks[place, False]))
+    print("\n".join(held))
     all_of = sums.get(("looks", "all"), collections.Counter())
     n = sum(all_of.values())
     if n < 10:
@@ -160,6 +178,8 @@ def test():
     with contextlib.redirect_stdout(again):
         show([*found, *later])
     assert "| looks, all | 8 | **2** | 2 | 2 | 2 | 1.0 s | 4.0 s | 1 |" in again.getvalue() and "ran 2 times" in again.getvalue(), again.getvalue()
+    assert "at the end:** nobody 0 of 2" in out.getvalue(), out.getvalue()
+    assert (where('{"conversation_open": true, "people_in_view": 1}'), where('{"conversation_open": false, "people_in_view": 1}')) == (TALK, "in the room")
     assert "| looks | 0 of 2 | 1 of 2 | 0 of 0 |" in out.getvalue(), out.getvalue()
     assert "| looks, all | 4 | **1** | 1 | 1 | 1 |" in out.getvalue() and "| looks, nobody | 4 |" in out.getvalue() and "4 looks: no verdict." in out.getvalue() and "don't go by one clock" in out.getvalue(), out.getvalue()
     print("OK")
