@@ -3025,6 +3025,9 @@ impl Mind {
             }
             self.whole_so_far(answer, told).await;
             let before = answer.acts.len();
+            // The writer can ask, then repeat the call in the same breath.
+            // Compare after the acts, once the consequences and files are known.
+            let spoken = answer.asks_first.as_ref().filter(|q| q.said).cloned();
             let mut results = self
                 .act(
                     turn,
@@ -3034,6 +3037,13 @@ impl Mind {
                     answer,
                 )
                 .await;
+            if let Some(spoken) = spoken
+                && let Some(next) = &mut answer.asks_first
+                && next.same_request(&spoken)
+                && next.will == spoken.will
+            {
+                next.said = true;
+            }
             for (call, result) in calls.iter().zip(&mut results) {
                 if call.name == acts::ACT
                     && result["why"] == "unknown_act"

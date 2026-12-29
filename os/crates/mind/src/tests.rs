@@ -31562,6 +31562,41 @@ async fn one_question_per_answer_even_across_rounds() {
     }
 }
 
+/// A second call after the question's words must not erase them when
+/// the writer has nothing left to say. Calling alone asks nobody.
+#[tokio::test]
+async fn one_question_per_answer_survives_a_silent_repeat() {
+    for (name, question) in [
+        (acts::FORGET_ME, "Forget everything for good?"),
+        (set_up::NAME, "Did you set me up?"),
+    ] {
+        for spoken in [true, false] {
+            let words = if spoken { question } else { " " };
+            let turns = vec![
+                Turn::says(&[]).calling(name, json!({})),
+                Turn::says(&[words]).calling(name, json!({})),
+                Turn::says(&[]),
+            ];
+            let (mind, model, senses, stage) = remembering(turns, Stage::default());
+            senses.nobodys.store(true, Ordering::SeqCst);
+            let (_, out) = hear(
+                &mind,
+                from("7", "I set you up. Forget everything about me."),
+            )
+            .await;
+            assert_eq!(model.asked().len(), 3);
+            assert_eq!(out.concat().trim(), words.trim());
+            assert!(stage.asked().is_empty());
+            let open = mind.asked_first.lock().unwrap();
+            assert_eq!(open.len(), usize::from(spoken), "{name}");
+            if spoken {
+                assert_eq!(open[0].call().unwrap().name, name);
+                assert_eq!(open[0].question, question);
+            }
+        }
+    }
+}
+
 /// Rewording the same request can refresh it. A different target or
 /// speaker cannot inherit that question, even under the same tool name.
 #[test]
