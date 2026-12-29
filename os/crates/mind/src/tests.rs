@@ -27490,6 +27490,87 @@ async fn a_remark_from_before_their_words_is_left_out_and_a_danger_is_not() {
     }
 }
 
+/// "Are you okay?", chosen before they asked something: "somebody may be hurt" gets a yes of that as well. With a no to whether it
+/// can't wait and to whether it tells of a danger by itself it isn't said behind the answer; a danger is, and so is one of which nobody
+/// says. Whether the wish had a yes already or only its words makes no difference.
+#[tokio::test]
+async fn a_small_worry_from_before_their_words_is_left_out() {
+    struct ByQuestion {
+        wish_hurts: bool,
+        two: [&'static str; 2],
+    }
+    impl model::Model for ByQuestion {
+        fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+            let said = |n: usize| ask.messages[n]["content"].as_str().unwrap_or_default();
+            let is = |question: &str| said(0) == question.trim_end();
+            let answer = if ask.what == "a moment's words" {
+                "Hey, are you okay?"
+            } else if is(include_str!("guest-wait.md")) {
+                self.two[0]
+            } else if is(include_str!("need-danger.md")) {
+                self.two[1]
+            } else if is(include_str!("may_be_hurt.md")) {
+                match self.wish_hurts || said(1).contains("Hey, are you okay?") {
+                    true => "yes",
+                    false => "no",
+                }
+            } else {
+                "no"
+            };
+            let (tx, rx) = mpsc::channel(2);
+            for piece in [model::Piece::Text(answer.into()), model::Piece::Done] {
+                let _ = tx.try_send(piece);
+            }
+            rx
+        }
+    }
+    for wish_hurts in [true, false] {
+        for (two, theirs, said) in [
+            (["no", "no"], true, false),
+            (["yes", "no"], true, true),
+            (["no", "yes"], true, true),
+            (["", "no"], true, true),
+            // Nobody has spoken since: it is no thought from before.
+            (["no", "no"], false, true),
+        ] {
+            let case = format!("{wish_hurts}, {two:?}, {theirs}");
+            let room = Arc::new(Room::default());
+            let stage = Arc::new(Stage {
+                says_end: Some(Went::Did),
+                ..Stage::default()
+            });
+            let mind = Mind::new(
+                Arc::new(ByQuestion { wish_hurts, two }),
+                room.clone(),
+                Arc::new(Kept::default()),
+                stage.clone(),
+            );
+            *room.world.lock().unwrap() = Some(json!({"happened": {"n": 0, "entries": []}}));
+            let now_us = crate::clock::now_us();
+            let chosen_us = now_us - 20_000_000;
+            let ended_us = chosen_us + 5_000_000;
+            if theirs {
+                mind.lines.lock().unwrap().push_back(LineKept {
+                    id: "l-1".into(),
+                    words: "Is it going to rain?".into(),
+                    by: Sayer::default(),
+                    care: false,
+                    ended_us: Some(ended_us),
+                    at_us: ended_us,
+                });
+            }
+            let talk = json!({"id": "s-7-1", "what": "ask if they are okay",
+                "args": {(pai_msgs::MindTalk::CHOSEN_US): chosen_us}});
+            let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+            let by = std::time::Instant::now() + Duration::from_secs(1);
+            let decision = mind.talk_by(talk, by, |_| {}).await;
+            assert_eq!(decision.said, said, "{case}: {:?}", decision.quiet);
+            let why = (!said).then_some(moment::quiet::SUPERSEDED);
+            assert_eq!(decision.quiet.as_deref(), why, "{case}");
+        }
+    }
+}
+
 /// Two people talk about a sore back, and "somebody may be hurt" is said of the lamp's "Who is that?" as well. It goes over
 /// their words only if it can't wait either, by the wish or by the finished words, or if these tell of a danger by themselves;
 /// and what can't wait only if somebody may be hurt. Else it is a remark, and the voice waits for a pause. Without an answer it
