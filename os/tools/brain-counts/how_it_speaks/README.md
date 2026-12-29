@@ -6,10 +6,10 @@ player of the night's lists. What each case has to hold, set before the first pl
 | | bar for each case | by what |
 |---|---|---|
 | its first sound | within 1 s of the ask (`act/progress`, `took_ms` of its first part) | the record |
-| said to its end | nobody broke it off, and no hole of 0.1 s and more with nobody speaking | `../voice_among_people/voice_among_people.py`, `holes.py` |
+| said to its end | nobody broke it off, and no hole of 5 ms and more with nobody speaking, as in the row (until 30 December this page said 0.1 s) | `../voice_among_people/by_kind.py`, case by case `tongue_time.py` |
 | **another language** | the words in `want` are there and a reader of that language writes them down | the lamp's own voice as its speaker was given it, `speaker/play` (`own_sound.py`), and a reader told nothing but the language (`tongue_read.py --clips`) |
 | **a feeling in the voice** | whoever hears it alone names the one in `want` out of four: glad, gentle, amused, calm | two listeners, without the words of the question: `feeling_listen.py`, over the same sound |
-| **with a dance** | the dance and the words were both there at once, and neither ended the other | `act/progress` of both, `dance_and_words.py`: at least a second of its sound while the dance goes on, and both to their own end |
+| **with a dance** | the dance and the words were both there at once, and neither ended the other | `act/progress` of both, `dance_and_words.py`: at least a second of its sound while the dance goes on, and both to their own end. A dance is one called dance or wiggle, or `music_…`, which the library calls dances too |
 
 A kind is right in as many of ten as hold all three rows. `dance10` is for the day: nobody wants a dancing lamp at night.
 
