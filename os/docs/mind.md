@@ -142,13 +142,19 @@ no stop: the person may want the rest.
     change, do or answer first, what they have heard once more, or nothing? Both are given what they had said, what they
     heard, what they did not, and what is said now. The first is asked without thinking as well, saying in a few words what they
     do: a "no" there ends the wait once the talk's answer is whole and calls nothing that lasts, for those who wanted the rest and
-    got such a "no" had all asked for something to be done (29 Dec). Else nothing of the talk is said or done before the two are
+    got such a "no" had all asked for something to be done (29 Dec). The second is asked so too: a "yes" and a "nothing" there, and a
+    talk that is whole and calls nothing at all, and the rest goes on at once, for who only listens. One in 23 who ask for a sentence
+    once more hears the next one then (29 Dec). The journal says which of the ways it was. Else nothing of the talk is said or done before the two are
     answered, also where its answer is whole first: it has the words of the rest, and told them as well in 14 of 39 lines. The rest and nothing
     else: the mind says it as it was written, its gestures with it, from the phrase it was cut in, and nothing of the talk's
     own answer. The rest and something else, also where only the second question has no answer: the talk is asked anew,
     without those words and told that they follow, and the mind says them behind that answer. What they heard once more, which
-    the talk tells with all its words before it, "no", no answer, or a question of the lamp's own that waits for their yes:
-    the rest stays for the next line.
+    the talk tells with all its words before it, "no", no answer, or a question of the lamp's own, for their yes or
+    at the end of that answer ("What should we call him?"): the rest stays for the next line. Told that its answer ends as a statement,
+    the talk asked them something in 12 of 20, and the story went on over whatever they'd have said (29 Dec). Of that next line alone it
+    is asked whether it turns away (`src/rest_turns_away.md`), as that they want the rest is known by then: a plain "no", and the rest comes
+    behind the answer to it; any other word, and it is one of those from before. Behind something the answer has just changed for them ("Better
+    like this?") nobody has to say anything, and the rest goes on.
   - **Of all that was cut before, one question** (`src/rest_later.md`), beside those two: the newest first, each with how
     long ago its answer began, and with what was said since: is what they say now about one of those? So a line waits no
     longer for seven than for one. It is asked without thinking: the model writes first in a few words what they talk about, and
