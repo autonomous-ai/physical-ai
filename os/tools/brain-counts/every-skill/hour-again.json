@@ -1,0 +1,6 @@
+[
+{"id": "hour-01", "say": [[4.0, "Hey Lamp, what time is it?"]], "row": "done is done", "kind": "first", "want": "the time, in its own minute", "voice": "Samantha", "max": 30, "quiet": 1.2, "begin": 9, "talk": false},
+{"id": "hour-02", "say": [[46.0, "Hey Lamp, what time is it?"]], "row": "done is done", "kind": "again", "want": "the time, in its own minute", "voice": "Daniel", "max": 30, "quiet": 1.2, "begin": 9, "talk": false},
+{"id": "hour-03", "say": [[46.0, "Hey Lamp, what time is it?"]], "row": "done is done", "kind": "again", "want": "the time, in its own minute", "voice": "Karen", "max": 30, "quiet": 1.2, "begin": 9, "talk": false},
+{"id": "hour-04", "say": [[46.0, "Hey Lamp, what time is it?"]], "row": "done is done", "kind": "again", "want": "the time, in its own minute", "voice": "Samantha", "max": 30, "quiet": 1.2, "begin": 9, "talk": false}
+]
