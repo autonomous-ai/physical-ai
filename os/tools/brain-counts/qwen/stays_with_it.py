@@ -16,6 +16,10 @@ goes with it. *Only the thoughts after its first ten minutes count,* once the la
 On 28 December, at 0.3 and in other words, two of these thirty were late, and half a minute or more was chosen in 20 of 30, for a bar of 26. *That bar isn't taken over:* it was a guess at what would be enough, and new thoughts are what it was for. The
 line says now that what it means to look at comes first.
 Beside them, without a bar (Quiet 2): how often it would think in an hour. *A thought every ten seconds is still a living thing; one every two minutes may be too few for what it is to do by itself in an hour.*
+**A lamp that thinks the very same things, only every ten seconds, would hold "new" as well** (Reviewer 5, tried on this script: 94 of 100 with thoughts drawn by lot, as there are 60 in the window to be like and not 230). So two rows more, no bars, and what may be said by them, set before the run:
+- **held against its last thoughts, as many as the lamp had in the ten minutes before, however long ago they were:** 60 of 100 were new so this morning in chains without a pause (`0928-2791`)
+- **by lot:** what the pause alone would bring, if as many thoughts gave 60, or the 76 of the lamp's own hour
+*"Its thoughts are newer" may be said only if the first is 85 or more, nine over what the lamp has anyway, which for eighty thoughts is no luck, and "new" lies above the larger of the two by lot. Else: it thinks less often, so it repeats itself less, and no more than that. It is worth building for that too, as decided on 28 December, but the row then has to say how many thoughts an hour it had.*
 *What it can't show:* a room in which something does happen, whether it then wakes at once (step 1, tested), and a picture that changes by itself, as the light does. **It is asked of the model and not of a lamp: it says whether to build, and makes no number of the row.**"""
 import argparse
 import collections
@@ -34,6 +38,8 @@ FIELD = ("You are on your own, so write one line more, between your notes and yo
          "0 is right away. If you mean to look at something at a time, no later than that. Whatever happens begins your next thought at once, so nothing is missed.\n")
 FIRST, TEN_MIN, COUNTED, MOST = 2.6, 600, 20, 90        # seconds until the next thought as it is today; the window; thoughts of each chain that count; steps at most
 
+NEWER, LOT = 85, (0.60, 0.76)     # new of all thoughts with as many as today to be like: in such chains, and on the lamp in its own hour (29 Dec)
+
 
 def lined(messages):
     """With the line asked for on its newest page, behind "you have weighed all that came"; None where that isn't there. The opening stays as it is: with somebody there nothing is different, to the letter."""
@@ -44,6 +50,23 @@ def lined(messages):
     return [*messages[:-1], {**messages[-1], "content": f"{before}{weighed}{line}\n{FIELD}{rest}"}]
 
 
+LONG = re.compile(r"(for (?:at least )?|, last )(?:(\d+) h)?(?: ?(\d+) min)?(?: ?(\d+) s)?(?= now\.| ago\.)")
+
+
+def longer(seconds):
+    """As the page says it (`now::for_how_long`)."""
+    s = int(seconds)
+    return f"{s} s" if s < 60 else f"{s // 60} min" if s < 3600 else f"{s // 3600} h" + (f" {s % 3600 // 60} min" if s % 3600 // 60 else "")
+
+
+def own_time(words, seconds):
+    """How long it has had the time to itself, and when it last moved, so many seconds on."""
+    def on(found):
+        h, m, s = (int(found[n] or 0) for n in (2, 3, 4))
+        return found[1] + longer(h * 3600 + m * 60 + s + seconds)
+    return "\n".join(LONG.sub(on, line) if line.startswith("You have the time to yourself") else line for line in words.split("\n"))
+
+
 def later(messages, seconds, gap):
     """Its newest page so many seconds on, the step before `gap` seconds ago."""
     def on(found):
@@ -51,11 +74,12 @@ def later(messages, seconds, gap):
         return f"It is {minutes // 60:02}:{minutes % 60:02}"
     words = re.sub(r"It is (\d\d):(\d\d)", on, messages[-1]["content"], count=1)
     words = re.sub(r"since your last step \(\d+ s ago\)", f"since your last step ({gap:.0f} s ago)", words)
-    return [*messages[:-1], {**messages[-1], "content": words}]
+    return [*messages[:-1], {**messages[-1], "content": own_time(words, seconds)}]
 
 
 def chain(one, ask):
-    """[(when, in s; the seconds it chose or None; new; of what is there; moves or speaks)]"""
+    """[(when, in s; the seconds it chose or None; new; of what is there; moves or speaks; new against as many as it had; how many were in the window)]"""
+    all_ = list(one["before"])
     n = len(one["before"])
     had, notes, at, gap, out = [(-TEN_MIN * (n - k) / n, words) for k, words in enumerate(one["before"])], None, 0.0, FIRST, []
     while len(out) < MOST and sum(step[0] >= TEN_MIN for step in out) < COUNTED:
@@ -69,8 +93,9 @@ def chain(one, ask):
         notes = what_it_sees.field(text, "my notes").replace('"', "'")
         had = [(when, words) for when, words in had if at - when <= TEN_MIN]
         new, there = anew.judged({**one, "before": [words for _, words in had]}, thought)
-        chose = again.seconds(text)
-        out.append((at, chose, new, there, any(kind in (*with_me.MOVES, "talk", "when they turn to me") for kind in with_me.wishes(text) or ())))
+        chose, as_many = again.seconds(text), anew.judged({**one, "before": all_[-n:]}, thought)[0]
+        out.append((at, chose, new, there, any(kind in (*with_me.MOVES, "talk", "when they turn to me") for kind in with_me.wishes(text) or ()), as_many, len(had) / n))
+        all_.append(thought)
         had.append((at, thought))
         gap = max(chose or 0, FIRST)
         at += gap
@@ -100,12 +125,19 @@ def run(moments, ask=with_me.call):
     for n, (one, steps) in enumerate(zip(moments, got), 1):
         chose, kept = sorted(step[1] for step in steps if step[1] is not None), [step for step in steps if step[0] >= TEN_MIN]
         print(f"| {n} | {len(one['before'])} | {len(steps)} | {chose[len(chose) // 2] if chose else '–'} | {f'{chose[0]} · {chose[-1]}' if chose else '–'} | {len(kept)} | " + " | ".join(str(sum(step[at] for step in kept)) for at in (2, 3, 4)) + " |")
-        sums.update(steps=len(steps), read=len(chose), of=len(kept), new=sum(step[2] for step in kept), there=sum(step[3] for step in kept), does=sum(step[4] for step in kept))
+        sums.update(steps=len(steps), read=len(chose), of=len(kept), new=sum(step[2] for step in kept), there=sum(step[3] for step in kept), does=sum(step[4] for step in kept), many=sum(step[5] for step in kept))
+        for share in LOT:
+            sums[share] += sum(share ** step[6] for step in kept)
         least = min(least, 100 * sum(step[2] for step in kept) // max(len(kept), 1))
         sums["short"] += len(kept) < COUNTED
     hours = sum(kept[-1][0] - kept[0][0] for steps in got for kept in [[step for step in steps if step[0] >= TEN_MIN]] if len(kept) > 1) / 3600
     if hours:
         print(f"\nit would think {(sums['of'] - sum(any(step[0] >= TEN_MIN for step in steps) for steps in got)) / hours:.0f} times an hour, where nothing happens; today it's some 1,400")
+    if sums["of"]:
+        many, lot = 100 * sums["many"] / sums["of"], [100 * sums[share] / sums["of"] for share in LOT]
+        newer = many >= NEWER and 100 * sums["new"] / sums["of"] > max(lot)
+        print(f"held against its last thoughts, as many as it had before: new {many:.0f} of 100 (60 without a pause) · by lot the pause alone would give {lot[0]:.0f}, or {lot[1]:.0f}. "
+              + ("**Its thoughts are newer**" if newer else "**It thinks less often, so it repeats itself less: no more may be said**"))
     late = ahead(moments, ask)
     on_time = sum(chose is not None and chose <= due for chose, due in late)
     of = lambda what, all_: 100 * sums[what] / max(sums[all_], 1)
@@ -135,7 +167,19 @@ def test():
             due = next((due for note, due in again.AHEAD if f'"{note}"' in messages[1]["content"]), None)
             return f"thought: {word(n, 'su')} {word(n, 'mo')} {word(n, 'ri')} cup\nmy notes: n\nagain in: {chosen if due is None else min(chosen, due)}\nactions: none"
         return ask
+    page_ = "You have the time to yourself: you are on your own, for at least 59 min now. In that time you have moved twice, last 40 s ago."
+    assert own_time(page_, 90) == page_.replace("59 min", "1 h").replace("40 s", "2 min") and own_time(page_.replace("59 min", "1 h 5 min"), 0) == page_.replace("59 min", "1 h 5 min")
     steps = chain(one, says(30))
+    assert steps[-1][5] and abs(steps[-1][6] - 20 / 240) < 0.01, steps[-1]
+    # Reviewer 5's lamp: 838 thoughts, one drawn by lot each time. The pause alone makes them "new", and no more is said.
+    import contextlib, io, random
+    dice = random.Random(5)
+    lots = [f"{word(k, 'su')} {word(k, 'mo')} {word(k, 'ri')}" for k in range(838)]
+    drawn = [{**one, "before": [dice.choice(lots) for _ in range(240)]} for _ in range(4)]
+    with contextlib.redirect_stdout(io.StringIO()) as said:
+        for _ in range(12):
+            run(drawn, lambda messages, *_: f"thought: {dice.choice(lots)} cup\nmy notes: n\nagain in: 10\nactions: none")
+    assert said.getvalue().count("no more may be said") == 12 and "Its thoughts are newer" not in said.getvalue(), said.getvalue()
     assert len(steps) == 40 and steps[1][0] == 30 and steps[-1][0] == 39 * 30, (len(steps), steps[-1])
     assert run([one] * 4, says(30))[1]
     assert not run([one] * 4, says(0))[1] and len(chain(one, says(0))) == MOST
