@@ -11431,6 +11431,13 @@ async fn a_line_for_somebody_else_is_no_news_whoever_faces_the_lamp() {
         );
         assert_eq!(was[1..], asked, "{what}");
     }
+    // "Stop." is for the lamp and opens nothing, as its verdict says: nothing is asked for.
+    let verdict = json!({"line": "l-1", "called": {"open": false}, "waited_ms": 0, "at_us": 1, "kind": "stop", "settled": true});
+    let mut stop = line(true, None);
+    stop.judged(serde_json::from_value(verdict).unwrap());
+    let moments = [quiet(), stop, quiet()].map(|fresh| (fresh, awake()));
+    let (_, told, _) = restless(&moments).await;
+    assert!((told[1..].iter()).all(|told| told.contains(crate::weigh::WEIGHED)));
 }
 
 /// Which of the world's events are news by themselves: what somebody does to the lamp or in the room, and not how they sit there.

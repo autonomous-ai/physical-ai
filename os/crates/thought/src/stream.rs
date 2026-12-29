@@ -5608,25 +5608,6 @@ impl Stream {
             self.said_to.push((id, to));
         }
         keep_newest(&mut self.said_to, MOST_KEPT);
-        // One that was for somebody else is over with that, and one for the lamp is new by its call.
-        self.faced_lines.append(&mut fresh.faced_lines);
-        keep_newest(&mut self.faced_lines, MOST_KEPT);
-        let (called, said_to) = (&self.called, &self.said_to);
-        let mut untold = false;
-        self.faced_lines.retain(|id| {
-            let Some((_, called)) = called.iter().find(|(line, _)| line == id) else {
-                return true;
-            };
-            let to = said_to
-                .iter()
-                .find(|(line, _)| line == id)
-                .map(|(_, to)| to);
-            untold |= !called.open && matches!(to, None | Some(pai_msgs::SaidTo::NotKnown));
-            false
-        });
-        if untold {
-            self.weigh.comes();
-        }
         self.named.append(&mut fresh.named);
         keep_newest(&mut self.named, MOST_KEPT);
         for (line, answered) in std::mem::take(&mut fresh.answered) {
@@ -5638,6 +5619,28 @@ impl Stream {
             self.answered.push((line, answered));
         }
         keep_newest(&mut self.answered, MOST_KEPT);
+        // One that was for somebody else is over with that, and one for the lamp is new by its call. A stop or
+        // a "wait" opens nothing, and wants nothing done.
+        self.faced_lines.append(&mut fresh.faced_lines);
+        keep_newest(&mut self.faced_lines, MOST_KEPT);
+        let (called, said_to, became) = (&self.called, &self.said_to, &self.answered);
+        let mut untold = false;
+        self.faced_lines.retain(|id| {
+            let Some((_, called)) = called.iter().find(|(line, _)| line == id) else {
+                return true;
+            };
+            let to = said_to
+                .iter()
+                .find(|(line, _)| line == id)
+                .map(|(_, to)| to);
+            let stops = became.contains(&(id.clone(), Became::Stop));
+            untold |=
+                !called.open && !stops && matches!(to, None | Some(pai_msgs::SaidTo::NotKnown));
+            false
+        });
+        if untold {
+            self.weigh.comes();
+        }
         // `pai-act` has had the ask and no longer names it: it was said, or let go. Not heard, nobody
         // knows, and nothing is told.
         match &view.voice {
