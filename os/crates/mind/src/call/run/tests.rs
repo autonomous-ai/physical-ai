@@ -831,7 +831,11 @@ async fn a_tap_calls_when_the_gate_asked_no_stop_for_that_hand() {
 /// that moment beside it, and the stop is said before the word is known. Its next word is one of the story: nothing is said.
 #[tokio::test]
 async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
-    let model = Scripted::new(vec![Turn::says(&["stop"]), Turn::says(&["no"])]);
+    let model = Scripted::new(
+        ["stop", "no", "wait", "no"]
+            .map(|word| Turn::says(&[word]))
+            .to_vec(),
+    );
     let mut lamp = Lamp::new("over", Some(model.clone()));
     lamp.room();
     let bus = lamp.bus.clone();
@@ -868,13 +872,16 @@ async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
     while lamp.verdicts.recv(Duration::ZERO).unwrap().is_some() {}
     // The word's sound begins behind that line: nobody speaks in it.
     let from_us = monotonic_us();
-    for (word_us, words, kind) in [
+    for (word_us, words, kind, asked_before) in [
         (
             story_us + 1_900_000,
-            "then the little stop fox",
+            Some("then the little stop fox"),
             Some(CallKind::Stop),
+            0,
         ),
-        (story_us + 1_950_000, "the little fox", None),
+        (story_us + 1_950_000, Some("the little fox"), None, 2),
+        // The better reader couldn't read this one: the quick reading is asked about after all.
+        (story_us + 1_970_000, None, Some(CallKind::Pause), 2),
     ] {
         lamp.room();
         let listened = json!({"until_us": word_us - 1});
@@ -882,7 +889,15 @@ async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
         let heard = json!({"score": 0.9, "ago_ms": 0, "word_us": word_us, "over": {"words": true}});
         stops.publish_json(monotonic_us(), &heard).unwrap();
         tokio::time::sleep(Duration::from_millis(100)).await;
-        let around = json!({"word_us": word_us, "from_us": from_us, "until_us": story_us + 2_000_000, "words": words});
+        // By the quick reading nobody is asked: the ears noticed nobody there.
+        let mut around = json!({"word_us": word_us, "from_us": from_us, "until_us": story_us + 2_000_000,
+            "words": "the little wait", "first": true});
+        read.publish_json(monotonic_us(), &around).unwrap();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(model.asked().len(), asked_before);
+        around["first"] = false.into();
+        around["words"] = words.into();
+        around["words_unknown"] = words.is_none().into();
         read.publish_json(monotonic_us(), &around).unwrap();
         until(&mut known, word_us).await;
         // Said on another topic than that the word is known, so it may come a moment later.
@@ -896,7 +911,14 @@ async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
         );
     }
     let asked = model.asked();
-    assert_eq!(asked.len(), 2, "its own words alone ask nothing");
+    assert_eq!(asked.len(), 4, "its own words alone ask nothing");
+    assert!(
+        asked[3]
+            .words
+            .contains("Your microphone heard: \"the little wait\""),
+        "{}",
+        asked[3].words
+    );
     assert_eq!(
         asked[1].words,
         "You were saying: \"and then the little fox\"\nYour microphone heard: \"then the little stop fox\"\n\

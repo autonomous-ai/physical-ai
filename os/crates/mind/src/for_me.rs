@@ -856,7 +856,8 @@ pub async fn own_words(model: &dyn Model, heard: &Heard) -> bool {
 /// something; `noticed`, whether the ears had noticed somebody speaking in it. Two small questions side by side, each with only
 /// what it needs: what they wanted, by their words alone, and whether what differs from the lamp's words is its own, written
 /// wrong. Whom the line was said to, asked in place of that, lost 32 of 64 real ones ("Lamp, stop." was said to the lamp, and that
-/// is no stop yet; #13080, 29 Dec).
+/// is no stop yet; #13080, 29 Dec). A scrap has an answer of its own: what a reader makes of the lamp's voice is most often "Good."
+/// or "What", and among stop, wait and something said to somebody else that was a stop.
 pub async fn told_to_stop(
     model: &dyn Model,
     words: &str,
@@ -897,7 +898,7 @@ pub async fn told_to_stop(
     let want = match want?.to_ascii_lowercase().as_str() {
         "stop" => CallKind::Stop,
         "wait" => CallKind::Pause,
-        "else" => return Ok(None),
+        "else" | "scrap" => return Ok(None),
         _ => return Err(NoAnswer(NoAnswer::ANOTHER_WORD.into())),
     };
     // With no answer to that one a clear "stop" is still a stop.
@@ -2160,6 +2161,7 @@ mod tests {
             (["Stop.", "no"], Ok(Some(CallKind::Stop))),
             (["wait", "no"], Ok(Some(CallKind::Pause))),
             (["else", "no"], Ok(None)),
+            (["scrap", "no"], Ok(None)),
             (["stop", "yes"], Ok(None)),
             (["lamp", "no"], Err(NoAnswer("another word".into()))),
         ] {

@@ -692,7 +692,7 @@ that is asked by itself, beside the first question (`own_words.md`): what it was
 question, also when the rest of it wasn't said yet, and what the microphone heard. Only a line taken for the lamp's waits
 for that answer, and a yes makes it `own`. A sound like "stop" over the lamp's
 own voice that stands in no line gets two questions of its own, side by side. What did they want of the lamp (`stop_word.md`)? That one
-sees only the words that aren't the lamp's, cut out by comparing the two texts. And was it the lamp's own voice (`own_word.md`)? That one is
+sees only the words that aren't the lamp's, cut out by comparing the two texts, and may call them a `scrap`, a greeting or a piece of a sentence that asks for nothing: so a reader most often writes the lamp's own voice. And was it the lamp's own voice (`own_word.md`)? That one is
 told what differs, and whether the ears had noticed somebody speaking. "It was said to the lamp" is true of "Lamp, stop." and ends nothing. When the ears find a noise likelier than speech
 (`person_sure`, [contract 0.306](contract/0.306.md)), the judge hears how likely a noise was and may answer `nobody`.
 The question about noise came from the lamp hearing its own motors as words (core-loop-m2, 26 Dec). When the ears
