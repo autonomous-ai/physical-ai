@@ -1,0 +1,23 @@
+# 29 December, the day so far (1232)
+A plain record: whether the eyes began anew in between can't be told, and it's taken as if they hadn't. 
+**Not in the record: humans/bodies**
+
+**The real `pai-seen`, by the world that day**
+
+| offset, ms | openings | same | saved other | fresh | later back | expired | ended | unknown | pending | fresh again | fresh unlike | fresh unresolved | anew, of 100 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | 260 | 198 | 25 | 37 | 1 | 4 | 3 | 1 | 0 | 0 | 7 | 30 | 14.2 |
+| 25 | 258 | 198 | 24 | 36 | 2 | 4 | 3 | 1 | 0 | 0 | 8 | 28 | 14.0 |
+| 50 | 258 | 198 | 24 | 36 | 1 | 4 | 3 | 1 | 0 | 0 | 7 | 29 | 14.0 |
+| 75 | 258 | 198 | 24 | 36 | 1 | 4 | 4 | 1 | 0 | 0 | 7 | 29 | 14.0 |
+
+**The real `pai-seen`, by this build's world**
+
+| offset, ms | openings | same | saved other | fresh | later back | expired | ended | unknown | pending | fresh again | fresh unlike | fresh unresolved | anew, of 100 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | 260 | 199 | 25 | 36 | 1 | 4 | 3 | 1 | 0 | 0 | 7 | 29 | 13.8 |
+| 25 | 258 | 199 | 24 | 35 | 2 | 4 | 3 | 1 | 0 | 0 | 8 | 27 | 13.6 |
+| 50 | 258 | 199 | 24 | 35 | 1 | 4 | 3 | 1 | 0 | 0 | 7 | 28 | 13.6 |
+| 75 | 258 | 199 | 24 | 35 | 1 | 4 | 4 | 1 | 0 | 0 | 7 | 28 | 13.6 |
+
+- by this build's world at most 1 in 10 anew at each offset: **missed**

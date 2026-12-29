@@ -1,0 +1,47 @@
+# 29 December, the day so far (1232)
+Missing topics: humans/bodies
+Same six rows as named_to_the_end: 25 1 0 0 3 704
+| raw evidence | all | unnamed at both ends | of these, for lamp | settled no | unsettled or absent |
+|---|---:|---:|---:|---:|---:|
+| no unique interval | 0 | 0 | 0 | 0 | 0 |
+| typed | 0 | 0 | 0 | 0 | 0 |
+| no camera sample | 106 | 106 | 1 | 105 | 0 |
+| samples without a face | 304 | 304 | 14 | 290 | 0 |
+| face only in the preceding second | 37 | 37 | 3 | 34 | 0 |
+| face, line at most half a second | 55 | 55 | 1 | 54 | 0 |
+| face, no qualifying read | 167 | 167 | 7 | 160 | 0 |
+| read on another ID only | 0 | 0 | 0 | 0 | 0 |
+| read on a visible ID, none present for half the looks | 17 | 15 | 0 | 15 | 0 |
+| at least one sustained ID lacks a read | 8 | 8 | 0 | 8 | 0 |
+| all sustained IDs have reads | 39 | 12 | 2 | 10 | 0 |
+| total | 733 | 704 | 28 | 676 | 0 |
+
+| addressed lines in whole-day replay | all | face during speech | no face | no sample | no spoken interval |
+|---|---:|---:|---:|---:|---:|
+| unnamed | 28 | 10 | 16 | 2 | 0 |
+| named at either end | 4 | 4 | 0 | 0 | 0 |
+| total | 32 | 14 | 16 | 2 | 0 |
+Addressed final IDs outside the whole-day replay: 0
+
+| addressed in selected hours, by whole-day speech interval | all | near at start ±1s | no near | no sample |
+|---|---:|---:|---:|---:|
+| named, face | 4 | 4 | 0 | 0 |
+| unnamed, face | 10 | 8 | 2 | 0 |
+| unnamed, no face | 14 | 0 | 14 | 0 |
+| unnamed, no sample | 2 | 1 | 1 | 0 |
+| total | 30 | 13 | 17 | 0 |
+
+| face visible, unassigned at end | lines |
+|---|---:|
+| no overlap | 7 |
+| over half | 2 |
+| speech at most half a second | 1 |
+| total | 10 |
+
+| during addressed speech starting in window | all | both | last only | first only | neither | outside replay |
+|---|---:|---:|---:|---:|---:|---:|
+| face | 14 | 4 | 0 | 0 | 10 | 0 |
+| no face | 14 | 0 | 0 | 0 | 14 | 0 |
+| no sample | 2 | 0 | 0 | 0 | 2 | 0 |
+| total | 30 | 4 | 0 | 0 | 26 | 0 |
+Addressed IDs with no unique interval across the replay, excluded from window: 0

@@ -1,0 +1,66 @@
+# 29 December, the day so far (1232)
+This build doesn't say how sure a voice's number is (0.548): each counts here, also a guess, and `another's voice` is no more than a hint.
+50 answers, whose voice asked is known for sure in 28
+
+| from the ask until it is heard | over 1 s | over 2 s | the middle, ms | nine in ten |
+|---|---:|---:|---:|---:|
+| what was | 17 of 50 | 10 | 595 | 2974 |
+| as it is | 17 of 50 | 10 | 445 | 2974 |
+| a noise | 17 of 50 | 10 | 445 | 2974 |
+| another's voice | 17 of 50 | 10 | 445 | 2974 |
+| either | 17 of 50 | 10 | 445 | 2974 |
+
+18 stood still for over half a second. Each line that held one, seconds from when the sound was there:
+
+08:58:07  stood 3837 ms, with either 3837
+  a-line-57 without a word: began -2.0, judged +4.1, no word +4.0 · a person +3.6 · voice the asker's +3.6
+09:01:31  stood 1104 ms, with either 1069
+  a-line-92 without a word: began -1.1, judged +2.9, no word +1.1 · a person +2.9 · voice the asker's +2.9
+09:15:49  stood 1941 ms, with either 1899
+  -line-218 without a word: began -0.7, judged +3.5, no word +1.9 · a person +3.2 · voice the asker's +3.2
+09:26:47  stood 1966 ms, with either 1966
+  -line-346 without a word: began -1.5, judged +1.0, no word +1.0 · a noise +1.0 · voice not known –
+  -line-347 for somebody else: began +1.0, judged +2.0, no word – · a person +1.6 · voice not known –
+09:38:57  stood 5690 ms, with either 5647
+  -line-474 for somebody else: began -1.4, judged +5.6, no word – · a person +4.9 · voice the asker's +4.9
+09:44:34  stood 1138 ms, with either 1138
+  -line-525 for the lamp: began -0.0, judged +2.2, no word – · a person +0.8 · voice not known –
+10:56:21  stood 3803 ms, with either 3768
+  -line-320 without a word: began -1.8, judged +4.5, no word +3.8 · a person +4.5 · voice the asker's +4.5
+11:15:37  stood 2713 ms, with either 2713
+  -line-429 for somebody else: began -1.4, judged +6.6, no word – · a person +2.4 · voice not known +2.4
+11:18:59  stood 1308 ms, with either 1308
+  -line-448 for somebody else: began -0.6, judged +1.6, no word – · a person +0.9 · voice not known –
+11:19:21  stood 884 ms, with either 884
+  -line-452 for somebody else: began -0.4, judged +0.9, no word – · a person +0.6 · voice not known –
+11:25:43  stood 2552 ms, with either 2552
+  -line-492 for the lamp: began -0.0, judged +2.9, no word – · a person +2.5 · voice not known +2.5
+11:25:46  stood 541 ms, with either 378
+  -line-493 for the lamp: began -0.2, judged +0.5, no word +0.4 · a noise +0.5 · voice not known –
+11:39:08  stood 2906 ms, with either 2871
+  -line-587 without a word: began -0.6, judged +13.1, no word +2.9 · a person +12.8 · voice another's +12.8
+11:42:23  stood 933 ms, with either 894
+  -line-607 without a word: began -0.5, judged +3.6, no word +0.9 · a person +3.3 · voice not known –
+11:45:32  stood 1439 ms, with either 1400
+  -line-637 without a word: began -0.5, judged +3.8, no word +1.4 · a person +3.8 · voice not known –
+11:48:22  stood 2593 ms, with either 2556
+  -line-667 for the lamp: began -1.0, judged +1.5, no word – · a person -0.1 · voice not known –
+  -line-668 without a word: began +1.4, judged +3.3, no word +2.6 · a person +3.3 · voice not known –
+11:48:27  stood 775 ms, with either 737
+  -line-669 without a word: began -0.4, judged +2.1, no word +0.7 · a noise +2.1 · voice not known –
+11:48:42  stood 2419 ms, with either 2385
+  -line-671 without a word: began -0.0, judged +2.8, no word +2.4 · a person +2.8 · voice another's +2.8
+
+| the lines that held them | by the ears | whose voice | |
+|---|---|---|---:|
+| without a word | a person | the asker's | 4 |
+| for somebody else | a person | not known | 4 |
+| for the lamp | a person | not known | 3 |
+| without a word | a person | not known | 3 |
+| without a word | a noise | not known | 2 |
+| without a word | a person | another's | 2 |
+| for somebody else | a person | the asker's | 1 |
+| for the lamp | a noise | not known | 1 |
+
+the harm: 57 lines for the lamp; 57 with a word of the ears, a noise by it 6
+of these begun from 3 s before an answer was ready until 1 s after it was heard: 4; another's voice by its number 0, a noise 1

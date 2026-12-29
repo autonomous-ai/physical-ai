@@ -1,0 +1,25 @@
+# 29 December, the day so far (1232)
+
+day-1229, run 1 of 2: 121.2 min; since its first telling canceller_begun +0, uncancelled_blocks +0, speaker_ran_dry +0, speaker_lost_samples +0, microphone_stopped +0
+  its voice 1.3 min, 0.0 of them within 4 s behind a beginning anew; lines nobody said over it 6, 0 of them there
+    1798509490558  -             sounding for 3.1 s
+    1798509942485  -             sounding for 1.8 s
+    1798509952997  -             sounding for 0.9 s
+    1798509957338  -             sounding for 0.8 s
+    1798510554832  -             sounding for 4.9 s
+    1798512867255  -             sounding for 0.3 s
+
+day-1229, run 2 of 2: 102.9 min; since its first telling canceller_begun +1, uncancelled_blocks +2, speaker_ran_dry +0, speaker_lost_samples +0, microphone_stopped +0
+  its voice 2.2 min, 0.0 of them within 4 s behind a beginning anew; lines nobody said over it 12, 0 of them there
+    1798517252012  -           2851.1 s since the last  sounding for 1.0 s
+    1798517742354  -           3341.4 s since the last  sounding for 4.7 s
+    1798517940473  -           3539.6 s since the last  sounding for 1.1 s
+    1798517947414  -           3546.5 s since the last  sounding for 4.6 s
+    1798517962617  -           3561.7 s since the last  sounding for 0.9 s
+    1798518218026  -           3817.1 s since the last  sounding for 0.0 s
+    1798518359673  -           3958.8 s since the last  sounding for 4.8 s
+    1798518544849  -           4143.9 s since the last  sounding for 3.8 s
+    1798519346706  -           4945.8 s since the last  sounding for 2.7 s
+    1798519725560  -           5324.6 s since the last  sounding for 3.1 s
+    1798519787342  -           5386.4 s since the last  sounding for 0.0 s
+    1798520270625  -           5869.7 s since the last  sounding for 2.4 s
