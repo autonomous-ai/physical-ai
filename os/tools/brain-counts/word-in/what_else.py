@@ -99,8 +99,8 @@ def count(paths, since=0, until=float("inf")):
         tally["world/doing", kind]["not known" if doing is None else f"{doing.get('kind')}{'' if (doing.get('sure') or 0) >= 0.6 else ', unsure'}"] += 1
         tally["activity", kind][str(of(last("room/activity", at, 60_000) or {}, "state") or "not known")] += 1
         first, end = (bisect.bisect_left(clocks["ears/classes"], edge) for edge in (at - min(silence or 0, 30_000), at))
-        begun, until = (bisect.bisect_left(clocks["hearing/line"], edge) for edge in (at - (silence or 0) + 500, at))
-        wordless = [its for _, its in by["hearing/line"][begun:until] if its.get("final") and not its.get("words")]
+        left, right = (bisect.bisect_left(clocks["hearing/line"], edge) for edge in (at - (silence or 0) + 500, at))
+        wordless = [its for _, its in by["hearing/line"][left:right] if its.get("final") and not its.get("words")]
         tally["unread", kind]["somebody spoke, unread" if any((its.get("person_sure") or 0) > 50 for its in wordless) else "speech to text failed" if any(its.get("words_unknown") for its in wordless) else
                               "a line of nobody's" if wordless else "no line at all"] += 1
         names = collections.Counter(name for _, its in by["ears/classes"][first:end] for name in heard(its))
