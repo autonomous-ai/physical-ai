@@ -2547,7 +2547,7 @@ fn a_question_ends_with_what_it_is_about() {
     begun(&mut call, "l-1", 100 * S);
     so_far(&mut call, "l-1", "Can you", 101 * S);
     assert_eq!(call.so_far_to_ask().len(), 1);
-    assert!(call.still_asks("l-1", Question::SoFar));
+    assert!(call.still_asks("l-1", Question::SoFar(call.so_far_number("l-1"))));
     at_a_pause(&mut call, "l-1", "Can you set a timer for", 102 * S);
     assert_eq!(asked_at_pauses(&mut call, 102 * S), [(102 * S, true)]);
     let first = [Question::WhomAtAPause(102 * S), Question::Finished(102 * S)];
@@ -3142,10 +3142,10 @@ fn a_call_by_the_sound_alone_is_asked_about_while_they_talk_on() {
         // Asked once more, and the sound comes before the answer: that one is about the words before it.
         goes_on(&mut call, "I said the left one");
         assert_eq!(asks(&mut call), ["l-1"]);
-        assert!(call.still_asks("l-1", Question::SoFar));
+        assert!(call.still_asks("l-1", Question::SoFar(call.so_far_number("l-1"))));
         call.heard(0.97, 101 * S, 0);
         assert_eq!(why(&mut call, 102 * S), name);
-        assert!(!call.still_asks("l-1", Question::SoFar));
+        assert!(!call.still_asks("l-1", Question::SoFar(call.so_far_number("l-1"))));
         assert!(asks(&mut call).is_empty(), "no word since");
         // What comes first is the name's own, read as something else.
         goes_on(&mut call, "I said the left Thailand");
@@ -3153,7 +3153,7 @@ fn a_call_by_the_sound_alone_is_asked_about_while_they_talk_on() {
         assert!(asks(&mut call).is_empty(), "the sound itself");
         goes_on(&mut call, "I said the left one, not");
         assert_eq!(asks(&mut call), ["l-1"], "{what}");
-        assert!(call.still_asks("l-1", Question::SoFar));
+        assert!(call.still_asks("l-1", Question::SoFar(call.so_far_number("l-1"))));
         assert!(asks(&mut call).is_empty(), "once at a time");
         if what == "written meanwhile" {
             goes_on(&mut call, "Hey Lamp, not the left one");
@@ -3254,7 +3254,7 @@ fn the_newest_words_of_a_call_by_the_sound_alone_decide() {
             "Thailand, the left one, Ann, please",
             103 * S,
         );
-        assert!(!call.still_asks("l-1", Question::SoFar));
+        assert!(!call.still_asks("l-1", Question::SoFar(call.so_far_number("l-1"))));
         assert_eq!(asked_at_pauses(&mut call, 103 * S), [(103 * S, true)]);
         call.answered_so_far("l-1", late, 103 * S);
         assert_eq!(take(&mut call, 103 * S), [], "{late:?} is of older words");
@@ -3262,6 +3262,23 @@ fn the_newest_words_of_a_call_by_the_sound_alone_decide() {
         assert!(call.answered_at_a_pause("l-1", 103 * S, Answer::NotForIt));
         assert_eq!(said(&mut call, 104 * S), [("l-1".to_owned(), false, None)]);
     }
+}
+
+/// A pause with words and the words behind it are read in one go, and the answer to the older question is there already: it is none to the next one
+/// (Rooms A on #13122, 29 Dec).
+#[test]
+fn an_answer_is_to_its_own_question_about_the_words_so_far() {
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    so_far(&mut call, "l-1", "Can you", 101 * S);
+    assert_eq!(call.so_far_to_ask().len(), 1);
+    let older = Question::SoFar(call.so_far_number("l-1"));
+    assert!(call.still_asks("l-1", older));
+    call.answered_so_far("l-1", None, 101 * S);
+    so_far(&mut call, "l-1", "Can you, Ann", 102 * S);
+    assert_eq!(call.so_far_to_ask().len(), 1);
+    assert!(!call.still_asks("l-1", older));
+    assert!(call.still_asks("l-1", Question::SoFar(call.so_far_number("l-1"))));
 }
 
 /// A line that seemed for the lamp and turns to somebody else: as the judge knows that, at a pause or once the line is over,

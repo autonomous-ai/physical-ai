@@ -314,7 +314,11 @@ enum Told {
         better: bool,
     },
     /// Whether a line's words so far were for the lamp, as somebody still says it.
-    SoFar { line: String, for_it: Option<bool> },
+    SoFar {
+        line: String,
+        number: u32,
+        for_it: Option<bool>,
+    },
     /// Which words of a line are the caller's, or that they may still be speaking.
     Theirs {
         line: String,
@@ -405,7 +409,7 @@ impl Questions {
                 one.question,
                 one.began.elapsed().as_millis()
             );
-            if one.question == Question::SoFar {
+            if one.question == Question::SoFar(call.so_far_number(&one.line)) {
                 call.answered_so_far(&one.line, None, now_us);
             }
             false
@@ -681,7 +685,7 @@ impl Asking {
     fn ask_so_far(
         &self,
         bus: &Bus,
-        line: &HearingLine,
+        (line, number): (&HearingLine, u32),
         now_us: u64,
         questions: &Questions,
         (sounds, saying): (Sounds, Option<String>),
@@ -704,17 +708,22 @@ impl Asking {
             let for_it = (to.as_ref().ok().filter(|to| known(to))).map(|to| to.for_lamp());
             // How many words, never which.
             eprintln!(
-                "pai-call: line {line}, {} words so far, seems for the lamp: {} (asked, {} ms)",
+                "pai-call: line {line}, {} words so far, seems for the lamp: {} (asked, {} ms){}",
                 heard.words.split_whitespace().count(),
                 match &to {
                     Ok(to) => to.for_lamp().to_string(),
                     Err(why) => format!("no answer ({})", why.0),
                 },
-                began.elapsed().as_millis()
+                began.elapsed().as_millis(),
+                to.map_or(String::new(), |to| format!(", said to: {to:?}"))
             );
-            let _ = told.send(Told::SoFar { line, for_it });
+            let _ = told.send(Told::SoFar {
+                line,
+                number,
+                for_it,
+            });
         });
-        questions.begins(of, Question::SoFar, task);
+        questions.begins(of, Question::SoFar(number), task);
         true
     }
 
@@ -1412,7 +1421,15 @@ pub fn serve(
                     questions.taken(&line, until_us);
                     call.taken(&line, until_us);
                 }
-                Told::SoFar { line, for_it } => call.answered_so_far(&line, for_it, clock_now()),
+                Told::SoFar {
+                    line,
+                    number,
+                    for_it,
+                } => {
+                    if call.still_asks(&line, Question::SoFar(number)) {
+                        call.answered_so_far(&line, for_it, clock_now());
+                    }
+                }
                 Told::Theirs {
                     line,
                     until_us,
@@ -1560,8 +1577,9 @@ pub fn serve(
             let line = as_seen(bus, line);
             let (from_us, until_us) = said_from(&line, now_us);
             let told_with = (call.sounds(&line.line), own.between(from_us, until_us));
+            let of = (&line, call.so_far_number(&line.line));
             let asked = asking
-                .is_some_and(|asking| asking.ask_so_far(bus, &line, now_us, &questions, told_with));
+                .is_some_and(|asking| asking.ask_so_far(bus, of, now_us, &questions, told_with));
             if !asked {
                 call.answered_so_far(&line.line, None, now_us);
             }
