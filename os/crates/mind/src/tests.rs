@@ -15867,6 +15867,40 @@ async fn a_superseded_answer_still_does_what_its_heard_words_promised() {
     assert_eq!(model.asked().len(), 2, "no second round for the older line");
 }
 
+/// The same of a look on the web: they heard that the lamp looks, and ask something else before the model has called it. It is looked up
+/// and told all the same.
+#[tokio::test]
+async fn a_superseded_answer_still_looks_up_what_its_heard_words_promised() {
+    let (mind, _, _, _) = acting(
+        vec![
+            Turn::says(&["Let me look. ", " "])
+                .every(Duration::from_millis(300))
+                .calling(search::NAME, json!({"query": "rain in Hue", "here": false})),
+            Turn::says(&["It's noon."]),
+        ],
+        Stage::default(),
+    );
+    let (tx, mut rx) = mpsc::channel(16);
+    let older = tokio::spawn({
+        let mind = mind.clone();
+        async move { mind.hear(line("l-190", "will it rain in Hue"), tx).await }
+    });
+    assert_eq!(rx.recv().await.unwrap(), "Let me look. ");
+    hear(&mind, line("l-191", "and what time is it")).await;
+    let older = tokio::time::timeout(Duration::from_secs(5), older).await;
+    assert_eq!(
+        older.expect("the older answer ends").unwrap().ended,
+        quiet::SUPERSEDED
+    );
+    assert_eq!(mind.looked.lock().unwrap().len(), 1, "looked up");
+    mind.tell_found();
+    assert_eq!(
+        mind.looked.lock().unwrap().len(),
+        1,
+        "and let go of, though they heard that it looks"
+    );
+}
+
 /// The voice let the answer go after its words were heard, which a person's stop or touch does
 /// too: a stop ends the acts too, so nothing more is asked.
 #[tokio::test]
