@@ -321,6 +321,9 @@ struct Line {
     /// What the model said of it, once asked.
     answer: Option<Answer>,
     said_to: Option<pai_msgs::SaidTo>,
+    /// It was told as a call by the name's sound, and its words didn't bear that out. The lamp takes itself for spoken to until that is told:
+    /// once the judge has said at a pause that it isn't for it, whoever it is for, or when the line is settled.
+    taken_back: bool,
     /// Its words so far were said to somebody else, as was told last ([`Call::to_others`]).
     to_others: bool,
     /// The line as it was over, with its words: until it is settled, or, where only the model called it, until its better
@@ -506,6 +509,7 @@ impl Call {
             spoke_until_us: None,
             answer: None,
             said_to: None,
+            taken_back: false,
             to_others: false,
             over: None,
             better_comes: false,
@@ -1708,6 +1712,7 @@ impl Call {
         if by_name && !self.is_named(line) {
             let line = &mut self.lines[index];
             (line.called, line.judged, line.named) = (None, false, false);
+            line.taken_back = true;
         }
     }
 
@@ -2076,6 +2081,14 @@ impl Call {
             self.asks_by_the_model(index, now_us);
         }
         let mut verdicts = std::mem::take(&mut self.more);
+        for line in &mut self.lines {
+            let no = |pause: &Pause| pause.to == ToWhom::Said(Answer::NotForIt);
+            let open = !line.heard && !line.judged && line.called.is_none();
+            if line.taken_back && open && line.pause.as_ref().is_some_and(no) {
+                line.taken_back = false;
+                verdicts.push(verdict_on(line, false, now_us));
+            }
+        }
         for index in 0..self.lines.len() {
             let line = &self.lines[index];
             if line.judged {
@@ -2214,7 +2227,9 @@ impl Call {
         line.opening.names
             || self.best_hearing(line).is_some_and(|(at, score)| {
                 let read = line.heard || line.words_until_us.is_some_and(|until| at <= until);
-                let sound_calls = !read || line.unread || line.asleep || line.written;
+                // Of a line begun asleep and over once the lamp is awake every word is told, as of any: there too they say what it was.
+                let bare = line.asleep && line.wordless;
+                let sound_calls = !read || line.unread || bare || line.written;
                 score >= LEAST_SCORE && sound_calls || line.opening.nearly && score >= NEAR_SCORE
             })
     }

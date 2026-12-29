@@ -2992,6 +2992,10 @@ async fn asleep_a_line_told_without_the_words_it_had_is_no_call() {
         if unread {
             over["words_unknown"] = json!(true);
         }
+        // Asleep the ear tells words without the name only where the piece up to it had it, and says so (contract 0.547).
+        if asleep && words.is_some_and(|words| !words.contains("Lamp")) {
+            over["sound"] = json!({"for_ms": 900, "heard_by": "parakeet", "named": true});
+        }
         lamp.lines.publish_json(monotonic_us(), &over).unwrap();
         let called = lamp.settled("l-1").await.called;
         assert_eq!(
