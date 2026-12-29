@@ -61,6 +61,25 @@ class ByKind(unittest.TestCase):
         # Told so, and it talked on: the stop's own judge has that.
         self.assertEqual(self.one(lambda day: stop(day) and None)[0], "somebody stopped it")
 
+    def test_a_piece_missing_in_the_record_is_no_silence(self):
+        """Twenty pieces of 0.1 s; one isn't in the record. The next begins where its own numbers say: it all sounded. 40 ms later than they say, and there's a break."""
+        for late, wrong in ((0, []), (0.04, ["a hole in its sound"])):
+            day = D.Day()
+            day.somebody("ask", 5, 8, lamp=True)
+            day.lamp("a", 10, 12, "some words", line="ask")
+            day.tell(10, "act/progress", id="d-a-s1", kind="speech", what="say", cause="d-a", at_us=10 * D.S, took_ms=100, status="started")
+            rows = []
+            for row in day.rows:
+                body = dict(row["b"])
+                if row["t"] == "speaker/played" and body["to"] > body["from"]:
+                    if body["from"] == 7 * 2400:
+                        continue
+                    if body["from"] > 7 * 2400:
+                        body.update(start_us=body["start_us"] + int(late * D.S), end_us=body["end_us"] + int(late * D.S))
+                rows.append((row["at"], row["t"], body))
+            (found,) = K.cases(rows)
+            self.assertEqual((found["kind"], found["wrong"]), ("a short answer", wrong), late)
+
     def test_silent_once_is_not_silent(self):
         """A gap of 0.2 s as they begin, and then it plays on over them (Rebrand's first case)."""
         you = lambda day: day.somebody("you", 10.15, 13, lamp=True) or {"hole": 0.2}
