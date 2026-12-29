@@ -10,6 +10,9 @@ A look counts when the head is sent to a thing of a *new name* and turns (as the
 - *a face*: the head sent to no thing, by `attention/focus`'s own reason in that moment
 Is it both, the one that began last stands. And for how long it had stood.
 
+**First run, 29 Dec, 8:02 to 17:49 (print 3410): missed,** 70 of 139 were taken, no kind had half. But 33 of them were "an act, nobody known", and that was this script: a move that belongs to a larger act has that act's id with an ending, and `act/progress` names a cause itself.
+So the owner is looked up by the id, then by the id without its endings, then by the cause; what has none even so is listed by the move's own name. *A miss stays a miss:* a kind that has half by this over the same day is a guess for the next day and no more.
+
 **Bar, set before the run, over twenty taken and more: one kind has at least half of them.** Held: it goes to its owner, with the number an hour. Missed: the table is said, and nothing is built by it.
 """
 import argparse, bisect, collections, datetime, pathlib, sys  # noqa: E401
@@ -48,13 +51,24 @@ def count(rows):
         elif topic == ASK and body.get("id"):
             asks.setdefault(body["id"], (at, body.get("from") or "not said", body.get("cause")))
         elif topic == sp.ACT and body.get("kind") == "move" and body.get("id"):
-            one = moves.setdefault(body["id"], {"began": None, "ended": float("inf"), "person": False, "from": body.get("from")})
+            one = moves.setdefault(body["id"], {"began": None, "ended": float("inf"), "person": False, "from": body.get("from"), "cause": body.get("cause"), "what": body.get("what")})
             one["person"] |= bool(body.get("asked_by"))
             if body.get("status") == "started":
                 one["began"] = at
             elif body.get("status") in ("done", "stopped", "failed"):
                 one["ended"] = at
                 one["began"] = one["began"] or at - (body.get("took_ms") or 0)
+    thoughts = {cause for _, whose, cause in asks.values() if whose == "thought" and cause}
+
+    def owner(key):
+        """(when it was asked for, by whom, the cause) by its id, by the id it is a part of, or by the cause it names."""
+        whole = key
+        while whole:
+            if whole in asks:
+                return asks[whole]
+            whole = whole.rpartition("-")[0]
+        one = moves[key]
+        return None, "thought" if one["cause"] in thoughts else one["from"], one["cause"]
     times, turned, out = [at for at, _ in poses], 0, []
     began = sorted((one["began"], one["ended"], key) for key, one in moves.items() if one["began"])
     for (sent, new, step, said_at), after in zip(looks, [*(at for at, *_ in looks[1:]), float("inf")]):
@@ -72,7 +86,9 @@ def count(rows):
         if stood == arrived:
             continue
         n = next(n for n, (at, _) in enumerate(way) if at == stood)
-        left = next(at for at, pose in way[n:] if sp.moved(way[n][1], pose) > sp.SAME_PLACE)
+        left = next((at for at, pose in way[n:] if sp.moved(way[n][1], pose) > sp.SAME_PLACE), None)
+        if left is None:
+            continue
         by = [(a, "act", key) for a, b, key in busy if a <= left and b >= stood]
         # The first of the row of aims without a thing that lasts until it leaves: since then a face has it.
         by += [(at, "face", None) for at in gone if stood <= at <= left][:1]
@@ -81,9 +97,9 @@ def count(rows):
             k = bisect.bisect_right(focus, (left, "~")) - 1
             what = "a face or a call: " + (focus[k][1] if k >= 0 else "not said")
         else:
-            asked, whose, cause = asks.get(key, (None, moves[key]["from"] or "nobody known", None))
-            which = "" if whose != "thought" else ", of no known thought" if cause is None or said_at is None else ", of the one that named the thing" if cause == step else ", of an earlier one" if asked < said_at else ", of a later one"
-            what = "an act a person asked for" if moves[key]["person"] else f"an act, {whose}{which}"
+            asked, whose, cause = owner(key)
+            which = "" if whose != "thought" else ", of no known thought" if cause is None or said_at is None else ", of the one that named the thing" if cause == step else ", of another one" if asked is None else ", of an earlier one" if asked < said_at else ", of a later one"
+            what = "an act a person asked for" if moves[key]["person"] else f"an act, {whose}{which}" if whose else f"an act, no owner found: {moves[key]['what'] or 'no name'}"
         out.append((what, left - stood))
     return turned, out, hours
 
@@ -120,6 +136,10 @@ def test():
     assert all(of(*act(asked, 12_900, cause="s-2")) == [named] for asked in (7_900, 9 * s, 12 * s))
     assert of(*act(7 * s, 12_900, cause="s-1")) == [earlier] and of(*act(9 * s, 12_900)) == of(*act(12 * s, 12_900)) == [later]
     assert of(*act(12 * s, 12_900, cause=None)) == ["an act, thought, of no known thought"]
+    part = lambda name, **more: [(12_900, sp.ACT, {"id": name, "kind": "move", "status": "started", "what": "move.nod", **more})]  # noqa: E731
+    assert of((9 * s, ASK, {"id": "a", "from": "thought", "cause": "s-2"}), *part("a-1-m2")) == [named], "a part of an act has its id with an ending"
+    assert of((3 * s, ASK, {"id": "b", "from": "thought", "cause": "s-2"}), *part("own", cause="s-2")) == [named], "or it names the cause"
+    assert of(*part("own")) == ["an act, no owner found: move.nod"] and of(*part("own", **{"from": "reflex"})) == ["an act, reflex"]
     assert of(*act(12 * s, 12_900, asked_by="x")) == ["an act a person asked for"] and of(*act(12 * s, 12_900, "attention")) == ["an act, attention"]
     assert of(*face) == ["a face or a call: heard"]
     assert of(*face, *act(12 * s, 12_900)) == [later] and of(*face, *act(12 * s, 12_100)) == ["a face or a call: heard"], "the one that began last"

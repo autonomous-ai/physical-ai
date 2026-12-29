@@ -59,7 +59,9 @@ def turning(way, n):
 
 def went_on(way, n, busy, away):
     """What moved it on from where it stood at `n`."""
-    goes = next(at for at, pose in way[n:] if sp.moved(way[n][1], pose) > sp.SAME_PLACE)
+    goes = next((at for at, pose in way[n:] if sp.moved(way[n][1], pose) > sp.SAME_PLACE), None)
+    if goes is None:
+        return "stayed"
     other = any(a <= goes and b >= way[n][0] for a, b in busy) or any(way[n][0] <= at <= goes for at in away)
     return "stopped, taken elsewhere" if other else "paused, the same turn"
 
@@ -69,7 +71,7 @@ def stood(way, arrived, busy, away):
     for n, (at, pose) in enumerate(way):
         if at >= arrived:
             break
-        if sp.moved(way[0][1], pose) > sp.SAME_PLACE and not turning(way, n) and went_on(way, n, busy, away) == "stopped, taken elsewhere":
+        if sp.moved(way[0][1], pose) > sp.SAME_PLACE and not turning(way, n) and went_on(way, n, busy, away) != "paused, the same turn":
             return at
     return arrived
 
@@ -271,6 +273,9 @@ def test():
     act = [(12_900, sp.ACT, {"id": "a", "kind": "move", "status": "started"})]
     assert day((12, 11.9, 13), on=0.3, more=act)[0][6] == ("clock", False, True) and day((12, 11.9, 13), on=0.3)[0][6] == ("clock", False, False)
     assert day((10.5, 10.4, 13), on=0.3, more=act)[0][6] == ("clock", False, False), "on the way to the first place it has seen neither"
+    # It stands at 0.46, swings out to 0.50 and comes back to 0.44: farther than one place from the end, and never from where it stood (print 3411 fell over it).
+    swing = [(at, {"base_yaw": yaw, **dict.fromkeys(sp.ARM, 0.0)}) for at, yaw in ((0, 0.0), (80, 0.2), (160, 0.46), (240, 0.46), (320, 0.505), (400, 0.44), (480, 0.44))]
+    assert went_on(swing, 3, [], []) == "stayed" and stood(swing, 400, [], []) == 240, "it stood there, and nothing took it away"
     held = day((9, 8.9, 10.5), (13, 12.9, 14), late=2_500)[0][9]
     assert set(held["left first", 250]) == {"the old place"}, "it waits no longer than SETTLE"
     rules([slow])
