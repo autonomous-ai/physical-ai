@@ -39,6 +39,7 @@ NEEDED = TOPICS[:5]
 DUE = re.compile(r"^due-([0-9a-f]+)-(\d+)-(\d+)-\d+$")
 RATE = 24_000
 ALONE, BEHIND, ITS_OWN, THEIRS, UNKNOWN = "alone", "behind another", "while it spoke", "while they spoke", "its time isn't known"
+NO_END = "the end of the one before it isn't in the record"
 BARS_US = {ALONE: 300_000, BEHIND: 500_000}
 RIGHT, ENOUGH = 0.9, 10
 # One telling goes on over a gap as short as this. What is due is known to the millisecond.
@@ -171,7 +172,11 @@ def tellings(found):
     gaps = []
     for name, its in lines.items():
         short = [line for line in its if max(piece[1] for piece in played[line]) < ends.get(line, 0)]
-        if short and "done" in speech[name]:
+        last = (says.get(name) or [name])[-1]
+        if last not in played and ends.get(last) and "done" in speech[name]:
+            # The whole of its last line is lost (dev.sh, 8170410081): from the end of what was heard of it, or from its start.
+            gaps.append((name, max((piece[3] for line in its for piece in played[line]), default=speech[name].get("started", 0)), speech[name]["done"]))
+        elif short and "done" in speech[name]:
             gaps.append((name, max(piece[3] for piece in played[short[-1]]), speech[name]["done"]))
     out = []
     for key, at in sorted({**seen, **due}.items(), key=lambda one: one[1]):
@@ -193,14 +198,14 @@ def tellings(found):
         spoke, state = over(others), next((how for since, how in reversed(turns) if since <= at), None)
         waited = behind or spoke or at
         why = ("no telling of its own" if not its else "its sound isn't named here" if not mine else "its start isn't in the record" if heard is None
-               else "the end of the one before it isn't in the record" if any(name not in its and (start <= at < end + GOES_ON_US or behind == start) for name, start, end in gaps)
+               else NO_END if any(name not in its and (start <= at < end + GOES_ON_US or behind == start) for name, start, end in gaps)
                else "heard before it could be" if heard < waited - KNOWN_US else None)
         if key not in due:
             why = UNKNOWN
         out.append({"due": at, "heard": heard, "from": waited, "why": why, "shared": any(len(whose[line]) > 1 for line in mine),
                     "ring": before_words(played[first], words[first]) if first in played and words.get(first) is not None else None,
                     "no_ring": why_no_ring(played[first], words.get(first)) if first in played else "its sound isn't in the record",
-                    "kind": UNKNOWN if key not in due else BEHIND if behind else ITS_OWN if spoke else THEIRS if state in ("speaking", "pausing", "resumed") else ALONE,
+                    "unsure": why == NO_END and not behind, "kind": UNKNOWN if key not in due else BEHIND if behind or why == NO_END else ITS_OWN if spoke else THEIRS if state in ("speaking", "pausing", "resumed") else ALONE,
                     "told": sum("done" in speech[name] or bool(says.get(name)) and set(says[name]) <= whole for name in its), "ends": [how for name in its for how in speech[name] if how != "started"]})
     return out
 
@@ -224,6 +229,8 @@ def tell(found, expect=None):
     print("\n| | timers | not timed | in time | the middle, s | the longest, s | the bar |\n|---|---:|---:|---:|---:|---:|---|")
     said = lambda right, n: f"not shown, fewer than {ENOUGH}" if n < ENOUGH else "held" if right >= RIGHT * n else "missed"
     unknown = sum(one["kind"] == UNKNOWN for one in all_of_it)
+    # It fell due where the end of the one before is lost: it stands behind another, and may have been alone.
+    unsure = sum(one["unsure"] for one in all_of_it)
     all_there = expect in (None, len(all_of_it))
     for kind in (ALONE, BEHIND, ITS_OWN, THEIRS, UNKNOWN):
         all_its = [one for one in all_of_it if one["kind"] == kind]
@@ -232,7 +239,7 @@ def tell(found, expect=None):
         right = sum(one["heard"] - one["from"] <= BARS_US[kind] for one in its) if kind in BARS_US else None
         out[kind] = (len(its), right)
         if all_its:
-            print(f"| {kind} | {len(all_its)} | {len(all_its) - len(its)} | {'' if right is None else right} | {number(statistics.median(waits) if waits else None)} | {number(max(waits, default=None))} | {'none' if right is None else "not shown, not all are there" if not all_there else said(right, len(its)) if len(its) >= RIGHT * (len(all_its) + unknown) else "not shown, too many not timed"} |")
+            print(f"| {kind} | {len(all_its)} | {len(all_its) - len(its)} | {'' if right is None else right} | {number(statistics.median(waits) if waits else None)} | {number(max(waits, default=None))} | {'none' if right is None else "not shown, not all are there" if not all_there else said(right, len(its)) if len(its) >= RIGHT * (len(all_its) + unknown + unsure * (kind == ALONE)) else "not shown, too many not timed"} |")
     rings, n = sum((one["ring"] or 0) > 0 for one in all_of_it), len(all_of_it)
     silent = sum(one["ring"] == 0 or one["ring"] is None and one["no_ring"].endswith("were silent") for one in all_of_it)
     unseen = n - rings - silent
@@ -382,6 +389,18 @@ def test():
     pair = made([(130, 130.1), (131.0, 132.2)])
     out = tell([row for row in pair if not (row[1] == "speaker/played" and row[2]["of"] == "d-1-0" and row[2]["start_us"] >= 131_099_000)])
     has(out, why=[None, "the end of the one before it isn't in the record"])
+    # Twelve pairs, each first one told in two lines, and in two of them the record lost the second of these whole: neither held nor missed, whether the next fell due before that line or within it.
+    for gap in (1.1, 2.0):
+        twelve = [one for n in range(1, 13) for one in ((100 * n, 100 * n + 0.1), (100 * n + gap, 100 * n + 3.0))]
+        rows_of = made(twelve, split=1.2, ring=1.6)
+        lost = [row for row in rows_of if not (row[1] == "speaker/played" and row[2]["of"] in ("d-1-0b", "d-3-0b"))]
+        for its, right, bar in ((rows_of, (12, 12), "held"), (lost, (10, 10), "not shown, too many not timed")):
+            # The voice tells where the words of each line end.
+            its = sorted(its + [(round(at * 1000) + 1, "voice/saying", {"of": f"d-{n}-0b", "at": 0, "words": "tea", "from": 0, "to": round(1.4 * RATE)}) for n, (_, at) in enumerate(twelve, 1)], key=lambda row: row[0])
+            with contextlib.redirect_stdout(io.StringIO()) as printed:
+                out = tell(its, 24)
+            assert out[BEHIND] == right and any(row.startswith(f"| {BEHIND} | 12 |") and f"| {bar} |" in row for row in printed.getvalue().splitlines()), (gap, bar, printed.getvalue())
+            assert out["why"].count(NO_END) == 12 - right[0], out
     # A later notice says how late it was.
     assert tell(sorted([timeless(row) if two(row) else row for row in late] + [(row[0] + 500, row[1], {**row[2], "stamp": {"at_us": row[2]["stamp"]["at_us"] + 500_000}, "oldest": {**row[2]["oldest"], "late_by_ms": 550}}) for row in late if two(row)],
                        key=lambda row: row[0]))[ALONE] == (12, 10)
