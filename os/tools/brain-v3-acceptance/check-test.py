@@ -3720,7 +3720,7 @@ def made_stories_test():
 
 def made_company_test():
     def run(how="alone", fact="the setter is the only person in view", person=True, due=44.0, told=(45.0,), ask=True,
-            asks="you to tell them is due now: "):
+            asks="you to tell them is due now: ", ask_at=44.2):
         r = Recording().world(4.0)
         for n in range(14, 44):
             r.add(float(n), "schedule/next", {"items": [{"id": 7, "text": "tea", **({"person": "p-24d4b96f58da6d4a"} if person else {})}], "more": 0})
@@ -3729,10 +3729,12 @@ def made_company_test():
         for at in told:
             r.add(at, "voice/line", {"text": "Your tea timer is done.", "by": "lamp"})
         words = f'{asks}{{"kind":"timer","text":"tea","at_the_lamp":"{fact}"}}'
-        asked = json.dumps({"scene_us": int(44.2e6), "body": {"messages": [{"role": "user", "content": words}]}}) + "\n" if ask else ""
+        asked = json.dumps({"scene_us": int(ask_at * 1e6), "body": {"messages": [{"role": "user", "content": words}]}}) + "\n" if ask else ""
         r.files = {"cases.json": json.dumps({"cases": [{"timer": "tea", "how": how, "seconds": 30}]}), "model.asked.jsonl": asked}
         return r.world(99.0).run("made-company", "--cases", "{dir}/cases.json", "--asked", "{dir}/model.asked.jsonl")
     expect("made-company: at its time, and told who is there, passes", run(), 0, "CASE ok alone, tea: told once, 1.0 s after its time, and the setter is the only person in view")
+    expect("made-company: asked for 10 s before its time passes", run(ask_at=33.8), 0, "CASE ok alone, tea")
+    expect("made-company: asked for long before it is bad", run(ask_at=25.0), 1, "the talk was never asked for it")
     expect("made-company: told with what else waits passes too", run(asks="These things are waiting for the person together. "), 0, "CASE ok alone, tea")
     expect("made-company: at an empty desk too", run("nobody", "nobody is here"), 0, "CASE ok nobody, tea")
     expect("made-company: or that nobody has been in view", run("nobody", "nobody has been in view for 15 s"), 0, "CASE ok nobody, tea")

@@ -7746,8 +7746,12 @@ AT_THE_LAMP = {"alone": "the setter is the only person in view", "in company": "
 NOBODY_IN_VIEW = "nobody has been in view"
 
 
+# A timer's words are asked for up to 10 s before its time (`AHEAD`, owed.rs), and the list a scene goes by is up to a second old.
+WORDED_AHEAD_US = 12_000_000
+
+
 def scene_made_company(messages, report, args, requests):
-    """A timer is due on its time whoever is there, and at an empty desk too. The talk is told who set it and who is there, as it is then."""
+    """A timer is due on its time whoever is there, and at an empty desk too. The talk is told who set it and who is there, as its words are written."""
     nexts, dues, lines = on(messages, "schedule/next"), on(messages, "schedule/due"), lines_of_its_own(messages)
     for case in the_cases(report, args):
         name, wrong = case["timer"], []
@@ -7767,7 +7771,7 @@ def scene_made_company(messages, report, args, requests):
             wrong.append(f"told {len(told)} time(s)")
         elif told[0].at_us - due_us > TIMER_TOLD_WITHIN_US:
             wrong.append(f"told {(told[0].at_us - due_us) / 1e6:.1f} s after its time")
-        asked = ["\n".join(texts(r)) for r in requests or [] if due_us - 2_000_000 <= request_us(r) <= due_us + TIMER_TOLD_WITHIN_US]
+        asked = ["\n".join(texts(r)) for r in requests or [] if due_us - WORDED_AHEAD_US <= request_us(r) <= due_us + TIMER_TOLD_WITHIN_US]
         asked = [text for text in asked if TELLS_WHAT_IS_DUE.search(text) and f'"text":"{name}"' in text]
         fact = AT_THE_LAMP[case["how"]]
         if case["how"] == "nobody" and any(NOBODY_IN_VIEW in text for text in asked):
