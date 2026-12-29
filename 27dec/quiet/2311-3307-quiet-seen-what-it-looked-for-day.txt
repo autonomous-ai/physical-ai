@@ -1,0 +1,13 @@
+7365 thoughts, 513 looks and acts of its own that ended, 147 of them looks.
+
+| | n | saw it | ended under it | over before the end | no newer picture | wish to end, middle | to the end of the first thought that saw it, middle | thoughts before that one, middle |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| looks, all | 147 | **20** | 79 | 10 | 38 | 2.2 s | 258086.3 s | 1 |
+| looks, in the room | 77 | **9** | 43 | 7 | 18 | 2.2 s | 258087.3 s | 1 |
+| looks, with it | 70 | **11** | 36 | 3 | 20 | 2.2 s | 258085.3 s | 1 |
+| acts, all | 366 | **49** | 270 | 40 | 7 | 2.9 s | 258085.7 s | 1 |
+| acts, nobody | 2 | **0** | 0 | 2 | 0 | 9.9 s | 15.2 s | 4 |
+| acts, in the room | 121 | **11** | 85 | 24 | 1 | 5.7 s | 258086.4 s | 1 |
+| acts, with it | 243 | **38** | 185 | 14 | 6 | 2.9 s | 258085.5 s | 1 |
+
+- The first thought behind a look has seen where it looks in 20 of 147: **missed, thinking on while it turns is a fault of its own.**

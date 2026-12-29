@@ -1,0 +1,27 @@
+in it: act/progress 206, call/verdict 136, hearing/line 250, hearing/turn 3805, mind/decision 24, speaker/played 3839, speaker/volume 2, voice/saying 71
+10 answers heard, 10 of them with the moment their sound came
+heard over a second after the ask: 4 of 10; 0 of these while or right after (0.3 s) another line of the lamp's own sounded, so 4 of 10 where nothing of its own did
+from the ask until its sound is here: the middle 685 ms, nine in ten 1009
+from there until it is heard: the middle 145 ms, nine in ten 10351
+
+| waits for | in how many over 0.2 s | over 0.5 s | mean of all, ms | the longest |
+|---|---:|---:|---:|---:|
+| they talk | 3 | 3 | 929 | 7531 |
+| the asker | 0 | 0 | 0 | 0 |
+| not judged | 3 | 3 | 458 | 2800 |
+| its own | 0 | 0 | 0 | 0 |
+| nothing | 0 | 0 | 7 | 20 |
+
+the lines not judged, where that took over 0.2 s, were in the end: no words 3
+
+the longest:
+  20:57:24  1009 + 10351 ms: they talk 7531, not judged 2800  (no words)  asked for 2 times  a9c.72e80-2815-p2-s1
+  20:53:32  685 + 1946 ms: they talk 1210, not judged 730  (no words)  c77a9c.72e80-2755-s1
+  20:56:49  700 + 1281 ms: not judged 720, they talk 550  (no words)  c77a9c.72e80-2804-s1
+  20:59:25  837 + 213 ms: not judged 200  (no words)  c77a9c.72e80-2837-s1
+  21:00:39  738 + 145 ms: not judged 130  (no words)  c77a9c.72e80-2855-s1
+  20:53:57  343 + 0 ms:   c77a9c.72e80-2760-s1
+  20:56:28  510 + 0 ms:   c77a9c.72e80-2796-s1
+  20:58:10  343 + 0 ms:   c77a9c.72e80-2817-s1
+  20:58:53  287 + 0 ms:   c77a9c.72e80-2831-s1
+  21:00:01  580 + 0 ms:   c77a9c.72e80-2850-s1

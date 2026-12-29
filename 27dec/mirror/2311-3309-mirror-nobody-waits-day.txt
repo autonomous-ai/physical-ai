@@ -1,0 +1,8 @@
+Earlier question only
+states: 30774 | reports: 12791 | bad rows: 0 | settled: 4201 | let go: 4070 | no target: 0
+Nobody: 1182 | reply recorded: 0 | no worded report: 1 | closed: 1164 | unknown state: 10 | open: 7
+also closed: 6 | incomplete context: 0 | no question: 7 | candidates: 0
+ANSWERS: 0 | TALKS_ON: 0 | both kinds: 0
+judge replies: 6641 | abandoned asks: 1 | unknown timestamp: 0
+Nobody in journal: 0 | sole overlap: 0 | ambiguous only: 0 | no recorded overlap: 0
+Abandoned or late yes by line: not identifiable. Overlap counts are leads only.

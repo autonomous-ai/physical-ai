@@ -1,0 +1,213 @@
+
+## 1 · Hey Lamp, said How warm is it in Lisbon right now?
+   meanwhile, the call's: "(Let me look that up) Nothing yet — I'm still looking it up." · the find is heard after 4.7 s
+   told: "Lisbon's about 9 degrees right now, and it's early morning there. It only gets up to 15 in the day, so chilly!"
+
+## 2 · Hey Lamp. What does an ounce of silver cost right now?
+   meanwhile, the call's: '(Let me look that up)' · the find is heard after 5.1 s
+   told: "Silver's around forty-two dollars an ounce — the pages I got say about $42.35 to $42.70. That's from this morning, so it may have moved a bit since."
+
+## 3 · Hey Lamp. What happened in Japan today?
+   meanwhile, the talk's: 'Ooh, let me look.' · the find is heard after 9.2 s
+   told: "Ooh, lots happened. Japan's Digital Agency says maybe 61,000 people's personal data got exposed through a government file-sharing system. And a minister resigned over a money scandal, so the prime minister's cabinet is in trouble."
+
+## 4 · Hey Lamp, who is leaving the Bundesliga?
+   meanwhile, the talk's: "Hm, who's leaving? Let me look." · the find is heard after 7.3 s
+   told: "Ooh, it's all winter transfer talk. Bayern might let Bara Ndiaye go out on loan, and Dortmund have six on their list — Sabitzer and Bensebaini among them. Frankfurt would let Collins and Otávio leave too. That's from the last couple of weeks, so nothing's settled yet."
+
+## 5 · Hey Lamp. When does the Eiffel Tower close today?
+   meanwhile, the talk's: 'Ooh, let me look that up.' · the find is heard after 6.4 s
+   told: 'It closes at a quarter to midnight — 11:45 at night. But the last trip up to the top is at 10:30, and they stop selling tickets 45 minutes before closing.'
+
+## 6 · Hey Lamp. Who is the prime minister of Italy?
+   meanwhile, the talk's: 'Ooh, let me look that one up. Nothing.' · the find is heard after 5.7 s
+   told: "It's Giorgia Meloni. The pages from this month still call her Italy's prime minister."
+
+## 7 · Hey Lamp. How long is the flight from Saigon to Singapore?
+   meanwhile, the talk's: 'Ooh, let me look that up.' · the find is heard after 6.3 s
+   told: "About two hours, nonstop — most flights from Saigon to Singapore are two hours and five minutes, give or take twenty. With a stopover it's much longer, five or six hours."
+
+## 8 · Hey Lamp. Look up how long to cook a soft polenta.
+   meanwhile, the call's: "(Let me look that up) Hm, it's still looking. Give me a second." · the find is heard after 6.2 s
+   told: "Soft polenta takes about 30 to 40 minutes of simmering — one recipe says 25 to 30, another 30 to 40. Just stir it now and then till it's creamy."
+
+## 9 · Hey, Lamp. Is it raining in Singapore?
+   meanwhile, the talk's: 'Ooh, let me look.' · the find is heard after 5.3 s
+   told: "Ooh, yes — it looks wet there. The forecast for today says heavy rain turning to light rain, and the airport one says thunderstorms this evening. It's about 28 degrees, so warm and rainy."
+
+## 10 · Hey Lamp, how many yen do I get for a euro?
+   meanwhile, the talk's: 'Ooh, let me look that up.' · the find is heard after 7.6 s
+   told: "About 173 yen for one euro — the European Central Bank's rate today is 173.57. That's the official rate, so a bank or exchange counter will give you a bit less."
+
+## 11 · Hey Lamp. Is there anything new about the Mars rover?
+   meanwhile, the talk's: "Ooh, let me look. Nothing yet — I'm still looking." · the find is heard after 4.5 s
+   told: 'Ooh, yes! Curiosity just broke the record for the longest-working rover on Mars — 5,112 Mars days, one more than Opportunity. And it took a selfie to celebrate, its first in five years.'
+
+## 12 · Hey, Lamp. How did Liverpool's last game end?
+   meanwhile, the talk's: 'Ooh, let me look that one up.' · the find is heard after 7.3 s
+   told: 'They drew, nil-nil with Leeds at Anfield. Gakpo hit the woodwork and Leeds cleared one off the line, so it stayed goalless.'
+
+## 13 · Hey Lamp, is the louver open on Tuesdays?
+   meanwhile, no look: "Hm, the louver? I don't know that one — is it a place near you? I can't tell from my desk."
+
+## 14 · Hey Lamp, Who is the president of Brazil?
+   meanwhile, the call's: '(Let me look that up) Nothing.' · the find is heard after 6.1 s
+   told: "It's Lula — Luiz Inácio Lula da Silva. He got certified for a new term this month, and he's sworn in on the fifth of January."
+
+## 15 · Hey Lamp. How long does the train from Hanoi to Hube take?
+   meanwhile, the call's: '(Let me look that up) Nothing.' · the find is heard after 5.2 s
+   told: "Ooh, it's a long ride — about twelve and a half hours at the fastest, and up to fourteen and a half on the slower ones. Seven trains a day, and the quickest is the SE3, leaving Hanoi at 7:20 in the evening."
+
+## 16 · Hey Lamp. Find out how much salt goes into a kilo of bread dough.
+   meanwhile, the call's: '(Let me look that up)' · the find is heard after 5.0 s
+   told: "Bakers go by the flour, not the whole dough — about 1.8 to 2% salt to the weight of flour. So for a kilo of flour that's roughly 18 to 20 grams of salt."
+
+## 17 · Hey Lamp. Will it freeze in Berlin tonight?
+   meanwhile, the call's: '(Let me look that up)' · the find is heard after 5.7 s
+   told: "No, it won't freeze — Berlin's mild tonight. It's about five degrees in the second half of the night, with more rain coming, and the wind easing off."
+
+## 18 · Hey Lamp. How much is one liter right now?
+   meanwhile, no look: 'One liter of what? Milk, petrol, water?'
+
+## 19 · Hey, Lamp. What's the latest on the Panama Canal?
+   meanwhile, the talk's: 'Ooh, let me look that up. Nothing.' · the find is heard after 6.1 s
+   told: "Ooh, it's mostly about water. The canal folks said this month they might cut the daily ship slots from 34 down to 32 in January or February, because November was the driest November they've ever recorded there. And experts are saying El Niño could make the dry season worse."
+
+## 20 · Hey Lamp. Who won the Giro d'Italia this year?
+   meanwhile, the call's: '(Let me look that up)' · the find is heard after 6.1 s
+   told: 'Jonas Vingegaard won it! He took the pink jersey in Rome back in May, more than five minutes ahead of Felix Gall. And that makes him one of only eight riders to win all three Grand Tours.'
+
+## 21 · Hey Lamp. What time does the Tokyo Skytree open?
+   meanwhile, the call's: '(Let me look that up)' · the find is heard after 6.6 s
+   told: "It opens at nine in the morning — and this week it's staying open late, till eleven at night, through the thirtieth."
+
+## 22 · Hey Lamp. Who is the mayor of London?
+   meanwhile, the talk's: 'Ooh, let me look that up.' · the find is heard after 6.2 s
+   told: "It's Sadiq Khan — the pages from this month still call him the Mayor of London. There's a separate Lord Mayor of the City of London too, Bronek Masojada, if that's the one you meant."
+
+## 23 · Hey Lamp. Do Germans need a visa for Vietnam?
+   meanwhile, the talk's: 'Ooh, let me look that up.' · the find is heard after 5.6 s
+   told: "No, they don't — Germans can go to Vietnam without a visa for up to 45 days. That rule runs from March 2025 to March 2028, so it still holds now."
+
+## 24 · Hey Lamp. Look up what goes into a green papaya salad.
+   meanwhile, the call's: '(Let me look that up)' · the find is heard after 6.5 s
+   told: "Ooh, it's mostly green papaya, shredded — then lime juice, fish sauce, chilies, garlic and peanuts, pounded together in a mortar. Some add tomatoes, long beans and dried shrimp."
+
+## 25 · Hey, Lamp. What's the weather in Dongong tomorrow?
+   meanwhile, the talk's: 'Let me look that up.' · the find is heard after 8.1 s
+   told: 'Dong Nai tomorrow looks dry and warm — around 32 to 35 degrees in the day, 24 or 25 at night, cloudy with no rain. One page said maybe a tiny bit of rain, but the rest say none.'
+
+## 26 · Hey, Lamp. What does a barrel of Brent oil cost?
+   meanwhile, the talk's: 'Ooh, let me look that up.' · the find is heard after 6.8 s
+   told: "Brent's around ninety dollars a barrel — the newest page says it settled at $90.80 on the twenty-fourth. That's a few days old now, so it may have moved since."
+
+## 27 · Hey Lamp. What are people talking about in football today?
+   meanwhile, the talk's: 'Ooh, let me look that up.' · the find is heard after 6.1 s
+   told: "Ooh, it's all about Manchester United — they beat Forest two-nil and climbed off the bottom of the table. And their coach says he'd been avoiding looking at the table at all!"
+
+## 28 · Hey Lamp. Who won the women's singles at Wimbledon this year?
+   meanwhile, the talk's: 'Ooh, let me look that up.' · the find is heard after 7.0 s
+   told: 'Linda Nosková! She beat Karolína Muchová in an all-Czech final, 6-2, 5-7, 6-3. She missed five match points in the second set and still came back to win it!'
+
+## 29 · Hey, Lamp. Is the Vatican Museum open on Sundays?
+   meanwhile, the talk's: 'Ooh, let me look that up.' · the find is heard after 6.6 s
+   told: "Mostly no — they're shut on Sundays, except the last Sunday of each month. That one's free and open nine till two, last entry half past twelve."
+
+## 30 · Hey Lamp. Who is the prime minister of Australia?
+   meanwhile, the talk's: 'Ooh, let me look that up.' · the find is heard after 5.9 s
+   told: "It's Anthony Albanese. The pages from this month still call him Prime Minister — he was at the G20 in Miami just a couple of weeks ago."
+
+## 31 · Hey, Lamp. How do I get from Changi Airport into town?
+   meanwhile, the talk's: 'Ooh, let me look that up. Nothing.' · the find is heard after 9.2 s
+   told: "Ooh, easy — the train. From Terminal 2 or 3 you hop on the MRT and change at Tanah Merah or Expo, and it's about 35 to 40 minutes to City Hall or Raffles Place, for around two Singapore dollars. But it's half past ten at night there, so the trains stop around midnight — if you're landing late, take a taxi or a Grab instead."
+
+## 32 · Hey Lamp. How long do I roast a sweet potato? Look it up.
+   meanwhile, the call's: '(Let me look that up) Nothing.' · the find is heard after 7.0 s
+   told: "About 45 minutes to an hour at 425, depending on how big it is. One cook says 50 to 70 minutes for a whole one — so poke it and see if it's soft."
+
+## 33 · Hey Lamp. How windy is it in Chicago today?
+   meanwhile, the call's: '(Let me look that up)' · the find is heard after 6.5 s
+   told: "Not very windy — Chicago's only about 3 miles an hour right now, out of the east. The forecast for the rest of today stays light too, around 3 to 5."
+
+## 34 · Hey Lamp. What's NVIDIA share price?
+   meanwhile, the talk's: 'Let me look that up. Nothing.' · the find is heard after 5.7 s
+   told: "NVIDIA closed at 141 dollars 85 cents yesterday, and it's barely moved after hours — about 142. That's from the close on the twenty-eighth, so it's a day old now."
+
+## 35 · Hey Lamp. Any news about SpaceX this week?
+   meanwhile, the talk's: 'Ooh, let me look that up.' · the find is heard after 6.7 s
+   told: "Ooh, the big thing is that Tesla and SpaceX called off their merger talks — they couldn't agree on the price. That was the seventh of December, so it's three weeks old now. Nothing newer came up about rockets this week."
+
+## 36 · Hey Lamp, when do the Boston Celtics play next?
+   meanwhile, the talk's: 'Ooh, let me look that up.' · the find is heard after 7.8 s
+   told: "Ooh, they play tomorrow night — Wednesday the thirtieth, at the United Center in Chicago. That's the next one on the list."
+
+## 37 · Hey Lamp. When does the Temple Of Literature in Hanoi open?
+   meanwhile, the talk's: 'Ooh, let me look that up.' · the find is heard after 6.5 s
+   told: "It opens at eight in the morning, every day, and closes at five. Last entry's around half past four, so go early!"
+
+## 38 · Hey Lamp, who runs the European Commission?
+   meanwhile, the call's: '(Let me look that up)' · the find is heard after 5.6 s
+   told: "It's Ursula von der Leyen. She's been president since 2019, and this month's pages still call her that — she just said she won't go for a third term."
+
+## 39 · Hey Lamp. How far is Hong Kong Bay from Hanoi?
+   meanwhile, the talk's: 'Ooh, let me look that up.' · the find is heard after 6.3 s
+   told: "Ooh, about 870 kilometers — the flight pages say 868 to 875 km, and it's roughly two hours in the air."
+
+## 40 · Hey Lamp. Find me a simple recipe for hummus.
+   meanwhile, the talk's: 'Ooh, let me look that one up. Nothing.' · the find is heard after 6.6 s
+   told: 'Easy one! One can of chickpeas, a quarter cup each of tahini and lemon juice, a garlic clove, two spoons of olive oil, half a teaspoon of cumin and salt, and a splash of the chickpea water to loosen it. Blitz the tahini and lemon first, then everything else, and sprinkle paprika on top.'
+
+## 41 · Hey, Lamp. Is there snow in Sapporo at the moment?
+   meanwhile, the call's: '(Let me look that up)' · the find is heard after 4.0 s
+   told: "Ooh, yes — it's snowing there right now, light snow, and it's about minus nine. It's been snowing on and off all day, so there's plenty on the ground."
+
+## 42 · Hey, Lamp. How much is a PlayStation five in The US?
+   meanwhile, the call's: '(Let me look that up)' · the find is heard after 7.0 s
+   told: "Ooh, the new ones are sold out at Sony's store! A new PS5 Slim is about $599, or $649 with the disc drive — but Sony's only selling refurbished ones right now, $499 for the digital and $549 with the disc drive. That's from early December, so it may have changed."
+
+## 43 · Hey Lamp. What's new in Vietnam's economy?
+   meanwhile, the talk's: 'Ooh, let me look that up.' · the find is heard after 6.3 s
+   told: "Ooh, it's booming! The World Bank says Vietnam's on track to grow about 9.2 percent this year — its fastest in thirty years. And trade with the rest of the world just passed 1.1 trillion dollars."
+
+## 44 · Hey Lamp, who is top of LaLiga?
+   meanwhile, the talk's: 'Ooh, let me look that up. Nothing.' · the find is heard after 6.2 s
+   told: "It's Barcelona — 51 points, eight clear of Real Madrid. They've won 17 of 18 games. That's from the twenty-second, so it's a week old, but the league's on its Christmas break till the new year."
+
+## 45 · Hey Lamp. Until when is the Empire State Building open?
+   meanwhile, the call's: '(Let me look that up)' · the find is heard after 6.9 s
+   told: "The observatory's open till ten tonight — last entry at nine. That's from the December hours, so you'd want to be up there before nine."
+
+## 46 · Hey Lamp. Who is the president of South Korea?
+   meanwhile, the talk's: 'Ooh, let me look that one up.' · the find is heard after 7.4 s
+   told: "It's Lee Jae Myung. The news from today still calls him president — he was at a cabinet meeting this morning."
+
+## 47 · Hey Lamp. Is there a direct flight from Da Nang to Seoul?
+   meanwhile, the call's: '(Let me look that up) Ooh, yes — there are direct flights from Da Nang to Seoul. Korean Air, Asiana and Vietjet all fly it nonstop, and it takes about four and a half hours.' · the find is heard after 7.3 s
+   told: 'Yes! There are direct flights — Vietnam Airlines flies Da Nang to Incheon, about four hours twenty, and Vietjet does it too. The pages I got are from a couple of weeks back, though, so let me check for this week.' · looks 1 more · never heard, a later one took its place
+   told: "Yes! Lots of direct ones — Vietnam Airlines flies Da Nang to Incheon nonstop, about four hours twenty, and there's Vietjet, Jeju Air and Korean Air too. The pages I got are from the last couple of weeks, so the times may have shifted a bit."
+
+## 48 · Hey, Lamp. Look up how to make lemon curd.
+   meanwhile, the call's: '(Let me look that up)' · the find is heard after 9.1 s
+   told: 'Easy one! Four egg yolks, half a cup of sugar, a third of a cup of lemon juice, a spoon of zest, a pinch of salt and four spoons of butter. Whisk it all in a saucepan over low heat, stirring the whole time, till it coats the back of a spoon — about eight to ten minutes. Then strain it and chill it.'
+
+## 49 · (a line that was no question of ours; its words stay on this Mac)
+
+## 50 · Hey Lamp, what else do I have tomorrow?
+   meanwhile, no look: "Nothing on my list for tomorrow — no reminders, no timers. The dentist one you took out earlier, so that's gone too. Was there something you wanted me to remember for tomorrow?"
+
+
+50 questions, 46 looked up
+
+| on trial | | bar |
+|---|---:|---|
+| words of its own beside the call | 28 of 46 | at most 5 stays, over 24 goes out |
+| says that it looks, and there is no look | 0 | more than 1 goes out |
+| promises another look, and nothing follows | 0 | at most 1 |
+| another look nobody announced | 0 | at most 1 |
+| what it wrote of the first find called another look, and was said all the same | 0 | at most 1 |
+| written, and never heard | 0 | to know |
+| the find is heard within 8 s | 42 of 50 | 43 of 48 |
+
+heard, the middle 6.4 s, nine in ten 7.8; 46 heard at all
+
+turns said whole whose length fits no answer written: 0
