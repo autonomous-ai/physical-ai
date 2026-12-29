@@ -91,6 +91,11 @@ def parts(told):
           f"{statistics.median(judged):.2f} s, {max(judged):.1f} at most")
     long = [(a, b) for (h, _), a, b in zip(ones, read, judged) if h["s"] > LONG_S]
     print(f"over 2 s: {len(long)}; the reading took the longer part in {sum(a >= b for a, b in long)}, what came behind it in {sum(a < b for a, b in long)}")
+    print("\n| from the better reading to the word that it was none, one sound | holds | in the middle | the longest | over 2 s there alone |\n|---|---:|---:|---:|---:|")
+    for name, speaks in (("while it spoke: two questions, both waited for", True), ("in silence, over a move: one question", False)):
+        some = [b for (h, _), b in zip(ones, judged) if h["speech"] == speaks]
+        if some:
+            print(f"| {name} | {len(some)} | {statistics.median(some):.2f} s | {max(some):.1f} s | {sum(b > LONG_S for b in some)} |")
     stops = [h["all"][0] for h in told if len(h["all"]) == 1 and h["stop"] and h["all"][0]["better"]]
     print(f"a stop came of it, and the better reading was there: {len(stops)}; it had no word for stop either in {sum(not w['better'][1] for w in stops)}")
 
