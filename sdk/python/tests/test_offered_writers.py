@@ -44,6 +44,7 @@ def offered():
 
 
 @pytest.mark.skipif(not ORPHANS.is_file(), reason="needs the robot's code beside the SDK")
+@pytest.mark.skipif(sys.version_info < (3, 11), reason="orphans.py reads the manifests with tomllib, new in 3.11")
 def test_every_offered_topic_has_a_writer_on_the_robot(tmp_path):
     report = tmp_path / "names.json"
     subprocess.run([sys.executable, str(ORPHANS), "--root", str(ROOT / "os"), "--json", str(report)],
