@@ -1,0 +1,13 @@
+61 answers in the journal, 61 of them asked a model, 52 with their decision on the bus; models: deepseek-flash 52, not told 9
+
+| asked its model | answers | of 100 | first words, in the middle | from the end of the first round to the second's first word |
+|---|---:|---:|---:|---:|
+| once | 58 | 95 | 0.7 s | - |
+| twice or more, with an act | 3 | 5 | 1.3 s | 0.6 s |
+| twice or more, a look or a status and no act | 0 | 0 | - | - |
+| **twice or more, and nothing done: a function only written, at most** | 0 | 0 | - | - |
+
+With an act, what: body.move 1, schedule.list_reminders 1
+Done only at the look back: none
+How the answers ended: whole 61
+The look back: nothing left to do 14, none or no answer 14, called stop (left out) 1

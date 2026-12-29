@@ -1,0 +1,4 @@
+| | minutes | unasked moves of 5 cm or more | an hour | bar | who asked for them |
+|---|---:|---:|---:|---|---|
+| nobody talks with it, people there | 65 | 67 | 61 | MISSED, 12 | thought 49 · attention 9 · nobody told 8 · a reflex 1 |
+| somebody talks with it | 11 | 10 | 57 | none: 0.3 for each of 32 lines | thought 9 · not known 1 |
