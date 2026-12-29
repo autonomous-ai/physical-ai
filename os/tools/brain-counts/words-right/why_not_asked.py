@@ -10,7 +10,8 @@ The line is in builds from `3a7049e278` on (`bdf4432363` has it, `9f9ff6e4af` ha
   a  the last question had its answer, and the better reader told nothing after it
   b  the question never had an answer
   d  the answer was "all of it theirs", and the line went on all the same. `pai-hear` keeps such an answer until somebody else speaks, and until then
-     the journal's line says "no answer yet" of it too (`Asked::all_from`). Only the bus tells it from b (`call/pause` with `theirs`); without it they stand as one
+     the journal's line says "no answer yet" of it too (`Asked::all_from`). Only the bus tells it from b (`call/pause` with `theirs`); without it they stand as one.
+     An answer that came once the line was over is none here: it came too late, and that is b (line 206 beside the television, 29 Dec, half a second)
   c  answered, and results came behind the question, and none of them asked again
   never asked, though the reader had told something
 Taken for one of these only where the last question (or, never asked, the line's newest result) lay `--open` seconds and more before the end; the others were
@@ -23,7 +24,7 @@ from words_right import cases
 
 LINE = re.compile(r"(\d\d:\d\d:\d\d).*?line (\S+), called among others: asked whose words (\d+) times, last (never|[\d.]+ s before its end)(, no answer yet)?; "
                   r"(\d+) results since, the newest ([\d.]+) s before its end, (\d+) words, (\d+) from the name on, (-?[\d.]+) s behind the sound")
-KINDS = {"a": "answered, and the reader told nothing more", "b": "the question had no answer", "b or d": "no answer, or \"all theirs\": not told apart without the bus", "d": "answered \"all theirs\", and the line went on", "c": "results came, and none asked again", "never": "never asked", "-": "asked just before its end"}
+KINDS = {"a": "answered, and the reader told nothing more", "b": "the question had no answer by its end", "b or d": "no answer, or \"all theirs\": not told apart without the bus", "d": "answered \"all theirs\", and the line went on", "c": "results came, and none asked again", "never": "never asked", "-": "asked just before its end"}
 
 
 def lines(paths):
@@ -47,13 +48,15 @@ def all_theirs(run):
         rows = [e for case in cases(file) for e in case.get("events", []) if e.get("t") in topics and isinstance(e.get("b"), dict)]
     if not any(e["t"] == "call/pause" for e in rows):
         raise SystemExit("no call/pause in there: which answer came isn't known. Without --bus the two stand as one")
-    asked, theirs = {}, set()
+    asked, theirs, over = {}, set(), set()
     for e in sorted(rows, key=lambda e: e["at"]):
         b = e["b"]
-        if e["t"] == "hearing/line" and b.get("since_name") and b.get("words"):
+        if e["t"] == "hearing/line" and b.get("final"):
+            over.add(b.get("line"))
+        elif e["t"] == "hearing/line" and b.get("since_name") and b.get("words"):
             asked[b["line"]] = (b.get("until_us"), len(b["words"].split()))
             theirs.discard(b["line"])
-        elif e["t"] == "call/pause" and b.get("theirs") and asked.get(b.get("line"), (None, 0))[0] == b.get("until_us") and b["theirs"][1] >= asked[b["line"]][1]:
+        elif e["t"] == "call/pause" and b.get("theirs") and b.get("line") not in over and asked.get(b.get("line"), (None, 0))[0] == b.get("until_us") and b["theirs"][1] >= asked[b["line"]][1]:
             theirs.add(b["line"])
     return theirs
 

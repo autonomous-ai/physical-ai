@@ -34,15 +34,16 @@ class WhyNotAsked(unittest.TestCase):
         said = lambda at, line, until, words: {"t": "hearing/line", "at": at, "b": {"line": line, "since_name": True, "until_us": until, "words": words}}
         answer = lambda at, line, until, theirs=None: {"t": "call/pause", "at": at, "b": {"line": line, "until_us": until, "finished": "yes" if theirs else "no", **({"theirs": theirs} if theirs else {})}}
         rows = [said(1, "x-1", 10, "film film Hey Lamp what time"), answer(2, "x-1", 10, [2, 6]), said(1, "x-2", 10, "film Hey Lamp"),
-                said(1, "x-3", 10, "Hey Lamp"), answer(2, "x-3", 10, [0, 2]), said(3, "x-3", 20, "Hey Lamp and more film")]
-        journal = "".join(row("20:00:01", line, 1, "9.0 s before its end", 0, 9.0, ", no answer yet") for line in ("x-1", "x-2", "x-3"))
+                said(1, "x-3", 10, "Hey Lamp"), answer(2, "x-3", 10, [0, 2]), said(3, "x-3", 20, "Hey Lamp and more film"),
+                said(1, "x-4", 10, "Hey Lamp what"), {"t": "hearing/line", "at": 5, "b": {"line": "x-4", "final": True}}, answer(6, "x-4", 10, [0, 3])]
+        journal = "".join(row("20:00:01", line, 1, "9.0 s before its end", 0, 9.0, ", no answer yet") for line in ("x-1", "x-2", "x-3", "x-4"))
         with tempfile.TemporaryDirectory() as folder:
             for name, text in (("bus.jsonl", "".join(json.dumps(one) + "\n" for one in rows)), ):
                 with open(os.path.join(folder, name), "w") as out:
                     out.write(text)
             told = self.told(journal, "--bus", folder)
             self.assertIn(f"| d | {w.KINDS['d']} | 1 |", told)
-            self.assertIn(f"| b | {w.KINDS['b']} | 2 |", told)
+            self.assertIn(f"| b | {w.KINDS['b']} | 3 |", told)
             with open(os.path.join(folder, "bus.jsonl"), "w") as out:
                 out.write(json.dumps(rows[0]) + "\n")
             with self.assertRaises(SystemExit):
