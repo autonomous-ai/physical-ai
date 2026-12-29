@@ -1,0 +1,19 @@
+the same words, read again 1 · more words 18
+   0.58 s after the yes: Hey Lamp.  ->  Hey, Lamp. I'm back.
+   1.17 s after the yes: Hey Lamp.  ->  Hey, Lamp. What time is it?
+   2.85 s after the yes: Hey Lamp.  ->  Hey, Lamp. Set a timer for five. No. Ten minutes.
+   1.57 s after the yes: Hey Lamp,  ->  Hey Lamp. Can you make your light a bit warmer?
+   2.74 s after the yes: Hey, Lamp.  ->  Hey Lamp, who won the Football World Cup in 2022,
+   2.05 s after the yes: Hey, Lamp.  ->  Hey, Lamp. Tell me a story about a lighthouse.
+   0.42 s after the yes: Hey, Lamp. That's enough.  ->  Hey, Lamp. That's enough. Thank you.
+   1.24 s after the yes: Hey, Lamp.  ->  Hey, Lamp. How do you say good night in Italian?
+   0.86 s after the yes: Yes.  ->  Yes. At the station, like last time.
+   0.94 s after the yes: Yes. And the station.  ->  Yes. At the station, like last time.
+   1.05 s after the yes: Hey Lamp. My sister's birthday is on the fourth of March.  ->  Hey, Lamp. Lamp. My sister's birthday is on the fourth of March. Please remember that.
+   0.57 s after the yes: Hey Lamp. My sister's birthday is on the fourth of March.  ->  Hey, Lamp. Lamp. My sister's birthday is on the fourth of March. Please remember that.
+   1.55 s after the yes: Hey, Lamp.  ->  Hey, Lamp. When is my sister's birthday?
+   1.09 s after the yes: Hey, Lamp.  ->  Hey, Lamp. Never mind the dentist. Take that one out again.
+   1.10 s after the yes: Hey, Lamp. Never mind the dentist.  ->  Hey, Lamp. Never mind the dentist. Take that one out again.
+   1.88 s after the yes: Hey, Lamp.  ->  Hey, Lamp. What did I ask you first tonight?
+   1.99 s after the yes: Hey, Lamp.  ->  Hey, Lamp. Are you listening to everything I say?
+   1.28 s after the yes: Bye.  ->  Thanks. That's all for now.
