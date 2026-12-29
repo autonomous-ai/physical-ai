@@ -1661,12 +1661,12 @@ fn a_bare_name_that_no_reader_could_write_is_a_call_all_the_same() {
     assert!(!gate.senses(12 * S).open);
 }
 
-/// Nearly heard, its ears open as well, and only what is written wakes it: a line for the lamp, by the mind's word. One without any word says
+/// Hardly heard, its ears open as well, and only what is written wakes it: a line for the lamp, by the mind's word. One without any word says
 /// nothing then, and it sleeps on.
 #[test]
-fn a_name_nearly_heard_opens_its_ears_and_wakes_it_by_a_verdict_alone() {
+fn a_name_hardly_heard_opens_its_ears_and_wakes_it_by_a_verdict_alone() {
     for called in [true, false] {
-        let mut gate = pricks_up_its_ears(0.8);
+        let mut gate = pricks_up_its_ears(NameHeard::OPENS_EARS);
         gate.turn(&turn("l-1", "speaking", None), 11 * S);
         gate.listened(&listened(11 * S, Some("l-1")), 11 * S);
         gate.turn(&turn("l-1", "ended", Some(called)), 11 * S + S / 2);
@@ -1701,7 +1701,7 @@ fn a_sure_name_behind_one_nearly_heard_is_a_call_without_a_word() {
 /// sleep was told that it listens for its name alone.
 #[test]
 fn a_sound_only_a_little_like_its_name_opens_no_ears() {
-    for score in [0.5, 0.7, 0.79] {
+    for score in [0.3, 0.5, 0.59] {
         let mut gate = read_unmuted();
         gate.controls(&pressed(1, true), 9 * S);
         gate.muted(Mute::PutToSleep);

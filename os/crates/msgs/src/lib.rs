@@ -2504,6 +2504,9 @@ impl NameHeard {
     /// From here on it is nearly heard: no call by itself, and one with words that say so. 4 of 16 "Hey Lamp"s on a lamp were between the two
     /// (hear-m2 on #12464, 24 Dec), and 11 of 75 of a sleeping one (#13038, 28 Dec).
     pub const NEARLY: f32 = 0.8;
+    /// From here on a sleeping lamp opens its ears. It calls nobody: only what is written then wakes the lamp. 17 of 19 calls by people were
+    /// this sure and 13 nearly heard (the PM on #13080, 29 Dec).
+    pub const OPENS_EARS: f32 = 0.6;
     /// The name counts for a line if it began to be heard no more than this
     /// before the line began: the name is the first thing said, and the voice
     /// takes a moment to be sure someone is speaking.

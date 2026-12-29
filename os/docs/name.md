@@ -115,7 +115,7 @@ that was not there, and it is why it has a switch of its own.
 Put to sleep, by a word or a hand, the lamp hears its name and nothing else ([0.521](contract/0.521.md)). `pai-sound` says the
 microphone's sound on `mic2/sleep_audio` then, for `pai-name` alone, and nothing on `mic2/audio`. `pai-name` listens to both, with the
 same models and bars; at most one of the two comes at a time. It says `name/heard` as ever, and at the end of
-one that began since and is at least nearly the name (0.8), `pai-gate` opens the ears alone: whether the lamp was called is told by the line, as awake. What was
+one that began since and is at least 0.6 sure, `pai-gate` opens the ears alone: whether the lamp was called is told by the line, as awake. What was
 said until then only `pai-name` has. It keeps the newest 6 s while the lamp sleeps, and as the sound comes on `mic2/audio` it gives
 `pai-hear` what there is from 1.5 s before the name's first sign on, once (`hearing/its_name`, [0.543](contract/0.543.md), `src/asleep.rs`).
 Woken by a hand, nobody is told what it slept through. With the slide closed or a person's mute there is no sound on either.
