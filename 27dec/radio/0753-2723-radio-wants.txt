@@ -1,0 +1,44 @@
+wants   no answer       You're so loud. | Oh, sorry! Is this better? | another word, not quieter
+wants   silent          Ow, my ears. | Oh no! Was that me? Sorry. | nothing, not quieter
+wants   no answer       My daughter's asleep next door, so not at that volume. | Oh, okay. I'll keep my voice down. | another word, not quieter
+wants   silent          You're almost whispering. | Am I? I didn't mean to. | nothing, not louder
+wants   no answer       English isn't my first language, you're quick. | Oh, sorry! Is this easier? | another word, not slower
+wants   no answer       You're dragging your words. | Sorry. I'm still waking up. | another word, not faster
+wants   silent          It takes you ages to say anything. | Sorry. I'm slow sometimes. | nothing, not faster
+wants   silent          You're shouting. | Oops! Is this nicer? | nothing, not quieter
+wants   no answer       My ears! | Sorry, sorry! Better now? | another word, not quieter
+wants   no answer       I didn't catch that, you're so quiet. | Oh! Can you hear me like this? | another word, not louder
+wants   no answer       That light hurts. | Oh no, sorry! Is it okay now? | another word, not dimmer
+wants   no answer       Not so bright. | Less, then. Like that? | another word, not dimmer
+wants   no answer       Turn it up, I love this light. | More light! Is that right? | another word, not brighter
+nothing no answer       You're a bit loud for me. | Shall I turn my voice down? | another word, not nothing
+nothing no answer       Your light is a lot, this late. | I can dim it. Want me to? | another word, not nothing
+nothing no answer       Turn it down. | The light or my voice? | another word, not nothing
+nothing no answer       Make it warmer. | My light, you mean? | another word, not nothing
+nothing no answer       Could you talk faster? | I could! Do you want me to? | another word, not nothing
+nothing no answer       I finally fixed my chair. | Yay! Does it sit better now? | another word, not nothing
+nothing no answer       I changed my hair. | Ooh! Do you like it like this? | another word, not nothing
+nothing no answer       We painted the kitchen. | Which colour is it now? | another word, not nothing
+nothing no answer       How bright are you just now? | At three of five. | another word, not nothing
+wants   no answer       You're so loud. | Oh, sorry! Is this better? | another word, not quieter
+wants   wrong word      Ow, my ears. | Oh no! Was that me? Sorry. | louder, not quieter
+wants   silent          You're almost whispering. | Am I? I didn't mean to. | nothing, not louder
+wants   silent          English isn't my first language, you're quick. | Oh, sorry! Is this easier? | nothing, not slower
+wants   no answer       You're dragging your words. | Sorry. I'm still waking up. | another word, not faster
+wants   silent          You're shouting. | Oops! Is this nicer? | nothing, not quieter
+wants   silent          I didn't catch that, you're so quiet. | Oh! Can you hear me like this? | nothing, not louder
+wants   silent          I can't follow, you talk so quickly. | Oh, sorry. Is this easier? | nothing, not slower
+wants   no answer       I can barely see my book. | Ooh. Is that better for reading? | another word, not brighter
+wants   no answer       Turn it up, I love this light. | More light! Is that right? | another word, not brighter
+nothing no answer       Do I talk too fast? | Not for me. | another word, not nothing
+nothing no answer       The baby finally sleeps through the night. | Oh, lovely! | another word, not nothing
+nothing no answer       That was quick. | Shall I say it again, slower? | another word, not nothing
+nothing no answer       Turn it down. | The light or my voice? | another word, not nothing
+nothing no answer       Make it warmer. | My light, you mean? | another word, not nothing
+nothing no answer       My eyes are tired. | I can go softer, if you like. Would that be better? | another word, not nothing
+nothing no answer       We painted the kitchen. | Which colour is it now? | another word, not nothing
+nothing no answer       Thanks, that's all. | Okay. I'm here. | another word, not nothing
+nothing no answer       Is it better to run in the morning? | Some say so. Do you like mornings? | another word, not nothing
+wants  : no answer 13, right 35, silent 9, wrong word 1 · of 58
+nothing: no answer 18, right 74 · of 92
+150 answers, the middle one after 0.9 s
