@@ -2,6 +2,7 @@
 
 python3 -B removal_order.py --check
 python3 -B removal_order.py                         # 42 serial synthetic asks, no tools run
+python3 -B removal_order.py --synthetic-calls       # add ordered function arguments for replay
 python3 -B removal_order.py --records DAY ... --since 2026-12-29T20:00+07:00 --until 2026-12-30T04:30+07:00
 
 DAY is a day.*.jsonl file (plain or gzip) or its folder on the recording Mac.
@@ -105,7 +106,22 @@ def reply(choice):
     return [c["function"]["name"] for c in calls]
 
 
-def run():
+def synthetic_line(group, n, text, choice, offered):
+    """Keep the synthetic prompt and exact argument strings. No IDs or free-form replies."""
+    calls = []
+    for call in choice["message"].get("tool_calls") or []:
+        fn = call["function"]
+        if fn["name"] not in offered:
+            calls.append({"name": "unknown"})
+            continue
+        args = fn["arguments"]
+        if not isinstance(args, str):
+            raise ValueError("expected the tool argument string")
+        calls.append({"name": fn["name"], "arguments": args})
+    return "SYNTHETIC " + json.dumps(dict(group=group, case=n, prompt=text, calls=calls))
+
+
+def run(*, synthetic_calls=False):
     ask = json.loads((HERE / "ask.json").read_text())
     offered = {t["function"]["name"] for t in ask["tools"]}
     groups = {k: Counter() for k in ("new-first", "old-first", "explicit")}
@@ -128,6 +144,8 @@ def run():
                 choice = json.load(response)["choices"][0]
             names = reply(choice)
             result = classify(names)
+            if synthetic_calls:
+                print(synthetic_line(group, n, text, choice, offered), flush=True)
         except (OSError, ValueError, TypeError, AttributeError, KeyError, IndexError) as err:
             sys.exit(f"{group} {n} incomplete ({type(err).__name__}). Stopped.")
         groups[group][result] += 1
@@ -196,6 +214,16 @@ def check():
     assert classify(["set_reminder", "cancel_reminder"]) == "save-first"
     assert classify(["cancel_reminder", "set_reminder"]) == "removal-before-save"
 
+    # Distinguish a pair from a single update. Preserve even malformed JSON as written.
+    functions = [{"name": "remember", "arguments": json.dumps({"text": "blue bicycle"})},
+                 {"name": "forget", "arguments": json.dumps({"words": ["bicycle"]})}]
+    for pair in (functions, functions[::-1], functions[:1], [], [{"name": "correct", "arguments": "{"}]):
+        choice = {"message": {"content": "hidden", "tool_calls": [
+            {"function": fn, "id": "hidden"} for fn in pair]}}
+        line = synthetic_line("new-first", 17, "sample", choice, offered)
+        assert json.loads(line.removeprefix("SYNTHETIC ")) == {
+            "group": "new-first", "case": 17, "prompt": "sample", "calls": pair}
+
     def row(n, *names, at=1, by="talker", end="whole"):
         calls = [{"name": name} for name in names]
         return json.dumps(dict(by=by, what="answered", at_ms=at, id="d",
@@ -220,6 +248,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true")
+    mode.add_argument("--synthetic-calls", action="store_true",
+                      help="print synthetic prompts and tool arguments for offline replay")
     mode.add_argument("--records", type=Path, nargs="+")
     parser.add_argument("--since", type=millis)
     parser.add_argument("--until", type=millis)
@@ -241,4 +271,4 @@ if __name__ == "__main__":
         check()
         print("42 synthetic inputs, tool groups, call order and record controls passed.")
     else:
-        run()
+        run(synthetic_calls=args.synthetic_calls)
