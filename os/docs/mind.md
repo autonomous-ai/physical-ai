@@ -147,8 +147,9 @@ no stop: the person may want the rest.
     else: the mind says it as it was written, its gestures with it, from the phrase it was cut in, and nothing of the talk's
     own answer. The rest and something else, also where only the second question has no answer: the talk is asked anew,
     without those words and told that they follow, and the mind says them behind that answer. What they heard once more, which
-    the talk tells with all its words before it, "no", no answer, or a question of the lamp's own that waits for their yes:
-    the rest stays for the next line.
+    the talk tells with all its words before it, "no", no answer, or a question of the lamp's own, for their yes or
+    at the end of that answer ("What should we call him?"): the rest stays for the next line. Told that its answer ends as a statement,
+    the talk asked them something in 13 of 21, and the story went on over whatever they'd have said (29 Dec).
   - **Of all that was cut before, one question** (`src/rest_later.md`), beside those two: the newest first, each with how
     long ago its answer began, and with what was said since: is what they say now about one of those? So a line waits no
     longer for seven than for one. It is asked without thinking: the model writes first in a few words what they talk about, and

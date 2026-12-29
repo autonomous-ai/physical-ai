@@ -15142,6 +15142,40 @@ async fn the_question_of_the_rest_is_waited_for_and_may_fail() {
     assert_eq!(came.concat().trim(), "Then a ship came.");
 }
 
+/// "What was the keeper's name?" "What should we call him?", and the story went on over whatever they'd have said. Where its answer
+/// ends by asking them, it is their turn: the rest is kept, and comes behind the answer to what they say then.
+#[tokio::test]
+async fn the_rest_waits_where_its_own_answer_asks_them_something() {
+    for (says, waits) in [("What should we call him?", true), ("He has none.", false)] {
+        let (mind, _, _, _) = acting(
+            vec![
+                Turn::says(&["Once upon a time. ", "Then a ship came."]),
+                Turn::says(&[says]),
+                Turn::says(&[says]),
+                Turn::says(&["Tom it is."]),
+                Turn::says(&["Tom it is."]),
+            ],
+            Stage::default(),
+        );
+        mind.thinks_first_with(Scripted::new(vec![
+            Turn::says(&["yes"]),
+            Turn::says(&["first"]),
+            Turn::says(&["", "1"]),
+            Turn::says(&["first"]),
+        ]));
+        hear(&mind, line("l-1", "tell me a story")).await;
+        let (_, came) = hear(&mind, over("l-2", "what was his name", "l-1", 14)).await;
+        let said = came.concat().replace(crate::WHOLE_SO_FAR, "");
+        assert_eq!(said.contains("Then a ship came."), !waits, "{said}");
+        assert!(said.trim().starts_with(says), "{said}");
+        if waits {
+            let (_, came) = hear(&mind, line("l-3", "call him Tom")).await;
+            let said = came.concat().replace(crate::WHOLE_SO_FAR, "");
+            assert_eq!(said.trim(), "Tom it is. Then a ship came.");
+        }
+    }
+}
+
 /// Which of those from before they want, if any, is asked of the model that answers at once: whoever wants none doesn't wait
 /// for the one that thinks, which is asked nothing. What they want before the one they do want is asked there.
 #[tokio::test]

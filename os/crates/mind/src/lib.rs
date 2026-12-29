@@ -2530,6 +2530,8 @@ impl Mind {
             && answer.asks_first.is_none()
             && answer.which.is_none()
             && !answer.forgot
+            // It asked them something, and it's their turn. The rest is kept, and asked of again at their next line.
+            && !lately::asks(&answer.text)
             && let Err(code) = self.say_rest(turn, &rest, &mut answer).await
         {
             ended = code;
