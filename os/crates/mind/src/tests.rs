@@ -27290,6 +27290,49 @@ async fn something_new_waits_while_it_is_their_turn() {
     }
 }
 
+/// It waits for their answer, and "somebody may be hurt" is said of its "Who is that?", which can wait and tells of no danger: no warning, and
+/// so it goes in between its question and their answer no more than any other remark. A danger does, whatever the three say.
+#[tokio::test]
+async fn a_worry_goes_before_their_answer_no_more_than_any_remark() {
+    let (theirs, unknown) = (Some(moment::quiet::THEIR_TURN), Some(moment::quiet::MODEL));
+    for (what, three, danger, quiet) in [
+        ("something new", ["no", "no", "yes"], "no", theirs),
+        ("it belongs to it", ["yes", "no", "yes"], "no", None),
+        ("they let it be", ["no", "no", "no"], "no", None),
+        ("one is late", ["no", "", "yes"], "no", unknown),
+        ("a danger", ["no", "no", "yes"], "yes", None),
+        ("a danger, one is late", ["no", "", "yes"], "yes", None),
+    ] {
+        // Its words, the three, somebody may be hurt by the finished words and not by the wish; these can wait, and whether they tell of a danger.
+        let mut turns = vec!["Who is that?"];
+        turns.extend(three);
+        turns.extend(["no", "yes"]);
+        let turns = turns.into_iter().map(|word| match word {
+            "" => Turn::says(&[""]).ending(crate::model::End::Hang),
+            word => Turn::says(&[word]),
+        });
+        // The script says "a danger" to these two by itself, unless the turn is meant for them.
+        let turns = turns.chain(["no", danger].map(|word| Turn::says(&[word]).undone()));
+        let (mind, _, room, stage, _) =
+            in_a_room(Room::default(), Some(Went::Did), turns.collect());
+        // Nobody talks to anybody else.
+        *room.world.lock().unwrap() = Some(json!({"conversation_open": false}));
+        let waits = Scripted::new(vec![Turn::says(&["their answer to the riddle"])]);
+        let (they, lamp) = ("Ask me a riddle.", "What has keys and opens no door?");
+        (mind.waits_for.clone())
+            .answered(waits, Sayer::default(), they.into(), lamp.into())
+            .await;
+        let talk = json!({"id": "s-7-1", "what": "ask who that is"});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(1);
+        let decision = mind.talk_by(talk, by, |_| ()).await;
+        assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
+        let warned = stage.said_warns.lock().unwrap().clone();
+        let warns = vec![danger == "yes"; usize::from(quiet.is_none())];
+        assert_eq!(warned, warns, "{what}");
+    }
+}
+
 /// While the lamp still listens after its question, nobody asks whether they mean to answer it: it is their turn.
 #[tokio::test]
 async fn while_the_talk_is_open_it_is_still_their_turn() {

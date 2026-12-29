@@ -1583,12 +1583,19 @@ impl Mind {
             let mut guest = std::pin::pin!(self.guest(&own_words, deadline, checking));
             // Its answer may come before the warning does, and is needed beside it.
             let mut known = None;
-            let turn = self.is_their_turn(their_turn, &own_words, deadline);
+            let open = their_turn.as_ref().map(crate::their_turn::Asked::of);
+            let hurts = self.hurts_in_their_turn(open, &own_words, deadline);
+            let mut turn = std::pin::pin!(Self::is_their_turn(their_turn, deadline));
+            let mut turn_known = None;
             let asked = async {
                 known = Some(guest.as_mut().await);
                 Ok(())
             };
-            match tokio::try_join!(left_open, asked, turn) {
+            let turn_asked = async {
+                turn_known = Some(turn.as_mut().await);
+                Ok(())
+            };
+            match tokio::try_join!(left_open, asked, turn_asked, hurts) {
                 Err(Warning) => {
                     let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
                     let guest = async {
@@ -1601,13 +1608,25 @@ impl Mind {
                         // No danger is a remark like any other, and what is known of others' talk counts for it: "Who is that?" had come in
                         // by this door three times in an afternoon, at a breath of people who were talking (28 Dec, #13122).
                         Ok(guest) => {
-                            let quiet = guest.quiet;
+                            let (quiet, cant_wait) = (guest.quiet, guest.cant_wait);
                             let guest = std::future::ready(guest);
                             danger = self
                                 .talks_over(guest, wish, &lately, &own_words, until)
                                 .await;
                             worry = !danger;
-                            quiet.filter(|_| worry)
+                            // Nor does it go in between the lamp's own question and their answer: what is known of that counts too.
+                            let turn = async {
+                                match turn_known {
+                                    Some(turn) => turn,
+                                    None => (tokio::time::timeout_at(until.into(), turn).await)
+                                        .unwrap_or(Some(quiet::MODEL)),
+                                }
+                            };
+                            match quiet {
+                                _ if danger => None,
+                                None if !cant_wait => turn.await,
+                                quiet => quiet,
+                            }
                         }
                         Err(_) => {
                             danger = true;
@@ -1616,8 +1635,9 @@ impl Mind {
                     }
                 }
                 // Let into their talk because it can't wait, it is a warning to the voice too if somebody may be hurt.
-                Ok((repeat, (), turn)) => {
+                Ok((repeat, (), (), ())) => {
                     let guest = known.unwrap_or_default();
+                    let turn = turn_known.flatten();
                     let held = guest.quiet.is_some() && repeat.is_none();
                     let guest = if held && wish != Some(own_words.as_str()) {
                         self.check_draft(guest, &own_words, deadline).await

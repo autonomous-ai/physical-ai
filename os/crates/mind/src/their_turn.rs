@@ -60,48 +60,27 @@ impl Mind {
         })
     }
 
-    /// Why it is kept back, by `until`; none where it may be said. `words` are its finished ones: a warning if they tell of a
-    /// danger that the wish didn't.
+    /// Why it is kept back, by `until`; none where it may be said.
     pub(crate) async fn is_their_turn(
-        &self,
         asked: Option<Asked>,
-        words: &str,
         until: Instant,
-    ) -> Result<Option<&'static str>, Warning> {
-        let Some(Asked {
-            open,
-            wish,
+    ) -> Option<&'static str> {
+        let Asked {
             belongs,
             now,
             still,
-        }) = asked
-        else {
-            return Ok(None);
-        };
-        let answers = async {
-            Ok(tokio::join!(
-                Self::guest_word(belongs, until),
-                Self::guest_word(now, until),
-                async {
-                    match still {
-                        Some(still) => Self::guest_word(still, until).await,
-                        None => Some("yes".to_owned()),
-                    }
+            ..
+        } = asked?;
+        let (belongs, now, still) = tokio::join!(
+            Self::guest_word(belongs, until),
+            Self::guest_word(now, until),
+            async {
+                match still {
+                    Some(still) => Self::guest_word(still, until).await,
+                    None => Some("yes".to_owned()),
                 }
-            ))
-        };
-        // Beside the three and not behind them: one of them that is late took the time of this one with it, and "The pan is on
-        // fire!" was kept back. And waited for whatever they say: let out by them alone it was a remark that somebody can talk
-        // over, and no warning (Rooms A and Customize, 27 Dec).
-        // Without an answer it goes out as the three say, in time for the voice.
-        let danger = async {
-            if words != wish {
-                let until = until.checked_sub(MARGIN).unwrap_or(until);
-                self.may_be_hurt(&open, words, until).await?;
             }
-            Ok::<(), Warning>(())
-        };
-        let ((belongs, now, still), ()) = tokio::try_join!(answers, danger)?;
+        );
         let why = match (belongs.as_deref(), now.as_deref(), still.as_deref()) {
             (Some("yes"), ..) | (_, Some("yes"), _) | (.., Some("no")) => None,
             (Some("no"), Some("no"), Some("yes")) => Some(quiet::THEIR_TURN),
@@ -115,6 +94,34 @@ impl Mind {
             told(still),
             why.unwrap_or("allowed")
         );
-        Ok(why)
+        why
+    }
+
+    /// A warning if `words`, its finished ones, tell of a danger that the wish of `open` didn't: `(open, wish)`.
+    ///
+    /// Beside the three and not behind them: one of them that is late took the time of this one with it, and "The pan is on
+    /// fire!" was kept back. And waited for whatever they say: let out by them alone it was a remark that somebody can talk
+    /// over, and no warning (Rooms A and Customize, 27 Dec).
+    /// Without an answer it goes out as the three say, in time for the voice.
+    pub(crate) async fn hurts_in_their_turn(
+        &self,
+        open: Option<(String, String)>,
+        words: &str,
+        until: Instant,
+    ) -> Result<(), Warning> {
+        if let Some((open, wish)) = open
+            && words != wish
+        {
+            let until = until.checked_sub(MARGIN).unwrap_or(until);
+            self.may_be_hurt(&open, words, until).await?;
+        }
+        Ok(())
+    }
+}
+
+impl Asked {
+    /// What it waits for, and the wish.
+    pub(crate) fn of(&self) -> (String, String) {
+        (self.open.clone(), self.wish.clone())
     }
 }
