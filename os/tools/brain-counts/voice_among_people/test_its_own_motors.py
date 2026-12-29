@@ -47,6 +47,16 @@ class Motors(unittest.TestCase):
         self.assertIn("| without a word | 25 | 25 | 1.00 | 25 |", text)
         self.assertIn("\nNOT ITS MOTORS\n", self.printed(self.day(False)))
 
+    def test_somebody_whose_first_bit_had_no_word(self):
+        """The voice stands still behind the sound, so their words begin over no voice: they count all the same."""
+        day = D.Day()
+        day.lamp("a", 100, 102, "some secret words")
+        day.somebody("bit", 101.9, 102.1, words=False)
+        day.tell(102.15, "hearing/turn", line="bit", state="ended", since_us=int(102.1 * D.S), words=False)
+        self.assertIn("a second after it: 0 of 1", self.printed(day))
+        day.somebody("rest", 102.7, 104)
+        self.assertIn("a second after it: 1 of 1", self.printed(day))
+
     def test_too_few_and_no_joints(self):
         day = self.day(True)
         day.rows = [row for row in day.rows if row["t"] != "body/joint_states"]

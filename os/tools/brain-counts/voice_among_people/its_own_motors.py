@@ -20,6 +20,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("until", os.path.join(HERE, "until_a_word.py"))
 U = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(U)
+spec = importlib.util.spec_from_file_location("kinds", os.path.join(HERE, "by_kind.py"))
+K = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(K)
 V = U.V
 V.TOPICS = (*V.TOPICS, "body/joint_states")
 BEFORE, AFTER, STEP, APART = 300, 100, 100, 700          # ms
@@ -48,6 +51,9 @@ def places(told):
     says, found = U.over_its_voice(told)
     moves = speeds(told)
     sure = {body["line"]: body.get("person_sure") for _, topic, body in told if topic == "hearing/line" and body.get("final")}
+    # Every line with words, also those that began once the voice stood still: the lines over its voice alone would never show one right behind the sound that stopped it.
+    began, _ = K.began_over([(at, body) for at, topic, body in told if topic == "hearing/turn"])
+    worded = {body["line"] for _, topic, body in told if topic == "hearing/line" and body.get("final") and body.get("words")}
     out = []
     for clock, line, words, _, _, _, _, _, since, wall in found:
         near = wall - since / 1000
@@ -62,7 +68,7 @@ def places(told):
                 other.append(speed)
         # Under ten other moments an answer is too short to have a slow and a fast one.
         place = (sum(speed < here for speed in other) + sum(speed == here for speed in other) / 2) / len(other) if here is not None and len(other) >= 10 else None
-        behind = any(more[2] and 0 < more[8] - since <= V.S for more in found if more[1] != line)
+        behind = any(0 < begins - since <= V.S for more, begins in began.items() if more != line and more in worded)
         out.append({"clock": clock, "words": words, "place": place, "speed": here, "sure": sure.get(line), "behind": behind})
     return out
 
