@@ -558,7 +558,7 @@ def git(repo, *args):
 ALLOW_LISTS = [
     ("act/progress", "pai-mind", "os/crates/msgs/src/act_progress.rs", "WRITERS"),
     ("body/gaze_command", "pai-body", "os/crates/body/src/targets.rs", "GAZE"),
-    ("gate/senses", "pai-voice", "os/crates/msgs/src/brain_world.rs", "WRITERS"),
+    ("gate/senses", "pai-hear", "os/crates/msgs/src/brain_world.rs", "WRITERS"),
 ]
 
 
