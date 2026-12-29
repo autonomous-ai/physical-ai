@@ -472,7 +472,7 @@ fn a_skill_asked_for_is_a_persons_or_the_lamps_own_by_the_verdict_on_its_line() 
                 (guard.store_id.as_str(), skill.as_deref()),
                 ("store", Some("look-for-things"))
             );
-            let prompt = occasion.unwrap().prompt("Find the keys", &[]);
+            let prompt = occasion.unwrap().prompt("Find the keys", &[], None);
             assert_eq!(prompt.contains("A person at the lamp"), cause.is_some());
             assert_eq!(prompt.contains("After lunch"), guard.request_id != "s-3");
             all.push((guard.request_id, cause, line_us));

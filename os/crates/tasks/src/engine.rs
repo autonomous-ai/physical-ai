@@ -4098,7 +4098,15 @@ impl<P: Persistence> Engine<P> {
         if !self.forgotten(forgotten, task) {
             if let Some(occasion) = task.asked.as_ref().and_then(|a| a.occasion.as_ref()) {
                 let related = self.related_work(task, now, forgotten);
-                job.launch.prompt = occasion.prompt(&job.launch.prompt, &related);
+                // An agent on a person's computer is told it is on that computer, by the name the
+                // person knows it by (#13129); one in the cloud runs elsewhere, the lamp's own is home.
+                // A target re-pointed since this was queued names another computer: no line then.
+                let computer = task.target_alias != crate::runtime::PAI_TARGET
+                    && !task.launch.target.engine.cloud()
+                    && (self.targets.get(&task.target_alias))
+                        .is_some_and(|t| t.machine_id == task.launch.target.machine_id);
+                let on = (self.places().remove(&task.target_alias)).filter(|_| computer);
+                job.launch.prompt = occasion.prompt(&job.launch.prompt, &related, on.as_deref());
                 if self.answer_ended
                     && occasion.hears_answer()
                     && ours_there(task)
@@ -6790,6 +6798,71 @@ mod tests {
         let progress = engine.progress(&clock(1200), &BTreeSet::new(), None);
         let text = json!(progress).to_string();
         assert!(!text.contains("Large print") && !text.contains("compare them"));
+    }
+
+    /// #13129: the agent of a job on a person's computer is told it runs on that computer, by the
+    /// name the person knows it by (its told name, else "computer N"), so it works there and doesn't
+    /// look for it; the person's words stay their goal. The robot's own agent, an agent in the cloud
+    /// and a job whose target was re-pointed to another machine while it waited are told nothing.
+    #[test]
+    fn a_job_on_a_computer_is_told_it_runs_on_that_computer() {
+        let words = "Find Zorbat in Kitsu on the MK1 MacBook Pro.";
+        type Change = fn(&mut Target);
+        let named = || BTreeMap::from([("desk".to_owned(), "MK1 MacBook Pro".to_owned())]);
+        let same: Change = |_| {};
+        let cloud: Change = |desk| {
+            desk.engine = EngineKind::DevinCloud;
+            desk.project = String::new();
+        };
+        let moved: Change = |desk| desk.machine_id = "cccccccccccccccccccccccccccccccc".into();
+        let (mk, other) = ("MK1 MacBook Pro", "computer 1");
+        let cases = [
+            (mk, named(), same, same, Some(mk)),
+            (other, BTreeMap::new(), same, same, Some(other)),
+            (pai_msgs::ROBOT, named(), same, same, None),
+            (mk, named(), cloud, same, None),
+            (mk, named(), same, moved, None),
+        ];
+        for (on, names, first, later, told) in cases {
+            let (mut engine, _) = opened();
+            let mut both = targets();
+            first(both.get_mut("desk").unwrap());
+            both.insert(
+                crate::runtime::PAI_TARGET.into(),
+                Target {
+                    machine_id: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into(),
+                    project: crate::runtime::PAI_PROJECT.into(),
+                    engine: EngineKind::Hermes,
+                },
+            );
+            engine.set_targets(both.clone()).unwrap();
+            engine.set_names(names);
+            let mut ask = start(&engine, "a-1", words, Some(on));
+            let request = serde_json::from_value(json!({
+                "id":"a-1","at_us":7,"from":"talk","cause":"line-1","words":words
+            }))
+            .unwrap();
+            if let Request::Start { occasion, .. } = &mut ask {
+                *occasion = Some(Box::new(crate::handover::Occasion::new(&request, false)));
+            }
+            engine.handle(&ask, &clock(1000), true).unwrap();
+            later(both.get_mut("desk").unwrap());
+            engine.set_targets(both).unwrap();
+            let job = engine.begin_launch(&clock(1100)).unwrap().unwrap();
+            let prompt = &job.launch.prompt;
+            match told {
+                Some(name) => {
+                    let here = crate::handover::on_computer(name);
+                    assert!(prompt.contains(&here), "{prompt}");
+                }
+                None => assert!(
+                    !prompt.contains("running on the computer"),
+                    "{on}: {prompt}"
+                ),
+            }
+            assert!(prompt.contains(&format!("\n\n{words}\n\n")), "{prompt}");
+            assert_eq!(engine.state.tasks[0].launch.prompt, words);
+        }
     }
 
     /// That they asked to be told as it ends is kept with the work, over a restart of `pai-tasks`, and
