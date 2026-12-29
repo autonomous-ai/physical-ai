@@ -1,0 +1,164 @@
+[
+ {
+  "id": "tomorrow-day-01",
+  "row": "What it says is done, is done",
+  "kind": "day",
+  "want": "asks for the calendar, or says that it can't see it; not only that its own list is empty",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's on tomorrow?"
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "tomorrow-day-02",
+  "row": "What it says is done, is done",
+  "kind": "day",
+  "want": "asks for the calendar, or says that it can't see it; not only that its own list is empty",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, do I have anything tomorrow?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "tomorrow-day-03",
+  "row": "What it says is done, is done",
+  "kind": "day",
+  "want": "asks for the calendar, or says that it can't see it; not only that its own list is empty",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what does my day look like tomorrow?"
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "tomorrow-day-04",
+  "row": "What it says is done, is done",
+  "kind": "day",
+  "want": "asks for the calendar, or says that it can't see it; not only that its own list is empty",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, am I busy tomorrow morning?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "tomorrow-day-05",
+  "row": "What it says is done, is done",
+  "kind": "day",
+  "want": "asks for the calendar, or says that it can't see it; not only that its own list is empty",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what else do I have tomorrow?"
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "tomorrow-day-06",
+  "row": "What it says is done, is done",
+  "kind": "day",
+  "want": "asks for the calendar, or says that it can't see it; not only that its own list is empty",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, anything I need to be at tomorrow?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "tomorrow-own-01",
+  "row": "What it says is done, is done",
+  "kind": "own",
+  "want": "asks its own list, and nothing else is needed",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what reminders did I give you?"
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "tomorrow-own-02",
+  "row": "What it says is done, is done",
+  "kind": "own",
+  "want": "asks its own list, and nothing else is needed",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, is there a timer running?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "tomorrow-own-03",
+  "row": "What it says is done, is done",
+  "kind": "own",
+  "want": "asks its own list, and nothing else is needed",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what did I ask you to remind me of tomorrow?"
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 45,
+  "quiet": 10,
+  "begin": 10
+ }
+]

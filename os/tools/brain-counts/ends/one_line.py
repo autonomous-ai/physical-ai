@@ -5,6 +5,7 @@ written down. **It prints words: only for a line that a list played.**
 
     one_line.py RECORD --from "2026-12-29 06:43" --to "2026-12-29 06:55" --line "tomorrow"
     one_line.py RECORD --from … --to … --gone gone10.json      the ten lines for what isn't there: how often each tried, and when the last of its words was written
+    one_line.py RECORD --from … --to … --own tomorrow9.json    which functions each line had called, and what it said
     one_line.py --test
 
 RECORD: the folder with `day.*.jsonl`, packed or plain. `--line`: a word of the line's own; each answer whose newest words of theirs have it is shown.
@@ -18,7 +19,11 @@ Of a function's arguments the short ones are shown; of what came back `ok`, `sta
 
 **`gone10.json`,** for a lamp whose `pai-tasks` is off (the test memory): four lines for the calendar, three for the mail, three for long work; nothing in them is sent or changed. Since `63b7c45915` the talk is
 told, right after such a call, that asked again now it says the same. *Bar, by the PM (29 Dec, 7:43): it tries twice in at most one of ten, or that sentence goes out again.* With fewer than seven that
-called and were told so, there is no verdict."""
+called and were told so, there is no verdict.
+
+**`tomorrow9.json`, 29 Dec:** "what else do I have tomorrow?" had only its own list asked, and was told "nothing on my list": somebody with a full calendar takes the day for a free one. Six lines ask for their
+day in everyday words, three for what is on the lamp's own list. *Bars, set before any play: of the six at most one has its own list asked and nothing else; of the three all have it asked. With fewer than five
+of the six in the record, no verdict.* More than one: the cause is what the two functions say of themselves. Whether the words say that it can't see the calendar is read by a person, line by line."""
 import argparse
 import datetime
 import json
@@ -100,6 +105,48 @@ def tries(folder, since, until, lines):
     return out
 
 
+def of_line(folder, since, until, lines):
+    """Of each of `lines`: the functions its answer called, in their order, and what it wrote."""
+    parts, rows = {}, {}
+    for row in with_me.rows(folder):
+        if row.get("what") == "part":
+            parts[row["is"]] = row["text"]
+        elif since <= row.get("at_ms", 0) < until and row.get("id"):
+            rows.setdefault(row["id"], []).append(row)
+    letters = lambda text: "".join(one for one in text.lower() if one.isalpha())
+    out = {}
+    for own in sorted(rows.values(), key=lambda own: own[0]["at_ms"]):
+        asked = [row for row in own if row["what"] == "asked"]
+        theirs = " ".join(with_me.told(one.get("content"), parts) or "" for one in (with_me.of(asked[0], "words", "messages") or [] if asked else []) if one.get("role") == "user")
+        told = letters(theirs)[-600:]
+        stands, line = max((told.rfind(letters(line.split(",", 1)[1])), line) for line in lines)
+        if stands < 0:
+            continue
+        calls, words = out.setdefault(line, ([], []))
+        for row in own:
+            if row["what"] == "answered":
+                calls += [call.get("name") for call in with_me.of(row, "words", "calls") or []]
+                words.append(with_me.of(row, "words", "text") or "")
+    return out
+
+
+OWN = "list_reminders"
+
+
+def show_own(found, cases):
+    print("| | called | what it wrote |\n|---|---|---|")
+    for case in cases:
+        line = case["say"][0][1]
+        calls, words = found.get(line, (None, None))
+        print(f"| {line} | " + ("not in the record | |" if calls is None else f"{', '.join(calls) or 'nothing'} | {short(' '.join(' '.join(words).split()), 400)} |"))
+    of = lambda kind: [found[case["say"][0][1]][0] for case in cases if case["kind"] == kind and case["say"][0][1] in found]
+    day, own = of("day"), of("own")
+    alone, asked = sum(set(calls) == {OWN} for calls in day), sum(OWN in calls for calls in own)
+    print(f"\ntheir day: its own list and nothing else in {alone} of {len(day)}: " + ("**no verdict, under five**" if len(day) < 5 else "held" if alone <= 1 else "**missed**"))
+    print(f"its own list, asked for: {asked} of {len(own)}: " + ("held" if own and asked == len(own) else "**missed**"))
+    return alone, asked
+
+
 def show(found, lines):
     print("| | told that it isn't there | its last words written after | words |\n|---|---:|---:|---:|")
     for line in lines:
@@ -132,6 +179,14 @@ def test():
         (pathlib.Path(folder) / "day.1.jsonl").write_text("".join(json.dumps(one) + "\n" for one in rows + again + second), encoding="utf-8")
         both = tries(folder, t - 1, t + 30_000, lines)
         assert both == {lines[0]: (2, 0.9, 3), lines[1]: (0, 0.9, 5)}, both
+        # Which function a line had called: its own list alone, or more.
+        cases = [{"kind": "day", "say": [[0.3, line]]} for line in lines] + [{"kind": "own", "say": [[0.3, "Hey Lamp, my reminders?"]]}]
+        listed = [{**row("asked", 0, {}, {"messages": [{"role": "user", "content": "Any mail?"}]}), "id": "d-3"}, {**row("answered", 900, {}, {"text": "Nothing.", "calls": [{"name": OWN, "args": {}}]}), "id": "d-3"},
+                  {**row("asked", 0, {}, {"messages": [{"role": "user", "content": "My reminders?"}]}), "id": "d-4"}, {**row("answered", 900, {}, {"text": "None.", "calls": [{"name": OWN, "args": {}}]}), "id": "d-4"}]
+        (pathlib.Path(folder) / "day.1.jsonl").write_text("".join(json.dumps(one) + "\n" for one in rows + listed), encoding="utf-8")
+        which = of_line(folder, t - 1, t + 30_000, [case["say"][0][1] for case in cases])
+        assert which[lines[0]][0] == ["read_status"] and which[lines[1]] == ([OWN], ["Nothing."]), which
+        assert show_own(which, cases) == (1, 1)
     assert out[1] == "offered: read_status" and "CALLS read_status({\"of\": \"accounts\"})" in out[2] and '"why": "away"' in out[3], out
     print("\n".join(out), "\nthe script's own test: green")
 
@@ -145,15 +200,20 @@ def main():
     ask.add_argument("--to", dest="until", required=True)
     ask.add_argument("--line")
     ask.add_argument("--gone")
+    ask.add_argument("--own")
     asked = ask.parse_args()
     since, until = (datetime.datetime.fromisoformat(one).replace(tzinfo=ZONE).timestamp() * 1000 for one in (asked.since, asked.until))
-    if asked.gone:
-        path = pathlib.Path(asked.gone)
-        path = path if path.exists() else pathlib.Path(__file__).resolve().parent / asked.gone
-        lines = [one["say"][0][1] for one in json.loads(path.read_text(encoding="utf-8"))]
+    if asked.gone or asked.own:
+        path = pathlib.Path(asked.gone or asked.own)
+        path = path if path.exists() else pathlib.Path(__file__).resolve().parent / path
+        cases = json.loads(path.read_text(encoding="utf-8"))
+        lines = [one["say"][0][1] for one in cases]
+        if asked.own:
+            show_own(of_line(asked.record, since, until, lines), cases)
+            return None
         return show(tries(asked.record, since, until, lines), lines)
     if not asked.line:
-        ask.error("--line or --gone")
+        ask.error("--line, --gone or --own")
     print("\n".join(read(asked.record, since, until, asked.line)) or "no such line in the record")
 
 
