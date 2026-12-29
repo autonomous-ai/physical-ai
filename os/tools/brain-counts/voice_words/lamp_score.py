@@ -11,19 +11,21 @@ KINDS = {"short": "short", "long": "long", "times": "names/numbers",
          "German": "other-words", "Vietnamese": "other-words"}
 
 
-def inspect(case, row):
+def inspect(row):
     """Join only the speech start and sample ranges of this ask on the lamp clock."""
     events = row["events"]
-    starts = sorted(events["act/progress"], key=lambda a: a["at_us"])
+    starts = events["act/progress"]
     result = {}
     problems = []
+    if "lead_ns" in row:
+        raise ValueError("Use the matching runner and scorer for an interrupted block")
     if row.get("line") != "spoken":
         problems.append("reply")
-    cut = case["after_stop"]
-    if len(starts) != 1 + int(cut) or len({s["id"] for s in starts}) != len(starts):
+    if len(starts) != 1:
         return result, problems + ["starts"]
+    start = starts[0]
     samples = events["speaker/played"]
-    if any(b.get("of") not in {s["id"] for s in starts} and b["to"] > b["from"] for b in samples):
+    if any(b.get("of") != start["id"] and b["to"] > b["from"] for b in samples):
         problems.append("overlap")
 
     def trace(start, expected):
@@ -47,7 +49,6 @@ def inspect(case, row):
             problems.append("tail")
         return sounding
 
-    start = starts[-1]
     audio = trace(start, "whole")
     if audio:
         first = next((b for b in audio if b["level"] > 0), None)
@@ -60,24 +61,6 @@ def inspect(case, row):
                 problems.append("first")
         result["largest_step_ms"] = max([0] + [(b["start_us"] - a["end_us"]) / 1000
                                                 for a, b in zip(audio, audio[1:])])
-    if cut:
-        lead = trace(starts[0], "dropped")
-        if row.get("lead") not in ("dropped", "unsaid") or row.get("stop_error") or not row.get("stop_done_ns"):
-            problems.append("stop-cue")
-        if lead:
-            last = lead[-1]["end_us"]
-            if row.get("stop_done_ns") and row.get("line_ns"):
-                result["next_ask_ms"] = (row["line_ns"] - row["stop_done_ns"]) / 1e6
-            if last > start["at_us"]:
-                problems.append("resumed")
-            heard = [m["word_us"] for m in events["stop/heard"]
-                     if m.get("word") in (None, "stop") and starts[0]["at_us"] <= m["word_us"] < start["at_us"]]
-            if len(heard) != 1:
-                problems.append("stop-evidence")
-            else:
-                result["last_minus_heard_ms"] = (last - heard[0]) / 1000
-    elif events["stop/heard"]:
-        problems.append("unexpected-stop")
     return result, problems
 
 
@@ -87,12 +70,11 @@ def read_reviews(path):
         for line in path.read_text().splitlines():
             if not line.strip() or line.startswith("#"):
                 continue
-            i, voice, wrong, gap, stop = line.split("\t")
+            i, voice, wrong, gap = line.split("\t")
             if (i in reviews or voice not in ("phonon", "other", "?") or
-                    (not wrong.isdecimal() and wrong != "?") or gap not in ("yes", "no", "?") or
-                    stop not in ("yes", "no", "-", "?")):
+                    (not wrong.isdecimal() and wrong != "?") or gap not in ("yes", "no", "?")):
                 raise ValueError(f"Invalid or duplicate review for {i}")
-            reviews[i] = voice, wrong, gap, stop
+            reviews[i] = voice, wrong, gap
     return reviews
 
 
@@ -111,19 +93,15 @@ def report(folder):
     print(meta["block"], meta["lamp"], meta["build"], len(rows), "attempts of", len(plan))
     for case, row in zip(plan, rows):
         i = case["id"]
-        result, faults = inspect(case, row)
-        voice, wrong, gap, stop = reviews.get(i, ("?", "?", "?", "?"))
+        result, faults = inspect(row)
+        voice, wrong, gap = reviews.get(i, ("?", "?", "?"))
         if voice != "phonon":
             faults.append("provider-" + voice)
         if wrong != "0":
             faults.append("words-" + wrong)
         if gap != "no":
             faults.append("gap-" + gap)
-        if case["after_stop"] and stop != "yes":
-            faults.append("stop-" + stop)
         kinds = ["all", KINDS[case["kind"]]]
-        if case["after_stop"]:
-            kinds.append("after-stop")
         if case["kind"] in ("German", "Vietnamese"):
             kinds.append(case["kind"])
         else:

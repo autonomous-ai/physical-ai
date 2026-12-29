@@ -31,22 +31,18 @@ for group, phrases in EXTRA.items():
     for text in phrases:
         TEXTS[str(len(TEXTS) + 1)] = group, text
 
-# Ten short, ten long, twenty covering names, times and numbers. Ten of those forty
-# follow a cut. Five words or phrases of each other language in an English sentence.
+# Ten short, ten long, twenty covering names, times and numbers.
+# Five words or phrases of each other language in an English sentence.
 CORE = [*range(1, 11), *range(13, 23), *range(25, 31), *range(35, 42), *range(45, 52),
         *range(57, 62), *range(69, 74)]
 MORE = [i for i in range(1, 105) if i not in CORE and i not in (67, 68, 79, 80)]
-LEAD = ("In the old town a tall clock stood beside the station, and every morning the baker "
-        "walked across the square with a basket of warm bread for the first train.")
 
 
 def cases(part):
-    # Spread the cuts across the English kinds. A lead is never counted as a test sentence.
     ids = CORE if part == "core" else MORE
     ids = sorted(ids, key=lambda i: TEXTS[f"{i:02}"][0] in ("German", "Vietnamese"))
-    return [dict(id=f"{i:02}", kind=TEXTS[f"{i:02}"][0], text=TEXTS[f"{i:02}"][1],
-                 after_stop=n in (3, 7, 11, 15, 19, 23, 27, 31, 35, 39))
-            for n, i in enumerate(ids)]
+    return [dict(id=f"{i:02}", kind=TEXTS[f"{i:02}"][0], text=TEXTS[f"{i:02}"][1])
+            for i in ids]
 
 
 if __name__ == "__main__":
