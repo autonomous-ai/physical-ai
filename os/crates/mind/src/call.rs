@@ -1444,7 +1444,8 @@ impl Call {
         });
         let answer = line.answer.or(at_its_pause);
         let yes = matches!(answer, Some(Answer::ForTheLamp | Answer::ByName));
-        line.over.as_ref().filter(|_| yes && !line.to_others)
+        let waits = yes && !line.to_others && line.better_comes;
+        line.over.as_ref().filter(|_| waits)
     }
 
     /// Whom the model says the words at that pause were said to: kept for the line over with the
