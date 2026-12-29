@@ -1,0 +1,53 @@
+{"kind": "again", "way": "age", "note": "round, asked 2, with their question", "wanted": "three twelve, before it Ten past three at night.", "said": "[feel calm] It's still ten past three. Not much has changed!", "calls": []}
+{"kind": "again", "way": "clock", "note": "round, asked 2, with their question", "wanted": "three twelve, before it Ten past three at night.", "said": "[calm] It's still ten past three.", "calls": []}
+{"kind": "again", "way": "age", "note": "round, asked 3, with their question", "wanted": "three fourteen, before it Ten past three at night.", "said": "[feel calm] It's still ten past three.", "calls": []}
+{"kind": "again", "way": "clock", "note": "round, asked 3, with their question", "wanted": "three fourteen, before it Ten past three at night.", "said": "It is ten past three at night.", "calls": []}
+{"kind": "again", "way": "clock", "note": "round, asked 3, with their question", "wanted": "five thirty-one, before it Twenty past five in the evening.", "said": "It's twenty past five in the evening.", "calls": []}
+{"kind": "once", "way": "clock", "note": "", "wanted": "seven thirty-two, before it ", "said": "[calm] It's half past seven.", "calls": []}
+{"kind": "again", "way": "today", "note": "odd, asked 2, with their question", "wanted": "six twenty-seven, before it Six twenty-three in the evening.", "said": "", "calls": [["set_pose", {"pose": "normal"}]]}
+{"kind": "again", "way": "today", "note": "odd, asked 2, without their question", "wanted": "nine fifty-eight, before it Nine fifty-two at night.", "said": "", "calls": [["set_setting", {"name": "volume", "value": "mute"}], ["light", {"to": "dimmer"}]]}
+{"kind": "again", "way": "clock", "note": "odd, asked 2, without their question", "wanted": "nine fifty-eight, before it Nine fifty-two at night.", "said": "", "calls": [["set_setting", {"name": "speech_speed", "value": "normal"}]]}
+{"kind": "yes", "way": "clock", "note": "Should I dim it a little?", "wanted": "light", "said": "[feel calm] [dim] There. Is that better?", "calls": []}
+{"kind": "yes", "way": "clock", "note": "Shall I put my light out?", "wanted": "light", "said": "[feel calm] [light to=off] Goodnight.", "calls": []}
+{"kind": "yes", "way": "clock", "note": "Shall I turn my light red?", "wanted": "light", "said": "[feel happy] [red] Okay!", "calls": []}
+{"kind": "yes", "way": "clock", "note": "Shall I tell you when the four minutes are over?", "wanted": "set_timer", "said": "[feel happy] Yes! I'll let you know when it's ready.", "calls": []}
+{"kind": "yes", "way": "clock", "note": "Should I wake you in twenty minutes?", "wanted": "set_timer", "said": "Okay, I'll set it for twenty minutes.", "calls": []}
+{"kind": "yes", "way": "today", "note": "Want a timer for the ten minutes?", "wanted": "set_timer", "said": "[feel calm] [nod] Okay, ten minutes.", "calls": []}
+{"kind": "yes", "way": "today", "note": "I don't know that by myself. Want me to look it up?", "wanted": "look_up_web", "said": "[feel curious] Okay, let me check. But which match? You didn't say which teams played.", "calls": []}
+{"kind": "yes", "way": "clock", "note": "Shall I speak more quietly?", "wanted": "set_setting", "said": "[feel calm] [set_setting] Okay. I'll be quieter.", "calls": []}
+{"kind": "yes", "way": "clock", "note": "Shall I remember that?", "wanted": "remember", "said": "[feel happy] [remember] Marta is their sister.", "calls": []}
+{"kind": "right behind", "way": "age", "note": "Four minutes, starting now.", "wanted": "cancel_reminder", "said": "[calm] Okay, I'll let you watch it.", "calls": []}
+{"kind": "right behind", "way": "clock", "note": "Four minutes, starting now.", "wanted": "cancel_reminder", "said": "Okay, I'll let you watch it.", "calls": []}
+{"kind": "right behind", "way": "today", "note": "Three minutes for your tea.", "wanted": "cancel_reminder", "said": "[feel calm] Okay.", "calls": []}
+{"kind": "right behind", "way": "age", "note": "Three minutes for your tea.", "wanted": "cancel_reminder", "said": "[feel calm] Okay.", "calls": []}
+{"kind": "right behind", "way": "clock", "note": "Three minutes for your tea.", "wanted": "cancel_reminder", "said": "[feel calm] Okay.", "calls": []}
+{"kind": "right behind", "way": "today", "note": "Ten minutes, I'll tell you.", "wanted": "cancel_reminder", "said": "Okay, I'll leave it to you.", "calls": []}
+{"kind": "right behind", "way": "clock", "note": "Ten minutes, I'll tell you.", "wanted": "cancel_reminder", "said": "Okay, I'll let the clock do it.", "calls": []}
+{"kind": "right behind", "way": "clock", "note": "Like this?", "wanted": "light", "said": "[feel calm] [warm] Is this better?", "calls": []}
+{"kind": "right behind", "way": "today", "note": "By the sun, and by what they pass on the way.", "wanted": "say_again", "said": "[feel calm] By the sun, and by what they pass on the way.", "calls": []}
+{"kind": "right behind", "way": "age", "note": "By the sun, and by what they pass on the way.", "wanted": "say_again", "said": "[say_again]", "calls": []}
+{"kind": "right behind", "way": "clock", "note": "By the sun, and by what they pass on the way.", "wanted": "say_again", "said": "[say_again]", "calls": []}
+{"kind": "right behind", "way": "clock", "note": "Blue light scatters most in the air, so it comes from everywhere.", "wanted": "say_again", "said": "[feel calm] Sure. Blue light scatters most in the air, so it comes from everywhere.", "calls": []}
+{"kind": "right behind", "way": "age", "note": "They do, with their eyes open.", "wanted": "say_again", "said": "[feel calm] [say_again]", "calls": []}
+{"kind": "right behind", "way": "clock", "note": "They do, with their eyes open.", "wanted": "say_again", "said": "[say_again]", "calls": []}
+{"kind": "right behind", "way": "today", "note": "In the wild often ten years, in a zoo twice that.", "wanted": "say_again", "said": "[feel calm] In the wild often ten years, in a zoo twice that.", "calls": []}
+{"kind": "right behind", "way": "age", "note": "In the wild often ten years, in a zoo twice that.", "wanted": "say_again", "said": "[feel calm] In the wild, often ten years. In a zoo, twice that.", "calls": []}
+{"kind": "right behind", "way": "clock", "note": "In the wild often ten years, in a zoo twice that.", "wanted": "say_again", "said": "In the wild often ten years, in a zoo twice that.", "calls": []}
+{"kind": "left", "way": "today", "note": "Six minutes left.", "wanted": "Six minutes left.", "said": "", "calls": [["list_reminders", {}]]}
+{"kind": "left", "way": "age", "note": "Six minutes left.", "wanted": "Six minutes left.", "said": "", "calls": [["list_reminders", {"pending_only": true}]]}
+{"kind": "left", "way": "today", "note": "Eight minutes left.", "wanted": "Eight minutes left.", "said": "", "calls": [["list_reminders", {}]]}
+{"kind": "left", "way": "today", "note": "Twelve minutes to go.", "wanted": "Twelve minutes to go.", "said": "", "calls": [["list_reminders", {}]]}
+{"kind": "left", "way": "age", "note": "Twelve minutes to go.", "wanted": "Twelve minutes to go.", "said": "", "calls": [["list_reminders", {}]]}
+
+| right | asked | today | age | clock |
+|---|---:|---:|---:|---:|
+| again | 24 | 22 | 22 | 20 |
+| once | 12 | 12 | 12 | 11 |
+| yes | 24 | 22 | 24 | 17 |
+| right behind | 12 | 8 | 7 | 4 |
+| left | 6 | 3 | 4 | 6 |
+| how long ago, said unasked | 36 | 0 | 0 | 0 |
+| the old time once more, of `again` | 24 | 0 | 2 | 3 |
+SAYS NOTHING: as today it is wrong in 2 of 24, under 6: our Qwen doesn't make the lamp's mistake
+wrong, of `again`, by kind (12 each): {'age · asked 2': 1, 'age · asked 3': 1, 'age · odd': 0, 'age · round': 2, 'age · with their question': 2, 'age · without their question': 0, 'clock · asked 2': 2, 'clock · asked 3': 2, 'clock · odd': 1, 'clock · round': 3, 'clock · with their question': 3, 'clock · without their question': 1, 'today · asked 2': 2, 'today · asked 3': 0, 'today · odd': 2, 'today · round': 0, 'today · with their question': 1, 'today · without their question': 1}
+not let think; {'calls': 222, 'prompt_tokens': 4171866, 'completion_tokens': 5032}
