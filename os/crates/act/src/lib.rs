@@ -2273,6 +2273,7 @@ fn alone_request(line: &str, words: String, now_us: u64) -> ActRequest {
         forgot_us: None,
         drawn: None,
         piece: Some(pai_msgs::TalkPiece {
+            whole_so_far: false,
             unbroken: false,
             talk: id.clone(),
             n: 1,

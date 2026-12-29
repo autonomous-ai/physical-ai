@@ -1545,6 +1545,7 @@ impl Mind {
             end: None,
             went_out: String::new(),
             trouble: None,
+            whole: false,
         };
         self.no_moment.store(false, Ordering::SeqCst);
         let mut part = 1;
@@ -1618,9 +1619,9 @@ impl Mind {
         let mut instead = None;
         let went = loop {
             while let Ok(more) = left.words.try_recv() {
-                left.text.push_str(&more);
+                left.took(&more);
             }
-            if left.text.is_empty() && left.open {
+            if left.text.is_empty() && left.open && !left.whole {
                 tokio::select! {
                     went = &mut over, if begun => break Ends::Went(went),
                     () = self.ended(on) => break Ends::Off,
@@ -1688,6 +1689,7 @@ impl Mind {
                 .filter(|_| last && ended == AnswerEnd::Failed);
             let new = left.take_marks(talk);
             let piece = TalkPiece {
+                whole_so_far: std::mem::take(&mut left.whole),
                 unbroken: talk.care || self.place_told().follows,
                 talk: id.clone(),
                 n,
@@ -1926,6 +1928,7 @@ impl Mind {
             marks: None,
         };
         let piece = TalkPiece {
+            whole_so_far: false,
             unbroken: talk.care || self.place_told().follows,
             talk: id.clone(),
             n: 1,
@@ -2029,6 +2032,7 @@ impl Mind {
             marks: None,
         };
         let piece = TalkPiece {
+            whole_so_far: false,
             unbroken: talk.care || self.place_told().follows,
             talk: id.clone(),
             n: 1,
@@ -2189,15 +2193,23 @@ struct Left {
     /// What it says of the model that failed, once it has, whichever part it stands in: these words are
     /// whole.
     trouble: Option<Trouble>,
+    /// The words so far are whole: the next piece says so ([`TalkPiece::whole_so_far`]).
+    whole: bool,
 }
 
 impl Left {
     /// The next of the words, as they are written.
     async fn more(&mut self) {
         match self.words.recv().await {
-            Some(more) => self.text.push_str(&more),
+            Some(more) => self.took(&more),
             None => self.open = false,
         }
+    }
+
+    /// Words written, or that those before are whole for now ([`crate::WHOLE_SO_FAR`]).
+    fn took(&mut self, more: &str) {
+        self.whole |= more == crate::WHOLE_SO_FAR;
+        self.text.push_str(more);
     }
 
     /// The marks put since the piece before, each before the words it stands in, counted over this

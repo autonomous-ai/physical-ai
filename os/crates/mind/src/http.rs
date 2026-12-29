@@ -273,6 +273,11 @@ async fn chat(mut stream: TcpStream, body: &[u8], mind: Arc<Mind>, lines: &Atomi
             () = hung_up(&mut stream) => return,
         };
         let Some(piece) = piece else { break };
+        // That the words so far are whole ([`crate::WHOLE_SO_FAR`]): the chat stream has no such chunk,
+        // and its client has the words as they come.
+        if piece == crate::WHOLE_SO_FAR {
+            continue;
+        }
         if stream.write_all(&event(&id, &piece)).await.is_err() {
             // The voice stopped reading (a cut-in): the handler stops at its next piece.
             return;
