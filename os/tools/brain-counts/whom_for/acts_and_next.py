@@ -13,6 +13,10 @@ adds the test prompt from cases.jsonl and the lamp's linked replies. Never print
 the microphone transcript. Do not post the words on the issue. Identify requests
 by the test prompts, even when neither a call nor an action was recorded.
 
+With no playback interval (from == to), match only a unique word-bearing
+line without a sound duration whose packet ends at exactly that millisecond.
+No nearest-time guesses. These rows carry the label "point".
+
 Use call/verdict kind=stop as an anchor only. Inspect the very next played part,
 including misses. L numbers name heard spans within one run. A split has several
 numbers and a span crossing two parts repeats its number. Count each once.
@@ -192,7 +196,15 @@ def link(cases, bus, scripted=False, audit=False):
             if scripted:
                 row.append(code(case.get('id')))
                 row.append(json.dumps(prompt(case, i, part), ensure_ascii=False))
-            hits = [key for key, (start, end, _, _) in spans.items() if start < hi and end > lo]
+            if lo == hi:
+                row.append('point')
+                hits = [key for key, (_, end, words, duration) in spans.items()
+                        if not duration and words and end == lo]
+                if len(hits) > 1:
+                    row.append('ambiguous')
+                    hits = []
+            else:
+                hits = [key for key, (start, end, _, _) in spans.items() if start < hi and end > lo]
             if not hits:
                 row.append('no-span')
             for key in hits:
@@ -245,6 +257,12 @@ def test():
     assert 'unlinked L4w' in extra and 'effect=changed' in extra and 'private' not in extra
     put('voice/saying', 4000, of='as', at=0, words='first', private_read=True)
     assert 'played="' not in ' '.join(link(cases, bus, True, True))
+    point = [dict(said=[{'from': 5000, 'to': 5000}])]
+    assert 'point L4w~' in ' '.join(link(point, bus))
+    nearby = [dict(said=[{'from': 5001, 'to': 5001}])]
+    assert 'point no-span' in ' '.join(link(nearby, bus))
+    put('hearing/line', 5000, line='other', start_us=4999000, words='hidden')
+    assert 'point ambiguous no-span' in ' '.join(link(point, bus))
     print('OK')
 
 
