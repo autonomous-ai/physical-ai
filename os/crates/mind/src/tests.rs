@@ -15274,6 +15274,51 @@ async fn nobody_who_wants_no_older_rest_waits_for_the_model_that_thinks() {
     }
 }
 
+/// "Set a timer": what the talk does for them waits for no question about an older story, which has no answer here at all. The story is
+/// kept. Where the talk calls nothing that lasts, the answer waits for that question as before.
+#[tokio::test]
+async fn a_deed_waits_for_no_question_about_an_older_rest() {
+    let slow = Duration::from_secs(2);
+    for (deed, waits) in [(true, false), (false, true)] {
+        let last = match deed {
+            true => Turn::says(&["Okay, quieter!"]).calling(acts::SET_SETTING, quieter_asked()),
+            false => Turn::says(&["Sure."]),
+        };
+        let stage = Stage {
+            settings: vec![volume_down()],
+            ..Stage::default()
+        };
+        let (mind, _, _, stage) = acting(
+            vec![
+                Turn::says(&["Once upon a time. ", "Then a ship came."]),
+                Turn::says(&["It's ten."]),
+                last,
+                Turn::says(&[]),
+            ],
+            stage
+                .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"volume": 40}})))
+                .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None),
+        );
+        mind.thinks_first_with(Scripted::new(vec![
+            Turn::says(&["no"]),
+            Turn::says(&["nothing"]),
+        ]));
+        mind.at_once_with(Scripted::new(vec![
+            Turn::says(&["They ask the time.\nyes"]),
+            Turn::says(&["They ask the time.\nfirst"]),
+            Turn::says(&["They want it quieter.\nnone\n"]).every(slow),
+        ]));
+        hear(&mind, line("l-1", "tell me a story")).await;
+        hear(&mind, over("l-2", "what time is it", "l-1", 14)).await;
+        let began = std::time::Instant::now();
+        let (heard, _) = hear(&mind, line("l-3", "a bit quieter")).await;
+        assert_eq!(began.elapsed() >= slow, waits, "{deed}");
+        assert_eq!(heard.acts.len(), usize::from(deed));
+        assert_eq!(mind.held.rests().len(), 1, "the story is kept: {deed}");
+        drop(stage);
+    }
+}
+
 /// A "no" said at once lets the talk's whole answer go, with the thinking still on its way. Not where the talk does something for
 /// them, nor on any other word: then the model that thinks decides.
 #[tokio::test]
