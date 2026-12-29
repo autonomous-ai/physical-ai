@@ -167,6 +167,8 @@ pub(crate) struct Asking {
     task: JoinHandle<Option<(Rest, Wants)>>,
     /// It is asked of older answers alone: none was cut just now, and none waits for what they say to the lamp's question.
     older_alone: bool,
+    /// When it was asked, at a pause in the line already, and whether of an answer cut just now: for the journal.
+    asked: (Instant, bool),
     /// Told once the talk's own answer is whole, and nothing in it is done for them: whether it calls nothing at all.
     nothing_done: Option<oneshot::Sender<bool>>,
 }
@@ -550,6 +552,7 @@ impl Mind {
         let just = just.into_iter().next();
         let older_alone = just.is_none() && waiting.is_none();
         let (nothing_done, told) = oneshot::channel();
+        let asked = (Instant::now(), just.is_some());
         let task = tokio::spawn(wanted(
             (at_once, thinks),
             (just, told),
@@ -561,6 +564,7 @@ impl Mind {
             rests,
             words,
             task,
+            asked,
             older_alone,
             nothing_done: Some(nothing_done),
         })
@@ -606,6 +610,13 @@ impl Mind {
         let mut pieces = begun
             .take()
             .unwrap_or_else(|| (self.model).ask_telling(first.first.ask.clone(), first.by.taken()));
+        // Till then it was the person who still spoke, or nobody had judged the line: what comes after that is the wait of these questions.
+        if let (asked, true) = asking.asked {
+            eprintln!(
+                "pai-mind: the line is over and waits for whether they want the rest, after {} ms",
+                asked.elapsed().as_millis()
+            );
+        }
         let (mut came, turned) = (Vec::new(), self.turned.notified());
         let wanted = if self.newest.load(Ordering::SeqCst) != turn {
             None
