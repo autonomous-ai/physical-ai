@@ -5004,6 +5004,14 @@ fn others_follow_only_in_a_line_that_is_the_lamps() {
     assert_eq!(said.unwrap().finished, Finished::Yes);
     assert!(call.judged_pause("l-1", at, Answer::ForTheLamp, None));
     assert!(call.follow_now(at + S).is_empty());
+    // They paused again since, with a word more or with none: of the pause before, nothing is said any more.
+    for words in ["Can it fly?", "Can it fly over the hill?"] {
+        let mut call = paused();
+        assert!(!call.others_follow("l-1", at));
+        at_a_pause(&mut call, "l-1", words, at + S);
+        assert!(call.judged_pause("l-1", at + S, Answer::ForTheLamp, None));
+        assert!(call.follow_now(at + 2 * S).is_empty(), "{words}");
+    }
     // It seemed the lamp's, and was then known to be for others.
     let mut call = paused();
     assert!(call.judged_pause("l-1", at, Answer::ForTheLamp, None));
