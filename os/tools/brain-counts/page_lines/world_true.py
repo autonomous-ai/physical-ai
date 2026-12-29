@@ -30,7 +30,7 @@ import page_lines
 
 HALF, WAITS, STAYS, BEFORE, LOOKS = 500, 2_500, 600, 150, 400
 WORLD = "world/state"
-TOPICS = ("humans/faces/tracked", "hearing/line", "call/verdict", "act/progress", "controls/touch", "air/state", "memory/forgot", "memory/forgot_one")
+TOPICS = ("humans/faces/tracked", "hearing/line", "call/verdict", "act/progress", "act/turns", "controls/touch", "air/state", "memory/forgot", "memory/forgot_one")
 KINDS = ("who is here", "who has left", "a full room", "what was said", "what was done", "how long", "the air", "after a forget")
 WENT = {"done": ("did",), "failed": ("failed",), "stopped": ("cut", "dropped")}
 
@@ -97,7 +97,8 @@ def cases(said):
             meant = bool((body.get("called") or {}).get("open")) or body.get("kind") in ("stop", "pause")
             if meant or body.get("said_to") is not None:
                 out.append(("what was said", at, lambda state, line=line, meant=meant: to_the_lamp(state, line) is meant))
-    acts = {body.get("id") for _, body in said["act/progress"]}
+    # The pieces of an act of the library's are none of the world's ends. `act/turns` alone says which those are; without it whatever a piece can come of is one.
+    acts = {body.get("id") for _, body in said["act/turns"] if body.get("kind") == "act" and body.get("turn") in ("given", "follows")} if said["act/turns"] else {body.get("id") for _, body in said["act/progress"]}
     ended = set()
     for at, body in said["act/progress"]:
         ask, went = body.get("id"), WENT.get(body.get("status"))
@@ -283,6 +284,10 @@ def test():
     line = {"line": "l-9", "words": "x", "final": True}
     only_id = lambda **heard: [(at, {"happened": {"entries": [{"ref": "l-9", "heard": heard}]}}) for at, _ in ten]
     assert one_case("hearing/line", line, only_id(words_unknown=True)) == {"what was said": [None]} and one_case("hearing/line", line, only_id(care=True)) == {"what was said": [0]} == one_case("hearing/line", line, only_id(words="x"))
+    piece = {"act/turns": [(t, {"id": "a-7", "kind": "act", "turn": "given"})], "act/progress": [(t + 9, {"id": "a-7-1", "cause": "a-7", "kind": "light", "status": "done"})]}
+    assert cases(collections.defaultdict(list, piece)) == []
+    piece["act/turns"][0][1]["kind"] = "move"
+    assert len(cases(collections.defaultdict(list, piece))) == 1
     partial = {"hearing/line": [(t + 900, {"line": "l-9", "words": "y"}), (t + 1_000, line)]}
     assert dict(held(cases(collections.defaultdict(list, partial)), only_id(words="y"))) == {"what was said": [None]}
     unsure = {"ymin": 0.1, "ymax": 0.15, "confidence": 0.5}
