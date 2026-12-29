@@ -131,6 +131,9 @@ if __name__ == "__main__":
         json.dump(the_list(), sys.stdout, indent=1)
         print()
     elif len(sys.argv) == 4:
-        show(score(list(rows(sys.argv[1], "cases.jsonl")), rows(sys.argv[1], "bus.jsonl"), open(sys.argv[2], errors="replace"), record_rows(sys.argv[3])))
+        cases, bus, journal, record = list(rows(sys.argv[1], "cases.jsonl")), list(rows(sys.argv[1], "bus.jsonl")), open(sys.argv[2], errors="replace").read().splitlines(), list(record_rows(sys.argv[3]))
+        print(f"read: {len(cases)} cases, {sum(str(case.get('id', '')).startswith('until-') for case in cases)} of this list · {sum(row['t'] == 'hearing/line' for row in bus)} times a line · journal {len(journal)} lines, "
+              f"{sum('a wish it kept:' in text for text in journal)} on whether a wish was meant · record {len(record)} rows, {sum(row.get('by') == 'talker' and row.get('what') == 'answered' for row in record)} answers of the talk\n")
+        show(score(cases, bus, journal, record))
     else:
         sys.exit(__doc__)

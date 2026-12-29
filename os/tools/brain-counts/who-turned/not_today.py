@@ -10,6 +10,8 @@ word for today had been taken out; they are back since c456126940, and this list
 A line is right if its skill stands as wanted before the next line begins, and no other skill was changed meanwhile. What a skill was before the list
 isn't told, so "only asked" is right if nothing changed. A line with no words of the ear's counts apart. Each line has a new wording: none was played before.
 Bars, set before the play: for today 13 of 14, for good 5 of 5, on again 7 of 8, only asked 3 of 3.
+**Of the first twenty lines alone** (29 Dec, 17:55, before they were played): for today 7 of 8 and none of them for good, for good 2 of 2, on again 7 of 8, only asked 2 of 2.
+"On again" for one that was never turned off, as the line before had turned nothing, is shown apart and counts for neither: that miss is told by the line before.
 It leaves skills off: whoever plays it sets the test memory's skills back to as they come, before it and behind it."""
 import collections
 import gzip
@@ -18,6 +20,7 @@ import os
 import sys
 
 TODAY, GOOD, ON, ASKED = "off_until_tomorrow", "off", "on", None
+ALL_ALONG = "it was on all along"
 KINDS = {"for today": TODAY, "for good": GOOD, "on again": ON, "only asked": ASKED}
 LINES = [
     ("for today", "sip-of-water", "Hey Lamp, no water reminders today, please."),
@@ -71,7 +74,7 @@ def rows(folder, name):
 
 def score(cases, bus):
     """Each case with how it went: (kind, id, how, what it became)."""
-    cases = [case for case in cases if case["id"].startswith("turn-")]
+    cases = [case for case in cases if case["id"].startswith("turn-") and case.get("said")]
     begins = [case["said"][0]["from"] for case in cases]
     heard, changes = [], []
     for row in bus:
@@ -93,7 +96,7 @@ def score(cases, bus):
         elif want is ASKED:
             how = "right" if not its else f"changed to {its[-1][1]}"
         else:
-            how = "right" if now.get(skill) == want else f"stands as {now.get(skill, 'it was')}"
+            how = "right" if now.get(skill) == want else ALL_ALONG if want == ON and skill not in now else f"stands as {now.get(skill, 'it was')}"
         out.append((case["kind"], case["id"], how))
     return out
 
@@ -101,11 +104,11 @@ def score(cases, bus):
 def show(found):
     table = collections.defaultdict(collections.Counter)
     for kind, _, how in found:
-        table[kind]["right" if how == "right" else "not heard" if how == "not heard" else "wrong"] += 1
-    print("| wanted | right | not heard |\n|---|---:|---:|")
+        table[kind][how if how in ("right", "not heard", ALL_ALONG) else "wrong"] += 1
+    print("| wanted | right | not heard | was on all along |\n|---|---:|---:|---:|")
     for kind in KINDS:
         if table[kind]:
-            print(f"| {kind} | {table[kind]['right']} of {table[kind]['right'] + table[kind]['wrong']} | {table[kind]['not heard']} |")
+            print(f"| {kind} | {table[kind]['right']} of {table[kind]['right'] + table[kind]['wrong']} | {table[kind]['not heard']} | {table[kind][ALL_ALONG]} |")
     for kind, name, how in found:
         if how != "right":
             print(f"- {name}, {kind}: {how}")
@@ -115,6 +118,9 @@ def test():
     cases = [{**one, "said": [{"from": 100 * n, "to": 100 * n + 50}]} for n, one in enumerate(the_list())][:7]
     turn = lambda at, skill, to: {"t": "act/progress", "at": at, "b": {"what": "call.turn_skills", "status": "done", "changes": [{"thing": skill, "was": "on", "now": to}]}}
     bus = [{"t": "hearing/line", "at": 100 * n + 40, "b": {"words": "x"}} for n in range(6)]
+    # The seventh case turns on what nothing had turned off, and an eighth was never played.
+    again = [{**next(one for one in the_list() if one["kind"] == "on again"), "said": [{"from": 0, "to": 50}]}]
+    assert [how for *_, how in score([*again, {**again[0], "said": []}], bus)] == [ALL_ALONG]
     bus += [turn(60, "sip-of-water", TODAY), turn(160, "meal-check", GOOD), turn(260, "quiet-focus", GOOD), turn(360, "posture", TODAY), turn(560, "sip-of-water", ON)]
     found = score(cases, bus)
     assert [how for *_, how in found] == ["right", "stands as off", "right", "another one: posture", "stands as it was", "changed to on", "not heard"], found
@@ -130,6 +136,10 @@ if __name__ == "__main__":
         json.dump(the_list(), sys.stdout, indent=1)
         print()
     elif len(sys.argv) == 2:
-        show(score(list(rows(sys.argv[1], "cases.jsonl")), rows(sys.argv[1], "bus.jsonl")))
+        cases, bus = list(rows(sys.argv[1], "cases.jsonl")), list(rows(sys.argv[1], "bus.jsonl"))
+        turned = [row["b"] for row in bus if row["t"] == "act/progress" and str((row.get("b") or {}).get("what", "")).endswith("turn_skills") and row["b"].get("status") == "done"]
+        print(f"read: {len(cases)} cases, {sum(str(case.get('id', '')).startswith('turn-') for case in cases)} of this list, {sum(bool(case.get('said')) for case in cases)} played · "
+              f"{sum(row['t'] == 'hearing/line' and bool((row.get('b') or {}).get('words')) for row in bus)} lines with words · turn_skills ended {len(turned)} times, {sum(bool(one.get('changes')) for one in turned)} with a change\n")
+        show(score(cases, bus))
     else:
         sys.exit(__doc__)
