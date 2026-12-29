@@ -242,7 +242,7 @@ def test():
                 # Every form it may come in, and a reminder that fell due is no timer (Rebrand, 8174413304).
                 rows, flat = rows_of(folder), pathlib.Path(folder) / "rec.jsonl.gz"
                 first = rows[0]["at"]
-                rows += [{"at": first + 1, "t": "schedule/next", "b": {"more": 0, "items": [{"id": 7, "kind": "reminder"}, {"id": 99, "kind": "timer"}]}}, {"at": first + 9, "t": "schedule/due", "b": {"oldest": {"id": 7}}}]
+                rows += [{"at": first + 1, "t": "schedule/next", "b": {"more": 0, "items": [{"id": 77, "kind": "reminder"}, {"id": 99, "kind": "timer"}]}}, {"at": first + 9, "t": "schedule/due", "b": {"oldest": {"id": 77}}}]
                 for lines in (rows, [{"id": "a", "events": rows}]):
                     with gzip.open(flat, "wt") as out:
                         out.writelines(json.dumps(one) + "\n" for one in lines)
