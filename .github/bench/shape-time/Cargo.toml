@@ -1,0 +1,13 @@
+[package]
+name = "shape-time"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+tract-onnx = { version = "=0.23.8", default-features = false }
+
+[profile.release]
+lto = true
+
+[workspace]

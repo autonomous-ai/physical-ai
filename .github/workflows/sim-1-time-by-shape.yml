@@ -1,0 +1,34 @@
+# A one-off timing, on this branch only. Never merged. Random weights: the time hangs on the shape.
+name: sim-1-time-by-shape
+on:
+  push:
+    branches: ['sim-1/time-by-shape']
+permissions:
+  contents: read
+jobs:
+  time:
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Front-end files, shapes, timer
+        run: |
+          set -e
+          b=.github/bench/shape-time
+          u=https://github.com/dscripka/openWakeWord/releases/download/v0.5.1
+          curl -sSfL -o /tmp/melspectrogram.onnx $u/melspectrogram.onnx
+          curl -sSfL -o /tmp/embedding_model.onnx $u/embedding_model.onnx
+          sha256sum /tmp/melspectrogram.onnx /tmp/embedding_model.onnx
+          python3 -m venv /tmp/v && /tmp/v/bin/pip -q install torch==2.8.0 onnx==1.19.0 --extra-index-url https://download.pytorch.org/whl/cpu
+          /tmp/v/bin/python $b/export.py /tmp/run3-random.onnx
+          rustup toolchain install 1.96.0 --profile minimal
+          cargo +1.96.0 build --release --manifest-path $b/Cargo.toml
+      - name: One call of each, three passes
+        run: |
+          set -e
+          t=.github/bench/shape-time/target/release/shape-time
+          lscpu | grep -E "Model name|^CPU\(s\)"
+          for k in 1 2 3; do
+            echo "-- pass $k"
+            taskset -c 1 $t /tmp/melspectrogram.onnx 1x16000 /tmp/embedding_model.onnx 1x76x32x1 models/name/name.onnx 1x16x96 models/stop/stop.onnx 1x16x96 /tmp/run3-random.onnx 1x40x198
+          done
