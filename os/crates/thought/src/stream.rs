@@ -4127,7 +4127,8 @@ impl Stream {
         let running =
             (self.running.as_ref()).filter(|one| one.acts_first && one.early.is_none())?;
         let text = running.call.came().acts?;
-        if running.asked_of.is_none() || running.rang_us.is_some() {
+        // Whoever may be in need is thought of first.
+        if running.asked_of.is_none() || running.rang_us.is_some() || running.withheld.is_some() {
             return Some(Vec::new());
         }
         let better = (running.again.iter()).rfind(|(_, _, words)| words.is_some());
@@ -4140,6 +4141,13 @@ impl Stream {
         };
         let called =
             |line: &str| (self.called.iter()).any(|(id, called)| id == line && called.open);
+        // Something they asked for, in a line that no verdict has as the lamp's yet: the whole says whose it is, behind the actions, and
+        // leaves it to the voice. Gone out here, it was done twice (Stage on #13122).
+        let not_known =
+            |action: &record::Action| (action.answers.as_deref()).is_some_and(|line| !called(line));
+        if record.actions.iter().any(not_known) {
+            return Some(Vec::new());
+        }
         let looked_for = |line: &str| self.looked_for.iter().any(|of| of == line);
         let (record, _, _) = its_own(record, None, called, looked_for, None);
         let alone = |action: &record::Action| {

@@ -13270,18 +13270,24 @@ async fn what_it_does_about_their_words_goes_out_before_the_record_is_whole() {
             "people": [{"face": {"n": 1}, "person": null}]}),
         ..awake()
     };
-    for (acts, early, late) in [
+    // Said facing it, with no name and no verdict yet.
+    let faces_it = |words: &str| called(words);
+    for (acts, by_name, early, late) in [
         (
             "- act: lean\n- light: warm {\"seconds\": 60}\n- note: today: a long day",
+            true,
             2,
             0,
         ),
         // What the voice does is taken out in the part as in the whole.
-        ("- act: lean\n- talk: ask what kept them", 1, 0),
+        ("- act: lean\n- talk: ask what kept them", true, 1, 0),
         // A move they asked for is the voice's, and work waits for the whole.
-        ("- act: lean\n- act: nod (asked)", 1, 0),
-        ("- act: lean\n- web_search: why days feel long", 0, 1),
-        ("none", 0, 0),
+        ("- act: lean\n- act: nod (asked)", true, 1, 0),
+        ("- act: lean\n- web_search: why days feel long", true, 0, 1),
+        ("none", true, 0, 0),
+        ("- act: lean\n- light: warm {\"seconds\": 60}", false, 2, 0),
+        // Not known yet whose line it is: a move they asked for is the voice's once it is, and the others keep their places.
+        ("- act: lean\n- act: nod (asked)", false, 0, 1),
     ] {
         let first = format!("actions:\n{acts}\n");
         let first = first.replace("actions:\nnone", "actions: none");
@@ -13308,7 +13314,10 @@ async fn what_it_does_about_their_words_goes_out_before_the_record_is_whole() {
         tokio::time::sleep(Duration::from_millis(20)).await;
         let line = Fresh {
             frames: vec![frame(4_050_000)],
-            ..to_it("it was a long day")
+            ..match by_name {
+                true => to_it("it was a long day"),
+                false => faces_it("it was a long day"),
+            }
         };
         outs.extend(stream.poll(4_100_000, &view, line));
         for n in 0..30 {
