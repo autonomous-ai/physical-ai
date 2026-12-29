@@ -160,7 +160,7 @@ These are taken over as they are, with their code:
 | The service, the model, the voice and the speed | as in the voice's own settings on the lamp; the second model and the voice on the lamp (`pai-phonon`) when the first can't be reached |
 | What is asked | one request a sentence, cut at the same places, with the act's own words in brackets (`[whispers]`), and the feeling that lasts (0.337) |
 | The sound | 24 kHz, one channel, 16 bits, twice as loud as it comes, clipped at full scale (`GAIN` in `net/tts.rs`) |
-| Where a reply begins | the same amount of sound in hand first (`--playout-start-ms 350`) |
+| Where a reply begins | the same amount of sound in hand first (`--playout-start-ms 350`); a first sentence that is all there, or words whose writer says that they are whole for now, at once, however short |
 
 **How it is proved, without ears:** the same words go through the old and the new program, with a stand-in service that
 answers with kept sound. The requests must be the same byte for byte, and so must the samples that reach the speaker.

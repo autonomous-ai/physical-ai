@@ -438,3 +438,45 @@ fn a_ring_is_not_said_once_more() {
     let count = |of: i16| heard.iter().filter(|v| **v == of).count();
     assert_eq!((count(1), count(2), count(3)), (4_800, 7_200, 4_800));
 }
+
+/// Answers whose first part has less sound than it begins with, and the next is long in coming. "Sure." is said meanwhile, as a person
+/// does, and "Done" once its writer says that it is whole for now, before its sound is there or behind it. The first four words of a
+/// sentence wait: said alone they'd stand still in the middle of it (Sounds on #13165, 29 December).
+#[test]
+fn a_short_first_sentence_waits_for_none_that_follows_and_a_few_words_do() {
+    let whole = |n| TalkPiece {
+        whole_so_far: true,
+        ..piece(n, "", None)
+    };
+    for (words, said_whole, at_once) in [
+        ("Sure. ", None, true),
+        ("A b c d ", None, false),
+        ("Done", Some(false), true),
+        ("A b c d ", Some(true), true),
+    ] {
+        let mut scene = Scene::new();
+        assert!(letters(words) * LONG < crate::way::LEAD);
+        scene.talk.take(piece(1, words, None)).unwrap();
+        if said_whole == Some(true) {
+            scene.sound();
+            (0..100).for_each(|_| scene.step());
+            assert!(scene.heard().is_empty(), "{words}: nobody said so yet");
+        }
+        let mut next = 2;
+        if said_whole.is_some() {
+            scene.talk.take(whole(2)).unwrap();
+            next = 3;
+        }
+        scene.sound();
+        (0..100).for_each(|_| scene.step());
+        let case = format!("{words}, {said_whole:?}");
+        assert_eq!(!scene.heard().is_empty(), at_once, "{case}");
+        scene
+            .talk
+            .take(piece(next, " Then all the rest.", WHOLE))
+            .unwrap();
+        scene.sound();
+        scene.end();
+        assert_eq!(scene.heard(), [1, 2], "{case}: all of it, once");
+    }
+}

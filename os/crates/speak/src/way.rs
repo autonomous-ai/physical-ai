@@ -17,7 +17,8 @@ pub const BLOCK: usize = 20 * A_MS;
 /// makes no gap in a word.
 pub const AHEAD: u64 = (8 * BLOCK) as u64;
 /// What is in hand before the first of it goes: 350 ms, as the old voice has it
-/// (`--playout-start-ms`), so that a slow service doesn't break the first word.
+/// (`--playout-start-ms`), so that a slow service doesn't break the first word. A first sentence that is over goes
+/// at once, however short.
 pub const LEAD: usize = 350 * A_MS;
 
 /// One message for `speaker/play`.
@@ -47,6 +48,8 @@ pub struct Way {
     /// Up to here it goes on at once, a full block or not: a part of the words ends there, and the next
     /// may be long in coming.
     at_once: u64,
+    /// What it begins with is all there: it waits for no more in hand.
+    sentence: bool,
     /// Nothing more comes.
     whole: bool,
     /// `pai-sound` was handed the `last`.
@@ -70,6 +73,7 @@ impl Way {
             before: None,
             heard: 0,
             at_once: 0,
+            sentence: false,
             whole: false,
             last_sent: false,
             dropped: false,
@@ -89,6 +93,13 @@ impl Way {
     /// A sentence ends here: none of it waits for what follows.
     pub fn pause(&mut self) {
         self.at_once = self.sent + self.hand.len() as u64;
+    }
+
+    /// What ends here is said whole, a sentence or words that are whole for now, and not the first few words of a sentence: it begins
+    /// at once, however short, and waits for none that follows. A few words would, too, and then stand still in the middle of what
+    /// they say.
+    pub fn sentence(&mut self) {
+        self.sentence = true;
     }
 
     /// Of what isn't handed over yet, what lies past sample `end` isn't played. What comes next follows there.
@@ -198,7 +209,7 @@ impl Way {
     }
 
     fn next(&self) -> Option<Block> {
-        let begins = self.sent == 0;
+        let begins = self.sent == 0 && !self.sentence;
         if begins && !self.whole && self.hand.len() < LEAD {
             return None;
         }

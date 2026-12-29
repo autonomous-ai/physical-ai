@@ -58,6 +58,8 @@ struct Part {
     tried: u64,
     /// All of it did.
     over: bool,
+    /// Its writer said that the words are whole for now with it, though no sentence ends there.
+    whole: bool,
     /// Where it lies was told: not, as it began, or with its end.
     told: Told,
 }
@@ -199,11 +201,17 @@ impl Talk {
             self.part(words);
         }
         // Whole for now, though no sentence ended: what it held for more is said, and more may follow.
-        if piece.whole_so_far
-            && piece.ended.is_none()
-            && let Some(rest) = self.cut.rest()
-        {
-            self.part(rest);
+        if piece.whole_so_far && piece.ended.is_none() {
+            if let Some(rest) = self.cut.rest() {
+                self.part(rest);
+            }
+            if let Some(last) = self.parts.last_mut() {
+                last.whole = true;
+            }
+            // Its sound may be here already, too short to begin by itself until now.
+            if !self.parts.is_empty() && self.sounds == self.parts.len() {
+                self.way.sentence();
+            }
         }
         if let Some(ended) = piece.ended {
             let whole = ended == AnswerEnd::Whole;
@@ -386,6 +394,9 @@ impl Talk {
             }
             self.sounds += 1;
             self.way.pause();
+            if part.whole || part.words.trim_end().ends_with(Cut::sentence_end) {
+                self.way.sentence();
+            }
         }
         if self.written.is_some() {
             self.way.whole();
