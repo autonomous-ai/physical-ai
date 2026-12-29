@@ -4519,3 +4519,41 @@ fn a_call_nobody_could_read_keeps_a_name_heard_just_behind_its_last_sound() {
         .collect();
     assert_eq!(of_the_first, [false]);
 }
+
+/// With the internet gone nobody can read a line, so its words can never bear out a name nearly heard as a greeting's would ([`NEAR_SCORE`]):
+/// the sound is all there is. On Alex on 29 Dec (E25, first/wednesday-30-f) a question after "Hey Lamp" during a cut scored 0.884 and was "not
+/// called", so the trouble line ("I can't reach the internet") came only to a later bare "Hey Lamp". A line read as having no word is no call.
+#[test]
+fn a_near_name_in_a_line_nobody_could_read_calls() {
+    let over = |words_unknown: bool| HearingLine {
+        words_unknown,
+        sound: Some(HeardSound {
+            for_ms: 2_300,
+            over_room_db: None,
+            heard_by: None,
+            early: false,
+            voice: None,
+            finished: None,
+        }),
+        ..no_words("l-1", 100 * S)
+    };
+    for (score, words_unknown, called) in [
+        (0.884, true, true),
+        (0.95, true, true),
+        (0.79, true, false),
+        (0.884, false, false),
+    ] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        // The name 0.5 s into a line of 2.3 s, under the bar: nothing is settled while it is open.
+        call.heard(score, 100 * S + 500 * MS, 0);
+        if score < LEAST_SCORE {
+            assert!(take(&mut call, 101 * S).is_empty(), "{score}");
+        }
+        call.turn("l-1", TurnState::Ended, 102 * S + 300 * MS);
+        call.words(&over(words_unknown), 102 * S + 350 * MS);
+        let settled = settled_of(&mut call, 102 * S + 350 * MS);
+        let why = called.then_some(CalledWhy::Name);
+        assert_eq!(settled.called.why, why, "{score} {words_unknown}");
+    }
+}

@@ -1963,7 +1963,7 @@ impl Call {
     }
 
     /// The best hearing of the name in `line`'s window, when it was under the
-    /// bar ([`LEAST_SCORE`]): only the line's words can make that a call.
+    /// bar ([`LEAST_SCORE`]): only the line's words can make that a call, or their being unreadable.
     pub fn nearly_named(&self, line: &str) -> Option<f32> {
         let line = self.lines.iter().find(|known| known.id == line)?;
         self.best_hearing(line)
@@ -2152,12 +2152,16 @@ impl Call {
     ///
     /// Asleep the ears tell no word of a line in which its name isn't written, and say by its turn that it had some. Only one without any
     /// is "Lamp?", which its sound calls by itself.
+    ///
+    /// A name nearly heard calls with a greeting nearly written, or where nobody could read the line: with the internet gone no word can ever
+    /// bear it out, and a question after "Hey Lamp" at 0.884 went unanswered (E25 on Alex, 29 Dec).
     fn is_named(&self, line: &Line) -> bool {
         let withheld = line.asleep && line.wordless && !line.unread && !line.no_word;
         !(line.opening.mention || withheld)
             && (line.opening.names
                 || self.best_hearing(line).is_some_and(|(_, score)| {
-                    score >= LEAST_SCORE || line.opening.nearly && score >= NEAR_SCORE
+                    score >= LEAST_SCORE
+                        || (line.opening.nearly || line.unread) && score >= NEAR_SCORE
                 }))
     }
 
