@@ -6393,8 +6393,8 @@ def scene_made_timers(messages, report, args, requests, on_the_second=False):
         in_part = bool(told) and alone(told[0], name) and really_said(messages, told[0]).lower().strip(" .") != name
         if in_part:
             wrong.append("only a part of its name was heard")
-        elif told and on_the_second and any(not its_end_is_told(messages, m) for m in told):
-            wrong.append("the end of its words isn't in the record: no time")
+        elif told and on_the_second and any(not its_time_is_told(messages, m) for m in told):
+            wrong.append("when its words began or ended isn't in the record: no time")
         elif told:
             begun = began_us(messages, told[0])
             pause = next((end for start, end in spans if start <= due_us < end), due_us)
@@ -6503,16 +6503,25 @@ def scene_made_timers_prompt(messages, report, args, requests):
         report.say("INFO", "told-behind", f"right behind another timer: longest {max(behind):.2f} s after its end, {len(behind)} of them")
 
 
-def its_end_is_told(messages, line):
-    """Whether the end of a `voice/line` that was asked for is told, with how long it took: without it nobody knows when its words began."""
-    return line.payload.get("ask") is None or any(m.payload.get("id") == line.payload["ask"] and m.payload.get("status") in ("done", "stopped") and m.payload.get("took_ms") is not None
-                                                  for m in on(messages, "act/progress"))
+def told_of(messages, line, *states):
+    """What `act/progress` first told of a `voice/line`'s own ask in one of these states."""
+    ask = line.payload.get("ask")
+    return next((m for m in on(messages, "act/progress") if ask is not None and m.payload.get("id") == ask and m.payload.get("status") in states), None)
+
+
+def its_time_is_told(messages, line):
+    """Whether the voice said when it began the words of a `voice/line` that was asked for, and when they were over: without both nobody knows how
+    long somebody waited."""
+    return line.payload.get("ask") is None or None not in (told_of(messages, line, "started"), told_of(messages, line, "done", "stopped"))
 
 
 def began_us(messages, line):
-    """When the voice began the words of a `voice/line`, which comes as they end: its end tells how long they took."""
-    end = next((m for m in on(messages, "act/progress") if m.payload.get("id") == line.payload.get("ask") and m.payload.get("status") in ("done", "stopped")), None)
-    return line.at_us if line.payload.get("ask") is None or end is None else min(line.at_us, end.payload["at_us"] - (end.payload.get("took_ms") or 0) * 1000)
+    """When the voice began the words of a `voice/line`, which comes as they end. The voice says so itself; its end tells only how long ago they were
+    *asked for* (`took_ms`), so what they waited in the voice went unseen (Mirror PM on #13080, 29 Dec). By that where no start is told."""
+    began, end = told_of(messages, line, "started"), told_of(messages, line, "done", "stopped")
+    if began is not None and began.payload.get("at_us") is not None:
+        return min(line.at_us, began.payload["at_us"])
+    return line.at_us if end is None else min(line.at_us, end.payload["at_us"] - (end.payload.get("took_ms") or 0) * 1000)
 
 
 def really_said(messages, line):
