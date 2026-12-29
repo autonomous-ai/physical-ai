@@ -25,6 +25,13 @@ model) listens to the virtual card. It knows the ten digits, never the pair.
 The grammar allows one digit so the reader can report an incomplete answer.
 Only two matching digits in order pass.
 
+For a manual negative control the updater may append `--wrong` after
+`ATTEMPT`. This still runs the real question, reply, playback and reader.
+For a decoded pair it replaces the first digit at comparison time with a
+digit different from the one asked for. A completed read gives `answer mismatch`
+and exit 2. A failed reader still gives `verification failed`. This run can
+incur the same charges as an ordinary question.
+
 The updater must check the current build and attempt against a fresh
 `/result/verdict` from this guest. Each line starts with `BUILD ATTEMPT`.
 
