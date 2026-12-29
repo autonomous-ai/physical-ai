@@ -48,6 +48,8 @@ pub struct Way {
     /// Up to here it goes on at once, a full block or not: a part of the words ends there, and the next
     /// may be long in coming.
     at_once: u64,
+    /// Its first sentence is all there: it waits for no more in hand.
+    sentence: bool,
     /// Nothing more comes.
     whole: bool,
     /// `pai-sound` was handed the `last`.
@@ -71,6 +73,7 @@ impl Way {
             before: None,
             heard: 0,
             at_once: 0,
+            sentence: false,
             whole: false,
             last_sent: false,
             dropped: false,
@@ -90,6 +93,12 @@ impl Way {
     /// A sentence ends here: none of it waits for what follows.
     pub fn pause(&mut self) {
         self.at_once = self.sent + self.hand.len() as u64;
+    }
+
+    /// What ends here is a whole sentence, not the first few words of one: it begins at once, however short, and waits for none that
+    /// follows. A few words would, too, and then stand still in the middle of what they say.
+    pub fn sentence(&mut self) {
+        self.sentence = true;
     }
 
     /// Of what isn't handed over yet, what lies past sample `end` isn't played. What comes next follows there.
@@ -199,8 +208,7 @@ impl Way {
     }
 
     fn next(&self) -> Option<Block> {
-        // A sentence that is all there waits for none that follows, also where it is the first and shorter than that.
-        let begins = self.sent == 0 && self.at_once == 0;
+        let begins = self.sent == 0 && !self.sentence;
         if begins && !self.whole && self.hand.len() < LEAD {
             return None;
         }

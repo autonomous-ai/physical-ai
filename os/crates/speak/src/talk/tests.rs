@@ -438,3 +438,24 @@ fn a_ring_is_not_said_once_more() {
     let count = |of: i16| heard.iter().filter(|v| **v == of).count();
     assert_eq!((count(1), count(2), count(3)), (4_800, 7_200, 4_800));
 }
+
+/// Two answers whose first part has less sound than it begins with, and the next is long in coming. "Sure." is said meanwhile, as a
+/// person does. The first four words of a sentence wait: said alone they'd stand still in the middle of it (Sounds on #13165, 29 Dec).
+#[test]
+fn a_short_first_sentence_waits_for_none_that_follows_and_a_few_words_do() {
+    for (words, at_once) in [("Sure. ", true), ("A b c d ", false)] {
+        let mut scene = Scene::new();
+        scene.talk.take(piece(1, words, None)).unwrap();
+        scene.sound();
+        assert!(letters(words) * LONG < crate::way::LEAD);
+        (0..100).for_each(|_| scene.step());
+        assert_eq!(!scene.heard().is_empty(), at_once, "{words}");
+        scene
+            .talk
+            .take(piece(2, "Then all the rest.", WHOLE))
+            .unwrap();
+        scene.sound();
+        scene.end();
+        assert_eq!(scene.heard(), [1, 2], "{words}: all of it, once");
+    }
+}

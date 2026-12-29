@@ -386,6 +386,9 @@ impl Talk {
             }
             self.sounds += 1;
             self.way.pause();
+            if part.words.trim_end().ends_with(Cut::sentence_end) {
+                self.way.sentence();
+            }
         }
         if self.written.is_some() {
             self.way.whole();
