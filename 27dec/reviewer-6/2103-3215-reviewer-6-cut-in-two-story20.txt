@@ -1,0 +1,26 @@
+59 lines, 13 with another within 4 s behind them; ended by a "done" behind at least one "not yet": 1
+
+| what ended the first half | lines | cut in two | of them for the lamp | sounded finished, 50 and more |
+|---|---:|---:|---:|---:|
+| the first look | 23 | 4 | 2 | 0 |
+| a later look, as told | 10 | 1 | 1 | 0 |
+| a later look, afresh | 3 | 0 | 0 | 0 |
+| a later look, not told apart | 0 | 0 | 0 | 0 |
+| said for somebody else | 17 | 7 | 0 | 0 |
+| no word of the judge's | 6 | 1 | 0 | 0 |
+
+| over at | the next begins behind its last word | what ended it | "not yet" before | by the sound | for the lamp |
+|---|---:|---|---:|---:|---|
+| 19:44:15 | 3.2 s | the first look | 0 | - | yes |
+| 19:44:24 | 3.9 s | a later look, as told | 1 | - | yes |
+| 19:45:04 | 3.7 s | said for somebody else | 1 | - | no |
+| 19:45:35 | 3.1 s | the first look | 0 | - | yes |
+| 19:45:46 | 3.8 s | the first look | 0 | - | no |
+| 19:46:29 | 3.5 s | no word of the judge's | 0 | - | no |
+| 19:48:48 | 3.6 s | said for somebody else | 1 | - | no |
+| 19:50:25 | 3.9 s | said for somebody else | 1 | - | no |
+| 19:53:08 | 3.7 s | said for somebody else | 1 | - | no |
+| 19:53:39 | 3.7 s | the first look | 0 | - | no |
+| 19:54:28 | 3.7 s | said for somebody else | 1 | - | no |
+| 19:54:57 | 3.8 s | said for somebody else | 2 | - | no |
+| 19:55:28 | 3.9 s | said for somebody else | 2 | - | no |

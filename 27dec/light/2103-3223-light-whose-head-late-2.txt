@@ -1,0 +1,21 @@
+| what it was for | moves | an hour | size, the middle | |
+|---|---:|---:|---:|---|
+| somebody spoke to somebody else | 37 | 15 | 8 cm | nobody would miss it |
+| asked for without a line: no reason found | 13 | 5 | 11 cm | shown apart |
+| the same face moved, and no talk is open | 12 | 5 | 9 cm | nobody would miss it |
+| nobody told: stood up | 10 | 4 | 12 cm | shown apart |
+| another face in the focus, no talk: none | 8 | 3 | 8 cm | shown apart |
+| nobody told: on its way into its seat | 7 | 3 | 8 cm | shown apart |
+| nobody told: followed a thing | 4 | 2 | 13 cm | shown apart |
+| another face in the focus, no talk: heard | 3 | 1 | 6 cm | shown apart |
+| another face in the focus, no talk: facing | 3 | 1 | 8 cm | shown apart |
+| nobody told: sat in its seat | 2 | 1 | 8 cm | shown apart |
+| a sound like its name, and no call | 2 | 1 | 8 cm | nobody would miss it |
+| somebody spoke to it | 2 | 1 | 9 cm | missed |
+| nobody told: folded | 1 | 0 | 13 cm | shown apart |
+| asked for without a line: speaking | 1 | 0 | 8 cm | shown apart |
+| another face in the focus, no talk: called | 1 | 0 | 5 cm | shown apart |
+| whom it talks with, who moved | 1 | 0 | 8 cm | missed |
+
+- in 2.40 h 107 moves, 45 an hour: nobody would miss it 51, 21 an hour · missed 3, 1 an hour · shown apart 53, 22 an hour
+- nobody would miss at least half: **missed**
