@@ -53,7 +53,8 @@ def shared(one, other):
     return both / max(area(one) + area(other) - both, 1e-9)
 
 
-def count(rows):
+def count(rows, lost=None):
+    """`lost`: a list that gets each near face not kept, for `where_lost.py`: (what became of it, how the head was, its number, when it was last seen, when the new one came or none, the window's end)."""
     joints = [(at, turn) for at, topic, body in rows if topic == ot.JOINTS and (turn := ot.base_of(body)) is not None]
     looks = [(at, {one["id"]: one for one in body.get("faces") or [] if one.get("id")}) for at, topic, body in rows if topic == FACES]
     aims = [(at, aim) for at, topic, body in rows if topic == ot.JOINTS and (aim := aim_of(body)) is not None]
@@ -150,6 +151,9 @@ def count(rows):
                 pairs += [(one["id"], face) for face, it in later.items() if face not in theirs and came[face] > seen and abs((it["xmin"] + it["xmax"]) / 2 - where) <= one["xmax"] - one["xmin"]]
         for face, seen in gone:
             new = [other for old, other in pairs if old == face]
+            if lost is not None:
+                sure = len(new) == 1 and sum(other == new[0] for _, other in pairs) == 1
+                lost.append((WHAT[3] if not new else WHAT[1] if sure else WHAT[2], how, face, seen, came[new[0]] if sure else None, until))
             if not new:
                 did[WHAT[3], how] += 1
             elif len(new) > 1 or sum(other == new[0] for _, other in pairs) > 1:
