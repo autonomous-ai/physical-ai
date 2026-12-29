@@ -1,0 +1,33 @@
+19 of 23 calls woke it; 1 came to a lamp that was awake
+lost by the gate itself: 0; before it or behind it: 4
+
+how it ended: woke 19 · not its name 4
+by voice, lost: Moira 3 · Karen 1
+by kind, lost: asleep, half a second 2 · asleep, one breath 1 · asleep, a second and a half 1
+
+| call | voice | kind | sound | opened after, ms | open for, ms | lines | words | "lamp" | judged after, ms | awake behind the last word, ms | end |
+|---|---|---|---:|---:|---:|---:|---|---|---:|---:|---|
+| asleep-moira-01 | Moira | asleep, one breath | 0.85 | 1288 | 2931 | 1 | yes | no | 2900 | 1624 | woke |
+| asleep-karen-01 | Karen | asleep, one breath | 0.60 | 484 | 1965 | 1 | yes | no | 1924 | 762 | woke |
+| asleep-daniel-01 | Daniel | asleep, one breath | 0.99 | 1376 | 1460 | 1 | yes | no | 1432 | 1181 | woke |
+| asleep-moira-02 | Moira | asleep, one breath | 0.97 | 1300 | 2370 | 1 | yes | no | 2357 | - | not its name |
+| asleep-karen-02 | Karen | asleep, one breath | 0.83 | 405 | 2049 | 1 | yes | yes | 2018 | 800 | woke |
+| asleep-daniel-02 | Daniel | asleep, half a second | 0.99 | 1211 | 2700 | 1 | yes | no | 2668 | 599 | woke |
+| asleep-moira-03 | Moira | asleep, half a second | 0.89 | 808 | 827 | 1 | yes | no | 822 | - | not its name |
+| asleep-karen-03 | Karen | asleep, half a second | 0.95 | 403 | 762 | 1 | yes | no | 753 | - | not its name |
+| asleep-daniel-03 | Daniel | asleep, a second and a half | 1.00 | 1374 | 515 | 4 | yes | yes | 494 | -2536 | woke |
+| asleep-moira-04 | Moira | asleep, a second and a half | 0.89 | 1363 | 692 | 1 | yes | no | 684 | - | not its name |
+| asleep-karen-04 | Karen | asleep, a second and a half | 0.94 | 652 | 4935 | 2 | yes | no | 4900 | -1267 | woke |
+| asleep-daniel-04 | Daniel | asleep, one breath | 0.99 | 1373 | 1213 | 1 | yes | no | 1185 | 792 | woke |
+| asleep-moira-05 | Moira | asleep, one breath | 1.00 | 1301 | 1398 | 1 | yes | no | 1362 | 746 | woke |
+| asleep-karen-05 | Karen | asleep, one breath | 0.93 | - | - | 1 | yes | yes | - | -2665 | awake before |
+| asleep-daniel-05 | Daniel | asleep, one breath | 1.00 | 1379 | 1331 | 2 | yes | no | 1309 | 665 | woke |
+| asleep-moira-06 | Moira | asleep, one breath | 0.83 | 1140 | 1546 | 2 | yes | no | 1512 | 757 | woke |
+| asleep-karen-06 | Karen | asleep, half a second | 0.84 | 641 | 2957 | 3 | yes | yes | 2937 | 911 | woke |
+| asleep-daniel-06 | Daniel | asleep, half a second | 0.98 | 1289 | 2898 | 1 | yes | yes | 2876 | 562 | woke |
+| asleep-moira-07 | Moira | asleep, half a second | 0.93 | 1364 | 786 | 3 | yes | no | 763 | -1535 | woke |
+| asleep-karen-07 | Karen | asleep, a second and a half | 0.88 | 414 | 1568 | 2 | yes | yes | 1536 | -5495 | woke |
+| asleep-daniel-07 | Daniel | asleep, a second and a half | 1.00 | 2413 | 594 | 2 | yes | yes | 563 | -5532 | woke |
+| asleep-moira-08 | Moira | asleep, a second and a half | 0.99 | 1297 | 4443 | 4 | yes | no | 4425 | -183 | woke |
+| asleep-karen-08 | Karen | asleep, one breath | 0.92 | 743 | 2434 | 1 | yes | no | 2397 | 1159 | woke |
+| asleep-daniel-08 | Daniel | asleep, one breath | 0.96 | 651 | 2153 | 1 | yes | no | 2119 | 540 | woke |
