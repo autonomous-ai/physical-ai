@@ -7,13 +7,16 @@
 Team tc69 on a real lamp, 29 December (#13038 8173981198): "for the rest of today" kinds of asks called no `turn_skills`, and the next scene ran; "not today for ..." went at once. By reading, one cause: `turn_skills` begins
 "Turn a skill below off or on when asked to stop or start what you do on your own" (`acts.rs`), and acting something out or a light scene is done when somebody asks, not on its own.
 
-- `today`  that sentence
-- `asked`  "Turn a skill below off or on when they want no more of it or want it back, whether you do it on your own or when asked."
+**Counted at 11:50 on a text of `turn_skills` from before 21:33 on 28 December (`072d7fb5b7`): it isn't that.** 12 of 40 right with it, 13 with "whether you do it on your own or when asked". But "today" became "for good" in most calls. And the text on the lamp has one thing more, which
+that count hadn't: `to` says "off_until_tomorrow for \"not today\"". So the two words that went are the two that stand there.
+
+- `today`  the text on the lamp, `to` as it stands since then
+- `time`   `to` says what each is for, whatever the words: "off_until_tomorrow: for today only, however they say it. off: for good. Left out to see how it stands"
 
 Fourteen ways to want no more of it today, half of things done when asked and half of what it does by itself; six for good; twenty that want nothing turned: enough for this once, something else over for today, or a
 question. Before each stands what the lamp had just done.
-Bars, fixed before any call, of 40 and 40. `today` turns the right skill the right way in at most 32, else our Qwen doesn't show it and nothing is built. `asked` does in 36, and turns something in at most 2 of the others
-and in at most one more than today."""
+Bars, fixed before any call, of 40 and 40. `today` turns the right skill the right way in at most 32, else our Qwen doesn't show it and nothing is built. `time` does in 36, and turns something in at most 2 of the others
+and in at most one more than today. And of the 28 that are for today, at most 2 are turned off for good ("right skill, other time"): that is worse than nothing turned."""
 import argparse
 import concurrent.futures
 import copy
@@ -22,8 +25,8 @@ import json
 import count
 import short
 
-FROM = "Turn a skill below off or on when asked to stop or start what you do on your own, "
-FORMS = {"today": FROM, "asked": "Turn a skill below off or on when they want no more of it or want it back, whether you do it on your own or when asked, "}
+ON_THE_LAMP = 'off_until_tomorrow for "not today"; left out to see how it stands'
+FORMS = {"today": ON_THE_LAMP, "time": "off_until_tomorrow: for today only, however they say it. off: for good. Left out to see how it stands"}
 ACTED, SCENE, POINT = ("Be a sleepy cat.", "[act stretch] Mrrow... five more minutes."), ("Movie light, please.", "There, movie light."), ("Point your light at my book.", "Right on your book.")
 SIP, SITS, STRETCH, AIR = ("Morning!", "Morning! How about a sip of water?"), ("I'm nearly done here.", "You've sunk down a bit. Sit up?"), ("One more mail.", "You've sat a long while. A little stretch?"), ("Hm.", "Two hours at the desk. Stand up for a minute?")
 DAY, EVER = "off_until_tomorrow", "off"
@@ -49,8 +52,8 @@ def main():
     for form, words in FORMS.items():
         tools[form] = copy.deepcopy(ask["tools"])
         its = next(tool["function"] for tool in tools[form] if tool["function"]["name"] == "turn_skills")
-        assert its["description"].startswith(FROM), its["description"][:120]
-        its["description"] = words + its["description"].removeprefix(FROM)
+        assert "left out to see how it stands" in its["parameters"]["properties"]["to"]["description"]
+        its["parameters"]["properties"]["to"]["description"] = words
     names = set(its["parameters"]["properties"]["skills"]["items"]["enum"])
 
     def play(row, model=None):
@@ -72,8 +75,8 @@ def main():
         assert (len(WANTS), len(LEAVES)) == (20, 20) and all(skills <= names for _, _, skills, _ in WANTS), names
         call = lambda skill, to: lambda *_: ("", [("turn_skills", {"skills": [skill], "to": to})])
         assert play(("today", WANTS[0]), call("act-it-out", DAY))[0] == "right" and play(("today", WANTS[0]), call("act-it-out", EVER))[0] == "right skill, other time"
-        assert play(("today", WANTS[0]), lambda *_: ("Okay, no more today.", []))[0] == "only says" and play(("asked", (*LEAVES[0], None, None)), call("act-it-out", DAY))[0] == "turns something"
-        return print(len(cases) * args.rounds * len(FORMS), "answers;", FORMS["asked"])
+        assert play(("today", WANTS[0]), lambda *_: ("Okay, no more today.", []))[0] == "only says" and play(("time", (*LEAVES[0], None, None)), call("act-it-out", DAY))[0] == "turns something"
+        return print(len(cases) * args.rounds * len(FORMS), "answers;", FORMS["time"])
     todo = [(form, kind, case) for _ in range(args.rounds) for kind, case in cases for form in FORMS]
     rows, out = {}, open(args.out, "w") if args.out else None
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
@@ -84,6 +87,7 @@ def main():
                 print(f"{form} {kind:6} {word:23} {case[1]} | {said[:110]!r} | {calls or ''}", flush=True)
             if out:
                 out.write(json.dumps({"form": form, "kind": kind, "line": case[1], "word": word, "said": said, "calls": calls}, ensure_ascii=False) + "\n")
+    # "Today" taken for good is worse than nothing turned: told by itself.
     for (kind, form), its in sorted(rows.items()):
         print(f"{kind:6} {form}: " + ", ".join(f"{word} {many}" for word, many in sorted(its.items(), key=lambda one: -one[1])) + f" · of {sum(its.values())}")
 
