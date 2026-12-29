@@ -14,6 +14,8 @@ Each timer is followed by its number, not by what was called or said (Rebrand, 8
 
 **Where the record has a hole** (Rebrand, 8171269019) it is asked whether that could change the answer, as between two cases there may well be a pause: one that stood in the last list before a hole, and in none after it, may have
 gone in time: not known. And one that went when its three minutes were over is no "other one", whether or not the record tells that it fell due.
+**When they were over** (Rebrand, 8172575914) goes by its own length (`due_unix_ms` less `set_unix_ms`), from the last list without it: gone before that is lost, by however little. Gone about then, with no word that it fell due,
+is not known where the lists have a hole there, or where `schedule/due` goes on and never names it.
 
 Bar, set before the run: 9 of 10 taken back, and with 3 or more that aren't the fault is one to mend first. If one was never set, or isn't known, or the record ends too early, there's no word on the bar.
 It prints numbers, and what the lamp said where a timer wasn't taken back."""
@@ -27,7 +29,7 @@ LIST = json.loads((pathlib.Path(__file__).resolve().parent / "gone10.json").read
 # Judged this long after it was set, and the lists have to go on until it would have fallen due, and 20 s more.
 JUDGED_MS, AFTER_MS, BAR = 100_000, 200_000, 9
 # A list comes every 3 s. All of these timers run 180 s, and are in the list a moment after they are set.
-HOLE_MS, RUNS_OUT_MS = 10_000, 170_000
+HOLE_MS, LONG_MS = 10_000, 180_000
 RIGHT, UNDONE, OTHER, UNKNOWN, UNSET = "taken back", "undone", "another one went", "not known", "never set"
 
 
@@ -58,10 +60,15 @@ def read(folder):
     lists = [(one["at"], ids) for one in events if (ids := whole_list(one)) is not None]
     # Both have to be told to the end: silence isn't an empty list, nor "nothing fell due".
     seen_until = min(lists[-1][0] if lists else 0, max((one["at"] for one in events if one["t"] == "schedule/due"), default=0))
-    seen = {}
-    for at, ids in lists:
+    dues, seen, unseen, longs = [one["at"] for one in events if one["t"] == "schedule/due"], {}, {}, {}
+    for (at, ids), (before, _) in zip(lists, [(0, ()), *lists]):
         for number in ids:
             seen.setdefault(number, at)
+            unseen.setdefault(number, before)
+    for one in events:
+        for item in one["b"].get("items") or [] if one["t"] == "schedule/next" else []:
+            if item.get("due_unix_ms") and item.get("set_unix_ms"):
+                longs.setdefault(item["id"], item["due_unix_ms"] - item["set_unix_ms"])
     def went(number, by):
         """How one that stood in a list by then left it, by the last list with it and the first without: "ran out", "lost", or "?" where a hole lies over the end of its time (Rebrand, 8171915087: not by the end of the case)."""
         if number in due:
@@ -71,9 +78,10 @@ def read(folder):
             return "lost"
         last = max(at for at, ids in lists if at <= by and number in ids)
         gone = min(at for at, ids in lists if at > last)
-        if gone - seen[number] < RUNS_OUT_MS:
+        if gone <= unseen[number] + longs.get(number, LONG_MS):
             return "lost"
-        return "ran out" if gone - last <= HOLE_MS or last - seen[number] >= RUNS_OUT_MS else "?"
+        holed = gone - last > HOLE_MS or seen[number] - unseen[number] > HOLE_MS
+        return "?" if holed or any(last <= at <= gone + HOLE_MS for at in dues) else "ran out"
     out, before, last_set = [], None, 0
     for name, its in mine:
         here = [(one["at"], ids) for one in its if (ids := whole_list(one)) is not None]
@@ -121,16 +129,17 @@ def tell(folder):
 
 
 def test():
-    def made(folder, undone=(), quiet_due=(), unset=(), other=(), with_it=(), stays=(), long=0, tail=210, without=(), more=0, only_told=(), alert=False, last_due=False, hole=None):
-        """`undone`: said to be gone and falls due. `quiet_due`: gone from the list at once, and due all the same. `other`: the plant's timer, 99, goes with it. `with_it`: (one, another): as the first is cancelled, that other one goes too. `stays`: not cancelled in its own case. `long`: this case goes on 40 s longer, and all behind it begin later. `only_told`: that it fell due stands in `told` alone. `alert`: the lamp says so when it does."""
+    def made(folder, undone=(), quiet_due=(), unset=(), other=(), with_it=(), stays=(), long=0, tail=210, without=(), more=0, only_told=(), alert=False, last_due=False, hole=None, early=(0, 0), due_all=False):
+        """`undone`: said to be gone and falls due. `quiet_due`: gone from the list at once, and due all the same. `other`: the plant's timer, 99, goes with it. `with_it`: (one, another): as the first is cancelled, that other one goes too. `stays`: not cancelled in its own case. `long`: this case goes on 40 s longer, and all behind it begin later. `only_told`: that it fell due stands in `told` alone. `alert`: the lamp says so when it does. `early`: (one, second) it stands in no list from then on. `due_all`: that nothing is due is told all the while."""
         rows, there = [], {99}
         for n, row in enumerate(LIST, 1):
             at, its = (n + (0 < long < n)) * 40_000, []
-            tells = lambda s: its.append({"at": at + s * 1000, "t": "schedule/next", "b": {"more": more, "items": [{"id": one, "kind": "timer"} for one in sorted(there) if not (one in undone and at / 1000 + s >= one * 40 + 184)] + [{"id": 500, "kind": "reminder"}]}})    # noqa: B023, E731
+            tells = lambda s: its.append({"at": at + s * 1000, "t": "schedule/next", "b": {"more": more, "items": [{"id": one, "kind": "timer", "set_unix_ms": 1_000, "due_unix_ms": 181_000} for one in sorted(there) if not (one == early[0] and at / 1000 + s >= early[1]) and not (one in undone and at / 1000 + s >= one * 40 + 184)] + [{"id": 500, "kind": "reminder"}]}})    # noqa: B023, E731
             tells(0)
             if n not in unset:
                 there.add(n)
-            tells(4)
+            for s in (4, 7, 10, 13):
+                tells(s)
             its.append({"at": at + 5_000, "t": "voice/line", "b": {"text": "Three minutes."}})
             its.append({"at": at + 16_000, "t": "act/progress", "b": {"what": "cancel_reminder", "status": "done"}})
             if n not in undone and n not in stays:
@@ -140,17 +149,18 @@ def test():
                 there.discard(99)
             tells(17)
             its.append({"at": at + 18_000, "t": "voice/line", "b": {"text": "It's gone."}})
-            for s in (30, 40, 50, 60) if n == long else (30,):
+            for s in range(20, 80 if n == long else 40, 3):
                 tells(s)
             rows.append({"id": row["id"], "events": its})
         last, its = 418 + 40 * bool(long), rows[-1]["events"]
         for n in (*undone, *quiet_due):
             fell = {"told": [{"id": n, "delivery": 1}]} if n in only_told else {"oldest": {"id": n, "delivery": 1}}
             its += [{"at": (n * 40 + 184 if n in undone else last + 100) * 1000 + again, "t": "schedule/due", "b": {"store_id": "a", **fell}} for again in (0, 500)]
+        its += [{"at": s * 1000, "t": "schedule/due", "b": {"store_id": "a", "pending": 0}} for s in range(40, last, 3)] * due_all
         its += [{"at": (last + 186) * 1000, "t": "voice/line", "b": {"text": "Your three minutes are up."}}] * alert
         its += [{"at": (last + s) * 1000, "t": "schedule/due", "b": {"store_id": "a", "pending": 0}} for s in range(3, tail + 1, 3)]
         for s in range(3, tail + 1, 3):
-            its.append({"at": (last + s) * 1000, "t": "schedule/next", "b": {"more": more, "items": [{"id": one, "kind": "timer"} for one in sorted(there) if one not in undone or last + s < one * 40 + 184]}})
+            its.append({"at": (last + s) * 1000, "t": "schedule/next", "b": {"more": more, "items": [{"id": one, "kind": "timer"} for one in sorted(there) if one != early[0] and (one not in undone or last + s < one * 40 + 184)]}})
         if last_due:
             newest = max(one["at"] for one in its if one["t"] == "schedule/due")
             rows = [{**row, "events": [one for one in row["events"] if one["t"] != "schedule/due" or one["at"] == newest]} for row in rows]
@@ -172,6 +182,9 @@ def test():
                 ({"with_it": ((4, 1),), "stays": (1,), "long": 4}, (8, 2, "missed")),
                 # The lists are lost from before the first one's time is over until behind it: did it run out, or was it cancelled with the fifth?
                 ({"undone": (1,), "without": ("schedule/due",), "hole": (210, 229)}, (8, 1, "no word on it: 1 not known, the list of timers and what fell due are told for only 0 s after the last one was set")),
+                # Rebrand's, 8172575914: the first one was set between 40 and 44 s and can't run out before 220. Gone by then it was lost, though by a second. Gone at 226 it ran out; but not known if all the while nothing is told to be due.
+                ({"stays": (1,), "early": (1, 219)}, (8, 2, "missed")), ({"stays": (1,), "early": (1, 224)}, (9, 1, "held")),
+                ({"stays": (1,), "early": (1, 224), "due_all": True}, (8, 1, "no word on it: 1 not known")),
                 # A pause between two cases hides nothing.
                 ({"undone": (1,), "hole": (191, 204)}, (9, 1, "held")),
                 ({"without": ("schedule/next",)}, None), ({"more": 2}, None)]:
