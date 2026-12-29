@@ -36,15 +36,16 @@ S.WANTED += ("act/request",)
 
 def boots(told):
     """The record cut where the lamp began anew: its clock starts from nothing there, and ids may come again (the power cut of 29 Dec, 10:04)."""
-    told, parts, last = sorted(told, key=lambda one: one[0]), [[]], None
-    for one in told:
-        at, topic, body = one
-        if topic in ("call/verdict", "act/progress") and body.get("at_us"):
-            began = at - body["at_us"] / 1000
-            if last is not None and abs(began - last) > ANEW:
-                parts.append([])
-            last = began
-        parts[-1].append(one)
+    told = sorted(told, key=lambda one: one[0])
+    began = [(n, at - body["at_us"] / 1000) for n, (at, topic, body) in enumerate(told) if topic in ("call/verdict", "act/progress") and body.get("at_us")]
+    parts, since, new = [], 0, 0
+    for k in range(1, len(began)):
+        # By the next few and not by one: a verdict that is kept is told again as it was, with the stamp of then.
+        before, behind = ([ms for _, ms in some] for some in (began[max(new, k - 5):k], began[k:k + 5]))
+        if S.middle(behind) - S.middle(before) > ANEW and began[k][1] - S.middle(before) > ANEW:
+            parts.append(told[since:began[k][0]])
+            since, new = began[k][0], k
+    parts.append(told[since:])
     return parts
 
 
@@ -136,7 +137,13 @@ def test():
         name = os.path.join(folder, "bus.jsonl")
         with open(name, "w") as file:
             file.write("\n".join(json.dumps(one) for one in rows + anew))
-        assert firsts(list(S.rows(name))) == out + out
+        assert firsts(list(S.rows(name))) == out + out and len(boots(list(S.rows(name)))) == 2
+    old = {"t": "call/verdict", "at": base + 135_000, "b": {"line": "l-1", "settled": True, "at_us": 10_500_000, "called": {"open": True}}}
+    with tempfile.TemporaryDirectory() as folder:
+        name = os.path.join(folder, "bus.jsonl")
+        with open(name, "w") as file:
+            file.write("\n".join(json.dumps(one) for one in rows + [old]))
+        assert firsts(list(S.rows(name))) == out, "a kept verdict told again is no new start"
     first = [min((round(ms) for ms in one.values() if ms is not None), default=None) for one in out]
     assert first == [900, 2_600, None, 1_500, 1_000], out
     assert show(out).startswith("not shown") and show(out[:1] * 30) == "held" and show(out[:1] * 26 + out[2:3] * 4) == "missed"
