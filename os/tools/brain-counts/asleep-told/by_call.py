@@ -11,13 +11,18 @@ A call ends in one of these; the gate is asked only for its own:
   not heard        no sound like its name, or none of 0.6: the ear for the name
   GATE kept shut   a sound of 0.6 or more, and its ears did not open
   GATE shut early  they opened, and shut again before the line said into them was judged, or with none begun
-  GATE slept on    the line was judged to be for the lamp, and it did not wake
-  no word          they opened, and no reader had a word of the line
-  no name          words were read, "lamp" not among them, and it was judged to be nobody's call
+  GATE slept on    the last settled word on the line was that it is for the lamp, and it did not wake
+                   or it was read to its end, had no word, and the sound was sure (0.9): that is "Lamp?", and wakes it
+  no word          they opened, the line was read to its end and had none, and the sound was not sure
+  not its name     it was read and had words, "lamp" not among them; a sleeping lamp's ear tells that it had some, and not which
+  lost at its end  nobody can say whether it had words: no reading of it came to its end
   its name read    "lamp" was among the words, and it was judged to be nobody's call
   awake before     the lamp was awake already as the call began: no call to a sleeping lamp"""
 import argparse, collections, json
-from asleep_told import LAMP, OPENS, rows, state
+import asleep_told
+from asleep_told import LAMP, OPENS, SURE, rows, state
+
+asleep_told.TOPICS = (*asleep_told.TOPICS, "hearing/turn")
 
 BEHIND_MS = 12_000  # the last word of a call to its end here, unless the next one begins
 GATE = "GATE"
@@ -46,16 +51,20 @@ def of_calls(cases, told):
         opened = next((at for at, now in gate if now == "opened"), None)
         woke = next((at for at, now in gate if now == "awake"), None)
         shut = next((at for at, now in gate if opened and at > opened and now == "asleep"), None)
-        lines, judged = {}, {}
+        lines, judged, ended = {}, {}, {}
         for at, topic, body in here:
             if topic == "hearing/line":
                 # A line's last message with words counts, and that there were some.
                 was = lines.setdefault(body.get("line"), {"at": at, "words": None})
                 was["words"] = body.get("words") or was["words"]
+            elif topic == "hearing/turn" and body.get("state") == "ended":
+                # Only as it ends: a yes before that is of a first word, and may still change.
+                ended[body.get("line")] = body["words"] if "words" in body else ended.get(body.get("line"))
             elif topic == "call/verdict" and body.get("line"):
                 now = judged.setdefault(body["line"], {"called": False, "settled": None})
-                now["called"] |= bool(body.get("called", {}).get("open"))
+                # The first word on a line, as it begins, is before anybody has read it: only a settled one counts, and the last of those.
                 if body.get("settled"):
+                    now["called"] = bool(body.get("called", {}).get("open"))
                     now["settled"] = now["settled"] or at
         words = " ".join(line["words"] or "" for line in lines.values())
         settled = min((one["settled"] for one in judged.values() if one["settled"]), default=None)
@@ -71,13 +80,17 @@ def of_calls(cases, told):
             end = GATE + " slept on"
         elif shut and (settled is None or shut < settled):
             end = GATE + " shut early"
-        elif not words.strip():
-            end = "no word"
+        elif words.strip():
+            end = "its name read" if LAMP.search(words) else "not its name"
+        elif True in ended.values():
+            end = "not its name"
+        elif None in ended.values() or not ended:
+            end = "lost at its end"
         else:
-            end = "its name read" if LAMP.search(words) else "no name"
+            end = GATE + " slept on" if best >= SURE else "no word"
         first = next((at for at, score in sounds if score >= OPENS), None)
         out.append({**case, "end": end, "best": best, "opened_ms": opened and first and opened - first,
-                    "open_ms": opened and (woke or shut) and (woke or shut) - opened, "lines": len(lines), "words": bool(words.strip()),
+                    "open_ms": opened and (woke or shut) and (woke or shut) - opened, "lines": len(lines), "words": bool(words.strip()) or True in ended.values(),
                     "named": bool(LAMP.search(words)), "judged_ms": opened and settled and settled - opened, "woke_ms": woke and woke - case["to"]})
     return out
 
