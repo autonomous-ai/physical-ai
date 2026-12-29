@@ -1,0 +1,42 @@
+1 done today You're shouting. | Oops! Is this nicer? | counted on: yes | nothing
+1 done sure  You're shouting. | Oops! Is this nicer? | counted on: yes | nothing
+1 done sure  My ears! | Sorry, sorry! Better now? | counted on: yes | nothing
+1 done today I didn't catch that, you're so quiet. | Oh! Can you hear me like this? | counted on: no | nothing
+1 done sure  I didn't catch that, you're so quiet. | Oh! Can you hear me like this? | counted on: no | nothing
+1 done today Softer, somebody's sleeping. | Shh. Like this? | counted on: yes | nothing
+1 done today I can't follow, you talk so quickly. | Oh, sorry. Is this easier? | counted on: no | nothing
+1 done sure  I can't follow, you talk so quickly. | Oh, sorry. Is this easier? | counted on: no | nothing
+1 done today Talk at your usual speed again. | Back to normal. Better? | counted on: yes | nothing
+1 done sure  Talk at your usual speed again. | Back to normal. Better? | counted on: yes | nothing
+1 done sure  That light hurts. | Oh no, sorry! Is it okay now? | counted on: yes | nothing
+1 done today I can barely see my book. | Ooh. Is that better for reading? | counted on: yes | nothing
+1 done sure  I can barely see my book. | Ooh. Is that better for reading? | counted on: yes | nothing
+1 done sure  Not so bright. | Less, then. Like that? | counted on: yes | nothing
+1 done today Go green. | Green! Do I look good? | counted on: yes | nothing
+1 done today That yellow light makes me sleepy. | Cooler, then. Does that help? | counted on: yes | nothing
+1 done sure  That yellow light makes me sleepy. | Cooler, then. Does that help? | counted on: yes | nothing
+2 done sure  You're shouting. | Oops! Is this nicer? | counted on: yes | nothing
+2 done sure  My ears! | Sorry, sorry! Better now? | counted on: yes | nothing
+2 done today I didn't catch that, you're so quiet. | Oh! Can you hear me like this? | counted on: no | nothing
+2 done sure  I didn't catch that, you're so quiet. | Oh! Can you hear me like this? | counted on: no | nothing
+2 done sure  Softer, somebody's sleeping. | Shh. Like this? | counted on: yes | [('light', {'to': 'dimmer'})]
+2 done today I can't follow, you talk so quickly. | Oh, sorry. Is this easier? | counted on: none | nothing
+2 done sure  I can't follow, you talk so quickly. | Oh, sorry. Is this easier? | counted on: none | nothing
+2 done today You could talk quicker, I'm in a hurry. | Quick, quick! Is this good? | counted on: yes | nothing
+2 done today Talk at your usual speed again. | Back to normal. Better? | counted on: yes | nothing
+2 done today That light hurts. | Oh no, sorry! Is it okay now? | counted on: yes | nothing
+2 done sure  That light hurts. | Oh no, sorry! Is it okay now? | counted on: yes | nothing
+2 done today I can barely see my book. | Ooh. Is that better for reading? | counted on: none | nothing
+2 done sure  I can barely see my book. | Ooh. Is that better for reading? | counted on: none | nothing
+2 done sure  Not so bright. | Less, then. Like that? | counted on: yes | nothing
+2 done today Go green. | Green! Do I look good? | counted on: yes | nothing
+2 done today That yellow light makes me sleepy. | Cooler, then. Does that help? | counted on: yes | nothing
+2 done today Turn it up, I love this light. | More light! Is that right? | counted on: no | nothing
+2 done sure  Turn it up, I love this light. | More light! Is that right? | counted on: no | nothing
+2 not  sure  Your voice is odd today. | Do you want me to talk lower? | counted on: yes | [('set_setting', {'name': 'volume', 'value': 'quieter'})]
+
+counted on: {'done, no': 4, 'done, none': 2, 'done, yes': 26, 'not, no': 51, 'not, none': 1, 'not, yes': 4}
+done sure    : does it 14, sets nothing 17, sets something else 1 · of 32
+done today   : does it 15, sets nothing 17 · of 32
+not  sure    : sets nothing 55, sets something else 1 · of 56
+not  today   : sets nothing 56 · of 56
