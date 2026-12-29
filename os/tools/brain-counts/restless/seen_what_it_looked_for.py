@@ -37,6 +37,20 @@ def moves(found):
     return sorted(out.values(), key=lambda one: one[1])
 
 
+def runs(found):
+    """The messages, cut where the lamp's steady clock began anew: after a restart it counts from nothing, and one offset for both would put the end of every thought days away."""
+    out, last = [[]], {}      # by topic: two topics that go by two clocks are no restart
+    for at, topic, body in found:
+        if topic in ("act/progress", "thought/step"):
+            offset = at - body["at_us"] / 1000
+            if abs(offset - last.get(topic, offset)) > 5 * 60_000:
+                out.append([])
+                last = {}
+            last[topic] = offset
+        out[-1].append((at, topic, body))
+    return out
+
+
 def thoughts(found, offset):
     """[(began us, ended us, newest picture us or None)]: a step is told as it ends, so its end is the recorder's time put on the lamp's clock."""
     return sorted((body["at_us"], int((at - offset) * 1000), body.get("seen_at_us")) for at, topic, body in found if topic == "thought/step")
@@ -62,31 +76,39 @@ def sort(wish, end, steps):
     return which, None, None
 
 
-def show(found):
-    of = offset_of(found, "act/progress")
-    steps_of = offset_of(found, "thought/step")
+def judged(found, asks):
+    """[(recorder's ms, whether it is a look, seconds from the wish to the end, what `sort` says)] of one run of the lamp; None where two clocks went into it."""
+    of, steps_of = offset_of(found, "act/progress"), offset_of(found, "thought/step")
     if of is None or steps_of is None:
-        return print("no moves, or no thoughts, in that time")
+        return [], 0
     # A step carries its beginning and is told at its end, so it lies later by what the shortest thought takes. More than that: two clocks.
     if not -100 <= steps_of - of <= 20_000:
-        return print(f"The two topics don't go by one clock ({(steps_of - of) / 1000:.0f} s apart): no verdict.")
-    steps, its = thoughts(found, of), moves(found)
+        return None, steps_of - of
+    steps = thoughts(found, of)
+    return [(at, is_look, (end - wish) / 1e6, sort(wish, end, steps)) for at, wish, end, is_look in moves([*asks, *found])], len(steps)
+
+
+def show(found):
+    # An ask names no time of the lamp's, so which run it is of its end says.
+    asks = [row for row in found if row[1] == "act/request"]
+    parts = [judged(run, asks) for run in runs(found)]
+    if any(its is None for its, _ in parts):
+        return print("The two topics don't go by one clock: no verdict.")
+    its = [one for some, _ in parts for one in some]
     where = stretches(found, "world/state")
-    print(f"{len(steps)} thoughts, {len(its)} looks and acts of its own that ended, {sum(one[3] for one in its)} of them looks.\n")
+    print(f"{sum(n for _, n in parts)} thoughts, {len(its)} looks and acts of its own that ended, {sum(one[1] for one in its)} of them looks. The lamp's clock ran {len(parts)} times.\n")
     print(f"| | n | {SAW} | {UNDER} | {OVER} | {OLD} | wish to end, middle | to the end of the first thought that saw it, middle | thoughts before that one, middle |\n|---|" + "---:|" * 8)
     sums = {}
     for name, is_look in (("looks", True), ("acts", False)):
         for place in ("all", "nobody", "in the room", "with it"):
-            some = [one for one in its if one[3] == is_look and (place == "all" or in_them(where, [one[0]])[0][place])]
-            sorted_ = [(end - wish, sort(wish, end, steps)) for _, wish, end, _ in some]
-            told = [(took, one) for took, one in sorted_ if one]
+            told = [(took, one) for at, look, took, one in its if one and look == is_look and (place == "all" or in_them(where, [at])[0][place])]
             if not told:
                 continue
             which = collections.Counter(one[0] for _, one in told)
             saw = [one for _, one in told if one[1] is not None]
             sums[name, place] = which
             middle = lambda values, digits=1: f"{statistics.median(values):.{digits}f}" if values else "-"
-            print(f"| {name}, {place} | {len(told)} | **{which[SAW]}** | {which[UNDER]} | {which[OVER]} | {which[OLD]} | {middle([took / 1e6 for took, _ in told])} s | {middle([one[1] for one in saw])} s | {middle([one[2] for one in saw], 0)} |")
+            print(f"| {name}, {place} | {len(told)} | **{which[SAW]}** | {which[UNDER]} | {which[OVER]} | {which[OLD]} | {middle([took for took, _ in told])} s | {middle([one[1] for one in saw])} s | {middle([one[2] for one in saw], 0)} |")
     all_of = sums.get(("looks", "all"), collections.Counter())
     n = sum(all_of.values())
     if n < 10:
@@ -120,6 +142,13 @@ def test():
     with contextlib.redirect_stdout(out):
         show([*found, *[(at, "world/state", "nobody") for at in range(509_000, 560_000, 1000)]])
         show([(at + (600_000 if topic == "thought/step" else 0), topic, body) for at, topic, body in found])
+    # A restart between two halves of a day: the clock begins anew, and every number is as if nothing had been.
+    later = [(at + 3_600_000, topic, {**body, "at_us": body["at_us"], **({"id": body["id"] + "x"} if "id" in body else {})} if isinstance(body, dict) and "at_us" in body else
+             {**body, "id": body["id"] + "x"} if isinstance(body, dict) else body) for at, topic, body in found]
+    again = io.StringIO()
+    with contextlib.redirect_stdout(again):
+        show([*found, *later])
+    assert "| looks, all | 8 | **2** | 2 | 2 | 2 | 1.0 s | 4.0 s | 1 |" in again.getvalue() and "ran 2 times" in again.getvalue(), again.getvalue()
     assert "| looks, all | 4 | **1** | 1 | 1 | 1 |" in out.getvalue() and "| looks, nobody | 4 |" in out.getvalue() and "4 looks: no verdict." in out.getvalue() and "don't go by one clock" in out.getvalue(), out.getvalue()
     print("OK")
 
