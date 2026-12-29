@@ -109,7 +109,7 @@ def check(folder):
             result["arrival_ms"] = (took[0] - sent) / 1000
             require(0 <= took[0] - sent <= 100000, "delivery outside 100 ms")
         spans = []
-        if case["kind"] == "talk":
+        if case["kind"] in ("talk", "quiet"):
             start = None
             for t, _, body in emitted("voice/state"):
                 if body.get("state") == "speaking":
