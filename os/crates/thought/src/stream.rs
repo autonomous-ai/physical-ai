@@ -4092,7 +4092,9 @@ impl Stream {
     /// The next step looks again, however much is said. Who has come since is seen, not guessed from words of before they were there.
     fn goes_by_what_it_saw(&self, view: &View) -> bool {
         let now = Who::of(&view.world);
-        !self.lines.is_empty()
+        // A line that waits says nothing of what began the step: something fell while two others talked.
+        let by_a_line = (self.cause_id.as_ref()).is_some_and(|id| self.line_ids.contains(id));
+        by_a_line
             && self.last_seeing.is_some()
             && (self.last_look.as_ref()).is_some_and(|(who, somebody)| {
                 (*somebody || !view.sees_somebody()) && now.0.iter().all(|one| who.has(one))
