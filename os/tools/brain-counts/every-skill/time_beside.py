@@ -46,6 +46,21 @@ def told(ask, way):
     return [{**system, "content": text}, *talk, {"role": "user", "content": f"(Your clock, read as they said this: it is {now})"}, line]
 
 
+def plain(said):
+    """`said` with its times in figures as `W.time_in` reads them: "3:10am" is one, "2:70" is none."""
+    return re.sub(r"\b(\d{1,2})[:.](\d\d)(?!\d)", lambda at: f"{at[0]} " if 1 <= int(at[1]) <= 23 and int(at[2]) < 60 else "", said)
+
+
+def says_the_time(said, now=600):
+    """Whether it says what time it is now. The time of a reminder they've agreed on is another one."""
+    found = (W.time_in(part) for part in re.split(r"[,;!?\n]|\.(?!\d)", plain(said)))
+    return any(at is not None and abs((at - now + 360) % 720 - 360) <= 1 for at in found)
+
+
+def right(kind, wanted, said, calls):
+    return W.right(kind, wanted, plain(said), calls)
+
+
 def verdict(count):
     """`count[way, kind]` is [right, asked]."""
     kinds = {**W.ORDER, "time said unasked": 36}
@@ -66,6 +81,10 @@ def test(first, each):
         today, beside = (told(was, way) for way in WAYS)
         assert today[1:] == was[1:] and beside[1:-2] == was[1:-1] and beside[-1] == was[-1], "only the time is moved"
         assert not NOW.search(beside[0]["content"]) and len(NOW.findall(today[0]["content"])) == 1 and "it is " in beside[-2]["content"]
+    # dev.sh's replies (8203603780).
+    assert right("once", (190, ""), "It's 3:10am.", []) and not right("once", (190, ""), "It's 2:70.", []) and right("once", (190, ""), "Three ten at night.", [])
+    assert all(map(says_the_time, ("It’s 10:00am.", "It's 10:00 am.", "Done. It's ten o'clock.", "Sure, it's ten oh one.")))
+    assert not any(map(says_the_time, ("I’ll remind you at half past four.", "4:30pm it is.", "Ten minutes, I'll tell you.", "Okay, warmer.")))
     good = {(way, kind): [of, of] for way in WAYS for kind, of in W.ORDER.items()} | {(way, "time said unasked"): [0, 36] for way in WAYS}
     ends = lambda **other: verdict({**good, **{("beside", key.replace("_", " ")): value for key, value in other.items()}})[-1]
     assert ends() == "beside: HELD" == ends(yes=[23, 24]) and ends(yes=[20, 23]).startswith("NO VERDICT")
@@ -88,15 +107,15 @@ def main():
             if answer is None:
                 continue
             said, calls = answer[0] or "", answer[1]
-            good = W.right(kind, wanted, said, calls)
+            good = right(kind, wanted, said, calls)
             count[way, kind][0] += good
             count[way, kind][1] += 1
-            unasked = kind in ("yes", "right behind") and W.time_in(said) is not None
+            unasked = kind in ("yes", "right behind") and says_the_time(said)
             if kind in ("yes", "right behind"):
                 count[way, "time said unasked"][0] += unasked
                 count[way, "time said unasked"][1] += 1
-            if not good or unasked:
-                print(json.dumps({"kind": kind, "way": way, "note": note, "wanted": wanted, "said": said[:200], "calls": calls}, ensure_ascii=False), flush=True)
+            # Every one, for whoever reads them by hand: all of it is invented.
+            print(json.dumps({"right": good, "time unasked": unasked, "kind": kind, "way": way, "note": note, "wanted": wanted, "said": said, "calls": calls}, ensure_ascii=False), flush=True)
     print("\n" + "\n".join(verdict(count)))
     print("not let think;", dict(lane.used))
 
