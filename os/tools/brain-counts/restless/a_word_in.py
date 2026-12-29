@@ -34,6 +34,9 @@ What is counted, and the bars, are Reviewer 5's (#13080, 29 December, 10:27), fr
 - **Somebody there isn't somebody seen.** `here` holds on for a while after the last sign of a person. So a and c stand once more by what was in view as the chance came: a face (`people_in_view`), a body without one (`signals.body`), or neither,
   and then whether either had been since that visit began. A body with both shoulders sure and apart is a person, as the lamp itself goes by (`Body::shows_somebody` in `msgs/bodies.rs`); a faint one is a person or a shadow. No bar, and the row stands by the whole: somebody beside the lamp can want to hear it as well (Reviewer 5 on #13122, 29 December, 15:29).
 
+- **What its model was too slow for:** whether the same matter was wished for again within ten minutes of it, and heard (Reviewer 5 and Brain Loop on #13122, 29 December, 18:19). "The same" is by its words, as above, so one that came back in quite other
+  words counts as never wished for again. No bar of this row; Brain Loop builds nothing if more than half were heard after all.
+
 None is judged under 20. **What it can't tell:** whether a thing was worth saying, or still true by then; whether a wish it calls said or answered already really was (those are in a, by the lamp's own code, and once more
 without them beside it); a danger, which may go over others' talk and counts against b."""
 import bisect
@@ -51,6 +54,7 @@ import kinds
 restless, LATELY, bag = kinds.restless, kinds.LATELY, kinds.bag
 QUIET, AFTER, RIGHT, ENOUGH, UNKNOWN = 3_000, 60_000, 0.9, 20, 0.2
 KEPT = {"others_are_talking", "on_a_call", "superseded", "user_interrupted"}
+SLOW = {"late", "model_failed"}
 TOLD = {"asked_before", "already_said", "the_talks"}
 ROOM, NOBODY, DARK, TALK = "room", "nobody at it", "not known", "others' talk, a phone, somebody's turn or a mute"
 AGAIN = re.compile(r"-again-\d+$")
@@ -157,12 +161,13 @@ def matters(found, by_words=False):
         one = next((one for one in reversed(out) if first in one["asks"]), None) or next(
             (one for one in reversed(out) if not one["heard"] and at - one["last"] <= LATELY and one["turned"] == turned and like(words, one["words"]) and (visit is None or one["visit"] in (None, visit))), None)
         if one is None:
-            out.append(one := {"first": at, "last": at, "wishes": 0, "words": words, "heard": None, "turned": turned, "codes": [], "asks": set(), "visit": None})
+            out.append(one := {"first": at, "last": at, "wishes": 0, "words": words, "heard": None, "turned": turned, "codes": [], "asks": set(), "visit": None, "each": []})
         one["last"], one["wishes"], one["heard"] = at, one["wishes"] + 1, one["heard"] or heard.get(name, (None, None))[0]
         one["start"] = one.get("start") or heard.get(name, (None, False))[1]
         one["asks"].add(name)
         one["visit"] = visit if one["visit"] is None else one["visit"]
         one["codes"] += codes[name]
+        one["each"].append((at, codes[name], bool(heard.get(name))))
     held = [(one["first"], one["last"]) for one in out if set(one["codes"]) & KEPT]
     said = [(at, words, whose(ask)) for at, words, ask in lines] + [(one["heard"], one["words"], next(iter(one["asks"]))) for one in out if one["heard"]]
     for one in out:
@@ -185,6 +190,15 @@ def matters(found, by_words=False):
             "a newer wish took its place" if any(between(begin) for begin, _ in held) else "neither")
         one["why"] = one["codes"][-1] if one["codes"] else "neither a decision nor an end"
     return out
+
+
+def after_slow(one):
+    """What came of a matter once its model had been too slow for it, or had failed: the first time that was so counts. None where it never was."""
+    slow = next((n for n, (_, codes, was_heard) in enumerate(one["each"]) if not was_heard and set(codes) & SLOW), None)
+    if slow is None:
+        return None
+    later = one["each"][slow + 1:]
+    return "wished for again, and heard" if any(was_heard for *_, was_heard in later) else "wished for again, never heard" if later else "never wished for again"
 
 
 def unread(found, chances):
@@ -284,6 +298,12 @@ def tell(found):
     kept = collections.Counter(one["let go"] for one in c if not one["heard"])
     print(f"\nOf c, never heard: {kept['somebody spoke to it']} where somebody spoke to it, or it took a line for that, before room came, {kept['it had said something else by then']} where it had said something else before room came, {kept['a newer wish took its place']} where a newer wish it held back took the place, "
           f"{kept['neither']} with neither. All of them count in c.")
+    print("\n| its model was too slow, or failed (`late`, `model_failed`): what came of the matter | there was room | no room, or nobody at it |\n|---|---:|---:|")
+    result["slow"] = {}
+    for name in ("wished for again, and heard", "wished for again, never heard", "never wished for again"):
+        its = [one for one in fair if after_slow(one) == name]
+        result["slow"][name] = (sum(bool(one["room"]) for one in its), sum(not one["room"] for one in its))
+        print(f"| {name} | {' | '.join(map(str, result['slow'][name]))} |")
     need = sum(not one["room"] and one["ways"]["in need"] > 0 and not one["heard"] for one in known)
     print(f"Never heard, never any room, and somebody in need at some time in it: {need}. They are in no bar.")
     print("\n| its first chance came only in the next visit: left out of a and c | never heard | heard |\n|---|---:|---:|")
@@ -348,7 +368,7 @@ def test():
     one, two, three, four, five = matters(found)
     assert (one["wishes"], one["heard"], one["room"], one["began in"], one["before"], one["codes"]) == (2, 13_600, 8_000, ROOM, False, ["others_are_talking"]), one
     assert two["before"] and not three["before"] and not four["before"] and five["turned"], (two, three, four)
-    assert {name: one for name, one in tell(found).items() if name != "view"} == {"a": (3, 2, "too few, under 20"), "b": (2, 2, "too few, under 20"), "c": (1, 1, "too few, under 20"), "*": (2, 2, "beside it, no bar"), "n": (0, 0, "beside it, no bar")}
+    assert {name: one for name, one in tell(found).items() if name not in ("view", "slow")} == {"a": (3, 2, "too few, under 20"), "b": (2, 2, "too few, under 20"), "c": (1, 1, "too few, under 20"), "*": (2, 2, "beside it, no bar"), "n": (0, 0, "beside it, no bar")}
     # Said into others' talk; cut before a letter with nobody there; nobody there and they come within the minute; on the phone all through; dark.
     found = order([*world(0, 90_000, **each), ask(1_000, "a", "whose umbrella"), *said(2_000, "a", "Whose umbrella?"), *world(200_000, 290_000, visit=0), ask(201_000, "b", "red lamp"), *said(202_000, "b", "Red lamp!", heard=0),
                    *world(400_000, 440_000, visit=0), *world(440_000, 500_000, visit=3), ask(401_000, "c", "greet the visitor"), held(402_000, "c", "nobody_it_is_for"),
@@ -383,6 +403,13 @@ def test():
     greet = [row for n in range(20) for row in (*world(n * 160_000, n * 160_000 + 45_000, visit=0), *world(n * 160_000 + 45_000, n * 160_000 + 90_000, visit=n + 1), *world(n * 160_000 + 90_000, n * 160_000 + 160_000, visit=0),
                                                 *[row for m in (0, 1) for row in (ask(n * 160_000 + 1_000 + m * 9_000, f"g{n}-{m}", "greet them"), held(n * 160_000 + 1_500 + m * 9_000, f"g{n}-{m}", "nobody_it_is_for"))])]
     assert [(one["wishes"], one["room"]) for one in matters(order(greet))] == [(2, n * 160_000 + 45_000) for n in range(20)]
+    # Its model was too slow: then said by a second wish; wished for again and held back; never again; heard first and slow only later; and held back for another reason.
+    rows = [*world(0, 5_000_000)]
+    for n, steps in enumerate((("late", None), ("model_failed", "asked_before"), ("late",), (None, "late"), ("asked_before", "asked_before"))):
+        for m, code in enumerate(steps):
+            at, name = n * 900_000 + m * 60_000 + 1_000, f"s{n}-{m}"
+            rows += [ask(at, name, f"thing {n} {'abcde'[n] * 5}"), *([held(at + 100, name, code)] if code else said(at + 600, name, f"thing {n} {'abcde'[n] * 5}"))]
+    assert [after_slow(one) for one in matters(order(rows)) if not one["before"]] == ["wished for again, and heard", "wished for again, never heard", "never wished for again", None, None], [(one["each"], after_slow(one)) for one in matters(order(rows))]
     letters = "abcdefghijklmnopqrst"
     def many(miss, dark=0):
         rows = [row for n, x in enumerate(letters) for row in (*world(n * 700_000, n * 700_000 + 70_000, visit=n + 1), ask(n * 700_000 + 10, x, x * 4),
