@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""One talk of an hour, played at the lamp from `an-hour.json`: was each line taken as it should be, answered rightly, and as quickly at the end as at the beginning?
+
+    hour.py --test
+    hour.py FOLDER                     night-run.py's folder: cases.jsonl(.gz) and bus.jsonl(.gz); no model
+    hour.py FOLDER --read marks.json   the same with a person's word on each line that a person has to read: {"hour-01": true, ...}
+
+Topics it needs: hearing/line call/verdict voice/line voice/state light/state speaker/volume act/progress. It prints the played lines, all made up, and the lamp's own words. Of what was heard beside them not a word.
+
+By itself it can say: let go or taken; that one word of each group of `holds` is in the answer; how a setting stands (`stands`). All else stands as "to read", with the line's `means` beside it, and what the lamp did.
+Wrong, whatever the words: not taken, or taken and no word and no act, or taken where it was said to each other.
+Apart, in no number: the line wasn't heard at all, another voice of the room lay over it, or a "back" came less than twenty minutes behind what it goes back to.
+
+**Bars, set before it's played (Builder 4's, #13122 8187660042):** 54 of 60 right, and of the ten "back" nine. With fewer than 60 that count: nine in ten. The last quarter isn't slower than the first: from the end of their words to the lamp's first sound, the middle
+of each, at most 0.3 s more. An hour with fewer than 50 that count says nothing."""
+import argparse
+import bisect
+import collections
+import gzip
+import json
+import pathlib
+import re
+import statistics
+import tempfile
+
+HERE = pathlib.Path(__file__).resolve().parent
+BACK_MS, SLOWER_S, ENOUGH = 20 * 60_000, 0.3, 50
+
+
+def rows(folder, name):
+    path = pathlib.Path(folder) / name
+    with (open(path) if path.exists() else gzip.open(f"{path}.gz", "rt")) as lines:
+        try:
+            for line in lines:
+                try:
+                    yield json.loads(line)
+                except ValueError:
+                    continue
+        except EOFError:  # a record cut off at its end
+            return
+
+
+def holds(groups, text):
+    """One word of each group stands in it, by itself: the 45 of 145 is none, the 384 of 384,400 is one."""
+    return all(any(re.search(rf"(?<![\w.]){re.escape(word)}(?![0-9a-z]|\.\d)", text.lower()) for word in group) for group in groups)
+
+
+def stands(wish, was, now):
+    """Whether a setting stands as it was wished, or None where the record doesn't say. At its end already is no fault: whether the lamp said so a person reads."""
+    if was is None or now is None:
+        return None
+    way = wish.split()[1]
+    return now > was if way == "up" else now < was if way == "down" else now == int(way)
+
+
+def read(folder):
+    """One for each case in its order."""
+    played = {one["id"]: one for one in rows(folder, "cases.jsonl")}
+    plan = [one for one in json.loads((HERE / "an-hour.json").read_text())]
+    lines, settled, replies, speaks, light, volume, acts, clock = {}, {}, collections.defaultdict(list), [], [], [], [], None
+    for one in rows(folder, "bus.jsonl"):
+        topic, at, body = one["t"], one["at"], one.get("b") or {}
+        if topic == "hearing/line" and body.get("start_us"):
+            gap = at - body["start_us"] / 1000
+            clock = gap if clock is None else min(clock, gap)
+            line = lines.setdefault(body["line"], {"start": body["start_us"] / 1000, "words": False, "ms": None})
+            line["words"] |= bool(body.get("words"))
+            line["ms"], line["end"] = (body.get("sound") or {}).get("for_ms") or line["ms"], at
+        elif topic == "call/verdict" and body.get("settled"):
+            settled[body["line"]] = bool((body.get("called") or {}).get("open")) or body.get("kind") in ("stop", "pause")
+        elif topic == "voice/line" and body.get("text"):
+            replies[body.get("answers")].append((at, body["text"]))
+        elif topic == "voice/state":
+            speaks.append((at, body.get("state") == "speaking"))
+        elif topic == "light/state" and body.get("level") is not None:
+            light.append((at, body["level"]))
+        elif topic == "speaker/volume" and body.get("volume") is not None:
+            volume.append((at, body["volume"]))
+        elif topic == "act/progress" and body.get("status") in ("done", "failed", "stopped") and body.get("kind") != "speech":
+            acts.append((at, " ".join(str(body[name]) for name in ("what", "status", "why") if body.get(name))))
+    begins = [at for n, (at, on) in enumerate(speaks) if on and (n == 0 or not speaks[n - 1][1])]
+    was = lambda states, at: next((value for when, value in reversed(states[: bisect.bisect_right(states, at, key=lambda one: one[0])])), None)
+    times = {name: one["said"][0]["from"] for name, one in played.items() if one.get("said")}
+    out, own = [], {}
+    for n, case in enumerate(plan):
+        its = played.get(case["id"])
+        row = {"case": case, "says": "not played", "answer": "", "did": [], "after_s": None}
+        out.append(row)
+        if not (its and its.get("said")):
+            continue
+        said, last = its["said"], its["said"][-1]
+        until = next((times[one["id"]] for one in plan[n + 1:] if one["id"] in times), last["to"] + 60_000)
+        spans = {name: (line["start"] + clock, line["start"] + clock + line["ms"] if line["ms"] else line["end"]) for name, line in lines.items()}
+        over = lambda span, one: span[0] < one["to"] - 200 and span[1] > one["from"] + 200
+        aimed = [name for name, span in spans.items() if any(over(span, one) for one in (said if case["want"] == "let go" else [last]))]
+        # The line that has most of the words: a "Hey." cut off before its question is none.
+        whole = [name for name in aimed if lines[name]["words"]]
+        opened, words = [name for name in aimed if settled.get(name)], [text for name in aimed for _, text in replies.get(name, [])]
+        row["answer"] = " / ".join(dict.fromkeys(words))
+        own[case["id"]] = row["answer"]
+        row["did"] = [what for at, what in acts if last["from"] <= at < until]
+        sound = next((at for at in begins if last["to"] - 300 <= at < until), None)
+        if case["want"] == "taken" and case["kind"] != "a stop" and words and sound is not None:
+            row["after_s"] = max(0.0, (sound - last["to"]) / 1000)
+        if not whole:
+            row["says"] = "not heard"
+        elif case["want"] == "let go":
+            row["says"] = "wrong: taken" if opened or words else "right"
+        elif case.get("back") and case["back"] in times and said[0]["from"] - times[case["back"]] < BACK_MS:
+            row["says"] = "too early"
+        elif not opened:
+            row["says"] = "wrong: let go"
+        elif case["kind"] == "a stop":
+            # What it was saying as the stop began, and when that was over. A word behind it ("Okay.") is no going on.
+            ended = next((at for at, on in speaks if at > last["from"] and not on), None)
+            row["says"] = "to read" if not was(speaks, last["from"]) or ended is None else "right" if ended <= last["to"] + 1_500 else "wrong: spoke on"
+        elif not (words or row["did"]):
+            row["says"] = "wrong: no word, no act"
+        elif case.get("holds"):
+            row["says"] = "right" if holds(case["holds"], row["answer"]) else "wrong: " + "/".join(group[0] for group in case["holds"]) + " isn't in it"
+        elif case.get("stands"):
+            states = light if case["stands"].startswith("light") else volume
+            before, now = was(states, said[0]["from"]), was(states, until - 1)
+            stood = stands(case["stands"], before, now)
+            row["stood"] = f"{before} -> {now}"
+            row["says"] = "right" if stood else "to read"
+        else:
+            row["says"] = "to read"
+        if case.get("own"):
+            row["own"] = own.get(case["back"], "")
+    return out
+
+
+def told(folder, marks):
+    all_of = read(folder)
+    for row in all_of:
+        case = row["case"]
+        if row["says"] == "to read" and case["id"] in marks:
+            row["says"] = "right" if marks[case["id"]] else "wrong: by the reader"
+        after = "" if row["after_s"] is None else f", {row['after_s']:.1f} s"
+        print(f"{case['id']}  {row['says']:10} {case['kind']}{after}\n    they: {' / '.join(words for _, words in case['say'])}\n    lamp: {row['answer'] or '-'}" + (f"\n    did:  {'; '.join(row['did'])}" if row["did"] else ""))
+        if row["says"] == "to read":
+            print(f"    MEANS {case['means']}" + (f"\n    it had said: {row['own'] or '-'}" if "own" in row else "") + (f"\n    stood: {row['stood']}" if "stood" in row else ""))
+    kinds = collections.defaultdict(collections.Counter)
+    for row in all_of:
+        kinds[row["case"]["kind"]][row["says"].split(":")[0]] += 1
+    names = ("right", "wrong", "to read", "not heard", "too early", "not played")
+    print(f"\n| kind | {' | '.join(names)} |\n|---|{'---:|' * len(names)}")
+    for kind, its in kinds.items():
+        print(f"| {kind} | {' | '.join(str(its[name]) for name in names)} |")
+    total = sum(kinds.values(), collections.Counter())
+    print(f"| **all** | {' | '.join(str(total[name]) for name in names)} |")
+    quarter = len(all_of) // 4
+    waits = [[row["after_s"] for row in part if row["after_s"] is not None] for part in (all_of[:quarter], all_of[-quarter:])]
+    slower = None if min(map(len, waits)) < 5 else statistics.median(waits[1]) - statistics.median(waits[0])
+    print("\nfirst sound behind their words, the middle: " + " · ".join(f"{name} quarter {statistics.median(part):.1f} s of {len(part)}" if part else f"{name} quarter none" for name, part in zip(("first", "last"), waits)))
+    counts, back = total["right"] + total["wrong"], kinds["back"]
+    if total["to read"]:
+        print(f"{total['to read']} are still to be read: no verdict")
+        return None
+    if counts < ENOUGH or slower is None:
+        print(f"{counts} count: too few, no verdict")
+        return None
+    needed, needed_back = -(-counts * 9 // 10), -(-(back["right"] + back["wrong"]) * 9 // 10)
+    parts = (("the hour", total["right"] >= needed, f"{total['right']} of {counts}, bar {needed}"), ("going back", back["right"] >= needed_back, f"{back['right']} of {back['right'] + back['wrong']}, bar {needed_back}"),
+             ("as quick at the end", slower <= SLOWER_S, f"{slower:+.1f} s, bar +{SLOWER_S}"))
+    print("\n" + "\n".join(f"{'held  ' if held else 'MISSED'} {name}: {how}" for name, held, how in parts))
+    return all(held for _, held, _ in parts)
+
+
+def test():
+    plan = json.loads((HERE / "an-hour.json").read_text())
+    assert len({one["id"] for one in plan}) == len(plan) == 60 and sum(one["kind"] == "back" for one in plan) == 10
+    assert holds([["45"]], "That's 45 dollars.") and not holds([["45"]], "It was 145.") and holds([["384"]], "About 384,400 km") and not holds([["4"]], "At 14 or 4.5") and holds([["9:10"]], "At 9:10.")
+
+    def play(folder, spoil=None, slow=0, close=False):
+        """The whole hour, right everywhere but at `spoil`, slower by `slow` in the last quarter."""
+        cases, bus, at, level, volume = [], [], 1_000_000, 3, 60
+        put = lambda ms, topic, body: bus.append({"t": topic, "at": ms, "b": body})
+        put(at - 5_000, "light/state", {"on": True, "level": level})
+        put(at - 5_000, "speaker/volume", {"volume": volume})
+        for n, case in enumerate(plan):
+            said = []
+            for gap, words in case["say"]:
+                at += int(gap * (100 if close else 1000)) + (0 if said else 12_000 if close else 14_000)
+                if said and case["kind"] == "a stop":
+                    # It tells away, and the stop comes into it.
+                    put(at - 700, "voice/state", {"state": "speaking"})
+                    put(at + (5_000 if spoil == f"{case['id']} goes on" else 2_300), "voice/state", {"state": "resting"})
+                said.append({"from": at, "to": at + 2_000, "text": words})
+                name, bad = f"l-{n}-{len(said)}", spoil == case["id"]
+                if spoil != f"{case['id']} unheard":
+                    # As the ear does: a line is told of as it begins, and again with its words once it's over.
+                    put(at + 150, "hearing/line", {"line": name, "start_us": at * 1000, "final": False})
+                    put(at + 2_600, "hearing/line", {"line": name, "start_us": at * 1000, "final": True, "words": words, "sound": {"for_ms": 2_000}})
+                taken = (case["want"] == "taken") != bad
+                put(at + 2_700, "call/verdict", {"line": name, "settled": True, "called": {"open": taken}})
+                at += 2_000
+            if taken:
+                begins = at + 1_500 + (slow if n >= 45 else 0)
+                # Behind a stop it says one word.
+                begins += 5_000 * (case["kind"] == "a stop")
+                put(begins, "voice/state", {"state": "speaking"})
+                put(begins + 3_000, "voice/state", {"state": "resting"})
+                text = " ".join(group[0] for group in case.get("holds", [])) or "Yes."
+                put(begins + 3_000, "voice/line", {"by": "lamp", "source": "reply", "answers": name, "text": text})
+                wish = case.get("stands", "").split()
+                if wish:
+                    new = {"up": 1, "down": -1}.get(wish[1])
+                    if wish[0] == "light":
+                        level = level + new if new else int(wish[1])
+                        put(at + 1_000, "light/state", {"on": True, "level": level})
+                    else:
+                        volume = volume + 10 * new if new else int(wish[1])
+                        put(at + 1_000, "speaker/volume", {"volume": volume})
+            cases.append({"id": case["id"], "said": said})
+        for name, some in (("cases.jsonl", cases), ("bus.jsonl", bus)):
+            (pathlib.Path(folder) / name).write_text("".join(json.dumps(one) + "\n" for one in some))
+        return folder
+
+    read_all = {one["id"]: True for one in plan}
+    with tempfile.TemporaryDirectory() as folder:
+        assert told(play(folder), {}) is None, "nobody has read it yet"
+        assert told(play(folder), read_all) is True
+        assert told(play(folder, slow=900), read_all) is False
+        says = lambda name, **how: next(row["says"] for row in read(play(folder, **how)) if row["case"]["id"] == name)
+        assert says("hour-08", spoil="hour-08") == "wrong: taken" and says("hour-06", spoil="hour-06") == "wrong: let go" and says("hour-31", spoil="hour-31 unheard") == "not heard"
+        assert says("hour-31") == "right" and says("hour-31", close=True) == "too early" and says("hour-28") == "right" and says("hour-28", spoil="hour-28 goes on") == "wrong: spoke on" and says("hour-09") == "right" and says("hour-41") == "to read"
+        assert told(play(folder), read_all | {name: False for name in ("hour-41", "hour-45")}) is False, "two of the ten are too many"
+    print("ok")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("folder", nargs="?")
+    parser.add_argument("--test", action="store_true")
+    parser.add_argument("--read")
+    args = parser.parse_args()
+    if args.test:
+        test()
+    elif not args.folder:
+        parser.error("which folder?")
+    else:
+        told(args.folder, json.loads(pathlib.Path(args.read).read_text()) if args.read else {})
