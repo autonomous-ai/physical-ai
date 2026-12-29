@@ -8,7 +8,7 @@ read, so the calls are found by their words ("Hey Lamp", or "Lamp" as the first 
 list played isn't known here, so choose the hours. A call whose name no reader wrote isn't among them: a sleeping lamp wouldn't wake by it either.
 Prints counts, never a word. Asks no model and writes nothing.
 
-Set before the first run, at 0.8 (`NameHeard::NEARLY`, from where the ears open):
+Set before the first run, at the level from which the ears open (`NameHeard::OPENS_EARS`: 0.8 till the evening of 29 Dec, 0.6 since):
   9 of 10 or more   for people the ears open often enough
   fewer             the name's sound is what a sleeping lamp lacks, with people too
   under 20 calls    only shown"""
@@ -16,8 +16,8 @@ import argparse, collections, re, time
 from asleep_told import BEFORE_US, rows
 
 CALL = re.compile(r"\b(?:hey|hi|hello|ok|okay)\W+lamp\b|^\W*lamp\b", re.I)
-STEPS = (0.9, 0.8, 0.5)  # ITS_NAME, NEARLY, and the least that `pai-name` tells
-FEW, NEARLY = 20, 0.8
+STEPS = (0.9, 0.8, 0.6, 0.5)  # ITS_NAME, NEARLY, OPENS_EARS, and the least that `pai-name` tells
+FEW, OPENS = 20, 0.6
 
 
 def calls(told):
@@ -67,7 +67,7 @@ def main():
         print(f"{sum(score >= step for score in all_)} of {many} calls sound at least {step} like its name")
     print(f"the middle one {sorted(all_)[many // 2]:.2f}; no sound of it told in {all_.count(0)}")
     print(f"beside them {others} sure sounds in no such call: somebody else's words, or a name that no reader wrote")
-    opens = sum(score >= NEARLY for score in all_)
+    opens = sum(score >= OPENS for score in all_)
     print("few" if many < FEW else "often enough" if opens / many >= 0.9 else "the name's sound is what it lacks, with people too")
 
 

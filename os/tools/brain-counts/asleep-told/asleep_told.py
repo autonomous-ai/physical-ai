@@ -10,15 +10,15 @@ Prints counts, never a word that was heard. Asks no model and writes nothing.
 
 The bars, set before the first run:
   told without its name   0   a line's words, told while its ears were open by its name or shut, before any line then was for the lamp, with no "lamp"
-                              in them and no name at least nearly heard in its sound
+                              in them and no sound at least 0.6 like it
   (a sure sound isn't the name: how many of the lines told have no "lamp" in their own words is printed beside it, without a bar)
-  opened by less          0   ears opened with no name at least nearly heard (0.8) in the 5 s before
+  opened by less          0   ears opened with no sound at least 0.6 like the name in the 5 s before
   lost behind a breath    0   the first line was for the lamp, and the next, begun before that was known, has no words
   deaf when awake         lines without its name that have words: after it was woken by its name no smaller a share than else, less 10 in 100"""
 import argparse, collections, gzip, json, re, time
 
 SURE = 0.9  # NameHeard::ITS_NAME
-NEARLY = 0.8  # NameHeard::NEARLY
+OPENS = 0.6  # NameHeard::OPENS_EARS, since the evening of 29 Dec; 0.8 before
 BEFORE_US = 1_500_000  # NameHeard::BEFORE_US: a line may begin so much behind the name's first sign
 OPENED_WITHIN_MS = 5_000
 FEW = 10
@@ -76,7 +76,7 @@ def count(told):
                 elif new == "awake":
                     by_name = False
             now, since = new, at
-        elif topic == "name/heard" and body.get("score", 0) >= NEARLY:
+        elif topic == "name/heard" and body.get("score", 0) >= OPENS:
             names.append((at, body.get("hearing") or (stamp or 0) - 1000 * body.get("ago_ms", 0), body["score"]))
         elif topic == "call/verdict" and body.get("settled") and body.get("line") in lines:
             lines[body["line"]].update(judged=at, called=bool((body.get("called") or {}).get("open")))
@@ -109,8 +109,8 @@ def count(told):
             out[f"awake, {which}, with words"] += line["final"]
     for one in openings:
         out["opened"] += 1
-        out["opened by less"] += one["best"] < NEARLY
-        out["opened, nearly"] += NEARLY <= one["best"] < SURE
+        out["opened by less"] += one["best"] < OPENS
+        out["opened, unsure"] += OPENS <= one["best"] < SURE
         out["no line" if not one["lines"] else "a line"] += 1
         out[{"awake": "it woke", "asleep": "it slept on", None: "the record ends"}.get(one["to"], "a hand, a slide or a mute")] += 1
         if one["to"] == "awake":
@@ -120,7 +120,7 @@ def count(told):
             why = (WHY[0] if any(line["lamp"] for line in ended) else WHY[1] if any(line["final"] for line in ended)
                    else WHY[2] if any(line["unknown"] for line in ended) else WHY[3])
             out[f"woke, {why}"] += 1
-            out["woke, nearly"] += NEARLY <= one["best"] < SURE
+            out["woke, unsure"] += OPENS <= one["best"] < SURE
         first, *rest = one["lines"] or [None]
         for line in rest:
             if first.get("called") and line["began"] < first.get("judged", 0) and line["final"] is not None:
@@ -154,7 +154,7 @@ def main():
           + (f"; open {long_[len(long_) // 2] / 1000:.1f} s in the middle, {long_[-1] / 1000:.1f} s the longest" if long_ else ""))
     print("  " + " · ".join(f"{name} {all_[name]}" for name in ("a line", "no line", "it woke", "it slept on", "a hand, a slide or a mute", "the record ends")))
     print("  what woke it: " + " · ".join(f"{why} {all_[f'woke, {why}']}" for why in WHY))
-    print(f"  by a name only nearly heard: opened {all_['opened, nearly']}, woke {all_['woke, nearly']}")
+    print(f"  by a sound not sure: opened {all_['opened, unsure']}, woke {all_['woke, unsure']}")
     if args.calls:
         print(f"  of {args.calls} calls: opened {all_['opened']} · woke {all_['it woke']} · of the opened, woke {all_['it woke']} of {all_['opened']}"
               + ("  (more openings than calls: something else opened its ears too)" if all_["opened"] > args.calls else ""))

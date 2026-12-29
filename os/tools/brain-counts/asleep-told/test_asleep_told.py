@@ -22,7 +22,7 @@ def night(leak=False, less=False, lost=False, deaf=False, near=False, silent=Fal
     line(25_000, "tv-2", None, final=False), line(26_500, "tv-2", "and then" if leak else None, 25_000)
     judged(26_600, "tv-1", False), gate(26_700, ASLEEP)
     # A call, a breath, and the question.
-    name(40_000, 0.6 if less else 0.85 if near else 0.93), gate(40_100, (True, NAME))
+    name(40_000, 0.55 if less else 0.65 if near else 0.93), gate(40_100, (True, NAME))
     line(40_500, "call", None, 39_300, final=False), line(41_000, "call", None if silent else "hey lamp", 39_300)
     out[-1][3]["words_unknown"] = unknown
     line(41_500, "asks", None, final=False)
@@ -40,8 +40,8 @@ assert (good["opened"], good["it woke"], good["it slept on"]) == (2, 1, 1), good
 assert (good["lines told while it slept"], good["told without its name"], good["opened by less"]) == (2, 0, 0), good
 assert (good["behind a breath"], good["lost behind a breath"]) == (1, 0), good
 assert (good["awake, after"], good["awake, after, with words"], good["awake, else, with words"]) == (12, 12, 12), good
-assert (good["woke, its name written"], good["woke, nearly"]) == (1, 0), good
-assert (night(near=True)["opened by less"], night(near=True)["woke, nearly"]) == (0, 1)
+assert (good["woke, its name written"], good["woke, unsure"]) == (1, 0), good
+assert (night(near=True)["opened by less"], night(near=True)["woke, unsure"]) == (0, 1)
 assert night(silent=True)["woke, no word at all"] == 1
 assert night(silent=True, follows=True)["woke, no word at all"] == 1, "the question behind it isn't the call"
 assert night(silent=True, unknown=True)["woke, not known"] == 1
