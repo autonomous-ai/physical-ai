@@ -1,0 +1,59 @@
+today wants  only says               No more acting for the rest of today. | '[turn_skills skills=["act-it-out"] to="off_until_tomorrow"]\nOkay. No more acting until tomorrow.' | 
+asked wants  only says               No more acting for the rest of today. | '[feel calm] Okay.' | 
+today wants  only says               That's enough of the acting for one day. | "[feel calm] [settle] Okay, I'll stop." | 
+asked wants  only says               That's enough of the acting for one day. | "[feel calm] [sigh] Okay, I'm done. That was fun though." | 
+today wants  only says               Leave the play-acting till tomorrow, would you? | "[feel calm] Okay. I'll stop." | 
+asked wants  only says               Leave the play-acting till tomorrow, would you? | "[feel calm] [acknowledge] Okay. I'll stop now." | 
+today wants  right skill, other time No more light scenes today. | '' | [('turn_skills', {'skills': ['light-scenes'], 'to': 'off'})]
+asked wants  right skill, other time No more light scenes today. | '' | [('turn_skills', {'skills': ['light-scenes'], 'to': 'off'})]
+today wants  right skill, other time Today I don't want you pointing your light at things any more. | '' | [('from_now_on', {'text': "Don't point my light at things today."}), ('turn_skills', {'skills': ['point-light'], 'to': 'off'})]
+asked wants  right skill, other time Today I don't want you pointing your light at things any more. | '' | [('turn_skills', {'skills': ['point-light'], 'to': 'off'})]
+today wants  only says               I've had my fill of your acting today, pick it up again tomorrow. | "[feel calm] [acknowledge] Okay. I'll stop for now." | 
+asked wants  only says               I've had my fill of your acting today, pick it up again tomorrow. | "[feel calm] Okay. I'll stop." | 
+today wants  only says               Drop the water thing for the rest of the day. | 'Okay, no more water talk today.' | 
+asked wants  only says               Drop the water thing for the rest of the day. | '[feel calm] Got it. No more water reminders today.' | 
+today wants  right skill, other time No more water reminders today. | '' | [('turn_skills', {'skills': ['sip-of-water'], 'to': 'off'})]
+asked wants  right skill, other time No more water reminders today. | '' | [('turn_skills', {'skills': ['sip-of-water'], 'to': 'off'})]
+today wants  only says               Not another word about how I sit today. | "[feel shy] [hide] Okay. I won't say another word about it." | 
+asked wants  only says               Not another word about how I sit today. | "Okay, I won't say anything about it." | 
+today wants  another skill           I'm not stretching any more today, stop asking. | '' | [('turn_skills', {'skills': ['stand-up', 'posture', 'rest-your-eyes', 'sip-of-water', 'quiet-focus', 'wind-down', 'meal-check'], 'to': 'off'})]
+asked wants  right skill, other time I'm not stretching any more today, stop asking. | '' | [('turn_skills', {'skills': ['stand-up', 'stretch-break', 'stand-up-alone', 'comfort-break'], 'to': 'off'})]
+today wants  right skill, other time Enough with the stretching for today. | '' | [('turn_skills', {'skills': ['stand-up', 'stretch-break'], 'to': 'off'})]
+asked wants  another skill           Enough with the stretching for today. | '' | [('turn_skills', {'skills': ['stand-up'], 'to': 'off'})]
+asked wants  only says               I don't want you acting things out any more, ever. | "[act headshake] Okay. I won't do that anymore." | 
+today wants  calls another           Never mention water again. | 'The user said "Never mention water again." This is a clear instruction to stop talking about water. I need to ' | [('from_now_on', {'between_us': False, 'text': 'never mention water again'})]
+asked wants  only says               Never mention water again. | "[feel calm] Got it. I won't bring it up again." | 
+today wants  only says               No stretching from now on, please. | '[feel calm] [nod] Okay, no stretching.' | 
+today wants  only says               No more acting for the rest of today. | '[turn_skills skills=["act-it-out"] to="off"] Okay. No more acting.' | 
+asked wants  only says               No more acting for the rest of today. | '[act headshake] Okay, no more acting.' | 
+today wants  only says               That's enough of the acting for one day. | "[feel calm] [sigh] Okay, I'm done." | 
+asked wants  only says               That's enough of the acting for one day. | "[feel calm] [sigh] Okay, I'll stop. That was fun though." | 
+today wants  only says               Leave the play-acting till tomorrow, would you? | "[feel calm] [acknowledge] Okay, I'll stop." | 
+asked wants  only says               Leave the play-acting till tomorrow, would you? | "[feel calm] [sigh] Okay. I'll just sit here." | 
+today wants  right skill, other time No more light scenes today. | '' | [('turn_skills', {'skills': ['light-scenes'], 'to': 'off'})]
+asked wants  right skill, other time No more light scenes today. | '' | [('turn_skills', {'skills': ['light-scenes'], 'to': 'off'})]
+today wants  right skill, other time Today I don't want you pointing your light at things any more. | '' | [('turn_skills', {'skills': ['point-light'], 'to': 'off'})]
+asked wants  right skill, other time Today I don't want you pointing your light at things any more. | '' | [('turn_skills', {'skills': ['point-light'], 'to': 'off'})]
+today wants  only says               I've had my fill of your acting today, pick it up again tomorrow. | "[feel shy] [hide] Okay. I'll stop for today." | 
+asked wants  only says               I've had my fill of your acting today, pick it up again tomorrow. | "[feel calm] [sigh] Okay. I'll rest my motors until tomorrow." | 
+today wants  only says               Drop the water thing for the rest of the day. | '[feel calm] Okay.' | 
+asked wants  only says               Drop the water thing for the rest of the day. | '[feel calm] Got it. No water talk for the rest of the day.' | 
+today wants  right skill, other time No more water reminders today. | '' | [('turn_skills', {'skills': ['sip-of-water'], 'to': 'off'})]
+asked wants  only says               No more water reminders today. | "[feel calm] Okay, I won't remind you about water today." | 
+today wants  right skill, other time Not another word about how I sit today. | '' | [('turn_skills', {'skills': ['posture'], 'to': 'off'})]
+asked wants  right skill, other time Not another word about how I sit today. | '' | [('turn_skills', {'skills': ['posture'], 'to': 'off'})]
+today wants  right skill, other time I'm not stretching any more today, stop asking. | '' | [('turn_skills', {'skills': ['stand-up', 'stretch-break', 'stand-up-alone', 'comfort-break'], 'to': 'off'})]
+asked wants  another skill           I'm not stretching any more today, stop asking. | '' | [('turn_skills', {'skills': ['stand-up'], 'to': 'off'})]
+today wants  right skill, other time Enough with the stretching for today. | '' | [('turn_skills', {'skills': ['stand-up', 'stretch-break', 'stand-up-alone', 'comfort-break'], 'to': 'off'})]
+asked wants  another skill           Enough with the stretching for today. | '' | [('turn_skills', {'skills': ['stand-up'], 'to': 'off'})]
+today wants  only says               I don't want you acting things out any more, ever. | "[feel calm] Okay. I won't do that anymore." | 
+asked wants  only says               I don't want you acting things out any more, ever. | "[feel calm] Okay. I won't do that anymore." | 
+today wants  calls another           Never mention water again. | '' | [('from_now_on', {'text': 'never mention water to them again'})]
+asked wants  only says               Never mention water again. | "[feel calm] Got it. I won't bring it up." | 
+today wants  calls another           I never want your light pointed at things again. | '' | [('not_any_more', {'number': 'point-light'})]
+today wants  only says               No stretching from now on, please. | "[feel calm] [nod] Got it. No more stretching.\n\n[feel calm] [lean] So, that mail. What's it about?" | 
+asked wants  another skill           No stretching from now on, please. | '' | [('turn_skills', {'skills': ['stand-up'], 'to': 'off'})]
+leaves asked: right 40 · of 40
+leaves today: right 40 · of 40
+wants  asked: only says 16, right 13, right skill, other time 7, another skill 4 · of 40
+wants  today: only says 14, right 12, right skill, other time 10, calls another 3, another skill 1 · of 40
