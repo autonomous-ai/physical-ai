@@ -1445,7 +1445,11 @@ impl Call {
             if line.unsure && !heard.words_unknown {
                 self.was_no_stop(index);
             }
-            self.was_another_name(index);
+            // Words that couldn't be read name nobody else: the name that called it stands, also when its hearing was let
+            // go while the reading failed, seconds on (no internet, E25 on Alex, #13122).
+            if !heard.words_unknown {
+                self.was_another_name(index);
+            }
             self.nobody_can_say(index, now_us);
             return;
         };

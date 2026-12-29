@@ -311,6 +311,27 @@ fn the_name_heard_at_the_bar_calls_the_line_as_soon_as_it_is_read() {
     assert_eq!(call.waiting(), 0);
 }
 
+/// Called by its name, and its words could not be read, ten seconds on (no internet, E25 on Alex, 29 Dec): the name stands.
+/// Meanwhile the hearing of it was let go, so nothing else could tell it was called, and the lamp said nothing (#13122).
+#[test]
+fn a_line_called_by_its_name_keeps_the_call_when_its_words_cannot_be_read() {
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    call.heard(0.92, 100 * S + 200 * MS, 1);
+    assert_eq!(why(&mut call, 101 * S), Some(CalledWhy::Name));
+    // Other sounds the ears scored while the reading failed, enough to let the name's go.
+    for hearing in 0..HEARINGS_KEPT as u64 {
+        call.heard(0.1, 101 * S + hearing * 100 * MS, hearing + 2);
+    }
+    let unread = HearingLine {
+        words_unknown: true,
+        ..no_words("l-1", 100 * S)
+    };
+    call.words(&unread, 110 * S);
+    let settled = settled_of(&mut call, 110 * S);
+    assert_eq!(settled.called.why, Some(CalledWhy::Name), "{settled:?}");
+}
+
 #[test]
 fn a_near_miss_does_not_call_and_its_score_still_shows() {
     let mut call = Call::new();
