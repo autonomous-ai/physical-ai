@@ -9,7 +9,7 @@
 //! [`QUICK_LOOKS`] times at the reading pace, then once every [`LOOK_EVERY`],
 //! and the journal hears of it twice. A bus that cannot be opened makes no
 //! transaction, so it is looked at again at the reading pace.
-use pai_msgs::{AirState, Diagnostic, Level};
+use pai_msgs::{AirFeel, AirState, Diagnostic, Level};
 use std::time::Duration;
 
 /// A reading every five seconds, as the sensor makes one a second.
@@ -24,6 +24,52 @@ pub const LOOK_EVERY: Duration = Duration::from_secs(600);
 pub const TICK: Duration = Duration::from_millis(200);
 /// The health report's pace.
 const REPORT_EVERY: Duration = Duration::from_millis(950);
+
+/// A change in carbon dioxide between two readings, one [`EVERY`] apart,
+/// that no room makes: a breath or a puff at the sensor, or a glitch.
+pub const STEP_PPM: u16 = 300;
+/// Readings in a row, each within [`STEP_PPM`] of the one before, that end
+/// the hold after a step (30 s). On Kai (lamp-52e6) on 29 Dec three single
+/// jumps read stuffy for 5 to 65 s, and a breath at the sensor read very
+/// stuffy for 95 s until its steps stopped.
+pub const CALM_READINGS: u32 = 6;
+
+/// Carbon dioxide as room air. A reading whose CO2 stepped [`STEP_PPM`] or
+/// more from the reading before is not room air: its CO2 is published
+/// unknown, and so is every reading after it until [`CALM_READINGS`] in a
+/// row are each within [`STEP_PPM`] of the one before. A reading with no
+/// CO2 is not calm. Particles, humidity and temperature are kept as read.
+#[derive(Debug, Default)]
+pub struct RoomAir {
+    /// The CO2 the sensor read last, kept even while it is held unknown.
+    before: Option<u16>,
+    /// Calm readings in a row since the last step, while holding.
+    calm: Option<u32>,
+}
+
+impl RoomAir {
+    /// `air` as room air, and the step in ppm when this reading begins a
+    /// hold (the journal hears of a hold once).
+    pub fn of(&mut self, mut air: AirState) -> (AirState, Option<u16>) {
+        let step = self.before.zip(air.co2_ppm).map(|(b, now)| b.abs_diff(now));
+        self.before = air.co2_ppm;
+        let mut began = None;
+        match (step, self.calm) {
+            (Some(step), calm) if step >= STEP_PPM => {
+                began = calm.is_none().then_some(step);
+                self.calm = Some(0);
+            }
+            (Some(_), Some(calm)) => self.calm = (calm + 1 < CALM_READINGS).then_some(calm + 1),
+            (None, Some(_)) => self.calm = Some(0),
+            (_, None) => {}
+        }
+        if self.calm.is_some() {
+            air.co2_ppm = None;
+            air.feel = AirFeel::of_co2(None);
+        }
+        (air, began)
+    }
+}
 
 /// What the report says while a sensor nobody has heard from is looked
 /// for, in its first [`QUICK_LOOKS`]. The self-test reads these words
@@ -170,6 +216,7 @@ pub fn run_answered(
     let mut why: Option<String> = None;
     let mut not_ready = 0u32;
     let mut last: Option<AirState> = None;
+    let mut room = RoomAir::default();
     loop {
         let now = clock.now();
         if now >= until {
@@ -221,6 +268,13 @@ pub fn run_answered(
             match sensor.ready() {
                 Ok(true) => match sensor.read() {
                     Ok(air) => {
+                        let (air, stepped) = room.of(air);
+                        if let Some(step) = stepped {
+                            say.log(&format!(
+                                "carbon dioxide stepped {step} ppm in {} s: not room air, held unknown",
+                                EVERY.as_secs()
+                            ));
+                        }
                         misses = 0;
                         not_ready = 0;
                         why = None;
@@ -248,6 +302,8 @@ pub fn run_answered(
                 Err(error) => {
                     sensor.lose();
                     found = false;
+                    // The next reading is not one EVERY after this one.
+                    room = RoomAir::default();
                     let (at, line, tell) = missed(
                         &mut misses,
                         now,
@@ -275,7 +331,6 @@ pub fn run_answered(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pai_msgs::AirFeel;
     use std::{cell::Cell, rc::Rc};
 
     /// The time every stand-in reads: it moves only when the loop sleeps.
@@ -599,6 +654,72 @@ mod tests {
         );
         // Measuring from 50 s: read at 50 and 55 s.
         assert_eq!(said.airs, 2);
+    }
+
+    /// The feels a CO2 series gives through [`RoomAir`], each reading one
+    /// [`EVERY`] apart, and the steps that began a hold.
+    fn feels(co2: &[u16]) -> (Vec<AirFeel>, Vec<u16>) {
+        let mut room = RoomAir::default();
+        let mut began = Vec::new();
+        let feels = co2
+            .iter()
+            .map(|&word| {
+                let read = crate::reading(&[0, 0, 0, 0, 3_000, 6_000, word]).unwrap();
+                let (air, step) = room.of(read);
+                assert_eq!(air.check(), Ok(()));
+                assert_eq!((air.humidity, air.temperature), (Some(30.0), Some(30.0)));
+                began.extend(step);
+                air.feel
+            })
+            .collect();
+        (feels, began)
+    }
+
+    fn stuffy(feel: &AirFeel) -> bool {
+        matches!(feel, AirFeel::Stuffy | AirFeel::VeryStuffy)
+    }
+
+    /// Kai (lamp-52e6) on 29 Dec, 11:34:11 to 11:35:57: a breath at the
+    /// sensor, every reading 5 s apart as recorded. It was very stuffy for
+    /// 95 s; it is never stuffy now, and the journal hears of it once.
+    #[test]
+    fn a_breath_on_the_sensor_is_not_stuffy_air() {
+        let breath = [
+            1156, 2136, 2169, 2048, 1969, 22453, 0x7FFE, 0x7FFE, 0x7FFE, 31993, 15096, 4963, 19543,
+            26865, 24836, 25901, 8279, 3545, 2333, 2101, 2010, 1862,
+        ];
+        let (feels, began) = feels(&breath);
+        assert_eq!(feels[0], AirFeel::Fine);
+        assert!(!feels.iter().any(stuffy), "{feels:?}");
+        assert_eq!(began, [980]);
+    }
+
+    /// Kai on 29 Dec at 10:50:22: 921 to 1354 ppm for one reading, then
+    /// 1138. Never stuffy; known again after the hold.
+    #[test]
+    fn one_jump_of_300_ppm_does_not_change_feel() {
+        let mut co2 = vec![921, 1354, 1138];
+        co2.extend([1130; CALM_READINGS as usize - 1]);
+        let (feels, began) = feels(&co2);
+        assert!(!feels.iter().any(stuffy), "{feels:?}");
+        assert_eq!(began, [433]);
+        assert_eq!(feels[1..co2.len() - 1], [AirFeel::Unknown; 6][..]);
+        assert_eq!(feels.last(), Some(&AirFeel::Fine));
+    }
+
+    /// A room that fills slowly, in steps under 300 ppm, is stuffy at the
+    /// first reading of 1,200 or more: the hold never delays it.
+    #[test]
+    fn a_real_rise_still_turns_stuffy() {
+        let (feels, began) = feels(&[1100, 1150, 1210, 1230, 1260, 1499, 1700, 1999, 2010]);
+        use AirFeel::*;
+        assert_eq!(
+            feels,
+            [
+                Fine, Fine, Stuffy, Stuffy, Stuffy, Stuffy, Stuffy, Stuffy, VeryStuffy
+            ]
+        );
+        assert!(began.is_empty());
     }
 
     #[test]

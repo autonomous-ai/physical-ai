@@ -19,6 +19,27 @@ as after a power cut. Every word's CRC is checked; a bad one is no value.
 sensor does not know the value yet, and it is left out. CO2 says it as
 either: for its first seconds after a start it reads 0x7FFF (lamp-4ace,
 17 Oct 18:3x), which taken as 32,767 ppm would make every start Stuffy.
+CO2 0x7FFE is no value either: on Kai (lamp-52e6) on 29 Dec a breath at
+the sensor read it three readings in a row, the sensor's top, not
+32,766 ppm.
+
+**Carbon dioxide that is not room air.** A reading whose CO2 moved
+300 ppm or more from the reading 5 s before (`watch::STEP_PPM`) is not
+room air: no room changes that fast, a breath or a puff at the sensor
+does. The loop publishes it with CO2 unknown, so `feel` is unknown, and
+keeps CO2 unknown until six readings in a row (30 s,
+`watch::CALM_READINGS`) are each within 300 ppm of the one before; a
+reading with no CO2 starts the count again. Particles, humidity and
+temperature are published as read. The journal says it once a hold:
+"carbon dioxide stepped N ppm in 5 s: not room air, held unknown". A
+room that fills slowly, in smaller steps, turns stuffy at its first
+reading of 1,200 ppm or more, with no delay. On Kai on 29 Dec a breath
+read very stuffy for 95 s, and three single jumps (one 921 to 1,354 ppm
+for one reading) read stuffy for 5 to 65 s; now the breath and the jumps
+read unknown, not stuffy (`watch::tests::a_breath_on_the_sensor_is_not_stuffy_air`,
+`one_jump_of_300_ppm_does_not_change_feel`). The breath's slow tail
+after the hold (1,627 ppm down to 1,208 over two minutes) still reads
+stuffy.
 
 **Filler, a failed name, and a cause not reproduced.** On lamp-4ace on 17
 Oct every look failed its CRC from at least 11:00 until 18:36, when the
