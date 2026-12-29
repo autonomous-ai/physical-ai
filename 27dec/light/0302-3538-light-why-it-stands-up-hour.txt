@@ -1,0 +1,31 @@
+it stood up 7 times, and lay folded 46 min
+
+| it stood up at | what had been told in the 10 s before, and how long before |
+|---|---|
+| 01:34:37 | a talk opens 0.0 · somebody is told as there 0.0 · asked: light, by expression 0.3 · a line, taken for the lamp's, settled 0.3 · a line, taken for the lamp's, not settled yet 0.3 · a line, not the lamp's, not settled yet 0.3 · a line, not the lamp's, settled 2.0 · asked: feel, by thought 6.9 |
+| 01:46:37 | asked: light, by expression 0.0 · a talk opens 1.1 · somebody is told as there 1.1 · a line, taken for the lamp's, settled 1.1 · a line, not the lamp's, not settled yet 1.1 · a line, taken for the lamp's, not settled yet 1.1 · asked: feel, by thought 1.3 · a line, not the lamp's, settled 2.7 |
+| 02:03:53 | a talk opens 0.0 · somebody is told as there 0.0 · asked: light, by expression 0.4 · a line, taken for the lamp's, settled 0.9 · a line, taken for the lamp's, not settled yet 0.9 · a line, not the lamp's, not settled yet 1.0 · a line, not the lamp's, settled 2.8 |
+| 02:04:49 | a move started: a name not in this repository, asked by an id 0.1 · asked: act, by thought 0.1 · asked: feel, by thought 0.1 · asked: light, by expression 0.2 · asked: body, by thought 3.8 · asked: call, by thought 3.8 · a hand is felt 8.9 |
+| 02:08:39 | somebody is told as there 0.0 · asked: light, by expression 0.5 · a line, taken for the lamp's, settled 0.5 · a line, taken for the lamp's, not settled yet 0.5 · a line, not the lamp's, not settled yet 0.5 · a talk opens 3.0 |
+| 02:13:18 | a talk opens 0.0 · somebody is told as there 0.0 · asked: light, by expression 0.4 · a line, taken for the lamp's, settled 0.9 · a line, taken for the lamp's, not settled yet 0.9 · a line, not the lamp's, not settled yet 0.9 · a line, not the lamp's, settled 8.6 · asked: note, by thought 9.4 |
+| 02:22:33 | a move started: a name not in this repository, asked by an id 0.6 · asked: skill, by thought 0.6 |
+
+| told in the 10 s before | of 7 times | by chance, of 100 folded seconds | |
+|---|---:|---:|---|
+| asked: light, by expression | 6 | 3 | **held** |
+| a line, not the lamp's, not settled yet | 5 | 46 |  |
+| a line, taken for the lamp's, not settled yet | 5 | 0 |  |
+| a line, taken for the lamp's, settled | 5 | 0 |  |
+| a talk opens | 5 | 0 |  |
+| somebody is told as there | 5 | 0 |  |
+| a line, not the lamp's, settled | 4 | 45 |  |
+| asked: feel, by thought | 3 | 32 |  |
+| a move started: a name not in this repository, asked by an id | 2 | 2 |  |
+| asked: body, by thought | 1 | 1 |  |
+| asked: note, by thought | 1 | 30 |  |
+| asked: skill, by thought | 1 | 1 |  |
+| asked: call, by thought | 1 | 0 |  |
+| a hand is felt | 1 | 0 |  |
+| asked: act, by thought | 1 | 0 |  |
+
+- a kind before 4 of 5, and three times chance: asked: light, by expression

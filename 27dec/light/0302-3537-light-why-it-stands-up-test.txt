@@ -1,0 +1,53 @@
+it stood up 5 times, and lay folded 8 min
+
+| it stood up at | what had been told in the 10 s before, and how long before |
+|---|---|
+| 07:01:40 | a move started: a name not in this repository, reflex 3.0 · a line, not the lamp's, settled 5.0 |
+| 07:05:00 | a move started: a name not in this repository, reflex 3.0 · a line, not the lamp's, settled 5.0 |
+| 07:08:20 | a move started: a name not in this repository, reflex 3.0 · a line, not the lamp's, settled 5.0 |
+| 07:11:40 | a move started: a name not in this repository, reflex 3.0 · a line, not the lamp's, settled 5.0 |
+| 07:15:00 | a move started: a name not in this repository, reflex 3.0 · a line, not the lamp's, settled 5.0 |
+
+| told in the 10 s before | of 5 times | by chance, of 100 folded seconds | |
+|---|---:|---:|---|
+| a line, not the lamp's, settled | 5 | 100 |  |
+| a move started: a name not in this repository, reflex | 5 | 3 | **held** |
+
+- a kind before 4 of 5, and three times chance: a move started: a name not in this repository, reflex
+it stood up 5 times, and lay folded 8 min
+
+| it stood up at | what had been told in the 10 s before, and how long before |
+|---|---|
+| 07:01:40 | a line, not the lamp's, settled 5.0 |
+| 07:05:00 | a line, not the lamp's, settled 5.0 |
+| 07:08:20 | a line, not the lamp's, settled 5.0 |
+| 07:11:40 | a line, not the lamp's, settled 5.0 |
+| 07:15:00 | a line, not the lamp's, settled 5.0 |
+
+| told in the 10 s before | of 5 times | by chance, of 100 folded seconds | |
+|---|---:|---:|---|
+| a line, not the lamp's, settled | 5 | 100 |  |
+
+- a kind before 4 of 5, and three times chance: **missed**
+it stood up 1 times, and lay folded 3 min
+
+| it stood up at | what had been told in the 10 s before, and how long before |
+|---|---|
+| 07:01:40 | a move started: a name not in this repository, reflex 3.0 · a line, not the lamp's, settled 5.0 |
+
+| told in the 10 s before | of 1 times | by chance, of 100 folded seconds | |
+|---|---:|---:|---|
+| a line, not the lamp's, settled | 1 | 100 |  |
+| a move started: a name not in this repository, reflex | 1 | 2 |  |
+
+- a kind before 4 of 5, and three times chance: too few to say
+Traceback (most recent call last):
+  File "PATH", line 129, in <module>
+    main()
+    ~~~~^^
+  File "PATH", line 116, in main
+    return test()
+  File "PATH", line 108, in test
+    assert ours("move.my grandmother's wave") == "a name not in this repository" and ours("move.fold") == "move.fold"
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError

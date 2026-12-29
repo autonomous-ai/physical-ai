@@ -1,0 +1,9 @@
+| | whole thoughts | new | of 100 | |
+|---|---:|---:|---:|---|
+| *in a talk, no kind of the row* | 43 | 28 | 65.1 |  |
+| right after a talk | 123 | 96 | 78.0 |  |
+| a sound | 0 | 0 | - | too few: counts 0 |
+| somebody comes or goes | 62 | 46 | 74.2 |  |
+| people talk | 0 | 0 | - | too few: counts 0 |
+| somebody works | 6 | 6 | 100.0 | too few: counts 0 |
+| nobody there | 678 | 416 | 61.4 |  |

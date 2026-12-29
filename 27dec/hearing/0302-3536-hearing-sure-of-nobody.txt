@@ -1,0 +1,24 @@
+list 1: 40 lines said
+list 2: 32 lines said
+list 3: 77 lines said
+list 4: 41 lines said
+list 5: 52 lines said
+list 6: 15 lines said
+157 lines with words where nobody was, 257 that somebody said
+
+| sure of a person | 0 to 49 | 50 to 69 | 70 to 79 | 80 to 89 | 90 to 95 | 96 to 100 | not told |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| nobody there, told as somebody's, 66 | 0 | 17 | 10 | 16 | 12 | 11 | 0 |
+| nobody there, told as nobody's, 91 | 91 | 0 | 0 | 0 | 0 | 0 | 0 |
+| nobody there, taken for the lamp, 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| nobody there, else, 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| said by somebody, a word or two, 29 | 0 | 0 | 0 | 0 | 2 | 27 | 0 |
+| said by somebody, three and more, 228 | 0 | 0 | 0 | 0 | 1 | 225 | 2 |
+
+| the fact | L: 1 of 20 said lines lie under it | told as somebody's with nobody there: under L | middle | said: middle |
+|---|---:|---:|---:|---:|
+| sure of a person, of 100 | 99 | 64 of 66 | 85 | 100 |
+| how long, ms | 390 | 31 of 66 | 440 | 1470 |
+| over the room, dB | 2 | 11 of 66 | 3 | 16 |
+
+THE NUMBER PARTS THEM

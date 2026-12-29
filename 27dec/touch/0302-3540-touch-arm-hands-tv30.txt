@@ -1,0 +1,10 @@
+21:01:59 to 21:55:42, 53.7 min; rows: body/hand 40287, body/joint_states 40287, body/posture 4461
+| push | lasted | the stand | in the 6 s before | asked to turn by itself, degrees in the last second | most behind | how hard | in its own move |
+|---|---:|---|---|---|---|---:|---|
+| 21:24:40 | 14.0 s | rising, 38% | getting up | shoulder +14.4, elbow +12.9, head_pitch -4.2 | elbow -4.9 | 0.22 | yes |
+| 21:33:32 | 21.0 s | rising, 38% | getting up | shoulder +14.4, elbow +12.9, head_pitch -4.0 | elbow -4.8 | 0.21 | yes |
+| 21:42:51 | 15.0 s | rising, 39% | getting up | shoulder +14.4, elbow +12.0, head_pitch -4.2 | elbow -4.7 | 0.21 | yes |
+| 21:55:34 | – | rising, 46% | getting up | base_yaw -6.2, shoulder +14.8, elbow +12.3, head_pitch -4.0 | elbow -4.8 | 0.22 | yes |
+
+4 pushes, 4 in a joint that its own move was turning; getting up 4
+by chance: some joint was asked to turn in 45 of 100 of the time
