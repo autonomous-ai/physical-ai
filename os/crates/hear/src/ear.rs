@@ -781,6 +781,8 @@ impl Ear {
             OpenedBy::Person
         };
         (self.called, self.broke_off, self.asked_whose) = (false, false, None);
+        // Of a line that was cut in time nothing is said: it stood open for nobody.
+        self.beside = None;
         // Of a line that was cut, what others said since may hold a call too.
         self.calls.retain(|call| call.began_us > spoke_us);
         let (by, service) = self.reader();
