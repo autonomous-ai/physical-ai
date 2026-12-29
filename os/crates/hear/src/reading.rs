@@ -1120,6 +1120,42 @@ mod tests {
         assert_eq!(last, Some(words("Hey Lamp, play jazz.")));
     }
 
+    /// The live reader is silent at the pause that ends the line. It had its second there: it isn't given another for the same words
+    /// once the line is over, whether that comes before the first has passed or after it (8 of 84 lines of a talk were 2.4 to 10 s
+    /// without their words, 29 Dec, #13165).
+    #[tokio::test]
+    async fn a_reader_silent_at_the_last_pause_is_given_no_second_time_for_it() {
+        for (over_ms, at_most_ms) in [(800, 1_400), (1_300, 1_800)] {
+            let whole = whole("200 OK", "What time is it?").await;
+            let live = Live {
+                at_pauses: Some(live(&[], Then::Hangs).await),
+                in_one: Some(live(&[], Then::Hangs).await),
+                second: None,
+            };
+            let (says, sounds) = mpsc::unbounded_channel();
+            let (tells, mut told) = mpsc::unbounded_channel();
+            let reads = read(live, &whole, sounds, |one| drop(tells.send(one)));
+            let speaks = async {
+                says.send(Sound::Heard(vec![9; 16_000])).unwrap();
+                says.send(Sound::Heard(vec![0; 3_200])).unwrap();
+                let paused = Instant::now();
+                let (since_us, spoke) = (7, 1.0);
+                says.send(Sound::Pause { since_us, spoke }).unwrap();
+                tokio::time::sleep(Duration::from_millis(over_ms)).await;
+                says.send(Sound::Over { spoke }).unwrap();
+                while let Some(one) = told.recv().await {
+                    if let Told::Whole(read, _) = one {
+                        return (read, paused.elapsed().as_millis());
+                    }
+                }
+                panic!("never read");
+            };
+            let ((read, took_ms), _) = tokio::join!(speaks, reads);
+            assert_eq!(read, Read::Words("What time is it?".into()));
+            assert!(took_ms < at_most_ms, "over at {over_ms}: {took_ms} ms");
+        }
+    }
+
     /// A reader that tells these results as its first sound comes, asked by nobody: how far each goes, and its words, and
     /// whether they are `settled`.
     async fn tells(results: &'static [(f64, &'static str)], settled: bool) -> Stream {
