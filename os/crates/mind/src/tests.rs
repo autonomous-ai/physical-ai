@@ -29467,6 +29467,63 @@ async fn a_better_reading_beside_another_change_is_asked_anew_with_no_question()
     }
 }
 
+/// The better reader is the worse one for the lamp's own name (61 of 62 calls it was lost in were real, `docs/mind.md`). An answer begun for "Hey
+/// Lamp" speaks to nobody else, so it stays: at once where the rest is the same, else by the same question as any other words. Ten of ten answers to
+/// a call that woke the lamp were thrown away, six for this, and came 1.9 s later (hear-m2 on #13165, 29 Dec).
+#[tokio::test]
+async fn an_answer_begun_for_its_name_outlives_a_reading_that_lost_it() {
+    let word = |word: &str| Turn::says(&[word]);
+    for (better, turns, asked, said) in [
+        (
+            "Hey, ma'am. Where are my keys?",
+            vec![word("New.")],
+            false,
+            "Old.",
+        ),
+        (
+            "Hey, man, where are my keys?",
+            vec![word("New.")],
+            false,
+            "Old.",
+        ),
+        (
+            "Hey, man, where's my key at?",
+            vec![word("yes"), word("New.").every(Duration::from_millis(400))],
+            true,
+            "Old.",
+        ),
+        (
+            "Helen, where are my keys?",
+            vec![word("yes"), word("New.").every(Duration::from_millis(400))],
+            true,
+            "Old.",
+        ),
+        // Another question is asked anew, whatever it calls the lamp.
+        (
+            "Hey, man, where are my cups?",
+            vec![word("no"), word("New.")],
+            true,
+            "New.",
+        ),
+    ] {
+        let turns = [vec![word("Old.")], turns].concat();
+        let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        let mut keys = said_ago("h-1.2-3", "Hey Lamp, where are my keys?", 1);
+        keys.why = Some(pai_msgs::CalledWhy::Name);
+        mind.begin(keys.clone(), &tokio::runtime::Handle::current());
+        asked_times(&model, 1).await;
+        keys.words = better.into();
+        mind.hear_aloud(keys).await.expect("answered");
+        // Whether the model was asked anything about it.
+        assert_eq!(model.asked().len() > 1, asked, "{better}");
+        assert_eq!(
+            stage.said.lock().unwrap()[0].1,
+            format!("{said} "),
+            "{better}"
+        );
+    }
+}
+
 /// Begun at a pause, before anybody knew that the line ends there: when it ended is no new thing to
 /// be told, but what the lamp was at as it was said is.
 #[tokio::test]

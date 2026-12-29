@@ -145,11 +145,22 @@ fn whose(line: &Line, world: Option<&Value>) -> Whose {
     (person_of(line, world), told)
 }
 
-/// Whether `one` calls somebody else than `other` does, or the lamp at another place of its words. The request may be the
-/// same, but an answer begun for another addressee can greet them by the wrong name.
-fn called_otherwise(one: &Line, other: &Line) -> bool {
-    crate::call::opening(&one.words).names != crate::call::opening(&other.words).names
-        || one.call_within() != other.call_within()
+/// Whether `line` opens with the lamp's name.
+fn names_it(line: &Line) -> bool {
+    crate::call::opening(&line.words).names
+}
+
+/// Whether `then` calls the lamp where `begun` seemed to call somebody else, or at another place of its words. The request may be the
+/// same, but an answer begun for another addressee can greet them by the wrong name. The other way round it is none: begun for "Hey
+/// Lamp" it speaks to nobody else, and the better reader is the worse one for that name (`docs/mind.md`).
+fn called_otherwise(begun: &Line, then: &Line) -> bool {
+    names_it(then) && !names_it(begun) || begun.call_within() != then.call_within()
+}
+
+/// Whether both have the same words, but for the one behind the greeting where `begun` has the lamp's name there.
+fn same_request(begun: &Line, then: &Line) -> bool {
+    let words = |line: &Line| crate::call::addressed(&line.words, names_it(begun)).into_owned();
+    crate::aloud::same_words(&words(begun), &words(then))
 }
 
 /// What the model was told of the room, as the world keeps it and not in words: a light has a "since"
@@ -624,7 +635,7 @@ impl Mind {
             };
         }
         let mut anew_now = None;
-        if !crate::aloud::same_words(&begun.line.words, &line.words) {
+        if !same_request(&begun.line, line) {
             // Asked anew at once, and beside it whether that is needed: nobody waits for the question.
             let began = Instant::now();
             let same = self.same_ask(line, &begun.line.words);
