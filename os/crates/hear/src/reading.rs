@@ -183,6 +183,8 @@ pub async fn read(
         told(Told::Broke("no live connection as it began".into()));
     }
     let mut pause: Option<(u64, Rest)> = None;
+    // How it was asked at the pause they are in, until they go on: its time for those words began there.
+    let mut asked_there: Option<Rest> = None;
     // The pause they are in, and where their last speech ended, until it is told that there is no word in the line.
     let mut pauses: Option<(u64, f64)> = None;
     // They are quiet since a pause all of whose words are here: these are the line's words.
@@ -316,7 +318,7 @@ pub async fn read(
                     Some(Sound::Speaks) => {
                         unread = None;
                         in_pieces |= std::mem::take(&mut settles);
-                        (pause, said_all) = (None, false);
+                        (pause, said_all, asked_there) = (None, false, None);
                         (pauses, in_second) = (None, false);
                         // What came behind the pause is theirs after all.
                         if let Some((_, then)) = by_then[0].take()
@@ -341,6 +343,7 @@ pub async fn read(
                         let rest = live.as_mut().map(|live| Rest::ask(live, &words, spoke));
                         let taken = rest.is_none_or(|rest| rest.is_some());
                         settles = rest.flatten().is_some_and(|rest| rest.is == Is::Asked);
+                        asked_there = rest.flatten();
                         // Without the live reading it is told at once that nobody can say.
                         let nobody = Rest {
                             spoke,
@@ -402,6 +405,7 @@ pub async fn read(
                     }
                     if let Some(((_, rest), live)) = pause.as_mut().zip(live.as_mut()) {
                         rest.heard(live, &words, to, asked_for);
+                        asked_there = Some(*rest);
                     }
                 }
                 Err(why) => told(broke(&mut live, why)),
@@ -425,6 +429,8 @@ pub async fn read(
     let mut in_pieces_all = None;
     if let Some(stream) = in_one {
         let other = if in_pieces || live.is_none() {
+            // That one wasn't asked at the pause.
+            asked_there = None;
             in_pieces_all = (words.settled())
                 .filter(|_| said_all && words.is_settled())
                 .map(|text| (write(text, &words, &after), words.clone()));
@@ -444,7 +450,12 @@ pub async fn read(
         // What it heard already may be all there is; else it is asked for the rest.
         let mut why = None;
         if !(said_all && words.is_settled()) {
-            let mut rest = Rest::ask(&mut stream, &words, spoke);
+            // Nobody spoke since the pause it was asked at, and it has told nothing of it: it has the rest of that time, and isn't
+            // asked for the same twice.
+            let there = asked_there.filter(|there| {
+                there.is == Is::Asked && spoke <= there.spoke + COVERED && !words.covers(spoke)
+            });
+            let mut rest = there.or_else(|| Rest::ask(&mut stream, &words, spoke));
             if rest.is_none() {
                 why = Some("speech to text takes no more sound".to_owned());
             }
@@ -623,6 +634,8 @@ mod tests {
         Stays,
         /// As it does, and each answer takes 0.3 s.
         Slow,
+        /// The same, longer than anybody waits for it.
+        Late,
         Closes,
         Hangs,
     }
@@ -653,9 +666,12 @@ mod tests {
                         let Some(words) = answers.next() else {
                             match then {
                                 Then::Closes => return,
-                                Then::Stays | Then::Slow | Then::Hangs => continue,
+                                Then::Stays | Then::Slow | Then::Late | Then::Hangs => continue,
                             }
                         };
+                        if then == Then::Late {
+                            tokio::time::sleep(LAST_WORDS + Duration::from_millis(200)).await;
+                        }
                         if then == Then::Slow {
                             tokio::time::sleep(Duration::from_millis(300)).await;
                         }
@@ -1154,6 +1170,31 @@ mod tests {
             assert_eq!(read, Read::Words("What time is it?".into()));
             assert!(took_ms < at_most_ms, "over at {over_ms}: {took_ms} ms");
         }
+    }
+
+    /// Its words came late, and before the line was over: they are there, and nothing is read whole.
+    #[tokio::test]
+    async fn words_that_came_after_their_second_count_once_the_line_is_over() {
+        let whole = whole("500 Not asked", "").await;
+        let live = Live {
+            at_pauses: Some(live(&["What time is it?", "not asked for"], Then::Late).await),
+            in_one: None,
+            second: None,
+        };
+        let (says, sounds) = mpsc::unbounded_channel();
+        let (tells, mut told) = mpsc::unbounded_channel();
+        let reads = read(live, &whole, sounds, |one| drop(tells.send(one)));
+        let speaks = async {
+            says.send(Sound::Heard(vec![9; 16_000])).unwrap();
+            says.send(Sound::Heard(vec![0; 3_200])).unwrap();
+            let (since_us, spoke) = (7, 1.0);
+            says.send(Sound::Pause { since_us, spoke }).unwrap();
+            while !matches!(told.recv().await, Some(Told::Grew(_))) {}
+            says.send(Sound::Over { spoke }).unwrap();
+            told.recv().await
+        };
+        let (last, _) = tokio::join!(speaks, reads);
+        assert_eq!(last, Some(words("What time is it?")));
     }
 
     /// A reader that tells these results as its first sound comes, asked by nobody: how far each goes, and its words, and
