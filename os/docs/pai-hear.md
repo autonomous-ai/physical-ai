@@ -106,7 +106,7 @@ it,** written by that reader in the line, or in the piece up to the name read by
 a sleeping lamp. Such a line is over without its words, and its turn says that it had some, unlike a "Lamp?" that no reader could write. What wasn't read in time, of the line or of the piece, is told as not known (`words_unknown`), and a line with no words of its own has those of the piece. If it ends while one before it, that had the name, is still being judged ("Hey
 Lamp.", a breath, "what time is it?"), its end waits for that verdict: for the lamp, and it is told whole; for others, and no word of it is.
 
-**Awake** the same piece is read at a sound that isn't sure enough to call, and a call in it goes with the line (`sound.named`,
+**Awake** the same piece is read at each sound of its name, however sure, and a call in it goes with the line (`sound.named`,
 [0.547](contract/0.547.md)).
 
 ## Called beside a radio, or while others talk
