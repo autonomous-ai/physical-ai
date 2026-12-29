@@ -252,9 +252,11 @@ fn ask_turns_away(rest: &Rest, asked: &crate::held::AskedThem, words: &str) -> A
 }
 
 /// How it stands now with what an answer had `set`, a line for each: that a timer or a reminder isn't set any more, and what the light
-/// shows. Nothing of what the `world` doesn't say, and of one that is still set.
+/// shows. Nothing of what the `world` doesn't say, and of one that is still set. What has come due and waits to be said isn't on the list
+/// either, and is still to ring: while something is due, nothing is told of timers and reminders (Radio, #13165).
 fn stands_now(set: &[Set], world: Option<&Value>) -> String {
-    let ahead = world.and_then(crate::timers::of);
+    let due = world.and_then(|world| crate::timers::due(world, crate::timers::To::Room));
+    let ahead = (world.filter(|_| due.is_none())).and_then(crate::timers::of);
     let gone = |id: u64| {
         let ahead = ahead.as_ref();
         ahead.is_some_and(|ahead| ahead.more == 0 && ahead.items.iter().all(|item| item.id != id))

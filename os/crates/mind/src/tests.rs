@@ -15347,21 +15347,40 @@ async fn an_older_rest_is_told_with_how_it_stands_now_with_what_it_had_set() {
     let dark = "Its light now: off.";
     let timer = || Some(("set_timer", json!({"seconds": 180})));
     let light = || Some(("light", json!({"to": "red"})));
-    for (set, timers, told) in [
-        (timer(), json!({"items": [item(9)], "more": 0}), Some(gone)),
+    for (set, timers, due, told) in [
+        (
+            timer(),
+            json!({"items": [item(9)], "more": 0}),
+            Value::Null,
+            Some(gone),
+        ),
+        // Its time has come, and it waits to be said.
+        (
+            timer(),
+            json!({"items": [item(9)], "more": 0}),
+            json!({"id": 5}),
+            None,
+        ),
         (
             timer(),
             json!({"items": [item(5), item(9)], "more": 0}),
+            Value::Null,
             None,
         ),
         // The list has more than it tells, or nobody knows it.
-        (timer(), json!({"items": [item(9)], "more": 1}), None),
-        (timer(), Value::Null, None),
-        (light(), Value::Null, Some(dark)),
-        (None, json!({"items": [], "more": 0}), None),
+        (
+            timer(),
+            json!({"items": [item(9)], "more": 1}),
+            Value::Null,
+            None,
+        ),
+        (timer(), Value::Null, Value::Null, None),
+        (light(), Value::Null, Value::Null, Some(dark)),
+        (None, json!({"items": [], "more": 0}), Value::Null, None),
     ] {
         let mut world = standing();
         world["self"]["timers"] = timers;
+        world["signals"]["due"] = due;
         world["self"]["light"] = json!({"on": false, "colour": "warm", "level": 3, "whose": "lamp", "since_us": 60_000_000, "drawn": true});
         let first = Turn::says(&["Three minutes. ", "It'll go off at twenty past twelve."]);
         let first = match &set {
