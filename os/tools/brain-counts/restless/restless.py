@@ -200,24 +200,39 @@ def by_start(found):
         yield ms, topic, body
 
 
-def stands(found, shown):
-    """({how it stood: (hours, the unasked moves that began in it)}, those that began while nobody said how), by `self.posture` of the world: one that lies folded is
-    calm for another reason. Time and moves go by the same stretches, each from one word on it to the next (Arena on #13122)."""
-    seen = [(at, body) for at, topic, body in found if topic == "stand"]
-    stretches = [(at, after, stand) for (at, stand), (after, _) in zip(seen, seen[1:]) if after - at < 10_000]
-    hours, moves, untold = collections.Counter(), collections.Counter(), 0
-    for at, after, stand in stretches:
-        hours[stand] += (after - at) / 3_600_000
-    begins = [at for at, _, _ in stretches]
-    for since, _, kind, who, _ in shown:
-        if kind != "moves" or who in (PERSON, ANSWER, CALL):
-            continue
-        at = bisect.bisect_right(begins, since) - 1
-        if at >= 0 and since < stretches[at][1]:
-            moves[stretches[at][2]] += 1
+def stretches(found, topic):
+    """[(ms, ms, what it said)] from each message of `topic` to the next. Without one for ten seconds nobody knows how it was, and that is no stretch."""
+    seen = [(at, body) for at, one, body in found if one == topic]
+    return [(at, after, body) for (at, body), (after, _) in zip(seen, seen[1:]) if after - at < 10_000]
+
+
+def in_them(some, times):
+    """({what it said: how many of `times` lie in its stretches}, those in none). A time counts from a stretch's first moment to the one before the next begins, so that
+    time and what happens in it go by the same measure (Arena on #13122)."""
+    begins, found, none = [begin for begin, _, _ in some], collections.Counter(), 0
+    for time in times:
+        at = bisect.bisect_right(begins, time) - 1
+        if at >= 0 and time < some[at][1]:
+            found[some[at][2]] += 1
         else:
-            untold += 1
-    return {stand: (hours[stand], moves[stand]) for stand, _ in hours.most_common()}, untold
+            none += 1
+    return found, none
+
+
+def hours_of(some):
+    hours = collections.Counter()
+    for begin, end, what in some:
+        hours[what] += (end - begin) / 3_600_000
+    return hours
+
+
+def stands(found, shown):
+    """({how it stood: (hours, thoughts, the unasked moves that began in it)}, those that began while nobody said how), by `self.posture` of the world: one that lies
+    folded is calm for another reason."""
+    some = stretches(found, "stand")
+    moves, untold = in_them(some, [since for since, _, kind, who, _ in shown if kind == "moves" and who not in (PERSON, ANSWER, CALL)])
+    thoughts, _ = in_them(some, [at for at, topic, _ in found if topic == "thought/step"])
+    return {stand: (its, thoughts[stand], moves[stand]) for stand, its in hours_of(some).most_common()}, untold
 
 
 def clock(ms):
@@ -226,20 +241,11 @@ def clock(ms):
 
 def places(found, shown):
     """For each of the three: its hours, the thoughts, and the thinking's own moves in it. A voice holds the room for 2 min, as `here` does for a face."""
-    now, spans, thoughts, moves = None, collections.Counter(), collections.Counter(), collections.Counter()
-    began = sorted(one[0] for one in shown if one[2] == "moves" and one[3] == "thought")
-    at_move, last = 0, None
-    for at, topic, body in found:
-        while at_move < len(began) and began[at_move] <= at:
-            moves[now] += 1
-            at_move += 1
-        if topic == "thought/step":
-            thoughts[now] += 1
-        elif topic == "world/state":
-            if last is not None and at - last < 10_000:
-                spans[now] += at - last
-            now, last = body, at
-    return [(place, spans[place] / 3_600_000, thoughts[place], moves[place]) for place in ("with it", "in the room", "nobody") if spans[place]]
+    some = stretches(found, "world/state")
+    hours = hours_of(some)
+    thoughts, _ = in_them(some, [at for at, topic, _ in found if topic == "thought/step"])
+    moves, _ = in_them(some, [one[0] for one in shown if one[2] == "moves" and one[3] == "thought"])
+    return [(place, hours[place], thoughts[place], moves[place]) for place in ("with it", "in the room", "nobody") if hours[place]]
 
 
 def show(name, found, begin, end, known):
@@ -278,7 +284,7 @@ def show(name, found, begin, end, known):
     print("\n- **Unasked, an hour:** " + " · ".join(f"{kind} {rate[kind]:.1f} (bar {bar}{'' if rate[kind] <= bar else ', missed'})" for kind, bar in BARS.items()))
     stood, untold = stands(found, shown)
     if stood:
-        print("- **How it stood:** " + " · ".join(f"{stand} {60 * its:.0f} min, {n / its:.0f} unasked moves an hour" for stand, (its, n) in stood.items() if its) + f" · began while nobody said how: {untold}")
+        print("- **How it stood:** " + " · ".join(f"{stand} {60 * its:.0f} min, {thoughts / its:.0f} thoughts and {n / its:.0f} unasked moves an hour" for stand, (its, thoughts, n) in stood.items() if its) + f" · began while nobody said how: {untold}")
     print(f"- **Still minutes:** {sum(still)} of {len(still)} (bar 3 of 4{'' if sum(still) * 4 >= len(still) * 3 else ', missed'}), the longest stretch {longest} min")
     print(f"- **Most unasked moves in one minute:** {most} (bar 3{'' if most <= 3 else ', missed'}), minutes over 3: {sum(n > 3 for n in moves.values())}. "
           "The worst five: " + (", ".join(f"{clock(minute * MINUTE)} {n}" for minute, n in moves.most_common(5)) or "none"))
@@ -310,12 +316,18 @@ def test():
     split = places([(0, "world/state", "nobody"), (4_000, "world/state", "with it"), (4_500, "thought/step", {}), (6_000, "world/state", "with it")], [(3_000, 0, "moves", "thought"), (5_000, 0, "moves", "thought")])
     assert [(place, round(its * 3600), thoughts, moves) for place, its, thoughts, moves in split] == [("with it", 2, 1, 1), ("nobody", 4, 0, 1)], split
     assert [one[:2] for one in shown[:4]] == [(10, 2_010), (3_000, 4_000), (4_000, 4_100), (4_500, 5_000)] and [fro for _, fro in turns] == [False, True, False] and sound == 2, (shown, turns, sound)
+    # Behind the last word of the world and in a hole of ten seconds neither a thought nor a move counts; in the very moment it changes both are of the new place.
+    world = [(0, "world/state", "with it"), (1_000, "world/state", "in the room"), (2_000, "world/state", "in the room"), (12_000, "world/state", "with it"), (13_000, "world/state", "with it")]
+    for at, place in ((500, "with it"), (1_000, "in the room"), (1_001, "in the room"), (2_000, None), (11_000, None), (12_000, "with it"), (13_000, None), (22_000, None)):
+        split = places([*world, (at, "thought/step", {})], [(at, 0, "moves", "thought")])
+        assert [(one, thoughts, moves) for one, _, thoughts, moves in split if thoughts or moves] == ([(place, 1, 1)] if place else []), (at, split)
     show("a made-up hour", found, 0, 3_600_000, {"look_up"})
     assert (shape("3fa9-remark-17"), shape("skill:annas_dance-4"), shape(None)) == ("#-remark-#", "skill-…-…-#", "nothing")
     said = [(0, *told("a-1", "started", kind="speech", cause="remark-3")), (1, *told("a-1", "done", kind="speech", cause="remark-3")), (2, *told("a-2", "done", kind="speech", cause="x-line-4"))]
     assert unknown_lines(said) == {("…-#", "remark-#", "nobody"): 1}, unknown_lines(said)
     lies = [(at * 1_000, "stand", "folded" if at >= 60 else "standing") for at in range(121)]
-    assert {stand: (round(60 * its), n) for stand, (its, n) in stands(lies, [(5_000, 0, "moves", "thought", ""), (6_000, 0, "moves", CALL, ""), (70_000, 0, "moves", "thought", "")])[0].items()} == {"standing": (1, 1), "folded": (1, 1)}
+    lies.append((61_500, "thought/step", {}))
+    assert {stand: (round(60 * its), thoughts, n) for stand, (its, thoughts, n) in stands(lies, [(5_000, 0, "moves", "thought", ""), (6_000, 0, "moves", CALL, ""), (70_000, 0, "moves", "thought", "")])[0].items()} == {"standing": (1, 0, 1), "folded": (1, 1, 1)}
     # Nine seconds into a hole of ten, and behind the last word: in no stretch, so in no rate either. At the first word behind the hole it counts again.
     hole = [(0, "stand", "standing"), (1_000, "stand", "standing"), (11_000, "stand", "folded"), (12_000, "stand", "folded")]
     move = lambda at: (at, 0, "moves", "thought", "")
