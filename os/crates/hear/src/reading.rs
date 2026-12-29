@@ -1196,6 +1196,61 @@ mod tests {
         assert_eq!(told.last(), Some(&Told::Whole(Read::Failed, None)));
     }
 
+    /// RED at 191153951b: the same line, called by its name: its second reading begins at the pause it ends with, on the kept connection.
+    #[tokio::test]
+    async fn a_called_lines_second_reading_waits_on_no_kept_connection_either() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}/whole", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            drop(listener);
+            let (mut got, mut piece) = (0, [0; 65_536]);
+            while got < 32_000 {
+                got += socket.read(&mut piece).await.unwrap();
+            }
+            let body =
+                r#"{"results":{"channels":[{"alternatives":[{"transcript":"Hey Lamp."}]}]}}"#;
+            let answer = format!(
+                "HTTP/1.1 200 OK\r\ncontent-length: {}\r\n\r\n{body}",
+                body.len()
+            );
+            socket.write_all(answer.as_bytes()).await.unwrap();
+            while socket.read(&mut piece).await.unwrap_or(0) > 0 {}
+        });
+        let whole = Whole::new(&service(address)).unwrap();
+        assert!(whole.read(&[0; 16_000]).await.unwrap().is_some());
+        let (to, sounds) = mpsc::unbounded_channel();
+        for sound in [
+            Sound::Heard(vec![0; 32_000]),
+            Sound::Called,
+            Sound::Pause {
+                since_us: 1,
+                spoke: 2.0,
+            },
+        ] {
+            to.send(sound).unwrap();
+        }
+        let (tells, _told) = mpsc::unbounded_channel();
+        let reads = read(None.into(), &whole, sounds, |one| drop(tells.send(one)));
+        let over = async {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            to.send(Sound::Over { spoke: 2.0 }).unwrap();
+        };
+        let (read, ()) = tokio::join!(tokio::time::timeout(Duration::from_secs(3), reads), over);
+        let (_, mut ahead) = read.expect("the first reading waited").unwrap();
+        let began = std::time::Instant::now();
+        let second = tokio::time::timeout(Duration::from_secs(12), ahead.join_next()).await;
+        let took = began.elapsed();
+        assert!(
+            second.is_ok_and(|one| one.is_some()),
+            "none was begun at the pause"
+        );
+        assert!(
+            took < Duration::from_secs(3),
+            "the second reading waited {took:?} on the kept connection"
+        );
+    }
+
     /// The network went in the middle of the line: "Hey Lamp," was there, and is told as what it is.
     #[tokio::test]
     async fn words_from_before_it_broke_off_are_told_when_nobody_can_read_it() {
