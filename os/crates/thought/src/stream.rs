@@ -4140,6 +4140,11 @@ impl Stream {
         };
         let called =
             |line: &str| (self.called.iter()).any(|(id, called)| id == line && called.open);
+        // Whose it is what somebody asked for in a line nobody has settled, the whole says at the earliest ("for me"): the voice's then.
+        let open = |of: &record::Action| of.answers.as_deref().is_some_and(|line| !called(line));
+        if record.actions.iter().any(open) {
+            return Some(Vec::new());
+        }
         let looked_for = |line: &str| self.looked_for.iter().any(|of| of == line);
         let (record, _, _) = its_own(record, None, called, looked_for, None);
         let alone = |action: &record::Action| {

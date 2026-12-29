@@ -369,7 +369,7 @@ Whoever has come since is looked at, and so is anything that happened beside the
 **Such a step writes its actions first** (`ACTS_FIRST`, a line behind the moment, so the opening stays the one the service knows), and **its moves
 and its light go to `pai-act` as soon as they are written** (`Stream::goes_early`, `Out::Early`), with the ids they have in the whole step, which
 doesn't ask for them again. Only where nothing in it is somebody's or goes with words: what it wants to say, look up or hand on waits for the whole
-record, and its moves with it. They were there 0.5 s after the ask where the record took 1.2, and two readers liked them as well as those it writes
+record, and its moves with it. So does what somebody asked for in a line nobody has settled: "for me" makes it the voice's, and that stands behind the actions. They were there 0.5 s after the ask where the record took 1.2, and two readers liked them as well as those it writes
 last (29 December, `os/tools/brain-counts/qwen/acts_first.py`). Breaks the answer off behind them, the move stays, and the next step looks and is
 told what the lamp did. The moment's words say `Your camera's newest picture is attached (0 s
 ago).` or `Your camera's last 10 pictures are attached, oldest first, about a third of a second
