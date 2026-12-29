@@ -87,7 +87,8 @@ pub struct Local {
     exchanges: bool,
     /// With `exchanges`, vectors made and not yet written: a find reads
     /// them and the next keep or exchange writes them in its own
-    /// transaction, so a find never commits (each commit is a full sync,
+    /// transaction, or the idle look when nobody asks ([`Semantic::idle`]),
+    /// so a find never commits (each commit is a full sync,
     /// and with exchanges a line is made every turn).
     held: Vec<Made>,
     /// A byte comes when the embedding thread has nothing left to do
@@ -434,8 +435,10 @@ impl Semantic for Local {
         self.rested.as_ref().map(AsFd::as_fd)
     }
 
-    /// While lines are missing, what was made is written and the queue filled
-    /// again. With none missing, the line of a turn stays held, as ever.
+    /// What was made is written, the line of a turn too: held, it would be
+    /// lost at a stop before the next write, and the store would find by
+    /// meaning after a restart less than it did before. While lines are
+    /// missing, the queue is filled again.
     fn idle(&mut self, db: &Connection, scopes: &[Person]) -> Result<()> {
         if let Some(mut rested) = self.rested.take() {
             let mut bytes = [0; 64];
@@ -450,10 +453,11 @@ impl Semantic for Local {
                 self.rested = Some(rested);
             }
         }
+        // Nobody waits on this write, as one would on a find's.
+        self.settle(db)?;
         if !self.behind {
             return Ok(());
         }
-        self.settle(db)?;
         // Those on their way are written at a later look, not left for the next line said.
         self.behind = !self.pending.is_empty();
         for scope in scopes {
