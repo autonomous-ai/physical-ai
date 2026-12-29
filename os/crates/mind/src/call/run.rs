@@ -583,6 +583,13 @@ impl Asking {
             .is_some_and(|line| line.why == Some(pai_msgs::CalledWhy::Name));
         let for_talk = self.talk.is_some();
         let talk = self.talk.clone().zip(talk);
+        let (to, paused) = (told.clone(), line.clone());
+        let taken: crate::model::Taken = Arc::new(move |_: &str| {
+            if let Some(until_us) = until_us {
+                let line = paused.clone();
+                let _ = to.send(Told::Taken { line, until_us });
+            }
+        });
         let task = self.runtime.spawn(async move {
             let began = Instant::now();
             let over = async {
@@ -601,7 +608,7 @@ impl Asking {
                             return Ok::<_, for_me::NoAnswer>(for_me::To::Lamp);
                         }
                         let whom = async {
-                            match for_me::ask_in(question, &*judge, &heard).await {
+                            match for_me::ask_in(question, &*judge, &heard, taken).await {
                                 Err(why) if by_talks && !why.in_reach() => {
                                     eprintln!("pai-call: line {line}: {}: the judge's own model is asked", why.0);
                                     for_me::ask(&*model, &heard).await
@@ -1378,6 +1385,10 @@ pub fn serve(
                         if !call.judged_pause(&line, until_us, answer, said_to) {
                             continue;
                         }
+                        // For somebody else nothing more is asked, so this alone tells that the service is there.
+                        if to.is_some_and(|to| !to.for_lamp()) && until_us >= reach.0 {
+                            reach = (until_us, true);
+                        }
                         let now_us = clock_now();
                         let held = call.is_nobodys(&line, until_us, now_us);
                         let news = call.to_others(&line, until_us, others, now_us);
@@ -1555,6 +1566,10 @@ pub fn serve(
                 call.answered_so_far(&line.line, None, now_us);
             }
         }
+        if call.is_at_a_pause() {
+            let none = room_now(bus).is_some_and(|world| !world.state.conversation_open);
+            call.no_talk_is_open(none);
+        }
         for pause in call.pauses_to_ask() {
             let (line, until_us) = (&as_seen(bus, pause.line.clone()), pause.until_us);
             // By its end it is known then, and nobody waits for it.
@@ -1596,6 +1611,16 @@ pub fn serve(
             {
                 mind.begin(talk, &asking.runtime);
             }
+            if pause.waits {
+                // The line is held for the answer all the same, by a service that is there.
+                if asked_whom
+                    && !reach.1
+                    && let Some(said) = call.no_answer_yet(&line.line, until_us, now_us)
+                {
+                    let _ = pauses.publish_json(now_us, &said);
+                }
+                continue;
+            }
             if pause.finished {
                 let quiet = Duration::from_micros(now_us.saturating_sub(until_us));
                 let said = call.finished(&line.line, until_us, quiet, Finished::Yes, now_us);
@@ -1614,7 +1639,7 @@ pub fn serve(
             let said = if !asked {
                 let (quiet, nobody) = (Duration::ZERO, Finished::NotKnown);
                 call.finished(&line.line, until_us, quiet, nobody, now_us)
-            } else if !reach.1 {
+            } else if !reach.1 || pause.unanswered {
                 call.no_answer_yet(&line.line, until_us, now_us)
             } else {
                 None
