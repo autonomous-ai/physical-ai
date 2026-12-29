@@ -9,7 +9,7 @@ The journal has both asks with the time to their first word, and the mind's answ
 with words within 2 s of the pause at which this one was ended. A line cut there and taken up later than that isn't seen.
 Lines settled as for the lamp alone: in an office nearly all others are of a talk that goes on. `went on`, with a voice nobody knows on either side, stands apart.
 Bars for the day on it (Quiet, #13122, 29 Dec): of the lines ended afresh at most one in ten goes on. `held back`: a later look whose own question had its word, "wait", over 1 s before the mind
-said so, as the one asked afresh was still open. A look that is slow by itself was so before: 85 over 2 s on 29 Dec, on a build without the second question."""
+said so, as the one asked afresh was still open. `occasions`: finished.py's, ten lines of one talk are one; under ten of them a row says nothing. A look that is slow by itself was so before: 85 over 2 s on 29 Dec, on a build without the second question."""
 import argparse, collections, re
 import changed, finished, ours_or_theirs
 
@@ -41,9 +41,9 @@ def by_the_journal(told):
                     slow["held"].append(took - max(own))
             if word == "Yes" and noes:
                 near = {kind for when, kind, begun in asks if abs(when - at) <= NEAR_MS and abs(begun - took) <= SAME_WORD_MS}
-                out[line] = {"by": near.pop() if len(near) == 1 else "not told apart", "noes": noes, "took": took}
+                out[line] = {"by": near.pop() if len(near) == 1 else "not told apart", "noes": noes, "took": took, "at": at}
             elif word == "Yes":
-                out[line] = {"by": "the first look", "noes": 0, "took": took}
+                out[line] = {"by": "the first look", "noes": 0, "took": took, "at": at}
             noes += word == "No"
     return {line: one for line, one in out.items() if line in called}, slow
 
@@ -75,13 +75,13 @@ def with_the_bus(ended, told):
 
 
 def tell(some, slow):
-    out = ["| lines for the lamp, ended by | lines | the same voice went on within 2 s | somebody did, the voice not known |", "|---|---:|---:|---:|"]
+    out = ["| lines for the lamp, ended by | lines | occasions | the same voice went on within 2 s | somebody did, the voice not known |", "|---|---:|---:|---:|---:|"]
     for name, which in (("the first look", lambda one: one["by"] == "the first look"), ("a later look, the question as it's told", lambda one: one["by"] == "as told"),
                         ("**a later look, afresh, in one silence**", lambda one: one["by"] == "afresh" and not one["sound"]), ("**a later look, afresh, behind a sound**", lambda one: one["by"] == "afresh" and one["sound"]),
                         ("a later look, not told apart", lambda one: one["by"] == "not told apart")):
         its = [one for one in some if which(one)]
         on = sum(one["went_on"] for one in its)
-        out.append(f"| {name} | {len(its)} | {on} | {sum(one['somebody'] and not one['went_on'] for one in its)} |")
+        out.append(f"| {name} | {len(its)} | {finished.occasions(one['at'] for one in its)} | {on} | {sum(one['somebody'] and not one['went_on'] for one in its)} |")
     return "\n".join(out + ["", f"later looks: {slow['looks']}, over 2 s {len(slow['slow'])}" + (f", {max(slow['slow'])} ms the longest" if slow["slow"] else "")
                              + f"; held back by the question asked afresh for over 1 s: {len(slow['held'])}" + (f", {max(slow['held'])} ms the longest" if slow["held"] else "")])
 
@@ -101,7 +101,7 @@ def test():
     got = with_the_bus(ended, bus)
     assert [(one["by"], one["sound"], one["went_on"]) for one in got] == [("afresh", True, False), ("the first look", False, True), ("not told apart", False, False)], got
     text = tell(got, slow)
-    assert "| **a later look, afresh, behind a sound** | 1 | 0 | 0 |" in text and "later looks: 4, over 2 s 2, 2500 ms the longest; held back by the question asked afresh for over 1 s: 1, 1960 ms" in text, text
+    assert "| **a later look, afresh, behind a sound** | 1 | 1 | 0 | 0 |" in text and "later looks: 4, over 2 s 2, 2500 ms the longest; held back by the question asked afresh for over 1 s: 1, 1960 ms" in text, text
     print("ok")
 
 
