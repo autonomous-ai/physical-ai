@@ -4961,6 +4961,57 @@ fn said_to_follows_the_answer_that_settles_the_line() {
     }
 }
 
+/// That others follow whoever called is said only of a line the lamp holds for its own, whichever of the two is known first: two people
+/// who talk to each other were cut apart otherwise.
+#[test]
+fn others_follow_only_in_a_line_that_is_the_lamps() {
+    let at = 102 * S;
+    let paused = || {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        at_a_pause(&mut call, "l-1", "Can it fly?", at);
+        assert_eq!(asked_at_pauses(&mut call, at), [(at, true)]);
+        call
+    };
+    for (answer, held) in [
+        (Answer::ForTheLamp, true),
+        (Answer::ByName, true),
+        (Answer::NotForIt, false),
+        (Answer::NobodyKnows, false),
+    ] {
+        // Whom it is for is known first.
+        let mut call = paused();
+        assert!(call.judged_pause("l-1", at, answer, None));
+        assert_eq!(call.others_follow("l-1", at), held, "{answer:?}");
+        assert!(call.follow_now(at + S).is_empty(), "{answer:?}: said twice");
+        // And known last.
+        let mut call = paused();
+        assert!(!call.others_follow("l-1", at));
+        assert!(call.follow_now(at + S).is_empty());
+        assert!(call.judged_pause("l-1", at, answer, None));
+        let said = call.follow_now(at + S);
+        assert_eq!(said.len(), usize::from(held), "{answer:?}");
+        for said in said {
+            assert!(said.check().is_ok() && said.others_follow);
+            assert_eq!((said.line.as_str(), said.until_us), ("l-1", at));
+        }
+        assert!(call.follow_now(at + S).is_empty(), "{answer:?}: said twice");
+    }
+    // They have finished, by a later answer: nothing of others is told behind that.
+    let mut call = paused();
+    assert!(!call.others_follow("l-1", at));
+    let said = call.finished("l-1", at, Duration::from_secs(1), Finished::Yes, at + S);
+    assert_eq!(said.unwrap().finished, Finished::Yes);
+    assert!(call.judged_pause("l-1", at, Answer::ForTheLamp, None));
+    assert!(call.follow_now(at + S).is_empty());
+    // It seemed the lamp's, and was then known to be for others.
+    let mut call = paused();
+    assert!(call.judged_pause("l-1", at, Answer::ForTheLamp, None));
+    call.judged_pause("l-1", at, Answer::NotForIt, None);
+    call.to_others("l-1", at, true, at + 1);
+    assert!(!call.others_follow("l-1", at));
+}
+
 #[test]
 fn said_to_at_a_pause_is_reused_only_for_the_same_words() {
     use pai_msgs::SaidTo;

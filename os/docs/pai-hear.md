@@ -169,6 +169,11 @@ the mind says whether they have finished, and also when somebody else has spoken
 [0.450](contract/0.450.md)). From then on it goes as above, also when the voice has spoken on before that answer came. Where
 one person speaks alone, nothing more is heard or asked.
 
+The mind says that only of a line which is the lamp's, so it holds without a name that was heard, too: a line stood open for 47 s for
+want of one (29 Dec). The name's place is then where it stands in the words, as a reader wrote it; one that is heard later in the line takes
+its place. Where it is in neither, nothing says where the caller began, and nothing is cut out: asked without a name, the model had 5 of 40
+requests right (#13122). Known to be for somebody else after all (`to_others`), such a line is left whole.
+
 **Called more than once in one line,** each call is cut out in its turn, the first one first. If by words that reach past the
 next call the first one asked for nothing whole, the next one is asked about.
 

@@ -1476,7 +1476,9 @@ pub fn serve(
                     }
                     let said = call.finished(&line, until_us, quiet, finished, now_us);
                     if let Some(mut said) = said {
-                        said.others_follow = others_follow && said.finished == Finished::No;
+                        said.others_follow = others_follow
+                            && said.finished == Finished::No
+                            && call.others_follow(&line, until_us);
                         let _ = pauses.publish_json(now_us, &said);
                     }
                 }
@@ -1676,6 +1678,10 @@ pub fn serve(
                 eprintln!("pai-call: line {}: no answer at a pause", line.line);
                 let _ = pauses.publish_json(now_us, &said);
             }
+        }
+        // That the line is the lamp's can be known only after that others follow in it.
+        for said in call.follow_now(now_us) {
+            let _ = pauses.publish_json(now_us, &said);
         }
         // A model that takes a moment cuts nobody off (contract 0.377), and one that isn't there holds nobody.
         for asked in call.being_asked(now_us) {
