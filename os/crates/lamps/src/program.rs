@@ -76,6 +76,8 @@ impl Program {
     fn incoming(&mut self, message: Incoming) {
         // A message with `data` is for the lamps' own code.
         if let Some(data) = &message.data {
+            #[cfg(feature = "compare-words")]
+            self.hand_on(&message.from, data);
             if let Some(say) = self.others.hear(&message.from, data, Instant::now()) {
                 let ms = match say {
                     Say::On => None,
@@ -108,6 +110,24 @@ impl Program {
             from,
             on,
             ms,
+            words: None,
+            at_us,
+        };
+        said(self.speaking.publish_json(at_us, &speaking));
+    }
+
+    /// The comparison's: another lamp's words, straight on to what judges a line, held nowhere here.
+    #[cfg(feature = "compare-words")]
+    fn hand_on(&mut self, from: &str, data: &serde_json::Value) {
+        let Some(words) = pai_lamps::speaking::words(data) else {
+            return;
+        };
+        let at_us = monotonic_us();
+        let speaking = LampsSpeaking {
+            from: from.to_owned(),
+            on: true,
+            ms: None,
+            words: Some(words),
             at_us,
         };
         said(self.speaking.publish_json(at_us, &speaking));
@@ -115,18 +135,46 @@ impl Program {
 
     /// Tells the other lamps of this one's speaking.
     fn tell(&mut self, say: Option<Say>) {
-        let Some(say) = say else {
-            return;
-        };
+        if let Some(say) = say {
+            self.frame(say.data());
+        }
+    }
+
+    fn frame(&mut self, data: serde_json::Value) {
         self.made += 1;
         let message = Outgoing {
             id: format!("sp.{}.{}", self.stem, self.made),
             to: String::new(),
             text: TEXT.to_owned(),
-            data: Some(say.data()),
+            data: Some(data),
         };
         if let Err(why) = self.link.send(message, Instant::now()) {
             eprintln!("pai-lamps: speaking not said: {}", why.code());
+        }
+    }
+
+    /// A piece of what is being said (`voice/saying`): of its words only the comparison's build
+    /// tells anything, and never a private read's.
+    fn says(&mut self, saying: &VoiceSaying) {
+        let say = self.own.says(&saying.of, Instant::now());
+        self.tell(say);
+        #[cfg(feature = "compare-words")]
+        {
+            // Said once as it begins to come, and once more with its end.
+            if saying.to.is_none() && !saying.private_read && self.own.under_way(&saying.of) {
+                let words = pai_msgs::lamps_line(&saying.words, pai_lamps::speaking::WORDS_MOST);
+                let mut data = Say::On.data();
+                data["words"] = words.into();
+                self.frame(data);
+            }
+        }
+    }
+
+    /// Something was lost before `message`, or its writer started again.
+    fn gone_by(&mut self, message: &pai_bus::Message) {
+        if message.gap != 0 || message.publisher_restarted {
+            let say = self.own.lost(Instant::now());
+            self.tell(say);
         }
     }
 
@@ -340,19 +388,21 @@ pub fn run(root: PathBuf) -> io::Result<()> {
             }
         }
         // The words before their sound.
-        while let Some(saying) = next::<VoiceSaying>(&mut sayings)? {
-            if let Some(saying) = saying.filter(|saying| saying.check().is_ok()) {
-                let say = program.own.says(&saying.of, Instant::now());
-                program.tell(say);
+        while let Some(message) = sayings.recv(Duration::ZERO)? {
+            program.gone_by(&message);
+            if let Ok(saying) = message.parse::<VoiceSaying>()
+                && saying.check().is_ok()
+            {
+                program.says(&saying);
             }
         }
-        while let Some(sound) = next::<SpeakerPlayed>(&mut played)? {
-            if let Some(sound) = sound
+        while let Some(message) = played.recv(Duration::ZERO)? {
+            program.gone_by(&message);
+            if let Ok(sound) = message.parse::<SpeakerPlayed>()
+                && sound.ended.is_some()
                 && let Some(of) = &sound.of
             {
-                let say = program
-                    .own
-                    .played(of, sound.ended.is_some(), Instant::now());
+                let say = program.own.ended(of, Instant::now());
                 program.tell(say);
             }
         }

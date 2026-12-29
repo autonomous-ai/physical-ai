@@ -229,7 +229,7 @@ impl LampsSent {
     }
 }
 
-/// Another lamp began or stopped speaking (`lamps/speaking`). Never its words.
+/// Another lamp began or stopped speaking (`lamps/speaking`). No lamp's build says its words.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LampsSpeaking {
     /// The name it was sent under. Nobody vouches for it.
@@ -238,6 +238,10 @@ pub struct LampsSpeaking {
     /// Once it stopped, how long it spoke; absent when its end was never heard.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ms: Option<u64>,
+    /// A piece of what it says, **in the comparison's build alone** (`pai-lamps`' `compare-words`),
+    /// for what judges a line heard meanwhile: kept nowhere, used and then gone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<String>,
     pub at_us: u64,
 }
 
@@ -254,6 +258,9 @@ impl LampsSpeaking {
         check_lamp("from", &self.from)?;
         if self.on && self.ms.is_some() {
             return invalid("how long is known once it stopped".into());
+        }
+        if let Some(words) = &self.words {
+            check_line("words", words, LAMPS_TEXT_MOST)?;
         }
         Ok(())
     }
