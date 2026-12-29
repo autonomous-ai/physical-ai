@@ -1,0 +1,10 @@
+# 5a6dec2bbd
+answers told that a rest follows: 2, 0 of them without their words in the record
+the rest was said behind: 2
+**and the answer had ended with a question: 1**
+  29 Dec 04:58:31
+# c3f5b7c908
+answers told that a rest follows: 1, 0 of them without their words in the record
+the rest was said behind: 1
+**and the answer had ended with a question: 1**
+  29 Dec 06:48:59
