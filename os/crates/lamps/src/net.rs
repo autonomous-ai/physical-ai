@@ -57,6 +57,16 @@ impl Settings {
         all
     }
 
+    /// What the socket listens on: loopback alone where every lamp named is on it, so that no test run hears or answers a
+    /// network.
+    pub fn listens_on(&self) -> Ipv4Addr {
+        if !self.to.is_empty() && self.to.iter().all(|to| to.ip().is_loopback()) {
+            Ipv4Addr::LOCALHOST
+        } else {
+            Ipv4Addr::UNSPECIFIED
+        }
+    }
+
     /// Whether a datagram from `from` is a lamp's to hear. Loopback only from an address named in
     /// `LAMPS_TO`; anything else from a subnet of a physical interface, never a VPN's or a bridge's.
     pub fn admits(&self, from: SocketAddr, on_link: &OnLink) -> bool {
@@ -74,7 +84,7 @@ pub struct Socket {
 
 impl Socket {
     pub fn open(settings: Settings) -> io::Result<Self> {
-        let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, settings.port))?;
+        let socket = UdpSocket::bind((settings.listens_on(), settings.port))?;
         socket.set_broadcast(true)?;
         socket.set_nonblocking(true)?;
         Ok(Self { socket, settings })

@@ -45,6 +45,20 @@ fn a_message_for_all_goes_to_each_physical_network_or_the_named_lamps() {
 }
 
 #[test]
+fn with_only_loopback_named_it_listens_on_loopback_alone() {
+    let on = |to| Settings::read(Some("17801"), to).unwrap().listens_on();
+    assert_eq!(
+        on(Some("127.0.0.1:17802, 127.0.0.1:17803")),
+        Ipv4Addr::LOCALHOST
+    );
+    assert_eq!(
+        on(Some("127.0.0.1:17802, 198.18.21.7:7756")),
+        Ipv4Addr::UNSPECIFIED
+    );
+    assert_eq!(on(None), Ipv4Addr::UNSPECIFIED);
+}
+
+#[test]
 fn a_port_or_address_that_cannot_be_read_stops_the_start() {
     for port in ["0", "x", "70000"] {
         assert!(Settings::read(Some(port), None).is_err(), "{port}");

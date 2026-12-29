@@ -336,3 +336,56 @@ fn names_of_one_lamp() {
     assert!(!same_lamp("lamp-1a2b", "lamp-1a2c"));
     assert!(!same_lamp("", ""));
 }
+
+/// Lite drops a frame with neither a text nor a receipt's word before anything reads it: what is for the lamps' own code goes so.
+#[test]
+fn a_frame_for_the_lamps_code_goes_without_a_text_and_is_taken() {
+    let now = Instant::now();
+    let to = "127.0.0.1:2".parse().unwrap();
+    let mut a = Link::new("lamp-a", "boot-a", vec![to]);
+    let mut b = Link::new("lamp-b", "boot-b", Vec::new());
+    a.send(
+        Outgoing {
+            id: "sp.1".into(),
+            to: String::new(),
+            text: String::new(),
+            data: Some(serde_json::json!({"act": "speaking", "on": true})),
+        },
+        now,
+    )
+    .unwrap();
+    let sent = a.tick(now, 0.0).0.remove(0).bytes;
+    let frame: serde_json::Value = serde_json::from_slice(&sent).unwrap();
+    assert!(
+        frame.get("text").is_none() && frame.get("got").is_none(),
+        "{frame}"
+    );
+    let (heard, receipt) = b.receive(&sent, "127.0.0.1:1".parse().unwrap(), now, 0.0);
+    assert!(heard.unwrap().data.is_some() && receipt.is_some());
+}
+
+#[test]
+fn a_text_nobody_here_reads_gets_no_receipt_however_often_it_comes() {
+    let now = Instant::now();
+    let from = "127.0.0.1:1".parse().unwrap();
+    let mut a = Link::new("lamp-a", "boot-a", vec!["127.0.0.1:2".parse().unwrap()]);
+    let mut b = Link::new("lamp-b", "boot-b", Vec::new());
+    a.send(
+        Outgoing {
+            id: "tell-1".into(),
+            to: String::new(),
+            text: "lunch is ready".into(),
+            data: None,
+        },
+        now,
+    )
+    .unwrap();
+    let sent = a.tick(now, 0.0).0.remove(0).bytes;
+    b.set_read(false);
+    for _ in 0..2 {
+        assert_eq!(b.receive(&sent, from, now, 0.0), (None, None));
+    }
+    b.set_read(true);
+    let (heard, receipt) = b.receive(&sent, from, now, 0.0);
+    assert!(heard.is_some() && receipt.is_some());
+}

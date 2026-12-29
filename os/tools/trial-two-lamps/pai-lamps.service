@@ -15,6 +15,8 @@ User=pai
 Group=pai
 Slice=pai-parts.slice
 Nice=5
+# Another port than lite's 7756, so that neither side hears the other (banana, 29 Dec).
+Environment=LAMPS_PORT=7760
 ExecStart=/opt/pai/lamps-trial/pai-lamps --bus-root /run/pai-bus
 Restart=on-failure
 RestartSec=5s

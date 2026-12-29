@@ -7,4 +7,6 @@ On each lamp: the binary to `/opt/pai/lamps-trial/pai-lamps`, `pai-lamps.service
 
 Off again: `systemctl disable --now pai-lamps`, remove both files, `systemctl daemon-reload`.
 
-Not checked: the unit on a lamp, a firewall in the way of UDP 7756, the two lamps' network.
+The two lamps go on a network of their own, never the office's. The unit sets another port (7760) than lamps on lite use.
+
+Not checked: the unit on a lamp, a firewall in the way of UDP 7760, the two lamps' network.

@@ -156,6 +156,8 @@ pub struct Link {
     wired: u64,
     /// When [`Link::hello`] next says this lamp is here; none before the first.
     said_hello: Option<Instant>,
+    /// Nobody here reads what other lamps say.
+    unread: bool,
 }
 
 impl Link {
@@ -172,11 +174,18 @@ impl Link {
             in_a_row: 0,
             wired: 0,
             said_hello: None,
+            unread: false,
         }
     }
 
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// Whether anybody here reads the texts heard. While nobody does, none is taken and none receipted: its sender is not told
+    /// that this lamp got it.
+    pub fn set_read(&mut self, read: bool) {
+        self.unread = !read;
     }
 
     /// The broadcast addresses as they are now: the network can change under a running lamp.
@@ -248,7 +257,8 @@ impl Link {
     pub fn send(&mut self, mut message: Outgoing, now: Instant) -> Result<(), Refused> {
         message.to = lamps_line(&message.to, MOST_NAME);
         message.text = lamps_line(&message.text, MOST_CHARS);
-        if message.id.is_empty() || message.text.is_empty() {
+        // Only a frame for the lamps' own code goes without a text: lite drops such a one unread.
+        if message.id.is_empty() || message.text.is_empty() && message.data.is_none() {
             return Err(Refused::Empty);
         }
         if message
@@ -325,7 +335,9 @@ impl Link {
             frame.insert("at".into(), json!(wall));
             frame.insert("id".into(), json!(sending.wire));
             frame.insert("to".into(), json!(sending.message.to));
-            frame.insert("text".into(), json!(sending.message.text));
+            if !sending.message.text.is_empty() {
+                frame.insert("text".into(), json!(sending.message.text));
+            }
             frame.insert("hop".into(), json!(sending.hop));
             if let Some(data) = &sending.message.data {
                 frame.insert("data".into(), data.clone());
@@ -415,7 +427,7 @@ impl Link {
             return (None, answer);
         };
         let text = lamps_line(word("text").unwrap_or_default(), MOST_CHARS);
-        if mid.is_empty() || boot.is_empty() || text.is_empty() {
+        if mid.is_empty() || boot.is_empty() {
             return nothing;
         }
         let data = match frame.get("data") {
@@ -423,8 +435,15 @@ impl Link {
             Some(d) if d.is_object() && d.to_string().len() <= MOST_DATA => Some(d.clone()),
             Some(_) => return nothing,
         };
+        if text.is_empty() && data.is_none() {
+            return nothing;
+        }
         let to = lamps_line(word("to").unwrap_or_default(), MOST_NAME);
         let mine = to.is_empty() || same_lamp(&to, &self.name);
+        if self.unread && data.is_none() {
+            self.know(from, name, &boot, now);
+            return nothing;
+        }
         let id = format!("{boot}.{mid}");
         let mut heard = None;
         if !self.had.contains(&id) {

@@ -4,7 +4,7 @@ use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us, service::Server}
 use pai_lamps::{
     link::{Incoming, Link, Outgoing},
     net::{Settings, Socket},
-    speaking::{Others, Say, Speaking, TEXT},
+    speaking::{Others, Say, Speaking},
 };
 use pai_msgs::{
     ActRequest, GateStop, HearingTurn, LAMPS_MOST, LampsAsk, LampsAskReply, LampsHeard, LampsNear,
@@ -60,6 +60,7 @@ fn said<T>(result: io::Result<T>) {
 }
 
 struct Program {
+    bus: Bus,
     link: Link,
     socket: Socket,
     heard: Publisher,
@@ -83,7 +84,10 @@ impl Program {
         if let Some(data) = &message.data {
             #[cfg(feature = "compare-words")]
             self.hand_on(&message.from, data);
-            if let Some(say) = self.others.hear(&message.from, data, Instant::now()) {
+            // A lamp is told apart by its address and its boot, the first part of the message's id: never by its name alone.
+            let boot = message.id.rsplit_once('.').map_or("", |(boot, _)| boot);
+            let lamp = format!("{} {boot}", message.addr);
+            if let Some(say) = (self.others).hear(&message.from, &lamp, data, Instant::now()) {
                 let (on, name, ms) = match say {
                     Say::On { name } => (true, name, None),
                     Say::Off { ms } => (false, false, Some(ms)),
@@ -143,7 +147,8 @@ impl Program {
     /// Tells the other lamps of this one's speaking.
     fn tell(&mut self, say: Option<Say>) {
         if let Some(say) = say {
-            self.frame(say.data());
+            let data = self.own.framed(say);
+            self.frame(data);
         }
     }
 
@@ -152,7 +157,7 @@ impl Program {
         let message = Outgoing {
             id: format!("sp.{}.{}", self.stem, self.made),
             to: String::new(),
-            text: TEXT.to_owned(),
+            text: String::new(),
             data: Some(data),
         };
         if let Err(why) = self.link.send(message, Instant::now()) {
@@ -174,7 +179,7 @@ impl Program {
             // Said once as it begins to come, and once more with its end.
             if saying.to.is_none() && !saying.private_read && self.own.under_way(&saying.of) {
                 let words = pai_msgs::lamps_line(&saying.words, pai_lamps::speaking::WORDS_MOST);
-                let mut data = Say::On { name: false }.data();
+                let mut data = self.own.framed(Say::On { name: false });
                 data["words"] = words.into();
                 self.frame(data);
             }
@@ -203,6 +208,10 @@ impl Program {
             let Some((bytes, from)) = self.socket.receive(on_link)? else {
                 break;
             };
+            // A fact of this moment: whether anybody here would be handed a text.
+            let read = self.bus.subscribers(LampsHeard::TOPIC);
+            self.link
+                .set_read(read.is_ok_and(|readers| !readers.is_empty()));
             let (message, answer) = self.link.receive(&bytes, from, Instant::now(), wall_s());
             if let Some(answer) = answer {
                 self.socket.send(&answer);
@@ -341,6 +350,7 @@ pub fn run(root: PathBuf) -> io::Result<()> {
     let mut read = Instant::now();
     let stem = random()?;
     let mut program = Program {
+        bus: bus.clone(),
         link: Link::new(&name, &stem, socket.settings.targets(&on_link)),
         socket,
         heard,
@@ -418,6 +428,7 @@ pub fn run(root: PathBuf) -> io::Result<()> {
             {
                 if sound.to > sound.from {
                     program.named.heard(of, sound.to, sound.end_us);
+                    program.own.played(of, Instant::now());
                 }
                 if sound.ended.is_some() {
                     let say = program.own.ended(of, Instant::now());
