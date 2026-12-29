@@ -67,7 +67,11 @@ def went_on(told):
             kinds["more words" if more else "the same words, read again"] += 1
             if more:
                 out.append(f"  {(later[0] - at) / 1000:5.2f} s after the yes: {before.get('words') or '(no words)'}  ->  {end.get('words')}")
-    return "\n".join([" · ".join(f"{what} {n}" for what, n in kinds.items()), *out])
+    # With none of these there is nothing to find anything in, and a nought is no result (29 Dec, 21:04: three of them).
+    asked = sum(topic == "call/pause" and body.get("finished") == "yes" for its in lines.values() for _, topic, body in its)
+    over = sum(any(topic == "hearing/line" and body.get("final") for _, topic, body in its) for its in lines.values())
+    seen = f"{over} lines over, {len(called)} for the lamp, {asked} times \"yes\" at a pause" + ("" if over and called and asked else ": **NO RESULT, one of the three topics isn't in these files**")
+    return "\n".join([" · ".join(f"{what} {n}" for what, n in kinds.items()) + f"   ({seen})", *out])
 
 
 def main(argv):
@@ -94,7 +98,8 @@ def test():
     told = [two(900, words="Hey Lamp.", until_us=5), call(1200, 5), two(2500, words="Hey Lamp. What time is it?", until_us=9), call(2900, 9), two(3000, words="Hey Lamp. What time is it?", final=True),
             (noon + 3010, "call/verdict", {"line": "l-2", "called": {"open": True}})]
     text = went_on(told)
-    assert text.splitlines() == ["the same words, read again 0 · more words 1", "   1.30 s after the yes: Hey Lamp.  ->  Hey Lamp. What time is it?"], text
+    assert text.splitlines() == ["the same words, read again 0 · more words 1   (1 lines over, 1 for the lamp, 2 times \"yes\" at a pause)", "   1.30 s after the yes: Hey Lamp.  ->  Hey Lamp. What time is it?"], text
+    assert "NO RESULT" in went_on([row for row in told if row[1] != "call/pause"])
     print("ok")
 
 
