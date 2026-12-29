@@ -295,14 +295,22 @@ fn on(places: &[String]) -> Value {
         true => told,
         false => "",
     };
-    let another = given(ANOTHER, " another: one they name that isn't here;");
+    // Said aloud, a computer is called by what sets it apart ("MK1 MacBook Pro" for
+    // "2Apple-MK1-A3s-MacBook-Pro.local"). Told the whole names alone, the talk asked which it was, though one was
+    // listed, and nothing began (Nova, 29 Dec, E27's SMOKE, 4 of 4). Only what sets it apart counts: with one listed,
+    // "MacBook" or "Pro" is a part no other has too, and an unpaired "Mira's MacBook Air" would have been it.
+    let called = " a whole name is that one; one called by what only it has (its owner, or a model or number in its name) is that one;";
+    let another = given(
+        ANOTHER,
+        " another: one they name with a part no name here has (another owner or model);",
+    );
     let unsure = given(
         ONE_OF_THEM,
         " one of them: theirs, and they didn't say which;",
     );
     let unsaid = given(NOT_SAID, "; not said: nothing of where");
     let description = format!(
-        "{}, {whose}, for what is on {there} or has to show on {there};{choice}{another}{unsure} robot: by yourself{unsaid}",
+        "{}, {whose}, for what is on {there} or has to show on {there};{called}{choice}{another}{unsure} robot: by yourself{unsaid}",
         computers.join(", ")
     );
     let mut all = vec![pai_msgs::ROBOT];
@@ -424,6 +432,31 @@ fn a_choice_of_agents_is_not_a_choice_of_computers() {
         description(&["Studio", "claude on Studio", "codex on Studio"])
     );
     assert!(!one.contains("its own files"));
+    // A whole name, or what only it has, is that computer; a part no name has (an unpaired "Mira's MacBook Air"
+    // beside the one MK1) is another. Leo's two MacBook Pros, and "Studio" beside "Studio 2", as computers.rs names them.
+    for names in [
+        &["2Apple-MK1-A3s-MacBook-Pro.local"][..],
+        &[
+            "2apple-mvv-k2-maxs-macbook-pro-l",
+            "2Apple-MK1-A3s-MacBook-Pro.local",
+        ],
+        &["Studio", "Studio 2"],
+        &["Studio", "Mira's MacBook Air"],
+    ] {
+        let told = description(names);
+        assert!(names.iter().all(|name| told.contains(name)), "{told}");
+        assert!(
+            told.contains("a whole name is that one; one called by what only it has (its owner, or a model or number in its name) is that one;"),
+            "{told}"
+        );
+        assert!(
+            told.contains(
+                "another: one they name with a part no name here has (another owner or model);"
+            ),
+            "{told}"
+        );
+        assert_eq!(told.contains("ask which one if unclear"), names.len() > 1);
+    }
     for names in [
         ["Studio", "Mira's MacBook Air"],
         ["Mira's MacBook Air", "Studio"],
