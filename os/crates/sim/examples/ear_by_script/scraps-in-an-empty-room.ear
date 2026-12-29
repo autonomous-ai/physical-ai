@@ -1,0 +1,29 @@
+# Nobody is there, and three times the ear makes a word of a noise, 80 of 100 sure of a person. The model takes it for the lamp's own unless it's told the number.
+# Until the judge is told it from 50 up, this is missed: the lamp takes them for its own, and somebody is there.
+model nobody 80 of 100
+model nobody 80 in 100
+model lamp Okay
+empty
+sure 80
+wait 1500
+line a
+wait 400
+pause Okay.
+wait 700
+over Okay.
+wait 5000
+line b
+wait 400
+pause Okay.
+wait 700
+over Okay.
+wait 5000
+line c
+wait 400
+pause Okay.
+wait 700
+over Okay.
+wait 5000
+expect answers 0
+expect somebody no
+expect busy no
