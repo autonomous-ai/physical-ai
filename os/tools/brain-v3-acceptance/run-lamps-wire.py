@@ -2,7 +2,9 @@
 """Two virtual lamps on one computer that hear each other: the wire of lamps together.
 
     cargo build -p pai-lamps -p pai-bus --bins --examples --features pai-bus/sim-paths
-    python3 os/tools/brain-v3-acceptance/run-lamps-wire.py BIN_DIR
+    python3 os/tools/brain-v3-acceptance/run-lamps-wire.py BIN_DIR [--words]
+
+`--words`: for programs built with `--features pai-lamps/compare-words`, the comparison's way with words.
 
 Each lamp is a `pai-lamps` on its own bus and its own `LAMPS_PORT`, its datagrams said to the other's on
 127.0.0.1 (`LAMPS_TO`), so nothing leaves this computer. This script stands where the mind does: the parts'
@@ -18,6 +20,10 @@ import subprocess
 import sys
 import tempfile
 import time
+
+
+#: The programs were built with `--features pai-lamps/compare-words`: the comparison's way with words.
+WORDS = "--words" in sys.argv
 
 
 def free_ports():
@@ -148,15 +154,23 @@ def main():
         def told(on):
             return open(speaking).read().replace(" ", "").count(f'"on":{on}')
 
+        def read():
+            return open(speaking).read()
+
         a.stand_in("speak", "saying the kettle is on")
-        until("the other is told that it speaks", lambda: told("true") == 1, 5)
+        until("the other is told that it speaks", lambda: told("true") == (2 if WORDS else 1), 5)
+        if WORDS:
+            until("and is handed the words", lambda: "kettle" in read(), 5)
+            nowhere(b, "kettle")
+        elif "kettle" in read():
+            raise SystemExit("FAIL  words crossed")
         a.stand_in("sound", "over")
         until("and that it stopped, with how long", lambda: told("false") == 1 and '"ms":' in open(speaking).read(), 5)
         a.stand_in("speak", "private zanzibar from the bank")
-        until("a private read is told as speaking", lambda: told("true") == 2, 5)
+        until("a private read is told as speaking", lambda: told("true") == (3 if WORDS else 2), 5)
         a.stand_in("gate", "stop")
         until("a person's stop ends it on the other too", lambda: told("false") == 2, 5)
-        nowhere(b, "zanzibar", speaking)
+        nowhere(b, "zanzibar", speaking)  # a private read's words never leave, either way
 
         b.stop()
         until("a lamp that says goodbye is gone at once", lambda: a.near() == [], 3)
@@ -185,7 +199,11 @@ def main():
                 other.sendto(json.dumps(frame).encode(), ("127.0.0.1", ports[0]))
                 time.sleep(0.3)
         until("a frame with words is heard as speaking", lambda: '"on":false' in open(said).read().replace(" ", ""), 5)
-        nowhere(a, "quokka", said)
+        if WORDS:
+            until("words sent beside are handed on", lambda: "quokka" in open(said).read(), 5)
+            nowhere(a, "quokka")
+        else:
+            nowhere(a, "quokka", said)
     except BaseException:
         for lamp in (a, b):
             lamp.log.flush()
