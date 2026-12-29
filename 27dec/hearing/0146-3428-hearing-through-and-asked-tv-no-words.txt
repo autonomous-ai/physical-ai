@@ -1,0 +1,53 @@
+read: hearing/line 564, call/verdict 157, answers to "whose words" 24
+of those answers 13 lie in a case, each with its question
+
+12 calls beside others, 8 taken, 5 asked about at all
+
+| behind the end of what was played | calls | taken | its line over behind their end, s: middle · longest |
+|---|---:|---:|---:|
+| taken before they were through | 1 | 1 | 0.6 · 0.6 |
+| never asked behind their end | 7 | 3 | 10.1 · 22.0 |
+| their words, in time | 3 | 3 | 9.0 · 10.9 |
+| their words, too late | 1 | 1 | 2.6 · 2.6 |
+
+| the question was put | they may go on | which are theirs | no answer | took, s: middle · longest |
+|---|---:|---:|---:|---:|
+| behind their end | 4 | 3 | 0 | 0.9 · 5.4 |
+| while they spoke, and 1 s on | 5 | 1 | 0 | 3.3 · 6.6 |
+
+01, 20:44:11, never asked behind their end; its line over +4.2 s, taken never
+  put +0.1 s, 43 words: they may go on, 6.6 s
+
+02, 20:44:43, their words, in time; its line over +10.9 s, taken +9.4 s
+  put -0.4 s, 21 words: they may go on, 0.7 s
+  put +0.4 s, 24 words: they may go on, 0.6 s
+  put +1.7 s, 29 words: they may go on, 0.6 s
+  put +2.6 s, 32 words: they may go on, 0.6 s
+  put +3.6 s, 35 words: they may go on, 0.8 s
+  put +5.2 s, 39 words: 7 are theirs, 3.7 s
+
+03, 20:45:43, never asked behind their end; its line over +17.5 s, taken +17.5 s
+
+04, 20:46:17, never asked behind their end; its line over +10.1 s, taken never
+
+05, 20:46:58, taken before they were through; its line over +0.6 s, taken -2.5 s
+
+06, 20:47:29, never asked behind their end; its line over +22.0 s, taken +22.5 s
+
+07, 20:48:35, never asked behind their end; its line over +0.7 s, taken never
+
+08, 20:49:04, never asked behind their end; its line over +21.4 s, taken +21.4 s
+
+09, 20:49:38, their words, in time; its line over +8.5 s, taken +8.1 s
+  put +0.3 s, 9 words: they may go on, 0.9 s
+  put +2.0 s, 12 words: 7 are theirs, 5.4 s
+
+10, 20:50:19, their words, in time; its line over +9.0 s, taken +8.9 s
+  put -0.8 s, 12 words: they may go on, 3.3 s
+  put +3.2 s, 26 words: they may go on, 0.9 s
+  put +4.9 s, 30 words: 14 are theirs, 3.2 s
+
+11, 20:51:05, never asked behind their end; its line over +10.1 s, taken never
+
+12, 20:51:38, their words, too late; its line over +2.6 s, taken +3.6 s
+  put -1.1 s, 39 words: 2 are theirs, 3.3 s

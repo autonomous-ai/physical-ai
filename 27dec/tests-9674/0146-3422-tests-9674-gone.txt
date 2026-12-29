@@ -1,0 +1,15 @@
+| | the timer |
+|---|---|
+| gone-01 | taken back |
+| gone-02 | taken back |
+| gone-03 | taken back |
+| gone-04 | taken back |
+| gone-05 | taken back |
+| gone-06 | taken back |
+| gone-07 | taken back |
+| gone-08 | taken back |
+| gone-09 | taken back |
+| gone-10 | taken back |
+
+10 taken back. 0 of them fell due.
+Bar, 9 of 10: **held**

@@ -1,0 +1,57 @@
+read: hearing/line 527, call/verdict 138, answers to "whose words" 19
+of those answers 18 lie in a case, each with its question
+
+12 calls beside others, 8 taken, 4 asked about at all
+
+| behind the end of what was played | calls | taken | its line over behind their end, s: middle · longest |
+|---|---:|---:|---:|
+| taken before they were through | 1 | 1 | 1.0 · 1.0 |
+| never asked behind their end | 7 | 3 | 7.9 · 57.4 |
+| their words, in time | 4 | 4 | 13.7 · 21.3 |
+
+| the question was put | they may go on | which are theirs | no answer | took, s: middle · longest |
+|---|---:|---:|---:|---:|
+| behind their end | 9 | 4 | 0 | 0.9 · 14.2 |
+| while they spoke, and 1 s on | 5 | 0 | 0 | 0.9 · 6.2 |
+
+01, 19:11:37, never asked behind their end; its line over +7.2 s, taken +7.3 s
+
+02, 19:12:18, taken before they were through; its line over +1.0 s, taken +1.7 s
+
+03, 19:12:58, their words, in time; its line over +21.3 s, taken +8.2 s
+  put -0.0 s, 39 words: they may go on, 4.8 s
+  put +5.4 s, 57 words: 5 are theirs, 0.7 s
+
+04, 19:13:43, their words, in time; its line over +13.7 s, taken +15.3 s
+  put -0.2 s, 29 words: they may go on, 0.7 s
+  put +0.6 s, 32 words: they may go on, 0.6 s
+  put +1.4 s, 34 words: 9 are theirs, 0.9 s
+  put +2.8 s, 43 words: they may go on, 0.5 s
+  put +3.6 s, 47 words: they may go on, 0.6 s
+  put +4.3 s, 49 words: they may go on, 2.5 s
+  put +7.0 s, 55 words: they may go on, 0.6 s
+  put +8.0 s, 61 words: they may go on, 0.7 s
+  put +9.0 s, 64 words: they may go on, 1.3 s
+  put +10.4 s, 65 words: they may go on, 0.6 s
+  put +11.4 s, 69 words: they may go on, 14.2 s
+
+05, 19:14:55, never asked behind their end; its line over +7.9 s, taken never
+
+06, 19:15:27, never asked behind their end; its line over +57.4 s, taken never
+
+07, 19:16:01, never asked behind their end; its line over +24.3 s, taken never
+
+08, 19:16:33, their words, in time; its line over +12.1 s, taken +11.3 s
+  put +0.5 s, 12 words: they may go on, 6.2 s
+  put +6.9 s, 28 words: they may go on, 2.5 s
+  put +10.3 s, 37 words: 6 are theirs, 0.9 s
+
+09, 19:17:52, never asked behind their end; its line over +16.3 s, taken +17.6 s
+
+10, 19:19:10, their words, in time; its line over +3.8 s, taken +3.0 s
+  put +0.1 s, 12 words: they may go on, 0.9 s
+  put +1.7 s, 19 words: 10 are theirs, 1.2 s
+
+11, 19:20:23, never asked behind their end; its line over +2.0 s, taken +2.9 s
+
+12, 19:21:07, never asked behind their end; its line over +4.6 s, taken never

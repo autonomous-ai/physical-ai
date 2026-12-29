@@ -1,0 +1,121 @@
+60 of 240 thoughts are the same as one of the last ten minutes
+
+| of 100 repeats | the twin | any thought of those ten minutes | times chance |
+|---|---:|---:|---:|
+| it copies: the words still stand in what it is sent | 100 | 2 | 46.1 |
+| it stays with a thing: it attends to the same | 100 | 49 | 2.0 |
+
+| how many thoughts back the twin is | repeats |
+|---|---:|
+| 1 to 5 | 60 |
+| 6 to 20 | 0 |
+| 21 to 60 | 0 |
+| more than 60 | 0 |
+
+In the middle there were 123 thoughts in those ten minutes.
+
+| held against the last | the same | new, of 100 |
+|---|---:|---:|
+| 10 | 60 of 240 | 75 |
+| 30 | 60 of 240 | 75 |
+| 100 | 60 of 240 | 75 |
+| ten minutes | 60 of 240 | 75 |
+
+- **it copies: the words still stand in what it is sent**
+60 of 240 thoughts are the same as one of the last ten minutes
+
+| of 100 repeats | the twin | any thought of those ten minutes | times chance |
+|---|---:|---:|---:|
+| it copies: the words still stand in what it is sent | 0 | 0 | inf |
+| it stays with a thing: it attends to the same | 100 | 49 | 2.0 |
+
+| how many thoughts back the twin is | repeats |
+|---|---:|
+| 1 to 5 | 60 |
+| 6 to 20 | 0 |
+| 21 to 60 | 0 |
+| more than 60 | 0 |
+
+In the middle there were 123 thoughts in those ten minutes.
+
+| held against the last | the same | new, of 100 |
+|---|---:|---:|
+| 10 | 60 of 240 | 75 |
+| 30 | 60 of 240 | 75 |
+| 100 | 60 of 240 | 75 |
+| ten minutes | 60 of 240 | 75 |
+
+- **it stays with a thing: it attends to the same**
+60 of 240 thoughts are the same as one of the last ten minutes
+
+| of 100 repeats | the twin | any thought of those ten minutes | times chance |
+|---|---:|---:|---:|
+| it copies: the words still stand in what it is sent | 0 | 0 | inf |
+| it stays with a thing: it attends to the same | 0 | 0 | inf |
+
+| how many thoughts back the twin is | repeats |
+|---|---:|
+| 1 to 5 | 60 |
+| 6 to 20 | 0 |
+| 21 to 60 | 0 |
+| more than 60 | 0 |
+
+In the middle there were 123 thoughts in those ten minutes.
+
+| held against the last | the same | new, of 100 |
+|---|---:|---:|
+| 10 | 60 of 240 | 75 |
+| 30 | 60 of 240 | 75 |
+| 100 | 60 of 240 | 75 |
+| ten minutes | 60 of 240 | 75 |
+
+- **there are so many: neither of the two**
+60 of 240 thoughts are the same as one of the last ten minutes
+
+| of 100 repeats | the twin | any thought of those ten minutes | times chance |
+|---|---:|---:|---:|
+| it copies: the words still stand in what it is sent | 0 | 0 | inf |
+| it stays with a thing: it attends to the same | 100 | 100 | 1.0 |
+
+| how many thoughts back the twin is | repeats |
+|---|---:|
+| 1 to 5 | 60 |
+| 6 to 20 | 0 |
+| 21 to 60 | 0 |
+| more than 60 | 0 |
+
+In the middle there were 123 thoughts in those ten minutes.
+
+| held against the last | the same | new, of 100 |
+|---|---:|---:|
+| 10 | 60 of 240 | 75 |
+| 30 | 60 of 240 | 75 |
+| 100 | 60 of 240 | 75 |
+| ten minutes | 60 of 240 | 75 |
+
+- **there are so many: neither of the two**
+2 of 8 thoughts are the same as one of the last ten minutes
+
+| of 100 repeats | the twin | any thought of those ten minutes | times chance |
+|---|---:|---:|---:|
+| it copies: the words still stand in what it is sent | 100 | 24 | 4.2 |
+| it stays with a thing: it attends to the same | 100 | 38 | 2.6 |
+
+| how many thoughts back the twin is | repeats |
+|---|---:|
+| 1 to 5 | 2 |
+| 6 to 20 | 0 |
+| 21 to 60 | 0 |
+| more than 60 | 0 |
+
+In the middle there were 7 thoughts in those ten minutes.
+
+| held against the last | the same | new, of 100 |
+|---|---:|---:|
+| 10 | 2 of 8 | 75 |
+| 30 | 2 of 8 | 75 |
+| 100 | 2 of 8 | 75 |
+| ten minutes | 2 of 8 | 75 |
+
+- fewer than fifty: too few to say
+test: green

@@ -1,0 +1,46 @@
+read: hearing/line 250, call/verdict 136, answers to "whose words" 7
+of those answers 7 lie in a case, each with its question
+
+12 calls beside others, 9 taken, 4 asked about at all
+
+| behind the end of what was played | calls | taken | its line over behind their end, s: middle · longest |
+|---|---:|---:|---:|
+| taken before they were through | 3 | 3 | 0.7 · 0.8 |
+| never asked behind their end | 8 | 5 | 1.4 · 39.8 |
+| their words, in time | 1 | 1 | 15.3 · 15.3 |
+
+| the question was put | they may go on | which are theirs | no answer | took, s: middle · longest |
+|---|---:|---:|---:|---:|
+| behind their end | 0 | 1 | 0 | 9.8 · 9.8 |
+| while they spoke, and 1 s on | 6 | 0 | 0 | 1.6 · 3.2 |
+
+01, 20:53:19, never asked behind their end; its line over +1.1 s, taken +1.5 s
+
+02, 20:53:50, never asked behind their end; its line over +1.3 s, taken +1.3 s
+  put -0.8 s, 9 words: they may go on, 0.8 s
+  put +0.8 s, 15 words: they may go on, 3.2 s
+
+03, 20:54:29, never asked behind their end; its line over +1.4 s, taken never
+
+04, 20:55:00, never asked behind their end; its line over +39.8 s, taken never
+
+05, 20:55:39, never asked behind their end; its line over +1.2 s, taken never
+
+06, 20:56:10, their words, in time; its line over +15.3 s, taken +12.2 s
+  put -0.5 s, 4 words: they may go on, 2.5 s
+  put +2.2 s, 10 words: 9 are theirs, 9.8 s
+
+07, 20:57:00, taken before they were through; its line over +0.7 s, taken +0.8 s
+
+08, 20:57:49, never asked behind their end; its line over +1.5 s, taken +1.7 s
+
+09, 20:58:47, never asked behind their end; its line over +1.4 s, taken +1.4 s
+  put -0.3 s, 4 words: they may go on, 0.7 s
+  put +0.5 s, 5 words: they may go on, 1.6 s
+
+10, 20:59:18, taken before they were through; its line over +0.8 s, taken +0.8 s
+
+11, 20:59:55, taken before they were through; its line over +0.6 s, taken +0.6 s
+
+12, 21:00:32, never asked behind their end; its line over +2.1 s, taken +2.1 s
+  put +0.3 s, 6 words: they may go on, 0.8 s
