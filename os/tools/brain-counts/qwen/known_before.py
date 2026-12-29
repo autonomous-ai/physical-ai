@@ -3,6 +3,7 @@
 
     URL=… KEY=… python3 -B known_before.py [--rounds 6]     # six ways in turns: 37 calls, a minute or two, on a Mac (`sips`)
     URL=… KEY=… python3 -B known_before.py --blocks [--rounds 6]     # seven ways, each six times in a row: 42 calls, a minute or two
+    URL=… KEY=… python3 -B known_before.py --short [--rounds 6]      # five ways, each six times in a row: 30 calls, a minute
     python3 -B known_before.py --test
 
 A thought's opening (this checkout's lines, twice over, some 9,000 tokens as on the lamp), the same in every ask; behind it a moment that is new each time.
@@ -12,7 +13,10 @@ Printed: the tokens it says it knew from before (`cached_tokens`), and the secon
 **Read, 29 Dec 08:20:** with pictures 0 known in 24 of 24; without, it didn't tell. So the count shows nothing by itself: first word 0.57 s without, 1.03 with one, 1.28 with ten.
 `--blocks`: each way six times in a row, so nothing else comes between, and with asks that must be known if anything is: `same` the very same ask again, without a picture; `same one` the very same with one; `question` a short
 question behind the opening, as its small ones are on the lamp. And once for each way all that the server tells of its count, by its names.
-**Set before that run:** `same` or `question` known in 4 of 6 or, where it doesn't tell, its first word a third sooner than its own first ask → the server remembers without pictures. `same one` known in none, and no sooner than its own first → pictures switch it off."""
+**Set before that run:** `same` or `question` known in 4 of 6 or, where it doesn't tell, its first word a third sooner than its own first ask → the server remembers without pictures. `same one` known in none, and no sooner than its own first → pictures switch it off.
+**Read, 29 Dec 08:45:** without pictures it remembers (0.6 s, then 0.3), and with the very same picture it's sooner too in 4 of 5, *while it says "0 known"*. So `cached_tokens` says nothing where there are pictures.
+`--short`: is it the new picture itself that takes the time, or the opening read anew because of it? The same with an opening of one sentence. **Set before that run,** by the middle of the first word: a new picture behind the short opening
+comes at least 0.3 s sooner than behind the long one → the long opening is read anew, and that's the server's to mend. Less than 0.15 s sooner → it's the picture itself, and only a thought without one is quicker. Between them: not known."""
 import argparse
 import base64
 import collections
@@ -30,12 +34,15 @@ from how_large import pictures, with_me
 
 WAYS = ("words", "one", "ten", "apart", "first", "after")
 BLOCKS = ("words", "same", "question", "one", "same one", "ten", "same ten")
+SHORT = ("short words", "short one", "one", "short ten", "ten")
 TOLD = {}
 
 
 def asked(way, n, made):
     if way.startswith("same"):
         return asked(way.partition(" ")[2] or "words", 1_000, made)
+    if way.startswith("short"):
+        return [{"role": "system", "content": "You are a lamp. Say in three short lines what you see and think."}, *asked(way.partition(" ")[2], n, made)[1:]]
     if way == "question":
         return [asked("words", n, made)[0], {"role": "user", "content": f"Is {n} more than ten? Answer yes or no."}]
     texts = with_me.texts(with_me.LAMP / "thought")
@@ -72,10 +79,10 @@ def call(messages):
     return usage.get("prompt_tokens", 0), known, first or 0.0, time.monotonic() - began
 
 
-def blocks(made, rounds, ask=call):
+def blocks(made, rounds, ask=call, ways=BLOCKS):
     print("| | tokens in | known from before, each | first word, s, each | the whole, s, each |\n|---|---:|---|---|---|")
     out, told, n = {}, {}, 0
-    for way in BLOCKS:
+    for way in ways:
         its = []
         for _ in range(rounds):
             n += 1
@@ -89,6 +96,7 @@ def blocks(made, rounds, ask=call):
         out[way], told[way] = its, TOLD.get("last")
         if its:
             print(f"| {way} | {its[0][0]} | {' '.join('-' if one[1] is None else str(one[1]) for one in its)} | {' '.join(f'{one[2]:.2f}' for one in its)} | {' '.join(f'{one[3]:.2f}' for one in its)} |", flush=True)
+    print("\nThe middle of the first word, without each way's first: " + " · ".join(f"{way} {how_large.middle([one[2] for one in its[1:]]):.2f}" for way, its in out.items() if its[1:]))
     print("\nWhat it told of the last of each:")
     for way, words in told.items():
         print(f"- {way}: {words}")
@@ -124,6 +132,7 @@ def main():
     given = argparse.ArgumentParser()
     given.add_argument("--rounds", type=int, default=6)
     given.add_argument("--blocks", action="store_true")
+    given.add_argument("--short", action="store_true")
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
     if given.test:
@@ -134,13 +143,15 @@ def main():
         assert out == {"words": 2, "one": 0, "ten": 0, "apart": 0, "first": 0, "after": 2}, out
         got = blocks(made, 2, lambda messages: (9_000, None, 0.4, 1.0))
         assert list(got) == list(BLOCKS) and asked("same one", 1, made) == asked("same one", 2, made) and asked("question", 1, made)[0] == asked("one", 1, made)[0], got
+        got = blocks(made, 2, lambda messages: (9_000, None, 0.4, 1.0), SHORT)
+        assert list(got) == list(SHORT) and asked("short ten", 3, made)[1:] == asked("ten", 3, made)[1:] and len(asked("short one", 3, made)[0]["content"]) < 100, got
         return print("ok")
     photos = [one for one in json.loads((how_large.HERE.parents[1] / "see-count/questions.json").read_text(encoding="utf-8")) if one["kind"] == "doing" and one["people"]]
     folder = pathlib.Path(tempfile.mkdtemp(prefix="known-before-"))
     made = [{size: base64.b64encode(pictures.as_the_lamp_sees(one, folder, longest=size)[0]).decode() for size in (320, 800)} for one in photos]
     if not os.environ.get("KEY"):
         sys.exit("ended before the first call: KEY is not set")
-    return blocks(made, given.rounds) if given.blocks else run(made, given.rounds)
+    return blocks(made, given.rounds, ways=SHORT if given.short else BLOCKS) if given.blocks or given.short else run(made, given.rounds)
 
 
 if __name__ == "__main__":
