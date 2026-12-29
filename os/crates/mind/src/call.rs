@@ -1261,7 +1261,14 @@ impl Call {
         if heard.words_unknown {
             // Somebody was heard speaking in its sound, and the lamp's own voice opens hardly any line: it was their stop, also
             // where nothing can be read, as offline (Kai, 29 Dec).
-            let answer = if self.noticed(heard.from_us, heard.until_us) {
+            let unread = |line: &Line| {
+                line.start_us <= heard.until_us
+                    && line
+                        .ended_us
+                        .is_none_or(|ended_us| ended_us >= heard.from_us)
+                    && (line.unread || !line.heard)
+            };
+            let answer = if !self.is_the_name(word_us) && self.lines.iter().any(unread) {
                 Answer::Asks(CallKind::Stop)
             } else {
                 Answer::NobodyKnows
