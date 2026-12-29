@@ -44,7 +44,7 @@
 //! - **A deed waits for none of those.** "Set a timer for three minutes" was understood after 0.9 s, and two timers were set only after
 //!   2.5 and 3.9 s, as that question held the talk's calls back with its words (30 Dec); and a timer runs from when it is set. Where the
 //!   talk has called something that lasts they asked for something new, and the older rest is kept as it was. What takes something away
-//!   ([`undone::takes_away`]) waits as before.
+//!   ([`undone::takes_away`]) waits as before, and so does a look on the web: "how long does it cook?" may want the rest.
 //! - **Else the answer waits for that one too:** told that such a rest comes by itself behind its answer, the talk made it up in
 //!   most of 24 (28 Dec).
 //! - **They end with their answer:** a newer line, or a stop, leaves nothing running that nobody reads.
@@ -196,13 +196,17 @@ impl Asking {
                     let lasts = |piece: &Piece| {
                         matches!(piece, Piece::Calls(calls) if calls.iter().any(|call| undone::lasts(&call.name)))
                     };
+                    // A look on the web sets nothing: it may be the answer to a question about that older answer.
+                    let sets = |piece: &Piece| {
+                        matches!(piece, Piece::Calls(calls) if calls.iter().any(|call| undone::lasts(&call.name) && call.name != crate::search::NAME))
+                    };
                     let takes_away = |piece: &Piece| {
                         matches!(piece, Piece::Calls(calls) if calls.iter().any(|call| undone::takes_away(&call.name)))
                     };
                     // They asked for something: a deed waits for no question about an older answer, which is kept. One that takes
                     // something away does, as it can't be undone.
                     if self.older_alone
-                        && came.iter().any(lasts)
+                        && came.iter().any(sets)
                         && !came.iter().any(takes_away)
                     {
                         eprintln!("pai-mind: the talk does something for them, whether they want an older rest isn't waited for");
