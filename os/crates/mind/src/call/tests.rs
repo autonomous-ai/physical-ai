@@ -3089,7 +3089,7 @@ fn a_call_by_the_sound_alone_is_asked_about_while_they_talk_on() {
         assert!(asks(&mut call).is_empty(), "no word since");
         // What comes first is the name's own, read as something else.
         goes_on(&mut call, "I said the left Thailand");
-        goes_on(&mut call, "I said the left Thailand");
+        goes_on(&mut call, "I said the left thailand.");
         assert!(asks(&mut call).is_empty(), "the sound itself");
         goes_on(&mut call, "I said the left one, not");
         assert_eq!(asks(&mut call), ["l-1"], "{what}");
