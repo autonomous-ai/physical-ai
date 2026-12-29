@@ -14,7 +14,7 @@ that, so the two would agree in every mistake. The two clocks are laid on each o
 |---|---|
 | the time | the clock of the row |
 | who is in view, "no face now", how long ago the last one | `humans/faces/tracked`: a face 0.70 sure or a tenth of the picture tall; one that is neither counts for both |
-| somebody is here, and for how long | such a face, a line settled as said to it, or a hand on it (`controls/touch`), within 100 s; and no hole of three minutes in all that time |
+| somebody is here, and for how long | such a face, a line settled as said to it, a hand on it (`controls/touch`), or a body the eyes still see with no face (`room/presence`; how often by that alone is a line of its own), within 100 s; and no hole of three minutes in all that time |
 | somebody sits at the desk, for how long | such a face, no hole of three minutes (the eyes forgive two) |
 | somebody last spoke, nothing said for so long, somebody speaks now | `hearing/line`, `hearing/turn`, `speaker/played` |
 | the body, the light (and whose, in what and for how long another one), that it speaks now | `body/posture`, `light/drawn`, or the light chosen while a feeling breathes in it (`light/show`), `speaker/played` |
@@ -34,7 +34,7 @@ import argparse, base64, bisect, collections, datetime, gzip, json, math, pathli
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TOPICS = ("humans/faces/tracked", "call/verdict", "hearing/line", "hearing/turn", "speaker/played", "voice/saying", "body/posture", "light/drawn", "light/show", "gate/senses", "ears/level",
-          "thought/step", "controls/touch", "voice/state", "tasks/progress", "attention/focus", "body/now", "expression/state", "ears/classes", "diagnostics", "robot/health", "body/joint_states", "voice/line", "act/progress")
+          "thought/step", "controls/touch", "voice/state", "tasks/progress", "attention/focus", "body/now", "expression/state", "ears/classes", "diagnostics", "robot/health", "body/joint_states", "voice/line", "act/progress", "room/presence")
 WORLD = "world/state"        # only with `--world`: whole it is 0.7 GB an hour
 # Each part by the name the page has for it, and what it says all the while it works.
 PART = {"body": "body/posture", "voice": "voice/state", "ears": "ears/level", "eyes": "humans/faces/tracked", "gate": "gate/senses", "tasks": "tasks/progress", "attention": "attention/focus",
@@ -45,6 +45,12 @@ NEAR_MS, HERE_MS, HOLE_MS = 1_500, 100_000, 180_000
 GAP_MS = 10_000
 TURNED = 0.1        # 6 degrees within a second: what somebody in the room sees move. How it breathes is under it.
 LONG = r"(\d+) (s|min|h)(?: (\d+) min)?"
+
+
+def turned_to_it(face):
+    """As `turned_to_lamp` of `pai-msgs` has it: where their eyes were read they say it, else the head (until 29 Dec, 12:50 this went by the head alone)."""
+    looking = face.get("looking")
+    return (face.get("facing") if looking is None else looking) is True
 
 
 def rows(paths, glob):
@@ -95,7 +101,7 @@ class Bus:
         except (ValueError, KeyError, TypeError):
             return
         if found[1] == "humans/faces/tracked":        # each face: whether it is near, and whether it is near and turned to the lamp
-            size = [((one.get("ymax") or 0) - (one.get("ymin") or 0) >= 0.14, one.get("facing") is True) for one in body.get("faces") or []]
+            size = [((one.get("ymax") or 0) - (one.get("ymin") or 0) >= 0.14, turned_to_it(one)) for one in body.get("faces") or []]
             self.at["faces near"].append(at)
             self.what["faces near"].append(size)
         if found[1] == "body/joint_states":
@@ -190,6 +196,8 @@ class Bus:
             return lit(body.get("chosen")), lit(asked.get("light")), (asked.get("claim") or {}).get("source") in SIGNS
         if topic == "ears/classes":
             return body.get("status") != "unavailable"
+        if topic == "room/presence":
+            return body.get("someone") is True
         if topic == "voice/state":
             return " ".join([str(body.get("state")), *(name for name in ("remark", "holds") if body.get(name))])
         if topic == WORLD:        # never the truth of a line: only which of its own facts a wrong one stood on
@@ -222,7 +230,10 @@ class Bus:
         self.faces = [at for at, (shows, _) in zip(self.at["humans/faces/tracked"], self.what["humans/faces/tracked"]) if shows]
         self.any_face = [at for at, (_, every) in zip(self.at["humans/faces/tracked"], self.what["humans/faces/tracked"]) if every]
         self.to_it = [at for at, (opened, _) in zip(self.at["call/verdict"], self.what["call/verdict"]) if opened]
-        self.signs = sorted(self.faces + self.to_it + self.at["controls/touch"])
+        # Whoever has turned their face away is still there while the eyes see their body.
+        held = [at for at, someone in zip(self.at["room/presence"], self.what["room/presence"]) if someone]
+        self.plain_signs = sorted(self.faces + self.to_it + self.at["controls/touch"])
+        self.signs = sorted(self.plain_signs + held)
         self.sign_holes, self.face_holes = wide(self.signs), wide(self.faces)
         self.speaking = [at for at, state in zip(self.at["hearing/turn"], self.what["hearing/turn"]) if state in ("speaking", "resumed", "goes_on")]
         self.words = [at for at, words in zip(self.at["hearing/line"], self.what["hearing/line"]) if words]
@@ -356,6 +367,9 @@ def check(page, at, bus):
         sign, (low, _) = last(bus.signs, at), span(here.groups())
         quiet = sign is None or at - sign > HERE_MS
         say("that somebody is here", None if quiet and (not faces or at - began < HERE_MS) else "no face, no word to it and no hand for over 100 s" if quiet else "")
+        plain = last(bus.plain_signs, at)
+        if not quiet and (plain is None or at - plain > HERE_MS):        # true by the eyes' own word, which nothing else here can check
+            say("the same, by a body without a face alone", "")
         if not quiet:
             say("for how long somebody has been here", None if not faces or at - low < began else "not all that time" if hole(bus.signs, bus.sign_holes, at - low, at) else "")
     sat = find(r"Someone has been sitting at the desk for " + LONG)
@@ -429,8 +443,13 @@ def check(page, at, bus):
         # The body leaves such a joint alone for two seconds and doesn't say which of its three it was (29 Dec, 5:53: "My arm's stuck"). All three turned since: it can't be so any more.
         if "resistance" not in says:
             continue
+        named = {JOINT[name] for name in JOINT if name in says}        # from `103ed98adc` on it says which, and that it hasn't moved since
         known = low >= 3_000 and bus.around("body/joint_states", at) and at - low >= began
-        say("that a joint met resistance", None if not known or not MET <= bus.turned_since(at - low + 2_000, at) else "each joint it can mean had turned since")
+        turned = bus.turned_since(at - low + 2_000, at) if known else set()
+        if named:
+            say("that a joint met resistance", None if not known else "the joint it names had turned since" if named & turned else "")
+        else:
+            say("that a joint met resistance", None if not known or not MET <= turned else "each joint it can mean had turned since")
     broken = find(r"Not working in you now: (.*)")
     if broken:
         for part, *told in re.findall(r"(?:^|; )([a-z_ ]+), for " + LONG, broken[1]):
@@ -532,6 +551,7 @@ def with_whom(text, at, bus):
     yield f"| {now(WORLD)} | {now('hearing/turn')} | {now('voice/state')} | {ago(bus.to_it)} | {ago(bus.at['speaker/played'])} | {' · '.join(lately) or 'none'} |"
 
 
+JOINT = {"base_yaw": 0, "head_roll": 3, "head_pitch": 4}
 MET = {0, 3, 4}        # base yaw, head roll, head pitch: `pai-body` says of these alone that one met resistance
 
 
@@ -742,6 +762,11 @@ def test():
     bus.settle()
     assert list(amiss(met.format(9))) == [("body", 9_000, "a joint met resistance and stopped pushing, 1 time in the last minute"), ("memory", 120_000, "")]
     assert of(1418, met.format(10), "that a joint met resistance") == "each joint it can mean had turned since" and of(1413, met.format(5), "that a joint met resistance") is None
+    # Named, it is wrong as soon as that one turned: the roll at 1414 s, the base at 1411 s.
+    one = "Working in you, but not as it should: body, for {} s: {} met resistance and stopped pushing, and has not moved since."
+    assert of(1418, one.format(10, "head_roll"), "that a joint met resistance") == "the joint it names had turned since" and of(1413, one.format(5, "head_roll"), "that a joint met resistance") == ""
+    assert of(1413, one.format(7, "base_yaw"), "that a joint met resistance") == "the joint it names had turned since"
+    assert [turned_to_it(face) for face in ({"facing": True}, {"facing": True, "looking": False}, {"facing": False, "looking": True}, {})] == [True, False, True, False]
     pages_ = [(t + 1_413_000, 0, met.format(5)), (t + 1_418_000, 0, met.format(10))]
     assert [(part, long, count, joints) for _, part, long, count, _, joints in told_amiss(pages_, bus, 0)] == [("body", 10, 2, "1, 4, 5"), ("memory", 120, 2, "1, 4, 5")], list(told_amiss(pages_, bus, 0))
     print("\nok")
