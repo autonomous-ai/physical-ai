@@ -800,6 +800,8 @@ impl Tools<'_> {
             .map(str::to_owned);
         let local_day = local.get(..10).filter(|d| self::day(d)).map(str::to_owned);
         let zone = one["repeat"]["zone"].as_str().map(str::to_owned);
+        let named = day.as_deref().and_then(Weekday::named);
+        let mut on_weekday = Value::Null;
         let (when, repeat) = match one["repeat"]["kind"].as_str() {
             None if one["repeat"].is_null() => (
                 When::At {
@@ -810,6 +812,11 @@ impl Tools<'_> {
                 },
                 "once",
             ),
+            Some("daily") if named.is_some() => {
+                return Ok(
+                    json!({"moved": false, "id": one["id"], "text": one["text"], "next": "This comes every day, so it has no weekday to move from, and nothing changed. Say so in a few words, and ask what they want: another time every day, or once a week on that day."}),
+                );
+            }
             Some("daily") => (
                 When::Daily {
                     time: time.clone(),
@@ -818,8 +825,11 @@ impl Tools<'_> {
                 "daily",
             ),
             Some("weekly") => {
-                let weekday: Weekday = serde_json::from_value(one["repeat"]["weekday"].clone())
+                let was: Weekday = serde_json::from_value(one["repeat"]["weekday"].clone())
                     .map_err(|_| Failure::Unavailable)?;
+                // A weekday they name is the one it comes on from now on.
+                let weekday = named.unwrap_or(was);
+                on_weekday = json!(weekday);
                 (
                     When::Weekly {
                         weekday,
@@ -834,7 +844,7 @@ impl Tools<'_> {
         };
         let mut moved = self.in_its_place(&one, when, "moved", caller)?;
         moved["repeat"] = json!(repeat);
-        moved["weekday"] = one["repeat"]["weekday"].clone();
+        moved["weekday"] = on_weekday;
         if moved["moved"] == true {
             moved["message"] =
                 json!("Moved. Say it once: its words, the new time, and how it repeats.");
