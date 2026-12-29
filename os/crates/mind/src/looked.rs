@@ -2714,6 +2714,50 @@ mod tests {
         }
     }
 
+    /// They went on in a line that was under way as the first look began, and it comes in while the promise is being kept: nothing more is
+    /// looked up for what they went on from. One begun later leaves the promise as it is.
+    #[tokio::test]
+    async fn a_promise_ends_with_the_look_they_went_on_from() {
+        const PROMISE: &str = "Two pages, two answers. Let me try again.";
+        for (under_way, looks_again) in [(None, true), (Some(true), false), (Some(false), true)] {
+            let (room, web, mind, _) = lamp(vec![
+                looks(),
+                Turn::says(&["Let me look."]),
+                Turn::says(&[PROMISE]),
+                Turn::says(&[])
+                    .calling(search::NAME, json!({"query": "Hue radar"}))
+                    .undone(),
+            ]);
+            asked(&mind).await;
+            let looks_us = mind.looked.lock().unwrap()[0].asked.looks_us;
+            // Whether it promised is asked, and the answer takes a moment.
+            let yes = Turn::says(&["yes"]).every(Duration::from_millis(200));
+            let first = Scripted::new(vec![yes.undone()]);
+            mind.thinks_first_with(first.clone());
+            web.send(Ok(rain())).unwrap();
+            voice_is_free(&mind).await;
+            mind.tell_found();
+            let ask = turn_asked(&room, 1).await;
+            assert!(worded(&mind, &ask).await.said);
+            until(|| !first.asked().is_empty()).await;
+            assert_eq!(room.queries.lock().unwrap().len(), 1, "it is kept already");
+            if let Some(under_way) = under_way {
+                let start_us = if under_way {
+                    looks_us - 1
+                } else {
+                    looks_us + 1
+                };
+                mind.supersede(start_us, false);
+            }
+            if looks_again {
+                until(|| room.queries.lock().unwrap().len() == 2).await;
+            } else {
+                tokio::time::sleep(Duration::from_millis(600)).await;
+                assert_eq!(room.queries.lock().unwrap().len(), 1, "looked up again");
+            }
+        }
+    }
+
     /// The voice let go of it before anybody heard it, as somebody spoke, and it is told once more: one promise is one look. A
     /// promise that only the second telling makes is kept too (Mirror PM on #13080, 29 Dec).
     #[tokio::test]
