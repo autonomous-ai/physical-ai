@@ -64,7 +64,7 @@ SCENES += ("come-back", "come-back-told", "made-returns", "photo-question", "pho
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
 SCENES += ("thought-hello-waits",)
-SCENES += ("thought-acts-first",)
+SCENES += ("thought-acts-first", "thought-theirs-first")
 SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
@@ -5291,6 +5291,33 @@ def scene_thought_acts_first(messages, report, args, requests):
     ends = [m for m in on(messages, "act/progress") if m.payload.get("id") == asks[0].payload["id"] and m.payload.get("status") not in ("asked", "waiting", "started", "given")]
     report.check([m.payload["status"] for m in ends] == ["done"], "it-leans", f"how it ended: {[m.payload['status'] for m in ends]}")
     report.check(any(a.get("kind") == "note" for a in step.payload["actions"]), "the-rest", "the step has its note as well")
+
+
+THEIRS_BEGIN_US, THEIRS_ACT_US = 400_000, 1_500_000   # behind his words: two looks of the stream, and the script's half second for the act with as much again
+
+
+def scene_thought_theirs_first(messages, report, args, requests):
+    """A slow thought of its own is under way as he says something to it: theirs begins at once, and the lean is asked of the body long before that
+    one would have ended. By receipt."""
+    lines = [m for m in on(messages, "hearing/line") if m.payload.get("final") and "long day" in str(m.payload.get("words", "")).lower()]
+    if not need(report, lines, "his-line", "his line, over"):
+        return
+    said = lines[0].recv_us
+    own = [m for m in steps(messages) if m.recv_us < said]
+    took = sorted(m.recv_us - n.recv_us for n, m in zip(own[-6:], own[-5:]))
+    report.check(bool(took) and took[len(took) // 2] >= THEIRS_ACT_US, "slow-thoughts", f"its own thoughts took {[round(us / 1e6, 1) for us in took]} s")
+    asks = [m for m in on(messages, "act/request") if (m.payload.get("action") or {}).get("what") == "lean"]
+    if not need(report, asks, "asked", "the lean asked of the body"):
+        return
+    report.check(len(asks) == 1, "asked-once", f"it is asked {len(asks)} time(s)")
+    behind = asks[0].recv_us - said
+    report.check(0 <= behind <= THEIRS_ACT_US, "at-once", f"it is asked {behind / 1e6:.1f} s after his words")
+    theirs = [m for m in steps(messages) if m.payload["id"] == asks[0].payload.get("cause")]
+    if need(report, theirs, "step", "the thought that leans"):
+        began = theirs[0].payload["at_us"] - lines[0].at_us
+        report.check(0 <= began <= THEIRS_BEGIN_US, "begins-at-once", f"that thought began {began / 1e6:.1f} s after his words")
+    after = [m for m in steps(messages) if theirs and m.recv_us > theirs[0].recv_us]
+    report.check(len(after) >= 2, "goes-on", f"{len(after)} more thought(s) came whole behind it")
 
 
 THING_AT_US = (3_000_000, 6_000_000)     # the head is at the thing this long after its place is known,

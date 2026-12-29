@@ -160,6 +160,7 @@ CUT_THEN_GO_ON = os.path.join(SCENE_FILES, "cut-then-go-on.model.json")
 THOUGHT_LETS_GO = os.path.join(SCENE_FILES, "thought-lets-go.thought.json")
 THOUGHT_FINDS_THING = os.path.join(SCENE_FILES, "thought-finds-thing.thought.json")
 THOUGHT_ACTS_FIRST = os.path.join(SCENE_FILES, "thought-acts-first.thought.json")
+THOUGHT_THEIRS_FIRST = os.path.join(SCENE_FILES, "thought-theirs-first.thought.json")
 THOUGHT_TOOLS = os.path.join(SCENE_FILES, "thought-tools.thought.json")
 THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
 COME_BACK = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "come-back.model.json"),
@@ -303,6 +304,8 @@ SCENES = {
                                 run=("--brain", "--thought-script", THOUGHT_FINDS_THING)),
     "thought-acts-first": dict(file="thought-acts-first.scene", at="10:00", speed=1,
                                run=("--brain", "--thought-script", THOUGHT_ACTS_FIRST)),
+    "thought-theirs-first": dict(file="thought-theirs-first.scene", at="10:00", speed=1,
+                                 run=("--brain", "--thought-script", THOUGHT_THEIRS_FIRST)),
     # The seams between programs (the product owner's stage 1, 24 Dec): each fails until its seam holds.
     # The repeat, held by the programs (the PM's c8030143274 on #12831): what a model is sent grows by what happened.
     "repeat-focus": dict(file="repeat-focus.scene", at="10:00", speed=1,
