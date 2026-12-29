@@ -7,35 +7,45 @@
 The journal has both asks with the time to their first word, and the mind's answer with its own time; the question whose word came at that time is the one that ended the line. Both within
 12 ms of it, or neither: not told apart. `behind a sound`: the ear had told an earlier pause of the line with the same words. `went on`: the same voice, or one nobody knows, begins its next line
 with words within 2 s of the pause at which this one was ended. A line cut there and taken up later than that isn't seen.
-Bars for the day on it (Quiet, #13122, 29 Dec): of the lines ended afresh behind a sound at most one in ten goes on. No later look may have taken over 2 s: then the first one's "wait" was held back."""
+Lines settled as for the lamp alone: in an office nearly all others are of a talk that goes on. `went on`, with a voice nobody knows on either side, stands apart.
+Bars for the day on it (Quiet, #13122, 29 Dec): of the lines ended afresh at most one in ten goes on. `held back`: a later look whose own question had its word, "wait", over 1 s before the mind
+said so, as the one asked afresh was still open. A look that is slow by itself was so before: 85 over 2 s on 29 Dec, on a build without the second question."""
 import argparse, collections, re
 import changed, finished, ours_or_theirs
 
 ASK = re.compile(r"pai-mind: an ask: whether they have finished(, afresh)?, .*?begun at (\d+) ms")
-NEAR_MS, SAME_WORD_MS, GOES_ON_US = 2_500, 12, 2_000_000
+NEAR_MS, SAME_START_MS, SAME_WORD_MS, GOES_ON_US = 2_500, 300, 12, 2_000_000
 
 
 def by_the_journal(told):
     """Of each line the yes that ended it: at which look, how long that took, and by which question."""
-    asks, said = [], collections.defaultdict(list)
+    asks, said, called = [], collections.defaultdict(list), set()
     for at, text in told:
         if found := ASK.search(text):
             asks.append((at, "afresh" if found[1] else "as told", int(found[2])))
         elif found := finished.SAID.search(text):
             said[found[1]].append((at, int(found[2]), found[3], int(found[4])))
-    out, slow = {}, []
+        elif found := finished.CALLED.search(text):
+            called.add(found[1])
+    out, slow = {}, {"looks": 0, "slow": [], "held": []}
     for line, its in said.items():
         noes = 0
         for n, (at, quiet, word, took) in enumerate(its):
-            if noes and took > 2_000:
-                slow.append(took)
+            if noes:
+                slow["looks"] += 1
+                slow["slow"] += [took] * (took > 2_000)
+                # Those that went out as this look did: an ask's row is written once its answer is there.
+                its_asks = [(kind, begun) for when, kind, begun in asks if abs((when - begun) - (at - took)) <= SAME_START_MS]
+                own = [begun for kind, begun in its_asks if kind == "as told" and begun <= took]
+                if word == "No" and own and any(kind == "afresh" for kind, _ in its_asks) and took - max(own) > 1_000:
+                    slow["held"].append(took - max(own))
             if word == "Yes" and noes:
                 near = {kind for when, kind, begun in asks if abs(when - at) <= NEAR_MS and abs(begun - took) <= SAME_WORD_MS}
                 out[line] = {"by": near.pop() if len(near) == 1 else "not told apart", "noes": noes, "took": took}
             elif word == "Yes":
                 out[line] = {"by": "the first look", "noes": 0, "took": took}
             noes += word == "No"
-    return out, slow
+    return {line: one for line, one in out.items() if line in called}, slow
 
 
 def with_the_bus(ended, told):
@@ -58,20 +68,22 @@ def with_the_bus(ended, told):
         if line not in finals or line not in last:
             continue
         until, mine = last[line][1], who(finals[line])
-        after = next((name for start, name in begun if until < start <= until + GOES_ON_US and name != line and (None in (mine, who(finals[name])) or who(finals[name]) == mine)), None)
-        out.append({**one, "sound": sounds[line] > 0, "went_on": after is not None})
+        after = next((name for start, name in begun if until < start <= until + GOES_ON_US and name != line and who(finals[name]) == mine), None)
+        sure = after is not None and mine is not None
+        out.append({**one, "sound": sounds[line] > 0, "went_on": sure, "somebody": after is not None and not sure or any(until < start <= until + GOES_ON_US and name != line and None in (mine, who(finals[name])) for start, name in begun)})
     return out
 
 
 def tell(some, slow):
-    out = ["| ended by | lines | went on within 2 s | one in |", "|---|---:|---:|---:|"]
+    out = ["| lines for the lamp, ended by | lines | the same voice went on within 2 s | somebody did, the voice not known |", "|---|---:|---:|---:|"]
     for name, which in (("the first look", lambda one: one["by"] == "the first look"), ("a later look, the question as it's told", lambda one: one["by"] == "as told"),
                         ("**a later look, afresh, in one silence**", lambda one: one["by"] == "afresh" and not one["sound"]), ("**a later look, afresh, behind a sound**", lambda one: one["by"] == "afresh" and one["sound"]),
                         ("a later look, not told apart", lambda one: one["by"] == "not told apart")):
         its = [one for one in some if which(one)]
         on = sum(one["went_on"] for one in its)
-        out.append(f"| {name} | {len(its)} | {on} | {f'{len(its) / on:.0f}' if on else '-'} |")
-    return "\n".join(out + ["", f"later looks that took over 2 s: {len(slow)}" + (f", {max(slow)} ms the longest" if slow else "")])
+        out.append(f"| {name} | {len(its)} | {on} | {sum(one['somebody'] and not one['went_on'] for one in its)} |")
+    return "\n".join(out + ["", f"later looks: {slow['looks']}, over 2 s {len(slow['slow'])}" + (f", {max(slow['slow'])} ms the longest" if slow["slow"] else "")
+                             + f"; held back by the question asked afresh for over 1 s: {len(slow['held'])}" + (f", {max(slow['held'])} ms the longest" if slow["held"] else "")])
 
 
 def test():
@@ -79,16 +91,17 @@ def test():
     ask = lambda ms, afresh, begun: (base + ms, f"x pai-mind: an ask: whether they have finished{', afresh' if afresh else ''}, told 9 bytes, functions 0, lines 3; 4 tokens; headers at 90 ms, begun at {begun} ms")
     said = lambda ms, line, quiet, word, took: (base + ms, f"x pai-call: line {line}, quiet for {quiet} ms, finished: {word} (asked, {took} ms), by the sound 96 of 100")
     journal = [ask(1000, False, 300), said(1001, "a", 400, "No", 301), ask(1400, False, 390), ask(1402, True, 331), said(1403, "a", 800, "Yes", 333),
-               said(5000, "b", 400, "Yes", 300), said(9000, "c", 400, "No", 300), ask(9400, False, 300), ask(9400, True, 305), said(9402, "c", 800, "Yes", 303), said(12000, "d", 400, "No", 300), said(14600, "d", 3000, "No", 2500)]
+               said(5000, "b", 400, "Yes", 300), said(9000, "c", 400, "No", 300), ask(9400, False, 300), ask(9400, True, 305), said(9402, "c", 800, "Yes", 303), said(12000, "d", 400, "No", 300), said(14600, "d", 3000, "No", 2500), ask(15352, False, 350), ask(17302, True, 2300), said(17310, "d", 5000, "No", 2310)]
+    journal += [(base + 20_000, f"x pai-call: line {name} settled: called by Name after 3 ms (best hearing none)") for name in "abc"]
     ended, slow = by_the_journal(journal)
-    assert {line: one["by"] for line, one in ended.items()} == {"a": "afresh", "b": "the first look", "c": "not told apart"} and slow == [2500], (ended, slow)
+    assert {line: one["by"] for line, one in ended.items()} == {"a": "afresh", "b": "the first look", "c": "not told apart"} and slow == {"looks": 4, "slow": [2500, 2310], "held": [1960]}, (ended, slow)
     line = lambda ms, name, words, until=None, start=0, **more: (base + ms, "hearing/line", {"line": name, "words": words, "start_us": start, **({"until_us": until} if until else {"final": True}), **more})
     bus = [line(900, "a", "Is it far?", 900_000), line(1200, "a", "Is it far?", 1_200_000), line(1500, "a", "Is it far?", sound={"voice": 4}), line(4600, "b", "From here", 4_600_000), line(5100, "b", "From here", sound={"voice": 4}),
            line(7000, "n", "to the sea.", start=6_000_000, sound={"voice": 4}), line(9100, "c", "Yes.", 8_600_000), line(9500, "c", "Yes.", sound={"voice": 4})]
     got = with_the_bus(ended, bus)
     assert [(one["by"], one["sound"], one["went_on"]) for one in got] == [("afresh", True, False), ("the first look", False, True), ("not told apart", False, False)], got
     text = tell(got, slow)
-    assert "| **a later look, afresh, behind a sound** | 1 | 0 | - |" in text and "over 2 s: 1, 2500 ms" in text, text
+    assert "| **a later look, afresh, behind a sound** | 1 | 0 | 0 |" in text and "later looks: 4, over 2 s 2, 2500 ms the longest; held back by the question asked afresh for over 1 s: 1, 1960 ms" in text, text
     print("ok")
 
 
