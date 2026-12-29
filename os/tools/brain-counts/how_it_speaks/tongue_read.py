@@ -4,9 +4,10 @@
     python3 -B -I tongue_read.py --clips DIR --model MODEL
 
 RUN is the single tongue10 list, with cases.jsonl, bus.jsonl and native
-mic2/audio records (optionally gzipped). Or give ten already isolated lamp
+mic1/audio records (optionally gzipped). Or give ten already isolated lamp
 answers, tongue-01.wav through tongue-10.wav, mono 16 kHz S16LE. Never use
-questions, speaker samples, or mic2/over_voice in place of microphone 2.
+questions or speaker samples. Microphone 1, as it hears the room: from
+mic2/audio the lamp's own voice is cleaned away, which is what is asked for here.
 
 Use a local multilingual whisper.cpp model. Each call gets sound and the
 language only. No file of sound or words is written. "yes" means that the
@@ -29,6 +30,7 @@ HERE = Path(__file__).resolve().parent
 IDS = [f"tongue-{i:02}" for i in range(1, 11)]
 LANGS = ["de", "vi"] * 5  # order fixed in tongue10, no words supplied
 RATE = 16000
+TOPIC = "mic1/audio"
 
 
 def contains(text, want):
@@ -82,7 +84,7 @@ def blocks(path):
         if not isinstance(record, dict):
             continue
         h = record.get("header", {})
-        if h.get("topic") != "mic2/audio":
+        if h.get("topic") != TOPIC:
             continue
         head, pcm = base64.b64decode(record["payload_b64"], validate=True).split(b"\n", 1)
         a = json.loads(head)

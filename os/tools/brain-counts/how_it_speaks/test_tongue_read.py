@@ -30,7 +30,7 @@ class Tongue(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)/"mic.jsonl.gz"
             with gzip.open(path, "wt") as f:
-                for topic in ("mic2/over_voice", "mic2/audio"):
+                for topic in ("mic2/over_voice", "mic2/audio", "mic1/audio"):
                     for n in range(7):
                         a = {"sample_rate": 16000, "sample_format": "S16LE", "channels": 1, "sequence": n}
                         b = base64.b64encode(json.dumps(a).encode()+b"\n"+raw)
@@ -100,7 +100,7 @@ class Tongue(unittest.TestCase):
                     for j in range(10):
                         if n == 2 and j == 4:
                             continue
-                        h = dict(topic="mic2/audio", boot="example", at_us=at*1000+j*20000)
+                        h = dict(topic="mic1/audio", boot="example", at_us=at*1000+j*20000)
                         audio = dict(sample_rate=16000, sequence=n*500+j, channels=1, sample_format="S16LE")
                         payload = json.dumps(audio).encode() + bytes([10]) + bytes([1, 0])*320
                         print(json.dumps(dict(header=h, payload_b64=base64.b64encode(payload).decode())), file=f)
