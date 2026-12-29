@@ -355,13 +355,13 @@ kept moment and into none of these. Its talk and its other acts go on as ever.
 every few seconds... like human vision"; the PM's 15:15 and 15:17 on #12464). A `Frame` is a small
 JPEG (`Fresh::frames`; an empty one, or one over `FRAME_MOST_BYTES`, never). **A moment shows only
 pictures of now** (the PM's 23:49 on #12464, point 5): the stream asks for one every third of a
-second while awake and keeps the newest ten. **With somebody in view, by a face or a body, and when something moves in them, someone spoke, or
+second while awake and keeps the newest ten. **While somebody is here (`here`) or in view, by a face or a body, and when something moves in them, someone spoke, or
 a change began the step (a touch, someone arriving), the moment shows all ten** (`PICTURES_SHOWN`, by the PM's daytime test of 24 December, or `--pictures N`, 1 to 10), oldest first, so the model
 sees the movement; **else the newest alone** (`Stream::to_show`). Something moves
 when at least `MOVING_PCT` = 2% of a picture changed since the one before it, as `pai-eyes`
-measured it (`changed_pct`). **With nobody in view it is the newest alone, whatever began the step:** a picture that differs then shows the lamp's own head or
-its breath (140 of 141 such thoughts by the clock in forty minutes alone), and a voice, a knock or a hand that nobody is seen with is in none of the ten. In
-two hours alone nearly nine in ten thoughts carried them, at 0.4 s each (29 December, #13080; `os/tools/brain-counts/qwen/its_own_head.py`, `what_it_sees.py`). That number is a first one,
+measured it (`changed_pct`). **With nobody here it is the newest alone, whatever began the step:** a picture that differs then shows the lamp's own head or
+its breath (140 of 141 such thoughts by the clock in forty minutes alone), and a noise is in none of the ten. Hands on the desk without a face, and who
+has just gone out, are somebody here. In two hours alone nearly nine in ten thoughts carried them, at 0.4 s each (29 December, #13080; `os/tools/brain-counts/qwen/its_own_head.py`, `what_it_sees.py`). That number is a first one,
 not measured on a lamp yet. The moment's words say `Your camera's newest picture is attached (0 s
 ago).` or `Your camera's last 10 pictures are attached, oldest first, about a third of a second
 apart; the last is the newest (0 s ago).`, and the pictures follow them in the same user message
