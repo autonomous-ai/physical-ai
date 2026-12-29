@@ -89,7 +89,7 @@ def span(found, coarse=False):
 
 class Bus:
     def __init__(self):
-        self.early, self.now = [], 0
+        self.early, self.judged, self.now = [], [], 0
         self.begun, self.calls = {}, []        # when a line was first told as called; and [from, to] of each that was settled as a call
         self.world = None        # (from, to) in ms: only there `world/state` is read
         self.at, self.what = collections.defaultdict(list), collections.defaultdict(list)
@@ -187,7 +187,11 @@ class Bus:
             if body.get("settled"):
                 self.calls.append((begun, self.now))
         if topic == "call/verdict":
-            return (bool((body.get("called") or {}).get("open")), body.get("said_to")) if body.get("settled") else None
+            # As `CallVerdict::to_the_lamp` has it: a stop or a wait is said to the lamp too, and opens nothing (until 29 Dec, 16:40 only what opens counted here).
+            opened, halts = bool((body.get("called") or {}).get("open")), body.get("kind") in ("stop", "pause")
+            if body.get("settled"):
+                self.judged.append((self.now, " ".join(filter(None, (str(body["kind"]) if halts else "opened" if opened else f"for {body.get('said_to') or 'nobody named'}", "second reading" if body.get("again") else "")))))
+            return (opened or halts, body.get("said_to")) if body.get("settled") else None
         if topic == "hearing/line":
             return bool(body.get("words"))
         if topic == "speaker/played":
@@ -375,7 +379,8 @@ def who_was_there(mine, bus, shift):
     held = [at for at, someone in zip(bus.at["room/presence"], bus.what["room/presence"]) if someone]
     for run in runs:
         since = lambda times: " → ".join("never" if was is None else f"{(at + shift - was) / 1000:.0f} s" for at in (run[0], run[-1]) for was in [last(times, at + shift)])
-        yield run[0], run[-1], len(run), since(bus.faces), since(bus.to_it), since(bus.at["controls/touch"]), since(bus.bodies), since(held)
+        lately = [f"{what}, {(run[0] + shift - when) / 1000:.0f} s" for when, what in bus.judged if run[0] + shift - 240_000 < when <= run[-1] + shift][-8:]
+        yield run[0], run[-1], len(run), " · ".join(lately) or "none", since(bus.faces), since(bus.to_it), since(bus.at["controls/touch"]), since(bus.bodies), since(held)
 
 
 def in_the_picture(page, at, bus, began):
@@ -701,7 +706,7 @@ def show(name, mine, bus, shift):
     over = [kind for kind in seen if seen[kind] >= 50 and share(kind) > 0.05]
     there = [f"| {clock(first)}:{first // 1000 % 60:02} to {clock(final)}:{final // 1000 % 60:02} | {' | '.join(map(str, row))} |" for first, final, *row in who_was_there(mine, bus, shift)]
     if there:
-        print("\n| told of somebody here, and no face, word or hand for over 100 s | pages | the last face, at the first page and the last | word to it | hand | sure body | the eyes had somebody there |\n|---|---:|---|---|---|---|---|")
+        print("\n| told of somebody here, and no face, word or hand for over 100 s | pages | lines judged from four minutes before the first page on | the last face, at the first page and the last | word to it | hand | sure body | the eyes had somebody there |\n|---|---:|---|---|---|---|---|---|")
         print("\n".join(there[:40]))
     down = [f"| {clock(at)}:{at // 1000 % 60:02} {row}" for at, _, text in mine for row in downs(text, at + shift, bus)]
     if down:
@@ -877,14 +882,19 @@ def test():
         rows_ = [("gate/senses", {"open": True}), ("humans/faces/tracked", {"faces": [{"ymin": 0.1, "ymax": 0.5, "confidence": 0.9}] if n < 100 else []}), ("humans/bodies/tracked", shoulders(0.4 if n < 250 else 0.05))]
         for topic, body in rows_ + ([("thought/step", {"id": f"s-{n}"})] if n % 10 == 0 else []) + ([("controls/touch", {})] if n == 60 else []):
             coat.take(json.dumps({"t": topic, "at": t + n * 1000, "b": body}).encode())
+    coat.take(json.dumps({"t": "call/verdict", "at": t + 220_000, "b": {"settled": True, "line": "l-1", "called": {"open": False}, "said_to": "person"}}).encode())
     coat.settle()
     here_ = lambda s_: dict(check("Someone has been here with you for 4 min.", t + s_ * 1000, coat))["that somebody is here"]
     assert (here_(150), here_(240), here_(290)) == ("", "no face, no word to it and no hand for over 100 s, but a body in view", "no face, no word to it and no hand for over 100 s, nor a body"), (here_(150), here_(240), here_(290))
     row, = who_was_there([(t + s_ * 1000, "", "Someone has been here with you for 4 min.") for s_ in (240, 290)], coat, 0)
-    assert row[2:] == (2, "141 s → 191 s", "never → never", "180 s → 230 s", "0 s → 41 s", "never → never"), row
+    assert row[2:] == (2, "for person, 20 s", "141 s → 191 s", "never → never", "180 s → 230 s", "0 s → 41 s", "never → never"), row
     said_ = dict(check('The picture: {"here":{"someone":false}}\nSomebody last touched you 3 min ago: x.\nNothing new since your last step (4 s ago).', t + 244_000, coat))
     assert said_ == {"in the picture: that nobody is here": "", "how long ago it was touched": "", "how long ago its last thought was": ""}, said_
     assert dict(check('The picture: {"here":{"someone":false}}\nNothing new since your last step (40 s ago).', t + 84_000, coat)) == {"in the picture: that nobody is here": "a face was near, for 3 s", "how long ago its last thought was": "it was later"}
+    # A stop at 160 s is a word to it: nobody's face since 100 s, and "somebody is here" at 240 s is right.
+    coat.take(json.dumps({"t": "call/verdict", "at": t + 160_000, "b": {"settled": True, "line": "l-2", "called": {"open": False}, "kind": "stop"}}).encode())
+    coat.settle()
+    assert here_(240) == "", here_(240)
     # Its arm turns at 230 s, its head at 260 s: "the same way for 1 min" at 280 s is wrong by the arm, "for 30 s" is right though the head turned.
     sitting = Bus()
     for n in range(3000):
