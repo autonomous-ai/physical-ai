@@ -1,0 +1,19 @@
+55 whole readings: given up 19, read 36 ; second tries 0
+of those read: the middle 1.42 s, nine in ten 1.89 s, the longest 2.41 s
+
+| mean s | readings | connected | sent | answered | read |
+|---|---:|---:|---:|---:|---:|
+| under 1.2 s | 11 | 0.04 | 0.00 | 0.90 | 0.00 |
+| 1.2 s and more | 25 | 0.11 | 0.00 | 1.54 | 0.00 |
+the largest part of the 25 slow ones: {'answered': 25} ; second tries among them 0
+
+| the line is | readings | in all, s: the middle | nine in ten | given up or not read |
+|---|---:|---:|---:|---:|
+| under 3 s | 26 | 1.37 | 1.79 | 18 |
+| 3 to 6 s | 10 | 1.72 | 2.34 | 1 |
+| 6 to 12 s | 0 | - | - | 0 |
+| 12 s and more | 0 | - | - | 0 |
+
+| hour | readings | with a new connection | which took, s: the middle | nine in ten | answered, lines under 3 s | the middle | nine in ten |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 03 | 36 | 20 | 0.155 | 0.195 | 26 | 1.237 | 1.718 |

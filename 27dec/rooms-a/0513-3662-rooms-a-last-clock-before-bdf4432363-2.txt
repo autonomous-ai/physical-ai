@@ -1,0 +1,13 @@
+Final worded lines 62
+Aligned by scripted ending
+Question positions 21 29 38 40 42 50 56 62
+Repeat | other worded lines | lamp lines | complete prior reply last on voice | strict bus | first request
+02 | 7 | 1 | 1 | intervening or multiple lines | -
+03 | 8 | 1 | 1 | intervening or multiple lines | -
+04 | 1 | 2 | 0 | intervening or multiple lines | -
+05 | 1 | 2 | 0 | intervening or multiple lines | -
+06 | 7 | 2 | 0 | intervening or multiple lines | -
+07 | 5 | 2 | 0 | intervening or multiple lines | -
+08 | 5 | 1 | 1 | intervening or multiple lines | -
+Prior reply alone 0 / 7
+No matching first requests. Exposure unmeasured.
