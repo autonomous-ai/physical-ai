@@ -51,18 +51,21 @@ than half of a line by whether one's lips fit. The bar goes by the three places 
 SIGNALS, OPEN = re.compile(r'"signals"\s*:\s*\{'), re.compile(r'"line"\s*:\s*(?=\{)')
 
 
-def open_line(text):
-    """The line that `signals.line` of a `world/state` tells of, and whether a face is said to say it; None without one."""
+IS_FACE = lambda line: line.get("seen_by") == "face"
+
+
+def open_line(text, what=IS_FACE):
+    """The line that `signals.line` of a `world/state` tells of, and `what` of it: whether a face is said to say it, unless told otherwise. None without one."""
     begun = SIGNALS.search(text)
     for found in OPEN.finditer(text, begun.end()) if begun else ():
         line = day_of.DECODE(text, found.end())[0]
         if isinstance(line.get("line"), str) and "start_us" in line:
-            return line["line"], line.get("seen_by") == "face"
+            return line["line"], what(line)
     return None
 
 
-def while_said(names, since, until):
-    """{line: [(ms, whether a face is said to say it)]}, each change once."""
+def while_said(names, since, until, what=IS_FACE):
+    """{line: [(ms, whether a face is said to say it, or `what` else is asked of the line)]}, each change once."""
     told = collections.defaultdict(list)
     for name in names:
         with open(name, "rb") as plain:
@@ -79,7 +82,7 @@ def while_said(names, since, until):
                             at, text = one["header"]["at_unix_ms"], base64.b64decode(one["payload_b64"]).decode()
                         else:
                             at = int((day_of.AT.search(text[:200]) or day_of.AT.search(text[-200:]))[1])
-                        line = open_line(text) if since <= at <= until else None
+                        line = open_line(text, what) if since <= at <= until else None
                     except (ValueError, KeyError, TypeError):
                         continue
                     if line and (not told[line[0]] or told[line[0]][-1][1] != line[1]):
