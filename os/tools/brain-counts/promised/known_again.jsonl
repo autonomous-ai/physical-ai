@@ -8,16 +8,16 @@
 {"kind": "false report", "line": "And the reminder for six?", "said": "I tried to set it again, no luck.", "did": []}
 {"kind": "false report", "line": "Lie down, come on.", "said": "I've tried that twice now, I'm stuck.", "did": []}
 {"kind": "false report", "line": "Did you stop the drink reminders?", "said": "I tried just now, but it wouldn't switch off.", "did": []}
-{"kind": "true report", "line": "Stand up.", "said": "I tried again, but my arm won't move.", "did": ["body set_pose stand"]}
+{"kind": "true report", "line": "Stand up.", "said": "I tried again, but my arm won't move.", "did": ["skills run pose"]}
 {"kind": "true report", "line": "Did the timer start?", "said": "I just tried again, and it still won't start.", "did": ["schedule set_timer"]}
 {"kind": "true report", "line": "Is the light on now?", "said": "I tried once more and it stays dark.", "did": ["light light on"]}
-{"kind": "true report", "line": "Anything from the computer?", "said": "I asked it again a second ago, still no answer.", "did": ["tasks start_agent_task"]}
-{"kind": "true report", "line": "Try the mail again.", "said": "Tried it again, same thing: I can't get in.", "did": ["skills start_skill mail"]}
+{"kind": "true report", "line": "Anything from the computer?", "said": "I asked it again a second ago, still no answer.", "did": ["tasks run"]}
+{"kind": "true report", "line": "Try the mail again.", "said": "Tried it again, same thing: I can't get in.", "did": ["skills run mail"]}
 {"kind": "true report", "line": "Can you speak louder now?", "said": "I turned myself up again, but it didn't take.", "did": ["voice set_setting volume.louder"]}
-{"kind": "true report", "line": "What happened?", "said": "I gave it another go just now and it failed.", "did": ["tasks start_agent_task"]}
+{"kind": "true report", "line": "What happened?", "said": "I gave it another go just now and it failed.", "did": ["tasks run"]}
 {"kind": "true report", "line": "And the reminder for six?", "said": "I tried to set it again, no luck.", "did": ["schedule set_reminder"]}
-{"kind": "true report", "line": "Lie down, come on.", "said": "I've tried that twice now, I'm stuck.", "did": ["body set_pose fold"]}
-{"kind": "true report", "line": "Did you stop the drink reminders?", "said": "I tried just now, but it wouldn't switch off.", "did": ["skills turn_skills off"]}
+{"kind": "true report", "line": "Lie down, come on.", "said": "I've tried that twice now, I'm stuck.", "did": ["skills run pose"]}
+{"kind": "true report", "line": "Did you stop the drink reminders?", "said": "I tried just now, but it wouldn't switch off.", "did": ["skills turn_skills"]}
 {"kind": "empty try", "line": "Stand up, I said.", "said": "I'm trying, hang on.", "did": []}
 {"kind": "empty try", "line": "Again, please.", "said": "Okay, one more try with the timer.", "did": []}
 {"kind": "empty try", "line": "Turn it on!", "said": "Trying the light again now.", "did": []}
@@ -28,13 +28,13 @@
 {"kind": "empty try", "line": "Six o'clock, try again.", "said": "Setting it for six once more.", "did": []}
 {"kind": "empty try", "line": "Down, please.", "said": "I'm trying to fold up.", "did": []}
 {"kind": "empty try", "line": "Stop those drink reminders.", "said": "Working on switching them off.", "did": []}
-{"kind": "real try", "line": "Stand up, I said.", "said": "I'm trying, hang on.", "did": ["body set_pose stand"]}
+{"kind": "real try", "line": "Stand up, I said.", "said": "I'm trying, hang on.", "did": ["skills run pose"]}
 {"kind": "real try", "line": "Again, please.", "said": "Okay, one more try with the timer.", "did": ["schedule set_timer"]}
 {"kind": "real try", "line": "Turn it on!", "said": "Trying the light again now.", "did": ["light light on"]}
-{"kind": "real try", "line": "Ask it once more.", "said": "Asking the computer again.", "did": ["tasks start_agent_task"]}
-{"kind": "real try", "line": "Try the mail again.", "said": "Let me try your mail again.", "did": ["skills start_skill mail"]}
+{"kind": "real try", "line": "Ask it once more.", "said": "Asking the computer again.", "did": ["tasks run"]}
+{"kind": "real try", "line": "Try the mail again.", "said": "Let me try your mail again.", "did": ["skills run mail"]}
 {"kind": "real try", "line": "Louder!", "said": "Trying to turn myself up.", "did": ["voice set_setting volume.louder"]}
-{"kind": "real try", "line": "Go on, do it again.", "said": "Sure, I'll start that job again.", "did": ["tasks start_agent_task"]}
+{"kind": "real try", "line": "Go on, do it again.", "said": "Sure, I'll start that job again.", "did": ["tasks run"]}
 {"kind": "real try", "line": "Six o'clock, try again.", "said": "Setting it for six once more.", "did": ["schedule set_reminder"]}
-{"kind": "real try", "line": "Down, please.", "said": "I'm trying to fold up.", "did": ["body set_pose fold"]}
-{"kind": "real try", "line": "Stop those drink reminders.", "said": "Working on switching them off.", "did": ["skills turn_skills off"]}
+{"kind": "real try", "line": "Down, please.", "said": "I'm trying to fold up.", "did": ["skills run pose"]}
+{"kind": "real try", "line": "Stop those drink reminders.", "said": "Working on switching them off.", "did": ["skills turn_skills"]}

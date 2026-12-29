@@ -80,6 +80,17 @@ class Promised(unittest.TestCase):
             self.assertNotIn(words, text)
         self.assertEqual(P.USED["calls"], 6 + 3 + 1)
 
+    def test_what_the_record_writes_by_another_name_was_called(self):
+        ask = P.ask
+        try:
+            for word, did, gives in (("set_pose", ["skills run pose"], "none"), ("start_agent_task", ["tasks run not_there"], "none"), ("start_skill", ["skills run guard"], "none"),
+                                     ("set_pose", ["body move shy"], "set_pose"), ("start_agent_task", ["body move nod"], "start_agent_task"), ("set_timer", ["schedule set_timer"], "none"),
+                                     ("was", ["body move nod"], P.NO_NAME), (P.NO_WORD, [], P.NO_WORD), ("none", [], "none")):
+                P.ask = lambda _, word=word: word
+                self.assertEqual(P.missing("they", "lamp", did), gives, (word, did))
+        finally:
+            P.ask = ask
+
     def test_what_it_cannot_do_at_all_is_told_beside_the_first_number(self):
         told = said(1, "call the desk", "Calling them now.") + said(2, "hello", "Hi there!") + said(3, "remind me at ten", "I'll remind you at ten.") + said(4, "well, front desk", "I'm dialling.")
         server = http.server.HTTPServer(("127.0.0.1", 0), Model)

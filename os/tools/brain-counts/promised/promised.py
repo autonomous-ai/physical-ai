@@ -141,11 +141,15 @@ def ask(text):
 quoted = lambda words: '"' + " ".join(words.replace('"', "'").split()) + '"'
 
 
+# How the record (`mind/decision`) writes what a function by another name did.
+WRITTEN = {"set_pose": "skills run pose", "start_agent_task": "tasks run", "start_skill": "skills run", "act": "body move", "look": "body move"}
+
+
 def missing(they, lamp, did):
     places = {"{can}": CAN, "{they}": quoted(they), "{lamp}": quoted(lamp), "{did}": ", ".join(did) or "nothing"}
     word = ask(re.sub(r"\{(?:can|they|lamp|did)\}", lambda place: places[place[0]], JUDGE))
     # What was called isn't missing: it had named that in two of twenty.
-    if word in ("none", NO_WORD) or any(word in name.split() for name in did):
+    if word in ("none", NO_WORD) or any(word in name.split() or word in WRITTEN and name.startswith(WRITTEN[word]) for name in did):
         return NO_WORD if word == NO_WORD else "none"
     return word if word in NAMES else NO_NAME
 
