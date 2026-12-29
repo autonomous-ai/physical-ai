@@ -582,11 +582,14 @@ the voice reads its private files (not a link, owned by this user or root, not o
 small); a file that doesn't parse is named by line and column, never with its contents. Plain
 `http` only to a loopback address, for the scripted model.
 
-**What is the same stands first.** The lamp's own service is sent the talk's system message in two: who the lamp is and what
-it remembers, then, in a second one, what is so now (the room, the time, what was said). A service puts the functions behind
-the first, and reads anew all that stands after the first change: with one message that was the functions too, most of
-what the talk is told, at every line. No word is changed or moved, and `known from before` in the journal shows what it saves.
-A person's own service, which may refuse a second one, is sent it whole.
+**What is the same stands first.** The lamp's own service is sent the talk's system message in two: who the lamp is,
+then, in a second one, what it remembers and what is so now (the room, the time, what was said). A service puts the functions
+behind the first, and reads anew all that stands after the first change: with one message that was the functions too, most of
+what the talk is told, at every line. What it remembers is in the second, as it moves with who speaks and as the day's notes
+grow. The functions that come and go from line to line (an app's own, `read_work`, `ask_who_set_you_up`) stand last, after
+those that stay: on 29 Dec, functions that grew from 25362 to 25695 bytes between two lines left 896 fewer tokens known from before. No word is
+changed or moved, and `known from before` in the journal shows what it saves. A person's own service, which may refuse a
+second one, is sent it whole.
 
 **The relay's nearer server** (`relay/near`, contract [0.309](contract/0.309.md), `pai_ipc::near`): while
 `pai-cloud` says that the relay has one for the talk's model, the lamp's own model is asked there, on a

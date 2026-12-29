@@ -1612,8 +1612,8 @@ pub fn prompt(
 }
 
 /// The same with how a person would like the lamp to be (`character`, [`Senses::character`]) and what
-/// it remembers, right after who it is: a model that keeps the start of
-/// what it read answers sooner, and all that moves from line to line comes after.
+/// it remembers, right after who it is and first of what moves from line to line: a model that keeps the
+/// start of what it read answers sooner.
 pub fn prompt_remembering(
     acts: &pai_msgs::ActLibrary,
     character: Option<&str>,
@@ -1622,31 +1622,24 @@ pub fn prompt_remembering(
     time: Option<&str>,
     recalled: &[String],
 ) -> String {
-    prompt_now(
-        who_it_is(acts, character, remembered),
-        world,
-        time,
-        recalled,
-    )
+    let mut who = who_it_is(acts, character);
+    who.push_str(&remembered.told());
+    prompt_now(who, world, time, recalled)
 }
 
-/// What of the prompt is the same from line to line, its first part: who the lamp is, and what it remembers.
-pub(crate) fn who_it_is(
-    acts: &pai_msgs::ActLibrary,
-    character: Option<&str>,
-    remembered: &remembered::Remembered,
-) -> String {
+/// What of the prompt is the same from line to line, its first part: who the lamp is. What it remembers moves with
+/// who speaks and as the day's notes grow, so it comes right after.
+pub(crate) fn who_it_is(acts: &pai_msgs::ActLibrary, character: Option<&str>) -> String {
     let mut text = String::from(PERSONA);
     if let Some(character) = character {
         text.push_str("\n\n");
         text.push_str(character);
     }
     text.push_str(&marks::note(acts));
-    text.push_str(&remembered.told());
     text
 }
 
-/// `text` ([`who_it_is`]) with what is so now behind it.
+/// `text` ([`who_it_is`], with what it remembers) with what is so now behind it.
 pub(crate) fn prompt_now(
     mut text: String,
     world: Option<&Value>,
