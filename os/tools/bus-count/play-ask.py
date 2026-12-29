@@ -20,15 +20,18 @@ release = here.parents[1] / "target/release"
 
 def scripts(folder, seed):
     n, group = divmod(seed - 1, 4)
-    topic = "tasks/request" if group < 2 else "search/ask"
-    kind = "talk" if group % 2 == 0 else "dance"
+    # Seeds 1-80 are the 4-m count (speech, dance). From 81 on, the fifth
+    # kind: the ask is sent while nothing is said and nothing moves.
+    quiet = seed > 80
+    topic = "tasks/request" if (seed % 2 == 0 if quiet else group < 2) else "search/ask"
+    kind = "quiet" if quiet else "talk" if group % 2 == 0 else "dance"
     move = ("dance_529", "dance_body_wave")[n % 2]
     line, answer = (
         (
             "tell me about the sea",
             "The sea rises and falls twice a day in many places because the moon pulls on the oceans as the Earth turns beneath it.",
         )
-        if kind == "talk"
+        if kind != "dance"
         else ("do a dance", f"[{move}] Here I go.")
     )
     mind = {
@@ -133,9 +136,17 @@ def play(folder, case):
             "thought startup",
         )
         time.sleep(case["delay_ms"] / 1000)
-        lamp.mark(cue=case["line"])
-        send("hear", "Hey Lamp, " + case["line"] + ".")
-        time.sleep(19)
+        if case["kind"] == "quiet":
+            # Nobody speaks to the lamp: wait for the thought stream to reach its ask on its own.
+            lamp.mark(cue="quiet")
+            wait_for(
+                lambda: prompts.read_bytes().count(b"\n") > case["step"], "quiet ask"
+            )
+            time.sleep(6)
+        else:
+            lamp.mark(cue=case["line"])
+            send("hear", "Hey Lamp, " + case["line"] + ".")
+            time.sleep(19)
         assert sim.poll() is None and search.poll() is None
         lamp.mark(over=True)
     finally:

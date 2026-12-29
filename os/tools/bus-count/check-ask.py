@@ -128,10 +128,10 @@ def check(folder):
                 if body["status"] == "done" and body["id"] in starts:
                     spans.append((starts.pop(body["id"]), t))
         result["spans_us"] = spans
-        require(
-            any(a <= sent <= max(took or [sent]) <= b for a, b in spans),
-            "outside requested activity",
-        )
+        inside = any(a <= sent <= max(took or [sent]) <= b for a, b in spans)
+        # Quiet: no speech may be going on while the ask is in flight.
+        busy = any(a <= max(took or [sent]) and sent <= b for a, b in spans)
+        require(not busy if case["kind"] == "quiet" else inside, "wrong activity")
         if task:
             ask = p["id"]
             result["id"] = ask
