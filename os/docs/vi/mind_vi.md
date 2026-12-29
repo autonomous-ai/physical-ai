@@ -348,10 +348,9 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
   thì vẫn được nhờ. **Một lượt chỉ có động tác, độ cao và lệnh dừng (`move`, `set_pose`, `stop`) không bao giờ chờ**:
   nhờ hai lần thì thân máy chỉ diễn lại, không có gì bị đặt hai lần. **Một lượt tra web (`web_search`) cũng không chờ**:
   câu trả lời nói rằng đèn đang tra, cùng một câu hỏi được hỏi lại bằng đúng những lời đó là chính lượt tra ấy
-  (`Mind::looks_already`), và bất kỳ câu mới hơn nào đã đang nói khi lượt tra bắt đầu mà rút lại câu hỏi
-  (`repair::takes_back`, như với các hành động của một câu trả lời) thì bỏ lượt tra trước khi kể điều tìm được; câu bắt
-  đầu sau lượt tra không rút lại gì, và cũng không che mất một câu trước nó đã rút lại. Một câu sửa bằng lời khác
-  ("ý mình là Hà Nội") là một lượt tra riêng bên cạnh, như câu nói sau khi lượt tra bắt đầu vẫn luôn là vậy. Ngày 29/12,
+  (`Mind::looks_already`), và một câu mới hơn đã đang nói khi lượt tra bắt đầu mà có lời, dù là lời rút lại
+  hay là phần họ nói tiếp ("ý mình là Hà Nội"), thì bỏ lượt tra trước khi kể điều tìm được, như với các hành động của một câu trả lời:
+  câu ấy có lượt tra của riêng nó. Câu bắt đầu sau lượt tra không bỏ gì của nó. Ngày 29/12,
   ba trong bốn lượt tra trên đèn thử đã chờ 1,7 đến 2,8 s sau một câu mới hơn không có lời nào rồi mới hỏi `pai-search`.
 - **Bên cạnh một người đang gặp nguy** (hợp đồng 0.339) lời tự nghĩ ra của đèn được viết trọn trước, rồi mô hình được hỏi hai câu cùng lúc: đó có phải là mối nguy trong phòng lúc này không, và nó có kể ai đó đang ra sao hay đã nói gì không. Chỉ "có" rồi "không" mới được nói; còn lại đều giữ lại (`held`).
 - **Điều một người nói khi gặp nguy là của riêng họ.** Khi biết có người khác ở đó, đèn chỉ nói "mình vẫn ở đây"; dòng chỉ nơi có thể gọi được giữ lại tới khi họ ở một mình (`place_for`). Không ai biết có ai ở đó thì dòng ấy vẫn được nói.
@@ -579,8 +578,9 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
   ngay sau đó (`word_ahead`). Nếu trước đó đèn nói thêm điều khác thì viết lại, và không viết trước khi giọng nói
   còn đang giữ lời khác của đèn.
 - **Bỏ:** khi có người bảo dừng, tắt tiếng hoặc bảo quên kể từ câu đó, khi một câu mới hơn đã đang nói lúc lượt tra bắt
-  đầu rút lại câu hỏi (`repair::takes_back`, như với các hành động của câu trả lời: lượt tra không còn chờ câu đó trước
-  khi bắt đầu; câu bắt đầu sau lượt tra không rút lại gì, và không che mất một câu trước nó đã rút lại), hoặc khi không
+  đầu và có lời, dù là lời rút lại hay phần họ nói tiếp ("thời tiết thế nào?", "ở Hamburg"): câu ấy thay chỗ câu trả lời kia, như với
+  các hành động của nó, chỉ là lượt tra không còn chờ câu đó trước khi bắt đầu (`looks_in_place_of`; câu bắt đầu sau lượt tra không bỏ
+  gì của nó), hoặc khi không
   còn ai ở đó mà lamp không biết ai đã hỏi: không ai nói được người đến sau có phải người đó không.
   Sau bốn việc đầu cũng không có lượt tra nào khác được gửi đi, kể cả khi mô hình còn đang viết.
 - **Nói một lần:** dòng suy nghĩ có thể tự biết câu trả lời và nói ra trong lúc đang tra web. Điều tìm được chờ đến khi giọng nói đã nói xong câu đó, hoặc đã bỏ nó. Lượt kể điều tìm được được cho biết đèn đã nói gì từ lúc có câu hỏi, đúng phần họ đã nghe được, và có thể thôi không nói nữa (`[quiet]`). Nếu bị ngắt trước khi tới câu trả lời thì vẫn kể. Phần họ chưa nghe không được ghi ở đó: khi đọc thấy nó bên cạnh câu nói, mô hình tưởng là đã nói rồi. Câu bị ngắt mà không ai cho biết họ đã nghe được bao nhiêu thì không được liệt kê (`pai-voice` chỉ cho biết điều đó với một lượt trò chuyện, `pai-speak` với mọi câu): khi đó vẫn kể điều tìm được.

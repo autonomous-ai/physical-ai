@@ -1282,9 +1282,6 @@ pub struct Mind {
     /// a no, a stop, "not", "wait", "actually"): an older answer it superseded asks none of the
     /// acts its words promised.
     said_no: AtomicU64,
-    /// Each line that took back an answer, as its turn and when it began, while a look may still be let go by it
-    /// ([`Mind::took_back_looks`]).
-    said_no_at: std::sync::Mutex<Vec<(u64, u64)>>,
     /// Whose lines are still asked what they let the lamp off, one for each person ([`let_off`]).
     let_off_open: std::sync::Mutex<Vec<let_off::Open>>,
     /// The newest forget that let go of what was open ([`Mind::let_go_of_the_forgotten`]).
@@ -1937,7 +1934,6 @@ impl Mind {
             turned: tokio::sync::Notify::new(),
             moments: AtomicU64::new(0),
             said_no: AtomicU64::new(0),
-            said_no_at: std::sync::Mutex::default(),
             let_off_open: std::sync::Mutex::default(),
             let_go_us: AtomicU64::new(0),
             in_care: AtomicU64::new(0),
@@ -2244,18 +2240,19 @@ impl Mind {
     pub async fn hear(&self, line: Line, out: mpsc::Sender<String>) -> Heard {
         // Before this line supersedes the answer it tells of.
         self.held.told_unheard(line.cut.as_ref());
-        let turn = self.supersede(repair::takes_back(&line.words).then_some(line.start_us));
+        let turn = self.supersede(line.start_us, repair::takes_back(&line.words));
         self.hear_as(turn, new_id("d"), line, out, None, None).await
     }
 
     /// Publish a retraction before waking an earlier answer. The spoken
     /// line may still be waiting for the earlier one to leave the floor.
-    /// `takes_back`: when the line began, if its words take back the answer before it.
-    fn supersede(&self, takes_back: Option<u64>) -> u64 {
+    /// `start_us`: when the line began; `takes_back`: whether its words take back the answer before it.
+    fn supersede(&self, start_us: u64, takes_back: bool) -> u64 {
         let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
-        if let Some(start_us) = takes_back {
-            self.says_no(turn, start_us);
+        if takes_back {
+            self.said_no.fetch_max(turn, Ordering::SeqCst);
         }
+        self.looks_in_place_of(turn, start_us);
         self.turned.notify_waiters();
         turn
     }
@@ -2367,7 +2364,7 @@ impl Mind {
         }
         self.line_is(&line.line, moment::LineEnd::Answering);
         if repair::takes_back(&line.words) {
-            self.says_no(turn, line.start_us);
+            self.said_no.fetch_max(turn, Ordering::SeqCst);
             // What is still read of an older answer for its stop ends with it ([`stop_found_late`]).
             self.turned.notify_waiters();
         }
@@ -3424,12 +3421,6 @@ impl Mind {
         none.is_some()
     }
 
-    /// The line of `turn`, begun at `start_us`, takes back what was asked before it.
-    fn says_no(&self, turn: u64, start_us: u64) {
-        self.said_no.fetch_max(turn, Ordering::SeqCst);
-        self.took_back_looks(turn, start_us);
-    }
-
     /// Whether a line after `turn`'s took back what was asked before it ([`repair::takes_back`]).
     fn taken_back(&self, turn: u64) -> bool {
         self.said_no.load(Ordering::SeqCst) > turn
@@ -3802,8 +3793,8 @@ impl Mind {
         // A round of only moves and heights doesn't wait: asked twice, the body plays one again,
         // and nothing is set twice (the main test lamp, 23 Dec 16:12: a look asked for came 14 s
         // late, behind an 11 s line of room sound). Nor does a look on the web: the answer says that
-        // it looks, the same look asked again is that look ([`Mind::looks_already`]), and a newer line that
-        // takes it back lets it go ([`Mind::ended_by_them`]); three of four look-ups waited 1.7 to 2.8 s on
+        // it looks, the same look asked again is that look ([`Mind::looks_already`]), and a newer line under way that
+        // comes with words lets it go ([`Mind::ended_by_them`]); three of four look-ups waited 1.7 to 2.8 s on
         // a newer line with no words before `pai-search` was asked (Nova, 29 Dec).
         // A stop goes before that wait and before all that is asked beside it, wherever the model put
         // it. A newer line, or the voice letting this answer go, doesn't keep it: it ends only what

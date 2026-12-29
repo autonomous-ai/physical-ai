@@ -522,10 +522,9 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
   the body plays one again and nothing is set twice (on 23 Dec a look asked for by voice came 14 s late,
   behind an 11 s line of room sound). **Nor does a look on the web (`web_search`)**: the answer says that
   it looks, the same look asked again in the same words is that look (`Mind::looks_already`), and a
-  newer line already under way as it began that takes it back (`repair::takes_back`, as for an
-  answer's acts) lets it go before what it found is told; a line begun after the look takes none of it
-  back, nor hides one before it that did. A correction in other words ("I mean Hanoi") is a look of its own beside it, as
-  one said after the look began always was. On 29 Dec three of four look-ups on the test lamp waited
+  newer line already under way as it began that comes with words, a no or what they went on to say
+  ("I mean Hanoi"), lets it go before what it found is told, as for an answer's acts: that line has a look
+  of its own. A line begun after the look takes none of it back. On 29 Dec three of four look-ups on the test lamp waited
   1.7 to 2.8 s on a newer line with no words before `pai-search` was asked.
 
   Still under way after 15 s (a television, a fan), they are asked, as a person speaking over the
@@ -885,8 +884,9 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
 - **Kept with its line:** once they have heard it, what they were told goes to memory beside the line it was
   asked in (`found`, 0.239), and the turn's record names that line (`answers`).
 - **Let go:** by a person's stop, a mute or a forget since the line, a newer line already under way as the look began that
-  takes it back (`repair::takes_back`, as for the answer's acts: the look no longer waits on that line before it begins;
-  a line begun after the look takes none of it back, nor hides one before it that did), or when nobody is there any more
+  comes with words, a no or what they went on to say ("what's the weather?", "in Hamburg"): it stands in that answer's place, as for the
+  answer's acts, only that the look no longer waits on it before it begins (`looks_in_place_of`; a line begun after the look takes none
+  of it back), or when nobody is there any more
   and the lamp doesn't know who asked: nobody could say whether whoever comes next is that person.
   After any of the first four no other look goes out either, also when the model was still writing.
 - **Said once:** the thinking may know the answer by itself and say it while the web is asked. What was found
