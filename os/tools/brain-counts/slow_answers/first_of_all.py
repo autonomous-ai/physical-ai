@@ -36,6 +36,8 @@ start mends nothing. If it was the first, a thought that nobody waits for is let
 moves were about something else, and had been counted as if they answered. **Since then only what is about these words counts:** the voice by the decision on this very line, a move of the thinking by a thought begun once the line was
 over. The number of before stands beside it. So the parts and the split are of other lines now, and the rule is set anew, with what is known by then said openly (the first thought behind a line began 1.3 s after it in the middle):
 a thought under way is let go for theirs if that, reckoned on top of acting first, brings five more of the 57 within two seconds. Else it isn't worth it.
+**29 Dec, 17:10, played on the virtual lamp with Wednesday's build before that build has a day:** of twelve plays it left out four. A line with the lamp's name in it is settled at once, the record had the verdict in front of
+the line, and then the line went uncounted. Mended. Row 2 has 81 lines for the lamp on the day on which this had 58, so the numbers above are most likely of too few; the day is to be counted anew, and says it.
 It prints counts and seconds: no word, name, place, line id or time of day."""
 import argparse
 import collections
@@ -89,7 +91,7 @@ def of_one_boot(told):
         some = sorted(clock for _, clock in clocks[max(0, here - 10):here + 10])
         return (us + some[len(some) // 2]) / 1000
 
-    lines, asked_by, begun, asked, steps, early, looks, on_them, decided = {}, {}, [], {}, {}, {}, {}, {}, {}
+    lines, asked_by, begun, asked, steps, early, looks, on_them, decided, known, whole = {}, {}, [], {}, {}, {}, {}, {}, {}, {}, {}
     for at, topic, body in told:
         if topic == "hearing/line" and body.get("final"):
             line = lines.setdefault(body["line"], {"end": None, "for_it": False, "over": at, "known": None})
@@ -97,11 +99,8 @@ def of_one_boot(told):
                 line["end"] = wall(body["start_us"] + body["sound"]["for_ms"] * 1000, at)
         elif topic == "call/verdict" and not body.get("settled") and (body.get("called") or {}).get("open") and body.get("line"):
             early.setdefault(body["line"], at)
-        elif topic == "call/verdict" and body.get("settled") and body.get("line") in lines:
-            line = lines[body["line"]]
-            if (body.get("called") or {}).get("open") and line["known"] is None:
-                line["known"] = early.get(body["line"], at)
-            line["for_it"] = line["for_it"] or bool((body.get("called") or {}).get("open"))
+        elif topic == "call/verdict" and body.get("settled") and body.get("line") and (body.get("called") or {}).get("open"):
+            known.setdefault(body["line"], early.get(body["line"], at))
         elif topic == "mind/decision" and body.get("cause") == "line":
             decided.setdefault(body["id"], set()).update([body["cause_id"], *(body.get("also") or [])])
         elif topic == "act/request" and body.get("id"):
@@ -111,7 +110,7 @@ def of_one_boot(told):
             if body.get("from") == "attention" and of:
                 looks[body["id"]] = of
         elif topic == "thought/step" and body.get("at_us"):
-            steps[body["id"]] = wall(body["at_us"], at)
+            steps[body["id"]], whole[body["id"]] = wall(body["at_us"], at), at
         elif topic == "act/progress" and body.get("status") == "done" and body.get("id") in looks:
             on_them.setdefault(looks[body["id"]], wall(body["at_us"], at) if body.get("at_us") else at)
         elif topic == "act/progress" and body.get("status") == "started" and body.get("kind") in ("speech", "move", "light"):
@@ -119,6 +118,10 @@ def of_one_boot(told):
             if body["kind"] == "speech" or who in ASKED_BY:
                 begun.append((wall(body["at_us"], at) if body.get("at_us") else at, body["kind"], body.get("id"), body.get("cause") or asked.get(body.get("id"), (0, None))[1]))
     begun.sort(key=lambda one: one[:2])
+    # By name only now: a line with its name in it is settled at once, and the record may have that before the line itself.
+    for name, at in known.items():
+        if name in lines:
+            lines[name].update(known=at, for_it=True)
     waits = sorted((line["end"], name) for name, line in lines.items() if line["end"] is not None and line["for_it"])
     out = []
     for n, (end, name) in enumerate(waits):
@@ -141,6 +144,7 @@ def of_one_boot(told):
             came["parts"] = [b - a for a, b in zip(marks, marks[1:])]
             mover = steps[asked[seen[1]][1]]
             began_at = sorted(steps.values())
+            came["before it was whole"] = asked[seen[1]][0] < whole[asked[seen[1]][1]]
             came["which"] = sum(over <= at <= mover for at in began_at)
         came["queue"] = next((at - over for at in sorted(steps.values()) if over <= at <= until), None)
         line = lines[name]
@@ -181,6 +185,7 @@ def show(whole):
         for name, is_it in (("the first thought behind the line", lambda n: n == 1), ("the second", lambda n: n == 2), ("a later one", lambda n: n > 2)):
             some = [one["parts"][1] for one in rows if is_it(one["which"])]
             print(f"| {name} | {len(some)} | {second(S.middle(some) if some else None)} | {sum(ms >= 1000 for ms in some)} |")
+        print(f"\nthe thinking's move went out before its thought was whole (acting first, from Wednesday's build on): {sum(one['before it was whole'] for one in rows)} of {len(rows)}")
         left = [one["queue"] for one in whole if one["queue"] is not None]
         print(f"\nuntil the first thought behind the line began, whether it moved or not, of {len(left)} lines: {second(S.middle(left))} s in the middle, {second(S.middle(left, 0.9))} nine in ten")
 
@@ -238,6 +243,11 @@ def test():
         with open(name, "w") as file:
             file.write("\n".join(json.dumps(one) for one in rows))
         out = firsts(list(S.rows(name)))
+        # Settled before the line is told, as one with its name in it is: it counts all the same.
+        with open(name, "w") as file:
+            file.write("\n".join(json.dumps({**one, "at": one["at"] - 250} if one["t"] == "call/verdict" else one) for one in rows))
+        named = firsts(list(S.rows(name)))
+        assert len(named) == len(out) and all(one["known"] == 0 for one in named), named
     # The lamp begins anew: the same names, its clock from nothing.
     anew = [{**one, "at": one["at"] + 3_600_000} for one in rows]
     with tempfile.TemporaryDirectory() as folder:
@@ -254,6 +264,7 @@ def test():
         assert firsts(list(S.rows(name))) == out, "a kept verdict told again is no new start"
     first = [min((round(ms) for kind, ms in one.items() if kind in ("speech", "move", "light") and ms is not None), default=None) for one in out]
     assert all(abs(ms - told) <= 40 for ms, told in zip(out[0]["parts"], (300, 400, 190, 10))) and "parts" not in out[1] and "parts" in out[3], out
+    assert out[0]["before it was whole"] and out[3]["before it was whole"], out
     assert out[0]["which"] == 1 and out[3]["which"] == 2 and abs(out[0]["queue"] - 400) <= 40 and abs(out[3]["queue"] - 100) <= 40, out
     assert out[5]["anything"] == 400 and out[5]["move"] is None and "parts" not in out[5], out
     assert [one["too early"] for one in out] == [False, False, False, True, False, False] and all(abs(one["known"] - 200) < 1 for one in out), out
