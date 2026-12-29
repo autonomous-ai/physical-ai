@@ -9141,6 +9141,88 @@ fn the_opening_tells_each_tool_by_the_lists_name_and_with_its_words() {
     }
 }
 
+/// One wish, written under either label: 12 times in a day among people `look: desk` was written as an act and went out as
+/// `look_desk`, which there is none of (28 Dec).
+#[test]
+fn a_look_at_a_place_is_the_same_look_under_either_label() {
+    let one = |line: &str| {
+        let record = record::parse(&format!("actions:\n- {line}\n")).unwrap();
+        assert_eq!(
+            (record.actions.len(), record.dropped.len()),
+            (1, 0),
+            "{line}"
+        );
+        record.actions[0].clone()
+    };
+    let inputs = pai_msgs::RobotTool::named("look")
+        .unwrap()
+        .inputs(pai_msgs::ToolCaller::Thinking);
+    let places: Vec<String> =
+        serde_json::from_value(inputs.unwrap()["properties"]["at"]["enum"].clone()).unwrap();
+    assert!(places.len() > 3);
+    for place in places {
+        let look = one(&format!("look: {place}"));
+        assert_eq!(look.kind, Kind::Body, "{place}");
+        // `look left` is the head alone, as it always was, and no whole-arm look.
+        let sided = ["left", "right", "up", "down"].contains(&place.as_str());
+        for written in [
+            "look desk",
+            "look_desk",
+            "Look-desk.",
+            "look: desk",
+            "act: look desk",
+        ] {
+            let act = one(&format!("act: {}", written.replace("desk", &place)));
+            assert_eq!(act.kind, Kind::Body, "{written} {place}");
+            assert!(
+                act.what == look.what || sided,
+                "{written} {place}: {}",
+                act.what
+            );
+        }
+    }
+    // What is no place goes on to `pai-act`, which tells the thinking that there is none.
+    for (written, asks) in [
+        ("look air", "look_air"),
+        ("look away", "look_away"),
+        ("lookout", "lookout"),
+    ] {
+        let act = one(&format!("act: {written}"));
+        assert_eq!((act.kind, act.what.as_str()), (Kind::Act, asks));
+    }
+}
+
+/// `act: act scanning` is `act: scanning`: the label written twice. No act of ours begins with the word.
+#[test]
+fn an_act_with_its_label_written_twice_is_that_act() {
+    let files = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../acts/acts");
+    let mut looked = 0;
+    for file in std::fs::read_dir(files).unwrap() {
+        let file = file.unwrap().path();
+        let name = file.file_stem().unwrap().to_str().unwrap().to_owned();
+        assert!(!name.starts_with("act_"), "{name}");
+        looked += 1;
+    }
+    assert!(looked > 20);
+    for written in [
+        "scanning",
+        "act scanning",
+        "act_scanning",
+        "act.scanning",
+        "act: scanning",
+    ] {
+        let record = record::parse(&format!("actions:\n- act: {written}\n")).unwrap();
+        assert_eq!(
+            (record.actions[0].kind, record.actions[0].what.as_str()),
+            (Kind::Act, "scanning"),
+            "{written}"
+        );
+    }
+    let one = record::parse("actions:\n- act: act\n- act: acting shy\n").unwrap();
+    let what: Vec<&str> = one.actions.iter().map(|act| act.what.as_str()).collect();
+    assert_eq!(what, ["act", "acting_shy"]);
+}
+
 /// A light with its time is the `light` tool's call: its own act beside a talk, checked by the
 /// list. One the tool doesn't take, or that would stay, is left out, and the record stands.
 #[test]
