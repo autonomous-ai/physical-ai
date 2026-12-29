@@ -603,6 +603,11 @@ impl Server {
             health.serving();
         }
         let mut first = 0;
+        // Polled beside the store's own work, also with one socket: none may
+        // block the loop on a client that left.
+        if store.more_to_do().is_some() {
+            self.listener.set_nonblocking(true)?;
+        }
         self.tell_what_is_known(store, clock(), log);
         loop {
             let ready = self.accept(&mut first, store.more_to_do())?;
@@ -637,10 +642,11 @@ impl Server {
         }
     }
 
-    /// The next client, and which socket it came on. With one socket, a
-    /// plain blocking accept; with more, whichever is ready first.
+    /// The next client, and which socket it came on. With one socket and
+    /// no work of the store's own, a plain blocking accept; with more,
+    /// whichever is ready first.
     fn accept(&self, first: &mut usize, more: Option<BorrowedFd<'_>>) -> io::Result<Ready> {
-        if self.narrows.is_empty() && self.services.is_empty() {
+        if self.narrows.is_empty() && self.services.is_empty() && more.is_none() {
             return Ok(Ready::Socket(self.listener.accept(), Door::Main));
         }
         let mut fds: Vec<PollFd<'_>> = std::iter::once(&self.listener)
@@ -1187,6 +1193,120 @@ mod tests {
             let _ = server.answer(line.as_bytes(), &mut store, &mut || 1_800_000_000_000, None);
             assert_eq!(kept(), usize::from(!forgets), "{op}");
         }
+        drop(store);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// #13086, the memory-same count's miss: a correction, the last line kept, was found by meaning
+    /// before a stop and not after, on every start after, as its vector was only ever held in memory;
+    /// lines dropped from a full queue were never written either. Served on its one socket, with
+    /// nobody asking, the store writes every vector the model made, the dropped ones made again too,
+    /// and a restart finds what was found before it.
+    #[test]
+    fn a_restart_finds_by_meaning_what_was_found_before_it() {
+        use std::sync::atomic::AtomicBool;
+        const SAM: &str = "p-0123456789abcdef";
+        let root = PathBuf::from(format!("/tmp/lmfr{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir(&root).unwrap();
+        let now = 1_800_000_000_000;
+        // The model waits until let go: the lines written meanwhile fill a queue of two and the rest
+        // are dropped.
+        let going = Arc::new(AtomicBool::new(false));
+        let open = || {
+            let options = crate::Options {
+                dir: root.join("store"),
+                keep_days: 30,
+                local: crate::store::LocalTime::Offset(0),
+            };
+            let mut store = crate::days::Days::open(options, now).unwrap();
+            let going = Arc::clone(&going);
+            // Any line with a vector is close to any question: found by meaning only once made.
+            let embed = Box::new(move |_: &str| {
+                while !going.load(Ordering::Acquire) {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                Ok(vec![1.0])
+            });
+            let backend =
+                crate::semantic::local::Local::with_queue("test", embed, 2).with_exchanges(true);
+            store.enable_semantic(Box::new(backend)).unwrap();
+            store.enable_recall_fused();
+            store
+        };
+        let path = root.join("m");
+        let server = Server::bind(&path).unwrap();
+        let stop = server.stopper();
+        let mut store = open();
+        let worker = std::thread::spawn(move || {
+            server.run(&mut store, &mut || now, &mut |_| {}).unwrap();
+        });
+        let ask = |line: serde_json::Value| -> serde_json::Value {
+            let mut stream = UnixStream::connect(&path).unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            writeln!(stream, "{line}").unwrap();
+            let mut reply = String::new();
+            io::BufRead::read_line(&mut io::BufReader::new(stream), &mut reply).unwrap();
+            serde_json::from_str(&reply).unwrap()
+        };
+        for n in 0..4 {
+            let line = serde_json::json!({"op": "append", "person": SAM, "at_unix_ms": now + n,
+                "heard": format!("I repainted the shed, day {n}"), "said": "Good."});
+            assert_eq!(ask(line)["ok"], true);
+            let line = serde_json::json!({"op": "append", "at_unix_ms": now + n,
+                "heard": format!("who left the door open, day {n}"), "said": "Not me."});
+            assert_eq!(ask(line)["ok"], true);
+        }
+        let room = serde_json::json!({"op": "remember", "at_unix_ms": now + 5,
+            "text": "The spare lantern is in the hall cupboard"});
+        assert_eq!(ask(room)["ok"], true);
+        let old = ask(
+            serde_json::json!({"op": "remember", "person": SAM, "at_unix_ms": now + 5,
+            "text": "My bike is green"}),
+        )["id"]
+            .clone();
+        let new = ask(
+            serde_json::json!({"op": "remember", "person": SAM, "at_unix_ms": now + 6,
+            "text": "My bike is red now", "replaces": old, "shown": [old]}),
+        )["id"]
+            .clone();
+        assert!(new.is_u64(), "{new}");
+        going.store(true, Ordering::Release);
+        // The loop's quiet look comes when the model rests, not on a clock: given its time.
+        let db =
+            rusqlite::Connection::open(root.join("store").join(crate::days::DATABASE)).unwrap();
+        let unwritten = "SELECT count(*) FROM entries e WHERE e.person IN (?1,'everyone') AND e.active=1 AND (e.kind='kept' OR (e.kind='exchange' AND e.heard!='')) AND NOT EXISTS (SELECT 1 FROM semantic_vectors v WHERE v.rid=e.rid)";
+        let left = || {
+            db.query_row(unwritten, [SAM], |r| r.get::<_, u64>(0))
+                .unwrap()
+        };
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while left() > 0 && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(
+            left(),
+            0,
+            "lines the model made are written, the dropped ones too"
+        );
+        drop(db);
+        let recall = serde_json::json!({"op": "recall", "person": SAM, "query": "kite",
+            "with_room": true, "fused": true, "limit": 50});
+        let ids = |answer: serde_json::Value| -> Vec<serde_json::Value> {
+            (answer["entries"].as_array().unwrap().iter())
+                .map(|entry| entry["id"].clone())
+                .collect()
+        };
+        let before = ids(ask(recall.clone()));
+        assert!(before.contains(&new), "{before:?}");
+        stop.stop();
+        worker.join().unwrap();
+        let mut store = open();
+        let answer = crate::days_protocol::answer(&mut store, recall.to_string().as_bytes(), now);
+        let after = ids(serde_json::from_str(&answer.line).unwrap());
+        assert_eq!(after, before);
         drop(store);
         let _ = fs::remove_dir_all(&root);
     }

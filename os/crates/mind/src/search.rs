@@ -66,6 +66,15 @@ pub const TELLING: &str = "Say what you found in a sentence or two. A price you 
 date: say so. For Autonomous's own products, give only the price autonomous.ai's own product page \
 shows; if someone looking at the page sees another, believe them and never argue.";
 
+/// How a turn that tells what was found ends: after the pages, the look-again guidance and [`TELLING`]. Told only
+/// [`TELLING`], between up to five pages and the look-again guidance, the voice read 43 words to "What's the
+/// weather in Hanoi tomorrow?", 17 s of speech (Jade, 29 Dec). How old it is, and that the answer isn't there,
+/// stay its to say.
+pub const BRIEF: &str = "Of all that, tell only what answers what they asked, the way a person \
+says it aloud in passing: one or two short sentences in plain everyday words. More figures and other \
+hours stay unsaid unless they ask for it. When what you found is old, still say from when; a price may \
+be out of date: say so. When their answer isn't in what you found, tell them so, with what you did find.";
+
 /// The function as the model is given it, the same whether an area is set or not. `says`: it is offered on a
 /// person's line, and the call has the words they hear meanwhile.
 pub fn tool(says: bool) -> Value {
