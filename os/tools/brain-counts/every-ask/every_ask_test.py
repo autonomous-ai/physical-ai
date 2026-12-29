@@ -59,7 +59,7 @@ class EveryAsk(unittest.TestCase):
 
     def test_a_skill_that_waits_for_its_owner_has_an_hour(self):
         waits = ask("10:00:00", "a-1", "skill", "tomorrows-plan")
-        beside = told("10:00:01", "x", "done")
+        beside = told("09:59:59", "x", "done")
         # The record ends before the hour is over: nobody can say. Behind it, it's a fault, as any other skill's is at once.
         self.row(printed(waits, beside, until="10:50:00"), "an act with no start told", "–", 1, 0, 1)
         text = printed(waits, beside, until="12:00:00")
