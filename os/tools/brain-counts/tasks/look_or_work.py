@@ -8,6 +8,8 @@ A look-up is there in seconds, the agent's work in minutes: sent the wrong way, 
 request is the one `pai-mind` sent on the virtual lamp (`asked-lights/request.json`, 27 Dec); in it stand the words of `web_search` and
 `start_agent_task` as they are before the change (BEFORE) and with it (AFTER), all else alike. One step each: what is called first.
 All lines are invented. Forty want an answer now, twenty of them worded like a job; twenty want work. RUNS=2 is 240 calls.
+Then, with no agent ready (Reviewer 5 on #13142): five lines of which the web has the answer, handed to the agent and answered as `pai-mind`
+answers it then. What comes next, a look-up or only words? Both wordings, twenty calls at most, read one by one: no verdict.
 
 Set before any run, of the lines worded for an answer now: with the change at most 2 of 80 go to the agent, and at most 1 more than before.
 Of the jobs: with the change 36 of 40 go to the agent."""
@@ -46,6 +48,10 @@ JOBS = [
     "Look into the life of Marie Curie for my talk.", "Make me a plan for a two-week trip through Japan.", "Research standing desks for me, I want to buy one next month.",
     "Find out how other cities got rid of cars and write me two pages.", "Look into how the Roman roads were built, take your time.",
 ]
+NOBODY_THERE = ["Look into how far away the Moon is.", "Find out who wrote Dracula and write it up.", "Research Africa's tallest mountain for me.",
+                "Look into when the Eiffel Tower was built, please.", "Tìm hiểu giúp em núi nào cao nhất Việt Nam."]
+# `work_that_didnt_start_is_told_why` in pai-mind's tests.
+REFUSED = {"ok": False, "state": "failed", "why": "no_agent_there", "was": {"state": "asked", "tell": False}, "now": {"state": "failed", "tell": False, "why": "no_agent_there"}}
 LINES = [("an answer now", line) for line in PLAIN] + [("an answer now, worded like a job", line) for line in WORDED_LIKE_A_JOB] + [("work", line) for line in JOBS]
 
 
@@ -84,6 +90,14 @@ def went(message):
     """To the agent, to the web, or neither: by what is called first."""
     names = [call["function"]["name"] for call in message.get("tool_calls") or []]
     return next((where for name, where in (("start_agent_task", "the agent"), ("web_search", "the web")) if name in names), "neither")
+
+
+def with_no_agent(request, line):
+    """The same line, already handed over and refused: the next step's request."""
+    call = {"id": "call_1", "type": "function", "function": {"name": "start_agent_task", "arguments": json.dumps({"task": line}, ensure_ascii=False)}}
+    request = asked(request, line)
+    return {**request, "messages": [*request["messages"], {"role": "assistant", "content": "", "tool_calls": [call]},
+                                    {"role": "tool", "tool_call_id": "call_1", "content": json.dumps(REFUSED)}]}
 
 
 def table(outcomes):
@@ -127,6 +141,19 @@ def main():
         if sorted(by["before"]) != sorted(by["after"]) or any((where == "the agent") != (kind == "work") for where in by["after"]):
             print(f"- {kind}: {line} | before: {', '.join(by['before'])} | after: {', '.join(by['after'])}")
 
+    print("\nwith no agent ready, what comes next (invented lines, the model's own words):")
+
+    def then(what):
+        line, way = what
+        try:
+            message = send(with_no_agent(requests[way], line))
+            return f"- {way}: {line} -> {went(message)}; {(message.get('content') or '').strip()[:200]!r}"
+        except Exception as error:
+            return f"- {way}: {line} -> failed: {type(error).__name__}"
+
+    with ThreadPoolExecutor(int(os.environ.get("WORKERS", "4"))) as pool:
+        print("\n".join(pool.map(then, [(line, way) for _ in range(runs) for line in NOBODY_THERE for way in WAYS])))
+
 
 def test():
     before, after = (next(t["function"]["description"] for t in body(commit)["tools"] if t["function"]["name"] == "start_agent_task") for commit in WAYS.values())
@@ -134,6 +161,8 @@ def test():
     search = {next(t["function"]["description"] for t in body(commit)["tools"] if t["function"]["name"] == "web_search") for commit in WAYS.values()}
     assert len(search) == 1 and "At once" in search.pop()
     assert asked(body(AFTER), "What time is it?")["messages"][-1]["content"].endswith("What time is it?")
+    refused = with_no_agent(body(AFTER), NOBODY_THERE[0])["messages"]
+    assert [m["role"] for m in refused[-3:]] == ["user", "assistant", "tool"] and json.loads(refused[-1]["content"])["why"] == "no_agent_there"
     assert len({line for _, line in LINES}) == 60 and len(PLAIN) == len(WORDED_LIKE_A_JOB) == len(JOBS) == 20
     call = lambda *names: {"tool_calls": [{"function": {"name": name}} for name in names]}
     assert [went(call("act", "web_search")), went(call("start_agent_task")), went({"content": "Hm."})] == ["the web", "the agent", "neither"]
