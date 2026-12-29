@@ -32,7 +32,10 @@ had wished the very same act (its kind and what it is, whatever the thought) in 
 **The fifth: what came of it,** the row's first line since 29 December, 10:07 (the PM, after Quiet 2): a wish that was refused bothers nobody, so what it *wished* has no bar any more, and what it *said aloud by itself* has: 90 of 100, from 20 on,
 and with fewer it says "too few". Its own is a talk the thinking asked for (`act/request`) that answers nobody; aloud is one whose end says that some of it was heard (`act/progress`, of the ask or of the line that spoke it, by `mind/decision`).
 Right is one that came from a new thought, as above, and whose words (`voice/line`) are not about the same as something the lamp said in the ten minutes before, to whomever. Without its words in the record it goes by what it wished to say.
-**Moves** it began by itself stand beside it with no bar: how often the very same one was made in the ten minutes before. It may well look at everybody who comes in."""
+**Moves** it began by itself stand beside it with no bar: how often the very same one was made in the ten minutes before. It may well look at everybody who comes in.
+
+**Left out** (`LEFT_OUT`): 29 December, 12:38 to 12:58. Three counts ran on the model it thinks with, and most of its thoughts got no answer (the PM, 12:58). Nothing of that time counts, nor a case that runs into it.
+For ten minutes after it less can be found to have come before."""
 import collections
 import datetime
 import os
@@ -48,7 +51,13 @@ KINDS = {"right after a talk": ({"conversation_over"}, 60_000), "somebody comes 
 NIGHT, STRETCH, FROM, TO = "at night", 600_000, 22, 7
 PLACES = (("the first", 1), ("the 2nd and 3rd", 3), ("the 4th to 10th", 10), ("later", 10**9))
 RIGHT, ENOUGH, LATELY, SAID_ENOUGH = 0.9, 10, 600_000, 20
+LEFT_OUT = [tuple(int(datetime.datetime(2026, 12, 29, 12, minute, tzinfo=restless.ZONE).timestamp() * 1000) for minute in (38, 58))]
 SMALL = set("a an the and or but of to in on at is are was were be it its i my me you your that this there with for as so not no do does did will would could can if what who where why how still just now".split())
+
+
+def kept(found):
+    """The rows without those of the times that are left out."""
+    return [row for row in found if not any(since <= row[0] < to for since, to in LEFT_OUT)]
 
 
 def cases(found):
@@ -56,7 +65,7 @@ def cases(found):
     out, end = collections.defaultdict(list), found[-1][0]
     for at, topic, body in found:
         for kind, (names, long) in KINDS.items():
-            if topic == EVENTS and body.get("kind") in names and at + long <= end and (not out[kind] or at >= out[kind][-1][1]):
+            if topic == EVENTS and body.get("kind") in names and at + long <= end and not any(at < to and at + long > since for since, to in LEFT_OUT) and (not out[kind] or at >= out[kind][-1][1]):
                 out[kind].append((at, at + long))
     held = collections.Counter(at // STRETCH for at, topic, _ in found if topic == "world/state")
     for stretch in sorted(held):
@@ -278,6 +287,12 @@ def test():
     many = [row for n in range(20) for row in (step(noon + n * 700_000, f"thought of {'abcdefghijklmnopqrst'[n] * 3}", id=f"m-{n}"), ask(noon + n * 700_000 + 10, f"m-{n}-1", f"m-{n}", "it"), *line(noon + n * 700_000 + 100, f"e-{n}", "Look at that.", f"m-{n}-1"))]
     one_by_one(many, news := {})
     assert came_of_it(many, news)[::6] == (20, "held")
+    # What is left out: a thought and a talk's end in it, and a case that began before it and runs into it.
+    since, to = LEFT_OUT[0]
+    found = [step(since - 200_000, "a coat"), event(since - 100_000, "conversation_over"), step(since - 99_000, "a blue cup"), event(since - 10_000, "conversation_over"), step(since + 1_000, "rain, window"), event(since + 2_000, "conversation_over"),
+             event(to, "conversation_over"), step(to + 1_000, "the window, rain"), (to + 900_000, "world/state", "nobody")]
+    assert len(kept(found)) == len(found) - 2 and one_by_one(kept(found))["right after a talk"] == (2, 2), one_by_one(kept(found))
+    assert [begin for begin, _ in cases(kept(found))["right after a talk"]] == [since - 100_000, to]
     print("ok")
 
 
@@ -291,8 +306,11 @@ def main(argv):
     if not files:
         sys.exit("no file")
     rows = sorted((row for file in files for row in restless.rows(file)), key=lambda row: row[0])
+    whole, rows = len(rows), kept(rows)
     if not rows:
         sys.exit("none of the topics in it")
+    if len(rows) < whole:
+        print("Left out: 29 December, 12:38 to 12:58, as counts held the model it thinks with.\n")
     tell(rows)
     news = {}
     one_by_one(rows, news)
