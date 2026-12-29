@@ -1,0 +1,36 @@
+joints for 60.0 min
+
+| who asked | moves an hour | of 5 cm or more | size, the middle | 9 of 10 under | fastest, the middle | 9 of 10 under | metres an hour | s an hour |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| thought | 46 | 39 | 8.0 cm | 17.4 | 17 cm/s | 29 | 16.5 | 422 |
+| attention | 23 | 9 | 4.2 cm | 10.0 | 6 cm/s | 13 | 4.0 | 119 |
+| its answer | 10 | 7 | 7.5 cm | 14.1 | 16 cm/s | 26 | 3.7 | 125 |
+| nobody told | 61 | 8 | 1.5 cm | 5.6 | 2 cm/s | 9 | 2.4 | 228 |
+| not known | 2 | 2 | 12.7 cm | 12.7 | 4 cm/s | 4 | 0.3 | 19 |
+| a reflex | 5 | 0 | 1.5 cm | 4.7 | 4 cm/s | 18 | 0.2 | 15 |
+| a call | 3 | 0 | 0.8 cm | 0.9 | 3 cm/s | 4 | 0.1 | 8 |
+| a call that was none | 2 | 0 | 1.8 cm | 1.8 | 4 cm/s | 4 | 0.1 | 8 |
+
+| where people were | minutes | still ones | unasked of 5 cm or more, an hour |
+|---|---:|---:|---:|
+| with it | 23 | 9 (39 of 100) | 81 |
+| in the room | 37 | 17 (46 of 100) | 44 |
+
+| how it stood | minutes | unasked of 5 cm or more, an hour |
+|---|---:|---:|
+| standing | 38 | 81 |
+| folded | 21 | 14 |
+| rising | 1 | 186 |
+| folding | 0 | 0 |
+
+*Began while nobody said how it stood: 0.*
+
+- **Unasked, an hour:** 5 cm or more 58 (bar 12, missed) · 15 cm or more 6 (bar 2, missed) · faster than 30 cm/s 4 (bar 4, missed) · metres 24 (bar 3, missed)
+- **The breath between them:** 0.0 cm within 6 s in the middle, 9 of 10 under 0.5. *No move is counted for it.*
+- **The nod:** its goal stood still for 16.8 of 60.0 min, the longest 183 s
+  - *Moved the lamp in that time, begin to end, but without a nod:* 2: move, one of somebody's own 2
+  - *Told as played in that time, but no joint shows it:* 14: move, one of somebody's own 7 · move.called 3 · act.listening 2 · act.tilt 1 · act.confused 1
+- **Nobody told, 5 cm or more:** 8, and how long after the last act had ended: 1 s, 3 s, 3 s, 6 s, 7 s, 11 s, 12 s, 129 s
+- **What the body said meanwhile, and the joint that turned farthest:** followed a face, base_yaw 3 · followed a thing, base_yaw 2 · stood up, shoulder 1 · followed a thing, head_pitch 1 · an ask or a reflex played, elbow 1
+- **Which, the longest way first:** act.listening by thought: 20, 8 cm, 16 cm/s · move, one of somebody's own by attention: 23, 4 cm, 6 cm/s · act.lean by thought: 6, 9 cm, 22 cm/s · act.scanning by thought: 4, 13 cm, 18 cm/s · no name by nobody told: 61, 2 cm, 2 cm/s · act.sleepy by thought: 2, 18 cm, 37 cm/s · move, one of somebody's own by thought: 7, 7 cm, 5 cm/s · act.curious by thought: 2, 10 cm, 14 cm/s · act.shy by thought: 1, 21 cm, 43 cm/s · act.happy_wiggle by thought: 1, 12 cm, 30 cm/s · act.acknowledge by thought: 1, 7 cm, 18 cm/s · move, one of somebody's own by not known: 2, 13 cm, 4 cm/s
+- **The ten largest:** 10:53:22 act.shy by thought, 21 cm, 43 cm/s · 10:43:11 move, one of somebody's own by thought, 19 cm, 33 cm/s · 10:48:45 act.lean by thought, 18 cm, 26 cm/s · 10:45:03 act.sleepy by thought, 18 cm, 37 cm/s · 10:31:13 move, one of somebody's own by thought, 17 cm, 29 cm/s · 10:44:09 act.lean by thought, 15 cm, 24 cm/s · 10:52:47 act.listening by thought, 13 cm, 10 cm/s · 10:47:41 act.scanning by thought, 13 cm, 18 cm/s · 10:47:59 act.scanning by thought, 13 cm, 18 cm/s · 10:34:36 move, one of somebody's own by not known, 13 cm, 4 cm/s

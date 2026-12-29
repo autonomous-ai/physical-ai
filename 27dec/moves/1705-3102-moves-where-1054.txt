@@ -1,0 +1,15 @@
+| | lines |
+|---|---:|
+| runs of the lamp | 1 |
+| lines for the lamp | 52 |
+| somebody near in view | 16 |
+| the eyes didn't look | 1 |
+| nobody near in view | 35 |
+| no near face in the 5 min before | 4 |
+| no joints, or a hole in them | 0 |
+| their place is known | 31 |
+| the head was still on it | 30 |
+| the head had turned away | 1 |
+| - most of that way for: thought | 1 |
+
+- a thing it followed, for 1 in 3 of them: 0 of 31, **missed**
