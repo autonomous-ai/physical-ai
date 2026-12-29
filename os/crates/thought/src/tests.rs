@@ -12334,6 +12334,52 @@ async fn what_waits_for_room_is_let_go_as_what_waits_for_a_turn_is() {
     );
 }
 
+/// While it is kept, somebody asks the lamp the time and is answered. That ends nothing: once there is room its voice is asked again, with when
+/// it was chosen, and may leave it still. On 29 December 32 of 175 kept remarks were let go for a line to the lamp, whatever that was about
+/// (#13165). A stop in place of the question ends it, and so does a remark of its own since.
+#[tokio::test]
+async fn a_question_of_theirs_doesnt_end_what_waits_for_room() {
+    let mut answering = among(false);
+    answering.world["signals"] =
+        json!({"line": {"line": "line-1", "since_us": 5_000_000, "text": "what time is it?"}});
+    let asks = || {
+        let mut fresh = Fresh::default();
+        fresh.is_over(5_000_000, "they spoke to you");
+        fresh.lines.push("they said: \"what time is it?\"".into());
+        fresh.line_ids.push("line-1".into());
+        fresh
+    };
+    let answer = || it_said(6_000_000, "It's ten past ten.", Some("line-1"));
+
+    let (model, mut stream) = found_no_room(&[]).await;
+    stream.poll(5_000_000, &answering, asks());
+    assert!(
+        goes_on(&mut stream, 5, &answering).await.is_empty(),
+        "their question is answered first"
+    );
+    stream.poll(6_000_000, &answering, answer());
+    let asked = goes_on(&mut stream, 30, &among(false)).await;
+    let [say] = asked.as_slice() else {
+        panic!("{asked:?}: {}", all_told(&stream, &model));
+    };
+    assert_eq!(say.id, "1-0-again-1");
+    assert_eq!(say.action.args["chosen_us"], 1_000_000);
+
+    let mut stops = Fresh::default();
+    stops.is_hushed(7_000_000, "they stopped you");
+    let remarks = it_said(7_000_000, "Whose umbrella is that?", None);
+    for (since, what) in [(stops, "a stop"), (remarks, "a remark of its own")] {
+        let (_, mut stream) = found_no_room(&[]).await;
+        stream.poll(5_000_000, &answering, asks());
+        stream.poll(6_000_000, &answering, answer());
+        stream.poll(7_000_000, &among(false), since);
+        assert!(
+            goes_on(&mut stream, 30, &among(false)).await.is_empty(),
+            "{what}"
+        );
+    }
+}
+
 /// Who was in view as it was wished for, and who is as there is room. The wish doesn't say for which of them it was, so it is said only
 /// where all it knows of them are there. One who is out of view, as whoever looks at somebody else is, is waited for; so is a face it
 /// doesn't know yet.
