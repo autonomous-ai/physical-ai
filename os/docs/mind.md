@@ -149,7 +149,10 @@ no stop: the person may want the rest.
     without those words and told that they follow, and the mind says them behind that answer. What they heard once more, which
     the talk tells with all its words before it, "no", no answer, or a question of the lamp's own, for their yes or
     at the end of that answer ("What should we call him?"): the rest stays for the next line. Told that its answer ends as a statement,
-    the talk asked them something in 13 of 21, and the story went on over whatever they'd have said (29 Dec).
+    the talk asked them something in 12 of 20, and the story went on over whatever they'd have said (29 Dec). Of that next line alone it
+    is asked whether it turns away (`src/rest_turns_away.md`), as that they want the rest is known by then: a plain "no", and the rest comes
+    behind the answer to it; any other word, and it is one of those from before. Behind something the answer has just changed for them ("Better
+    like this?") nobody has to say anything, and the rest goes on.
   - **Of all that was cut before, one question** (`src/rest_later.md`), beside those two: the newest first, each with how
     long ago its answer began, and with what was said since: is what they say now about one of those? So a line waits no
     longer for seven than for one. It is asked without thinking: the model writes first in a few words what they talk about, and

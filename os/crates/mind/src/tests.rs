@@ -15143,37 +15143,93 @@ async fn the_question_of_the_rest_is_waited_for_and_may_fail() {
 }
 
 /// "What was the keeper's name?" "What should we call him?", and the story went on over whatever they'd have said. Where its answer
-/// ends by asking them, it is their turn: the rest is kept, and comes behind the answer to what they say then.
+/// ends by asking them, it is their turn: the rest is kept, and comes behind the answer to what they say then. Whether they want it is
+/// known by then, so they are asked only whether they turn away from it, and nothing but a plain "no" brings it.
 #[tokio::test]
 async fn the_rest_waits_where_its_own_answer_asks_them_something() {
-    for (says, waits) in [("What should we call him?", true), ("He has none.", false)] {
+    let (story, rest) = ("Once upon a time. ", "Then a ship came.");
+    for (says, turns_away, then) in [
+        (
+            "What should we call him?",
+            "no",
+            "Tom it is. Then a ship came.",
+        ),
+        ("What should we call him?", "yes", "Tom it is."),
+        ("What should we call him?", "Perhaps", "Tom it is."),
+        ("He has none.", "", ""),
+    ] {
+        let tom = || Turn::says(&["Tom it is."]);
         let (mind, _, _, _) = acting(
             vec![
-                Turn::says(&["Once upon a time. ", "Then a ship came."]),
+                Turn::says(&[story, rest]),
                 Turn::says(&[says]),
                 Turn::says(&[says]),
-                Turn::says(&["Tom it is."]),
-                Turn::says(&["Tom it is."]),
+                tom(),
+                tom(),
             ],
             Stage::default(),
         );
-        mind.thinks_first_with(Scripted::new(vec![
+        let thinks = Scripted::new(vec![
             Turn::says(&["yes"]),
             Turn::says(&["first"]),
-            Turn::says(&["", "1"]),
-            Turn::says(&["first"]),
-        ]));
+            Turn::says(&[turns_away]),
+        ]);
+        mind.thinks_first_with(thinks.clone());
         hear(&mind, line("l-1", "tell me a story")).await;
         let (_, came) = hear(&mind, over("l-2", "what was his name", "l-1", 14)).await;
-        let said = came.concat().replace(crate::WHOLE_SO_FAR, "");
-        assert_eq!(said.contains("Then a ship came."), !waits, "{said}");
+        let said = came.concat();
         assert!(said.trim().starts_with(says), "{said}");
-        if waits {
-            let (_, came) = hear(&mind, line("l-3", "call him Tom")).await;
-            let said = came.concat().replace(crate::WHOLE_SO_FAR, "");
-            assert_eq!(said.trim(), "Tom it is. Then a ship came.");
+        assert_eq!(said.contains(rest), then.is_empty(), "{said}");
+        if then.is_empty() {
+            continue;
         }
+        let (_, came) = hear(&mind, line("l-3", "call him Tom")).await;
+        assert_eq!(came.concat().trim(), then, "{turns_away}");
+        let asked = &thinks.asked()[2].messages[0]["content"].to_string();
+        for part in [
+            "tell me a story",
+            rest,
+            "what was his name",
+            says,
+            "call him Tom",
+            "turn away",
+        ] {
+            assert!(asked.contains(part), "{part}: {asked}");
+        }
+        assert_eq!(mind.held.rests().len(), 1, "kept until it is heard");
+        // It holds for that one line: after it the rest is one of those from before.
+        hear(&mind, line("l-4", "how late is it")).await;
+        assert!(mind.held.rests().iter().all(|rest| rest.asked.is_none()));
     }
+}
+
+/// "Quieter." "Okay! Better like this?" It asks about what it has just changed, and nobody has to answer that: the story goes on.
+#[tokio::test]
+async fn the_rest_goes_on_behind_a_question_about_what_it_has_just_changed() {
+    let says = "Better like this?";
+    let quieter = || Turn::says(&[]).calling(acts::SET_SETTING, quieter_asked());
+    let stage = Stage {
+        settings: vec![volume_down()],
+        ..Stage::default()
+    };
+    let (mind, _, _, _) = acting(
+        vec![
+            Turn::says(&["Once upon a time. ", "Then a ship came."]),
+            quieter(),
+            quieter(),
+            Turn::says(&[says]),
+        ],
+        stage
+            .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"volume": 40}})))
+            .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None),
+    );
+    mind.thinks_first_with(Scripted::new(vec![
+        Turn::says(&["yes"]),
+        Turn::says(&["first"]),
+    ]));
+    hear(&mind, line("l-1", "tell me a story")).await;
+    let (_, came) = hear(&mind, over("l-2", "a bit quieter", "l-1", 14)).await;
+    assert_eq!(came.concat().trim(), "Better like this? Then a ship came.");
 }
 
 /// Which of those from before they want, if any, is asked of the model that answers at once: whoever wants none doesn't wait

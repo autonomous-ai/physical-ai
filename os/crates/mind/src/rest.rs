@@ -35,6 +35,11 @@
 //! - **The answer waits for that one too:** told that such a rest comes by itself behind its answer, the talk made it up in
 //!   most of 24 (28 Dec).
 //! - **They end with their answer:** a newer line, or a stop, leaves nothing running that nobody reads.
+//! - **Where the answer before it asks them something, it waits for what they say.** "What should we call him?", and the story went on
+//!   over their "Tom". That they want it is known by then, so their next line is asked only whether it turns away
+//!   (`rest_turns_away.md`): asked whether they want it, "Tom." brought it back in 15 of 40, this way in 80 of 80, and 2 of 32 who
+//!   turned away got it all the same, one line twice (Mood 2, 29 Dec). A question behind something it has just changed for them,
+//!   "Better like this?", asks about that, and nobody has to answer it: there the rest goes on.
 //! - **Not of words that no line after them is told,** a sign-in's code: the talk gives it again by its own tool.
 //! - **Not before somebody who came in since:** nobody can tell which words are private. It is looked at as they are
 //!   asked, and once more right before the rest is said.
@@ -62,6 +67,8 @@ own, one word: yes or no.";
 const FIRST: &str = include_str!("rest_first.md");
 /// Which of those from before what was said last they want, if any.
 const LATER: &str = include_str!("rest_later.md");
+/// Whether what they say to the lamp's own question turns away from the rest they wanted.
+const TURNS_AWAY: &str = include_str!("rest_turns_away.md");
 /// Told the talk where the rest is said behind its answer.
 const FOLLOWS: &str = "You had more to say, and they want it: it comes by itself right after your answer, word for \
 word as you had it. Your answer is only for what else they say now, and ends as a statement.";
@@ -77,6 +84,8 @@ pub struct Rest {
     pub line: String,
     /// Nothing else was said since it was cut.
     pub just_cut: bool,
+    /// They want it, and it waits for what they say to what the lamp asked them.
+    pub asked: Option<crate::held::AskedThem>,
     /// What the person had said to it.
     pub about: String,
     pub heard: String,
@@ -192,6 +201,19 @@ fn ask(question: &str, rest: &Rest, words: &str) -> Ask {
         ("{words}", quoted(words)),
     ];
     a_word(question, &told)
+}
+
+/// Whether `words`, said to what the lamp `asked` them, turn away from `rest`.
+fn ask_turns_away(rest: &Rest, asked: &crate::held::AskedThem, words: &str) -> Ask {
+    let told = [
+        ("{about}", quoted(&rest.about)),
+        ("{heard}", quoted(&rest.heard)),
+        ("{unheard}", quoted(&rest.unheard)),
+        ("{wanted}", quoted(&asked.wanted)),
+        ("{asked}", quoted(&asked.asked)),
+        ("{words}", quoted(words)),
+    ];
+    a_word(TURNS_AWAY, &told)
 }
 
 /// Which of `rests`, the newest first, `words` want, by what was said `since` the oldest.
@@ -350,14 +372,17 @@ async fn wants_none(
 }
 
 /// The rest `words` want, and what they want of it: of the one cut `just` now, or else of those from `before` it, the
-/// newest first, by the one question `later` of them all. Both are asked at once. Where they want to hear once more what was
+/// newest first, by the one question `later` of them all. One that waits for what they say to the lamp's own question comes in place
+/// of those, by `waiting`: that they want it is known, and only a plain "no" to whether they turn away brings it. All are asked at once. Where they want to hear once more what was
 /// cut just now, no older rest is said in its place: the talk has all the words for that. Dropped, nothing is asked any more.
 async fn wanted(
     (at_once, model): (Option<Arc<dyn Model>>, Arc<dyn Model>),
     (just, nothing_done): (Option<Rest>, oneshot::Receiver<()>),
+    waiting: Option<(Rest, Ask)>,
     (mut before, later): (Vec<Rest>, Option<Ask>),
     words: String,
 ) -> Option<(Rest, Wants)> {
+    let waiting = waiting.map(|(rest, ask)| (rest, model.ask(ask)));
     let later = later.map(|ask| word_behind_of(at_once.as_ref().unwrap_or(&model).ask(ask)));
     if let Some(rest) = just {
         let wants = tokio::select! {
@@ -368,6 +393,14 @@ async fn wanted(
         if let Some(wants) = wants {
             return (wants != Wants::Again).then_some((rest, wants));
         }
+    }
+    if let Some((rest, turns_away)) = waiting {
+        let word = first_word_of(turns_away).await;
+        eprintln!(
+            "pai-mind: a rest waited for what they say to the lamp's question, do they turn away: {word:?}"
+        );
+        let stay = word.is_ok_and(|word| word.eq_ignore_ascii_case("no"));
+        return stay.then_some((rest, Wants::Both));
     }
     let answered = later?.await;
     let at = answered.map(|answered| place(&answered, before.len()));
@@ -414,10 +447,14 @@ impl Mind {
         let kept = rests.iter().rev();
         let kept = kept.filter(|rest| self.untold([&rest.decision]).is_none());
         let (just, before): (Vec<Rest>, Vec<Rest>) = kept.cloned().partition(|rest| rest.just_cut);
-        let later = before
-            .last()
+        let waiting = before.iter().find_map(|rest| {
+            let asked = rest.asked.as_ref()?;
+            Some((rest.clone(), ask_turns_away(rest, asked, &words)))
+        });
+        let later = (before.last())
+            .filter(|_| waiting.is_none())
             .map(|oldest| ask_later(&before, &self.since(oldest, &rests, line), &words));
-        if just.is_empty() && later.is_none() {
+        if just.is_empty() && waiting.is_none() && later.is_none() {
             return None;
         }
         let just = just.into_iter().next();
@@ -425,6 +462,7 @@ impl Mind {
         let task = tokio::spawn(wanted(
             (at_once, thinks),
             (just, told),
+            waiting,
             (before, later),
             words.clone(),
         ));
@@ -550,6 +588,7 @@ mod tests {
             decision: "d-1".to_owned(),
             line: "l-1".to_owned(),
             just_cut: true,
+            asked: None,
             about: "a story".to_owned(),
             heard: "One \"two\".".to_owned(),
             unheard: "Three {words}.".to_owned(),
@@ -600,6 +639,7 @@ mod tests {
             decision: "d-1".to_owned(),
             line: "l-1".to_owned(),
             just_cut: false,
+            asked: None,
             about: about.to_owned(),
             heard: heard.to_owned(),
             unheard: unheard.to_owned(),
@@ -649,6 +689,7 @@ mod tests {
             decision: "d-1".to_owned(),
             line: "l-1".to_owned(),
             just_cut: true,
+            asked: None,
             about: "a story".to_owned(),
             heard: "One day.".to_owned(),
             unheard: "Then a whale came.".to_owned(),

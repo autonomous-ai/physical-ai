@@ -259,6 +259,8 @@ struct Paused {
     offered: bool,
     /// It is what the line answered now cut, or came right after: nothing else was said since.
     just_cut: bool,
+    /// What the lamp asked them in an answer before it, and whether no line has come since ([`Held::asked_them`]).
+    asked: Option<(AskedThem, bool)>,
     /// The line whose answer has said it, as it was written, until the voice tells how that ended ([`Held::said`]).
     by: Option<String>,
 }
@@ -280,6 +282,7 @@ impl Paused {
             at_us,
             offered: true,
             just_cut: true,
+            asked: None,
             by: None,
         })
     }
@@ -333,6 +336,13 @@ impl Paused {
 What they say now may be about something else, and then answer that.)"
         )
     }
+}
+
+/// They wanted something before the rest, and the lamp's answer to that asked them something back: the rest waits for what they say.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AskedThem {
+    pub wanted: String,
+    pub asked: String,
 }
 
 /// An act of the lamp's own library that a "wait" ended.
@@ -1387,6 +1397,15 @@ impl Held {
         offered(&kept.unwrap_or_default())
     }
 
+    /// The rest of `decision` waits for what they say to what the lamp `asked` them. That holds for their next line alone.
+    pub fn asked_them(&self, decision: &str, asked: AskedThem) {
+        if let Ok(mut paused) = self.paused.lock()
+            && let Some(paused) = (paused.iter_mut()).find(|one| one.told.decision == decision)
+        {
+            paused.asked = Some((asked, true));
+        }
+    }
+
     /// The rests whose decision is `one` of those are let go.
     pub fn no_more_of(&self, one: impl Fn(&String) -> bool) {
         if let Ok(mut paused) = self.paused.lock() {
@@ -1592,6 +1611,8 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
         let mut paused = self.paused.lock().ok()?.clone();
         paused.retain_mut(|paused| {
             paused.just_cut = false;
+            let asked = paused.asked.take().filter(|(_, next)| *next);
+            paused.asked = asked.map(|(asked, _)| (asked, false));
             // Cut in the middle of what an answer before had left, it has the rest of that.
             if let Some(newer) = newer.as_mut().filter(|newer| newer.told.says(paused)) {
                 newer.told.about.clone_from(&paused.told.about);
@@ -1697,6 +1718,7 @@ fn offered(paused: &[Paused]) -> Vec<Rest> {
             decision: paused.told.decision.clone(),
             line: paused.told.line.clone(),
             just_cut: paused.just_cut,
+            asked: paused.asked.as_ref().map(|(asked, _)| asked.clone()),
             about: paused.told.about.clone(),
             heard: heard.to_owned(),
             unheard: unheard.to_owned(),
