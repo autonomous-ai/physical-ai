@@ -2,6 +2,7 @@
 """Blind sample for #13080, 28 Dec, over Mirror's row a (ffc70de73a).
 
 python3 -IB blind_matters.py RECORD
+python3 -IB blind_matters.py --visits RECORD  # same numbers, opening check only
 python3 -IB blind_matters.py --holder RECORD   # private terminal only
 python3 -IB blind_matters.py --key RECORD      # only after grading
 
@@ -56,8 +57,45 @@ def sample(rows):
     return random.Random(13080).sample(missed, 20)
 
 
+def check_openings(rows, chosen):
+    """Apply the visit boundary from e339949edd to the historical openings.
+
+    A wish before anyone arrived belongs to the first visit. A later visit
+    cannot rescue it. Do not replace, move or renumber a rejected opening.
+    """
+    states = []
+    for at, topic, body in rows:
+        if topic == "world/state":
+            here = body.get("here") or {}
+            visit = here.get("since_us") if here.get("someone") else None
+            states.append((at, visit, (body.get("signals") or {}).get("in_need_us")))
+    for n, matter in enumerate(chosen, 1):
+        first, opening = matter["first"], matter["room"]
+        mine = matter["visit"]
+        status = "visit unknown"
+        for at, visit, need in states:
+            if at > opening:
+                break
+            if at < first and at != opening:
+                continue
+            if mine is None:
+                mine = visit
+            if visit is not None and visit != mine:
+                status = "set aside: next visit"
+                break
+            if at == opening:
+                if need:
+                    status = "set aside: in need"
+                elif visit is not None:
+                    status = "same visit"
+                break
+        print(f"{n:02d}  {status}")
+
+
 def render(rows, facts, mode):
     chosen = sample(rows)
+    if mode == "visits":
+        return check_openings(rows, chosen)
     asks = {}
     for at, topic, body in rows:
         if topic == "act/request":
@@ -84,13 +122,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--holder", action="store_true")
+    mode.add_argument("--visits", action="store_true")
     mode.add_argument("--key", action="store_true")
     parser.add_argument("files", type=Path, nargs="+")
     args = parser.parse_args()
     if args.holder and not sys.stdout.isatty():
         parser.error("--holder needs a private terminal. Never send it to count prints.")
     try:
-        render(*read(args.files), "holder" if args.holder else "key" if args.key else "blind")
+        view = "holder" if args.holder else "key" if args.key else "blind"
+        render(*read(args.files), "visits" if args.visits else view)
     except (OSError, ValueError, TypeError, AttributeError, KeyError):
         sys.exit("Cannot reproduce 67 openings with 64 unheard. Check the 28 Dec recording and topics.")
 

@@ -78,6 +78,26 @@ class Blind(unittest.TestCase):
         self.rows.sort(key=lambda r: r[0])
         self.assertNotIn("later version", self.output("holder"))
 
+    def test_only_the_visit_up_to_the_opening_counts(self):
+        def state(at, visit, need=False):
+            return at, "world/state", {"here": {"someone": visit is not None, "since_us": visit},
+                                      "signals": {"in_need_us": 1 if need else None}}
+
+        rows = [state(10, 1), state(15, None), state(20, 2), state(25, 2, True), state(30, 1)]
+        wishes = [dict(first=start, room=room, visit=owner) for start, room, owner in
+                  [(5, 10, None), (10, 20, 1), (15, 20, None), (21, 25, 2),
+                   (10, 30, 1), (21, 20, 2), (10, 15, 1)]]
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            blind.check_openings(rows, wishes)
+        self.assertEqual(out.getvalue().splitlines(), [
+            "01  same visit", "02  set aside: next visit", "03  same visit",
+            "04  set aside: in need", "05  set aside: next visit", "06  same visit",
+            "07  visit unknown"])
+
+    def test_visit_check_preserves_numbers_and_hides_content(self):
+        self.assertEqual(self.output("visits").splitlines(),
+                         [f"{n:02d}  visit unknown" for n in range(1, 21)])
+
     def test_hidden_until_grading(self):
         self.assertEqual(self.output("blind").count("0.5 s  in view 1, near 1, facing 1"), 20)
         self.assertNotIn("private", self.output("blind"))
