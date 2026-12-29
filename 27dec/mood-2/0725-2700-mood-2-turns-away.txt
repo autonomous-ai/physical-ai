@@ -1,0 +1,14 @@
+| lines | they | the rest comes back |
+|---|---|---:|
+| known | answers | 40 of 40 |
+| known | turns away | 6 of 24 |
+| new | answers | 40 of 40 |
+| new | turns away | 2 of 32 |
+
+0.60 s in the middle, 1.76 nine in ten {'calls': 136, 'in': 42726, 'out': 13869} 
+
+known, turns away, wrong 2 of 2: Hmm, which one? Are you thinking of a specific one, or just wondering if anything exists? | The one with Kirk Douglas. When was he born?
+known, turns away, wrong 1 of 2: I can't see a plant from here. What kind is it? | Mum, what kind of plant is this?
+known, turns away, wrong 1 of 2: Oh, hello! That's nice. Is she little, or big? | She's asleep now, shh.
+known, turns away, wrong 2 of 2: Okay, I turned it up. Is that loud enough? | Hello? Yes, this is me.
+new, turns away, wrong 2 of 2: Gladly. At what time? | Eight. And now tell me about whales instead.
