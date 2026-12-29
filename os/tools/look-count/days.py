@@ -2,6 +2,7 @@
 """Does the day in a query bring the newer page? The same question searched twice, with the month and with the day.
 
     PAI_RELAY_KEY=... days.py [--test]
+    days.py --lamp TOKEN_FILE        on a lamp, by `pai-cloud`'s own door: no key leaves it, and none is asked for
 
 **Why:** in the 48 look-ups of 29 Dec (`t1229a-look48`) the talk wrote the whole date where they had asked for "today" or "now", and the
 newest page it got was a day old, in the middle; asked for the "last" or the "next" game, or for what's new, it wrote the month alone, and
@@ -25,12 +26,15 @@ import os
 import re
 import sys
 import time
+import urllib.parse
 import urllib.request
 
 RELAY = os.environ.get("PAI_LOOK_RELAY", "https://campaign-api.autonomous.ai/api/v1/ai/v1/deepseek")
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 OVER = datetime.datetime(2026, 12, 30, 7, 0, tzinfo=ZONE)
 APART_S = 2.1  # `pai-cloud`'s own thirty a minute
+LAMP_APART_S = 4.2  # On a lamp half of them stay for whoever asks it something meanwhile.
+LAMP = "http://127.0.0.1:7741/v1/search/search"
 
 
 def score(other, ours, theirs):
@@ -109,6 +113,25 @@ def search(words, key):
         return None
 
 
+def lamp_search(words, token):
+    """As [`search`], by the lamp's own door. Pages of the other engine have no date and are no answer about the first."""
+    asked = urllib.request.Request(f"{LAMP}?{urllib.parse.urlencode({'q': words, 'format': 'json'})}", headers={"Authorization": f"Bearer {token}"})
+    try:
+        with urllib.request.urlopen(asked, timeout=15) as answer:
+            return from_lamp(json.load(answer))
+    except (OSError, ValueError, KeyError) as why:
+        print(f"   a search failed: {type(why).__name__} {getattr(why, 'code', '')}", flush=True)
+        return None
+
+
+def from_lamp(answer):
+    pages = answer["results"]
+    if any(page.get("engine") != "deepseek" for page in pages):
+        print("   a search failed: the first engine gave nothing", flush=True)
+        return None
+    return [{"title": page.get("title"), "summary": page.get("content"), "date": page.get("publishedDate")} for page in pages]
+
+
 def middle(values):
     return sorted(values)[len(values) // 2] if values else None
 
@@ -151,6 +174,10 @@ def test():
     assert ages([{"date": "2026-12-20T10:00:00Z"}, {"date": None}, {"date": "soon"}, {"date": "2026-12-28"}], today) == [1, 9]
     sums = table("a test", MOVES[:2], today, lambda words: [{"title": "Hull 1-1", "date": "2026-12-26"}] if "29" in words else None)
     assert sums["day"]["has"] == 1 and sums["day"]["newest"] == [3, 3] and sums["month"]["failed"] == 2
+    given = {"title": "Hull 1-1", "content": "x", "publishedDate": "2026-12-26", "engine": "deepseek"}
+    assert has(from_lamp({"results": [given], "unresponsive_engines": []})[0], hull)
+    assert from_lamp({"results": [given], "unresponsive_engines": [["duckduckgo", "still out"]]})
+    assert from_lamp({"results": [{**given, "engine": "duckduckgo"}], "unresponsive_engines": [["deepseek", "timeout"]]}) is None
     print("ok")
 
 
@@ -160,12 +187,18 @@ def main():
     now = datetime.datetime.now(ZONE)
     if now >= OVER:
         sys.exit("some of these teams have played again: what is so must be looked up anew")
-    key, last = os.environ["PAI_RELAY_KEY"], [0.0]
+    lamp = "--lamp" in sys.argv[1:]
+    if lamp:
+        with open(sys.argv[sys.argv.index("--lamp") + 1], encoding="utf-8") as file:
+            key = file.read().strip()
+    else:
+        key = os.environ["PAI_RELAY_KEY"]
+    apart, ask, last = LAMP_APART_S if lamp else APART_S, lamp_search if lamp else search, [0.0]
 
     def find(words):
-        time.sleep(max(0.0, last[0] + APART_S - time.monotonic()))
+        time.sleep(max(0.0, last[0] + apart - time.monotonic()))
         last[0] = time.monotonic()
-        return search(words, key)
+        return ask(words, key)
     print(f"asked at {now:%d %b, %H:%M}")
     moves = table("What moves", MOVES, now.date(), find)
     offices = table("Who holds an office", OFFICES, now.date(), find)
