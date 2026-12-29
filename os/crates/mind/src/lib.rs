@@ -1682,7 +1682,9 @@ pub(crate) fn prompt_now(
             "\n\nWhat memory holds that may bear on this line, oldest first. These are from \
              everyone who has talked with you. What they said there was answered then, and none of \
              it waits for you now. A line says whose it is when that is known; a name \
-             in one that isn't from the person here now may be somebody else's:",
+             in one that isn't from the person here now may be somebody else's. The few marked \
+             \"closest\" are what memory found nearest to this line: read them first, and when one \
+             bears on it, answer from it:",
         );
         for line in recalled {
             text.push_str("\n- ");

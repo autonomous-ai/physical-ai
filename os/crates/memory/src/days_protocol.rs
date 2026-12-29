@@ -832,7 +832,8 @@ pub const ROOM_BYTES: usize = 32 * 1024;
 pub(crate) const ROOM_ANSWER: usize = pai_bus::MOST_BYTES - 4 * 1024;
 
 /// A `with_room` recall ([`Days::recall_with_room`]): the best lines that fit,
-/// by time. `id` is the line's number in the whole store, which `correct`
+/// by time. `rank`, with a question, is each one's place among them best first (1 the best), which
+/// the order by time no longer says. `id` is the line's number in the whole store, which `correct`
 /// takes; `speaker` is `this` for the one asked for, `other` for another one
 /// memory knows, and absent when nobody knows. `kept_that_day` stands with a kept one: how many were
 /// kept that day in all, as a question finds the ones that fit it. `said_those_days`, when days are
@@ -921,6 +922,11 @@ fn with_the_room(
         }
         words += text;
         bytes += wire;
+        // Its place among those told, best first, before they go by time: the order is the
+        // question's only while there is one.
+        if asked.query.is_some_and(|query| !query.trim().is_empty()) {
+            entry["rank"] = json!(told.len() + 1);
+        }
         told.push((line.entry.at_unix_ms(), line.number, entry));
     }
     told.sort_by_key(|(at, number, _)| (*at, *number));
@@ -3724,6 +3730,65 @@ mod tests {
                 .unwrap();
             assert_eq!(one["kept_that_day"], many, "{person:?} {query} {found}");
         }
+    }
+
+    /// The lines go by time, so each says its place among them best first: the best one by a
+    /// question's words was said before the others and comes first by time only by chance.
+    #[test]
+    fn a_question_tells_each_line_its_place_best_first() {
+        let (_scratch, mut store) = Scratch::new("rank-best-first");
+        let send = |store: &mut Days, request: Value| -> Value {
+            let line = answer(store, request.to_string().as_bytes(), NOW).line;
+            let told: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(told["ok"], true, "{request} {told}");
+            told
+        };
+        let said = [
+            "my brother lives by the harbour",
+            "the harbour ferry is late on sundays",
+            "the window in the hall sticks",
+            "the harbour wall was painted blue",
+        ];
+        for (at, heard) in said.iter().enumerate() {
+            send(
+                &mut store,
+                json!({"op":"append","at_unix_ms":NOW - 60_000 * (10 - at as u64),"heard":heard,"said":"ok"}),
+            );
+        }
+        let recall = |store: &mut Days, query: Option<&str>| -> Vec<Value> {
+            let mut ask = json!({"op":"recall","with_room":true,"limit":200,"max_bytes":32768,
+                "recall_v2":true,"stem":true,"told_first":true});
+            if let Some(query) = query {
+                ask["query"] = query.into();
+            }
+            send(store, ask)["entries"].as_array().unwrap().clone()
+        };
+        let found = recall(&mut store, Some("which window sticks in the harbour hall"));
+        let heard: Vec<&str> = found
+            .iter()
+            .map(|one| one["heard"].as_str().unwrap())
+            .collect();
+        // By time, as before.
+        let by_time: Vec<&str> = said
+            .iter()
+            .copied()
+            .filter(|one| heard.contains(one))
+            .collect();
+        assert_eq!(heard, by_time, "{found:?}");
+        let best = found.iter().find(|one| one["rank"] == 1).expect("a first");
+        assert_eq!(best["heard"], "the window in the hall sticks", "{found:?}");
+        let mut ranks: Vec<u64> = found
+            .iter()
+            .map(|one| one["rank"].as_u64().unwrap())
+            .collect();
+        ranks.sort_unstable();
+        assert_eq!(ranks, (1..=found.len() as u64).collect::<Vec<_>>());
+        // With no question there is no best, only the newest.
+        assert!(
+            recall(&mut store, None)
+                .iter()
+                .all(|one| one.get("rank").is_none())
+        );
     }
 
     /// Words that find nothing of a day don't mean that nothing was said on it: they say what of it comes

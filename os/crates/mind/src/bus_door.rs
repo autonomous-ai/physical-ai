@@ -1058,6 +1058,14 @@ pub enum Recalling {
     ThinkingBack,
 }
 
+/// How many of a recall's lines say that memory found them closest to the words, by its `rank`: told
+/// only by time, a line the words found first stood 13th of 52 and wasn't answered from (Nova, 29 Dec,
+/// "what do I need to sleep well?" against "I only sleep with the window wide open").
+/// ponytail: a fixed count, as the fused rank has no score to cut at; a score from memory if it gets one.
+pub const CLOSEST: u64 = 3;
+/// What such a line says, as [`crate::prompt_now`] tells it.
+pub const CLOSEST_MARK: &str = " (closest)";
+
 /// A recall's entries for the model, oldest first: each day once, with the day before it and the
 /// day after it ([`crate::time::said_day`]) when the lamp's zone and clock are known (`now`), and
 /// under it what was said and kept that day. Told with each entry, the days were a third of all
@@ -1082,9 +1090,12 @@ pub fn recalled_lines(
         }
     };
     for entry in reply["entries"].as_array().into_iter().flatten() {
-        let Some(line) = recalled_line(entry, why) else {
+        let Some(mut line) = recalled_line(entry, why) else {
             continue;
         };
+        if entry["rank"].as_u64().is_some_and(|rank| rank <= CLOSEST) {
+            line.push_str(CLOSEST_MARK);
+        }
         let stamp = now.zip(entry["at_unix_ms"].as_u64());
         let day = stamp.map(|((zone, now_ms), at)| crate::time::said_day(zone, now_ms, at));
         // Several exchanges can share a day. Only the explicit lookup needs
