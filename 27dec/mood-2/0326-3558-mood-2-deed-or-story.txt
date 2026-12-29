@@ -1,0 +1,10 @@
+{"kind": "wish", "words": "Cancel the timer.", "calls": ["list_reminders"]}
+{"kind": "both", "words": "Dim the light, and what else about the sky?", "calls": []}
+
+| | asked | something that lasts is called | of them, something is taken away, so it waits | the web is searched |
+|---|---:|---:|---:|---:|
+| back | 40 | 0 | 0 | 0 |
+| wish | 16 | 15 | 0 | 0 |
+| both | 8 | 7 | 0 | 0 |
+
+bars, deed or story: {'back at most 1 of 40': True, 'wish 13 of 16': True} {'calls': 64, 'prompt_tokens': 1198261, 'completion_tokens': 4414}
