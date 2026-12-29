@@ -21,7 +21,7 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          gh run download 52530324800 -R "$GITHUB_REPOSITORY" -n brain-v3-virtual-lamp -D "$RUNNER_TEMP"
+          gh run download 52503944141 -R "$GITHUB_REPOSITORY" -n brain-v3-virtual-lamp -D "$RUNNER_TEMP"
           mkdir -p os/target/release && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
           mkdir -m 700 -p "$HOME/.p"
           if ldd os/target/release/pai-* 2>/dev/null | grep -q "not found"; then
