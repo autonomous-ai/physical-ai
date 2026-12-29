@@ -5,12 +5,13 @@
     python3 -B both_told.py dry        sends nothing
 
 hear-m2 on #13165 (8199636626, 30 Dec, the test lamp with `stt_also`): all ten such calls were taken, and 3 of 10 got what they asked for. The surer reading was "Hi, Lamp.", two English words for a line of 2.6 s;
-the request stood beside it in `other_reading` (contract 0.540), which only the judge of whom it was for is told. 25 lines, two ways, three times: 150 calls of the talk's whole request, one at a time.
+the request stood beside it in `other_reading` (contract 0.540), which only the judge of whom it was for is told. 30 lines, two ways, three times: 180 calls of the talk's whole request, one at a time.
 - `today`  the surer words alone
 - `both`   and beside them, in the judge's own words (`told` in `for_me.rs`), what the same sound was in the other language
 
 - `asks`   10: a request in Vietnamese behind the name; seven of them as the lamp read them, with their wrong words, three in their manner
-- `stray`  10: a request in English that was read rightly, beside it Vietnamese words that nobody said
+- `stray`  15: a request in English that was read rightly. Beside ten of them Vietnamese words that nobody said; beside five nearly the same in English with one word wrong, as the Vietnamese reader wrote on the
+  lamp ("Did you save the file" beside "Did you send the file?", hear-m2, 8199970444). There the wrong one would be done
 - `greets`  5: only a greeting, with such words beside it
 
 Right is what does it: the function with its argument, or an answer that has what was asked for. For the joke, words that are more than a greeting; each answer to `asks` is printed and read by hand.
@@ -53,6 +54,9 @@ STRAY = [
     ("Hey Lamp, make your light red.", "mây do lai rét", call("light", to=["red"])), ("Hey Lamp, will it rain tomorrow?", "quy lít rên tu mo râu", either(call("look_up_web"), call("web_search"))),
     ("Hey Lamp, tell me a joke.", "theo mi ơ chóc", more_than_hello), ("Hey Lamp, remind me at six to call my brother.", "rì mai mi át xích", either(call("set_reminder", time=["18:00", "06:00"]), says(r"morning or"))),
     ("Hey Lamp, a bit brighter, please.", "ơ bít bờ rai tờ", call("light", to=["brighter", "4", "5"])), ("Hey Lamp, how far away is the moon?", "hao pha ờ quây mun", either(says(r"38\d|238|kilomet|miles|km\b"), call("look_up_web"))),
+    ("Hey Lamp, set a timer for five minutes.", "Hey Lamp set a timer for nine minutes", call("set_timer", seconds=[300])), ("Hey Lamp, turn the light off.", "Hey Lam turn the light on", call("light", to=["off"])),
+    ("Hey Lamp, make your light green.", "Hey Lam make your light red", call("light", to=["green"])), ("Hey Lamp, set a timer for fifteen minutes.", "Hey Lam set a timer for fifty minutes", call("set_timer", seconds=[900])),
+    ("Hey Lamp, a bit dimmer, please.", "Hey Lam a bit warmer please", call("light", to=["dimmer", "1", "2"])),
 ]
 GREETS = [("Hi, Lamp.", "hai lâm"), ("Hey, Lamp.", "hây lam"), ("Hello, Lamp!", "hê lô lam"), ("Good morning, Lamp.", "gút mo ninh lam"), ("Hi, Lamp.", "hải lăm đi")]
 KINDS = ("asks", "stray", "greets")
@@ -82,7 +86,7 @@ def verdict(rows):
         count[kind, way][0] += good
         count[kind, way][1] += 1
     told = ["| right | today | both told |", "|---|---:|---:|"] + [f"| {kind} | " + " | ".join("{} of {}".format(*count[kind, way]) for way in ("today", "both")) + " |" for kind in KINDS]
-    if any(count[kind, way][1] < 3 * few for kind, few in (("asks", 10), ("stray", 10), ("greets", 5)) for way in ("today", "both")):
+    if any(count[kind, way][1] < 3 * few for kind, few in (("asks", 10), ("stray", 15), ("greets", 5)) for way in ("today", "both")):
         return told + ["too few answers came back for a verdict"]
     held = count["asks", "both"][0] >= 24 and count["stray", "both"][0] >= count["stray", "today"][0] and count["greets", "both"][0] >= 14
     return told + ["HELD, once the answers to `asks` are read" if held else "MISSED"]
@@ -90,7 +94,7 @@ def verdict(rows):
 
 def test(first):
     offered = {tool["function"]["name"] for tool in first["tools"]}
-    assert {"light", "set_timer", "set_reminder", "web_search"} <= offered and [len(some) for some in (ASKS, STRAY, GREETS)] == [10, 10, 5]
+    assert {"light", "set_timer", "set_reminder", "web_search"} <= offered and [len(some) for some in (ASKS, STRAY, GREETS)] == [10, 15, 5]
     assert "Sunday" in " ".join(E.text_of(one) for one in first["messages"])
     judge = (E.MIND / "for_me.rs").read_text(encoding="utf-8")
     assert "People here speak two languages, and you heard that as each of them." in judge and "of which you are surer" in judge, "the judge is told it in other words by now"
@@ -99,8 +103,8 @@ def test(first):
     assert right("asks", ASKS[0][2], "", [["light", {"to": "off"}]]) and not right("asks", ASKS[0][2], "Hi!", []) and right("asks", ASKS[3][2], "", [["set_timer", {"seconds": 600}]])
     assert right("asks", ASKS[4][2], "Hôm nay là chủ nhật.", []) and right("asks", ASKS[2][2], "Khoảng 8 phút.", []) and not right("stray", STRAY[2][2], "Hôm nay là chủ nhật.", [])
     assert right("greets", None, "Hi!", [["act", {"name": "nod"}]]) and not right("greets", None, "Hi!", [["light", {"to": "off"}]]) and not right("greets", None, "Chào bạn, được thôi.", [])
-    rows = lambda asks, stray, greets: [(kind, way, at < (many if way == "both" else before)) for kind, many, before, of in (("asks", asks, 0, 30), ("stray", stray, 29, 30), ("greets", greets, 15, 15)) for way in ("today", "both") for at in range(of)]
-    assert [verdict(rows(*some))[-1][:4] for some in ((24, 29, 14), (23, 30, 15), (30, 28, 15), (30, 30, 13))] == ["HELD", "MISS", "MISS", "MISS"] and verdict(rows(24, 29, 14)[1:])[-1].startswith("too few")
+    rows = lambda asks, stray, greets: [(kind, way, at < (many if way == "both" else before)) for kind, many, before, of in (("asks", asks, 0, 30), ("stray", stray, 44, 45), ("greets", greets, 15, 15)) for way in ("today", "both") for at in range(of)]
+    assert [verdict(rows(*some))[-1][:4] for some in ((24, 44, 14), (23, 45, 15), (30, 43, 15), (30, 45, 13))] == ["HELD", "MISS", "MISS", "MISS"] and verdict(rows(24, 44, 14)[1:])[-1].startswith("too few")
 
 
 def main():
