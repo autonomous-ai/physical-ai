@@ -89,7 +89,7 @@ pub(crate) struct AskedFor {
 pub(crate) type Written = Arc<std::sync::OnceLock<(u64, u64)>>;
 
 /// What `calls` look up.
-fn queries(calls: &[Call]) -> impl Iterator<Item = search::Query> {
+pub(crate) fn queries(calls: &[Call]) -> impl Iterator<Item = search::Query> {
     let looks = calls.iter().filter(|call| call.name == search::NAME);
     looks.filter_map(|call| search::query_of(&call.args))
 }
@@ -1942,6 +1942,25 @@ mod tests {
             assert!(worded(&mind, &turn).await.said, "{what}");
             assert_eq!(room.said.lock().unwrap()[..], ["Dry by nine."], "{what}");
             assert_eq!(model.asked().len(), 3, "{what}");
+        }
+    }
+
+    /// A call for another look that asks nothing sends none out: what it wrote beside it is all they will ever hear, and is said.
+    #[tokio::test]
+    async fn words_beside_a_look_that_asks_nothing_are_said() {
+        for args in [json!({}), json!({"query": ""}), json!({"query": 7})] {
+            let (room, web, mind, _) = lamp(vec![
+                looks(),
+                Turn::says(&["Let me look."]),
+                Turn::says(&["Dry until six."]).calling(search::NAME, args.clone()),
+            ]);
+            asked(&mind).await;
+            web.send(Ok(rain())).unwrap();
+            let turn = turn_asked(&room, 1).await;
+            let decision = worded(&mind, &turn).await;
+            assert!(decision.said, "{args}: {:?}", decision.quiet);
+            assert_eq!(room.said.lock().unwrap()[..], ["Dry until six."], "{args}");
+            assert_eq!(room.queries.lock().unwrap()[..], ["rain in Hue"], "{args}");
         }
     }
 

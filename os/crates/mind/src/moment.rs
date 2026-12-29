@@ -1733,7 +1733,7 @@ impl Mind {
         // the same way ([`Self::found_late`]). What it says of a later look is heard: they have waited long by then.
         let looks_on = ended
             && (again.as_ref()).is_some_and(Again::of_the_first)
-            && calls.iter().any(|call| call.name == crate::search::NAME);
+            && crate::looked::queries(&calls).next().is_some();
         if words.is_empty() || unsaid || unfit.is_some() || looks_on {
             if unfit.is_none() && !looks_on {
                 self.ask_marked_say(id, 1, &marked, false, &mut acts);
