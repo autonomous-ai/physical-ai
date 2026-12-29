@@ -53,6 +53,25 @@ fn only_short_public_fields_are_returned() {
     assert!(results(&Value::Null).is_none());
 }
 
+/// The engine's own score decides whether anything matched: pages it scored all below its bar are nothing found;
+/// one up to it keeps them all; pages with no score (DuckDuckGo's) are as they came.
+#[test]
+fn pages_the_engine_scored_below_its_own_bar_are_nothing_found() {
+    let page =
+        |score: Value| json!({"title":"t","url":"https://example.org","content":"c","score":score});
+    let told = |pages: Vec<Value>| results(&json!({"results": pages})).unwrap()["results"].clone();
+    // As for a thing with an invented name (Jade, 29 Dec: five pages, their scores not kept then).
+    assert_eq!(told(vec![page(json!(0.4)), page(json!(1.49))]), json!([]));
+    let kept = told(vec![page(json!(0.4)), page(json!(HIGH_QUALITY))]);
+    assert_eq!(kept.as_array().unwrap().len(), 2);
+    assert_eq!(kept[1]["score"], json!(HIGH_QUALITY));
+    let unscored = told(vec![
+        json!({"title":"t","url":"https://example.org","content":"c"}),
+    ]);
+    assert_eq!(unscored.as_array().unwrap().len(), 1);
+    assert!(unscored[0].get("score").is_none());
+}
+
 #[tokio::test]
 async fn blank_or_expired_questions_never_reach_cloud() {
     let (proxy, listener) = fake();

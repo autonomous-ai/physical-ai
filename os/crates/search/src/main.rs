@@ -103,6 +103,11 @@ impl Proxy {
 /// looked a second time, 2 to 3 s more, in 5 of 18 look-ups (the test lamp, 26 Dec).
 const PAGES: usize = 5;
 const PAGE_CHARS: usize = 1_000;
+/// DeepSeek's own bar for a page that matches: its `rerank_score` (0 to 3, relevance with authority and freshness), of
+/// which its API says "scores of 1.5 or above are high quality" (api-docs.deepseek.com/api/search, read 29 Dec). The
+/// provider's documented value, not one tuned here. It finds pages for any words: asked the price of a thing with an
+/// invented name, it gave five, so the lamp heard "found" and never "nothing found" (Jade, 29 Dec 22:19).
+const HIGH_QUALITY: f64 = 1.5;
 
 fn results(body: &Value) -> Option<Value> {
     let cut = |s: &str| s.trim().chars().take(PAGE_CHARS).collect::<String>();
@@ -126,10 +131,23 @@ fn results(body: &Value) -> Option<Value> {
             {
                 told["date"] = json!(date);
             }
+            // The engine's own score of the page, when it gives one (DeepSeek's; DuckDuckGo's page has none).
+            if let Some(score) = item["score"].as_f64() {
+                told["score"] = json!(score);
+            }
             Some(told)
         })
         .take(PAGES)
         .collect();
+    // Pages the engine itself scored, none of them up to its own bar: it found nothing that matches.
+    let below = |item: &Value| {
+        item["score"]
+            .as_f64()
+            .is_some_and(|score| score < HIGH_QUALITY)
+    };
+    if items.iter().all(below) {
+        return Some(json!({"results": []}));
+    }
     Some(json!({"results": items}))
 }
 

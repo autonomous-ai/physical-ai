@@ -4,7 +4,8 @@
 
 Quick web lookups, for `pai-mind`, `pai-thought` and an agent at its work (through `pai-control`), on the private service `search/ask`.
 
-- **The answer's shape:** at most three results, each a title, a link, a short text and the page's date when it has one, or one short reason why not: `no_query`, `busy`, `late` or `failed`.
+- **The answer's shape:** at most five results, each a title, a link, a short text, the page's date when it has one and the engine's `score` when it gives one, or one short reason why not: `no_query`, `busy`, `late` or `failed`.
+- **Nothing found is the engine's to say:** when every page came with the engine's own score and none reaches its bar, the answer has no results. The bar is DeepSeek's documented one (`rerank_score` 1.5 or above is "high quality", api-docs.deepseek.com/api/search; `HIGH_QUALITY`), not a number tuned here. DeepSeek finds pages for any words: asked the price of a thing with an invented name it gave five, so the lamp said "found" and never "nothing found" (Jade, 29 Dec). DuckDuckGo's pages have no score and come as they are, so only DeepSeek's answer can say that nothing matched: when DuckDuckGo answers instead (DeepSeek failed, slow or past its budget), what it finds is told as found.
 - **How long:** until the proxy in `pai-cloud` answers, which ends a slow one by itself, or until its asker no longer waits (`late`). No limit of its own.
 - **Several at once:** a slow one holds up no other. The proxy says how many: two that somebody asked for, and one of the thinking's own or an agent's, in a place of its own. One too many gets `busy`; it never waits in a queue.
 
