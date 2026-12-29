@@ -927,7 +927,13 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                         }
                     }
                     Ok(None) => {}
-                    Err(_) => {
+                    Err(error) => {
+                        // Once per loss: a microphone that stays gone is tried every 2 s.
+                        if !does_not_open {
+                            log(&format!(
+                                "the microphone failed: {error}; tried again in 2 s"
+                            ));
+                        }
                         does_not_open = true;
                         failures = failures.saturating_add(1);
                         retry_at = pai_ipc::monotonic_us().saturating_add(RETRY_US);
