@@ -56,6 +56,15 @@ class WhyNotAsked(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 self.told(journal, *more)
 
+    def test_a_journal_may_tell_its_time_in_other_ways(self):
+        said = row("20:00:01", "ab12-line-1", 1, "5.0 s before its end", 0, 5.1).split("]: ", 1)[1]
+        for text in ("1798635601.123456 lamp pai-hear[1]: " + said, json.dumps({"__REALTIME_TIMESTAMP": "1798635601123456", "MESSAGE": said.strip()}) + "\n",
+                     json.dumps({"MESSAGE": said.strip(), "__REALTIME_TIMESTAMP": "1798635601123456"}) + "\n"):
+            self.assertIn("| 20:00:01 |", self.told(text), text)
+        with self.assertRaises(SystemExit) as stopped:
+            self.told(said)
+        self.assertIn("no time in it; its shape: xxxx xx99-xxxx-9,", str(stopped.exception))
+
     def test_a_line_written_otherwise_is_no_zero(self):
         with self.assertRaises(SystemExit):
             self.told("20:00:01 line x, called among others: asked in some new way\n")

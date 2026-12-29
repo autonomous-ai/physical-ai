@@ -17,26 +17,43 @@ The line is in builds from `3a7049e278` on (`bdf4432363` has it, `9f9ff6e4af` ha
 Taken for one of these only where the last question (or, never asked, the line's newest result) lay `--open` seconds and more before the end; the others were
 asked just before it, as it should be. No word of anybody's is in that journal line. Which words came with a result it can't say: a `c` may be a result with nothing new.
 """
-import collections, gzip, os, re, sys
+import collections, datetime, gzip, os, re, sys
 
 from live_or_whole import rows_of
 from words_right import cases
 
-LINE = re.compile(r"(\d\d:\d\d:\d\d).*?line (\S+), called among others: asked whose words (\d+) times, last (never|[\d.]+ s before its end)(, no answer yet)?; "
+LINE = re.compile(r"line (\S+), called among others: asked whose words (\d+) times, last (never|[\d.]+ s before its end)(, no answer yet)?; "
                   r"(\d+) results since, the newest ([\d.]+) s before its end, (\d+) words, (\d+) from the name on, (-?[\d.]+) s behind the sound")
+CLOCK = re.compile(r"(?<!\d)(\d\d:\d\d:\d\d)(?!\d)")
+SECONDS = re.compile(r"(?<!\d)(1[789]\d{8})(?:[.,]?\d{3,6})?(?!\d)")
+ZONE = datetime.timezone(datetime.timedelta(hours=7))
 KINDS = {"a": "answered, and the reader told nothing more", "b": "the question had no answer by its end", "b or d": "no answer, or \"all theirs\": not told apart without the bus", "d": "answered \"all theirs\", and the line went on", "c": "results came, and none asked again", "never": "never asked", "-": "asked just before its end"}
+
+
+def clock_of(text):
+    """When a journal's line was written, by its own clock or by its seconds since 1970, plain or as JSON; none where it says neither."""
+    if found := CLOCK.search(text):
+        return found[1]
+    if found := SECONDS.search(text):
+        return f"{datetime.datetime.fromtimestamp(int(found[1]), ZONE):%H:%M:%S}"
+    return None
+
+
+def shape(text):
+    """How such a line looks with every letter an x and every figure a 9, so that it can be mended without a word of it."""
+    return re.sub(r"\d", "9", re.sub(r"[^\W\d_]", "x", text.strip()))[:300]
 
 
 def lines(paths):
     for path in paths:
         with (gzip.open if path.endswith("gz") else open)(path, "rt", errors="replace") as stream:
             for text in stream:
-                if found := LINE.search(text):
-                    clock, line, asked, last, unanswered, since, newest, words, named, behind = found.groups()
+                if (found := LINE.search(text)) and (clock := clock_of(text[:found.start()]) or clock_of(text)):
+                    line, asked, last, unanswered, since, newest, words, named, behind = found.groups()
                     yield dict(clock=clock, line=line, asked=int(asked), last=None if last == "never" else float(last.split()[0]), unanswered=bool(unanswered), since=int(since),
                                newest=float(newest), words=int(words), named=int(named), behind=float(behind))
                 elif "called among others: asked" in text:
-                    raise SystemExit("a line of its kind that this script can't read: the build writes it otherwise")
+                    raise SystemExit(f"a line of its kind that this script can't read, {'no time in it' if LINE.search(text) else 'written otherwise'}; its shape: {shape(text)}")
 
 
 def all_theirs(run):
