@@ -1,0 +1,13 @@
+before: played 29 Dec, 18:34 to 18:55, 30 stops; silent with no stop decided: far-26, far-30
+after: played 29 Dec, 20:10 to 20:28, 30 stops; silent with no stop decided: far-05
+
+| said | pairs | ended the talk, before → after | silent after, middle | the ear had a line | `pai-stop` told of it |
+|---|---:|---:|---:|---:|---:|
+| as loud as one talks | 13 | **6 → 8** | 0.0 → 0.0 s | 10 → 9 | 3 → 4 |
+| 6 dB softer | 14 | **6 → 3** | 0.0 → 0.0 s | 8 → 6 | 1 → 3 |
+| all | 27 | **12 → 11** | 0.0 → 0.0 s | 18 → 15 | 4 → 7 |
+
+Lost: far-11 (loud, the ear had a line, before it had; pai-stop told nothing) · far-14 (soft, the ear HAD NONE, before it had; pai-stop told nothing) · far-24 (soft, the ear HAD NONE, before it had; pai-stop told nothing) · far-30 (soft, the ear HAD NONE, before it had; pai-stop told nothing)
+Won: far-01 · far-17 · far-23
+
+**OUT: the ear began fewer lines.**
