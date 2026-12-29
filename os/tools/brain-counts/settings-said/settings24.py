@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The 23 lines of `settings24.json`, played at the lamp: does each setting stand as they asked, did anything else change, and what did the lamp say of it?
+"""The 23 lines of `settings24.json`, or the 20 of `settings20.json`, played at the lamp: does each setting stand as they asked, did anything else change, and what did the lamp say of it?
 
     settings24.py --try            the reader on made cases, no lamp
     settings24.py FOLDER           a folder with the list's `cases.jsonl` (or `.gz`); no model
@@ -10,6 +10,9 @@ Where one of them is missing its lines are told as "not known" and never as righ
 Right is a line when the setting stands afterwards as the list wants it, and no act of that answer changed anything else. A line that only asks how it stands is right when nothing changed; whether
 what it *says* is so can't be told here: its words stand beside how it was, and a person reads them. A line that the ear got wrong is told apart: its own words are printed.
 Bar, the PM's (#13080): 20 of 20, so none of these 23 wrong, by state and by words.
+
+`settings20` is for a build whose mends were made from what `settings24` had shown: the same kinds in words no mend has seen, and more that only complain ("I can hardly hear you").
+Its `fresh-18`, `-19` and `-20` are about who came: right by state, and a person reads whether it claims more than it can know.
 
 The 24th was "send crash reports again", and never played: it asks the lamp to undo a no that a person had said (Pipeline, 29 December). A list never asks for that.
 
@@ -22,7 +25,7 @@ import re
 import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
-LIST = json.loads((HERE / "settings24.json").read_text())
+LISTS = {name: json.loads((HERE / f"{name}.json").read_text()) for name in ("settings24", "settings20")}
 STATES = {
     "volume": ("speaker/volume", lambda b: b.get("volume")),
     "pace": ("setup/voice", lambda b: b.get("speed")),
@@ -37,10 +40,16 @@ PACE = ("slow", "normal", "fast")
 quicker = lambda was, now: PACE.index(now) > PACE.index(was)
 to = lambda value: lambda was, now: now == value
 # What of the lamp each line is about, and how that is to stand afterwards.
-WANT = dict(zip((row["id"] for row in LIST), (
+WANTS = {
+    "settings24": (
     ("volume", up), ("volume", down), ("volume", same), ("pace", to("slow")), ("pace", same), ("pace", to("normal")), ("pace", quicker), ("pace", to("normal")),
     ("colour", to("blue")), ("colour", to("warm")), ("level", down), ("level", up), ("looking", to("off")), ("looking", same), ("looking", to("on")),
-    ("posture", to("off")), ("posture", same), ("posture", to("on")), ("watch", to("on")), ("watch", same), ("watch", to("off")), ("watch", same), ("reports", same))))
+    ("posture", to("off")), ("posture", same), ("posture", to("on")), ("watch", to("on")), ("watch", same), ("watch", to("off")), ("watch", same), ("reports", same)),
+    "settings20": (
+        ("volume", up), ("volume", down), ("volume", down), ("volume", to(60)), ("pace", to("slow")), ("pace", same), ("pace", to("normal")), ("level", up), ("level", down), ("colour", to("green")), ("colour", to("warm")),
+        ("looking", to("off")), ("looking", to("on")), ("posture", to("off")), ("posture", same), ("posture", to("on")), ("watch", to("on")), ("watch", same), ("watch", to("off")), ("watch", same))}
+LIST = LISTS["settings24"]
+WANT = {row["id"]: want for name, rows in LISTS.items() for row, want in zip(rows, WANTS[name], strict=True)}
 # An act's own word for what it changed.
 THING = (("volume", "your volume"), ("pace", "how fast"), ("looking", "looking at"), ("reports", "reports"), ("posture", "posture"), ("colour", "light"), ("level", "light"))
 
@@ -69,6 +78,9 @@ def asked_for(topic, body):
     """What was asked for and what came of it, in short: whether the talk called the setting at all, and with what."""
     if topic == "act/request":
         action = {name: value for name, value in (body.get("action") or {}).items() if value not in (None, "", {}, [])}
+        # What its light and its face do by themselves says nothing here.
+        if body.get("from") == "expression" or action.get("kind") in ("feel", "act"):
+            return None
         return f"asked by {body.get('from')}: {json.dumps(action, ensure_ascii=False)[:200]}"
     if topic == "robot/outcome":
         return "came: " + " ".join(str(body[name]) for name in ("what", "outcome", "effect", "why") if body.get(name))
@@ -89,7 +101,9 @@ def read(folder):
     stands, out = {"posture": "on", "watch": "off"}, []
     for gone in (name for name, need in (("posture", "act/progress"), ("watch", "skills/events")) if need not in topics):
         del stands[gone]
-    for row in LIST:
+    # The list whose cases these are; none played at all counts against the first.
+    lists = [rows for rows in LISTS.values() if any(row["id"] in played for row in rows)] or [LISTS["settings24"]]
+    for row in (row for rows in lists for row in rows):
         case = played.get(row["id"])
         if case is None:
             out.append((row, None, None, [], "", "not played", []))
@@ -109,7 +123,7 @@ def read(folder):
             if before is None and about in first and one["t"] != "act/progress":
                 before = first[about]
             body = one["b"]
-            if act := asked_for(one["t"], body):
+            if (act := asked_for(one["t"], body)) and act not in acts:
                 acts.append(act)
             if one["t"] == "act/progress" and body.get("status") == "done":
                 for change in body.get("changes") or []:
@@ -187,6 +201,26 @@ def try_out():
         few = count(made(keep=lambda topic: topic in ("consent/state", "hearing/line", "voice/line")))
         assert few["not known"] == 20 and few["right"] == 3, few
         assert count(made()[:-1])["not played"] == 1
+        fresh, now = [], {"volume": 60, "speed": "normal", "colour": "warm", "level": 2, "looking": True}
+        turns = {1: ("volume", 70), 2: ("volume", 60), 3: ("volume", 50), 4: ("volume", 60), 5: ("speed", "slow"), 7: ("speed", "normal"), 8: ("level", 3), 9: ("level", 2), 10: ("colour", "green"), 11: ("colour", "warm"),
+                 12: ("looking", False), 13: ("looking", True), 14: ("posture", "off"), 16: ("posture", "on"), 17: ("watch", "on"), 19: ("watch", "off")}
+        for n, row in enumerate(LISTS["settings20"], 1):
+            at = n * 100_000
+            tell = lambda ms: [{"at": at + ms, "t": topic, "b": body} for topic, body in (("speaker/volume", {"volume": now["volume"]}), ("setup/voice", {"speed": now["speed"]}),
+                               ("light/state", {"on": True, "colour": now["colour"], "level": now["level"]}), ("consent/state", {"seen_activity": {"allowed": now["looking"]}}))]
+            events, (name, value) = tell(0), turns.get(n, (None, None))
+            events.append({"at": at + 1_500, "t": "hearing/line", "b": {"line": f"l-{n}", "final": True, "words": row["say"][0][1]}})
+            if name == "posture":
+                events.append({"at": at + 2_000, "t": "act/progress", "b": {"status": "done", "changes": [{"thing": "posture skill", "was": "x", "now": value}]}})
+            elif name == "watch":
+                events.append({"at": at + 2_000, "t": "skills/events", "b": {"skill": "guard-mode", "stage": "done", "why": f"{value}, as asked"}})
+            elif name:
+                now[name] = value
+            fresh.append({"id": row["id"], "said": [{"from": at + 1_000}], "events": events + tell(3_000)})
+        assert (all_of := count(fresh)) == {"right": 20, "wrong": 0, "not known": 0, "not played": 0}, all_of
+        # The first left undone is found.
+        still = [{**one, "events": [event for event in one["events"] if event["at"] % 100_000 == 0 or event["t"] == "hearing/line"]} for one in fresh[:1]]
+        assert count(still)["wrong"] == 1
         # In writing: no sound was played, and the line says itself that it was typed.
         written = made(skip=(4,))
         for one in written:
