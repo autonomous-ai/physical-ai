@@ -2524,6 +2524,7 @@ impl Mind {
             && answer.asks_first.is_none()
             && answer.which.is_none()
             && !answer.forgot
+            && !(self.asks_them((turn, &line), &mut answer, world.as_ref())).await
             && let Err(code) = self.say_rest(turn, &rest, &mut answer).await
         {
             ended = code;
@@ -2667,16 +2668,9 @@ impl Mind {
         }
         if line.care {
             self.waits_for.let_go();
-        } else if self.waits_for.asks()
-            && answer.said
-            && ended == ended::WHOLE
-            && !line.is_note()
-            && !(answer.forgot || answer.names_it || answer.private_words)
+        } else if ended == ended::WHOLE
+            && let Some(from) = self.may_wait_for(&line, &answer, world.as_ref())
         {
-            let from = Sayer {
-                person: self.still_known(&answer),
-                ..Sayer::seen(line.face.as_deref(), world.as_ref())
-            };
             let (they, lamp) = (line.all_words(), answer.text.clone());
             let model = self.model.clone();
             tokio::spawn((self.waits_for.clone()).answered(model, from, they, lamp));
@@ -4555,6 +4549,21 @@ impl Mind {
             call.args[acts::SPEAKER] = serde_json::json!(by);
         }
         call
+    }
+
+    /// Who said `line`, where the model is asked what the talk waits for after its `answer`; none where it isn't.
+    pub(crate) fn may_wait_for(
+        &self,
+        line: &Line,
+        answer: &Answer,
+        world: Option<&Value>,
+    ) -> Option<Sayer> {
+        let untold = answer.forgot || answer.names_it || answer.private_words;
+        let asks = self.waits_for.asks() && answer.said && !line.is_note() && !line.care && !untold;
+        asks.then(|| Sayer {
+            person: self.still_known(answer),
+            ..Sayer::seen(line.face.as_deref(), world)
+        })
     }
 
     /// Who was found when `answer`'s line came, unless something was forgotten since.

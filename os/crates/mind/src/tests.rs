@@ -15039,6 +15039,56 @@ async fn the_rest_of_an_answer_comes_alone_or_once_what_was_asked_is_done() {
     }
 }
 
+/// "What should we call him?", and the story went on to its end in the same breath (29 Dec). Where the answer asks them
+/// something the talk waits for, the rest is kept for their next line; where it doesn't, or nobody knows, it is said.
+#[tokio::test]
+async fn the_rest_stays_behind_an_answer_that_waits_for_theirs() {
+    for (own, waits, said) in [
+        (
+            "What should we call him?",
+            "You are waiting for his name.",
+            "What should we call him?",
+        ),
+        (
+            "He's called Ben, nice?",
+            "nothing",
+            "He's called Ben, nice? Then a ship came.",
+        ),
+        (
+            "What should we call him?",
+            "",
+            "What should we call him? Then a ship came.",
+        ),
+    ] {
+        let model = Scripted::new(vec![
+            Turn::says(&["Once upon a time. ", "Then a ship came."]),
+            Turn::says(&["He can."]).ending(End::Hang),
+            Turn::says(&[own]),
+            Turn::says(&[waits]),
+            Turn::says(&[waits]),
+        ]);
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Since),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default()),
+        );
+        mind.thinks_first_with(Scripted::new(vec![
+            Turn::says(&["yes"]),
+            Turn::says(&["first"]),
+        ]));
+        hear(&mind, line("l-1", "tell me a story")).await;
+        mind.waits_for.begin();
+        let (_, came) = hear(&mind, over("l-2", "can he have a name?", "l-1", 14)).await;
+        assert_eq!(came.concat().trim(), said, "{waits:?}");
+        assert_eq!(mind.held.rests().len(), 1, "until it was heard: {waits:?}");
+        // Asked of the answer alone, before anything of the rest.
+        let asked = &model.asked()[3];
+        assert!(asked.words.contains(own), "{}", asked.words);
+        assert!(!asked.words.contains("a ship came"), "{}", asked.words);
+    }
+}
+
 /// The talk's own answer is whole before the question's: that is no "no". One that fails leaves the talk's answer, and the
 /// rest is kept for the next line.
 #[tokio::test]

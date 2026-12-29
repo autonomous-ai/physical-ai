@@ -145,7 +145,7 @@ no stop: the person may want the rest.
     else: the mind says it as it was written, its gestures with it, from the phrase it was cut in, and nothing of the talk's
     own answer. The rest and something else, also where only the second question has no answer: the talk is asked anew,
     without those words and told that they follow, and the mind says them behind that answer. What they heard once more, which
-    the talk tells with all its words before it, "no", no answer, or a question of the lamp's own that waits for their yes:
+    the talk tells with all its words before it, "no", no answer, or a question of the lamp's own that waits for their yes or, by `waits_new.md` asked of the answer before its rest is said, for something else of theirs ("What should we call him?"):
     the rest stays for the next line.
   - **Of all that was cut before, one question** (`src/rest_later.md`), beside those two: the newest first, each with how
     long ago its answer began, and with what was said since: is what they say now about one of those? So a line waits no

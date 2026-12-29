@@ -38,7 +38,10 @@
 //! - **Not of words that no line after them is told,** a sign-in's code: the talk gives it again by its own tool.
 //! - **Not before somebody who came in since:** nobody can tell which words are private. It is looked at as they are
 //!   asked, and once more right before the rest is said.
-//! - **Not behind a question of the lamp's own** that waits for their yes, or a story would stand between the two.
+//! - **Not behind a question of the lamp's own** that waits for their yes, or a story would stand between the two. Nor behind
+//!   one whose answer the talk needs: "What should we call him?", and it told the story to its end in the same breath, twice on
+//!   29 Dec. Nobody knows that before the answer is written, so what the talk waits for ([`crate::asked_first::Waits`]) is asked of
+//!   it then, before its rest is said and while the voice says it.
 use crate::for_me::first_word_of;
 use crate::held::squeezed;
 use crate::let_off::quoted;
@@ -498,6 +501,33 @@ impl Mind {
         self.first_without(line, first, rest.clone(), told).await;
         answer.rest = (!waits).then_some(rest);
         None
+    }
+
+    /// Whether `answer`, whole now, asks them something it waits for: then its rest stays for their next line. The voice is
+    /// saying the answer meanwhile. Cut, nobody asks any more.
+    pub(crate) async fn asks_them(
+        &self,
+        (turn, line): (u64, &Line),
+        answer: &mut Answer,
+        world: Option<&Value>,
+    ) -> bool {
+        let Some(from) = self.may_wait_for(line, answer, world) else {
+            return false;
+        };
+        // Its last sentence is one: nobody waits for that to be said.
+        self.whole_so_far(answer, answer.told).await;
+        let they = line.all_words();
+        let turned = self.turned.notified();
+        let asks = (self.waits_for).would_wait(&*self.model, from, &they, &answer.text);
+        if self.newest.load(Ordering::SeqCst) != turn {
+            return false;
+        }
+        tokio::select! {
+            biased;
+            () = answer.out.closed() => false,
+            () = turned => false,
+            asks = asks => asks,
+        }
     }
 
     fn waits_for_them_to_go(&self, rest: &Rest) -> bool {

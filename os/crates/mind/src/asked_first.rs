@@ -861,6 +861,23 @@ impl Waits {
         }
     }
 
+    /// Whether it would wait for something it doesn't wait for yet, once `from` has heard `lamp` to `they`. Only asked:
+    /// what it waits for is kept once that was said ([`Self::answered`]). Without an answer it is no.
+    pub(crate) async fn would_wait(
+        &self,
+        model: &dyn Model,
+        from: Sayer,
+        they: &str,
+        lamp: &str,
+    ) -> bool {
+        let Ok(before) = self.open.lock().map(|open| open.now.clone()) else {
+            return false;
+        };
+        let was = before.as_ref().map(|wait| wait.told.clone());
+        let then = waits_after(model, before, from, they, lamp).await;
+        then.is_some_and(|wait| Some(wait.told) != was)
+    }
+
     /// `from` said `they`, and the lamp answered `lamp`, whole. What was let go since this was called
     /// stays so, also where the question had to wait for the one before it.
     pub fn answered(
