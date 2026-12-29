@@ -88,23 +88,24 @@ fn agreed(n: u64, at_us: u64, start_us: u64) -> Value {
             "actions": [{"kind": "body", "what": "music_groove"}], "start_us": start_us, "state": "agreed"}})
 }
 
-/// Steps as the stream wrote them after a person's wish: it is noted once, then the desk goes on.
+/// Steps after a person's wish, none with an action, as on a real lamp (25 Dec): the quiet ones fold
+/// into the entry that has the wish, and the newest record takes the place of the one that noted it.
 const AFTER_A_WISH: [&str; 6] = [
     "seeing: him at his desk\nlistening: for me: he told me what to say to the other lamp\nthe people: him, close, open to me\n\
      the mood: curious\nawareness: he spoke to me\nthought: my voice answers him\nattending: person, him\nhabits: nothing\n\
-     action selection: a kid would nod\nlearning: nothing\nmy notes: he talked to me about the other lamp\nactions:\n- body: nod",
+     action selection: a kid would nod\nlearning: nothing\nmy notes: he talked to me about the other lamp\nactions: none",
     "seeing: him typing\nlistening: nothing\nthe people: him, busy\nthe mood: calm\nawareness: the quiet room\n\
      thought: what is he typing\nattending: person, him\nhabits: nothing\naction selection: no action\nlearning: nothing\n\
      my notes: he is busy typing\nactions: none",
     "seeing: a cup beside him\nlistening: nothing\nthe people: him, busy\nthe mood: curious\nawareness: a cup on the desk\n\
      thought: is it still warm\nattending: thing, the cup\nhabits: nothing\naction selection: a kid would look\nlearning: nothing\n\
-     my notes: a cup stands beside him\nactions:\n- body: tilt",
+     my notes: a cup stands beside him\nactions: none",
     "seeing: him typing\nlistening: nothing\nthe people: him, busy\nthe mood: calm\nawareness: the quiet room\n\
      thought: he types fast\nattending: person, him\nhabits: nothing\naction selection: no action\nlearning: nothing\n\
      my notes: he types fast today\nactions: none",
     "seeing: light on the desk\nlistening: nothing\nthe people: him, busy\nthe mood: curious\nawareness: light moves on the desk\n\
      thought: where does it come from\nattending: thing, the window\nhabits: nothing\naction selection: a kid would look\n\
-     learning: nothing\nmy notes: light comes from the window\nactions:\n- body: look left",
+     learning: nothing\nmy notes: light comes from the window\nactions: none",
     "seeing: him typing\nlistening: nothing\nthe people: him, busy\nthe mood: calm\nawareness: the quiet room\n\
      thought: he is still at it\nattending: person, him\nhabits: nothing\naction selection: no action\nlearning: nothing\n\
      my notes: he is still typing\nactions: none",
