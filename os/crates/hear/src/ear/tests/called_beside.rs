@@ -63,7 +63,7 @@ fn knows_the_voices(bus: &Bus) {
 }
 
 /// How many of each word, in their order: "news 8 call 6".
-fn count(line: &HearingLine) -> String {
+pub fn count(line: &HearingLine) -> String {
     let mut told: Vec<(&str, usize)> = Vec::new();
     for word in line.words.as_deref().unwrap_or_default().split(' ') {
         match told.last_mut() {
@@ -79,7 +79,7 @@ fn count(line: &HearingLine) -> String {
 const CATCHES_UP: Duration = Duration::from_secs(30);
 
 impl WithRadio {
-    fn new(name: &str) -> Self {
+    pub fn new(name: &str) -> Self {
         Self::with_readers(name, false)
     }
 
@@ -101,7 +101,7 @@ impl WithRadio {
     }
 
     /// `voice` speaks for `ms`, slowly enough for each answer to come.
-    fn speaks(&mut self, voice: u8, ms: u64) {
+    pub fn speaks(&mut self, voice: u8, ms: u64) {
         self.room.voice = voice;
         for _ in 0..ms / 100 {
             self.room.hears(100, true);
@@ -149,7 +149,7 @@ impl WithRadio {
     }
 
     /// The next line that is `one`, while the radio talks on.
-    fn told(&mut self, one: impl Fn(&HearingLine) -> bool) -> HearingLine {
+    pub fn told(&mut self, one: impl Fn(&HearingLine) -> bool) -> HearingLine {
         self.told_while(RADIO, one)
     }
 
@@ -177,7 +177,7 @@ impl WithRadio {
     }
 
     /// The mind is asked whose the words are.
-    fn asked(&mut self) -> HearingLine {
+    pub fn asked(&mut self) -> HearingLine {
         self.told(|line| line.since_name)
     }
 
@@ -246,7 +246,7 @@ impl WithRadio {
     }
 
     /// The newest state of the turn.
-    fn turn(&mut self) -> HearingTurn {
+    pub fn turn(&mut self) -> HearingTurn {
         let turns = &mut self.room.turns;
         let mut newest = turns
             .recv(Duration::from_millis(300))
@@ -277,7 +277,7 @@ impl WithRadio {
     /// The radio's own line, open. How many older lines are told as over behind it, and when, nobody knows: each of them once
     /// more as its words are read. So those are passed over, and no other
     /// line may be over.
-    fn radio_after(&mut self, ended: &[&HearingLine]) -> HearingTurn {
+    pub fn radio_after(&mut self, ended: &[&HearingLine]) -> HearingTurn {
         for _ in 0..30 {
             let radio = self.turn();
             let is_over = ended.iter().any(|line| line.line == radio.line);

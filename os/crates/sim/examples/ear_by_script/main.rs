@@ -23,10 +23,13 @@
 //!   have been silent for 0.4 s, and what they say next is a line of its own;
 //! - `empty`: from here on the eyes say that they have seen the room empty for ten minutes; `sure N`: from here on the ear is N of 100 sure that a
 //!   person speaks, told with each pause and each line's end. A model that goes by it has the whole phrase for its LINE;
+//! - `asleep`: somebody had put the lamp to sleep before the play; the real `pai-gate` runs as well (from PROGRAMS too), and opens its ears by a `sounds`
+//!   of 0.6 or more. Said before the line, as the gate opens them for what is said from then on. The real ear tells no words then without "lamp" in them;
 //! - `wait MS`;
 //! - `expect answered yes|no`: the mind wants to answer; whether a word is heard isn't shown, as the voice has nothing to speak with here; `expect answers N`: it wants to just so
 //!   often; `expect answered-in MS`: each time within so many ms of the pause before; `expect talk-open MS`: `world/state` had a talk open for no longer than that; `expect somebody yes|no`: `world/state` had
-//!   somebody there at any time; `expect busy yes|no`: it had the room busy; `expect called yes|no`: the last
+//!   somebody there at any time; `expect busy yes|no`: it had the room busy; `expect awake yes|no`: `gate/senses` had it awake at any
+//!   time; `expect awake-in MS`: so many ms behind the first words with "lamp" in them; `expect called yes|no`: the last
 //!   `call/verdict` took a line for the lamp's; `expect finished MS`: behind the last pause the
 //!   voice was told within so many ms that they have finished; `expect own-done MS`: behind the first word that others follow, it was said within so many ms that whoever
 //!   asked was done at a pause before that; `expect judged MS`: behind the last
@@ -44,7 +47,8 @@
 use pai_bus::{Bus, Publisher, Subscriber, monotonic_us};
 use pai_model_standin::{Script, Standin};
 use pai_msgs::{
-    CallPause, CallVerdict, HearingLine, HearingTurn, MindDecision, NameHeard, VoiceState,
+    CallPause, CallVerdict, ControlsState, GateSenses, HearingHeard, HearingLine, HearingTurn,
+    MindDecision, NameHeard, VoiceState,
 };
 use serde_json::{Value, json};
 use std::fs::{self, File, Permissions};
@@ -106,6 +110,12 @@ struct Ear {
     empty: Option<Instant>,
     /// With `sure`: how sure the ear is of a person, told with every pause and every end of a line from here on.
     sure: Option<u8>,
+    /// When "lamp" stood in the words of a line first.
+    read_us: Option<u64>,
+    /// Asleep, a sound like the name came and no line since: the ear has still to say whose it was, and has listened no further than that.
+    sounded_us: Option<u64>,
+    /// With `asleep`: the slide is open, and how far the ear has listened, as a sleeping lamp's gate needs to know.
+    asleep: Option<(Publisher, Publisher, Option<Instant>)>,
 }
 
 /// An error if one of the programs has ended.
@@ -161,12 +171,58 @@ impl Ear {
             room_at: None,
             empty: None,
             sure: None,
+            read_us: None,
+            sounded_us: None,
+            asleep: None,
         })
+    }
+
+    /// The lamp sleeps: from here on its gate has a slide and an ear to go by, and what it says is told.
+    fn sleeps(&mut self, bus: &Bus) -> std::io::Result<()> {
+        let slide = bus.publisher_declared(
+            ControlsState::TOPIC,
+            &ControlsState::declaration(),
+            "controls",
+        )?;
+        let heard =
+            bus.publisher_declared(HearingHeard::TOPIC, &HearingHeard::declaration(), "hear")?;
+        self.asleep = Some((slide, heard, None));
+        let senses = bus.subscribe_typed(GateSenses::TOPIC, "ear_by_script", GateSenses::TYPE)?;
+        self.listens.push(("gate", senses));
+        Ok(())
+    }
+
+    /// Said ten times a second, as `pai-hear` does.
+    fn says_how_far(&mut self) -> std::io::Result<()> {
+        let open = self
+            .open
+            .is_some()
+            .then(|| (self.line.clone(), self.began_us));
+        let Some((slide, heard, told)) = &mut self.asleep else {
+            return Ok(());
+        };
+        if told.is_some_and(|told| told.elapsed() < AGAIN) {
+            return Ok(());
+        }
+        *told = Some(Instant::now());
+        let now_us = monotonic_us();
+        if open.is_some() {
+            self.sounded_us = None;
+        }
+        let until_us = self.sounded_us.unwrap_or(now_us);
+        let stamp = json!({"clock_id": "boot", "at_us": now_us, "sequence": 1});
+        let state = json!({"stamp": stamp, "session_id": "controls", "enabled": true, "ready": true, "buttons": [], "head_active": false,
+            "base_ready": true, "base_tier": "none", "event_sequence": 0, "rejected_inputs": 0, "no_privacy_slide": true});
+        slide.publish_json(now_us, &state)?;
+        let line = open.map(|(id, start_us)| json!({"id": id, "start_us": start_us}));
+        heard.publish_json(now_us, &json!({"until_us": until_us, "line": line}))?;
+        Ok(())
     }
 
     fn wait(&mut self, time: Duration) -> std::io::Result<()> {
         let end = Instant::now() + time;
         loop {
+            self.says_how_far()?;
             if let Some(since) = self.empty
                 && self
                     .room_at
@@ -245,6 +301,9 @@ impl Ear {
             "start_us": self.began_us, "opened": "person"});
         if let Some(words) = words {
             line["words"] = words.into();
+            if pai_msgs::address::has_name(words) {
+                self.read_us.get_or_insert(monotonic_us());
+            }
         }
         if let Some(until_us) = until_us {
             line["until_us"] = until_us.into();
@@ -277,6 +336,7 @@ impl Ear {
             "sounds" => {
                 let now_us = monotonic_us();
                 let score: f32 = rest.parse().expect("a score");
+                self.sounded_us = Some(now_us);
                 self.names.publish_json(
                     now_us,
                     &json!({"score": score, "ago_ms": 0, "hearing": now_us}),
@@ -364,6 +424,7 @@ impl Ear {
             }
             "wait" => self.wait(ms(rest))?,
             "empty" => self.empty = Some(Instant::now()),
+            "asleep" => (),
             "sure" => self.sure = rest.parse().ok(),
             _ => return Ok(false),
         }
@@ -479,7 +540,8 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
         Ok(Running(child))
     };
     let (talk, own, none) = (at("talk.json"), at("own"), at("none.json"));
-    let mut running = [
+    let asleep = steps.iter().any(|(verb, _)| *verb == "asleep");
+    let mut running = vec![
         run("pai-world", &["--zone".as_ref(), "UTC".as_ref()])?,
         run("pai-speak", &["--config".as_ref(), none.as_ref()])?,
         run(
@@ -496,13 +558,25 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
             ],
         )?,
     ];
+    if asleep {
+        fs::create_dir_all(at("gate"))?;
+        let kept = json!({"version": 1, "muted": true, "sleep": true, "muted_by": "sleep", "by": "said", "at_ms": 1});
+        put(&at("gate/mute.json"), &kept.to_string())?;
+        running.push(run(
+            "pai-gate",
+            &["--state-dir".as_ref(), at("gate").as_ref()],
+        )?);
+        ear.sleeps(&bus)?;
+    }
     // A play that begins before all three are there shows that nothing happens, and looks well.
     let end = Instant::now() + Duration::from_secs(60);
     loop {
         ear.wait(Duration::from_millis(50))?;
         let says = |topic: &str| ear.told.iter().any(|(_, of, _)| *of == topic);
         let judges = fs::read_to_string(at("pai-mind.log"))?.contains("call/verdict said once");
-        if judges && says("world") && says("voice") {
+        let sleeps =
+            |(_, of, said): &(u64, &str, Value)| *of == "gate" && said["why"] == "put_to_sleep";
+        if judges && says("world") && says("voice") && (!asleep || ear.told.iter().any(sleeps)) {
             break;
         }
         all_run(&mut running)?;
@@ -513,7 +587,8 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
         }
     }
     ear.wait(Duration::from_millis(700))?;
-    ear.told.retain(|(_, topic, _)| *topic == "world");
+    ear.told
+        .retain(|(_, topic, _)| *topic == "world" || *topic == "gate");
     let began_us = monotonic_us();
     for (verb, rest) in &steps {
         if !matches!(
@@ -531,6 +606,7 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
     let (mut open_us, mut open_since) = (0, None);
     let (mut paused_us, mut finished_us, mut answered) = (None, None, false);
     let (mut called, mut was_open) = (None, false);
+    let (mut senses, mut woke_us) = (None, None);
     let (mut somebody, mut busy, mut ever_here, mut ever_busy) = (false, false, false, false);
     // How many answers it wanted to give, and how long after the pause before it the slowest came.
     let (mut answers, mut slowest_ms, mut last_pause_us) = (0, None, None);
@@ -551,6 +627,20 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
             }
         }
         match *topic {
+            "gate" => {
+                let now = (
+                    said["open"] == true,
+                    said["why"].as_str().unwrap_or("awake").to_owned(),
+                );
+                if senses.as_ref() != Some(&now) {
+                    println!("  {:6.2}  its ears: {}", s(*at_us), now.1);
+                    if now == (true, "awake".to_owned()) {
+                        woke_us = woke_us.or(Some(*at_us));
+                    }
+                    senses = Some(now);
+                }
+                continue;
+            }
             "world" => {
                 let open = said["conversation_open"] == true;
                 if (said["here"]["someone"] == true, said["room"] == "busy") != (somebody, busy) {
@@ -632,6 +722,18 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
             "judged" => judged_ms.is_some_and(|ms: u64| ms <= most()),
             "answers" => answers == most(),
             "answered-in" => slowest_ms.is_some_and(|ms| ms <= most()),
+            "awake" => woke_us.is_some() == (bar == "yes"),
+            "awake-in" => {
+                let read_us = ear.read_us;
+                let behind = woke_us
+                    .zip(read_us)
+                    .map(|(woke, read)| woke.saturating_sub(read) / 1_000);
+                println!(
+                    "          awake {} ms behind its name's first writing",
+                    behind.map_or("-".to_owned(), |ms| ms.to_string())
+                );
+                behind.is_some_and(|ms| ms <= most())
+            }
             "somebody" => ever_here == (bar == "yes"),
             "busy" => ever_busy == (bar == "yes"),
             "called" => called == Some(bar == "yes"),

@@ -5264,3 +5264,68 @@ fn a_line_is_settled_once_and_by_its_own_words_in_every_order() {
         }
     }
 }
+
+/// Beside a television a sleeping lamp's line goes on for long after whoever called is done. Its name read in the line, as a call and with what
+/// they want behind it, is said at once, so that the lamp wakes: once, and only of a line begun asleep. By the sound alone it is never said, nor
+/// of an ordinary "lamp", nor where all they have said so far is a stop or a "wait".
+#[test]
+fn a_name_read_in_an_open_line_of_a_sleeping_lamp_is_said_once() {
+    let told = |asleep: bool, score: f32, said: &[&str]| {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        if asleep {
+            call.heard_asleep();
+        }
+        call.heard(score, 100 * S + 300 * MS, 0);
+        let mut told = take(&mut call, 100 * S + 400 * MS);
+        for (n, words) in said.iter().enumerate() {
+            let at = 101 * S + n as u64 * 500 * MS;
+            so_far(&mut call, "l-1", words, at);
+            told.extend(take(&mut call, at));
+        }
+        told.iter().filter(|verdict| verdict.name_read).count()
+    };
+    let asks = "Hey Lamp, what time is it?";
+    for score in [0.65, 0.97] {
+        assert_eq!(told(true, score, &["Hey Lamp,", asks, asks]), 1, "{score}");
+        assert_eq!(told(false, score, &["Hey Lamp,", asks]), 0, "awake");
+        for words in [
+            "Hey Lamp",
+            "Hey Lamp, stop.",
+            "Hey Lamp, please stop",
+            "Hey Lamp, hold on",
+            "The lamp is on the table.",
+            "And now the weather.",
+        ] {
+            assert_eq!(told(true, score, &[words]), 0, "{words} {score}");
+        }
+    }
+    // The television spoke first, and the name was surely heard.
+    assert_eq!(
+        told(
+            true,
+            0.97,
+            &["And now the weather. Hey Lamp, what time is it?"]
+        ),
+        1
+    );
+    // More than a stop is a request, as ever.
+    assert_eq!(told(true, 0.97, &["Hey Lamp, stop the timer"]), 1);
+}
+
+/// What the line was in the end is said as of any other, whatever was read in it before.
+#[test]
+fn a_line_whose_name_was_read_is_settled_as_any_other() {
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    call.heard_asleep();
+    so_far(&mut call, "l-1", "Hey Lamp, what", 101 * S);
+    assert!(
+        take(&mut call, 101 * S)
+            .iter()
+            .any(|verdict| verdict.name_read)
+    );
+    words(&mut call, "l-1", "Hey Lamp, what time is it?", 103 * S);
+    let settled = settled_of(&mut call, 103 * S);
+    assert!(settled.called.open && !settled.name_read, "{settled:?}");
+}

@@ -15864,6 +15864,7 @@ fn judged_as(line: &str, kind: pai_msgs::CallKind) -> pai_msgs::CallVerdict {
         said_to: None,
         name_confirmed: false,
         seems_for_it: false,
+        name_read: false,
         again: None,
     }
 }
@@ -15901,6 +15902,7 @@ fn a_pause_on_the_bus_reaches_the_mind() {
         said_to: None,
         name_confirmed: false,
         seems_for_it: false,
+        name_read: false,
         again: None,
     };
     call.publish_json(pai_bus::monotonic_us(), &verdict)

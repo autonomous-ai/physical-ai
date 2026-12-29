@@ -48,7 +48,8 @@
 //! Put to sleep, a sound like its name ([`Gate::woken_by`]) opens the ears for
 //! one line, a touch for as long as `call/open` stands. The settled word on the
 //! line wakes the lamp or lets it sleep on, and so does its end where it had no
-//! word ([`Gate::turn`]).
+//! word ([`Gate::turn`]). Its name read in the line, as a call, wakes it while they
+//! still speak.
 use pai_msgs::{
     ActNow, Acting, CallKind, CallOpen, CallVerdict, CalledWhy, ControlIntent, ControlsState,
     GateAskStopRequest, GateHold, GateMaySay, GateScope, GateSenses, GateStop, HearingHeard,
@@ -240,9 +241,10 @@ impl Gate {
     /// Whether `verdict`, for good, says that somebody spoke to the lamp since it was told to wait, or
     /// that the "wait" was none.
     fn spoken_to(&mut self, verdict: &CallVerdict) {
-        // A line heard in its sleep: for the lamp, it wakes. A "stop" is for what sounds. By the settled word alone:
-        // the first is said as the line begins, before anybody knows whether it has words at all.
-        if verdict.settled
+        // A line heard in its sleep: for the lamp, it wakes. A "stop" is for what sounds. By the settled word, or by one that says that its
+        // name was read in it, written as a call (contract 0.562): the line can be open for long yet, beside a television. Never by the first
+        // word alone, which is said as the line begins, before anybody knows whether it has words at all.
+        if (verdict.settled || verdict.name_read)
             && let Some(ajar) = &mut self.ajar
             && ajar.line.as_ref() == Some(&verdict.line)
         {

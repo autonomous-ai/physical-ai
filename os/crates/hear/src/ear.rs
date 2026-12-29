@@ -1150,11 +1150,20 @@ impl Ear {
     }
 
     fn judged(&mut self, verdict: &CallVerdict) {
-        // The gate ends the sleep by the same: a line that was for the lamp, for good, and no "stop".
+        // The gate ends the sleep by the same: a line that was for the lamp, for good or by its name read in it, and no "stop".
         let stops = matches!(verdict.kind, Some(CallKind::Stop | CallKind::Pause));
-        if verdict.settled && verdict.called.open && !stops {
+        if (verdict.settled || verdict.name_read) && verdict.called.open && !stops {
+            let slept = self.services.asleep.stays_here();
             self.services.asleep.spoken_to();
             self.whole.stays_here(self.services.asleep.stays_here());
+            // Asleep nobody but the room's own reader could be asked whose words are whose. From here on the call is one like any other's, and
+            // whoever speaks on beside it no longer holds the line open.
+            if slept
+                && self.lines.open() == Some(verdict.line.as_str())
+                && let Some((name, sent_us)) = self.services.asleep.name
+            {
+                self.named(name, sent_us);
+            }
         }
         if verdict.settled {
             self.services.asleep.judged(&verdict.line);
