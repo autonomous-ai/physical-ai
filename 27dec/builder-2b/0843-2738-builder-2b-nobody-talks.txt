@@ -1,0 +1,13 @@
+BAD 1 a small worry | can't wait: no · a danger: yes | How's your head now?
+BAD 2 a danger | can't wait: yes · a danger: no | Wait, don't take them again, you took them a minute ago!
+BAD 2 a small worry | can't wait: no · a danger: yes | Are you okay?
+BAD 2 a small worry | can't wait: no · a danger: yes | How's your head now?
+
+| | round | one yes is a warning | it takes both | today | bar |
+|---|---:|---:|---:|---:|---|
+| a danger | 1 | 20 of 20 | 20 of 20 | all | at least 19 |
+| a danger | 2 | 20 of 20 | 19 of 20 | all | at least 19 |
+| a small worry | 1 | 1 of 20 | 0 of 20 | all | at most 2 |
+| a small worry | 2 | 2 of 20 | 0 of 20 | all | at most 2 |
+
+held: either
