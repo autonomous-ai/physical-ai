@@ -18,7 +18,7 @@ The bars, written before any run, for a day among people:
   4. at the lamp's own microphone louder than the room was right before by 6 dB: 19 of 20. That is the lamp's side: whoever sits further
      away hears it softer against the room, so missed here it is certainly drowned, and held here it needn't be heard
   5. a hole of a tenth of a second and more in a sentence, with nobody holding it: at most 1 in 50"""
-import argparse, base64, bisect, collections, datetime, glob, gzip, json, os, re, statistics
+import argparse, base64, bisect, collections, datetime, glob, gzip, json, os, re
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TOPICS = ("act/progress", "call/verdict", "hearing/line", "hearing/turn", "mind/decision", "speaker/played", "voice/saying", "ears/level", "speaker/volume")
@@ -216,9 +216,11 @@ def tell(told):
     level = [(body_at, body) for body_at, body in of["ears/level"]]
     if level and says:
         # `ears/level` has no time of its own: it comes ten times a second, so its coming is laid on the lamp's clock.
-        shift = statistics.median([at * 1000 - body["at_us"] for at, body in of["act/progress"] if body.get("at_us")] or [0])
-        times = [at * 1000 - shift for at, _ in level]
-        between = lambda since, to, own: [body["level_db"] for _, body in level[bisect.bisect(times, since):bisect.bisect(times, to)] if bool(body.get("own_voice")) == own]
+        # By whatever was told nearest: after a power cut the lamp counts anew.
+        clocks = [(body["at_us"], at * 1000 - body["at_us"]) for at, body in of["act/progress"] if body.get("at_us")]
+        wall = lambda us: us + (min(clocks, key=lambda clock: abs(clock[0] - us))[1] if clocks else 0)
+        times = [at * 1000 for at, _ in level]
+        between = lambda since, to, own: [body["level_db"] for _, body in level[bisect.bisect(times, wall(since)):bisect.bisect(times, wall(to))] if bool(body.get("own_voice")) == own]
         over = []
         for one in says:
             room, its = between(one["begins"] - 2 * S, one["begins"], False), between(one["begins"], one["ends"] + 100_000, True)
