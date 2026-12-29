@@ -3223,13 +3223,14 @@ async fn in_another_lamps_name_time_the_judge_is_asked_and_the_lamp_wakes_withou
     }
 }
 
-/// With no wire, which is every lamp today: nothing is said of another lamp, and its name calls by itself, by the word and by
-/// the sound, whatever the judge would say.
+/// With no wire, which is every lamp today: nothing is said of another lamp, and its name calls by itself as it did, by the word
+/// whatever the judge would say, and by the sound as far as the words allow.
 #[tokio::test]
 async fn with_no_wire_a_name_calls_by_itself_and_the_judge_hears_of_no_lamp() {
-    for (case, words, heard_sound) in [
-        ("word", "Hey Lamp.", false),
-        ("sound", "What is that?", true),
+    for (case, words, heard_sound, called) in [
+        ("word", "Hey Lamp.", false, Some(CalledWhy::Name)),
+        // Read without the name, a sound alone is asked about as any line (tonight's rule).
+        ("sound", "What is that?", true, None),
     ] {
         let model = Scripted::new(vec![Turn::says(&["radio"]); 3]);
         let judge = model.clone() as Arc<dyn Model>;
@@ -3243,11 +3244,7 @@ async fn with_no_wire_a_name_calls_by_itself_and_the_judge_hears_of_no_lamp() {
         }
         lamp.says("l-1", words);
         let verdict = lamp.settled("l-1").await;
-        assert_eq!(
-            verdict.called.why,
-            Some(CalledWhy::Name),
-            "{case}: {verdict:?}"
-        );
+        assert_eq!(verdict.called.why, called, "{case}: {verdict:?}");
         lamp.room();
         lamp.says("l-2", "And tomorrow?");
         lamp.settled("l-2").await;
