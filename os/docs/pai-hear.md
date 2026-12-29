@@ -82,6 +82,9 @@ acts on those; only the comparison reads them.
    that was never over has no time.
    If that fails too, it is told with the words that were there before it broke off, marked `sound.early`, and with
    `words_unknown` if there were none. The next line opens a new connection.
+   The request is made on a new connection: one kept from before the break can take the line and say nothing until it has
+   stalled. If it fails there too, a reading of a called line that was begun at a pause and is still out is let go, so nobody
+   waits for it; one that has answered is kept.
 
 **The relay's nearer server** (`relay/near`, contract [0.309](contract/0.309.md)): while `pai-cloud` names one, the
 connection for the next line is opened there, ahead of the line, and a line read whole goes there too. It has 5 s to
