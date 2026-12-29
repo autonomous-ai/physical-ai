@@ -69,7 +69,9 @@ def thoughts(folder, since, until):
             continue
         elif what == "facts":
             facts[name] = with_me.of(row, "words", "world") or {}
-        elif what == "asked" and row["facts"].get("round") == 1:
+        # A step is begun by the clock or by a change. The questions beside the steps (`stream.rs`, `given`: does a skill fit, `skills`, and `once`) stand in the same record and are no thoughts: until 29 Dec, 23:58, they were counted as
+        # some, 105 of 1,474 in a morning's hour, and looked like thoughts with nothing in them.
+        elif what == "asked" and row["facts"].get("round") == 1 and row["facts"].get("cause") in ("clock", "change"):
             said = [with_me.told(one.get("content"), parts) or "" for one in with_me.of(row, "words", "messages") or []]
             asked[name] = (row["at_ms"], row["facts"].get("cause"), said[-1] if said else "", said[-2] if len(said) > 1 else "")
         elif what == "answered" and name in asked:
@@ -182,6 +184,12 @@ def test():
         assert field(text, "thought") == "a red cup", (text, field(text, "thought"))
     assert field("The people: one", "the people") == "one" and field("a thought: x", "thought") == field("actions: none", "thought") == ""
     # Refused and failed answers are no thoughts, whatever their text; one that's whole is, however it writes its heads.
+    for cause, many in (("skills", 3), ("once", 3), ("change", 4)):
+        more = [{**row, "id": "s-9-fits", "at_ms": 20_000} for row in rows[-3:]]
+        more[1] = {**more[1], "facts": {"round": 1, "cause": cause}}
+        with tempfile.TemporaryDirectory() as folder:
+            pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, rows + more)))
+            assert len(count(thoughts(folder, 0, 10**13))[2]) == many, cause
     for ended, text, many in (("refused", "thought: a wholly other idea\nactions: none", 3), ("failed", "", 3), ("whole", "thought: a wholly other idea\nActions: none", 4)):
         more = [{**row, "id": "s-9", "at_ms": 20_000} for row in rows[-3:]]
         more[-1] = {**more[-1], "facts": {"ended": ended}, "words": {"text": text}}
