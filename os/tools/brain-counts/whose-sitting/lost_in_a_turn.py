@@ -127,11 +127,16 @@ def count(rows):
             continue
         did["windows", how] += 1
         later = {face: one for _, some in ends for face, one in some.items()}
-        before = {face: one["follows"] for _, some in looks[n:end] for face, one in some.items() if one.get("follows")}
-        goes_on = set(later)
-        for face in later:
-            while (face := before.get(face)) and face not in goes_on:
-                goes_on.add(face)
+        # What each said last of whom it follows: the eyes end a link once the old one is there again. Whoever goes on as one who was there at the start is theirs, and nobody's new number.
+        before = {face: one.get("follows") for _, some in looks[n:end] for face, one in some.items()}
+        goes_on, theirs = set(later), set(later) & set(faces)
+        for last_one in later:
+            face, chain = last_one, {last_one}
+            while (face := before.get(face)) and face not in chain:
+                chain.add(face)
+            goes_on |= chain
+            if chain & set(faces):
+                theirs.add(last_one)
         gone, pairs = [], []
         for one in near:
             where = (one["xmin"] + one["xmax"]) / 2 - (turns[-1] - turns[0]) / (2 * ot.HALF)
@@ -142,7 +147,7 @@ def count(rows):
             else:
                 seen = max(when for when, some in looks[n:end] if one["id"] in some)
                 gone.append((one["id"], seen))
-                pairs += [(one["id"], face) for face, it in later.items() if came[face] > seen and abs((it["xmin"] + it["xmax"]) / 2 - where) <= one["xmax"] - one["xmin"]]
+                pairs += [(one["id"], face) for face, it in later.items() if face not in theirs and came[face] > seen and abs((it["xmin"] + it["xmax"]) / 2 - where) <= one["xmax"] - one["xmin"]]
         for face, seen in gone:
             new = [other for old, other in pairs if old == face]
             if not new:
@@ -224,6 +229,13 @@ def test():
     assert (did[WHAT[0], "in a turn"], did[WHAT[3], "in a turn"]) == (0, 1), did
     did = day(turn, ("b", 20, 0, 1200), ("c", 20, 1500, 7 * s, "b"))
     assert did[WHAT[0], "in a turn"] == 1, did
+    # Learn's next two: whoever goes on as one of them is no new number of the other; and a link that has ended is none.
+    did = day(turn, ("a", 20, 0, 1200), ("b", 24, 0, 1200), ("c", 21, 1500, 7 * s, "a"))
+    assert (did[WHAT[0], "in a turn"], did[WHAT[1], "in a turn"], did[WHAT[3], "in a turn"]) == (1, 0, 1), did
+    rows = [(at, topic, {"faces": [{**one, "follows": one["follows"] if at < 1_700 else None} for one in body["faces"]]} if topic == FACES else body) for at, topic, body in first]
+    did = count(rows)
+    assert (did[WHAT[0], "in a turn"], did[WHAT[2], "in a turn"]) == (0, 2), did
+    day(turn, ("b", 20, 0, 1200), ("c", 20, 1500, 7 * s, "b"))
     rows = [row for row in first if row[1] != FACES or not 2_400 <= row[0] <= 3_200]
     did = count(rows)
     assert did["windows without a look at their end"] == 1 and not did["windows", "in a turn"], did
