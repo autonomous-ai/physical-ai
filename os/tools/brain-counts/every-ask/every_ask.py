@@ -281,8 +281,11 @@ def judged(rows, day, show):
     for at, one in by["mind/decision"]:
         for line in [one.get("cause_id"), *(one.get("also") or [])] if one.get("cause") == "line" else []:
             decided.setdefault(line, at)
-    faults, others = apart(calls, decided, lambda line: ("pai-mind", f"line {short(line)}", None), "mind/decision")
-    out.add("a line that calls, a decision", "99", len(calls), faults, others)
+    # `call/verdict` is kept: whoever begins to record is told the last one again, of a line that was over before.
+    kept = {next((one.get("line") for at, one in by["call/verdict"] if a <= at <= b), None) for a, b in day.spans} - set(began)
+    older = [line for line in calls if line in kept and line not in decided]
+    faults, others = apart({line: at for line, at in calls.items() if line not in older}, decided, lambda line: ("pai-mind", f"line {short(line)}", None), "mind/decision")
+    out.add("a line that calls, a decision", "99", len(calls), faults, others + len(older))
     said, unheard = {}, []
     for at, one in by["mind/decision"]:
         if one.get("said"):

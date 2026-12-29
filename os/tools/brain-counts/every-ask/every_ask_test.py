@@ -210,6 +210,17 @@ class EveryAsk(unittest.TestCase):
         self.row(text, "a line that calls", "66.7", 3, 1, 0)
         self.row(text, "an answer that was said", "50.0", 2, 1, 0)
 
+    def test_the_last_verdict_told_again_as_a_recording_begins_is_no_line_of_it(self):
+        verdict = lambda when, line: (when, "call/verdict", {"line": line, "settled": True, "called": {"open": True}})
+        # The second was typed: it has no sound, so nothing on `hearing/turn`, and it still wants its decision.
+        text = printed(verdict("10:00:00", "before"), verdict("10:05:00", "typed-1"), ("10:00:00", "mind/decision", {"id": "d-1", "cause": "thought"}))
+        self.row(text, "a line that calls", "0.0", 2, 1, 1)
+        self.assertNotIn("line before", text)
+        self.assertIn("line typed-1", text)
+        # A line that was heard here is counted, though its verdict is the first of the record.
+        heard = [("10:00:00", "hearing/turn", {"line": "l-1", "state": state}) for state in ("speaking", "ended")]
+        self.row(printed(*heard, verdict("10:00:01", "l-1"), ("10:00:00", "mind/decision", {"id": "d-1", "cause": "thought"})), "a line that calls", "0.0", 1, 1, 0)
+
     def test_an_answer_that_nobody_heard_has_its_end(self):
         said = lambda when, name, **more: (when, "mind/decision", {"id": name, "cause": "line", "cause_id": "l", **more})
         text = printed(said("10:00:00", "d-1", said=True), said("10:00:20", "d-1", said=False, quiet="unsaid"), said("10:01:00", "d-2", said=True), said("10:02:00", "d-3", said=False, quiet="acted"))
