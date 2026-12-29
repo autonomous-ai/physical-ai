@@ -1,0 +1,30 @@
+67 answers; and 5 asks that Reviewer 1 counts and that answer nobody, 1 of them long
+long ones: by_kind 23, of them 18 as a long story; Reviewer 1 28
+
+| what a listener had, a late first sound apart | answers | by_kind: right | wrong | no case | Reviewer 1: whole | not whole |
+|---|---:|---:|---:|---:|---:|---:|
+| nothing | 57 | 42 | 4 | 11 | 49 | 8 |
+| stopped | 9 | 1 | 8 | 0 | 3 | 6 |
+| stuttered | 0 | 0 | 0 | 0 | 0 | 0 |
+| waited | 0 | 0 | 0 | 0 | 0 | 0 |
+| broke off | 1 | 0 | 1 | 0 | 1 | 0 |
+
+Each that differs, between the two or from what a listener had:
+| list | when | behind case | s | by_kind | Reviewer 1 | a listener | silences within, ms | between its parts | lines with words, without, played | ended |
+|---|---|---|---:|---|---|---|---|---|---|---|
+| t1229f-far | 18:34:43 | far-01 | 27.9 | you talk over it: right | a line of nobody's | nothing | 2939 | – | 1, 0, 0 | whole |
+| t1229f-far | 18:36:19 | far-03 | 30.6 | you talk over it: right | a line of nobody's | nothing | 2440 2149 | – | 1, 0, 0 | whole |
+| t1229f-far | 18:41:54 | far-10 | 22.6 | a long story: stood still for a sound without a word | whole | nothing | 330 | – | 0, 1, 1 | whole |
+| t1229f-far | 18:44:48 | far-15 | 20.9 | a long story: stood still for a sound without a word | whole | nothing | 359 | – | 0, 1, 1 | whole |
+| t1229f-far | 18:46:43 | far-17 | 5.8 | you talk over it: talked on over whoever spoke to it | whole | nothing | 2289 | – | 1, 0, 1 | user_interrupted |
+| t1229f-far | 18:49:16 | far-21 | 2.1 | a short answer: not said to its end | whole | broke off | – | – | 0, 0, 0 | user_interrupted |
+| t1229f-far | 18:54:04 | far-28 | 18.3 | you talk over it: right | a line of nobody's | nothing | 1980 | – | 1, 0, 0 | whole |
+| t1229f-pm-evening | 18:18:42 | 04-tomorrow | 2.6 | a short answer: right | a line of nobody's | nothing | – | – | 0, 0, 0 | whole |
+| t1229f-pm-evening | 18:24:19 | 12-shorter | 6.8 | you talk over it: talked on over whoever spoke to it | a line of nobody's | nothing | 509 | – | 1, 0, 0 | user_interrupted |
+| t1229f-pm-evening | 18:24:53 | 13-both | 9.2 | a short answer: a hole in its sound | whole | stopped | 470 | – | 0, 0, 0 | whole |
+| t1229f-pm-evening | 18:25:26 | 14-remind | 4.0 | a short answer: right | a line of nobody's | nothing | – | – | 0, 0, 0 | whole |
+| t1229f-pm-evening | 18:25:49 | 15-what | 7.9 | a short answer: a hole in its sound | whole | stopped | 570 | – | 0, 0, 0 | whole |
+| t1229f-pm-evening | 18:26:06 | 16-story-17-wait | 14.7 | you talk over it: right | a line of nobody's | stopped | 510 | – | 1, 1, 1 | user_interrupted |
+| t1229f-pm-evening | 18:27:35 | 19-enough | 2.2 | a short answer: right | a line of nobody's | nothing | – | – | 0, 0, 0 | whole |
+| t1229f-pm-evening | 18:31:08 | 27-see | 10.9 | a long story: a hole in its sound | whole | stopped | 1930 | – | 0, 0, 0 | whole |
+| t1229f-pm-evening | 18:32:48 | 32-thanks | 2.2 | a short answer: right | a line of nobody's | nothing | – | – | 0, 0, 0 | whole |

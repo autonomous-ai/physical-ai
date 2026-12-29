@@ -1,0 +1,55 @@
+before 07 -474 ms state warm/1
+before 07 -288 ms drawn warm/1
+before 07 -479 ms person warm/1
+before 07 -650 ms self warm/1 shown
+07 span 13933 ms
+07 +522 ms person warm/1
+07 +527 ms state warm/1
+07 +539 ms self warm/1 shown
+07 +724 ms drawn warm/1
+07 +1309 ms reached warm/2
+07 +1310 ms progress started
+07 +1354 ms drawn warm/2
+07 +1554 ms self warm/1 covered
+07 +5063 ms progress done
+07 +5070 ms progress started
+07 +5107 ms progress waits
+07 +5115 ms person orange/1
+07 +5121 ms state orange/1
+07 +5127 ms progress done changed warm/1 -> orange/1
+07 +5495 ms reached orange/2
+07 +5546 ms drawn orange/2
+07 +6250 ms self orange/1 covered
+07 +6573 ms progress done
+07 +7310 ms self warm/3 covered
+07 +10946 ms voice line
+07 +11329 ms reached warm/3
+07 +11330 ms progress started
+07 +11368 ms drawn warm/3
+07 +11934 ms self warm/3 shown
+08 span 10453 ms
+08 +67 ms self warm/3 shown
+08 +473 ms drawn warm/3
+08 +647 ms person orange/1
+08 +657 ms state orange/1
+08 +1335 ms reached warm/4
+08 +1336 ms progress started
+08 +1377 ms drawn warm/4
+08 +1601 ms self warm/3 covered
+08 +4178 ms progress done
+08 +4241 ms progress stopped
+08 +4243 ms person warm/1
+08 +4256 ms state warm/1
+08 +4258 ms progress done changed unknown -> warm/1
+08 +4607 ms drawn warm/3
+08 +4630 ms reached warm/2
+08 +4630 ms progress started
+08 +4671 ms drawn warm/2
+08 +4894 ms self warm/1 covered
+08 +5669 ms progress done
+08 +6792 ms voice line
+08 +6998 ms self warm/1 shown
+08 +7214 ms drawn warm/1
+08 +9059 ms progress started
+08 +9098 ms drawn warm/2
+08 +9404 ms self warm/1 covered

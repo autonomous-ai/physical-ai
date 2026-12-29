@@ -1,0 +1,9 @@
+**Whose sitting it is, by the lamp's own journal**
+
+| openings | went on | begun anew | of 100 |
+|---:|---:|---:|---:|
+| 634 | 506 | 128 | 20.2 |
+
+Beside it: nobody came 3, ended at once 19, handed on 0, with no empty chair before it 0, without its beginning 44, left open as the program ended 0, runs of the program 2
+
+- at most 1 in 10 begun anew, of at least 200: **missed**

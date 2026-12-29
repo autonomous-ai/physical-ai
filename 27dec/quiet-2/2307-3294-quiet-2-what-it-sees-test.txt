@@ -1,0 +1,28 @@
+| pictures with it | thoughts | the whole answer, ms, in the middle | nine in ten | within 2 s |
+|---|---:|---:|---:|---:|
+| all | 3 | 0 | 0 | 3 of 3 (100 of 100) |
+| 2 | 3 | 0 | 0 | 3 of 3 (100 of 100) |
+
+| the world has | it says somebody is there |
+|---|---:|
+| somebody there | 0 of 0 (0 of 100) |
+| nobody there | 2 of 3 (67 of 100) |
+| a face was in view under 10 s ago | 2 of 3 (67 of 100) |
+| an older picture too, and its words before: somebody | 2 of 3 (67 of 100) |
+| its own words before: somebody | 2 of 3 (67 of 100) |
+| nobody there: it is asked | 2 of 3 (67 of 100) |
+| nobody there: it is asked, in no talk | 2 of 3 (67 of 100) |
+| nobody there: it is asked, nothing heard in it | 2 of 3 (67 of 100) |
+| with it went: an older picture too | 2 of 3 (67 of 100) |
+
+**new: 2 of 3, 67 of 100** (whole thoughts, asked or not, against the last ten minutes; 0 more had too few words to be held against any)
+
+| its thoughts | the same as one in the last 10 min | as the one right before | as five or more | word for word |
+|---|---:|---:|---:|---:|
+| all | 1 of 3 (33 of 100) | 1 of 3 (33 of 100) | 0 of 3 (0 of 100) | 0 of 3 (0 of 100) |
+| it is asked what it wants, so 0.3 | 1 of 3 (33 of 100) | 1 of 3 (33 of 100) | 0 of 3 (0 of 100) | 0 of 3 (0 of 100) |
+| begun by the clock | 1 of 3 (33 of 100) | 1 of 3 (33 of 100) | 0 of 3 (0 of 100) | 0 of 3 (0 of 100) |
+| nothing else new | 1 of 3 (33 of 100) | 1 of 3 (33 of 100) | 0 of 3 (0 of 100) | 0 of 3 (0 of 100) |
+| its note says the same already | 1 of 2 (50 of 100) | 1 of 2 (50 of 100) | 0 of 2 (0 of 100) | 0 of 2 (0 of 100) |
+| its note says something else, or nothing | 0 of 1 (0 of 100) | 0 of 1 (0 of 100) | 0 of 1 (0 of 100) | 0 of 1 (0 of 100) |
+ok
