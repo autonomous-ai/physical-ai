@@ -2200,6 +2200,8 @@ pub struct Stream {
     let_go: usize,
     /// The newest change's id since the last whole step.
     cause_id: Option<String>,
+    /// What the newest change was of, by its event: the line, where somebody turned to it said one. Never a voice that only stirred it.
+    faced: Option<String>,
     /// Something has happened since the last step began that isn't only words to it ([`Fresh::to_look_at`]).
     to_look_at: bool,
     /// The day's record of what each step was given and answered, with the model's name.
@@ -2441,6 +2443,7 @@ impl Stream {
             let_go: 0,
             cause_id: None,
             to_look_at: false,
+            faced: None,
             record: None,
             withheld: None,
             carried_us: None,
@@ -4099,8 +4102,13 @@ impl Stream {
         let now = Who::of(&view.world);
         // A line that waits says nothing of what began the step: something fell while two others talked. And where something fell and
         // then they asked "what was that?", the words are the newest cause, and it looks all the same.
-        let by_a_line = (self.cause_id.as_ref()).is_some_and(|id| self.line_ids.contains(id));
-        by_a_line
+        // By its verdict too: the world tells a call without its line, often before the words, and then no change brings them (Stage).
+        // Alone, any line begins a step: whose it is, it doesn't know, and looks.
+        let to_it = |id: &String| {
+            self.faced.as_ref() == Some(id)
+                || (self.called.iter()).any(|(line, called)| line == id && called.open)
+        };
+        self.line_ids.iter().any(to_it)
             && !self.to_look_at
             && self.last_seeing.is_some()
             && (self.last_look.as_ref()).is_some_and(|(who, somebody)| {
@@ -4115,7 +4123,7 @@ impl Stream {
     /// at 0.4 s each (29 Dec, #13080; `qwen/its_own_head.py`). Here is more than in view: hands on the desk without a face, and who has
     /// just gone out, are shown as they move (Mirror PM and Quiet 2 there).
     fn to_show(&self, cause: Cause, view: &View) -> usize {
-        if cause == Cause::Change && self.goes_by_what_it_saw(view) {
+        if self.goes_by_what_it_saw(view) {
             return 0;
         }
         let anybody = view.sees_somebody() || !view.nobody_here;
@@ -5542,6 +5550,7 @@ impl Stream {
         let changed = fresh.changed();
         self.to_look_at |= fresh.to_look_at;
         if changed && fresh.cause_id.is_some() {
+            self.faced.clone_from(&fresh.cause_id);
             self.cause_id = fresh.cause_id;
         }
         let was_alone = self.alone || view.nobody_here;

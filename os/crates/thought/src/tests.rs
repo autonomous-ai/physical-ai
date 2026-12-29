@@ -13079,7 +13079,7 @@ async fn a_step_under_way_brings_no_picture_back() {
 /// they go on talking, and whoever has come since is looked at.
 #[tokio::test]
 async fn a_line_is_heard_by_what_it_saw_just_before_and_the_next_step_looks_again() {
-    let model = Scripted::new((0..6).map(|_| Turn::says(&[RECORD])).collect());
+    let model = Scripted::new((0..8).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
     let with = |tracks: &[u64]| {
         let people: Vec<serde_json::Value> = (tracks.iter())
@@ -13101,11 +13101,24 @@ async fn a_line_is_heard_by_what_it_saw_just_before_and_the_next_step_looks_agai
         }],
         ..lines
     };
+    // As the world and the verdict tell it: the call by itself, and the line known as said to it.
+    let to_it = |words: &str| Fresh {
+        called: vec![(
+            "line-3".into(),
+            pai_msgs::Called {
+                open: true,
+                why: Some(pai_msgs::CalledWhy::Name),
+            },
+        )],
+        ..heard(words)
+    };
     let steps = [
         (with(&[1]), Fresh::default()),
-        (with(&[1]), called("it was a long day")),
+        (with(&[1]), to_it("it was a long day")),
         (with(&[1]), called("and the train was late")),
         (with(&[1, 2]), called("hello you two")),
+        // Said turned to it: the event has the line.
+        (with(&[1, 2]), called("we are off to the lake")),
         (with(&[1, 2]), Fresh::default()),
     ];
     for (n, (view, lines)) in (1_u64..).zip(steps) {
@@ -13134,6 +13147,7 @@ async fn a_line_is_heard_by_what_it_saw_just_before_and_the_next_step_looks_agai
             .contains("No picture from your camera comes with this moment.\nWhat you saw before, ")
     );
     assert!(of("hello you two").1 > 0, "somebody new has come");
+    assert_eq!(of("we are off to the lake").1, 0, "said facing it");
     let blind: Vec<bool> = told.iter().map(|(_, pictures)| *pictures == 0).collect();
     assert!(!blind.windows(2).any(|two| two[0] && two[1]), "{blind:?}");
 }
@@ -13190,4 +13204,45 @@ async fn what_happens_beside_a_talk_is_looked_at() {
             (moments.into_iter()).find(|moment| moment.to_string().contains("a loud crash"));
         assert!(falls.unwrap().is_array(), "it looks: {falls:?}");
     }
+}
+
+/// Alone, a line begins a step whoever it is for. Nobody said it to the lamp as far as it knows, so it looks who is there.
+#[tokio::test]
+async fn a_voice_in_an_empty_room_is_looked_for() {
+    let model = Scripted::new((0..3).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let view = View {
+        nobody_here: true,
+        world: json!({"people_in_view": 0, "people": []}),
+        ..awake()
+    };
+    let voice = Fresh {
+        stirred: true,
+        stirred_id: Some("line-3".into()),
+        ..heard("where did I put it")
+    };
+    for (n, fresh) in (1_u64..).zip([Fresh::default(), voice]) {
+        let now_us = n * 4_000_000;
+        let frame = Frame {
+            at_us: now_us - 100_000,
+            jpeg: vec![1],
+            changed_pct: None,
+            large: None,
+            pose: None,
+        };
+        let fresh = Fresh {
+            frames: vec![frame],
+            ..fresh
+        };
+        stream.poll(now_us, &view, fresh);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        stream.poll(now_us + 1_000, &view, Fresh::default());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let asked = model.asked();
+    let contents = asked
+        .iter()
+        .map(|ask| &ask.messages.last().unwrap()["content"]);
+    let voice = (contents.into_iter()).find(|one| one.to_string().contains("where did I put it"));
+    assert!(voice.unwrap().is_array(), "it looks: {voice:?}");
 }
