@@ -1,0 +1,93 @@
+the script's own test: green
+# the 28th
+68 answers to a line. **31 waited behind another line**: 0.8 s in the middle, 2.9 at nine in ten, 47.9 together
+3 ended while they waited: the other line was for the lamp 2, for others 1, never judged 0 · expired 2 · user_interrupted 1
+
+| what came of the other line just before it began | answers | waited, middle |
+|---|---:|---:|
+| nothing of it | 19 | 0.7 |
+| it is judged | 4 | 1.3 |
+| it is said to others | 3 | 2.8 |
+| it is over | 3 | 0.9 |
+| it leaves the answer alone | 1 | 2.1 |
+| it was there already | 1 | 0.5 |
+
+| asked as soon as that line had … words read | they were read before it began | could have gone sooner, middle | together |
+|---|---:|---:|---:|
+| 1 | 5 of 31 | 1.3 | 9.0 |
+| 2 | 2 of 31 | 1.3 | 2.3 |
+| 3 | 2 of 31 | 1.3 | 2.3 |
+| 5 | 2 of 31 | 1.3 | 2.0 |
+
+the line it waited for was for the lamp in the end: **3 of 31**, and 0 were never judged
+
+| waited | words read of the other line by then | could have gone sooner, 3 words | for the lamp | let go by |
+|---:|---:|---:|---|---|
+| 7.9 | 0 | – | no | nothing of it |
+| 7.9 | 1 | – | no | it is said to others |
+| 3.3 | 0 | – | yes | nothing of it |
+| 2.9 | 0 | – | no | it is over |
+| 2.8 | 1 | – | yes | it is said to others |
+| 2.3 | 5 | 1.0 | no | it is judged |
+| 2.1 | 9 | 1.3 | yes | it leaves the answer alone |
+| 1.4 | 0 | – | no | nothing of it |
+| 1.3 | 0 | – | no | it is judged |
+| 1.3 | 0 | – | no | nothing of it |
+| 1.2 | 0 | – | no | nothing of it |
+| 1.2 | 1 | – | no | it is said to others |
+| 1.2 | 0 | – | no | nothing of it |
+| 0.9 | 0 | – | no | it is over |
+| 0.9 | 0 | – | no | nothing of it |
+| 0.8 | 0 | – | no | nothing of it |
+| 0.7 | 0 | – | no | nothing of it |
+| 0.7 | 0 | – | no | nothing of it |
+| 0.7 | 0 | – | no | it is judged |
+| 0.7 | 0 | – | no | it is over |
+| 0.7 | 0 | – | no | nothing of it |
+| 0.6 | 0 | – | no | nothing of it |
+| 0.6 | 0 | – | no | nothing of it |
+| 0.6 | 0 | – | no | nothing of it |
+| 0.6 | 0 | – | no | nothing of it |
+| 0.5 | 0 | – | no | nothing of it |
+| 0.5 | 0 | – | no | it was there already |
+| 0.5 | 0 | – | no | nothing of it |
+| 0.5 | 0 | – | no | nothing of it |
+| 0.5 | 0 | – | no | it is judged |
+
+by the bars set before: **the words come too late as well, nothing is built**
+
+# today
+20 answers to a line. **10 waited behind another line**: 1.4 s in the middle, 6.3 at nine in ten, 20.5 together
+0 ended while they waited: the other line was for the lamp 0, for others 0, never judged 0
+
+| what came of the other line just before it began | answers | waited, middle |
+|---|---:|---:|
+| it is said to others | 3 | 2.5 |
+| nothing of it | 3 | 1.4 |
+| it is judged | 2 | 6.3 |
+| it was there already | 1 | 0.6 |
+| it is over | 1 | 0.8 |
+
+| asked as soon as that line had … words read | they were read before it began | could have gone sooner, middle | together |
+|---|---:|---:|---:|
+| 1 | 4 of 10 | 3.0 | 8.9 |
+| 2 | 2 of 10 | 5.0 | 8.0 |
+| 3 | 1 of 10 | 3.0 | 3.0 |
+| 5 | 1 of 10 | 3.0 | 3.0 |
+
+the line it waited for was for the lamp in the end: **1 of 10**, and 0 were never judged
+
+| waited | words read of the other line by then | could have gone sooner, 3 words | for the lamp | let go by |
+|---:|---:|---:|---|---|
+| 6.3 | 2 | – | no | it is judged |
+| 4.2 | 7 | 3.0 | no | it is said to others |
+| 2.5 | 1 | – | no | it is said to others |
+| 2.2 | 0 | – | no | nothing of it |
+| 1.4 | 1 | – | yes | it is said to others |
+| 1.4 | 0 | – | no | nothing of it |
+| 0.8 | 0 | – | no | it is over |
+| 0.7 | 0 | – | no | nothing of it |
+| 0.6 | 0 | – | no | it was there already |
+| 0.4 | 0 | – | no | it is judged |
+
+by the bars set before: **the words come too late as well, nothing is built**
