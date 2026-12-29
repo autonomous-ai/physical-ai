@@ -126,6 +126,7 @@ def main():
     if not files:
         sys.exit("no file")
     begin, end = (int(datetime.datetime.fromisoformat(f"{given.day}T{time}").replace(tzinfo=restless.ZONE).timestamp() * 1000) for time in (given.begin, given.to))
+    end += 86_400_000 * (end < begin)     # past midnight
     rows = sorted((row for file in files for row in restless.rows(file) if begin <= row[0] < end), key=lambda row: row[0])
     show([told(run) for run in where_it_looked.runs_of(rows)], names())
 

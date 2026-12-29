@@ -366,6 +366,7 @@ def main():
         sys.exit("no file")
     ms = lambda time: int(datetime.datetime.fromisoformat(f"{given.day}T{time}").replace(tzinfo=restless.ZONE).timestamp() * 1000)
     begin, end = ms(given.begin), ms(given.to)
+    end += 86_400_000 * (end < begin)     # past midnight
     # A move that began before them is still whose it is.
     found = sorted((row for file in files for row in restless.rows(file) if begin - 60_000 <= row[0] < end and (row[0] >= begin or row[1] != JOINTS)), key=lambda row: row[0])
     found = list(restless.by_start(found))

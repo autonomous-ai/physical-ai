@@ -202,6 +202,7 @@ def main():
     restless.TOPICS = ("act/request", "act/progress", FACES, LINE, VERDICT, FOCUS, how_big.JOINTS, how_big.GAZE)
     files = [os.path.join(one, name) for one in given.files if os.path.isdir(one) for name in sorted(os.listdir(one)) if ".jsonl" in name] + [one for one in given.files if os.path.isfile(one)]
     begin, end = (int(datetime.datetime.fromisoformat(f"{given.day}T{time}").replace(tzinfo=restless.ZONE).timestamp() * 1000) for time in (given.begin, given.to))
+    end += 86_400_000 * (end < begin)     # past midnight
     show(*count_all(sorted((row for file in files for row in restless.rows(file) if begin <= row[0] < end), key=lambda row: row[0])))
 
 
