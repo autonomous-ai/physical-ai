@@ -1102,3 +1102,88 @@ impl Drop for Stops<'_> {
         self.0.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
+
+/// After a power cut the lamp is up before its network is: the chat at start gets no answer, and the journal says so. The first step that gets
+/// one takes it back, once, as the check that reads the newest such line would hold it for one that needs a restart (E26 on #13122, 29 Dec).
+#[test]
+fn a_model_it_couldnt_reach_at_start_is_said_to_answer_with_the_first_step() {
+    let root = root("tha");
+    let bus = Bus::new(root.path()).unwrap();
+    let files = tempfile::tempdir().unwrap();
+    let script = pai_model_standin::Script::parse(
+        &serde_json::json!({
+            "turns": [
+                {"when": "say ok", "again": true, "status": 503},
+                {"again": true, "first_ms": 10, "every_ms": 1, "say": RECORD}
+            ]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let standin = pai_model_standin::Standin::start(script).unwrap();
+    let key = files.path().join("key");
+    private(&key, standin.token());
+    let settings = files.path().join("second.json");
+    private(
+        &settings,
+        &serde_json::json!({
+            "llm_base_url": standin.base_url(),
+            "llm_model": "the-voices-own",
+            "llm_credential_file": key,
+        })
+        .to_string(),
+    );
+    let models = files.path().join("models");
+    private(&models, "pai-thought qwen/qwen4-35b-a3b\n");
+    let mut steps = bus
+        .subscribe_typed(ThoughtStep::TOPIC, "test", ThoughtStep::TYPE)
+        .unwrap();
+    let mut world = bus
+        .publisher_declared(
+            WorldState::TOPIC,
+            &WorldState::declaration(),
+            WorldState::SOURCE,
+        )
+        .unwrap();
+    let stop_world = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let saying = {
+        let stop = std::sync::Arc::clone(&stop_world);
+        thread::spawn(move || {
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                let state = serde_json::json!({"people_in_view": 1});
+                let _ = world.publish_json(monotonic_us(), &state);
+                thread::sleep(Duration::from_millis(200));
+            }
+        })
+    };
+    let mut program = Running::new(
+        Command::new(env!("CARGO_BIN_EXE_pai-thought"))
+            .env_clear()
+            .arg("--bus-root")
+            .arg(root.path())
+            .arg("--second-config")
+            .arg(&settings)
+            .arg("--models")
+            .arg(&models)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    for _ in 0..3 {
+        next_step(&mut steps, &mut program);
+    }
+    stop_world.store(true, std::sync::atomic::Ordering::Relaxed);
+    saying.join().unwrap();
+    let _ = program.0.kill();
+    let stderr = program.stderr();
+    let said = Vec::from_iter(
+        stderr
+            .lines()
+            .filter(|line| line.starts_with("pai-thought: its model ")),
+    );
+    assert_eq!(said.len(), 2, "{stderr}");
+    assert!(said[0].starts_with("pai-thought: its model can't be reached: "));
+    assert_eq!(said[1], "pai-thought: its model answers by now");
+}

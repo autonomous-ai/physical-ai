@@ -51,7 +51,8 @@ same scene gave nearly the same thought, 62 new ones in 100 steps against 98, wi
 to do keeps 0.3: warmer it wished 22 moves an hour in the room, not 16. So does every question beside it, whether something has
 happened, where a thing is, what was. **At start** the stream asks the route a one-line chat ("Say ok."), so a route
 or a field the service refuses shows in the journal before any step: "its model answers (HTTP
-200): a chat in N ms", or "its model can't be reached: " and why. **A refusal says why:** a
+200): a chat in N ms", or "its model can't be reached: " and why. After a power cut the lamp is up before its network is: the first step that gets an
+answer then says "its model answers by now", which the arm's check reads as the newest word on it. **A refusal says why:** a
 status the service gives is journaled with the service's reason, its error's `type`, `code`,
 `param` and `message` (printable, 300 bytes at most), never the request's words. (Until 23 Dec the
 start asked only `GET .../models`, and every step went to the voice's DeepSeek route with the
@@ -621,7 +622,7 @@ nothing said of it, it wished it again in 27 of 30 steps; told so, in none, nor 
 idea, and answer nobody.
 
 The journal says `pai-thought: its model answers (HTTP 200): a chat in <ms> ms` or `pai-thought:
-its model can't be reached: why` at start. Then it gives one line per step:
+its model can't be reached: why` at start, and after the second `pai-thought: its model answers by now` with the first answer. Then it gives one line per step:
 - `pai-thought: step <id>: <cause>, <n> actions, <ms> ms` when the step is published;
 - `refused: why` when the answer was no record;
 - `failed: why` when the call failed, a refusal with the service's reason (`failed: status 400:
