@@ -11,13 +11,17 @@ Prints numbers alone, never a word. What a thought is, and when two are the same
 |---|---|
 | *it stays with a thing* | had it attended to the same **before** both, as each step began? Lost in thought, `nothing`, is no thing and stands apart |
 | *it copies* | do the notes it was sent hold that thought, six of ten of its words? Its own records are never sent back |
-| *the same goes in* | was the same "What you saw" sent with both? |
+| *the same goes in* | was the same "What you saw" sent with both, by the measure of two thoughts? *To the letter it was so in 0.3 of 100 by chance, as it is written anew each time: that could show nothing* |
 
 *A stock of its own* is asked otherwise: is a thought as often the same as one of ten minutes that lie **half an hour earlier**? Both windows are cut to as many thoughts. As many there as near by: it has a stock, and neither the room nor a pause brings it. Hardly any: something in those ten minutes does.
 **Set before the run,** over fifty repeats and more: a stock if there are at least three quarters as many far as near. Else one of the three, if it holds for at least half of the repeats and one and a half times as often as chance, the one furthest above chance.
 None: **we don't know yet.**
+**Its own, or the room's?** (Reviewer 5, 8196546602.) Print 3439 had 15 of 100 the same as one half an hour earlier, 23 near by. Half an hour later it's still the same desk. So the same is asked of ten minutes that lie **two hours** back. Set before that run: at least 12 of 100 there, and it's a stock; under 8, it's the room; between them, neither. It wants four hours and more.
 *It can't say* whether the room had changed: the pictures aren't kept, only what it wrote of them."""
+import bisect
 import collections
+import contextlib
+import io
 import json
 import pathlib
 import random
@@ -28,7 +32,7 @@ import tempfile
 import what_it_sees as sees
 from what_it_sees import with_me
 
-BACK, AGAINST, FAR = (5, 20, 60), (10, 30, 100, None), 30 * 60_000
+BACK, AGAINST, FAR, FARTHER = (5, 20, 60), (10, 30, 100, None), 30 * 60_000, 120 * 60_000
 STAYS, COPIES, SAME_IN, STOCK, UNKNOWN = "it stays with a thing", "it copies", "the same goes in", "a stock of its own", "we don't know yet"
 CAUSES = (STAYS, COPIES, SAME_IN)
 Thought = collections.namedtuple("Thought", "at words plain before notes saw")
@@ -56,7 +60,7 @@ def thoughts(folder, since, until):
         elif what == "asked" and row["facts"].get("round") == 1 and row["facts"].get("cause") in ("clock", "change"):
             sent = "\n".join(with_me.told(one.get("content"), parts) or "" for one in with_me.of(row, "words", "messages") or [])
             notes = re.findall(r'Your notes from your last step: "([^"\n]*)"', sent)
-            asked[name] = row["at_ms"], held, sees.bag(notes[-1]) if notes else frozenset(), frozenset(plain(one) for one in re.findall(r'^What you saw [^"\n]*: "([^"\n]*)"', sent, re.M))
+            asked[name] = row["at_ms"], held, sees.bag(notes[-1]) if notes else frozenset(), frozenset(sees.bag(one) for one in re.findall(r'^What you saw [^"\n]*: "([^"\n]*)"', sent, re.M))
         elif what == "answered" and name in asked:
             at, before, notes, saw = asked.pop(name)
             text = with_me.of(row, "words", "text") or ""
@@ -73,11 +77,12 @@ def holds(cause, one, past):
         return isinstance(one.before, tuple) and one.before == past.before
     if cause == COPIES:
         return len(past.words & one.notes) >= 0.6 * len(past.words)
-    return bool(one.saw & past.saw)
+    return any(sees.alike(now, then) for now in one.saw for then in past.saw)
 
 
 def count(found):
     """The repeats: [(how many thoughts back the twin is, {cause: (does it hold, by chance)}, both lost in thought, thoughts in the window)]; and the rest that `tell` prints."""
+    times = []
     past, repeats, of, against, far, start = [], [], 0, collections.Counter(), collections.Counter(), 0
     for one in found:
         if len(one.words) < 2:
@@ -92,14 +97,16 @@ def count(found):
         if same:
             twin = late[-same[0]]
             repeats.append((same[0], {cause: (holds(cause, one, twin), sum(holds(cause, one, before) for before in late) / len(late)) for cause in CAUSES}, one.before == twin.before == "nothing", len(late)))
-        if past and one.at - past[0].at >= FAR + sees.TEN_MIN:
-            there = [before for before in past if FAR <= one.at - before.at <= FAR + sees.TEN_MIN]
-            many = min(len(there), len(late))
-            if many >= 20:
-                far["of"] += 1
-                far["near"] += any(sees.alike(one.words, before.words) for before in late[-many:])
-                far["far"] += any(sees.alike(one.words, before.words) for before in there[-many:])
+        for back in (FAR, FARTHER):
+            if past and one.at - past[0].at >= back + sees.TEN_MIN:
+                there = past[bisect.bisect_left(times, one.at - back - sees.TEN_MIN):bisect.bisect_right(times, one.at - back)]
+                many = min(len(there), len(late))
+                if many >= 20:
+                    far[back, "of"] += 1
+                    far[back, "near"] += any(sees.alike(one.words, before.words) for before in late[-many:])
+                    far[back, "far"] += any(sees.alike(one.words, before.words) for before in there[-many:])
         past.append(one)
+        times.append(one.at)
     return repeats, of, against, far
 
 
@@ -124,10 +131,17 @@ def tell(repeats, of, against, far):
     print(f"\nIn the middle there were {sorted(row[3] for row in repeats)[n // 2]} thoughts in those ten minutes.\n\n| held against the last | the same | new, of 100 |\n|---|---:|---:|")
     for most in AGAINST:
         print(f"| {most or 'ten minutes'} | {against[most]} of {of} | {100 * (of - against[most]) / of:.0f} |")
-    print(f"\nOf {far['of']} thoughts with ten minutes half an hour earlier to be held against, as many of them as near by: the same as one near by {far['near']}, the same as one half an hour earlier {far['far']}")
-    stock = far["near"] >= 20 and far["far"] >= 0.75 * far["near"]
+    print("\n| held against as many thoughts of ten minutes that lie | thoughts | the same as one there | as one near by |\n|---|---:|---:|---:|")
+    for back, name in ((FAR, "half an hour back"), (FARTHER, "two hours back")):
+        many = far[back, "of"]
+        if many:
+            print(f"| {name} | {many} | {far[back, 'far']}, {100 * far[back, 'far'] / many:.0f} of 100 | {far[back, 'near']}, {100 * far[back, 'near'] / many:.0f} of 100 |")
+    if far[FARTHER, "of"] >= 200:
+        share = 100 * far[FARTHER, "far"] / far[FARTHER, "of"]
+        print(f"\n- two hours back: **{'a stock of its own' if share >= 12 else 'the room' if share < 8 else 'neither'}**")
+    stock = far[FAR, "near"] >= 20 and far[FAR, "far"] >= 0.75 * far[FAR, "near"]
     lead = STOCK if stock else max(leads)[2] if leads else UNKNOWN
-    if far["near"] < 20:
+    if far[FAR, "near"] < 20:
         print("*Too few for the stock.*")
     print("\n- " + ("fewer than fifty: too few to say" if n < 50 else f"**{lead}**"))
     return None if n < 50 else lead
@@ -162,6 +176,13 @@ def test():
     # It stays with a thing for four minutes, and has the same thoughts of it.
     stays = [(new(n // 48 * 100 + n % 12, "c") if n % 3 == 0 else new(n), f"thing, {word(n // 48)}cup.", "nothing", new(n, "s")) for n in many]
     assert tell(*day(stays)) == STAYS
+    # Two hours back: favourites are there all day; what one thinks of a desk goes with the desk, which another takes the place of each hour.
+    long, picks = range(1_800), random.Random(8).choices(range(40), k=1_800)
+    for lamp, says in ((lambda n: new(picks[n], "f"), "- two hours back: **a stock"), (lambda n: new(n // 720 * 100 + picks[n], "f"), "- two hours back: **the room")):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            tell(*day([(lamp(n) if n % 4 == 0 else new(n), "still", "nothing", new(n, "s")) for n in long]))
+        assert says in out.getvalue(), out.getvalue()
     # The same come back in ten minutes and nothing of this brings them; and lost in thought is no thing.
     none = [(new(n - 40) if n % 3 == 0 and n > 40 else new(n), "Nothing.", "nothing", new(n, "s")) for n in many]
     assert tell(*day(none)) == UNKNOWN
