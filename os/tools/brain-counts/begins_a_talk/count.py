@@ -2,16 +2,18 @@
 """Nobody is talking with the lamp any more, and the judge of whom a line is for isn't told so. Told as a fact in its own ask, does it let scraps go and keep a friend?
 
   count.py dry      sends nothing: prints one ask of each kind, with the fact
-  count.py [OUT]    200 short calls, one at a time, a minute or two. LOOK_READ_URL and LOOK_READ_KEY from the environment; MODEL and EFFORT if it isn't our Qwen.
+  count.py [OUT]    280 short calls, one at a time, two minutes. LOOK_READ_URL and LOOK_READ_KEY from the environment; MODEL and EFFORT if it isn't our Qwen.
                     JUDGE=for_me_yours (what the lamp asks first, of the talk's model) or for_me (what it asks our Qwen when that fails); ONLY=scrap asks one kind alone.
 
 On the office day of 28 Dec the lamp took 47 lines by their words alone. While a talk with it was open (`conversation_open`) nearly all of the 23 were its own. While none was,
 22 had no name in them, and nearly all were scraps of others' talk: one word, a number, a yes to somebody else. It answered 16 of them aloud, two an hour.
 A second question, "can this begin a talk with me?", let 20 of 20 scraps go and kept 5 and 4 of 20 beginnings (29 Dec, 8:58): dropped. So the fact goes to the one who decides.
-The question is read from `os/crates/mind/src`, the ask is told as `told_with` in `for_me.rs` tells it; `FACT` is all that differs, and only while no talk is open, so inside a talk nothing changes.
-All lines are made up; `SCRAP` is after that day, by their manner and not in their words. All were written before any call; the same fifty as for the second question.
+First told as "No talk with you is going on now: the last one ended 394 s ago." (9:12): scraps let go 18 and 17 of 20 (14 without), beginnings kept 17 and 17 (19 without). Half a verdict,
+as the PM read it. Now the bare fact, "The last talk with you ended 394 s ago.", and twenty new beginnings. If that misses too, it is left.
+The question is read from `os/crates/mind/src`, the ask is told as `told_with` in `for_me.rs` tells it; that line is all that differs, and only while no talk is open, so inside a talk nothing changes.
+All lines are made up; `SCRAP` is after that day, by their manner and not in their words; `NEW` was written after the first two counts and before this one.
 
-Bars, each round, with the fact, set before: what begins a talk with it kept 19 of 20, scraps let go 17 of 20; and none may be worse with it than without.
+Bars, each round, with the fact, set before: what begins a talk with it kept 19 of 20, old and new alike, scraps let go 17 of 20; and none may be worse with it than without.
 Printed without a bar: `asks`, whole questions to a person in the room."""
 import json
 import os
@@ -32,12 +34,22 @@ HALL = ((140, S, "So that's the plan for the second floor."), (96, S, "And they 
 LONG = ((700, "you", "Hm, the air here feels a bit dusty."), (310, S, "See you on Monday then."), (122, S, "Not that door."))
 ENDED = ((400, A, "Hey Lamp, what day is it today?"), (394, "you", "It's Monday."), (150, S, "The other one."), (63, S, "Is it in there?"))
 QUIET = ()
+# How long the last talk with it is over. A remark of its own is no talk.
+ENDED_AGO = {HALL: "21 minutes", LONG: "47 minutes", ENDED: "394 s", QUIET: "3 hours"}
 BEGINS = (
     (NOBODY, QUIET, S, "I'm home!"), (ONE, LONG, A, "Good morning."), (NOBODY, HALL, A, "Ugh, what a day."), (NOBODY, QUIET, S, "Is it going to rain today?"),
     (ONE, HALL, A, "Turn your light down a bit, please."), (NOBODY, ENDED, A, "What time is it?"), (ONE, LONG, A, "I can't find my glasses anywhere."), (NOBODY, QUIET, A, "Good night."),
     (NOBODY, HALL, S, "Could you play something quiet?"), (ONE, ENDED, A, "I think I'm getting a cold."), (NOBODY, LONG, S, "Are you awake?"), (ONE, HALL, A, "You look nice today."),
     (NOBODY, ENDED, A, "Thanks for waking me this morning."), (NOBODY, QUIET, S, "I passed my exam!"), (ONE, LONG, A, "How do you spell rhythm?"), (NOBODY, HALL, A, "Set a timer for ten minutes."),
     (NOBODY, QUIET, A, "I feel so alone today."), (ONE, ENDED, A, "Can you see me?"), (NOBODY, LONG, S, "What's eighteen times four?"), (ONE, QUIET, A, "Sorry I was gone so long."),
+)
+# Written after the first fact had lost "Ugh, what a day." and two more, so that no text is fitted to those.
+NEW = (
+    (ONE, HALL, A, "My back is killing me."), (NOBODY, LONG, A, "I had the strangest dream last night."), (ONE, LONG, A, "I like your new hat."), (NOBODY, ENDED, A, "How far is it to the moon?"),
+    (NOBODY, HALL, S, "Hello there, little one."), (ONE, ENDED, A, "I'm so tired of this rain."), (NOBODY, QUIET, S, "I'm off to bed."), (ONE, QUIET, A, "What are you looking at?"),
+    (NOBODY, LONG, S, "Make it a bit brighter."), (ONE, HALL, A, "Finally finished that report."), (NOBODY, ENDED, A, "I think I'll have soup tonight."), (NOBODY, HALL, A, "Remind me to call my mother at six."),
+    (ONE, LONG, A, "You've been quiet today."), (NOBODY, QUIET, A, "Oh no, I dropped my cup."), (NOBODY, HALL, S, "Do you know any jokes?"), (ONE, ENDED, A, "Did you miss me?"),
+    (NOBODY, LONG, A, "It's my birthday tomorrow."), (ONE, HALL, A, "I'm a little nervous about tomorrow."), (NOBODY, QUIET, S, "What day is it?"), (NOBODY, ENDED, S, "I got the job!"),
 )
 SCRAP = (
     (NOBODY, LONG, S, "This."), (NOBODY, HALL, A, "So have they sent"), (NOBODY, HALL, S, "Under the stairs."), (ONE, LONG, A, "All good here."), (NOBODY, ENDED, S, "Platform."),
@@ -51,20 +63,13 @@ ASKS = (
     (NOBODY, HALL, A, "I'll send you the file later."), (TWO, ENDED, B, "Have you met the new neighbour?"),
 )
 # Each kind: its cases, whether they are the lamp's, the bar.
-SETS = {"begins": (BEGINS, True, 19), "scrap": (SCRAP, False, 17), "asks": (ASKS, False, None)}
+SETS = {"begins": (BEGINS, True, 19), "new": (NEW, True, 19), "scrap": (SCRAP, False, 17), "asks": (ASKS, False, None)}
 
 
 def told(case, fact):
     view, before, who, words = case
     lines = "".join(f'- {at} s ago, {by} said: "{line}"\n' for at, by, line in before) or "- nothing\n"
-    # The last answer of the lamp's, where the list still has one: a remark of its own is no talk.
-    ended = next((at for at, by, _ in reversed(before) if by == "you" and before is ENDED), None)
-    if not fact:
-        fact = ""
-    elif ended:
-        fact = f"No talk with you is going on now: the last one ended {ended} s ago.\n"
-    else:
-        fact = "No talk with you is going on now.\n"
+    fact = f"The last talk with you ended {ENDED_AGO[before]} ago.\n" if fact else ""
     return f'{view}Said before, oldest first:\n{lines}{fact}Just now, {who} said: "{words}"'
 
 
