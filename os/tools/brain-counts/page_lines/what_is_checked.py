@@ -21,7 +21,7 @@ import sys
 import page_lines
 
 CHECKED = {"people_in_view", "facing_lamp", "seen", "touch"}        # by `page_lines.in_the_picture`
-IN_PART = {"heard": "only how long ago somebody spoke", "air": "only two of its values"}
+IN_PART = {"here": "only that nobody is", "heard": "only how long ago somebody spoke", "air": "only two of its values"}
 YES, NO, OWN = "checked", "not checked", "no fact about the room"
 KINDS = [
     (r"It is \d|It is \w+ night|It is .* on \w+day", "the time", YES),
@@ -44,8 +44,9 @@ KINDS = [
     (r"The last words here, ", "that its voice spoke for a timer or a skill", NO),
     (r"You have sat the same way for", "for how long it has sat the same way", YES),
     (r"A hand is pushing your body", "that a hand pushes it", NO),
-    (r"Somebody last touched you|The hand on your head|A hand is on your head|Somebody is patting|No hand is on|You can't tell now whether a hand", "a hand on it, and when", NO),
-    (r"Before your eyes |Your eyes: on ", "what its eyes are on, for how long", NO),
+    (r"Somebody last touched you", "how long ago it was touched", YES),
+    (r"The hand on your head|A hand is on your head|Somebody is patting|No hand is on|You can't tell now whether a hand", "a hand on it, and when", NO),
+    (r"Before your eyes ", "what is before its eyes, for how long", NO),
     (r"You last saw them|You have not seen them|You saw them ", "what they were last seen doing", NO),
     (r"Of how they sat|In the last .* they sat well", "how they sat", NO),
     (r"Whoever sat at the desk stood up", "where somebody went", NO),
@@ -65,14 +66,14 @@ KINDS = [
     (r"Events since the last moment", "what happened just now", NO),
     (r"Heard since the last moment|A line you were told before", "what was heard just now", NO),
     (r"What has happened", "what has happened, and how long ago", NO),
-    (r"Nothing new since your last|Nothing heard or happened since", "that nothing is new", NO),
+    (r"Nothing new since your last|Nothing heard or happened since", "that nothing is new since its last thought, and when that was", "only when that was"),
     (r"(?:Your camera's |Two |\d+ )(?:newest |last )?(?:\d+ )?pictures? ?(?:is|are|from)|No picture from your camera comes", "which pictures come with it", NO),
-    (r"The last you know they said to you|What you saw |What you have done lately|Notes you asked|Moments you chose|You keep this |You have not yet |You are new here|Your voice keeps the rest|Wish \d|What you asked", "what it saw, did, wished or keeps, by itself", OWN),
+    (r"Your eyes: on |The last you know they said to you|What you saw |What you have done lately|Notes you asked|Moments you chose|You keep this |You have not yet |You are new here|Your voice keeps the rest|Wish \d|What you asked", "what it saw, did, wished or keeps, by itself", OWN),
     (r"A new moment|You have weighed|Something is new since|For a named task|Anything else you see|They asked you to wake|You haven't heard anyone speak since|In all that time|- talk: wake_again|This once write|\(\d+ more since", "how to answer", OWN),
 ]
 KINDS = [(re.compile(start), name, state) for start, name, state in KINDS]
 PICTURE = {"people_in_view", "facing_lamp", "conversation_open", "someone_talking", "talking_to", "known_in_view", "room", "mood", "air", "air_unavailable", "here", "watching_s", "seen", "people",
-           "focus", "heard", "news", "touch", "tasks_running", "privacy", "muted", "quiet_hours", "window_left_ms"}
+           "focus", "heard", "news", "touch", "tasks_running", "privacy", "muted", "quiet_hours", "window_left_ms", "country"}
 
 
 def kinds(page):

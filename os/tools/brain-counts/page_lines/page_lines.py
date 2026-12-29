@@ -36,7 +36,7 @@ import argparse, base64, bisect, collections, datetime, functools, gzip, json, m
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TOPICS = ("humans/faces/tracked", "call/verdict", "hearing/line", "hearing/turn", "speaker/played", "voice/saying", "body/posture", "light/drawn", "light/show", "gate/senses", "ears/level",
-          "thought/step", "controls/touch", "voice/state", "tasks/progress", "attention/focus", "body/now", "expression/state", "ears/classes", "diagnostics", "robot/health", "body/joint_states", "voice/line", "act/progress", "room/presence", "air/state")
+          "thought/step", "controls/touch", "voice/state", "tasks/progress", "attention/focus", "body/now", "expression/state", "ears/classes", "diagnostics", "robot/health", "body/joint_states", "voice/line", "act/progress", "room/presence", "air/state", "humans/bodies/tracked")
 WORLD = "world/state"        # only with `--world`: whole it is 0.7 GB an hour
 # Each part by the name the page has for it, and what it says all the while it works.
 PART = {"body": "body/posture", "voice": "voice/state", "ears": "ears/level", "eyes": "humans/faces/tracked", "gate": "gate/senses", "tasks": "tasks/progress", "attention": "attention/focus",
@@ -47,6 +47,15 @@ NEAR_MS, HERE_MS, HOLE_MS = 1_500, 100_000, 180_000
 GAP_MS = 10_000
 TURNED = 0.1        # 6 degrees within a second: what somebody in the room sees move. How it breathes is under it.
 LONG = r"(\d+) (s|min|h)(?: (\d+) min)?"
+
+
+def shows_somebody(body):
+    """As `Body::shows_somebody` of `pai-msgs` has it: both shoulders sure enough, and far enough apart."""
+    points = body.get("keypoints") or []
+    if len(points) < 7:
+        return False
+    left, right = points[5], points[6]
+    return min(left.get("score") or 0, right.get("score") or 0) >= 0.3 and abs((left.get("x") or 0) - (right.get("x") or 0)) >= 0.15
 
 
 def turned_to_it(face):
@@ -202,6 +211,8 @@ class Bus:
             return body.get("co2_ppm"), body.get("pm2_5")
         if topic == "room/presence":
             return body.get("someone") is True
+        if topic == "humans/bodies/tracked":        # whether one is sure enough to hold somebody there, never its points
+            return any(map(shows_somebody, body.get("bodies") or []))
         if topic == "voice/state":
             return " ".join([str(body.get("state")), *(name for name in ("remark", "holds") if body.get(name))])
         if topic == WORLD:        # never the truth of a line: only which of its own facts a wrong one stood on
@@ -238,6 +249,7 @@ class Bus:
         held = [at for at, someone in zip(self.at["room/presence"], self.what["room/presence"]) if someone]
         self.plain_signs = sorted(self.faces + self.to_it + self.at["controls/touch"])
         self.signs = sorted(self.plain_signs + held)
+        self.bodies = [at for at, sure in zip(self.at["humans/bodies/tracked"], self.what["humans/bodies/tracked"]) if sure]
         self.sign_holes, self.face_holes = wide(self.signs), wide(self.faces)
         self.speaking = [at for at, state in zip(self.at["hearing/turn"], self.what["hearing/turn"]) if state in ("speaking", "resumed", "goes_on")]
         self.words = [at for at, words in zip(self.at["hearing/line"], self.what["hearing/line"]) if words]
@@ -345,6 +357,27 @@ def fits(age, low, high):
     return low - slack <= age <= high + slack
 
 
+def alone_there(bus, at):
+    """Nobody's face, word or hand for over 100 s, and the page has somebody there. A body it still sees may be theirs with their face down, or a coat on the chair: said, not decided."""
+    body = last(bus.bodies, at)
+    return "no face, no word to it and no hand for over 100 s" + ("" if not bus.at["humans/bodies/tracked"] else ", but a body in view" if body is not None and at - body <= 20_000 else ", nor a body")
+
+
+def who_was_there(mine, bus, shift):
+    """Each stretch of pages with somebody there and no face, word or hand: its clock, and how long ago each sign of anybody was at its first and at its last page. Times alone."""
+    runs = []
+    for at, _, text in mine:
+        if any(kind == "that somebody is here" and wrong for kind, wrong in check(text, at + shift, bus)):
+            if runs and at - runs[-1][-1] < 60_000:
+                runs[-1].append(at)
+            else:
+                runs.append([at])
+    held = [at for at, someone in zip(bus.at["room/presence"], bus.what["room/presence"]) if someone]
+    for run in runs:
+        since = lambda times: " → ".join("never" if was is None else f"{(at + shift - was) / 1000:.0f} s" for at in (run[0], run[-1]) for was in [last(times, at + shift)])
+        yield run[0], run[-1], len(run), since(bus.faces), since(bus.to_it), since(bus.at["controls/touch"]), since(bus.bodies), since(held)
+
+
 def in_the_picture(page, at, bus, began):
     """The fields of "The picture: {...}" that a sensor settles: [(kind, wrong)]. The others are counted as unchecked by `what_is_checked.py`."""
     line = next((one for one in page.split("\n") if one.startswith("The picture: ")), None)
@@ -369,6 +402,8 @@ def in_the_picture(page, at, bus, began):
     if spoke is not None:        # by the words of a line that is over, or by one that is still being said
         said, says = ago(bus.words, at, spoke, spoke, began), ago(bus.speaking, at, spoke, spoke, began)
         yield "in the picture: how long ago somebody spoke", None if None in (said, says) else "" if "" in (said, says) or {said, says} == {"it was later", "it was longer ago"} else said
+    if inside("here", "someone") is False:
+        yield "in the picture: that nobody is here", None if not near else "a face was near, for 3 s" if all(any(tall for tall, _ in one) for one in bus.around("faces near", at, 3_000)) else ""
     touched = inside("touch", "ms_ago")
     if touched is not None:
         yield "in the picture: how long ago it was touched", ago(bus.at["controls/touch"], at, touched, touched, began)
@@ -406,7 +441,7 @@ def check(page, at, bus):
     if here:
         sign, (low, _) = last(bus.signs, at), span(here.groups())
         quiet = sign is None or at - sign > HERE_MS
-        say("that somebody is here", None if quiet and (not faces or at - began < HERE_MS) else "no face, no word to it and no hand for over 100 s" if quiet else "")
+        say("that somebody is here", None if quiet and (not faces or at - began < HERE_MS) else alone_there(bus, at) if quiet else "")
         plain = last(bus.plain_signs, at)
         if not quiet and (plain is None or at - plain > HERE_MS):        # true by the eyes' own word, which nothing else here can check
             say("the same, by a body without a face alone", "")
@@ -518,6 +553,12 @@ def check(page, at, bus):
         say("that somebody is turned to it or talking with it", None if not faces else "" if close or seen else "no face turned to it for 10 s, no word to it or of its own for 30 s, no hand")
         if seen and not close:        # true, but how much is it worth?
             say("the same, by a face across the room alone", "")
+    touched = find(r"Somebody last touched you " + LONG + r" ago")
+    if touched:
+        say("how long ago it was touched", ago(bus.at["controls/touch"], at, *span(touched.groups(), coarse=True), began))
+    nothing = find(r"Nothing (?:new|heard or happened) since your last step \(" + LONG + r" ago\)")
+    if nothing:
+        say("how long ago its last thought was", ago(bus.at["thought/step"], at, *span(nothing.groups(), coarse=True), began))
     waits = find(r"You spoke last, " + LONG + r" ago, and nobody has answered yet")
     if waits:
         low, high = span(waits.groups(), coarse=True)
@@ -658,6 +699,10 @@ def show(name, mine, bus, shift):
     if unrecorded:
         print(f"\n{unrecorded} of these pages lie where the bus wasn't recorded: not checked.")
     over = [kind for kind in seen if seen[kind] >= 50 and share(kind) > 0.05]
+    there = [f"| {clock(first)}:{first // 1000 % 60:02} to {clock(final)}:{final // 1000 % 60:02} | {' | '.join(map(str, row))} |" for first, final, *row in who_was_there(mine, bus, shift)]
+    if there:
+        print("\n| told of somebody here, and no face, word or hand for over 100 s | pages | the last face, at the first page and the last | word to it | hand | sure body | the eyes had somebody there |\n|---|---:|---|---|---|---|---|")
+        print("\n".join(there[:40]))
     down = [f"| {clock(at)}:{at // 1000 % 60:02} {row}" for at, _, text in mine for row in downs(text, at + shift, bus)]
     if down:
         print("\n| told as not working, and was at work | part | for | in its own words | what it last said of itself | what the whole's health last said of it | its topic had been coming for |\n|---|---|---|---|---|---|---|")
@@ -825,6 +870,21 @@ def test():
     assert len(right) == 7 and set(right.values()) == {""}, right
     false = drawn(people_in_view=3, facing_lamp=0, seen={"face_ms_ago": 40_000}, heard={"spoke_ms_ago": 90_000}, touch={"ms_ago": 5_000}, air={"co2_ppm": 900, "pm2_5_ug_m3": 40})
     assert len(false) == 7 and all(false.values()), false
+    # A face until 100 s, a body alone until 250 s: "somebody is here" at 240 s is said beside the body, at 290 s without one.
+    coat = Bus()
+    shoulders = lambda apart: {"bodies": [{"keypoints": [{"x": 0.5, "y": 0.5, "score": 0.9}] * 5 + [{"x": 0.3, "y": 0.5, "score": 0.9}, {"x": 0.3 + apart, "y": 0.5, "score": 0.9}]}]}
+    for n in range(300):
+        rows_ = [("gate/senses", {"open": True}), ("humans/faces/tracked", {"faces": [{"ymin": 0.1, "ymax": 0.5, "confidence": 0.9}] if n < 100 else []}), ("humans/bodies/tracked", shoulders(0.4 if n < 250 else 0.05))]
+        for topic, body in rows_ + ([("thought/step", {"id": f"s-{n}"})] if n % 10 == 0 else []) + ([("controls/touch", {})] if n == 60 else []):
+            coat.take(json.dumps({"t": topic, "at": t + n * 1000, "b": body}).encode())
+    coat.settle()
+    here_ = lambda s_: dict(check("Someone has been here with you for 4 min.", t + s_ * 1000, coat))["that somebody is here"]
+    assert (here_(150), here_(240), here_(290)) == ("", "no face, no word to it and no hand for over 100 s, but a body in view", "no face, no word to it and no hand for over 100 s, nor a body"), (here_(150), here_(240), here_(290))
+    row, = who_was_there([(t + s_ * 1000, "", "Someone has been here with you for 4 min.") for s_ in (240, 290)], coat, 0)
+    assert row[2:] == (2, "141 s → 191 s", "never → never", "180 s → 230 s", "0 s → 41 s", "never → never"), row
+    said_ = dict(check('The picture: {"here":{"someone":false}}\nSomebody last touched you 3 min ago: x.\nNothing new since your last step (4 s ago).', t + 244_000, coat))
+    assert said_ == {"in the picture: that nobody is here": "", "how long ago it was touched": "", "how long ago its last thought was": ""}, said_
+    assert dict(check('The picture: {"here":{"someone":false}}\nNothing new since your last step (40 s ago).', t + 84_000, coat)) == {"in the picture: that nobody is here": "a face was near, for 3 s", "how long ago its last thought was": "it was later"}
     # Its arm turns at 230 s, its head at 260 s: "the same way for 1 min" at 280 s is wrong by the arm, "for 30 s" is right though the head turned.
     sitting = Bus()
     for n in range(3000):
