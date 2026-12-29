@@ -84,7 +84,7 @@ def answers(told, mind, voice):
         some = sorted(clock for _, clock in clocks[max(0, here - 10):here + 10])
         return (us + some[len(some) // 2]) / 1000
 
-    lines, decided, spoken, turns = {}, {}, collections.defaultdict(list), []
+    lines, settled, decided, spoken, turns = {}, {}, {}, collections.defaultdict(list), []
     for at, topic, body in told:
         if topic == "hearing/line" and body.get("final"):
             line = lines.setdefault(body["line"], {"finals": [], "end": None, "verdict": None})
@@ -93,15 +93,17 @@ def answers(told, mind, voice):
                 line["end"] = wall(body["start_us"] + body["sound"]["for_ms"] * 1000, at)
         elif topic == "hearing/turn":
             turns.append((at, body["line"], body["state"], body.get("words")))
-        elif topic == "call/verdict" and body.get("settled") and body.get("line") in lines:
-            line = lines[body["line"]]
-            if body["called"]["open"] and line["verdict"] is None:
-                line["verdict"] = at
+        elif topic == "call/verdict" and body.get("settled") and body.get("line"):
+            # Called by its name it's settled at once, and the record may have that before the line itself (Brain Loop on #13122, 29 Dec).
+            if body["called"]["open"]:
+                settled.setdefault(body["line"], at)
         elif topic == "mind/decision" and body.get("cause") == "line":
             for name in [body["cause_id"], *body.get("also", [])]:
                 decided.setdefault(body["id"], name)
         elif topic == "act/progress" and body.get("kind") == "speech" and body.get("status") == "started" and body.get("cause"):
             spoken[body["cause"]].append((wall(body["at_us"], at), body["took_ms"]))
+    for name, line in lines.items():
+        line["verdict"] = settled.get(name)
     first = {}
     for cause, starts in spoken.items():
         name = decided.get(cause, cause)

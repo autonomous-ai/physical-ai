@@ -45,5 +45,11 @@ class Slow(unittest.TestCase):
         for part in ("reread", "whom", "model", "maker"):
             self.assertIn(f"{part} 1", text.split("what made the slow ones slow: ")[1].split("\n")[0])
 
+    def test_a_line_settled_before_the_record_has_it_counts(self):
+        told = [(at - 700 if topic == "call/verdict" else at, topic, body) for at, topic, body in answer(1, 10_000)]
+        one, = S.answers(told, {}, [])
+        self.assertEqual(round(one["all"]), 2_400)
+        self.assertEqual(round(one["whom"]), 0)
+
 
 unittest.main()
