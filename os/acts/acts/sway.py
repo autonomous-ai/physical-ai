@@ -8,7 +8,7 @@ GOLD = (1.0, 0.6, 0.08)
 
 
 def through(keys, at):
-    """Where a joint is between its own (second, degrees): it rests at each."""
+    # Where a joint is between its own (second, degrees): it rests at each.
     for (a, x), (b, y) in zip(keys, keys[1:]):
         if at < b:
             k = max(0.0, (at - a) / (b - a))

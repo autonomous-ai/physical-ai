@@ -9,7 +9,7 @@ PINK, GREEN, YELLOW, PURPLE = (1.0, 0.0, 0.4), (0.0, 1.0, 0.15), (1.0, 0.7, 0.0)
 
 
 async def music_hype(robot, size=1.0, speed=1.0):
-    """A festival drop: sways down, shivers quicker and quicker, stops dead, then throws itself wild from side to side."""
+    """A festival dance: sways down, shivers quicker and quicker, stops dead, then throws itself wild from side to side."""
     side = random.choice((-1, 1))
     pace = min(max(speed, 0.85), 1.1)  # it stays a wild dance, whatever speed is asked
     much = random.uniform(0.95, 1.0)

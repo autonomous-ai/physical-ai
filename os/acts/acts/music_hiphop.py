@@ -8,7 +8,7 @@ PURPLE, GOLD = (0.55, 0.0, 1.0), (1.0, 0.58, 0.02)
 
 
 async def music_hiphop(robot, size=1.0, speed=1.0):
-    """Hip-hop: bounces low in a tilted lean, moves head and arm by turns, looks over its shoulder, locks three poses, stays cool."""
+    """A hip-hop dance: bounces low in a tilted lean, moves head and arm by turns, looks over its shoulder, locks three poses."""
     s = random.choice((-1, 1))
     much = random.uniform(0.94, 1.0)
 

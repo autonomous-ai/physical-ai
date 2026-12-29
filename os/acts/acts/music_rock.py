@@ -9,7 +9,7 @@ STAGE = ((0.55, 0.0, 1.0), (0.0, 0.25, 1.0), (1.0, 0.45, 0.0))
 
 
 async def music_rock(robot, size=1.0, speed=1.0):
-    """Hard rock: bangs its head on the beat under stage lamps, a power pose, a windmill, wild throws, one last chord."""
+    """A hard rock dance: bangs its head on the beat, a power pose, a windmill, wild throws, one last chord."""
     side = random.choice((-1, 1))
     pace = min(speed, 1.25)  # the light keeps under 3 changes a second
     much = random.uniform(0.95, 1.0)

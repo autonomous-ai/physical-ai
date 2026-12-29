@@ -7,7 +7,7 @@ ORANGE, MAGENTA, TURQUOISE = (1.0, 0.36, 0.0), (1.0, 0.0, 0.42), (0.0, 0.85, 0.6
 
 
 async def music_groove(robot, size=1.0, speed=1.0):
-    """Disco: hips side to side, sinking low and coming up, a point up and one down across, a swirl, a last point up."""
+    """A disco dance: hips side to side, sinking low, coming up, a point up and one down across, a swirl, a last point up."""
     side = random.choice((-1, 1))
     much = random.uniform(0.94, 1.0)
     deep = random.uniform(-23, -20)

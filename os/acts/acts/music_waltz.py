@@ -8,7 +8,7 @@ ROSE, LILAC, IVORY = (1.0, 0.16, 0.2), (0.5, 0.2, 1.0), (1.0, 0.8, 0.45)
 
 
 def through(keys, at):
-    """Where a joint is between its own (beat, degrees): it rests at each."""
+    # Where a joint is between its own (beat, degrees): it rests at each.
     for (a, x), (b, y) in zip(keys, keys[1:]):
         if at < b:
             k = max(0.0, (at - a) / (b - a))
@@ -17,7 +17,7 @@ def through(keys, at):
 
 
 async def music_waltz(robot, size=1.0, speed=1.0):
-    """A slow waltz: swoops low and across on the ONE, lifts on two and three, one long glide, a stop, a swoop, a curtsy."""
+    """A slow waltz, a dance in three: swoops low on the ONE, lifts on two and three, one long glide, a stop, a last swoop."""
     side = random.choice((-1, 1))
     much = random.uniform(0.95, 1.0)
     first, second = random.sample((ROSE, LILAC), 2)
