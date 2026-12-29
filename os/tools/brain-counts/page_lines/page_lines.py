@@ -132,9 +132,19 @@ class Bus:
         n = bisect.bisect_right(self.at[topic], at) - 1
         if n < 0 or not same(self.what[topic][n]):
             return None
+        # From one value to the one before it, not row by row: a lamp stands the same way for hours, and a day has some 14,000 pages.
+        n = self.first(topic, n)
         while n > 0 and same(self.what[topic][n - 1]):
-            n -= 1
+            n = self.first(topic, n - 1)
         return self.at[topic][n] if n else None
+
+    def first(self, topic, n):
+        """The first row, without a break, that has the value of row `n`."""
+        if topic not in self.firsts:
+            its = self.firsts[topic] = []
+            for at, value in enumerate(self.what[topic]):
+                its.append(its[-1] if at and value == self.what[topic][at - 1] else at)
+        return self.firsts[topic][n]
 
     @staticmethod
     def cut(topic, body):
@@ -181,6 +191,7 @@ class Bus:
         return self.starts[n] if n >= 0 and whole else None
 
     def settle(self):
+        self.firsts = {}
         self.every = sorted(at for topic, times in self.at.items() if topic != "faces near" for at in times)
         self.starts = [at for before, at in zip([float("-inf"), *self.every], self.every) if at - before > GAP_MS]
         for topic, at in self.at.items():
@@ -263,8 +274,7 @@ def light_apart(line, told, bus, at):
         return f"{whose}, none drawn before"
     on, colour, level = bus.what["light/drawn"][n]
     what = "told off, was on" if told[0] and on else "told on, was off" if not told[0] and not on else "the colour" if (colour or "").replace("_", " ") != told[1] else "the level alone" if str(level) != told[2] else "right a moment before"
-    while since and bus.what["light/drawn"][since - 1] == bus.what["light/drawn"][n]:
-        since -= 1
+    since = bus.first("light/drawn", n)
     age = at - bus.at["light/drawn"][since]
     return f"{whose}: {what}, so for {'under 3 s' if age < 3_000 else 'under 10 s' if age < 10_000 else 'under 1 min' if age < 60_000 else 'over 1 min'}"
 
