@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import tongue_read as tr
+import tongue_time
 
 
 class Tongue(unittest.TestCase):
@@ -89,7 +90,8 @@ class Tongue(unittest.TestCase):
                     print(json.dumps({"id": name, "said": [{"from": at-1500, "to": at-500}]}), file=cases)
                     rows = [
                         ("mind/decision", dict(id=name, cause="line", cause_id="line"+name)),
-                        ("act/progress", dict(id=name, cause=name, kind="speech", status="started", at_us=at*1000)),
+                        ("act/progress", dict(id=name, cause=name, kind="speech", status="started", at_us=at*1000,
+                                              took_ms=1001 if n in (1, 2, 5, 9) else 1000)),
                         ("speaker/played", {"of": name, "start_us": at*1000, "end_us": at*1000+200000,
                                             "level": .2, "from": 0, "to": 4800, "ended": "whole"}),
                     ]
@@ -102,6 +104,11 @@ class Tongue(unittest.TestCase):
                         audio = dict(sample_rate=16000, sequence=n*500+j, channels=1, sample_format="S16LE")
                         payload = json.dumps(audio).encode() + bytes([10]) + bytes([1, 0])*320
                         print(json.dumps(dict(header=h, payload_b64=base64.b64encode(payload).decode())), file=f)
+            timing = io.StringIO()
+            with contextlib.redirect_stdout(timing):
+                tongue_time.timing(run)
+            expected = [i + (" no" if n in (1, 2, 5, 9) else " yes") for n, i in enumerate(tr.IDS, 1)]
+            self.assertEqual(timing.getvalue().splitlines(), expected)
             reader = run/"reader"
             reader.write_text("""#!/bin/sh
 cat >/dev/null
