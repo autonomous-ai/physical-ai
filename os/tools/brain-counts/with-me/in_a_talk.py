@@ -6,7 +6,8 @@ How many of its moves in an open talk come when nothing new had happened?
     python3 -B in_a_talk.py --test
 
 No model is asked, no word is printed, nothing is written. Each thought asked while `conversation_open`, in one row by the first that holds:
-- *its voice answers or speaks*: the page says so · *something is new*: an event that is news (`what_is_left.py`), or a line of the talk told since the last moment · *nothing new*
+- *its voice answers or speaks*: the page says so · *something is new*: an event that is news (`what_is_left.py`), or a line of the talk told since the last moment · *a line heard before, read anew*: better words for it, and nobody spoke
+  again · *nothing new*
 and for the last by how long ago a line was last heard, by anybody.
 **What it can't see:** what an answer still owes, where the page doesn't say it. Those stand under *nothing new*.
 
@@ -20,7 +21,8 @@ import what_is_left as left
 import why_it_moved as why
 from with_me import MOVES, ZONE, moments, of
 
-VOICE, NEWS, NOTHING = ROWS = ("its voice answers or speaks", "something is new", "nothing new")
+VOICE, NEWS, AGAIN, NOTHING = ROWS = ("its voice answers or speaks", "something is new", "a line heard before, read anew", "nothing new")
+ANEW = "A line you were told before, now read a second time"
 AGO = ((5_000, "under 5 s"), (15_000, "5 to 15 s"), (60_000, "15 to 60 s"), (float("inf"), "a minute or more, or never"))
 
 
@@ -30,7 +32,7 @@ def row(one):
         return VOICE
     if left.row(one)[1] or why.section(moment, "Heard since the last moment").strip():
         return NEWS
-    return NOTHING
+    return AGAIN if why.section(moment, ANEW).strip() else NOTHING
 
 
 def is_act(one, act):
@@ -71,10 +73,13 @@ def test():
     event = "Events since the last moment:\n  - 0 s ago: laughed\n"
     found = [page(left.SAYS[0][1] + ".\n"), page("", world={"lamp_last_spoke_ms_ago": 0}), page(heard), page(event, "nod"), page(""), page("Events since the last moment:\n  - 0 s ago: facing\n", world={}), page("", talk=False), page(why.ONLY_THINKS)]
     out, ago = count(found, "listening")
-    assert out == {VOICE: [2, 2, 2, 0], NEWS: [2, 2, 1, 0], NOTHING: [2, 2, 2, 0]}, out
+    assert out == {VOICE: [2, 2, 2, 0], NEWS: [2, 2, 1, 0], AGAIN: [0, 0, 0, 0], NOTHING: [2, 2, 2, 0]}, out
+    # Arena's cases: a thirteenth entry puts a line above the twelve; and a second reading has a heading of its own.
+    many = lambda head, line: f"{head} since the last moment:\n  (1 earlier, not told)\n" + f"  - 0 s ago: {line}\n" * 12
+    assert [row(page(text)) for text in (many("Heard", '{"text":"so"}'), many("Events", "touch"), "A line you were told before, now read a second time and better:\n  - 2 s ago: so\n")] == [NEWS, NEWS, AGAIN]
     assert ago == {"under 5 s": [0, 0], "5 to 15 s": [1, 1], "15 to 60 s": [0, 0], "a minute or more, or never": [1, 1]}, ago
     tell(out, ago, "listening")
-    tell({VOICE: [9, 9, 3, 0], NEWS: [20, 12, 3, 0], NOTHING: [90, 30, 20, 1]}, ago, "listening")
+    tell({VOICE: [9, 9, 3, 0], NEWS: [20, 12, 3, 0], AGAIN: [0, 0, 0, 0], NOTHING: [90, 30, 20, 1]}, ago, "listening")
     print("ok")
 
 

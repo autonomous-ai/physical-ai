@@ -40,7 +40,8 @@ LATELY = 600_000
 
 
 def section(moment, head):
-    found = re.search(rf"^{head}[^\n]*:\n((?:  - .*\n?)*)", moment, re.M)
+    # With more than twelve the oldest are left out, and a line above them says how many (`each_line`; Arena, 29 Dec, 19:53: without it the whole section read as empty).
+    found = re.search(rf"^{head}[^\n]*:\n(?:  \(\d+ earlier, not told\)\n)?((?:  - .*\n?)*)", moment, re.M)
     return found[1] if found else ""
 
 
@@ -132,6 +133,8 @@ def test():
     found = [page(event("arrived", "air"), 0, ["look"]), page(event("called", "arrived"), 1_000), page(event("talking (h-1)"), 2_000), page(told("a green bottle beside the keyboard"), 3_000, ["act"]),
              page(told("the green bottle beside that keyboard"), 60_000), page(told("the man leans forward, his hand at his chin"), 61_000), page(told("another person has appeared"), 62_000),
              page(event("health"), 63_000), page("What has happened since, oldest first:\n  - 1 s ago, your act: look (did)\n", 64_000), page(ONLY_THINKS + event("arrived"), 65_000, ["look"]), page("Heard since the last moment:\n  - x\n", 66_000)]
+    many = "Events since the last moment:\n  (3 earlier, not told)\n" + "  - 0 s ago: arrived\n" * 12
+    assert section(many, "Events since the last moment").count("arrived") == 12 and why(many, 0, []) == "somebody came or went"
     asked, moved, minutes, steps = count(found)
     rows = {row: n for (_, row), n in asked.items()}
     assert rows == {"somebody came or went": 1, "with it": 1, "others talk": 2, "different there: a thing, new": 1, "different there: a thing, told before": 1, "different there: somebody sits otherwise": 1,
