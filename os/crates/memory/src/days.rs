@@ -3085,8 +3085,9 @@ impl Days {
     }
 
     /// Every record that went since the last call, kept thing and night's item among them, for the pages
-    /// ([`crate::pages::Pages::forget_records`]); none kept after.
-    pub fn take_erased(&mut self) -> Vec<crate::pages::Gone> {
+    /// ([`crate::pages::Pages::forget_records`]); none kept after. None when the list can't be read: nobody can tell
+    /// what went.
+    pub fn take_erased(&mut self) -> Option<Vec<crate::pages::Gone>> {
         let records = self
             .db
             .prepare("SELECT person,at_unix_ms,words FROM erased")
@@ -3105,7 +3106,7 @@ impl Days {
                     })?
                     .collect::<rusqlite::Result<Vec<_>>>()
             })
-            .unwrap_or_default();
+            .ok();
         // Not cleared, a later forget looks through the pages for these again: more, never less.
         let _ = self.db.execute("DELETE FROM erased", []);
         records

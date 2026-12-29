@@ -1094,16 +1094,27 @@ impl Pages {
         let mut gone = 0;
         // A moment about it goes whole, its picture first: a page is never
         // left without what it tells of.
-        for at in self.moment_times()? {
-            let (picture, page) = self.moment_files(at);
-            if crate::subjects::about_any(subjects, &read_page(&page)?) {
-                remove_if_there(&picture)?;
-                remove_if_there(&page)?;
-                gone += 1;
+        let moments = self
+            .moment_times()?
+            .into_iter()
+            .map(|at| self.moment_files(at).1);
+        let mut done = every_page(moments, |page| {
+            let picture = page.with_extension("jpg");
+            match read_or_remove(page)? {
+                None => remove_if_there(&picture)?,
+                Some(text) if crate::subjects::about_any(subjects, &text) => {
+                    remove_if_there(&picture)?;
+                    remove_if_there(page)?;
+                }
+                Some(_) => return Ok(()),
             }
-        }
-        for file in files {
-            let page = read_page(&file)?;
+            gone += 1;
+            Ok(())
+        });
+        done = done.and(every_page(files, |file| {
+            let Some(page) = read_or_remove(file)? else {
+                return Ok(());
+            };
             let kept: Vec<&str> = page
                 .lines()
                 .filter(|line| {
@@ -1112,26 +1123,31 @@ impl Pages {
                 .collect();
             let went = page.lines().count() - kept.len();
             if went > 0 {
-                replace(&file, format!("{}\n", kept.join("\n")).as_bytes())?;
+                replace(file, format!("{}\n", kept.join("\n")).as_bytes())?;
                 gone += went;
             }
-        }
+            Ok(())
+        }));
         let mut lists = vec![self.root.join(LEARNED_FILE)];
         for entry in fs::read_dir(self.root.join(LEARNED_DIR))? {
             lists.push(entry?.path());
         }
         let mut learned = 0;
-        for list in lists {
-            learned += read_page(&list)?
+        done = done.and(every_page(lists, |list| {
+            learned += read_or_remove(list)?
+                .unwrap_or_default()
                 .lines()
                 .filter(|line| line.starts_with("- ") && crate::subjects::about_any(subjects, line))
                 .count();
-        }
+            Ok(())
+        }));
         if learned > 0 {
-            self.lists_without(|entry, _| crate::subjects::about_any(subjects, entry), None)?;
+            done = done.and(
+                self.lists_without(|entry, _| crate::subjects::about_any(subjects, entry), None),
+            );
         }
         gone += learned;
-        Ok(gone)
+        done.map(|()| gone)
     }
 
     /// Records the store forgot, each as [`Gone`]: from each page that may hold one only the lines that carry it
@@ -1164,8 +1180,8 @@ impl Pages {
         *people = people.wrapping_add(1);
         self.forgot_ms.store(now_unix_ms(), Ordering::Relaxed);
         let Some(records) = records else {
-            remove_files(&self.root.join("days"))?;
-            return remove_files(&self.root.join("people"));
+            return remove_files(&self.root.join("days"))
+                .and(remove_files(&self.root.join("people")));
         };
         // Each record's first day (a note may come a little before memory keeps it) and its own day.
         let days: Vec<(String, String)> = records
@@ -1193,8 +1209,7 @@ impl Pages {
                     }
             })
         };
-        for entry in fs::read_dir(self.root.join("days"))? {
-            let file = entry?.path();
+        let days_done = every_page(pages_in(&self.root.join("days"))?, |file| {
             let Some(day) = file
                 .file_name()
                 .and_then(|name| name.to_str())
@@ -1202,7 +1217,7 @@ impl Pages {
                 .filter(|day| is_day_name(day))
                 .map(str::to_owned)
             else {
-                continue;
+                return Ok(());
             };
             let wordless = records.iter().zip(&days).any(|(gone, (from, to))| {
                 gone.words.is_empty()
@@ -1210,36 +1225,38 @@ impl Pages {
                     && day.as_str() <= to.as_str()
             });
             if wordless {
-                remove_if_there(&file)?;
+                remove_if_there(file)
             } else {
-                self.scrub(&file, |line| carries(line, Some(&day), None))?;
+                self.scrub(file, |line| carries(line, Some(&day), None))
             }
-        }
-        for entry in fs::read_dir(self.root.join("people"))? {
-            let file = entry?.path();
+        });
+        let people_done = every_page(pages_in(&self.root.join("people"))?, |file| {
             let Some(who) = file
                 .file_name()
                 .and_then(|name| name.to_str())
                 .and_then(|name| name.strip_suffix(".md"))
                 .map(str::to_owned)
             else {
-                continue;
+                return Ok(());
             };
             // A note is `- YYYY-MM-DD what` ([`Self::note_about`]); a routine or a line in no form has no day.
-            self.scrub(&file, |line| {
+            self.scrub(file, |line| {
                 let day = line
                     .strip_prefix("- ")
                     .and_then(|rest| rest.get(..10))
                     .filter(|day| is_day_name(day));
                 carries(line, day, Some(&who))
-            })?;
-        }
-        Ok(())
+            })
+        });
+        days_done.and(people_done)
     }
 
-    /// `file` without each of its lines (`- ...`) that `goes`; removed when no line is left under its heading.
+    /// `file` without each of its lines (`- ...`) that `goes`; removed when no line is left under its heading, or
+    /// when it isn't text ([`read_or_remove`]).
     fn scrub(&self, file: &Path, goes: impl Fn(&str) -> bool) -> io::Result<()> {
-        let page = read_page(file)?;
+        let Some(page) = read_or_remove(file)? else {
+            return Ok(());
+        };
         let kept: Vec<&str> = page
             .lines()
             .filter(|line| !line.starts_with("- ") || !goes(line))
@@ -1389,6 +1406,42 @@ fn new_mark(root: &Path, last: &str) -> io::Result<String> {
 
 fn is_mark(text: &str) -> bool {
     !text.is_empty() && text.len() <= 16 && text.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Each of `pages` through `each`, every one tried however an earlier one failed: a forget never stops at one
+/// page. The first error is told after the last page.
+fn every_page(
+    pages: impl IntoIterator<Item = PathBuf>,
+    mut each: impl FnMut(&Path) -> io::Result<()>,
+) -> io::Result<()> {
+    let mut done = Ok(());
+    for page in pages {
+        let this = each(&page);
+        done = done.and(this);
+    }
+    done
+}
+
+/// The paths in `dir`.
+fn pages_in(dir: &Path) -> io::Result<Vec<PathBuf>> {
+    fs::read_dir(dir)?
+        .map(|entry| entry.map(|entry| entry.path()))
+        .collect()
+}
+
+/// [`read_page`] for a forget: a page that isn't text (half a letter a power cut left) can't be shown not to hold
+/// what went, so it is removed, and None. Any other error is an error.
+fn read_or_remove(file: &Path) -> io::Result<Option<String>> {
+    match read_page(file) {
+        Ok(text) => Ok(Some(text)),
+        Err(error)
+            if error.kind() == io::ErrorKind::InvalidData
+                && fs::symlink_metadata(file).is_ok_and(|metadata| metadata.is_file()) =>
+        {
+            remove_if_there(file).map(|()| None)
+        }
+        Err(error) => Err(error),
+    }
 }
 
 fn remove_files(dir: &Path) -> io::Result<()> {

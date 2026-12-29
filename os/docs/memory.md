@@ -259,6 +259,15 @@ They start with `--bus-root`.
   written only from `memory/note`, `memory/routines` and `pai-learn`, never
   rebuilt from the store, so nothing else is lost. Without the records (the
   legacy store) every day's and person's page goes.
+  A record's words come from what the person said and the lamp's reply
+  alike, so an unrelated line sharing a word of the reply goes too: too much,
+  by choice, rather than too little. A forget tries every page: one that
+  isn't text (half a letter a power cut left) can't be shown not to hold the
+  line, so it goes, and any other error is told after the last page. When
+  the list of what was erased can't be read, nobody can tell, and every day's
+  and person's page goes. Known gap: a power cut between the store's forget
+  and the pages' leaves the line on the page, as nothing remembers it was to
+  go.
   From each person's learned list a forget takes the entries about it, and
   those whose number is not below the oldest exchange that went: what was
   learned before that was said stays. `pai-learn` then reads the talk that's

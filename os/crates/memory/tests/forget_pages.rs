@@ -308,3 +308,79 @@ fn a_forget_of_what_a_person_was_seen_saying_leaves_no_page_with_it() {
 fn the_rooms_forget_of_everything_leaves_no_persons_page_with_it() {
     forgets_from_the_pages("o", |_| json!({"op":"forget_all"}), false);
 }
+
+/// Pages noted on three days and on Orla's page, all with the word; the middle day's page then ends in half a
+/// letter, as a power cut leaves it. Its pages dir, and the pages.
+fn with_a_damaged_page(scratch: &Scratch) -> (PathBuf, Pages) {
+    let store_dir = scratch.0.join("store");
+    let pages_now = Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+    for at in [NOON - 86_400_000, NOON, NOON + 86_400_000] {
+        pages_now
+            .note(at, &format!("Orla named her kite {MARK}"))
+            .unwrap();
+        pages_now.note(at, "watered the roses").unwrap();
+    }
+    pages_now
+        .note_about(ORLA, NOON, &format!("her kite is {MARK}"))
+        .unwrap();
+    pages_now
+        .note_about(ORLA, NOON, "drinks green tea")
+        .unwrap();
+    let dir = store_dir.join(pai_memory::pages::DIR);
+    let damaged = dir.join("days/2026-10-13.md");
+    let mut bytes = fs::read(&damaged).unwrap();
+    bytes.push(0xc3);
+    fs::write(&damaged, bytes).unwrap();
+    (store_dir, pages_now)
+}
+
+/// No page with the word is left, the damaged one is gone, and every good page kept what it had besides.
+fn none_left_after_the_damaged_page(store_dir: &Path, name: &str) {
+    let left = pages(store_dir);
+    let files: Vec<&str> = left.iter().map(|(file, _)| file.as_str()).collect();
+    assert_eq!(
+        files,
+        [
+            "days/2026-10-12.md".to_owned(),
+            "days/2026-10-14.md".to_owned(),
+            format!("people/{ORLA}.md"),
+        ],
+        "{name}: {left:?}"
+    );
+    assert!(
+        left.iter().all(|(_, text)| !text.contains(MARK)),
+        "{name}: {left:?}"
+    );
+    assert!(
+        left[..2]
+            .iter()
+            .all(|(_, text)| text.contains("watered the roses"))
+            && left[2].1.contains("drinks green tea"),
+        "{name}: {left:?}"
+    );
+}
+
+/// A page that isn't text can't be shown not to hold the forgotten thing: it goes, and the scrub goes on to
+/// every later day's page and person's page.
+#[test]
+fn a_forget_of_records_goes_on_past_a_page_that_is_not_text() {
+    let scratch = Scratch::new("dr");
+    let (store_dir, pages_now) = with_a_damaged_page(&scratch);
+    let gone = pai_memory::pages::Gone {
+        person: ORLA.to_owned(),
+        at_unix_ms: NOON - 86_400_000,
+        words: vec![MARK.to_lowercase()],
+    };
+    pages_now.forget_records(Some(&[gone])).unwrap();
+    none_left_after_the_damaged_page(&store_dir, "records");
+}
+
+#[test]
+fn a_forget_about_a_thing_goes_on_past_a_page_that_is_not_text() {
+    let scratch = Scratch::new("da");
+    let (store_dir, pages_now) = with_a_damaged_page(&scratch);
+    pages_now
+        .forget_about(&[vec![MARK.to_lowercase()]])
+        .unwrap();
+    none_left_after_the_damaged_page(&store_dir, "about");
+}

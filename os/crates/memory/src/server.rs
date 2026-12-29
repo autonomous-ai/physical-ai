@@ -159,7 +159,7 @@ impl Memory for crate::days::Days {
     }
 
     fn erased(&mut self) -> Option<Vec<crate::pages::Gone>> {
-        Some(self.take_erased())
+        self.take_erased()
     }
 
     fn set_aside(&self) -> Option<&str> {
