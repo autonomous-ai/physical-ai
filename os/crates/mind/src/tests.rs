@@ -24890,6 +24890,32 @@ async fn a_look_back_goes_on_until_nothing_is_left() {
     }
 }
 
+/// The journal tells an answer that chose to say nothing from one that never came to a word, and says nothing of any other.
+#[test]
+fn an_answer_without_a_word_says_whether_that_was_chosen() {
+    assert_eq!(no_word(ended::WHOLE, false, true), "; quiet was chosen");
+    assert_eq!(no_word(ended::WHOLE, false, false), "; no word came");
+    assert_eq!(no_word(ended::WHOLE, true, false), "");
+    assert_eq!(no_word(quiet::MODEL_FAILED, false, false), "");
+    // The questions the journal had no name for, with nothing else about them changed.
+    for (ask, what) in [
+        (
+            undone::counts_on("a", "b"),
+            "whether they count on the answer",
+        ),
+        (
+            undone::says_it_looks("a", "b"),
+            "whether it says that it looks again",
+        ),
+        (
+            a_no::question("a", "b", Duration::ZERO, "c"),
+            "what they said of a skill",
+        ),
+    ] {
+        assert_eq!((ask.what, ask.most, ask.messages.len()), (what, None, 1));
+    }
+}
+
 /// "2", its own "two minutes" heard as a line, got the reminder's sentence again and no call. The look back at it asked for
 /// the reminder that the answer "2" cut had set: it asks as the first line does, and there it is known.
 #[tokio::test]

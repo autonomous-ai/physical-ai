@@ -381,7 +381,8 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
 | Một yêu cầu ở cửa chat | trọn vẹn trong 5 s, phần đầu tối đa 16 KiB, thân tối đa 256 KiB |
 
 Dòng nhật ký của mỗi câu cho biết nó kết thúc thế nào, lời đầu đi lúc nào và kết thúc lúc nào, tính
-bằng ms.
+bằng ms. Nếu câu trả lời không có lời nào, dòng đó cho biết mô hình đã chọn im lặng (`quiet was chosen`)
+hay không viết gì cả (`no word came`).
 
 ## Mô hình
 

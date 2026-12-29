@@ -558,7 +558,8 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
 | The model connection | one over HTTP/2, which the talk and the questions beside it share (HTTP/1.1 where the service has no other); left for a new one when an ask on it fails or gets no answer; asked by HTTP/2's ping whether it is there once an answer is awaited and nothing came for 1 s, and gone if that has no answer in 2 s: an ask not answered yet then goes out once more on a new one; read to its end after `[DONE]` (at most 2 s) so it is kept; opened again ahead of a line when the world view shows someone just come, a conversation open or a line being said (from its first word, as the voice does), after 20 s idle |
 | A request on the chat door | whole within 5 s, head at most 16 KiB, body at most 256 KiB |
 
-Each line's journal line says how it ended, when its first words went and when it ended, in ms. It
+Each line's journal line says how it ended, when its first words went and when it ended, in ms. Where it had no word it
+says whether the model chose to stay quiet (`quiet was chosen`) or wrote nothing (`no word came`). It
 then gives each ask of the model: when it was asked, when its first words came (or its acts, when it said
 none before them) and when it was done, all counted from when the line came. The acts are asked once an
 ask is done, so a slow answer says whether the time went before the first ask, in the model, or in the
