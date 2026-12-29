@@ -1090,7 +1090,14 @@ fn a_second_call_can_finish_before_the_first_is_cut_out() {
     // What the first call asked for and the question about the second come by two ways, in either order. The question is
     // asked once until it is answered, so it is kept if it is the first of them.
     let (mut one, mut next) = (None, None);
+    // A line that is over is said again until somebody has it, so each look for it begins its own patience anew: the loop has a
+    // limit of its own. It stood still for nine minutes once, at a high load (29 Dec).
+    let since = Instant::now();
     while one.is_none() || next.is_none() {
+        assert!(
+            since.elapsed() < CATCHES_UP,
+            "the cut line: {one:?}; the question about the second call: {next:?}"
+        );
         let line = with.told(|line| line.line != first.line && (line.r#final || line.since_name));
         if line.r#final {
             one.get_or_insert(line);
