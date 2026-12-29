@@ -5,11 +5,14 @@ PIECES has plan.json, a row for each line: `file`, `kind`, `words` that were sai
 gets it now (`mic2/over_voice`) and FILE.behind.pcm, cleaned once the line was over. Kinds: `stops`, the lamp falls silent half a second into the line, as it should; `through`, it talks on to the end;
 `silent`, it had fallen silent a second before. All voices are from a public set. The better reader alone is asked, as the lamp asks it; --live asks it by the stream, at the stream's address. Python 3.12. Whether a line is right says `judge` of words_right.py.
 
+The reader doesn't write the same words for the same sound each time (Hear 2: 133 and 131 of 174). So today's sound is read twice, and what a cleaning spoils is held against what a second reading spoils by itself.
+
 Bars, by Hear 2, written before the first call, for `stops`:
 - for each line spoiled at least three made right, and more than none made right;
-- of the lines right today at most 1 in 50 wrong when cleaned;
-- of the lamp's words that stand in the lines at most half of today's;
-and of the 20 `silent` ones not one word another. `through` is told beside it and carries nothing. Prints counts alone; what was read stays in PIECES/lines.jsonl."""
+- right today and wrong when cleaned, less those right today and wrong at today's second reading: at most 1 in 50 of those right today;
+- of the lamp's words that stand in the lines at most half of today's; under ten of them there is nothing to clean, and it says so;
+and of the 20 `silent` ones, other words when cleaned in at most one line more than between today's two readings. `through` is told beside it and carries nothing. A HELD is worth something here, a narrow MISSED less.
+Prints counts alone; what was read stays in PIECES/lines.jsonl."""
 import collections, concurrent.futures as cf, difflib, json, pathlib, random, sys
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -17,7 +20,8 @@ sys.path[:0] = [str(HERE), str(HERE.parent / "words-right")]
 import ask
 from words_right import judge, plain
 
-SOUNDS = ("today", "behind")
+# Each way of reading, and the sound it is of.
+WAYS = {"today": "today", "again": "today", "behind": "behind"}
 
 
 def along(read, words, lamp):
@@ -32,32 +36,34 @@ def table(plan, rows):
     for row in rows:
         if "error" not in row:
             read[row["file"]][row["way"]] = row["words"]
-    lines = [dict(one, **read[one["file"]]) for one in plan if len(read[one["file"]]) == 2]
+    lines = [dict(one, **read[one["file"]]) for one in plan if len(read[one["file"]]) == len(WAYS)]
     out = {}
-    print("| | lines | right today | right cleaned | made right | spoiled | the lamp's words in them, today | cleaned |\n|---|---:|---:|---:|---:|---:|---:|---:|")
+    print("| | lines | right today | right cleaned | made right | spoiled | spoiled by a second reading alone | other words: cleaned, second reading | the lamp's words in them, today | cleaned |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     for kind in ("stops", "through", "silent"):
         of = [one for one in lines if one["kind"] == kind]
-        right = {way: [judge(one[way], one["words"])[0] == "right" for one in of] for way in SOUNDS}
+        right = {way: [judge(one[way], one["words"])[0] == "right" for one in of] for way in WAYS}
         made = sum(new and not old for old, new in zip(right["today"], right["behind"]))
         spoiled = sum(old and not new for old, new in zip(right["today"], right["behind"]))
-        its = {way: sum(along(one[way], one["words"], one["lamp"]) for one in of) for way in SOUNDS}
-        another = sum(plain(one["today"]) != plain(one["behind"]) for one in of)
-        out[kind] = dict(lines=len(of), today=sum(right["today"]), made=made, spoiled=spoiled, its=its, another=another)
-        print(f"| {kind} | {len(of)} | {sum(right['today'])} | {sum(right['behind'])} | {made} | {spoiled} | {its['today']} | {its['behind']} |")
+        its = {way: sum(along(one[way], one["words"], one["lamp"]) for one in of) for way in WAYS}
+        by_itself = sum(old and not new for old, new in zip(right["today"], right["again"]))
+        another = {way: sum(plain(one["today"]) != plain(one[way]) for one in of) for way in ("again", "behind")}
+        out[kind] = dict(lines=len(of), today=sum(right["today"]), made=made, spoiled=spoiled, by_itself=by_itself, its=its, another=another)
+        print(f"| {kind} | {len(of)} | {sum(right['today'])} | {sum(right['behind'])} | {made} | {spoiled} | {by_itself} | {another['behind']}, {another['again']} | {its['today']} | {its['behind']} |")
     if len(lines) * 20 < len(plan) * 19:
         print("\nNOT ALL READ")
         return None
     stops = out["stops"]
+    silent, words = out["silent"]["another"], stops["its"]
     bars = {
         "three made right for each one spoiled": stops["made"] > 0 and stops["made"] >= 3 * stops["spoiled"],
-        "of those right today at most 1 in 50 spoiled": stops["spoiled"] * 50 <= stops["today"],
-        "at most half of the lamp's words": stops["its"]["behind"] * 2 <= stops["its"]["today"],
-        "with no voice of the lamp's not one word another": out["silent"]["another"] == 0,
+        "of those right today at most 1 in 50 spoiled, beyond a second reading's": (stops["spoiled"] - stops["by_itself"]) * 50 <= stops["today"],
+        "at most half of the lamp's words": words["behind"] * 2 <= words["today"] if words["today"] >= 10 else None,
+        "with no voice of the lamp's at most one line more with other words": silent["behind"] <= silent["again"] + 1,
     }
     print()
     for bar, held in bars.items():
-        print(f"- {bar}: {'HELD' if held else 'MISSED'}")
-    print("It came to: " + ("HELD" if all(bars.values()) else "MISSED"))
+        print(f"- {bar}: {'NOTHING TO CLEAN' if held is None else 'HELD' if held else 'MISSED'}")
+    print("It came to: " + ("MISSED" if False in bars.values() else "HELD" if all(bars.values()) else "NOTHING TO CLEAN, so nothing is said"))
     return bars
 
 
@@ -67,7 +73,7 @@ def main(folder, stream):
         ask.PATHS["better"] = "/api/v1/ai/v1/ws/audio/transcriptions"
         ask.whole = ask.live
     plan = json.loads((folder / "plan.json").read_text())
-    jobs = [(dict(file=one["file"], reader="better", way=way), (folder / f"{one['file']}.{way}.pcm").read_bytes()) for one in plan for way in SOUNDS]
+    jobs = [(dict(file=one["file"], reader="better", way=way), (folder / f"{one['file']}.{sound}.pcm").read_bytes()) for one in plan for way, sound in WAYS.items()]
     random.Random(1).shuffle(jobs)
     with cf.ThreadPoolExecutor(2) as two:
         rows = list(two.map(ask.read, jobs))
@@ -82,19 +88,23 @@ def test():
     assert along("Please the keeper lit open the window before it rains", said, its) == 2, "keeper, lit"
     plan = [dict(file=f"{kind}{n}", kind=kind, words=said, lamp="" if kind == "silent" else its) for kind, many in (("stops", 60), ("through", 5), ("silent", 5)) for n in range(many)]
 
-    def rows(made, spoiled, another=False, lost=0):
+    def rows(made, spoiled, another=0, lost=0, flips=0, its=" the keeper lit the lamp"):
+        """Of 60 lines ten are wrong today, by `its`; `made` of them are right when cleaned, `spoiled` others wrong. The second reading has `flips` others wrong."""
         out = []
         for one in plan:
-            n = int(one["file"].lstrip("stophrugilen"))
-            wrong = {"today": one["kind"] == "stops" and n < 10, "behind": one["kind"] == "stops" and (made <= n < 10 or 10 <= n < 10 + spoiled)}
-            for way in SOUNDS:
-                words = said + " the keeper lit the lamp" if wrong[way] else said.replace("rains", "snows") if another and one["file"] == "silent0" and way == "behind" else said
+            n, stops = int(one["file"].lstrip("stophrugilen")), one["kind"] == "stops"
+            wrong = {"today": stops and n < 10, "again": stops and (n < 10 or 59 - flips < n), "behind": stops and (made <= n < 10 or 10 <= n < 10 + spoiled)}
+            for way in WAYS:
+                words = said + its if wrong[way] else said.replace("rains", "snows") if way == "behind" and one["kind"] == "silent" and n < another else said
                 out.append(dict(file=one["file"], way=way, **({"error": "late"} if n < lost else {"words": words})))
         return out
-    assert all(table(plan, rows(9, 0)).values())
-    assert list(table(plan, rows(9, 2)).values()) == [True, False, True, True], "2 of 50"
-    assert list(table(plan, rows(4, 2)).values()) == [False, False, False, True]
-    assert list(table(plan, rows(9, 0, another=True)).values()) == [True, True, True, False]
+    held = lambda *args, **more: list(table(plan, rows(*args, **more)).values())
+    assert held(9, 0) == [True] * 4
+    assert held(9, 2) == [True, False, True, True], "2 of 50"
+    assert held(9, 2, flips=1) == [True] * 4, "a second reading spoils one by itself"
+    assert held(4, 2) == [False, False, False, True]
+    assert held(9, 0, another=1) == [True] * 4 and held(9, 0, another=2) == [True, True, True, False]
+    assert held(9, 0, its=" tomorrow") == [True, True, None, True], "none of the lamp's words"
     assert table(plan, rows(9, 0, lost=2)) is None
     print("OK")
 
