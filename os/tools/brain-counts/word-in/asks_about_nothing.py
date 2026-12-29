@@ -39,6 +39,7 @@ import sys
 import tempfile
 
 WORLD, WHEN = re.compile(r'"(?:t|topic)": ?"world/state"'), re.compile(r'"(?:at|at_unix_ms)": ?(\d+(?:\.\d+)?)')
+OWN = re.compile(r'"at_ms": ?(\d+)')
 TALKS = re.compile(r'"conversation_open": ?(true|false)')
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 BEFORE, AFTER, SURE, FRESH = 10_000, 10_000, 50, 3_000
@@ -60,7 +61,8 @@ def rows_of(paths):
                     at = at / 1000 if at > 1e14 else at
                     if not (last and last[1] == talks and 0 <= at - last[0] < 1_000):
                         last = at, talks
-                        yield at, "world/state", {"conversation_open": talks}
+                        own = OWN.search(line)
+                        yield at, "world/state", {"conversation_open": talks, "at_ms": int(own[1]) if own else None}
                     continue
                 try:
                     one = json.loads(line)
@@ -69,7 +71,7 @@ def rows_of(paths):
                 topic, at, body = one.get("t", one.get("topic")), one.get("at", one.get("at_unix_ms")), one.get("b", one.get("body"))
                 if topic in TOPICS and at is not None and isinstance(body, dict):
                     if topic == "world/state":  # one a second, some kilobytes each: only what's asked of it is kept
-                        body = {"conversation_open": body.get("conversation_open")}
+                        body = {"conversation_open": body.get("conversation_open"), "at_ms": body.get("at_ms")}
                     yield at / 1000 if at > 1e14 else at, topic, body
 
 
@@ -91,7 +93,7 @@ def count(paths, since=0, until=float("inf")):
     worded_once, for_me, told, states, let_go = set(), set(), {}, [], set()
     for at, topic, body in sorted(rows_of(paths), key=lambda one: one[0]):
         if topic == "world/state":
-            states.append((at, body.get("conversation_open") is True))
+            states.append((at, body.get("conversation_open") is True, body.get("at_ms")))
         if topic == "hearing/line":
             told.setdefault(body.get("line"), at)
         if topic == "call/verdict" and (body.get("called") or {}).get("why") == "for_me":
@@ -170,7 +172,11 @@ def count(paths, since=0, until=float("inf")):
         """Whether a talk with it was open as the line began, before it was anybody's. The world is told each second: an older word says nothing."""
         at, body = lines[name]
         begun = min(told[name], at - ((body.get("sound") or {}).get("for_ms") or 0))
-        n = bisect.bisect_right(states, (begun, True)) - 1
+        # Both were told late: the world has its own time by the clock the ear counts by, and with it the line's first sound has its place.
+        near = states[max(0, bisect.bisect_right(states, (at, True, float("inf"))) - 1)] if states else None
+        if near and near[2] is not None and body.get("start_us") and abs(by_ear := near[0] - near[2] + body["start_us"] / 1000 - begun) < BEFORE:
+            begun += by_ear
+        n = bisect.bisect_right(states, (begun, True, float("inf"))) - 1
         return "not known" if n < 0 or begun - states[n][0] >= FRESH else "a talk with it was open" if states[n][1] else "none was open"
 
     def then(name):
@@ -244,11 +250,11 @@ def test():
         assert "| for_me, its words taken back | 1 |" in out.getvalue() and "for_me, its words taken back | no | a person" in out.getvalue(), out.getvalue()
         assert "| not known | 1 | 1 | 0 | 0 |" in out.getvalue() and "| a talk with it was open | 0 | 0 | 0 | 0 |" in out.getvalue(), out.getvalue()
     # Let go with a look: was a talk open, and did they say it again? The mind takes its yes back with the words.
-    def played(begins, late=0, state=99_500, is_open=True, boot=True, quiet="no_words"):
+    def played(begins, late=0, state=99_500, is_open=True, boot=True, quiet="no_words", own=False, ear=100_000):
         """The line's sound is from 100 to 101 s; the next one to it begins at `begins` and takes a second."""
-        text = row(state, "world/state", {"conversation_open": is_open}) + row(100_200, "world/state", {"conversation_open": False})
-        text += line(101_000, "k-line-1", words="made up", person_sure=90, start_us=100_000_000)
-        text += row(102_500, "hearing/line", {"line": "k-line-1", "final": True, "again": "none", "person_sure": 90, "start_us": 100_000_000, "sound": {"for_ms": 1_000}})
+        text = row(state, "world/state", {"conversation_open": is_open, **({"at_ms": state} if own else {})}) + row(100_200, "world/state", {"conversation_open": False, **({"at_ms": 100_200} if own else {})})
+        text += line(101_000, "k-line-1", words="made up", person_sure=90, start_us=ear * 1000)
+        text += row(102_500, "hearing/line", {"line": "k-line-1", "final": True, "again": "none", "person_sure": 90, "start_us": ear * 1000, "sound": {"for_ms": 1_000}})
         text += row(102_600, "call/verdict", {"line": "k-line-1", "settled": True, "called": {"open": False}})
         text += row(102_700, "mind/decision", {"cause": "line", "cause_id": "k-line-1", **({"quiet": quiet} if quiet else {"said": True})})
         text += line(begins + 1_000 + late, "k-line-2" if boot else "q-line-1", start_us=begins * 1000)
@@ -263,6 +269,7 @@ def test():
     assert "| none was open | 1 | 0 | 1 | 1 |" in played(103_000, is_open=False)
     assert "| a talk with it was open | 1 | 0 | 1 | 0 |" in played(103_000, boot=False)
     assert "| a talk with it was open | 1 | 0 | 0 | 0 |" in played(103_000, quiet=None)  # somebody in need: answered, not let go
+    assert "| none was open | 1 |" in played(103_000, own=True, ear=100_250) and "| a talk with it was open | 1 |" in played(103_000, own=True, ear=100_150)
     assert "| a talk with it was open | 1 |" in played(103_000, state=97_001) and "| not known | 1 |" in played(103_000, state=97_000)
     print("ok")
 
