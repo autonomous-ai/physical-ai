@@ -1732,3 +1732,101 @@ fn it_speaks_though_nothing_it_tells_can_be_kept() {
         thread::sleep(Duration::from_millis(50));
     }
 }
+
+/// Nothing is lost: the mind says that a line leaves the answer alone (contract 0.506), and at once that the line was for the lamp, and
+/// `pai-world` tells the same before the voice has looked. What it tells comes from that very verdict, so it is never taken first.
+#[test]
+fn what_the_world_tells_is_never_ahead_of_the_verdict_it_comes_from() {
+    let left_alone = |tells: bool| {
+        let mut lamp = Lamp::new();
+        let bus = lamp.bus.clone();
+        let mut mind =
+            (bus.publisher_declared(MindDecision::TOPIC, &MindDecision::declaration(), "mind"))
+                .unwrap();
+        mind.alive().unwrap();
+        let mut turns =
+            (bus.publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "hear"))
+                .unwrap();
+        let mut pauses = (bus.publisher_declared(
+            pai_msgs::CallPause::TOPIC,
+            &pai_msgs::CallPause::declaration(),
+            "mind",
+        ))
+        .unwrap();
+        let mut verdicts = (bus.publisher_declared(
+            CallVerdict::TOPIC,
+            &pai_bus::Declaration::new(
+                CallVerdict::TYPE,
+                CallVerdict::VERSION,
+                pai_bus::Kind::Event,
+            ),
+            "mind",
+        ))
+        .unwrap();
+        let mut world =
+            (bus.publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world"))
+                .unwrap();
+        thread::sleep(Duration::from_millis(1_200));
+        lamp.goal(
+            "c-1",
+            talk(
+                1,
+                "One two three. Four five.",
+                json!({"ended": "whole", "answers_line": "l-1"}),
+            ),
+        )
+        .unwrap();
+        lamp.soon(|heard| heard.contains(&2));
+        for (state, words) in [(TurnState::Speaking, None), (TurnState::Ended, Some(true))] {
+            let turn = HearingTurn {
+                line: "l-2".to_owned(),
+                state,
+                since_us: 1,
+                request: None,
+                words,
+                began_after: false,
+            };
+            turns.publish_json(monotonic_us(), &turn).unwrap();
+            thread::sleep(Duration::from_millis(60));
+        }
+        let entry = json!({"n": 1, "kind": "heard", "at_us": 1, "since_us": 1, "ref": "l-2", "to_the_lamp": true,
+            "heard": {"words": "And the second one?", "faced": false, "called": {"open": true, "why": "name"}}});
+        let state = json!({"people_in_view": 0, "happened": {"n": 1, "entries": [entry]}});
+        let leaves = json!({"line": "l-2", "until_us": 1, "finished": "not_known", "leaves": "l-1", "at_us": 1});
+        assert!(
+            serde_json::from_value::<pai_msgs::CallPause>(leaves.clone())
+                .unwrap()
+                .check()
+                .is_ok()
+        );
+        let verdict = json!({"line": "l-2", "called": {"open": true, "why": "name"}, "waited_ms": 0, "at_us": 1, "settled": true});
+        let now = monotonic_us();
+        assert_eq!(pauses.publish_json(now, &leaves).unwrap().delivered, 1);
+        assert_eq!(verdicts.publish_json(now, &verdict).unwrap().delivered, 1);
+        if tells {
+            assert_eq!(world.publish_json(now, &state).unwrap().delivered, 1);
+        }
+        let (mut end, began) = (None, Instant::now());
+        while end.is_none() && began.elapsed() < Duration::from_secs(8) {
+            mind.alive().unwrap();
+            turns.alive().unwrap();
+            end = lamp.outcomes.recv(Duration::from_millis(40)).unwrap();
+        }
+        let end: RobotOutcome = end.expect("it ends").parse().unwrap();
+        end.outcome == pai_msgs::Went::Did
+    };
+    let of = |tells| {
+        thread::scope(|all| {
+            let plays: Vec<_> = (0..6).map(|_| all.spawn(|| left_alone(tells))).collect();
+            plays
+                .into_iter()
+                .map(|play| u32::from(play.join().unwrap()))
+                .sum::<u32>()
+        })
+    };
+    assert_eq!(
+        [of(false), of(true)],
+        [6, 6],
+        "said to their end, without the world and with it"
+    );
+}

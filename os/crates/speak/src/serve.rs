@@ -822,24 +822,17 @@ impl Serve {
         }
         // Looked at while something rings alone: whoever sits up without a word is awake too.
         let world = waiting(&mut self.doors.world).last();
-        let waits = self.desk.waits_for_a_word();
-        if (self.desk.rings_on() || !waits.is_empty())
-            && let Some(world) = world.and_then(|told| told.parse::<serde_json::Value>().ok())
+        // Read before the verdicts and gone by after them: it tells what it has from one of those, so where that one has come too, nothing
+        // waits any more, and what else the mind said with it is here.
+        let world =
+            world.filter(|_| self.desk.rings_on() || !self.desk.waits_for_a_word().is_empty());
+        let world = world.and_then(|told| told.parse::<serde_json::Value>().ok());
+        if self.desk.rings_on()
+            && let Some(at_us) = world
+                .as_ref()
+                .and_then(|world| world["signals"]["stirred_us"].as_u64())
         {
-            if self.desk.rings_on()
-                && let Some(at_us) = world["signals"]["stirred_us"].as_u64()
-            {
-                self.desk.stirred(at_us);
-            }
-            if let Ok(happened) = WorldHappened::deserialize(&world["happened"]) {
-                for line in waits {
-                    let its = |one: &&Happened| one.r#ref.as_ref() == Some(&line);
-                    let told = happened.entries.iter().rev().find(its);
-                    if let Some(for_it) = told.and_then(|one| happened.to_the_lamp(one)) {
-                        self.desk.told_by_the_world(&line, for_it);
-                    }
-                }
-            }
+            self.desk.stirred(at_us);
         }
         // Read before the pauses and gone by after them: what the mind says of a line on `call/pause` before its verdict is
         // here by then, and isn't missed between the two.
@@ -858,6 +851,19 @@ impl Serve {
             let verdict = message.parse::<CallVerdict>().ok();
             if let Some(verdict) = verdict.filter(|verdict| verdict.check().is_ok()) {
                 self.desk.judged(&verdict);
+            }
+        }
+        let waits = self.desk.waits_for_a_word();
+        if !waits.is_empty()
+            && let Some(Ok(happened)) =
+                world.map(|world| WorldHappened::deserialize(&world["happened"]))
+        {
+            for line in waits {
+                let its = |one: &&Happened| one.r#ref.as_ref() == Some(&line);
+                let told = happened.entries.iter().rev().find(its);
+                if let Some(for_it) = told.and_then(|one| happened.to_the_lamp(one)) {
+                    self.desk.told_by_the_world(&line, for_it);
+                }
             }
         }
         for message in waiting(&mut self.doors.decisions) {
