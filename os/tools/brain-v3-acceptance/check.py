@@ -3353,6 +3353,11 @@ def scene_sleeps_and_rings(messages, report, args, requests):
         report.check(m.n > back[0], f"silent-{name}", f"told {(m.at_us - back[1]) / 1e6:.1f} s after it might speak again" if m.n > back[0] else f"told at n={m.n}, before n={back[0]}")
 
 
+# How the stream tells a step that nothing is new (`thought/src/stream.rs`), and how long the gate's word before its sleep is still good (`GateSenses`).
+NOTHING_NEW = ("nothing new since your last step", "nothing heard or happened since your last step")
+KNOWS_ASLEEP_US = 1_500_000
+
+
 def scene_night_rest(messages, report, args, requests):
     """Sent to sleep, it doesn't think on by the clock. What they set still sounds, and woken it thinks on."""
     may = [(m.n, m.at_us, m.payload.get("may")) for m in on(messages, "gate/may_say")]
@@ -3362,11 +3367,14 @@ def scene_night_rest(messages, report, args, requests):
         return
     (slept, from_us, _), (woke, to_us, _) = changes[asleep], changes[asleep + 1]
     steps = on(messages, "thought/step")
-    causes = [m.payload.get("cause") for m in steps if slept < m.n < woke]
-    minutes = (to_us - from_us) / 60e6
-    # Awake it takes some thirty a minute. One under way as it fell asleep ends, and so does one begun as a word of the gate's
-    # came late: without a fresh one it doesn't take itself for asleep.
-    report.check(causes.count("clock") <= minutes, "rests", f"{len(causes)} steps in {minutes:.1f} minutes asleep, {causes.count('clock')} by the clock")
+    # A step with nothing new says so in its ask. Awake it takes some thirty of those a minute, asleep none; news may still bring one.
+    idle = [request_us(r) for r in stepped(args.thought_requests) if any(words in newest_text(r) for words in NOTHING_NEW)]
+    awake = [us for us in idle if us < from_us or us > to_us]
+    if report.check(bool(awake), "case-idle", f"{len(awake)} asks with nothing new while awake" if awake
+                    else "no ask with nothing new while awake: their words changed, or none were kept"):
+        asleep = [us for us in idle if from_us + KNOWS_ASLEEP_US < us < to_us]
+        report.check(not asleep, "rests", f"no step with nothing new in {(to_us - from_us) / 60e6:.1f} minutes asleep" if not asleep
+                     else f"{len(asleep)} steps with nothing new, {', '.join(f'{(us - from_us) / 1e6:.1f}' for us in asleep[:5])} s after it fell asleep")
     told = [m for m in on(messages, "voice/line") if "wake up" in (m.payload.get("text") or "").lower() and slept < m.n < woke]
     report.check(len(told) == 1, "rings-asleep", f"the reminder told {len(told)} time(s) while it slept")
     after = [m for m in steps if m.n > woke]
