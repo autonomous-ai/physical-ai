@@ -14,6 +14,10 @@ Each line of a second or more with a near face in view: how many had any near fa
 - loudness alike, read with a face turned at least 30 of 100 oftener than with none turned: it's the turned head, and nothing is mended
 - both or neither: said as it is, and nothing built on it tonight
 
+**Three near faces or more at some look of the line stand apart** (29 Dec, 12:15, set before the first evening with lips in soft lines). `pai-eyes` reads the lips while one or two are near and nobody's
+otherwise (`asd::MOST_FACES`), so there neither the ear nor a turned head could change anything. On the 28th that was 18 of 310 lines, at the desk 34 of 112. The bar of the 30th, lips read in 7 of 10 soft lines
+with a face turned to it, goes by the table, without them.
+
 **And what could be said today and isn't:** of the lines whose speaker the world can't tell, in how many was the *nearest* face read, and its lips fit so badly that it didn't say this one
 (under -1.75 on the mean, the world's own bar)? There "not the one before you" is known, though not who."""
 import argparse
@@ -24,6 +28,7 @@ import three_models as day_of
 import who_said_it
 
 LOUD = ((0, 6, "under 6 dB"), (6, 9, "6 to 8 dB"), (9, 12, "9 to 11 dB"), (12, 999, "12 dB and more"))
+MOST_FACES, CROWD = 2, "three near faces or more"
 
 
 def read(rows):
@@ -36,7 +41,7 @@ def read(rows):
     for name, line in day.lines.items():
         if not line["near"] or loud.get(name) is None:
             continue
-        band = next(word for low, high, word in LOUD if low <= loud[name] < high)
+        band = CROWD if line["near"] > MOST_FACES else next(word for low, high, word in LOUD if low <= loud[name] < high)
         found[band, line["turned"], line["read"] > 0] += 1
         if (day.said.get(name) or ((None,),))[0][0] is not None:
             continue
@@ -68,6 +73,10 @@ def show(found, untold, not_nearest):
         held(f"loud against soft, {name}", share(words[3:], turned), share(words[:2], turned))
     held("turned against not, 12 dB and more", share(words[3:], (True,)), share(words[3:], (False,)))
     held("turned against not, under 12 dB", share(words[:3], (True,)), share(words[:3], (False,)))
+    soft = share(words[:3], (True,))
+    day_of.share("under 12 dB, a face turned to it, one or two near: lips read", *soft, 0.7)
+    (turned, of_turned), (away, of_away) = share((CROWD,), (True,)), share((CROWD,), (False,))
+    print(f"- **{CROWD}, in none of the rows above: read {turned + away} of {of_turned + of_away}**, with one turned to it {turned} of {of_turned}")
     print(f"\nof {untold} lines whose speaker the world can't tell, the nearest face was read and didn't say it: {not_nearest}")
 
 
@@ -90,6 +99,9 @@ def test():
     found = read(sorted(rows, key=lambda row: row[0]))
     assert found == ({("12 dB and more", True, True): 1, ("6 to 8 dB", True, False): 1, ("12 dB and more", False, True): 1, ("under 6 dB", False, True): 1}, 3, 1), found
     show(*found)
+    # A third comes near: nobody's lips are read, and the soft line stands in no row of the table.
+    crowd = [(at, topic, {"faces": [*body["faces"], {"id": "f3", "ymin": 0.1, "ymax": 0.3, "yaw": 1.0}]} if topic == day_of.FACES and zero + 5000 <= at < zero + 7000 else body) for at, topic, body in rows]
+    assert read(sorted(crowd, key=lambda row: row[0]))[0] == {("12 dB and more", True, True): 1, (CROWD, True, False): 1, ("12 dB and more", False, True): 1, ("under 6 dB", False, True): 1}
     show({("12 dB and more", True, True): 30, ("under 6 dB", True, False): 30, ("12 dB and more", False, True): 9, ("12 dB and more", False, False): 30}, 3, 1)
     print("the script's own test: green")
 
