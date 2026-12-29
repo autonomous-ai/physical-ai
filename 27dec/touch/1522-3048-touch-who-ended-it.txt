@@ -1,0 +1,14 @@
+## t1229b-tv30
+03:29:41 to 04:09:32; never said in it: gate/mute/done
+    put_to_sleep: 32.6 min
+    awake: 5.5 min
+    like_its_name: 1.7 min
+ears opened a little and it slept on or not: {'like_its_name': 11}
+a mute or a sleep ended 11 times: its name, or a word behind a hand 11
+bar none by nobody or a gate begun anew: held
+## day-1229
+08:02:22 to 15:01:15; never said in it: gate/mute/done
+    awake: 403.3 min
+ears opened a little and it slept on or not: {}
+a mute or a sleep ended 0 times: never
+bar none by nobody or a gate begun anew: no case
