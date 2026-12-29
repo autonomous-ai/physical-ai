@@ -31,7 +31,7 @@ Bars, before any run:
 - fewer than by the lamp's world, else the world's mends don't reach this
 - of those that go on, at most 1 in 20 is one who had been in view beside the one it was, and at most 1 in 20 has the number taken back
 """
-import argparse, base64, datetime, gzip, heapq, importlib.util, json, pathlib, subprocess, sys, tempfile  # noqa: E401
+import argparse, base64, datetime, gzip, heapq, importlib.util, json, pathlib, shutil, subprocess, sys, tempfile  # noqa: E401
 
 HERE = pathlib.Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("whose_sitting", HERE / "whose_sitting.py")
@@ -65,13 +65,18 @@ def lines(name):
             pass
 
 
-def in_order(names, folder):
-    """All the files as one, in the order the recorder had them: a day may be written as one file a topic, and all faces before all the world is no day
-    (Light on #13080, 29 Dec). Two rows of one millisecond told the other way round can turn a sitting begun anew into one kept (Arena, the same day), so it
-    goes by `recv_us` and `n`, in a single file too. A plain record has only the time it was sent. Each line stays as it is, a broken one right behind the one
-    before it: whoever reads the file has to see it."""
+def in_order(names, folder, ends=(None, None)):
+    """What lies in the window, all the files as one, in the order the recorder had it: a day may be written as one file a topic, and all faces before all the
+    world is no day (Light on #13080, 29 Dec). Two rows of one millisecond told the other way round can turn a sitting begun anew into one kept (Arena, the same
+    day), so it goes by `recv_us` and `n`, in a single file too. A plain record has only the time it was sent. Each line stays as it is, a broken one right
+    behind the one before it: whoever reads the file has to see it.
+
+    The lamp's own clock begins anew with the lamp, and a world that is played across that carries people over it who weren't there (Results, the same day): a
+    window with such a break in it isn't counted. One recording may hold several stretches, each with its clock; the one the window is in is told by its rows."""
+    openers, first = [], []
+
     def timed(n, name):
-        key = (0, 0)
+        key, at = (0, 0), None
         with open(name, "rb") as plain:
             packed = plain.read(2) == b"\x1f\x8b"
         with (gzip.open if packed else open)(name, "rt", errors="replace") as texts:
@@ -79,15 +84,24 @@ def in_order(names, folder):
                 try:
                     one = json.loads(text)
                     if "recording" in one:
-                        key = max(key, (0, 0))
-                    elif "recv_us" in one:
+                        openers.append(one["recording"])
+                        continue
+                    at = one["header"]["at_unix_ms"] if "header" in one else one.get("at", at)
+                    if at is not None and (ends[0] is not None and at < ends[0] or ends[1] is not None and at > ends[1]):
+                        continue
+                    if "recv_us" in one:
                         key = (one["recv_us"], one.get("n") or 0)
+                        if "header" in one:
+                            first.append((key[0], at)) if not first else None
+                            if abs((at - first[0][1]) * 1000 - (key[0] - first[0][0])) > 10_000_000:
+                                sys.exit("No count: the lamp began anew within the window, or its clock was set. One stretch at a time, please, by --from and --to.")
                     elif "header" in one:
                         key = max(key, (one["header"]["at_us"], 0))
                     else:
                         key = max(key, (one.get("at", 0), 0))
                 except (ValueError, KeyError, TypeError, AttributeError):
-                    pass
+                    if at is not None and (ends[0] is not None and at < ends[0] or ends[1] is not None and at > ends[1]):
+                        continue
                 yield key, n, i, text if text.endswith("\n") else text + "\n"
 
     def settled(rows):
@@ -99,12 +113,19 @@ def in_order(names, folder):
                 out = held[0][0]
                 yield heapq.heappop(held)
             if row[0] < out:
-                sys.exit("No count: the rows are more than ten seconds out of the order they were received in, or the lamp began anew in between.")
+                sys.exit("No count: the rows are more than ten seconds out of the order they were received in.")
         while held:
             yield heapq.heappop(held)
-    out = pathlib.Path(folder) / "in-order.jsonl"
-    with open(out, "w") as to:
+    body, out = pathlib.Path(folder) / "rows.jsonl", pathlib.Path(folder) / "in-order.jsonl"
+    with open(body, "w") as to:
         to.writelines(row[-1] for row in heapq.merge(*(settled(timed(n, name)) for n, name in enumerate(names))))
+    with open(out, "w") as to, open(body) as rows:
+        if first:
+            recv_us, at = first[0]
+            mine = [one for one in openers if abs((at - one["recv_unix_ms"]) * 1000 - (recv_us - one["recv_us"])) <= 10_000_000]
+            to.write(json.dumps({"recording": mine[0] if mine else {"format": 1, "boot": None, "recv_us": recv_us, "recv_unix_ms": at}}) + "\n")
+        shutil.copyfileobj(rows, to)
+    body.unlink()
     return [out]
 
 
@@ -502,7 +523,7 @@ def main():
     day = args.day or datetime.datetime.now(ws.ZONE).date().isoformat()
     ends = [datetime.datetime.fromisoformat(f"{day}T{at}:00").replace(tzinfo=ws.ZONE).timestamp() * 1000 if at else None for at in (args.since, args.to)]
     with tempfile.TemporaryDirectory(prefix="this-world-") as folder:
-        count(args.program, in_order(args.files, folder), ends, args.why)
+        count(args.program, in_order(args.files, folder, ends), ends, args.why)
 
 
 if __name__ == "__main__":

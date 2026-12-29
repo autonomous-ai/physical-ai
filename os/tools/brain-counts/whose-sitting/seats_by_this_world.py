@@ -211,6 +211,25 @@ def test(world, program):
         assert mixed.read_text() != as_it_came, "the test's own file isn't out of order"
         for files in ([name], [mixed], by_topic(mixed), by_topic(mixed)[::-1]):
             assert btw.in_order(files, folder)[0].read_text() == as_it_came, "two rows of one millisecond (Arena on #13080)"
+    with tempfile.TemporaryDirectory(prefix="this-world-test-") as folder:
+        # A power cut: half an hour later the same again, by a clock that began anew. Each stretch by itself is as it was; both together are none.
+        name = played(folder, True)
+        rows = [json.loads(line) for line in open(name)]
+        alone, start = both(world, program, [name], (None, None))[:2], rows[1]["header"]["at_unix_ms"]
+        for row in rows[1:]:
+            row["recv_us"] -= 990_000_000
+            row["header"].update(boot="d" * 16, at_us=row["header"]["at_us"] - 990_000_000, at_unix_ms=row["header"]["at_unix_ms"] + 1_800_000)
+        for opener in ([], [{"recording": {**rows[0]["recording"], "boot": "e" * 16, "recv_us": 10_000_000, "recv_unix_ms": start + 1_800_000}}]):
+            day = name.with_name(f"day-{len(opener)}.jsonl")
+            day.write_text(name.read_text() + "".join(json.dumps(row) + "\n" for row in opener + rows[1:]))
+            for ends in ((None, start + 900_000), (start + 900_000, None)):
+                assert both(world, program, btw.in_order([day], folder, ends), ends)[:2] == alone, "a stretch by itself (Results on #13080)"
+            try:
+                btw.in_order([day], folder)
+            except SystemExit as no:
+                assert str(no).startswith("No count: the lamp began anew"), no
+            else:
+                raise AssertionError("counted across a power cut")
     for is_packed in (False, True):
         with tempfile.TemporaryDirectory(prefix="this-world-test-") as folder:
             name = played(folder, is_packed)
@@ -231,7 +250,7 @@ def test(world, program):
                 assert str(no).startswith("No count"), no
             else:
                 raise AssertionError(f"counted although {broken}")
-    print("test: green. Of 9 back again: by the world that day 9 anew, by this build's 0; 1 where the eyes began anew; no count where something was lost or cut; one file a topic is the same day, and so is one sorted by the time sent")
+    print("test: green. Of 9 back again: by the world that day 9 anew, by this build's 0; 1 where the eyes began anew; no count where something was lost or cut; one file a topic is the same day, and so is one sorted by the time sent; each stretch by itself around a power cut")
 
 
 def main():
@@ -250,10 +269,10 @@ def main():
     ends = [datetime.datetime.fromisoformat(f"{day}T{at}:00").replace(tzinfo=ws.ZONE).timestamp() * 1000 if at else None for at in (args.since, args.to)]
     window = ["--day", day, *(["--from", args.since] if args.since else []), *(["--to", args.to] if args.to else [])]
     with tempfile.TemporaryDirectory(prefix="this-world-") as folder:
-        found = both(args.world, args.seats, btw.in_order(args.files, folder), ends, window)
+        found = both(args.world, args.seats, btw.in_order(args.files, folder, ends), ends, window)
         if len(args.files) > 1 and "t" in next(packed(args.files[0])):
             # Nothing says which of two files had a millisecond first: it counts only if that doesn't matter.
-            if both(args.world, args.seats, btw.in_order(args.files[::-1], folder), ends, window)[:2] != found[:2]:
+            if both(args.world, args.seats, btw.in_order(args.files[::-1], folder, ends), ends, window)[:2] != found[:2]:
                 sys.exit("No count: it hangs on which of two messages of one millisecond came first, and a plain record can't tell.")
         show(*found)
 
