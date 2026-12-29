@@ -89,7 +89,8 @@ def mark(found, asks):
 
 
 def asks_of(folder):
-    return [line["at_ms"] for line in rows(folder) if line.get("by") == "stream" and line.get("what") == "asked" and (line.get("facts") or {}).get("round") == 1]
+    return [line["at_ms"] for line in rows(folder) if line.get("by") == "stream" and line.get("what") == "asked" and (line.get("facts") or {}).get("round") == 1
+            and line["facts"].get("cause") in ("clock", "change")]      # and no question beside the steps, `skills` or `once`: none of those ends as a whole thought
 
 
 THING, PASSED, PASSED_BUSY, SITS, NOTHING = LOOKS = ("a thing or the light", "somebody came or went, the room not busy", "somebody came or went, the room busy", "somebody only sits otherwise", "its look had found nothing")
@@ -242,6 +243,9 @@ def test():
                              {"what": "answered", "facts": {"ended": "whole" if n < 3 else "cut"}, "words": {"text": f"seeing: a desk\nactions:\n- {look[0]}: x\n"}}):
                     file.write(json.dumps({**about, **more}) + "\n")
         asked, moved, _ = count(moments(folder, 0, 10_000))
+        assert asks_of(folder) == [0, 1_000, 2_000, 3_000]
+        with open(os.path.join(folder, "day.2.jsonl"), "w") as file:
+            file.write(json.dumps({"by": "stream", "id": "s-0-fits", "at_ms": 500, "what": "asked", "facts": {"round": 1, "cause": "skills"}, "words": {}}) + "\n")
         assert asks_of(folder) == [0, 1_000, 2_000, 3_000]
     assert asked == moved == {GOES: 1, WAITS: 1}, (asked, moved)
     print("ok")
