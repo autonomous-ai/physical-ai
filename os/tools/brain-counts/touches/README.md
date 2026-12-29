@@ -8,4 +8,6 @@
 
 `reacts.py` and `stops.py` go over the recordings of `tools/touch-plays`: how soon a person notices something after a hand, and whether a hand stops the lamp when it should and only then.
 
+`who_ended_it.py` says of each time a muted or sleeping lamp opened its ears again who had asked for it: a hand, the app, its name, or nobody.
+
 `what_else.py`, on `bus/touches-nobody-made`, asks the other question: what else happened just before such a touch.
