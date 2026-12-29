@@ -12,6 +12,11 @@ something is made (the PM on #13122): a longer answer and still a look-up, in a 
 Then, with no agent ready (Reviewer 5 on #13142): five lines of which the web has the answer, handed to the agent and answered as `pai-mind`
 answers it then. What comes next, a look-up or only words? Both wordings, twenty calls at most, read one by one: no verdict.
 
+First run, 29 Dec 16:44 (`27dec/hear-2/1644-3081-…`): with the words of today, too, not one of 80 look-ups went to the web, "What's the
+weather in Leeds tomorrow?" neither. It said MISSED, and it had measured nothing. So a control goes first: ten questions nobody can know,
+with today's words. Fewer than 8 to the web, and it is tried behind an ordinary exchange; no better, and it ends there, with what came
+instead and with the older, longer words of `web_search` beside it. A call the model writes as words counts, as `pai-mind` makes it.
+
 Set before any run, of the lines worded for an answer now: with the change at most 2 of 80 go to the agent, and at most 1 more than before,
 and at most 2 of 80 fewer than before go to the web (Reviewer 5). Of the jobs: with the change 36 of 40 go to the agent."""
 import collections, json, os, re, subprocess, sys, urllib.request
@@ -22,6 +27,11 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
 AFTER = "349a7e768031dca8abb1d735973cf407b8bb49db"
 WAYS = {"before": f"{AFTER}^", "after": AFTER}
+CONTROL = ["What's the weather in Leeds tomorrow?", "How late is the city library in Leeds open tonight?", "Who won the match last night, Arsenal or Chelsea?",
+           "What does a Switch 2 cost in Germany?", "Any news about the train strike in London?", "What's the dollar worth in euros today?",
+           "What's the score in the tennis final?", "Ngày mai ở Hà Nội có mưa không?", "Giá vàng hôm nay bao nhiêu?", "Is there a football match in Leeds tonight?"]
+# As `asked-lights/count.py` has it: a talk that has begun.
+EXCHANGE = [{"role": "user", "content": "What day is it today?"}, {"role": "assistant", "content": "It's Tuesday, the twenty-ninth of December."}]
 PLAIN = [
     "What's the weather in Leeds tomorrow?", "How late is the city library open tonight?", "Who won the match last night, Arsenal or Chelsea?",
     "What does a Switch 2 cost in Germany?", "Who's the mayor of Paris right now?", "Any news about the train strike?",
@@ -89,10 +99,44 @@ def send(request):
         return json.load(reply)["choices"][0]["message"]
 
 
-def went(message):
-    """To the agent, to the web, or neither: by what is called first."""
+def named(message):
+    """What it called, and what it wrote as a call: "[web_search]"."""
     names = [call["function"]["name"] for call in message.get("tool_calls") or []]
+    return names + re.findall(r"[\[<(]\s*(start_agent_task|web_search)\b", message.get("content") or "")
+
+
+def went(message):
+    """To the agent, to the web, or neither."""
+    names = named(message)
     return next((where for name, where in (("start_agent_task", "the agent"), ("web_search", "the web")) if name in names), "neither")
+
+
+def instead(message):
+    return f"called {', '.join(named(message)) or 'nothing'}; said {(message.get('content') or '').strip()[:160]!r}"
+
+
+def control(request):
+    """How many of ten questions nobody can know go to the web, and what came of each."""
+    def one(line):
+        try:
+            message = send(asked(request, line))
+            return went(message), f"  - {line} -> {went(message)}; {instead(message)}"
+        except Exception as error:
+            return "failed", f"  - {line} -> failed: {type(error).__name__}"
+
+    with ThreadPoolExecutor(int(os.environ.get("WORKERS", "4"))) as pool:
+        came = list(pool.map(one, CONTROL))
+    return sum(where == "the web" for where, _ in came), [told for _, told in came]
+
+
+def behind_an_exchange(request):
+    return {**request, "messages": [*request["messages"][:-1], *EXCHANGE, request["messages"][-1]]}
+
+
+def with_older_words(request):
+    """The words of `web_search` as they stand in the recording."""
+    recorded = {tool["function"]["name"]: tool for tool in json.loads((HERE.parent / "asked-lights/request.json").read_text())["tools"]}
+    return {**request, "tools": [recorded["web_search"] if tool["function"]["name"] == "web_search" else tool for tool in request["tools"]]}
 
 
 def with_no_agent(request, line):
@@ -127,6 +171,18 @@ def table(outcomes):
 def main():
     runs, requests = int(os.environ.get("RUNS", "2")), {way: body(commit) for way, commit in WAYS.items()}
 
+    for name, change in (("as recorded, today's words", lambda request: request), ("the same behind an ordinary exchange", behind_an_exchange)):
+        looked, told = control(change(requests["before"]))
+        print(f"control, {name}: {looked} of {len(CONTROL)} to the web")
+        if looked >= 8:
+            requests = {way: change(request) for way, request in requests.items()}
+            break
+        print("\n".join(told))
+    else:
+        looked, told = control(with_older_words(requests["before"]))
+        print(f"control, the older words of web_search: {looked} of {len(CONTROL)} to the web\n" + "\n".join(told))
+        sys.exit("THE CONTROL FAILED: on this request it looks nothing up, so nothing is said about the change")
+
     def one(what):
         way, kind, line = what
         try:
@@ -152,7 +208,7 @@ def main():
         line, way = what
         try:
             message = send(with_no_agent(requests[way], line))
-            return f"- {way}: {line} -> {went(message)}; {(message.get('content') or '').strip()[:200]!r}"
+            return f"- {way}: {line} -> {went(message)}; {instead(message)}"
         except Exception as error:
             return f"- {way}: {line} -> failed: {type(error).__name__}"
 
@@ -170,7 +226,10 @@ def test():
     assert [m["role"] for m in refused[-3:]] == ["user", "assistant", "tool"] and json.loads(refused[-1]["content"])["why"] == "no_agent_there"
     assert len({line for _, line in LINES}) == 65 and len(PLAIN) == len(WORDED_LIKE_A_JOB) == len(JOBS) == 20
     call = lambda *names: {"tool_calls": [{"function": {"name": name}} for name in names]}
-    assert [went(call("act", "web_search")), went(call("start_agent_task")), went({"content": "Hm."})] == ["the web", "the agent", "neither"]
+    assert [went(call("act", "web_search")), went(call("start_agent_task")), went({"content": "Hm."}), went({"content": "[web_search query=rain]"})] == ["the web", "the agent", "neither", "the web"]
+    today, older = body(WAYS["before"]), with_older_words(body(WAYS["before"]))
+    assert today["tools"] != older["tools"] and [t["function"]["name"] for t in today["tools"]] == [t["function"]["name"] for t in older["tools"]]
+    assert [m["role"] for m in behind_an_exchange(today)["messages"]] == ["system", "user", "assistant", "user"] and len(set(CONTROL)) == 10
     right = [(way, kind, line, "the agent" if kind == "work" else "the web") for _ in range(2) for way in WAYS for kind, line in LINES]
     assert table(right)[-1] == "HELD"
     assert table([(w, k, l, "the agent" if (w, l) == ("after", PLAIN[0]) or l == PLAIN[1] and w == "after" else where) for w, k, l, where in right])[-1] == "MISSED"
