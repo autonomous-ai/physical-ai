@@ -1,0 +1,23 @@
+[package]
+name = "face-handoff"
+version = "0.0.0"
+edition = "2024"
+publish = false
+default-run = "face-handoff"
+
+[workspace]
+
+[[bin]]
+name = "face-handoff"
+path = "count.rs"
+
+[dependencies]
+pai-eyes = { path = "../../../crates/eyes" }
+pai-world = { path = "../../../crates/world" }
+pai-msgs = { path = "../../../crates/msgs" }
+pai-seen = { path = "../../../crates/seen" }
+serde_json = "1"
+
+[[bin]]
+name = "box-proof"
+path = "box.rs"

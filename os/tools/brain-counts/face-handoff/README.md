@@ -1,0 +1,153 @@
+# Can the next sitter inherit a drink?
+
+Run in this directory with Rust and Python 3. The standalone crate uses the
+checkout's Eyes, World, messages and Seen. The first check uses synthetic inputs. The two optional video checks below
+use local copies of public data. None contacts a lamp.
+
+```sh
+cargo test
+cargo run --quiet | python3 summarize.py
+```
+
+## Replacement after a missing look
+
+Compared 85b4a9b6cc with Rooms 16's experiment e4f150e063. This directory
+adds only a counter. See #13080, comments 8169022707 and 8169437761.
+Take the old drink as a trace of the first sitting. A replacement passes
+if the second sitting is open without that drink at eight seconds.
+A return passes if the original drink stays through the return.
+
+| Empty looks between sitters | Replacement before | Replacement with experiment | Return | Return with first sample wrong |
+|---|---:|---:|---:|---:|
+| None | 2/3 | 2/3 | 3/3 | 3/3 |
+| At least one | 24/27 | 27/27 | 27/27 | 27/27 |
+| All | 26/30 | 29/30 | 30/30 | 30/30 |
+
+The gains are at the same spot after 1, 3 and 5 empty looks. With no
+empty look the same spot still fails. Without any prints the drink
+always persists. Every replacement initially had access to the old
+drink. World separated 232 of 240 phase runs after 2.25–4 seconds.
+None of those showed the old drink after the track changed.
+
+## What the count measures
+
+* The first and second views each last 32 looks at 4 Hz. Shift a fixed
+  100 × 120 pixel box horizontally by 0, 80 or 150 pixels in a 640 × 480
+  frame. Insert 0, 1, 3, 5, 6, 7, 11, 15, 23 or 43 empty looks.
+* Each of these 30 cases must pass all eight phases of the two-second
+  print clock. A print is an invented unit vector. Different people get
+  orthogonal vectors. There are 960 runs across four conditions.
+* Eyes publishes before it takes the print. Each step passes the tracked
+  faces and World snapshot through Seen's Readings, gate and Seat.
+  Presence stays true, awake and opted in. No standing, posture hold,
+  forgetting or other drink occurs. The mark is injected via Sitting::saw.
+* An open sitting can supply humans/doing. This check stops before the
+  publisher's cadence and transport. It measures neither messages actually
+  emitted nor recognition on video. The no-print control has no identity
+  evidence. Keep field restart counts and false carryovers separate.
+
+## What counts as a missing look?
+
+Select the same controls as the earlier probe at d15256c5cc. In parallel
+give Eyes **all** detected boxes at every look, including empty looks.
+Mark a gap if the first id goes missing between samples in the geometry
+tracker. A skipped print alone does not count. Count a split if taking
+a print gives the face a new id in the experiment. The old probe compared
+two adjoining rejected prints to the preceding face with no gap required.
+It never fed the result to Eyes or Seen.
+
+```sh
+cargo test --bin box-proof -- --nocapture
+python3 controls.py /path/to/Gesture-Recognition-Dataset/val /path/to/models
+```
+
+* For the controls use [the 100 validation folders](https://github.com/imsparsh/Gesture-Recognition-Dataset/tree/0ab9ba7f24ffbfd250e6df7f53a13a0ebc26aaac),
+  the YuNet 2023mar and SFace 2021dec ONNX files pinned in
+  `os/deploy/product/models.json`, OpenCV 4.11.0 and NumPy 1.26.4.
+  Run Cargo first. The Python script feeds only a local child over a
+  pipe, without writing pictures or face vectors.
+* Count a series once if the comparison fires anywhere. Require four
+  eligible pictures, with just one detected face at least a tenth of
+  the picture height in each. Try every eligible picture, then remove
+  pixel duplicates within the series. The stable subset also requires
+  that `Ids::of` on the detected boxes returns one id throughout,
+  advancing 250 ms per original frame index. This is a stress test.
+  The source has no frame rate, labels gestures rather than people,
+  and provides no ground truth for identity changes.
+
+| Missing original id | Stable series | Missing sample | Earlier probe fired | Actual split |
+|---|---:|---:|---:|---:|
+| No | 86 | 9 | 4 | 0 |
+| Yes | 5 | 5 | 0 | 0 |
+
+Removing duplicate pixels gives the same counts. The five actual gaps
+showed changes of at most 9.1 in mean frame brightness (0–255) between
+the surrounding samples. No light switch is labelled. These series
+give little evidence about a sudden light change.
+
+## Swapping people at a fixed position
+
+Use the models above and a local copy of
+[HandWaveExample.webm by NMu11er](https://commons.wikimedia.org/wiki/File:HandWaveExample.webm)
+(CC BY-SA 4.0). The script checks the movie digest and streams the
+measurements directly to the Rust process. No face readings are printed.
+
+```sh
+cargo build
+python3 -B pairs.py /path/to/HandWaveExample.webm /path/to/models | python3 score_pairs.py
+```
+
+Three people stand together in the frame. Use their left-to-right
+positions to label six ordered switches and three no-switch controls.
+Take two interleaved five-second sequences from the same clip, at frame
+indices floor(30i/4) and floor(30i/4)+1 for i = 0…19. This lets the same
+position supply different pictures for both halves. Require three
+nonoverlapping face boxes on every sampled frame.
+
+The readings come from video. We place them in an invented near desk box
+to test identity continuity independent of size, pose or detector motion.
+We do not run the lamp's enrolment path. The switch, empty looks and
+camera placement are simulated. There is one film and only three people.
+
+At four looks per second, the recognition clock runs every two seconds
+without restarting at the switch. Deliver World numbers to Seen once a
+second. Each pair and placement must pass all eight recognition phases
+and all four delivery offsets. One last look carries any final reading.
+Count an open seat with no prior drink five seconds after a switch.
+For the same person require the original drink throughout and an open
+seat at the end. The data stop before message publication.
+
+| Placement | Same person right | Replacement right |
+|---|---:|---:|
+| Same spot, no empty looks | 3/3 | 0/6 |
+| Same spot, 1, 3 or 5 empty looks | 9/9 | 15/18 |
+| Same spot, 6 empty looks | 3/3 | 6/6 |
+| 150 px away, all five gaps | 15/15 | 30/30 |
+
+At the same spot after a short interruption, 564/576 phase runs passed.
+The three misses were all the right position followed by the middle one,
+at (empty looks, phase) = (1, 6), (3, 0), (5, 2), all four delivery offsets.
+First returning print similarities of 0.350, 0.343 and 0.349 clear the
+interruption at HOLD_LIKENESS = 0.30. The next two prints are then too
+late to split the id, even where both are rejected. The first two new
+prints agree at 0.560 and their combined similarity to the earlier face
+is only 0.261–0.263. This isolates a limitation of taking a single
+positive reading as confirmation.
+
+## Abrupt gain change
+
+```sh
+python3 -B exposure.py /path/to/HandWaveExample.webm /path/to/models
+```
+
+Keep the alignment from the original detection. Multiply the aligned
+8-bit SFace input channels by the specified gain with saturation, before
+or after the gap. Count a split if a new camera id appears in **any** of
+the 32 phase runs, at the same position after 1, 3 or 5 empty looks.
+Each gain direction covers three people at three gaps. These are
+controlled changes in the model input. Real lights can change shadows,
+white balance, noise and the detector itself.
+
+At gains of 0.25, 0.5, 1.5 and 2 relative to the source, in both
+directions, 0/72 cases split (0/2,304 phase runs). The nine unchanged
+cases also had no split. These reuse the same three people throughout.
