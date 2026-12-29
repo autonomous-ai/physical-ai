@@ -17,7 +17,7 @@ late voice model_failed superseded already_said on_a_call not_offered unsaid
 others_are_talking nobody_it_is_for their_turn the_talks held asked_before
 not_now only_marks user_interrupted
 """.split())
-RETRY = re.compile(r"-again-([0-9]+)$")
+RETRY = re.compile(r"-again-([1-9][0-9]*)\Z")
 
 
 def rows(path):
@@ -72,8 +72,10 @@ def outcome(events, quiet):
 def count(records, start=0, end=None):
     requests, children, quiet = {}, defaultdict(set), defaultdict(set)
     endings, decisions, assigned = set(), set(), set()
+    recorded = set()
     for at, topic, b in records:
         if topic == "act/request":
+            recorded.add(b["id"])
             action = b["action"]
             if (b["from"] == "thought" and action["kind"] == "talk"
                     and not action.get("answers") and not b.get("asked_by")):
@@ -91,10 +93,20 @@ def count(records, start=0, end=None):
                 endings.add((b["id"], b.get("cause"), b["status"], b.get("began", True),
                              b.get("heard"), b.get("why")))
 
+    # A decision can survive the loss of its request. A numbered cause
+    # links evidence to a known original but supplies no request time.
+    gaps = {}
+    for key in decisions - recorded:
+        retry = RETRY.search(key) if isinstance(key, str) else None
+        if retry:
+            root = key[:retry.start()]
+            if root in requests and not RETRY.search(root):
+                gaps[key] = root
+    linked = requests.keys() | gaps.keys()
     by_ask = defaultdict(set)
     for line, cause, *result in endings:
         candidates = {line, cause} | children[line] | children[cause]
-        owners = requests.keys() & candidates
+        owners = linked & candidates
         if len(owners) > 1:
             raise ValueError("Conflicting links to speech, counts withheld")
         if owners:
@@ -126,16 +138,28 @@ def count(records, start=0, end=None):
                     extra["original outside window"] += 1
         if root in inside:
             groups[root].append((number, result))
-    for attempts_of_one in groups.values():
+    missing = defaultdict(Counter)
+    for key, root in gaps.items():
+        if root in inside:
+            result = outcome(by_ask[key], quiet[key])
+            extra["retry request missing, decision linked"] += 1
+            extra["missing retry request: " + result] += 1
+            missing[root][result] += 1
+    for root, attempts_of_one in groups.items():
         ordered = sorted(attempts_of_one)
         first = ordered[0][1]
-        if len(ordered) == 1:
-            paths[first, "no retry observed"] += 1
+        later = [result for _, result in ordered[1:]]
+        if "heard" in later:
+            label = "heard on retry"
+        elif missing[root]["heard"]:
+            label = "retry request missing, heard evidence"
+        elif missing[root]:
+            label = "retry request missing, speech unconfirmed"
         else:
-            later = [result for _, result in ordered[1:]]
-            paths[first, "heard on retry" if "heard" in later else "last: " + later[-1]] += 1
-            if sum(result == "heard" for _, result in ordered) > 1:
-                extra["multiple attempts heard"] += 1
+            label = "last: " + later[-1] if later else "no retry observed"
+        paths[first, label] += 1
+        if sum(result == "heard" for _, result in ordered) > 1:
+            extra["multiple attempts heard"] += 1
     return attempts, paths, extra
 
 

@@ -45,6 +45,50 @@ class Turns(unittest.TestCase):
         self.assertFalse(paths)
         self.assertEqual(extra["original outside window"], 1)
 
+    def test_missing_requests_are_evidence_only_for_the_original_window(self):
+        rows = []
+        for i in range(20):
+            key = "item-" + str(i)
+            retry, line = key + "-again-1", "line-" + str(i)
+            rows.extend([request(key), decision(key, quiet="others_are_talking"),
+                         decision(retry, says=[line]), finish(line, heard=3)])
+            if i >= 3:
+                rows.append(request(retry, 19))
+        for records in (rows, reversed(rows), rows + rows):
+            attempts, paths, extra = turns.count(records, 10, 18)
+            self.assertEqual(attempts, {"others_are_talking": 20})
+            self.assertEqual(paths, {("others_are_talking", "heard on retry"): 17,
+                                    ("others_are_talking", "retry request missing, heard evidence"): 3})
+            self.assertEqual(extra["retry request missing, decision linked"], 3)
+            self.assertEqual(extra["missing retry request: heard"], 3)
+        attempts, paths, extra = turns.count(rows, 18)
+        self.assertEqual(attempts, {"heard": 17})
+        self.assertFalse(paths)
+        self.assertEqual(extra["retry request missing, decision linked"], 0)
+
+    def test_missing_requests_do_not_imply_playback(self):
+        rows = [request("a"), decision("a-again-1", quiet="their_turn"),
+                decision("a-again-2", says=["line"]), decision("a-again-3"),
+                finish("a-again-3", heard=0), decision("unrelated-again-1"),
+                decision("a-again-0"), decision("a-again-01"), decision("a-again-no"),
+                request("a-again-4", asked_by="touch"), decision("a-again-4")]
+        attempts, paths, extra = turns.count(rows)
+        self.assertEqual(attempts, {"no end observed": 1})
+        self.assertEqual(paths, {("no end observed", "retry request missing, speech unconfirmed"): 1})
+        self.assertEqual(extra["retry request missing, decision linked"], 3)
+        for result in ("their_turn", "no end observed", "zero heard"):
+            self.assertEqual(extra["missing retry request: " + result], 1)
+
+    def test_missing_and_recorded_retries_keep_separate_counts(self):
+        rows = [request("a"), decision("a-again-1"), finish("a-again-1", heard=3),
+                request("a-again-2"), finish("a-again-2", heard=4)]
+        attempts, paths, extra = turns.count(rows)
+        self.assertEqual(attempts, {"no end observed": 1, "heard": 1})
+        self.assertEqual(paths, {("no end observed", "heard on retry"): 1})
+        self.assertEqual(extra["missing retry request: heard"], 1)
+        with self.assertRaises(ValueError):
+            turns.count(rows + [decision("a-again-1", says=["a-again-2"])])
+
     def test_orphans_and_missing_ends_stay_visible(self):
         attempts, paths, extra = turns.count([request("a-again-1"), request("b"),
                                               finish("b", "started"), request("c"), finish("c")])
