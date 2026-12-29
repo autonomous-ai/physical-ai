@@ -6,8 +6,36 @@
 checks whether each part of the lamp works, in two minutes, at the factory,
 at the first boot after setup (#806), every six hours after on a product
 lamp, and when asked. For each part it says
-pass, fail, not fitted or not checked, with one plain reason. Nothing leaves
+pass, fail, not fitted or not checked, with one plain reason. These checks run entirely on
 the lamp.
+
+## Private voice question on test lamps
+
+Only the updater's isolated guest may run
+`pai-selftest --private-question BUILD ATTEMPT`. This is a separate experiment
+on test lamps. It writes no factory report. The guest has its own bus and
+no access to a real microphone or speaker. Its installed voice services
+can send synthetic speech and text off the lamp and incur charges.
+
+The self-test assembles a question from the [embedded 16 kHz clips](../crates/selftest/clips/README.md)
+using the last two decimal digits of the attempt, units first. After the
+question, reply and complete virtual playback agree on the exchange, an
+independent reader (`/usr/bin/pocketsphinx_continuous` with its English
+model) listens to the virtual card. It knows the ten digits, never the pair.
+
+The updater must check the current build and attempt against a fresh
+`/result/verdict` from this guest. Each line starts with `BUILD ATTEMPT`.
+
+| Remaining fields | Meaning |
+|---|---|
+| `answer whole` | Both digits match in order. Only this result exits successfully. |
+| `answer mismatch` | The reader finished and returned a different answer or no words. |
+| `STAGE failed` | The check could not finish, including when the reader failed to run. |
+
+On test lamps the updater should count completed checks for each build.
+Stop at two matches or two mismatches. Keep the current voice on two mismatches.
+A missing, stale, malformed or failed receipt spends no trial. An interrupted
+check can still incur charges.
 
 ## What a run gives
 
