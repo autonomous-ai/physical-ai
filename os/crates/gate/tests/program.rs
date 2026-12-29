@@ -887,7 +887,7 @@ fn a_sleeping_lamp_pricks_up_its_ears_until_the_ear_knows_that_nobody_spoke_to_i
     says(over_us + 1, None, asleep);
     eprintln!("and shut {:?} after nobody spoke", began.elapsed());
     // Only a little like it: nothing opens.
-    let little_us = heard(0.7);
+    let little_us = heard(NameHeard::OPENS_EARS - 0.01);
     let since = Instant::now();
     while since.elapsed() < Duration::from_millis(300) {
         says(little_us, None, asleep);
