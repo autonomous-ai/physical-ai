@@ -176,7 +176,8 @@ requests right (#13122). Known to be for somebody else after all (`to_others`), 
 
 Whose words are whose needn't be asked where the caller had paused before the others began: the mind then says `yes` for that earlier pause, and
 the line is over there, with what was heard up to it (0.450). That holds only of a line that opens with the call. What the caller says behind that
-pause, before the others, goes with the others' words.
+pause, before the others, goes with the others' words. Called again behind that pause, they are waited for and asked about, as after a
+cut.
 
 **Called more than once in one line,** each call is cut out in its turn, the first one first. If by words that reach past the
 next call the first one asked for nothing whole, the next one is asked about.

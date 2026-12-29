@@ -884,6 +884,37 @@ fn what_they_say_behind_that_pause_without_another_goes_with_the_others() {
     assert_eq!(count(&theirs), "call 6", "of the 8 they said");
 }
 
+/// They ask, pause, others talk, and they call again before the mind's word is there that they were done: theirs is over at the pause,
+/// and whoever calls again is waited for, as after a cut.
+#[test]
+fn called_again_behind_the_pause_they_were_done_at_they_are_waited_for() {
+    let mut with = WithRadio::new("beside-done-again");
+    with.calls(CALLER, 3_000);
+    with.room.hears(300, false);
+    let done = with.pause();
+    with.speaks(RADIO, 2_000);
+    let again = with.calls(CALLER, 2_000);
+    with.name(again, false);
+    with.room.hears(300, false);
+    let on = with.told_quietly(|line| !line.since_name && line.until_us > done.until_us);
+    with.answers(&on, Finished::No, true);
+    with.answers(&done, Finished::Yes, false);
+    // Their first line's end and the question about the second call come by two ways, in either order.
+    let (mut theirs, mut asked) = (None, None);
+    while theirs.is_none() || asked.is_none() {
+        let line = with.told_while(CALLER, |line| match line.line == done.line {
+            true => line.r#final,
+            false => line.since_name,
+        });
+        if line.line == done.line {
+            theirs.get_or_insert(line);
+        } else {
+            asked = Some(line);
+        }
+    }
+    assert_eq!(theirs.as_ref().map(count).as_deref(), Some("call 6"));
+}
+
 /// The same where a radio had spoken before the call: where theirs begins isn't known by that, so whose the words are is asked as ever.
 #[test]
 fn done_at_a_pause_in_a_line_that_others_began_cuts_nothing_by_itself() {
