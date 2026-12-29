@@ -1644,6 +1644,44 @@ fn an_older_line_settled_later_takes_no_newer_ones_place() {
     assert_eq!(room.desk.answers(), Some(("l-3", true)));
 }
 
+/// One sentence cut in two after the name (29 Dec, 18:20): the second half is settled first. Then the first one is called
+/// after all, and the first verdict that says so tells no end, as it isn't settled. It took the newer one's place, whose
+/// answer waited for one to the older that never came, and the lamp said nothing for three minutes.
+#[test]
+fn an_older_line_called_late_takes_no_settled_ones_place() {
+    let over = |line: &str, since_us: u64| {
+        Some(HearingTurn {
+            since_us,
+            ..of_line(line, TurnState::Ended, Some(true)).unwrap()
+        })
+    };
+    let settled = |line: &str, ended_us: u64| CallVerdict {
+        ended_us: Some(ended_us),
+        ..verdict(line, true)
+    };
+    for noise in [false, true] {
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+        room.desk.talks(over("l-1", 2 * S));
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.desk.talks(over("l-2", 3 * S));
+        room.desk.judged(&settled("l-2", 3 * S));
+        if noise {
+            room.desk.talks(of_line("l-3", TurnState::Speaking, None));
+        }
+        room.desk.judged(&early("l-1"));
+        assert_eq!(room.desk.answers(), Some(("l-2", true)), "{noise}");
+        room.desk.judged(&settled("l-1", 2 * S));
+        assert_eq!(room.desk.answers(), Some(("l-2", true)), "{noise}");
+        // Who calls it in a new line is the one it answers next.
+        room.desk.talks(of_line("l-4", TurnState::Speaking, None));
+        room.desk.judged(&early("l-4"));
+        room.desk.talks(over("l-4", 5 * S));
+        room.desk.judged(&settled("l-4", 5 * S));
+        assert_eq!(room.desk.answers(), Some(("l-4", true)), "{noise}");
+    }
+}
+
 /// A call by the name's sound that is taken back while they still speak: from then on the lamp listens to nobody, and what it has to say of its
 /// own waits for that line as for any talk among people.
 #[test]
