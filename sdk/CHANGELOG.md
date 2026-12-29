@@ -28,7 +28,7 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 
 ## 0.1.113rc17.dev0 · not released
 
-- `seen/opt_in` is gone from the lamp, and nothing replaces it: the two parts it went between are one program now. The bridge says so to whoever subscribes.
+- `seen/opt_in` is gone from the lamp: read `seen_activity.allowed` in `consent/state`, which is the same yes. The two parts it went between are one program now. The bridge says so to whoever subscribes.
 - What a program still has queued as it ends goes out first: a light given back, or a last `pai.publish`,
   was lost without `pai.close()` or `pai.flush()`.
 - `python -m pai.sim_worker --brain-demo` plays a scripted story of the lamp's new mind on the simulated bus, for a page that shows it.

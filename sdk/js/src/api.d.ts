@@ -392,7 +392,7 @@ export declare const topics: {
   readonly onboarding_pending: Topic<"onboarding/pending", OnboardingPending>;
   /** @deprecated No longer sent: nothing on the robot says it any more, and nothing replaces it. */
   readonly peek_monitor: Topic<"peek/monitor", PeekMonitor>;
-  /** @deprecated No longer sent: whether the owner lets the robot notice what somebody does is not told any more, and nothing replaces it. */
+  /** @deprecated No longer sent: read seen_activity.allowed in consent/state. */
   readonly seen_opt_in: Topic<"seen/opt_in", SeenOptIn>;
   /** @deprecated No longer sent: skills do not ask before they act this way any more, and nothing replaces it. */
   readonly skills_ask: Topic<"skills/ask", SkillAsk>;
@@ -1277,7 +1277,7 @@ export type SeatReason = "hot_until_cool" | "hot_until_hold" | "strained_until_h
 /** What showed someone at the lamp. */
 export type SeenBy = "face" | "voice";
 
-/** @deprecated No longer sent: whether the owner lets the robot notice what somebody does is not told any more, and nothing replaces it. */
+/** @deprecated No longer sent: read seen_activity.allowed in consent/state. */
 export type SeenOptIn = { on: boolean };
 
 /** One whole run (`robot/selftest`). */

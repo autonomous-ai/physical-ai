@@ -397,7 +397,7 @@ export const topics = Object.freeze({
   onboarding_pending: new Topic("onboarding/pending"),
   /** No longer sent: nothing on the robot says it any more, and nothing replaces it. */
   peek_monitor: new Topic("peek/monitor"),
-  /** No longer sent: whether the owner lets the robot notice what somebody does is not told any more, and nothing replaces it. */
+  /** No longer sent: read seen_activity.allowed in consent/state. */
   seen_opt_in: new Topic("seen/opt_in"),
   /** No longer sent: skills do not ask before they act this way any more, and nothing replaces it. */
   skills_ask: new Topic("skills/ask"),

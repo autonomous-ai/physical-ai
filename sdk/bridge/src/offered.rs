@@ -401,7 +401,7 @@ pub const GONE: &[(&str, &str, &str)] = &[
     (
         "seen/opt_in",
         "pai_msgs/SeenOptIn",
-        "whether the owner lets the robot notice what somebody does is not told any more, and nothing replaces it",
+        "read seen_activity.allowed in consent/state",
     ),
     (
         "skills/ask",

@@ -400,7 +400,7 @@ class topics:
     peek_monitor = Topic("peek/monitor")
     """No longer sent: nothing on the robot says it any more, and nothing replaces it."""
     seen_opt_in = Topic("seen/opt_in")
-    """No longer sent: whether the owner lets the robot notice what somebody does is not told any more, and nothing replaces it."""
+    """No longer sent: read seen_activity.allowed in consent/state."""
     skills_ask = Topic("skills/ask")
     """No longer sent: skills do not ask before they act this way any more, and nothing replaces it."""
     tasks_step = Topic("tasks/step")
