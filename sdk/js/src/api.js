@@ -180,15 +180,15 @@ export const topics = Object.freeze({
   humans_hands_wanted: new Topic("humans/hands/wanted"),
   /** How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s… */
   humans_posture: new Topic("humans/posture"),
-  /** At once: `accepted`, and `why` (a short code) only when refused */
+  /** At once: `accepted`, and `why` (a short code) only when refused (contract 0.555) */
   lamps_ask_reply: new Topic("lamps/ask/reply"),
   /** The private ask `lamps/ask` (stem `pai_msgs/LampsAsk`), from `pai-mind` and `pai-thought` alone: `op` (`tell`), `id`, `text` (one line, at most 400 characters), `to` (one lamp's name; absent, every… */
   lamps_ask_request: new Topic("lamps/ask/request"),
-  /** What another lamp said, once: `id`, `from`, `to`, `mine`, `text`, `in_a_row` (which message between lamps since a person spoke), `at_us` */
+  /** What another lamp said, once: `id`, `from`, `to`, `mine`, `text`, `in_a_row` (which message between lamps since a person spoke), `at_us` (contract 0.555) */
   lamps_heard: new Topic("lamps/heard"),
   /** The names of the lamps heard from in the last 90 s, said when that changes. */
   lamps_near: new Topic("lamps/near"),
-  /** Once a text has been said the last time: `id` (the ask's), `got` (the lamps that said they have it), `at_us` */
+  /** Once a text has been said the last time: `id` (the ask's), `got` (the lamps that said they have it), `at_us` (contract 0.555) */
   lamps_sent: new Topic("lamps/sent"),
   /** Another lamp began or stopped speaking: `from`, `on`, `ms` (how long, once it stopped; absent when its end was never heard), `name` (while the name sounds in what it says; said again as that ends),… */
   lamps_speaking: new Topic("lamps/speaking"),

@@ -175,15 +175,15 @@ export declare const topics: {
   readonly humans_hands_wanted: Topic<"humans/hands/wanted", HandsWanted>;
   /** How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s… */
   readonly humans_posture: Topic<"humans/posture", HumanPosture>;
-  /** At once: `accepted`, and `why` (a short code) only when refused */
+  /** At once: `accepted`, and `why` (a short code) only when refused (contract 0.555) */
   readonly lamps_ask_reply: Topic<"lamps/ask/reply", LampsAskReply>;
   /** The private ask `lamps/ask` (stem `pai_msgs/LampsAsk`), from `pai-mind` and `pai-thought` alone: `op` (`tell`), `id`, `text` (one line, at most 400 characters), `to` (one lamp's name; absent, every… */
   readonly lamps_ask_request: Topic<"lamps/ask/request", LampsAsk>;
-  /** What another lamp said, once: `id`, `from`, `to`, `mine`, `text`, `in_a_row` (which message between lamps since a person spoke), `at_us` */
+  /** What another lamp said, once: `id`, `from`, `to`, `mine`, `text`, `in_a_row` (which message between lamps since a person spoke), `at_us` (contract 0.555) */
   readonly lamps_heard: Topic<"lamps/heard", LampsHeard>;
   /** The names of the lamps heard from in the last 90 s, said when that changes. */
   readonly lamps_near: Topic<"lamps/near", LampsNear>;
-  /** Once a text has been said the last time: `id` (the ask's), `got` (the lamps that said they have it), `at_us` */
+  /** Once a text has been said the last time: `id` (the ask's), `got` (the lamps that said they have it), `at_us` (contract 0.555) */
   readonly lamps_sent: Topic<"lamps/sent", LampsSent>;
   /** Another lamp began or stopped speaking: `from`, `on`, `ms` (how long, once it stopped; absent when its end was never heard), `name` (while the name sounds in what it says; said again as that ends),… */
   readonly lamps_speaking: Topic<"lamps/speaking", LampsSpeaking>;

@@ -885,12 +885,12 @@ it was handed to the desk, not that the desk moved: read `state` after.
 
 | Type | Topic | Kind | Every / lasting | What it says |
 |---|---|---|---|---|
-| `LampsAskRequest` | `lamps/ask/request` | event | none / none | The private ask `lamps/ask` (stem `pai_msgs/LampsAsk`), from `pai-mind` and `pai-thought` alone: `op` (`tell`), `id`, `text` (one line, at most 400 characters), `to` (one lamp's name; absent, every lamp) |
-| `LampsAskReply` | `lamps/ask/reply` | event | none / none | At once: `accepted`, and `why` (a short code) only when refused |
-| `LampsNear` | `lamps/near` | latest | none / none | The names of the lamps heard from in the last 90 s, said when that changes. Nobody vouches for a name |
-| `LampsHeard` | `lamps/heard` | event | none / none | What another lamp said, once: `id`, `from`, `to`, `mine`, `text`, `in_a_row` (which message between lamps since a person spoke), `at_us` |
-| `LampsSpeaking` | `lamps/speaking` | event | none / none | Another lamp began or stopped speaking: `from`, `on`, `ms` (how long, once it stopped; absent when its end was never heard), `name` (while the name sounds in what it says; said again as that ends), `at_us`. `words` only in the comparison's build, which no lamp has. Nothing reads it yet: `pai-mind` does in the next step |
-| `LampsSent` | `lamps/sent` | event | none / none | Once a text has been said the last time: `id` (the ask's), `got` (the lamps that said they have it), `at_us` |
+| `LampsAskRequest` | `lamps/ask/request` | event | none / none | The private ask `lamps/ask` (stem `pai_msgs/LampsAsk`), from `pai-mind` and `pai-thought` alone: `op` (`tell`), `id`, `text` (one line, at most 400 characters), `to` (one lamp's name; absent, every lamp) (contract [0.555](contract/0.555.md)) |
+| `LampsAskReply` | `lamps/ask/reply` | event | none / none | At once: `accepted`, and `why` (a short code) only when refused (contract [0.555](contract/0.555.md)) |
+| `LampsNear` | `lamps/near` | latest | none / none | The names of the lamps heard from in the last 90 s, said when that changes. Nobody vouches for a name (contract [0.555](contract/0.555.md)) |
+| `LampsHeard` | `lamps/heard` | event | none / none | What another lamp said, once: `id`, `from`, `to`, `mine`, `text`, `in_a_row` (which message between lamps since a person spoke), `at_us` (contract [0.555](contract/0.555.md)) |
+| `LampsSpeaking` | `lamps/speaking` | event | none / none | Another lamp began or stopped speaking: `from`, `on`, `ms` (how long, once it stopped; absent when its end was never heard), `name` (while the name sounds in what it says; said again as that ends), `at_us`. `words` only in the comparison's build, which no lamp has. Nothing reads it yet: `pai-mind` does in the next step (contract [0.555](contract/0.555.md)) |
+| `LampsSent` | `lamps/sent` | event | none / none | Once a text has been said the last time: `id` (the ask's), `got` (the lamps that said they have it), `at_us` (contract [0.555](contract/0.555.md)) |
 
 ## The attachments contract (#7659)
 
