@@ -2494,7 +2494,7 @@ fn the_lines_memory_found_closest_say_so_wherever_they_stand_by_time() {
         let lines = bus_door::recalled_lines(&reply, None, why);
         let closest: Vec<bool> = lines
             .iter()
-            .map(|line| line.ends_with(bus_door::CLOSEST_MARK))
+            .map(|line| line.contains(bus_door::CLOSEST_MARK))
             .collect();
         let expected: Vec<bool> = ranks
             .iter()
@@ -2508,6 +2508,23 @@ fn the_lines_memory_found_closest_say_so_wherever_they_stand_by_time() {
         !lines
             .iter()
             .any(|line| line.contains(bus_door::CLOSEST_MARK)),
+        "{lines:?}"
+    );
+    // The mark stands with the line's own words, before what is said of them.
+    let answered = json!({"entries": [
+        {"kind": "exchange", "id": 1, "heard": "line 1", "said": "ok", "rank": 1},
+        {"kind": "kept", "id": 2, "text": "a thing", "rank": 2}
+    ]});
+    let lines = bus_door::recalled_lines(&answered, None, ForTheLine);
+    assert!(
+        lines[0].ends_with(&format!(
+            "line 1{} (recall has what you answered)",
+            bus_door::CLOSEST_MARK
+        )),
+        "{lines:?}"
+    );
+    assert!(
+        lines[1].ends_with(&format!("a thing{}", bus_door::CLOSEST_MARK)),
         "{lines:?}"
     );
     // The model is told what the mark means.

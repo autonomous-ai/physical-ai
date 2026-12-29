@@ -1059,8 +1059,9 @@ pub enum Recalling {
 }
 
 /// How many of a recall's lines say that memory found them closest to the words, by its `rank`: told
-/// only by time, a line the words found first stood 13th of 52 and wasn't answered from (Nova, 29 Dec,
-/// "what do I need to sleep well?" against "I only sleep with the window wide open").
+/// only by time, the told line among the 52 a line's recall gave wasn't answered from (Nova, 29 Dec,
+/// "what do I need to sleep well?" against "I only sleep with the window wide open": store id 13,
+/// journal 1798551508.89).
 /// ponytail: a fixed count, as the fused rank has no score to cut at; a score from memory if it gets one.
 pub const CLOSEST: u64 = 3;
 /// What such a line says, as [`crate::prompt_now`] tells it.
@@ -1090,12 +1091,9 @@ pub fn recalled_lines(
         }
     };
     for entry in reply["entries"].as_array().into_iter().flatten() {
-        let Some(mut line) = recalled_line(entry, why) else {
+        let Some(line) = recalled_line(entry, why) else {
             continue;
         };
-        if entry["rank"].as_u64().is_some_and(|rank| rank <= CLOSEST) {
-            line.push_str(CLOSEST_MARK);
-        }
         let stamp = now.zip(entry["at_unix_ms"].as_u64());
         let day = stamp.map(|((zone, now_ms), at)| crate::time::said_day(zone, now_ms, at));
         // Several exchanges can share a day. Only the explicit lookup needs
@@ -1130,7 +1128,12 @@ pub fn recalled_lines(
     lines
 }
 
+/// One entry as the model is told it; [`CLOSEST_MARK`] right after its own words, before what is said of it.
 fn recalled_line(entry: &Value, why: Recalling) -> Option<String> {
+    let closest = match entry["rank"].as_u64().is_some_and(|rank| rank <= CLOSEST) {
+        true => CLOSEST_MARK,
+        false => "",
+    };
     if entry["kind"] == "kept" {
         let whose = whose(entry);
         let text = entry["text"].as_str()?;
@@ -1140,7 +1143,7 @@ fn recalled_line(entry: &Value, why: Recalling) -> Option<String> {
             ""
         };
         return Some(format!(
-            "kept{}, from {whose}{since}: {text}",
+            "kept{}, from {whose}{since}: {text}{closest}",
             number(entry)
         ));
     }
@@ -1150,8 +1153,8 @@ fn recalled_line(entry: &Value, why: Recalling) -> Option<String> {
     let side = |name: &str| entry[name].as_str().filter(|text| !text.is_empty());
     let back = why == Recalling::ThinkingBack;
     let line = match (side("heard"), side("said")) {
-        (Some(heard), _) => format!("{} said: {heard}", whose(entry)),
-        (None, Some(said)) if back => return Some(format!("you said: {said}")),
+        (Some(heard), _) => format!("{} said: {heard}{closest}", whose(entry)),
+        (None, Some(said)) if back => return Some(format!("you said: {said}{closest}")),
         _ => return None,
     };
     let found = side("found");

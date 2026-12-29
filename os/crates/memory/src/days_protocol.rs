@@ -885,7 +885,8 @@ fn with_the_room(
     let mut speakers = store.speakers_of_lines(&found)?;
     let (mut words, mut bytes) = (0, 0);
     let mut told = Vec::new();
-    for (at, (line, day)) in found.into_iter().zip(days).enumerate() {
+    let mut ranked = 0;
+    for (line, day) in found.into_iter().zip(days) {
         let mut entry = dressed.remove(&line.number).unwrap_or_default();
         entry["id"] = json!(line.number);
         if let Some(many) = day.and_then(|day| kept_on.get(&day)) {
@@ -915,10 +916,10 @@ fn with_the_room(
             break;
         }
         // Its place among those told, best first, before they go by time: only a line the question
-        // found has one, not the days' other lines behind them. With two scopes the fused order
-        // takes the best of each in turn.
-        if at < by_question {
-            entry["rank"] = json!(told.len() + 1);
+        // found has one, not what was kept on the days asked nor their other lines. With two scopes
+        // the fused order takes the best of each in turn.
+        if by_question.contains(&line.number) {
+            entry["rank"] = json!(ranked + 1);
         }
         let text = line.entry.bytes();
         let wire = entry.to_string().len() + 1;
@@ -928,6 +929,7 @@ fn with_the_room(
         }
         words += text;
         bytes += wire;
+        ranked += usize::from(entry.get("rank").is_some());
         told.push((line.entry.at_unix_ms(), line.number, entry));
     }
     told.sort_by_key(|(at, number, _)| (*at, *number));
@@ -3794,9 +3796,15 @@ mod tests {
                 .iter()
                 .all(|one| one.get("rank").is_none())
         );
-        // The day's other lines come behind what the question found, and have no place among them.
+        // What was kept that day and the day's other lines come beside what the question found, and
+        // have no place among them.
+        send(
+            &mut store,
+            json!({"op":"remember","at_unix_ms":NOW - 1_000,"text":"Buy milk on the way home"}),
+        );
         let day = asked(&mut store, Some("sticks"), Some("2026-10-13"));
-        assert_eq!(day.len(), said.len(), "{day:?}");
+        assert_eq!(day.len(), said.len() + 1, "{day:?}");
+        assert!(day.iter().any(|one| one["kind"] == "kept"), "{day:?}");
         let ranked: Vec<&Value> = day.iter().filter(|one| one.get("rank").is_some()).collect();
         assert_eq!(ranked.len(), 1, "{day:?}");
         assert_eq!(ranked[0]["heard"], "the window in the hall sticks");
