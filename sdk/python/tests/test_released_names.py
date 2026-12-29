@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pai
 import pai.api
+from pai._catalog import catalog
 
 SDK = Path(__file__).resolve().parents[2]
 RELEASED = json.loads((SDK / "reference/released.json").read_text())
@@ -28,6 +29,27 @@ def test_every_released_name_is_in_the_libraries():
         assert RELEASED[kind]
         assert [n for n in RELEASED[kind] if not hasattr(group, attribute(n))] == []
         assert [n for n in RELEASED[kind] if not re.search(r"\b%s\b" % attribute(n), js)] == []
+
+
+def test_every_released_name_still_says_what_it_is():
+    # Rebrand, 29 Dec: .info of a topic no longer sent ended a program in KeyError, and the robot began it again.
+    live = catalog()
+    for kind, group in (("topics", pai.api.topics), ("services", pai.api.services)):
+        shape = set(next(iter(live[kind].values()))) - {"refused"}
+        silent = []
+        for name in RELEASED[kind]:
+            try:
+                said = getattr(group, attribute(name)).info
+            except KeyError:
+                silent.append(name)
+                continue
+            assert shape <= set(said) and (said["summary"] or name in live[kind]), f"{name}: {said}"
+        assert not silent, f"{len(silent)} of {len(RELEASED[kind])} {kind} have no .info: {', '.join(silent)}"
+
+
+def test_a_name_no_longer_sent_says_what_replaced_it_and_stays_out_of_the_catalog():
+    assert pai.api.topics.voice_activity.info["summary"].startswith("No longer sent: read voice/state")
+    assert "voice/activity" not in catalog()["topics"]
 
 
 def test_every_released_name_of_pai_is_still_there():
