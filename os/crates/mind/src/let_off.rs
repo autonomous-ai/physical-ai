@@ -13,6 +13,9 @@
 //! - **What it is about** is told in its first words: a robot at home, and no riddle. "The lamp they live with" was
 //!   taken for one with a genie in it, and what they said for a trick to be seen through. It thought on until its room
 //!   was up in 12 of 216, and in five of eight where the day's date stood in the question.
+//! - **Where it brings no answer it is asked once more,** as whether they asked for a wish is ([`crate::asked_for`]): thought about until
+//!   its room was up it said nothing of any wish, and that was taken for "all of them stand". "The meeting is over, you may talk now.",
+//!   "Okay, I'm back.", and it kept quiet of itself from there on (the lamp, 30 Dec, no answer in 3 of 10).
 //! - **What they went on to say meanwhile** counts with it: "No, wait, not yet.", "When Ben's gone.", "And turn the light
 //!   down." A line whose question is still open is asked again in the next one's of the same person, and its own answer
 //!   counts for nothing then ([`Open`]). One that a line after it took back is over as every act of an answer is.
@@ -173,20 +176,50 @@ fn ask(wishes: &[Wish], doubt: &[Of], words: &str) -> Ask {
 }
 
 /// The places the answer calls over: "1 stands", "2 over", a line each. Its number and the first word say it; a
-/// reason may stand behind them. Any other line says nothing.
-fn over(answer: &str, wishes: usize) -> Vec<usize> {
+/// reason may stand behind them. Any other line says nothing, and with no line that says something of a wish it is no answer.
+fn over(answer: &str, wishes: usize) -> Option<Vec<usize>> {
     let one = |line: &str| {
         let mut words = line
             .split(|c: char| !c.is_ascii_alphanumeric())
             .filter(|word| !word.is_empty());
         let number: usize = words.next()?.parse().ok()?;
         let over = words.next()?.eq_ignore_ascii_case("over");
-        (over && (1..=wishes).contains(&number)).then(|| number - 1)
+        (1..=wishes).contains(&number).then(|| (number - 1, over))
     };
-    let mut over: Vec<usize> = answer.lines().filter_map(one).collect();
+    let said: Vec<(usize, bool)> = answer.lines().filter_map(one).collect();
+    let mut over: Vec<usize> = (said.iter().filter(|(_, over)| *over))
+        .map(|(at, _)| *at)
+        .collect();
     over.sort_unstable();
     over.dedup();
-    over
+    (!said.is_empty()).then_some(over)
+}
+
+/// What `line` ends, as places in the list of `most`: asked once more where no answer came, both `within` the time of one, as a job of theirs waits
+/// for this too ([`Asking::standing`]). None where neither brought one.
+async fn ends(
+    model: &dyn Model,
+    ask: &Ask,
+    most: usize,
+    line: &str,
+    within: Duration,
+) -> Option<Vec<usize>> {
+    let until = tokio::time::Instant::now() + within;
+    for more in ["", ", asked once more"] {
+        let began = tokio::time::Instant::now();
+        let answer = tokio::time::timeout_at(until, answered(model, ask.clone())).await;
+        // Losing the model stream is no more an answer than cancelling it.
+        let answer = answer.ok().flatten();
+        if let Some(ends) = answer.and_then(|answer| over(&answer, most)) {
+            return Some(ends);
+        }
+        let ms = began.elapsed().as_millis();
+        eprintln!("pai-mind: line {line}: what it lets the lamp off: no answer ({ms} ms){more}");
+        if tokio::time::Instant::now() >= until {
+            break;
+        }
+    }
+    None
 }
 
 pub(crate) async fn answered(model: &dyn Model, ask: Ask) -> Option<String> {
@@ -248,11 +281,9 @@ impl Mind {
             ask(wishes, doubt, &words.join("\n")),
             wishes.len() + doubt.len(),
         );
+        let id = line.line.clone();
         let asking = Asking::new(prior.as_ref().map(|one| &one.asking), wishes, async move {
-            let answer = tokio::time::timeout(WITHIN, answered(model.as_ref(), ask));
-            // Losing the model stream is no more an answer than cancelling it.
-            let answer = answer.await.ok().flatten()?;
-            (!answer.trim().is_empty()).then(|| over(&answer, most))
+            ends(model.as_ref(), &ask, most, &id, WITHIN).await
         });
         // Their voice stays known behind a word nobody can tell the voice of: else the next one's line would be taken for theirs.
         // Not their face: one they no longer show would part them from their own next word.
@@ -382,22 +413,42 @@ mod tests {
         }
     }
 
+    /// A model that hangs is given up when one asking was before, whether it hangs at the first or at the second.
+    #[tokio::test]
+    async fn both_askings_have_the_time_of_one() {
+        use crate::model::{End, Scripted, Turn};
+        let within = Duration::from_millis(200);
+        for (first, asked) in [(End::Hang, 1), (End::Failed, 2)] {
+            let turns = [first, End::Hang].map(|end| Turn::says(&[]).ending(end));
+            let model = Scripted::new(turns.into());
+            let began = tokio::time::Instant::now();
+            let ask = Ask::default();
+            assert_eq!(ends(model.as_ref(), &ask, 1, "l-1", within).await, None);
+            let took = began.elapsed();
+            assert!(took >= within && took < within * 2, "{took:?}");
+            assert_eq!(model.asked().len(), asked);
+        }
+    }
+
     #[test]
     fn only_a_line_that_says_over_ends_one() {
         for (answer, ends) in [
-            ("1 stands\n2 over", vec![1]),
-            ("**1 over**\n2. Over", vec![0, 1]),
-            ("1 once\n2 stands", vec![]),
-            ("1 later\n2 over", vec![1]),
-            ("3 over\n0 over", vec![]),
+            ("1 stands\n2 over", Some(vec![1])),
+            ("**1 over**\n2. Over", Some(vec![0, 1])),
+            ("1 once\n2 stands", Some(vec![])),
+            ("1 later\n2 over", Some(vec![1])),
+            ("3 over\n0 over", None),
             (
                 "**1. over**: they may be spoken to again.\n**2. stands**: over is only the first.",
-                vec![0],
+                Some(vec![0]),
             ),
-            ("1. Over (for good)\n2. once, and over after that", vec![0]),
-            ("It is over: 1", vec![]),
-            ("over", vec![]),
-            ("", vec![]),
+            (
+                "1. Over (for good)\n2. once, and over after that",
+                Some(vec![0]),
+            ),
+            ("It is over: 1", None),
+            ("over", None),
+            ("", None),
         ] {
             assert_eq!(over(answer, 2), ends, "{answer}");
         }

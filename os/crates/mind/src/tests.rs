@@ -12381,8 +12381,10 @@ async fn handover_uses_the_same_withdrawal_answer_as_memory() {
             mind.let_off_open.lock().unwrap().clear();
         }
         if lost {
-            // No forget or supersession. The stream ends without an answer.
+            // No forget or supersession. The stream ends without an answer, and so does the one it is asked on once more.
             drop(stream);
+            let again = tokio::time::timeout(Duration::from_secs(5), pending.recv()).await;
+            drop(again.unwrap());
         } else {
             tokio::time::timeout(Duration::from_secs(5), stream.closed())
                 .await
@@ -32871,6 +32873,37 @@ async fn what_a_line_lets_the_lamp_off_is_taken_back() {
         assert!(!question.contains('{'), "{question}");
         // The next line is told what came of it, as of any call.
         assert_eq!(mind.held.did_for(&["l-1".to_owned()]).len(), back.len());
+    }
+}
+
+/// "Okay, I'm back.", and the wish stood on: the question what the line ends had brought no answer, and that was taken for "nothing". On the lamp it
+/// brought none in 3 of 10 (30 Dec, #13165). So it is asked once more, as whether they asked for a wish is; and only what then has no answer either
+/// leaves all as it was. An answer that says that all stands is one, and isn't asked again.
+#[tokio::test]
+async fn what_a_line_ends_is_asked_once_more_where_no_answer_came() {
+    use pai_msgs::memory_asked::TakeBack;
+    let none = || Turn::says(&[]).ending(End::Failed);
+    for (first, second, back, asked) in [
+        (none(), Turn::says(&["1 over\n2 stands\n3 stands"]), 1, 2),
+        (Turn::says(&["Hm."]), Turn::says(&["1 over"]), 1, 2),
+        (none(), Turn::says(&["1 stands"]), 0, 2),
+        (none(), none(), 0, 2),
+        (Turn::says(&["1 stands"]), Turn::says(&["1 over"]), 0, 1),
+    ] {
+        let (mind, model, _, stage) = remembering(
+            vec![Turn::says(&["Okay, I'm back. How did the meeting go?"])],
+            Stage::default().answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 1}))),
+        );
+        let told = format!("{first:?}, then {second:?}");
+        let thinks = Scripted::new(vec![first, second]);
+        mind.thinks_first_with(thinks.clone());
+        hear(&mind, from("7", "The meeting is over, you may talk now.")).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let off: Vec<Value> = stage.asked().into_iter().map(|asked| asked.2).collect();
+        assert_eq!(off, vec![json!(TakeBack::of(Some(ANA), 1)); back], "{told}");
+        assert_eq!(thinks.asked().len(), asked, "{told}");
+        assert_eq!(model.asked().len(), 1, "nobody waits for it: {told}");
+        assert!(mind.let_off_open.lock().unwrap().is_empty(), "{told}");
     }
 }
 
