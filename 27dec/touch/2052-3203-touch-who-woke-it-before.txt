@@ -1,0 +1,17 @@
+03:29:41 to 04:09:32, asleep 34.4 min; never said in it: gate/mute/done
+| ears opened | open for | how sure | readings | "lamp" in one | in the better one | the call's why | door | meant |
+|---|---:|---:|---:|---|---|---|---|---|
+| 03:30:07 | 16.2 s | 1.00 | 20 | no | no | name | words without it | ? |
+| 03:33:10 | 41.7 s | 0.96 | 22 | yes | no | name | its name written | ? |
+| 03:35:57 | 11.4 s | 0.93 | 10 | no | no | name | words without it | ? |
+| 03:42:25 | 17.7 s | 0.99 | 21 | no | no | name | words without it | ? |
+| 03:51:51 | 6.3 s | 0.98 | 9 | no | no | name | words without it | ? |
+| 03:53:28 | 2.0 s | 0.93 | 3 | no | no | name | words without it | ? |
+| 03:53:53 | 2.3 s | 0.91 | 0 | no | no | name | the sound alone | ? |
+| 03:54:31 | 2.1 s | 0.97 | 4 | no | no | name | words without it | ? |
+| 03:55:09 | 2.1 s | 0.94 | 2 | yes | no | name | its name written | ? |
+| 04:04:45 | 1.5 s | 0.94 | 4 | no | no | name | words without it | ? |
+| 04:09:20 | 1.1 s | 0.99 | 6 | no | no | name | words without it | ? |
+
+words without it: 8, its name written: 2, the sound alone: 1
+bar none of these where nobody called: MISSED, 9
