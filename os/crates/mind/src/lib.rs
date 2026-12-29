@@ -2455,6 +2455,7 @@ impl Mind {
             also: line.also(),
             told_acts: None,
             called: 0,
+            did: false,
             ask_first: false,
             pictured: false,
             first: None,
@@ -3052,6 +3053,7 @@ impl Mind {
                 });
             (self.held).did(&line.line, line.said_us(), lasting.collect());
             answer.called += calls.len();
+            answer.did |= calls.iter().any(|call| call.name != acts::STOP);
             // Stopped once its words were heard: the acts they promised are asked, and nothing
             // more is said.
             if let Some(stopped) = answer.stopped {
@@ -4874,6 +4876,7 @@ impl Mind {
         let why = brought.err().map(|why| tasks::short_code(&why));
         let setting = why.clone().unwrap_or_else(|| "accepted".to_owned());
         answer.called += 1;
+        answer.did = true;
         answer.acts.push(Act::new("tasks", "answer", Some(setting)));
         let told = match why.as_deref() {
             None => told,
@@ -6150,6 +6153,8 @@ struct Answer {
     told_acts: Option<usize>,
     /// How many calls its rounds before made: the next one's ask goes on counting from there.
     called: usize,
+    /// It called something else than a stop: that ends what is going on, and does nothing for them that may be half done.
+    did: bool,
     /// It has seen a picture or thought back: no work is handed over in it ([`tasks::hands_over`]).
     ask_first: bool,
     /// It has seen a picture: nothing is forgotten in it either, and no app asked.
@@ -6462,7 +6467,7 @@ fn no_look(line: &Line, ask: &Ask, answer: &Answer) -> Option<&'static str> {
         Some("a question waits for their yes")
     } else if ask.tools.is_empty() {
         Some("nothing to call")
-    } else if answer.chose_quiet && answer.called == 0 && answer.text.trim().is_empty() {
+    } else if answer.chose_quiet && !answer.did && answer.text.trim().is_empty() {
         Some("it chose to stay quiet")
     } else if answer.private_words || line.is_note() || line.care {
         // Which of them is nobody's to read in a journal.

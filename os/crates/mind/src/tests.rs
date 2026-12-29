@@ -6493,6 +6493,7 @@ fn an_answer(out: mpsc::Sender<String>) -> Answer {
         also: Vec::new(),
         told_acts: None,
         called: 0,
+        did: false,
         ask_first: false,
         pictured: false,
         first: None,
@@ -22492,6 +22493,8 @@ async fn whoever_chooses_silence_does_nothing_behind_it() {
     let off = || json!({"text": "stretch"});
     for (first, looks) in [
         (Turn::says(&["[quiet]"]), false),
+        // A real "stop": the talk's own function for it, and then silence.
+        (Turn::says(&[]).calling(acts::STOP, json!({})), false),
         (Turn::says(&[]), true),
         (
             Turn::says(&["[quiet]"]).calling("light", json!({"to": "off"})),
@@ -22509,7 +22512,11 @@ async fn whoever_chooses_silence_does_nothing_behind_it() {
             settings: vec![json!({"name": "light"}), json!({"name": "cancel_reminder"})],
             ..Stage::default()
         };
-        let (mind, _, _, stage) = acting(turns, stage.answering(ACT_CALL, Ok(json!({"ok": true}))));
+        let (mind, _, _, stage) = acting(
+            turns,
+            (stage.answering(ACT_CALL, Ok(json!({"ok": true}))))
+                .answering(acts::GATE_ASK_STOP, Ok(json!({"said": true}))),
+        );
         hear(&mind, line("l-1", "stop")).await;
         let asked = format!("{:?}", stage.asked());
         assert_eq!(asked.contains("cancel_reminder"), looks, "{asked}");

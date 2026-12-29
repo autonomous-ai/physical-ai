@@ -304,7 +304,7 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    that ends the answer. What it asks there that only tells something (a
    picture, the time somewhere, a list, a recall) is brought and said: "Let me look." else looked at nothing. A stop is left
    out, and so is an act: a nod of its own idea belongs beside its words, not a second behind them (`undone::may_follow`). Not in a care turn,
-   nor beside a question that waits for their yes.
+   nor beside a question that waits for their yes, nor behind an answer that chose silence and called nothing but a stop: it left nothing undone.
    Where they asked something of the
    lamp for from then on, one small question goes beside the answer: does this line let it off (`let_off.rs`, contract
    0.419)? What is over is taken back once the answer is out, by the ask of `not_any_more`; "only this once" changes

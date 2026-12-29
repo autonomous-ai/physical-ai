@@ -603,6 +603,7 @@ và phải hủy truy vấn khi tác vụ bị bỏ. Dịch vụ áp dụng th�
 
 **Lần nhìn lại kết thúc ra sao** (`undone.rs`): với mỗi câu trả lời, nhật ký ghi người ta có trông vào câu trả lời đó không, và lần nhìn
 lại đã kết thúc thế nào: nó gọi hàm nào (chỉ tên hàm), không còn gì để làm, có câu mới hơn, không kịp (3 giây), hay không có lần nhìn lại nào và vì sao.
+Sau một câu trả lời đã chọn im lặng và không gọi hàm nào ngoài hàm dừng thì không có lần nhìn lại: nó không bỏ dở điều gì.
 Câu "Xin lỗi! Thế này đỡ hơn chưa?" cũng được tính là trông vào: nó nói rằng đèn đã đổi gì đó.
 
 **Lời từ chối việc đèn tự làm** (`a_no.rs`): "Uống ngụm nước nhé?" "Hôm nay thôi, cảm ơn." "Ừ.", rồi một giờ sau đèn lại hỏi. Lần nhìn lại coi đó
