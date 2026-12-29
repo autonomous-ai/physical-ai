@@ -145,7 +145,8 @@ class Bus:
         self.joints.append((at, stand))
 
     def moved(self, since, until):
-        return any(since < begun and ended < until for begun, ended, _ in self.moves)
+        # Any of it in that time, as it may have begun before (Learn, 29 Dec: a move from 25 to 3.5 s ago was none "in 20 s").
+        return bool(self.turned_since(since, until))
 
     def turned_since(self, since, until):
         """Which joints turned in that time, numbered from 0 as `body/joint_states` has them."""
@@ -513,6 +514,14 @@ def check(page, at, bus):
             say("the same, by a body without a face alone", "")
         if not quiet:
             say("for how long somebody has been here", None if not faces or at - low < began else "not all that time" if hole(bus.signs, bus.sign_holes, at - low, at) else "")
+    if find(r"Someone is here with you now\. Somebody was "):        # the same after a time in which its eyes didn't look
+        sign = last(bus.signs, at)
+        quiet = sign is None or at - sign > HERE_MS
+        say("that somebody is here", None if quiet and (not faces or at - began < HERE_MS) else alone_there(bus, at) if quiet else "")
+    clock = find(r"It is (\d\d):(\d\d) on (\w+)")
+    if clock:
+        there = [datetime.datetime.fromtimestamp((at + by) / 1000, ZONE) for by in (-61_000, 0, 5_000)]
+        say("the time", "" if any((f"{one:%H}", f"{one:%M}", f"{one:%A}") == clock.groups() for one in there) else "another day" if clock[3] not in {f"{one:%A}" for one in there} else "another time")
     sat = find(r"Someone has been sitting at the desk for " + LONG)
     if sat:
         low, _ = span(sat.groups())
@@ -635,15 +644,18 @@ def check(page, at, bus):
     nothing = find(r"Nothing (?:new|heard or happened) since your last step \(" + LONG + r" ago\)")
     if nothing:
         say("how long ago its last thought was", ago(bus.at["thought/step"], at, *span(nothing.groups(), coarse=True), began))
-    waits = find(r"You spoke last, " + LONG + r" ago, and nobody has answered yet")
+    waits = find(r"You spoke (?:last, )?" + LONG + r" ago, and nobody has answered yet")
     if waits:
         low, high = span(waits.groups(), coarse=True)
         since = at - low + 2_000
         say("that nobody has answered it", None if not bus.at["call/verdict"] or since < began else "somebody had" if any(since < one < at - 1_000 for one in bus.to_it[bisect.bisect_left(bus.to_it, since):]) else "")
     others = next((line for line in flat if "People have talked here" in line), None)
     if others:
-        said = [to for to in bus.what["call/verdict"][:bisect.bisect_right(bus.at["call/verdict"], at)] if to[1] in ("person", "phone")]
-        say("that others have talked to each other", "" if said else "nobody had")
+        # "Since then": since the last face, touch or word to it. A line is told by when it was said, so one judged just behind that may be from before it.
+        contact = max((one for one in (last(bus.faces, at), last(bus.at["controls/touch"], at), last(bus.to_it, at)) if one is not None), default=None)
+        first = bisect.bisect_left(bus.at["call/verdict"], contact - NEAR_MS) if contact is not None else 0
+        said = [to for to in bus.what["call/verdict"][first:bisect.bisect_right(bus.at["call/verdict"], at)] if to[1] in ("person", "phone")]
+        say("that others have talked to each other", "" if said else None if contact is None else "nobody had, since the last sign of anybody")
     return out
 
 
@@ -745,10 +757,12 @@ def told_amiss(mine, bus, shift):
 
 def show(name, mine, bus, shift):
     seen, wrong, open_, stretch, bad = collections.Counter(), collections.defaultdict(collections.Counter), collections.Counter(), collections.defaultdict(list), 0
+    known = 0
     unrecorded = sum(bus.recorded(at + shift) is None for at, _, _ in mine)
     for at, _, text in mine:
         found = check(text, at + shift, bus)
         bad += any(what for _, what in found)
+        known += any(what is not None for kind, what in found if kind != "the time" or what)
         for kind, what in found:
             if what is None:
                 open_[kind] += 1
@@ -795,8 +809,10 @@ def show(name, mine, bus, shift):
     if off:
         print("\n| told as not as it should be, last at | part | s | pages | in its own words | joints that turned meanwhile (1 base, 4 roll, 5 pitch of the head) |\n|---|---|---:|---:|---|---|")
         print("\n".join(f"| {clock(at)}:{at // 1000 % 60:02} | {part} | {long} | {pages} | {says} | {joints} |" for at, part, long, pages, says, joints in off[:40]))
-    print(f"\n**Bars:** wrong more than 5 in 100: {', '.join(sorted(over, key=share, reverse=True)) or 'none'}. Pages with at least one wrong line: {bad} of {len(mine) - unrecorded}, "
-          f"{'met' if bad * 5 <= len(mine) - unrecorded else 'MISSED'} (1 in 5).")
+    # A page of which nothing could be checked is no right page: 4 wrong of 4 were "4 of 100, met" with 96 of those beside them (Learn, 29 Dec).
+    verdict = "no verdict" if not known else "met (1 in 5)" if bad <= known / 5 else "MISSED (1 in 5)"
+    print(f"\n**Bars:** wrong more than 5 in 100: {', '.join(sorted(over, key=share, reverse=True)) or 'none'}. Pages with at least one wrong line: {bad} of {known} of which something could be checked, {verdict}"
+          + (f"; {len(mine) - unrecorded - known} more with nothing but the time." if len(mine) - unrecorded > known else "."))
 
 
 def test():
@@ -988,6 +1004,24 @@ def test():
     # A talk told as open: the last word to it was at 212 s, so it can be at 230 s and not at 280 s.
     open_ = lambda s_: dict(check('The picture: {"conversation_open":true}', t + s_ * 1000, seen))["in the picture: that a talk with it is open"]
     assert (open_(230), open_(280)) == ("", "no word to it or of its own for 30 s, no hand"), (open_(230), open_(280))
+    # Learn's five, 29 December, each beside its right twin.
+    five = Bus()
+    for n in range(4_000):
+        s_ = n / 10
+        five.take(json.dumps({"t": "body/joint_states", "at": int(t + s_ * 1000), "b": {"position": [0, 0.02 * max(0, min(n, 3_965) - 3_752), 0, 0, 0]}}).encode())
+        if n % 10 == 0:
+            for topic, body in (("gate/senses", {"open": True}), ("humans/faces/tracked", {"faces": []})):
+                five.take(json.dumps({"t": topic, "at": int(t + s_ * 1000), "b": body}).encode())
+    for s_, topic, body in ((280, "call/verdict", {"settled": True, "line": "l-0", "called": {"open": False}, "said_to": "person"}), (370, "speaker/played", {"of": "x"}), (380, "controls/touch", {}), (385, "call/verdict", {"settled": True, "line": "l-1", "called": {"open": True}})):
+        five.take(json.dumps({"t": topic, "at": t + s_ * 1000, "b": body}).encode())
+    five.settle()
+    of5 = lambda page, kind, s_=400: dict(check(page, t + s_ * 1000 - 100, five))[kind]
+    assert of5("You have the time to yourself: you are on your own, for 20 s now. In that time you haven't moved.", "that it hasn't moved") == "its joints had turned"
+    assert of5("Someone is here with you now. Somebody was 3 min ago too, and you weren't looking for a part of the time between.", "that somebody is here", 370).startswith("no face") and of5("Someone is here with you now. Somebody was 3 min ago too, x", "that somebody is here") == ""
+    assert of5("You spoke 30 s ago, and nobody has answered yet: what you heard since wasn't said to you.", "that nobody has answered it") == "somebody had" and of5("You spoke 10 s ago, and nobody has answered yet: x", "that nobody has answered it") == ""
+    assert of5("People have talked here since then, to each other or on the phone, not to you.", "that others have talked to each other") == "nobody had, since the last sign of anybody"
+    right_ = datetime.datetime.fromtimestamp(t / 1000 + 400, ZONE)
+    assert of5(f"It is {right_:%H:%M} on {right_:%A} {right_.day} {right_:%B} {right_.year}.", "the time") == "" and of5(f"It is {right_:%H:%M} on {right_ + datetime.timedelta(days=1):%A}.", "the time") == "another day" and of5(f"It is {right_ + datetime.timedelta(minutes=5):%H:%M} on {right_:%A}.", "the time") == "another time"
     # Its arm turns at 230 s, its head at 260 s: "the same way for 1 min" at 280 s is wrong by the arm, "for 30 s" is right though the head turned.
     sitting = Bus()
     for n in range(3000):

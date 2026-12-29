@@ -28,9 +28,9 @@ import sys
 
 import page_lines
 
-HALF, WAITS, STAYS, BEFORE = 500, 2_500, 600, 150
+HALF, WAITS, STAYS, BEFORE, LOOKS = 500, 2_500, 600, 150, 400
 WORLD = "world/state"
-TOPICS = ("humans/faces/tracked", "hearing/line", "call/verdict", "act/progress", "controls/touch", "air/state", "memory/forgot")
+TOPICS = ("humans/faces/tracked", "hearing/line", "call/verdict", "act/progress", "controls/touch", "air/state", "memory/forgot", "memory/forgot_one")
 KINDS = ("who is here", "who has left", "a full room", "what was said", "what was done", "how long", "the air", "after a forget")
 WENT = {"done": ("did",), "failed": ("failed",), "stopped": ("cut", "dropped")}
 
@@ -43,6 +43,11 @@ def faces(body):
 
 def happened(state):
     return ((state.get("happened") or {}).get("entries")) or []
+
+
+def has_words(heard, words):
+    """The line is there with its words, as they were first read or better, or it says that it keeps them back: a care line. Compared here and never shown."""
+    return bool(heard) and ((heard.get("words") or "").strip() in words - {""} or heard.get("words") is None and heard.get("care") is True)
 
 
 def to_the_lamp(state, line):
@@ -71,16 +76,20 @@ def cases(said):
     for n, (at, (low, high)) in enumerate(looks):
         if before is not None and (high < before[0] or low > before[1]):
             stays = looks[n:bisect.bisect_right(at_look, at + STAYS)]
-            if looks[-1][0] >= at + STAYS and all(is_low <= high and is_high >= low for _, (is_low, is_high) in stays) and len(stays) > 1:
+            seen_at = [when for when, _ in stays] + [at_look[bisect.bisect_right(at_look, at + STAYS)]] if at_look[-1] > at + STAYS else [at, at + 10 * STAYS]
+            looked = all(later - when <= LOOKS for when, later in zip(seen_at, seen_at[1:]))        # a face at 0 and 100 ms and then no look is nobody who stayed (Learn, 29 Dec)
+            if looked and all(is_low <= high and is_high >= low for _, (is_low, is_high) in stays):
                 kind = "a full room" if max(low, before[0]) >= 3 else "who has left" if high == 0 else "who is here"
                 out.append((kind, at, lambda state, low=low, high=high: low <= (state.get("people_in_view") or 0) <= high))
         before = low, high
-    told = set()
+    told, words = set(), collections.defaultdict(set)
+    for at, body in said["hearing/line"]:
+        words[body.get("line")].add((body.get("words") or "").strip())
     for at, body in said["hearing/line"]:
         line = body.get("line")
         if body.get("final") and (body.get("words") or "").strip() and line and line not in told:
             told.add(line)
-            out.append(("what was said", at, lambda state, line=line: any(one.get("ref") == line and one.get("heard") for one in happened(state))))
+            out.append(("what was said", at, lambda state, line=line: any(one.get("ref") == line and has_words(one.get("heard"), words[line]) for one in happened(state))))
     for at, body in said["call/verdict"]:
         line = body.get("line")
         if body.get("settled") and line in told and not body.get("again"):
@@ -94,16 +103,16 @@ def cases(said):
         rests = body.get("kind") == "move" and not body.get("cause")        # its own small life at rest is no act the world keeps
         if went and ask and ask not in ended and body.get("cause") not in acts and not rests:
             ended.add(ask)
-            out.append(("what was done", at, lambda state, ask=ask, went=went: any(one.get("ref") == ask and (one.get("went") or {}).get("outcome") in went for one in happened(state))))
+            out.append((f"what was done|{body.get('kind')}, {body.get('status')}, {'by ' + str(body.get('from')) if body.get('from') else 'by nobody named'}, {'of something' if body.get('cause') else 'of nothing'}", at, lambda state, ask=ask, went=went: any(one.get("ref") == ask and (one.get("went") or {}).get("outcome") in went for one in happened(state))))
     air = None
     for at, body in said["air/state"]:
         now = body.get("co2_ppm"), body.get("pm2_5")
         if air is not None and now != air and None not in now:
-            out.append(("the air", at, lambda state, now=now: (state.get("air") or {}).get("co2_ppm") == now[0] and abs(((state.get("air") or {}).get("pm2_5_ug_m3") or -9) - now[1]) < 0.06))
+            out.append(("the air", at, lambda state, now=now: same_air(state.get("air") or {}, *now)))
         air = now
-    for at, body in said["memory/forgot"]:
-        out.append(("after a forget", at, forgotten(body.get("person"))))
-    seen = [at for at, (_, high) in looks if high]
+    for topic in ("memory/forgot", "memory/forgot_one"):
+        out.extend(("after a forget", at, FORGOT()) for at, _ in said[topic])
+    seen, surely = [at for at, (_, high) in looks if high], [at for at, (low, _) in looks if low]
     touched = [at for at, _ in said["controls/touch"]]
     first = max((times[0] for times in (at_look, [at for at, _ in said["air/state"]]) if times), default=0)
     for at in range((first // 60_000 + 1) * 60_000, (at_look[-1] if at_look else 0), 60_000):
@@ -112,8 +121,15 @@ def cases(said):
         for times, way in ((seen, ("seen", "face_ms_ago")), (touched, ("touch", "ms_ago"))):
             n = bisect.bisect_right(times, at)
             if n:
-                out.append(("how long", at, AGE(times[n - 1], *way)))
+                # A face too unsure to count for certain may be the last or not.
+                sure = bisect.bisect_right(surely, at)
+                out.append(("how long", at, AGE({times[n - 1], *([surely[sure - 1]] if times is seen and sure else [])}, *way)))
     return sorted(out, key=lambda one: one[1])
+
+
+def same_air(air, co2, dust):
+    told = air.get("pm2_5_ug_m3")
+    return air.get("co2_ppm") == co2 and told is not None and abs(told - dust) < 0.06
 
 
 class AGE:
@@ -123,16 +139,21 @@ class AGE:
 
     def __call__(self, state, at):
         told = (state.get(self.way[0]) or {}).get(self.way[1])
-        return None if told is None else abs((at - self.was) - told) <= HALF
+        return None if told is None else min(self.was) - HALF <= at - told <= max(self.was) + HALF
 
 
-def forgotten(person):
-    def test(state):
-        then = (state.get("happened") or {}).get("forgot_us")
-        if person not in (None, "everyone"):
-            return not any(person in (one.get("person"), (one.get("heard") or {}).get("person")) for one in happened(state))
-        return then is not None and not any((one.get("heard") or {}).get("words") and one.get("at_us", 0) < then for one in happened(state))
-    return test
+class FORGOT:
+    """The world marks each forget it knows of (`forgot_us`): right once that mark is later than it was before this one, and no words from before it are left. With no mark before it nobody can say, and it is no case."""
+    def __init__(self):
+        self.was = None
+
+    def __call__(self, state, at):
+        told = state.get("happened") or {}
+        mark = told.get("forgot_us")
+        if at is None:
+            self.was = mark
+            return None
+        return mark is not None and mark > self.was and not any((one.get("heard") or {}).get("words") and one.get("at_us", 0) < mark for one in told.get("entries") or [])
 
 
 def read(files, since, until, topics):
@@ -156,7 +177,7 @@ def held(todo, states):
     """{kind: [ms until it was so, or None]} of cases against `states`: [(when, body)] in order. A case with no `world/state` in its first second isn't one."""
     out, open_, n = collections.defaultdict(list), [], 0
     for at, state in states:
-        while n < len(todo) and todo[n][1] - BEFORE <= at:
+        while n < len(todo) and todo[n][1] - 1_200 <= at:        # the last word before a forget can be a second old
             open_.append([*todo[n], None])
             n += 1
         left = []
@@ -168,13 +189,20 @@ def held(todo, states):
                 elif at <= when + 2_000 and (right := test(state, at)) is not None:
                     out[kind].append(0 if right else None)
                 continue
-            if began is None and at > when + 1_100:
+            if isinstance(test, FORGOT) and at < when:
+                test(state, None)
+                left.append(one)
+                continue
+            if at < when - BEFORE:
+                left.append(one)
+                continue
+            if began is None and at > when + 1_100 or isinstance(test, FORGOT) and test.was is None:
                 continue
             one[3] = began or at
-            if test(state):
-                out[kind].append(max(0, at - when))
-            elif at > when + WAITS:
+            if at > when + WAITS:
                 out[kind].append(None)
+            elif test(state, at) if isinstance(test, FORGOT) else test(state):
+                out[kind].append(max(0, at - when))
             else:
                 left.append(one)
         open_ = left
@@ -182,6 +210,11 @@ def held(todo, states):
 
 
 def show(name, found):
+    never = collections.Counter({what.split("|")[1]: sum(one is None or one > HALF for one in got) for what, got in found.items() if "|" in what})
+    joined = collections.defaultdict(list)
+    for what, got in found.items():
+        joined[what.split("|")[0]].extend(got)
+    found = joined
     print(f"\n## {name}\n\n| kind | cases | within half a second | of 100 | the middle, ms | nine in ten, ms | not within {WAITS / 1000:.1f} s |\n|---|---:|---:|---:|---:|---:|---:|")
     all_, right_ = 0, 0
     for kind in KINDS:
@@ -191,6 +224,9 @@ def show(name, found):
         all_, right_ = all_ + len(got), right_ + right
         middle = (f"{came[len(came) // 2]} | {came[min(len(came) - 1, len(came) * 9 // 10)]}" if came else "– | –") if kind != "how long" else "– | –"
         print(f"| {kind} | {len(got)} | {right} | {100 * right / len(got):.0f} | {middle} | {len(got) - len(came)} |" if got else f"| **{kind}** | **0** | – | – | – | – | – |")
+    if sum(never.values()):
+        print("\n| an act's end the world hadn't in time: kind, how it ended, whose, of what | |\n|---|---:|")
+        print("\n".join(f"| {what} | {n} |" for what, n in never.most_common(12) if n))
     few = [kind for kind in KINDS if len(found.get(kind) or []) < 10]
     under = [kind for kind in KINDS if (got := found.get(kind)) and sum(one is not None and one <= HALF for one in got) < 0.9 * len(got)]
     print(f"\n**{all_} cases on this lamp, {right_} right.** Under nine of ten: {', '.join(under) or 'none'}. Fewer than ten cases: {', '.join(few) or 'none'}.")
@@ -219,12 +255,12 @@ def test():
         if at >= 35_000 + late["act"]:
             entries.append({"ref": "a-1", "at_us": 2, "went": {"outcome": "did"}})
         return {"people_in_view": count((at - late["faces"]) / 1000), "seen": {"face_ms_ago": max(0, at - 59_900)}, "touch": {"ms_ago": at - 50_000} if at >= 50_000 else None,
-                "air": {"co2_ppm": 600 + at // 5_000 // 6, "pm2_5_ug_m3": 7.0}, "happened": {"entries": entries, **({"forgot_us": 100} if at >= 100_300 else {})}}
+                "air": {"co2_ppm": 600 + at // 5_000 // 6, "pm2_5_ug_m3": 7.0}, "happened": {"entries": entries, "forgot_us": 100 if at >= 100_300 else 0}}
     todo = cases(said)
-    kinds = collections.Counter(kind for kind, *_ in todo)
+    kinds = collections.Counter(kind.split("|")[0] for kind, *_ in todo)
     assert kinds == {"who is here": 1, "a full room": 2, "what was said": 2, "what was done": 1, "the air": 4, "after a forget": 1, "how long": kinds["how long"]} and kinds["how long"] >= 1, kinds
     found = held(todo, [(t + n * 100, world(n)) for n in range(1_300)])
-    assert found["who is here"] == [200] and found["a full room"] == [200, 200] and found["what was said"] == [100, 100] and found["what was done"] == [900] and found["after a forget"] == [300], dict(found)
+    assert found["who is here"] == [200] and found["a full room"] == [200, 200] and found["what was said"] == [100, 100] and found["what was done|None, done, by nobody named, of something"] == [900] and found["after a forget"] == [300], dict(found)
     assert found["the air"] == [0] * 4 and set(found["how long"]) == {0}, dict(found)
     late["faces"] = 9_000
     assert held(todo, [(t + n * 100, world(n)) for n in range(1_300)])["who is here"] == [None]
@@ -234,6 +270,22 @@ def test():
     with contextlib.redirect_stdout(io.StringIO()) as out:
         show("a test", found)
     assert "who has left** | **0**" in out.getvalue() and "| what was done | 1 | 0 | 0 | 900 | 900 | 0 |" in out.getvalue(), out.getvalue()
+    # Learn's, 29 December: a forget nobody carried out; a line that has only its id; dust of 0.0; two looks and then none; an answer that comes after a hole.
+    old = {"happened": {"forgot_us": 5, "entries": [{"ref": "l-1", "at_us": 9, "heard": {"words": "x"}}]}}
+    ten = [(t + n * 100, old) for n in range(50)]
+    one_case = lambda topic, body, rows: dict(held(cases(collections.defaultdict(list, {topic: [(t + 1_000, body)]})), rows))
+    assert one_case("memory/forgot", {}, ten) == {"after a forget": [None]} == one_case("memory/forgot_one", {"forgot": "x"}, ten)
+    new = {"happened": {"forgot_us": 50, "entries": []}}
+    assert one_case("memory/forgot", {"person": "p-1"}, ten[:13] + [(at, new) for at, _ in ten[13:]]) == {"after a forget": [300]}
+    assert one_case("memory/forgot", {}, [(at, {"happened": {"entries": []}}) for at, _ in ten]) == {}
+    line = {"line": "l-9", "words": "x", "final": True}
+    only_id = lambda **heard: [(at, {"happened": {"entries": [{"ref": "l-9", "heard": heard}]}}) for at, _ in ten]
+    assert one_case("hearing/line", line, only_id(words_unknown=True)) == {"what was said": [None]} and one_case("hearing/line", line, only_id(care=True)) == {"what was said": [0]} == one_case("hearing/line", line, only_id(words="x"))
+    air = {"air/state": [(t, {"co2_ppm": 600, "pm2_5": 1.0}), (t + 1_000, {"co2_ppm": 610, "pm2_5": 0.0})]}
+    assert dict(held(cases(collections.defaultdict(list, air)), [(at, {"air": {"co2_ppm": 610, "pm2_5_ug_m3": 0.0}}) for at, _ in ten])) == {"the air": [0]}
+    two = {"humans/faces/tracked": [(t, {"faces": []}), (t + 1_000, {"faces": [face]}), (t + 1_100, {"faces": [face]}), (t + 6_500, {"faces": []})]}
+    assert cases(collections.defaultdict(list, two)) == []
+    assert one_case("hearing/line", line, [(t + 1_000, {}), (t + 9_000, only_id(words="x")[0][1])]) == {"what was said": [None]}
     print("ok")
 
 
