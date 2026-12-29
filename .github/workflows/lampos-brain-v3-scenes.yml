@@ -19,7 +19,8 @@ jobs:
           cat > look.py <<'P'
           import json, sys, pathlib, gzip
           for f in pathlib.Path(".").rglob("thought.asked.jsonl*"):
-              if "night-rest" not in str(f): continue
+              log = f.parent.parent / "check.log"
+              if not log.exists() or "night-rest" not in log.read_text(): continue
               rows = [json.loads(l) for l in (gzip.open if f.suffix == ".gz" else open)(f, "rt") if l.strip()]
               print("LOOK", f, len(rows), "asks; keys", sorted(rows[0]))
               for r in rows:
