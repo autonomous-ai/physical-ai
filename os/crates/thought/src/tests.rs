@@ -12290,18 +12290,22 @@ async fn it_asks_again_only_in_a_longer_quiet_than_the_one_before() {
 /// What ends it: a stop, a word between them, that they went. And another thing that found no room since takes its place.
 #[tokio::test]
 async fn what_waits_for_room_is_let_go_as_what_waits_for_a_turn_is() {
-    let over = |why| {
+    let stops = |why| {
         let mut fresh = Fresh::default();
-        fresh.is_over(4_000_000, why);
+        fresh.is_hushed(4_000_000, why);
         fresh
     };
+    let mut waits = Fresh::default();
+    waits.judged(
+        serde_json::from_value(json!({"line": "line-1", "called": {"open": false}, "waited_ms": 9, "at_us": 4_000_000, "settled": true, "kind": "pause"})).unwrap(),
+    );
     let gone = View {
         nobody_here: true,
         ..among(false)
     };
     for (fresh, view, why) in [
-        (over("they stopped you"), among(true), "they stopped you"),
-        (over("they spoke to you"), among(true), "they spoke to you"),
+        (stops("they stopped you"), among(true), "they stopped you"),
+        (waits, among(true), "they spoke to you"),
         (
             Fresh::default(),
             gone,
@@ -14620,4 +14624,66 @@ async fn behind_its_own_look_it_waits_for_no_picture_that_cant_come() {
         .await;
         assert_eq!(began[..2], [1, 4], "{what}: {began:?}");
     }
+}
+
+/// While it is kept, somebody asks the lamp the time and is answered. That ends nothing: once there is room its voice is asked again, with when
+/// it was chosen, and may leave it still. On 29 December 32 of 175 kept remarks were let go for a line to the lamp, whatever that was about
+/// (#13165). A stop in place of the question ends it, and so does a remark of its own since.
+#[tokio::test]
+async fn a_question_of_theirs_doesnt_end_what_waits_for_room() {
+    let mut answering = among(false);
+    answering.world["signals"] =
+        json!({"line": {"line": "line-1", "since_us": 5_000_000, "text": "what time is it?"}});
+    let asks = || {
+        let mut fresh = Fresh::default();
+        fresh.is_over(5_000_000, "they spoke to you");
+        fresh.lines.push("they said: \"what time is it?\"".into());
+        fresh.line_ids.push("line-1".into());
+        fresh
+    };
+    let answer = || it_said(6_000_000, "It's ten past ten.", Some("line-1"));
+
+    let (model, mut stream) = found_no_room(&[]).await;
+    stream.poll(5_000_000, &answering, asks());
+    assert!(
+        goes_on(&mut stream, 5, &answering).await.is_empty(),
+        "their question is answered first"
+    );
+    stream.poll(6_000_000, &answering, answer());
+    let asked = goes_on(&mut stream, 30, &among(false)).await;
+    let [say] = asked.as_slice() else {
+        panic!("{asked:?}: {}", all_told(&stream, &model));
+    };
+    assert_eq!(say.id, "1-0-again-1");
+    assert_eq!(say.action.args["chosen_us"], 1_000_000);
+
+    let mut stops = Fresh::default();
+    stops.is_hushed(7_000_000, "they stopped you");
+    let remarks = it_said(7_000_000, "Whose umbrella is that?", None);
+    for (since, what) in [(stops, "a stop"), (remarks, "a remark of its own")] {
+        let (_, mut stream) = found_no_room(&[]).await;
+        stream.poll(5_000_000, &answering, asks());
+        stream.poll(6_000_000, &answering, answer());
+        stream.poll(7_000_000, &among(false), since);
+        assert!(
+            goes_on(&mut stream, 30, &among(false)).await.is_empty(),
+            "{what}"
+        );
+    }
+}
+
+/// Their talk was taken for a line to the lamp, and no answer to it ever comes: once that talk is closed and nobody speaks, its voice is asked again
+/// all the same (Reviewer 5 on #13165).
+#[tokio::test]
+async fn a_line_taken_for_its_own_by_mistake_doesnt_end_what_waits_for_room() {
+    let (model, mut stream) = found_no_room(&[]).await;
+    let mut called = among(true);
+    called.world["signals"] =
+        json!({"line": {"line": "line-1", "since_us": 5_000_000, "text": "pass me the salt"}});
+    let mut fresh = Fresh::default();
+    fresh.is_over(5_000_000, "they spoke to you");
+    stream.poll(5_000_000, &called, fresh);
+    assert!(goes_on(&mut stream, 6, &called).await.is_empty());
+    let asked = goes_on(&mut stream, 30, &among(false)).await;
+    assert_eq!(asked.len(), 1, "{}", all_told(&stream, &model));
 }

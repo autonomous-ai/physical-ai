@@ -850,7 +850,10 @@ impl Fresh {
                 verdict.ended_us.unwrap_or(verdict.at_us),
                 "they stopped you",
             );
-        } else if verdict.called.open || verdict.kind == Some(pai_msgs::CallKind::Pause) {
+        } else if verdict.kind == Some(pai_msgs::CallKind::Pause) {
+            // "Wait", which a stop is heard as at times: whatever it keeps is over (Reviewer 5 on #13165).
+            self.is_hushed(verdict.at_us, "they spoke to you");
+        } else if verdict.called.open {
             self.is_over(verdict.at_us, "they spoke to you");
         }
         let corrected = verdict.again.is_some() && verdict.to_the_lamp() == Some(false);
@@ -2366,8 +2369,6 @@ struct ForRoom {
     again: u32,
     /// A step has ended since: what there is to weigh is another moment's.
     stepped: bool,
-    /// Somebody spoke before it was said: their answer, which the lamp has spoken since, doesn't end it.
-    gave_way: bool,
 }
 
 /// A skill whose run said nothing, as others were talking: kept as it was picked, and begun once there is room.
@@ -3376,8 +3377,9 @@ impl Stream {
             .or(spoke.then_some("you have spoken since"))
     }
 
-    /// The same for what gave way to somebody's words: neither those nor the answer to them end it. Whether it still fits behind them its
-    /// voice asks (`pai-mind`, a thought from before their last words). Another remark of its own does: it had the word.
+    /// The same for what waits for room: a line to the lamp doesn't end it, nor the answer to that. Whether it still fits behind them its
+    /// voice asks (`pai-mind`, a thought from before their last words). Another remark of its own does: it had the word. What found no room was
+    /// over with any line, also one taken for the lamp's by mistake: 32 of 175 of a day's (29 Dec, #13165).
     fn hushed_since(&self, chosen_us: u64) -> Option<&'static str> {
         let hushed = self.hushed.filter(|over| chosen_us < over.at_us);
         let remarked = self.past.iter().any(|past| match &past.what {
@@ -3438,7 +3440,7 @@ impl Stream {
             return false;
         };
         self.not_in_us = (self.not_in_us).max(self.quiet_us(view, now_us).unwrap_or(0));
-        self.keeps_newest(say, to, false)
+        self.keeps_newest(say, to)
     }
 
     /// `ask` wasn't said, as somebody spoke first. A question of theirs is no reason to drop it: "something is burning" gave way to
@@ -3453,11 +3455,11 @@ impl Stream {
         };
         let spoke =
             heard || speaks(&view.now) || self.words_us.is_some_and(|words| words > say.at_us);
-        spoke && self.keeps_newest(say, to, true)
+        spoke && self.keeps_newest(say, to)
     }
 
     /// Keeps `say`, unless what it keeps already was chosen later. True when it is kept.
-    fn keeps_newest(&mut self, say: pai_msgs::ActRequest, to: Who, gave_way: bool) -> bool {
+    fn keeps_newest(&mut self, say: pai_msgs::ActRequest, to: Who) -> bool {
         let chosen_us = |say: &pai_msgs::ActRequest| {
             let chosen = say.action.args.get(pai_msgs::MindTalk::CHOSEN_US);
             chosen.and_then(Value::as_u64).unwrap_or(say.at_us)
@@ -3472,7 +3474,6 @@ impl Stream {
             again: again.unwrap_or(0),
             to,
             stepped: false,
-            gave_way,
             say,
         });
         true
@@ -3492,20 +3493,16 @@ impl Stream {
         // for the other. Whoever talks with somebody looks at them: of 1,033 faces that went out of view beside others, half were
         // back within five seconds (Builder 3, 28 Dec).
         let misses = kept.to.misses_somebody(&Who::of(&view.world));
-        let gave_way = kept.gave_way;
-        // What it gave way to is answered first.
+        // Whatever they asked is answered first.
         let answered = view.talk.is_none()
             && !view.world["signals"]["line"].is_object()
             && !line_under_way(&view.world);
         let room = stepped
             && self.saying.is_empty()
-            && (answered || !gave_way)
+            && answered
             && (self.quiet_us(view, now_us)).is_some_and(|quiet_us| quiet_us > not_in_us);
-        let over = match gave_way {
-            true => self.hushed_since(chosen_us),
-            false => self.over_since(chosen_us),
-        };
-        let why = over
+        let why = self
+            .hushed_since(chosen_us)
             .or((view.nobody_here).then_some("they went before there was room for it"))
             .or((room && theirs == Some(false)).then_some("somebody else is there"));
         if let Some(why) = why {
@@ -3641,7 +3638,6 @@ impl Stream {
             to: Who::default(),
             again: 0,
             stepped: false,
-            gave_way: false,
         });
     }
 
