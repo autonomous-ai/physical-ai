@@ -23,7 +23,7 @@ And what it was taken for a call by (`why`), with whether its first reader had m
 (`read_better`), though the yes "that was for me" was given on those very words. `turned`: somebody was turned to the lamp as it came (`faced`).
 
 **A line it took for its own by words that were gone again** gets a look and no word from Wednesday's build on (`read_better`). That's right among others, and it may cost something inside a talk with it, where the talk speaks for the lamp too and not
-the words alone (Builder 4, #13122 8178246516). So these stand in a table of their own, by whether a talk with it was open just before, with what became of them. *No bar:* where they had to say it again inside a talk, somebody looks at each.
+the words alone (Builder 4, #13122 8178246516). So these stand in a table of their own, by whether a talk with it was open just before, with what became of them; whether it was let go is the mind's own word (`mind/decision`, `no_words`), as one of somebody in need isn't. *No bar:* where they had to say it again inside a talk, somebody looks at each.
 
 **Bar, set before the first run, over the two days together:** six or more about nothing, by the rough words too: a row of its own. Two or fewer: one evening's oddity. Between: whoever leads the rows says."""
 import argparse
@@ -75,7 +75,7 @@ def print_by(by_why):
 
 def count(paths, since=0, until=float("inf")):
     lines, verdicts, replies, owed, says, asked = {}, {}, collections.defaultdict(list), {}, {}, {}
-    worded_once, for_me, told, states = set(), set(), {}, []
+    worded_once, for_me, told, states, let_go = set(), set(), {}, [], set()
     for at, topic, body in sorted(rows_of(paths), key=lambda one: one[0]):
         if topic == "world/state":
             states.append((at, body.get("conversation_open") is True))
@@ -97,6 +97,8 @@ def count(paths, since=0, until=float("inf")):
         elif topic == "act/request" and (kind := OWED.get((body.get("action") or {}).get("what"))):
             owed.setdefault(body.get("id"), (at, kind))
         elif topic == "mind/decision":
+            if body.get("cause") == "line" and body.get("quiet") == "no_words":
+                let_go.add(body.get("cause_id"))
             says.update({said: body.get("cause_id") for said in body.get("says") or []})
     if not verdicts:
         raise SystemExit("No settled verdict in this record.")
@@ -170,9 +172,10 @@ def count(paths, since=0, until=float("inf")):
             where, again = before(name), then(name)
             gone[where, "lines"] += 1
             gone[where, "it said something"] += bool(replies[name])
-            gone[where, "nothing said, and they spoke to it within 10 s"] += again and not replies[name]
-    kinds = ("lines", "it said something", "nothing said, and they spoke to it within 10 s")
-    print(f"| taken for its own by words that were gone again | {' | '.join(kinds)} |\n|---|---:|---:|---:|")
+            gone[where, "let go, no words"] += name in let_go
+            gone[where, "let go, and they spoke to it within 10 s"] += again and name in let_go
+    kinds = ("lines", "it said something", "let go, no words", "let go, and they spoke to it within 10 s")
+    print(f"| taken for its own by words that were gone again | {' | '.join(kinds)} |\n|---|---:|---:|---:|---:|")
     for where in ("a talk with it was open", "none was open", "not known"):
         print(f"| {where} | {' | '.join(str(gone[where, kind]) for kind in kinds)} |")
     print()
@@ -226,14 +229,15 @@ def test():
         with contextlib.redirect_stdout(out):
             assert count([file.name]) == 1
         assert "| for_me, its words taken back | 1 |" in out.getvalue() and "for_me, its words taken back | no | a person" in out.getvalue(), out.getvalue()
-        assert "| not known | 1 | 1 | 0 |" in out.getvalue() and "| a talk with it was open | 0 | 0 | 0 |" in out.getvalue(), out.getvalue()
+        assert "| not known | 1 | 1 | 0 | 0 |" in out.getvalue() and "| a talk with it was open | 0 | 0 | 0 | 0 |" in out.getvalue(), out.getvalue()
     # Let go with a look: was a talk open, and did they say it again? The mind takes its yes back with the words.
-    def let_go(begins, late=0, state=99_500, is_open=True, boot=True):
+    def played(begins, late=0, state=99_500, is_open=True, boot=True, quiet="no_words"):
         """The line's sound is from 100 to 101 s; the next one to it begins at `begins` and takes a second."""
         text = row(state, "world/state", {"conversation_open": is_open}) + row(100_200, "world/state", {"conversation_open": False})
         text += line(101_000, "k-line-1", words="made up", person_sure=90, start_us=100_000_000)
         text += row(102_500, "hearing/line", {"line": "k-line-1", "final": True, "again": "none", "person_sure": 90, "start_us": 100_000_000, "sound": {"for_ms": 1_000}})
         text += row(102_600, "call/verdict", {"line": "k-line-1", "settled": True, "called": {"open": False}})
+        text += row(102_700, "mind/decision", {"cause": "line", "cause_id": "k-line-1", **({"quiet": quiet} if quiet else {"said": True})})
         text += line(begins + 1_000 + late, "k-line-2" if boot else "q-line-1", start_us=begins * 1000)
         with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as file, io.StringIO() as out:
             file.write(text)
@@ -242,10 +246,11 @@ def test():
                 assert count([file.name]) == 0
             return out.getvalue()
     for begins, late, again in ((100_500, 0, 0), (103_000, 0, 1), (110_000, 1_500, 1), (111_000, 0, 1), (111_001, 0, 0)):
-        assert f"| a talk with it was open | 1 | 0 | {again} |" in let_go(begins, late), (begins, late)
-    assert "| none was open | 1 | 0 | 1 |" in let_go(103_000, is_open=False)
-    assert "| a talk with it was open | 1 | 0 | 0 |" in let_go(103_000, boot=False)
-    assert "| a talk with it was open | 1 |" in let_go(103_000, state=97_001) and "| not known | 1 |" in let_go(103_000, state=97_000)
+        assert f"| a talk with it was open | 1 | 0 | 1 | {again} |" in played(begins, late), (begins, late)
+    assert "| none was open | 1 | 0 | 1 | 1 |" in played(103_000, is_open=False)
+    assert "| a talk with it was open | 1 | 0 | 1 | 0 |" in played(103_000, boot=False)
+    assert "| a talk with it was open | 1 | 0 | 0 | 0 |" in played(103_000, quiet=None)  # somebody in need: answered, not let go
+    assert "| a talk with it was open | 1 |" in played(103_000, state=97_001) and "| not known | 1 |" in played(103_000, state=97_000)
     print("ok")
 
 
