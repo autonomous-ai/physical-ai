@@ -1,0 +1,14 @@
+560 small questions in the journal, 19 without an answer
+
+| when | told as | a small question beside it | which had no answer |
+|---|---|---|---|
+| 09:30:11 | `model_failed` | no answer | do they still fit · does their talk go on, can it wait · is it the same once more |
+| 11:41:24 | `model_failed` | no answer | can the finished words wait · do they still fit |
+| 12:00:08 | `model_failed` | no answer | can the finished words wait · do they still fit |
+| 12:02:25 | `model_failed` | no answer | do they still fit · does their talk go on, can it wait · is it the same once more |
+
+| told as | ends | no answer | answered | no line | matters | of these, with one without an answer |
+|---|---:|---:|---:|---:|---:|---:|
+| `model_failed` | 4 | 4 | 0 | 0 | 4 | 4 |
+| `late` | 0 | 0 | 0 | 0 | 0 | 0 |
+fewer than five `model_failed`: no verdict from this stretch alone

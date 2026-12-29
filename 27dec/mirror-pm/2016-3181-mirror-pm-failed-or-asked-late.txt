@@ -1,0 +1,26 @@
+182 small questions in the journal, 42 without an answer
+
+| when | told as | a small question beside it | which had no answer |
+|---|---|---|---|
+| 15:33:09 | `late` | no line | - |
+| 15:36:07 | `late` | no answer | is it the same once more |
+| 15:39:21 | `model_failed` | no answer | do they still fit · does their talk go on, can it wait · is it the same once more |
+| 15:39:26 | `model_failed` | no answer | can the finished words wait · do they still fit · is it the same once more |
+| 15:39:29 | `late` | no answer | is it the same once more |
+| 15:40:13 | `late` | no answer | is it the same once more |
+| 15:42:46 | `model_failed` | no answer | do they still fit · does their talk go on, can it wait · is it the same once more |
+| 15:52:07 | `late` | no line | - |
+| 15:55:08 | `model_failed` | no answer | do they still fit · does their talk go on, can it wait · is it the same once more |
+| 16:04:30 | `late` | no line | - |
+| 16:04:53 | `model_failed` | no answer | can the finished words wait · do they still fit |
+| 16:10:27 | `model_failed` | no answer | can the finished words wait · do they still fit |
+| 16:17:07 | `model_failed` | no answer | can the finished words wait · do they still fit |
+| 16:22:05 | `model_failed` | no answer | can the finished words wait · do they still fit |
+| 17:00:47 | `late` | no line | - |
+| 17:00:50 | `late` | no answer | is it the same once more |
+
+| told as | ends | no answer | answered | no line | matters | of these, with one without an answer |
+|---|---:|---:|---:|---:|---:|---:|
+| `model_failed` | 8 | 8 | 0 | 0 | 8 | 8 |
+| `late` | 8 | 4 | 0 | 4 | 8 | 4 |
+the code comes first

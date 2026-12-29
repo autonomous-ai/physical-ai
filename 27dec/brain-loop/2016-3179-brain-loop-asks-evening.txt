@@ -1,0 +1,149 @@
+64478 asks in the journal; 28871 in 08:02-12:16, 2565 in 18:15-19:21, 1777 in 19:29-20:09
+
+| kind | stretch | asks | first word, ms, in the middle | nine in ten | over 1 s | given up without a word |
+|---|---|---:|---:|---:|---:|---:|
+| who a line is for | 08:02-12:16 | 5022 | 344 | 607 | 49 | 313 |
+| who a line is for | 18:15-19:21 | 459 | 749 | 2029 | 162 | 35 |
+| who a line is for | 19:29-20:09 | 283 | 554 | 1212 | 50 | 10 |
+| a step | 08:02-12:16 | 4583 | 1879 | 2422 | 4583 | 0 |
+| whether they want not to be heard | 08:02-12:16 | 3032 | 720 | 1250 | 651 | 2728 |
+| whether they want not to be heard | 18:15-19:21 | 423 | 1028 | 2024 | 204 | 219 |
+| whether they want not to be heard | 19:29-20:09 | 245 | 970 | 1973 | 129 | 122 |
+| whether they have finished | 08:02-12:16 | 3040 | 343 | 583 | 35 | 415 |
+| whether they have finished | 18:15-19:21 | 364 | 754 | 2250 | 135 | 33 |
+| whether they have finished | 19:29-20:09 | 285 | 531 | 1200 | 48 | 11 |
+| the talk | 08:02-12:16 | 2942 | 641 | 1083 | 244 | 2642 |
+| the talk | 18:15-19:21 | 404 | 1080 | 2592 | 239 | 150 |
+| the talk | 19:29-20:09 | 211 | 788 | 2790 | 75 | 24 |
+| where a thing is | 08:02-12:16 | 3229 | 1041 | 1557 | 2164 | 0 |
+| whether a skill fits | 08:02-12:16 | 2485 | 1890 | 4170 | 2020 | 1217 |
+| what it sees | 08:02-12:16 | 1413 | 861 | 1517 | 417 | 0 |
+| whether a guest may | 08:02-12:16 | 1197 | 405 | 796 | 45 | 36 |
+| whether a guest may | 18:15-19:21 | 55 | 868 | 1857 | 17 | 2 |
+| whether a guest may | 19:29-20:09 | 35 | 608 | 2071 | 10 | 8 |
+| a small one before its own words | 08:02-12:16 | 940 | 334 | 703 | 23 | 41 |
+| a small one before its own words | 18:15-19:21 | 182 | 660 | 1173 | 31 | 19 |
+| a small one before its own words | 19:29-20:09 | 36 | 584 | 1226 | 6 | 6 |
+| a moment's words | 08:02-12:16 | 280 | 586 | 994 | 24 | 13 |
+| a moment's words | 18:15-19:21 | 43 | 914 | 2465 | 18 | 1 |
+| a moment's words | 19:29-20:09 | 13 | 1083 | 2131 | 6 | 1 |
+| whether it did it | 08:02-12:16 | 265 | 281 | 576 | 2 | 6 |
+| whether it did it | 18:15-19:21 | 27 | 600 | 908 | 2 | 7 |
+| whether it did it | 19:29-20:09 | 9 | 512 | 899 | 0 | 0 |
+| whether they want the rest | 08:02-12:16 | 23 | 669 | 2109 | 11 | 15 |
+| whether they want the rest | 18:15-19:21 | 107 | 1093 | 3493 | 56 | 64 |
+| whether they want the rest | 19:29-20:09 | 165 | 944 | 4403 | 82 | 63 |
+| without a name | 08:02-12:16 | 49 | 855 | 1967 | 25 | 7 |
+| without a name | 18:15-19:21 | 130 | 1090 | 2628 | 87 | 33 |
+| without a name | 19:29-20:09 | 105 | 951 | 2017 | 60 | 20 |
+| what it waits for | 08:02-12:16 | 52 | 290 | 514 | 0 | 0 |
+| what it waits for | 18:15-19:21 | 100 | 602 | 2278 | 25 | 0 |
+| what it waits for | 19:29-20:09 | 85 | 451 | 1507 | 20 | 0 |
+| whose words they are | 08:02-12:16 | 89 | 707 | 1387 | 18 | 0 |
+| whose words they are | 18:15-19:21 | 72 | 698 | 1562 | 19 | 0 |
+| whose words they are | 19:29-20:09 | 30 | 753 | 1825 | 12 | 0 |
+| whether words are its own | 08:02-12:16 | 27 | 241 | 304 | 0 | 14 |
+| whether words are its own | 18:15-19:21 | 77 | 680 | 1544 | 31 | 15 |
+| whether words are its own | 19:29-20:09 | 34 | 301 | 653 | 1 | 1 |
+| whether it was answered | 08:02-12:16 | 65 | 691 | 1373 | 16 | 0 |
+| whether it was answered | 18:15-19:21 | 14 | 655 | 764 | 1 | 1 |
+| whether it was answered | 19:29-20:09 | 43 | 579 | 1103 | 7 | 0 |
+| whether what it waits for is over | 08:02-12:16 | 20 | 266 | 564 | 0 | 0 |
+| whether what it waits for is over | 18:15-19:21 | 41 | 682 | 1801 | 11 | 0 |
+| whether what it waits for is over | 19:29-20:09 | 54 | 508 | 1382 | 12 | 0 |
+| the day so far | 08:02-12:16 | 81 | 1095 | 1512 | 57 | 0 |
+| whether they have finished, afresh | 19:29-20:09 | 80 | 492 | 973 | 10 | 4 |
+| whether a stop word was its own | 08:02-12:16 | 4 | 1099 | 2957 | 2 | 0 |
+| whether a stop word was its own | 18:15-19:21 | 21 | 830 | 1329 | 6 | 0 |
+| whether a stop word was its own | 19:29-20:09 | 20 | 761 | 3056 | 6 | 0 |
+| what a stop word was | 08:02-12:16 | 5 | 640 | 891 | 0 | 0 |
+| what a stop word was | 18:15-19:21 | 21 | 855 | 1289 | 5 | 0 |
+| what a stop word was | 19:29-20:09 | 18 | 818 | 3283 | 7 | 0 |
+| whether a word is its name | 08:02-12:16 | 3 | 523 | 748 | 0 | 0 |
+| whether a word is its name | 18:15-19:21 | 19 | 698 | 1071 | 2 | 0 |
+| whether a word is its name | 19:29-20:09 | 7 | 865 | 1475 | 3 | 1 |
+| whether it is the same ask | 08:02-12:16 | 10 | 240 | 401 | 0 | 0 |
+| whether it is the same ask | 18:15-19:21 | 5 | 693 | 824 | 0 | 0 |
+| whether it is the same ask | 19:29-20:09 | 3 | 224 | 501 | 0 | 0 |
+| whether it goes on with the line before | 19:29-20:09 | 16 | 674 | 2619 | 6 | 0 |
+| whether it is a danger | 08:02-12:16 | 14 | 298 | 402 | 0 | 1 |
+| whether it is a danger | 18:15-19:21 | 1 | 519 | 519 | 0 | 0 |
+| the first ask | 08:02-12:16 | 1 | 761 | 761 | 0 | 0 |
+
+| kind | stretch | other asks beside it: none | one | two or more |
+|---|---|---:|---:|---:|
+| who a line is for | 08:02-12:16 | 288 (96) | 302 (233) | 349 (4693) |
+| who a line is for | 18:15-19:21 | 647 (59) | 707 (13) | 779 (387) |
+| who a line is for | 19:29-20:09 | 306 (15) | 295 (10) | 591 (258) |
+| a step | 08:02-12:16 | 1873 (378) | 1759 (1434) | 1939 (2771) |
+| a step | 18:15-19:21 | – | – | – |
+| a step | 19:29-20:09 | – | – | – |
+| whether they want not to be heard | 08:02-12:16 | – | 720 (2) | 653 (3030) |
+| whether they want not to be heard | 18:15-19:21 | – | 1008 (12) | 967 (411) |
+| whether they want not to be heard | 19:29-20:09 | – | 1468 (4) | 1024 (241) |
+| whether they have finished | 08:02-12:16 | 570 (4) | 277 (29) | 344 (3007) |
+| whether they have finished | 18:15-19:21 | 768 (2) | 594 (16) | 796 (346) |
+| whether they have finished | 19:29-20:09 | 677 (6) | 465 (16) | 554 (263) |
+| the talk | 08:02-12:16 | 676 (5) | 650 (19) | 439 (2918) |
+| the talk | 18:15-19:21 | 1008 (64) | 1062 (29) | 1097 (311) |
+| the talk | 19:29-20:09 | 857 (39) | 785 (14) | 830 (158) |
+| where a thing is | 08:02-12:16 | 1021 (1436) | 1044 (669) | 1087 (1124) |
+| where a thing is | 18:15-19:21 | – | – | – |
+| where a thing is | 19:29-20:09 | – | – | – |
+| whether a skill fits | 08:02-12:16 | 1353 (169) | 1517 (383) | 1694 (1933) |
+| whether a skill fits | 18:15-19:21 | – | – | – |
+| whether a skill fits | 19:29-20:09 | – | – | – |
+| what it sees | 08:02-12:16 | 831 (287) | 833 (483) | 899 (643) |
+| what it sees | 18:15-19:21 | – | – | – |
+| what it sees | 19:29-20:09 | – | – | – |
+| whether a guest may | 08:02-12:16 | 274 (34) | 278 (67) | 415 (1096) |
+| whether a guest may | 18:15-19:21 | 670 (1) | 710 (1) | 868 (53) |
+| whether a guest may | 19:29-20:09 | – | 561 (1) | 633 (34) |
+| a small one before its own words | 08:02-12:16 | 301 (21) | 261 (41) | 337 (878) |
+| a small one before its own words | 18:15-19:21 | 597 (5) | 544 (1) | 678 (176) |
+| a small one before its own words | 19:29-20:09 | 484 (2) | – | 622 (34) |
+| a moment's words | 08:02-12:16 | – | 708 (1) | 575 (279) |
+| a moment's words | 18:15-19:21 | 779 (1) | 1216 (1) | 914 (41) |
+| a moment's words | 19:29-20:09 | – | – | 956 (13) |
+| whether it did it | 08:02-12:16 | – | – | 282 (265) |
+| whether it did it | 18:15-19:21 | – | 583 (1) | 830 (26) |
+| whether it did it | 19:29-20:09 | – | – | 512 (9) |
+| whether they want the rest | 08:02-12:16 | – | – | 853 (23) |
+| whether they want the rest | 18:15-19:21 | – | – | 1012 (107) |
+| whether they want the rest | 19:29-20:09 | 591 (1) | 753 (2) | 1012 (162) |
+| without a name | 08:02-12:16 | 1139 (3) | 640 (8) | 1220 (38) |
+| without a name | 18:15-19:21 | 1248 (64) | 1986 (32) | 1667 (34) |
+| without a name | 19:29-20:09 | 1022 (56) | 1543 (30) | 1827 (19) |
+| what it waits for | 08:02-12:16 | 290 (11) | 280 (19) | 351 (22) |
+| what it waits for | 18:15-19:21 | 602 (61) | 607 (5) | 611 (34) |
+| what it waits for | 19:29-20:09 | 450 (56) | 370 (8) | 767 (21) |
+| whose words they are | 08:02-12:16 | 556 (11) | 704 (13) | 716 (65) |
+| whose words they are | 18:15-19:21 | 659 (29) | 695 (6) | 757 (37) |
+| whose words they are | 19:29-20:09 | 537 (4) | 545 (1) | 898 (25) |
+| whether words are its own | 08:02-12:16 | – | – | 258 (27) |
+| whether words are its own | 18:15-19:21 | – | 599 (1) | 801 (76) |
+| whether words are its own | 19:29-20:09 | – | 407 (1) | 301 (33) |
+| whether it was answered | 08:02-12:16 | – | 1018 (1) | 691 (64) |
+| whether it was answered | 18:15-19:21 | – | – | 664 (14) |
+| whether it was answered | 19:29-20:09 | – | – | 579 (43) |
+| whether what it waits for is over | 08:02-12:16 | 248 (7) | 262 (9) | 296 (4) |
+| whether what it waits for is over | 18:15-19:21 | 581 (27) | 1435 (2) | 958 (12) |
+| whether what it waits for is over | 19:29-20:09 | 513 (37) | 313 (7) | 589 (10) |
+| the day so far | 08:02-12:16 | 1032 (11) | 1114 (17) | 1096 (53) |
+| the day so far | 18:15-19:21 | – | – | – |
+| the day so far | 19:29-20:09 | – | – | – |
+| whether they have finished, afresh | 08:02-12:16 | – | – | – |
+| whether they have finished, afresh | 18:15-19:21 | – | – | – |
+| whether they have finished, afresh | 19:29-20:09 | – | 492 (8) | 525 (72) |
+| whether a stop word was its own | 08:02-12:16 | – | 2957 (1) | 864 (3) |
+| whether a stop word was its own | 18:15-19:21 | – | 930 (2) | 830 (19) |
+| whether a stop word was its own | 19:29-20:09 | 514 (1) | 680 (5) | 767 (14) |
+| what a stop word was | 08:02-12:16 | – | 554 (1) | 845 (4) |
+| what a stop word was | 18:15-19:21 | 828 (1) | 1173 (2) | 869 (18) |
+| what a stop word was | 19:29-20:09 | – | 818 (4) | 1487 (14) |
+| whether a word is its name | 08:02-12:16 | – | – | 523 (3) |
+| whether a word is its name | 18:15-19:21 | – | – | 698 (19) |
+| whether a word is its name | 19:29-20:09 | – | 677 (1) | 1299 (6) |
+
+**the service:** in 0 of the 0 that can be compared
+**our own load:** in 2 of the 14 that can be compared: whether a guest may, 08:02-12:16 1.5 times · what it waits for, 19:29-20:09 1.7 times
