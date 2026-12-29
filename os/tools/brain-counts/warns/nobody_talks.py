@@ -14,6 +14,7 @@ import json
 import os
 import pathlib
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -96,7 +97,7 @@ def word(asking, question, text, within):
     return "".join(c for c in said.split()[0] if c.isalpha()).lower() if said else ""
 
 
-def run(asking):
+def run(asking, rest_s=60):
     got, late, first = {}, 0, True
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
         for turn in (1, 2):
@@ -115,6 +116,7 @@ def run(asking):
                         if late == 2:
                             print("two in a row: ended")
                             return None
+                        time.sleep(rest_s)
                         continue
                     late = 0
                     warns = words != ["no", "no"]
@@ -148,7 +150,7 @@ def test():
 
     def hangs(*_):
         raise TimeoutError
-    assert run(hangs) is None
+    assert run(hangs, 0) is None
     print("the script's own test: green")
 
 
