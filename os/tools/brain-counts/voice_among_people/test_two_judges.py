@@ -32,7 +32,8 @@ class TwoJudges(unittest.TestCase):
             (found,), rest = J.rows(list(J.V.rows(folder)), J.clips(folder))
             J.main([folder])
         self.assertEqual(rest, [])
-        return found["hers"]["wrong"] or found["hers"]["kind"], sorted({why for _, whys in found["his"] for why in whys}), found["heard"]
+        hers = found["hers"]
+        return hers["wrong"] if hers["wrong"] and hers["kind"] in J.K.KINDS else hers["kind"], sorted({why for _, whys in found["his"] for why in whys}), found["heard"]
 
     changed = staticmethod(lambda rows: rows)
 
