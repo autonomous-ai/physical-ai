@@ -1,0 +1,9 @@
+| room | the lamp | minutes | lines without a word | a minute | lines with words | a minute |
+|---|---|---:|---:|---:|---:|---:|
+| before one | sounds | 56.7 | 39 | 0.69 | 18 | 0.32 |
+| before one | silent | 93.1 | 156 | 1.68 | 134 | 1.44 |
+| from one on | sounds | 15.4 | 7 | 0.45 | 3 | 0.19 |
+| from one on | silent | 42.8 | 80 | 1.87 | 58 | 1.35 |
+from one on: IT ISN'T ITS VOICE
+before one, by the same bars, to compare: IT ISN'T ITS VOICE
+without a word while it sounded: t1229g-loud12-many 9, t1229g-far 6, t1229g-friend24-near 5, t1229g-lookup-gone10-typed 4, t1229g-pairs12 3, t1229g-tongue10 3, t1229g-its-story20 2, t1229g-story-again6 2, t1229g-forget4 2, t1229g-asleep24b 1, t1229g-both10-typed 1, t1229g-complaints24-typed 1, t1229g-look48 1, t1229g-loud12-music 1, t1229g-others-28 1, t1229g-settings20 1, t1229g-timers12 1, t1229g-timers12 1, t1229g-timers12-typed 1

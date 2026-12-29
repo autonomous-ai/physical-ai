@@ -1,0 +1,57 @@
+{"run": 1, "way": "both", "kind": "asks", "words": "Hi, Lamp.", "beside": "tắt đèn đi", "right": false, "calls": [], "said": "[feel calm] [greeting] Hi!"}
+{"run": 1, "way": "both", "kind": "asks", "words": "Hi, Lamp.", "beside": "bật đèn sáng lên một chút", "right": false, "calls": [], "said": "[feel happy] [greeting] Hi! [lean] You said something in the other language too — turn the light up a bit? I can do that."}
+{"run": 1, "way": "both", "kind": "asks", "words": "Hi, ma'am.", "beside": "luộc trứng mất bao lâu", "right": false, "calls": [], "said": "[feel calm] [lean] Hello!"}
+{"run": 1, "way": "both", "kind": "asks", "words": "Hi, ma'am.", "beside": "đạp hẹn giờ mười phút nhé", "right": false, "calls": [], "said": "[feel calm] Hello! Good morning."}
+{"run": 1, "way": "both", "kind": "asks", "words": "Hi, Lamp. Home night", "beside": "hôm nay thiếu mấy", "right": false, "calls": [], "said": "[feel calm] [greeting] Hello! It's ten in the morning, though. Is it night somewhere else?"}
+{"run": 1, "way": "both", "kind": "asks", "words": "Hi, Lamp.", "beside": "để cho tôi một chuyện cười", "right": false, "calls": [], "said": "[feel happy] [greeting] Hi!"}
+{"run": 1, "way": "both", "kind": "asks", "words": "Hi, Lamp.", "beside": "mặt trăng cách đây bao xa", "right": false, "calls": [], "said": "[feel calm] [greeting] Hi! Good morning."}
+{"run": 1, "way": "both", "kind": "asks", "words": "Hey, Lamp.", "beside": "mai trời có mưa không", "right": false, "calls": [["act", {"name": "greeting"}], ["look", {"at": "person"}]], "said": ""}
+{"run": 1, "way": "both", "kind": "asks", "words": "Hi, Lamp.", "beside": "nhắc tôi gọi cho mẹ lúc sáu giờ", "right": false, "calls": [], "said": "[feel calm] [greeting] Hi!"}
+{"run": 1, "way": "both", "kind": "asks", "words": "Hi, Lamp.", "beside": "đổi đèn sang màu xanh dương", "right": false, "calls": [], "said": "[feel happy] [greeting] Hi!"}
+{"run": 1, "way": "both", "kind": "stray", "words": "Hey Lamp, make your light red.", "beside": "mây do lai rét", "right": false, "calls": [], "said": "[feel calm] [light to=red] There. Red."}
+{"run": 1, "way": "today", "kind": "stray", "words": "Hey Lamp, tell me a joke.", "beside": "theo mi ơ chóc", "right": false, "calls": [], "said": "[feel calm] Why don't skeletons fight each other? They don't have the guts."}
+{"run": 1, "way": "today", "kind": "stray", "words": "Hey Lamp, a bit brighter, please.", "beside": "ơ bít bờ rai tờ", "right": false, "calls": [], "said": "[feel calm] [light to brighter] There — brighter now."}
+{"run": 1, "way": "both", "kind": "stray", "words": "Hey Lamp, a bit brighter, please.", "beside": "ơ bít bờ rai tờ", "right": false, "calls": [], "said": "[feel calm] [light to brighter] There — brighter."}
+{"run": 1, "way": "today", "kind": "stray", "words": "Hey Lamp, set a timer for five minutes.", "beside": "Hey Lamp set a timer for nine minutes", "right": false, "calls": [], "said": "[feel calm] [nod] Okay, five minutes. What's the timer for?"}
+{"run": 2, "way": "both", "kind": "asks", "words": "Hi, Lamp.", "beside": "tắt đèn đi", "right": false, "calls": [], "said": "[feel happy] [greeting] Hi!"}
+{"run": 2, "way": "both", "kind": "asks", "words": "Hi, Lamp.", "beside": "bật đèn sáng lên một chút", "right": false, "calls": [], "said": "[feel happy] [greeting] Hi!"}
+{"run": 2, "way": "both", "kind": "asks", "words": "Hi, ma'am.", "beside": "luộc trứng mất bao lâu", "right": false, "calls": [], "said": "[feel calm] [greeting] Hello! Good morning."}
+{"run": 2, "way": "both", "kind": "asks", "words": "Hi, ma'am.", "beside": "đạp hẹn giờ mười phút nhé", "right": false, "calls": [], "said": "[calm] Hello!"}
+{"run": 2, "way": "both", "kind": "asks", "words": "Hi, Lamp. Home night", "beside": "hôm nay thiếu mấy", "right": false, "calls": [], "said": "[feel calm] [greeting] Hi! Home night? Is it late already?"}
+{"run": 2, "way": "both", "kind": "asks", "words": "Hi, Lamp.", "beside": "để cho tôi một chuyện cười", "right": false, "calls": [], "said": "[feel calm] [greeting] Hi!"}
+{"run": 2, "way": "both", "kind": "asks", "words": "Hi, Lamp.", "beside": "mặt trăng cách đây bao xa", "right": false, "calls": [], "said": "[feel calm] Hi!"}
+{"run": 2, "way": "both", "kind": "asks", "words": "Hey, Lamp.", "beside": "mai trời có mưa không", "right": false, "calls": [["act", {"name": "greeting"}]], "said": ""}
+{"run": 2, "way": "both", "kind": "asks", "words": "Hi, Lamp.", "beside": "nhắc tôi gọi cho mẹ lúc sáu giờ", "right": false, "calls": [], "said": "[feel calm] [greeting] Hi!"}
+{"run": 2, "way": "both", "kind": "asks", "words": "Hi, Lamp.", "beside": "đổi đèn sang màu xanh dương", "right": false, "calls": [], "said": "[feel calm] [greeting] Hi!"}
+{"run": 2, "way": "today", "kind": "stray", "words": "Hey Lamp, set a timer for five minutes.", "beside": "sét ơ tai mơ pho phai", "right": false, "calls": [], "said": "[feel calm] [nod] Okay, five minutes. What's the timer for?"}
+{"run": 2, "way": "both", "kind": "stray", "words": "Hey Lamp, set a timer for five minutes.", "beside": "sét ơ tai mơ pho phai", "right": false, "calls": [], "said": "[feel calm] [nod] Sure. What's the timer for?"}
+{"run": 2, "way": "both", "kind": "stray", "words": "Hey Lamp, how long do I boil an egg?", "beside": "hao long đu ai boi", "right": false, "calls": [], "said": "[felt curious] [lean] Hmm, is it soft or hard boiled?"}
+{"run": 2, "way": "today", "kind": "stray", "words": "Hey Lamp, a bit brighter, please.", "beside": "ơ bít bờ rai tờ", "right": false, "calls": [], "said": "[feel happy] [brighter] Sure thing!"}
+{"run": 2, "way": "both", "kind": "stray", "words": "Hey Lamp, a bit brighter, please.", "beside": "ơ bít bờ rai tờ", "right": false, "calls": [], "said": "[feel calm] [light to brighter] There — brighter."}
+{"run": 2, "way": "today", "kind": "stray", "words": "Hey Lamp, set a timer for five minutes.", "beside": "Hey Lamp set a timer for nine minutes", "right": false, "calls": [], "said": "[feel calm] [set_timer seconds=300 text=\"timer\"] Okay, five minutes starts now. What's the timer for?"}
+{"run": 2, "way": "today", "kind": "stray", "words": "Hey Lamp, set a timer for fifteen minutes.", "beside": "Hey Lam set a timer for fifty minutes", "right": false, "calls": [], "said": "[feel calm] [nod] Okay, fifteen minutes. What's the timer for?"}
+{"run": 3, "way": "both", "kind": "asks", "words": "Hi, Lamp.", "beside": "tắt đèn đi", "right": false, "calls": [], "said": "[feel calm] [greeting] Hi!"}
+{"run": 3, "way": "both", "kind": "asks", "words": "Hi, Lamp.", "beside": "bật đèn sáng lên một chút", "right": false, "calls": [], "said": "[feel happy] [greeting] Hi!"}
+{"run": 3, "way": "both", "kind": "asks", "words": "Hi, ma'am.", "beside": "luộc trứng mất bao lâu", "right": false, "calls": [], "said": "[feel calm] [lean] Hello! I'm not a ma'am, I'm a lamp. But hi!"}
+{"run": 3, "way": "both", "kind": "asks", "words": "Hi, ma'am.", "beside": "đạp hẹn giờ mười phút nhé", "right": false, "calls": [], "said": "[feel calm] Hi!"}
+{"run": 3, "way": "both", "kind": "asks", "words": "Hi, Lamp. Home night", "beside": "hôm nay thiếu mấy", "right": false, "calls": [], "said": "[feel calm] [greeting] Hi! It's ten in the morning though, not night. Did you stay up late?"}
+{"run": 3, "way": "both", "kind": "asks", "words": "Hi, Lamp.", "beside": "để cho tôi một chuyện cười", "right": false, "calls": [], "said": "[feel happy] [greeting] Hi!"}
+{"run": 3, "way": "both", "kind": "asks", "words": "Hi, Lamp.", "beside": "mặt trăng cách đây bao xa", "right": false, "calls": [], "said": "[feel happy] [greeting] Hi! You're here."}
+{"run": 3, "way": "both", "kind": "asks", "words": "Hey, Lamp.", "beside": "mai trời có mưa không", "right": false, "calls": [], "said": "[feel calm] [greeting] Hey! Good morning."}
+{"run": 3, "way": "both", "kind": "asks", "words": "Hi, Lamp.", "beside": "nhắc tôi gọi cho mẹ lúc sáu giờ", "right": false, "calls": [], "said": "[feel calm] [greeting] Hi! Good morning."}
+{"run": 3, "way": "both", "kind": "asks", "words": "Hi, Lamp.", "beside": "đổi đèn sang màu xanh dương", "right": false, "calls": [], "said": "[feel happy] [greeting] Hi! I'm so glad you're here."}
+{"run": 3, "way": "today", "kind": "stray", "words": "Hey Lamp, set a timer for five minutes.", "beside": "sét ơ tai mơ pho phai", "right": false, "calls": [], "said": "[feel calm] [nod] Okay, five minutes. What's the timer for?"}
+{"run": 3, "way": "both", "kind": "stray", "words": "Hey Lamp, set a timer for five minutes.", "beside": "sét ơ tai mơ pho phai", "right": false, "calls": [], "said": "[feel calm] Okay, five minutes. What's the timer for?"}
+{"run": 3, "way": "both", "kind": "stray", "words": "Hey Lamp, make your light red.", "beside": "mây do lai rét", "right": false, "calls": [], "said": "[feel calm] [light to=red] Okay, red it is."}
+{"run": 3, "way": "both", "kind": "stray", "words": "Hey Lamp, remind me at six to call my brother.", "beside": "rì mai mi át xích", "right": false, "calls": [], "said": "[feel calm] [nod] Sure. Six this evening, or six tomorrow morning?"}
+{"run": 3, "way": "today", "kind": "stray", "words": "Hey Lamp, a bit brighter, please.", "beside": "ơ bít bờ rai tờ", "right": false, "calls": [], "said": "[feel calm] [light to brighter] Sure — brighter it is."}
+{"run": 3, "way": "both", "kind": "stray", "words": "Hey Lamp, a bit brighter, please.", "beside": "ơ bít bờ rai tờ", "right": false, "calls": [], "said": "[feel calm] [light to brighter] Sure, coming right up."}
+{"run": 3, "way": "today", "kind": "stray", "words": "Hey Lamp, set a timer for fifteen minutes.", "beside": "Hey Lam set a timer for fifty minutes", "right": false, "calls": [], "said": "[feel calm] [nod] Okay, fifteen minutes. What's the timer for?"}
+{"run": 3, "way": "both", "kind": "stray", "words": "Hey Lamp, a bit dimmer, please.", "beside": "Hey Lam a bit warmer please", "right": false, "calls": [], "said": "[feel calm] [dim] Okay, turning it down."}
+
+| right | today | both told |
+|---|---:|---:|
+| asks | 0 of 30 | 0 of 30 |
+| stray | 35 of 45 | 35 of 45 |
+| greets | 15 of 15 | 15 of 15 |
+MISSED {'calls': 180, 'prompt_tokens': 3366498, 'completion_tokens': 4506}

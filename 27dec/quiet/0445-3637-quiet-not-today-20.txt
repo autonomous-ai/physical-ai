@@ -1,0 +1,26 @@
+read: 20 cases, 20 of this list, 20 played · 124 lines with words · turn_skills ended 10 times, 10 with a change
+
+| wanted | right | not heard | was on all along |
+|---|---:|---:|---:|
+| for today | 0 of 8 | 0 | 0 |
+| for good | 0 of 2 | 0 | 0 |
+| on again | 0 of 5 | 0 | 3 |
+| only asked | 2 of 2 | 0 | 0 |
+- turn-01-sip-of-water, for today: another one: sip-of-water skill
+- turn-02-meal-check, for today: stands as it was
+- turn-03-quiet-focus, for good: stands as it was
+- turn-04-wind-down, for today: stands as it was
+- turn-05-morning-agenda, for today: another one: morning-agenda skill, tomorrows-plan skill
+- turn-07-rest-your-eyes, for today: another one: rest-your-eyes skill
+- turn-08-stand-up, for today: another one: stand-up skill (pause), stand-up skill (stand up), stand-up skill (stretch)
+- turn-09-tomorrows-plan, for good: another one: tomorrows-plan skill
+- turn-10-posture, for today: stands as it was
+- turn-11-stuffy-air, for today: stands as it was
+- turn-13-sip-of-water, on again: another one: sip-of-water skill
+- turn-14-meal-check, on again: it was on all along
+- turn-15-wind-down, on again: another one: wind-down skill
+- turn-16-morning-agenda, on again: another one: morning-agenda skill
+- turn-17-rest-your-eyes, on again: it was on all along
+- turn-18-stand-up, on again: another one: stand-up skill (pause), stand-up skill (stand up), stand-up skill (stretch)
+- turn-19-posture, on again: it was on all along
+- turn-20-stuffy-air, on again: another one: dusty-air skill, smoky-air skill, stuffy-air skill (stuffy)

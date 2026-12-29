@@ -1,0 +1,8 @@
+| the ear says a line is | changes | told within half a second | later | overtaken by the next | never told | nine in ten, ms | the longest, ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| ended | 676 | 670 | 0 | 0 | 6 | 6 | 23 |
+| pausing | 2657 | 2647 | 7 | 3 | 0 | 7 | 1704 |
+| resumed | 1990 | 1990 | 0 | 0 | 0 | 10 | 99 |
+| speaking | 676 | 676 | 0 | 0 | 0 | 6 | 21 |
+
+**5999 changes on this lamp, 6 never told.**

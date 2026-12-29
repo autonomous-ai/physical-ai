@@ -1,0 +1,38 @@
+run 1: 0 lines (5439 of its own voice, 7 words that they're for others)
+run 2: 1 lines (3695 of its own voice, 5 words that they're for others)
+run 3: 0 lines (2838 of its own voice, 8 words that they're for others)
+run 4: 0 lines (979 of its own voice, 31 words that they're for others)
+run 5: 0 lines (7941 of its own voice, 2 words that they're for others)
+run 6: 0 lines (9716 of its own voice, 2 words that they're for others)
+run 7: 1 lines (23037 of its own voice, 16 words that they're for others)
+run 8: 0 lines (15871 of its own voice, 1 words that they're for others)
+run 9: 13 lines (13518 of its own voice, 28 words that they're for others)
+run 10: 0 lines (35923 of its own voice, 1 words that they're for others)
+run 11: 1 lines (6867 of its own voice, 2 words that they're for others)
+run 12: 0 lines (3839 of its own voice, 4 words that they're for others)
+run 13: 1 lines (8996 of its own voice, 12 words that they're for others)
+run 14: 12 lines (4469 of its own voice, 35 words that they're for others)
+run 15: 1 lines (2996 of its own voice, 42 words that they're for others)
+run 16: 1 lines (12980 of its own voice, 2 words that they're for others)
+run 17: 0 lines (3278 of its own voice, 2 words that they're for others)
+run 18: 1 lines (13127 of its own voice, 6 words that they're for others)
+run 19: 0 lines (6723 of its own voice, 2 words that they're for others)
+run 20: 2 lines (734 of its own voice, 2 words that they're for others)
+run 21: 1 lines (7884 of its own voice, 1 words that they're for others)
+run 22: 0 lines (6134 of its own voice, 7 words that they're for others)
+run 23: 0 lines (136 of its own voice, 1 words that they're for others)
+
+35 lines begun over its voice and told as somebody else's before they were settled
+
+| | in the end | lines | longer silent, s: middle · longest | behind their last sound, s: middle · longest | over 0.5 s | over 1 s | last word "not yet" |
+|---|---|---:|---:|---:|---:|---:|---:|
+| reached | the lamp | 3 | 0.6 · 1.8 | 1.8 · 1.8 | 3 | 3 | 1 |
+| reached | somebody else | 28 | 0.6 · 6.2 | 1.7 · 4.6 | 28 | 28 | 23 |
+| not reached | the lamp | 0 | – | – | 0 | 0 | 0 |
+| not reached | somebody else | 4 | 15.0 · 21.0 | 2.3 · 4.0 | 4 | 4 | 3 |
+
+not reached, why: to: Radio 3, to: Phone 1
+
+19:55:30, the lamp's in the end: REACHED, to Person, a talk open: yes, told for others 0.6 s before it was settled
+20:45:00, the lamp's in the end: REACHED, to Person, a talk open: yes, told for others 1.8 s before it was settled
+23:36:43, the lamp's in the end: REACHED, to Person, a talk open: yes, told for others 0.3 s before it was settled

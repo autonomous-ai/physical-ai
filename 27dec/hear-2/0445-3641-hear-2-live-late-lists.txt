@@ -1,0 +1,35 @@
+561 lines heard live, the middle 0.32 s; 20 over 1.0 s
+
+| why | late | of all heard live |
+|---|---:|---:|
+| begun without it | 0 | 0 |
+| broke off | 3 | 6 |
+| not in time | 2 | 2 |
+| not all of it | 0 | 0 |
+| only at its end | 15 | 18 |
+| late, and told | 0 | - |
+
+in bunches: 8 of 20 late ones lie within a minute of another; by chance 2.9 would
+
+| at | line | words behind the pause, s | why | speech in it, s | over behind the pause, s |
+|---|---|---:|---|---:|---:|
+| 19:47:46 | …2-line-72 | 3.12 | not in time | 0.6 | 3.12 |
+| 20:27:40 | …8-line-88 | 2.40 | not in time | 2.2 | 2.40 |
+| 20:44:56 | …-line-170 | 1.99 | broke off | 7.9 | 1.99 |
+| 20:09:30 | …8-line-19 | 1.86 | only at its end | 3.2 | 1.86 |
+| 19:45:26 | …2-line-58 | 1.62 | only at its end | 1.8 | 1.62 |
+| 20:02:42 | …-line-144 | 1.62 | only at its end | 0.6 | 1.62 |
+| 00:39:27 | …-line-977 | 1.62 | only at its end | 0.9 | 1.62 |
+| 20:49:49 | …-line-196 | 1.50 | broke off | 6.7 | 1.50 |
+| 03:08:05 | …line-1538 | 1.44 | only at its end | 1.0 | 1.44 |
+| 22:27:58 | …-line-503 | 1.30 | only at its end | 1.4 | 1.30 |
+| 22:05:07 | …-line-396 | 1.30 | only at its end | 0.5 | 1.30 |
+| 22:26:37 | …-line-494 | 1.28 | only at its end | 1.4 | 1.28 |
+| 00:35:12 | …-line-963 | 1.20 | broke off | 5.3 | 1.20 |
+| 20:49:49 | …-line-194 | 1.18 | only at its end | 0.6 | 1.18 |
+| 00:19:21 | …-line-898 | 1.12 | only at its end | 0.3 | 1.12 |
+| 22:00:06 | …-line-368 | 1.12 | only at its end | 1.5 | 1.12 |
+| 19:47:37 | …2-line-71 | 1.04 | only at its end | 2.0 | 1.04 |
+| 22:22:29 | …-line-478 | 1.04 | only at its end | 1.5 | 1.04 |
+| 22:28:15 | …-line-506 | 1.04 | only at its end | 1.8 | 1.04 |
+| 00:34:43 | …-line-961 | 1.00 | only at its end | 1.9 | 1.00 |
