@@ -243,8 +243,32 @@ They start with `--bus-root`.
   A forget of one person removes their own page and learned list, and every day's page, the
   room's learned list and every moment, since those can't yet be told apart by person.
   Another person's list stays: it holds what that person said.
-  A forget about one thing (0.105) removes its lines, and a moment about it
-  whole. From each person's learned list it takes the entries about it, and
+  A forget about one thing (0.105), on the bus or the socket, removes the
+  page lines with its words, and a moment about it whole.
+  Any other forget that removed something (by id, selective, `forget_last`,
+  `exchanges_forget`, `forget_said`, the room's `forget_all`; #13092) takes,
+  for each record the store erased, the page lines that carry it: a line on a
+  day's page of the record's day or later, or a note on the record's
+  person's page (a room's line: who was seen saying it, every person's when
+  nobody was) dated that day or later (or with no date), that shares one of the record's
+  distinctive words (`search::content_words`, without the observation
+  writer's openers). Every other line stays, routines among them unless one
+  carries it. A record with no distinctive word ("Stop.") can't be told by
+  its words: its day's page goes, and its person's notes of that day, as
+  #8031 rules for kept things. The pages are
+  written only from `memory/note`, `memory/routines` and `pai-learn`, never
+  rebuilt from the store, so nothing else is lost. Without the records (the
+  legacy store) every day's and person's page goes.
+  A record's words come from what the person said and the lamp's reply
+  alike, so an unrelated line sharing a word of the reply goes too: too much,
+  by choice, rather than too little. A forget tries every page: one that
+  isn't text (half a letter a power cut left) can't be shown not to hold the
+  line, so it goes, and any other error is told after the last page. When
+  the list of what was erased can't be read, nobody can tell, and every day's
+  and person's page goes. Known gap: a power cut between the store's forget
+  and the pages' leaves the line on the page, as nothing remembers it was to
+  go.
+  From each person's learned list a forget takes the entries about it, and
   those whose number is not below the oldest exchange that went: what was
   learned before that was said stays. `pai-learn` then reads the talk that's
   left from its beginning over what stayed, as a forgotten line may have taken

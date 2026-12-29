@@ -108,6 +108,11 @@ pub trait Memory {
         None
     }
 
+    /// Every record the last [`Self::answer`] removed, for the pages; none where the store doesn't tell.
+    fn erased(&mut self) -> Option<Vec<crate::pages::Gone>> {
+        None
+    }
+
     /// A database a newer build wrote, set aside and still on disk (#1680).
     fn set_aside(&self) -> Option<&str> {
         None
@@ -151,6 +156,10 @@ impl Memory for crate::days::Days {
 
     fn forgot_from(&mut self) -> Option<u64> {
         self.take_forgot_from()
+    }
+
+    fn erased(&mut self) -> Option<Vec<crate::pages::Gone>> {
+        self.take_erased()
     }
 
     fn set_aside(&self) -> Option<&str> {
@@ -731,6 +740,10 @@ impl Server {
                 .map(|calls| (calls, pai_ipc::monotonic_us()));
             let forgets = matches!(&request, Line::Whole(line) if asks_to_forget(line));
             let changes = matches!(&request, Line::Whole(line) if may_change_what_is_told(line));
+            let about = match &request {
+                Line::Whole(line) => about_subjects(line),
+                _ => None,
+            };
             if let Line::Whole(line) = &request {
                 self.spoke = said_by(line);
             }
@@ -751,6 +764,14 @@ impl Server {
             };
             log(&answer.log);
             let forgot = answer.forgot;
+            // A forget about a thing takes its lines from the pages before the answer, as over the bus
+            // (contract 0.105, #13092).
+            if let (Some(about), Some(pages)) = (about, self.pages.as_ref())
+                && done(&answer.line)
+                && pages.forget_about(&about).is_err()
+            {
+                log("a forget could not reach the pages");
+            }
             let mut line = answer.line.into_bytes();
             line.push(b'\n');
             let sent = self.send(stream, &line);
@@ -869,7 +890,8 @@ impl Server {
             store.answer(line, clock())
         };
         // A forget of one thing, by whatever way it was asked, reaches
-        // `pai-learn`'s lists too (contract 0.100): the thing may be on them.
+        // `pai-learn`'s lists too (contract 0.100), and the day's and people's
+        // pages (#13092): the thing may be on them.
         if let Some(pages) = self.pages.as_ref() {
             if changes_what_was_asked(line) && done(&answer.line) {
                 pages.asked_changed();
@@ -877,6 +899,12 @@ impl Server {
             if forgets && forgot_something(line, &answer.line) {
                 if pages.forget_list(store.forgot_from()).is_err() {
                     eprintln!("pai-memory: a forget could not reach the learned list");
+                }
+                // A forget about a thing takes the pages' lines by its words ([`Self::serve`], the bus).
+                if about_subjects(line).is_none()
+                    && pages.forget_records(store.erased().as_deref()).is_err()
+                {
+                    eprintln!("pai-memory: a forget could not reach the pages");
                 }
             } else if forgets
                 && answer.forgot.is_none()
@@ -1013,6 +1041,16 @@ impl Drop for Server {
             let _ = fs::remove_file(narrow);
         }
     }
+}
+
+/// The folded key words of a `forget_about`; none for any other ask.
+fn about_subjects(line: &[u8]) -> Option<Vec<Vec<String>>> {
+    let asked = serde_json::from_slice::<serde_json::Value>(line).ok()?;
+    if asked["op"] != "forget_about" {
+        return None;
+    }
+    let about: Vec<Vec<String>> = serde_json::from_value(asked["about"].clone()).ok()?;
+    Some(crate::subjects::subjects_of(&about))
 }
 
 /// Whether `answer` says what was asked was done.
