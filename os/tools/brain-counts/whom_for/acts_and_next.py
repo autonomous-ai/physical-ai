@@ -3,6 +3,11 @@
     python3 -I acts_and_next.py [--scripted] RUN_FOLDER ...
     python3 -I acts_and_next.py --test
 
+--audit also shows unmatched spans by their own clocks (never assigned
+to the nearest request), terminal effects and, for a cut reply, only the
+completed phrases covered by speaker/played for that same ask. A gap
+in the speaker record leaves that phrase out.
+
 Only for night-run's controlled lists, never the day's conversations. --scripted
 adds the test prompt from cases.jsonl and the lamp's linked replies. Never print
 the microphone transcript. Do not post the words on the issue. Identify requests
@@ -23,7 +28,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
-TOPICS = ('hearing/line', 'call/verdict', 'mind/decision', 'act/request', 'act/progress', 'voice/line')
+TOPICS = ('hearing/line', 'call/verdict', 'mind/decision', 'act/request', 'act/progress', 'voice/line', 'voice/saying', 'speaker/played')
 
 
 def rows(folder, name):
@@ -56,7 +61,24 @@ def prompt(case, index, part):
     return '?'
 
 
-def link(cases, bus, scripted=False):
+def audible(phrases, segments):
+    # Later copies at the same character offset replace a phrase restarted
+    # after an interruption. Do not credit a gap or a phrase in flight.
+    spans = []
+    for start, end in sorted(segments):
+        if spans and spans[-1][1] >= start:
+            spans[-1][1] = max(spans[-1][1], end)
+        else:
+            spans.append([start, end])
+    for _, phrase in sorted(phrases.items()):
+        a, b = phrase.get('from'), phrase.get('to')
+        if a is not None and b is not None and b > a and any(x <= a and b <= y for x, y in spans):
+            yield phrase.get('words') or '?'
+
+
+def link(cases, bus, scripted=False, audit=False):
+    phrases, played = defaultdict(dict), defaultdict(list)
+    private, signals = set(), []
     counts, heard, stops = Counter(), {}, []
     requests, answers, progress = {}, defaultdict(list), defaultdict(list)
     notes, blocked, offsets = defaultdict(list), set(), []
@@ -69,7 +91,15 @@ def link(cases, bus, scripted=False):
         if isinstance(b, str):
             b = json.loads(b)
         key = b.get('line')
-        if t == 'hearing/line' and key:
+        if audit and t in ('act/progress', 'call/verdict') and b.get('at_us'):
+            signals.append(at - b['at_us']/1000)
+        if audit and t == 'speaker/played' and b.get('of') and b['from'] < b['to']:
+            played[b['of']].append((b['from'], b['to']))
+        elif audit and t == 'voice/saying' and b.get('of'):
+            if b.get('private_read'):
+                private.add(b['of'])
+            phrases[b['of']][b['at']] = b
+        elif t == 'hearing/line' and key:
             start = b['start_us'] / 1000
             offsets.append(at - start)
             h = heard.setdefault(key, [start, None, at, False])
@@ -99,13 +129,15 @@ def link(cases, bus, scripted=False):
         elif t == 'voice/line' and b.get('answers'):
             answers[b['answers']].append((at, b))
 
-    offset = min(offsets, default=0)
+    offset = min(signals or offsets, default=0) if audit else min(offsets, default=0)
     labels = {key: n for n, key in enumerate(heard, 1)}
     spans = {}
     for key, (start, duration, last, words) in heard.items():
         start += offset
         spans[key] = (start, start + duration if duration else last, words, duration)
     yield 'topics ' + ' '.join('%s=%d' % (t, counts[t]) for t in TOPICS)
+    if audit and signals and offsets:
+        yield 'first hearing lag relative to the earliest bus event (ms): %d' % (min(offsets)-min(signals))
     for at, key in stops:
         yield 'stop ' + clock(at) + ' L' + str(labels.get(key, '?'))
     for n, ask in enumerate(dict.fromkeys([*requests, *progress]), 1):
@@ -124,6 +156,29 @@ def link(cases, bus, scripted=False):
             for at, b in updates:
                 if b.get('kind') != 'speech':
                     notes[ref].append('A%d:%s:%s@%s' % (n, code(b.get('what')), code(b.get('status')), clock(at)))
+                    if audit and b.get('effect'):
+                        notes[ref].append('effect=' + code(b['effect']))
+
+    def trace(key):
+        start, end, words, duration = spans[key]
+        row = ['L%d%s%s' % (labels[key], 'w' if words else '-', '' if duration else '~')]
+        if audit:
+            row.extend([clock(start), clock(end)])
+        row.extend(notes[key])
+        for at, b in answers[key]:
+            mark = 'cut' if b.get('cut') else 'line'
+            row.append('R:%s@%s' % (mark, clock(at)))
+            if not scripted or key in blocked or any(b.get(k) for k in ('private_read', 'withheld', 'scope')):
+                continue
+            ask = b.get('ask')
+            if ask in private:
+                continue
+            if not b.get('cut'):
+                row.append(json.dumps(b.get('text') or '?', ensure_ascii=False))
+            elif audit and ask:
+                for part in audible(phrases[ask], played[ask]):
+                    row.append('played=' + json.dumps(part, ensure_ascii=False))
+        return row
 
     matched = set()
     for n, case in enumerate(cases, 1):
@@ -132,6 +187,8 @@ def link(cases, bus, scripted=False):
         for i, part in enumerate(case.get('said') or []):
             lo, hi = part['from'], part['to']
             row = [clock(lo), '%d.%d' % (n, i+1)]
+            if audit:
+                row.append('end=' + clock(hi))
             if scripted:
                 row.append(code(case.get('id')))
                 row.append(json.dumps(prompt(case, i, part), ensure_ascii=False))
@@ -140,15 +197,12 @@ def link(cases, bus, scripted=False):
                 row.append('no-span')
             for key in hits:
                 matched.add(key)
-                _, _, words, duration = spans[key]
-                row.append('L%d%s%s' % (labels[key], 'w' if words else '-', '' if duration else '~'))
-                row.extend(notes[key])
-                for at, b in answers[key]:
-                    mark = 'cut' if b.get('cut') else 'line'
-                    row.append('R:%s@%s' % (mark, clock(at)))
-                    if scripted and not b.get("cut") and key not in blocked and not any(b.get(k) for k in ('private_read', 'withheld', 'scope')):
-                        row.append(json.dumps(b.get('text') or '?', ensure_ascii=False))
+                row.extend(trace(key))
             yield ' '.join(row)
+    if audit:
+        for key in heard:
+            if key not in matched:
+                yield 'unlinked ' + ' '.join(trace(key))
     yield 'unmatched heard spans %d of %d' % (len(heard) - len(matched), len(heard))
 
 
@@ -156,8 +210,8 @@ def test():
     cases = [dict(said=[{'from': a, 'to': a + 400, 'text': 'test prompt'}]) for a in (1000, 2000, 3000)]
     bus = []
 
-    def put(t, at, **b):
-        bus.append(dict(t=t, at=at, b=b))
+    def put(t, when, **b):
+        bus.append(dict(t=t, at=when, b=b))
 
     for key, at in [('s', 1000), ('a', 2000), ('b', 2200)]:
         put('hearing/line', at, line=key, start_us=at*1000, words='private', sound={'for_ms': 180})
@@ -179,11 +233,24 @@ def test():
     assert 'L3w' in lines[3] and 'linked' in lines[3] and 'test prompt' in lines[3]
     assert 'no-span' in lines[4] and not any('hidden' in s or 'private' in s for s in lines)
     assert 'no-span' in list(link(cases, []))[1]
+    put('voice/line', 3900, answers='a', cut=True, ask='as', text='never show')
+    put('voice/saying', 3550, of='as', at=0, words='first', **{'from':0,'to':30})
+    put('voice/saying', 3600, of='as', at=6, words='missing', **{'from':30,'to':60})
+    for lo, hi in ((0,15),(15,38),(40,60)):
+        put('speaker/played', 3650, of='as', **{'from':lo,'to':hi})
+    put('hearing/line', 5000, line='loose', start_us=4900000, words='private')
+    put('act/progress', 5100, id='light', cause='loose', what='light.green', effect='changed', status='done', at_us=5100000)
+    extra = ' '.join(link(cases, bus, True, True))
+    assert 'played="first"' in extra and 'missing' not in extra and 'never show' not in extra
+    assert 'unlinked L4w' in extra and 'effect=changed' in extra and 'private' not in extra
+    put('voice/saying', 4000, of='as', at=0, words='first', private_read=True)
+    assert 'played="' not in ' '.join(link(cases, bus, True, True))
     print('OK')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--audit', action='store_true')
     parser.add_argument('--test', action='store_true')
     parser.add_argument('--scripted', action='store_true', help='approved synthetic test lists only')
     parser.add_argument('folders', type=Path, nargs='*')
@@ -195,7 +262,7 @@ if __name__ == '__main__':
     for index, folder in enumerate(args.folders, 1):
         print('list', index)
         try:
-            for item in link(rows(folder, 'cases'), rows(folder, 'bus'), args.scripted):
+            for item in link(rows(folder, 'cases'), rows(folder, 'bus'), args.scripted, args.audit):
                 print(item)
         except (OSError, ValueError, TypeError, KeyError) as error:
             print('NO RESULT', type(error).__name__)
