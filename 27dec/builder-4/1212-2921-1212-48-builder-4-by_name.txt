@@ -1,0 +1,39 @@
+# 29 December, the day so far (1212)
+08:57:40 · never written · answered · 0.999
+09:01:22 · never written · answered · 0.984
+09:01:46 · never written · answered · 0.944
+09:05:34 · never written · answered · 0.994
+09:15:44 · no words · answered · 0.944
+09:16:47 · name written · answered · 0.908
+09:22:37 · no words · silent · 0.996
+09:26:35 · never written · answered · 0.996
+09:28:39 · never written · answered · 0.949
+09:31:36 · never written · answered · 0.987
+09:32:38 · no words · answered · 0.903
+09:33:57 · never written · answered · 0.818
+09:38:44 · never written · answered · 0.98
+09:40:46 · no words · answered · 0.904
+09:54:16 · no words · answered · 0.913
+10:45:24 · written once · answered · 0.944
+10:53:01 · written once · answered · 0
+10:55:32 · never written · answered · 0.929
+11:23:26 · no words · answered · 0.929
+11:23:34 · never written · answered · 0.993
+11:25:38 · name written · answered · 0.989
+11:25:45 · no words · answered · 0.912
+11:38:52 · no words · answered · 0.957
+11:42:04 · written once · answered · 0.963
+11:45:21 · no words · answered · 0.926
+11:47:17 · never written · answered · 0.916
+11:48:13 · name written · answered · 0.952
+11:48:33 · no words · answered · 0.91
+11:49:33 · written once · answered · 0.846
+11:57:25 · never written · answered · 0.992
+2026-12-29 08:02-12:00 3.97 h, opened by the name 59
+   3 call name written answered
+   13 call never written answered
+   9 call no words answered
+   1 call no words silent
+   4 call written once answered
+   1 taken back name written answered
+   28 taken back never written silent

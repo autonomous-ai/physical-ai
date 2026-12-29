@@ -1,0 +1,51 @@
+# 29 December, the day so far (1212)
+4732 pages; the clocks laid on each other by 4188 steps, 0.0 s apart, nine in ten within 0.0 s
+
+## 08:54 to 09:03: 214 pages
+
+| the line says | checked | wrong | in 100 | and how | clock of the first and the last | couldn't be checked |
+|---|---:|---:|---:|---|---|---:|
+| that a joint met resistance | 23 | 23 | 100.0 | each joint it can mean had turned since 23 | 09:01 to 09:02 | 26 |
+| **how long ago it last moved** | 131 | 114 | 87.0 | its joints had turned since 114 | 08:54 to 09:03 | 7 |
+| that it hasn't moved | 28 | 22 | 78.6 | its joints had turned 22 | 08:58 to 09:02 | 6 |
+| that somebody is turned to it or talking with it | 42 | 14 | 33.3 | no face turned to it for 10 s, no word to it or of its own for 30 s, no hand 14 | 08:56 to 09:01 | 0 |
+| which light it shows | 193 | 1 | 0.5 | the light you asked for: the level alone, so for under 3 s 1 | 09:01 to 09:01 | 21 |
+| that it sees no face | 214 | 0 | 0.0 |  |  | 0 |
+| how long ago somebody spoke | 214 | 0 | 0.0 |  |  | 0 |
+| how its body stands | 214 | 0 | 0.0 |  |  | 0 |
+| for how long its body has stood so | 214 | 0 | 0.0 |  |  | 0 |
+| that it has the time to itself | 172 | 0 | 0.0 |  |  | 0 |
+| that somebody is speaking | 114 | 0 | 0.0 |  |  | 0 |
+| for how long somebody has been speaking | 110 | 0 | 0.0 |  |  | 4 |
+| that others have talked to each other | 146 | 0 | 0.0 |  |  | 0 |
+| that somebody is here | 58 | 0 | 0.0 |  |  | 0 |
+| for how long somebody has been here | 58 | 0 | 0.0 |  |  | 0 |
+| that it is speaking | 4 | 0 | 0.0 |  |  | 0 |
+| how long ago it spoke itself | 68 | 0 | 0.0 |  |  | 0 |
+| that nobody has answered it | 28 | 0 | 0.0 |  |  | 0 |
+| that a part doesn't work: tasks | 0 | – | – | | | 214 |
+
+| told of somebody with it, and nobody was | what the world had | the line being said | its voice | last word to it, before | last word of its own, before | what was judged in the 30 s before |
+|---|---|---|---|---:|---:|---|
+| 08:56:42 | talk open, for 1 s | pausing, for 0 s | listening, for 1 s | 688 s | 681 s | not called early, 18 s · not called settled, 18 s · called by name start early, 1 s |
+| 08:56:46 | talk open, for 4 s | ended, for -0 s | resting, for -0 s | 691 s | 684 s | not called settled, 21 s · called by name start early, 4 s · not called early, -0 s |
+| 08:56:48 | talk open, for 7 s | pausing, for 1 s | resting, for 2 s | 694 s | 687 s | not called early, 2 s · not called settled, 2 s · not called settled, 2 s |
+| 08:57:44 | talk open, for 0 s | resumed, for 4 s | listening, for 0 s | 750 s | 743 s | not called early, 5 s · not called settled, 5 s · called by name start early, 0 s |
+| 08:57:46 | talk open, for 3 s | resumed, for 0 s | listening, for 3 s | 752 s | 745 s | not called early, 8 s · not called settled, 8 s · called by name start early, 3 s |
+| 08:57:51 | talk open, for 7 s | resumed, for -0 s | listening, for 7 s | 757 s | 750 s | not called early, 12 s · not called settled, 12 s · called by name start early, 7 s |
+| 08:57:54 | talk open, for 11 s | resumed, for -0 s | listening, for 11 s | 760 s | 753 s | not called early, 16 s · not called settled, 16 s · called by name start early, 11 s |
+| 08:57:57 | talk open, for 14 s | resumed, for 1 s | listening, for 14 s | 763 s | 756 s | not called early, 19 s · not called settled, 19 s · called by name start early, 14 s |
+| 08:58:00 | talk open, for 16 s | ended, for -0 s | resting, for -0 s | 766 s | 759 s | not called settled, 21 s · called by name start early, 16 s · not called early, -0 s |
+| 08:59:34 | talk open, for 2 s | pausing, for -0 s | listening, for 2 s | 92 s | 84 s | not called early, 13 s · not called settled, 13 s · called by name start early, 2 s |
+| 08:59:36 | talk open, for 5 s | resumed, for 1 s | listening, for 5 s | 94 s | 86 s | not called early, 15 s · not called settled, 15 s · called by name start early, 5 s |
+| 08:59:39 | talk open, for 8 s | pausing, for 1 s | listening, for 8 s | 97 s | 89 s | not called early, 18 s · not called settled, 18 s · called by name start early, 8 s |
+| 08:59:42 | talk open, for 10 s | ended, for -0 s | thinking, for -0 s | 100 s | 92 s | not called early, 21 s · not called settled, 21 s · called by name start early, 10 s |
+| 09:01:27 | talk open, for 2 s | pausing, for -0 s | listening, for 2 s | 205 s | 197 s | not called early, 6 s · not called settled, 6 s · called by name start early, 2 s |
+
+| told as not as it should be, last at | part | s | pages | in its own words | joints that turned meanwhile (1 base, 4 roll, 5 pitch of the head) |
+|---|---|---:|---:|---|---|
+| 08:57:46 | body | 59 | 22 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 5 |
+| 09:02:43 | body | 60 | 25 | a joint met resistance and stopped pushing, N times in the last minute | 1, 2, 3, 4, 5 |
+| 09:02:49 | body | 60 | 2 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+
+**Bars:** wrong more than 5 in 100: how long ago it last moved. Pages with at least one wrong line: 171 of 214, MISSED (1 in 5).

@@ -1,0 +1,35 @@
+# 29 December, the day so far (1212)
+1469 lines were over; 1151 of them have words.
+
+| what | by the ears | lines | speech in it, s: middle | longest | how sure of a person: middle | for whom |
+|---|---|---:|---:|---:|---:|---|
+| taken back | a person | 27 | 15.8 | 79.0 | 100 | not for it 16, name 9, for_me 2 |
+| taken back | a noise | 7 | 0.1 | 0.5 | 4 | not for it 4, name 3 |
+| no word | a person | 104 | 2.2 | 31.6 | 99.0 | not for it 104 |
+| no word | a noise | 173 | 0.2 | 1.8 | 0 | not for it 173 |
+| no word | not said | 7 | 1.6 | 2.8 | - | not for it 7 |
+
+A person by the ears, against the middle line with words (1.7 s, 8 dB over the room):
+
+| | lines | as long | as loud | both | neither |
+|---|---:|---:|---:|---:|---:|
+| with words | 793 | 50% | 56% | 39% | 33% |
+| without | 130 | 67% | 70% | 58% | 21% |
+
+Read without a word by: nova 128, parakeet 3
+
+Each that a person spoke in by the ears, and that was for the lamp:
+
+| line | what | speech in it, s | sure | why |
+|---|---|---:|---:|---|
+| …ine-96 | taken back | 5.8 | 100 | name |
+| …ne-217 | taken back | 2.2 | 100 | name |
+| …ne-407 | taken back | 5.6 | 72 | name |
+| …ne-637 | taken back | 7.7 | 100 | name |
+| …ne-656 | taken back | 0.1 | 73 | for_me |
+| …ne-319 | taken back | 42.8 | 100 | name |
+| …ne-484 | taken back | 0.7 | 96 | name |
+| …ne-586 | taken back | 10.7 | 100 | name |
+| …ne-636 | taken back | 6.8 | 100 | name |
+| …ne-670 | taken back | 4.5 | 100 | name |
+| …ne-718 | taken back | 17.6 | 100 | for_me |

@@ -1,0 +1,22 @@
+# 29 December, the day so far (1212)
+
+day-1229: -4061.6 min; since its first telling canceller_begun +1, uncancelled_blocks +2, speaker_ran_dry +0, speaker_lost_samples +0, microphone_stopped +0
+  its voice 3.5 min, 0.0 of them within 4 s behind a beginning anew; lines nobody said over it 18, 0 of them there
+    1798259175323  -           2851.1 s since the last  sounding for 1.0 s
+    1798259665666  -           3341.4 s since the last  sounding for 4.7 s
+    1798259863784  -           3539.6 s since the last  sounding for 1.1 s
+    1798259870725  -           3546.5 s since the last  sounding for 4.6 s
+    1798259885929  -           3561.7 s since the last  sounding for 0.9 s
+    1798260141338  -           3817.1 s since the last  sounding for 0.0 s
+    1798260282984  -           3958.8 s since the last  sounding for 4.8 s
+    1798260468160  -           4143.9 s since the last  sounding for 3.8 s
+    1798261270017  -           4945.8 s since the last  sounding for 2.7 s
+    1798261648872  -           5324.6 s since the last  sounding for 3.1 s
+    1798261710653  -           5386.4 s since the last  sounding for 0.0 s
+    1798262193936  -           5869.7 s since the last  sounding for 2.4 s
+    1798509490558  -           253166.3 s since the last  sounding for 3.1 s
+    1798509942485  -           253618.3 s since the last  sounding for 1.8 s
+    1798509952997  -           253628.8 s since the last  sounding for 0.9 s
+    1798509957338  -           253633.1 s since the last  sounding for 0.8 s
+    1798510554832  -           254230.6 s since the last  sounding for 4.9 s
+    1798512867255  -           256543.0 s since the last  sounding for 0.3 s

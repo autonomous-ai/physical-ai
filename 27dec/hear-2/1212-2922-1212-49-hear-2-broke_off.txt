@@ -1,0 +1,24 @@
+# 29 December, the day so far (1212)
+1470 lines; in 17 it was asked whose the words are; 0 readings broke off, in 0 lines, 0 of them here
+
+| line | its end | asked | last asked before the end, s | words written after that | broke off before the end, s |
+|---|---|---:|---:|---:|---|
+| 178a-line-46 | 08:56:46 | 2 | 1.4 | 2 | - |
+| 178a-line-56 | 08:58:00 | 3 | 9.7 | 28 | - |
+| 178a-line-70 | 08:59:42 | 2 | 5.7 | 6 | - |
+| 178a-line-91 | 09:01:28 | 1 | 0.6 | 0 | - |
+| 178a-line-96 | 09:01:52 | 1 | 3.0 | 0 | - |
+| 78a-line-229 | 09:17:05 | 11 | 0.2 | 0 | - |
+| 78a-line-344 | 09:26:43 | 1 | 3.2 | 5 | - |
+| 78a-line-394 | 09:31:03 | 1 | 2.1 | 2 | - |
+| f66-line-249 | 10:45:28 | 1 | 0.7 | 0 | - |
+| f66-line-319 | 10:56:15 | 1 | 7.7 | 22 | - |
+| f66-line-336 | 11:00:58 | 10 | 0.1 | 0 | - |
+| f66-line-424 | 11:14:49 | 36 | 0.1 | 0 | - |
+| f66-line-428 | 11:15:32 | 1 | 0.9 | 9 | - |
+| f66-line-485 | 11:23:37 | 1 | 0.5 | 0 | - |
+| f66-line-585 | 11:38:52 | 11 | 0.0 | 0 | - |
+| f66-line-606 | 11:42:20 | 5 | 0.9 | 0 | - |
+| f66-line-666 | 11:48:18 | 1 | 2.8 | 5 | - |
+
+read to the end: 17 lines, last asked 0.9 s before the end in the middle, 5 of them 3 s and more

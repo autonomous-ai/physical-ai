@@ -1,0 +1,24 @@
+# 29 December, the day so far (1212)
+joints for 10.0 min
+
+| who asked | moves an hour | of 5 cm or more | size, the middle | 9 of 10 under | fastest, the middle | 9 of 10 under | metres an hour | s an hour |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| nobody told | 108 | 30 | 4.6 cm | 9.3 | 8 cm/s | 10 | 10.2 | 515 |
+| its answer | 6 | 6 | 14.0 cm | 14.0 | 25 cm/s | 25 | 4.7 | 95 |
+| thought | 6 | 6 | 14.1 cm | 14.1 | 17 cm/s | 17 | 4.4 | 127 |
+| not known | 6 | 6 | 10.4 cm | 10.4 | 8 cm/s | 8 | 1.0 | 34 |
+
+| where people were | minutes | still ones | unasked of 5 cm or more, an hour |
+|---|---:|---:|---:|
+| in the room | 4 | 0 (0 of 100) | 90 |
+| nobody | 6 | 5 (83 of 100) | 10 |
+
+- **Unasked, an hour:** 5 cm or more 42 (bar 12, missed) · 15 cm or more 0 (bar 2) · faster than 30 cm/s 0 (bar 4) · metres 16 (bar 3, missed)
+- **The breath between them:** 0.8 cm within 6 s in the middle, 9 of 10 under 1.2. *No move is counted for it.*
+- **The nod:** its goal stood still for 6.5 of 10.0 min, the longest 247 s
+  - *Moved the lamp in that time, begin to end, but without a nod:* 0
+  - *Told as played in that time, but no joint shows it:* 10: act, one of somebody's own 8 · move, one of somebody's own 2
+- **Nobody told, 5 cm or more:** 5, and how long after the last act had ended: 1 s, 4 s, 11 s, 63 s, 67 s
+- **What the body said meanwhile, and the joint that turned farthest:** followed a thing, base_yaw 3 · stood up, shoulder 1 · followed a thing, head_pitch 1
+- **Which, the longest way first:** no name by nobody told: 18, 5 cm, 8 cm/s · act, one of somebody's own by thought: 1, 14 cm, 17 cm/s · move, one of somebody's own by not known: 1, 10 cm, 8 cm/s
+- **The ten largest:** 08:19:21 act, one of somebody's own by thought, 14 cm, 17 cm/s · 08:16:05 no name by nobody told, 11 cm, 4 cm/s · 08:14:06 move, one of somebody's own by not known, 10 cm, 8 cm/s · 08:18:46 no name by nobody told, 9 cm, 10 cm/s · 08:18:42 no name by nobody told, 8 cm, 10 cm/s · 08:17:34 no name by nobody told, 6 cm, 9 cm/s · 08:16:22 no name by nobody told, 5 cm, 10 cm/s · 08:18:23 no name by nobody told, 5 cm, 10 cm/s · 08:17:19 no name by nobody told, 5 cm, 10 cm/s · 08:16:14 no name by nobody told, 5 cm, 10 cm/s

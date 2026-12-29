@@ -1,0 +1,115 @@
+# 29 December, the day so far (1212)
+rows: act/request 6591, act/progress 3384, mind/decision 407, voice/saying 331, hearing/line 9863, call/verdict 3938, world/state 11417
+
+## would the lamp's own answer be gone on with, and was the talk open
+10:23:11 person begun 46 s after its last word, the talk over 
+10:31:17 person begun 27 s after its last word, the talk over 
+10:44:47 person begun 21 s after its last word, the talk over 
+10:47:10 person begun 0 s after its last word, the talk open 
+10:52:07 person begun 0 s after its last word, the talk open 
+10:56:24 person begun 22 s after its last word, the talk over 
+11:18:56 person begun 55 s after its last word, the talk over 
+11:22:48 phone begun 1 s after its last word, the talk open 
+11:26:37 person begun 10 s after its last word, the talk open (it had added something)
+11:32:12 person begun 20 s after its last word, the talk over 
+11:45:00 person begun 21 s after its last word, the talk over 
+11:47:52 person begun 25 s after its last word, the talk over 
+11:49:04 person begun 21 s after its last word, the talk over 
+11:54:52 phone begun 94 s after its last word, the talk over 
+11:59:07 person begun 2 s after its last word, the talk open 
+08:21:12 person begun 1037 s after its last word, the talk over (it had added something)
+08:57:43 person begun 601 s after its last word, the talk over 
+09:00:48 person begun 29 s after its last word, the talk over 
+09:09:02 phone begun 32 s after its last word, the talk over 
+09:19:45 person begun 20 s after its last word, the talk over 
+09:29:11 person begun 25 s after its last word, the talk over (it had added something)
+09:30:08 person begun 3 s after its last word, the talk over 
+09:36:24 person begun 21 s after its last word, the talk over 
+09:41:37 person begun 37 s after its last word, the talk over 
+09:47:55 person begun 21 s after its last word, the talk over 
+behind an answer, open: for the lamp: 3
+behind an answer, open: let go: 5
+behind an answer, over: for the lamp: 2
+behind an answer, over: let go: 20
+behind an answer, over: name: 2
+behind other words, open: for the lamp: 3
+behind other words, open: let go: 1
+behind other words, open: name: 1
+behind other words, over: for the lamp: 1
+behind other words, over: let go: 10
+behind other words, over: name: 3
+
+## whom a line was taken for, and did the eyes know who said it
+person 577 {'nobody in view said it': 383, "eyes didn't look": 56, 'face': 18, "can't tell": 120}
+nobody 330 {'nobody in view said it': 166, "eyes didn't look": 134, "can't tell": 30}
+phone 177 {'nobody in view said it': 132, "eyes didn't look": 14, 'face': 4, "can't tell": 27}
+for_me 20 {'nobody in view said it': 12, "eyes didn't look": 2, "can't tell": 5, 'face': 1}
+name, by the sound alone 15 {'nobody in view said it': 10, "eyes didn't look": 1, 'face': 2, "can't tell": 2}
+self 8 {'nobody in view said it': 5, "eyes didn't look": 2, 'face': 1}
+name, written too 7 {'nobody in view said it': 5, "can't tell": 2}
+None 2 {'nobody in view said it': 1, "eyes didn't look": 1}
+typed 1 {"can't tell": 1}
+own 1 {'nobody in view said it': 1}
+not_known 1 {"can't tell": 1}
+{('phone', 'turned'): 3, ('name, by the sound alone', 'turned'): 2, ('person', 'turned'): 14, ('person', 'not'): 4, ('self', 'not'): 1, ('for_me', 'turned'): 1, ('phone', 'not'): 1}
+
+## what eyes and voice said of the lines taken, called and let go
+| | let go | by judge: lamp | called: name
+| lines | 758 | 20 | 18
+| face | 23 | 1 | 2
+| turned known | 61 | 5 | 3
+| nobody in view | 514 | 12 | 11
+| not looked | 73 | 2 | 1
+| voice | 316 | 6 | 14
+| voice that called it <10 min | 117 | 4 | 6
+| others 0..1 s before | 81 | 3 | 1
+| both voices known | 24 | 1 | 0
+| ... of another known voice | 9 | 0 | 0
+| own <15 s before | 17 | 8 | 2
+| others -5..2 s | 306 | 6 | 5
+| others -5..5 s | 551 | 10 | 12
+| others <30 s | 725 | 17 | 18
+| 12 dB and more over the room | 252 | 10 | 9
+| 6 to 11 dB | 292 | 6 | 8
+| shorter than 2 s | 409 | 15 | 3
+
+## softer than the caller
+let go: nobody: 49, in the middle -9 dB against the caller, 8 dB softer or more 28
+let go: not known: 1, in the middle -8 dB against the caller, 8 dB softer or more 1
+let go: own: 1, in the middle -3 dB against the caller, 8 dB softer or more 0
+let go: person: 103, in the middle -4 dB against the caller, 8 dB softer or more 30
+let go: phone: 28, in the middle -5 dB against the caller, 8 dB softer or more 10
+let go: self: 3, in the middle -12 dB against the caller, 8 dB softer or more 2
+taken by its words: 6, in the middle +3 dB against the caller, 8 dB softer or more 0
+
+## kept quiet as others talked: did they
+
+let go by the mind: 158, of them 41 while somebody was speaking
+| their last word / their next | under 1 s | 1 to 3 s | 3 to 10 s | 10 to 30 s | over 30 s |
+|---|---:|---:|---:|---:|---:|
+| under 1 s | 2 | 4 | 1 | 0 | 0 |
+| 1 to 3 s | 2 | 2 | 1 | 2 | 1 |
+| 3 to 10 s | 6 | 3 | 6 | 4 | 2 |
+| 10 to 30 s | 2 | 1 | 6 | 1 | 4 |
+| over 30 s | 2 | 0 | 4 | 1 | 60 |
+
+let go by the voice: 4, of them 2 while somebody was speaking
+| their last word / their next | under 1 s | 1 to 3 s | 3 to 10 s | 10 to 30 s | over 30 s |
+|---|---:|---:|---:|---:|---:|
+| under 1 s | 0 | 0 | 0 | 0 | 0 |
+| 1 to 3 s | 0 | 0 | 0 | 0 | 0 |
+| 3 to 10 s | 0 | 0 | 0 | 0 | 0 |
+| 10 to 30 s | 0 | 0 | 0 | 0 | 0 |
+| over 30 s | 0 | 0 | 1 | 1 | 0 |
+
+heard: 8, of them 1 while somebody was speaking
+| their last word / their next | under 1 s | 1 to 3 s | 3 to 10 s | 10 to 30 s | over 30 s |
+|---|---:|---:|---:|---:|---:|
+| under 1 s | 0 | 0 | 0 | 0 | 0 |
+| 1 to 3 s | 0 | 0 | 0 | 0 | 0 |
+| 3 to 10 s | 0 | 0 | 0 | 0 | 1 |
+| 10 to 30 s | 0 | 0 | 0 | 1 | 1 |
+| over 30 s | 0 | 0 | 1 | 1 | 2 |
+
+let go in a silence, ten seconds before and after: 67 of 162
+said into somebody's talk: 1 of 8

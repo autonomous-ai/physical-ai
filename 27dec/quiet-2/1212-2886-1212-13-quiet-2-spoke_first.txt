@@ -1,0 +1,15 @@
+# 29 December, the day so far (1212)
+296 wishes of its own to say something, 8 of them began to sound, of 0 no end was told with a reason
+
+| let go unheard, as | things | heard within ten minutes | wished again, never heard | not wished again |
+|---|---:|---:|---:|---:|
+| **they spoke first** | 4 | 1 | 1 | 2 |
+| others were talking | 30 | 2 | 27 | 1 |
+
+steps that left something to the talker: 32, within 30 s behind a remark that they spoke before: 5
+
+each thing let go as they spoke first:
+  29 Dec 09:32:20  heard, 89 s later; wished 12 time(s)
+  29 Dec 11:45:37  wished again, 553 s later; wished 16 time(s)
+  29 Dec 11:48:34  not again; wished 1 time(s)
+  29 Dec 11:57:46  not again; wished 1 time(s)

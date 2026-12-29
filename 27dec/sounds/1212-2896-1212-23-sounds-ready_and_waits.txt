@@ -1,0 +1,32 @@
+# 29 December, the day so far (1212)
+in it: act/progress 3384, call/verdict 3938, ears/level 133221, hearing/line 9863, hearing/turn 54663, mind/decision 407, speaker/played 12397, speaker/volume 1, voice/saying 331
+50 answers heard, 50 of them with the moment their sound came
+heard over a second after the ask: 17 of 50; 0 of these while or right after (0.3 s) another line of the lamp's own sounded, so 17 of 50 where nothing of its own did
+from the ask until its sound is here: the middle 308 ms, nine in ten 541
+from there until it is heard: the middle 170 ms, nine in ten 2713
+
+| waits for | in how many over 0.2 s | over 0.5 s | mean of all, ms | the longest |
+|---|---:|---:|---:|---:|
+| they talk | 14 | 11 | 384 | 3060 |
+| the asker | 0 | 0 | 0 | 0 |
+| not judged | 21 | 17 | 418 | 2870 |
+| its own | 0 | 0 | 0 | 0 |
+| nothing | 2 | 0 | 70 | 271 |
+
+the lines not judged, where that took over 0.2 s, were in the end: no words 11, for somebody else 7, for the lamp 3
+
+the longest:
+  09:38:57  654 + 5690 ms: not judged 2870, they talk 2810  (for somebody else)  4470d9.81123-3149-s1
+  08:58:07  330 + 3837 ms: not judged 2247, they talk 1590  (no words)  f4470d9.81123-434-s1
+  10:56:21  256 + 3803 ms: they talk 3060, not judged 743  (no words)  fcc754c.333d-1812-s1
+  11:39:08  292 + 2906 ms: they talk 2340, not judged 566  (for somebody else)  fcc754c.333d-3866-s1
+  11:15:37  261 + 2713 ms: not judged 1403, they talk 1310  (for somebody else)  fcc754c.333d-2791-s1
+  11:48:22  279 + 2593 ms: not judged 1893, they talk 700  (for the lamp, no words)  fcc754c.333d-4519-s1
+  11:25:43  277 + 2552 ms: they talk 1390, not judged 1162  (for the lamp)  fcc754c.333d-3273-s1
+  11:48:42  286 + 2419 ms: they talk 1820, not judged 599  (no words)  fcc754c.333d-4535-s1
+  09:26:47  518 + 1966 ms: not judged 1616, they talk 350  (no words, for somebody else)  4470d9.81123-2251-s1
+  09:15:49  287 + 1941 ms: they talk 1240, not judged 701  (for somebody else)  4470d9.81123-1426-s1
+  11:45:32  440 + 1439 ms: not judged 879, they talk 560  (no words)  fcc754c.333d-4338-s1
+  11:18:59  565 + 1308 ms: not judged 848, they talk 460  (for somebody else)  fcc754c.333d-2944-s1
+  09:44:34  290 + 1138 ms: not judged 968, they talk 170  (for the lamp)  4470d9.81123-3345-s1
+  09:01:31  277 + 1104 ms: they talk 650, not judged 454  (no words)  f4470d9.81123-712-s1

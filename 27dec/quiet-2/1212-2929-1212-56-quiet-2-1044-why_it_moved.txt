@@ -1,0 +1,76 @@
+# 29 December, the day so far (1212)
+
+with me, 62 min, 595 thoughts, 502 of them asked
+
+| what had come | asked | an hour | it then moved | an hour | of 100 |
+|---|---:|---:|---:|---:|---:|
+| others talk | 223 | 216 | 62 | 60.0 | 28 |
+| with it | 188 | 182 | 61 | 59.0 | 32 |
+| somebody came or went | 33 | 32 | 13 | 12.6 | 39 |
+| somebody did something | 24 | 23 | 5 | 4.8 | 21 |
+| itself | 16 | 15 | 4 | 3.9 | 25 |
+| different there: somebody sits otherwise | 4 | 4 | 1 | 1.0 | 25 |
+| none of these | 12 | 12 | 0 | 0.0 | 0 |
+| different there: somebody came or went | 1 | 1 | 0 | 0.0 | 0 |
+| the room | 1 | 1 | 0 | 0.0 | 0 |
+| all | 502 | 486 | 146 | 141.3 | 29 |
+
+in the room, 69 min, 684 thoughts, 246 of them asked
+
+| what had come | asked | an hour | it then moved | an hour | of 100 |
+|---|---:|---:|---:|---:|---:|
+| with it | 85 | 74 | 18 | 15.7 | 21 |
+| others talk | 95 | 83 | 11 | 9.6 | 12 |
+| somebody came or went | 18 | 16 | 4 | 3.5 | 22 |
+| somebody did something | 27 | 23 | 3 | 2.6 | 11 |
+| different there: somebody sits otherwise | 14 | 12 | 3 | 2.6 | 21 |
+| itself | 1 | 1 | 1 | 0.9 | 100 |
+| the room | 4 | 3 | 0 | 0.0 | 0 |
+| different there: somebody came or went | 2 | 2 | 0 | 0.0 | 0 |
+| all | 246 | 214 | 40 | 34.8 | 16 |
+
+looked at first: with it
+
+with me: what of the world's asked it, one by one
+
+| event | asked | it then moved | asked by it already within two minutes |
+|---|---:|---:|---:|
+| none of them | 272 | 72 | 272 |
+| facing | 102 | 24 | 94 |
+| facing_away | 75 | 18 | 69 |
+| near | 73 | 17 | 67 |
+| faced_line | 51 | 14 | 47 |
+| called | 28 | 14 | 16 |
+| conversation | 29 | 13 | 14 |
+| moved_back | 51 | 12 | 48 |
+| conversation_over | 21 | 8 | 12 |
+| air | 11 | 6 | 8 |
+| health | 7 | 2 | 4 |
+| hand_off | 6 | 2 | 2 |
+| hand_on | 6 | 2 | 2 |
+| room_busy | 2 | 2 | 0 |
+| room_quiet | 3 | 1 | 0 |
+| sudden_sound | 1 | 1 | 0 |
+| arrived | 3 | 0 | 0 |
+| laughed | 1 | 0 | 1 |
+
+in the room: what of the world's asked it, one by one
+
+| event | asked | it then moved | asked by it already within two minutes |
+|---|---:|---:|---:|
+| none of them | 109 | 16 | 108 |
+| facing_away | 58 | 11 | 55 ← no news here |
+| facing | 54 | 11 | 51 ← no news here |
+| faced_line | 31 | 8 | 24 ← no news here |
+| moved_back | 26 | 7 | 22 |
+| near | 34 | 6 | 29 |
+| room_quiet | 4 | 2 | 0 |
+| air | 8 | 1 | 7 |
+| health | 4 | 1 | 4 |
+| laughed | 2 | 1 | 0 |
+| conversation_over | 8 | 0 | 2 |
+| room_busy | 5 | 0 | 0 |
+| left | 4 | 0 | 0 |
+| hand_on | 1 | 0 | 0 |
+| hand_off | 1 | 0 | 0 |
+| arrived | 1 | 0 | 0 |

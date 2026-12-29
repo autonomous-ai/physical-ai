@@ -1,0 +1,14 @@
+# 29 December, the day so far (1212)
+232 remarks of its own; their ends: others_are_talking 106, nobody_it_is_for 47, asked_before 27, the_talks 18, already_said 14, heard 8, superseded 4, withdrawn 2, model_failed 2, unsaid 2, on_a_call 2
+kept until there was room: 28, its voice asked 85 times for them, at most 7 for one; heard 2, 12 s after it was chosen in the middle, 16 at most
+after one was let go for others' talk, the next wish came 4.3 s later in the middle, 65 of 105 within 10 s; it was the same thing 80, another 25
+different things among them: 12; of these never heard later either: 7
+rows without one heard: 6; how many remarks in each, the longest first: [43, 22, 20, 15, 4, 2]
+  11:30:10 to 11:59:48: 43, 7 different things
+  10:01:06 to 11:14:47: 22, 5 different things
+  09:29:28 to 09:32:15: 20, 2 different things
+  08:57:51 to 09:27:16: 15, 2 different things
+  11:24:25 to 11:26:48: 4, 2 different things
+nobody in view: a step wishes to talk right behind such an end 53 of 181, 29 of 100; else 135 of 3499, 4 of 100
+one: a step wishes to talk right behind such an end 8 of 50, 16 of 100; else 28 of 366, 8 of 100
+two and more: a step wishes to talk right behind such an end 5 of 17, 29 of 100; else 3 of 93, 3 of 100

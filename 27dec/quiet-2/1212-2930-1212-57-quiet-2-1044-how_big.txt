@@ -1,0 +1,23 @@
+# 29 December, the day so far (1212)
+joints for 77.3 min
+
+| who asked | moves an hour | of 5 cm or more | size, the middle | 9 of 10 under | fastest, the middle | 9 of 10 under | metres an hour | s an hour |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| thought | 51 | 45 | 7.3 cm | 12.9 | 17 cm/s | 20 | 16.2 | 432 |
+| its answer | 13 | 8 | 6.0 cm | 9.0 | 14 cm/s | 23 | 3.8 | 134 |
+| attention | 26 | 7 | 2.5 cm | 9.4 | 5 cm/s | 13 | 3.3 | 115 |
+| nobody told | 71 | 6 | 1.2 cm | 4.1 | 2 cm/s | 5 | 2.2 | 266 |
+| a reflex | 20 | 1 | 0.7 cm | 1.8 | 3 cm/s | 4 | 0.6 | 57 |
+| not known | 1 | 1 | 11.3 cm | 11.3 | 4 cm/s | 4 | 0.1 | 9 |
+
+| where people were | minutes | still ones | unasked of 5 cm or more, an hour |
+|---|---:|---:|---:|
+| with it | 37 | 16 (43 of 100) | 71 |
+| in the room | 40 | 16 (40 of 100) | 50 |
+
+- **Unasked, an hour:** 5 cm or more 60 (bar 12, missed) · 15 cm or more 3 (bar 2, missed) · faster than 30 cm/s 2 (bar 4) · metres 22 (bar 3, missed)
+- **The breath between them:** 0.0 cm within 6 s in the middle, 9 of 10 under 0.3. *No move is counted for it.*
+- **The nod:** its goal stood still for 27.6 of 77.3 min, the longest 245 s
+- **Nobody told, 5 cm or more:** 8, and how long after the last act had ended: 1 s, 2 s, 3 s, 3 s, 6 s, 11 s, 12 s, 19 s
+- **Which, the longest way first:** act, one of somebody's own by thought: 60, 7 cm, 18 cm/s · move, one of somebody's own by attention: 33, 2 cm, 5 cm/s · no name by nobody told: 92, 1 cm, 2 cm/s · move, one of somebody's own by a reflex: 26, 1 cm, 3 cm/s · move, one of somebody's own by thought: 6, 3 cm, 5 cm/s · move, one of somebody's own by not known: 1, 11 cm, 4 cm/s
+- **The ten largest:** 10:53:22 act, one of somebody's own by thought, 21 cm, 43 cm/s · 10:48:45 act, one of somebody's own by thought, 18 cm, 26 cm/s · 10:45:03 act, one of somebody's own by thought, 18 cm, 37 cm/s · 10:44:09 act, one of somebody's own by thought, 15 cm, 24 cm/s · 10:52:47 act, one of somebody's own by thought, 13 cm, 10 cm/s · 10:47:41 act, one of somebody's own by thought, 13 cm, 18 cm/s · 10:47:59 act, one of somebody's own by thought, 13 cm, 18 cm/s · 11:51:04 act, one of somebody's own by thought, 13 cm, 20 cm/s · 10:47:11 act, one of somebody's own by thought, 12 cm, 17 cm/s · 11:11:57 act, one of somebody's own by thought, 12 cm, 30 cm/s

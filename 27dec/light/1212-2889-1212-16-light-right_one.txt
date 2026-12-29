@@ -1,0 +1,25 @@
+# 29 December, the day so far (1212)
+11417 words of the world, 13618 words of the focus, 1454 settled lines, 52 for the lamp; of 13 it is known who said them; of the lamp's 37 came with nobody in view; 0 messages not read
+
+| kind | as it was | busy left alone | and who spoke to others | busy, and in a talk it stays |
+|---|---:|---:|---:|---:|
+| for it | 10 of 13 · **missed** | 9 of 13 · **missed** | 9 of 13 · **missed** | 9 of 13 · **missed** |
+| stays | 10 of 10 · held | 9 of 9 · too few | 9 of 9 · too few | 9 of 9 · too few |
+| others, in a talk | 7 of 19 · **missed** | 7 of 16 · **missed** | 9 of 16 · **missed** | 9 of 16 · **missed** |
+| others, alone | 1044 of 1111 · held | 1082 of 1121 · held | 1082 of 1121 · held | 1082 of 1121 · held |
+| comes | 1 of 2 · too few | 1 of 2 · too few | 1 of 2 · too few | 1 of 2 · too few |
+| another joins | 2 of 2 · too few | 0 of 0 · too few | 0 of 0 · too few | 0 of 0 · too few |
+
+Where it went over to somebody else while it was with one, by the reason, the room, and whether they were turned to it:
+
+| | as it was | busy left alone | and who spoke to others | busy, and in a talk it stays |
+|---|---:|---:|---:|---:|
+| facing · busy · not turned to it | 3 | 0 | 0 | 0 |
+| facing · busy · turned to it | 2 | 3 | 3 | 3 |
+| heard · a talk is open · not turned to it | 2 | 2 | 0 | 1 |
+| heard · busy · not turned to it | 1 | 0 | 0 | 0 |
+| heard · busy · turned to it | 1 | 1 | 1 | 1 |
+| called · a talk is open · not turned to it | 1 | 1 | 1 | 1 |
+| arrived · busy · not turned to it | 1 | 0 | 0 | 0 |
+| facing · a talk is open · turned to it | 1 | 1 | 1 | 0 |
+| facing · a talk is open · not turned to it | 0 | 1 | 1 | 1 |

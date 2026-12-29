@@ -1,0 +1,50 @@
+# 29 December, the day so far (1212)
+it spoke 61 times: an answer 50, by itself 11
+
+## 1. It began while somebody spoke
+
+| what it said | began into somebody's words | of these they went on for 1 s and more | bar 1 in 20 |
+|---|---:|---:|---|
+| an answer | 5 of 50 | 2 | held |
+| by itself | 1 of 11 | 0 | held |
+whose words, where they went on: not for the lamp 1, another voice, the ears knew 1
+  09:17:08  an answer, 1.4 s more  4470d9.81123-1540-s1  into e178a-line-230
+  11:49:47  an answer, 1.3 s more  fcc754c.333d-4610-s1  into 84f66-line-683
+  11:45:32  an answer, 0.5 s more  fcc754c.333d-4338-s1  into 84f66-line-637
+  10:53:53  an answer, 0.3 s more  fcc754c.333d-1681-s1  into 84f66-line-310
+  11:23:38  an answer, 0.1 s more  fcc754c.333d-3227-s1  into 84f66-line-486
+  11:19:44  by itself, 0.0 s more  fcc754c.333d-2999-s1  into 84f66-line-454
+
+## 2. It broke off
+
+| ended by | how often | the line that did it |
+|---|---:|---|
+| touched | 1 | – |
+| user_interrupted | 1 | no line was open 1 |
+nobody meant it: 1 of 61, bar 1 in 20: held
+  09:44:34  an answer, after 1.0 s: no line was open  4470d9.81123-3345-s1
+
+## 3. It said a thing twice, within two minutes
+
+the first said whole: 0, bar none: held. The first broken off, and said anew: 0. Each the answer to a line of its own, so no fault: 0. Without its words in the record: 0
+
+## 4. The room drowned it
+
+38 times both are known. Louder than the room right before: the middle 28 dB, one in ten under 20 dB
+by 6 dB and more: 38 of 38, bar 19 of 20: held
+  11:39:14  +10 dB  by itself, 2.6 s
+  11:19:44  +17 dB  by itself, 5.4 s
+  11:18:59  +20 dB  an answer, 11.8 s
+  11:45:32  +20 dB  an answer, 3.6 s
+  11:42:24  +21 dB  an answer, 9.3 s
+  11:19:21  +23 dB  an answer, 3.9 s
+  10:51:16  +24 dB  an answer, 6.3 s
+  11:48:42  +25 dB  an answer, 4.8 s
+its volume, by how often it was told: 60 1
+
+## 5. Holes in its sound
+
+a tenth of a second and more: 17, 14 of them as somebody spoke, for which it stands still. The others lie in 2 of 61, bar 1 in 50: MISSED
+  11:42:24  0.20 s  an answer  fcc754c.333d-4081-s1
+  11:42:24  0.14 s  an answer  fcc754c.333d-4081-s1
+  09:15:49  0.12 s  an answer  4470d9.81123-1426-s1

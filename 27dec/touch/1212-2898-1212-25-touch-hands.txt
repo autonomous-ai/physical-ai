@@ -1,0 +1,14 @@
+# 29 December, the day so far (1212)
+08:02:22 to 12:01:15, 238.9 min
+never said in it: none
+contacts: 1 (head 1)
+taken for: tap 1
+wrong: none
+told after: middle 21 ms, nine in ten 21 ms, longest 21 ms
+over its words: 1, of these a stop asked 1; not known: 0; in the quiet: 0
+stop asked after: middle 24 ms, nine in ten 24 ms, longest 24 ms
+stops by a touch with no hand to them: 0
+words said and not in the record: 0; out of their order: 0
+    11:11:48 head: tap, 384 ms
+1 contacts: too few for a verdict, 20 are needed
+ROW | hands told, once, at once, with their stop | 1 of 1 | virtual 0, lamp 1

@@ -1,0 +1,51 @@
+# 29 December, the day so far (1212)
+| pictures with it | thoughts | the whole answer, ms, in the middle | nine in ten | within 2 s |
+|---|---:|---:|---:|---:|
+| all | 4279 | 2695 | 4150 | 448 of 4279 (10 of 100) |
+| 0 | 1 | 6781 | 6781 | 0 of 1 (0 of 100) |
+| 2 | 947 | 2049 | 3003 | 418 of 947 (44 of 100) |
+| 6 | 1 | 4331 | 4331 | 0 of 1 (0 of 100) |
+| 7 | 4 | 2305 | 2737 | 0 of 4 (0 of 100) |
+| 8 | 197 | 2695 | 4056 | 1 of 197 (1 of 100) |
+| 9 | 1877 | 2732 | 3912 | 29 of 1877 (2 of 100) |
+| 10 | 1251 | 3159 | 4837 | 0 of 1251 (0 of 100) |
+| 11 | 1 | 5892 | 5892 | 0 of 1 (0 of 100) |
+
+| the world has | it says somebody is there |
+|---|---:|
+| somebody there | 1545 of 1655 (93 of 100) |
+| nobody there | 267 of 2624 (10 of 100) |
+| a face was in view 10 to 60 s ago | 4 of 31 (13 of 100) |
+| a face was in view a minute or more ago, or never | 259 of 2586 (10 of 100) |
+| a face was in view under 10 s ago | 4 of 7 (57 of 100) |
+| an older picture too, and its words before: nobody named | 86 of 1371 (6 of 100) |
+| an older picture too, and its words before: somebody | 85 of 181 (47 of 100) |
+| its own words before: nobody named | 125 of 2272 (6 of 100) |
+| its own words before: none | 0 of 1 (0 of 100) |
+| its own words before: somebody | 142 of 351 (40 of 100) |
+| nobody there: it is asked | 62 of 277 (22 of 100) |
+| nobody there: it is asked, a line heard in it | 22 of 102 (22 of 100) |
+| nobody there: it is asked, in a talk, or somebody just spoke to it | 24 of 98 (24 of 100) |
+| nobody there: it is asked, in no talk | 38 of 179 (21 of 100) |
+| nobody there: it is asked, nothing heard in it | 40 of 175 (23 of 100) |
+| nobody there: it only thinks | 205 of 2347 (9 of 100) |
+| nobody there: it only thinks, a line heard in it | 84 of 505 (17 of 100) |
+| nobody there: it only thinks, in no talk | 205 of 2347 (9 of 100) |
+| nobody there: it only thinks, nothing heard in it | 121 of 1842 (7 of 100) |
+| the newest alone, and its words before: nobody named | 39 of 901 (4 of 100) |
+| the newest alone, and its words before: none | 0 of 1 (0 of 100) |
+| the newest alone, and its words before: somebody | 57 of 170 (34 of 100) |
+| with it went: an older picture too | 171 of 1552 (11 of 100) |
+| with it went: the newest alone | 96 of 1072 (9 of 100) |
+
+| its thoughts | the same as one in the last 10 min | as the one right before | as five or more | word for word |
+|---|---:|---:|---:|---:|
+| all | 1005 of 4222 (24 of 100) | 81 of 4222 (2 of 100) | 162 of 4222 (4 of 100) | 190 of 4222 (5 of 100) |
+| it only thinks, so 1.0 since 7757a014c1 | 532 of 3040 (18 of 100) | 11 of 3040 (0 of 100) | 52 of 3040 (2 of 100) | 57 of 3040 (2 of 100) |
+| begun by the clock | 709 of 2902 (24 of 100) | 50 of 2902 (2 of 100) | 118 of 2902 (4 of 100) | 135 of 2902 (5 of 100) |
+| nothing else new | 353 of 1610 (22 of 100) | 9 of 1610 (1 of 100) | 42 of 1610 (3 of 100) | 48 of 1610 (3 of 100) |
+| its note says something else, or nothing | 905 of 3940 (23 of 100) | 70 of 3940 (2 of 100) | 150 of 3940 (4 of 100) | 172 of 3940 (4 of 100) |
+| its note says the same already | 100 of 282 (35 of 100) | 11 of 282 (4 of 100) | 12 of 282 (4 of 100) | 18 of 282 (6 of 100) |
+| something new | 652 of 2612 (25 of 100) | 72 of 2612 (3 of 100) | 120 of 2612 (5 of 100) | 142 of 2612 (5 of 100) |
+| it is asked what it wants, so 0.3 | 473 of 1182 (40 of 100) | 70 of 1182 (6 of 100) | 110 of 1182 (9 of 100) | 133 of 1182 (11 of 100) |
+| begun by something that happened | 296 of 1320 (22 of 100) | 31 of 1320 (2 of 100) | 44 of 1320 (3 of 100) | 55 of 1320 (4 of 100) |

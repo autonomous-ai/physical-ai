@@ -1,0 +1,145 @@
+# 29 December, the day so far (1212)
+2026-12-29, recorded: 08:02:22 to 12:00:59
+messages: act/request 6610, act/progress 3409, hearing/turn 54951, hearing/line 9942, call/verdict 3967, mind/decision 412, speaker/played 12397, voice/saying 331, tasks/progress 0, schedule/due 13335, body/now 14021
+**Not in this record, so its row says nothing:** tasks/progress
+
+| an ask | its end is there, of 100 | bar | asked | **no end** | can't be told: a switch, the record's end, or the topic wasn't recorded then |
+|---|---:|---|---:|---:|---:|
+| an act that began (`started`) | 100.0 | 100 | 793 | 0 | 0 |
+| an act that waited and never began | 100.0 | 99 | 46 | 0 | 0 |
+| an act with no start told | 100.0 | 99 | 516 | 0 | 0 |
+| what a part began by itself | 100.0 | 100 | 326 | 0 | 0 |
+| a line that began (`hearing/turn`) | 100.0 | 99 | 1465 | 0 | 0 |
+| a line that is over, for whom it was | 100.0 | 99 | 1465 | 0 | 0 |
+| a line that calls, a decision | 100.0 | 99 | 52 | 0 | 0 |
+| an answer that was said, that it is over | 100.0 | 99 | 51 | 0 | 0 |
+| a talk at the speaker (`speaker/played`) | 100.0 | 100 | 61 | 0 | 0 |
+
+## How they ended: **50 of 1355 failed**, bar 1 in 100; **5 stopped with nobody there to do it**, bar 0 outside a switch
+
+| who asked, what | done | stopped, something had the turn | **stopped, nobody there** | **failed** |
+|---|---:|---:|---:|---:|
+| attention: body | 138 | 62 | 0 | 26 |
+| thought: act | 99 | 96 | 0 | 11 |
+| talk: act | 31 | 21 | 0 | 6 |
+| thought: talk | 8 | 281 | 5 | 0 |
+| thought: body | 48 | 10 | 0 | 5 |
+| thought: skill | 12 | 10 | 0 | 1 |
+| expression: body | 0 | 1 | 0 | 1 |
+| expression: light | 249 | 103 | 0 | 0 |
+| thought: call | 106 | 17 | 0 | 0 |
+| talk: light | 4 | 1 | 0 | 0 |
+| thought: light | 1 | 1 | 0 | 0 |
+| expression: act | 1 | 0 | 0 | 0 |
+
+| failed: why | times | which | first, last | most in one minute |
+|---|---:|---|---|---|
+| body: `not_standing` | 30 | body look 26, body aim_user 2, body aim_left 1, body stand 1 | 10:56:26, 11:48:22 | 7, 10:57:00 |
+| act: `not_standing` | 14 | act listening 5, act tilt 4, act curious 2, act stretching 1, act confused 1, act scanning 1 | 10:57:19, 11:48:31 | 3, 11:47:00 |
+| act: `servo` | 3 | act confused 3 | 10:56:26, 11:42:30 | 1, 10:56:00 |
+| body: `hand` | 1 | body fold 1 | 10:42:25, 10:42:25 | 1, 10:42:00 |
+| skill: `not_read` | 1 | skill morning-agenda 1 | 11:25:28, 11:25:28 | 1, 11:25:00 |
+| body: `servo` | 1 | body glance_at_sound 1 | 11:23:57, 11:23:57 | 1, 11:23:00 |
+
+| stopped, nobody there: why | times | which | first, last | most in one minute |
+|---|---:|---|---|---|
+| talk: `model_failed` | 3 | talk 3 | 09:30:11, 12:00:08 | 1, 09:30:00 |
+| talk: `unsaid` | 2 | talk 2 | 11:23:54, 11:26:57 | 1, 11:23:00 |
+
+| stopped, something had the turn: why | times | which | first, last | most in one minute |
+|---|---:|---|---|---|
+| talk: `others_are_talking` | 166 | talk 166 | 08:57:53, 12:00:51 | 11, 09:31:00 |
+| light: `outranked` | 72 | light warm 59, light white 13 | 08:45:14, 11:58:27 | 4, 10:51:00 |
+| body: `no_face` | 51 | body look 51 | 09:54:20, 12:00:56 | 13, 12:00:00 |
+| talk: `nobody_it_is_for` | 47 | talk 47 | 08:03:00, 11:57:36 | 7, 11:56:00 |
+| act: `outranked` | 41 | act listening 18, act scanning 8, act lean 6, act curious 3, act acknowledge 2, act nod 1, act yawn 1, act stretching 1, act happy_wiggle 1 | 08:58:02, 11:59:08 | 4, 10:58:00 |
+| act: `hand` | 30 | act listening 11, act lean 4, act nod 4, act tilt 3, act confused 3, act curious 2, act scanning 2, act happy_wiggle 1 | 08:16:07, 11:47:28 | 4, 08:16:00 |
+| talk: `asked_before` | 27 | talk 27 | 08:05:05, 11:28:48 | 4, 09:17:00 |
+| act: `busy` | 20 | act listening 8, act lean 6, act happy_wiggle 4, act tilt 1, act acknowledge 1 | 08:58:08, 11:48:42 | 3, 09:44:00 |
+| talk: `the_talks` | 18 | talk 18 | 08:45:24, 11:15:46 | 3, 08:45:00 |
+| light: `replaced` | 17 | light white 9, light warm 8 | 09:04:14, 11:57:26 | 3, 11:18:00 |
+| talk: `already_said` | 14 | talk 14 | 08:59:18, 11:39:18 | 3, 11:19:00 |
+| light: `not_shown` | 14 | light warm 9, light white 5 | 09:01:33, 11:57:49 | 3, 11:48:00 |
+| call: `replaced` | 14 | call light 14 | 09:17:09, 11:50:48 | 3, 10:53:00 |
+| skill: `others_are_talking` | 9 | skill stuffy-air 9 | 09:26:20, 11:35:36 | 1, 09:26:00 |
+| act: `instead` | 7 | act listening 4, act lean 2, act curious 1 | 08:58:07, 11:42:23 | 1, 08:58:00 |
+| act: `held` | 6 | act curious 3, act lean 1, act confused 1, act listening 1 | 08:45:15, 11:42:33 | 2, 09:44:00 |
+| act: `speech_over` | 6 | act curious 2, act confused 2, act tilt 1, act listening 1 | 10:45:35, 11:57:45 | 3, 11:57:00 |
+| body: `before_ended` | 6 | body look 5, body aim_desk 1 | 10:56:26, 11:47:46 | 2, 11:47:00 |
+| body: `hand` | 5 | body look 3, body aim_right 1, body glance_at_sound 1 | 09:53:16, 11:19:23 | 2, 10:52:00 |
+| talk: `superseded` | 4 | talk 4 | 09:32:20, 11:57:46 | 1, 09:32:00 |
+| body: `held` | 4 | body fold 1, body stand 1, body aim_left 1, body look 1 | 10:56:52, 11:48:21 | 1, 10:56:00 |
+| act: `withdrawn` | 3 | act listening 2, act happy_wiggle 1 | 08:58:17, 11:50:40 | 1, 08:58:00 |
+| body: `busy` | 3 | body look 2, body aim_right 1 | 10:48:13, 11:58:45 | 1, 10:48:00 |
+| talk: `on_a_call` | 3 | talk 3 | 11:40:36, 11:59:04 | 1, 11:40:00 |
+| talk: `withdrawn` | 2 | talk 2 | 09:15:55, 11:39:11 | 1, 09:15:00 |
+| body: `replaced` | 2 | body aim_left 2 | 09:54:26, 11:45:51 | 1, 09:54:00 |
+| call: `not_shown` | 2 | call light 2 | 10:56:12, 11:51:18 | 1, 10:56:00 |
+| call: `outranked` | 1 | call light 1 | 08:16:35, 08:16:35 | 1, 08:16:00 |
+| body: `not_standing` | 1 | body shift 1 | 08:35:42, 08:35:42 | 1, 08:35:00 |
+| act: `interrupted` | 1 | act tilt 1 | 09:15:57, 09:15:57 | 1, 09:15:00 |
+| light: `empty` | 1 | light breathe 1 | 09:34:22, 09:34:22 | 1, 09:34:00 |
+| skill: `on_a_call` | 1 | skill stuffy-air 1 | 10:51:56, 10:51:56 | 1, 10:51:00 |
+| act: `unknown_act` | 1 | act move.yield 1 | 10:52:36, 10:52:36 | 1, 10:52:00 |
+| light: `speech_over` | 1 | light dim 1 | 10:57:27, 10:57:27 | 1, 10:57:00 |
+| act: `before_ended` | 1 | act lean 1 | 11:19:23, 11:19:23 | 1, 11:19:00 |
+| act: `anti_tip` | 1 | act lean 1 | 11:34:56, 11:34:56 | 1, 11:34:00 |
+| body: `outranked` | 1 | body look 1 | 11:38:35, 11:38:35 | 1, 11:38:00 |
+
+Two ends that differ: **0**, bar 0
+
+Is it the lamp or the recording? Moves begun with no end: 0 of 631, of these the body was on to something else in 0. Moves done with no start: 0 of 423.
+
+Answers first told as said, then that nobody heard them: 1, 11:57:35
+
+No end by contract: a feeling's light 2371, feel 767, note 339, stop 2
+
+## Asked of a private service (`…/done`), the bar: 99 of 100 `ok`
+
+| service | asked by | asked | ok | refused | error | the asker was gone | slowest, clock | not ok: first, last |
+|---|---|---:|---:|---:|---:|---:|---|---|
+| `act/ask` | pai-mind | 313 | 313 | 0 | 0 | 0 | 0.15 s, 11:57:47 |  |
+| `act/ask` | pai-skills | 46 | 46 | 0 | 0 | 0 | 2.08 s, 10:19:27 |  |
+| `camera/glimpse` | pai-thought | 41192 | 41192 | 0 | 0 | 0 | 0.25 s, 11:45:16 |  |
+| `memory/recall` | pai-learn | 90 | 90 | 0 | 0 | 0 | 0.03 s, 08:57:33 |  |
+| `memory/recall` | pai-mind | 6280 | 6280 | 0 | 0 | 0 | 0.65 s, 11:14:01 |  |
+| `memory/remember` | pai-learn | 45 | 45 | 0 | 0 | 0 | 0.00 s, 11:42:58 |  |
+| `memory/remember` | pai-mind | 39 | 39 | 0 | 0 | 0 | 0.08 s, 09:17:10 |  |
+| `search/ask` | pai-thought | 11 | 11 | 0 | 0 | 0 | 0.96 s, 09:29:22 |  |
+| `skills/run` | pai-act | 24 | 24 | 0 | 0 | 0 | 0.01 s, 11:06:22 |  |
+| `speak/say/goal` | pai-act | 311 | 311 | 0 | 0 | 0 | 0.01 s, 09:44:33 |  |
+| `speak/say/goal` | pai-mind | 15 | 15 | 0 | 0 | 0 | 0.00 s, 08:19:44 |  |
+
+## Owed for more than 5 minutes, bar 0 with somebody there (whether somebody was isn't looked at here)
+
+0
+
+## What the recording itself lost, by the messages' own numbers
+
+- `act/ask/done`: 0 of 359
+- `act/progress`: 0 of 3409
+- `act/request`: 0 of 6610
+- `body/now`: 0 of 14021
+- `call/verdict`: 0 of 3967
+- `camera/glimpse/done`: 0 of 41192
+- `hearing/line`: 0 of 9942
+- `hearing/turn`: 0 of 54951
+- `memory/recall/done`: 0 of 6370
+- `memory/remember/done`: 0 of 84
+- `mind/decision`: 0 of 412
+- `schedule/due`: 0 of 13335
+- `search/ask/done`: 0 of 11
+- `skills/run/done`: 0 of 24
+- `speak/say/goal/done`: 0 of 326
+- `speaker/played`: 0 of 12397
+- `voice/saying`: 0 of 331
+
+**Of the ends that are missing, how many have a hole in their topic's numbers just there** (from the last word of it, until the body was on to something else or for 60 s), and by chance:
+
+| topic | no end | in a hole | ten minutes earlier | ten minutes later |
+|---|---:|---:|---:|---:|
+
+In no hole, so the lamp's own: none
+
+Moments at which three topics or more lost something: 0, with 0 of the 0 lost messages.
+Pieces of the recording: 1, with a break between two of them: 0, the longest 0.0 s. Of those moments at such a break: 0 of 0.

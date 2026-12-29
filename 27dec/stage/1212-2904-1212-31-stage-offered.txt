@@ -1,0 +1,44 @@
+# 29 December, the day so far (1212)
+
+2294 questions, 08:02 to 11:59
+
+| skill | on offer | answered whole | named | clock of the first ones |
+|---|---:|---:|---:|---|
+| posture | 2294 | 1106 | 0 |  |
+| not-feeling-well | 2294 | 1106 | 6 | 08:16 09:02 09:32 09:34 10:21 10:44 |
+| light-out | 2285 | 1102 | 4 | 08:13 09:09 10:21 10:35 |
+| rest-your-eyes | 2285 | 1102 | 0 |  |
+| stuffy-air | 2285 | 1102 | 44 | 09:17 09:26 10:19 10:27 10:42 10:49 10:50 10:50 |
+| sip-of-water | 2285 | 1102 | 0 |  |
+| quiet-focus | 2285 | 1102 | 0 |  |
+| morning-mail | 2285 | 1102 | 0 |  |
+| meal-check | 2285 | 1102 | 0 |  |
+| tomorrows-plan | 2285 | 1102 | 0 |  |
+| wind-down | 2285 | 1102 | 0 |  |
+| morning-agenda | 2285 | 1102 | 1 | 10:45 |
+| stand-up | 2285 | 1102 | 0 |  |
+| blue-pebble | 9 | 4 | 0 |  |
+
+Named something that was never on offer: 0, 0 words.
+
+**The fact `CO₂: (?:very )?stuffy`** was told in 482 of them. By the hour:
+
+| hour | told | `stuffy-air` on offer | of these answered whole | "none" | itself | another | let go |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 11 | 482 | 482 | 217 | 210 | 7 | 0 | 265 |
+| all | 482 | 482 | 217 | 210 | 7 | 0 | 265 |
+
+How those ended: whole 217 · over_it_happened 136 · over_somebody_spoke 86 · over_facts_changed 43
+**By what I wrote beforehand:** the asking is in the way.
+
+**What became of 23 picks**
+
+| skill | kind | picked | its run ended | what the run asked for | first, last |
+|---|---|---:|---|---|---|
+| stuffy-air | dusty | 11 | stopped others_are_talking 9 · stopped on_a_call 1 · done 1 | nothing | 09:26, 11:39 |
+| not-feeling-well |  | 6 | done 6 | nothing | 08:16, 10:45 |
+| light-out |  | 4 | done 4 | nothing | 08:13, 10:35 |
+| morning-agenda |  | 1 | failed not_read 1 | nothing | 10:45, 10:45 |
+| stuffy-air | stuffy | 1 | done 1 | nothing | 11:24, 11:24 |
+
+**Heard twice within an hour: 0** of 0 runs that said something

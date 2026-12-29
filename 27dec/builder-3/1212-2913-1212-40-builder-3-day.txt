@@ -1,0 +1,14 @@
+# 29 December, the day so far (1212)
+2 starts of the lamp, each counted by its own clock.
+Its own talk: 3.9 minutes. Stop sounds over it: 3, 46.5 an hour.
+
+| | times | an hour | when |
+|---|---:|---:|---|
+| ended, a reader has the word, somebody noticed | 1 | 15.5 | 11:25:29 |
+| ended, a reader has the word, nobody noticed | 0 | 0.0 |  |
+| **ended, no reader has the word** (bar 1 an hour) | 0 | 0.0 |  |
+| went on, though the better reader has it | 0 | 0.0 |  |
+| went on, the quick reader alone has it | 0 | 0.0 |  |
+| went on, no reader has it | 2 | 31.0 |  |
+
+Ended by a line alone, with no stop sound: 0; 0 of these lines have the word.
