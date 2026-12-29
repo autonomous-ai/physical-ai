@@ -2428,6 +2428,45 @@ async fn once_others_speak_on_the_first_ones_own_words_are_judged() {
     }
 }
 
+/// Whoever talks on makes pauses too, and one can come before the model has said a word of the one before it. The last pause of whoever
+/// called is still their own, and not that of the others.
+#[tokio::test]
+async fn others_who_pause_twice_before_an_answer_leave_the_first_ones_words_alone() {
+    // How many of the others' pauses the model has answered before two come at once.
+    for (name, answered) in [("own-one-by-one", 3), ("own-known", 1), ("own-at-once", 0)] {
+        let model = Arc::new(TalksOn::default());
+        let mut lamp = Lamp::new(name, Some(model.clone()));
+        let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+        lamp.room();
+        let mut on = "Hey Lamp, what time is it?".to_owned();
+        let theirs_us = pause_with(&mut lamp, "l-1", None, &on);
+        wait_for_pause(&mut pauses, theirs_us).await;
+        for (n, more) in [
+            " No, I fell asleep after",
+            " the film last",
+            " night and then",
+        ]
+        .iter()
+        .enumerate()
+        {
+            on += more;
+            pause_with(&mut lamp, "l-1", None, &on);
+            if n < answered {
+                wait_for_pause(&mut pauses, theirs_us).await;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        model.whole.store(true, Ordering::SeqCst);
+        let (by, mut done_us) = (Instant::now() + Duration::from_secs(5), None);
+        while done_us.is_none() && Instant::now() < by {
+            let done = |said: &CallPause| said.finished == Finished::Yes;
+            done_us = answer(&mut pauses).filter(done).map(|said| said.until_us);
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+        assert_eq!(done_us, Some(theirs_us), "{name}: they had finished there");
+    }
+}
+
 /// The model takes longer than a pause may last by its sound: until its answer is there the mind says that it is asking,
 /// so often that one lost message cuts nobody off.
 #[tokio::test]
