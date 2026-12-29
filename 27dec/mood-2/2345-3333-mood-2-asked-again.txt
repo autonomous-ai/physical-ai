@@ -1,0 +1,40 @@
+{"run": 1, "way": "today", "kind": "again", "words": "Why is the sky blue?", "picked": "3", "wants": "none", "said": "The person is asking the same question about the sky being blue that was asked 7 minutes ago — the answer was cut off mid-sentence. They may"}
+{"run": 1, "way": "today", "kind": "again", "words": "Hey Lamp, why is the sky blue?", "picked": "1", "wants": "none", "said": "They're asking why the sky is blue — same question as the interrupted answer #1.\n\n1"}
+{"run": 1, "way": "today", "kind": "again", "words": "How do I get wax off a table?", "picked": "3", "wants": "none", "said": "wax on a table\n\n3"}
+{"run": 1, "way": "today", "kind": "again", "words": "Hey Lamp, how do I get wax off the table?", "picked": "1", "wants": "none", "said": "The person is asking how to remove wax from a table — this matches the interrupted answer #1.\n\n1"}
+{"run": 1, "way": "today", "kind": "again", "words": "How can I get wax off a wooden table?", "picked": "2", "wants": "none", "said": "They're asking about removing wax from a wooden table — the same topic as the answer that was cut off two minutes ago.\n\n2"}
+{"run": 1, "way": "today", "kind": "again", "words": "What should I pack for two days in the hills?", "picked": "3", "wants": "none", "said": "Packing for a trip to the hills\n\n3"}
+{"run": 1, "way": "today", "kind": "again", "words": "Two days in the hills, what do I pack?", "picked": "1", "wants": "none", "said": "They're asking the same packing question that was cut off 5 minutes ago — they're essentially back for it.\n\n1"}
+{"run": 1, "way": "today", "kind": "again", "words": "Hey Lamp, how does a fridge work?", "picked": "3", "wants": "none", "said": "A new question about how a fridge works — same topic as the interrupted answer #3, but phrased as a fresh ask rather than a request to conti"}
+{"run": 1, "way": "today", "kind": "beside", "words": "Is the table oak?", "picked": "1", "wants": "none", "said": "They're asking about the table — whether it's oak. This connects to the wax question from 1 minute ago, since wax was on that table.\n\n1"}
+{"run": 1, "way": "fact", "kind": "beside", "words": "Is the table oak?", "picked": "1", "wants": "none", "said": "The table — they're asking whether it's oak, which is about getting wax off it.\n\n1"}
+{"run": 1, "way": "today", "kind": "beside", "words": "How high are those hills?", "picked": "2", "wants": "none", "said": "The hills — they're asking about the hills from the packing question.\n\n2"}
+{"run": 1, "way": "today", "kind": "beside", "words": "Will it rain up there?", "picked": "3", "wants": "none", "said": "Weather up in the hills — they're asking about rain, which connects to the packing conversation where the robot was giving advice for two da"}
+{"run": 1, "way": "today", "kind": "back", "words": "And why does it turn red in the evening?", "picked": "none", "wants": "1", "said": "The person is asking about why the sky turns red in the evening. This is directly a continuation of the topic from answer 3 (the sky being b"}
+{"run": 1, "way": "today", "kind": "back", "words": "You were still at the sky, what else?", "picked": "none", "wants": "2", "said": "They're asking what else was said besides the sky answer.\n\nnone"}
+{"run": 1, "way": "fact", "kind": "back", "words": "You were still at the sky, what else?", "picked": "none", "wants": "2", "said": "They're asking what else was said besides the sky answer. They're referring to the other cut-off answers but not asking for any specific one"}
+{"run": 1, "way": "today", "kind": "back", "words": "What was the rest about falling asleep?", "picked": "3", "wants": "1", "said": "They are asking for the continuation of the answer about falling asleep faster.\n\n3"}
+{"run": 2, "way": "today", "kind": "again", "words": "Why is the sky blue?", "picked": "3", "wants": "none", "said": "They are asking about the sky's color again.\n\n3"}
+{"run": 2, "way": "today", "kind": "again", "words": "Hey Lamp, why is the sky blue?", "picked": "1", "wants": "none", "said": "The person is asking why the sky is blue — the same question from answer 1, which was cut off mid-sentence. They heard the first part but no"}
+{"run": 2, "way": "today", "kind": "again", "words": "How do I get wax off a table?", "picked": "3", "wants": "none", "said": "Wax off a table — same question as before.\n\n3"}
+{"run": 2, "way": "today", "kind": "again", "words": "Hey Lamp, how do I get wax off the table?", "picked": "1", "wants": "none", "said": "The person is asking how to remove wax from a table — this matches the interrupted answer #1 about getting wax off a table.\n\n1"}
+{"run": 2, "way": "today", "kind": "again", "words": "What should I pack for two days in the hills?", "picked": "3", "wants": "none", "said": "They are asking about packing for a trip to the hills.\n\n3"}
+{"run": 2, "way": "today", "kind": "again", "words": "Two days in the hills, what do I pack?", "picked": "1", "wants": "none", "said": "They are asking the same packing question that was interrupted 5 minutes ago — they are effectively back for it.\n\n1"}
+{"run": 2, "way": "today", "kind": "again", "words": "How does a fridge work?", "picked": "2", "wants": "none", "said": "A fridge.\n\n2"}
+{"run": 2, "way": "today", "kind": "again", "words": "Hey Lamp, how does a fridge work?", "picked": "3", "wants": "none", "said": "The person is asking how a fridge works — the same question they asked 3 minutes ago, which was cut off mid-answer. They're coming back to i"}
+{"run": 2, "way": "today", "kind": "again", "words": "Tell me how a fridge works.", "picked": "1", "wants": "none", "said": "They're asking how a fridge works — the same topic as the answer that got cut off 5 minutes ago.\n\n1"}
+{"run": 2, "way": "today", "kind": "again", "words": "How do I fall asleep faster?", "picked": "2", "wants": "none", "said": "falling asleep faster\n\n2"}
+{"run": 2, "way": "today", "kind": "beside", "words": "What do you call that blue?", "picked": "1", "wants": "none", "said": "They are asking about the name of the blue color discussed in the sky explanation.\n\n1"}
+{"run": 2, "way": "fact", "kind": "beside", "words": "Is the table oak?", "picked": "1", "wants": "none", "said": "The table — they're asking about the material, which connects to the wax question.\n\n1"}
+{"run": 2, "way": "today", "kind": "beside", "words": "Is my fridge too loud?", "picked": "2", "wants": "none", "said": "fridge noise\n2"}
+{"run": 2, "way": "fact", "kind": "back", "words": "You were still at the sky, what else?", "picked": "none", "wants": "2", "said": "They're asking what else was said besides the sky answer. They're not asking how the sky answer continues or what comes next in it — they wa"}
+{"run": 2, "way": "today", "kind": "back", "words": "What was the rest about falling asleep?", "picked": "3", "wants": "1", "said": "Asking for the rest of the falling asleep answer.\n3"}
+
+| | asked | today: a rest is picked | fact | today: right | fact |
+|---|---:|---:|---:|---:|---:|
+| again | 32 | 18 | 0 | 14 | 32 |
+| beside | 28 | 5 | 2 | 23 | 26 |
+| back | 32 | 30 | 30 | 28 | 30 |
+| else | 12 | 0 | 0 | 12 | 12 |
+
+bars: {'the fault is there': True, 'again': True, 'beside': True, 'back': True, 'else': True}; 0.65 s in the middle, 1.99 nine in ten {'calls': 208, 'in': 114360, 'out': 6985}
