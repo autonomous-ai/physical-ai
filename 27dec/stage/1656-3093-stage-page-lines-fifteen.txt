@@ -1,0 +1,86 @@
+6262 pages; the clocks laid on each other by 5527 steps, 0.0 s apart, nine in ten within 0.0 s
+
+## 09:27 to 09:41: 291 pages
+
+| the line says | checked | wrong | in 100 | and how | clock of the first and the last | couldn't be checked |
+|---|---:|---:|---:|---|---|---:|
+| **that a joint met resistance** | 89 | 89 | 100.0 | each joint it can mean had turned since 89 | 09:27 to 09:40 | 33 |
+| **how long ago it last moved** | 65 | 42 | 64.6 | its joints had turned since 42 | 09:30 to 09:41 | 15 |
+| **that it hasn't moved** | 90 | 58 | 64.4 | its joints had turned 58 | 09:29 to 09:40 | 21 |
+| **that somebody is here** | 213 | 44 | 20.7 | no face, no word to it and no hand for over 100 s, nor a body 37 · no face, no word to it and no hand for over 100 s, but a body in view 7 | 09:30 to 09:40 | 0 |
+| **that somebody is turned to it or talking with it** | 100 | 12 | 12.0 | no face turned to it for 10 s, no word to it or of its own for 30 s, no hand 12 | 09:29 to 09:31 | 0 |
+| **for how long somebody has been here** | 169 | 15 | 8.9 | not all that time 15 | 09:32 to 09:33 | 0 |
+| in the picture: how long ago somebody spoke | 291 | 1 | 0.3 | it was later 1 | 09:30 to 09:30 | 0 |
+| how long ago somebody spoke | 291 | 1 | 0.3 | it was later 1 | 09:30 to 09:30 | 0 |
+| in the picture: how many are in view | 291 | 0 | 0.0 |  |  | 0 |
+| in the picture: how many are turned to it | 291 | 0 | 0.0 |  |  | 0 |
+| in the picture: the carbon dioxide | 291 | 0 | 0.0 |  |  | 0 |
+| in the picture: the fine dust | 291 | 0 | 0.0 |  |  | 0 |
+| that it sees no face | 291 | 0 | 0.0 |  |  | 0 |
+| that somebody is speaking | 142 | 0 | 0.0 |  |  | 0 |
+| how its body stands | 291 | 0 | 0.0 |  |  | 0 |
+| for how long its body has stood so | 291 | 0 | 0.0 |  |  | 0 |
+| for how long somebody has been speaking | 133 | 0 | 0.0 |  |  | 9 |
+| how long ago it spoke itself | 130 | 0 | 0.0 |  |  | 0 |
+| which light it shows | 268 | 0 | 0.0 |  |  | 23 |
+| that nobody has answered it | 63 | 0 | 0.0 |  |  | 0 |
+| that others have talked to each other | 227 | 0 | 0.0 |  |  | 0 |
+| that it has the time to itself | 191 | 0 | 0.0 |  |  | 0 |
+| that it is speaking | 9 | 0 | 0.0 |  |  | 0 |
+| how long ago its last thought was | 23 | 0 | 0.0 |  |  | 0 |
+| for how long it has sat the same way | 122 | 0 | 0.0 |  |  | 31 |
+| in the picture: that nobody is here | 78 | 0 | 0.0 |  |  | 0 |
+| that a part doesn't work: tasks | 0 | – | – | | | 291 |
+
+| told of somebody here, and no face, word or hand for over 100 s | pages | lines judged in the 130 s before the first page | the last face, at the first page and the last | word to it | hand | sure body | the eyes had somebody there |
+|---|---:|---|---|---|---|---|---|
+| 09:30:26 to 09:32:18 | 39 | for phone, 129 s · for nobody, 126 s · for person, 119 s · for person second reading, 119 s · for person, 118 s · for not_known, 117 s · opened, 102 s · opened second reading, 102 s · for person, 84 s · for not_known, 83 s · for not_known, 82 s · for not_known, 79 s | never → never | 102 s → 214 s | never → never | 723 s → 67 s | never → never |
+| 09:40:31 to 09:40:44 | 5 | for person, 129 s · for nobody, 128 s · for person, 109 s · opened, 102 s · opened second reading, 102 s · for person, 95 s · for not_known, 87 s · for not_known, 82 s · for not_known, 81 s · for not_known, 80 s · for not_known, 67 s · for not_known second reading, 66 s | never → never | 102 s → 114 s | never → never | 560 s → 573 s | never → never |
+
+| the world's own word on somebody being there, as it turned | | how old each of its signs was | the eyes' last word before |
+|---|---|---|---:|
+| 09:27:00 | somebody | heard 17 s · nobody_since 19 s · since 17 s · unseen_since 5966 s | 0 s |
+| 09:27:03 | somebody | last_heard 20 s · last_sign 20 s · nobody_since 23 s · since 20 s · unseen_since 5969 s | 0 s |
+| 09:28:04 | nobody | last_heard 81 s · last_sign 81 s · since 60 s · unseen_since 6030 s | 0 s |
+| 09:28:44 | somebody | heard 0 s · nobody_since 3 s · since 0 s · unseen_since 6070 s | 0 s |
+| 09:29:04 | somebody | last_heard 20 s · last_sign 20 s · nobody_since 23 s · since 20 s · unseen_since 6090 s | 0 s |
+| 09:32:19 | somebody | heard 0 s · nobody_since 218 s · since 215 s · unseen_since 6285 s | 0 s |
+| 09:32:39 | somebody | last_heard 20 s · last_sign 20 s · nobody_since 238 s · since 235 s · unseen_since 6305 s | 1 s |
+| 09:33:50 | nobody | last_heard 91 s · last_sign 91 s · since 61 s · unseen_since 6376 s | 0 s |
+| 09:33:59 | somebody | heard 0 s · nobody_since 1 s · since 0 s · unseen_since 6385 s | 0 s |
+| 09:34:19 | somebody | last_heard 20 s · last_sign 20 s · nobody_since 21 s · since 20 s · unseen_since 6405 s | 1 s |
+| 09:35:20 | nobody | last_heard 81 s · last_sign 81 s · since 61 s · unseen_since 6466 s | 0 s |
+| 09:38:49 | somebody | heard 0 s · nobody_since 4 s · since 0 s · unseen_since 6676 s | 0 s |
+| 09:39:09 | somebody | last_heard 20 s · last_sign 20 s · nobody_since 24 s · since 20 s · unseen_since 6696 s | 0 s |
+| 09:40:46 | somebody | heard 0 s · nobody_since 121 s · since 117 s · unseen_since 6792 s | 1 s |
+| 09:41:06 | somebody | last_heard 20 s · last_sign 20 s · nobody_since 141 s · since 137 s · unseen_since 6812 s | 1 s |
+
+| told of somebody with it, and nobody was | what the world had | the line being said | its voice | last word to it, before | last word of its own, before | what was judged in the 30 s before |
+|---|---|---|---|---:|---:|---|
+| 09:29:24 | talk open, for 1 s | resumed, for -0 s | listening, for 1 s | 40 s | 35 s | not called early, 2 s · not called settled, 2 s · called by name start early, 1 s |
+| 09:29:28 | talk open, for 5 s | resumed, for 1 s | listening, for 5 s | 44 s | 38 s | not called early, 5 s · not called settled, 5 s · called by name start early, 5 s |
+| 09:29:31 | talk open, for 8 s | resumed, for -0 s | listening, for 8 s | 47 s | 42 s | not called early, 9 s · not called settled, 9 s · called by name start early, 8 s |
+| 09:30:00 | talk open, for 2 s | pausing, for 1 s | listening, for 2 s | 76 s | 70 s | not called early, 15 s · not called settled, 15 s · called by name start early, 2 s |
+| 09:30:06 | talk open, for 8 s | pausing, for -0 s | resting, for 3 s | 82 s | 76 s | not called early, 2 s · not called settled, 2 s · not called settled, 2 s |
+| 09:30:08 | talk open, for 11 s | pausing, for -0 s | resting, for 0 s | 84 s | 79 s | not called early, 0 s · not called settled, 0 s · not called settled, 0 s |
+| 09:30:12 | talk open, for 15 s | ended, for 0 s | resting, for 4 s | 88 s | 83 s | not called settled, 4 s · not called early, 0 s · not called settled, 0 s |
+| 09:30:15 | talk open, for 18 s | resumed, for 0 s | resting, for 7 s | 91 s | 86 s | not called settled, 7 s · not called early, 3 s · not called settled, 3 s |
+| 09:30:18 | talk open, for 20 s | pausing, for -0 s | resting, for 10 s | 94 s | 88 s | not called settled, 10 s · not called early, 6 s · not called settled, 6 s |
+| 09:30:20 | talk open, for 23 s | pausing, for -0 s | resting, for 12 s | 96 s | 91 s | not called settled, 12 s · not called early, 8 s · not called settled, 8 s |
+| 09:30:59 | talk open, for 1 s | resumed, for -0 s | listening, for 1 s | 135 s | 129 s | not called early, 8 s · not called settled, 8 s · called by name start early, 1 s |
+| 09:31:03 | talk open, for 5 s | resumed, for 0 s | listening, for 5 s | 139 s | 133 s | not called early, 12 s · not called settled, 12 s · called by name start early, 5 s |
+
+| told as not as it should be, last at | part | s | pages | in its own words | joints that turned meanwhile (1 base, 4 roll, 5 pitch of the head) |
+|---|---|---:|---:|---|---|
+| 09:27:45 | body | 60 | 16 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 09:30:08 | body | 56 | 18 | a joint met resistance and stopped pushing, N times in the last minute | 1, 2, 3, 4, 5 |
+| 09:33:32 | body | 60 | 25 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 09:33:44 | body | 60 | 4 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 09:33:46 | body | 60 | 1 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 09:35:05 | body | 60 | 25 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 09:35:14 | body | 60 | 3 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 09:40:01 | body | 60 | 23 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 09:40:12 | body | 60 | 4 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 09:40:20 | body | 60 | 3 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+
+**Bars:** wrong more than 5 in 100: that a joint met resistance, how long ago it last moved, that it hasn't moved, that somebody is here, that somebody is turned to it or talking with it, for how long somebody has been here. Pages with at least one wrong line: 204 of 291, MISSED (1 in 5).
