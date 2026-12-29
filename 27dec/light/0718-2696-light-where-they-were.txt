@@ -1,0 +1,21 @@
+| | lines |
+|---|---:|
+| lines for the lamp | 77 |
+| the eyes didn't look | 1 |
+| somebody near in view | 18 |
+| nobody near in view | 58 |
+| seen in the last 10 s | 1 |
+| seen in the last 60 s | 5 |
+| seen in the last 300 s | 8 |
+| a near face within 30 s after | 2 |
+| both known | 2 |
+| of these by the joints too | 0 |
+| it left by the side | 0 |
+| there | 2 |
+| on that side | 2 |
+| there, for a head that stays | 2 |
+
+- from the line's beginning to the first near face: 12.3 s in the middle
+- somebody seen in the last five minutes before 1 in 2: 8 of 58, **missed**
+- there in 2 of 3: 2 of 2, too few to say
+- more than for a head that stays, by a third: 2 and 2, too few to say
