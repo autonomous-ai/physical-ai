@@ -121,7 +121,7 @@ pub fn run() {
 
 /// Compare no new print, one clear print, and two. Keep the final box
 /// visible in all three branches, even at times without a print.
-fn replay(series: &Series, skip: usize, phase: usize, delivery: u64, n: usize) {
+fn replay(series: &Series, skip: usize, phase: usize, delivery: u64, n: usize, delay: usize) {
     let (ix, _, looks) = series;
     assert_eq!(looks.len(), 30);
     assert!(skip > 2 && skip < looks.len() && phase <= 8);
@@ -131,7 +131,7 @@ fn replay(series: &Series, skip: usize, phase: usize, delivery: u64, n: usize) {
     let mut lost = false;
     let mut at = None;
     let mut clear = None;
-    let mut slots = (34..).filter(|i| phase == 8 || i % 8 == phase);
+    let mut slots = (34 + delay * 4..).filter(|i| phase == 8 || i % 8 == phase);
     let t1 = slots.next().unwrap();
     let t2 = slots.next().unwrap();
     for i in 0..=t2 + 4 {
@@ -193,6 +193,10 @@ fn replay(series: &Series, skip: usize, phase: usize, delivery: u64, n: usize) {
 }
 
 pub fn recover() {
+    let delay: usize = std::env::args()
+        .nth(2)
+        .map(|v| v.parse().expect("seconds"))
+        .unwrap_or_default();
     println!(
         "series,skip,phase,delivery,prints,first,second,lost,world_back,mark_back,track,visit,open,drink"
     );
@@ -200,8 +204,8 @@ pub fn recover() {
         let series: Series = serde_json::from_str(&line.unwrap()).expect("series");
         for &(skip, phase) in &series.1 {
             for delivery in 0..4 {
-                for n in 0..=2 {
-                    replay(&series, skip, phase, delivery, n);
+                for n in (if delay == 0 { 0 } else { 2 })..=2 {
+                    replay(&series, skip, phase, delivery, n, delay);
                 }
             }
         }

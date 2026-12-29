@@ -2,6 +2,8 @@
 mod comparison;
 mod pairs;
 mod rollover;
+#[cfg(feature = "visitor")]
+mod visit;
 use pai_eyes::{
     bus_out::{self, Ids},
     faces::Face,
@@ -277,6 +279,8 @@ fn run(offset: u64, gap: u64, label: &str, phase: u64, every: u64) {
 }
 fn main() {
     match std::env::args().nth(1).as_deref() {
+        #[cfg(feature = "visitor")]
+        Some("--visitor") => return visit::run(),
         Some("--seats") => return rollover::run(),
         Some("--recover") => return rollover::recover(),
         Some("--pairs") => return pairs::run(false),

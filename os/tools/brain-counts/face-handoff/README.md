@@ -264,3 +264,40 @@ At 6360f28707 the recovery check fails as expected (0/36 after two
 clear prints). The replacement checks pass in 576/576 trials each.
 These are controlled extensions of recorded inputs, with no estimate
 of the frequency of a wrong split at a real desk.
+
+### When a sitting comes back late
+
+Repeat the recovery command above with `--delay 100` and `--delay 130`.
+These runs hold the last box in view without a print for that many
+extra seconds. They emit only the two-print rows. Sum the columns
+`track,visit,open,drink` separately. A return of the original track
+need not mean a return of the visit or of what Seen held aside.
+
+### Can a mistaken split leave a visitor?
+
+In a clean checkout of the candidate, restore this directory from
+`customize/gap-check` and run here:
+
+```sh
+cargo run --quiet --features visitor -- --visitor > visits.jsonl
+```
+
+Five offsets in the eight-look cycle, three scenes each. Each has the
+same known sitter for 30 simulated minutes, a spoken reply, a recent
+drink and one missed look. Prints are invented unit vectors, one per
+two seconds. In `poor` the next two prints are orthogonal to the
+sitter's, then two clear ones. In `clear` all four are clear. In
+`pair` they are clear and a second face is actually beside the first
+for four seconds. Recognition supplies the original person's identifier
+at the start and after the fourth print. A split gets no name.
+
+* `hello_ms` counts visible time at 4 Hz with a visit returned by
+  `WorldVisit::without_a_word`, the input to a possible greeting
+  when a thought starts. No thought or spoken reply is generated.
+* `spoken` checks that no such visit remains one second after the
+  last print. `same_visit` and `drink` check World and Seen then.
+* `now` and `later` give Mind's actual history for the known speaker
+  then and 65 seconds later. Compare each `poor` with its `clear`
+  and `pair` at that phase. An extra visitor belongs only in `pair`.
+  A model reading identical histories cannot use that history to
+  distinguish a visitor from a wrong split.

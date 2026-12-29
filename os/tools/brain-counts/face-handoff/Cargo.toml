@@ -25,3 +25,10 @@ path = "box.rs"
 [[bin]]
 name = "dropout"
 path = "dropout.rs"
+
+[features]
+visitor = ["dep:pai-mind"]
+
+[dependencies.pai-mind]
+path = "../../../crates/mind"
+optional = true

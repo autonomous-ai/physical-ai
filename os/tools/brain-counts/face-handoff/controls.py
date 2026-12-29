@@ -60,7 +60,11 @@ def main():
                        help="test recovery for splits found only in the second count")
     group.add_argument("--dropout", action="store_true",
                         help="repeat each stable series with one extra missing look")
+    parser.add_argument("--delay", type=int, default=0, choices=(0, 100, 130),
+                        help="delay the two recovery readings by this many seconds")
     args = parser.parse_args()
+    if args.delay and not args.recover_from:
+        parser.error("--delay needs --recover-from")
     cv.setNumThreads(2)
     detector = cv.FaceDetectorYN.create(
         model(args.models / "face_detection_yunet_2023mar.onnx",
@@ -91,6 +95,8 @@ def main():
         if not splits or not set(splits).issubset(range(len(folders))):
             parser.error("expected splits from dropout")
         command += ["--", "--recover" if args.recover_from else "--seats"]
+        if args.delay:
+            command.append(str(args.delay))
     else:
         command += ["--bin", binary]
     with subprocess.Popen(command,
