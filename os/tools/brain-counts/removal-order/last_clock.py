@@ -4,10 +4,12 @@ Run separately on each time-again play (01248d2738), only its own bus.
 python3 -B last_clock.py --bus PLAY --day DAY
 PLAY is a list folder or bus.jsonl[.gz]. DAY is the matching day.*.jsonl
 file (plain or gzip) or folder for that build. Without DAY only the bus
-is measured. No network, model, spoken words, identifiers or times output.
+is measured. No network, model, spoken words, identifiers or wall times output.
 
-The default expects exactly eight distinct final lines with words in order.
-If there are extra lines, --positions 1 2 4 5 6 7 8 9 gives the eight
+With extra lines, align by the exact scripted question ending, in order,
+or by the unique heard line in each of the eight time-NN cases. Never
+choose by replies. Ambiguous? Use the printed relative offsets and
+--positions 1 2 4 5 6 7 8 9 to supply the eight
 one-based ordinals from the playback log. Use 0 for a missing question.
 Do not select by what the lamp answered. Unselected speech between two
 questions excludes the pair. Re-readings of the same line count once.
@@ -20,17 +22,66 @@ A link on the bus alone cannot prove which messages the writer saw.
 import argparse
 import json
 from pathlib import Path
+import re
 import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from removal_order import rows
 
 AGE = "(For you to know: that was "
 
 
+def scripted(words):
+    # The one controlled stimulus in 01248d2738 time-again.json.
+    return re.findall(r"[a-z0-9]+", words.casefold())[-4:] == ["what", "time", "is", "it"]
+
+
+def case_positions(path, heard):
+    if not path.is_dir():
+        return None
+    file = next((p for p in (path/"cases.jsonl", path/"cases.jsonl.gz") if p.is_file()), None)
+    if not file:
+        return None
+    keys = {key: i for i, (key, _) in enumerate(heard, 1)}
+    selected = {}
+    for raw in rows([file]):
+        if not raw.strip():
+            continue
+        case = json.loads(raw)
+        if not re.fullmatch(r"time-0[1-8]", case.get("id", "")):
+            continue
+        within = set()
+        for event in case.get("events") or []:
+            topic = event.get("t", event.get("topic"))
+            if topic not in ("hearing/line", "mind/decision"):
+                continue
+            b = event.get("b", event.get("body"))
+            if isinstance(b, str):
+                b = json.loads(b)
+            if not isinstance(b, dict):
+                continue
+            if topic == "hearing/line" and b.get("final"):
+                key = b.get("line")
+            elif topic == "mind/decision" and b.get("cause") == "line":
+                key = b.get("cause_id")
+            else:
+                continue
+            if key in keys:
+                within.add(keys[key])
+        if len(within) != 1 or case["id"] in selected:
+            return None
+        selected[case["id"]] = within.pop()
+    result = [selected[k] for k in sorted(selected)]
+    if len(result) == 8 and result == sorted(set(result)):
+        return result
+    return None
+
+
 def read_bus(path):
     if path.is_dir():
         path = next(p for p in (path / "bus.jsonl", path / "bus.jsonl.gz") if p.is_file())
-    events, heard = [], {}
+    events, heard, matches, stamps = [], {}, set(), []
     for raw in rows([path]):
         if not raw.strip():
             continue
@@ -39,6 +90,8 @@ def read_bus(path):
         if topic not in ("voice/line", "hearing/line"):
             continue
         b = row.get("b", row.get("body"))
+        if isinstance(b, str):
+            b = json.loads(b)
         if not isinstance(b, dict):
             raise ValueError("missing body")
         if topic == "voice/line":
@@ -48,7 +101,10 @@ def read_bus(path):
             if key and key not in heard:
                 heard[key] = len(events)
                 events.append(("heard", key))
-    return events, list(heard.items())
+                stamps.append(row.get("at", row.get("at_unix_ms")))
+            if key and not b.get("care") and not b.get("harm") and scripted(b["words"]):
+                matches.add(key)
+    return events, list(heard.items()), [i for i, key in enumerate(heard, 1) if key in matches], stamps
 
 
 def first_asks(paths, keys):
@@ -125,22 +181,50 @@ def compare(events, questions, asks, clock):
                 yield label, writer(asks.get(line), reply["text"])
 
 
+def align(path, heard, matches, stamps):
+    if len(heard) == 8:
+        return list(range(1, 9))
+    cases = case_positions(path, heard)
+    by_text = matches if len(matches) == 8 else None
+    if cases and by_text and cases != by_text:
+        print("Case positions disagree with prompt matches", cases, by_text)
+    elif by_text or cases:
+        print("Aligned by", "scripted ending" if by_text else "case events")
+        return by_text or cases
+    print("Scripted endings at positions", matches)
+    if stamps and all(isinstance(t, (int, float)) for t in stamps):
+        scale = 1e6 if stamps[0] > 1e14 else 1e3
+        print("Final positions and seconds from first final")
+        for start in range(0, len(stamps), 10):
+            print(" ".join(f"{i+1}:+{(stamps[i]-stamps[0])/scale:.1f}" for i in range(start, min(start+10, len(stamps)))))
+    raise SystemExit("Need eight positions from this play. No alignment assumed.")
+
+
 def report(path, day, positions, clock):
-    events, heard = read_bus(path)
+    events, heard, matches, stamps = read_bus(path)
     print("Final worded lines", len(heard))
     if positions is None:
-        if len(heard) != 8:
-            sys.exit("Need eight positions from this play. No alignment assumed.")
-        positions = range(1, 9)
+        positions = align(path, heard, matches, stamps)
+    print("Question positions", *positions)
     used = [i for i in positions if i]
     if used != sorted(set(used)) or any(i < 1 or i > len(heard) for i in used):
         sys.exit("Bad final-line positions. No count.")
     questions = [heard[i-1] if i else None for i in positions]
     asks = first_asks(day, {q[0] for q in questions if q})
     result = list(compare(events, questions, asks, clock))
-    print("Repeat | bus | first request")
+    print("Repeat | other worded lines | lamp lines | complete prior reply last on voice | strict bus | first request")
     for i, (bus, ask) in enumerate(result, 2):
-        print(f"{i:02} | {bus} | {ask}")
+        prev, current = questions[i-2:i]
+        if not prev or not current:
+            print(f"{i:02} | ? | ? | ? | {bus} | {ask}")
+            continue
+        chunk = events[prev[1]+1:current[1]]
+        voices = [b for topic, b in chunk if topic == "voice"]
+        final = voices[-1] if voices else {}
+        linked = (final.get("source") == "reply" and final.get("answers") == prev[0]
+                  and not final.get("cut") and not final.get("private_read")
+                  and bool((final.get("text") or "").strip()))
+        print(f"{i:02} | {len(chunk)-len(voices)} | {len(voices)} | {int(linked)} | {bus} | {ask}")
     print("Prior reply alone", sum(b in ("time", "prior reply") for b, _ in result), "/ 7")
     if not asks:
         print("No matching first requests. Exposure unmeasured.")
@@ -160,6 +244,22 @@ def report(path, day, positions, clock):
 
 
 def check():
+    assert scripted("Hey Lamp, what time is it?")
+    assert not scripted("What time is it there?")
+    sample = [(str(i), i) for i in range(62)]
+    selected = [1, 9, 17, 25, 33, 41, 49, 57]
+    from unittest.mock import patch
+    with patch.object(sys.modules[__name__], "case_positions", return_value=None):
+        assert align(None, sample, selected, []) == selected
+    with patch.object(sys.modules[__name__], "case_positions", return_value=selected):
+        assert align(None, sample, selected[1:], []) == selected
+        try:
+            align(None, sample, [i+1 for i in selected], [])
+        except SystemExit:
+            pass
+        else:
+            raise AssertionError("accepted contradictory positions")
+
     def pair(i):
         return [("heard", i), ("voice", dict(source="reply", answers=i, text=f"reply {i}"))]
     def messages(i, age=False):
