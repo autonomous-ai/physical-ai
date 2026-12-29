@@ -16,3 +16,16 @@ Counts over what a test lamp recorded, for the rows `pai-sound`, `mic2/audio`, `
 - "Nobody's" means that no test voice was playing. In a room with people that says nothing: only for lists played in an empty room.
 - `sound_day.py`: a power cut parts the day into two pieces with two `boot` ids; each is to be read by itself.
 - `whole_by_length.py` and `own_stop.py` go by the clock of the Mac that recorded; the edges are half a second to a few seconds wide.
+
+**Added on 29 December, as they stood when the Mac was begun anew; run once or twice, read by nobody else yet:**
+
+| | what it counts |
+|---|---|
+| `gate_day.py BUS` | what `pai-gate` stopped, held and shut over a day, and how soon it was still |
+| `calls_tonight.py BUS` | lines called by the name's sound: with words, with the name written, answered |
+| `two_lines_one_name.py BUS` | lines opened by a name that lay in the line before |
+| `came_back.py BUS`, `left_sim.py BUS` | who is there after nobody was, and which older pictures the `Describer` lets go |
+| `stop_scores.py LISTS` | how sure the stop model was at each played stop, and false ones an hour at lower bars |
+| `stop_looked.py LISTS` | the same stops by `stop/looked`; one under 0.3 gets no look and says nothing. `test` runs its own test |
+
+`BUS` is a day's `day.bus.jsonl.gz`.
