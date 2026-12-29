@@ -19,15 +19,17 @@ def kind(words):
 
 
 def judged(told):
-    """Each line that was taken for a call by its name's sound: when, for how many seconds, how sure, its kind, whether it stayed one, and
-    whether it was taken back before its end."""
+    """Each line that was taken for a call by its name's sound: when, for how many seconds, how sure, its kind, whether it stayed one,
+    whether it was taken back before its end, and after how many seconds its open line had words more (none: it never had)."""
     lines, names, verdicts, end = {}, [], {}, []
     for at, stamp, topic, body in told:
         if topic == "name/heard" and body.get("score"):
             began = (stamp or 0) - 1000 * body.get("ago_ms", 0)
             names.append((min(body.get("hearing") or began, began), body["score"]))
         elif topic == "hearing/line" and body.get("line"):
-            line = lines.setdefault(body["line"], {"start": body.get("start_us") or 0, "over": None, "words": ""})
+            line = lines.setdefault(body["line"], {"start": body.get("start_us") or 0, "over": None, "words": "", "grew": []})
+            if not body.get("final") and body.get("words") and body["words"] != line["words"]:
+                line["grew"].append(at)
             line["words"] = body.get("words") or line["words"]
             if body.get("final"):
                 line["over"] = line["over"] or stamp
@@ -49,7 +51,8 @@ def judged(told):
         line = lines.get(which)
         if line:
             sure = max((score for first, score in names if line["start"] - BEFORE_US <= first <= (line["over"] or first)), default=0)
-            out.append((at, seconds, sure, kind(line["words"]), stayed, back))
+            out.append((at, seconds, sure, kind(line["words"]), stayed, back,
+                        next(((when - at) / 1000 for when in line["grew"] if when > at), None)))
     return out
 
 
@@ -106,6 +109,10 @@ def main():
     if false:
         long_ = sorted(one[1] for one in false)
         print(f"each held {long_[len(long_) // 2]:.1f} s in the middle, {long_[-1]:.1f} s the longest, {sum(long_):.0f} s in all")
+        soon = sorted(one[6] for one in false if one[6] is not None and one[6] < one[1])
+        gained = sum(one[1] - one[6] for one in false if one[6] is not None and one[6] < one[1])
+        print(f"new words came while it stood in {len(soon)}" + (f", {soon[len(soon) // 2]:.1f} s after the sound in the middle: asked about then, "
+              f"{gained:.0f} of the {sum(long_):.0f} s would be gone, less the asking" if soon else ""))
         by_it = sorted(seconds for seconds in world if seconds is not None)
         print(f"the world had a talk open by {len(by_it)} of them" + (f", {by_it[len(by_it) // 2]:.0f} s in the middle, {by_it[-1]:.0f} s the longest"
               if by_it else "") + f"; {len(world) - len(by_it)} fell into an open one, or opened none, or there is no world/state")
