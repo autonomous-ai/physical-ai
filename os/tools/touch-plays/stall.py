@@ -23,23 +23,27 @@ def pids(program):
 
 
 def play(lamp, program):
-    found = [] if program == "none" else pids(program)
-    print(f"{program}: {len(found)} running")
-    if program != "none" and not found:
-        print("AWAY it doesn't run on the virtual lamp")
-
-    def send(what):
-        for pid in found:
-            os.kill(pid, what)
+    def state(pid):
+        try:
+            return open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()[0]
+        except OSError:
+            return "gone"
 
     def stall(between=lambda: None):
-        at = time.time() * 1000
-        send(signal.SIGSTOP)
+        # Looked for anew each time: one asked for a moment before may be a short-lived helper of the same name.
+        stopped = []
+        for pid in [] if program == "none" else pids(program):
+            try:
+                os.kill(pid, signal.SIGSTOP)
+                stopped.append(pid)
+            except ProcessLookupError:
+                print(f"STALL {program} {pid} was gone")
         time.sleep(FOR_S / 2)
         between()
         time.sleep(FOR_S / 2)
-        send(signal.SIGCONT)
-        return at
+        print(f"STALL {program}: {[(pid, state(pid)) for pid in stopped]}, by now {pids(program)}")
+        for pid in stopped:
+            os.kill(pid, signal.SIGCONT)
 
     asked = lamp.ask(STORY)
     stall()
