@@ -39,11 +39,11 @@ async function fakeLamp(metadata) {
   return { at: `127.0.0.1:${port}`, stop: () => new Promise((resolve) => { child.once("exit", resolve); child.stdin.end(); }) };
 }
 
-async function deployed(metadata, program = PROGRAM) {
+async function deployed(metadata, program = PROGRAM, more = {}, options = {}) {
   const lamp = await fakeLamp(metadata);
-  const robot = await pai.connect(lamp.at);
+  const robot = await pai.connect(lamp.at, options);
   try {
-    await robot.call("apps/deploy", { name: "which", entry: "which.py", files: { "which.py": Buffer.from(program).toString("base64") } });
+    await robot.call("apps/deploy", { name: "which", entry: "which.py", files: { "which.py": Buffer.from(program).toString("base64"), ...more } });
     // Until it says which pai it imported, or that there is none.
     for (let i = 0; ; i++) {
       const lines = (await robot.call("apps/logs", { name: "which" })).lines.map((each) => each.line);
@@ -69,6 +69,29 @@ test("a program sent with pai reads what the reference says of a topic and a ser
   // Rebrand, 29 Dec: catalog.json stayed behind, and each .info ended in FileNotFoundError.
   const lines = await deployed({ library: "physical-ai-sdk", library_version: "0.1.23" }, INFO);
   assert.ok(lines.includes("said True True"), JSON.stringify(lines));
+});
+
+test("the licence of the code pai holds of others goes with it", () => {
+  const { files } = JSON.parse(readFileSync(new URL("../src/pai_library.json", import.meta.url), "utf8"));
+  for (const name of ["LICENSE", "NOTICE"]) {
+    const own = readFileSync(new URL(`../../python/src/pai/third_party/reachy-mini/${name}`, import.meta.url));
+    assert.equal(files[`pai/third_party/reachy-mini/${name}`], own.toString("base64"));
+  }
+});
+
+test("a program too big to take pai along goes alone, and the client says why", async () => {
+  // As pai program deploy says it (cli.py): 4 MiB of its own and the library are over 5 MiB together.
+  const said = [];
+  const more = { "big.bin": Buffer.alloc(4 * 1024 * 1024).toString("base64") };
+  const onStatus = ({ message }) => said.push(message);
+  const over = `older than this ${version}: with physical-ai-sdk ${version} it would be over 5 MiB`;
+  for (const [library, library_version, theirs] of [["physical-ai-sdk", "0.1.23", "physical-ai-sdk 0.1.23"], ["lampos-kit", "0.1.110", "lampos-kit 0.1.110"]]) {
+    const lines = await deployed({ library, library_version }, PROGRAM, more, { onStatus });
+    assert.ok(lines.some((line) => /No module named 'pai'/.test(line)), JSON.stringify(lines));
+    assert.deepEqual(said.splice(0), [`robot: the program runs with the robot's ${theirs}, ${over}`]);
+  }
+  await deployed({ library: "physical-ai-sdk", library_version: "0.1.23" }, PROGRAM, {}, { onStatus });
+  assert.deepEqual(said, []); // taken along: nothing to say
 });
 
 test("a lamp with this library gets the program alone", async () => {

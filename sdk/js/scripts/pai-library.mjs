@@ -18,6 +18,8 @@ if (pkg.version !== base + (tags.length ? "-" + tags.join(".") : "")) {
 }
 const websockets = join(here, "..", "python", "vendor", "websockets");
 
+// Beside the Python files, as client.py's _SHIPPED_BESIDE.
+const beside = ["py.typed", "catalog.json", "LICENSE", "NOTICE"];
 const files = {};
 for (const root of [pai, websockets]) {
   const name = root.split(sep).pop();
@@ -26,7 +28,7 @@ for (const root of [pai, websockets]) {
       const path = join(folder, entry);
       if (statSync(path).isDirectory()) {
         if (entry !== "__pycache__") walk(path);
-      } else if (entry.endsWith(".py") || entry === "py.typed" || entry === "catalog.json") {
+      } else if (entry.endsWith(".py") || beside.includes(entry)) {
         files[`${name}/${relative(root, path).split(sep).join("/")}`] = readFileSync(path).toString("base64");
       }
     }
