@@ -6,7 +6,8 @@ How many of its moves in an open talk come when nothing new had happened?
     python3 -B in_a_talk.py --test
 
 No model is asked, no word is printed, nothing is written. Each thought asked while `conversation_open`, in one row by the first that holds:
-- *its voice answers or speaks*: the page says so · *something is new*: an event that is news (`what_is_left.py`), or a line of the talk told since the last moment · *a line heard before, read anew*: better words for it, and nobody spoke
+- *its voice answers or speaks*: the page says so · *something is new*: an event that is news (`what_is_left.py`), or a line for the lamp · *a line was heard, and none for it*: with the piece that asks nothing
+  either, but it stays out of the bar, as it was parted from the row before only after a first run (29 Dec, 21:10) · *a line heard before, read anew*: better words for it, and nobody spoke
   again · *nothing new*
 and for the last by how long ago a line was last heard, by anybody.
 **The second table parts those with nothing new** (Arena, 29 Dec, 20:54: the half could be reached with not one wish that taking the open talk away would stop): *still asked*, as there's a hand on it, somebody in need, or
@@ -23,7 +24,7 @@ import what_is_left as left
 import why_it_moved as why
 from with_me import MOVES, ZONE, moments, of, with_it
 
-VOICE, NEWS, AGAIN, NOTHING = ROWS = ("its voice answers or speaks", "something is new", "a line heard before, read anew", "nothing new")
+VOICE, NEWS, OTHERS, AGAIN, NOTHING = ROWS = ("its voice answers or speaks", "something is new", "a line was heard, and none for it", "a line heard before, read anew", "nothing new")
 ANEW = "A line you were told before, now read a second time"
 AGO = ((5_000, "under 5 s"), (15_000, "5 to 15 s"), (60_000, "15 to 60 s"), (float("inf"), "a minute or more, or never"))
 
@@ -32,8 +33,10 @@ def row(one):
     moment = one["messages"][-1][1]
     if left.SAYS[0][1] in moment or of(one["world"], "lamp_last_spoke_ms_ago") == 0:
         return VOICE
-    if left.row(one)[1] or why.section(moment, "Heard since the last moment").strip():
+    if left.row(one)[1]:
         return NEWS
+    if why.section(moment, "Heard since the last moment").strip():
+        return OTHERS
     return AGAIN if why.section(moment, ANEW).strip() else NOTHING
 
 
@@ -91,14 +94,15 @@ def tell(out, ago, parted, act):
 def test():
     move = next(iter(MOVES))
     page = lambda text, does="listening", **more: {"at": 0, "messages": [("user", text)], "wished": [move], "does": [f"{move}: {does}"], "waits": True, "talk": True, "turned": True, "world": {"heard": {"spoke_ms_ago": 9_000}, "signals": {}}, **more}
-    heard = 'Heard since the last moment:\n  - {"text":"so"}\n'
+    heard = 'Heard since the last moment:\n  - {"called":{"open":true},"text":"so"}\n'
     event = "Events since the last moment:\n  - 0 s ago: laughed\n"
     found = [page(left.SAYS[0][1] + ".\n"), page("", world={"lamp_last_spoke_ms_ago": 0}), page(heard), page(event, "nod"), page(""), page("Events since the last moment:\n  - 0 s ago: facing\n", world={}), page("", talk=False), page(why.ONLY_THINKS)]
     out, ago, parted = count(found, "listening")
-    assert out == {VOICE: [2, 2, 2, 0], NEWS: [2, 2, 1, 0], AGAIN: [0, 0, 0, 0], NOTHING: [2, 2, 2, 0]}, out
+    assert out == {VOICE: [2, 2, 2, 0], NEWS: [2, 2, 1, 0], OTHERS: [0, 0, 0, 0], AGAIN: [0, 0, 0, 0], NOTHING: [2, 2, 2, 0]}, out
     # Arena's cases: a thirteenth entry puts a line above the twelve; and a second reading has a heading of its own.
     many = lambda head, line: f"{head} since the last moment:\n  (1 earlier, not told)\n" + f"  - 0 s ago: {line}\n" * 12
-    assert [row(page(text)) for text in (many("Heard", '{"text":"so"}'), many("Events", "touch"), "A line you were told before, now read a second time and better:\n  - 2 s ago: so\n")] == [NEWS, NEWS, AGAIN]
+    assert [row(page(text)) for text in (many("Heard", '{"called":{"open":true},"text":"so"}'), many("Events", "touch"), "A line you were told before, now read a second time and better:\n  - 2 s ago: so\n")] == [NEWS, NEWS, AGAIN]
+    assert row(page(many("Heard", '{"called":{"open":false},"text":"so"}'))) == OTHERS
     assert ago == {"under 5 s": [0, 0], "5 to 15 s": [1, 1], "15 to 60 s": [0, 0], "a minute or more, or never": [1, 1]}, ago
     assert parted == {KEEPS: [0, 0, 0, 0], SPEAKS: [0, 0, 0, 0], ALONE: [1, 1, 1, 0], UNKNOWN: [1, 1, 1, 0]}, parted
     for signals, more, why_ in (({"looking": [{"line": "l-1"}]}, {}, KEEPS), ({"head": {"hand": True}}, {}, KEEPS), ({"in_need_us": 5}, {}, KEEPS), ({"line": {"id": "l-2"}}, {}, SPEAKS), ({}, {"someone_talking": True}, SPEAKS), ({"in_need_us": 5}, {"someone_talking": True}, KEEPS), ({"talk": {"line": "l-1"}}, {}, KEEPS), ({"looking": [], "head": {"hand": False}, "in_need_us": None}, {}, ALONE)):
@@ -109,7 +113,7 @@ def test():
     assert out_[NOTHING][1] == 20 and parted_[ALONE][1] == parted_[SPEAKS][1] == 0
     tell(out_, ago_, parted_, "listening")
     tell(out, ago, parted, "listening")
-    tell({VOICE: [9, 9, 3, 0], NEWS: [20, 12, 3, 0], AGAIN: [0, 0, 0, 0], NOTHING: [90, 30, 20, 1]}, ago, {KEEPS: [9, 3, 0, 0], SPEAKS: [40, 17, 9, 0], ALONE: [41, 10, 11, 1], UNKNOWN: [0, 0, 0, 0]}, "listening")
+    tell({VOICE: [9, 9, 3, 0], NEWS: [20, 12, 3, 0], OTHERS: [0, 0, 0, 0], AGAIN: [0, 0, 0, 0], NOTHING: [90, 30, 20, 1]}, ago, {KEEPS: [9, 3, 0, 0], SPEAKS: [40, 17, 9, 0], ALONE: [41, 10, 11, 1], UNKNOWN: [0, 0, 0, 0]}, "listening")
     print("ok")
 
 
