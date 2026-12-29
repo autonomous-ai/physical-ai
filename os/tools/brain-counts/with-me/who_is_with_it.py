@@ -35,7 +35,7 @@ def by(world):
 def count(folder, since, until):
     parts, worlds, asked = {}, {}, {}
     steps, moves, ago, minutes = (collections.Counter() for _ in range(4))
-    seen = set()
+    seen, talks = set(), collections.Counter()
     for row in rows(folder):
         what, name = row.get("what"), row.get("id")
         if what == "part":
@@ -50,7 +50,12 @@ def count(folder, since, until):
         elif what == "answered" and name in asked:
             (at, moment), world = asked.pop(name), worlds.pop(name, {})
             wished = wishes(of(row, "words", "text"))
-            if wished is None or not since <= at < until or where(world) != "with me":
+            if wished is None or not since <= at < until:
+                continue
+            # Every wish to say something, wherever people are: while a talk is open it is asked at each thought, and wishes the same again.
+            if "talk" in wished and ONLY_THINKS not in moment:
+                talks[f"wishes to speak: {'while a talk is open' if world.get('conversation_open') else 'in no talk'}, they talk to: {world.get('talking_to') or 'unknown'}"] += 1
+            if where(world) != "with me":
                 continue
             seen.add(at // 60_000)
             if ONLY_THINKS in moment:
@@ -64,6 +69,7 @@ def count(folder, since, until):
             late = next(name_ for most, name_ in AGO if (called if isinstance(called, (int, float)) else float("inf")) <= most)
             ago[key[0], late] += moved
     minutes["with me"] = len(seen)
+    minutes.update(talks)
     return steps, moves, ago, minutes
 
 
@@ -76,6 +82,7 @@ def tell(steps, moves, ago, minutes):
     print("\n| its moves, by how long ago its name was called | " + " | ".join(name for _, name in AGO) + " |\n|---|" + "---:|" * len(AGO))
     for row in BY:
         print(f"| {row} | " + " | ".join(str(ago[row, name]) for _, name in AGO) + " |")
+    print("\n" + (" · ".join(f"{what}: {n}" for what, n in minutes.items() if what.startswith("wishes")) or "no wish to speak"))
     face, talk = moves[BY[2], "each_other"], moves[BY[0], "each_other"]
     if all_moves:
         print("\n" + ("a face turned to it while they talk to each other: that fact is missing in `with_it`" if face * 3 >= all_moves and face >= talk else

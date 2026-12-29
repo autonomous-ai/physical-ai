@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""E7 "Nobody asks, and it does something by itself" and E23 "It starts a skill by itself", from a real lamp: the hour alone, and a day among people. No model is asked, nothing is written.
+
+    python3 -B by_itself.py [--lines] BUS...        BUS: bus.jsonl(.gz) or rec.jsonl, or folders with one in them
+    python3 -B by_itself.py --test
+
+Topics: act/request, act/progress, thought/step. **Its own deed** is an act its thinking asked for (`act/request` from `thought`) that really began (`act/progress` started, or done). A feeling, a note, a look-up is none: nobody
+in the room meets it. What answers somebody is none either. A skill it picked by itself is known by its ask (`-fits-`).
+It prints how many an hour of each kind, how long the longest time without one was, and how often the very same came again within ten minutes.
+**`--lines` prints what the thinking saw and thought at each deed, word for word: for an hour with nobody there alone, never for a day among people.** Those lines go to two readers, each by themselves: does what it did fit what it saw
+and thought, as a living thing in an empty room might do it? "fits", "odd", or "can't be told", which counts as odd.
+
+**Bars, set before any run (29 Dec, 10:5x), for the hour alone:** 6 to 12 deeds an hour one sees or hears · none of what it *says* the same again within ten minutes · **9 of 10 "fits", with each of the two readers** · no hour
+without any. Fewer than ten deeds: shown, "too few", and the next hour counts with it. For E23: how many it began, and whether each fits, by the same readers; no bar on how many, as an empty room has little a skill is for.
+Among people only the numbers, and the bar of row 3."""
+import argparse
+import base64
+import collections
+import datetime
+import gzip
+import json
+import os
+import tempfile
+
+ZONE = datetime.timezone(datetime.timedelta(hours=7))
+WANTED = ("act/request", "act/progress", "thought/step")
+UNSEEN = {"feel", "note", "web_search", "task", "remember"}
+LATELY_MS = 600_000
+
+
+def rows(name):
+    if os.path.isdir(name):
+        name = next(path for path in (os.path.join(name, one) for one in ("bus.jsonl", "bus.jsonl.gz", "rec.jsonl")) if os.path.exists(path))
+    with gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace") as file:
+        for text in file:
+            if not any(topic in text[:700] for topic in WANTED):
+                continue
+            try:
+                one = json.loads(text)
+                topic, at, body = (one["header"]["topic"], one["header"]["at_unix_ms"], json.loads(base64.b64decode(one["payload_b64"]))) if "header" in one else (one["t"], one["at"], one["b"])
+            except (ValueError, KeyError, TypeError):
+                continue
+            if topic in WANTED and isinstance(body, dict):
+                yield at, topic, body
+
+
+def deeds(told):
+    asked, began, steps, first, last = {}, {}, {}, None, None
+    for at, topic, body in told:
+        first, last = at if first is None else min(first, at), at if last is None else max(last, at)
+        if topic == "thought/step":
+            steps[body.get("id")] = body.get("answers") or {}
+        elif topic == "act/request":
+            action = body.get("action") or {}
+            if body.get("from") == "thought" and action.get("kind") not in UNSEEN and not action.get("answers"):
+                asked.setdefault(body.get("id"), (action.get("kind") or "?", action.get("what") or "?", body.get("cause")))
+        elif body.get("status") in ("started", "done") and body.get("id") not in began:
+            began[body["id"]] = at
+    out = []
+    for name, (kind, what, cause) in asked.items():
+        if name in began:
+            step = steps.get(cause) or {}
+            out.append({"at": began[name], "kind": "a skill" if "-fits-" in name else "says" if kind == "talk" else kind, "what": what, "seeing": step.get("seeing", ""), "thought": step.get("thought", "")})
+    out.sort(key=lambda one: one["at"])
+    return out, len(asked), (last - first) / 3_600_000 if first is not None else 0
+
+
+def clock(at):
+    return datetime.datetime.fromtimestamp(at / 1000, ZONE).strftime("%H:%M:%S")
+
+
+def tell(told, lines):
+    done, asked, hours = deeds(told)
+    kinds = collections.Counter(one["kind"] for one in done)
+    again = collections.Counter()
+    for n, one in enumerate(done):
+        again[one["kind"]] += any(one["at"] - past["at"] < LATELY_MS and (past["kind"], past["what"]) == (one["kind"], one["what"]) for past in done[:n])
+    print(f"{hours:.2f} h: {len(done)} deeds of its own that began, of {asked} it asked for, {len(done) / hours if hours else 0:.1f} an hour")
+    print("| kind | deeds | an hour | the very same within ten minutes |\n|---|---:|---:|---:|")
+    for kind, n in kinds.most_common():
+        print(f"| {kind} | {n} | {n / hours:.1f} | {again[kind]} |")
+    gaps = [later["at"] - one["at"] for one, later in zip(done, done[1:])]
+    print(f"longest without one: {max(gaps, default=0) / 60_000:.0f} min · it began a skill by itself: {kinds['a skill']}")
+    each = len(done) / hours if hours else 0
+    print("too few for a line" if len(done) < 10 else f"how many: {'held' if 6 <= each <= 12 else 'MISSED'} · said twice: {'held' if not again['says'] else 'MISSED'} · whether they fit: the two readers")
+    if lines:
+        print("\nfor the two readers: fits, odd, or can't be told")
+        for n, one in enumerate(done, 1):
+            print(f"{n}. {clock(one['at'])} · {one['kind']}: {one['what']}\n     it saw: {one['seeing']}\n     it thought: {one['thought']}")
+    return done, again
+
+
+def test():
+    ask = lambda name, kind, what, **more: {"id": name, "from": "thought", "cause": name.rsplit("-", 1)[0], "action": {"kind": kind, "what": what, **more}}
+    start = lambda name: {"id": name, "status": "started"}
+    told = [(0, "thought/step", {"id": "s-1", "answers": {"seeing": "a red cup", "thought": "is it full"}}), (100, "act/request", ask("s-1-0", "body", "look_left")), (200, "act/progress", start("s-1-0")),
+            (300, "act/request", ask("s-1-1", "feel", "calm")), (400, "act/progress", start("s-1-1")), (500, "act/request", ask("s-2-0", "talk", "say hello")), (600, "act/request", {**ask("s-3-0", "body", "nod"), "from": "talk"}),
+            (700, "act/progress", start("s-3-0")), (60_000, "act/request", ask("s-4-0", "body", "look_left")), (60_100, "act/progress", {"id": "s-4-0", "status": "done"}), (90_000, "act/request", ask("s-5-fits-0", "run", "stretch-hint")),
+            (90_100, "act/progress", start("s-5-fits-0")), (95_000, "act/request", ask("s-6-0", "talk", "the time", answers="l-1")), (95_100, "act/progress", start("s-6-0")), (3_600_000, "act/progress", {"id": "x", "status": "failed"})]
+    with tempfile.TemporaryDirectory() as folder:
+        with open(os.path.join(folder, "bus.jsonl"), "w") as file:
+            file.write("\n".join(json.dumps({"t": topic, "at": at, "b": body}) for at, topic, body in told))
+        done, again = tell(list(rows(folder)), True)
+    assert [(one["kind"], one["what"]) for one in done] == [("body", "look_left"), ("body", "look_left"), ("a skill", "stretch-hint")] and again["body"] == 1 and done[0]["seeing"] == "a red cup", done
+    print("ok")
+
+
+if __name__ == "__main__":
+    given = argparse.ArgumentParser()
+    given.add_argument("--lines", action="store_true")
+    given.add_argument("--test", action="store_true")
+    given.add_argument("bus", nargs="*")
+    given = given.parse_args()
+    test() if given.test else tell([row for name in given.bus for row in rows(name)], given.lines)
