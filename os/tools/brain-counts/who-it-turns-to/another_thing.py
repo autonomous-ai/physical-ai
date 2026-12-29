@@ -26,6 +26,8 @@ so that alone isn't what is missing. Each turn with somebody there is one of:
 - *let go before the new name*: the head had left the thing already as the new name came
 - *something else between*: it attended to a person or to nothing, and then to the thing under a new name
 - *straight there*: neither. The new name lies elsewhere, or was found elsewhere
+Of the first two, who called the head back in between: `attention/focus`'s own reason (called, heard, speaking, facing, arrived), or nobody. A head that somebody called back and that then goes on looking is right; one that a
+call nobody made took away is that call's fault, and is mended there.
 Beside it: whether the turn ended where the thing lies (`SAME` degrees), or was for something else; and whether the new name is, word for word, one it had used.
   **Bar: if `let go while looked for` is more than half, nothing is built for this, and the night's hour says whether it went**
 """
@@ -75,8 +77,10 @@ def count(told, way, known):
     turns, seen, out = turns_of(told), collections.deque(), []
     began = [at for at, _ in turns]
     last = None                 # step, room, words, since when
-    let_go, between = False, False
+    let_go, between, called = False, False, None
     for at, what, facts in told:
+        if what.startswith("focus: "):
+            called = what[7:] if what[7:] != "nobody" else called
         if what == "let go":
             let_go = let_go or "while"
         elif what == "attends to thing":
@@ -96,14 +100,14 @@ def count(told, way, known):
                 n = bisect.bisect_left(began, at)
                 turned = n < len(turns) and began[n] - at <= 3000
                 kind = "the same thing" if near or alike(words, last[2]) else "back to one before" if back else "another"
-                out.append({"kind": kind, "turned": turned, "there": there, "looked": (at - last[3]) / 1000, "named": bool(words),
+                out.append({"kind": kind, "turned": turned, "there": there, "looked": (at - last[3]) / 1000, "named": bool(words), "called": called or "nobody",
                             "why": "something else between" if between else LET_GO[let_go],
                             "there it lies": turned and abs(turns[n][1] - room) <= ot.SAME, "word for word": bool(words) and (words == last[2] or any(words == had for _, _, had in seen))})
                 seen.append((at, last[1], last[2]))
             last = step, room, words, at
         else:
             last = step, room, last[2], last[3]
-        let_go = between = False
+        let_go, between, called = False, False, None
     return out
 
 
@@ -126,6 +130,9 @@ def show(out, hours):
         its = [one for one in among if one["why"] == why]
         of = collections.Counter(one["kind"] for one in its)
         print(f"| {why} | {len(its)} | {sum(one['there it lies'] for one in its)} | {sum(one['word for word'] for one in its)} | {of['the same thing']} | {of['back to one before']} | {of['another']} |")
+    print("\n| who called the head back in between | " + " | ".join((*LET_GO.values(), "something else between")) + " |\n|---|" + "---:|" * 4)
+    for who, _ in collections.Counter(one["called"] for one in among).most_common():
+        print(f"| {who} | " + " | ".join(str(sum(one["called"] == who and one["why"] == why for one in among)) for why in (*LET_GO.values(), "something else between")) + " |")
     gone = sum(one["why"] == LET_GO["while"] for one in among)
     print(f"\n- let go while looked for: {gone} of {len(among)} · more than half: " + ("too few to say" if len(among) < 10 else "yes, nothing is built" if gone * 2 > len(among) else "no"))
     print(f"- of these for the same thing, or back to one before: {known} of {len(among)} · more than half: " + ("too few to say" if len(among) < 10 else "yes" if known * 2 > len(among) else "no"))
@@ -157,8 +164,9 @@ def test():
     assert [one["why"] for one in out] == ["straight there"] * 5 and [one["there it lies"] for one in out] == [False, True, True, False, False], out
     went = count([look(0, "s-1", 20), (1 * s, "attends to thing", {}), (1 * s, "let go", {}), look(3, "s-2", 21), (3 * s, "turns", {"from": 0, "to": 20}), (4 * s, "let go", {}), (4 * s, "attends to nothing", {}), (9 * s, "attends to thing", {}),
                   look(10, "s-4", 21), look(12, "s-4", 21), look(13, "s-1", 21),
-                  (14 * s, "let go", {}), (15 * s, "attends to thing", {}), look(16, "s-2", 21)], 1, known)
+                  (14 * s, "focus: called", {}), (14 * s, "let go", {}), (15 * s, "attends to thing", {}), look(16, "s-2", 21)], 1, known)
     assert [one["why"] for one in went] == ["let go while the new name was looked for", "something else between", "straight there", "let go before the new name"], went
+    assert [one["called"] for one in went] == ["nobody"] * 3 + ["called"], went
     assert [one["word for word"] for one in went] == [False, False, True, True], went
     rows = [{"by": "stream", "what": "facts", "id": "s-1", "at_ms": 0, "words": {"world": {"people_in_view": 1}}}, {"by": "stream", "what": "answered", "id": "s-1", "at_ms": 5, "words": {"text": "seeing: a desk\nattending: thing, the small white box\nactions:"}},
             {"by": "stream", "what": "facts", "id": "s-2", "at_ms": 30_000, "words": {"world": {"people_in_view": 0}}}, {"by": "stream", "what": "answered", "id": "s-2", "at_ms": 5, "words": {"text": "attending: a person\nactions:"}}]
