@@ -1206,7 +1206,7 @@ that owns it:
 | `expression/rest_state` | `pai-expression` | Skills' routine manager |
 | `output/caps` | `pai-sound` (its volume), with `PAI_OUTPUT_CAPS=on` | `pai-light`'s ring, with `PAI_OUTPUT_CAPS=on`; `pai-mind`, which skill keeps the volume low and until when |
 | `policy/decisions` | `pai-act`, one for each request's turn ([act.md](act.md)) | the why tool, programs |
-| `body/joint_states` | the body ([body.md](body.md), "On the bus") | Expression, the eyes; recorded to measure how the lamp moves |
+| `body/joint_states` | the body ([body.md](body.md), "On the bus") | Expression, the eyes, the thinking (whether the camera's aim turns, 0.558); recorded to measure how the lamp moves |
 | `light/command` | `pai-light` ([light.md](light.md)), for every ask it takes from `pai-act`; `pai-bridge` for a developer's program only while `pai-act` is away | `pai-light` ([light.md](light.md)); the voice's ring worker while `pai-light` says nothing |
 | `light/state` | the voice's ring worker ([ring-choreography.md](ring-choreography.md), "The lamp's own light") | the actions program; `pai-cloud`; `pai-act` (what a `dim` goes down from); `pai-world` (the person's light kept from before a start, `self.light`) |
 | `name/heard` | `pai-name` (something like the lamp's name heard in `mic*/audio`, with how sure it is, from its first sign on, contract 0.342) | `pai-mind`, `pai-world`, `pai-hear` (the lamp was called in a line that was open already, 0.331), `pai-control`, the voice until it goes, and skills whose `skill.toml` names it (none shipped) |
