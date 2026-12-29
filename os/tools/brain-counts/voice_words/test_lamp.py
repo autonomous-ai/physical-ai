@@ -1,4 +1,6 @@
 """Local fixtures only. No lamp addresses or sound output."""
+import base64
+import gzip
 import json
 import sys
 from contextlib import redirect_stdout
@@ -10,7 +12,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lamp_list import cases
-from lamp_score import inspect, report
+from lamp_score import inspect, report, recover_playback
 from lamp_run import FIELDS, main, play_case
 
 
@@ -79,6 +81,44 @@ class Counts(unittest.TestCase):
             with self.assertRaises(ValueError):
                 report(folder)
 
+    def test_recorded_playback_requires_same_unique_start(self):
+        start = dict(example()["events"]["act/progress"][0], kind="speech", what="say", status="started")
+        samples = example()["events"]["speaker/played"]
+        with TemporaryDirectory() as tmp, redirect_stdout(StringIO()) as out:
+            folder = Path(tmp)
+            (folder / "run.json").write_text(json.dumps(dict(block="core", lamp="fixture", build="fake")))
+            row = example()
+            row["events"]["speaker/played"] = []
+            log = folder / "plays.jsonl"
+            original = json.dumps(row) + "\n"
+            log.write_text(original)
+            (folder / "review.tsv").write_text("01\tphonon\t0\tno\n")
+            self.assertEqual(report(folder)["all"]["clean"], 0)
+            bus = folder / "bus.jsonl"
+            for starts, played, clean in (
+                ([start], samples, 1), ([], samples, 0), ([start, start], samples, 0),
+                ([dict(start, at_us=1234)], samples, 0), ([dict(start, took_ms=1)], samples, 0),
+                ([dict(start, id="other")], samples, 0), ([start], samples[:-1], 0),
+                ([start], samples + [dict(samples[0], of="other")], 0),
+            ):
+                records = [{"t": "act/progress", "b": b} for b in starts]
+                records.extend({"t": "speaker/played", "b": b} for b in played)
+                bus.write_text("".join(json.dumps(r) + "\n" for r in records))
+                self.assertEqual(report(folder, bus)["all"]["clean"], clean)
+            raw = folder / "bus.jsonl.gz"
+            with gzip.open(raw, "wt") as file:
+                for topic, b in [("act/progress", start), *(("speaker/played", b) for b in samples)]:
+                    payload = base64.b64encode(json.dumps(b).encode()).decode()
+                    print(json.dumps({"header": {"topic": topic}, "payload_b64": payload}), file=file)
+            self.assertEqual(report(folder, raw)["all"]["clean"], 1)
+            recover_playback([row, row], raw)
+            self.assertEqual(row["events"]["speaker/played"], [])
+            row["events"]["speaker/played"] = samples[:1]
+            recover_playback([row], raw)
+            self.assertEqual(row["events"]["speaker/played"], samples[:1])
+            self.assertEqual(log.read_text(), original)
+            self.assertNotIn("trial", out.getvalue())
+
     def test_each_block_asks_once_per_target(self):
         with TemporaryDirectory() as tmp, patch("pai.connect") as connect, patch("lamp_run.time.sleep"), \
                 redirect_stdout(StringIO()):
@@ -95,8 +135,9 @@ class Counts(unittest.TestCase):
                 row = example()["events"]
                 callbacks["act/progress"](dict(row["act/progress"][0], kind="speech",
                                                status="started", what="say"))
-                for part in row["speaker/played"]:
-                    callbacks["speaker/played"](part)
+                if len(sent) != 1 or block != "more":
+                    for part in row["speaker/played"]:
+                        callbacks["speaker/played"](part)
                 return {"outcome": "spoken"}
 
             robot.subscribe.side_effect = subscribe
@@ -105,7 +146,7 @@ class Counts(unittest.TestCase):
                 sent = []
                 folder = Path(tmp) / block
                 with patch.object(sys, "argv", ["lamp_run.py", "fixture", str(folder), "--block",
-                                                 block, "--build", "fake", "--lamp", "fixture"]):
+                                                 block, "--build", "fake", "--lamp", "fixture", "--bus-recording"]):
                     main()
                 self.assertEqual(sent, [c["text"] for c in cases(block)])
                 self.assertEqual(report(folder)["all"]["clean"], 0)
@@ -113,7 +154,27 @@ class Counts(unittest.TestCase):
                     f"{c['id']}\tphonon\t0\tno\n" for c in cases(block)))
                 counts = report(folder)
                 self.assertEqual([counts[k]["clean"] for k in
-                                  ("short", "long", "names/numbers", "other-words")], [10, 10, 20, 10])
+                                  ("short", "long", "names/numbers", "other-words")],
+                                 [10 if block == "core" else 9, 10, 20, 10])
+
+    def test_sdk_without_playback_topic(self):
+        import pai
+        from pai.testing import FakeBridge
+        bridge = FakeBridge(fast=True)
+        self.addCleanup(bridge.close)
+        bridge.add_topic("act/progress")
+
+        def answer(msg):
+            bridge.emit("act/progress", dict(kind="speech", status="started", what="say",
+                                             id="trial", at_us=1000000, took_ms=340))
+            return {"outcome": "spoken"}
+
+        bridge.add_service("voice/say", answer)
+        with pai.connect(f"127.0.0.1:{bridge.port}") as robot:
+            row = play_case(robot, cases("core")[0], recording=True)
+        self.assertEqual(len(row["events"]["act/progress"]), 1)
+        self.assertEqual(row["events"]["speaker/played"], [])
+        self.assertIn("no-samples", inspect(row)[1])
 
     def test_sdk_round_trip(self):
         import pai

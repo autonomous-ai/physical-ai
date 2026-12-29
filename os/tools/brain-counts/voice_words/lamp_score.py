@@ -1,6 +1,8 @@
 """Score one D22 block. No transcript, audio or bus identifiers in the report."""
 from collections import Counter, defaultdict
 import argparse
+import base64
+import gzip
 import json
 from pathlib import Path
 
@@ -78,7 +80,50 @@ def read_reviews(path):
     return reviews
 
 
-def report(folder):
+def recover_playback(rows, path):
+    """Use the same run's bus file for empty playback only. Never match by order or wall time."""
+    starts = defaultdict(list)
+    blocks = defaultdict(list)
+    seen = Counter(a["id"] for row in rows for a in row["events"]["act/progress"])
+    wanted = {a["id"] for row in rows if not row["events"]["speaker/played"]
+              for a in row["events"]["act/progress"] if seen[a["id"]] == 1}
+    if not wanted:
+        return
+    spans = []
+    with (gzip.open if path.suffix == ".gz" else open)(path, "rt", encoding="utf-8") as source:
+        for line in source:
+            record = json.loads(line)
+            topic = record["header"]["topic"] if "header" in record else record["t"]
+            if topic not in ("act/progress", "speaker/played"):
+                continue
+            body = (json.loads(base64.b64decode(record["payload_b64"], validate=True))
+                    if "header" in record else record["b"])
+            if topic == "act/progress":
+                if (body.get("id") in wanted and body.get("status") == "started" and
+                        body.get("kind") == "speech" and body.get("what") == "say"):
+                    starts[body["id"]].append({k: body[k] for k in ("id", "at_us", "took_ms")})
+            else:
+                if body["to"] > body["from"]:
+                    spans.append((body.get("of"), body["start_us"], body["end_us"]))
+                if body.get("of") in wanted:
+                    blocks[body["of"]].append(body)
+    for row in rows:
+        events = row["events"]
+        acts = events["act/progress"]
+        if len(acts) != 1 or events["speaker/played"]:
+            continue
+        key = acts[0]["id"]
+        if starts[key] != acts or not blocks[key]:
+            continue
+        begin = acts[0]["at_us"]
+        end = max(b["end_us"] for b in blocks[key])
+        if any(other != key and a < end and b > begin for other, a, b in spans):
+            continue
+        events["speaker/played"] = blocks[key]
+        print(row["id"], "playback from bus record")
+
+
+def report(folder, bus=None):
     meta = json.loads((folder / "run.json").read_text())
     if meta["block"] not in ("core", "more"):
         raise ValueError("Unknown block")
@@ -86,6 +131,8 @@ def report(folder):
     rows = [json.loads(line) for line in (folder / "plays.jsonl").read_text().splitlines()]
     if [r["id"] for r in rows] != [c["id"] for c in plan[:len(rows)]]:
         raise ValueError("Wrong block, duplicate, out of order or missing id")
+    if bus is not None:
+        recover_playback(rows, bus)
     reviews = read_reviews(folder / "review.tsv")
     if reviews.keys() - {r["id"] for r in rows}:
         raise ValueError("A review has no corresponding play")
@@ -131,4 +178,6 @@ def report(folder):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("folder", type=Path)
-    report(p.parse_args().folder)
+    p.add_argument("--bus", type=Path, help="same run's bus JSONL or JSONL.gz for missing playback")
+    args = p.parse_args()
+    report(args.folder, args.bus)

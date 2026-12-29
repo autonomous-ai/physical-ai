@@ -14,7 +14,7 @@ FIELDS = {
 }
 
 
-def play_case(robot, case):
+def play_case(robot, case, *, recording=False):
     events = {topic: [] for topic in FIELDS}
     row = {"id": case["id"], "events": events}
 
@@ -26,8 +26,10 @@ def play_case(robot, case):
 
     with ExitStack() as stack:
         for topic in FIELDS:
+            # The SDK can attach later if the playback topic hasn't appeared yet.
+            timeout = None if recording and topic == "speaker/played" else 5
             subscription = robot.subscribe(topic, lambda msg, key=topic: receive(key, msg),
-                                           timeout=5, queue_size=2048)
+                                           timeout=timeout, queue_size=2048)
             stack.callback(subscription.close)
         row["line_ns"] = time.time_ns()
         answer = robot.say(case["text"], retries=0, timeout=35)
@@ -46,6 +48,8 @@ def main():
     p.add_argument("--build", required=True)
     p.add_argument("--lamp", required=True, help="test lamp label, never an address")
     p.add_argument("--minutes", type=int, choices=range(1, 26), default=12)
+    p.add_argument("--bus-recording", action="store_true",
+                   help="continue without playback only with a separate bus recorder running")
     args = p.parse_args()
     args.folder.mkdir(mode=0o700, parents=True, exist_ok=False)
     meta = {"block": args.block, "lamp": args.lamp, "build": args.build}
@@ -60,13 +64,15 @@ def main():
                 print("Time reserved for restoring the voice. Remaining lines unplayed.")
                 break
             print("begin", c["id"], flush=True)
-            row = play_case(robot, c)
+            row = play_case(robot, c, recording=args.bus_recording)
             print(json.dumps(row, separators=(",", ":")), file=log, flush=True)
             with (args.folder / "review.tsv").open("a") as review:
                 print(c["id"], "?", "?", "?", sep="\t", file=review)
             print("end", c["id"], row["line"], len(row["events"]["speaker/played"]), flush=True)
             if not row["events"]["speaker/played"]:
-                raise SystemExit("Missing playback. Check capture before continuing.")
+                if not args.bus_recording or len(row["events"]["act/progress"]) != 1:
+                    raise SystemExit("Missing playback. Check capture before continuing.")
+                print("Playback missing. Use lamp_score.py --bus with this run’s record.", flush=True)
             time.sleep(1)
 
 

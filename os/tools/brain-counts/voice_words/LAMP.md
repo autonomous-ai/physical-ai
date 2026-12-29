@@ -18,11 +18,13 @@ python3 -B test_lamp.py
 
 ## Run
 
-Set LAMP to the test address, LABEL to its nonprivate label, BUILD to the actual build SHA, and OUT to a fresh private output directory. Keep the normal bus recorder running. No need for the private `voice/saying` topic.
+Set LAMP to the test address, LABEL to its nonprivate label, BUILD to the actual build SHA, and OUT to a fresh private output directory. First confirm that the separate bus recorder is running and collecting both `act/progress` and `speaker/played`. No need for the private `voice/saying` topic.
 
 ```sh
-python3 -B lamp_run.py "$LAMP" "$OUT" --lamp "$LABEL" --build "$BUILD" --block core --minutes 12
+python3 -B lamp_run.py "$LAMP" "$OUT" --lamp "$LABEL" --build "$BUILD" --block core --minutes 12 --bus-recording
 ```
+
+With `--bus-recording`, if the Mac misses playback, the runner keeps going when it has exactly one speech start. Without that flag it halts on missing playback. Never repeat a prompt to fill a gap.
 
 For the optional second block use a new folder and `--block more`. The runner stops starting new cases before the budget runs out. Stop it sooner if another person or lamp joins. Do not run two copies. Restore the prior setting and verify it before releasing the lamp.
 
@@ -42,6 +44,14 @@ Fill the four tab-separated columns already in `review.tsv`. Leave uncertain evi
 ```sh
 python3 -B lamp_score.py "$OUT"
 ```
+
+If the Mac missed playback, set BUS to the same run's local bus JSONL or JSONL.gz file. It can contain either `t` and `b` or the recorder's `header` and `payload_b64`.
+
+```sh
+python3 -B lamp_score.py "$OUT" --bus "$BUS"
+```
+
+Only an empty playback trace can be filled. The speech start must match exactly once by ID, start time and request duration. Overlap with other playback prevents recovery. The scorer marks each recovered row and leaves the original files alone. A partial trace still needs inspection. Keep records on the recording Mac.
 
 A clean case requires verified Phonon, first sound within 1,000 ms, a whole line with continuous sample numbers and no audible gap and zero word errors. An unverified case cannot pass. The word count also shows the earlier one-in-200 bar, using space-separated source words and keeping the English subset separate. A missing review never becomes a zero-error line.
 
