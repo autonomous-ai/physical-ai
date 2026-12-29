@@ -81,7 +81,8 @@ pub(crate) struct AskedFor {
     /// as the look began, that takes it back lets it go ([`Mind::ended_by_them`]), as it would have that answer's acts.
     turn: Option<u64>,
     /// A line that was under way as the look began has come in, with words: it stands in this one's place.
-    over: bool,
+    /// One mark for every copy: the turn that tells it may be written already.
+    over: Arc<std::sync::atomic::AtomicBool>,
     /// Asked in a care turn: its words are kept nowhere.
     pub(crate) care: bool,
     /// Each look before, and what the person was told of it.
@@ -355,7 +356,7 @@ impl Mind {
             said_us: line.said_us(),
             person,
             turn: Some(turn),
-            over: false,
+            over: Arc::default(),
             care: line.care,
             before: Vec::new(),
             written: Written::default(),
@@ -488,7 +489,7 @@ impl Mind {
                     said_us: look.since_us,
                     person: heard["person"].as_str().map(str::to_owned),
                     turn: None,
-                    over: false,
+                    over: Arc::default(),
                     care: heard["care"] == true,
                     before: Vec::new(),
                     written: Written::default(),
@@ -702,7 +703,9 @@ impl Mind {
         if let Ok(mut looked) = self.looked.lock() {
             for one in looked.iter_mut() {
                 let before = one.asked.turn.is_some_and(|asked| asked < turn);
-                one.asked.over |= before && start_us < one.asked.looks_us;
+                if before && start_us < one.asked.looks_us {
+                    one.asked.over.store(true, Ordering::SeqCst);
+                }
             }
         }
     }
@@ -711,7 +714,7 @@ impl Mind {
     /// way as the look began ([`Mind::looks_in_place_of`]): the acts of its answer waited on that line, and a look no longer does. One begun
     /// later takes back no look: a later question with "no" or "not" in it is no stop of what is looked up.
     fn ended_by_them(&self, asked: &AskedFor) -> bool {
-        asked.over
+        asked.over.load(Ordering::SeqCst)
             || self.senses.stopped_us() > asked.said_us
             || self.senses.shut_us() > asked.began_us
             || self.senses.forgot_us() > asked.began_us
@@ -2859,6 +2862,28 @@ mod tests {
             let asked = mind.looked.lock().unwrap()[0].asked.clone();
             assert!(mind.ended_by_them(&asked), "{words}, {later:?}");
         }
+    }
+
+    /// The model is still writing the find's turn, and wants another look, as the line that was under way comes in: no other look goes out.
+    #[tokio::test]
+    async fn no_other_look_goes_out_for_one_they_went_on_from() {
+        let (_room, _web, mind, _) = lamp(vec![looks(), Turn::says(&["One moment."])]);
+        asked(&mind).await;
+        // As `found_wording` hands it to the turn that is written.
+        let look = mind.looked.lock().unwrap()[0].asked.clone();
+        mind.supersede(look.looks_us - 1, false);
+        mind.tell_found();
+        assert!(mind.looked.lock().unwrap().is_empty(), "let go");
+        let again = Call {
+            id: "c-9".into(),
+            name: search::NAME.into(),
+            args: json!({"query": "rain in Hue tomorrow"}),
+        };
+        mind.look_again(&["x".to_owned()], Some(look), &[again], "");
+        assert!(
+            mind.looked.lock().unwrap().is_empty(),
+            "another look went out"
+        );
     }
 
     /// A line begun after the look, whose words would take back an answer ("what time is it, no rush"), doesn't let it
