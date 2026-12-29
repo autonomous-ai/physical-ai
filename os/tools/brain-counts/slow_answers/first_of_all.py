@@ -14,6 +14,12 @@ A line counts once it is known for good that it was for the lamp. From its last 
 Beside it: how often each was first, and the same with the words alone, which is what row 2 counts.
 
 **Bar: 9 of 10 within two seconds, not shown under 30 lines.** Lines with nothing at all in 15 s count as missed: whoever waits, waits.
+**Where the seconds go** (added after the first run, 29 Dec: 8 of 31 within two seconds, the first move after 3.4 s in the middle): for each line whose first move or light the thinking asked for, in the order they lie in
+- *heard*: from its last sound until the line is over and read (`hearing/line`, final)
+- *waits*: until the thought that moved was begun. A thought under way isn't cut, so the next one waits for it
+- *thinks*: until it asked for the move. That is what acting first is for (`baf1eca0fd`)
+- *begins*: until the body or the ring began
+Set before that run: the longest in the middle is where the next mend goes. If it is *waits*, then a thought that nobody waits for holds up one that somebody does.
 It prints counts and seconds: no word, name, place, line id or time of day."""
 import argparse
 import collections
@@ -31,7 +37,8 @@ import slow as S
 WITHIN, LONGEST = 2_000, 15_000
 ANEW = 30_000        # ms: no message is told this much later than it was stamped, and no lamp is up again so soon
 ASKED_BY = ("thought", "talk")
-S.WANTED += ("act/request",)
+S.WANTED += ("act/request", "thought/step")
+PARTS = ("heard", "waits", "thinks", "begins")
 
 
 def boots(told):
@@ -63,10 +70,10 @@ def of_one_boot(told):
         some = sorted(clock for _, clock in clocks[max(0, here - 10):here + 10])
         return (us + some[len(some) // 2]) / 1000
 
-    lines, asked_by, begun = {}, {}, []
+    lines, asked_by, begun, asked, steps = {}, {}, [], {}, {}
     for at, topic, body in told:
         if topic == "hearing/line" and body.get("final"):
-            line = lines.setdefault(body["line"], {"end": None, "for_it": False})
+            line = lines.setdefault(body["line"], {"end": None, "for_it": False, "over": at})
             if line["end"] is None and body.get("sound") and body.get("opened", "person") != "typed" and clocks:
                 line["end"] = wall(body["start_us"] + body["sound"]["for_ms"] * 1000, at)
         elif topic == "call/verdict" and body.get("settled") and body.get("line") in lines:
@@ -74,24 +81,34 @@ def of_one_boot(told):
             line["for_it"] = line["for_it"] or bool((body.get("called") or {}).get("open"))
         elif topic == "act/request" and body.get("id"):
             asked_by[body["id"]] = body.get("from")
+            asked[body["id"]] = at, body.get("cause")
+        elif topic == "thought/step" and body.get("at_us"):
+            steps[body["id"]] = wall(body["at_us"], at)
         elif topic == "act/progress" and body.get("status") == "started" and body.get("kind") in ("speech", "move", "light"):
             who = body.get("from") or asked_by.get(body.get("id"))
             if body["kind"] == "speech" or who in ASKED_BY:
-                begun.append((wall(body["at_us"], at) if body.get("at_us") else at, body["kind"]))
-    begun.sort()
+                begun.append((wall(body["at_us"], at) if body.get("at_us") else at, body["kind"], body.get("id")))
+    begun.sort(key=lambda one: one[:2])
     waits = sorted((line["end"], name) for name, line in lines.items() if line["end"] is not None and line["for_it"])
     out = []
-    for n, (end, _) in enumerate(waits):
+    for n, (end, name) in enumerate(waits):
         until = min([end + LONGEST] + [at for at, _ in waits[n + 1:n + 2]])
-        came = {kind: next((at - end for at, what in begun if what == kind and end < at <= until), None) for kind in ("speech", "move", "light")}
+        came = {kind: next((at - end for at, what, _ in begun if what == kind and end < at <= until), None) for kind in ("speech", "move", "light")}
         # Cut short by their next words before two seconds were over: nobody can say what it would have done.
         if until - end < WITHIN and not any(came.values()):
             continue
+        seen = next(((at, of) for at, what, of in begun if what != "speech" and end < at <= until and asked_by.get(of) == "thought"), None)
+        if seen and asked[seen[1]][1] in steps:
+            marks = [end, lines[name]["over"], steps[asked[seen[1]][1]], asked[seen[1]][0], seen[0]]
+            for k in range(1, len(marks)):
+                marks[k] = min(max(marks[k], marks[k - 1]), marks[-1])
+            came["parts"] = [b - a for a, b in zip(marks, marks[1:])]
         out.append(came)
     return out
 
 
-def show(out):
+def show(whole):
+    out = [{kind: one[kind] for kind in ("speech", "move", "light")} for one in whole]
     second = lambda ms: "–" if ms is None else f"{ms / 1000:.1f}"
     first = [min((ms for ms in one.values() if ms is not None), default=None) for one in out]
     print("| from the end of their words to | lines | came at all | in the middle, s | nine in ten, s | within 2 s |\n|---|---:|---:|---:|---:|---:|")
@@ -101,6 +118,11 @@ def show(out):
         print(f"| {name} | {len(of)} | {len(had)} | {second(S.middle(had) if had else None)} | {second(S.middle(had, 0.9) if had else None)} | {soon} ({100 * soon / max(len(of), 1):.0f} of 100) |")
     which = collections.Counter(min((ms, kind) for kind, ms in one.items() if ms is not None)[1] for one in out if any(ms is not None for ms in one.values()))
     print("\nfirst was: " + " · ".join(f"{kind} {n}" for kind, n in which.most_common()))
+    parts = [one["parts"] for one in whole if one.get("parts")]
+    if parts:
+        print(f"\n| of {len(parts)} lines whose first move or light the thinking asked for | " + " | ".join(PARTS) + " |\n|---|" + "---:|" * len(PARTS))
+        for name, of in (("in the middle, s", 0.5), ("nine in ten, s", 0.9)):
+            print(f"| {name} | " + " | ".join(second(S.middle(list(some), of)) for some in zip(*parts)) + " |")
     soon = sum(ms is not None and ms <= WITHIN for ms in first)
     verdict = "not shown, fewer than 30 lines" if len(out) < 30 else "held" if soon * 10 >= len(out) * 9 else "missed"
     print(f"\n**Bar, nine of ten within two seconds: {verdict}**")
@@ -116,7 +138,9 @@ def test():
         put(end + 300, "hearing/line", line=name, final=True, start_us=(end - 1500) * 1000, sound={"for_ms": 1500})
         put(end + 500, "call/verdict", line=name, settled=True, at_us=(end + 500) * 1000, called={"open": for_it})
         for k, (at, kind, who) in enumerate(begins):
-            put(end + at - 10, "act/request", id=f"a-{n}-{k}", **{"from": who})
+            put(end + at - 10, "act/request", id=f"a-{n}-{k}", cause=f"s-{n}", **{"from": who})
+            if who == "thought":
+                put(end + at + 5, "thought/step", id=f"s-{n}", at_us=(end + at - 200) * 1000)
             put(end + at + 20, "act/progress", id=f"a-{n}-{k}", kind=kind, status="started", at_us=(end + at) * 1000, took_ms=5)
 
     said(1, 10_000, [(-200, "move", "attention"), (900, "move", "thought"), (2_600, "speech", "talk")])
@@ -144,7 +168,8 @@ def test():
         with open(name, "w") as file:
             file.write("\n".join(json.dumps(one) for one in rows + [old]))
         assert firsts(list(S.rows(name))) == out, "a kept verdict told again is no new start"
-    first = [min((round(ms) for ms in one.values() if ms is not None), default=None) for one in out]
+    first = [min((round(ms) for kind, ms in one.items() if kind != "parts" and ms is not None), default=None) for one in out]
+    assert all(abs(ms - told) <= 40 for ms, told in zip(out[0]["parts"], (300, 400, 190, 10))) and "parts" not in out[1] and "parts" in out[3], out
     assert first == [900, 2_600, None, 1_500, 1_000], out
     assert show(out).startswith("not shown") and show(out[:1] * 30) == "held" and show(out[:1] * 26 + out[2:3] * 4) == "missed"
     print("ok")
