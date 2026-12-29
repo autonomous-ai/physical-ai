@@ -15294,16 +15294,35 @@ async fn the_rest_goes_on_behind_a_question_about_what_it_has_just_changed() {
 }
 
 /// Which of those from before they want, if any, is asked of the model that answers at once: whoever wants none doesn't wait
-/// for the one that thinks, which is asked nothing. What they want before the one they do want is asked there.
+/// for the one that thinks, which is asked nothing. What they want before the one they do want is asked of both: a "nothing" said at
+/// once is enough where the talk calls nothing at all. On any other word, and beside any call, the one that thinks decides.
 #[tokio::test]
 async fn nobody_who_wants_no_older_rest_waits_for_the_model_that_thinks() {
     let slow = Duration::from_secs(3);
-    for (older, said, asks) in [("none", "Sure.", 2), ("1", "Then a ship came.", 3)] {
+    let ship = "Then a ship came.";
+    let talk = || Turn::says(&["Sure."]);
+    let again = || Turn::says(&[]).calling(say_again::NAME, json!({}));
+    for (older, first, talk, said, waits, asks) in [
+        ("none", "nothing", talk(), "Sure.", false, (3, 2)),
+        ("1", "nothing", talk(), ship, false, (4, 3)),
+        ("1", "first", talk(), ship, true, (4, 3)),
+        ("1", "again", talk(), ship, true, (4, 3)),
+        ("1", "They", talk(), ship, true, (4, 3)),
+        ("1", "nothing", again(), ship, true, (4, 3)),
+        (
+            "1",
+            "nothing",
+            talk().ending(End::Failed),
+            ship,
+            true,
+            (4, 3),
+        ),
+    ] {
         let (mind, _, _, _) = acting(
             vec![
-                Turn::says(&["Once upon a time. ", "Then a ship came."]),
+                Turn::says(&["Once upon a time. ", ship]),
                 Turn::says(&["It's ten."]),
-                Turn::says(&["Sure."]),
+                talk,
             ],
             Stage::default(),
         );
@@ -15313,24 +15332,26 @@ async fn nobody_who_wants_no_older_rest_waits_for_the_model_that_thinks() {
             Turn::says(&["nothing"]).every(slow),
         ]);
         mind.thinks_first_with(thinks.clone());
-        // It never ends: its word is there before it writes the rest itself.
-        let answer = ["They talk of 7 ships.\n", older, "\nThen"];
+        // Neither ends: the word is there before it writes on.
+        let which = ["They talk of 7 ships.\n", older, "\nThen"];
+        let before = ["They listen.\n", first, "\nThen"];
         let at_once = Scripted::new(vec![
             Turn::says(&["They ask the time.\nyes"]),
             Turn::says(&["They ask the time.\nfirst"]),
-            Turn::says(&answer).ending(End::Hang),
+            Turn::says(&which).ending(End::Hang),
+            Turn::says(&before).ending(End::Hang),
         ]);
         mind.at_once_with(at_once.clone());
         hear(&mind, line("l-1", "tell me a story")).await;
         hear(&mind, over("l-2", "what time is it", "l-1", 14)).await;
         let began = std::time::Instant::now();
         let (_, came) = hear(&mind, line("l-3", "and tomorrow?")).await;
-        assert_eq!(came.concat().trim(), said, "{older}");
-        assert_eq!(began.elapsed() >= slow, older == "1", "{older}");
+        assert_eq!(came.concat().trim(), said, "{older} {first}");
+        assert_eq!(began.elapsed() >= slow, waits, "{older} {first}");
         assert_eq!(
             (at_once.asked().len(), thinks.asked().len()),
-            (3, asks),
-            "{older}"
+            asks,
+            "{older} {first}"
         );
     }
 }
