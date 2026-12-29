@@ -78,7 +78,7 @@ class Promised(unittest.TestCase):
         self.assertEqual([one["missing"] for one in kept], ["none", "set_reminder", "none", "none", "see", "no-answer"])
         for words in ("remind you", "secret", "Hi there"):
             self.assertNotIn(words, text)
-        self.assertEqual(P.USED["calls"], 6 + 3 + 1)
+        self.assertEqual(P.USED["calls"], 6 + 1 + 3 + 1, "the one it had no word for is asked twice")
 
     def test_what_the_record_writes_by_another_name_was_called(self):
         ask = P.ask
