@@ -60,27 +60,31 @@ def count(rows):
             elif body.get("status") in ("done", "stopped", "failed"):
                 one["ended"] = at
                 one["began"] = one["began"] or at - (body.get("took_ms") or 0)
+    def whole(key):
+        """The ask a move belongs to: its own, the one whose id it has with an ending, or the act its cause names. Itself, where there is none."""
+        part = key
+        while part:
+            if part in asks:
+                return part
+            part = part.rpartition("-")[0]
+        return moves[key]["cause"] if moves[key]["cause"] in asks else key
+
+    people = {whole(key) for key, one in moves.items() if one["person"]}
     thoughts = {cause for _, whose, cause in asks.values() if whose == "thought" and cause}
 
-    def owner(key):
-        """(when it was asked for, by whom, the cause) by its id, by the id it is a part of, or by the cause it names."""
-        whole = key
-        while whole:
-            if whole in asks:
-                return asks[whole]
-            whole = whole.rpartition("-")[0]
-        one = moves[key]
-        # What an act of the library's asks of a part has that act's id as its cause (`Playing::ask`): one act, told twice.
-        if one["cause"] in asks:
-            return asks[one["cause"]]
+    def owner(ask):
+        """(when it was asked for, by whom, the cause)"""
+        if ask in asks:
+            return asks[ask]
+        one = moves[ask]
         return None, "thought" if one["cause"] in thoughts else one["from"], one["cause"]
 
-    def mover(key, step, said_at):
-        if moves[key]["person"]:
+    def mover(ask, step, said_at):
+        if ask in people:
             return "an act a person asked for"
-        asked, whose, cause = owner(key)
+        asked, whose, cause = owner(ask)
         which = "" if whose != "thought" else ", of no known thought" if cause is None or said_at is None else ", of the one that named the thing" if cause == step else ", of another one" if asked is None else ", of an earlier one" if asked < said_at else ", of a later one"
-        return f"an act, {whose}{which}" if whose else f"an act, no owner found: {moves[key]['what'] or 'no name'}"
+        return f"an act, {whose}{which}" if whose else f"an act, no owner found: {moves[ask]['what'] or 'no name'}"
     times, turned, out = [at for at, _ in poses], 0, []
     began = sorted((one["began"], one["ended"], key) for key, one in moves.items() if one["began"])
     for (sent, new, step, said_at), after in zip(looks, [*(at for at, *_ in looks[1:]), float("inf")]):
@@ -103,12 +107,13 @@ def count(rows):
             continue
         # It begins to leave with the last reading at which it didn't turn.
         off = max((k for k in range(n, len(way)) if way[k][0] <= left and not seen.turning(way, k)), default=n)
-        near = [(b, key) for a, b, key in busy if a <= left and b >= stood]
-        active = {mover(key, step, said_at) for b, key in near if b >= way[off][0]}
+        near = [(b, whole(key)) for a, b, key in busy if a <= left and b >= stood]
+        # By the asks and not by their names: two acts of one kind are two (Arena, 30 Dec, 1:58).
+        active = [mover(ask, step, said_at) for ask in sorted({ask for b, ask in near if b >= way[off][0]})]
         k = bisect.bisect_right(focus, (left, "~")) - 1
         if any(stood <= at <= left for at in gone):
-            active.add("a face or a call: " + (focus[k][1] if k >= 0 else "not said"))
-        what = "over before it left: " + " + ".join(sorted({mover(key, step, said_at) for _, key in near})) if not active else "more than one at once: " * (len(active) > 1) + " + ".join(sorted(active))
+            active.append("a face or a call: " + (focus[k][1] if k >= 0 else "not said"))
+        what = "over before it left: " + " + ".join(sorted(mover(ask, step, said_at) for ask in {ask for _, ask in near})) if not active else "more than one at once: " * (len(active) > 1) + " + ".join(sorted(active))
         out.append((what, left - stood))
     return turned, out, hours
 
@@ -120,8 +125,8 @@ def show(turned, taken, hours):
     for what, times in kinds.most_common():
         long = sorted(ms for one, ms in taken if one == what)
         print(f"| {what} | {times} | {times / max(hours, 0.01):.1f} | {long[len(long) // 2] / 1000:.1f} s |")
-    most = kinds.most_common(1)
-    held = len(taken) >= 20 and most[0][1] * 2 >= len(taken) and not most[0][0].startswith(("more", "over"))
+    most = collections.Counter({what: times for what, times in kinds.items() if not what.startswith(("more", "over"))}).most_common(1)
+    held = len(taken) >= 20 and bool(most) and most[0][1] * 2 >= len(taken)
     several, over = (sum(times for what, times in kinds.items() if what.startswith(word)) for word in ("more", "over"))
     print(f"\n- more than one at once {several}, over before it left {over}, of {len(taken)}")
     print("\n- one kind has at least half: " + ("too few to say" if len(taken) < 20 else f"held, {most[0][0]}" if held else "**missed**"))
@@ -164,6 +169,12 @@ def test():
     short = [(9 * s, ASK, {"id": "z", "from": "thought", "cause": "s-2"}), (12_200, sp.ACT, {"id": "z", "kind": "move", "status": "started"}), (12_400, sp.ACT, {"id": "z", "kind": "move", "status": "done"})]
     assert of(*short, *act(12 * s, 11_500)) == [later] and of(*short) == ["over before it left: " + named]
     assert day()[:2] == (1, []) and day(*act(12 * s, 12_900), on=0.0)[:2] == (1, []), "it went on by itself, or it stayed"
+    # Arena's: two acts of one kind are two; whoever asked for the whole asked for its part; and the order of the rows decides nothing.
+    two = [row for key in "ab" for row in ((9 * s, ASK, {"id": key, "from": "thought", "cause": f"s-{key}"}), (12_900, sp.ACT, {"id": key, "kind": "move", "status": "started"}))]
+    assert of(*two) == both(later, later)
+    assert of(*[(at, topic, {**body, "asked_by": "x"} if topic == sp.ACT else body) for at, topic, body in whole], *part("act-77.1-0", cause="s-2-1")) == ["an act a person asked for"]
+    ten, twins = [(named, 1)] * 10, [("more than one at once: x + y", 1)] * 10
+    assert show(20, ten + twins, 1.0) and show(20, twins + ten, 1.0) and not show(20, twins + ten[1:] + [(later, 1)], 1.0)
     turned, taken, hours = day(*face)
     assert turned == 1 and 1_900 <= taken[0][1] <= 2_300, taken
     assert not show(turned, taken, hours) and show(20, taken * 20, hours)
