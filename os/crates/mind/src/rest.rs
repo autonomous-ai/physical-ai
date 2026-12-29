@@ -167,6 +167,8 @@ pub(crate) struct Asking {
     task: JoinHandle<Option<(Rest, Wants)>>,
     /// It is asked of older answers alone: none was cut just now, and none waits for what they say to the lamp's question.
     older_alone: bool,
+    /// When it was asked, at a pause in the line already, and whether of an answer cut just now: for the journal.
+    asked: (Instant, bool),
     /// Told once the talk's own answer is whole, and nothing in it is done for them: whether it calls nothing at all.
     nothing_done: Option<oneshot::Sender<bool>>,
 }
@@ -388,6 +390,22 @@ fn saying_first(question: &str) -> Option<String> {
     Some(format!("{question}{SAYS_FIRST}{words}"))
 }
 
+/// The journal's line of a word said at once, by what was asked. Of any but the words that were to be chosen from it says only that:
+/// what a model writes may be somebody's own.
+fn told_at_once(asked: &str, word: Option<&str>, began: Instant) {
+    let known = ["yes", "no", "again", "first", "nothing"];
+    let word = match word {
+        Some(word) => {
+            (known.into_iter().find(|one| word.eq_ignore_ascii_case(one))).unwrap_or("another word")
+        }
+        None => "no answer",
+    };
+    eprintln!(
+        "pai-mind: {asked}, said at once: {word}, after {} ms",
+        began.elapsed().as_millis()
+    );
+}
+
 /// What `words` want of `rest`, said at once: none of it, where the talk does nothing for them, or the rest alone, where it calls
 /// nothing at all ([`Asking::answered`]). Without all of that it never says so: the model that thinks decides.
 async fn said_at_once(
@@ -396,6 +414,7 @@ async fn said_at_once(
     rest: &Rest,
     words: &str,
 ) -> Option<Wants> {
+    let began = Instant::now();
     let said = async {
         let at_once = at_once?;
         let asked = |question| {
@@ -404,14 +423,32 @@ async fn said_at_once(
         };
         // Both are asked before one is waited for.
         let (wanted, first) = (asked(WANTED)?, asked(FIRST)?);
-        let wanted = wanted.await?;
+        let wanted = wanted.await;
+        told_at_once("whether they want the rest", wanted.as_deref(), began);
+        let wanted = wanted?;
+        // Which of the two came late, where the one that thinks was waited for all the same.
+        let talk_over = async {
+            let nothing_called = nothing_done.await.ok();
+            let how = match nothing_called {
+                Some(true) => "is whole and calls nothing",
+                Some(false) => "is whole and does nothing that lasts",
+                None => "does something for them or failed, so the model that thinks decides",
+            };
+            eprintln!(
+                "pai-mind: the talk beside that word {how}, after {} ms",
+                began.elapsed().as_millis()
+            );
+            nothing_called
+        };
         if wanted.eq_ignore_ascii_case("no") {
-            nothing_done.await.ok()?;
+            talk_over.await?;
             eprintln!("pai-mind: they want no rest, by the word said at once");
             return Some(None);
         }
-        let alone = wants(Some(&wanted), Some(&first.await?)) == Some(Wants::Rest);
-        if !alone || !nothing_done.await.ok()? {
+        let first = first.await;
+        told_at_once("what they want before it", first.as_deref(), began);
+        let alone = wants(Some(&wanted), Some(&first?)) == Some(Wants::Rest);
+        if !alone || !talk_over.await? {
             return None;
         }
         eprintln!("pai-mind: they want the rest and nothing else, by the words said at once");
@@ -515,6 +552,7 @@ impl Mind {
         let just = just.into_iter().next();
         let older_alone = just.is_none() && waiting.is_none();
         let (nothing_done, told) = oneshot::channel();
+        let asked = (Instant::now(), just.is_some());
         let task = tokio::spawn(wanted(
             (at_once, thinks),
             (just, told),
@@ -526,6 +564,7 @@ impl Mind {
             rests,
             words,
             task,
+            asked,
             older_alone,
             nothing_done: Some(nothing_done),
         })
@@ -571,6 +610,13 @@ impl Mind {
         let mut pieces = begun
             .take()
             .unwrap_or_else(|| (self.model).ask_telling(first.first.ask.clone(), first.by.taken()));
+        // Till then it was the person who still spoke, or nobody had judged the line: what comes after that is the wait of these questions.
+        if let (asked, true) = asking.asked {
+            eprintln!(
+                "pai-mind: the line is over and waits for whether they want the rest, after {} ms",
+                asked.elapsed().as_millis()
+            );
+        }
         let (mut came, turned) = (Vec::new(), self.turned.notified());
         let wanted = if self.newest.load(Ordering::SeqCst) != turn {
             None
