@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""The time told right before the line, and no more in the long first message: does a "yes" or a "warmer" still get done?
+
+    time_beside.py dry | time_beside.py      from its own folder; the talk's whole request, one call at a time: 156 calls
+
+On the lamp the right time stood some 33,000 characters ahead of the question and the lamp's own last answer 27, and it said that answer again (the PM's reading and
+Hearing's, 30 Dec, #13165). `third/the-time-beside-the-line` moves the time behind that answer. The requests are those of `when_it_said.py`; two ways:
+- `today`   the time by its numbers, "three ten", in the first message: `c5b9fdd87d`
+- `beside`  the same, in a message of its own right before the line, and the first message says that it stands there
+
+**It says nothing about copying:** our Qwen hardly does that (2 of 24). It's for the harm alone. The time once more at the end of the first message had cost 5 of 22 yeses and 4 of 8 of those right behind.
+
+Bars, set before any call: `beside` has `yes` and `right behind` at most one fewer than today, each; `once` 12 of 12; `again` no fewer than today less one; and the time is said
+unasked no oftener than today in the 36 that didn't ask for it. A miss: the piece isn't played like this. On our Qwen, not let think: a sign for building and no score. Every line is invented."""
+import collections
+import json
+import re
+import sys
+
+import every_skill as S
+import when_it_said as W
+
+WAYS = ("today", "beside")
+NOW = re.compile(r"It is (\d+):(\d\d) ([a-z ]+), (Sunday 27 December 2026)\. Said aloud: [a-z' -]+\.")
+READ = " Your clock read this as you were asked:"
+BESIDE = "Your clock was read as you were asked, and what it said stands right before their last line:"
+
+
+def by_numbers(hour, minute):
+    number = lambda n: next(word for word in ([W.NUMBERS[n]] if n < 20 else [ten + (f"-{W.NUMBERS[n - tens]}" if n > tens else "") for ten, tens in W.TENS.items() if tens <= n < tens + 10]))
+    return f"{number(hour)} o'clock" if not minute else f"{number(hour)} oh {number(minute)}" if minute < 10 else f"{number(hour)} {number(minute)}"
+
+
+def told(ask, way):
+    """`ask` as `when_it_said.py` has it today, with the time by its numbers, in its place or right before the line."""
+    system, *talk, line = ask
+    text = system["content"]
+    [found] = NOW.finditer(text)
+    hour, minute, part, date = found.groups()
+    now = f"{hour}:{minute} {part}, {date}. Said aloud: {by_numbers(int(hour), int(minute))} {part}."
+    text = text.replace('"Ten past twelve."', '"Twelve ten."')
+    if way == "today":
+        return [{**system, "content": text.replace(found[0], f"It is {now}")}, *talk, line]
+    assert text.count(found[0] + READ) == 1, "the time paragraph is another one"
+    text = text.replace(found[0] + READ, BESIDE)
+    return [{**system, "content": text}, *talk, {"role": "user", "content": f"(Your clock, read as they said this: it is {now})"}, line]
+
+
+def verdict(count):
+    """`count[way, kind]` is [right, asked]."""
+    kinds = {**W.ORDER, "time said unasked": 36}
+    table = ["| right | asked | today | beside |", "|---|---:|---:|---:|"]
+    table += [f"| {kind} | {of} | " + " | ".join(f"{count[way, kind][0]}" + ("" if count[way, kind][1] == of else f" of {count[way, kind][1]}") for way in WAYS) + " |" for kind, of in kinds.items()]
+    if any(count[way, kind][1] < of for way in WAYS for kind, of in kinds.items() if kind != "left"):
+        return table + ["NO VERDICT: calls are missing"]
+    fewer = lambda kind: count["today", kind][0] - count["beside", kind][0]
+    held = all(fewer(kind) <= 1 for kind in ("yes", "right behind", "again")) and count["beside", "once"][0] == 12 and count["beside", "time said unasked"][0] <= count["today", "time said unasked"][0]
+    return table + [f"beside: {'HELD' if held else 'MISSED'}"]
+
+
+def test(first, each):
+    assert collections.Counter(kind for kind, *_ in each) == W.ORDER
+    assert [by_numbers(*at) for at in ((3, 0), (3, 5), (3, 10), (4, 50), (5, 32), (12, 45))] == ["three o'clock", "three oh five", "three ten", "four fifty", "five thirty-two", "twelve forty-five"]
+    for _, _, _, ask in each:
+        was = ask("today")
+        today, beside = (told(was, way) for way in WAYS)
+        assert today[1:] == was[1:] and beside[1:-2] == was[1:-1] and beside[-1] == was[-1], "only the time is moved"
+        assert not NOW.search(beside[0]["content"]) and len(NOW.findall(today[0]["content"])) == 1 and "it is " in beside[-2]["content"]
+    good = {(way, kind): [of, of] for way in WAYS for kind, of in W.ORDER.items()} | {(way, "time said unasked"): [0, 36] for way in WAYS}
+    ends = lambda **other: verdict({**good, **{("beside", key.replace("_", " ")): value for key, value in other.items()}})[-1]
+    assert ends() == "beside: HELD" == ends(yes=[23, 24]) and ends(yes=[20, 23]).startswith("NO VERDICT")
+    for bad in ({"yes": [22, 24]}, {"right_behind": [10, 12]}, {"once": [11, 12]}, {"again": [22, 24]}, {"time_said_unasked": [1, 36]}):
+        assert ends(**bad) == "beside: MISSED", bad
+
+
+def main():
+    first = S.kept()["first"]
+    each = list(W.jobs(first))
+    test(first, each)
+    if sys.argv[1:] == ["dry"]:
+        for at in (1, 36, 60):
+            print(f"--- {each[at][0]}", *(json.dumps(one, ensure_ascii=False) for one in told(each[at][3]("today"), "beside")[1:]), sep="\n")
+        return print(len(each) * len(WAYS), "calls")
+    lane, count = S.Lane(), collections.defaultdict(lambda: [0, 0])
+    for kind, note, wanted, ask in each:
+        for way in WAYS:
+            answer = lane.ask(told(ask("today"), way), first["tools"])
+            if answer is None:
+                continue
+            said, calls = answer[0] or "", answer[1]
+            good = W.right(kind, wanted, said, calls)
+            count[way, kind][0] += good
+            count[way, kind][1] += 1
+            unasked = kind in ("yes", "right behind") and W.time_in(said) is not None
+            if kind in ("yes", "right behind"):
+                count[way, "time said unasked"][0] += unasked
+                count[way, "time said unasked"][1] += 1
+            if not good or unasked:
+                print(json.dumps({"kind": kind, "way": way, "note": note, "wanted": wanted, "said": said[:200], "calls": calls}, ensure_ascii=False), flush=True)
+    print("\n" + "\n".join(verdict(count)))
+    print("not let think;", dict(lane.used))
+
+
+if __name__ == "__main__":
+    main()
