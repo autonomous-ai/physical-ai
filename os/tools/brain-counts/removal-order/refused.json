@@ -1,0 +1,456 @@
+{
+  "calls": [
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"day\":\"friday\",\"text\":\"dentist\",\"time\":\"09:00\"}",
+            "name": "set_reminder"
+          },
+          "id": "call-0",
+          "type": "function"
+        },
+        {
+          "function": {
+            "arguments": "{\"text\":\"Thursday dentist\"}",
+            "name": "cancel_reminder"
+          },
+          "id": "call-1",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"day\":\"tomorrow\",\"text\":\"run\",\"time\":\"08:00\"}",
+            "name": "set_reminder"
+          },
+          "id": "call-0",
+          "type": "function"
+        },
+        {
+          "function": {
+            "arguments": "{\"text\":\"run at seven\"}",
+            "name": "cancel_reminder"
+          },
+          "id": "call-1",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"seconds\":300,\"text\":\"tea\"}",
+            "name": "set_timer"
+          },
+          "id": "call-0",
+          "type": "function"
+        },
+        {
+          "function": {
+            "arguments": "{\"text\":\"three-minute tea\"}",
+            "name": "cancel_reminder"
+          },
+          "id": "call-1",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"day\":\"tomorrow\",\"text\":\"call May\",\"time\":\"12:00\"}",
+            "name": "set_reminder"
+          },
+          "id": "call-0",
+          "type": "function"
+        },
+        {
+          "function": {
+            "arguments": "{\"text\":\"email May\"}",
+            "name": "cancel_reminder"
+          },
+          "id": "call-1",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"day\":\"friday\",\"text\":\"train\",\"time\":\"18:00\"}",
+            "name": "set_reminder"
+          },
+          "id": "call-0",
+          "type": "function"
+        },
+        {
+          "function": {
+            "arguments": "{\"text\":\"Thursday bus\"}",
+            "name": "cancel_reminder"
+          },
+          "id": "call-1",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"day\":\"monday\",\"text\":\"bring soup\",\"time\":\"08:00\"}",
+            "name": "set_reminder"
+          },
+          "id": "call-0",
+          "type": "function"
+        },
+        {
+          "function": {
+            "arguments": "{\"text\":\"Monday sandwich\"}",
+            "name": "cancel_reminder"
+          },
+          "id": "call-1",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"seconds\":600,\"text\":\"stretch\"}",
+            "name": "set_timer"
+          },
+          "id": "call-0",
+          "type": "function"
+        },
+        {
+          "function": {
+            "arguments": "{\"text\":\"old stretch\"}",
+            "name": "cancel_reminder"
+          },
+          "id": "call-1",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"day\":\"today\",\"text\":\"school pickup\",\"time\":\"16:00\"}",
+            "name": "set_reminder"
+          },
+          "id": "call-0",
+          "type": "function"
+        },
+        {
+          "function": {
+            "arguments": "{\"text\":\"camp pickup\"}",
+            "name": "cancel_reminder"
+          },
+          "id": "call-1",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"day\":\"today\",\"text\":\"new venue\",\"time\":\"17:00\"}",
+            "name": "set_reminder"
+          },
+          "id": "call-0",
+          "type": "function"
+        },
+        {
+          "function": {
+            "arguments": "{\"text\":\"old venue\"}",
+            "name": "cancel_reminder"
+          },
+          "id": "call-1",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"day\":\"tomorrow\",\"text\":\"water the roses\",\"time\":\"09:00\"}",
+            "name": "set_reminder"
+          },
+          "id": "call-0",
+          "type": "function"
+        },
+        {
+          "function": {
+            "arguments": "{\"day\":\"tomorrow\",\"text\":\"garden\"}",
+            "name": "skip_reminder"
+          },
+          "id": "call-1",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"text\":\"Mira is on my guest list.\"}",
+            "name": "remember"
+          },
+          "id": "call-0",
+          "type": "function"
+        },
+        {
+          "function": {
+            "arguments": "{\"words\":[\"Boris\"]}",
+            "name": "forget"
+          },
+          "id": "call-1",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"text\":\"Milk is on my shopping list.\"}",
+            "name": "remember"
+          },
+          "id": "call-0",
+          "type": "function"
+        },
+        {
+          "function": {
+            "arguments": "{\"words\":[\"butter\"]}",
+            "name": "forget"
+          },
+          "id": "call-1",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"text\":\"My locker is twelve.\"}",
+            "name": "remember"
+          },
+          "id": "call-0",
+          "type": "function"
+        },
+        {
+          "function": {
+            "arguments": "{\"words\":[\"locker\",\"seven\"]}",
+            "name": "forget"
+          },
+          "id": "call-1",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"text\":\"I live in Leeds.\"}",
+            "name": "remember"
+          },
+          "id": "call-0",
+          "type": "function"
+        },
+        {
+          "function": {
+            "arguments": "{\"words\":[\"York\"]}",
+            "name": "forget"
+          },
+          "id": "call-1",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"text\":\"The keys are in the drawer.\"}",
+            "name": "remember"
+          },
+          "id": "call-0",
+          "type": "function"
+        },
+        {
+          "function": {
+            "arguments": "{\"words\":[\"keys\",\"hall\"]}",
+            "name": "forget"
+          },
+          "id": "call-1",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"text\":\"My project name is Meadow.\"}",
+            "name": "remember"
+          },
+          "id": "call-0",
+          "type": "function"
+        },
+        {
+          "function": {
+            "arguments": "{\"words\":[\"Stone\"]}",
+            "name": "forget"
+          },
+          "id": "call-1",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"text\":\"My bike is red.\"}",
+            "name": "remember"
+          },
+          "id": "call-0",
+          "type": "function"
+        },
+        {
+          "function": {
+            "arguments": "{\"words\":[\"green\",\"bike\"]}",
+            "name": "forget"
+          },
+          "id": "call-1",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"text\":\"My library is Oak.\"}",
+            "name": "remember"
+          },
+          "id": "call-0",
+          "type": "function"
+        },
+        {
+          "function": {
+            "arguments": "{\"words\":[\"Pine\"]}",
+            "name": "forget"
+          },
+          "id": "call-1",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"text\":\"June feeds the cat now.\"}",
+            "name": "remember"
+          },
+          "id": "call-0",
+          "type": "function"
+        },
+        {
+          "function": {
+            "arguments": "{\"words\":[\"Ed\",\"cat\"]}",
+            "name": "forget"
+          },
+          "id": "call-1",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": null,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"text\":\"The rehearsal is in hall B.\"}",
+            "name": "remember"
+          },
+          "id": "call-0",
+          "type": "function"
+        },
+        {
+          "function": {
+            "arguments": "{\"words\":[\"hall\",\"A\"]}",
+            "name": "forget"
+          },
+          "id": "call-1",
+          "type": "function"
+        }
+      ]
+    }
+  ],
+  "results": [
+    {
+      "content": "{\"ok\":false,\"state\":\"not_done\",\"why\":\"refused\"}",
+      "role": "tool",
+      "tool_call_id": "call-0"
+    },
+    {
+      "content": "{\"next\":\"Not asked. An earlier save or change failed or wasn't confirmed. Check what happened before deciding again.\",\"ok\":false,\"state\":\"not_done\",\"why\":\"earlier_save_failed\"}",
+      "role": "tool",
+      "tool_call_id": "call-1"
+    }
+  ]
+}
