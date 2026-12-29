@@ -19,41 +19,59 @@ WAITS = 2_500
 
 
 def follow(said, states):
-    """{state: [ms until it stood there, or "overtaken", or None]} of each change of a line's state."""
-    changes, was = [], None
+    """{state: [ms until it stood there, or "overtaken", or None]} of each change of a line's state.
+    A change is a line, its state and since when it is so (`since_us`), once each: the same pause told again is none, nor is an end told again with its words while the next line is under way; a second pause of the same line is another (Learn, 30 Dec)."""
+    name = lambda turn: (turn.get("line"), turn.get("state"), turn.get("since_us"))
+    changes, known = [], set()
     for at, turn in said:
-        now = turn.get("line"), turn.get("state")
-        if now != was:
-            changes.append((at, now))
-        was = now
-    told = [(at, (turn.get("line"), turn.get("state"))) for at, turn in states]
-    times, out = [at for at, _ in told], collections.defaultdict(list)
+        if name(turn) not in known:
+            known.add(name(turn))
+            changes.append((at, name(turn)))
+    told = [(at, name(turn)) for at, turn in states]
+    times, out, holes = [at for at, _ in told], collections.defaultdict(list), 0
     for n, (at, now) in enumerate(changes):
-        first = bisect.bisect_left(times, at - world_true.BEFORE)
-        if not times or at < times[0] or at + WAITS > times[-1] or first == len(times) or times[first] > at + 1_100:
-            continue        # not recorded there
-        after = next((when for when, one in told[first:bisect.bisect_right(times, at + WAITS)] if one == now), None)
+        behind = bisect.bisect_right(times, at)        # the first state told after it: by that alone it's seen whether anything was on record
+        if not times or at < times[0] or at + WAITS > times[-1]:
+            continue
+        after = next((when for when, one in told[bisect.bisect_left(times, at - world_true.BEFORE):bisect.bisect_right(times, at + WAITS)] if one == now), None)
+        if after is None and times[behind] > at + 1_100:
+            holes += 1
+            continue
         following = changes[n + 1][0] if n + 1 < len(changes) else None
-        between = bisect.bisect_left(times, following) - bisect.bisect_right(times, at) if following is not None else 2
+        between = bisect.bisect_left(times, following) - behind if following is not None else 2
         out[now[1]].append(max(0, after - at) if after is not None else "overtaken" if between < 2 else None)
-    return out
+    return out, holes
 
 
-def show(found):
+def show(found, holes):
     print("| the ear says a line is | changes | told within half a second | later | overtaken by the next | never told | nine in ten, ms | the longest, ms |\n|---|---:|---:|---:|---:|---:|---:|---:|")
     for state, got in sorted(found.items(), key=lambda one: str(one[0])):
         ms = sorted(one for one in got if isinstance(one, int))
         print(f"| {state} | {len(got)} | {sum(one <= world_true.HALF for one in ms)} | {sum(one > world_true.HALF for one in ms)} | {got.count('overtaken')} | {got.count(None)} | {ms[min(len(ms) - 1, len(ms) * 9 // 10)] if ms else '–'} | {ms[-1] if ms else '–'} |")
+    if holes:
+        print(f"\n{holes} more with no `world/state` on record for over a second behind them: nobody can say.")
     print(f"\n**{sum(map(len, found.values()))} changes on this lamp, {sum(got.count(None) for got in found.values())} never told.**")
 
 
 def test():
     t = 1_767_000_000_000
-    turn = lambda at, line, state: (t + at, {"line": line, "state": state})
-    said = [turn(1_000, "l-1", "speaking"), turn(1_100, "l-1", "speaking"), turn(3_000, "l-1", "ended"), turn(6_000, "l-2", "speaking"), turn(6_050, "l-2", "pausing"), turn(9_000, "l-2", "ended")]
-    states = [(t, {})] + [(t + at, one) for at, one in ((1_020, {"line": "l-1", "state": "speaking"}), (2_000, {"line": "l-1", "state": "speaking"}), (3_010, {"line": "l-1", "state": "ended"}), (4_000, {}), (5_000, {}), (6_060, {"line": "l-2", "state": "pausing"}), (7_000, {"line": "l-2", "state": "pausing"}), (8_000, {"line": "l-2", "state": "pausing"}), (9_600, {}), (10_000, {}), (11_000, {}), (12_000, {}))]
-    assert follow(said, states) == {"speaking": [20, "overtaken"], "ended": [10, None], "pausing": [10]}, follow(said, states)
-    show(follow(said, states))
+    turn = lambda at, line, state, since=None, **more: (t + at, {"line": line, "state": state, "since_us": since or at, **more})
+    has = lambda at, line=None, state=None, since=None: (t + at, {"line": line, "state": state, "since_us": since} if line else {})
+    said = [turn(1_000, "l-1", "speaking"), turn(1_100, "l-1", "speaking", 1_000), turn(3_000, "l-1", "ended"), turn(6_000, "l-2", "speaking"), turn(6_050, "l-2", "pausing"), turn(9_000, "l-2", "ended")]
+    states = [has(0), has(1_020, "l-1", "speaking", 1_000), has(2_000, "l-1", "speaking", 1_000), has(3_010, "l-1", "ended", 3_000), has(4_000), has(5_000), has(6_060, "l-2", "pausing", 6_050), has(7_000), has(8_000), has(9_600), has(10_000), has(11_000), has(12_000)]
+    assert follow(said, states) == ({"speaking": [20, "overtaken"], "ended": [10, None], "pausing": [10]}, 0), follow(said, states)
+    # Learn's: one pause on record doesn't stand for two, neither the later for the earlier nor the other way round.
+    two = [turn(0, "l", "pausing", 1), turn(180, "l", "resumed"), turn(290, "l", "pausing")]
+    ends = [has(3_000), has(4_000)]
+    assert follow(two, [has(-10), has(50), has(120), has(310, "l", "pausing", 290), *ends])[0]["pausing"] == [None, 20]
+    assert follow(two, [has(-10), has(20, "l", "pausing", 1), has(160, "l", "pausing", 1), has(300), has(330), *ends])[0]["pausing"] == [20, None]
+    # An end told again with its words, while the next line is under way, is no change and makes none.
+    again = [turn(0, "a", "ended", 1), *(turn(at, "b", "speaking", 100) for at in (100, 200, 300)), turn(310, "a", "ended", 1, words=True), turn(400, "b", "speaking", 100)]
+    assert follow(again, [has(-10), has(50, "a", "ended", 1), *(has(at, "b", "speaking", 100) for at in range(120, 1_000, 30)), *ends]) == ({"ended": [50], "speaking": [20]}, 0)
+    # Nothing on record for over a second behind it: a hole, whatever stood just before.
+    for before in (-10, -151):
+        assert follow([turn(0, "l", "ended", 1)], [has(-500), has(before), has(1_300), *ends]) == ({}, 1)
+    show(*follow(said, states))
     print("ok")
 
 
@@ -72,11 +90,11 @@ def main():
     said, states = [], []
     for topic, when, body in world_true.read([asked.bus], since, until, ("hearing/turn", world_true.WORLD)):
         if topic == "hearing/turn":
-            said.append((when, {key: body.get(key) for key in ("line", "state")}))
+            said.append((when, {key: body.get(key) for key in ("line", "state", "since_us")}))
         else:        # that one field alone: the whole of it is a gigabyte an hour
             turn = (body.get("signals") or {}).get("turn") or {}
-            states.append((when, {key: turn.get(key) for key in ("line", "state")}))
-    show(follow(sorted(said, key=lambda one: one[0]), sorted(states, key=lambda one: one[0])))
+            states.append((when, {key: turn.get(key) for key in ("line", "state", "since_us")}))
+    show(*follow(sorted(said, key=lambda one: one[0]), sorted(states, key=lambda one: one[0])))
 
 
 if __name__ == "__main__":
