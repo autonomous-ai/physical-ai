@@ -13890,3 +13890,81 @@ async fn a_step_nobody_waits_for_is_let_go_for_words_said_to_the_lamp() {
         );
     }
 }
+
+/// People who talk to each other beside it, one of them with their face its way, end no step of its own: before the verdict is there nor by one
+/// that says no. Nor does such a line get the quick step that only words to it get.
+#[tokio::test]
+async fn words_to_somebody_else_with_a_face_its_way_let_no_step_go() {
+    let no = || {
+        let called = pai_msgs::Called {
+            open: false,
+            why: None,
+        };
+        vec![("l-1".to_owned(), called)]
+    };
+    let line = || heard_words("l-1", "shall we eat");
+    let faced = |fresh: Fresh| Fresh {
+        events: vec!["faced_line (l-1)".into()],
+        cause_id: Some("l-1".into()),
+        new: true,
+        ..fresh
+    };
+    let judged = |fresh: Fresh| Fresh {
+        called: no(),
+        ..fresh
+    };
+    let ways: [(&str, Vec<Fresh>); 4] = [
+        ("nobody facing", vec![line()]),
+        (
+            "facing, no verdict yet, then no",
+            vec![faced(line()), judged(Fresh::default())],
+        ),
+        ("facing, and with it the no", vec![judged(faced(line()))]),
+        (
+            "the no, then facing",
+            vec![judged(line()), faced(Fresh::default())],
+        ),
+    ];
+    let view = View {
+        people: 1,
+        world: json!({"people_in_view": 1, "people": [{"face": {"n": 1}, "person": null}]}),
+        ..awake()
+    };
+    for (what, comes) in ways {
+        let model = Scripted::new(vec![
+            Turn::says(&[RECORD]),
+            Turn::says(&[RECORD]).every(Duration::from_millis(400)),
+            Turn::says(&[RECORD]).every(Duration::from_secs(5)),
+        ]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let sees = |at_us: u64| Fresh {
+            frames: vec![Frame {
+                at_us,
+                jpeg: vec![1],
+                changed_pct: None,
+                large: None,
+                pose: None,
+            }],
+            ..Fresh::default()
+        };
+        stream.poll(4_000_000, &view, sees(3_900_000));
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        stream.poll(4_100_000, &view, sees(4_050_000));
+        for (n, fresh) in (0u64..).zip(comes) {
+            let out = stream.poll(4_200_000 + n, &view, fresh);
+            assert!(out.is_empty(), "{what}: {out:?}");
+        }
+        let out = until_said(&mut stream, 4_300_000, &view).await;
+        assert!(
+            matches!(out.as_slice(), [Out::Step(step, _)] if step.id == "2"),
+            "{what}: {out:?}"
+        );
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        let asked = model.asked();
+        assert!(asked[2].words.contains("shall we eat"), "{what}");
+        assert!(
+            !asked[2].words.contains("write your actions first"),
+            "{what}: no quick step for it"
+        );
+    }
+}

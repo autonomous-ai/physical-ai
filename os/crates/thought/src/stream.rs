@@ -4251,22 +4251,30 @@ impl Stream {
         )
     }
 
-    /// Whether a line waits that was said to the lamp: turned to it, or by its verdict.
+    /// Whether the line `id` was said to the lamp, once that is known for good or its name was heard in it.
+    fn said_to_it(&self, id: &String) -> Option<bool> {
+        let (_, called) = self.called.iter().find(|(line, _)| line == id)?;
+        Some(called.open)
+    }
+
+    /// Whether a line waits that was said to the lamp: by its verdict, and as long as there is none by whether they were turned to it.
     fn has_words_to_it(&self) -> bool {
-        self.line_ids.iter().any(|id| {
-            self.faced.as_ref() == Some(id)
-                || (self.called.iter()).any(|(line, called)| line == id && called.open)
+        (self.line_ids.iter()).any(|id| {
+            self.said_to_it(id)
+                .unwrap_or_else(|| self.faced.as_ref() == Some(id))
         })
     }
 
     /// Lets the step under way go where somebody has said something to the lamp and that step has no such words: nobody waits for it, and
     /// theirs would stand behind it. That was 1.8 s in the middle and 3.4 for one line in ten (57 lines among people, 29 Dec, #13122). Never one
-    /// that has words said to it, so that each of those is thought to its end however much is said. What it was told stays for the
+    /// that has words said to it, so that each of those is thought to its end however much is said. By the verdict alone: people at the desk
+    /// say a hundred lines an hour to each other with a face its way, and by that each of them would end a step (Quiet on #13122). What it was told stays for the
     /// next, with what is to be looked at; and what the step before it saw is still the newest that was seen.
     fn theirs_first(&mut self, view: &View, now_us: u64) -> Option<Out> {
         let running = self.running.as_ref()?;
         let nobody_waits = !running.for_them && running.rang_us.is_none();
-        if !nobody_waits || !view.awake || view.pages_out || !self.has_words_to_it() {
+        let said = (self.line_ids.iter()).any(|id| self.said_to_it(id) == Some(true));
+        if !nobody_waits || !view.awake || view.pages_out || !said {
             return None;
         }
         let running = self.running.take()?;
