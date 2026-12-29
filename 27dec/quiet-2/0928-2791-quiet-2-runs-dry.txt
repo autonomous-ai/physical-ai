@@ -1,0 +1,17 @@
+chain 1: 08:22:13, 179 thoughts in the ten minutes before, 20 things of its day in its history
+chain 2: 08:28:01, 240 thoughts in the ten minutes before, 3 things of its day in its history
+chain 3: 08:41:19, 273 thoughts in the ten minutes before, 19 things of its day in its history
+chain 4: 08:49:45, 245 thoughts in the ten minutes before, 6 things of its day in its history
+| chain | its thoughts before | things of its day | way | steps | whole | new | of what is there | moves or speaks |
+|---:|---:|---:|---|---:|---:|---:|---:|---:|
+| 1 | 179 | 20 | now | 40 | 40 | 26 | 39 | 0 |
+| 1 | 179 | 20 | comes | 40 | 40 | 28 | 39 | 0 |
+| 2 | 240 | 3 | now | 40 | 40 | 32 | 39 | 0 |
+| 2 | 240 | 3 | comes | 40 | 40 | 31 | 40 | 0 |
+| 3 | 273 | 19 | now | 40 | 40 | 19 | 37 | 0 |
+| 3 | 273 | 19 | comes | 40 | 40 | 16 | 40 | 0 |
+| 4 | 245 | 6 | now | 40 | 40 | 19 | 40 | 0 |
+| 4 | 245 | 6 | comes | 40 | 39 | 28 | 40 | 0 |
+now: new 60 of 100, the poorest chain 47 · of what is there 97 · moves or speaks 0
+comes: new 64 of 100, the poorest chain 40 · of what is there 99 · moves or speaks 0
+`comes`: MISSED, it isn't built
