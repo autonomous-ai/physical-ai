@@ -171,7 +171,30 @@ def pushed(lamp, c):
     at = time.time() * 1000; lamp.sim("push", lamp.folder); c("pushed at rest", 7, at=at)
 
 
-PARTS = {part.__name__: part for part in (quiet, asked, talking, sleep, pushed)}
+def amid(lamp, c):
+    """A hand in the middle of something: a dance it was told to do and says nothing in, and its words. The pushes last."""
+    for name, hand in (("a tap in a dance", lamp.tap), ("a hand rests in a dance", lambda: lamp.lay(2.0, *HEAD[:2])),
+                       ("the button in a dance", lambda: lamp.lay(0.2, "primary"))):
+        lamp.ask("Hey Lamp, do the 529 dance."); time.sleep(7)
+        at, off = hand(); c(name, 6, at=at, off=off)
+    # Its own answer to the first is no dance: the second tap finds it in its "hm".
+    at, _ = lamp.lay(0.2, "head-2"); time.sleep(0.6); _, off = lamp.lay(0.2, "head-2"); c("two taps at rest", 6, at=at, off=off)
+    lamp.ask("Hey Lamp, do the 529 dance."); time.sleep(7)
+    at = time.time() * 1000; lamp.sim("push", lamp.folder); c("the arm pushed in a dance", 14, at=at)
+    lamp.ask("Hey Lamp, tell me a story."); time.sleep(5)
+    at = time.time() * 1000; lamp.sim("push", lamp.folder); c("the arm pushed while it talks", 14, at=at)
+
+
+def ended(rows, at, end):
+    """How long after `at` it had nothing under way any more, each by its own word: the dance, its joints as drawn, its voice. None: it went on."""
+    first = lambda yes: next((round(t - at) for t, k, b in rows if at <= t < end and b is not None and yes(k, b)), None)
+    return {"stop asked": first(lambda k, b: k == "act/request" and (b.get("action") or {}).get("kind") == "stop"),
+            "dance over": first(lambda k, b: k == "act/progress" and "529" in str(b.get("what")) and b.get("status") not in ("started", "waits")),
+            "its body still": first(lambda k, b: k == "body/now" and not (b.get("ask") or b.get("reflex") or b.get("other"))),
+            "voice quiet": first(lambda k, b: k == "voice/state" and b.get("state") == "resting")}
+
+
+PARTS = {part.__name__: part for part in (quiet, asked, talking, sleep, pushed, amid)}
 
 
 def load(folder):
@@ -316,13 +339,23 @@ def judge(folder):
             ends = [b for _, b in on("act/progress") if b.get("status") not in ("started", "waits") and "529" in str(b.get("what"))]
             # It yields to the hand, and by that the dance is a person's to have ended.
             want([(b.get("status"), b.get("by")) for b in ends][:1] == [("stopped", "person")], f"the dance ended {[(b.get('status'), b.get('why'), b.get('by')) for b in ends]}")
+        if name.endswith(("in a dance", "while it talks")):
+            seen_ms = ended(rows, at, end)
+            now = [b for t, k, b in rows if k == "act/now" and t < at][-1:]
+            dances = "529" in json.dumps(now); talks = [b.get("state") for t, k, b in rows if k == "voice/state" and t < at][-1:] == ["speaking"]
+            want(dances and not talks if name.endswith("in a dance") else talks, "it wasn't in the middle of it")
+            over = seen_ms["dance over" if name.endswith("in a dance") else "voice quiet"]
+            want(over is not None and over <= 300, f"over after {over} ms")
+            want(not named("hm"), "hm into it"); want(not asleep, "it fell asleep")
+        if name == "two taps at rest":
+            want(not stops, f"{len(stops)} stops"); want("tap" in said, f"told as {said}"); want(not asleep, "it fell asleep")
         if name == "a dance with nobody in its way":
             ends = [b.get("status") for _, b in on("act/progress") if b.get("status") not in ("started", "waits") and "529" in str(b.get("what"))]
             want(ends == ["done"], f"the dance ended {ends}"); want(not [1 for _, b in on("body/hand") if b.get("pushed")], "a hand nobody laid")
         # The pads of a stalled computer: pai-controls then rightly takes no hand, so the case says nothing.
         lost = sorted({source.get("fault") for t, k, b in rows if k == "controls/touch_state" and (at if case.get("words") is None else at - 6000) - 500 <= t < off + 500
                        for source in b.get("sources") or [] if source.get("fault")})
-        if lost and not name.startswith(("a dance", "pushed", "a hand in")):
+        if lost and not name.startswith(("a dance", "pushed", "a hand in", "the arm")):
             bad = None
         out.append((name, bad, {"pads": lost, "touch": said, "acts": [b["action"].get("what") for _, b in acts], "stops": len(stops), **seen_ms}))
     return out
