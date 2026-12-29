@@ -121,8 +121,8 @@ def went(message):
     return next((where for name, where in (("start_agent_task", "the agent"), ("web_search", "the web"), (WEB, "the web")) if name in names), "neither")
 
 
-def instead(message):
-    return f"called {', '.join(named(message)) or 'nothing'}; said {(message.get('content') or '').strip()[:160]!r}"
+def instead(message, most=160):
+    return f"called {', '.join(named(message)) or 'nothing'}; said {(message.get('content') or '').strip()[:most]!r}"
 
 
 def control(request):
