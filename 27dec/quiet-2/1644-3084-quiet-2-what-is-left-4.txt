@@ -1,0 +1,58 @@
+no talk open
+
+| with the evening's build | asked | it then wished to move | of 100 moves |
+|---|---:|---:|---:|
+| not by the record: they go | 277 | 53 | 28 |
+| still asked, something new | 269 | 55 | 29 |
+| still asked, somebody waits | 42 | 14 | 7 |
+| can't tell | 381 | 68 | 36 |
+
+| still asked by | asked | moves |
+|---|---:|---:|
+| conversation_over | 77 | 15 |
+| faced_line | 64 | 13 |
+| room_busy | 23 | 6 |
+| arrived | 10 | 6 |
+| health | 28 | 4 |
+| room_quiet | 22 | 4 |
+| left | 25 | 3 |
+| laughed | 10 | 3 |
+| hand_off | 13 | 2 |
+| hand_on | 7 | 2 |
+| air | 8 | 1 |
+| conversation | 6 | 0 |
+| sudden_sound | 6 | 0 |
+| called | 5 | 0 |
+| a line for the lamp | 2 | 0 |
+
+under a third go: another mend is needed
+
+| can't tell by the events; its page says | asked | moves |
+|---|---:|---:|
+| others talk | 278 | 40 |
+| different there: somebody sits otherwise | 39 | 7 |
+| different there: somebody came or went | 22 | 7 |
+| different there: a thing, new | 16 | 7 |
+| somebody came or went | 17 | 5 |
+| itself | 5 | 1 |
+| different there: a thing, told before | 1 | 1 |
+| none of these | 3 | 0 |
+
+looked at first: others talk
+
+| others talk, no event | the room | asked | moves | asked by a voice in the two minutes before | moves of those |
+|---|---|---:|---:|---:|---:|
+| nobody here | busy | 91 | 19 | 70 | 13 |
+| somebody here | busy | 161 | 17 | 134 | 13 |
+| nobody here | quiet | 18 | 3 | 7 | 1 |
+| somebody here | quiet | 6 | 1 | 4 | 1 |
+| nobody here | unknown | 2 | 0 | 1 | 0 |
+
+it is another door than the voice with nobody here
+
+| can't tell by the events; asked, as its page says, as | and the ask before it | asked | moves |
+|---|---|---:|---:|
+| something is new | after a whole one | 164 | 37 |
+| something is new | after one that brought nothing | 217 | 31 |
+
+the door: something is new, after a whole one

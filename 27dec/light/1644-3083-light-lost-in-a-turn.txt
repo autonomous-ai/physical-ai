@@ -1,0 +1,10 @@
+| a near face that ought still to be there, 3 s later | in a turn | still |
+|---|---:|---:|
+| kept | 111 | 532 |
+| another number at its place | 17 | 10 |
+| nobody there | 67 | 44 |
+| *turned out of the picture, not counted* | 2 | 0 |
+| *windows* | 174 | 553 |
+
+- not counted: 95 windows between the two, 0 in which the joints weren't read
+- another number, of those still there: 13 of 100 in a turn, 2 standing still · bar three times as often: held
