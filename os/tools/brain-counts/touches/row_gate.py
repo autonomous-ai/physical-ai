@@ -91,7 +91,8 @@ class Row:
 
     def ears(self, at, body):
         why = body.get("why")
-        self.told_senses.append((at, why if not body["open"] and why in SHUT else "open" if body["open"] else "shut"))
+        if why != "gate_stopping":  # Its last word as it is stopped: shut, and says nothing of whose mute it was.
+            self.told_senses.append((at, why if not body["open"] and why in SHUT else "open" if body["open"] else "shut"))
         shut = why if not body["open"] and why in SHUT else self.shut if why in LISTENS else None if body["open"] else self.shut
         silent = self.senses_at is not None and at - self.senses_at > LASTS_S
         by = self.asked[1] if self.asked and at - self.asked[0] < 1.0 else "not in the record"
@@ -165,7 +166,7 @@ def test():
     row = Row()
     for n in range(80):  # Every half second; begun anew at second 10 and it holds, at 25 and it opens, at 35 with the ears open.
         s = n / 2
-        row.take(1_798_477_200.0 + s, SENSES, {"open": True} if s >= 26 else {"open": False, "why": "put_to_sleep"})
+        row.take(1_798_477_200.0 + s, SENSES, {"open": False, "why": "gate_stopping"} if s == 10.5 else {"open": True} if s >= 26 else {"open": False, "why": "put_to_sleep"})
     zero = (1_798_477_200 + 7 * 3600) % 86400
     restarts(row, [zero + 10, zero + 25, zero + 35])
     assert [case[1] for case in row.cases["muted through a restart, on purpose"]] == [0.0, None], row.cases
