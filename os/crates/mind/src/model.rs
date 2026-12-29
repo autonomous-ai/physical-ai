@@ -1481,7 +1481,8 @@ impl Model for ChatModel {
                     }
                 }
                 if too_long || partial.len() > MOST_LINE_BYTES {
-                    tell(tokens.take(), began_ms, whole_ms);
+                    // It may have said why it stopped just before: nobody got it whole all the same.
+                    tell(tokens.take(), began_ms, None);
                     eprintln!("pai-mind: an ask's answer was {TOO_LONG}, and is none: {sizes}");
                     // Closed before another is asked: it would go on beside that one's answer.
                     drop(response);
