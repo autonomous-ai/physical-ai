@@ -822,24 +822,12 @@ impl Serve {
         }
         // Looked at while something rings alone: whoever sits up without a word is awake too.
         let world = waiting(&mut self.doors.world).last();
-        let waits = self.desk.waits_for_a_word();
-        if (self.desk.rings_on() || !waits.is_empty())
-            && let Some(world) = world.and_then(|told| told.parse::<serde_json::Value>().ok())
+        if self.desk.rings_on()
+            && let Some(world) = world.as_ref()
+            && let Ok(world) = world.parse::<serde_json::Value>()
+            && let Some(at_us) = world["signals"]["stirred_us"].as_u64()
         {
-            if self.desk.rings_on()
-                && let Some(at_us) = world["signals"]["stirred_us"].as_u64()
-            {
-                self.desk.stirred(at_us);
-            }
-            if let Ok(happened) = WorldHappened::deserialize(&world["happened"]) {
-                for line in waits {
-                    let its = |one: &&Happened| one.r#ref.as_ref() == Some(&line);
-                    let told = happened.entries.iter().rev().find(its);
-                    if let Some(for_it) = told.and_then(|one| happened.to_the_lamp(one)) {
-                        self.desk.told_by_the_world(&line, for_it);
-                    }
-                }
-            }
+            self.desk.stirred(at_us);
         }
         // Read before the pauses and gone by after them: what the mind says of a line on `call/pause` before its verdict is
         // here by then, and isn't missed between the two.
@@ -860,6 +848,9 @@ impl Serve {
                 self.desk.judged(&verdict);
             }
         }
+        // Taken before the verdicts and gone by after them: of what the world knows the mind's own word is here by then, unless it was
+        // lost. The mind's own says more, as which answer a line leaves alone.
+        self.hears_of_the_lost(world.as_ref());
         for message in waiting(&mut self.doors.decisions) {
             let decision = message.parse::<MindDecision>().ok();
             if let Some(decision) = decision.filter(|decision| decision.check().is_ok()) {
@@ -868,6 +859,27 @@ impl Serve {
         }
         if (self.doors.decisions.notices()).contains(&Notice::SourceGone) {
             self.desk.mind_gone();
+        }
+    }
+
+    /// The mind's last word on a line for which something waits, where it never came: as the world has it.
+    fn hears_of_the_lost(&mut self, world: Option<&Message>) {
+        let waits = self.desk.waits_for_a_word();
+        let Some(world) = world.filter(|_| !waits.is_empty()) else {
+            return;
+        };
+        let world = world.parse::<serde_json::Value>().unwrap_or_default();
+        let Ok(happened) = WorldHappened::deserialize(&world["happened"]) else {
+            return;
+        };
+        for line in waits {
+            // It may stand in an entry of its own.
+            let of_it = |one: &&Happened| one.r#ref.as_ref() == Some(&line);
+            let of_it = || happened.entries.iter().rev().filter(of_it);
+            let first = || of_it().find_map(|one| one.heard.as_ref()?.called);
+            if let Some(called) = of_it().find_map(|one| one.judged).or_else(first) {
+                self.desk.told_by_the_world(&line, called.open);
+            }
         }
     }
 

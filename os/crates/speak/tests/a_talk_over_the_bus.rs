@@ -8,9 +8,10 @@ use pai_bus::{
 };
 use pai_ipc::act_ends::{self, Where};
 use pai_msgs::{
-    ActNow, ActRequest, CallVerdict, Diagnostic, GateHold, GateMaySay, GateStop, HearingTurn,
-    LineSource, MaySay, MindDecision, RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, StopBy,
-    TurnState, Voice, VoiceNow, VoicePhrase, VoiceSaying, VoiceState, WorldState,
+    ActNow, ActRequest, CallPause, CallVerdict, Diagnostic, GateHold, GateMaySay, GateStop,
+    HearingTurn, LineSource, MaySay, MindDecision, RobotOutcome, SaidLine, SpeakerPlay,
+    SpeakerPlayed, StopBy, TurnState, Voice, VoiceNow, VoicePhrase, VoiceSaying, VoiceState,
+    WorldState,
 };
 use pai_speak::{
     keep::Keep,
@@ -1681,6 +1682,65 @@ fn an_answer_goes_on_by_what_the_world_says_of_a_line_whose_verdict_was_lost() {
     let end: RobotOutcome = end.expect("it goes on").parse().unwrap();
     assert_eq!(end.outcome, pai_msgs::Went::Did);
     assert_eq!(*lamp.heard.lock().unwrap(), [2, 4]);
+}
+
+/// All of it lies there as the voice looks: the mind says that the line leaves this answer alone, and that it was for the lamp, and
+/// the world has that verdict already. The mind's own word goes first, and the answer goes on (Builder 3 on #13122, 29 Dec).
+#[test]
+fn what_the_world_says_never_goes_before_the_minds_own_word() {
+    let mut lamp = Lamp::new();
+    let bus = lamp.bus.clone();
+    let mut mind =
+        (bus.publisher_declared(MindDecision::TOPIC, &MindDecision::declaration(), "mind"))
+            .unwrap();
+    let mut pauses =
+        (bus.publisher_declared(CallPause::TOPIC, &CallPause::declaration(), "mind")).unwrap();
+    let mut verdicts =
+        (bus.publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "mind")).unwrap();
+    let mut turns =
+        (bus.publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "hear")).unwrap();
+    let mut world =
+        (bus.publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")).unwrap();
+    mind.alive().unwrap();
+    thread::sleep(Duration::from_millis(1_200));
+    let whole = json!({"ended": "whole", "answers_line": "l-1"});
+    lamp.goal("c-1", talk(1, "One two three. Four five.", whole))
+        .unwrap();
+    lamp.soon(|heard| heard.contains(&2));
+    let mut says = |state, words| {
+        let turn = HearingTurn {
+            line: "l-2".to_owned(),
+            state,
+            since_us: 1,
+            request: None,
+            words,
+            began_after: false,
+        };
+        turns.publish_json(monotonic_us(), &turn).unwrap();
+        thread::sleep(Duration::from_millis(60));
+    };
+    says(TurnState::Speaking, None);
+    says(TurnState::Ended, Some(true));
+    // It stands still at the end of a pass for as long as this is held.
+    let is = lamp.is.clone();
+    let held = is.lock().unwrap();
+    thread::sleep(Duration::from_millis(200));
+    let now = monotonic_us();
+    let pause = json!({"line": "l-2", "until_us": 1, "finished": "not_known", "leaves": "l-1", "at_us": now});
+    let pause: CallPause = serde_json::from_value(pause).unwrap();
+    pause.check().unwrap();
+    pauses.publish_json(now, &pause).unwrap();
+    let called = json!({"open": true, "why": "for_me"});
+    let verdict =
+        json!({"line": "l-2", "called": called, "waited_ms": 0, "at_us": now, "settled": true});
+    verdicts.publish_json(now, &verdict).unwrap();
+    let entry = json!({"n": 1, "kind": "heard", "at_us": 1, "since_us": 1, "ref": "l-2", "to_the_lamp": true,
+        "heard": {"words": "Go on.", "faced": false, "called": called}});
+    let state = json!({"people_in_view": 0, "happened": {"n": 1, "entries": [entry]}});
+    world.publish_json(now, &state).unwrap();
+    drop(held);
+    let end = lamp.outcome();
+    assert_eq!((end.outcome, end.why), (pai_msgs::Went::Did, None));
 }
 
 /// Nothing it tells of itself can be kept any more, as where `/run` is full (a lamp was silent for three minutes, 28 Dec
