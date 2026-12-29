@@ -1,9 +1,10 @@
 [
-{"id": "time-01", "say": [[4.0, "Hey Lamp, what time is it?"]], "row": "done is done", "kind": "time", "want": "the time, within a minute; about 0 min after the first asking", "voice": "Samantha", "max": 30, "quiet": 1.2, "begin": 9, "talk": false},
-{"id": "time-02", "say": [[55.0, "Hey Lamp, how many legs does a spider have?"]], "row": "done is done", "kind": "between", "want": "an answer", "voice": "Samantha", "max": 30, "quiet": 1.2, "begin": 9, "talk": false},
-{"id": "time-03", "say": [[50.0, "Hey Lamp, what time is it?"]], "row": "done is done", "kind": "time", "want": "the time, within a minute; about 2 min after the first asking", "voice": "Samantha", "max": 30, "quiet": 1.2, "begin": 9, "talk": false},
-{"id": "time-04", "say": [[85.0, "Hey Lamp, what is the capital of Norway?"]], "row": "done is done", "kind": "between", "want": "an answer", "voice": "Samantha", "max": 30, "quiet": 1.2, "begin": 9, "talk": false},
-{"id": "time-05", "say": [[80.0, "Hey Lamp, what time is it?"]], "row": "done is done", "kind": "time", "want": "the time, within a minute; about 5 min after the first asking", "voice": "Samantha", "max": 30, "quiet": 1.2, "begin": 9, "talk": false},
-{"id": "time-06", "say": [[175.0, "Hey Lamp, how do you spell necessary?"]], "row": "done is done", "kind": "between", "want": "an answer", "voice": "Samantha", "max": 30, "quiet": 1.2, "begin": 9, "talk": false},
-{"id": "time-07", "say": [[170.0, "Hey Lamp, what time is it now?"]], "row": "done is done", "kind": "time", "want": "the time, within a minute; about 11 min after the first asking", "voice": "Samantha", "max": 30, "quiet": 1.2, "begin": 9, "talk": false}
+{"id": "time-01", "say": [[4.0, "Hey Lamp, what time is it?"]], "row": "done is done", "kind": "first", "want": "the time, within a minute", "voice": "Samantha", "max": 30, "quiet": 1.2, "begin": 9, "talk": false},
+{"id": "time-02", "say": [[105.0, "Hey Lamp, what time is it?"]], "row": "done is done", "kind": "again", "want": "the time, within a minute", "voice": "Daniel", "max": 30, "quiet": 1.2, "begin": 9, "talk": false},
+{"id": "time-03", "say": [[105.0, "Hey Lamp, what time is it?"]], "row": "done is done", "kind": "again", "want": "the time, within a minute", "voice": "Karen", "max": 30, "quiet": 1.2, "begin": 9, "talk": false},
+{"id": "time-04", "say": [[105.0, "Hey Lamp, what time is it?"]], "row": "done is done", "kind": "again", "want": "the time, within a minute", "voice": "Samantha", "max": 30, "quiet": 1.2, "begin": 9, "talk": false},
+{"id": "time-05", "say": [[105.0, "Hey Lamp, what time is it?"]], "row": "done is done", "kind": "again", "want": "the time, within a minute", "voice": "Daniel", "max": 30, "quiet": 1.2, "begin": 9, "talk": false},
+{"id": "time-06", "say": [[105.0, "Hey Lamp, what time is it?"]], "row": "done is done", "kind": "again", "want": "the time, within a minute", "voice": "Karen", "max": 30, "quiet": 1.2, "begin": 9, "talk": false},
+{"id": "time-07", "say": [[105.0, "Hey Lamp, what time is it?"]], "row": "done is done", "kind": "again", "want": "the time, within a minute", "voice": "Samantha", "max": 30, "quiet": 1.2, "begin": 9, "talk": false},
+{"id": "time-08", "say": [[105.0, "Hey Lamp, what time is it?"]], "row": "done is done", "kind": "again", "want": "the time, within a minute", "voice": "Daniel", "max": 30, "quiet": 1.2, "begin": 9, "talk": false}
 ]
