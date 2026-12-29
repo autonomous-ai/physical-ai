@@ -915,8 +915,8 @@ pub async fn own_words(model: &dyn Model, heard: &Heard) -> bool {
 /// Whether somebody told the lamp to stop or to wait, by the `words` in a sound like that, heard as the lamp was `saying`
 /// something; `noticed`, whether the ears had noticed somebody speaking in it. Two small questions side by side, each with only
 /// what it needs: what they wanted, by their words alone, and whether what differs from the lamp's words is its own, written
-/// wrong. Whom the line was said to, asked in place of that, lost 32 of 64 real ones ("Lamp, stop." was said to the lamp, and that
-/// is no stop yet; #13080, 29 Dec). A scrap has an answer of its own: what a reader makes of the lamp's voice is most often "Good."
+/// wrong. Whichever says first that it was none is enough, and a stop needs both. Whom the line was said to, asked in place of
+/// that, lost 32 of 64 real ones ("Lamp, stop." was said to the lamp, and that is no stop yet; #13080, 29 Dec). A scrap has an answer of its own: what a reader makes of the lamp's voice is most often "Good."
 /// or "What", and among stop, wait and something said to somebody else that was a stop.
 pub async fn told_to_stop(
     model: &dyn Model,
@@ -934,14 +934,14 @@ pub async fn told_to_stop(
             Ask::line(system.trim_end(), &told, Vec::new()).of(what, A_WORD),
         )
     };
-    let (want, own) = tokio::join!(
+    let (want, own) = (
         small(
             STOP_WORD,
             "what a stop word was",
             format!(
                 "They said: {}\nWhat did they want of the lamp?",
                 quoted(&remark)
-            )
+            ),
         ),
         small(
             OWN_WORD,
@@ -952,18 +952,32 @@ pub async fn told_to_stop(
                 quoted(words),
                 crate::differs::told(saying, words),
                 if noticed { "somebody" } else { "nobody" }
-            )
+            ),
         ),
     );
-    let want = match want?.to_ascii_lowercase().as_str() {
-        "stop" => CallKind::Stop,
-        "wait" => CallKind::Pause,
-        "else" | "scrap" => return Ok(None),
-        _ => return Err(NoAnswer(NoAnswer::ANOTHER_WORD.into())),
+    let wanted = |want: Result<String, NoAnswer>| match want?.to_ascii_lowercase().as_str() {
+        "stop" => Ok(Some(CallKind::Stop)),
+        "wait" => Ok(Some(CallKind::Pause)),
+        "else" | "scrap" => Ok(None),
+        _ => Err(NoAnswer(NoAnswer::ANOTHER_WORD.into())),
     };
     // With no answer to that one a clear "stop" is still a stop.
-    let its_own = own.is_ok_and(|own| own.eq_ignore_ascii_case("yes"));
-    Ok((!its_own).then_some(want))
+    let its_own =
+        |own: Result<String, NoAnswer>| own.is_ok_and(|own| own.eq_ignore_ascii_case("yes"));
+    // The arm stands still until this is known, so an answer that settles it by itself isn't kept waiting by the other: they
+    // wanted nothing, or all of it was the lamp's own voice.
+    tokio::pin!(want, own);
+    tokio::select! {
+        biased;
+        said = &mut want => match wanted(said)? {
+            Some(want) => Ok((!its_own(own.await)).then_some(want)),
+            None => Ok(None),
+        },
+        said = &mut own => match its_own(said) {
+            true => Ok(None),
+            false => wanted(want.await),
+        },
+    }
 }
 
 /// Whether the line answers what the lamp asked, or goes on with the talk its last words were an answer in: asked by itself, and only
@@ -2373,6 +2387,38 @@ mod tests {
         let model = Scripted::new(vec![]);
         let said = told_to_stop(&*model, "Then the little fox", saying, false).await;
         assert_eq!((said, model.asked().len()), (Ok(None), 0));
+    }
+
+    /// The arm stands still until it is known. Where one of the two answers settles that it was none, the other isn't waited
+    /// for. A stop needs both.
+    #[tokio::test]
+    async fn an_answer_that_settles_it_alone_is_not_kept_waiting_by_the_other() {
+        let late = |word: &str| Turn::says(&[word]).every(Duration::from_secs(60));
+        let soon = |word: &str| Turn::says(&[word]);
+        let within = Duration::from_secs(5);
+        for (name, want, own, is) in [
+            ("nothing wanted", soon("else"), late("no"), Some(Ok(None))),
+            ("a scrap", soon("scrap"), late("no"), Some(Ok(None))),
+            ("its own voice", late("stop"), soon("yes"), Some(Ok(None))),
+            ("a stop, whose isn't known", soon("stop"), late("no"), None),
+            (
+                "not its own, what isn't known",
+                late("stop"),
+                soon("no"),
+                None,
+            ),
+            (
+                "no word that answers",
+                soon("lamp"),
+                late("no"),
+                Some(Err(NoAnswer("another word".into()))),
+            ),
+        ] {
+            let model = Scripted::new(vec![want, own]);
+            let said = told_to_stop(&*model, "Stop.", "and then the little fox", false);
+            let said = tokio::time::timeout(within, said).await.ok();
+            assert_eq!(said, is, "{name}");
+        }
     }
 
     /// What was said to somebody else never waits for the second question, and what is taken for the lamp's does.
