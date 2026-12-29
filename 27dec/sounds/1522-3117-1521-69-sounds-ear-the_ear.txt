@@ -1,0 +1,8 @@
+# 29 December, the day so far (1521)
+3507 pauses
+
+| by whom it was read | pauses | until it asks: middle, nine in ten | the pause: middle, nine in ten | the reader: middle, nine in ten | the way: middle, nine in ten |
+|---|---:|---:|---:|---:|---:|
+| all | 3507 | 393, 495 | 204, 213 | 183, 281 | 6, 12 |
+| nova | 119 | 490, 600 | 205, 213 | 272, 362 | 7, 12 |
+| parakeet | 3388 | 391, 473 | 204, 212 | 182, 261 | 6, 12 |

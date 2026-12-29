@@ -1,0 +1,6 @@
+# 29 December, the day so far (1521)
+from 08:02:22 to 15:01:15, 7.0 h: 48404 messages, 48386 windows with scores; it said it can't: {'device_gap': 5, 'warming_up': 6, 'privacy': 7}; the record keeps the bus's numbers: no
+1. windows missing: 0 of 48386 (held, bar 1 in 1,000); never sent, by the bus's numbers: 0; {}
+2. longest without a break: 4.70 h from 10:19:09 (the record is too short, bar 8 h); breaks: 1
+   10:03:34  nothing for 934.6 s, windows missing 0, then: it goes on
+3. laughs the ears heard while the lamp was quiet: 12, told by the world within 1 s: 12 (held, bar 19 of 20); told with none heard: 0 of 12; windows left out, the lamp spoke near them: 4

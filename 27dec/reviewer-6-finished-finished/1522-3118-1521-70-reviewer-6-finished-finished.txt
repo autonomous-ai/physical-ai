@@ -1,0 +1,29 @@
+# 29 December, the day so far (1521)
+4086 answers of the model at a pause, 11 of them without a line of its door
+
+## for the lamp: 73 lines, told as finished after 796 ms in the middle, 1308 at nine in ten
+asked once: 37, more than once: 36; within 700 ms 12, over 1,200 ms 12
+
+yes at once in its last silence: 60, told after 759 ms in the middle, 1116 at nine in ten
+another answer first, in the same silence: 13, told after 1333 ms in the middle, 1994 at nine in ten; the first answer after 776; so many before the yes: {1: 7, 2: 5, 5: 1}
+
+| of the 72 whose ask was found, ms | the middle | nine in ten | the most | told after, without it: the middle | nine in ten |
+|---|---:|---:|---:|---:|---:|
+| the ear | 450 | 899 | 3462 | 313 | 577 |
+| the way | 166 | 253 | 744 | 604 | 1092 |
+| the model | 118 | 342 | 707 | 641 | 1219 |
+| the tail | 1 | 1 | 5 | 796 | 1307 |
+
+## every line: 1391 lines, told as finished after 764 ms in the middle, 1150 at nine in ten
+asked once: 895, more than once: 496; within 700 ms 457, over 1,200 ms 126
+
+yes at once in its last silence: 1322, told after 755 ms in the middle, 1093 at nine in ten
+another answer first, in the same silence: 69, told after 1316 ms in the middle, 2266 at nine in ten; the first answer after 776; so many before the yes: {1: 58, 2: 8, 5: 1, 10: 2}
+
+| of the 1389 whose ask was found, ms | the middle | nine in ten | the most | told after, without it: the middle | nine in ten |
+|---|---:|---:|---:|---:|---:|
+| the ear | 400 | 712 | 17350 | 336 | 617 |
+| the way | 170 | 274 | 7284 | 559 | 881 |
+| the model | 133 | 317 | 1131 | 589 | 969 |
+| the tail | 0 | 1 | 8012 | 763 | 1148 |
+

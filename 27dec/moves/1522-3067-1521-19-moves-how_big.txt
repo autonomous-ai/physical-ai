@@ -1,0 +1,224 @@
+# 29 December, the day so far (1521)
+
+| the nod's goal stood still from | for | the head off its goal | what played in it |
+|---|---:|---:|---|
+| 08:02:22 | 704 s | 1 counts | nothing |
+| 08:16:07 | 22 s | 29 counts | act.sleepy 1 |
+| 08:16:29 | 22 s | 33 counts | move, one of somebody's own 1 |
+| 08:16:51 | 22 s | 30 counts | act.listening 5 · move, one of somebody's own 1 · act.curious 1 |
+| 08:17:14 | 21 s | 22 counts | act.listening 1 |
+| 08:18:26 | 12 s | 0 counts | nothing |
+| 08:18:45 | 46 s | 0 counts | act.curious 1 |
+| 08:19:57 | 10 s | 0 counts | nothing |
+| 08:48:52 | 74 s | 1 counts | nothing |
+| 08:50:32 | 145 s | 1 counts | nothing |
+| 08:53:20 | 202 s | 0 counts | nothing |
+| 08:57:46 | 14 s | 0 counts | nothing |
+| 08:58:34 | 42 s | 1 counts | nothing |
+| 09:02:01 | 11 s | 0 counts | nothing |
+| 09:02:45 | 15 s | 1 counts | act.curious 1 |
+| 09:03:17 | 57 s | 1 counts | nothing |
+| 09:04:38 | 57 s | 1 counts | nothing |
+| 09:10:02 | 62 s | 0 counts | nothing |
+| 09:11:30 | 262 s | 1 counts | act.lean 1 · act.tilt 1 |
+| 09:15:58 | 12 s | 0 counts | nothing |
+| 09:16:37 | 11 s | 2 counts | move, one of somebody's own 1 |
+| 09:16:49 | 14 s | 0 counts | act.listening 1 |
+| 09:17:39 | 53 s | 3 counts | act.lean 1 |
+| 09:26:41 | 22 s | 25 counts | act.lean 1 · act.listening 1 |
+| 09:27:39 | 62 s | 1 counts | nothing |
+| 09:30:27 | 37 s | 0 counts | act.listening 1 · move, one of somebody's own 1 |
+| 09:31:10 | 70 s | 1 counts | move, one of somebody's own 1 |
+| 09:35:46 | 39 s | 0 counts | move, one of somebody's own 1 |
+| 09:36:54 | 19 s | 0 counts | nothing |
+| 09:37:30 | 68 s | 0 counts | nothing |
+| 09:40:27 | 21 s | 0 counts | move, one of somebody's own 1 |
+| 09:41:30 | 29 s | 0 counts | nothing |
+| 09:42:05 | 15 s | 1 counts | nothing |
+| 09:42:37 | 81 s | 1 counts | nothing |
+| 09:44:16 | 15 s | 0 counts | move, one of somebody's own 1 |
+| 09:49:48 | 93 s | 0 counts | nothing |
+| 09:51:23 | 110 s | 0 counts | nothing |
+| 09:53:18 | 58 s | 1 counts | move, one of somebody's own 3 · act.curious 1 |
+| 09:55:22 | 64 s | 0 counts | nothing |
+| 09:56:49 | 227 s | 1 counts | nothing |
+| 10:00:53 | 160 s | 0 counts | nothing |
+| 10:22:44 | 24 s | 0 counts | act.scanning 1 |
+| 10:23:21 | 195 s | 1 counts | nothing |
+| 10:28:54 | 116 s | 1 counts | nothing |
+| 10:31:33 | 183 s | 4 counts | nothing |
+| 10:42:04 | 22 s | 27 counts | move, one of somebody's own 2 · act.listening 2 |
+| 10:42:28 | 18 s | 4 counts | nothing |
+| 10:42:52 | 10 s | 0 counts | nothing |
+| 10:43:34 | 35 s | 1 counts | act.lean 1 |
+| 10:45:41 | 14 s | 0 counts | nothing |
+| 10:51:48 | 11 s | 2 counts | move, one of somebody's own 4 |
+| 10:55:00 | 14 s | 0 counts | nothing |
+| 10:55:19 | 11 s | 2 counts | nothing |
+| 10:55:32 | 11 s | 0 counts | move, one of somebody's own 2 |
+| 10:55:58 | 18 s | 0 counts | nothing |
+| 10:57:24 | 32 s | 1 counts | act.tilt 1 |
+| 11:03:28 | 11 s | 0 counts | nothing |
+| 11:08:48 | 30 s | 0 counts | act.listening 1 |
+| 11:09:40 | 38 s | 1 counts | nothing |
+| 11:11:02 | 40 s | 2 counts | nothing |
+| 11:12:36 | 53 s | 0 counts | move, one of somebody's own 1 |
+| 11:13:48 | 40 s | 0 counts | nothing |
+| 11:16:28 | 96 s | 1 counts | nothing |
+| 11:19:57 | 11 s | 0 counts | act.confused 1 |
+| 11:20:30 | 20 s | 3 counts | nothing |
+| 11:23:06 | 23 s | 1 counts | move, one of somebody's own 3 · act.tilt 1 |
+| 11:24:43 | 36 s | 0 counts | nothing |
+| 11:26:07 | 165 s | 1 counts | move, one of somebody's own 2 |
+| 11:29:34 | 11 s | 0 counts | nothing |
+| 11:29:51 | 23 s | 0 counts | nothing |
+| 11:30:27 | 11 s | 0 counts | nothing |
+| 11:30:41 | 245 s | 0 counts | move, one of somebody's own 5 |
+| 11:37:35 | 16 s | 3 counts | move, one of somebody's own 1 |
+| 11:38:04 | 49 s | 3 counts | move, one of somebody's own 1 |
+| 11:38:55 | 14 s | 3 counts | move, one of somebody's own 2 · act.tilt 1 |
+| 11:39:18 | 11 s | 0 counts | nothing |
+| 11:39:31 | 37 s | 0 counts | nothing |
+| 11:41:14 | 58 s | 3 counts | nothing |
+| 11:42:43 | 84 s | 0 counts | move, one of somebody's own 1 |
+| 11:44:22 | 11 s | 0 counts | nothing |
+| 11:44:38 | 21 s | 1 counts | move, one of somebody's own 1 |
+| 11:45:35 | 12 s | 0 counts | move, one of somebody's own 1 |
+| 11:47:41 | 42 s | 3 counts | act.curious 1 · move, one of somebody's own 1 |
+| 11:48:23 | 10 s | 0 counts | act.curious 1 · act.tilt 1 · act.listening 1 |
+| 11:49:06 | 11 s | 0 counts | nothing |
+| 11:49:23 | 25 s | 3 counts | move, one of somebody's own 1 · act.curious 1 |
+| 11:51:32 | 82 s | 1 counts | move, one of somebody's own 1 |
+| 11:53:19 | 11 s | 0 counts | nothing |
+| 11:53:36 | 21 s | 1 counts | move, one of somebody's own 1 |
+| 11:54:50 | 11 s | 0 counts | nothing |
+| 11:55:04 | 70 s | 3 counts | move, one of somebody's own 1 |
+| 11:56:16 | 11 s | 0 counts | nothing |
+| 11:57:33 | 11 s | 7 counts | nothing |
+| 11:58:11 | 11 s | 0 counts | nothing |
+| 11:58:32 | 14 s | 3 counts | move, one of somebody's own 1 |
+| 12:00:09 | 15 s | 3 counts | move, one of somebody's own 1 |
+| 12:00:25 | 12 s | 5 counts | move, one of somebody's own 1 |
+| 12:00:39 | 11 s | 5 counts | move, one of somebody's own 1 |
+| 12:00:52 | 14 s | 5 counts | move, one of somebody's own 1 |
+| 12:01:08 | 11 s | 5 counts | move, one of somebody's own 1 |
+| 12:01:21 | 16 s | 5 counts | move, one of somebody's own 1 |
+| 12:01:50 | 29 s | 5 counts | move, one of somebody's own 1 |
+| 12:02:21 | 13 s | 5 counts | move, one of somebody's own 1 |
+| 12:02:53 | 11 s | 0 counts | nothing |
+| 12:03:20 | 14 s | 5 counts | move, one of somebody's own 1 |
+| 12:08:11 | 38 s | 0 counts | move, one of somebody's own 1 |
+| 12:10:02 | 14 s | 1 counts | move, one of somebody's own 1 |
+| 12:10:31 | 220 s | 0 counts | move, one of somebody's own 1 |
+| 12:14:23 | 11 s | 0 counts | nothing |
+| 12:15:39 | 19 s | 0 counts | nothing |
+| 12:16:05 | 12 s | 0 counts | nothing |
+| 12:16:34 | 11 s | 1 counts | nothing |
+| 12:17:44 | 10 s | 1 counts | act.listening 1 |
+| 12:17:56 | 268 s | 2 counts | move, one of somebody's own 1 |
+| 12:22:34 | 26 s | 3 counts | nothing |
+| 12:23:28 | 101 s | 0 counts | act.curious 1 · move, one of somebody's own 1 |
+| 12:25:15 | 76 s | 0 counts | act.scanning 1 |
+| 12:26:57 | 10 s | 0 counts | nothing |
+| 12:27:09 | 1443 s | 1 counts | move, one of somebody's own 1 |
+| 12:51:17 | 75 s | 1 counts | nothing |
+| 12:53:18 | 11 s | 0 counts | nothing |
+| 12:53:35 | 52 s | 0 counts | move, one of somebody's own 1 |
+| 13:02:22 | 82 s | 0 counts | move, one of somebody's own 1 |
+| 13:05:04 | 20 s | 1 counts | act.lean 1 |
+| 13:05:58 | 38 s | 1 counts | move, one of somebody's own 1 · act.lean 1 |
+| 13:06:57 | 65 s | 2 counts | nothing |
+| 13:21:43 | 11 s | 0 counts | nothing |
+| 13:22:11 | 16 s | 0 counts | nothing |
+| 13:23:08 | 15 s | 1 counts | nothing |
+| 13:23:25 | 50 s | 1 counts | nothing |
+| 13:24:20 | 12 s | 0 counts | move, one of somebody's own 2 |
+| 13:26:39 | 274 s | 2 counts | nothing |
+| 13:31:26 | 58 s | 1 counts | act.lean 1 · move, one of somebody's own 1 |
+| 13:40:55 | 11 s | 0 counts | nothing |
+| 13:41:08 | 21 s | 0 counts | move, one of somebody's own 2 |
+| 13:41:31 | 71 s | 0 counts | move, one of somebody's own 1 |
+| 13:53:50 | 26 s | 3 counts | nothing |
+| 13:58:17 | 108 s | 1 counts | nothing |
+| 14:00:12 | 290 s | 1 counts | nothing |
+| 14:05:44 | 106 s | 1 counts | act.scanning 1 |
+| 14:08:07 | 99 s | 0 counts | nothing |
+| 14:13:01 | 48 s | 0 counts | act.curious 1 |
+| 14:14:19 | 16 s | 0 counts | nothing |
+| 14:15:01 | 112 s | 1 counts | nothing |
+| 14:18:22 | 108 s | 0 counts | move, one of somebody's own 1 |
+| 14:20:37 | 59 s | 0 counts | nothing |
+| 14:21:52 | 11 s | 0 counts | nothing |
+| 14:22:05 | 36 s | 1 counts | nothing |
+| 14:22:58 | 15 s | 1 counts | nothing |
+| 14:25:01 | 15 s | 0 counts | nothing |
+| 14:25:40 | 29 s | 1 counts | nothing |
+| 14:26:10 | 28 s | 0 counts | move, one of somebody's own 1 |
+| 14:27:38 | 40 s | 3 counts | nothing |
+| 14:29:26 | 26 s | 0 counts | move, one of somebody's own 1 |
+| 14:29:56 | 10 s | 4 counts | move, one of somebody's own 1 |
+| 14:30:12 | 34 s | 0 counts | move, one of somebody's own 1 |
+| 14:30:53 | 67 s | 0 counts | nothing |
+| 14:32:57 | 27 s | 2 counts | move, one of somebody's own 1 |
+| 14:33:34 | 31 s | 0 counts | nothing |
+| 14:34:06 | 12 s | 0 counts | nothing |
+| 14:34:34 | 10 s | 0 counts | nothing |
+| 14:36:27 | 12 s | 1 counts | move, one of somebody's own 1 |
+| 14:36:58 | 26 s | 0 counts | act.lean 1 |
+| 14:38:03 | 10 s | 0 counts | nothing |
+| 14:39:18 | 28 s | 7 counts | nothing |
+| 14:39:58 | 200 s | 3 counts | nothing |
+| 14:44:01 | 12 s | 0 counts | nothing |
+| 14:44:29 | 38 s | 1 counts | move, one of somebody's own 1 |
+| 14:45:41 | 362 s | 0 counts | nothing |
+| 14:52:02 | 35 s | 0 counts | move, one of somebody's own 1 |
+| 14:53:00 | 114 s | 7 counts | move, one of somebody's own 1 |
+
+| nobody told, began | size | fastest | the body said | turned farthest | since the last act ended | that act |
+|---|---:|---:|---|---|---:|---|
+| 08:16:05 | 11 cm | 4 cm/s | stood up | shoulder | 0.8 s | act.listening by thought |
+| 08:16:22 | 5 cm | 10 cm/s | followed a thing | base_yaw | 3.7 s | act.sleepy by thought |
+| 08:17:34 | 6 cm | 9 cm/s | followed a thing | head_pitch | 11.1 s | act.listening by thought |
+| 08:18:42 | 8 cm | 10 cm/s | followed a thing | base_yaw | 62.7 s | move, one of somebody's own by thought |
+| 08:18:46 | 9 cm | 10 cm/s | followed a thing | base_yaw | 67.5 s | move, one of somebody's own by thought |
+| 08:57:41 | 6 cm | 7 cm/s | followed a thing | base_yaw | 44.9 s | act.curious by thought |
+| 08:58:28 | 6 cm | 7 cm/s | followed a thing | base_yaw | 4.8 s | act.listening by thought |
+| 08:58:41 | 6 cm | 7 cm/s | followed a thing | base_yaw | 17.6 s | act.listening by thought |
+| 08:59:07 | 6 cm | 7 cm/s | followed a thing | base_yaw | 43.4 s | act.listening by thought |
+| 08:59:25 | 5 cm | 5 cm/s | followed a thing | base_yaw | 61.4 s | act.listening by thought |
+| 09:00:23 | 6 cm | 7 cm/s | followed a thing | base_yaw | 35.7 s | act.lean by thought |
+| 09:00:36 | 6 cm | 9 cm/s | followed a thing | base_yaw | 48.4 s | act.lean by thought |
+| 09:01:01 | 6 cm | 9 cm/s | followed a thing | base_yaw | 73.7 s | act.lean by thought |
+| 09:01:11 | 6 cm | 9 cm/s | followed a thing | base_yaw | 83.3 s | act.lean by thought |
+| 09:01:15 | 17 cm | 28 cm/s | followed a thing | base_yaw | 87.4 s | act.lean by thought |
+| 09:22:56 | 6 cm | 10 cm/s | followed a thing | base_yaw | 8.6 s | act.tilt by thought |
+| 09:26:38 | 11 cm | 4 cm/s | stood up | shoulder | 0.7 s | act.happy_wiggle by thought |
+| 09:31:35 | 5 cm | 3 cm/s | followed a thing | base_yaw | 36.7 s | move, one of somebody's own by a reflex |
+| 09:35:29 | 9 cm | 14 cm/s | followed a thing | elbow | 58.5 s | act.curious by thought |
+| 09:35:53 | 6 cm | 8 cm/s | followed a thing | base_yaw | 15.2 s | move, one of somebody's own by a reflex |
+| 09:37:10 | 6 cm | 9 cm/s | followed a thing | base_yaw | 46.4 s | move, one of somebody's own by a reflex |
+| 09:37:49 | 8 cm | 9 cm/s | followed a thing | base_yaw | 84.8 s | move, one of somebody's own by a reflex |
+| 09:38:16 | 7 cm | 9 cm/s | followed a thing | base_yaw | 112.0 s | move, one of somebody's own by a reflex |
+| 09:38:25 | 6 cm | 7 cm/s | followed a thing | base_yaw | 121.4 s | move, one of somebody's own by a reflex |
+| 09:38:36 | 6 cm | 8 cm/s | followed a thing | base_yaw | 132.2 s | move, one of somebody's own by a reflex |
+| 09:40:33 | 6 cm | 9 cm/s | followed a thing | base_yaw | 14.0 s | move, one of somebody's own by a reflex |
+| 09:40:38 | 6 cm | 9 cm/s | followed a thing | base_yaw | 18.8 s | move, one of somebody's own by a reflex |
+| 09:53:13 | 12 cm | 5 cm/s | followed a thing | shoulder | 206.8 s | move, one of somebody's own by not known |
+| 10:42:01 | 11 cm | 8 cm/s | stood up | shoulder | 128.8 s | move, one of somebody's own by thought |
+| 10:43:28 | 6 cm | 12 cm/s | followed a thing | head_pitch | 6.7 s | move, one of somebody's own by thought |
+| 10:44:46 | 8 cm | 9 cm/s | followed a thing | base_yaw | 11.0 s | move, one of somebody's own by a reflex |
+| 10:44:59 | 7 cm | 10 cm/s | followed a thing | base_yaw | 11.9 s | move, one of somebody's own by thought |
+| 10:49:13 | 7 cm | 12 cm/s | followed a face | base_yaw | 5.9 s | move, one of somebody's own by attention |
+| 10:50:34 | 6 cm | 3 cm/s | followed a face | base_yaw | 3.1 s | move, one of somebody's own by attention |
+| 10:52:13 | 6 cm | 3 cm/s | followed a face | base_yaw | 2.9 s | move, one of somebody's own by attention |
+| 11:06:25 | 8 cm | 12 cm/s | an ask or a reflex played | elbow | 0.6 s | move, one of somebody's own by thought |
+| 11:51:11 | 11 cm | 18 cm/s | an ask or a reflex played | shoulder | 1.5 s | move, one of somebody's own by thought |
+| 11:54:15 | 7 cm | 6 cm/s | followed a thing | base_yaw | 19.1 s | move, one of somebody's own by attention |
+| 13:05:33 | 12 cm | 20 cm/s | an ask or a reflex played | shoulder | 1.5 s | move, one of somebody's own by thought |
+| 13:53:32 | 8 cm | 12 cm/s | an ask or a reflex played | elbow | 1.4 s | move, one of somebody's own by thought |
+| 13:54:20 | 8 cm | 12 cm/s | an ask or a reflex played | elbow | 1.4 s | move, one of somebody's own by thought |
+| 14:05:22 | 9 cm | 14 cm/s | an ask or a reflex played | shoulder | 1.5 s | move, one of somebody's own by thought |
+| 14:07:53 | 10 cm | 16 cm/s | an ask or a reflex played | shoulder | 0.8 s | move, one of somebody's own by thought |
+| 14:14:01 | 8 cm | 11 cm/s | an ask or a reflex played | shoulder | 1.4 s | move, one of somebody's own by thought |
+| 14:16:56 | 8 cm | 11 cm/s | an ask or a reflex played | shoulder | 1.3 s | move, one of somebody's own by thought |
+| 14:34:58 | 10 cm | 16 cm/s | an ask or a reflex played | shoulder | 1.5 s | move, one of somebody's own by thought |

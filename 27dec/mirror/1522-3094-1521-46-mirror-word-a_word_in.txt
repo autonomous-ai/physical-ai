@@ -1,0 +1,63 @@
+# 29 December, the day so far (1521)
+367 wishes to say something by itself, 118 different matters, a pause being 3 s: 6 said before in this visit, 0 wait until somebody turns to it, 0 where nobody can tell whether anybody was there, 112 left.
+
+| of these | how many | right | of 100 | the bar, 9 of 10 |
+|---|---:|---:|---:|---|
+| a. there was room: heard | 47 | 3 | 6 | missed |
+| b. heard: there was room as it began | 9 | 3 | 33 | too few, under 20 |
+| c. held back once for others, and room came: heard | 26 | 0 | 0 | missed |
+| *a* without what it calls said or answered already | 32 | 3 | 9 | beside it, no bar |
+| no room, or nobody at it: not heard | 65 | 59 | 91 | beside it, no bar |
+
+Heard after there was room: 0.9 s in the middle, 1 s at the longest.
+
+| never heard, by the last code on it | there was room | of these, within 10 s of the wish | others' talk or the like | nobody at it |
+|---|---:|---:|---:|---:|
+| `others_are_talking` | 18 | 9 | 11 | 4 |
+| `nobody_it_is_for` | 7 | 2 | 6 | 17 |
+| `the_talks` | 8 | 5 | 8 | 0 |
+| `asked_before` | 4 | 2 | 1 | 6 |
+| `already_said` | 3 | 1 | 2 | 0 |
+| `unsaid` | 2 | 2 | 0 | 0 |
+| `superseded` | 1 | 1 | 1 | 0 |
+| `their_turn` | 0 | 0 | 2 | 0 |
+| `model_failed` | 1 | 0 | 0 | 0 |
+| `on_a_call` | 0 | 0 | 1 | 0 |
+
+Of c, never heard: 11 where somebody spoke to it, or it took a line for that, before room came, 1 where it had said something else before room came, 2 where a newer wish it held back took the place, 12 with neither. All of them count in c.
+Never heard, never any room, and somebody in need at some time in it: 0. They are in no bar.
+
+| its first chance came only in the next visit: left out of a and c | never heard | heard |
+|---|---:|---:|
+| of all | 1 | 0 |
+| of those held back once for others | 0 | 0 |
+
+| the same, with room by the last line with words | how many | heard |
+|---|---:|---:|
+| a | 47 | 3 |
+| c | 26 | 0 |
+
+| in the ten seconds before the chance, since the last line with words | a, of 47 | c, of 26 |
+|---|---:|---:|
+| a line without a word, a person by the ears | 13 | 8 |
+| a line that couldn't be read | 0 | 0 |
+| a face seen speaking | 2 | 2 |
+| a line without a word, nobody by the ears | 6 | 2 |
+| a line without a word, while the lamp itself spoke | 2 | 1 |
+| **one of the first three: perhaps no silence** | 13 | 8 |
+| none of these | 28 | 17 |
+
+| after the chance nobody said words for | a, of 47 | c, of 26 |
+|---|---:|---:|
+| under 3 s | 12 | 9 |
+| 3 to 5 s | 5 | 3 |
+| 5 to 10 s | 6 | 4 |
+| 10 s and more | 24 | 10 |
+
+| of b, what stood against it as it began | nobody had spoken for under 3 s | 3 to 10 s | 10 s and more | not said |
+|---|---:|---:|---:|---:|
+| it waits for an answer | 0 | 2 | 1 | 0 |
+| nobody at it | 0 | 0 | 0 | 2 |
+| a line is open | 1 | 0 | 0 | 0 |
+
+Heard, and left out of b as its start or the world then isn't in the record: 0.

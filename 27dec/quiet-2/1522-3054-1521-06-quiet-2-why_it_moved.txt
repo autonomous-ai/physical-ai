@@ -1,0 +1,102 @@
+# 29 December, the day so far (1521)
+
+with me, 157 min, 1286 thoughts, 981 of them asked
+
+| what had come | asked | an hour | it then moved | an hour | of 100 |
+|---|---:|---:|---:|---:|---:|
+| others talk | 445 | 170 | 149 | 56.9 | 33 |
+| with it | 349 | 133 | 119 | 45.5 | 34 |
+| itself | 55 | 21 | 20 | 7.6 | 36 |
+| somebody came or went | 44 | 17 | 16 | 6.1 | 36 |
+| somebody did something | 35 | 13 | 8 | 3.1 | 23 |
+| none of these | 33 | 13 | 3 | 1.1 | 9 |
+| different there: somebody came or went | 7 | 3 | 2 | 0.8 | 29 |
+| different there: somebody sits otherwise | 6 | 2 | 1 | 0.4 | 17 |
+| different there: a thing, new | 3 | 1 | 1 | 0.4 | 33 |
+| the room | 4 | 2 | 0 | 0.0 | 0 |
+| all | 981 | 375 | 319 | 121.9 | 33 |
+
+in the room, 329 min, 3425 thoughts, 679 of them asked
+
+| what had come | asked | an hour | it then moved | an hour | of 100 |
+|---|---:|---:|---:|---:|---:|
+| others talk | 287 | 52 | 45 | 8.2 | 16 |
+| with it | 160 | 29 | 36 | 6.6 | 22 |
+| somebody came or went | 55 | 10 | 9 | 1.6 | 16 |
+| somebody did something | 62 | 11 | 7 | 1.3 | 11 |
+| different there: somebody sits otherwise | 43 | 8 | 7 | 1.3 | 16 |
+| different there: a thing, new | 12 | 2 | 6 | 1.1 | 50 |
+| itself | 9 | 2 | 6 | 1.1 | 67 |
+| different there: somebody came or went | 18 | 3 | 4 | 0.7 | 22 |
+| the room | 25 | 5 | 3 | 0.5 | 12 |
+| none of these | 8 | 1 | 2 | 0.4 | 25 |
+| all | 679 | 124 | 125 | 22.8 | 18 |
+
+looked at first: others talk
+
+nobody, 45 min, 860 thoughts, 13 of them asked
+
+| what had come | asked | an hour | it then moved | an hour | of 100 |
+|---|---:|---:|---:|---:|---:|
+| different there: somebody came or went | 2 | 3 | 2 | 2.7 | 100 |
+| different there: a thing, new | 3 | 4 | 1 | 1.3 | 33 |
+| different there: a thing, told before | 1 | 1 | 1 | 1.3 | 100 |
+| none of these | 3 | 4 | 0 | 0.0 | 0 |
+| itself | 2 | 3 | 0 | 0.0 | 0 |
+| with it | 1 | 1 | 0 | 0.0 | 0 |
+| the room | 1 | 1 | 0 | 0.0 | 0 |
+| all | 13 | 17 | 4 | 5.3 | 31 |
+
+with me: what of the world's asked it, one by one
+
+| event | asked | it then moved | asked by it already within two minutes |
+|---|---:|---:|---:|
+| none of them | 573 | 183 | 566 |
+| conversation | 76 | 33 | 36 |
+| facing | 132 | 32 | 119 |
+| called | 64 | 32 | 34 |
+| facing_away | 102 | 20 | 92 |
+| near | 85 | 20 | 74 |
+| moved_back | 60 | 15 | 54 |
+| conversation_over | 58 | 14 | 29 |
+| faced_line | 56 | 14 | 51 |
+| hand_on | 26 | 13 | 10 |
+| hand_off | 26 | 13 | 10 |
+| arrived | 24 | 10 | 4 |
+| health | 23 | 8 | 12 |
+| air | 11 | 6 | 8 |
+| laughed | 5 | 3 | 2 |
+| room_busy | 2 | 2 | 0 |
+| room_quiet | 6 | 1 | 0 |
+| sudden_sound | 2 | 1 | 1 |
+| left | 1 | 0 | 0 |
+
+in the room: what of the world's asked it, one by one
+
+| event | asked | it then moved | asked by it already within two minutes |
+|---|---:|---:|---:|
+| none of them | 357 | 67 | 329 |
+| facing | 103 | 25 | 93 ← no news here |
+| facing_away | 108 | 17 | 100 |
+| near | 65 | 15 | 53 |
+| moved_back | 51 | 9 | 40 |
+| faced_line | 39 | 9 | 27 |
+| arrived | 9 | 6 | 3 |
+| room_busy | 22 | 4 | 3 |
+| health | 22 | 4 | 14 |
+| room_quiet | 20 | 4 | 3 |
+| left | 25 | 3 | 2 |
+| conversation_over | 20 | 2 | 8 |
+| hand_on | 7 | 2 | 2 |
+| air | 8 | 1 | 7 |
+| laughed | 7 | 1 | 0 |
+| hand_off | 10 | 0 | 3 |
+| sudden_sound | 5 | 0 | 2 |
+
+nobody: what of the world's asked it, one by one
+
+| event | asked | it then moved | asked by it already within two minutes |
+|---|---:|---:|---:|
+| none of them | 11 | 4 | 5 |
+| hand_on | 1 | 0 | 0 |
+| health | 1 | 0 | 0 |

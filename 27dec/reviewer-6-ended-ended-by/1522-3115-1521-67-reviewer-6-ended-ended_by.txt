@@ -1,0 +1,12 @@
+# 29 December, the day so far (1521)
+1491 lines the mind ended, 1466 of them on the bus of these hours
+
+| ended by | lines | went on within 2 s | one in |
+|---|---:|---:|---:|
+| the first look | 1136 | 365 | 3 |
+| a later look, the question as it's told | 319 | 102 | 3 |
+| **a later look, afresh, in one silence** | 0 | 0 | - |
+| **a later look, afresh, behind a sound** | 0 | 0 | - |
+| a later look, not told apart | 11 | 0 | - |
+
+later looks that took over 2 s: 85, 15287 ms the longest

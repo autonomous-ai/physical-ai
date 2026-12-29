@@ -1,0 +1,17 @@
+# 29 December, the day so far (1521)
+{'attention/focus': 24716, 'body/joint_states': 301362, 'mind/state': 28282, 'body/gaze_command': 47381}
+
+To the right in the picture is less of the base's degrees, as the directions lie closer together so.
+
+| in 7.0 hours | times | an hour |
+|---|---:|---:|
+| looks | 3410 | 490 |
+| let go | 385 | 55 |
+| let go of, and a look again within 3 s | 158 | 23 |
+| a look more under the same name | 3171 | 456 |
+| elsewhere in the room, under the same name | 526 | 76 |
+| a look more under a new name | 141 | 20 |
+| elsewhere in the room, under a new name | 96 | 14 |
+| turns of the base | 635 | 91 |
+
+- one thing under one name lies in another direction of the room at 526 of 3171 looks more · bar 1 in 20: **missed**

@@ -1,0 +1,26 @@
+# 29 December, the day so far (1521)
+69 answers, 19 of them heard over a second after the ask; asked so far were 1923 lines, 1892 with a no
+told at the first no: 2 of the 19 are heard within a second, and 13.2 of their 48.2 s fall away
+
+  08:58:07  4167 -> 1023 ms: a-line-57 a no +0.7 s
+  09:01:31  1381 -> 1346 ms: a-line-92 not asked
+  09:15:49  2228 -> 2186 ms: -line-218 not asked
+  09:26:47  2484 -> 2438 ms: -line-346 not asked, -line-347 a no +1.9 s
+  09:38:57  6344 -> 654 ms: -line-474 a no -0.2 s
+  09:44:34  1428 -> 1428 ms: -line-525 never a no
+  10:56:21  4059 -> 4024 ms: -line-320 not asked
+  11:15:37  2974 -> 1017 ms: -line-429 a no +0.8 s
+  11:18:59  1873 -> 1680 ms: -line-448 a no +1.1 s
+  11:19:21  1153 -> 1055 ms: -line-452 a no +0.8 s
+  11:25:43  2829 -> 2829 ms: -line-492 never a no
+  11:39:08  3198 -> 3163 ms: -line-587 not asked
+  11:42:23  1222 -> 1183 ms: -line-607 not asked
+  11:45:32  1879 -> 1840 ms: -line-637 not asked
+  11:48:22  2872 -> 2835 ms: -line-667 never a no, -line-668 not asked
+  11:48:27  1627 -> 1589 ms: -line-669 not asked
+  11:48:42  2705 -> 2671 ms: -line-671 not asked
+  12:26:52  1802 -> 1758 ms: -line-975 not asked
+  13:06:36  2004 -> 294 ms: line-1324 a no -1.0 s
+
+the harm: 41 lines for the lamp that didn't call it by name, 39 of them asked about as they were said; a no among these 28, and a yes behind it 3
+beside it: 1858 lines for somebody else asked about, a no in 1839, a yes in 23

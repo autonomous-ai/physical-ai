@@ -1,0 +1,59 @@
+# 29 December, the day so far (1521)
+5863 pages. Of 100 facts on them 40 are held against a sensor, 10 in part, 51 by nothing. Lines that no kind fits: 7, on 7 pages.
+
+| on the page | pages | of 100 | held against a sensor |
+|---|---:|---:|---|
+| in the picture: people_in_view | 5863 | 100 | checked |
+| in the picture: another | 5863 | 100 | not checked |
+| in the picture: room | 5863 | 100 | not checked |
+| that a part doesn't work | 5863 | 100 | checked |
+| in the picture: someone_talking | 5863 | 100 | not checked |
+| in the picture: conversation_open | 5863 | 100 | not checked |
+| in the picture: air | 5863 | 100 | only two of its values |
+| in the picture: mood | 5863 | 100 | not checked |
+| which pictures come with it | 5863 | 100 | not checked |
+| in the picture: known_in_view | 5863 | 100 | not checked |
+| in the picture: talking_to | 5863 | 100 | not checked |
+| which light it shows | 5863 | 100 | checked |
+| the time | 5863 | 100 | checked |
+| what its eyes are on, for how long | 5862 | 100 | not checked |
+| in the picture: heard | 5862 | 100 | only how long ago somebody spoke |
+| in the picture: watching_s | 5862 | 100 | not checked |
+| in the picture: here | 5862 | 100 | not checked |
+| in the picture: seen | 5862 | 100 | checked |
+| how its body stands | 5854 | 100 | checked |
+| in the picture: facing_lamp | 5604 | 96 | checked |
+| that it has the time to itself, and when it moved | 4942 | 84 | checked |
+| that it sees no face | 4486 | 77 | checked |
+| that a part isn't as it should be | 3636 | 62 | only a joint that met resistance |
+| what happened just now | 3532 | 60 | not checked |
+| how long ago somebody spoke, and to whom | 3306 | 56 | checked |
+| that somebody is here, for how long | 2453 | 42 | checked |
+| in the picture: news | 2400 | 41 | not checked |
+| a hand on it, and when | 2318 | 40 | not checked |
+| in the picture: touch | 2318 | 40 | checked |
+| that nothing is new | 2021 | 34 | not checked |
+| what was heard just now | 2019 | 34 | not checked |
+| that somebody is speaking | 2011 | 34 | checked |
+| what has happened, and how long ago | 1946 | 33 | not checked |
+| how long ago it spoke itself | 1909 | 33 | checked |
+| that somebody sits at the desk, for how long | 1109 | 19 | checked |
+| that a talk goes on, who waits for whom | 1060 | 18 | not checked |
+| for how long it has sat the same way | 987 | 17 | not checked |
+| in the picture: people | 964 | 16 | not checked |
+| who is in view | 964 | 16 | checked |
+| that somebody is turned to it or talking with it | 880 | 15 | checked |
+| what it is doing | 789 | 13 | only that it speaks |
+| that a line was nobody's it saw | 636 | 11 | not checked |
+| what they were last seen doing | 441 | 8 | not checked |
+| in the picture: focus | 376 | 6 | not checked |
+| what a person told it to keep to | 216 | 4 | not checked |
+| that nothing has been said | 116 | 2 | checked |
+| what waits for its turn | 96 | 2 | not checked |
+| that a hand pushes it | 57 | 1 | not checked |
+| where somebody went | 11 | 0 | not checked |
+| that its body needs help | 9 | 0 | not checked |
+| that its voice spoke for a timer or a skill | 2 | 0 | not checked |
+| that it can't make out sounds | 1 | 0 | checked |
+| how to answer | 5863 | 100 | no fact about the room |
+| what it saw, did, wished or keeps, by itself | 5848 | 100 | no fact about the room |

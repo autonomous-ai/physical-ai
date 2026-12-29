@@ -1,0 +1,47 @@
+# 29 December, the day so far (1521)
+
+4099 questions, 08:02 to 14:59
+
+| skill | on offer | answered whole | named | clock of the first ones |
+|---|---:|---:|---:|---|
+| posture | 4099 | 1648 | 0 |  |
+| not-feeling-well | 4099 | 1648 | 6 | 08:16 09:02 09:32 09:34 10:21 10:44 |
+| morning-mail | 4090 | 1644 | 0 |  |
+| meal-check | 4090 | 1644 | 0 |  |
+| wind-down | 4090 | 1644 | 0 |  |
+| stand-up | 4090 | 1644 | 0 |  |
+| rest-your-eyes | 4090 | 1644 | 0 |  |
+| stuffy-air | 4090 | 1644 | 47 | 09:17 09:26 10:19 10:27 10:42 10:49 10:50 10:50 |
+| morning-agenda | 4090 | 1644 | 1 | 10:45 |
+| tomorrows-plan | 4090 | 1644 | 0 |  |
+| quiet-focus | 4090 | 1644 | 0 |  |
+| sip-of-water | 4090 | 1644 | 0 |  |
+| light-out | 4090 | 1644 | 4 | 08:13 09:09 10:21 10:35 |
+| blue-pebble | 9 | 4 | 0 |  |
+
+Named something that was never on offer: 0, 0 words.
+
+**The fact `CO₂: (?:very )?stuffy`** was told in 2287 of them. By the hour:
+
+| hour | told | `stuffy-air` on offer | of these answered whole | "none" | itself | another | let go |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 11 | 482 | 482 | 217 | 210 | 7 | 0 | 265 |
+| 12 | 743 | 743 | 197 | 196 | 1 | 0 | 546 |
+| 13 | 331 | 331 | 208 | 206 | 2 | 0 | 123 |
+| 14 | 731 | 731 | 137 | 137 | 0 | 0 | 594 |
+| all | 2287 | 2287 | 759 | 749 | 10 | 0 | 1528 |
+
+How those ended: whole 759 · over_somebody_spoke 730 · over_it_happened 589 · over_facts_changed 129 · failed 80
+**By what I wrote beforehand:** the asking is in the way.
+
+**What became of 25 picks**
+
+| skill | kind | picked | its run ended | what the run asked for | first, last |
+|---|---|---:|---|---|---|
+| stuffy-air | dusty | 13 | stopped others_are_talking 9 · done 2 · stopped on_a_call 1 · stopped their_turn 1 | nothing | 09:26, 13:22 |
+| not-feeling-well |  | 6 | done 6 | nothing | 08:16, 10:45 |
+| light-out |  | 4 | done 4 | nothing | 08:13, 10:35 |
+| morning-agenda |  | 1 | failed not_read 1 | nothing | 10:45, 10:45 |
+| stuffy-air | stuffy | 1 | done 1 | nothing | 11:24, 11:24 |
+
+**Heard twice within an hour: 0** of 0 runs that said something

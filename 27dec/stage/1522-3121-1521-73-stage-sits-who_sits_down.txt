@@ -1,0 +1,9 @@
+# 29 December, the day so far (1521)
+| sits down at | asked within 10 s, after | what stood on that page |
+|---|---|---|
+| 10:55:38 | 2.1 s | near |
+| 12:04:28 | 1.6 s | near |
+| 14:58:56 | **no** |  |
+
+Asked in **2 of 3**, bar 9 of 10. By chance, with nobody near: 438 of 902 times ten seconds.
+**Fewer than ten: too few to say.**

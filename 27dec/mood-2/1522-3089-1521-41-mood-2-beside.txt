@@ -1,0 +1,34 @@
+# 29 December, the day so far (1521)
+21 lines in which it was asked whose words they are, and that are over
+
+| | the middle | nine in ten |
+|---|---:|---:|
+| from the first question to the line's end, s | 5.5 | 14.8 |
+| from the last question to the line's end, s | 1.4 | 7.7 |
+| words the room's reader had more by then | 2.0 | 22.0 |
+| questions in one line | 2.0 | 11.0 |
+
+98 questions, 98 answers told: 4 say which words are theirs, 94 "they may go on", 0 nobody knows
+lines never told which are theirs: 17 of 21; of these the room's reader wrote more words behind the last question in 10
+
+  08:56:43  open 2.7 s, silent at the end 1.4 s and 10 words; asked 2, the latest voice another's in 0: go on, go on   8e178a-line-46
+  08:57:45  open 14.8 s, silent at the end 9.7 s and 28 words; asked 3, the latest voice another's in 1: go on, go on, go on   8e178a-line-56
+  08:59:35  open 6.5 s, silent at the end 5.7 s and -35 words; asked 2, the latest voice another's in 1: go on, go on   8e178a-line-70
+  09:01:27  open 0.6 s, silent at the end 0.6 s and 0 words; asked 1, the latest voice another's in 0: go on   8e178a-line-91
+  09:01:49  open 3.0 s, silent at the end 3.0 s and 0 words; asked 1, the latest voice another's in 0: go on   8e178a-line-96
+  09:16:54  open 11.1 s, silent at the end 0.2 s and 0 words; asked 11, the latest voice another's in 2: go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on; others follow was told   e178a-line-229
+  09:26:40  open 3.2 s, silent at the end 3.2 s and 5 words; asked 1, the latest voice another's in 0: theirs; others follow was told   e178a-line-344
+  09:31:01  open 2.1 s, silent at the end 2.1 s and 2 words; asked 1, the latest voice another's in 0: go on   e178a-line-394
+  10:45:27  open 0.7 s, silent at the end 0.7 s and 0 words; asked 1, the latest voice another's in 0: theirs; others follow was told   84f66-line-249
+  10:56:08  open 7.7 s, silent at the end 7.7 s and 22 words; asked 1, the latest voice another's in 0: go on   84f66-line-319
+  11:00:47  open 10.7 s, silent at the end 0.1 s and 0 words; asked 10, the latest voice another's in 0: go on, go on, go on, go on, go on, go on, go on, go on, go on, go on; others follow was told   84f66-line-336
+  11:13:51  open 57.9 s, silent at the end 0.1 s and 0 words; asked 36, the latest voice another's in 2: go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on; others follow was told   84f66-line-424
+  11:15:31  open 0.9 s, silent at the end 0.9 s and 9 words; asked 1, the latest voice another's in 0: go on   84f66-line-428
+  11:23:36  open 0.5 s, silent at the end 0.5 s and 1 words; asked 1, the latest voice another's in 0: go on   84f66-line-485
+  11:38:37  open 14.5 s, silent at the end 0.0 s and 0 words; asked 11, the latest voice another's in 0: go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on   84f66-line-585
+  11:42:14  open 6.0 s, silent at the end 0.9 s and 0 words; asked 5, the latest voice another's in 0: theirs, go on, go on, go on, go on; others follow was told   84f66-line-606
+  11:48:15  open 2.8 s, silent at the end 2.8 s and 5 words; asked 1, the latest voice another's in 0: go on   84f66-line-666
+  14:23:40  open 4.4 s, silent at the end 1.0 s and 2 words; asked 3, the latest voice another's in 0: go on, go on, theirs; others follow was told   4f66-line-1787
+  14:32:03  open 30.4 s, silent at the end 29.3 s and 48 words; asked 2, the latest voice another's in 0: go on, go on; others follow was told   4f66-line-1828
+  14:34:11  open 7.0 s, silent at the end 3.1 s and 3 words; asked 3, the latest voice another's in 0: go on, go on, go on; others follow was told   4f66-line-1834
+  14:44:18  open 5.5 s, silent at the end 5.5 s and 11 words; asked 1, the latest voice another's in 0: go on; others follow was told   4f66-line-1908

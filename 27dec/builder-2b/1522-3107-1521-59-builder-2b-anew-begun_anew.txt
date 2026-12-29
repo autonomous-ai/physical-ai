@@ -1,0 +1,166 @@
+# 29 December, the day so far (1521)
+18 answers begun anew for other words, 2 of them not in the record
+
+  08:58:03  its words there 33 ms before it was asked anew, at its end, reading: better; the new talk's first words after 639 ms   568bb36e8e178a-line-56
+  09:01:29  its words there 47 ms before it was asked anew, at its end, reading: better; the new talk's first words after 1040 ms   568bb36e8e178a-line-91
+  09:05:40  its words there 33 ms before it was asked anew, at its end, reading: better; the new talk's first words after 684 ms   68bb36e8e178a-line-136
+  09:26:44  its words there 74 ms before it was asked anew, at its end, reading: the first; the new talk's first words after 1171 ms   68bb36e8e178a-line-344
+  09:28:45  its words there 147 ms before it was asked anew, at its end, reading: better; the new talk's first words after 641 ms   68bb36e8e178a-line-371
+  09:32:20  its words there 30 ms before it was asked anew, at its end, reading: the first; the new talk's first words after 800 ms   68bb36e8e178a-line-402
+  09:38:50  its words there 30 ms before it was asked anew, at its end, reading: better; the new talk's first words after 674 ms   68bb36e8e178a-line-473
+  09:56:27  its words there 1438 ms before it was asked anew, while it was open, reading: the first; the new talk's first words after 671 ms   68bb36e8e178a-line-656
+  10:54:02  its words there 495 ms before it was asked anew, while it was open, reading: the first; the new talk's first words after 0 ms   fb09c64284f66-line-311
+  11:49:46  its words there 17 ms before it was asked anew, at its end, reading: better; the new talk's first words after 975 ms   fb09c64284f66-line-682
+  11:57:27  its words there 1714 ms before it was asked anew, while it was open, reading: the first; the new talk's first words after 928 ms   fb09c64284f66-line-718
+  12:17:39  its words there 12 ms before it was asked anew, at its end, reading: better; the new talk's first words after 555 ms   fb09c64284f66-line-911
+  12:52:35  its words there 1097 ms before it was asked anew, while it was open, reading: the first; the new talk's first words after 582 ms   b09c64284f66-line-1229
+  13:21:13  its words there 1267 ms before it was asked anew, while it was open, reading: the first; the new talk's first words after 418 ms   b09c64284f66-line-1351
+  14:12:50  its words there 21 ms before it was asked anew, at its end, reading: better; the new talk's first words after 911 ms   b09c64284f66-line-1693
+  14:26:42  its words there 4135 ms before it was asked anew, while it was open, reading: the first; the new talk's first words after 2189 ms   b09c64284f66-line-1798
+
+## 68bb36e8e178a-line-656, ms before its first answer was thrown away
+    -2490  hearing/line  words none (0), open, no pause
+    -2109  hearing/line  words A (2), open, no pause
+    -2107  hearing/line  words A (2), at a pause
+    -2081  call/pause  finished: asked
+    -1726  the journal  line LINE, quiet for 377 ms, finished: Yes (asked, 354 ms)
+    -1723  call/pause  finished: yes
+    -1688  hearing/line  words A (2), its end
+    -1669  call/verdict  called False , settled None
+    -1552  call/verdict  called True for_me, settled None
+    -1552  the journal  line LINE: SoFar is asked no longer (537 ms)
+    -1550  hearing/line  words A (2), its end, again coming
+    -1549  the journal  line LINE settled: called by ForMe after 1000 ms (best hearing none)
+    -1544  call/verdict  called True for_me, settled True
+     -691  hearing/line  words none (0), its end, again none
+     -677  call/verdict  called True for_me, settled True
+        0  the journal  line LINE: the talk begun beside the question is thrown away: other_words
+
+## fb09c64284f66-line-311, ms before its first answer was thrown away
+    -3796  hearing/line  words none (0), open, no pause
+    -1613  hearing/line  words A (11), open, no pause
+    -1249  the journal  line LINE, 9 words so far, seems for the lamp: false (asked, 349 ms)
+     -495  hearing/line  words B (15), open, no pause
+     -492  hearing/line  words B (15), at a pause
+     -466  call/pause  finished: asked
+      -66  the journal  line LINE, 13 words so far, seems for the lamp: false (asked, 411 ms)
+      -14  hearing/line  words B (15), at a pause, again better
+        0  the journal  line LINE: the talk begun beside the question is thrown away: other_words, 467 ms after it was begun
+       13  call/pause  finished: asked
+
+## fb09c64284f66-line-718, ms before its first answer was thrown away
+   -20545  hearing/line  words none (0), open, no pause
+   -19724  hearing/line  words A (1), open, no pause
+   -19721  hearing/line  words A (1), at a pause
+   -19695  call/pause  finished: asked
+   -19283  call/pause  finished: not_known, to_others
+   -19280  the journal  line LINE: the talk begun beside the question is thrown away: not_called
+   -19260  the journal  line LINE, quiet for 374 ms, finished: Yes (asked, 434 ms), by the sound 69 of 100
+   -19260  call/pause  finished: yes
+   -19190  the journal  line LINE, 1 words so far, seems for the lamp: false (asked, 517 ms)
+   -15823  hearing/line  words B (3), open, no pause
+   -15381  hearing/line  words C (4), open, no pause
+   -12800  hearing/line  words D (19), open, no pause
+   -12795  hearing/line  words D (19), at a pause
+   -12745  call/pause  finished: asked
+   -12285  the journal  line LINE, quiet for 374 ms, finished: No (asked, 459 ms)
+   -12278  call/pause  finished: no
+   -11916  the journal  line LINE, 19 words so far, seems for the lamp: true (asked, 317 ms)
+   -11912  call/verdict  called False , settled None
+   -11799  the journal  line LINE, quiet for 889 ms, finished: No (asked, 472 ms)
+   -11797  call/pause  finished: no
+   -11501  hearing/line  words E (22), open, no pause
+   -11498  hearing/line  words E (22), at a pause
+   -11471  the journal  line LINE: the talk begun beside the question is thrown away: said_on, 1274 ms after it was begun
+   -11466  call/pause  finished: asked
+   -11099  the journal  line LINE, quiet for 381 ms, finished: Yes (asked, 365 ms)
+   -11093  call/pause  finished: yes
+   -10380  hearing/line  words F (25), open, no pause
+   -10376  hearing/line  words F (25), at a pause
+   -10353  the journal  line LINE: the talk begun beside the question is thrown away: said_on, 1113 ms after it was begun
+   -10350  call/pause  finished: asked
+    -9983  call/pause  finished: yes
+    -9982  the journal  line LINE, quiet for 410 ms, finished: Yes (asked, 365 ms), by the sound 98 of 100
+    -2921  hearing/line  words G (31), open, no pause
+    -2642  hearing/line  words H (32), open, no pause
+    -2639  hearing/line  words H (32), at a pause
+    -2614  the journal  line LINE: the talk begun beside the question is thrown away: said_on, 7736 ms after it was begun
+    -2610  call/pause  finished: asked
+    -2277  the journal  line LINE, quiet for 393 ms, finished: Yes (asked, 331 ms), by the sound 93 of 100
+    -2270  call/pause  finished: yes
+    -2240  hearing/line  words H (32), its end, again coming
+    -2231  call/verdict  called False , settled None
+     -961  hearing/line  words none (0), its end, again none
+     -951  call/verdict  called True for_me, settled None
+     -949  the journal  line LINE settled: called by ForMe after 19656 ms (best hearing 0.632)
+     -944  call/verdict  called True for_me, settled True
+        0  the journal  line LINE: the talk begun beside the question is thrown away: other_words
+
+## b09c64284f66-line-1229, ms before its first answer was thrown away
+    -2641  hearing/line  words none (0), open, no pause
+    -2631  call/verdict  called True name, settled None
+    -1679  hearing/line  words A (1), open, no pause
+    -1298  hearing/line  words A (1), at a pause
+    -1292  call/pause  finished: asked
+    -1016  the journal  line LINE, quiet for 497 ms, finished: No (asked, 275 ms), by the sound 20 of 100
+    -1013  call/pause  finished: no
+     -653  the journal  line LINE, quiet for 779 ms, finished: Yes (asked, 358 ms), by the sound 20 of 100
+     -651  call/pause  finished: yes
+     -618  hearing/line  words none (0), its end
+     -617  hearing/line  words none (0), its end, again none
+     -602  the journal  line LINE settled: called by Name after 2098 ms (best hearing 0.980)
+     -597  call/verdict  called True name, settled True
+        0  the journal  line LINE: the talk begun beside the question is thrown away: other_words
+
+## b09c64284f66-line-1351, ms before its first answer was thrown away
+    -2586  hearing/line  words none (0), open, no pause
+    -2580  call/verdict  called True name, settled None
+    -1685  hearing/line  words A (1), open, no pause
+    -1084  hearing/line  words A (1), at a pause
+    -1071  call/pause  finished: asked
+     -541  the journal  line LINE, quiet for 495 ms, finished: Yes (asked, 530 ms), by the sound 78 of 100
+     -534  call/pause  finished: yes
+     -503  hearing/line  words none (0), its end
+     -497  the journal  line LINE settled: called by Name after 2168 ms (best hearing 0.923)
+     -496  call/verdict  called True name, settled True
+     -426  hearing/line  words none (0), its end, again none
+     -422  call/verdict  called True name, settled True
+        0  the journal  line LINE: the talk begun beside the question is thrown away: other_words
+
+## b09c64284f66-line-1798, ms before its first answer was thrown away
+    -9905  hearing/line  words none (0), open, no pause
+    -9466  hearing/line  words A (1), open, no pause
+    -9464  hearing/line  words A (1), at a pause
+    -9446  call/pause  finished: asked
+    -8027  the journal  line LINE, 1 words so far, seems for the lamp: true (asked, 1429 ms)
+    -8020  call/verdict  called False , settled None
+    -7326  hearing/line  words B (3), open, no pause
+    -7324  hearing/line  words B (3), at a pause
+    -7314  the journal  line LINE: WhomAtAPause(15337032572) is asked no longer (2137 ms)
+    -7308  the journal  line LINE: the talk begun beside the question is thrown away: said_on, 2140 ms after it was begun
+    -7303  call/pause  finished: asked
+    -6324  hearing/line  words C (4), open, no pause
+    -6279  the journal  line LINE, quiet for 426 ms, finished: Yes (asked, 3167 ms)
+    -5844  the journal  line LINE, quiet for 414 ms, finished: No (asked, 1459 ms), by the sound 88 of 100
+    -5838  call/pause  finished: no, others_follow
+    -5503  the journal  line LINE, quiet for 1890 ms, finished: No (asked, 331 ms), by the sound 88 of 100
+    -5501  call/pause  finished: no
+    -4978  the journal  line LINE, quiet for 2228 ms, finished: No (asked, 518 ms), by the sound 88 of 100
+    -4968  call/pause  finished: no
+    -4558  the journal  line LINE, quiet for 2761 ms, finished: No (asked, 403 ms), by the sound 88 of 100
+    -4272  the journal  line LINE, quiet for 3171 ms, finished: No (asked, 283 ms), by the sound 88 of 100
+    -4267  call/pause  finished: no
+    -4010  the journal  line LINE, quiet for 3462 ms, finished: Yes (asked, 254 ms), by the sound 88 of 100
+    -4009  call/pause  finished: yes
+    -3984  hearing/line  words C (4), its end
+    -3972  the journal  line LINE: the talk begun beside the question is thrown away: said_on, 3332 ms after it was begun
+    -3969  call/verdict  called False , settled None
+    -3718  call/verdict  called True for_me, settled None
+    -3716  the journal  line LINE settled: called by ForMe after 6251 ms (best hearing none)
+    -3711  call/verdict  called True for_me, settled True
+    -3703  hearing/line  words C (4), its end, again coming
+    -2205  hearing/line  words none (0), its end, again none
+    -2197  call/verdict  called True for_me, settled True
+        0  the journal  line LINE: the talk begun beside the question is thrown away: other_words
+
+BAR could have begun 300 ms sooner: 6 of 16, WORTH BUILDING

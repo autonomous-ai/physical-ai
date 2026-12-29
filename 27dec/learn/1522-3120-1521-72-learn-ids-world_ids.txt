@@ -1,0 +1,15 @@
+# 29 December, the day so far (1521)
+111719 World states. Distinct IDs across the window.
+| people counted | observations | visits | tracks | face numbers |
+|---|---:|---:|---:|---:|
+| all | 60737 | 240 | 179 | 643 |
+| facing | 11804 | 123 | 83 | 284 |
+| all three present | 60737 | 240 | 179 | 643 |
+| all three, facing | 11804 | 123 | 83 | 284 |
+
+| changed face numbers | steps | out | in | visits carried from out to in |
+|---|---:|---:|---:|---:|
+| one out, one in | 46 | 46 | 46 | 20 |
+| several out or in | 10 | 20 | 17 | 0 |
+Among 627 distinct face numbers seen in consecutive states, 73 changed visit while still in view.
+Adjacent steps excluded for sequence gaps: 0 and for missing or repeated IDs: 11

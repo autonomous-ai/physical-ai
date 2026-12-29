@@ -1,0 +1,177 @@
+# 29 December, the day so far (1521)
+145863 messages, 0 not read; the lamp began 1 times anew in them
+
+# why_unread: were the lips read, by how loud
+
+| how loud | a near face turned to it: read | all turned away: read | together |
+|---|---:|---:|---:|
+| under 6 dB | 0 of 5 | 0 of 26 | 0 of 31 |
+| 6 to 8 dB | 0 of 3 | 1 of 12 | 1 of 15 |
+| 9 to 11 dB | 3 of 4 | 5 of 8 | 8 of 12 |
+| 12 dB and more | 23 of 31 | 36 of 65 | 59 of 96 |
+| together | 26 of 43 | 42 of 111 | 68 of 154 |
+
+- loud against soft, turned to it: 23 of 31 against 0 of 8, **too few**
+- loud against soft, turned away: 36 of 65 against 1 of 38, +53%: **yes**
+- turned against not, 12 dB and more: 23 of 31 against 36 of 65, +19%: no
+- turned against not, under 12 dB: 3 of 12 against 6 of 46, **too few**
+- under 12 dB, a face turned to it, one or two near: lips read: 3 of 12 (25%) · bar at least 70%: too few
+- **three near faces or more, in none of the rows above: read 15 of 43**, with one turned to it 14 of 33
+
+of 154 lines whose speaker the world can't tell, the nearest face was read and didn't say it: 20
+
+# face_and_voice: is it the voice's own face
+
+| of lines of a second or more | under 12 dB | 12 dB and more |
+|---|---:|---:|
+| lines | 602 | 351 |
+| a face was named | 3 | 30 |
+| that voice has no face yet | 1 | 20 |
+| its own face | 1 | 2 |
+| another, its own in view | 0 | 0 |
+| another, its own not in view | 0 | 4 |
+- under 12 dB: named by one second of lips alone, of those with a read: 0 of 2 (0%) · bar at most 33%: too few
+  - named, and no read of it lies in the line: 1
+- 12 dB and more: named by one second of lips alone, of those with a read: 8 of 30 (27%)
+  - named, and no read of it lies in the line: 0
+- under 12 dB: the named face is that voice's own: 1 of 1 (100%) · bar at least 90%: too few
+- 12 dB and more: the named face is that voice's own: 2 of 6 (33%)
+- against each other: too few
+
+# who_said_it: what the world makes of it
+
+**all with a near face, 197**
+
+| lips | the face | nobody in view | it didn't look | it can't tell | not in the record | together |
+|---|---:|---:|---:|---:|---:|---:|
+| none read, all turned away | 1 | 0 | 0 | 77 | 0 | 78 |
+| none read, though one was turned to it | 0 | 0 | 0 | 36 | 0 | 36 |
+| read, none fits | 10 | 10 | 0 | 30 | 0 | 50 |
+| one fits | 22 | 0 | 0 | 8 | 0 | 30 |
+| more than one fits | 0 | 0 | 0 | 3 | 0 | 3 |
+
+of those without a word from the world: none read, all turned away 77 (50%), none read, though one was turned to it 36 (23%), read, none fits 30 (19%), one fits 8 (5%), more than one fits 3 (2%)
+
+**one near face, 135**
+
+| lips | the face | nobody in view | it didn't look | it can't tell | not in the record | together |
+|---|---:|---:|---:|---:|---:|---:|
+| none read, all turned away | 1 | 0 | 0 | 65 | 0 | 66 |
+| none read, though one was turned to it | 0 | 0 | 0 | 15 | 0 | 15 |
+| read, none fits | 7 | 9 | 0 | 12 | 0 | 28 |
+| one fits | 19 | 0 | 0 | 6 | 0 | 25 |
+| more than one fits | 0 | 0 | 0 | 1 | 0 | 1 |
+
+of those without a word from the world: none read, all turned away 65 (66%), none read, though one was turned to it 15 (15%), read, none fits 12 (12%), one fits 6 (6%), more than one fits 1 (1%)
+
+**two or more, 62**
+
+| lips | the face | nobody in view | it didn't look | it can't tell | not in the record | together |
+|---|---:|---:|---:|---:|---:|---:|
+| none read, all turned away | 0 | 0 | 0 | 12 | 0 | 12 |
+| none read, though one was turned to it | 0 | 0 | 0 | 21 | 0 | 21 |
+| read, none fits | 3 | 1 | 0 | 18 | 0 | 22 |
+| one fits | 3 | 0 | 0 | 2 | 0 | 5 |
+| more than one fits | 0 | 0 | 0 | 2 | 0 | 2 |
+
+of those without a word from the world: none read, all turned away 12 (22%), none read, though one was turned to it 21 (38%), read, none fits 18 (33%), one fits 2 (4%), more than one fits 2 (4%)
+
+where the world names a face and one fits, it is the same one: 21 of 22
+
+**At which step the world ends, 267 lines with any face in view**
+
+| | lines |
+|---|---:|
+| a face without a read, all such small | 49 (18%) |
+| a near face without a read, turned away | 57 (21%) |
+| a near face without a read, turned to it | 23 (9%) |
+| somebody in passing, not read | 90 (34%) |
+| one between yes and no | 4 (1%) |
+| one fits, another nearly as well | 1 (0%) |
+| told: a face | 32 (12%) |
+| told: nobody in view | 11 (4%) |
+
+of those where only a small face had no read, by the near faces alone: no near face 37, told: a face 5, told: nobody in view 4, one between yes and no 2, somebody in passing, not read 1
+
+# callers: who called it, in the picture or not
+
+| taken by | the world says | nobody | small faces alone | a near one, turned away | a near one, turned to it | nobody (before it) | small faces alone (before it) | no look | together |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| for_me | a face | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
+| for_me | it can't tell | 0 | 0 | 3 | 5 | 0 | 1 | 0 | 9 |
+| for_me | it didn't look | 0 | 0 | 0 | 0 | 4 | 0 | 0 | 4 |
+| for_me | nobody in view said it | 18 | 0 | 0 | 0 | 0 | 0 | 0 | 18 |
+| its name, by the sound | a face | 0 | 0 | 1 | 2 | 0 | 0 | 0 | 3 |
+| its name, by the sound | it can't tell | 0 | 1 | 1 | 2 | 0 | 0 | 0 | 4 |
+| its name, by the sound | it didn't look | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
+| its name, by the sound | nobody in view said it | 13 | 0 | 0 | 0 | 0 | 0 | 0 | 13 |
+| its name, written too | it can't tell | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 2 |
+| its name, written too | nobody in view said it | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
+
+of 14 calls by name with "nobody in view said it": nobody 14, small faces alone 0, a near one, turned away 0, a near one, turned to it 0, nobody (before it) 0, small faces alone (before it) 0, no look 0
+**it's true: they stood outside the picture**
+
+# three_models: lips, gaze and voice against each other
+
+47383 looks, 953 lines of a second or more, 0 not read.
+
+## Whose lips fit (Light-ASD)
+
+- lines by how many near faces there were at most: none 756, one 135, two 19, more 43
+- a second was read, of lines with a near face turned to it: 40 of 76 (53%) · bar at least 80%: **missed**
+- the same, with a near face and none of them turned: 43 of 121 (36%)
+- the first of them by half a second after the line's end: 38 of 40 (95%) · bar at least 80%: held
+  - the first came, against the line's end: middle -5.3 s, nine in ten by -0.0 s
+- one face read, and its lips fit: 25 of 62 (40%)
+- two or more read, and just one fits: 5 of 21 (24%)
+- two or more read, and more than one fits: 3 of 21 (14%) · bar at most 10%: **missed**
+- the world's own last word on these lines: nobody_in_view 695, can't be told 219, face 33, not in the record 4, not_looked 2
+- where the world names a face and just one fits here, it is the same one: 21 of 22 (95%)
+
+## Where they look (XGaze)
+
+- said of the largest face, turned to it: 813 of 1072 (76%) · bar at least 70%: held
+- the same, turned aside or not known how: 6736 of 9545 (71%)
+- of the looks where it is said, the eyes are on the lamp, by how the head is turned and how tall the face is:
+
+  | head turned aside | tipped | a tenth to a sixth of the picture | to a quarter | taller |
+  |---|---|---:|---:|---:|
+  | 0 to 5° | not known | 2 of 4 | 6 of 14 | 1 of 9 |
+  | 5 to 10° | not known | 2 of 8 | 3 of 17 | 2 of 8 |
+  | 10 to 20° | not known | 2 of 25 | 23 of 80 | 5 of 31 |
+  | 20 to 30° | not known | 1 of 349 | 21 of 242 | 4 of 41 |
+  | 30 to 90° | not known | 15 of 1234 | 23 of 3482 | 5 of 135 |
+
+- eyes and head say the same: 2189 of 7464 (29%)
+  - the head is turned to it and the eyes aren't: 5266; the eyes are and the head isn't: 9
+- it changed back within a second: 28 times in 31.3 minutes with one face, 0.9 a minute · bar at most 2: held
+- the speaker looked at it for half of the line or more, of lines for the lamp (by the judge): 1 of 3 (33%) · bar at least 70%: too few
+- the speaker looked at it for half of the line or more, of lines for others (by the judge): 1 of 17 (6%)
+
+## The same voice again (CAM++)
+
+- has a number, of lines with 1.2 s or more: 517 of 861 (60%) · bar at least 80%: **missed**
+  - 1.2 to 2 s, the lamp silent: 45 of 276 (16%)
+  - 1.2 to 2 s, the lamp sounded in it: 0 of 2 (0%)
+  - 2 to 3 s, the lamp silent: 97 of 175 (55%)
+  - 2 to 3 s, the lamp sounded in it: 0 of 2 (0%)
+  - 3 to 5 s, the lamp silent: 122 of 148 (82%)
+  - 3 to 5 s, the lamp sounded in it: 0 of 1 (0%)
+  - longer, the lamp silent: 247 of 249 (99%)
+  - longer, the lamp sounded in it: 6 of 8 (75%)
+- the number was told otherwise later: 260 of 953 (27%)
+- 48 numbers in all, 19 of them for one line only; the most lines of one: 96
+- two lines after each other of one face by the lips, one number: 8 of 11 (73%) · bar at least 80%: too few
+- two faces that were in view together, one number: 0 of 0 · bar at most 10%: too few
+  - *one face*: by the eyes' own number of it, and by its older ones if it was here before. Where that broke, a person is two here.
+
+## Called by name: to whom it turned, and who had said it (for Light)
+
+| | calls | known after, middle |
+|---|---:|---:|
+| nobody in view said it, and it had turned to nobody | 40 | 4.4 s |
+| can't be told | 34 | – |
+| the same person | 2 | 3.6 s |
+| **somebody else in view said it** | 1 | 43.0 s |
+
+all five ran
