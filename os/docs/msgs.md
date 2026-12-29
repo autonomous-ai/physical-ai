@@ -879,6 +879,19 @@ cancels every command still waiting. An ask is sent once, never again after a
 reconnect: with the broker away it is answered `away`. `ok` to a command means
 it was handed to the desk, not that the desk moved: read `state` after.
 
+## Lamps on one network
+
+`src/brain_lamps.rs`; the program is [pai-lamps](programs/pai-lamps.md). No program of the developer kit is offered these topics.
+
+| Type | Topic | Kind | Every / lasting | What it says |
+|---|---|---|---|---|
+| `LampsAskRequest` | `lamps/ask/request` | event | none / none | The private ask `lamps/ask` (stem `pai_msgs/LampsAsk`), from `pai-mind` and `pai-thought` alone: `op` (`tell`), `id`, `text` (one line, at most 400 characters), `to` (one lamp's name; absent, every lamp) |
+| `LampsAskReply` | `lamps/ask/reply` | event | none / none | At once: `accepted`, and `why` (a short code) only when refused |
+| `LampsNear` | `lamps/near` | latest | none / none | The names of the lamps heard from in the last 90 s, said when that changes. Nobody vouches for a name |
+| `LampsHeard` | `lamps/heard` | event | none / none | What another lamp said, once: `id`, `from`, `to`, `mine`, `text`, `in_a_row` (which message between lamps since a person spoke), `at_us` |
+| `LampsSpeaking` | `lamps/speaking` | event | none / none | Another lamp began or stopped speaking: `from`, `on`, `ms` (how long, once it stopped; absent when its end was never heard), `at_us`. `words` only in the comparison's build, which no lamp has |
+| `LampsSent` | `lamps/sent` | event | none / none | Once a text has been said the last time: `id` (the ask's), `got` (the lamps that said they have it), `at_us` |
+
 ## The attachments contract (#7659)
 
 A photo or a text the owner sent from the app (`PAI_ATTACHMENTS=on`, off

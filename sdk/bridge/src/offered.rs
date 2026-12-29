@@ -252,6 +252,12 @@ pub const NOT_OFFERED: &[&str] = &[
     "hearing/its_name",
     "hearing/open",
     // Why the ring shows a sign, and of which ask: with that an answer to a line shows that the line was there.
+    // Lamp to lamp: what another lamp said, what this one asks to be said and who had it, and who is here.
+    "lamps/ask",
+    "lamps/heard",
+    "lamps/near",
+    "lamps/sent",
+    "lamps/speaking",
     "light/sign",
     "memory/night",
     "relay/near",

@@ -1,0 +1,23 @@
+# `pai-lamps`: the lamps on one network, talking
+
+## What it owns
+
+The lamp's word to other lamps on the same network, and theirs to it: UDP on `LAMPS_PORT` (7756), the physical LAN only. Open to every lamp on it: no keys, no pairing, nothing signed.
+
+- **Who is here.** It says its boot and its name at its start and every 30 s, answers a lamp it meets for the first time, and says goodbye when it stops. A lamp not heard from for 90 s is forgotten. The names are on `lamps/near`.
+- **A line.** What a mind asks it to say goes out five times, 0.25 s apart; a lamp it is meant for answers with a receipt. One that comes in is told once, on `lamps/heard`.
+- **"I'm speaking now".** From `voice/saying` and `speaker/played` it tells the others that this lamp speaks, again every 30 s, and once it stops, for how long. No words go out, private or not. What another lamp tells is on `lamps/speaking`; words sent beside are not read. It stops saying so when the speaker says the ask ended, on a person's stop, or when something of the voice or the speaker was lost.
+- **With words, for one comparison only** (the feature `compare-words`, which takes the virtual lamp's naming with it, so no lamp's build can have it): each piece's words go too, never a private read's, and the other lamp hands them on `lamps/speaking` and holds them nowhere.
+- **A person's stop** ends it: what was being said to the other lamps is not said again, and they are told this lamp stopped speaking.
+
+## What it never does
+
+- It decides nothing: not what to say, nor to whom.
+- It does not hear a person's words. It learns from `hearing/turn` only that someone spoke.
+- It does not move the lamp or light it.
+
+## Its code and tests
+
+- **Code:** `os/crates/lamps`; `link.rs` the frames, receipts and limits, `net.rs` whom it listens to, `program.rs` the bus side.
+- **Tests:** beside the code. Two lamps on one computer: `os/tools/brain-v3-acceptance/run-lamps-wire.py`.
+- **On a lamp:** not yet. It has no unit and is in no update.
