@@ -239,9 +239,12 @@ def main():
     wrote = journal(args.journal)
     lines = [one for its in wrote.values() for one in its if all((ends[0] is None or one["at"] >= ends[0], ends[1] is None or one["at"] <= ends[1]))]
     print(f"{len(lines)} faces gone in the journal: {sum(not one['prints'] for one in lines)} without a print, {sum(one['told'] != 'nothing' for one in lines)} of whom something was told\n")
-    if not lines:
-        raise SystemExit("no line of a face that is gone: the wrong journal, or a build without them")
     rows = rows_of(sorted(args.files, key=lambda name: next(btw.lines(name), (0,))[0]), ends)
+    near = {face["id"] for _, topic, body in rows if topic == ws.FACES for face in body.get("faces") or [] if face["ymax"] - face["ymin"] >= TALL}
+    if not lines:
+        told = sum(1 for name in args.journal for _ in open(name, errors="replace"))
+        # An hour in which nobody came near has no such line either, and then nothing is wrong.
+        raise SystemExit(f"no line of a face that is gone, in {told} lines of the journal. On the bus {len(near)} faces were near: " + ("nobody came, so there is nothing to tell" if not near else "the wrong journal, or a build without them"))
     show(*silent(rows, wrote))
 
 
