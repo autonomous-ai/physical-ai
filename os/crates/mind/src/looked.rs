@@ -143,6 +143,8 @@ pub(crate) struct Looked {
     query: String,
     /// What came, as the model is told it, once it has.
     found: Option<Value>,
+    /// The clock of the place it is about, once that is known ([`Mind::which_place`]).
+    there: Option<crate::time::Elsewhere>,
     /// The ask for a turn to tell it.
     request: Option<ActRequest>,
     /// The last line whose answer was made knowing of it, until that answer is over.
@@ -379,8 +381,13 @@ impl Looked {
         } else {
             String::new()
         };
+        // As it is told, not as it was found: a find can wait for whoever asked.
+        let there = (self.there.as_ref())
+            .and_then(|there| there.told(clock::wall_ms()?))
+            .map(|told| format!("\n{told}"))
+            .unwrap_or_default();
         format!(
-            "You looked something up on the web for the person: {}.{asked} {}{before}{besides}\nTell them \
+            "You looked something up on the web for the person: {}.{asked} {}{before}{besides}{there}\nTell them \
              now, in one short spoken turn, in your own voice. {}{again}",
             json!(self.query),
             came(found),
@@ -609,6 +616,7 @@ impl Mind {
                 here: false,
                 query: String::new(),
                 found: Some(json!({"ok": false, "why": search::why::FAILED})),
+                there: None,
                 request,
                 told_in: None,
                 next: Next::Lost,
@@ -635,6 +643,7 @@ impl Mind {
             here: query.here,
             query: query.words.clone(),
             found: None,
+            there: None,
             request: None,
             told_in,
             next: Next::Word,
@@ -651,8 +660,12 @@ impl Mind {
         if newest.is_some_and(|newest| newest < self.newest.load(Ordering::SeqCst)) {
             one.asked.over.store(true, Ordering::SeqCst);
         }
+        let asked_there = (!query.here && !one.asked.care).then(|| query.words.clone());
         looked.push(one);
         self.tell_looking(looked);
+        if let Some(query) = asked_there {
+            self.which_place(&id, &begins, &query);
+        }
         let (senses, mind) = (self.senses.clone(), self.me.clone());
         let on = tokio::runtime::Handle::current();
         tokio::task::spawn_blocking(move || {
@@ -701,6 +714,40 @@ impl Mind {
             }
         });
         true
+    }
+
+    /// Asks beside the look `begins`, for `line`, which place it is about, so that the time there stands beside what is found. Nobody waits:
+    /// known only after it was told, it is told to nobody. Not of a look about here, whose time it knows, nor of a care turn, whose words
+    /// go to no other question.
+    fn which_place(&self, line: &str, begins: &str, query: &str) {
+        let Some(model) = self.at_once.get().cloned() else {
+            return;
+        };
+        let words = self.line_words(line).unwrap_or_default();
+        let mut pieces = model.ask(crate::time::which_place(&words, query));
+        let (mind, begins) = (self.me.clone(), begins.to_owned());
+        tokio::spawn(async move {
+            let mut named = String::new();
+            loop {
+                match pieces.recv().await {
+                    Some(Piece::Text(text)) => named.push_str(&text),
+                    Some(Piece::Done) => break,
+                    _ => return,
+                }
+            }
+            let there = tokio::task::spawn_blocking(move || {
+                let zone = named.trim().trim_matches(['"', '\'', '`', '*', '.']);
+                crate::time::Elsewhere::of(zone.trim())
+            });
+            let (Ok(Some(there)), Some(mind)) = (there.await, mind.upgrade()) else {
+                return;
+            };
+            if let Ok(mut looked) = mind.looked.lock()
+                && let Some(one) = looked.iter_mut().find(|one| one.begins == begins)
+            {
+                one.there = Some(there);
+            }
+        });
     }
 
     /// [`Self::tell_found`], from where nothing may block.
@@ -2632,6 +2679,82 @@ mod tests {
             assert!(told.contains(said.trim_matches('"')), "{told}");
             assert!(told.contains("leave it there"), "{told}");
             assert!(!told.contains("They still wait"), "{told}");
+        }
+    }
+
+    /// "Can I still ring my bank in London today?" was answered by the hour here, 13 of 36 times (on Qwen, 30 Dec, #13165). Which place it is
+    /// about is asked beside the search, and the time there stands beside what was found. Nothing of it for a place here, a care turn, no
+    /// place, a clock that is none, or an answer that comes after the find was told; and the search waits for none of it.
+    #[tokio::test]
+    async fn the_time_there_stands_beside_what_was_found() {
+        // Kiritimati is 14 hours ahead of UTC, Pago Pago 11 behind: at most one shows what the clock of this machine does.
+        for (named, here, care, late, told) in [
+            ("Pacific/Kiritimati", false, false, false, true),
+            (" `Pacific/Pago_Pago`.\n", false, false, false, true),
+            ("Pacific/Kiritimati", true, false, false, false),
+            ("Pacific/Kiritimati", false, true, false, false),
+            ("Pacific/Kiritimati", false, false, true, false),
+            ("none", false, false, false, false),
+            ("Etc/GMT+5", false, false, false, false),
+            ("Etc/GMT-9", false, false, false, false),
+        ] {
+            let case = format!("{named} here {here} care {care} late {late}");
+            let (room, web, mind, model) = lamp(vec![
+                Turn::says(&[]).calling(search::NAME, json!({"query": "shops", "here": here})),
+                Turn::says(&["Let me look."]),
+                Turn::says(&["They're open."]),
+            ]);
+            let names = Turn::says(&[named]);
+            let place = Scripted::new(vec![match late {
+                true => names.every(Duration::from_secs(30)),
+                false => names,
+            }]);
+            mind.at_once_with(place.clone());
+            let mut said = line("l-1", "are the shops open there?");
+            (said.start_us, said.was, said.care) = (1_000, None, care);
+            hear(&mind, said).await;
+            let wanted = !here && !care;
+            assert_eq!(place.asked().len(), usize::from(wanted), "{case}");
+            if wanted {
+                let words = place.asked()[0].words.clone();
+                assert!(
+                    words.contains("\"are the shops open there?\"") && words.contains("\"shops\""),
+                    "{words}"
+                );
+            }
+            if care {
+                continue; // What it finds then is held back by the care turn itself.
+            }
+            if told {
+                until(|| {
+                    mind.looked
+                        .lock()
+                        .unwrap()
+                        .iter()
+                        .any(|one| one.there.is_some())
+                })
+                .await;
+            }
+            web.send(Ok(rain())).unwrap();
+            assert!(
+                worded(&mind, &turn_asked(&room, 1).await).await.said,
+                "{case}"
+            );
+            let ask = model.asked()[2].words.clone();
+            let stands = ask
+                .lines()
+                .find(|line| line.starts_with("In ") && line.contains(" it is now "));
+            assert_eq!(stands.is_some(), told, "{case}: {ask}");
+            if let Some(stands) = stands {
+                assert!(
+                    stands.contains("Pacific/") && stands.ends_with(" here."),
+                    "{stands}"
+                );
+                assert!(
+                    ask.find("web pages say") < ask.find(stands)
+                        && ask.find(stands) < ask.find("Tell them now")
+                );
+            }
         }
     }
 
