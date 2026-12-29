@@ -282,4 +282,4 @@ fi
 echo "written: $((adds + changes)) files; ${said:-not said on skills/folder}."
 [[ $said == "skills/folder said"* || $said == "skills/folder already said"* ]] \
   || echo "pai-skills loads them at lamp-update's next round (at most 15 minutes) or its next restart."
-echo "Restart pai-voice and pai-expression, then check their journals for \"skill.toml: No such file\"."
+echo "Restart pai-skills and pai-expression, then check their journals for \"skill.toml: No such file\"."

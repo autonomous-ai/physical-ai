@@ -130,7 +130,7 @@ pai-control reads each topic on its own thread. A state topic's message that say
 | `light` | `colour` (one of 10), `level` 1–5, `pattern`, `for_ms` ≤ 30 s | `act/ask`, `kind: light`, asked again under its one id while it's on; it comes to the ring at a skill's priority, over the lamp's own lights below `safety` ([light.md](light.md), "Which light wins") | `light` | no |
 | `light` with `rgb` or `pixels` | `rgb` (`#rrggbb`), or `pixels` (one `#rrggbb` per pixel, hello's `limits.ring.pixels` of them), `brightness` 0–100, `fade_ms`, `for_ms` ≤ 30 s | `act/ask` with `args.pixels`, as a named light, and the nearest named colour and level beside them for a ring that draws none ("The ring, pixel by pixel") | `light` | no |
 | `say` | `text`: words, at most 900 UTF-8 bytes, the voice's own cap (a longer one is refused at the door, not sent and dropped); optional `rephrase` | `say.sock` with `exact: true`: the words as sent, rendered straight through the voice's speech service (no model, no tools), whole within 5 s for up to 120 characters and 1 s more for each started 30 past them, at most 20 s, or refused (`tts_cache::render_within`, #7742), and played as the lamp's own line once nobody is talking with the lamp (`say::may_play_exact`: it waits while a conversation with the lamp is going on, its speaker is busy, or an answer or reminder is owed, never for speech in the room that nobody addresses to the lamp; the keeper's pause and the privacy switch refuse it; no quiet gap or rarity). With `rephrase: true`, a written turn for the voice's model, through its quiet after a turn, privacy and busy gates, as before | `speak` | no |
-| `sound` | `name`: `hum`, the voice's built-in short hum (no file, no model), or one of the computer's own clips by name ("Sounds" below); the recorded notices are never a computer's, and no path is ever asked | `hum`: `say.sock` `{cue: "hum"}`, with say's quiet, rarity, privacy and busy gates. A clip: `say.sock` `{clip: PATH}`, its path in the clips folder, read by the voice with a skill sound's format and loudness checks and up to 30 s (`say::read_clip`) and played as an exact `say` is (`say::may_play_exact`). Its `done` follows | `speak` | no |
+| `sound` | `name`: one of the computer's own clips by name ("Sounds" below); the recorded notices are never a computer's, and no path is ever asked. `hum`, the short hum of earlier builds, is `refused`: "the hum is not reachable from pai-control here" | `pai-act`, a `talk` whose `args.file` is the clip's path in the clips folder; `pai-speak` plays it as an exact `say`. Its `done` follows | `speak` | no |
 | `notes.set`, `notes.get`, `notes.delete`, `notes.list` | a note of the computer's own, kept, read, dropped or listed ("Notes" below) | the state folder's `notes/` | `notes` |
 | `sound.upload`, `sound.list`, `sound.remove` | a clip of the computer's own, kept, listed or deleted ("Sounds" below) | the state folder's `sounds/` | `speak` | no |
 | `volume` | one of `to` (0–100), `step` (`up`, `down`) or `mute` (`true`, `false`) | `act/ask` on the bus (`--bus-root`), its answers taken only from pai-act's unit: `volume_to`, `volume_step` or `volume_muted`, which `pai-voice` does ([volume.md](volume.md)), so the person's own volume within its ceiling; the reply is the level it left, `{level, muted}` | `volume` (or `speak`) | no |
@@ -739,7 +739,7 @@ connection closed), `slumped` (the body gave way under load and let go). Ids are
 {"id":13,"op":"light","colour":"warm","level":3,"pattern":"breathe","for_ms":10000}
 {"id":14,"op":"say","text":"Build passed."}
 {"id":16,"op":"play","name":"wave"}
-{"id":17,"op":"sound","name":"hum"}
+{"id":17,"op":"sound","name":"chime"}
 {"id":18,"op":"turn.start","prompt":"Shall we go over today's list?"}
 {"id":19,"op":"turn.end"}
 {"id":20,"op":"listen.set","on":false}
@@ -843,8 +843,8 @@ folded, may wait up to that long for its first motion to begin.
 | `light` | `colour` (one of the ten), `level` 1–5, optional `pattern` (`breathe`, `candle`, `pulse`), `for_ms` 1–30,000 | `light` | — |
 | `light` (own colours) | exactly one of `colour`, `rgb` or `pixels`; with `rgb` or `pixels`: optional `brightness` 0–100 (no `level` or `pattern`); optional `fade_ms` 1,000–60,000 | `light` | — |
 | `say` | `text`: words, no control characters (a newline or tab included, as the voice refuses them), at most 900 UTF-8 bytes (`text: at most 900 bytes as the voice takes it`): the voice takes no more (`MOST_WORDS_BYTES`), so the door refuses it rather than send a say the voice drops. About 900 Latin letters, 300 in a three-byte script. A longer text is several says; optional `rephrase` (boolean) | `speak` | — |
-| `sound` | `name`: `hum`, or a clip's name (a lowercase letter, then lowercase letters, digits, `_` or `-`, ≤ 64) | `speak` | — |
-| `sound.upload` | `name` (a clip's, never `hum`), `sha256` (64 hex), `size` 1–1,444,140, `part` from 0, `parts` 1–64, `data` (base64, ≤ 49,152 chars) | `speak` | — |
+| `sound` | `name`: a clip's name (a lowercase letter, then lowercase letters, digits, `_` or `-`, ≤ 64) | `speak` | — |
+| `sound.upload` | `name` (a clip's; `hum` is refused as a name), `sha256` (64 hex), `size` 1–1,444,140, `part` from 0, `parts` 1–64, `data` (base64, ≤ 49,152 chars) | `speak` | — |
 | `sound.list` | — | `speak` | — |
 | `sound.remove` | `name` | `speak` | — |
 | `notes.set` | `key` (1–64 bytes of letters, digits and `. _ : -`), `value` (any JSON, at most 16,384 bytes serialized) | `notes` | — |

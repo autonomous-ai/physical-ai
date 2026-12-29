@@ -1907,16 +1907,15 @@ this room" until someone asks to be recognised.
   | `photo_here` | pai-mind; pai-act | under which name to ask, and whose answer it is |
   | `photo_asked` | pai-mind | it asks the person at the lamp |
   | `photo_yes`, `photo_no` | pai-act | their answer, `keep_photo_face` (contract 0.268) |
-  | `visits_yes`, `visits_no` | the voice | a yes or no said at the lamp; nothing sends them today |
+  | `visits_yes`, `visits_no` | root by hand alone | a yes or no said at the lamp; no part sends them today |
   | `forget` | pai-cloud; the kit's bridge | the app's `face.remove`; the kit's forget |
-  | `list` | the voice; the kit's bridge; pai-memory | the voice's names (`known_faces::names_known`); the kit's list; pai-memory's, for the name on each person's topic (contract 0.245) |
+  | `list` | the kit's bridge; pai-memory | the kit's list; pai-memory's, for the name on each person's topic (contract 0.245) |
   | `list` with `waiting` | pai-cloud | the owner's page (`face.list`) |
-  | `who` | the voice; the kit's bridge | the voice's who is here; the kit's who |
-  | `known` | the voice (in full); pai-skills (the name, its id, its age and `names_rev` alone); pai-memory (the same, the plain ask only, never a wait) | who is known at the lamp, read in place of the old known file ([below](#who-is-known-asked-10152)); pai-memory's: whom to recall for when a person's line opens (Brain v3, `memory.md` "Recall ahead of the turn") |
+  | `who` | the kit's bridge | the kit's who |
+  | `known` | pai-skills (the name, its id, its age and `names_rev` alone); pai-memory (the same, the plain ask only, never a wait) | who is known at the lamp, read in place of the old known file ([below](#who-is-known-asked-10152)); pai-memory's: whom to recall for when a person's line opens (Brain v3, `memory.md` "Recall ahead of the turn") |
   | `tellable_check` | pai-cloud | whether a named text from an older sender may name those it names: a yes or no, no name |
 
-  - The voice is `pai-voice.service` run as root; pai-cloud is
-    `pai-cloud.service`, pai-skills `pai-skills.service` and the kit's
+  - pai-cloud is `pai-cloud.service`, pai-skills `pai-skills.service` and the kit's
     bridge `pai-bridge.service`, each run as `pai` (its uid read from
     `/etc/passwd` at start: with none, none of them may ask), and pai-world
     `pai-world.service` as `pai` (the waits on `eyes/known` alone); pai-memory is
