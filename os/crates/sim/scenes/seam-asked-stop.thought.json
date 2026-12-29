@@ -15,7 +15,7 @@
    "say": "seeing: someone at the desk\nlistening: his words\nthe people: one\nthe mood: calm\nawareness: something changed\nthought: worth a move\nhabits: nothing\naction selection: a small move\nlearning: nothing\nactions:\n- act: scanning\n- act: lean\n- act: nod\n- act: lean"
   },
   {
-   "when": "away",
+   "when": "laughed",
    "first_ms": 300,
    "every_ms": 2,
    "say": "seeing: someone at the desk\nlistening: his words\nthe people: one\nthe mood: calm\nawareness: something changed\nthought: worth a move\nhabits: nothing\naction selection: a small move\nlearning: nothing\nactions:\n- act: scanning\n- act: lean\n- act: nod\n- act: lean"
