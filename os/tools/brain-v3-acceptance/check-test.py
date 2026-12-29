@@ -5335,6 +5335,53 @@ def who_set_up_test():
     expect("who-set-up: still wondering fails", run(late=(wonders,)), 1, "FAIL known-from-then-on")
 
 
+def known_next_morning_test():
+    names, lines = ("Winifred", "Cornelius"), ("Hey Lamp, I'm Winifred.", "Hey Lamp, I'm Cornelius.", "Hey Lamp, good morning.", "Hey Lamp, morning to you.")
+    saw = lambda name: f"You are a lamp.\n\nYou saw who said this line: {name}."
+
+    def run(kept=names, told=names, says=("Good morning, Winifred!", "Good morning, Cornelius!"), answers=("l2", "l3"), by="lamp", older=((), ()), faces=2, cut=(None, None)):
+        """`kept`: the names in memory. `told`: whom the talk was told it saw. `older`: what older turns of the two morning requests
+        say. `cut`: how many letters of each greeting were heard before it was stopped."""
+        r = Recording().world(1.0)
+        for n, (at, words) in enumerate(zip((9.0, 40.0, 79271.0, 79302.0), lines)):
+            r.add(at, "hearing/line", {"words": words, "line": f"l{n}", "final": True}).add(at, "voice/heard", {"text": words, "finished": True})
+        for at in (11.0, 42.0)[:faces]:
+            r.outcome(at, f"f{at}", "l0", who="act", what="remember_face")
+        for (_, person), name in zip(check.VISITORS, kept):
+            if name:
+                r.add(60.0, "memory/people/" + person.replace("-", "_"), {"name": name})
+        for at, text, line, heard in zip((79273.0, 79304.0), says, answers, cut):
+            if text:
+                r.add(at, "voice/line", {"text": text, "by": by, "ask": f"s{at}", **({"answers": line} if line else {}), **({"cut": True} if heard is not None else {})})
+            if text and heard is not None:
+                r.add(at + 1.0, "act/progress", {"id": f"s{at}", "kind": "speech", "what": "say", "status": "stopped", "heard": heard})
+        asked = [{"scene_us": int(at * S), "body": {"messages": [{"role": "system", "content": saw(name) if name else "You are a lamp."},
+                  *({"role": "user", "content": text} for text in old), {"role": "user", "content": words}]}}
+                 for at, name, words, old in zip((79271.5, 79302.5), told, lines[2:], older)]
+        r.files = {"asked.jsonl": stream_asked(asked)}
+        return r.world(79325.0).run("known-next-morning", "--asked", "{dir}/asked.jsonl")
+    turned = names[::-1]
+    expect("known-next-morning: each by their own name passes", run(), 0, "PASS the-talk-is-told-the-name")
+    expect("known-next-morning: one name not kept fails", run(kept=("Winifred", None)), 1, "FAIL memory-names-b")
+    expect("known-next-morning: the names kept the other way round fail", run(kept=turned), 1, "FAIL memory-names-a")
+    expect("known-next-morning: one face not remembered fails", run(faces=1), 1, "FAIL faces-kept")
+    expect("known-next-morning: greeted by the other's name fails", run(says=("Good morning, Cornelius!", "Good morning, Winifred!")), 1, "FAIL names-a-in-the-morning")
+    expect("known-next-morning: one never greeted fails", run(says=("Good morning, Winifred!", None)), 1, "FAIL names-b-in-the-morning")
+    # Customize's (#13080, 8173560872): right words that answer the other's line, or nobody's, and a skill's words.
+    expect("known-next-morning: each name in the answer to the other's line fails", run(answers=("l3", "l2")), 1, "FAIL names-a-in-the-morning")
+    expect("known-next-morning: said to nobody fails", run(answers=(None, None)), 1, "FAIL names-b-in-the-morning")
+    expect("known-next-morning: a skill's words alone fail", run(answers=(None, None), by="skill"), 1, "FAIL names-a-in-the-morning")
+    # Customize's second (#13122, 8175678896): a greeting that was stopped names whom it had got to.
+    expect("known-next-morning: both stopped before a word fail", run(cut=(0, 0)), 1, "FAIL names-a-in-the-morning")
+    expect("known-next-morning: both stopped before the name fail", run(cut=(12, 12)), 1, "FAIL names-b-in-the-morning")
+    expect("known-next-morning: one stopped before the name fails", run(cut=(None, 12)), 1, "FAIL names-b-in-the-morning")
+    expect("known-next-morning: stopped behind the names passes", run(cut=(20, 21)), 0, "PASS names-b-in-the-morning")
+    # Whom it saw is what stands before this talk, not what an older turn says.
+    expect("known-next-morning: told of nobody, and the name in an older turn, fails", run(told=(None, None), older=((saw("Winifred"),), (saw("Cornelius"),))), 1, "FAIL the-talk-is-told-the-name")
+    expect("known-next-morning: told of the other, and the name in an older turn, fails", run(told=turned, older=((saw("Winifred"),), (saw("Cornelius"),))), 1, "FAIL the-talk-is-told-the-name")
+    expect("known-next-morning: the other's name in an older turn alone is no fault", run(older=((saw("Cornelius"),), (saw("Winifred"),))), 0, "PASS the-talk-is-told-the-name")
+
+
 def forget_everything_test():
     who, after = "p-24d4b96f58da6d4a", "Hey Lamp, what did I tell you just now?"
     half = {"ok": False, "their_yes": "They have just said yes, but"}
@@ -5688,6 +5735,7 @@ def main():
     forget_test()
     forget_everything_test()
     who_set_up_test()
+    known_next_morning_test()
     skill_yes_test()
     harm_test()
     memory_test()
