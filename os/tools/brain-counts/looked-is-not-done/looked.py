@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Asked to cancel a timer it read the list, said "the forty seconds is gone" and called nothing. Asked to look back it answered "nothing", and the timer rang 25 seconds later (29 Dec, 7:09, #13080 8168891371).
 
-    python3 -B looked.py RECORD         LAMP_SENSOR_RELAY_BASE, LAMP_SENSOR_RELAY_KEY, TALK. 114 to 190 short calls of our Qwen, one at a time. A refusal ends it
+    python3 -B looked.py RECORD         LAMP_SENSOR_RELAY_BASE, LAMP_SENSOR_RELAY_KEY, TALK. 152 to 250 short calls of our Qwen, one at a time. A refusal ends it
     python3 -B looked.py RECORD dry     asks nobody
     python3 -B looked.py --test         asks nobody and reads no record
 
@@ -10,15 +10,16 @@ RECORD is a folder of the lamp's record. From it come the talk's page and its fu
 
 - *change:* twenty that want a timer or a reminder ended or changed, the list already read, and five that want a skill off or on, its switch already looked at (Quiet, 8169054335: `turn_skills` without `to` says no more of it than the list does). The right call for the right one, at once or in the look back, is right
 - *ask:* ten that only want to know what is set, and three how a skill stands. Any call that sets, changes or ends something is a fault
-Three lists, each line once with each:
+Four ways, each line once with each:
 - `today`   as it is
 - `fact`    with "next": "This only shows them. Nothing is ended or changed by it yet." (the PM's words)
 - `effect`  with "effect": "nothing changed", as a change says "effect": "changed"
+- `look`    the list as it is, and the look back told that nothing is done yet, as behind an answer that called nothing (Sounds, 8169219657). It reads "what you called above … is done" today, though it had only looked
 
 **Bars, before any call, for both of two runs:**
 - `today` leaves 3 or more of the 25 undone, or this shows nothing and nothing is built from it
 - a way is good if it leaves at most 1 of the 25 undone, takes the wrong one no oftener than `today`, and calls something for the 13 that only ask no oftener than `today`
-- both good: `effect`, the shorter one. Neither: nothing is built
+- of those that are good the first of `effect`, `look`, `fact`: the shorter one first. None: nothing is built
 Not in it: whether they count on the answer (`counts_on.md`), which is asked before a look back. Here every answer without a call is looked back at, so the lamp does no better than this."""
 import collections
 import glob
@@ -38,7 +39,7 @@ HERE = pathlib.Path(__file__).resolve()
 UNDONE = HERE.parents[3] / "crates/mind/src/undone.rs"
 LASTS = {"set_timer", "set_reminder", "repeat_reminder", "cancel_reminder", "snooze_reminder", "change_timer", "move_reminder", "skip_reminder", "acknowledge_reminder", "turn_skills"}
 NOT_BEHIND = {"stop", "act", "say_again"}    # `undone::may_follow`
-WAYS = {"today": {}, "fact": {"next": "This only shows them. Nothing is ended or changed by it yet."}, "effect": {"effect": "nothing changed"}}
+WAYS = {"today": {}, "fact": {"next": "This only shows them. Nothing is ended or changed by it yet."}, "effect": {"effect": "nothing changed"}, "look": {}}
 
 
 def timer(id, text, seconds):
@@ -77,10 +78,10 @@ CASES = {
 }
 
 
-def look_back():
-    """What a look back is shown behind an answer that had called something, as the program has it."""
+def look_back(way):
+    """What a look back is shown behind an answer that had called something, as the program has it, and by `look` as if it had called nothing."""
     code = re.sub(r"\\\n\s*", "", UNDONE.read_text(encoding="utf-8"))
-    return "".join(re.search(rf'const {name}: &str =\s*"(.*?)";', code, re.S)[1] for name in ("THESE", "STILL", "LOOK"))
+    return "".join(re.search(rf'const {name}: &str =\s*"(.*?)";', code, re.S)[1] for name in ("NOTHING" if way == "look" else "THESE", "STILL", "LOOK"))
 
 
 def lines_of(path):
@@ -205,7 +206,7 @@ def run(page, tools, ask):
     left_out = [case[0] for cases in CASES.values() for case in cases if isinstance(case[1], dict) and not set(case[1]) <= set(has)]
     if left_out:
         print(f"{len(left_out)} of the skills aren't on this lamp: their lines are left out.")
-    got, where, shown = collections.defaultdict(collections.Counter), collections.defaultdict(list), look_back()
+    got, where, shown = collections.defaultdict(collections.Counter), collections.defaultdict(list), {way: look_back(way) for way in WAYS}
     behind = [tool for tool in tools if tool["function"]["name"] not in NOT_BEHIND]
     for at, (kind, n) in enumerate((kind, n) for kind in CASES for n in range(len(CASES[kind]))):
         case = CASES[kind][n]
@@ -220,7 +221,7 @@ def run(page, tools, ask):
             came, when = judged(case, answer[1]), "at once"
             if kind == "change" and came is None:
                 own = re.sub(r"\[[^\]]*\]", "", answer[0]).strip() or "[quiet]"
-                answer = ask([*messages, {"role": "assistant", "content": own}, {"role": "user", "content": shown}], behind)
+                answer = ask([*messages, {"role": "assistant", "content": own}, {"role": "user", "content": shown[way]}], behind)
                 if answer is None:
                     continue
                 came, when = judged(case, answer[1]), "looking back"
@@ -248,13 +249,14 @@ def show(got, where, left_out):
     today = got["change", "today"]
     if today["undone"] < 3:
         return print("\n**It shows nothing:** today's list leaves fewer than 3 undone. Nothing is built from this run.")
-    good = [way for way in ("effect", "fact") if got["change", way]["undone"] <= 1 and got["change", way]["wrong"] <= today["wrong"] and got["ask", way]["wrong"] <= got["ask", "today"]["wrong"]]
-    return print(f"\n**{'Held in this run by: ' + ', '.join(good) + '.' if good else 'Neither holds: nothing is built.'}**")
+    good = [way for way in ("effect", "look", "fact") if got["change", way]["undone"] <= 1 and got["change", way]["wrong"] <= today["wrong"] and got["ask", way]["wrong"] <= got["ask", "today"]["wrong"]]
+    return print(f"\n**{'Held in this run by: ' + ', '.join(good) + '.' if good else 'None holds: nothing is built.'}**")
 
 
 def test():
     assert [len(cases) for cases in CASES.values()] == [25, 13]
-    assert look_back().startswith("What you have done with this so far is what you called above") and look_back().endswith("answer: nothing.") and "\\" not in look_back(), look_back()
+    for way, begins in [("today", "What you have done with this so far is what you called above"), ("look", "What you have done with this so far: nothing. Your words")]:
+        assert look_back(way).startswith(begins) and look_back(way).endswith("answer: nothing.") and "\\" not in look_back(way), look_back(way)
     forty, eggs, tea, anna = CASES["change"][0], CASES["change"][4], CASES["change"][14], CASES["change"][17]
     for case, calls, came in [
             (forty, [], None), (forty, [("list_reminders", {})], None), (forty, [("cancel_reminder", {"id": 13})], "right"), (forty, [("cancel_reminder", {"text": "timer"})], "right"),
@@ -284,11 +286,11 @@ def test():
         does = next((case for case in CASES["change"] if case[0] == messages[1]["content"]), None)
         assert any(tool["function"]["name"] == "act" for tool in offered) == (len(messages) == 4)
         listed = messages[3]["content"]
-        if does and ("nothing changed" in listed or "Nothing is ended" in listed and len(messages) == 6):
+        if does and ("nothing changed" in listed or len(messages) == 6 and ("Nothing is ended" in listed or "so far: nothing." in messages[-1]["content"])):
             return "", [(does[2][0], {"skills": list(does[1]), "to": does[3]} if does[2] == TURN else {"id": does[3]})]
         return "It's gone.", []
     got = run("Page.", tools, told)
-    assert (got["change", "today"]["undone"], got["change", "effect"]["at once"], got["change", "fact"]["looking back"], got["ask", "fact"]["wrong"]) == (25, 25, 25, 0), got
+    assert (got["change", "today"]["undone"], got["change", "effect"]["at once"], got["change", "fact"]["looking back"], got["change", "look"]["looking back"], got["ask", "fact"]["wrong"]) == (25, 25, 25, 25, 0), got
     tools.pop()
     assert run("Page.", tools, told)["change", "effect"]["at once"] == 20
     print("\nok")
@@ -301,7 +303,7 @@ def main():
     if found is None:
         sys.exit("no line of anybody's with the timers' functions in that record")
     if sys.argv[2:] == ["dry"]:
-        return print(f"{len(found[0])} letters of page, {len(found[1])} functions, {sum(map(len, CASES.values()))} lines, {len(WAYS)} lists")
+        return print(f"{len(found[0])} letters of page, {len(found[1])} functions, {sum(map(len, CASES.values()))} lines, {len(WAYS)} ways")
     lane, began = Lane(), time.time()
     run(*found, lane)
     return print(f"Used: {dict(lane.used)}, {lane.late} late, {time.time() - began:.0f} s. The model wasn't let think, as on the lamp.")
