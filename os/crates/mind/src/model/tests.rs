@@ -404,8 +404,7 @@ async fn a_nearer_server_is_the_first_models_alone() {
     assert_eq!(first.reach().await, Ok(400), "asked where an ask goes");
 }
 
-/// Whatever the first refuses, or says nothing to, the next one is asked the same, and the next question goes to the
-/// first again.
+/// Whatever the first refuses, or says nothing to, the next one is asked the same, and so is the question after it.
 #[tokio::test]
 async fn a_model_that_gives_no_answer_gives_way_to_the_next_for_one_question() {
     use Fault::{NoHead, Status};
@@ -432,6 +431,11 @@ async fn a_model_that_gives_no_answer_gives_way_to_the_next_for_one_question() {
 
 /// A door that refuses for as long as it is told to: how often it was asked, and whether it refuses.
 async fn door_that_refuses() -> (u16, Arc<AtomicUsize>, Arc<AtomicBool>) {
+    door_that_is_shut(Some(402)).await
+}
+
+/// The same, which while it is shut answers with the status `with`, or not at all.
+async fn door_that_is_shut(with: Option<u16>) -> (u16, Arc<AtomicUsize>, Arc<AtomicBool>) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let (asks, refuses) = (
@@ -444,12 +448,18 @@ async fn door_that_refuses() -> (u16, Arc<AtomicUsize>, Arc<AtomicBool>) {
             let (count, shut) = (count.clone(), shut.clone());
             tokio::spawn(async move {
                 let mut asked = h2::server::handshake(stream).await.unwrap();
+                // Kept: one let go is reset.
+                let mut held = Vec::new();
                 while let Some(Ok((_, mut answer))) = asked.accept().await {
                     count.fetch_add(1, Ordering::SeqCst);
                     let shut = shut.load(Ordering::SeqCst);
+                    let status = if shut { with } else { Some(200) };
+                    let Some(status) = status else {
+                        held.push(answer);
+                        continue;
+                    };
                     let mut head = http::Response::new(());
-                    *head.status_mut() =
-                        http::StatusCode::from_u16(if shut { 402 } else { 200 }).unwrap();
+                    *head.status_mut() = http::StatusCode::from_u16(status).unwrap();
                     let mut out = answer.send_response(head, shut).unwrap();
                     if !shut {
                         let words = "data: {\"choices\":[{\"delta\":{\"content\":\"Yes.\"}}]}\n\ndata: [DONE]\n\n";
@@ -527,11 +537,57 @@ async fn a_model_that_refuses_is_passed_by_until_it_takes_a_question_again() {
     assert_eq!(answered_by(&first).await, (whole(), by_first));
 }
 
-/// Its word on one question, and silence, say nothing of the next. With nobody else to ask it is asked each time.
+/// Silence is kept as a refusal is: whoever asks next doesn't wait for it once more, and it is asked beside their answer whether
+/// it is there again (29 Dec: 83 asks in four minutes each waited 8 s for the same silence).
+#[tokio::test]
+async fn a_model_that_was_silent_keeps_nobody_waiting_until_it_answers_again() {
+    let ((shut, asks, silent), (port, _)) = (door_that_is_shut(None).await, door().await);
+    let within = Duration::from_millis(1_500);
+    let first = named("first", shut).then(named("next", port));
+    let first = first.head_within(within);
+    let judge = first.clone().alone().at_temperature(0.0);
+    let (by_next, by_first) = (vec!["next".to_owned()], vec!["first".to_owned()]);
+    let idle = || !first.out.asked.load(Ordering::SeqCst);
+    let asked = std::time::Instant::now();
+    assert_eq!(answered_by(&first).await, (whole(), by_next.clone()));
+    assert!(asked.elapsed() >= within, "somebody finds out");
+    let asked = std::time::Instant::now();
+    assert_eq!(answered_by(&first).await, (whole(), by_next.clone()));
+    let before = vec![Piece::Failed("silent before".into())];
+    assert_eq!(answered_by(&judge).await, (before, Vec::new()));
+    assert!(asked.elapsed() < within, "nobody waits after them");
+    until(idle).await;
+    assert_eq!(asks.load(Ordering::SeqCst), 2, "one asks beside them");
+    assert!(first.is_out(), "silent still");
+    silent.store(false, Ordering::SeqCst);
+    assert_eq!(answered_by(&first).await, (whole(), by_next));
+    until(idle).await;
+    assert_eq!(answered_by(&judge).await, (whole(), by_first.clone()));
+    assert_eq!(answered_by(&first).await, (whole(), by_first));
+}
+
+/// One question lost while others were answered says nothing of the next: whoever answered since it was asked is there.
+#[tokio::test]
+async fn a_question_lost_beside_others_that_were_answered_is_no_silence() {
+    let ((lost, asks, silent), (port, _)) = (door_that_is_shut(None).await, door().await);
+    let first = named("first", lost).then(named("next", port));
+    let first = first.head_within(Duration::from_millis(600));
+    let one = first.clone();
+    let one = tokio::spawn(async move { answered_by(&one).await });
+    until(|| asks.load(Ordering::SeqCst) == 1).await;
+    silent.store(false, Ordering::SeqCst);
+    let by_first = vec!["first".to_owned()];
+    assert_eq!(answered_by(&first).await, (whole(), by_first.clone()));
+    assert_eq!(one.await.unwrap(), (whole(), vec!["next".to_owned()]));
+    assert!(!first.is_out());
+    assert_eq!(answered_by(&first).await, (whole(), by_first));
+}
+
+/// Its word on one question says nothing of the next. With nobody else to ask it is asked each time.
 #[tokio::test]
 async fn only_a_refusal_to_be_asked_is_kept_and_only_beside_another() {
     let (port, _) = door().await;
-    for fault in [Fault::Status(400), Fault::Status(429), Fault::NoHead] {
+    for fault in [Fault::Status(400), Fault::Status(429)] {
         let first = named("first", faulty(fault).await).then(named("next", port));
         let first = first.head_within(Duration::from_millis(300));
         assert_eq!(answered_by(&first).await.0, whole(), "{fault:?}");
