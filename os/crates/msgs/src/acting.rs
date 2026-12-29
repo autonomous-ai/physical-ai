@@ -74,7 +74,10 @@ impl Acting {
                 act.from,
                 ActFrom::Talk | ActFrom::App | ActFrom::Computer | ActFrom::Skill | ActFrom::Agent
             );
-            from && an_act(act)
+            // Asked by somebody, whoever does it: a dance that the thinking takes up at their word. What `pai-expression` does is asked by
+            // the hand itself.
+            let asked = act.asked_by.is_some() && act.from != ActFrom::Expression;
+            (from || asked) && an_act(act)
         };
         let is = act
             .head

@@ -971,35 +971,36 @@ fn a_hand_on_the_head_ends_what_the_lamp_was_asked_for() {
         hand
     };
     // As `pai-act` says it: its "hm" at a tap is asked by that touch.
-    let act = |from: &str, what: &str| -> ActNow {
+    let act = |from: &str, asked_by: Option<&str>, what: &str| -> ActNow {
         let mut now = serde_json::json!({"id": "a-1", "from": from, "kind": "act", "what": what, "since_us": 9 * S});
-        match from {
-            "talk" => now["cause"] = "line-1".into(),
-            _ => now["asked_by"] = "touch-1".into(),
+        if let Some(asked_by) = asked_by {
+            now["asked_by"] = asked_by.into();
         }
         let none = serde_json::json!({"now": null, "waiting": []});
         let head = serde_json::json!({"now": now, "waiting": []});
         serde_json::from_value(serde_json::json!({"head": head, "voice": none, "skills": none}))
             .unwrap()
     };
-    for (from, what, stops) in [
-        ("talk", "dance_529", true),
-        ("skill", "dance_529", true),
-        ("app", "dance_529", true),
-        ("thought", "dance_529", false),
-        ("expression", "hm", false),
-        ("attention", "look", false),
+    for (from, asked_by, what, stops) in [
+        ("talk", None, "dance_529", true),
+        ("skill", None, "dance_529", true),
+        ("app", None, "dance_529", true),
+        ("thought", None, "dance_529", false),
+        // The thinking does what somebody asked for.
+        ("thought", Some("line-1"), "dance_529", true),
+        ("expression", Some("touch-1"), "hm", false),
+        ("attention", None, "look", false),
     ] {
         let mut gate = read_unmuted();
         gate.voice(VoiceState::of(Voice::Resting), 10 * S);
-        let act = act(from, what);
+        let act = act(from, asked_by, what);
         act.check().unwrap();
         gate.act(&act, 10 * S);
         let stop = gate.touched(&hand(10 * S), 10 * S + 25_000);
         assert_eq!(
             stop.map(|stop| stop.by),
             stops.then_some(StopBy::Touch),
-            "{from}"
+            "{from} {asked_by:?}"
         );
         // The same hand asks no second one.
         assert!(gate.touched(&hand(10 * S), 10 * S + 45_000).is_none());
