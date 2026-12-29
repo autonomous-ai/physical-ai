@@ -594,8 +594,12 @@ impl Tools {
         // gets that reply, or `unsure` while under way, and nobody is asked. Found by what the agent asked
         // for, as what it would do is read from the account as it is now, and an event moved reads anew.
         let key = json!(change);
-        if let Some(reply) = self.kept_change(task, &key) {
-            self.once_reached(task, key, reply.clone(), given);
+        let kept = || {
+            let reply = self.kept_change(task, &key)?;
+            self.once_reached(task, key.clone(), reply.clone(), given);
+            Some(reply)
+        };
+        if let Some(reply) = kept() {
             return reply;
         }
         let would = match ask(None) {
@@ -605,6 +609,10 @@ impl Tools {
             Ok(ServicesChangeReply { why: Some(why), .. }) => return failed(&why),
             _ => return failed("away"),
         };
+        // Making it ready takes a while, and the call that lost its reply may have had its yes meanwhile.
+        if let Some(reply) = kept() {
+            return reply;
+        }
         let (question, answer) = match self
             .ask_change(json!({"id": task}), &would.read_back, &would.goes_to)
             .and_then(|question| Ok((self.answer_to(&question)?, question)))
@@ -634,14 +642,18 @@ impl Tools {
             }
             Err(_) => return failed("away"),
         }
-        self.keep(task, &key, None);
+        // Asked anew, theirs may be a second yes to what the other call is making or has made: one change.
+        if let Some(reply) = self.claim(task, &key) {
+            self.once_reached(task, key, reply.clone(), given);
+            return reply;
+        }
         let (mut not, unsure) = match ask(Some(would)) {
             Ok(ServicesChangeReply {
                 done: Some(done), ..
             }) => {
                 said["done"] = done;
                 let reply = json!({"ok": true, "result": said});
-                self.keep(task, &key, Some(reply.clone()));
+                self.keep(task, &key, reply.clone());
                 self.once_reached(task, key, reply.clone(), given);
                 return reply;
             }
@@ -657,7 +669,7 @@ impl Tools {
         // The service may have made the change even though no confirmation came.
         if unsure {
             not["unsure"] = true.into();
-            self.keep(task, &key, Some(not.clone()));
+            self.keep(task, &key, not.clone());
             self.once_reached(task, key, not.clone(), given);
         } else {
             // Surely not made: asked again, it is a new question.
@@ -675,11 +687,21 @@ impl Tools {
             .map(|(.., reply)| reply.clone().unwrap_or_else(maybe))
     }
 
-    /// Work `task`'s change `key` is under way (`None`), or this came of it.
-    fn keep(&self, task: u64, key: &Value, reply: Option<Value>) {
+    /// Work `task`'s change `key` is under way from now, unless another call has it: what came of that.
+    fn claim(&self, task: u64, key: &Value) -> Option<Value> {
+        let mut made = self.made.lock().expect("made");
+        if let Some((.., reply)) = made.iter().find(|(id, it, _)| *id == task && it == key) {
+            return Some(reply.clone().unwrap_or_else(maybe));
+        }
+        made.push((task, key.clone(), None));
+        None
+    }
+
+    /// This came of work `task`'s change `key`.
+    fn keep(&self, task: u64, key: &Value, reply: Value) {
         let mut made = self.made.lock().expect("made");
         made.retain(|(id, it, _)| !(*id == task && it == key));
-        made.push((task, key.clone(), reply));
+        made.push((task, key.clone(), Some(reply)));
     }
 
     /// Once `reply` is with the agent, the change it tells of is let go. One under way stays, and so does
@@ -2256,7 +2278,23 @@ pub(crate) mod tests {
         let args = json!({"service": "gmail", "what": "send_mail",
             "with": {"to": ["ben@example.test"], "service": "google_drive"}});
         let while_going = args.clone();
+        let (late, anew) = (ready.clone(), json!({"id": 7, "word": 6}));
         let others = std::thread::spawn(move || {
+            // The agent asks again from beside: what that call is told comes on `told`.
+            let beside = || {
+                let (tools, args, (tell, told)) = (
+                    tools.clone(),
+                    while_going.clone(),
+                    std::sync::mpsc::channel(),
+                );
+                std::thread::spawn(move || {
+                    let said = tools.call(Some(7), "account_change", &args, &Given::default());
+                    tell.send(said.unwrap()["answer"].take()).unwrap();
+                });
+                told
+            };
+            let next = |server: &mut Server| server.recv(Duration::from_secs(5)).unwrap().unwrap();
+            let mut held = Vec::new();
             let answer =
                 |yes: bool| json!({"id": 7, "word": 5, "answer": {"words": "Hm.", "yes": yes}});
             let word = json!({"id": 7, "word": 5});
@@ -2302,10 +2340,36 @@ pub(crate) mod tests {
                 (0, word),
                 (1, answer(true)),
             ] {
-                let call = servers[of].recv(Duration::from_secs(5)).unwrap().unwrap();
+                let call = next(&mut servers[of]);
                 asked.push((of, call.body.clone()));
                 if asked.len() == 31 {
                     tools.work(&stopped);
+                }
+                // While the person is asked for `m-2`, the agent asks again twice: one call still makes the
+                // change ready when their yes is used up, the other asks anew and has a yes then.
+                if asked.len() == 26 {
+                    let readying = beside();
+                    held.push((readying, 2, next(&mut servers[2]), late.clone()));
+                    let asking = beside();
+                    let call = next(&mut servers[2]);
+                    servers[2].reply(call, Ok(late.clone())).unwrap();
+                    let call = next(&mut servers[0]);
+                    servers[0].reply(call, Ok(anew.clone())).unwrap();
+                    let yes = json!({"id": 7, "word": 6, "answer": {"words": "Yes.", "yes": true}});
+                    held.push((asking, 1, next(&mut servers[1]), yes));
+                }
+                // Neither asks the person or the account again: the change is under way. The yes had
+                // anew is used up all the same.
+                if asked.len() == 28 {
+                    for (told, of, call, says) in held.drain(..) {
+                        servers[of].reply(call, Ok(says)).unwrap();
+                        if of == 1 {
+                            let call = next(&mut servers[1]);
+                            assert_eq!(call.body, json!({"id": 7, "word": 6, "finish": true}));
+                            servers[1].reply(call, Ok(anew.clone())).unwrap();
+                        }
+                        assert_eq!(told.recv_timeout(Duration::from_secs(5)), Ok(maybe()));
+                    }
                 }
                 // The agent asks again while the account makes `m-2`: nobody is asked, it may have gone.
                 if asked.len() == 28 {
