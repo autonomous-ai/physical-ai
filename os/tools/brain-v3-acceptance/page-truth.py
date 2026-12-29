@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """What the thinking's page says of the room, held against the scene that was played: there it is written down who came, who spoke and when.
 
-    page-truth.py one SCENE_FILE FOLDER [--speed N]     one play: a line of JSON for `all`
+    page-truth.py one SCENE_FILE FOLDER [--speed N] [--keep FILE]     one play: a line of JSON for `all`; the pictures alone go to FILE
+    page-truth.py again SCENE_FILE FILE                 the same from what was kept, with no new play
     page-truth.py all FILE...                           the table over many plays
     page-truth.py --test
 
 `page_lines.py` (Stage) holds the page of a real lamp against its own senses. What no sensor tells, it can't check; and where a sense and the page are wrong
 together, neither can it. Here the senses are played, so what is wrong was made wrong by `pai-world` or on the way to the page. **What a camera or an ear takes
 wrongly in a real room isn't in it.**
+
+What the lamp does on purpose is no fault here: somebody counts as here for 80 s after they were last seen (20 s of `room/presence` and `STAY_US`), whom a line is for
+isn't said once nobody has been there for 15 s, and behind a closed slide or a shut camera it hears nothing. **Not judged: `known_in_view`**, as no scene says `humans/familiar`.
 
 The scene's clock is found by its first arrival and the first look with a face in it. A fact is judged only when it has stood in the scene for `SLACK` seconds (as many
 times that as the scene plays faster): what is about to change is `open`, neither right nor wrong. A scene with a word this doesn't know (`pass`, a second
@@ -22,12 +26,13 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SLACK, TOLD_US = 1.5, 1_000_000
+SLACK = 1.5
 KNOWN_WORDS = {"arrive", "leave", "sit", "stand", "say", "talk", "speak", "sound", "phone", "look", "end", "known", "another", "lamp", "laugh", "knock", "stop", "slide", "camera",
                "mute", "unmute", "touch", "air", "does", "remind", "photo", "print", "restart", "face"}
 CALL = re.compile(r"^(hey |hi |ok |okay )?lamp\b", re.I)
 # As `pai-world` has them (`lib.rs`, `talk.rs`), in seconds: what each word on the page is to mean.
-TALKING, VERDICT, RUN, MINUTE, GONE = 2.0, 30.0, 3, 60.0, 20.0
+TALKING, VERDICT, RUN, MINUTE, GONE, NOBODY = 2.0, 30.0, 3, 60.0, 80.0, 15.0
+FACTS = ("people_in_view", "here", "someone_talking", "talking_to", "room", "heard")
 RIGHT, WRONG, OPEN = "right", "wrong", "open"
 # Stage, 29 Dec, before any number was there: of 100 that were judged this many are right, each fact by itself, as here the senses are.
 BAR = 99
@@ -47,30 +52,31 @@ class Scene:
                 self.events.append((seconds(at), word, rest[0].strip() if rest else ""))
         self.strange = sorted({word for _, word, _ in self.events} - KNOWN_WORDS)
         self.first_arrival = next((at for at, word, _ in self.events if word == "arrive"), None)
-        self.people, self.named, self.lines, self.blind, self.deaf = [(0.0, 0)], [(0.0, 0)], [], [(0.0, False)], [(0.0, False)]
-        one, other, known, other_known = False, False, False, False
+        self.people, self.lines, self.blind, self.deaf = [(0.0, 0)], [], [(0.0, False)], [(0.0, False)]
+        one = other = False
         for at, word, rest in self.events:
             if word in ("arrive", "leave"):
                 one = word == "arrive"
             elif word == "another" and rest in ("arrives", "leaves"):
                 other = rest == "arrives"
-            elif word == "another" and rest.startswith("known"):
-                other_known = rest != "known nobody"
-            elif word == "known":
-                known = rest != "nobody"
             elif word in ("camera", "slide"):
                 self.blind.append((at, rest in ("shut", "closed")))
-            if word in ("mute", "unmute", "slide"):
-                self.deaf.append((at, word == "mute" or rest == "closed"))
+            if word in ("mute", "unmute", "slide", "camera"):
+                self.deaf.append((at, word == "mute" or rest in ("closed", "shut")))
             if word == "say":
                 self.lines.append((at, at, rest))
-            elif word in ("talk", "phone", "sound"):
+            elif word in ("talk", "sound"):
                 self.lines.append((at, seconds(rest), ""))
             elif word == "speak":
                 until, _, words = rest.partition(" ")
                 self.lines.append((at, seconds(until), words))
             self.people.append((at, one + other))
-            self.named.append((at, min(1, (one and known) + (other and other_known))))
+        # A line that begins or ends behind the closed slide, or while muted, is heard by nobody.
+        self.lines = [line for line in self.lines if not any(Scene.at(self.deaf, moment) for moment in line[:2])]
+
+    @staticmethod
+    def at(changes, moment):
+        return [value for since, value in changes if since <= moment][-1]
 
     @staticmethod
     def stood(changes, at, slack):
@@ -82,6 +88,14 @@ class Scene:
         return [line for line in self.lines if line[0] <= at and line[1] >= at - within]
 
 
+def people_since(scene, at):
+    """For how long nobody has been there."""
+    if Scene.at(scene.people, at):
+        return 0.0
+    left = [when for (when, n), (_, before) in zip(scene.people[1:], scene.people) if when <= at and n == 0 and before]
+    return at - max(left) if left else float("inf")
+
+
 def judge(scene, at, picture, slack):
     """{fact: (how, told, true)} of one page."""
     out = {}
@@ -90,9 +104,8 @@ def judge(scene, at, picture, slack):
     if seeing:
         people = Scene.stood(scene.people, at, slack)
         say("people_in_view", picture.get("people_in_view"), people)
-        say("known_in_view", picture.get("known_in_view"), Scene.stood(scene.named, at, slack))
         since = max([when for (when, n), (_, before) in zip(scene.people[1:], scene.people) if when <= at and n == 0 and before] or [0.0])
-        someone = None if people is None or (people == 0 and at - since < GONE + 2 * slack) else people > 0
+        someone = None if people is None or (people == 0 and at - since < GONE + 2 * slack and any(n for when, n in scene.people if when <= at)) else people > 0
         say("here", (picture.get("here") or {}).get("someone", False), someone)
     if hearing:
         near = scene.lately(at + slack, TALKING + 2 * slack)
@@ -102,17 +115,17 @@ def judge(scene, at, picture, slack):
         last = heard[-1] if heard else None
         if not last or last[1] < at - VERDICT - slack:
             out["talking_to"] = (WRONG if told == "lamp" else RIGHT, told, "nobody spoke lately")
-        elif CALL.match(last[2]) and at - VERDICT + slack <= last[1] <= at - 2 * slack:
+        elif CALL.match(last[2]) and people_since(scene, at) <= NOBODY - slack and at - VERDICT + slack <= last[1] <= at - 2 * slack:
             out["talking_to"] = (RIGHT if told == "lamp" else WRONG, told, "called by its name")
         else:
             out["talking_to"] = (OPEN, told, None)
-        ends = sorted(line[1] for line in scene.lines)
+        ends, words = sorted(line[1] for line in scene.lines), sorted(line[1] for line in scene.lines if line[2])
         many = len([end for end in ends if at - MINUTE + slack <= end <= at - slack]) >= RUN
         none = not [end for end in ends if at - MINUTE - 2 * slack <= end <= at + slack]
         room = picture.get("room")
         out["room"] = (WRONG if room == "busy" and none or room == "quiet" and many else OPEN if not many and not none else RIGHT, room, "many lines" if many else "none for a minute" if none else None)
-        ago, before = (picture.get("heard") or {}).get("spoke_ms_ago"), [end for end in ends if end <= at - slack]
-        if len(before) == len([end for start, end, _ in scene.lines if start <= at + slack]):
+        ago, before = (picture.get("heard") or {}).get("spoke_ms_ago"), [end for end in words if end <= at - slack]
+        if len(before) == len([end for start, end, said in scene.lines if said and start <= at + slack]):
             true = at - before[-1] if before else None
             out["heard.spoke_ms_ago"] = (RIGHT if (ago is None) == (true is None) and (ago is None or abs(ago / 1000 - true) <= 2 * slack) else WRONG, ago, None if true is None else round(true * 1000))
     return out
@@ -128,11 +141,8 @@ def picture_of(check, request):
         return None
 
 
-def one(check, scene_file, folder, speed):
-    name = os.path.basename(scene_file).removesuffix(".scene")
-    with open(scene_file, encoding="utf-8") as text:
-        scene = Scene(text.read())
-    why = f"a word it doesn't know: {', '.join(scene.strange)}" if scene.strange else "nobody arrives in it" if scene.first_arrival is None else None
+def one(check, scene_file, folder, speed, keep=None):
+    name, scene, why = begin(scene_file)
     requests = check.stepped(check.asked(os.path.join(folder, "brain", "thought.asked.jsonl")))
     if not why and not requests:
         why = "the thinking was asked nothing"
@@ -142,24 +152,49 @@ def one(check, scene_file, folder, speed):
     face = next((m.at_us for m in check.on(messages, "humans/faces/tracked") if m.payload.get("faces")), None)
     if face is None:
         return {"scene": name, "not": "no look with a face in the record"}
-    zero, slack = face - scene.first_arrival * 1e6, SLACK * max(1.0, speed)
-    worlds, facts, wrong, pages, clean = check.on(messages, "world/state"), {}, [], 0, 0
-    for request in requests:
+    zero, worlds, pages, last = face - scene.first_arrival * 1e6, check.on(messages, "world/state"), [], 0
+    for request in sorted(requests, key=check.request_us):
         at_us, picture = check.request_us(request), picture_of(check, request)
-        at = (at_us - zero) / 1e6
-        if picture is None or at < 0:
+        while last + 1 < len(worlds) and worlds[last + 1].at_us <= at_us:
+            last += 1
+        world = worlds[last].payload if worlds else {}
+        if picture is not None:
+            pages.append([round((at_us - zero) / 1e6, 2), picture, {fact: world.get(fact) for fact in FACTS}])
+    kept = {"scene": name, "speed": speed, "pages": pages}
+    if keep:
+        with open(keep, "w", encoding="utf-8") as out:
+            json.dump(kept, out)
+    return judged(scene, kept)
+
+
+def begin(scene_file):
+    name = os.path.basename(scene_file).removesuffix(".scene")
+    with open(scene_file, encoding="utf-8") as text:
+        scene = Scene(text.read())
+    return name, scene, f"a word it doesn't know: {', '.join(scene.strange)}" if scene.strange else "nobody arrives in it" if scene.first_arrival is None else None
+
+
+def judged(scene, kept):
+    facts, wrong, pages, clean, slack = {}, {}, 0, 0, SLACK * max(1.0, kept["speed"])
+    for at, picture, world in kept["pages"]:
+        if at < slack:
             continue
         pages += 1
         found = judge(scene, at, picture, slack)
         clean += not any(how == WRONG for how, *_ in found.values())
         for fact, (how, told, true) in found.items():
-            count = facts.setdefault(fact, {RIGHT: 0, WRONG: 0, OPEN: 0})
-            count[how] += 1
+            facts.setdefault(fact, {RIGHT: 0, WRONG: 0, OPEN: 0})[how] += 1
             if how == WRONG:
-                last = next((m.payload for m in reversed(worlds) if m.at_us <= at_us + TOLD_US // 10), {})
-                same = last.get(fact) == told if fact in last and not isinstance(told, (dict, list)) else None
-                wrong.append({"fact": fact, "at": round(at, 1), "told": told, "true": true, "world_too": same})
-    return {"scene": name, "pages": pages, "clean": clean, "facts": facts, "wrong": wrong}
+                same = value(world, fact) == told
+                one = wrong.setdefault(fact, {"fact": fact, "at": at, "told": told, "true": true, "world_too": same, "last": at})
+                one["last"] = at
+    return {"scene": kept["scene"], "pages": pages, "clean": clean, "facts": facts, "wrong": list(wrong.values())}
+
+
+def value(picture, fact):
+    if fact == "here":
+        return (picture.get("here") or {}).get("someone", False)
+    return (picture.get("heard") or {}).get("spoke_ms_ago") if fact == "heard.spoke_ms_ago" else picture.get(fact)
 
 
 def table(rows):
@@ -172,11 +207,11 @@ def table(rows):
         where = [f"{row['scene']} {row['facts'][fact][WRONG]}" for row in judged if row["facts"].get(fact, {}).get(WRONG)]
         told = n[RIGHT] + n[WRONG]
         print(f"| {fact} | {told} | {n[WRONG]} | {100 * n[WRONG] / max(told, 1):.1f} | {'too few' if told < 100 else 'held' if 100 * n[RIGHT] >= BAR * told else 'missed'} | {n[OPEN]} | {', '.join(where[:12])}{f' and {len(where) - 12} more' if len(where) > 12 else ''} |")
-    print("\n| the first of each | at, s | it says | the scene has | `world/state` says so too |\n|---|---:|---|---|---|")
+    print("\n| the first of each | from and to, s | it says | the scene has | `world/state` says so too |\n|---|---:|---|---|---|")
     for row in judged:
         for fact in dict.fromkeys(one["fact"] for one in row["wrong"]):
             its = next(one for one in row["wrong"] if one["fact"] == fact)
-            print(f"| {row['scene']}, {fact} | {its['at']} | {its['told']} | {its['true']} | {'?' if its['world_too'] is None else 'yes' if its['world_too'] else 'no'} |")
+            print(f"| {row['scene']}, {fact} | {its['at']} to {its['last']} | {its['told']} | {its['true']} | {'yes' if its['world_too'] else 'no'} |")
     whys = {}
     for row in left:
         whys.setdefault(row["not"], []).append(row["scene"])
@@ -196,7 +231,7 @@ def test():
     check = load_check()
     text = "# a desk\n0:05 arrive\n0:20 say Hey Lamp, what's up?\n1:30 talk 1:40\n2:00 say One.\n2:05 say Two.\n2:10 say Three.\n2:30 leave\n3:30 end\n"
     zero = 1_000_000_000
-    page = lambda **told: {"people_in_view": 1, "known_in_view": 0, "here": {"someone": True}, "someone_talking": False, "talking_to": "unknown", "room": "unknown"} | told
+    page = lambda **told: {"people_in_view": 1, "here": {"someone": True}, "someone_talking": False, "talking_to": "unknown", "room": "unknown"} | told
 
     def play(pages, scene=text, speed=1):
         with tempfile.TemporaryDirectory() as folder:
@@ -217,20 +252,25 @@ def test():
     assert wrong((12, page())) == [], wrong((12, page()))
     assert wrong((12, page(people_in_view=0))) == [("people_in_view", 1)]
     assert wrong((6, page(people_in_view=0))) == [], "just arrived: open"
-    assert wrong((12, page(known_in_view=1))) == [("known_in_view", 0)]
     spoke = {"heard": {"spoke_ms_ago": 10_000}}
     assert wrong((30, page(talking_to="lamp", **spoke))) == [], wrong((30, page(talking_to="lamp", **spoke)))
     assert wrong((30, page(**spoke))) == [("talking_to", "called by its name")]
     assert wrong((80, page(talking_to="lamp", heard={"spoke_ms_ago": 60_000}))) == [("talking_to", "nobody spoke lately")]
     assert wrong((30, page(talking_to="lamp", heard={"spoke_ms_ago": 20_000}))) == [("heard.spoke_ms_ago", 10_000)]
-    assert wrong((95, page())) == [("someone_talking", True)] and wrong((95, page(someone_talking=True))) == []
+    ago = {"heard": {"spoke_ms_ago": 75_000}}
+    assert wrong((95, page(**ago))) == [("someone_talking", True)] and wrong((95, page(someone_talking=True, **ago))) == []
     assert wrong((60, page(someone_talking=True, heard={"spoke_ms_ago": 40_000}))) == [("someone_talking", False)]
     late = {"heard": {"spoke_ms_ago": 10_000}}
     assert wrong((140, page(room="quiet", **late))) == [("room", "many lines")] and wrong((140, page(room="busy", **late))) == []
     gone = {"people_in_view": 0, "heard": {"spoke_ms_ago": 70_000}}
     assert ("room", "none for a minute") in wrong((206, page(room="busy", here={"someone": False}, people_in_view=0, heard={"spoke_ms_ago": 76_000})))
     assert wrong((160, page(room="busy", people_in_view=0, heard={"spoke_ms_ago": 30_000}))) == [], "20 s after they left somebody is still here"
-    assert ("here", False) in wrong((200, page(**gone)))
+    long = text.replace("3:30 end", "6:00 end")
+    assert "here" not in dict(wrong((200, page(**gone)), scene=long)) and ("here", False) in wrong((240, page(**gone)), scene=long), "80 s it holds a stay"
+    closed = "0:05 arrive\n0:10 slide closed\n0:20 say Hey Lamp, hello.\n0:30 slide open\n0:36 phone 0:50\n1:00 end\n"
+    assert wrong((40, page()), scene=closed) == [], wrong((40, page()), scene=closed)
+    called = "0:05 arrive\n0:10 leave\n0:30 say Hey Lamp, hello.\n1:00 end\n"
+    assert wrong((40, page(people_in_view=0, heard={"spoke_ms_ago": 10_000})), scene=called) == []
     assert play([(12, page())], scene=text + "4:00 pass 900\n")["not"].startswith("a word it doesn't know: pass")
     assert "nothing" in play([])["not"]
     with contextlib.redirect_stdout(io.StringIO()) as out:
@@ -242,9 +282,12 @@ def test():
 def main(argv):
     if argv[:1] == ["--test"]:
         return test()
+    if argv[:1] == ["again"] and len(argv) == 3:
+        with open(argv[2], encoding="utf-8") as text:
+            return print(json.dumps(judged(begin(argv[1])[1], json.load(text))))
     if argv[:1] == ["one"] and len(argv) >= 3:
         speed = float(argv[argv.index("--speed") + 1]) if "--speed" in argv else 1.0
-        return print(json.dumps(one(load_check(), argv[1], argv[2], speed)))
+        return print(json.dumps(one(load_check(), argv[1], argv[2], speed, argv[argv.index("--keep") + 1] if "--keep" in argv else None)))
     if argv[:1] == ["all"] and argv[1:]:
         rows = []
         for path in argv[1:]:
