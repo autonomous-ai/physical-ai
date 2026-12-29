@@ -5341,6 +5341,8 @@ THING_AT_US = (3_000_000, 6_000_000)     # the head is at the thing this long af
 THING_STAYS_US = (17_000_000, 20_000_000)   # and still there after two more steps have asked again where it is
 
 
+SETTLES_US = 2_000_000   # `head_settle::SETTLE_AT_MOST_US`, which the wait gives an arm that never leaves
+SCENE_BEAT_US = 200_000   # the scene's clock moves by this
 SAME_PLACE_COUNTS = 76   # `describe::SAME_PLACE`, 5 of 100 of the picture, by the base: 1520 counts from edge to edge (`head_settle::CAMERA_TURN`)
 
 
@@ -5398,9 +5400,12 @@ def scene_thought_finds_thing(messages, report, args, requests):
     behind = [m for m in steps(messages) if m.payload["at_us"] >= things[0].at_us and m.payload.get("cause") == "clock"]
     if not report.check(bool(elsewhere and behind), "behind-known", "the way there on the scene's clock, and a thought of the clock's behind the name"):
         return
-    seen = min(behind, key=lambda m: m.payload["at_us"]).payload.get("seen_at_us")
+    first = min(behind, key=lambda m: m.payload["at_us"]).payload
+    seen = first.get("seen_at_us")
     report.check(seen is not None and seen > elsewhere[-1], "seen-first", "the first thought behind the name has "
                  + ("no picture" if seen is None else f"a picture from {(seen - elsewhere[-1]) / 1e6:.1f} s after the head was last elsewhere"))
+    late = first["at_us"] - elsewhere[-1]
+    report.check(late <= SETTLES_US + SCENE_BEAT_US, "soon-behind", f"and it began {late / 1e6:.1f} s after that, no later than the wait itself may last")
 
 
 # Each look alone: the joint it turns (yaw 0, pitch 1 of `head_joints`), the way it goes, and at least how far, half of
