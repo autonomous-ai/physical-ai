@@ -57,7 +57,7 @@ def over_its_voice(told):
         near = min(clocks, key=lambda one: abs(one[0] - since))[1] if clocks else 0
         clock = datetime.datetime.fromtimestamp((since + near) / V.S, V.ZONE).strftime("%H:%M:%S")
         out.append((clock, line, line in first, (known - since) / 1000, verdicts.get(line), max(0, quiet.get(line, known) - since) / 1000,
-                    (paused[line] - quiet[line]) / 1000 if line in paused else None, (known - paused[line]) / 1000 if line in paused else None))
+                    (paused[line] - quiet[line]) / 1000 if line in paused else None, (known - paused[line]) / 1000 if line in paused else None, since, (since + near) / 1000))
     return says, out
 
 
