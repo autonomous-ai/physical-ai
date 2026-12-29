@@ -17,6 +17,10 @@ update/migration/job.rs V2_TRACES	plumbing	the files the factory leaves only on 
 update/migration/job/switch.rs FENCE_ASKS	plumbing	how many times an unread grant is asked for again
 update/migration/job/switch.rs FENCE_PAUSE	plumbing	the wait between those asks
 update/migration/job/switch.rs FLAGS	plumbing	the names of the marks a put-back's record may keep, told as they stand there; nothing goes by them
+update/private_question.rs ASKED_EVERY	plumbing	how often the free memory is looked at while the guest runs
+update/private_question.rs MOST	safety	the paid questions one build is asked by hand, however they end; the PM's six (#13122, 29 Dec 2026)
+update/private_question.rs PARTS	plumbing	the seven voice programs the guest runs
+update/private_question.rs TOOLS	plumbing	the two programs of the system the guest and the reader need
 update/quiet.rs SPEECH	plumbing	the two topics that carry words, and their types
 update/refusal.rs GENERATED	plumbing	the old product's units that no list of its files names, so a refusal can name them; from main
 update/refusal.rs NAMES	plumbing	which name a refused update gives for each error line; it says what stopped it and decides nothing; from main
