@@ -17,7 +17,7 @@ The parts, each from the end of the one before:
   waits*    in the voice, all that isn't the next: its turn, somebody who speaks, the first third of a second kept in hand
   maker*    the voice's service, from the request to its first sound
 and the loudspeaker is in `waits`: its first sound is told as it is heard."""
-import argparse, bisect, base64, collections, datetime, gzip, json, os, re, sys
+import argparse, bisect, base64, collections, datetime, gzip, json, os, re, sys, math
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 WANTED = ("hearing/line", "hearing/turn", "call/verdict", "mind/decision", "act/progress")
@@ -134,8 +134,10 @@ def answers(told, mind, voice):
 
 
 def middle(values, of=0.5):
+    """The middle; for nine in ten the shortest that nine in ten don't exceed: of ten it is the ninth (Customize on #13122, 29 Dec)."""
     values = sorted(values)
-    return values[min(int(len(values) * of), len(values) - 1)] if values else 0
+    at = int(len(values) * of) if of <= 0.5 else math.ceil(round(len(values) * of, 6)) - 1
+    return values[max(min(at, len(values) - 1), 0)] if values else 0
 
 
 def clock(at):

@@ -40,6 +40,7 @@ slow.WANTED += ("call/pause", "world/state")
 TOGETHER = {"others talk, both ways": ("talk on", "others talk"), "the better reading, both ways": ("read again", "read again, waited"),
             "both of these": ("talk on", "others talk", "read again", "read again, waited"), "all but the line's end and the voice": ("talk on", "others talk", "read again", "read again, waited", "for it?", "words")}
 PARTS = ("talk on", "line over", "read again", "for it?", "read again, waited", "first act", "acts", "words", "others talk", "voice")
+A_TALK = 25_000  # Builder 4's, #13122 8180634430.
 LASTS = 500  # `hearing/turn` is said again every 100 ms while a line is open
 
 
@@ -108,7 +109,7 @@ def lay_out(told):
 
     if not clocks:
         return [], 0
-    lines = collections.defaultdict(lambda: {"start": None, "end": None, "finals": [], "pauses": [], "other": None, "verdict": None, "again": None, "better": None})
+    lines = collections.defaultdict(lambda: {"start": None, "end": None, "finals": [], "told": [], "why": None, "pauses": [], "other": None, "verdict": None, "again": None, "better": None})
     decided, asked, acts, views = {}, {}, collections.defaultdict(list), []
     for at, topic, body in told:
         if topic == "hearing/line" and body.get("opened", "person") != "typed":
@@ -116,6 +117,7 @@ def lay_out(told):
             line["start"] = line["start"] or wall(body["start_us"], at)
             if body.get("final"):
                 line["finals"].append(at)
+                line["told"].append((at, (body.get("again"), body.get("words"))))
                 # Still being read again, or how that went: the first word of it after the verdict.
                 if body.get("again") not in (None, "coming") and line["again"] == "coming":
                     line["better"] = at
@@ -132,6 +134,7 @@ def lay_out(told):
             line["other"] = min(line["other"] or at, at)
         elif topic == "call/verdict" and body.get("settled") and body["called"]["open"] and body.get("line"):
             line = lines[body["line"]]
+            line["why"] = line["why"] or body["called"].get("why")
             line["verdict"] = line["verdict"] or at
         elif topic == "mind/decision" and body.get("cause") == "line":
             for name in [body["cause_id"], *body.get("also", [])]:
@@ -157,6 +160,8 @@ def lay_out(told):
             if began is not None:
                 done[line].append((began, over or began, first["what"].split(".")[0]))
     said, talk = [], spoken(told)
+    # When its own words ended: behind them somebody is in a talk with it.
+    ends = sorted(at for told_of in acts.values() if told_of[0][1]["kind"] == "speech" for at, body in told_of if body["status"] in ("done", "stopped"))
     seen = [at for at, _ in views]
     for name, line in lines.items():
         if line["end"] is None or line["verdict"] is None or name not in speech:
@@ -165,7 +170,10 @@ def lay_out(told):
         before = [until for at, until in line["pauses"] if line["other"] is None or at < line["other"]]
         own = min(before[-1], line["end"]) if line["other"] is not None and before else line["end"]
         first_pause = min([until for _, until in line["pauses"]] + [line["end"]])
-        again = max((at for at in line["finals"] if at <= line["verdict"]), default=line["finals"][0])
+        # What was read when it was judged, as it was told first: it is said again every second until the mind has it, and that time is no reader's (Customize on #13122, 29 Dec).
+        again = line["finals"][0]
+        if had := [one for one in line["told"] if one[0] <= line["verdict"]]:
+            again = next(had[n][0] for n in range(len(had)) if all(one[1] == had[-1][1] for one in had[n:]))
         # An act that ended after the words were asked for held nothing up.
         ahead = [act for act in done[name] if act[0] < ask and act[1] <= ask]
         marks = [own, line["end"], line["finals"][0], again, line["verdict"], line["better"] or 0, min((act[0] for act in ahead), default=0), max((act[1] for act in ahead), default=0), ask, sound]
@@ -175,7 +183,10 @@ def lay_out(told):
         others = covered([one for other, some in talk.items() if other != name for one in some], marks[-2], sound)
         parts[-1:] = [others, parts[-1] - others]
         at = bisect.bisect_right(seen, own) - 1
-        said.append({"at": own, "from": line["start"], "until": line["end"], "line": name, "all": sound - own, "most": sound - first_pause, "view": views[at][1] if at >= 0 else None, "ask": marks[-2], "thinks_from": marks[-3], "other": line["other"] is not None,
+        spoke = bisect.bisect_right(ends, line["start"])
+        in_talk = spoke > 0 and line["start"] - ends[spoke - 1] <= A_TALK
+        how = "by its name, or a hand" if line["why"] not in ("for_me", None) else "by the words, within 25 s of its own" if in_talk else "by the words, a first line"
+        said.append({"how": how, "at": own, "from": line["start"], "until": line["end"], "line": name, "all": sound - own, "most": sound - first_pause, "view": views[at][1] if at >= 0 else None, "ask": marks[-2], "thinks_from": marks[-3], "other": line["other"] is not None,
                      "among": line["other"] is not None or covered([one for other, some in talk.items() if other != name for one in some], line["start"], sound) > 0,
                      "did": sorted({act[2] for act in ahead}), **dict(zip(PARTS, parts))})
     # For the lamp, and never answered aloud: they are in no time here.
@@ -234,6 +245,16 @@ def tell(name, some):
     return out + [""]
 
 
+def by_how(said):
+    """How it was known that the line was the lamp's: whom a first line without the name is for is asked before whether they are done, from 30 Dec on, and that costs those lines alone."""
+    s, out = lambda ms: f"{ms / 1000:.1f}", ["| how the line was the lamp's | answers | the middle, s | nine in ten | over 4 s | of these nobody else talked | their middle, s |", "|---|---:|---:|---:|---:|---:|---:|"]
+    for how in ("by its name, or a hand", "by the words, within 25 s of its own", "by the words, a first line"):
+        some = [one["all"] for one in said if one["how"] == how]
+        alone = [one["all"] for one in said if one["how"] == how and not one["among"]]
+        out.append(f"| {how} | {len(some)} | {s(slow.middle(some))} | {s(slow.middle(some, 0.9))} | {sum(ms > slow.SLOW_MS for ms in some)} | {len(alone)} | {s(slow.middle(alone))} |")
+    return out + [""]
+
+
 def main(argv):
     asks = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     asks.add_argument("--from", dest="begins", default="00:00")
@@ -246,6 +267,7 @@ def main(argv):
     print(f"{len(said)} answers said aloud; for the lamp and not answered aloud: {silent}; by topic: {dict(collections.Counter(topic for _, topic, _ in told))}\n")
     for name, some in (("all", said), ("somebody else talked meanwhile", [one for one in said if one["among"]]), ("nobody else talked", [one for one in said if not one["among"]])):
         print("\n".join(tell(name, some)))
+    print("\n".join(by_how(said)))
     minds = journal(args.journal)
     laid = [(one, in_the_mind(one, minds[one["line"]])) for one in said if one["line"] in minds]
     if laid:
@@ -316,6 +338,15 @@ def test():
     assert "+0.1 s  it speaks of its own: started" in text and "+0.4 s  it speaks of its own: done" in text and "this settled for the lamp, None" in text, text
     assert parts[1] == dict(zip(PARTS, (0, 800, 0, 100, 0, 0, 0, 700, 0, 400))), parts[1]
     assert all(abs(sum(one[part] for part in PARTS) - one["all"]) < 1 for one in said)
+    # Its better reading, said again twice until the mind had it: the reader took 200 ms, however often that was told.
+    for repeats in (0, 1, 2):
+        again = [row(at, "hearing/line", line="r", final=True, start_us=us(1_000), words="w w", again="better") for at in (2_300, *[2_300 + 100 * n for n in range(1, repeats + 1)])]
+        one = lay_out([row(2_100, "hearing/line", line="r", final=True, start_us=us(1_000), words="w", again="coming", sound={"for_ms": 1_000}), *again,
+                       row(2_700, "call/verdict", line="r", settled=True, called={"open": True, "why": "for_me"}, at_us=us(2_700)), row(3_000, "act/progress", id="v", status="started", kind="speech", what="say", cause="r", at_us=us(3_000), took_ms=100)])[0][0]
+        assert (round(one["read again"]), round(one["for it?"]), one["how"]) == (200, 400, "by the words, a first line"), (repeats, one)
+    # Of ten the ninth is the shortest that nine in ten don't exceed.
+    assert slow.middle([3_900] * 9 + [5_100], 0.9) == 3_900 and slow.middle([3_900] * 8 + [5_100] * 2, 0.9) == 5_100 and slow.middle(list(range(58)), 0.9) == 52
+    assert "| by the words, a first line | 1 |" in "\n".join(by_how([one]))
     print("ok")
 
 
