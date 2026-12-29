@@ -101,13 +101,10 @@ def story(rows):
     return sorted(out, key=lambda one: one[0])
 
 
-def sign(told):
-    """Which way of the picture the base turns to: the one by which the directions lie closer together."""
-    spread = {}
-    for way in (1, -1):
-        rooms = sorted(facts["base then"] + way * facts["aside"] * HALF for _, what, facts in told if what == "look" and facts["base then"] is not None)
-        spread[way] = rooms[len(rooms) * 9 // 10] - rooms[len(rooms) // 10] if rooms else 0
-    return min(spread, key=spread.get)
+def sign(told):  # noqa: ARG001
+    """Which way of the picture the base turns to: right is more of its degrees, as the body has it (`lease.rs`, and `picture_moved` in `head_settle.rs`). It was guessed here by which way the directions lie closer together, until on
+    29 Dec one part of a day said more and the whole of it less, as the lamp had been carried to another desk between: every direction was then reckoned the wrong way."""
+    return 1
 
 
 def sums(told, way):
@@ -214,7 +211,7 @@ def main():
     print(f"{dict(collections.Counter(topic for _, topic, _ in rows))}\n")
     told = story(rows)
     way = sign(told)
-    print(f"To the right in the picture is {'more' if way > 0 else 'less'} of the base's degrees, as the directions lie closer together so.\n")
+    print("To the right in the picture is more of the base's degrees, as the body has it.\n")
     (sums if args.sums else show)(told, way)
 
 
