@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Somebody asks the lamp, and others talk on in the same line. The mind had said of an earlier pause that they were done, and that was dropped as the line had gone on.
+Were the asker's words over at the last such yes, and how much sooner would the line have been closed? (The PM's case of 18:00:53 on #13122, 29 Dec.)
+
+  kept_yes.py --from 08:02 --to 14:53 DAY     needs hearing/line call/pause call/verdict act/progress
+  kept_yes.py --test
+
+No model; counts, clocks, seconds and the ends of line ids: no word anybody said.
+
+Of every line that was the lamp's to the end and of which the mind said `others_follow`: the last pause before that one which had `finished: yes` by then. Closed there, as the mind
+says that others follow, the line would be over that much sooner ("won": from then to the line's last sound).
+Whether it's the right place: later the mind may say which words were the asker's (`theirs`, of the better reader's words). As many words as the line had at the yes, give or take
+two: the same place. More: the asker had gone on, and the yes would have cut them short. Fewer: somebody had spoken before them.
+
+Set before the first run: worth building where the yes is there in half of the lines that lay open over 1 s after the mind knew; and safe where at most 1 in 10 would be cut short,
+ten at least with `theirs` told, else it says "too few", and the lines are read one by one."""
+import argparse, collections, sys
+
+import slow
+
+slow.WANTED += ("call/pause",) if "call/pause" not in slow.WANTED else ()
+SAME, OPEN_MS, ENOUGH = 2, 1_000, 10
+
+
+def lay_out(told):
+    told = sorted(told, key=lambda one: one[0])
+    clocks = sorted(at * 1000 - body["at_us"] for at, topic, body in told if topic in ("call/verdict", "act/progress", "call/pause") and body.get("at_us"))
+    if not clocks:
+        return []
+    clock = clocks[len(clocks) // 2]
+    wall = lambda us: (us + clock) / 1000
+    lines = collections.defaultdict(lambda: {"words": {}, "yes": [], "follow": None, "theirs": None, "end": None, "open": None})
+    for at, topic, body in told:
+        if topic not in ("hearing/line", "call/pause", "call/verdict") or not body.get("line"):
+            continue
+        line = lines[body["line"]]
+        if topic == "call/verdict":
+            line["open"] = body["called"]["open"] if body.get("settled") else line["open"]
+        elif topic == "call/pause":
+            if body["finished"] == "yes" and not body.get("theirs"):
+                line["yes"].append((body["until_us"], at))
+            if body.get("others_follow") and line["follow"] is None:
+                line["follow"] = (body["until_us"], at)
+            if body.get("theirs") and line["theirs"] is None:
+                line["theirs"] = (at, body["theirs"][1] - body["theirs"][0])
+        elif body.get("final"):
+            if line["end"] is None and body.get("sound"):
+                line["end"] = wall(body["start_us"]) + body["sound"]["for_ms"]
+        elif body.get("until_us") and not body.get("since_name"):
+            line["words"][body["until_us"]] = len((body.get("words") or "").split())
+    out = []
+    for name, line in lines.items():
+        if not line["open"] or not line["follow"] or line["end"] is None:
+            continue
+        pause_us, knew = line["follow"]
+        yes = max(((us, at) for us, at in line["yes"] if us < pause_us and at <= knew), default=None)
+        words = yes and line["words"].get(yes[0])
+        said = line["theirs"] and line["theirs"][1]
+        place = None if not (words and said) else "the same place" if abs(said - words) <= SAME else "cut short" if said > words else "others before them"
+        out.append({"line": name, "at": wall(yes[0] if yes else pause_us), "yes": bool(yes), "between": yes and (pause_us - yes[0]) / 1000, "won": line["end"] - knew, "words": words, "theirs": said, "place": place})
+    return sorted(out, key=lambda one: one["at"])
+
+
+def tell(some):
+    open_ = [one for one in some if one["won"] > OPEN_MS]
+    had = [one for one in open_ if one["yes"]]
+    s = lambda ms: "-" if ms is None else f"{ms / 1000:.1f}"
+    placed = collections.Counter(one["place"] for one in some if one["place"])
+    out = [f"{len(some)} lines for the lamp in which others were said to follow; open over 1 s after that: {len(open_)}; with an earlier yes: {len(had)}", "",
+           "| open over 1 s after it was known | lines | open after it: middle, s | all of them together, s |", "|---|---:|---:|---:|"]
+    for name, these in (("with an earlier yes", had), ("without one", [one for one in open_ if not one["yes"]])):
+        out.append(f"| {name} | {len(these)} | {s(slow.middle([one['won'] for one in these]))} | {s(sum(one['won'] for one in these))} |")
+    of = sum(placed.values())
+    out += ["", f"was it the right place, of {of} with `theirs` told: " + ", ".join(f"{name} {placed[name]}" for name in ("the same place", "cut short", "others before them")) + ("" if of >= ENOUGH else f" (too few, {ENOUGH} wanted)"), ""]
+    for one in some:
+        out.append(f"  {slow.clock(one['at'])}  open {s(one['won'])} after it was known; {'yes ' + s(one['between']) + ' s before that pause' if one['yes'] else 'no yes before'}; words at the yes {one['words'] or '-'}, theirs {one['theirs'] or '-'}{', ' + one['place'] if one['place'] else ''}   {one['line'][-14:]}")
+    return "\n".join(out)
+
+
+def main(argv):
+    asks = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    asks.add_argument("--from", dest="begins", default="00:00")
+    asks.add_argument("--to", dest="ends", default="24:00")
+    asks.add_argument("runs", nargs="+")
+    args = asks.parse_args(argv)
+    print(tell(lay_out([row for run in args.runs for row in slow.rows(run) if args.begins <= slow.clock(row[0])[:5] < args.ends])))
+
+
+def test():
+    base = 1_798_000_000_000
+    row = lambda at, topic, **body: (base + at, topic, body)
+
+    def line(name, t, yes=True, theirs=None, open_=True):
+        """The PM's case: done at 1,720, yes at 2,600, others' pause at 3,550, known at 4,600, over at 20,300."""
+        return [row(t + 1_900, "hearing/line", line=name, final=False, start_us=t * 1000, words="a b c d e f g", until_us=(t + 1_720) * 1000),
+                row(t + 2_600, "call/pause", line=name, until_us=(t + 1_720) * 1000, finished="yes" if yes else "no", at_us=(t + 2_600) * 1000),
+                row(t + 3_700, "hearing/line", line=name, final=False, start_us=t * 1000, words="a b c d e f g h i j", until_us=(t + 3_550) * 1000),
+                row(t + 4_600, "call/pause", line=name, until_us=(t + 3_550) * 1000, finished="no", others_follow=True, at_us=(t + 4_600) * 1000),
+                *([row(t + 9_300, "call/pause", line=name, until_us=(t + 9_000) * 1000, finished="yes", theirs=[0, theirs], at_us=(t + 9_300) * 1000)] if theirs else []),
+                row(t + 20_500, "hearing/line", line=name, final=True, start_us=t * 1000, words="a", sound={"for_ms": 20_300}),
+                row(t + 20_600, "call/verdict", line=name, settled=True, called={"open": open_}, at_us=(t + 20_600) * 1000)]
+
+    some = lay_out(line("a", 0, theirs=8) + line("b", 30_000, yes=False) + line("c", 60_000, theirs=12) + line("d", 90_000, open_=False))
+    assert [(one["yes"], round(one["won"]), one["place"]) for one in some] == [(True, 15_700, "the same place"), (False, 15_700, None), (True, 15_700, "cut short")], some
+    assert round(some[0]["between"]) == 1_830 and "with an earlier yes: 2" in tell(some)
+    assert tell([]).startswith("0 lines")
+    print("ok")
+
+
+if __name__ == "__main__":
+    test() if sys.argv[1:] == ["--test"] else main(sys.argv[1:])
