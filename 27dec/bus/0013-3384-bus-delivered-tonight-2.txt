@@ -1,0 +1,34 @@
+2026-12-29, 19:35:00 to 00:11:34, from the lamp's own record
+
+| topic | said by | sent, by its writer's numbers | in the record | **missing** | **out of order** | longest without one |
+|---|---|---:|---:|---:|---:|---:|
+| `act/request` | attention, expression, gate, mind, thought, 5 starts | 14353 | 14353 | 0 | 0 | - |
+| `world/state` | lamp_world, 1 starts | 7747 | 3217 | 4530 | 0 | 2.0 s, 21:03:19 |
+| `schedule/due` | schedule, 1 starts | 11017 | 11017 | 0 | 0 | 1.0 s, 20:23:33 |
+| `controls/touch` | nobody here | 0 | 0 | - | - | - |
+
+## `act/request`: did `pai-act` take it?
+
+| what was asked | asked | told on `act/turns` | on `act/progress` alone | on neither, by a hole in the record | **on neither, and the record is whole** | within 0.2 s, of 100 of those on `act/turns` | middle, 99 in 100, longest, ms |
+|---|---:|---:|---:|---:|---:|---:|---|
+| act | 928 | 900 | 28 | 0 | 0 | 100.0 | 11, 35, 64 |
+| body | 94 | 92 | 2 | 0 | 0 | 100.0 | 18, 91, 91 |
+| call | 277 | 252 | 25 | 0 | 0 | 100.0 | 17, 42, 64 |
+| feel | 1039 | 1000 | 0 | 39 | 0 | 100.0 | 12, 31, 64 |
+| light | 1460 | 1375 | 85 | 0 | 0 | 100.0 | 5, 21, 40 |
+| note | 109 | 104 | 0 | 5 | 0 | 100.0 | 20, 37, 64 |
+| skill | 28 | 28 | 0 | 0 | 0 | 100.0 | 17, 24, 24 |
+| stop | 17 | 0 | 0 | - | none is told, by contract | - | -, -, - |
+| talk | 168 | 158 | 10 | 0 | 0 | 100.0 | 15, 31, 53 |
+
+`act/turns` itself: 6087 in the record, 0 missing by its writer's numbers
+
+Taken in another order than the same program asked: 0 of 3909
+
+## `controls/touch`: did `pai-world` take it?
+
+0 with touch switched on (none), 0 told on `world/events`, within 0.2 s - of 100, the longest - ms; a `touch` with nothing before it: 0
+
+## What the bus itself could not hand to a reader, by `pai-bus drops`
+
+not given: so of who reads `world/state` and `schedule/due` nothing is told here
