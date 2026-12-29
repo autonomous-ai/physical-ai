@@ -235,7 +235,8 @@ impl Others {
             self.speaking.remove(&lamp)?;
         }
         match (before, self.of(from)) {
-            (before, Some(name)) if before != Some(name) => Some(Say::On { name }),
+            // Each renewal too: whoever listens here ends a speaking that is not said again.
+            (before, Some(name)) if on || before != Some(name) => Some(Say::On { name }),
             (Some(_), None) => {
                 let ms = data.get("ms").and_then(Value::as_u64).unwrap_or(0);
                 Some(Say::Off { ms })

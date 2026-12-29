@@ -3163,6 +3163,38 @@ async fn the_judge_is_told_that_another_lamp_was_speaking() {
     drop(answering);
 }
 
+/// `pai-lamps` dies while the other lamp speaks and can say no end: with nobody left to say it, it is over. A line to this
+/// lamp after that is judged as any line, not as words out of the other's mouth.
+#[tokio::test]
+async fn whoever_told_of_another_lamp_speaking_is_gone_and_so_is_its_speaking() {
+    let model = Scripted::new(vec![Turn::says(&["lamp"]); 2]);
+    let mut lamp = Lamp::new("gone-wire", Some(model.clone() as Arc<dyn Model>));
+    lamp.room();
+    let mut speaking = (lamp.bus)
+        .publisher_declared(
+            pai_msgs::LampsSpeaking::TOPIC,
+            &pai_msgs::LampsSpeaking::declaration(),
+            "lamps",
+        )
+        .unwrap();
+    let on = json!({"from": "lamp-b", "on": true, "at_us": monotonic_us()});
+    speaking.publish_json(monotonic_us(), &on).unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    drop(speaking);
+    // The 15 s an "on" holds, and a little.
+    tokio::time::sleep(Duration::from_millis(15_500)).await;
+    lamp.room();
+    lamp.says("l-1", "What time is it?");
+    let verdict = lamp.settled("l-1").await;
+    assert!(verdict.called.open);
+    let asked = model.asked();
+    assert!(
+        !asked[0].words.contains("Another lamp"),
+        "{}",
+        asked[0].words
+    );
+}
+
 /// Another lamp says "Hey Lamp" and this one hears it: in that time neither the word nor its sound calls by itself. The judge is
 /// told and says whom it was for, and where nobody can say, the lamp wakes: a person may have called just then.
 #[tokio::test]

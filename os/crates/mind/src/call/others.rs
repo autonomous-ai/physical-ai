@@ -9,9 +9,15 @@ use pai_msgs::LampsSpeaking;
 use std::collections::VecDeque;
 use std::fmt::Write as _;
 
+/// An "on" holds this long unless said again (`pai-lamps` passes on each one, every 5 s): the wire's own bound. It ends a
+/// speaking whose teller was killed, begun again or hung.
+const HOLDS_US: u64 = 15_000_000;
+
 struct Span {
     from: String,
     start_us: u64,
+    /// The last "on" of it.
+    said_us: u64,
     end_us: Option<u64>,
 }
 
@@ -36,12 +42,14 @@ impl Others {
                 self.spans.push_back(Span {
                     from: told.from,
                     start_us: told.at_us,
+                    said_us: told.at_us,
                     end_us: None,
                 });
                 while self.spans.len() > MOST_AT_ONCE {
                     self.spans.pop_front();
                 }
             }
+            (true, Some(span)) => span.said_us = told.at_us,
             (false, Some(span)) => span.end_us = Some(told.at_us),
             _ => {}
         }
@@ -54,12 +62,14 @@ impl Others {
                 self.names.push_back(Span {
                     from,
                     start_us: told.at_us,
+                    said_us: told.at_us,
                     end_us: None,
                 });
                 while self.names.len() > MOST_AT_ONCE {
                     self.names.pop_front();
                 }
             }
+            (true, Some(span)) => span.said_us = told.at_us,
             // The comparison's words come with no word of the name.
             (false, Some(span)) if told.words.is_none() => span.end_us = Some(told.at_us),
             _ => {}
@@ -79,8 +89,14 @@ impl Others {
         }
     }
 
-    /// Lets go of what is older than the longest line.
+    /// Ends what was not said again, and lets go of what is older than the longest line.
     pub(super) fn forget(&mut self, now_us: u64) {
+        for span in self.spans.iter_mut().chain(&mut self.names) {
+            let until = span.said_us.saturating_add(HOLDS_US);
+            if until <= now_us {
+                span.end_us.get_or_insert(until);
+            }
+        }
         let oldest = now_us.saturating_sub(LINE_LONGEST_US);
         for spans in [&mut self.spans, &mut self.names] {
             spans.retain(|span| span.end_us.is_none_or(|end| end >= oldest));
@@ -188,6 +204,19 @@ mod tests {
         others.takes(told(true, 20_000, None));
         others.lost(30_000);
         assert_eq!(others.meanwhile(40_000, 50_000), None);
+    }
+
+    /// An "on" holds 15 s. Said again it goes on; not said again it is over, whatever became of who was telling.
+    #[test]
+    fn a_speaking_nobody_says_again_is_over() {
+        let mut others = Others::default();
+        others.takes(told(true, 1_000_000, None));
+        others.takes(told(true, 6_000_000, None));
+        others.forget(20_000_000);
+        assert!(others.meanwhile(19_000_000, 20_000_000).is_some(), "said again");
+        others.forget(22_000_000);
+        assert_eq!(others.meanwhile(21_500_000, 22_000_000), None);
+        assert!(others.meanwhile(20_000_000, 22_000_000).is_some(), "it held until then");
     }
 
     #[test]

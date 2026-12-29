@@ -72,7 +72,12 @@ fn nothing_but_that_it_speaks_and_how_long_is_told_or_taken() {
         others.hear("lamp-b", "boot-1", &said, now),
         Some(Say::On { name: false })
     );
-    assert_eq!(others.hear("lamp-b", "boot-1", &said, now), None);
+    let again = Some(Say::On { name: false });
+    assert_eq!(
+        others.hear("lamp-b", "boot-1", &said, now),
+        again,
+        "each one is passed on"
+    );
     let done = json!({"act": "speaking", "on": false, "ms": 70, "words": "zanzibar"});
     assert_eq!(
         others.hear("lamp-b", "boot-1", &done, now),
@@ -122,7 +127,10 @@ fn its_name_sounding_is_told_at_once_and_so_is_its_end() {
         Some(Say::On { name: true })
     );
     assert_eq!(own.name(true, now), None, "told once");
-    assert_eq!(others.hear("lamp-b", "boot-1", &named.data(), now), None);
+    assert_eq!(
+        others.hear("lamp-b", "boot-1", &named.data(), now),
+        Some(Say::On { name: true })
+    );
     let over = own.name(false, now).unwrap();
     assert_eq!(
         others.hear("lamp-b", "boot-1", &over.data(), now),
@@ -222,7 +230,10 @@ fn two_lamps_of_one_name_are_two_and_one_ends_nothing_of_the_others() {
         others.hear("lamp-a", "boot-1", &on, now),
         Some(Say::On { name: false })
     );
-    assert_eq!(others.hear("lamp-a", "boot-2", &on, now), None);
+    assert_eq!(
+        others.hear("lamp-a", "boot-2", &on, now),
+        Some(Say::On { name: false })
+    );
     assert_eq!(
         others.hear("lamp-a", "boot-2", &off, now),
         None,
