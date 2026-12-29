@@ -12,6 +12,9 @@ For each push, from the moment it is first told:
 - **the joint that is most behind:** the largest gap between where a joint is and where it was asked to be, in degrees, with how hard it worked. A hand
   at rest leaves a gap in a joint nobody had asked to turn; a joint that can't follow its own move leaves one in the joint it was turning.
 - how long the push lasted.
+- **which joint the body took for held:** only the head's pitch and roll and the base can say "hand" (`pai-body`, `Glimpse::hand`). Such a joint is told
+  to stop pushing, so what is asked of it jumps to where it is, or stops there. A second table has the three from 0.6 s before each push to 0.4 s
+  behind it: how far behind, how hard it worked, and where asked and measured met.
 - **by chance:** how much of all the time some joint was asked to turn like that. Pushes that fall into its moves only as often as that say nothing.
 It doesn't know whether a hand was there, and a real one comes in the middle of a move as well: that is for whoever knows the room.
 
@@ -25,6 +28,7 @@ import nobody  # noqa: E402
 JOINTS, POSTURE = "body/joint_states", "body/posture"
 nobody.WANTED += (JOINTS, POSTURE)
 ASKED_DEG, SHARE, STAND_S, MOVE_S = 1.0, 5, 6.0, 1.0
+MAY_SAY_HAND, BEFORE_S, BEHIND_S = ("head_pitch", "head_roll", "base_yaw"), 0.6, 0.4
 
 
 class Arm:
@@ -38,6 +42,8 @@ class Arm:
         self.first, self.last = at if self.first is None else self.first, at
         if topic == JOINTS:
             self.joints.append((at, body))
+            if self.pushes and at - self.pushes[-1]["at"] <= BEHIND_S:
+                self.pushes[-1]["rows"].append((at, body))
             while at - self.joints[0][0] > MOVE_S + 0.5:
                 self.joints.popleft()
             if self.topics[topic] % 5 == 0 and body.get("commanded"):
@@ -56,7 +62,7 @@ class Arm:
             self.pushed = body["pushed"]
 
     def push(self, at):
-        out = {"at": at, "s": None, "stand": "not known", "way": "not known", "asked": {}, "joint": None}
+        out = {"rows": [(when, body) for when, body in self.joints if at - when <= BEFORE_S], "at": at, "s": None, "stand": "not known", "way": "not known", "asked": {}, "joint": None}
         if self.stands:
             first, now = self.stands[0][1], self.stands[-1][1]
             rose = max((now["share"] - one["share"] for _, one in self.stands), key=abs)
@@ -79,6 +85,20 @@ def own(push):
     return bool(push["joint"]) and push["joint"][0] in push["asked"]
 
 
+def three(push):
+    """For each joint that may say "hand": the most it was behind and the hardest it worked before the push, and by how much the gap closed at once as it came."""
+    out = {}
+    for name in MAY_SAY_HAND:
+        rows = [(at - push["at"], math.degrees(body["position"][n] - body["commanded"][n]), body["effort"][n] if body.get("effort") else 0.0, math.degrees(body["commanded"][n]))
+                for at, body in push["rows"] if body.get("commanded") and name in body["name"] for n in [body["name"].index(name)]]
+        before, behind = [row for row in rows if row[0] <= 0.02], [row for row in rows if row[0] > 0.02]
+        if before and behind:
+            speed = (before[-1][3] - before[0][3]) / max(before[-1][0] - before[0][0], 0.05)
+            after = (behind[-1][3] - behind[0][3]) / max(behind[-1][0] - behind[0][0], 0.05)
+            out[name] = {"behind": max((row[1] for row in before), key=abs), "hard": max(row[2] for row in before), "gap": (before[-1][1], behind[-1][1]), "asked": (speed, after)}
+    return out
+
+
 def show(arm):
     print(f"{nobody.clock(arm.first)} to {nobody.clock(arm.last)}, {(arm.last - arm.first) / 60:.1f} min; rows: " + ", ".join(f"{t} {arm.topics[t]}" for t in (nobody.HAND, JOINTS, POSTURE)))
     print("| push | lasted | the stand | in the 6 s before | asked to turn by itself, degrees in the last second | most behind | how hard | in its own move |\n|---|---:|---|---|---|---|---:|---|")
@@ -86,6 +106,10 @@ def show(arm):
         joint, gap, hard = one["joint"] or ("not known", 0, None)
         asked = ", ".join(f"{name} {deg:+.1f}" for name, deg in one["asked"].items()) or "none"
         print(f"| {nobody.clock(one['at'])} | {'–' if one['s'] is None else format(one['s'], '.1f') + ' s'} | {one['stand']} | {one['way']} | {asked} | {joint} {gap:+.1f} | {'–' if hard is None else format(hard, '.2f')} | {'yes' if own(one) else 'no'} |")
+    print("\n| push | joint | most behind before, degrees | how hard | gap at the push, and 0.4 s later | asked to turn, degrees a second: before, behind |\n|---|---|---:|---:|---|---|")
+    for one in arm.pushes:
+        for name, of in three(one).items():
+            print(f"| {nobody.clock(one['at'])} | {name} | {of['behind']:+.1f} | {of['hard']:.2f} | {of['gap'][0]:+.1f}, {of['gap'][1]:+.1f} | {of['asked'][0]:+.1f}, {of['asked'][1]:+.1f} |")
     n, mine = len(arm.pushes), sum(map(own, arm.pushes))
     print(f"\n{n} pushes, {mine} in a joint that its own move was turning; " + ", ".join(f"{way} {k}" for way, k in collections.Counter(p["way"] for p in arm.pushes).most_common()))
     if arm.looked:
@@ -112,7 +136,7 @@ def test():
         pushed = 8.5 <= s < 9 or 20 <= s < 21
         roll = 6.0 if 19.5 <= s < 21 else 0.0  # A hand at rest: a joint nobody had asked.
         say(s, JOINTS, {"name": ["shoulder", "head_roll"], "position": [math.radians(is_at if s < 10 else 25), math.radians(roll)], "velocity": [0, 0], "effort": [0.6, 0.2],
-                        "commanded": [math.radians(asked), 0.0]})
+                        "commanded": [math.radians(asked), math.radians(roll) if pushed and s >= 20.1 else 0.0]})  # It gives way.
         say(s, POSTURE, {"stand": "standing" if s > 10 else "folded", "share": round(up), "moving": 5 < s < 10, "by_hand": False})
         say(s + 0.01, nobody.HAND, {"pushed": pushed, "since_us": 1 if pushed else 0})
     with tempfile.TemporaryDirectory() as folder:
@@ -123,6 +147,8 @@ def test():
     first, second = arm.pushes
     assert (own(first), first["way"], first["joint"][0], round(first["s"], 1)) == (True, "getting up", "shoulder", 0.5), first
     assert (own(second), second["way"], second["joint"][0], second["asked"]) == (False, "as it was", "head_roll", {}), second
+    of = three(second)["head_roll"]
+    assert (round(of["behind"]), of["hard"], [round(gap) for gap in of["gap"]]) == (6, 0.2, [6, 0]), of
     show(arm)
     print("ok")
     return 0
