@@ -494,6 +494,8 @@ fn as_judged(bus: &Bus, line: &HearingLine, own: &Saying, now_us: u64) -> Option
     let (from_us, until_us) = said_from(&line, now_us);
     let heard = Heard {
         saying: own.between(from_us, until_us),
+        // Never their words: what this returns is kept.
+        others: own.others.meanwhile(from_us, until_us),
         so_far: own.so_far(world.happened.as_ref(), now_us, line.start_us),
         ..Heard::of(&line, now_us, &world)?
     };
@@ -557,6 +559,7 @@ impl Asking {
                 ended_us.unwrap_or(now_us),
             ),
             saying: beside.saying,
+            others: beside.own.others.for_the_judge(from_us, spoke_us),
             asking: beside.asking,
             waits: for_me::waits(line, now_us, &world, so_far.as_deref()),
             so_far,
@@ -677,7 +680,7 @@ impl Asking {
         line: &HearingLine,
         now_us: u64,
         questions: &Questions,
-        (sounds, saying): (Sounds, Option<String>),
+        (sounds, saying, others): (Sounds, Option<String>, Option<String>),
     ) -> bool {
         let (Some(mind), Some(heard)) = (&self.talk, heard_in_the_room(bus, line, now_us)) else {
             return false;
@@ -685,6 +688,7 @@ impl Asking {
         let heard = Heard {
             sounds,
             saying,
+            others,
             ..heard
         };
         let (model, told) = (Arc::clone(&mind.model), questions.told.clone());
@@ -1267,6 +1271,7 @@ pub fn serve(
                         let mut heard = Heard::of(&seen, now_us, &world)?;
                         let (from, to) = said_from(&seen, now_us);
                         heard.saying = own.between(from, to);
+                        heard.others = own.others.meanwhile(from, to);
                         heard.sounds = sounds;
                         // As it was asked at the pause, or what was said there counts for nothing.
                         let so_far = own.so_far(world.happened.as_ref(), now_us, seen.start_us);
@@ -1546,7 +1551,11 @@ pub fn serve(
         for line in call.so_far_to_ask() {
             let line = as_seen(bus, line);
             let (from_us, until_us) = said_from(&line, now_us);
-            let told_with = (call.sounds(&line.line), own.between(from_us, until_us));
+            let told_with = (
+                call.sounds(&line.line),
+                own.between(from_us, until_us),
+                own.others.for_the_judge(from_us, until_us),
+            );
             let asked = asking
                 .is_some_and(|asking| asking.ask_so_far(bus, &line, now_us, &questions, told_with));
             if !asked {
@@ -1661,6 +1670,10 @@ pub fn serve(
                     .ask(bus, line, now_us, &questions, talk.clone(), beside)
                     .is_some()
             });
+            // Asked about, or with nobody to ask: the other lamp's words of then are done with.
+            if let Some(line) = line {
+                own.others.judged(said_from(line, now_us).1);
+            }
             if let Some((asking, _)) = asked {
                 // A fresh judgment needn't cost the reply too. A settled no
                 // drops it, and first_of checks who spoke and what changed

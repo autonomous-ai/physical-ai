@@ -3082,3 +3082,83 @@ async fn a_greeting_before_the_call_takes_nothing_back() {
         assert_eq!(called.open, asked == 0, "{words}");
     }
 }
+
+/// Another lamp is speaking as a person says something: the judge is told so, with that lamp's words where the comparison's build
+/// sends them, and the line is judged as ever. The words go to the judge and nowhere else: the talk is never asked with them, and
+/// no file of the lamp's has them. Once that lamp is done, nothing of it is told of a later line.
+#[tokio::test]
+async fn the_judge_is_told_that_another_lamp_was_speaking() {
+    let model = Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["lamp"])]);
+    let talker = Scripted::new(vec![Turn::says(&["Noon."]), Turn::says(&["Sunny."])]);
+    let mut lamp = Lamp::with_talker("another", Some(model.clone()), Some(talker.clone()));
+    let answering = lamp.answering();
+    lamp.room();
+    let mut speaking = (lamp.bus)
+        .publisher_declared(
+            pai_msgs::LampsSpeaking::TOPIC,
+            &pai_msgs::LampsSpeaking::declaration(),
+            "lamps",
+        )
+        .unwrap();
+    let on = json!({"from": "lamp-b", "on": true, "words": "zanzibar", "at_us": monotonic_us()});
+    speaking.publish_json(monotonic_us(), &on).unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    lamp.says("l-1", "What time is it?");
+    let verdict = lamp.settled("l-1").await;
+    assert!(verdict.called.open, "a person over it is still heard");
+    let asked = model.asked();
+    assert!(
+        asked[0].words.contains("Another lamp in the room (lamp-b)")
+            && asked[0].words.contains("zanzibar"),
+        "{}",
+        asked[0].words
+    );
+    // What the mind holds on to of the line, to ask about it later, has the fact and none of the words.
+    let mind = lamp.mind.clone().unwrap();
+    let by = Instant::now() + Duration::from_secs(10);
+    let kept = loop {
+        if let Some(kept) = mind.how_heard("l-1") {
+            break kept;
+        }
+        assert!(Instant::now() < by, "never kept");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    };
+    assert!(
+        kept.contains("Another lamp") && !kept.contains("zanzibar"),
+        "{kept}"
+    );
+    let off = json!({"from": "lamp-b", "on": false, "ms": 900, "at_us": monotonic_us()});
+    speaking.publish_json(monotonic_us(), &off).unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    lamp.room();
+    lamp.says("l-2", "And tomorrow?");
+    lamp.settled("l-2").await;
+    let asked = model.asked();
+    let last = &asked.last().unwrap().words;
+    assert!(
+        !last.contains("Another lamp") && !last.contains("zanzibar"),
+        "{last}"
+    );
+    let by = Instant::now() + Duration::from_secs(10);
+    while talker.asked().is_empty() {
+        assert!(Instant::now() < by, "never answered");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    for one in talker.asked() {
+        let asked = format!("{}{:?}", one.system, one.messages);
+        assert!(!asked.contains("zanzibar"), "{asked}");
+    }
+    let mut folders = vec![lamp.root.clone()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).unwrap().flatten() {
+            let at = entry.path();
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                folders.push(at);
+            } else if let Ok(bytes) = std::fs::read(&at) {
+                let found = bytes.windows(8).any(|w| w == b"zanzibar");
+                assert!(!found, "{}", at.display());
+            }
+        }
+    }
+    drop(answering);
+}
