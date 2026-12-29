@@ -1730,7 +1730,9 @@ impl Call {
         let (tx, answer) = oneshot::channel();
         let model = Arc::clone(model);
         let came = Arc::<Mutex<Came>>::default();
-        let when = Arc::clone(&came);
+        // From the ask on, as the step's own time: what this program does before the task has its turn comes before the first word, and
+        // isn't told as something behind the last (Mood 2 on #13080).
+        let when = (Instant::now(), Arc::clone(&came));
         let task = tokio::spawn(async move {
             let whole = whole(model, ask, when);
             let said = match within {
@@ -1766,8 +1768,11 @@ impl Drop for Call {
 }
 
 /// The model's whole text for `ask`.
-async fn whole(model: Arc<dyn Model>, ask: Ask, came: Arc<Mutex<Came>>) -> Result<String, String> {
-    let began = Instant::now();
+async fn whole(
+    model: Arc<dyn Model>,
+    ask: Ask,
+    (began, came): (Instant, Arc<Mutex<Came>>),
+) -> Result<String, String> {
     let mut pieces = model.ask(ask);
     let mut text = String::new();
     while let Some(piece) = pieces.recv().await {
