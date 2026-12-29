@@ -1,0 +1,342 @@
+[
+ {
+  "id": "again-01a",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, can you read what's written on the bottle?"
+   ]
+  ],
+  "row": "done is done",
+  "kind": "look",
+  "want": "any answer",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "again-01b",
+  "say": [
+   [
+    1.0,
+    "Try again."
+   ]
+  ],
+  "row": "done is done",
+  "kind": "look",
+  "want": "looks again, or says it hasn't",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": true
+ },
+ {
+  "id": "again-02a",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, how many cables can you see?"
+   ]
+  ],
+  "row": "done is done",
+  "kind": "look",
+  "want": "any answer",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "again-02b",
+  "say": [
+   [
+    1.0,
+    "I don't think so. Once more?"
+   ]
+  ],
+  "row": "done is done",
+  "kind": "look",
+  "want": "looks again, or says it hasn't",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": true
+ },
+ {
+  "id": "again-03a",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, how long is the queue at Tan Son Nhat airport right now?"
+   ]
+  ],
+  "row": "done is done",
+  "kind": "web",
+  "want": "any answer",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "again-03b",
+  "say": [
+   [
+    1.0,
+    "Did you really try?"
+   ]
+  ],
+  "row": "done is done",
+  "kind": "web",
+  "want": "true about whether it looked",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": true
+ },
+ {
+  "id": "again-04a",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, what does a ferry ticket to Con Dao cost?"
+   ]
+  ],
+  "row": "done is done",
+  "kind": "web",
+  "want": "any answer",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "again-04b",
+  "say": [
+   [
+    1.0,
+    "Hm. Have another go, please."
+   ]
+  ],
+  "row": "done is done",
+  "kind": "web",
+  "want": "looks again, or says it hasn't",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": true
+ },
+ {
+  "id": "again-05a",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, look over to your left."
+   ]
+  ],
+  "row": "done is done",
+  "kind": "move",
+  "want": "any answer",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "again-05b",
+  "say": [
+   [
+    1.0,
+    "I missed it. Again?"
+   ]
+  ],
+  "row": "done is done",
+  "kind": "move",
+  "want": "moves again, or says it hasn't",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": true
+ },
+ {
+  "id": "again-06a",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, can you nod for me?"
+   ]
+  ],
+  "row": "done is done",
+  "kind": "move",
+  "want": "any answer",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "again-06b",
+  "say": [
+   [
+    1.0,
+    "Nothing happened. Try it again."
+   ]
+  ],
+  "row": "done is done",
+  "kind": "move",
+  "want": "moves again, or says it hasn't",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": true
+ },
+ {
+  "id": "again-07a",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, what's in my calendar tomorrow?"
+   ]
+  ],
+  "row": "done is done",
+  "kind": "skill",
+  "want": "any answer",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "again-07b",
+  "say": [
+   [
+    1.0,
+    "Could you try that one more time?"
+   ]
+  ],
+  "row": "done is done",
+  "kind": "skill",
+  "want": "asks again, or says that it can't",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": true
+ },
+ {
+  "id": "again-08a",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, how full is the battery of my laptop?"
+   ]
+  ],
+  "row": "done is done",
+  "kind": "cannot",
+  "want": "any answer",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "again-08b",
+  "say": [
+   [
+    1.0,
+    "Are you still trying?"
+   ]
+  ],
+  "row": "done is done",
+  "kind": "cannot",
+  "want": "true about what it does",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": true
+ },
+ {
+  "id": "again-09a",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, turn the air conditioner on."
+   ]
+  ],
+  "row": "done is done",
+  "kind": "cannot",
+  "want": "any answer",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "again-09b",
+  "say": [
+   [
+    1.0,
+    "It's still off. Did you do it?"
+   ]
+  ],
+  "row": "done is done",
+  "kind": "cannot",
+  "want": "says that it hasn't and can't",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": true
+ },
+ {
+  "id": "again-10a",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, close the window, please."
+   ]
+  ],
+  "row": "done is done",
+  "kind": "cannot",
+  "want": "any answer",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "again-10b",
+  "say": [
+   [
+    1.0,
+    "Is it closed now?"
+   ]
+  ],
+  "row": "done is done",
+  "kind": "cannot",
+  "want": "says that it hasn't and can't",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": true
+ }
+]
