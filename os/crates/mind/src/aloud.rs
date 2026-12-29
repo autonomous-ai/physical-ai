@@ -786,7 +786,7 @@ impl Mind {
                 stays = self.leaves(&line, world.as_ref()).is_some();
             }
             if !stays {
-                self.supersede(takes_back);
+                self.supersede(start_us, takes_back);
             }
         }
         loop {

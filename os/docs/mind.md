@@ -511,7 +511,12 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
 
   **A round of only acts, heights and stops (`act`, `set_pose`, `stop`) never waits**: asked twice,
   the body plays one again and nothing is set twice (on 23 Dec a look asked for by voice came 14 s late,
-  behind an 11 s line of room sound).
+  behind an 11 s line of room sound). **Nor does a look on the web (`web_search`)**: the answer says that
+  it looks, the same look asked again in the same words is that look (`Mind::looks_already`), and a
+  newer line already under way as it began that comes with words, a no or what they went on to say
+  ("I mean Hanoi"), lets it go before what it found is told, as for an answer's acts: that line has a look
+  of its own. A line begun after the look takes none of it back. On 29 Dec three of four look-ups on the test lamp waited
+  1.7 to 2.8 s on a newer line with no words before `pai-search` was asked.
 
   Still under way after 15 s (a television, a fan), they are asked, as a person speaking over the
   answer would have been heard long before. The voice reads an answer on past a line of room sound
@@ -883,9 +888,12 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
   asked in (`found`, 0.239), and the turn's record names that line (`answers`). Memory answers nobody while it
   forgets, so the note is told on a thread of its own and stays till memory has taken it: a due timer never waits
   behind it. One whose look-up began before a forget goes, as what was forgotten may stand in what was found.
-- **Let go:** by a person's stop, a mute or a forget since the line, or when nobody is there any more and the lamp doesn't
-  know who asked: nobody could say whether whoever comes next is that person.
-  After any of the first three no other look goes out either, also when the model was still writing.
+- **Let go:** by a person's stop, a mute or a forget since the line, a newer line already under way as the look began that
+  comes with words, a no or what they went on to say ("what's the weather?", "in Hamburg"): it stands in that answer's place, as for the
+  answer's acts, only that the look no longer waits on it before it begins (`looks_in_place_of`; a line begun after the look takes none
+  of it back), or when nobody is there any more
+  and the lamp doesn't know who asked: nobody could say whether whoever comes next is that person.
+  After any of the first four no other look goes out either, also when the model was still writing.
 - **Said once:** the thinking may know the answer by itself and say it while the web is asked. What was found
   waits until the voice has said that, or let go of it. Its turn is told what the lamp has said since the
   question, as far as they heard it, and may leave it at that (`[quiet]`). Cut short before the answer, it is

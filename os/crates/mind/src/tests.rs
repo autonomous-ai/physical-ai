@@ -16032,6 +16032,40 @@ async fn a_cut_answer_asks_no_act_after_it() {
     assert!(stage.asked().is_empty());
 }
 
+/// "Let me look." was heard, and before the look was called they said something else: it still owes that look, as any act its words
+/// promised, and what it finds is told. Taken back, it isn't looked up.
+#[tokio::test]
+async fn a_look_its_heard_words_promised_is_told_behind_a_newer_line() {
+    for (next, owed) in [
+        ("remind me in two minutes", true),
+        ("thanks", true),
+        ("no, never mind", false),
+    ] {
+        let look = json!({"query": "rain in Hue", "here": false, "say": "Let me look."});
+        let (mind, _, _, _stage) = acting(
+            vec![
+                Turn::says(&["Let me look. ", " "])
+                    .every(Duration::from_millis(300))
+                    .calling(search::NAME, look),
+                Turn::says(&["Sure."]),
+            ],
+            Stage::default(),
+        );
+        let (tx, mut rx) = mpsc::channel(16);
+        let older = tokio::spawn({
+            let mind = mind.clone();
+            async move { mind.hear(line("l-180", "will it rain in Hue"), tx).await }
+        });
+        assert_eq!(rx.recv().await.unwrap(), "Let me look. ");
+        hear(&mind, line("l-181", next)).await;
+        tokio::time::timeout(Duration::from_secs(5), older)
+            .await
+            .expect("the older answer ends")
+            .unwrap();
+        assert_eq!(mind.looks_open(), usize::from(owed), "{next}");
+    }
+}
+
 /// A newer line that takes the answer back supersedes it: what its words promised is not asked.
 /// A plain no, and corrections that are more than one (Reviewer 1's P2).
 #[tokio::test]
@@ -16186,6 +16220,35 @@ async fn an_answers_acts_wait_on_a_newer_line_and_a_line_with_words_supersedes_t
     assert!(older.decision.acts.is_empty());
     // Nothing asked for the first: the newer line's own answer is the one that may act.
     assert!(stage.asked().is_empty());
+}
+
+/// A look on the web is begun as the round that calls it ends, not behind a newer line of the voice's: the answer says
+/// that it looks, and the same look asked again is the same look ([`Mind::looks_already`]). On the test lamp
+/// (Nova, 29 Dec) three of four look-ups waited 1.7 to 2.8 s on such a line, which had no words, before `pai-search`
+/// was asked at all.
+#[tokio::test]
+async fn a_look_on_the_web_is_begun_at_once_behind_a_newer_line() {
+    let (mind, hearing, _stage) = acting_hearing(vec![
+        Turn::says(&[]).calling(
+            search::NAME,
+            json!({"query": "rain in Hue", "here": false, "say": "Let me look."}),
+        ),
+        Turn::says(&["Looking now."]),
+    ]);
+    hearing.newer(pai_msgs::TurnState::Speaking);
+    // Well inside the longest wait on a newer line: the look doesn't wait for it.
+    let (_, said) = tokio::time::timeout(
+        NEWER_LINE_WAIT_MOST / 3,
+        hear(&mind, line("l-look", "will it rain in Hue")),
+    )
+    .await
+    .expect("the look is begun without waiting on the newer line");
+    assert_eq!(said.first().map(String::as_str), Some("Let me look."));
+    assert_eq!(
+        mind.looked.lock().unwrap().len(),
+        1,
+        "the look is under way"
+    );
 }
 
 /// Reviewer 4's HOLD on the answer asked ahead: a second called line, over a first whose answer
@@ -34781,7 +34844,7 @@ async fn whoever_takes_it_back_is_not_looked_at() {
         });
         senses.began.notified().await;
         if takes_back {
-            mind.supersede(true);
+            mind.supersede(0, true);
         } else {
             rx.close();
         }
@@ -34868,7 +34931,7 @@ async fn taken_back_as_the_head_comes_to_rest_nobody_is_looked_at() {
         });
         senses.began.notified().await;
         if n % 2 == 0 {
-            mind.supersede(true);
+            mind.supersede(0, true);
         } else {
             rx.close();
         }
