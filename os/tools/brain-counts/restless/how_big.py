@@ -22,6 +22,8 @@ FILE: as for `restless.py`, with `body/joint_states` in it. It prints centimetre
 
 **Bars, written before any run.** My first guess at a calm colleague, for an hour, of what nobody asked for; somebody who sat beside it has the last word.
 - 5 cm or more: at most 12 times · 15 cm or more: at most 2 times · faster than 30 cm a second: at most 4 times · all together at most 3 m
+- **How it stood,** by `restless.py`: a lamp that lies folded is calm for another reason, so the hours standing are the ones to hold against each other. Since 29 December, 17:00, a look up
+  at a call that was for the lamp is asked for here too, as in `restless.py`.
 - *Since 28 December, 20:50 (the PM's row 3, for 30 December):* the 12 an hour are to be reached, and of the minutes with nobody there a larger share is still than of those with people"""
 import argparse, collections, datetime, importlib.util, json, math, os, pathlib, sys  # noqa: E401
 
@@ -112,6 +114,7 @@ def held(found):
 
 
 BODY, GAZE = "body/now", "body/gaze_command"
+ASKED = (restless.PERSON, restless.ANSWER, restless.CALL)
 SAID = ("stood up", "folded", "played another's move", "an ask or a reflex played", "followed a thing", "followed a face", "on its way into its seat", "sat in its seat", "not known")
 
 
@@ -214,7 +217,7 @@ def still_minutes(found, moves):
         elif topic == JOINTS:
             told[at // restless.MINUTE].add(at // 1000)
     for at, by, _, size, _, _, took in moves:
-        if by not in (restless.PERSON, restless.ANSWER) and size >= SEEN_CM:
+        if by not in ASKED and size >= SEEN_CM:
             busy.update(range(int(at // 60), int((at + took) // 60) + 1))
             began[int(at // 60)] += 1
     out = collections.defaultdict(lambda: [0, 0, 0])
@@ -223,6 +226,12 @@ def still_minutes(found, moves):
             one = out[its.most_common(1)[0][0]]
             one[0], one[1], one[2] = one[0] + 1, one[1] + (minute not in busy), one[2] + began[minute]
     return out
+
+
+def stood(found, moves):
+    """[(how it stood, minutes, unasked moves of `SEEN_CM` or more that began in it)], and how many began while nobody said how."""
+    its, untold = restless.stands(found, [(one[0] * 1000, 0, "moves", one[1], one[2]) for one in moves if one[3] >= SEEN_CM])
+    return [(stand, 60 * hours, many) for stand, (hours, many) in its.items() if hours], untold
 
 
 def share(values, of):
@@ -236,7 +245,7 @@ def called(name, known):
     return name if name.rsplit(".", 1)[-1] in known else name.split(".")[0] + ", one of somebody's own"
 
 
-def show(moves, seconds, breath, still, minutes, since, known, said, without):
+def show(moves, seconds, breath, still, minutes, stance, since, known, said, without):
     hours = seconds / 3600
     print(f"joints for {seconds / 60:.1f} min\n\n| who asked | moves an hour | of 5 cm or more | size, the middle | 9 of 10 under | fastest, the middle | 9 of 10 under | metres an hour | s an hour |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|")
     whose = collections.defaultdict(list)
@@ -254,7 +263,12 @@ def show(moves, seconds, breath, still, minutes, since, known, said, without):
                 print(f"| {place} | {its} | {calm} ({100 * calm / its:.0f} of 100) | {60 * many / its:.0f} |")
     else:
         print("\n*No `world/state` beside the joints in that time: where people were isn't known, and no still minutes are told.*")
-    unasked = [one for one in moves if one[1] not in (restless.PERSON, restless.ANSWER)]
+    if stance[0]:
+        print("\n| how it stood | minutes | unasked of 5 cm or more, an hour |\n|---|---:|---:|")
+        for stand, its, many in stance[0]:
+            print(f"| {stand} | {its:.0f} | {60 * many / its:.0f} |")
+        print(f"\n*Began while nobody said how it stood: {stance[1]}.*")
+    unasked = [one for one in moves if one[1] not in ASKED]
     has = {"seen": sum(one[3] >= SEEN_CM for one in unasked), "big": sum(one[3] >= BIG_CM for one in unasked), "quick": sum(one[5] > QUICK for one in unasked),
            "metres": sum(one[4] for one in unasked) / 100}
     says = {"seen": f"{SEEN_CM} cm or more", "big": f"{BIG_CM} cm or more", "quick": f"faster than {QUICK} cm/s", "metres": "metres"}
@@ -310,7 +324,10 @@ def test():
     long = [body(n * 80, yaw(min(n * 0.08, 39)) - yaw(0)) for n in range(2_300)] + [(n * 500, "world/state", "with it" if n < 130 else "nobody") for n in range(480)]
     found = still_minutes(long, [(20, "thought", "x", 18, 20, 9, 2), (70, "thought", "x", 2, 2, 1, 1), (130, restless.PERSON, "x", 18, 20, 9, 2)])
     assert dict(found) == {"with it": [1, 0, 1], "nobody": [2, 2, 0]}, found
-    show(moves, seconds, breath, [(19_000, 30_000, 2)], found, after(moves, [22, 50]), {"look_up"}, meanwhile(ran, moves), [("move.look_up", True), ("move.look_up", False)])
+    lies = [(at * 1_000, "stand", "folded" if at >= 60 else "standing") for at in range(121)]
+    lay = stood(lies, [(20, "thought", "x", 18, 20, 9, 2), (30, "thought", "x", 2, 2, 1, 1), (40, restless.CALL, "x", 18, 20, 9, 2), (70, "thought", "x", 18, 20, 9, 2), (300, "thought", "x", 18, 20, 9, 2)])
+    assert ([(stand, round(its), many) for stand, its, many in lay[0]], lay[1]) == ([("standing", 1, 1), ("folded", 1, 1)], 1), lay
+    show(moves, seconds, breath, [(19_000, 30_000, 2)], found, lay, after(moves, [22, 50]), {"look_up"}, meanwhile(ran, moves), [("move.look_up", True), ("move.look_up", False)])
     assert nodless(ran, [(19_000, 30_000, 2)], moves) == [("move.look_up", True)] and nodless(ran, [(21_000, 30_000, 2)], moves) == nodless(ran, None, moves) == []
     assert nodless(ran, [(19_000, 30_000, 2)], moves[1:]) == [("move.look_up", False)], "told, and no joint went"
     # The way back begins at 40 s and takes four.
@@ -345,13 +362,14 @@ def main():
     begin, end = ms(given.begin), ms(given.to)
     # A move that began before them is still whose it is.
     found = sorted((row for file in files for row in restless.rows(file) if begin - 60_000 <= row[0] < end and (row[0] >= begin or row[1] != JOINTS)), key=lambda row: row[0])
+    found = list(restless.by_start(found))
     moves, seconds, breath = measure(found)
     if not seconds:
         sys.exit("no body/joint_states in that time")
     still, known = held(found), restless.ours()
     if given.times:
         return times(found, moves, still, known)
-    show(moves, seconds, breath, still, still_minutes([row for row in found if row[0] >= begin], moves), after(moves, [one[1] / 1000 for one in restless.count(found)[0] if one[2] == "moves"]), known, meanwhile(found, moves), nodless(found, still, moves))
+    show(moves, seconds, breath, still, still_minutes([row for row in found if row[0] >= begin], moves), stood([row for row in found if row[0] >= begin], moves), after(moves, [one[1] / 1000 for one in restless.count(found)[0] if one[2] == "moves"]), known, meanwhile(found, moves), nodless(found, still, moves))
 
 
 if __name__ == "__main__":
