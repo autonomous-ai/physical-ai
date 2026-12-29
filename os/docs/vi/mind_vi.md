@@ -497,7 +497,9 @@ Câu nói về tự làm hại mình cũng được hỏi như mọi câu khác:
 - **Khi lời đọc tốt hơn còn đang đến, câu trả lời của mô hình chưa chốt câu nói.** Mô hình được hỏi ngay về bản đầu. Nếu lời giống nhau thì
   điều nó nói vẫn đứng; nếu khác thì nó được hỏi về lời mới, và câu trả lời trước không tính. Bộ phán xét chờ một tin, không chờ một khoảng thời gian.
 - **Nếu lời tốt hơn đã có ở chỗ ngừng cuối,** không ai được hỏi về bản đầu nữa.
-- **Tên của đèn trong bản nào cũng là gọi đèn.** Bản tốt hơn không lấy lại cái tên nào, cũng không lấy lại điều mà một cái chạm hay tiếng dừng đã chốt.
+- **Tên của đèn trong bản nào cũng là gọi đèn.** Không bản đọc nào về sau lấy lại cái tên, dù là bản tốt hơn hay lời cuối của chính bộ đọc ấy, cũng không lấy lại điều mà một cái chạm hay tiếng dừng đã chốt.
+  "Hey, Lamp. I didn't get the job." từng kết thúc thành "Hey, ma'am. …" và không được trả lời. Trong 38 câu chỉ có tên khi còn đang nói, câu nào cũng dành cho đèn,
+  mà mười câu bị bỏ qua; trong một ngày giữa mọi người, 3.042 câu, không câu nào mất tên như thế (29 tháng 12). Nếu người khác nói trước cái tên, hoặc lời cuối cũng có tên, thì chính lời cuối cho biết đó là gì.
 - **Câu chỉ do mô hình coi là gọi đèn được đọc lại chính vì thế,** nên lời tốt hơn đến sau lời phán xét. Nếu lời khác đi, mô hình được hỏi về
   chúng, song song với câu trả lời được bắt đầu lại, và chưa nói gì trước đó. Nếu là nói với người khác, câu ấy được bỏ như một câu không có lời; lời của người đang cần giúp thì vẫn được trả lời, dù nói với ai.
   Phán quyết nói rằng lần đọc thứ hai đã có (`again: had`) cũng nói luôn điều đó: `called.open` là false và có `said_to`; `quiet` của quyết định là `to_others`.

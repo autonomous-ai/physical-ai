@@ -746,11 +746,14 @@ A line of self-harm is asked about like any other: the stream hears it from the 
   let go; words of somebody in need are answered whoever they were said to. On 28 December the lamp answered two such lines in half an hour, of people who talked to each other. The
   verdict that says that the second reading was had (`again: had`) says so then: `called.open` false and `said_to`, and the decision's
   `quiet` is `to_others`. Until then every reader had the line as the lamp's: seven of the 74 lines of a day among people (28 December).
-- **The better words take no name back,** also where the ear says only them at the end, and nothing that a touch or a stop settled. After "Hey Lamp" had become "Hey, Elaine" in them
+- **No later reading takes the name back,** neither the better words nor the end of the same reader, and none takes back what a touch or a stop settled. After "Hey Lamp" had become "Hey, Elaine" in them
   and the lamp answered, that was counted over 3,446 played calls to the lamp and 51 to somebody else, 830 of them with better words:
   the lamp's name was in the first words and not in the better ones in 61 calls that were rightly taken ("Hey, ma'am. What day is
   it?") and in one that was not. The better reader is better at the sentence, and worse at the lamp's own name
   (`os/tools/brain-counts/hear/weigh.py` on `hear-m2/counts-42-calls`).
+  A reader writes its own words anew at the end as well: "Hey, Lamp. I didn't get the job." ended as "Hey, ma'am. …" and got no answer. Of 38 lines
+  that had the name only while they were open every one was for the lamp, and ten were let go; in a day among people, 3,042 lines, none lost it so (29 December).
+  Where others spoke before the name, or the end has the name too, the end's own words say what it was.
 
 ### The talk begins beside it
 
