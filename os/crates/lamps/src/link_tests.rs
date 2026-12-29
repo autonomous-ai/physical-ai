@@ -309,6 +309,27 @@ fn a_lamp_that_leaves_or_starts_again_is_seen_to() {
 }
 
 #[test]
+fn a_persons_stop_ends_what_is_being_said_to_the_others() {
+    let mut a = lamp("lamp-a");
+    let now = Instant::now();
+    a.send(text("begun", "", "shall we?"), now).unwrap();
+    assert!(!a.tick(now, WALL).0.is_empty());
+    a.send(text("waiting", "", "well?"), now).unwrap();
+    let mut speaking = text("sp", "", "speaking");
+    speaking.data = Some(json!({"act": "speaking", "on": false}));
+    a.send(speaking, now).unwrap();
+    a.cut(now);
+    let (out, ended) = a.tick(now + ROUND, WALL);
+    let ids: Vec<&str> = ended.iter().map(|d| d.id.as_str()).collect();
+    assert_eq!(ids, ["begun", "waiting"]);
+    // Only the word that it stopped speaking still goes.
+    for datagram in out {
+        let said: Value = serde_json::from_slice(&datagram.bytes).unwrap();
+        assert_eq!(said["text"], "speaking");
+    }
+}
+
+#[test]
 fn names_of_one_lamp() {
     assert!(same_lamp("lamp-1a2b", "Lamp 1A2B"));
     assert!(same_lamp("1a2b", "lamp-1a2b.local"));
