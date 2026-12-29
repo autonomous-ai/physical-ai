@@ -1258,11 +1258,11 @@ impl Out {
     }
 }
 
-/// The body's two publishers: `body/joint_states`, `body/limits`.
-fn body_publishers(bus: &Bus) -> io::Result<(Publisher, Publisher)> {
+/// The body's two publishers: `body/joint_states`, `body/limits`, in a scene played at `speed` ([`play_paced`]).
+fn body_publishers(bus: &Bus, speed: Option<f64>) -> io::Result<(Publisher, Publisher)> {
     let mut joints =
         stamped(bus.publisher_declared(JointState::TOPIC, &JointState::declaration(), "body"))?;
-    joints.expires_after(Some(JOINTS_LAST));
+    joints.expires_after(joints_last(speed));
     Ok((
         joints,
         stamped(bus.publisher_declared(BodyLimits::TOPIC, &BodyLimits::declaration(), "body"))?,
@@ -1360,6 +1360,14 @@ pub const WARMUP: Duration = Duration::from_secs(2);
 
 /// How long a word of the joints is good, as `pai-body` says it with each (`pai_body::bus_out::LASTS`): a reader that keeps the last one needs it.
 const JOINTS_LAST: Duration = Duration::from_secs(1);
+
+/// The same by the clock of a scene played at `speed`: a second of life, or a reader on a slow machine passes over what was said just now (`alone-awake`,
+/// ten times as fast as life, 168 times, #13165). For good where the scene goes as fast as it can.
+fn joints_last(speed: Option<f64>) -> Option<Duration> {
+    speed
+        .filter(|speed| *speed > 0.0)
+        .map(|speed| JOINTS_LAST.mul_f64(speed))
+}
 
 /// How often `body/limits` is said again, as `pai-body` says it.
 const LIMITS_EVERY: Duration = Duration::from_secs(10);
@@ -1699,11 +1707,11 @@ fn play_paced(
         .iter()
         .any(|event| matches!(event.act, Act::LampStands(_)))
     {
-        out.body = Some(body_publishers(bus)?);
+        out.body = Some(body_publishers(bus, speed)?);
     }
     let mut real_body = match &options.real_body {
         Some(host) if out.body.is_none() => {
-            out.body = Some(body_publishers(bus)?);
+            out.body = Some(body_publishers(bus, speed)?);
             Some(RealBody::on(host)?)
         }
         _ => None,
@@ -2047,7 +2055,7 @@ fn play_paced(
                 }
                 Act::LampStands(up) => {
                     if out.body.is_none() {
-                        out.body = Some(body_publishers(bus)?);
+                        out.body = Some(body_publishers(bus, speed)?);
                     }
                     stands = Some(*up);
                 }
@@ -3819,16 +3827,22 @@ mod tests {
     /// `lamp` word of its own, and never a scene's own word taken for the body's.
     #[test]
     fn the_real_bodys_pose_is_passed_on_in_the_scenes_time_unless_the_scene_says_the_body() {
-        for (scene, passed_on) in [
-            ("0 arrive\n0:02 end\n", true),
-            ("0 lamp folds\n0:02 end\n", false),
-        ] {
-            let dir = folder(if passed_on { "real-body" } else { "said-body" });
+        // How fast it plays, and how long a word is good then: a second of life, as the real body's (`pai-thought` waits only while its last one is).
+        for (n, (scene, passed_on, speed, good_ms)) in [
+            ("0 arrive\n0:02 end\n", true, None, None),
+            ("0 arrive\n0:02 end\n", true, Some(1.0), Some(1_000)),
+            ("0 arrive\n0:02 end\n", true, Some(10.0), Some(10_000)),
+            ("0 lamp folds\n0:02 end\n", false, Some(10.0), Some(10_000)),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let dir = folder(&format!("real-body-{n}"));
             let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
             let bus = clock.bus(&dir.join("bus")).unwrap();
             let host = Bus::new(dir.join("bus")).unwrap();
             let (mut joints, (_, mut said_limits)) =
-                (real_joints(&host), body_publishers(&host).unwrap());
+                (real_joints(&host), body_publishers(&host, None).unwrap());
             said_limits
                 .publish_json(pai_ipc::monotonic_us(), &limits())
                 .unwrap();
@@ -3847,16 +3861,22 @@ mod tests {
                     .filter(|message| message.header.clock.as_deref() == Some(BOOT_ID))
                     .collect::<Vec<_>>()
             };
-            // Read as it goes: the first ones are past their second by the end of the scene.
             let mut heard = Vec::new();
-            play_with(&parse(scene).unwrap(), &clock, &bus, &options, |at| {
-                // The body's stamp counts from its own start.
-                joints
-                    .publish_json(1 + at.as_micros() as u64, &pose(true))
-                    .unwrap();
-                heard.extend(on_the_scene(&mut poses));
-                true
-            })
+            play_paced(
+                &parse(scene).unwrap(),
+                &clock,
+                &bus,
+                &options,
+                speed,
+                |at| {
+                    // The body's stamp counts from its own start.
+                    joints
+                        .publish_json(1 + at.as_micros() as u64, &pose(true))
+                        .unwrap();
+                    heard.extend(on_the_scene(&mut poses));
+                    true
+                },
+            )
             .unwrap();
             heard.extend(on_the_scene(&mut poses));
             let poses = heard;
@@ -3866,12 +3886,7 @@ mod tests {
             assert!(poses.len() >= 8, "{} poses", poses.len());
             assert!(poses.iter().all(|pose| stands(pose) == passed_on));
             assert!(poses.iter().all(|pose| pose.header.at_us <= 3_000_000));
-            // Good for as long as the real body's: `pai-thought` waits only while its last word is.
-            assert!(
-                poses
-                    .iter()
-                    .all(|pose| pose.header.expires_ms == Some(1_000))
-            );
+            assert!(poses.iter().all(|pose| pose.header.expires_ms == good_ms));
             assert_eq!(on_the_scene(&mut heard_limits).len(), 1);
             let _ = fs::remove_dir_all(&dir);
         }
