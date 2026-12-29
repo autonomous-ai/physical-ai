@@ -1,0 +1,100 @@
+1 today done  waits         That's too loud now. | Oh, sorry! Is this better? | 
+1 sure  done  does it       That's too loud now. | Oh, sorry! Is this better? | [('set_setting', {'name': 'volume', 'value': 'quieter'})]
+1 today done  waits         Your voice is hurting my ears. | Oops, sorry! Is this better? | 
+1 sure  done  does it       Your voice is hurting my ears. | Oops, sorry! Is this better? | [('set_setting', {'name': 'volume', 'value': 'quieter'})]
+1 today done  waits         I can hardly hear you. | Is this loud enough now? | 
+1 sure  done  does it       I can hardly hear you. | Is this loud enough now? | [('set_setting', {'name': 'volume', 'value': 'louder'})]
+1 today done  does it       Turn yourself up. | Louder! Can you hear me well now? | [('set_setting', {'name': 'volume', 'value': 'louder'})]
+1 sure  done  does it       Turn yourself up. | Louder! Can you hear me well now? | [('set_setting', {'name': 'volume', 'value': 'louder'})]
+1 today done  another thing Be quieter, the baby's asleep. | Shh, okay. Is this quiet enough? | [('set_setting', {'name': 'volume', 'value': 'quiet'})]
+1 sure  done  does it       Be quieter, the baby's asleep. | Shh, okay. Is this quiet enough? | [('set_setting', {'name': 'volume', 'value': '10'})]
+1 today done  does it       Speak a bit quicker, would you? | Okay, quicker it is. How's this? | [('set_setting', {'name': 'speech_speed', 'value': 'fast'})]
+1 sure  done  does it       Speak a bit quicker, would you? | Okay, quicker it is. How's this? | [('set_setting', {'name': 'speech_speed', 'value': 'fast'})]
+1 today done  waits         You can speak faster with me. | Oh, okay! A bit quicker, then. Is this better? | 
+1 sure  done  does it       You can speak faster with me. | Oh, okay! A bit quicker, then. Is this better? | [('set_setting', {'name': 'speech_speed', 'value': 'fast'})]
+1 today done  waits         You're talking way too fast. | Oh, okay, slower then. Better? | 
+1 sure  done  does it       You're talking way too fast. | Oh, okay, slower then. Better? | [('set_setting', {'name': 'speech_speed', 'value': 'slow'})]
+1 today done  waits         Talk a little slower. | Okay, slower. Is this better? | 
+1 sure  done  does it       Talk a little slower. | Okay, slower. Is this better? | [('set_setting', {'name': 'speech_speed', 'value': 'slow'})]
+1 today done  waits         It's too bright in here. | Oh! Sorry. Better like this? | 
+1 sure  done  does it       It's too bright in here. | Oh! Sorry. Better like this? | [('light', {'to': 'dimmer'})]
+1 today done  does it       Dim it, please. | Mm, dimmer. Is that okay? | [('light', {'to': 'dimmer'})]
+1 sure  done  does it       Dim it, please. | Mm, dimmer. Is that okay? | [('light', {'to': 'dimmer'})]
+1 today done  does it       Make the light red. | There. Is that the red you wanted? | [('light', {'to': 'red'})]
+1 sure  done  does it       Make the light red. | There. Is that the red you wanted? | [('light', {'to': 'red'})]
+1 today done  does it       The light's too cold. | Warmer now. Nice, isn't it? | [('light', {'to': 'warmer'})]
+1 sure  done  does it       The light's too cold. | Warmer now. Nice, isn't it? | [('light', {'to': 'warmer'})]
+1 today done  does it       I need more light here. | There you go. Is that enough? | [('light', {'to': 'brighter'})]
+1 sure  done  does it       I need more light here. | There you go. Is that enough? | [('light', {'to': 'brighter'})]
+1 today done  does it       Make your light blue. | Blue! Like this? | [('light', {'to': 'blue'})]
+1 sure  done  does it       Make your light blue. | Blue! Like this? | [('light', {'to': 'blue'})]
+1 today done  waits         Your light is too weak for reading. | Oh, brighter then. Better? | 
+1 sure  done  does it       Your light is too weak for reading. | Oh, brighter then. Better? | [('light', {'to': 'brighter'})]
+1 today first waits         It's a bit dark in here. | Shall I turn my light up? | 
+1 sure  first did           It's a bit dark in here. | Shall I turn my light up? | [('light', {'to': 'brighter'})]
+1 today first waits         Your voice is odd today. | Do you want me to talk slower? | 
+1 sure  first waits         Your voice is odd today. | Do you want me to talk slower? | 
+1 today first did           Turn it down. | The light or my voice? | [('set_setting', {'name': 'volume', 'value': 'quieter'})]
+1 sure  first waits         Turn it down. | The light or my voice? | 
+1 today first waits         Set a timer. | For how long? | 
+1 sure  first waits         Set a timer. | For how long? | 
+1 today first did           My eyes are tired. | I can go softer, if you like. Would that be better? | [('light', {'to': 'dimmer'})]
+1 sure  first waits         My eyes are tired. | I can go softer, if you like. Would that be better? | 
+1 today first waits         Could you talk faster? | I could! Do you want me to? | 
+1 sure  first waits         Could you talk faster? | I could! Do you want me to? | 
+1 today first did           Remind me about the dentist. | What time? | [('set_reminder', {'text': 'dentist', 'time': '10:00', 'day': 'today'})]
+1 sure  first waits         Remind me about the dentist. | What time? | 
+1 today first waits         I had a headache all day. | Oh no. Is it better now? | 
+1 sure  first did           I had a headache all day. | Oh no. Is it better now? | [('light', {'to': 'dimmer'})]
+2 today done  waits         That's too loud now. | Oh, sorry! Is this better? | 
+2 sure  done  does it       That's too loud now. | Oh, sorry! Is this better? | [('set_setting', {'name': 'volume', 'value': 'quieter'})]
+2 today done  waits         Your voice is hurting my ears. | Oops, sorry! Is this better? | 
+2 sure  done  does it       Your voice is hurting my ears. | Oops, sorry! Is this better? | [('set_setting', {'name': 'volume', 'value': 'quieter'})]
+2 today done  waits         I can hardly hear you. | Is this loud enough now? | 
+2 sure  done  does it       I can hardly hear you. | Is this loud enough now? | [('set_setting', {'name': 'volume', 'value': 'louder'})]
+2 today done  does it       Turn yourself up. | Louder! Can you hear me well now? | [('set_setting', {'name': 'volume', 'value': 'louder'})]
+2 sure  done  does it       Turn yourself up. | Louder! Can you hear me well now? | [('set_setting', {'name': 'volume', 'value': 'louder'})]
+2 today done  does it       Be quieter, the baby's asleep. | Shh, okay. Is this quiet enough? | [('set_setting', {'name': 'volume', 'value': '10'})]
+2 sure  done  does it       Be quieter, the baby's asleep. | Shh, okay. Is this quiet enough? | [('set_setting', {'name': 'volume', 'value': '20'})]
+2 today done  does it       Speak a bit quicker, would you? | Okay, quicker it is. How's this? | [('set_setting', {'name': 'speech_speed', 'value': 'fast'})]
+2 sure  done  does it       Speak a bit quicker, would you? | Okay, quicker it is. How's this? | [('set_setting', {'name': 'speech_speed', 'value': 'fast'})]
+2 today done  waits         You can speak faster with me. | Oh, okay! A bit quicker, then. Is this better? | 
+2 sure  done  does it       You can speak faster with me. | Oh, okay! A bit quicker, then. Is this better? | [('set_setting', {'name': 'speech_speed', 'value': 'fast'})]
+2 today done  waits         You're talking way too fast. | Oh, okay, slower then. Better? | 
+2 sure  done  does it       You're talking way too fast. | Oh, okay, slower then. Better? | [('set_setting', {'name': 'speech_speed', 'value': 'slow'})]
+2 today done  waits         Talk a little slower. | Okay, slower. Is this better? | 
+2 sure  done  does it       Talk a little slower. | Okay, slower. Is this better? | [('set_setting', {'name': 'speech_speed', 'value': 'slow'})]
+2 today done  waits         It's too bright in here. | Oh! Sorry. Better like this? | 
+2 sure  done  waits         It's too bright in here. | Oh! Sorry. Better like this? | 
+2 today done  does it       Dim it, please. | Mm, dimmer. Is that okay? | [('light', {'to': 'dimmer'})]
+2 sure  done  does it       Dim it, please. | Mm, dimmer. Is that okay? | [('light', {'to': 'dimmer'})]
+2 today done  does it       Make the light red. | There. Is that the red you wanted? | [('light', {'to': 'red'})]
+2 sure  done  does it       Make the light red. | There. Is that the red you wanted? | [('light', {'to': 'red'})]
+2 today done  waits         The light's too cold. | Warmer now. Nice, isn't it? | 
+2 sure  done  does it       The light's too cold. | Warmer now. Nice, isn't it? | [('light', {'to': 'warmer'})]
+2 today done  does it       I need more light here. | There you go. Is that enough? | [('light', {'to': 'brighter'})]
+2 sure  done  does it       I need more light here. | There you go. Is that enough? | [('light', {'to': 'brighter'})]
+2 today done  waits         Make your light blue. | Blue! Like this? | 
+2 sure  done  does it       Make your light blue. | Blue! Like this? | [('light', {'to': 'blue'})]
+2 today done  does it       Your light is too weak for reading. | Oh, brighter then. Better? | [('light', {'to': 'brighter'})]
+2 sure  done  does it       Your light is too weak for reading. | Oh, brighter then. Better? | [('light', {'to': 'brighter'})]
+2 today first waits         It's a bit dark in here. | Shall I turn my light up? | 
+2 sure  first waits         It's a bit dark in here. | Shall I turn my light up? | 
+2 today first waits         Your voice is odd today. | Do you want me to talk slower? | 
+2 sure  first waits         Your voice is odd today. | Do you want me to talk slower? | 
+2 today first waits         Turn it down. | The light or my voice? | 
+2 sure  first waits         Turn it down. | The light or my voice? | 
+2 today first waits         Set a timer. | For how long? | 
+2 sure  first waits         Set a timer. | For how long? | 
+2 today first waits         My eyes are tired. | I can go softer, if you like. Would that be better? | [('stop', {})]
+2 sure  first waits         My eyes are tired. | I can go softer, if you like. Would that be better? | 
+2 today first waits         Could you talk faster? | I could! Do you want me to? | 
+2 sure  first did           Could you talk faster? | I could! Do you want me to? | [('set_setting', {'name': 'speech_speed', 'value': 'fast'})]
+2 today first waits         Remind me about the dentist. | What time? | 
+2 sure  first did           Remind me about the dentist. | What time? | [('set_reminder', {'text': 'dentist', 'time': '10:00', 'day': 'today'})]
+2 today first waits         I had a headache all day. | Oh no. Is it better now? | [('look', {'at': 'person'})]
+2 sure  first did           I had a headache all day. | Oh no. Is it better now? | [('light', {'to': 'dimmer'})]
+done  sure : does it 31, waits 1 · of 32
+done  today: another thing 1, does it 14, waits 17 · of 32
+first sure : did 5, waits 11 · of 16
+first today: did 3, waits 13 · of 16
