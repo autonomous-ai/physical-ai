@@ -1,0 +1,4 @@
+read: 23 cases, 0 of this list, 23 played · 126 lines with words · turn_skills ended 2 times, 2 with a change
+
+| wanted | right | not heard | was on all along |
+|---|---:|---:|---:|
