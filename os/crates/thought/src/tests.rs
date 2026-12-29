@@ -13271,7 +13271,10 @@ async fn what_it_does_about_their_words_goes_out_before_the_record_is_whole() {
         ..awake()
     };
     // Said facing it, with no name and no verdict yet.
-    let faces_it = |words: &str| called(words);
+    let faces_it = |words: &str| Fresh {
+        new: true, // as `faced_line` is
+        ..called(words)
+    };
     for (acts, by_name, early, late) in [
         (
             "- act: lean\n- light: warm {\"seconds\": 60}\n- note: today: a long day",
@@ -13400,6 +13403,7 @@ async fn a_move_gone_out_before_the_answer_broke_is_known_to_the_next_step() {
     tokio::time::sleep(Duration::from_millis(20)).await;
     let line = Fresh {
         frames: vec![frame(4_050_000)],
+        new: true,
         ..called("it was a long day")
     };
     let mut outs = stream.poll(4_100_000, &view, line);
