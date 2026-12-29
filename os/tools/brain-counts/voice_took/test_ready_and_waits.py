@@ -70,6 +70,19 @@ class Ready(unittest.TestCase):
         word = (11.1, "hearing/turn", {"line": "l-2", "state": "resumed", "since_us": 11 * S, "words": True})
         self.assertEqual(self.spent(day(10.3, 11.8, noise + [word])), {"they talk": 200, "not judged": 600, "nothing": 700})
 
+    def test_was_there_a_person_in_what_it_stood_still_for(self):
+        """A voice without a word for 0.9 s, talking and then not judged; one that was read, and one of 0.1 s, are none of these."""
+        def stood(final, ends=11.0):
+            return day(10.3, 11.4, [turn("l-2", "speaking", 10.2), turn("l-2", "ended", ends), (11.1, "hearing/line", {"line": "l-2", "final": True, **final}),
+                                    (ends + 0.2, "call/verdict", {"line": "l-2", "settled": True, "called": {"open": False}, "at_us": int((ends + 0.2) * S)})])["wordless"]
+        self.assertEqual([(round(ms, -1), sure) for ms, sure in stood({"person_sure": 97})], [(900, 97)])
+        self.assertEqual([sure for _, sure in stood({})], [None])
+        self.assertEqual(stood({"person_sure": 97, "words": "x"}), [])
+        self.assertEqual(stood({"person_sure": 97}, ends=10.21), [])
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            R.tell([{**day(10.3, 10.4), "wordless": [(900, 97), (300, 4), (400, None)]}])
+        self.assertIn("in the end: 3; a person in it by the ears, of a hundred: 50 and more 1, less 1, not said 1  [4, 97]", out.getvalue())
+
     def test_a_noise_that_goes_on_before_it_was_read(self):
         """l-2 pauses, goes on, pauses and ends, and nobody says before its end that it has no words; l-3 is told in its pause."""
         spec = importlib.util.spec_from_file_location("noises", os.path.join(HERE, "noises.py"))

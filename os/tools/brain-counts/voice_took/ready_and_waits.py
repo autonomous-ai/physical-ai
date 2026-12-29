@@ -16,7 +16,12 @@ here (the maker), and from there until it is heard. The second is laid moment by
 
 The bars, written before any run. The way to the card takes some 0.1 s. `nothing` over 0.2 s in more than 1 in 20 is a fault of `pai-speak`'s.
 `not judged`: where most of these lines weren't for the lamp in the end, or were no words at all, somebody waited for a noise, and that is worth
-a mend if it cost 0.5 s or more in 1 of 20 answers. Where they were for the lamp it was right to wait."""
+a mend if it cost 0.5 s or more in 1 of 20 answers. Where they were for the lamp it was right to wait.
+
+Of each line without a word in the end that an answer stood still for, talking or not judged, over 0.2 s: how sure the ears were at its end that a
+person speaks in it (Hear 2 on #13165, 29 December, 23:29: "no word so far" isn't "nobody speaks"). Written before any run: only if fewer than 1 in
+10 of ten or more such lines are 50 and more is it worth asking for "no word, and nobody in it" while a line is still open. Otherwise the answer
+stood still for people whom no reader understands, and that is right."""
 import argparse, bisect, collections, datetime, importlib.util, os, re, statistics
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -73,6 +78,7 @@ def read(told):
         if body.get("settled") and body.get("line"):
             settled.setdefault(body["line"], (body.get("at_us") or lamp(at), bool(body["called"]["open"])))
     worded = {body["line"]: bool(body.get("words")) for _, body in of["hearing/line"] if body.get("final")}
+    sure = {body["line"]: body.get("person_sure") for _, body in of["hearing/line"] if body.get("final")}
     sounds = collections.defaultdict(list)
     for _, body in of["speaker/played"]:
         if body.get("of") and body["to"] > body["from"]:
@@ -95,7 +101,7 @@ def read(told):
             out.append(None)
             continue
         ready = min(max(ready, given), heard)
-        its, spent, whose = lines[cause], collections.Counter(), {}
+        its, spent, whose, stood = lines[cause], collections.Counter(), {}, collections.Counter()
         talks = [one for one in talk if one[0] < heard and one[1] > ready]
         open_ones = [line for line, since in began.items() if since < heard and line not in its and since > ready - 60 * S and settled.get(line, (heard, None))[0] > ready]
         others = [span for ask, span in sounds.items() if ask not in asks[cause] and span[0] < heard and span[1] > ready]
@@ -106,10 +112,12 @@ def read(told):
             unjudged = [line for line in open_ones if began[line] <= moment < settled.get(line, (heard, None))[0] and not there_already(line, moment)]
             if any(line not in its for line in now):
                 why = "they talk"
+                stood[[line for line in now if line not in its][-1]] += step / 1000
             elif now:
                 why = "the asker"
             elif unjudged:
                 why = "not judged"
+                stood[unjudged[-1]] += step / 1000
                 whose[unjudged[-1]] = whose.get(unjudged[-1], 0) + step / 1000
             elif any(since <= moment < to for since, to in others):
                 why = "its own"
@@ -120,6 +128,7 @@ def read(told):
         # Whoever hears the lamp already waits for no first word.
         behind = any(ask != body["id"] and span[0] < given and span[1] > given - 300_000 for ask, span in sounds.items())
         out.append({"at": at, "id": body["id"], "again": sum(bool(AGAIN.search(ask)) for ask in asks[cause]), "behind": behind, "maker": (ready - given) / 1000, "waits": (heard - ready) / 1000, "its": its, "spent": spent,
+                    "wordless": [(ms, sure[line]) for line, ms in stood.items() if ms > 200 and worded.get(line) is False],
                     "whose": {("no words" if worded.get(line) is False else "never judged" if line not in settled else "for the lamp" if settled[line][1] else "for somebody else"): ms for line, ms in whose.items()}})
     return out
 
@@ -144,6 +153,10 @@ def tell(found):
         if one["spent"]["not judged"] > 200:
             lines[max(one["whose"], key=one["whose"].get)] += 1
     print("\nthe lines not judged, where that took over 0.2 s, were in the end: " + (", ".join(f"{who} {count}" for who, count in lines.most_common()) or "–"))
+    ears = [one_sure for one in have for _, one_sure in one["wordless"]]
+    said = sorted(one_sure for one_sure in ears if one_sure is not None)
+    print(f"stood still over 0.2 s for a line without a word in the end: {len(ears)}; a person in it by the ears, of a hundred: 50 and more {sum(one_sure >= 50 for one_sure in said)}, "
+          f"less {sum(one_sure < 50 for one_sure in said)}, not said {len(ears) - len(said)}  {said}")
     print("\nthe longest:")
     for one in sorted(have, key=lambda one: -one["waits"])[:14]:
         clock = datetime.datetime.fromtimestamp(one["at"] / 1000, V.ZONE).strftime("%H:%M:%S")
