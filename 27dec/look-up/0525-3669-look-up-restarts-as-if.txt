@@ -1,0 +1,9 @@
+6580 gate/senses, 241 hearing/line, 337 act/progress
+| case | counts | back after | held | what broke it | its journal as it came up | at its name |
+|---|---|---:|---|---|---|---|
+| 21:26:10 | yes | 0.2 s | yes |  | – | slept on |
+| 21:12:00 | yes | 0.4 s | yes |  | – | slept on |
+| 21:09:50 | it wasn't asleep as it was begun anew | – | – |  | – | woke |
+
+held 2 of 2 that count, of 3 played. At its name: woke 0, slept on 2
+bar 10 of 10: **no verdict, under ten count**

@@ -1,0 +1,42 @@
+Moves at rest, which the world keeps no end of, left out of "what was done": 0
+
+## 2026-12-30, 02:28 to 05:00
+
+| kind | cases | within half a second | of 100 | the middle, ms | nine in ten, ms | not within 2.5 s |
+|---|---:|---:|---:|---:|---:|---:|
+| **who is here** | **0** | – | – | – | – | – |
+| **who has left** | **0** | – | – | – | – | – |
+| **a full room** | **0** | – | – | – | – | – |
+| what was said | 583 | 583 | 100 | 5 | 10 | 0 |
+| what was done | 1417 | 1405 | 99 | 3 | 6 | 12 |
+| **how long** | **0** | – | – | – | – | – |
+| the air | 1149 | 1148 | 100 | 2 | 4 | 0 |
+| after a forget | 9 | 9 | 100 | 2 | 3 | 0 |
+
+| an act's end the world hadn't in time: kind, how it ended, whose, of what | |
+|---|---:|
+| speech, done, by nobody named, of something | 9 |
+| move, done, by nobody named, of something | 2 |
+| light, stopped, by nobody named, of something | 1 |
+
+**3158 cases on this lamp, 3145 right.** Under nine of ten: none. Fewer than ten cases: who is here, who has left, a full room, how long, after a forget.
+
+Wordless speech ends confirmed only by self.last within 500 ms, already included in what was done: 6
+Talk ends confirmed only by mind/decision and an uncut said within 500 ms, already included in what was done: 43
+
+| Completed acts missed at 500 ms | heard | exact in self.last | no match | no sample |
+|---|---|---:|---:|---:|
+| move | absent | 0 | 2 | 0 |
+| speech | positive | 9 | 0 | 0 |
+
+| Completed speech missed at 500 ms, heard positive | said in happened | ends |
+|---|---|---:|
+| say | no link | 9 |
+
+| Voice requests named | Seen uncut within 500 ms | Talks credited by decision alone |
+|---:|---:|---:|
+| 1 | 1 | 43 |
+
+| No link at 500 ms, speech duration | First said under this ask | Delay after end, ms | Ends |
+|---|---|---:|---:|
+| under 60 s | incomplete record | – | 9 |

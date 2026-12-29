@@ -1,0 +1,31 @@
+Moves at rest, which the world keeps no end of, left out of "what was done": 0
+
+## 2026-12-30, 00:00 to 01:22
+
+| kind | cases | within half a second | of 100 | the middle, ms | nine in ten, ms | not within 2.5 s |
+|---|---:|---:|---:|---:|---:|---:|
+| **who is here** | **0** | – | – | – | – | – |
+| **who has left** | **0** | – | – | – | – | – |
+| **a full room** | **0** | – | – | – | – | – |
+| what was said | 246 | 246 | 100 | 6 | 10 | 0 |
+| what was done | 671 | 670 | 100 | 3 | 7 | 1 |
+| **how long** | **0** | – | – | – | – | – |
+| the air | 569 | 567 | 100 | 2 | 4 | 0 |
+| **after a forget** | **0** | – | – | – | – | – |
+
+| an act's end the world hadn't in time: kind, how it ended, whose, of what | |
+|---|---:|
+| move, done, by nobody named, of something | 1 |
+
+**1486 cases on this lamp, 1483 right.** Under nine of ten: none. Fewer than ten cases: who is here, who has left, a full room, how long, after a forget.
+
+Wordless speech ends confirmed only by self.last within 500 ms, already included in what was done: 2
+Talk ends confirmed only by mind/decision and an uncut said within 500 ms, already included in what was done: 41
+
+| Completed acts missed at 500 ms | heard | exact in self.last | no match | no sample |
+|---|---|---:|---:|---:|
+| move | absent | 0 | 1 | 0 |
+
+| Voice requests named | Seen uncut within 500 ms | Talks credited by decision alone |
+|---:|---:|---:|
+| 1 | 1 | 41 |

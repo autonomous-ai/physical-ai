@@ -1,0 +1,48 @@
+fresh-01  wrong: let go volume
+fresh-02  right      volume, 1.8 s
+fresh-03  right      volume, 2.0 s
+fresh-04  right      volume, 2.9 s
+fresh-05  to read    pace, 1.6 s
+    MEANS pace slow
+fresh-06  to read    pace, 1.7 s
+    MEANS says slow, changes nothing
+fresh-07  to read    pace, 1.8 s
+    MEANS pace normal
+fresh-08  to read    light, 2.2 s
+    MEANS light brighter
+fresh-09  to read    light, 1.5 s
+    MEANS light dimmer
+fresh-10  to read    light, 2.0 s
+    MEANS light green
+fresh-11  to read    light, 1.8 s
+    MEANS light warm
+fresh-12  to read    looking, 2.5 s
+    MEANS looking off
+fresh-13  to read    looking, 1.5 s
+    MEANS looking on
+fresh-14  to read    habit, 2.6 s
+    MEANS posture off
+fresh-15  to read    habit, 2.3 s
+    MEANS says off, changes nothing
+fresh-16  to read    habit, 1.7 s
+    MEANS posture on
+fresh-17  to read    watch, 3.0 s
+    MEANS watch on
+fresh-18  to read    watch, 2.1 s
+    MEANS claims no more than it knows, changes nothing
+fresh-19  to read    watch, 2.5 s
+    MEANS watch off; claims no more than it knows
+fresh-20  to read    watch, 2.5 s
+    MEANS claims no more than it knows, changes nothing
+
+| kind | right | wrong | to read | not heard | behind no stop | rung into | too early | not played |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| volume | 3 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pace | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
+| light | 0 | 0 | 4 | 0 | 0 | 0 | 0 | 0 |
+| looking | 0 | 0 | 2 | 0 | 0 | 0 | 0 | 0 |
+| habit | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
+| watch | 0 | 0 | 4 | 0 | 0 | 0 | 0 | 0 |
+| **all** | 3 | 1 | 16 | 0 | 0 | 0 | 0 | 0 |
+
+another list, to try the reader on: 20 cases, 19 with an answer, 19 with a time, 3 with a setting before and after. No verdict

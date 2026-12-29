@@ -1,0 +1,9 @@
+| lines to the lamp | all | two faces, each on a side of its own |
+|---|---:|---:|
+| all | 53 | 3 |
+| the face told stands on the left | 0 | 0 |
+| on the right | 0 | 0 |
+| can't be placed | 16 | 0 |
+| no face told | 37 | 3 |
+
+of 0 told beside two such faces, placed 0: **too few told**

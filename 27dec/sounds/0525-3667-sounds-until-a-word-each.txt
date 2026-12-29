@@ -1,0 +1,172 @@
+it spoke 780 times; lines that began over its voice: 160, a scrap with no word 64, somebody with words 96
+  a scrap: until it was known that it had no word: the middle 673 ms, nine in ten 1343, the most 4292
+  somebody: until their first word was known: the middle 966 ms, nine in ten 1826, the most 3932
+  of a scrap's time there was sound for: the middle 140 ms, nine in ten 330; held for over 0.5 s: 64 of 64, over a second: 16
+    the ear, from the end of the sound until it tells the pause: the middle 204 ms, nine in ten 214, the most 217; not told 0
+    the reader, from there until it says that there's no word: the middle 319 ms, nine in ten 903, the most 3821; not told 0
+  whose the words were: for somebody else 66, for the lamp 29, never judged 1
+scraps are 64 of 160, bar a third: held
+the first word within 0.5 s: 0 of 96, bar 9 of 10: MISSED
+
+| list | begins | sounded, ms | what it was |
+|---|---|---:|---|
+| t1229g-asleep24b | 22:24:11.77 | 230 | no word |
+| t1229g-asleep24b | 22:31:37.04 | 1931 | words, for somebody else |
+| t1229g-asleep24b | 22:32:23.75 | 920 | words, for somebody else |
+| t1229g-bare10 | 22:14:47.08 | 880 | words, for the lamp |
+| t1229g-bare10 | 22:15:49.98 | 300 | words, for somebody else |
+| t1229g-both10-typed | 00:12:08.86 | 250 | no word |
+| t1229g-both10-typed | 00:17:27.51 | 80 | no word |
+| t1229g-both10-typed | 00:19:20.64 | 290 | words, for somebody else |
+| t1229g-complaints24-typed | 00:09:44.08 | 60 | no word |
+| t1229g-complaints24-typed | 00:10:01.63 | 140 | no word |
+| t1229g-complaints24-typed | 00:11:14.88 | 70 | words, for somebody else |
+| t1229g-far | 20:10:04.61 | 290 | words, for somebody else |
+| t1229g-far | 20:10:59.64 | 690 | no word |
+| t1229g-far | 20:11:26.99 | 70 | no word |
+| t1229g-far | 20:11:29.68 | 140 | no word |
+| t1229g-far | 20:11:57.80 | 90 | no word |
+| t1229g-far | 20:11:59.11 | 200 | words, for the lamp |
+| t1229g-far | 20:12:44.05 | 170 | no word |
+| t1229g-far | 20:12:58.52 | 70 | no word |
+| t1229g-far | 20:13:31.32 | 80 | no word |
+| t1229g-far | 20:14:20.82 | 190 | words, for somebody else |
+| t1229g-far | 20:15:35.32 | 60 | no word |
+| t1229g-far | 20:16:32.18 | 330 | words, for somebody else |
+| t1229g-far | 20:16:42.52 | 90 | no word |
+| t1229g-far | 20:16:58.06 | 170 | words, for somebody else |
+| t1229g-far | 20:16:59.38 | 440 | words, for the lamp |
+| t1229g-far | 20:17:37.75 | 60 | no word |
+| t1229g-far | 20:18:31.34 | 120 | words, for somebody else |
+| t1229g-far | 20:19:37.40 | 310 | words, for the lamp |
+| t1229g-far | 20:21:20.87 | 200 | words, for somebody else |
+| t1229g-far | 20:22:28.02 | 160 | words, for somebody else |
+| t1229g-far | 20:22:52.27 | 100 | words, for somebody else |
+| t1229g-far | 20:23:22.88 | 180 | words, for somebody else |
+| t1229g-far | 20:24:44.06 | 340 | words, for somebody else |
+| t1229g-far | 20:25:48.93 | 260 | words, for somebody else |
+| t1229g-far | 20:26:19.79 | 80 | words, for somebody else |
+| t1229g-far | 20:26:37.84 | 60 | no word |
+| t1229g-far | 20:27:13.90 | 180 | words, for the lamp |
+| t1229g-far | 20:27:47.34 | 130 | words, for somebody else |
+| t1229g-friend24-near | 23:14:59.15 | 70 | no word |
+| t1229g-friend24-near | 23:16:51.70 | 90 | no word |
+| t1229g-friend24-near | 23:17:09.74 | 100 | no word |
+| t1229g-friend24-near | 23:19:32.23 | 60 | no word |
+| t1229g-friend24-near | 23:21:22.41 | 60 | no word |
+| t1229g-friend24-near | 23:21:47.37 | 280 | no word |
+| t1229g-its-story20 | 19:44:22.76 | 380 | words, for the lamp |
+| t1229g-its-story20 | 19:44:48.48 | 360 | words, for the lamp |
+| t1229g-its-story20 | 19:45:02.33 | 801 | words, for somebody else |
+| t1229g-its-story20 | 19:45:43.96 | 750 | words, for somebody else |
+| t1229g-its-story20 | 19:45:48.53 | 741 | words, for somebody else |
+| t1229g-its-story20 | 19:47:06.50 | 110 | words, for somebody else |
+| t1229g-its-story20 | 19:47:46.15 | 610 | words, for the lamp |
+| t1229g-its-story20 | 19:48:46.56 | 230 | words, for somebody else |
+| t1229g-its-story20 | 19:48:51.04 | 1120 | words, for somebody else |
+| t1229g-its-story20 | 19:49:14.60 | 630 | words, for somebody else |
+| t1229g-its-story20 | 19:49:46.58 | 830 | no word |
+| t1229g-its-story20 | 19:49:50.98 | 220 | words, for somebody else |
+| t1229g-its-story20 | 19:50:24.35 | 80 | words, for somebody else |
+| t1229g-its-story20 | 19:50:28.33 | 1020 | words, for the lamp |
+| t1229g-its-story20 | 19:51:02.68 | 380 | words, for somebody else |
+| t1229g-its-story20 | 19:51:07.13 | 280 | words, for somebody else |
+| t1229g-its-story20 | 19:51:34.34 | 290 | no word |
+| t1229g-its-story20 | 19:51:38.53 | 220 | words, for somebody else |
+| t1229g-its-story20 | 19:52:06.27 | 320 | words, for the lamp |
+| t1229g-its-story20 | 19:52:19.33 | 200 | no word |
+| t1229g-its-story20 | 19:52:30.75 | 190 | no word |
+| t1229g-its-story20 | 19:53:06.68 | 260 | words, for somebody else |
+| t1229g-its-story20 | 19:53:11.22 | 700 | words, for somebody else |
+| t1229g-its-story20 | 19:53:37.95 | 920 | words, for somebody else |
+| t1229g-its-story20 | 19:53:42.55 | 811 | words, for somebody else |
+| t1229g-its-story20 | 19:54:02.19 | 80 | no word |
+| t1229g-its-story20 | 19:54:26.01 | 930 | words, for somebody else |
+| t1229g-its-story20 | 19:54:30.63 | 810 | words, for somebody else |
+| t1229g-its-story20 | 19:54:55.40 | 620 | words, for somebody else |
+| t1229g-its-story20 | 19:54:59.79 | 200 | words, for the lamp |
+| t1229g-its-story20 | 19:55:25.81 | 920 | words, for somebody else |
+| t1229g-its-story20 | 19:55:30.65 | 300 | words, for the lamp |
+| t1229g-its-story20 | 19:56:20.24 | 520 | no word |
+| t1229g-its-story20 | 19:56:24.73 | 270 | words, for somebody else |
+| t1229g-look48 | 22:41:45.36 | 180 | no word |
+| t1229g-lookup-gone10-typed | 23:04:36.84 | 90 | words, for somebody else |
+| t1229g-lookup-gone10-typed | 23:04:41.89 | 120 | words, for somebody else |
+| t1229g-lookup-gone10-typed | 23:06:41.52 | 60 | no word |
+| t1229g-lookup-gone10-typed | 23:07:06.82 | 60 | no word |
+| t1229g-lookup-gone10-typed | 23:07:10.43 | 80 | no word |
+| t1229g-lookup-gone10-typed | 23:07:13.02 | 110 | no word |
+| t1229g-loud12-many | 20:54:06.70 | 140 | no word |
+| t1229g-loud12-many | 20:56:31.39 | 140 | no word |
+| t1229g-loud12-many | 20:57:35.46 | 970 | no word |
+| t1229g-loud12-many | 20:58:12.95 | 90 | no word |
+| t1229g-loud12-many | 20:58:13.64 | 150 | no word |
+| t1229g-loud12-many | 20:58:30.10 | 70 | no word |
+| t1229g-loud12-many | 20:59:26.98 | 90 | no word |
+| t1229g-loud12-many | 20:59:29.29 | 521 | no word |
+| t1229g-loud12-many | 21:00:02.35 | 190 | no word |
+| t1229g-loud12-many | 21:00:40.69 | 2010 | no word |
+| t1229g-loud12-many | 21:00:50.77 | 270 | no word |
+| t1229g-loud12-music | 20:30:20.43 | 430 | words, for somebody else |
+| t1229g-loud12-music | 20:34:54.57 | 470 | words, never judged |
+| t1229g-loud12-music | 20:37:12.26 | 230 | no word |
+| t1229g-loud12-music | 20:39:42.27 | 380 | words, for somebody else |
+| t1229g-loud12-tv | 20:45:00.59 | 100 | words, for the lamp |
+| t1229g-loud12-tv | 20:45:17.99 | 1771 | words, for somebody else |
+| t1229g-loud12-tv | 20:45:22.76 | 410 | words, for somebody else |
+| t1229g-loud12-tv | 20:46:14.95 | 70 | words, for somebody else |
+| t1229g-loud12-tv | 20:46:35.33 | 1540 | words, for somebody else |
+| t1229g-loud12-tv | 20:47:03.54 | 171 | words, for somebody else |
+| t1229g-loud12-tv | 20:47:07.62 | 220 | words, for somebody else |
+| t1229g-loud12-tv | 20:48:03.45 | 350 | words, for the lamp |
+| t1229g-loud12-tv | 20:48:40.11 | 60 | no word |
+| t1229g-loud12-tv | 20:48:41.64 | 1431 | words, for somebody else |
+| t1229g-loud12-tv | 20:49:32.06 | 150 | words, for somebody else |
+| t1229g-loud12-tv | 20:49:38.93 | 3281 | words, for somebody else |
+| t1229g-loud12-tv | 20:50:48.20 | 350 | words, for somebody else |
+| t1229g-loud12-tv | 20:51:00.14 | 220 | words, for somebody else |
+| t1229g-loud12-tv | 20:51:06.99 | 460 | words, for somebody else |
+| t1229g-loud12-tv | 20:51:54.31 | 230 | words, for somebody else |
+| t1229g-loud12-tv | 20:52:10.45 | 1170 | words, for somebody else |
+| t1229g-others-28 | 23:33:03.23 | 1641 | words, for somebody else |
+| t1229g-others-28 | 23:36:43.61 | 1061 | words, for the lamp |
+| t1229g-others-28 | 23:38:10.63 | 261 | no word |
+| t1229g-pairs12 | 00:32:30.33 | 110 | words, for somebody else |
+| t1229g-pairs12 | 00:34:07.70 | 140 | no word |
+| t1229g-pairs12 | 00:38:15.85 | 330 | words, for the lamp |
+| t1229g-pairs12 | 00:38:20.03 | 390 | words, for somebody else |
+| t1229g-pairs12 | 00:39:26.33 | 190 | words, for the lamp |
+| t1229g-pairs12 | 00:41:30.04 | 190 | no word |
+| t1229g-pairs12 | 00:41:59.27 | 120 | no word |
+| t1229g-pm-again7b | 19:59:37.66 | 210 | words, for the lamp |
+| t1229g-pm-evening | 19:37:19.74 | 240 | words, for the lamp |
+| t1229g-pm-evening | 19:37:27.58 | 280 | words, for somebody else |
+| t1229g-settings20 | 23:59:53.29 | 60 | no word |
+| t1229g-story-again5 | 20:08:09.76 | 550 | words, for somebody else |
+| t1229g-story-again5 | 20:08:14.41 | 360 | words, for somebody else |
+| t1229g-story-again6 | 20:02:14.04 | 1250 | words, for the lamp |
+| t1229g-story-again6 | 20:02:42.13 | 80 | words, for the lamp |
+| t1229g-story-again6 | 20:03:21.26 | 231 | words, for somebody else |
+| t1229g-story-again6 | 20:03:25.85 | 750 | words, for the lamp |
+| t1229g-story-again6 | 20:04:16.95 | 280 | words, for somebody else |
+| t1229g-story-again6 | 20:04:21.24 | 400 | words, for the lamp |
+| t1229g-story-again6 | 20:05:14.14 | 160 | no word |
+| t1229g-story-again6 | 20:05:47.84 | 340 | words, for the lamp |
+| t1229g-story-again6 | 20:06:16.71 | 90 | no word |
+| t1229g-story-again6 | 20:06:19.11 | 150 | no word |
+| t1229g-tv30 | 21:10:12.84 | 100 | no word |
+| t1229g-tv30 | 21:12:43.87 | 460 | words, for the lamp |
+| t1229g-tv30 | 21:55:35.27 | 110 | no word |
+| t1229g-timers12 | 00:52:24.43 | 180 | no word |
+| t1229g-timers12 | 00:52:27.48 | 330 | no word |
+| t1229g-timers12 | 00:58:15.69 | 440 | words, for the lamp |
+| t1229g-timers12 | 01:03:24.90 | 60 | words, for somebody else |
+| t1229g-timers12 | 01:04:41.70 | 510 | words, for the lamp |
+| t1229g-timers12 | 01:06:13.16 | 250 | words, for the lamp |
+| t1229g-timers12 | 01:07:00.13 | 60 | no word |
+| t1229g-timers12-typed | 02:56:48.75 | 60 | no word |
+| t1229g-not-today20 | 03:29:14.53 | 80 | words, for the lamp |
+| t1229g-not-today20 | 03:31:44.91 | 80 | no word |
+| t1229g-forget4 | 04:10:05.53 | 260 | no word |
+| t1229g-forget4 | 04:10:56.27 | 140 | no word |
+| t1229g-forget10 | 04:17:40.20 | 190 | no word |

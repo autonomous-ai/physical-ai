@@ -1,0 +1,85 @@
+typed=50 pages=5376 linked-voice=50
+behind-01 L25,L26 gap=10587
+  L25 set_timer/done@903 R7@5337
+  L26 cancel_reminder/done@11406 R8@14777
+  same words=False first ended before second=True
+  prior through -327: T1/540,T2/1200,T3/1800,T4/2400 white/1+/L-@-327
+  first through 10475: T1/540,T2/1200,T3/1800,T4/2400 white/1+/L-@2 T1/540,T2/1200,T3/1800,T4/2400 white/1-/L-@101 T1/540,T2/1200,T3/1800,T4/2400,T5/900 white/1-/L-@912 T1/540,T2/1200,T3/1800,T4/2400,T5/900 white/1+/L-@5356
+  second through 22479: T1/540,T2/1200,T3/1800,T4/2400,T5/900 white/1+/L-@10594 T1/540,T2/1200,T3/1800,T4/2400,T5/900 white/1-/L-@10639 T1/540,T2/1200,T3/1800,T4/2400 white/1-/L-@11416 T1/540,T2/1200,T3/1800,T4/2400 white/1+/L-@14797
+behind-02 L27,L28 gap=10651
+  L27 light/done@848 R2@4735
+  L28 light/done@11976 light/done@37695 R2@13845
+  same words=False first ended before second=True
+  prior through -232: T1/540,T2/1200,T3/1800,T4/2400 white/1+/L-@-232
+  first through 10564: T1/540,T2/1200,T3/1800,T4/2400 white/1+/L-@4 T1/540,T2/1200,T3/1800,T4/2400 white/1-/L-@89 T1/540,T2/1200,T3/1800,T4/2400 warm/1-/L-@850 T1/540,T2/1200,T3/1800,T4/2400 warm/1+/L-@4765 T1/540,T2/1200,T3/1800,T4/2400 warm/1-/L-@10469
+  second through 27497: T1/540,T2/1200,T3/1800,T4/2400 warm/1-/L-@10651 T1/540,T2/1200,T3/1800,T4/2400 orange/1-/L-@11970 T1/540,T2/1200,T3/1800,T4/2400 warm/3-/L-@13705 T1/540,T2/1200,T3/1800,T4/2400 warm/3+/L-@13857
+behind-03 L29,L30 gap=10665
+  L29 R22@8837
+  L30 R22@18869
+  same words=True first ended before second=True
+  prior through -241: T1/540,T2/1200,T3/1800,T4/2400 warm/3+/L-@-241
+  first through 10611: T1/540,T2/1200,T3/1800,T4/2400 warm/3+/L-@2 T1/540,T2/1200,T3/1800,T4/2400 warm/3-/L-@4341 T1/540,T2/1200,T3/1800,T4/2400 warm/3+/L-@8855 T1/540,T2/1200,T3/1800,T4/2400 orange/2-/L-@9969 T1/540,T2/1200,T3/1800,T4/2400 orange/2+/L-@9976
+  second through 26654: T1/540,T2/1200,T3/1800,T4/2400 orange/2+/L-@10666 T1/540,T2/1200,T3/1800,T4/2400 orange/1-/L-@12741 T1/540,T2/1200,T3/1800,T4/2400 orange/1+/L-@18887
+behind-04 L31,L32 gap=10726
+  L31 set_timer/done@1038 R7@5682
+  L32 cancel_reminder/stopped@15134 cancel_reminder/done@15817 R14@19524
+  same words=False first ended before second=True
+  prior through -122: T1/540,T2/1200,T3/1800,T4/2400 orange/1+/L-@-122
+  first through 10678: T1/540,T2/1200,T3/1800,T4/2400 orange/1+/L-@4 T1/540,T2/1200,T3/1800,T4/2400 orange/1-/L-@89 T1/540,T2/1200,T3/1800,T4/2400,T6/720 orange/1-/L-@1055 T1/540,T2/1200,T3/1800,T4/2400,T6/720 orange/1+/L-@5708
+  second through 36163: T1/540,T2/1200,T3/1800,T4/2400,T6/720 orange/1+/L-@10728 T1/540,T2/1200,T3/1800,T4/2400,T6/720 orange/1-/L-@10808 T1/540,T2/1200,T3/1800,T4/2400 orange/1-/L-@15888 T1/540,T2/1200,T3/1800,T4/2400 orange/1+/L-@19537
+behind-05 L33,L34 gap=10631
+  L33 light/done@938 R3@3978
+  L34 light/done@11500 R4@14819
+  same words=False first ended before second=True
+  prior through -41: T1/540,T2/1200,T3/1800,T4/2400 orange/1+/L-@-41
+  first through 10471: T1/540,T2/1200,T3/1800,T4/2400 orange/1+/L-@1 T1/540,T2/1200,T3/1800,T4/2400 orange/1-/L-@113 T1/540,T2/1200,T3/1800,T4/2400 orange/2+/L-@951
+  second through 22461: T1/540,T2/1200,T3/1800,T4/2400 orange/2+/L-@10635 T1/540,T2/1200,T3/1800,T4/2400 orange/3-/L-@11502 T1/540,T2/1200,T3/1800,T4/2400 orange/3+/L-@11519 T1/540,T2/1200,T3/1800,T4/2400 orange/3-/L-@14527 T1/540,T2/1200,T3/1800,T4/2400 orange/3+/L-@14846 T1/540,T2/1200,T3/1800,T4/2400 orange/4-/L-@22072 T1/540,T2/1200,T3/1800,T4/2400 orange/4+/L-@22098
+behind-06 L35,L36 gap=10605
+  L35 R27@10601
+  L36 R27@20980
+  same words=True first ended before second=True
+  prior through -319: T1/540,T2/1200,T3/1800,T4/2400 orange/4+/L-@-319
+  first through 10480: T1/540,T2/1200,T3/1800,T4/2400 orange/4+/L-@2 T1/540,T2/1200,T3/1800,T4/2400 orange/4-/L-@4344
+  second through 30120: T1/540,T2/1200,T3/1800,T4/2400 orange/4-/L-@10606 T1/540,T2/1200,T3/1800,T4/2400 orange/4+/L-@10631 T1/540,T2/1200,T3/1800,T4/2400 orange/4-/L-@14657 T1/540,T2/1200,T3/1800,T4/2400 orange/4+/L-@21290
+behind-07 L37,L38 gap=10642
+  L37 set_timer/done@897 R7@5789
+  L38 cancel_reminder/done@11443 R6@15600
+  same words=False first ended before second=True
+  prior through -122: T1/540,T2/1200,T3/1800,T4/2400 orange/4+/L-@-122
+  first through 10265: T1/540,T2/1200,T3/1800,T4/2400 orange/4+/L-@2 T1/540,T2/1200,T3/1800,T4/2400,T7/960 orange/4+/L-@905 T1/540,T2/1200,T3/1800,T4/2400,T7/960 orange/4-/L-@4874 T1/540,T2/1200,T3/1800,T4/2400,T7/960 orange/4+/L-@5811
+  second through 23470: T1/540,T2/1200,T3/1800,T4/2400,T7/960 orange/4+/L-@10645 T1/540,T2/1200,T3/1800,T4/2400 orange/4+/L-@11450 T1/540,T2/1200,T3/1800,T4/2400 orange/4-/L-@14912 T1/540,T2/1200,T3/1800,T4/2400 orange/4+/L-@15629
+behind-08 L39,L40 gap=10595
+  L39 light/failed@718 R25@10097
+  L40 R25@21116
+  same words=False first ended before second=True
+  prior through -75: T1/540,T2/1200,T3/1800,T4/2400 orange/4+/L-@-75
+  first through 10160: T1/540,T2/1200,T3/1800,T4/2400 orange/4+/L-@1 T1/540,T2/1200,T3/1800,T4/2400 orange/4-/L-@4239 T1/540,T2/1200,T3/1800,T4/2400 warm/3-/L-@9603 T1/540,T2/1200,T3/1800,T4/2400 warm/3+/L-@10112
+  second through 28736: T1/540,T2/1200,T3/1800,T4/2400 warm/3+/L-@10601 T1/540,T2/1200,T3/1800,T4/2400 warm/3-/L-@14126 T1/540,T2/1200,T3/1800,T4/2400 orange/3-/L-@14557 T1/540,T2/1200,T3/1800,T4/2400 orange/3+/L-@21137
+behind-09 L41,L42 gap=10592
+  L41 R23@9578
+  L42 R23@20138
+  same words=False first ended before second=True
+  prior through -333: T1/540,T2/1200,T3/1800,T4/2400 orange/3+/L-@-333
+  first through 10479: T1/540,T2/1200,T3/1800,T4/2400 orange/3+/L-@2 T1/540,T2/1200,T3/1800,T4/2400 orange/3-/L-@4177 T1/540,T2/1200,T3/1800,T4/2400 warm/3-/L-@5387 T1/540,T2/1200,T3/1800,T4/2400 warm/3+/L-@9593
+  second through 28216: T1/540,T2/1200,T3/1800,T4/2400 warm/3+/L-@10596 T1/540,T2/1200,T3/1800,T4/2400 warm/3-/L-@14619 T1/540,T2/1200,T3/1800,T4/2400 warm/3+/L-@20153
+behind-10 L43,L44 gap=10626
+  L43 set_timer/done@845 R7@5529
+  L44 cancel_reminder/done@11462 R6@14798
+  same words=False first ended before second=True
+  prior through -14: T1/540,T2/1200,T3/1800,T4/2400 warm/3+/L-@-14
+  first through 10465: T1/540,T2/1200,T3/1800,T4/2400 warm/3+/L-@3 T1/540,T2/1200,T3/1800,T4/2400,T8/1080 warm/3+/L-@854 T1/540,T2/1200,T3/1800,T4/2400,T8/1080 warm/3-/L-@5036 T1/540,T2/1200,T3/1800,T4/2400,T8/1080 warm/3+/L-@5553
+  second through 29066: T1/540,T2/1200,T3/1800,T4/2400,T8/1080 warm/3+/L-@10630 T1/540,T2/1200,T3/1800,T4/2400 warm/3+/L-@11470 T1/540,T2/1200,T3/1800,T4/2400 warm/3-/L-@14625 T1/540,T2/1200,T3/1800,T4/2400 warm/3+/L-@14823 T2/1200,T3/1800,T4/2400 warm/3+/L-@15601 T2/1200,T3/1800,T4/2400 warm/3-/L-@17820 T2/1200,T3/1800,T4/2400 warm/3+/L-@18652
+behind-11 L45,L46 gap=10629
+  L45 light/done@808 R4@5184
+  L46 light/done@11371 R10@15895
+  same words=False first ended before second=True
+  prior through -310: T2/1200,T3/1800,T4/2400 warm/3+/L-@-310
+  first through 10493: T2/1200,T3/1800,T4/2400 warm/3+/L-@2 T2/1200,T3/1800,T4/2400 orange/2-/L-@810 T2/1200,T3/1800,T4/2400 orange/2+/L-@821 T2/1200,T3/1800,T4/2400 orange/2-/L-@4823 T2/1200,T3/1800,T4/2400 orange/2+/L-@5202
+  second through 23868: T2/1200,T3/1800,T4/2400 orange/2+/L-@10630 T2/1200,T3/1800,T4/2400 orange/1-/L-@11368 T2/1200,T3/1800,T4/2400 orange/1+/L-@15910
+behind-12 L47,L48 gap=10628
+  L47 R5@3443
+  L48 R20@17834
+  same words=False first ended before second=True
+  prior through -63: T2/1200,T3/1800,T4/2400 orange/1+/L-@-63
+  first through 10582: T2/1200,T3/1800,T4/2400 orange/1+/L-@2 T2/1200,T3/1800,T4/2400 orange/1-/L-@76 T2/1200,T3/1800,T4/2400 orange/2+/L-@2091
+  second through 28690: T2/1200,T3/1800,T4/2400 orange/2+/L-@10632 T2/1200,T3/1800,T4/2400 orange/1-/L-@12714 T2/1200,T3/1800,T4/2400 orange/2-/L-@17930 T2/1200,T3/1800,T4/2400 orange/2+/L-@17950 T2/1200,T3/1800,T4/2400 orange/2-/L-@17976 T2/1200,T3/1800,T4/2400 orange/2+/L-@18970 T2/1200,T3/1800,T4/2400 orange/1-/L-@24921 T2/1200,T3/1800,T4/2400 orange/1+/L-@24941

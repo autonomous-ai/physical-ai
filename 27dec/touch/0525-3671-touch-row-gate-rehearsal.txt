@@ -1,0 +1,31 @@
+21:01:59 to 21:55:42, 54 min; never said in it: controls/touch, gate/mute/done
+by a hand: 0 cases
+by the button: 0 cases
+while it dances: 0 cases
+mute on and off: put_to_sleep off: 11 times, seen, not judged
+    21:03:43  by not in the record
+    21:09:59  by not in the record
+    21:12:37  by not in the record
+    21:16:05  by not in the record
+    21:17:47  by not in the record
+    21:24:37  by not in the record
+    21:31:47  by not in the record
+    21:33:29  by not in the record
+    21:34:25  by not in the record
+    21:42:49  by not in the record
+    21:55:31  by not in the record
+mute on and off: put_to_sleep on: 11 times, seen, not judged
+    21:02:13  by not in the record
+    21:04:15  by not in the record
+    21:10:15  by not in the record
+    21:12:57  by not in the record
+    21:16:21  by not in the record
+    21:17:59  by not in the record
+    21:24:46  by not in the record
+    21:31:52  by not in the record
+    21:33:45  by not in the record
+    21:34:32  by not in the record
+    21:42:57  by not in the record
+muted through a restart, on purpose: 2 of 2, too few
+    21:26:09 
+    21:11:59 
