@@ -278,6 +278,11 @@ fn an_ear_that_is_given_nothing_hears_what_there_is() {
         panic!("{journal:?}");
     };
     assert!(one.ends_with("; piece never came"), "{one}");
+    // The line was read: what isn't known is whether the name was in it, and nothing is wrong with the reader.
+    assert!(
+        one.starts_with("read live, its name not known, kept by the sleeping lamp"),
+        "{one}"
+    );
     // Awake by a hand, nobody is to give it anything.
     room.senses.lock().unwrap().by_its_name = false;
     room.senses(true);

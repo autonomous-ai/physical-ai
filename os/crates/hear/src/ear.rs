@@ -847,6 +847,11 @@ impl Ear {
             }
             let told = match told {
                 Heard::First(told) => {
+                    match &told {
+                        Told::Read(read, _) => self.lines.reader_ended(&line, read, false),
+                        Told::Whole(read, _) => self.lines.reader_ended(&line, read, true),
+                        _ => {}
+                    }
                     let with_it = self.its_name_is_in(&line);
                     let start_us =
                         (self.lines.untold().find(|of| of.id == line)).map_or(0, |of| of.start_us);
