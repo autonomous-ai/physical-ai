@@ -3563,6 +3563,8 @@ def made_timers_behind_test():
     expect("made-timers-prompt: right behind another in time passes", run("made-timers-prompt", 37.4), 0, "CASE ok cake: told 0.40 s after the one before it")
     expect("made-timers-prompt: cut before its name isn't told", run("made-timers-prompt", 37.4, cake_heard=4), 1, "CASE bad cake: told 0 time(s)")
     expect("made-timers-prompt: cut right behind its name is told", run("made-timers-prompt", 37.4, cake_heard=8), 0, "CASE ok cake: told 0.40 s")
+    expect("made-timers-prompt: a time that is only the ask's says so", run("made-timers-prompt", 37.4), 0, "INFO timed-by-the-ask: 3 of these had no start told by the voice")
+    expect("made-timers: the same", run("made-timers", 37.4), 0, "INFO timed-by-the-ask: 3 of these had no start told by the voice")
     expect("made-timers-prompt: over half a second behind another is bad", run("made-timers-prompt", 37.6), 1, "CASE bad cake: told 0.60 s after the one before it")
     expect("made-timers-prompt: due together, the second waits for the first", run("made-timers-prompt", 37.4, cake_due=34.05), 0, "CASE ok cake: told 0.40 s after the one before it")
     # The first is late by itself: a second that fell due in the silence before it has waited for nothing that was in time.
