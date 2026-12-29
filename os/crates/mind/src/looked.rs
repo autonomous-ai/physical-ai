@@ -89,7 +89,7 @@ pub(crate) struct AskedFor {
 pub(crate) type Written = Arc<std::sync::OnceLock<(u64, u64)>>;
 
 /// What `calls` look up.
-fn queries(calls: &[Call]) -> impl Iterator<Item = search::Query> {
+pub(crate) fn queries(calls: &[Call]) -> impl Iterator<Item = search::Query> {
     let looks = calls.iter().filter(|call| call.name == search::NAME);
     looks.filter_map(|call| search::query_of(&call.args))
 }
@@ -1943,6 +1943,23 @@ mod tests {
             assert_eq!(room.said.lock().unwrap()[..], ["Dry by nine."], "{what}");
             assert_eq!(model.asked().len(), 3, "{what}");
         }
+    }
+
+    /// A look called with nothing to look for is none: no other answer comes, so what it wrote is said (Mirror PM on #13122, 29 Dec).
+    #[tokio::test]
+    async fn words_beside_a_look_for_nothing_are_said() {
+        const FIRST: &str = "The page is old. Rain, I think.";
+        let look = json!({"query": "rain in Hue", "say": "Let me look."});
+        let (room, web, mind, _) = lamp(vec![
+            Turn::says(&[]).calling(search::NAME, look),
+            Turn::says(&[FIRST]).calling(search::NAME, json!({"query": " "})),
+        ]);
+        asked(&mind).await;
+        web.send(Ok(rain())).unwrap();
+        let turn = turn_asked(&room, 1).await;
+        assert!(worded(&mind, &turn).await.said);
+        assert_eq!(room.said.lock().unwrap()[..], [FIRST]);
+        assert_eq!(room.queries.lock().unwrap().len(), 1, "no other look");
     }
 
     /// Stopped, muted or forgotten while the model still writes what was found: none of it is said, and of a telling whose

@@ -11,7 +11,7 @@ use crate::acts::SaidFor;
 use crate::asked_before::{Open, Warning, Words};
 use crate::clauses::Clauses;
 use crate::guest::Guest;
-use crate::looked::Again;
+use crate::looked::{Again, queries};
 use crate::marks::{self, Marked};
 use crate::model::{Ask, Call, Piece};
 use crate::owed::{Drafted, Wording as Owed};
@@ -1733,7 +1733,7 @@ impl Mind {
         // the same way ([`Self::found_late`]). What it says of a later look is heard: they have waited long by then.
         let looks_on = ended
             && (again.as_ref()).is_some_and(Again::of_the_first)
-            && calls.iter().any(|call| call.name == crate::search::NAME);
+            && queries(&calls).next().is_some();
         if words.is_empty() || unsaid || unfit.is_some() || looks_on {
             if unfit.is_none() && !looks_on {
                 self.ask_marked_say(id, 1, &marked, false, &mut acts);
