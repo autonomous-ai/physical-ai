@@ -102,7 +102,7 @@ def clock(names):
     return least
 
 
-def record(names, ends, out):
+def record(names, ends, out, observe=None):
     """The recording; and what of it `whose_sitting` needs, with the lamp's own world."""
     ahead, rows, topics, first = clock(names) or 0, [], {}, None
     with open(out, "w") as to:
@@ -110,6 +110,8 @@ def record(names, ends, out):
             for at, _, topic, body in lines(name):
                 if ends[0] is not None and at < ends[0] or ends[1] is not None and at > ends[1]:
                     continue
+                if observe is not None:
+                    observe(at, topic, body)
                 at_us = at * 1000 - ahead
                 if first is None:
                     first = at
