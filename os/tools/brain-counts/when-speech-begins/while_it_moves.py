@@ -14,11 +14,12 @@ BANDS = ((0, 5, "stands"), (5, 20, "5 to 20"), (20, 60, "20 to 60"), (60, 1e9, "
 STEP = 100_000
 
 
-def speeds(folder):
-    """The fastest joint's speed for each tenth of a second, in degrees a second, by the bus's clock."""
+def speeds(folder, offset):
+    """The fastest joint's speed for each tenth of a second, in degrees a second, by the clock of the ears. `offset`: that clock's zero, in Unix ms."""
     fastest, last = {}, None
     for header, body in messages(folder, "body_joint_states"):
-        at, where = header["at_us"], json.loads(body).get("position")
+        # The body stamps with a clock of its own: only the wall clock is the same for all.
+        at, where = int(header["at_unix_ms"] * 1_000 - offset * 1_000), json.loads(body).get("position")
         if not where:
             continue
         # Over 80 ms and more: between two readings a joint's last digit alone would be a speed.
@@ -48,7 +49,7 @@ def table(folder, clips):
         piece = json.loads(body)
         if piece.get("level", 0) > 0.03 and "start_us" in piece:
             played.update(range(piece["start_us"] // STEP, piece["end_us"] // STEP + 1))
-    fastest = speeds(folder)
+    fastest = speeds(folder, offset)
     quiet = lambda tenth: not any(a - 300 <= tenth * STEP / 1_000 + offset <= b + 1_200 for a, b in clips)
     # A pause between two words is still its talk.
     talk = {tenth for tenth in played if quiet(tenth) and tenth in fastest}
@@ -72,16 +73,16 @@ def show(name, rows):
 def test():
     import base64
 
-    def put(folder, name, rows):
+    def put(folder, name, rows, ahead=0):
         with gzip.open(f"{folder}/{name}.jsonl.gz", "wt") as file:
             for at, body in rows:
-                file.write(json.dumps(dict(header=dict(at_us=at, at_unix_ms=1_000_000 + at // 1_000), payload_b64=base64.b64encode(json.dumps(body).encode()).decode())) + "\n")
+                file.write(json.dumps(dict(header=dict(at_us=at, at_unix_ms=1_000_000 + (at + ahead) // 1_000), payload_b64=base64.b64encode(json.dumps(body).encode()).decode())) + "\n")
     with tempfile.TemporaryDirectory() as folder:
         put(folder, "speaker_played", [(n * 20_000, dict(start_us=n * 20_000, end_us=n * 20_000 + 20_000, level=0.5)) for n in range(6_000)])
         # Two minutes of talk; in the second one a joint goes to and fro at 80 degrees a second.
         def where(t):
             return 0.0 if t < 60 else math.radians(80 * abs((t - 60) % 2 - 1))
-        put(folder, "body_joint_states", [(n * 80_000, dict(position=[0.1, where(n * 0.08)])) for n in range(1_501)])
+        put(folder, "body_joint_states", [(n * 80_000 - 7_000_000_000, dict(position=[0.1, where(n * 0.08)])) for n in range(1_501)], ahead=7_000_000_000)
         turn = lambda line, at: (int(at * 1e6), dict(line=line, state="speaking", since_us=int(at * 1e6)))
         put(folder, "hearing_turn", [turn("a", 20.05), turn("b", 70.55), turn("c", 80.55), turn("d", 95.55), turn("e", 130.0)])
         rows = table(folder, [(1_095_000, 1_096_000)])
