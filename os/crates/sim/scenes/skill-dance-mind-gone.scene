@@ -1,8 +1,9 @@
 # As `skill-dance`, and `pai-mind` is gone in the long third move, for the 5 s its unit takes to start it again (`pai-mind.service`,
 # RestartSec). "Stop" is heard in the sound meanwhile, and nobody is there to say whether it was one: the move and the dance end.
+# It counts as gone 3 s after its last word, by 0:26, and is back at 0:27 at the earliest: a stop before that waits for it, up to 3 s (0.308).
 0:05 arrive
 0:08 sit
 0:12 say Hey Lamp, do a little dance.
 0:22 restart pai-mind 5
-0:25 stop sound
+0:26.5 stop sound
 0:55 end
