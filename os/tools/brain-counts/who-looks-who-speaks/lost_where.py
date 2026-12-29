@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""Of the lines that were said to the lamp by somebody in view it knew whose words they were in 4 of about 20 (29 Dec, `callers.py`; Stage's 8187396405 on #13122). Where was each of the others lost?
+From the bus's record, by `three_models.py`'s reading; no model is asked, nothing is written down. No word, name, id or number of anybody is printed: a clock, seconds, loudness, counts.
+
+    python3 -B lost_where.py --from 08:02 [--to 14:53] [--day YYYY-MM-DD] FILE...
+    python3 -B lost_where.py --test
+
+FILE as in `three_models.py`; topics: humans/faces/tracked hearing/line call/verdict world/state act/progress.
+
+**Which lines:** with words, settled as said to the lamp, and with any face in view while they were said (or in the second before, where a line has no look of its own). Beside them, as a second
+column, every other line with a near face in view: more of them, and the same eyes.
+*Whether whoever is in view said it isn't recorded.* So "lost" is: the world couldn't tell. A line it settled as nobody's in view is told apart, as that may be so.
+
+**Where, each line in the first that fits, going the way the program goes** (`speaker.rs`, `by`):
+"""
+import argparse
+import bisect
+import collections
+import datetime
+
+import three_models as day_of
+
+SAID_IT, AHEAD, DID_NOT = -0.75, 0.75, -1.75     # speaker.rs
+SOFT_DB, SHORT_MS, BEFORE_MS, LATE_MS = 12, 1000, 1000, 500
+KNOWN, LATE, NOBODY, NO_LOOK, FAR, PASSING, SHORT, MANY, SOFT, AWAY, UNREAD, OTHER, DOUBT, TWO, OUTSIDE, HAD = PLACES = (
+    "known, in time", "known, but only half a second or more after it was settled", "settled: nobody in view said it", "the eyes had no look at it", "only faces too small to be read",
+    "nobody in view for half of it", "no lips read: under a second long", "no lips read: three near faces or more", "no lips read: soft, under 12 dB", "no lips read: all turned away",
+    "no lips read, though near, turned to it, loud and long enough", "**one face fits, and another in view has no read**", "read, and between yes and no", "two fit alike",
+    "read, and nobody's lips fit: whoever said it is out of the picture, or in passing", "**by these numbers it's told, and the world told nothing**")
+WHOSE = {LATE: "world, eyes", NO_LOOK: "eyes", FAR: "eyes: the picture", PASSING: "nobody's", SHORT: "eyes", MANY: "eyes", SOFT: "eyes (`eaf85abd8d`, on the lamp since 19:26)", AWAY: "nobody's: no lips to see",
+         UNREAD: "eyes", OTHER: "**world**", DOUBT: "eyes: the model", TWO: "eyes: the model", OUTSIDE: "**world:** could it say nobody?", HAD: "**world**"}
+__doc__ += "\n".join(f"{n}. {place.strip('*')}" for n, place in enumerate(PLACES, 1)) + """
+
+**What follows, said before any run,** of the lost ones among the lines to the lamp, if there are 10 or more:
+- the three places that are `pai-world`'s own (12, 15, 16) hold a third or more: the mend begins there, with the largest of them, and I build it
+- the eyes' places hold two thirds or more: `pai-world` can't come to 19 of 21 by itself, and the kind goes to the laptop team with this table
+- else both, and I say how many of each. Under 10: the numbers alone."""
+
+
+def gather(rows):
+    """Each line as it was heard first, with the last word on whom it was for and when that was settled first."""
+    lines, settled = {}, {}
+    for at, topic, body in rows:
+        if topic == day_of.LINE and body.get("final") and body.get("words"):
+            sound = body.get("sound") or {}
+            lines.setdefault(body["line"], (body["start_us"], sound.get("for_ms") or max(0, (body.get("end_us") or body["start_us"]) - body["start_us"]) // 1000 or SHORT_MS, sound.get("over_room_db")))
+        elif topic == day_of.VERDICT and body.get("settled", True):
+            first = settled.get(body["line"], (at,))[0]
+            settled[body["line"]] = (first, bool((body.get("called") or {}).get("open")))
+    return lines, settled
+
+
+def place(day, line, own, told, settled_at):
+    """Where this line was lost, or that it wasn't; and whether the faces that were read would have settled it alone."""
+    start_us, ms, loud = line
+    end_us = start_us + ms * 1000
+    if told and (told[0][0] == "face" or told[0][1]):
+        return LATE if settled_at and told[1] - settled_at >= LATE_MS else KNOWN
+    if told and told[0][0] == "nobody_in_view":
+        return NOBODY
+    if told and told[0][0] == "not_looked":
+        return NO_LOOK
+    there, tall, turned, most = collections.Counter(), collections.defaultdict(float), set(), 0
+    for at, faces in own:
+        most = max(most, sum(face["ymax"] - face["ymin"] >= day_of.NEAR for face in faces))
+        for who, face in {day.who(face["id"], at): face for face in faces}.items():
+            there[who] += 1
+            tall[who] = max(tall[who], face["ymax"] - face["ymin"])
+            if day_of.turned(face):
+                turned.add(who)
+    fits = collections.defaultdict(dict)
+    for (who, read_us), (fit, _) in day.near_reads(start_us, end_us):
+        if (min(end_us, read_us) - max(start_us, read_us - day_of.S)) * 2 > day_of.S:
+            fits[who].setdefault(read_us, fit)
+    fit = {who: sum(all_.values()) / len(all_) for who, all_ in fits.items()}
+    near = [who for who in there if tall[who] >= day_of.NEAR]
+    people = [who for who, count in there.items() if count * 2 >= len(own)]
+    if not near:
+        return FAR
+    if not people:
+        return PASSING
+    read = sorted((fit[who] for who in people if who in fit), reverse=True)
+    if not read:
+        return SHORT if ms < SHORT_MS else MANY if most >= 3 else SOFT if loud is not None and loud < SOFT_DB else UNREAD if turned & set(near) else AWAY
+    fits_one = read[0] >= SAID_IT and all(read[0] - other >= AHEAD for other in read[1:])
+    if len(read) < len(people):
+        return OTHER if fits_one else OUTSIDE if read[0] < DID_NOT else DOUBT
+    return HAD if fits_one else TWO if read[0] >= SAID_IT else OUTSIDE if read[0] < DID_NOT else DOUBT
+
+
+def read(rows):
+    rows = [row for row in rows if row[1] is not None]
+    day = day_of.Day(rows)
+    if day.offset is None:
+        raise SystemExit("no clock in common: who was in view as a line was said isn't known")
+    lines, settled = gather(rows)
+    looks = [(at, body.get("faces") or []) for at, topic, body in rows if topic == day_of.FACES]
+    times, found, each = [at for at, _ in looks], collections.Counter(), []
+    for name, line in lines.items():
+        begin, end = ((us + day.offset) / 1000 for us in (line[0], line[0] + line[1] * 1000))
+        own = looks[bisect.bisect_left(times, begin):bisect.bisect_right(times, end)] or looks[bisect.bisect_left(times, begin - BEFORE_MS):bisect.bisect_right(times, begin)]
+        near = max((sum(face["ymax"] - face["ymin"] >= day_of.NEAR for face in faces) for _, faces in own), default=0)
+        at, to_it = settled.get(name, (None, False))
+        if not any(faces for _, faces in own) or not (to_it or near):
+            continue
+        told = day.said.get(name)
+        where = place(day, line, own, told, at)
+        found[where, to_it] += 1
+        if to_it:
+            each.append((begin, line[1] / 1000, line[2], near, any(day_of.turned(face) for _, faces in own for face in faces), where, (told[1] - end) / 1000 if told and where in (KNOWN, LATE) else None))
+    return found, sorted(each)
+
+
+def show(found, each):
+    lost = [where for where in PLACES if where not in (KNOWN, NOBODY)]
+    of = {to_it: sum(n for (_, to), n in found.items() if to == to_it) for to_it in (True, False)}
+    print(f"| where | to the lamp, {of[True]} | others with a near face there, {of[False]} | whose |\n|---|---:|---:|---|")
+    for where in PLACES:
+        print(f"| {where} | {found[where, True]} | {found[where, False]} | {WHOSE.get(where, '')} |")
+    here = {where: found[where, True] for where in lost}
+    all_, ours = sum(here.values()), sum(here[where] for where in (OTHER, OUTSIDE, HAD))
+    theirs = sum(n for where, n in here.items() if WHOSE[where].startswith("eyes"))
+    print(f"\nlost, of the lines to the lamp: {all_}; `pai-world`'s own places {ours}, the eyes' {theirs}: " + (
+        "too few" if all_ < 10 else "the eyes' first" if theirs * 3 >= all_ * 2 else "`pai-world`'s first" if ours * 3 >= all_ else "both"))
+    print("\n| clock | s long | dB over the room | near faces | one turned to it | where | known, s after its end |\n|---|---:|---:|---:|---|---|---:|")
+    for at, long, loud, near, turned, where, known in each:
+        clock = datetime.datetime.fromtimestamp(at / 1000, day_of.ZONE).strftime("%H:%M:%S")
+        print(f"| {clock} | {long:.1f} | {'' if loud is None else round(loud)} | {near} | {'yes' if turned else 'no'} | {where} | {'' if known is None else f'{known:.1f}'} |")
+
+
+def test():
+    host, zero, rows, said, want = 5_000_000, 1_010_000, [(1_000_000, day_of.ACT, {"at_us": (1_000_000 - 5_000) * 1000})], {}, {}
+
+    def line(where, *faces, word=(None, None), told=2200, db=20, ms=2000, to_it=True, looks=range(50, 2000, 250)):
+        n = len(want)
+        at, name = zero + n * 10_000, f"l-{n}"
+        want[name] = where
+        for off in looks:
+            rows.append((at + off, day_of.FACES, {"faces": [{"id": who, "ymin": 0.1, "ymax": 0.1 + tall, "yaw": yaw, **(
+                {} if fit is None else {"speaking": {"lips": {"fit": fit, "end_us": (at + 1500) * 1000 - host}}})} for who, tall, yaw, fit in faces if who != "p1" or off < 500]}))
+        rows.append((at + ms, day_of.LINE, {"line": name, "final": True, "words": "x", "start_us": at * 1000 - host, "sound": {"for_ms": ms, "over_room_db": db}}))
+        rows.append((at + 2100, day_of.VERDICT, {"line": name, "at_us": (at + 2100) * 1000 - host, "settled": True, "called": {"open": to_it}}))
+        said[name] = word
+        rows.append((at + told, day_of.WORLD, {"people": [], "said": dict(said)}))
+    line(KNOWN, ("f1", .3, .1, 1.0), word=("face", "f1"))
+    line(LATE, ("f1", .3, .1, 1.0), word=("face", "f1"), told=4000)
+    line(NOBODY, ("f1", .3, .1, -3.0), word=("nobody_in_view", None))
+    line(NO_LOOK, ("f1", .3, .1, None), word=("not_looked", None))
+    line(FAR, ("f1", .05, .1, None))
+    line(PASSING, ("p1", .3, .1, None))
+    line(SHORT, ("f1", .3, .1, None), ms=600)
+    line(MANY, ("f1", .3, .1, None), ("f2", .3, .1, None), ("f3", .3, .1, None))
+    line(SOFT, ("f1", .3, .1, None), db=5)
+    line(AWAY, ("f1", .3, .9, None))
+    line(UNREAD, ("f1", .3, .1, None))
+    line(OTHER, ("f1", .3, .1, 1.0), ("f2", .05, .1, None))
+    line(DOUBT, ("f1", .3, .1, -1.2))
+    line(TWO, ("f1", .3, .1, 1.0), ("f2", .3, .1, 0.9))
+    line(OUTSIDE, ("f1", .3, .1, -3.0), ("p1", .3, .1, None))
+    line(HAD, ("f1", .3, .1, 1.0), ("f2", .3, .1, -3.0))
+    line(HAD, ("f1", .3, .1, 1.0), to_it=False)
+    line(FAR, ("f1", .05, .1, None), to_it=False)      # not one of either column: nobody near, and not to the lamp
+    line(UNREAD, ("f1", .3, .1, None), looks=(-300,))      # no look of its own: whoever was there just before
+    found, each = read(sorted(rows, key=lambda row: row[0]))
+    hoped = collections.Counter((where, name != "l-16") for name, where in want.items() if name != "l-17")
+    assert found == hoped, (found - hoped, hoped - found)
+    assert len(each) == 17 and [one[5] for one in each[:16]] == list(PLACES), each
+    show(found, each)
+    print("the script's own test: green")
+
+
+def main():
+    ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ask.add_argument("--test", action="store_true")
+    ask.add_argument("--from", dest="since")
+    ask.add_argument("--to", dest="until", default="23:59")
+    ask.add_argument("--day", default=datetime.datetime.now(day_of.ZONE).strftime("%Y-%m-%d"))
+    ask.add_argument("files", nargs="*")
+    asked = ask.parse_args()
+    if asked.test:
+        return test()
+    if not asked.files or not asked.since:
+        ask.error("--from and at least one file")
+    since, until = (datetime.datetime.strptime(f"{asked.day} {clock}", "%Y-%m-%d %H:%M").replace(tzinfo=day_of.ZONE).timestamp() * 1000 for clock in (asked.since, asked.until))
+    show(*read(sorted((row for name in asked.files for row in day_of.messages(name) if row[1] is not None and since <= row[0] <= until), key=lambda row: row[0])))
+
+
+if __name__ == "__main__":
+    main()
