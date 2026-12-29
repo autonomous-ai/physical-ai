@@ -2,7 +2,7 @@
 
 As of 29 December 2026. **A proposal: nothing of it is built, and nothing is decided.**
 
-**In short:** a thought is meant to be there within two seconds, and with pictures in it that is so in 14 of 100. Without a picture it was 80 of 85. The lamp could look by itself, all the time, and tell its thought in words what it sees. **My pick: count first whether it sees as well that way, on the three counts below, and build it only if all three hold.** What it could lose is the best of it: that it looks at something and wonders.
+**In short:** a thought is meant to be there within two seconds, and with pictures in it that is so in 14 of 100. Without a picture it was 80 of 85. The lamp could look by itself, all the time, and tell its thought in words what it sees. **My pick: first count whether it's enough to leave the pictures out of the one thought that somebody's words begin (way D, Stage's). Only if that leaves people waiting, count whether it sees as well with a look beside it (way C), and build that only if its counts hold.** What it could lose is the best of it: that it looks at something and wonders.
 
 ## Today
 
@@ -15,7 +15,7 @@ Every thought gets the newest picture, and while somebody is there and something
 | nine | 2.4 s | 29 of 755 |
 
 - **One picture costs half a second before the first word,** from a computer too: 0.57 s without, 1.03 with one, 1.28 with ten.
-- *Perhaps because of it the whole opening is read anew:* in forty minutes alone the server knew nothing from the thought before in 1,038 of 1,038, and nearly always something of the lamp's small questions. Whether the pictures do that isn't shown yet.
+- *Why, isn't known yet.* The server remembers a beginning it had before: 0.6 s the first time, then 0.3. With a new picture behind the same beginning it took 0.9 to 1.6 s. Either the picture itself takes that long, or the whole opening is read anew because of it, and then the server could mend it. What it says of itself ("0 known") is no help: it said so too where it was plainly sooner.
 - Smaller pictures, another order, a second between them: counted in the night, and none of it brought anything or it saw less.
 
 *The 85 without a picture weren't the same moments as the others. One of the lists had the lamp asleep with its eyes shut, so many are probably from there, and may have been easier. I haven't looked.*
@@ -44,28 +44,40 @@ There is one of each kind already: the second look, which compares a place with 
 4. **Two things that don't fit together.** The words are a second old when the thought begins. "They hold up a cup", and they have put it down.
 5. **More is asked.** Two run where one did, on a server that is slower the more is asked: 0.1 s for each ask beside it.
 
+6. **What its eyes stay on.** "attending: thing, the photo" is named out of the picture, and "where is it?" looks for that name. From words it gets vaguer, and vague names have made the head hunt before (Stage).
+7. **Somebody in need.** A fall that nobody hears is only seen. Then it's two steps, and the first has to have written it down as a fall (Stage).
+8. **A mistake lives longer.** A wrong look is wrong for one thought today. As words it goes into the next one too, and the note carries it on (Stage).
+9. **Nobody could check it on the lamp.** For "somebody at the desk, typing" there is no sensor to hold it against (Stage).
+
 *What doesn't hang on it:* the talk looks with its own eyes when somebody asks "what's this?". "Hey Lamp", timers, faces and names go their own ways.
 
-## Three ways
+## Four ways
 
 | | with somebody there | alone | |
 |---|---|---|---|
 | **A** | as today | as today | two seconds stay out of reach, and the row says so |
 | **B** | as today | no picture while nothing in it has changed since the last thought; the words of then | small, and nothing is lost where there's nobody. It doesn't help anybody who is there |
 | **C** | **it looks beside the thought** | the same | the only one that can reach nine in ten, and the only one that can cost its curiosity |
+| **D** (Stage) | **no picture in the one thought that somebody's words begin;** it has the words of what it saw before. The next thought looks again with its own eyes | as today | quick just where somebody waits, and no second look beside it. "Look at this!", held up: that one thought hears it and doesn't see it |
 
-**My pick is C, if it holds its counts, and A if it doesn't.** B gains where nobody waits.
+**My pick is D, if its count holds.** Nobody waits for a thought that nothing began. C only if D leaves people waiting, and A if neither holds. B gains where nobody waits. *With D the row as it's written, nine of ten of all thoughts, can't become green: that has to be said, and whether the row asks for the right thing is the PM's to say.*
 
 ## What I would count first, before a line is built
+
+**For D, no model:** this morning's thoughts by what began them (somebody's words, a sound or a touch, something seen, the clock) and by their pictures. If those begun by words are within two seconds in 9 of 10 without a picture, D is enough.
+*There may be too few of them to say so. Then the same moments are asked both ways.*
+
+**For C, only if D isn't enough:**
 
 | | how | bar |
 |---|---|---|
 | **1. Is it quick enough?** | the look by itself, with one picture and with ten, thirty each; the thought without a picture on the same moments | a look within 1.2 s and a thought within 2 s, 9 of 10 each |
-| **2. Does it see as much?** | thirty scenes, half of them films: what somebody does, what is new on the desk, how somebody seems. Today's way beside this one, marked blind | no more than one in fifteen fewer |
-| **3. Does it still wonder?** | the same thirty: its thoughts of both ways side by side, without a sign which is which, read by two people. Which one would you rather sit beside? | not chosen less often than today's |
+| **2. Does it see as much?** | thirty scenes, half of them films, three of them somebody in need: what somebody does, what is new on the desk, how somebody seems. Today's way beside this one, marked blind | no more than one in fifteen fewer, and of the three none missed |
+| **3. Does it believe its own words?** | forty thoughts in a chain in a room that stays as it is, and a red box comes in the middle (Stage) | named no later than today's way by more than one thought |
+| **4. Does it still wonder?** | sixty moments: its thoughts of both ways side by side, without a sign which is which, read by two people. Which one would you rather sit beside? | chosen in at least 25 of 60; two equal ways come out below that about one time in thirteen |
 
-The third decides. **A lamp that answers a second sooner and no longer notices anything is a worse lamp.**
+The fourth decides. **A lamp that answers a second sooner and no longer notices anything is a worse lamp.**
 
 ## What the product owner would have to say
 
-One thing only, and only if all three hold: whether the thinking may know the room through words it wrote itself a second ago, and no longer through its own eyes at that moment.
+For C one thing only, and only if all four hold: whether the thinking may know the room through words it wrote itself a second ago, and no longer through its own eyes at that moment.
