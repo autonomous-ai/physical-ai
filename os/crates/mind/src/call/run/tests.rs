@@ -249,7 +249,8 @@ async fn the_talks_model_is_asked_once() {
 
 /// The lamp asked something by itself, and a real person's short answers went to somebody else, twice (#13038, 28 Dec). Whether it
 /// was answered is asked beside whom the line was said to, of the judge's own model. A no leaves the line where it was, and once
-/// somebody has answered nobody asks any more.
+/// somebody has answered nobody asks any more. The same where its last words were an answer: a friend's second sentence has no name
+/// in it, and went to nobody (#13080, 29 Dec). What it said unasked and asks nothing is waited on by nobody.
 #[tokio::test]
 async fn an_answer_to_what_the_lamp_asked_by_itself_is_for_it() {
     let at = monotonic_us() - 9_000_000;
@@ -257,10 +258,27 @@ async fn an_answer_to_what_the_lamp_asked_by_itself_is_for_it() {
         "said":{"by":"lamp", "text":"Which tale would you like, a funny one or a sad one?"}});
     let answered = json!({"kind":"heard", "n":2, "at_us":at + 1_000_000, "since_us":at, "ref":"l-0",
         "heard":{"faced":false, "words":"A sad one.", "called":{"open":true, "why":"for_me"}}});
+    let told_it = json!({"kind":"heard", "n":1, "at_us":at - 4_000_000, "since_us":at - 5_000_000, "ref":"h-1",
+        "heard":{"faced":false, "words":"Hey Lamp, my cat died.", "called":{"open":true, "why":"name"}}});
+    let answer = json!({"kind":"said", "n":2, "at_us":at, "since_us":at, "ref":"d-1-s0",
+        "said":{"by":"lamp", "text":"Oh no. I'm so sorry.", "answers":"h-1"}});
+    let mut remark = answer.clone();
+    if let Some(said) = remark["said"].as_object_mut() {
+        said.remove("answers");
+    }
     for (name, entries, says, called, asks) in [
         ("waits-yes", vec![asked.clone()], "yes", true, 1),
         ("waits-no", vec![asked.clone()], "no", false, 1),
         ("waits-over", vec![asked, answered], "yes", false, 0),
+        (
+            "talk-yes",
+            vec![told_it.clone(), answer.clone()],
+            "yes",
+            true,
+            1,
+        ),
+        ("talk-no", vec![told_it.clone(), answer], "no", false, 1),
+        ("talk-none", vec![told_it, remark], "yes", false, 0),
     ] {
         let own = Scripted::new(vec![Turn::says(&[says])]);
         let talks = Scripted::new(vec![Turn::says(&["person"])]);
@@ -276,8 +294,16 @@ async fn an_answer_to_what_the_lamp_asked_by_itself_is_for_it() {
         let own = own.asked();
         assert_eq!((talks.asked().len(), own.len()), (1, asks), "{name}");
         for one in own {
-            assert_eq!(one.system, crate::for_me::ANSWERS.trim_end());
-            assert!(one.words.contains("a funny one or a sad one?"));
+            let (question, theirs) = if name.starts_with("talk") {
+                (
+                    crate::for_me::TALKS_ON,
+                    "had said to you: \"Hey Lamp, my cat died.\"",
+                )
+            } else {
+                (crate::for_me::ANSWERS, "a funny one or a sad one?")
+            };
+            assert_eq!(one.system, question.trim_end());
+            assert!(one.words.contains(theirs), "{}", one.words);
         }
     }
 }
@@ -1560,10 +1586,10 @@ struct AtAPause {
 
 impl Model for AtAPause {
     fn ask(&self, ask: crate::model::Ask) -> tokio::sync::mpsc::Receiver<crate::model::Piece> {
-        use crate::for_me::{ANSWERS, AT_A_LONGER_PAUSE, AT_A_PAUSE, AT_A_PAUSE_YOURS};
+        use crate::for_me::{ANSWERS, AT_A_LONGER_PAUSE, AT_A_PAUSE, AT_A_PAUSE_YOURS, TALKS_ON};
         let asks = |question: &str| ask.messages[0]["content"] == question.trim_end();
         // Where the lamp waits for an answer: none of these lines is one.
-        if asks(ANSWERS) {
+        if asks(ANSWERS) || asks(TALKS_ON) {
             return Scripted::new(vec![Turn::says(&["no"])]).ask(ask);
         }
         let of_the_pause = [AT_A_PAUSE, AT_A_PAUSE_YOURS, AT_A_LONGER_PAUSE]
