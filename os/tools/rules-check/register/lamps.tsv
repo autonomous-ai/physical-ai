@@ -1,0 +1,22 @@
+lamps/link.rs HELLO	plumbing	how often a lamp says it is here: every 30 s, the Lead's number of 29 Dec
+lamps/link.rs MOST_BYTES	safety	a longer datagram is not a lamp's and is not read; the first lamp-to-lamp wire (2b399149da), from lite's
+lamps/link.rs MOST_CHARS	safety	the longest text a frame may carry; the first lamp-to-lamp wire (2b399149da), from lite's
+lamps/link.rs MOST_DATA	safety	the longest data a frame may carry; the first lamp-to-lamp wire (2b399149da), from lite's
+lamps/link.rs MOST_FROM_ALL	safety	anything on the network can send: bounds what all addresses get in within a window; the first lamp-to-lamp wire (2b399149da), from lite's
+lamps/link.rs MOST_FROM_ONE	safety	bounds what one address gets in within a window; the first lamp-to-lamp wire (2b399149da), from lite's
+lamps/link.rs MOST_HAD	plumbing	ids kept so a frame sent again is taken once; the first lamp-to-lamp wire (2b399149da), from lite's
+lamps/link.rs MOST_HOP	safety	a hop count past this is not believed; the first lamp-to-lamp wire (2b399149da), from lite's
+lamps/link.rs MOST_ID	safety	the longest id of a frame; the first lamp-to-lamp wire (2b399149da), from lite's
+lamps/link.rs MOST_KNOWN	safety	anything on the network can name itself: bounds the lamps kept; the first lamp-to-lamp wire (2b399149da), from lite's
+lamps/link.rs MOST_NAME	safety	the longest name of a lamp; the first lamp-to-lamp wire (2b399149da), from lite's
+lamps/link.rs MOST_SENDING	plumbing	frames awaiting their receipt at once; the first lamp-to-lamp wire (2b399149da), from lite's
+lamps/link.rs PORT	plumbing	the UDP port lite's lamps use
+lamps/link.rs ROUND	plumbing	the wait for a receipt before a frame goes again; the first lamp-to-lamp wire (2b399149da), from lite's
+lamps/link.rs ROUNDS	plumbing	how often a frame goes without a receipt; the first lamp-to-lamp wire (2b399149da), from lite's
+lamps/link.rs STAYS	plumbing	a lamp not heard of is forgotten after 90 s, the Lead's number of 29 Dec
+lamps/link.rs WINDOW	safety	the window the two bounds on new messages count in; the first lamp-to-lamp wire (2b399149da), from lite's
+lamps/program.rs LINK_READ_AGAIN	plumbing	reads the interfaces again for a network that came or went; the first lamp-to-lamp wire (2b399149da), from lite's
+lamps/speaking.rs AGAIN	plumbing	how often "speaking" is said again while the speaker plays: every 5 s, the Lead's number of 29 Dec
+lamps/speaking.rs LASTS	plumbing	three of AGAIN (the Lead, 29 Dec): told with each "speaking" and the most believed of any; no number of its own
+lamps/speaking.rs MOST_STOPPED	plumbing	asks a person stopped, kept so that a late piece of one says nothing
+lamps/speaking.rs WORDS_MOST	plumbing	only in the comparison's build: a piece's words fit the link's data bound

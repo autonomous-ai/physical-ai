@@ -3350,6 +3350,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-lamps"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-msgs",
+ "pai-name",
+ "rustix",
+ "serde",
+ "serde_json",
+ "signal-hook",
+]
+
+[[package]]
 name = "pai-lean"
 version = "0.1.0"
 dependencies = [
