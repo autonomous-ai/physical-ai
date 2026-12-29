@@ -2148,10 +2148,11 @@ impl Call {
     /// was reported over later. A name before any speech belongs to the first
     /// line that begins in time for it.
     fn best_hearing(&self, line: &Line) -> Option<(u64, f32)> {
-        // The name that woke it did that, and calls no line: who the next one is for is asked.
+        // The name that woke it did that, and calls no line: who the next one is for is asked. The one it was heard with, said while the
+        // lamp slept, may have begun behind it.
         let woke = |at: u64| {
-            self.woke_us
-                .is_some_and(|woke_us| at <= woke_us && line.start_us > woke_us)
+            !line.asleep
+                && (self.woke_us).is_some_and(|woke_us| at <= woke_us && line.start_us > woke_us)
         };
         self.hearings
             .iter()

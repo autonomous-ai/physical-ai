@@ -1627,6 +1627,59 @@ async fn what_called_by_its_sound_alone_unread_is_asked_about_once_it_has_words(
     }
 }
 
+/// The sound from before its ears opened never came, so the line begins behind the name. Its turn is over without a word, by which the gate
+/// wakes the lamp, and that is known here before the line itself. The name that woke it is this line's all the same: it was let go as called
+/// by nobody, and the lamp was awake and said nothing.
+#[tokio::test]
+async fn the_name_that_woke_it_is_the_lines_it_was_heard_with() {
+    let mut lamp = Lamp::new("woke-behind", None);
+    lamp.room();
+    let mut gate = (lamp.bus)
+        .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")
+        .unwrap();
+    let mut names = (lamp.bus)
+        .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+        .unwrap();
+    let mut turns = (lamp.bus)
+        .publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "hear")
+        .unwrap();
+    let wait = || tokio::time::sleep(Duration::from_millis(60));
+    gate.publish_json(
+        monotonic_us(),
+        &json!({"open": false, "why": "put_to_sleep", "name": true}),
+    )
+    .unwrap();
+    // It sleeps well before anybody says its name.
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    let named_us = monotonic_us();
+    names
+        .publish_json(named_us, &json!({"score": 0.95, "ago_ms": 200}))
+        .unwrap();
+    wait().await;
+    let opened = json!({"open": true, "why": "like_its_name"});
+    gate.publish_json(monotonic_us(), &opened).unwrap();
+    let start_us = named_us + 30_000;
+    turns
+        .publish_json(
+            start_us,
+            &json!({"line": "l-1", "state": "speaking", "since_us": start_us}),
+        )
+        .unwrap();
+    wait().await;
+    gate.publish_json(monotonic_us(), &json!({"open": true}))
+        .unwrap();
+    wait().await;
+    let over = json!({"line": "l-1", "final": true, "called": {"open": false, "why": null}, "who": null,
+        "start_us": start_us, "words": null, "words_unknown": true, "sound": {"for_ms": 900, "heard_by": "parakeet"}});
+    lamp.lines.publish_json(monotonic_us(), &over).unwrap();
+    assert_eq!(lamp.settled("l-1").await.called.why, Some(CalledWhy::Name));
+    // It calls no line that comes after, as before: whom that one is for is asked.
+    let next = json!({"line": "l-2", "final": true, "called": {"open": false, "why": null}, "who": null,
+        "start_us": named_us + 400_000, "words": "Did you lock the car?"});
+    lamp.lines.publish_json(monotonic_us(), &next).unwrap();
+    assert!(!lamp.settled("l-2").await.called.open);
+}
+
 /// Only the model took the line for the lamp's, and by that it was read again: with other words, those are asked about before
 /// anything is said to them. For somebody else, nothing is; for the lamp, or the same words, they are answered, once (the
 /// lamp, 28 Dec 10:15 and 10:17: two words became another, nine became four, and both were answered). Let go, its last
