@@ -4,6 +4,7 @@
     said_again.py --journal FILE [--journal FILE] RUN ...      RUN: a folder with bus.jsonl(.gz) or rec.jsonl, or such a file; topic: voice/line
     said_again.py --tries --journal FILE ...      the journal alone: how often one open thing was tried, held back and let out after all
     said_again.py --every --journal FILE RUN ...  what the check said before every remark of its own, not only before those much like another
+    said_again.py --pairs --journal FILE RUN ...  the lamp's own sentence of then and of now, wherever the check let it out as a change. PRINTS THE LAMP'S OWN WORDS: for played lists alone, never for a day among people
     said_again.py --test
 
 "How are you doing now?" three times in twenty minutes, and three times that some lines on a screen are still there (Pipeline, 29 Dec 07:21). `asked_before.rs` is to keep that back. It holds a remark against
@@ -18,7 +19,9 @@ journal says of the check in the 12 s before it was heard. Those lines hold numb
 **Read, 29 Dec 07:36** (0736-2710): one repeat of 12 remarks, known as the same and open, held back at the first try and let out at the next. "How are you doing now?" came three times in three wordings, and the measure sees one.
 **`--tries`:** each wish is judged by itself, so a thing that is held back is wished for again and judged again. A thing is what the lamp had said once, by when that was (the journal's "4 min ago", so to half a minute).
 *Set before that run:* if of the open things that were tried twice or more over a third came out in the end, and one try alone lets out under a fifth, then it is the trying again that lets them out, and the one verdict has to
-stand until something has come since. If one try alone lets out a third or more, the question "does it tell of a change?" is what is mended."""
+stand until something has come since. If one try alone lets out a third or more, the question "does it tell of a change?" is what is mended.
+**Read, 29 Dec 07:58** (0757-2728, 0758-2729): made-up pairs without a change pass 1 of 60 times (`tells_of_change.py`), on the lamp from 3:25 to 7:45 9 of 43 did. So what it said there tells of a change: a real one, or one its words made up.
+**`--pairs`** shows them, to be read by hand: is there a change in the words, and had the list or the room one?"""
 import argparse
 import base64
 import collections
@@ -112,6 +115,31 @@ def tell_tries(things):
     return len(judged_), judged_.count("out"), len(more), out
 
 
+def pairs(told, said):
+    told = sorted(told)
+    out = []
+    for at, words in said:
+        verdict, ago = OPEN.search(words), AGO.search(words)
+        if not verdict or not ago or verdict[1] != "its words are said":
+            continue
+        unit = {"s": 1_000, "min": 60_000, "h": 3_600_000}[ago[2]]
+        first = at - int(ago[1]) * unit
+        # "4 min ago" is any time from 4 to 5 min before.
+        was = [text for when, text in told if first - unit - 3_000 <= when <= first + 3_000]
+        now = next((text for when, text in told if 0 <= when - at <= CHECK_MS), None)
+        out.append((at, ago[0], was, now))
+    return out
+
+
+def tell_pairs(found):
+    for at, ago, was, now in found:
+        print(f"{datetime.datetime.fromtimestamp(at / 1000, ZONE):%d %b %H:%M:%S} · {ago}")
+        for text in was or ["(not found on the bus)"]:
+            print(f"    then: {text[:200]}")
+        print(f"    now:  {(now or '(never heard)')[:200]}")
+    print(f"\n{len(found)} let out as a change")
+
+
 def every(told, said):
     for at, _ in sorted(told):
         kind, near = judged(at, said)
@@ -184,6 +212,9 @@ def test():
     assert [thing["tries"] for thing in things] == [["held", "held", "out"], ["held"]], things
     assert tell_tries(things) == (4, 1, 1, 1)
     every(told, said)
+    found = pairs([(100_000, "Is that rain?"), (345_000, "Is it still raining?")], [(343_000, let.format("4 min ago")), (900_000, held.format("4 min ago"))])
+    assert found == [(343_000, "4 min ago", ["Is that rain?"], "Is it still raining?")], found
+    tell_pairs(found)
     print("ok")
 
 
@@ -193,10 +224,13 @@ if __name__ == "__main__":
     given.add_argument("--test", action="store_true")
     given.add_argument("--tries", action="store_true")
     given.add_argument("--every", action="store_true")
+    given.add_argument("--pairs", action="store_true")
     given.add_argument("runs", nargs="*")
     given = given.parse_args()
     if given.tries:
         tell_tries(tries(journal(given.journal)))
+    elif given.pairs:
+        tell_pairs(pairs([one for run in given.runs for one in lines(run)], journal(given.journal)))
     elif given.every:
         every([one for run in given.runs for one in lines(run)], journal(given.journal))
     else:
