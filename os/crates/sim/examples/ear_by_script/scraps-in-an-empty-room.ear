@@ -1,7 +1,9 @@
 # Nobody is there, and three times the ear makes a word of a noise, 80 of 100 sure of a person. The model takes it for the lamp's own unless it's told the number.
-# Until the judge is told it from 50 up, this is missed: the lamp takes them for its own, and somebody is there.
-model nobody 80 of 100
-model nobody 80 in 100
+# The whole phrase is the key: the same 80 put into "sure that nobody spoke" says the opposite, and must not pass. The words are those of
+# the two ways there are (Hearing's and Rooms A's); another wording needs its line here.
+# Until the judge is told the number from 50 up, this is missed: the lamp takes them for its own, and somebody is there.
+model nobody 80 of 100 sure that a person spoke
+model nobody a person spoke at 80 in 100
 model lamp Okay
 empty
 sure 80
