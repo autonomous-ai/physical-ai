@@ -208,6 +208,15 @@ struct Pause {
 }
 
 impl Pause {
+    /// Its words are for somebody else, so the line waits for nobody to finish them. In a talk with the lamp half a sentence says too little for
+    /// that: the first half of a second question went to "a person" in 7 of 13 that were cut in the middle, though the mind knew that they hadn't
+    /// finished (#13165, 29 Dec). There such a line is held as the lamp's own is, and the whole of it is judged. What nobody said, or a radio, or
+    /// somebody on the phone, holds none: a noise held one for 45 s.
+    fn is_let_go(&self, in_a_talk: bool) -> bool {
+        let half = in_a_talk && self.said_to == Some(pai_msgs::SaidTo::Person);
+        self.to == ToWhom::Said(Answer::NotForIt) && !half
+    }
+
     /// The pause since `until_us` is this one, or one before it with no other word since: what was said of those words holds.
     fn is_of(&self, until_us: u64) -> bool {
         self.until_us == until_us || (self.since_us..self.until_us).contains(&until_us)
@@ -536,6 +545,8 @@ pub struct Call {
     better: Vec<String>,
     /// No talk with the lamp is open, as the room said at the pause last asked about.
     no_talk: bool,
+    /// It is known that a talk with the lamp is open ([`Pause::is_let_go`]).
+    in_a_talk: bool,
 }
 
 impl Call {
@@ -696,6 +707,11 @@ impl Call {
     /// Whether the room says that no talk with the lamp is open. Where nobody can tell, both questions go out at once.
     pub fn no_talk_is_open(&mut self, none: bool) {
         self.no_talk = none;
+    }
+
+    /// The same the other way round. Where the world can't say, neither is so.
+    pub fn a_talk_is_open(&mut self, open: bool) {
+        self.in_a_talk = open;
     }
 
     /// Which question about its words so far `line` had last ([`Question::SoFar`]).
@@ -1135,7 +1151,7 @@ impl Call {
         pause.asked = false;
         // What an answer before this one said of others doesn't count any more.
         pause.others_follow = None;
-        let nobodys = pause.to == ToWhom::Said(Answer::NotForIt);
+        let nobodys = pause.is_let_go(self.in_a_talk);
         let finished = match finished {
             Finished::No if nobodys => Finished::NotKnown,
             said => said,
@@ -1269,7 +1285,7 @@ impl Call {
         let line = self.lines.iter_mut().find(|known| known.id == line)?;
         let pause = (line.pause.as_mut()).filter(|pause| pause.until_us == until_us)?;
         let held = (pause.asked || pause.middle) && !line.heard && line.ended_us.is_none();
-        if !held || pause.to != ToWhom::Said(Answer::NotForIt) {
+        if !held || !pause.is_let_go(self.in_a_talk) {
             return None;
         }
         self.pauses.retain(|asked| *asked != line.id);
@@ -1306,7 +1322,7 @@ impl Call {
             return None;
         }
         // Whether they have finished is as it was said last.
-        let finished = if others || pause.unwaited {
+        let finished = if others && pause.is_let_go(self.in_a_talk) || pause.unwaited {
             Finished::NotKnown
         } else if pause.middle {
             Finished::No
@@ -1369,12 +1385,13 @@ impl Call {
     /// ([`Call::no_answer_yet`]), isn't held.
     pub fn being_asked(&mut self, now_us: u64) -> Vec<CallPause> {
         let every = CallPause::EVERY.as_micros() as u64;
+        let in_a_talk = self.in_a_talk;
         let open = (self.lines.iter_mut()).filter(|line| !line.heard && line.ended_us.is_none());
         let asked = |line: &mut Line| {
             let pause = line.pause.as_mut()?;
             let waits = pause.asked && !pause.over && !pause.middle && !pause.unwaited;
             let due = (pause.said_us).is_none_or(|at| pause.taken && now_us >= at + every);
-            if !waits || !due || pause.to == ToWhom::Said(Answer::NotForIt) {
+            if !waits || !due || pause.is_let_go(in_a_talk) {
                 return None;
             }
             pause.said_us = Some(now_us);

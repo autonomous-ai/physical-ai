@@ -1606,8 +1606,9 @@ pub fn serve(
             }
         }
         if call.is_to_ask() {
-            let none = room_now(bus).is_some_and(|world| !world.state.conversation_open);
-            call.no_talk_is_open(none);
+            let open = room_now(bus).map(|world| world.state.conversation_open);
+            call.no_talk_is_open(open == Some(false));
+            call.a_talk_is_open(open == Some(true));
         }
         for pause in call.pauses_to_ask() {
             let (line, until_us) = (&as_seen(bus, pause.line.clone()), pause.until_us);
