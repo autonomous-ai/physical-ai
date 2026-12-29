@@ -213,7 +213,7 @@ impl Ear {
 
     /// Read the full line. Only the sample for comparing voices starts near the name. `call_us`: since when they call, if that is just now.
     fn hears_whole(&mut self, name_us: u64, call_us: Option<u64>) {
-        (self.called, self.asked_whose) = (true, None);
+        (self.called, self.broke_off, self.asked_whose) = (true, false, None);
         self.asks_of(name_us);
         let call = call_us.map(|at_us| at_us.saturating_sub(self.began_us) * 16 / 1_000);
         self.give(Sound::Beside {

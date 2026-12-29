@@ -122,8 +122,9 @@ Then the line is open since before the call and grows quiet for nobody, so no pa
    *What was said until then is read as one recording, and what comes from then on live.* Asked as the name is said, the two meet
    just before its "Hey" and run at the same time, so that the call is heard in one piece and only somebody else's word can be cut. Asked
    later, they meet at the end of that recording, with its last word if the end may have cut it in two. A live reader works through sound given to it at once hardly faster than it was spoken, so in a line that is
-   half a minute old it would begin half a minute behind. **If that reading breaks off,** the next time the mind says that
-   others follow begins it again.
+   half a minute old it would begin half a minute behind. **If that reading breaks off,** it begins again at the next pause of
+   which the mind says that it isn't the end, or that others follow. Until 29 December only the second did, and a call into
+   talk that was under way already isn't told so: nobody was asked any more, until all of them were silent.
 2. **The mind is asked whose words they are** (`hearing/line` with `since_name`), one question at
    a time. It sees the words before and after the name, the name's approximate position and
    whatever is known of the first and latest voice compared to the caller's ([0.412](contract/0.412.md)).
