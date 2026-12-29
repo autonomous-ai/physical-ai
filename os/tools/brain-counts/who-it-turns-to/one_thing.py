@@ -27,7 +27,7 @@ HALF = 760 * 360 / 4096         # degrees of the base for half the picture (`--g
 TURNED, SAME = 10, 10
 
 
-def messages(name):
+def messages(name, also=()):
     """(wall clock in ms, the writer's clock in ms or none, topic, body)"""
     with open(name, "rb") as plain:
         packed = plain.read(2) == b"\x1f\x8b"
@@ -35,7 +35,7 @@ def messages(name):
         try:
             for text in lines:
                 found = TOPIC.search(text[:600]) or TOPIC.search(text[-300:])
-                if not found or found[1] not in (GAZE, MIND, JOINTS, FOCUS):
+                if not found or found[1] not in (GAZE, MIND, JOINTS, FOCUS, *also):
                     continue
                 try:
                     one = json.loads(text)

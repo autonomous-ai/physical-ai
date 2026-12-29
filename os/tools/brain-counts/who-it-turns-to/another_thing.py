@@ -26,8 +26,9 @@ so that alone isn't what is missing. Each turn with somebody there is one of:
 - *let go before the new name*: the head had left the thing already as the new name came
 - *something else between*: it attended to a person or to nothing, and then to the thing under a new name
 - *straight there*: neither. The new name lies elsewhere, or was found elsewhere
-Of the first two, who called the head back in between: `attention/focus`'s own reason (called, heard, speaking, facing, arrived), or nobody. A head that somebody called back and that then goes on looking is right; one that a
-call nobody made took away is that call's fault, and is mended there.
+**What took the head off the thing** (29 Dec, 11:0x; the table before this one read `attention/focus` alone, and an open talk isn't in it). By `pai-attention` (`elsewhere`, `thing`) there is nothing else that can, each read as the head was let go of:
+a talk is open · the lamp speaks · somebody called, is heard or speaks (the focus) · somebody else came into the focus since it was named · its place isn't known yet · the thinking names nothing, or a person · the thinking's word is missing. A "hand", an
+act or the arm's rest takes the body and not the attention, and stands under *none of these* if it were so.
 Beside it: whether the turn ended where the thing lies (`SAME` degrees), or was for something else; and whether the new name is, word for word, one it had used.
   **Bar: if `let go while looked for` is more than half, nothing is built for this, and the night's hour says whether it went**
 """
@@ -38,6 +39,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent / "with-me")]
 import one_thing as ot  # noqa: E402
 import with_me  # noqa: E402
 
+WORLD = "world/state"
 LATELY = 600_000        # ms
 NAMED = re.compile(r"^attending:\s*(?:a |the )?thing\s*[,:]\s*(.+)$", re.I | re.M)
 SMALL = set("a an the of on in at to by with and or its their his her my your that this near beside behind under over front left right side edge".split())
@@ -72,17 +74,41 @@ def turns_of(told):
     return [(at, facts["to"]) for at, what, facts in told if what == "turns"]
 
 
-def count(told, way, known):
-    """`told`: `one_thing.story`; `known`: `names`."""
+def took_away(rows):
+    """Each time the head was let go of a thing: what `pai-attention` let go for, by what it had read then."""
+    out, world, mind, mind_at, named_ms, focus, focus_at, held = [], {}, {}, 0, 0, {}, 0, False
+    for at, topic, body in rows:
+        if topic == WORLD:
+            world = body
+        elif topic == ot.MIND:
+            mind, mind_at = body.get("attends") or {}, at
+            said = mind.get("said_at_us") or mind.get("since_us") or 0
+            named_ms = at - (body.get("at_us", said) - said) / 1000       # on the mind's own clock, so its age is taken and not its time
+        elif topic == ot.FOCUS:
+            if body.get("track") != focus.get("track") or body.get("why") != focus.get("why"):
+                focus_at = at
+            focus = body
+        elif topic == ot.GAZE:
+            if held and not body.get("thing"):
+                speaks = any(act.get("who") == "voice" and act.get("what") == "speaking" for act in (world.get("self") or {}).get("doing") or [])
+                out.append((at, "a talk is open" if world.get("conversation_open") else "the lamp speaks" if speaks else
+                            "somebody called, is heard or speaks" if focus.get("why") in ("called", "heard", "speaking") else
+                            "the thinking's word is missing" if at - mind_at > 1500 else "the thinking names nothing, or a person" if mind.get("to") != "thing" else
+                            "its place isn't known yet" if not mind.get("at") else "somebody else came into the focus" if focus.get("why") and focus_at > named_ms else "none of these"))
+            held = bool(body.get("thing"))
+    return out
+
+
+def count(told, way, known, gone=()):
+    """`told`: `one_thing.story`; `known`: `names`; `gone`: `took_away`."""
     turns, seen, out = turns_of(told), collections.deque(), []
     began = [at for at, _ in turns]
     last = None                 # step, room, words, since when
     let_go, between, called = False, False, None
+    why_gone = dict(gone)
     for at, what, facts in told:
-        if what.startswith("focus: "):
-            called = what[7:] if what[7:] != "nobody" else called
         if what == "let go":
-            let_go = let_go or "while"
+            let_go, called = let_go or "while", called or why_gone.get(at, "not known")
         elif what == "attends to thing":
             let_go = "before" if let_go else False
         elif what.startswith("attends to ") and what != "attends to thing":
@@ -100,7 +126,7 @@ def count(told, way, known):
                 n = bisect.bisect_left(began, at)
                 turned = n < len(turns) and began[n] - at <= 3000
                 kind = "the same thing" if near or alike(words, last[2]) else "back to one before" if back else "another"
-                out.append({"kind": kind, "turned": turned, "there": there, "looked": (at - last[3]) / 1000, "named": bool(words), "called": called or "nobody",
+                out.append({"kind": kind, "turned": turned, "there": there, "looked": (at - last[3]) / 1000, "named": bool(words), "called": called or "it was not let go of",
                             "why": "something else between" if between else LET_GO[let_go],
                             "there it lies": turned and abs(turns[n][1] - room) <= ot.SAME, "word for word": bool(words) and (words == last[2] or any(words == had for _, _, had in seen))})
                 seen.append((at, last[1], last[2]))
@@ -130,7 +156,7 @@ def show(out, hours):
         its = [one for one in among if one["why"] == why]
         of = collections.Counter(one["kind"] for one in its)
         print(f"| {why} | {len(its)} | {sum(one['there it lies'] for one in its)} | {sum(one['word for word'] for one in its)} | {of['the same thing']} | {of['back to one before']} | {of['another']} |")
-    print("\n| who called the head back in between | " + " | ".join((*LET_GO.values(), "something else between")) + " |\n|---|" + "---:|" * 4)
+    print("\n| what took the head off the thing | " + " | ".join((*LET_GO.values(), "something else between")) + " |\n|---|" + "---:|" * 4)
     for who, _ in collections.Counter(one["called"] for one in among).most_common():
         print(f"| {who} | " + " | ".join(str(sum(one["called"] == who and one["why"] == why for one in among)) for why in (*LET_GO.values(), "something else between")) + " |")
     gone = sum(one["why"] == LET_GO["while"] for one in among)
@@ -166,7 +192,20 @@ def test():
                   look(10, "s-4", 21), look(12, "s-4", 21), look(13, "s-1", 21),
                   (14 * s, "focus: called", {}), (14 * s, "let go", {}), (15 * s, "attends to thing", {}), look(16, "s-2", 21)], 1, known)
     assert [one["why"] for one in went] == ["let go while the new name was looked for", "something else between", "straight there", "let go before the new name"], went
-    assert [one["called"] for one in went] == ["nobody"] * 3 + ["called"], went
+    assert [one["called"] for one in went] == ["not known", "not known", "it was not let go of", "not known"], went
+
+    def taken(*before):
+        return took_away([(0, ot.GAZE, {"thing": {"x": 0}}), *before, (900, ot.GAZE, {"thing": None})])[0][1]
+
+    def mind(at=0, **more):
+        return at, ot.MIND, {"at_us": 7_000_000, "attends": {"to": "thing", "since_us": 7_000_000, "at": {"x": 0.5}} | more}
+    assert taken((0, WORLD, {"conversation_open": True}), mind()) == "a talk is open"
+    assert taken((0, WORLD, {"self": {"doing": [{"who": "voice", "what": "speaking"}]}}), mind()) == "the lamp speaks"
+    assert taken(mind(), (5, ot.FOCUS, {"track": 1, "why": "called"})) == "somebody called, is heard or speaks"
+    assert taken(mind(), (5, ot.FOCUS, {"track": 1, "why": "facing"})) == "somebody else came into the focus"
+    assert taken((0, ot.MIND, {"attends": {"to": "thing", "since_us": 0}})) == "its place isn't known yet" and taken(mind(to="nothing")) == "the thinking names nothing, or a person"
+    assert taken((-900, ot.FOCUS, {"track": 1, "why": "facing"}), mind()) == "none of these"        # there before it was named
+    assert taken(mind()) == "none of these" and taken(mind(at=-2000)) == "the thinking's word is missing"
     assert [one["word for word"] for one in went] == [False, False, True, True], went
     rows = [{"by": "stream", "what": "facts", "id": "s-1", "at_ms": 0, "words": {"world": {"people_in_view": 1}}}, {"by": "stream", "what": "answered", "id": "s-1", "at_ms": 5, "words": {"text": "seeing: a desk\nattending: thing, the small white box\nactions:"}},
             {"by": "stream", "what": "facts", "id": "s-2", "at_ms": 30_000, "words": {"world": {"people_in_view": 0}}}, {"by": "stream", "what": "answered", "id": "s-2", "at_ms": 5, "words": {"text": "attending: a person\nactions:"}}]
@@ -187,11 +226,11 @@ def main():
     args = ask.parse_args()
     day = args.day or datetime.datetime.now(ot.ZONE).date().isoformat()
     ends = [datetime.datetime.fromisoformat(f"{day}T{at}:00").replace(tzinfo=ot.ZONE).timestamp() * 1000 for at in (args.since, args.to)]
-    bus = sorted((one for name in args.files for one in ot.messages(name) if ends[0] <= one[0] <= ends[1]), key=lambda one: one[0])
+    bus = sorted((one for name in args.files for one in ot.messages(name, (WORLD,)) if ends[0] <= one[0] <= ends[1]), key=lambda one: one[0])
     told = ot.story(bus)
     thoughts = [row for row in with_me.rows(args.record) if row.get("by") == "stream" and row.get("what") in ("facts", "answered")]
     print(f"{dict(collections.Counter(topic for _, topic, _ in bus))} · {len(thoughts)} rows of the thinking\n")
-    show(count(told, ot.sign(told), names(thoughts)), company(thoughts, ends))
+    show(count(told, ot.sign(told), names(thoughts), took_away(bus)), company(thoughts, ends))
 
 
 if __name__ == "__main__":
