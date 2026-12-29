@@ -1122,8 +1122,9 @@ impl Ear {
     /// The first words of a line that is over are in. Its last message goes with its sound, which follows at once.
     fn first(&mut self, line: &str, read: Read, of_two: Option<OfTwo>) {
         self.counts.unread += u64::from(read == Read::Failed);
-        if self.services.asleep.had_others(line) {
-            self.lines.kept_asleep(line);
+        let at_its_name = self.services.asleep.at_its_name(line);
+        if self.services.asleep.had_others(line) || at_its_name.is_some() {
+            self.lines.kept_asleep(line, at_its_name);
         }
         if let Some((mut line, mut turn)) = self.lines.read(line, read) {
             // It had words, and nobody is given them: that isn't a line without any, which would wake a sleeping lamp.
@@ -1264,8 +1265,9 @@ impl Ear {
         let its = |(name, sent_us): &(NameHeard, u64)| name.first_us(*sent_us) == hearing;
         let surest_us = (self.services.asleep.name.filter(its))
             .map_or(hearing, |(name, sent_us)| name.began_us(sent_us));
-        self.services.asleep.reads_its_name(hearing);
         let piece = slept.up_to_the_name(surest_us).to_vec();
+        let behind = (slept.sound.len() - piece.len()) as u64 * 1_000 / 16;
+        (self.services.asleep).reads_its_name(hearing, piece.len(), slept.until_us - behind);
         self.reads_by_itself(hearing, piece, move |words| {
             use pai_msgs::address::{has_name, needs_judge};
             let calls =

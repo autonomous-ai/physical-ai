@@ -10,7 +10,10 @@ use crate::{
     turn::BLOCK,
 };
 use pai_bus::{Bus, Message, Writer, service::Server};
-use pai_msgs::{HearingHeard, HearingItsName, NameHeard, address::has_name};
+use pai_msgs::{
+    HearingHeard, HearingItsName, NameHeard,
+    address::{GREETINGS, has_name},
+};
 use std::{
     io,
     time::{Duration, Instant},
@@ -62,6 +65,12 @@ pub struct Asleep {
     spoken_to: bool,
     /// The hearing that opened the ears, by its first sign, and what the reader makes of it by itself.
     its_name: Option<(u64, ByItself)>,
+    /// For the journal, of the piece up to the name: when its sound began and how long it was, and once it is read, how many
+    /// words it had and whether a greeting opened it.
+    piece_sound: Option<(u64, u64)>,
+    piece_words: Option<(usize, bool)>,
+    /// The same of each line at the name that its words weren't told of.
+    measured: Vec<(String, String)>,
     /// The lines since then that its name is written in, or in the piece up to the name they were heard with.
     named: Vec<String>,
     /// Those that are over and had words, and its name wasn't among them.
@@ -87,6 +96,9 @@ impl Asleep {
             opened_by_it: false,
             spoken_to: false,
             its_name: None,
+            piece_sound: None,
+            piece_words: None,
+            measured: Vec::new(),
             named: Vec::new(),
             without: Vec::new(),
             unjudged: Vec::new(),
@@ -103,6 +115,8 @@ impl Asleep {
         self.spoken_to &= by_it;
         if just {
             self.its_name = None;
+            (self.piece_sound, self.piece_words) = (None, None);
+            self.measured.clear();
             self.named.clear();
             self.without.clear();
             self.unjudged.clear();
@@ -125,9 +139,13 @@ impl Asleep {
         }
     }
 
-    /// The piece up to the name is read by itself from now on; `hearing` is the name's first sign.
-    pub fn reads_its_name(&mut self, hearing: u64) {
+    /// The piece up to the name is read by itself from now on; `hearing` is the name's first sign. The piece is `samples` of
+    /// sound, up to `until_us`.
+    pub fn reads_its_name(&mut self, hearing: u64, samples: usize, until_us: u64) {
         self.its_name = Some((hearing, ByItself::Read));
+        let lasts_us = samples as u64 * 1_000 / 16;
+        self.piece_sound = Some((until_us.saturating_sub(lasts_us), lasts_us));
+        self.piece_words = None;
     }
 
     /// What the reader made of the piece up to `hearing`. Of an earlier one nobody asks any more.
@@ -135,6 +153,11 @@ impl Asleep {
         if let Some((of, by_itself)) = &mut self.its_name
             && *of == hearing
         {
+            self.piece_words = match &read {
+                Read::Words(words) => Some(counted(words)),
+                Read::Nothing => Some((0, false)),
+                Read::Early(_) | Read::Failed => None,
+            };
             *by_itself = match read {
                 Read::Words(words) => ByItself::Known(Some(words).filter(|words| has_name(words))),
                 Read::Nothing => ByItself::Known(None),
@@ -158,6 +181,32 @@ impl Asleep {
     /// behind a sure name is "Lamp?", and wakes it.
     pub fn had_others(&self, line: &str) -> bool {
         self.without.iter().any(|known| known == line)
+    }
+
+    /// What the journal says of a line at the name that nobody is given the words of, and of the piece up to the name: lengths,
+    /// counts, and whether a greeting opens them. Never a word. None for every other line.
+    pub fn at_its_name(&self, line: &str) -> Option<(u64, &str)> {
+        let (_, of) = self.measured.iter().find(|(known, _)| known == line)?;
+        Some((self.its_name_us()?, of))
+    }
+
+    fn measures(&mut self, line: &str, read: &Read) {
+        let of_line = match read {
+            Read::Words(words) | Read::Early(words) => said(Some(counted(words))),
+            Read::Nothing => said(Some((0, false))),
+            Read::Failed => said(None),
+        };
+        let piece = match (self.its_name_us(), self.piece_sound) {
+            (Some(name_us), Some((began_us, lasts_us))) => format!(
+                "piece {}, {}",
+                sounded(name_us, began_us, lasts_us),
+                said(self.piece_words)
+            ),
+            _ => "piece never came".to_owned(),
+        };
+        self.measured.retain(|(known, _)| known != line);
+        self.measured
+            .push((line.to_owned(), format!("{of_line}; {piece}")));
     }
 
     /// A line was for the lamp: it is awake, and that line is read as any.
@@ -251,6 +300,9 @@ impl Asleep {
                 (told, _) => told,
             });
         }
+        if with_it && let Told::Read(read, _) | Told::Whole(read, _) = &told {
+            self.measures(line, read);
+        }
         // Half of a line, or a piece that nobody has read: that the name isn't there isn't known, and so it is told.
         let not_known = with_it && matches!(self.its_name, Some((_, ByItself::NotKnown)));
         match told {
@@ -324,12 +376,12 @@ impl Asleep {
                         _ => Err("invalid".to_owned()),
                     };
                     if let Err(error) = self.asks.reply(request, answer) {
-                        said(&error);
+                        failed_with(&error);
                     }
                 }
                 Ok(None) => break,
                 // Of one caller: the next look takes the next.
-                Err(error) => break said(&error),
+                Err(error) => break failed_with(&error),
             }
         }
         let late =
@@ -342,13 +394,70 @@ impl Asleep {
     }
 }
 
-fn said(error: &io::Error) {
+/// How many words, and whether a greeting opens them.
+fn counted(words: &str) -> (usize, bool) {
+    let mut words = words
+        .split_whitespace()
+        .map(|word| word.trim_matches(|one: char| !one.is_alphanumeric()));
+    let greets = words
+        .clone()
+        .next()
+        .is_some_and(|first| GREETINGS.iter().any(|one| first.eq_ignore_ascii_case(one)));
+    (words.by_ref().count(), greets)
+}
+
+fn said(words: Option<(usize, bool)>) -> String {
+    words.map_or_else(
+        || "not read in time".to_owned(),
+        |(many, greets)| {
+            let greets = if greets { "yes" } else { "no" };
+            format!("{many} words, greeting {greets}, read in time")
+        },
+    )
+}
+
+/// How long a sound is, and where it begins by the name's first sign.
+pub fn sounded(name_us: u64, began_us: u64, lasts_us: u64) -> String {
+    let (by, side) = match name_us.checked_sub(began_us) {
+        Some(before) => (before, "before"),
+        None => (began_us - name_us, "after"),
+    };
+    format!(
+        "{:.2} s from {} ms {side} the name",
+        lasts_us as f64 / 1e6,
+        by / 1_000
+    )
+}
+
+fn failed_with(error: &io::Error) {
     log(&format!("{}: {error}", HearingItsName::SERVICE));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What the journal may say of words: how many, whether a greeting opens them, and never one of them.
+    #[test]
+    fn of_words_only_how_many_and_whether_they_greet() {
+        assert_eq!(
+            said(Some(counted("Hey, Taylor, lights."))),
+            "3 words, greeting yes, read in time"
+        );
+        assert_eq!(
+            said(Some(counted("Put it on."))),
+            "3 words, greeting no, read in time"
+        );
+        assert_eq!(said(None), "not read in time");
+        assert_eq!(
+            sounded(2_000_000, 1_650_000, 2_100_000),
+            "2.10 s from 350 ms before the name"
+        );
+        assert_eq!(
+            sounded(2_000_000, 2_250_000, 900_000),
+            "0.90 s from 250 ms after the name"
+        );
+    }
 
     /// A sleeping lamp whose ears a name opened, and what is known of the piece up to it.
     fn opened(piece: ByItself) -> Asleep {

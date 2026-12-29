@@ -4,7 +4,7 @@
 //!
 //! **Each line stands for itself.** One that is over waits here for its words while the next is already open, and the
 //! next is never kept waiting for them.
-use crate::{ear::log, whole::OfTwo};
+use crate::{asleep::sounded, ear::log, whole::OfTwo};
 use pai_msgs::{
     Called, HeardBy, HeardSound, HearingLine, HearingTurn, OpenLine, OpenedBy, ReadAgain, TurnState,
 };
@@ -65,6 +65,8 @@ struct Told {
     cut: bool,
     /// Its words were kept from everybody by a sleeping lamp.
     kept_asleep: bool,
+    /// Of such a line at its name: when the name's first sign was, and what may be said of it ([`crate::asleep::Asleep`]).
+    at_its_name: Option<(u64, String)>,
 }
 
 impl Told {
@@ -177,7 +179,17 @@ impl Told {
         let what = match how {
             None => "shut before it was read".to_owned(),
             // A count, too, says something of talk that was never for the lamp.
-            Some(how) if self.kept_asleep => format!("{how}, kept by the sleeping lamp"),
+            Some(how) if self.kept_asleep => {
+                let kept = format!("{how}, kept by the sleeping lamp");
+                match &self.at_its_name {
+                    Some((name_us, of)) => {
+                        let lasts_us = self.spoke_us.saturating_sub(self.start_us);
+                        let sound = sounded(*name_us, self.start_us, lasts_us);
+                        format!("{kept}; at its name: line {sound}, {of}")
+                    }
+                    None => kept,
+                }
+            }
             Some(how) if over.words_unknown => format!("{how} by {by}, words not known"),
             Some(how) => {
                 let many = over
@@ -289,6 +301,7 @@ impl Lines {
             whole: false,
             cut: false,
             kept_asleep: false,
+            at_its_name: None,
         };
         for (end_us, over_db) in &self.levels {
             told.level(*end_us, *over_db);
@@ -554,9 +567,10 @@ impl Lines {
     }
 
     /// A sleeping lamp keeps the words of `line` to itself.
-    pub fn kept_asleep(&mut self, line: &str) {
+    pub fn kept_asleep(&mut self, line: &str, at_its_name: Option<(u64, &str)>) {
         if let Some(told) = self.told_mut(line) {
             told.kept_asleep = true;
+            told.at_its_name = at_its_name.map(|(name_us, of)| (name_us, of.to_owned()));
         }
     }
 
@@ -699,10 +713,20 @@ mod tests {
         assert_eq!(cut, ["cut short by parakeet, 3 words, how sure not said"]);
         let asleep = journal(lines, &|lines, line| {
             lines.how_sure(line, Some((0.91, 0.4)));
-            lines.kept_asleep(line);
+            lines.kept_asleep(line, None);
             read(lines, line, Read::Nothing);
         });
         assert_eq!(asleep, ["read live, kept by the sleeping lamp"]);
+        let at_its_name = journal(lines, &|lines, line| {
+            lines.kept_asleep(line, Some((1_350, "3 words")));
+            read(lines, line, Read::Nothing);
+        });
+        assert_eq!(
+            at_its_name,
+            [
+                "read live, kept by the sleeping lamp; at its name: line 0.00 s from 0 ms before the name, 3 words"
+            ]
+        );
         let shut = journal(lines, &|lines, _| {
             lines.shut(3_000);
         });
