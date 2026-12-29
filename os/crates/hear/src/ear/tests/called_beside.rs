@@ -730,6 +730,21 @@ fn who_called_first_has_finished_though_a_radio_began_after() {
     with.radio_after(&[&theirs]);
 }
 
+/// The same of a line that is for the lamp though its name was never surely heard in it: read in the words, or by what they say. By
+/// the words at a pause others have spoken on, and theirs are cut out all the same. Four of seven such lines stood open for as long
+/// as anybody talked, one of them for 47 seconds (29 Dec).
+#[test]
+fn who_spoke_to_the_lamp_without_a_heard_name_has_finished_though_a_radio_began_after() {
+    let mut with = WithRadio::new("beside-unnamed");
+    with.speaks(CALLER, 3_000);
+    with.speaks(RADIO, 3_000);
+    let line = with.others_follow();
+    let theirs = with.cut();
+    assert_eq!(theirs.line, line.line);
+    assert_eq!(count(&theirs), "call 6");
+    with.radio_after(&[&theirs]);
+}
+
 /// A pause at which they are in the middle of it says nothing of others: nobody is asked whose the words are.
 #[test]
 fn who_goes_on_after_a_pause_alone_is_asked_nothing_more() {
