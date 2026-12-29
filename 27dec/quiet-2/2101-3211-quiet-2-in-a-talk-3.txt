@@ -1,0 +1,21 @@
+| in an open talk | asked | wished to move | for listening | wished to speak |
+|---|---:|---:|---:|---:|
+| its voice answers or speaks | 124 | 53 | 20 | 30 |
+| something is new | 212 | 90 | 24 | 48 |
+| a line heard before, read anew | 0 | 0 | 0 | 0 |
+| nothing new | 298 | 97 | 30 | 72 |
+
+| nothing new, and a line was last heard | asked | wished to move |
+|---|---:|---:|
+| under 5 s | 145 | 44 |
+| 5 to 15 s | 62 | 25 |
+| 15 to 60 s | 91 | 28 |
+| a minute or more, or never | 0 | 0 |
+
+| nothing new, and without the open talk it is | asked | wished to move | for listening | wished to speak |
+|---|---:|---:|---:|---:|
+| still asked all the same | 237 | 78 | 26 | 59 |
+| only the talk is open | 61 | 19 | 4 | 13 |
+| not known | 0 | 0 | 0 | 0 |
+
+40 of 100 with nothing new, 8 of 100 by the open talk alone: they come of what's said: it stays
