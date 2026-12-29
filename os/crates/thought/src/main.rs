@@ -1640,17 +1640,18 @@ fn run(args: Args) -> Result<(), String> {
             }
             let mut view = view(&bus, &mut known);
             // Both clocks read once a look, so that a step of the wall clock lasts one look.
-            let (wall_ms, other) = (pai_mind::clock::wall_ms(), pai_mind::clock::other());
+            let (read_us, wall_ms) = (pai_mind::clock::now_us(), pai_mind::clock::wall_ms());
+            let other = pai_mind::clock::other();
             for message in take(&mut joints) {
                 if let Ok(said) = message.parse::<JointState>()
                     && said.check().is_ok()
-                    && let Some(at_us) = said_at_us(&message.header, now, wall_ms, other)
+                    && let Some(at_us) = said_at_us(&message.header, read_us, wall_ms, other)
                 {
                     let good_us = message.header.expires_ms.map_or(0, |ms| ms * 1_000);
                     aim.told(at_us, good_us, &said);
                 }
             }
-            view.stands = aim.stands(now);
+            view.stands = aim.stands(read_us);
             view.knows_us = knows_us;
             view.awake &= stepping;
             for message in take(&mut permits) {
@@ -1936,6 +1937,11 @@ fn run(args: Args) -> Result<(), String> {
                         " (the camera is shut)"
                     }
                 );
+                if let Some(waits) = stream.take_waits().told() {
+                    eprintln!(
+                        "pai-thought: thoughts that waited until they had seen where its head turned to, in the last minute: {waits}"
+                    );
+                }
                 let cost = describer.take_cost();
                 if cost.asked + cost.written + cost.same + cost.failed > 0 {
                     eprintln!(

@@ -1806,22 +1806,28 @@ pub(crate) struct Came {
 
 impl Call {
     pub(crate) fn start(model: &Arc<dyn Model>, ask: Ask, within: Duration) -> Self {
-        Self::asked(model, ask, Some(within))
+        Self::asked(model, ask, Some(within), Instant::now())
+    }
+
+    /// [`Self::start`] for a step that `began` before it had its pictures ready: its first and last words are told from there on, as its whole
+    /// time is, or the two can't be held against each other (dev.sh on #13165).
+    fn start_since(model: &Arc<dyn Model>, ask: Ask, within: Duration, began: Instant) -> Self {
+        Self::asked(model, ask, Some(within), began)
     }
 
     /// [`Self::start`] with no clock on it: whoever asked lets it go once what it was asked for is
     /// over. A connection that has gone dead ends it all the same (`pai_mind::model`'s `NEXT_WITHIN`).
     pub(crate) fn as_long_as_it_takes(model: &Arc<dyn Model>, ask: Ask) -> Self {
-        Self::asked(model, ask, None)
+        Self::asked(model, ask, None, Instant::now())
     }
 
-    fn asked(model: &Arc<dyn Model>, ask: Ask, within: Option<Duration>) -> Self {
+    fn asked(model: &Arc<dyn Model>, ask: Ask, within: Option<Duration>, began: Instant) -> Self {
         let (tx, answer) = oneshot::channel();
         let model = Arc::clone(model);
         let came = Arc::<Mutex<Came>>::default();
         // From the ask on, as the step's own time: what this program does before the task has its turn comes before the first word, and
         // isn't told as something behind the last (Mood 2 on #13080).
-        let when = (Instant::now(), Arc::clone(&came));
+        let when = (began, Arc::clone(&came));
         let task = tokio::spawn(async move {
             let whole = whole(model, ask, when);
             let said = match within {
@@ -2200,6 +2206,9 @@ pub struct Stream {
     names_anew: bool,
     /// Whether its head is still on the way ([`crate::turning`]).
     turning: crate::turning::Turning,
+    /// Since when a thought of the clock's waits for that; and those that did.
+    held: Option<u64>,
+    waits: crate::turning::Waits,
     /// The model asked whether a skill fits: its own, thinking first ([`Self::picking_with`]).
     picks: Arc<dyn Model>,
     /// The skills that are on, and what memory gives of the day, told beside them.
@@ -2489,6 +2498,8 @@ impl Stream {
             finding: None,
             names_anew: false,
             turning: crate::turning::Turning::default(),
+            held: None,
+            waits: crate::turning::Waits::default(),
             skills: (Vec::new(), String::new()),
             skills_run: String::new(),
             asked_skill: std::collections::HashMap::new(),
@@ -3112,6 +3123,19 @@ impl Stream {
     /// c7989143620). Counts only, never a picture.
     pub fn take_seen_counts(&mut self) -> (u64, u64) {
         std::mem::take(&mut self.seen_counts)
+    }
+
+    /// The thoughts that waited until they had seen where its head turned to, since the last time these were taken.
+    /// One that lasts still is told as that each time.
+    pub fn take_waits(&mut self) -> crate::turning::Waits {
+        let lasts = self.held.map(|since_us| {
+            let for_us = self.polled_us.saturating_sub(since_us);
+            (self.turning.behind(), for_us / 1_000)
+        });
+        crate::turning::Waits {
+            lasts,
+            ..std::mem::take(&mut self.waits)
+        }
     }
 
     pub fn stepping(&self) -> bool {
@@ -5441,6 +5465,7 @@ impl Stream {
         self.alone = view.nobody_here;
         let before = (self.last_look.take(), std::mem::take(&mut self.to_look_at));
         let asked = self.is_asked(view, now_us);
+        let began = Instant::now();
         self.running = Some(Running {
             asked_of: asked.then(|| self.weigh.now()),
             seen,
@@ -5450,7 +5475,7 @@ impl Stream {
             cause_id,
             line_ids: self.line_ids.clone(),
             at_us: now_us,
-            began: Instant::now(),
+            began,
             when: view.time.clone(),
             acts_first,
             early: None,
@@ -5469,10 +5494,11 @@ impl Stream {
             visits: pai_msgs::WorldVisit::without_a_word(&view.world),
             forgot_us,
             about,
-            call: Call::start(
+            call: Call::start_since(
                 if asked { &self.model } else { &self.thinks },
                 ask,
                 STEP_WITHIN,
+                began,
             ),
         });
     }
@@ -6416,15 +6442,26 @@ impl Stream {
             let cause = if changed || self.pending || self.stirred && due {
                 Some(Cause::Change)
             } else {
-                (due && !self.awaits_a_start(view)
-                    && !self.rests(view, now_us)
-                    && !self.waits_to_see(view, now_us))
-                .then_some(Cause::Clock)
+                let clock = due && !self.awaits_a_start(view) && !self.rests(view, now_us);
+                let waits = clock && self.waits_to_see(view, now_us);
+                if waits && self.held.is_none() {
+                    self.held = Some(now_us);
+                    self.turning.is_waited_for();
+                }
+                (clock && !waits).then_some(Cause::Clock)
             };
             match cause {
                 Some(_) if self.waits_for_larger(view, now_us) => self.pending |= changed,
                 Some(cause) => {
                     self.larger = None;
+                    if let Some(since_us) = self.held.take() {
+                        let end = match cause {
+                            Cause::Clock => self.turning.ended(),
+                            Cause::Change => crate::turning::End::Else,
+                        };
+                        let waited_us = now_us.saturating_sub(since_us);
+                        self.waits.ends(self.turning.behind(), end, waited_us);
+                    }
                     self.begin(cause, view, now_us);
                 }
                 None => self.larger = None,
@@ -6440,9 +6477,14 @@ impl Stream {
             && self.look_failed_us.is_none()
             && self.wants_picture(now_us)
             && view.now.eyes_shut.is_none();
-        let asks_where = self.names_anew && self.finding.is_some();
+        let asks_where = self.asks_where();
         let nothing_new = !view.needs_it_now() && !self.weigh.is_due();
         pictures && nothing_new && (asks_where || self.turning.is_away())
+    }
+
+    /// Whether the thing it has just named is still looked for.
+    fn asks_where(&self) -> bool {
+        self.names_anew && self.finding.is_some()
     }
 
     /// Whether the thought that begins now is asked what it wants to do. While somebody waits for it always, and to wake somebody who hasn't
