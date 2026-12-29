@@ -52,6 +52,14 @@ class Ready(unittest.TestCase):
         self.assertEqual((one["again"], round(one["maker"]), round(one["waits"])), (1, 500, 9500))
         self.assertEqual(self.spent(one), {"they talk": 9400, "nothing": 100})
 
+    def test_a_voice_that_was_there_and_then_speaks_is_waited_for(self):
+        """Rebrand's pair: somebody speaks up to 0.5 s and is judged at 1.3 s; a moment before, the same line only went on."""
+        speaks = [turn("l-2", "speaking", 10.1), turn("l-2", "ended", 10.5), (11.3, "call/verdict", {"line": "l-2", "settled": True, "called": {"open": False}, "at_us": int(11.3 * S)})]
+        for before in ([], [turn("l-2", "goes_on", 10.05)]):
+            self.assertEqual(self.spent(day(10.2, 11.4, before + speaks)), {"they talk": 300, "not judged": 800, "nothing": 100}, before)
+        # And the other way round: it only goes on again, and nobody waits for it, though it isn't judged.
+        self.assertEqual(self.spent(day(10.2, 11.4, [turn("l-2", "speaking", 10.0), turn("l-2", "goes_on", 10.3), turn("l-2", "ended", 13.0)])), {"they talk": 100, "nothing": 1100})
+
     def test_a_noise_that_goes_on_before_it_was_read(self):
         """l-2 pauses, goes on, pauses and ends, and nobody says before its end that it has no words; l-3 is told in its pause."""
         spec = importlib.util.spec_from_file_location("noises", os.path.join(HERE, "noises.py"))

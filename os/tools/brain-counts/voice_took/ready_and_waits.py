@@ -17,13 +17,14 @@ here (the maker), and from there until it is heard. The second is laid moment by
 The bars, written before any run. The way to the card takes some 0.1 s. `nothing` over 0.2 s in more than 1 in 20 is a fault of `pai-speak`'s.
 `not judged`: where most of these lines weren't for the lamp in the end, or were no words at all, somebody waited for a noise, and that is worth
 a mend if it cost 0.5 s or more in 1 of 20 answers. Where they were for the lamp it was right to wait."""
-import argparse, bisect, collections, datetime, importlib.util, os, statistics
+import argparse, bisect, collections, datetime, importlib.util, os, re, statistics
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("voice", os.path.join(HERE, "../voice_among_people/voice_among_people.py"))
 V = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(V)
 S, STEP = 1_000_000, 10_000
+AGAIN = re.compile(r"-p\d+-s\d+$")          # as `pai-mind` names an answer that it asks for again, whole (`aloud.rs`)
 WHY = ("they talk", "the asker", "not judged", "its own", "nothing")
 middle = V.middle
 
@@ -47,8 +48,17 @@ def read(told):
             says.setdefault(body["of"], lamp(at))
     talk = V.spoken([body for _, body in of["hearing/turn"]])
     began, settled = {}, {}
-    # No answer waits for a voice that was there already.
-    there_already = {body["line"] for _, body in of["hearing/turn"] if body["state"] == "goes_on"}
+    # No answer waits for a voice that was there already, for as long as it is one: somebody can call in it, and then it is a line as any other (Rebrand on #13165,
+    # 29 December, 22:26). What it was last while it was open counts once it is over, as in `desk.rs`.
+    was = collections.defaultdict(list)
+    for _, body in of["hearing/turn"]:
+        if body["state"] != "ended":
+            was[body["line"]].append((body["since_us"], body["state"] == "goes_on"))
+
+    def there_already(line, moment):
+        told = [goes_on for since, goes_on in was[line] if since <= moment]
+        return bool(told) and told[-1]
+
     for _, body in of["hearing/turn"]:
         began[body["line"]] = min(began.get(body["line"], body["since_us"]), body["since_us"])
     for at, body in of["call/verdict"]:
@@ -79,13 +89,13 @@ def read(told):
         ready = min(max(ready, given), heard)
         its, spent, whose = lines[cause], collections.Counter(), {}
         talks = [one for one in talk if one[0] < heard and one[1] > ready]
-        open_ones = [line for line, since in began.items() if since < heard and line not in its and line not in there_already and since > ready - 60 * S and settled.get(line, (heard, None))[0] > ready]
+        open_ones = [line for line, since in began.items() if since < heard and line not in its and since > ready - 60 * S and settled.get(line, (heard, None))[0] > ready]
         others = [span for ask, span in sounds.items() if ask not in asks[cause] and span[0] < heard and span[1] > ready]
         moment = ready
         while moment < heard:
             step = min(STEP, heard - moment)
             now = [line for since, to, line, goes_on in talks if since <= moment < to and not goes_on]
-            unjudged = [line for line in open_ones if began[line] <= moment < settled.get(line, (heard, None))[0]]
+            unjudged = [line for line in open_ones if began[line] <= moment < settled.get(line, (heard, None))[0] and not there_already(line, moment)]
             if any(line not in its for line in now):
                 why = "they talk"
             elif now:
@@ -101,7 +111,7 @@ def read(told):
             moment += step
         # Whoever hears the lamp already waits for no first word.
         behind = any(ask != body["id"] and span[0] < given and span[1] > given - 300_000 for ask, span in sounds.items())
-        out.append({"at": at, "id": body["id"], "again": len(asks[cause]) - 1, "behind": behind, "maker": (ready - given) / 1000, "waits": (heard - ready) / 1000, "its": its, "spent": spent,
+        out.append({"at": at, "id": body["id"], "again": sum(bool(AGAIN.search(ask)) for ask in asks[cause]), "behind": behind, "maker": (ready - given) / 1000, "waits": (heard - ready) / 1000, "its": its, "spent": spent,
                     "whose": {("no words" if worded.get(line) is False else "never judged" if line not in settled else "for the lamp" if settled[line][1] else "for somebody else"): ms for line, ms in whose.items()}})
     return out
 

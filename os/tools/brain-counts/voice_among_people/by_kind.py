@@ -15,13 +15,14 @@ An answer that only a line *without a word* broke into stays in the first two ki
 what a person would call a fault, and by nothing else. An answer that somebody stopped, by a word or a hand, or told to wait, is no case here: in `far` and `stops30` that is what is
 played, and the first run took ten of them for somebody else's words. Shown apart, and in no kind (Rebrand's five cases on #13122, 29 December, 21:26): an answer whose end the record
 doesn't have, and one that never sounded; of these the ones that failed or found no moment count as wrong in the sum, as somebody was left without an answer. A stop has its own judge (the laptop team's model). The other three kinds have lists of their own (`../how_it_speaks`)."""
-import argparse, collections, datetime, importlib.util, os
+import argparse, collections, datetime, importlib.util, os, re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("voice", os.path.join(HERE, "voice_among_people.py"))
 V = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(V)
 LONG, SOON_MS, SILENT, HOLE = 10 * V.S, 1_000, 500_000, 100_000
+AGAIN = re.compile(r"-p\d+-s\d+$")          # as `pai-mind` names an answer that it asks for again, whole (`aloud.rs`)
 KINDS = ("a short answer", "a long story", "you talk over it")
 
 
@@ -83,7 +84,7 @@ def cases(told):
                 wrong.append("not said to its end")
             if holes:
                 wrong.append("stood still for a sound without a word" if into else "a hole in its sound")
-        yield {"clock": one["clock"], "kind": "somebody stopped it" if stopped else kind if told_end else "its end isn't in the record", "seconds": sounds / V.S, "first": first, "wrong": wrong}
+        yield {"clock": one["clock"], "kind": "somebody stopped it" if stopped else kind if told_end else "its end isn't in the record", "seconds": sounds / V.S, "again": bool(AGAIN.search(one["id"])), "first": first, "wrong": wrong}
 
 
 def unheard(told):
@@ -140,6 +141,7 @@ def main():
     print(f"all: {sum(not one['wrong'] for _, one in found)} of {len(found) + left}, virtual 0; in it {left} that nobody heard at all, as they failed or found no moment")
     out = collections.Counter(one["kind"] for _, one in all_ if one["kind"] not in KINDS)
     print("no case here: " + (", ".join(f"{kind} {count}" for kind, count in out.most_common()) or "none"))
+    print(f"asked for again, whole, as the voice had found no moment, and heard then: {sum(one['again'] for _, one in all_)}")
     print(f"answers of which one part was heard and another never came, though nobody ended it: {sum(some and any(map(left_out, hows)) for hows, some in lost)}")
     print("asked for and never heard: " + (", ".join(f"{status}, {why} {count}" for (status, why), count in silent.most_common()) or "none"))
     print("\nthe wrong ones:")
