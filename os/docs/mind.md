@@ -835,9 +835,6 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
   before another look: in the first hundred questions (26 Dec) 11 answers
   asked for leave with the answer still missing, and 2 looked again. It is told what it said to them after each
   look before: not knowing that, it told them half an answer nine times over for one question.
-  When pages came, the found turn's ask ends with a brevity instruction (`search::BRIEF`), after the pages and this
-  guidance: only what answers the question, in one or two short sentences, still saying from when and that the answer
-  isn't there. Told it mid-ask only, the lamp read 43 words, 17 s, for tomorrow's weather (Jade, 29 Dec).
 - **About here** (0.302): while a person has set an area in the app (`setup/place`), the function has
   `here`. The model sets it for a question about where the lamp stands, and is told only that an area is
   set, not which. `pai-mind` puts its name and the country before the words it searches, and the turn that tells what
