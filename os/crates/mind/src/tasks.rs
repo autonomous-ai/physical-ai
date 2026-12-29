@@ -467,6 +467,24 @@ fn a_choice_of_agents_is_not_a_choice_of_computers() {
     }
 }
 
+#[cfg(test)]
+#[test]
+fn work_given_to_do_is_the_agents_not_a_look_up() {
+    // The test lamp's row of 29 Dec (#13102): all three jobs it was given went to web_search, none to the
+    // agent, as nothing said where a look-up ends and work begins. The agent's function says it now.
+    for places in [&[][..], &["Studio".to_owned()][..]] {
+        let tools = tools(places);
+        let start = tools
+            .iter()
+            .find(|tool| tool["function"]["name"] == START_TASK);
+        let told = start.unwrap()["function"]["description"].as_str().unwrap();
+        assert!(
+            told.contains("A subject they want researched or looked into for them, or something found out and written up, is work for this and not for web_search, even when the web or you could answer part of it now; web_search is for a question answered now in a sentence or two, and a fact of how things stand now (weather, news, a score, opening hours, a price) stays web_search however it is asked."),
+            "{told}"
+        );
+    }
+}
+
 /// The task functions the model is offered, with the voice's names and wire. `places` are those of the
 /// person's computers that work can go to ([`on`]).
 pub fn tools(places: &[String]) -> Vec<Value> {
@@ -474,6 +492,8 @@ pub fn tools(places: &[String]) -> Vec<Value> {
         [] => "",
         _ => "finding a file or opening a page on their computer, ",
     };
+    // Only here, where the agent can take the work: web_search is offered without it too (begun.rs).
+    let search = crate::search::NAME;
     vec![
         function(
             MAKE_SKILL,
@@ -488,7 +508,7 @@ pub fn tools(places: &[String]) -> Vec<Value> {
         function(
             START_TASK,
             &format!(
-                "Start long work the person asks for ({there}writing or changing code, research, making a file or an app): the lamp's agent does it, and they are told when it is done. You yourself have none of their files or programs. Unsure: ask first. Say what its answer says."
+                "Start long work the person asks for ({there}writing or changing code, research, making a file or an app): the lamp's agent does it, and they are told when it is done. A subject they want researched or looked into for them, or something found out and written up, is work for this and not for {search}, even when the web or you could answer part of it now; {search} is for a question answered now in a sentence or two, and a fact of how things stand now (weather, news, a score, opening hours, a price) stays {search} however it is asked. You yourself have none of their files or programs. Unsure: ask first. Say what its answer says."
             ),
             json!({"type": "object", "properties": {
             "task": {"type": "string", "description": "the work, whole, in their words"},
