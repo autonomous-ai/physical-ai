@@ -6,33 +6,27 @@ permissions:
   contents: read
   actions: read
 jobs:
-  plays:
-    name: ${{ matrix.scene }}
+  look:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        scene: [a, b, c, d]
+    timeout-minutes: 15
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - run: |
-          gh run download 52503944141 -R "$GITHUB_REPOSITORY" -n brain-v3-virtual-lamp -D "$RUNNER_TEMP"
-          mkdir -p os/target/release && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
-          mkdir -m 700 -p "$HOME/.p"
-          if ldd os/target/release/pai-* 2>/dev/null | grep -q "not found"; then
-            sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
-          fi
-          for n in 1 2 3; do
-            timeout -k 20 500 python3 -B -I os/tools/brain-v3-acceptance/run-scene.py night-rest --root "$HOME/.p" --no-build > out.txt 2>&1
-            e=$?; d=$(ls -dt $HOME/.p/rs-* | head -1)
-            echo "PLAY ${{ matrix.scene }} $n exit $e"
-            grep -aE "^FAIL|case-idle|rests|rings-asleep" "$d/check.log" | cut -c1-240 | sed "s/^/PLAY   /" | sort -u
-            [ $e -ne 0 ] && tail -4 out.txt | cut -c1-240 | sed "s/^/MORE out /"
-          done
-          true
+          for n in 1 2 3 4 5 6 7; do (gh run download 52491844742 -R "$GITHUB_REPOSITORY" -n brain-v3-scenes-$n -D "$RUNNER_TEMP/s$n" >/dev/null 2>&1) & done; wait
+          cd "$RUNNER_TEMP"; for t in $(find . -name "*.tgz" -o -name "*.tar.gz" -o -name "*.zst"); do tar -xf $t -C $(dirname $t); done
+          find . -path "*night-rest*" | head -20 | sed 's/^/LOOK file /'; grep -rl "go to sleep" --include="thought.asked.jsonl*" . | head -5 | sed 's/^/LOOK asked /'
+          cat > look.py <<'P'
+          import json, sys, pathlib, gzip
+          for f in pathlib.Path(".").rglob("thought.asked.jsonl*"):
+              if "night-rest" not in str(f): continue
+              rows = [json.loads(l) for l in (gzip.open if f.suffix == ".gz" else open)(f, "rt") if l.strip()]
+              print("LOOK", f, len(rows), "asks; keys", sorted(rows[0]))
+              for r in rows:
+                  said = (r.get("body") or r).get("messages") or []
+                  c = said[-1].get("content") if said else ""
+                  t = c if isinstance(c, str) else " ".join(p.get("text", "") for p in c)
+                  print("LOOK", round((r.get("scene_us") or r.get("at_us") or 0) / 1e6, 1), said[-1].get("role") if said else None, len(said), "| anywhere" if "othing new since" in json.dumps(r) else "|", " / ".join(l.strip()[:70] for l in t.splitlines() if l.strip())[:420])
+          P
+          python3 -I look.py | head -60
         shell: bash {0}
