@@ -137,6 +137,7 @@ def count(rows):
             seen = body.get("seen_at_us")
             steps.append((body["at_us"] / 1000 + ahead, seen / 1000 + ahead if seen else None, body.get("cause")))
     steps.sort(key=lambda one: one[0])
+    moved = [*busy, *((at, float("inf")) for at in moves.values())]
     times, began, out = [at for at, _ in poses], [at for at, *_ in steps], []
     for (sent, new, named), after in zip(looks, [*(at for at, *_ in looks[1:]), float("inf")]):
         if after - sent < 500:
@@ -157,7 +158,7 @@ def count(rows):
         whole = steps[bisect.bisect_left(began, named - BEHIND):] if new and named is not None and named <= sent else its
         after_it = next((one for one in whole if one[0] < min(sent + SOON, after)), None)
         by = (after_it[2] or "not said", after_it[1] is not None and after_it[1] >= arrived) if after_it else None
-        out.append((arrived - sent, first, its[saw[0]][0] - sent if saw else None, saw[0] if saw else len(its), new, early, by, left, too_early(sent, way), which_end(sent, way, [*busy, *((at, float("inf")) for at in moves.values())], away)))
+        out.append((arrived - sent, first, its[saw[0]][0] - sent if saw else None, saw[0] if saw else len(its), new, early, by, left, too_early(sent, way), which_end(sent, way, [one for one in moved if one[1] >= sent and one[0] <= way[-1][0]], away[bisect.bisect_left(away, sent):bisect.bisect_right(away, way[-1][0])])))
     return out
 
 
