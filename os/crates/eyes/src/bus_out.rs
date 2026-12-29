@@ -113,7 +113,7 @@ pub struct Ids {
     /// memory only, and gone with the camera.
     prints: VecDeque<Here>,
     /// The newest prints read, each with the id its face had and the time of its look.
-    read: VecDeque<(u32, u64, Vec<f32>)>,
+    read: VecDeque<FaceRead>,
     /// Each id whose print is that of a face that was here before under
     /// another, with that one's id, while the new one is kept.
     again: Vec<(u32, u32)>,
@@ -121,6 +121,16 @@ pub struct Ids {
     /// last asked for ([`Ids::gone`]).
     compared: Vec<Compared>,
     gone: Vec<Compared>,
+}
+
+/// A line may have been attributed to the box before the prints revealed
+/// a change of sitter. Keep both ids on that reading alone.
+#[derive(Debug)]
+struct FaceRead {
+    at_look: u32,
+    tracked: u32,
+    at_us: u64,
+    print: Vec<f32>,
 }
 
 /// What came of comparing one near face with those who were here before, told once it is gone. For the journal alone: of 54 large faces
@@ -372,7 +382,7 @@ impl Ids {
 
     /// Place alone linked this box over a missing look. Do two different
     /// pictures since then agree on a print plainly unlike the one before?
-    /// The reads are already kept for `print_of`; move them with their face.
+    /// Update the track, keeping the id each picture had for `print_of`.
     fn replacement(&mut self, at: usize) -> Option<Here> {
         let old = &self.prints[at];
         let missing = old.missing_us?;
@@ -380,21 +390,21 @@ impl Ids {
             .read
             .iter()
             .rev()
-            .filter(|(id, t, _)| *id == old.id && *t > missing);
-        let (_, now, current) = reads.next()?;
-        let (_, first, before) = reads.find(|(_, t, _)| t < now)?;
-        if who::likeness(before, current) < who::SAME_PERSON {
+            .filter(|read| read.tracked == old.id && read.at_us > missing);
+        let current = reads.next()?;
+        let before = reads.find(|read| read.at_us < current.at_us)?;
+        if who::likeness(&before.print, &current.print) < who::SAME_PERSON {
             return None;
         }
-        let print: Vec<_> = one_long(before)
+        let print: Vec<_> = one_long(&before.print)
             .into_iter()
-            .zip(one_long(current))
+            .zip(one_long(&current.print))
             .map(|(a, b)| a + b)
             .collect();
         if who::likeness(&one_long(&old.print), &one_long(&print)) >= who::HOLD_LIKENESS {
             return None;
         }
-        let (old, first) = (old.id, *first);
+        let (old, first) = (old.id, before.at_us);
         let index = self.index_of(old)?;
         let tracked = self.seen.iter_mut().find(|(id, ..)| *id == old)?;
         self.next += 1;
@@ -402,9 +412,9 @@ impl Ids {
         tracked.0 = id;
         self.last[index] = id;
         let mut moved = 0;
-        for (read, t, _) in &mut self.read {
-            if *read == old && *t >= first {
-                *read = id;
+        for read in &mut self.read {
+            if read.tracked == old && read.at_us >= first {
+                read.tracked = id;
                 moved += 1;
             }
         }
@@ -433,7 +443,12 @@ impl Ids {
         if self.read.len() >= who::PRINTED_IDS_KEPT {
             self.read.pop_front();
         }
-        self.read.push_back((id, self.looked_us, print.to_vec()));
+        self.read.push_back(FaceRead {
+            at_look: id,
+            tracked: id,
+            at_us: self.looked_us,
+            print: print.to_vec(),
+        });
         self.compared_of(id).prints += 1;
         let mut here = match self.prints.iter().position(|here| here.id == id) {
             None => Here {
@@ -584,9 +599,9 @@ impl Ids {
         let every_us = who::RECOGNISE_EVERY.as_micros() as u64;
         let began_us = self.mouths.as_ref()?.voice_began()?;
         let due = |id: &u32| {
-            let read = self.read.iter().rfind(|(read, ..)| read == id);
-            read.is_none_or(|(_, read_us, _)| {
-                *read_us < began_us || self.looked_us.saturating_sub(*read_us) >= every_us
+            let read = self.read.iter().rfind(|read| read.tracked == *id);
+            read.is_none_or(|read| {
+                read.at_us < began_us || self.looked_us.saturating_sub(read.at_us) >= every_us
             })
         };
         (self.last.iter().zip(heights))
@@ -598,8 +613,11 @@ impl Ids {
     pub fn print_of(&self, said: &who::SaidBy) -> Option<Vec<f32>> {
         let id: u32 = said.face.strip_prefix('f')?.parse().ok()?;
         let mut during = (self.read.iter())
-            .filter(|(read, at_us, _)| *read == id && (said.from_us..=said.to_us).contains(at_us))
-            .map(|(_, _, print)| print);
+            .filter(|read| {
+                (read.at_look == id || read.tracked == id)
+                    && (said.from_us..=said.to_us).contains(&read.at_us)
+            })
+            .map(|read| &read.print);
         let first = during.next()?;
         during
             .all(|print| who::likeness(first, print) >= who::SAME_PERSON)
@@ -1943,7 +1961,33 @@ mod tests {
             to_us: 4,
         };
         assert_eq!(ids.print_of(&said("f2")), Some(sitter(2)));
-        assert_eq!(ids.print_of(&said("f1")), None);
+        // The line may still carry the id published before the split.
+        assert_eq!(ids.print_of(&said("f1")), Some(sitter(2)));
+        // A line across the change under that id contains two people.
+        assert_eq!(
+            ids.print_of(&who::SaidBy {
+                from_us: 1,
+                ..said("f1")
+            }),
+            None
+        );
+        assert_eq!(
+            ids.print_of(&who::SaidBy {
+                from_us: 0,
+                to_us: 1,
+                ..said("f1")
+            }),
+            Some(sitter(1))
+        );
+        assert_eq!(
+            ids.print_of(&who::SaidBy {
+                from_us: 0,
+                to_us: 1,
+                ..said("f2")
+            }),
+            None
+        );
+        assert_eq!(ids.read.len(), 4);
         ids.of(&[], 6);
         for t in [7, 8] {
             ids.of(&[SEAT], t);
@@ -1952,6 +1996,11 @@ mod tests {
         assert_eq!(ids.of(&[SEAT], 9), [3]);
         assert_eq!(ids.tells_again(), [(3, 1)]);
         assert_eq!(ids.tells_unlike(), [(3, vec![2])]);
+        assert_eq!(ids.print_of(&said("f1")), Some(sitter(2)));
+        assert_eq!(ids.print_of(&said("f3")), None);
+        ids.forget_prints();
+        assert_eq!(ids.print_of(&said("f1")), None);
+        assert_eq!(ids.print_of(&said("f2")), None);
     }
 
     #[test]
