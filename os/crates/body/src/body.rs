@@ -8659,6 +8659,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut kept_stops: [Option<KeptStop>; 2] = [None; 2];
     let mut seat_retreats: std::collections::VecDeque<Duration> = std::collections::VecDeque::new();
     let mut unlifted_said: Option<&'static str> = None;
+    // A stand has begun since that one: only this one can show that the joint lifts again. The failed one's arm
+    // sinks as it is let go, and that is no lifting.
+    let mut tries_again = false;
     let mut strained_by: Option<(&'static str, u16)> = None;
     let mut seated: Option<(&'static str, &'static str)> = None;
     // #7281, under `StrainGuard::cools`: the joint (servo order) of a seat
@@ -10083,6 +10086,19 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 lift_from = report
                     .last
                     .map(|last| ARM.map(|joint| last[joint.index()].position));
+                tries_again = true;
+            }
+            // Said for as long as it is so (contract 0.321): the joint that did not lift has, by the same measure.
+            if tries_again
+                && stand > 0.0
+                && let Some(from) = lift_from
+                && let Some(last) = report.last
+                && ARM.into_iter().zip(from).any(|(joint, from)| {
+                    unlifted_said == Some(joint.name())
+                        && last[joint.index()].position.abs_diff(from) > Standing::UNLIFTED_SLACK
+                })
+            {
+                unlifted_said = None;
             }
             if stand > 0.05 {
                 report.stood = true;
@@ -13932,6 +13948,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     });
                 if unlifted && stand > 0.0 {
                     release_due = true;
+                    tries_again = false;
                 }
                 // #4390, #4501: an unlifted stand is said once; a hot or
                 // strained sit-down counts toward the seat, and the second
