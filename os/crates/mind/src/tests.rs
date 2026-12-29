@@ -2248,6 +2248,9 @@ fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
     // it up (the PM's 19:31 on #12464: "I don't have a live weather source").
     assert!(speaking.contains("You: \"Can't tell from my desk. Is it raining?\""));
     assert!(!speaking.contains("have to look it up"));
+    // "Tell me about pandas." "I don't know that one. Is it the bears?" Its character is new to the world, and nothing told it that
+    // it may know a thing: 3 of 16 were told nothing, and 10 that it had only heard of it (a lamp, 29 Dec, #13122).
+    assert!(speaking.contains("asked about a thing you tell them what it is or how it works"));
     // Asked to do something, it does it, not only says it (#12464, 23 Dec: "do a happy wiggle" and
     // "show me how you look when you're curious" were answered in words and no move was asked).
     assert!(speaking.contains("asks you to do something one of your functions does, you call it"));
