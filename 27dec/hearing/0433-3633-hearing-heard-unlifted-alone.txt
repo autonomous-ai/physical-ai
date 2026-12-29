@@ -1,0 +1,7 @@
+| lines, each once, with words | lines | no window | nobody's today | nobody's by both | nobody's by `heard` alone |
+|---|---:|---:|---:|---:|---:|
+| nobody there, 01:26 to 02:03 | 157 | 0 | 91 | **155** | 157 of 157 |
+| nobody there, 04:10 to 04:48 | 754 | 0 | 108 | **723** | 754 of 754 |
+
+nobody there, 01:26 to 02:03: 155 of 157, HELD
+nobody there, 04:10 to 04:48: 723 of 754, HELD

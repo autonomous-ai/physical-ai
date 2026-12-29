@@ -1,0 +1,18 @@
+| lines, each once, with words | lines | no window | nobody's today | nobody's by both | nobody's by `heard` alone |
+|---|---:|---:|---:|---:|---:|
+| said, hear2 | 13 | 0 | 0 | **0** | 3 of 13 |
+| said, hear2 | 32 | 0 | 0 | **0** | 0 of 32 |
+| said, hear2 | 9 | 0 | 0 | **1** | 1 of 9 |
+| said, hear2 | 76 | 0 | 0 | **0** | 0 of 76 |
+| said, hear2 | 39 | 0 | 0 | **0** | 0 of 39 |
+| said, hear2 | 44 | 0 | 0 | **0** | 1 of 44 |
+| said, hear2 | 33 | 0 | 0 | **0** | 0 of 33 |
+| said, hear2 | 46 | 0 | 0 | **0** | 0 of 46 |
+| said, hear2 | 20 | 0 | 0 | **0** | 0 of 20 |
+| said, hear2 | 24 | 0 | 0 | **0** | 0 of 24 |
+| **said, all lists** | 336 | 0 | 0 | **1** | 5 of 336 |
+| … of them at 8 dB and less | 21 | 0 | 0 | **0** | 3 of 21 |
+| … of them a call | 166 | 0 | 0 | **1** | 4 of 166 |
+
+said: 1 lost that today keeps, of 336, 1 of them a call, MISSED
+lost: 22:15:51, sure 93, heard 0.06, 300 ms, None dB, 2 words, a call

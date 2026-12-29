@@ -1,0 +1,15 @@
+| lines, each once, with words | lines | no window | nobody's today | nobody's by both | nobody's by `heard` alone |
+|---|---:|---:|---:|---:|---:|
+| by day, 08:02 to 14:53: called, "lamp" written | 6 | 0 | 0 | **0** | 0 of 6 |
+| … settled as the lamp's else | 48 | 0 | 3 | **11** | 17 of 48 |
+| … five words and more | 630 | 0 | 33 | **82** | 232 of 630 |
+| … of them from afar | 180 | 0 | 28 | **66** | 142 of 180 |
+| by day, 15:22 to 17:49: called, "lamp" written | 15 | 0 | 0 | **0** | 0 of 15 |
+| … settled as the lamp's else | 31 | 0 | 0 | **1** | 4 of 31 |
+| … five words and more | 354 | 0 | 26 | **47** | 119 of 354 |
+| … of them from afar | 61 | 0 | 17 | **28** | 54 of 61 |
+
+by day, 08:02 to 14:53, from afar: 66 of 180, HELD
+by day, 08:02 to 14:53, calls with "lamp" written: 0 of 7 lost, HELD
+by day, 15:22 to 17:49, from afar: 28 of 61, HELD
+by day, 15:22 to 17:49, calls with "lamp" written: 0 of 15 lost, HELD
