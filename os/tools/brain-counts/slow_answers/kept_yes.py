@@ -12,6 +12,10 @@ says that others follow, the line would be over that much sooner ("won": from th
 Whether it's the right place: later the mind may say which words were the asker's (`theirs`, of the better reader's words). As many words as the line had at the yes, give or take
 two: the same place. More: the asker had gone on, and the yes would have cut them short. Fewer: somebody had spoken before them.
 
+**What was known is let go** (Builder 4 on #13122, 8184469281): "others follow" is said once, and at the same words the mind then says "no, in the middle" again and again. How
+many such noes a line had behind it with no word more, and how long it still lay open from the first of them. Set before the first run: worth keeping it where that is so in half
+or more of the lines that lay open over 1 s after it was known.
+
 Set before the first run: worth building where the yes is there in half of the lines that lay open over 1 s after the mind knew; and safe where at most 1 in 10 would be cut short,
 ten at least with `theirs` told, else it says "too few", and the lines are read one by one."""
 import argparse, collections, sys
@@ -29,7 +33,7 @@ def lay_out(told):
         return []
     clock = clocks[len(clocks) // 2]
     wall = lambda us: (us + clock) / 1000
-    lines = collections.defaultdict(lambda: {"words": {}, "yes": [], "follow": None, "theirs": None, "end": None, "open": None})
+    lines = collections.defaultdict(lambda: {"words": {}, "said": {}, "answers": [], "yes": [], "follow": None, "theirs": None, "end": None, "open": None})
     for at, topic, body in told:
         if topic not in ("hearing/line", "call/pause", "call/verdict") or not body.get("line"):
             continue
@@ -37,6 +41,7 @@ def lay_out(told):
         if topic == "call/verdict":
             line["open"] = body["called"]["open"] if body.get("settled") else line["open"]
         elif topic == "call/pause":
+            line["answers"].append((at, body["until_us"], body["finished"], bool(body.get("others_follow")), bool(body.get("theirs"))))
             if body["finished"] == "yes" and not body.get("theirs"):
                 line["yes"].append((body["until_us"], at))
             if body.get("others_follow") and line["follow"] is None:
@@ -48,6 +53,7 @@ def lay_out(told):
                 line["end"] = wall(body["start_us"]) + body["sound"]["for_ms"]
         elif body.get("until_us") and not body.get("since_name"):
             line["words"][body["until_us"]] = len((body.get("words") or "").split())
+            line["said"][body["until_us"]] = " ".join((body.get("words") or "").lower().split())
     out = []
     for name, line in lines.items():
         if not line["open"] or not line["follow"] or line["end"] is None:
@@ -57,7 +63,14 @@ def lay_out(told):
         words = yes and line["words"].get(yes[0])
         said = line["theirs"] and line["theirs"][1]
         place = None if not (words and said) else "the same place" if abs(said - words) <= SAME else "cut short" if said > words else "others before them"
-        out.append({"line": name, "at": wall(yes[0] if yes else pause_us), "yes": bool(yes), "between": yes and (pause_us - yes[0]) / 1000, "won": line["end"] - knew, "words": words, "theirs": said, "place": place})
+        # The words of which others were last said to follow; a no to just these is one that has let go of it.
+        of, noes = None, []
+        for at, until_us, finished, others, cut in line["answers"]:
+            if others:
+                of = line["said"].get(until_us)
+            elif finished == "no" and not cut and of and line["said"].get(until_us) == of:
+                noes.append(at)
+        out.append({"noes": len(noes), "after_no": line["end"] - noes[0] if noes else None, "line": name, "at": wall(yes[0] if yes else pause_us), "yes": bool(yes), "between": yes and (pause_us - yes[0]) / 1000, "won": line["end"] - knew, "words": words, "theirs": said, "place": place})
     return sorted(out, key=lambda one: one["at"])
 
 
@@ -71,9 +84,12 @@ def tell(some):
     for name, these in (("with an earlier yes", had), ("without one", [one for one in open_ if not one["yes"]])):
         out.append(f"| {name} | {len(these)} | {s(slow.middle([one['won'] for one in these]))} | {s(sum(one['won'] for one in these))} |")
     of = sum(placed.values())
+    let_go = [one for one in open_ if one["noes"]]
+    out += ["", f"let go of again, a plain no to the same words behind it: {len(let_go)} of {len(open_)} open over 1 s, {sum(one['noes'] for one in let_go)} noes; open from the first of them: the middle {s(slow.middle([one['after_no'] for one in let_go]))} s, "
+            f"all together {s(sum(one['after_no'] for one in let_go))} s"]
     out += ["", f"was it the right place, of {of} with `theirs` told: " + ", ".join(f"{name} {placed[name]}" for name in ("the same place", "cut short", "others before them")) + ("" if of >= ENOUGH else f" (too few, {ENOUGH} wanted)"), ""]
     for one in some:
-        out.append(f"  {slow.clock(one['at'])}  open {s(one['won'])} after it was known; {'yes ' + s(one['between']) + ' s before that pause' if one['yes'] else 'no yes before'}; words at the yes {one['words'] or '-'}, theirs {one['theirs'] or '-'}{', ' + one['place'] if one['place'] else ''}   {one['line'][-14:]}")
+        out.append(f"  {slow.clock(one['at'])}  open {s(one['won'])} after it was known; {'yes ' + s(one['between']) + ' s before that pause' if one['yes'] else 'no yes before'}; words at the yes {one['words'] or '-'}, theirs {one['theirs'] or '-'}{', ' + one['place'] if one['place'] else ''}; noes behind it {one['noes']}{', open ' + s(one['after_no']) + ' from the first' if one['noes'] else ''}   {one['line'][-14:]}")
     return "\n".join(out)
 
 
@@ -104,6 +120,13 @@ def test():
     assert [(one["yes"], round(one["won"]), one["place"]) for one in some] == [(True, 15_700, "the same place"), (False, 15_700, None), (True, 15_700, "cut short")], some
     assert round(some[0]["between"]) == 1_830 and "with an earlier yes: 2" in tell(some)
     assert tell([]).startswith("0 lines")
+    # The same words, two noes behind it, and one to new words, which is none of them.
+    no = lambda at, until: row(at, "call/pause", line="a", until_us=until * 1000, finished="no", at_us=at * 1000)
+    more = [no(6_600, 3_550), row(7_000, "hearing/line", line="a", final=False, start_us=0, words="A b c d e f g h i  j", until_us=6_900_000), no(8_000, 6_900),
+            row(9_000, "hearing/line", line="a", final=False, start_us=0, words="a b c d e f g h i j k", until_us=8_900_000), no(9_500, 8_900)]
+    one, = lay_out(line("a", 0) + more)
+    assert (one["noes"], round(one["after_no"])) == (2, 13_700), one
+    assert "1 of 1 open over 1 s, 2 noes" in tell([one]), tell([one])
     print("ok")
 
 
