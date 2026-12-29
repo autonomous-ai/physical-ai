@@ -31,6 +31,21 @@ def silence(part, after):
     return after["start_us"] - part["end_us"] - max(0, after["from"] - part["to"]) * V.S // 24_000
 
 
+def gave_way(part, after, others, words_end):
+    """Whether something else of the lamp's own sounded in that gap: a timer or a reminder that was due takes the pause between two sentences (`desk.rs`, `between_sentences`), and then the
+    answer goes on. It was never silent for a second, so nobody heard a silence. In the middle of a sentence it's no such thing."""
+    if not words_end:
+        return False
+    at, between = part["end_us"], False
+    for start, end in others:
+        if end <= at or start >= after["start_us"]:
+            continue
+        if start - at >= BETWEEN:
+            return False
+        at, between = max(at, end), True
+    return between and after["start_us"] - at < BETWEEN
+
+
 AGAIN = re.compile(r"-p\d+-s\d+$")          # as `pai-mind` names an answer that it asks for again, whole (`aloud.rs`)
 KINDS = ("a short answer", "a long story", "you talk over it")
 # Why it was silent in the middle, by what was so as that silence began and not by what came anywhere in the answer (Rebrand on #13165, 30 December, 0:58). That a line was there is no
@@ -90,6 +105,10 @@ def cases(told):
             # An answer for which the voice found no moment is asked for again, whole and under another id: whoever asked has waited since the first time.
             cause = body.get("cause") or body["id"]
             asked_us[cause] = min(asked_us.get(cause, body["at_us"]), body["at_us"] - body["took_ms"] * 1000)
+    sounded = collections.defaultdict(list)
+    for one in says:
+        for parts in one["asks"]:
+            sounded[id(one)] += [(part["start_us"], part["end_us"]) for part in parts]
     lost = unheard(told)
     for one in says:
         if one["kind"] != "an answer":
@@ -100,6 +119,11 @@ def cases(told):
         stopped = any(line in stops for line in into) or (one["act"] or {}).get("why") in ("stopped", "touched")
         whole = one["ended"] in (None, "whole") and not (one["act"] and one["act"]["status"] != "done")
         holes = [(part, after) for parts in one["asks"] for part, after in zip(parts, parts[1:]) if silence(part, after) >= LATE]
+        # Whole sentences alone: `reason` says where in the words the gap lies.
+        ends = {to for part, _ in holes for to, words in pieces[part["of"]] if to == part["to"] and words.rstrip().endswith(SENTENCE_ENDS)}
+        others = sorted(span for other in says if other is not one for span in sounded[id(other)]) if holes else []
+        way = [(part, after) for part, after in holes if gave_way(part, after, others, part["to"] in ends)]
+        holes = [hole for hole in holes if hole not in way]
         asks = sorted((parts for parts in one["asks"] if parts), key=lambda parts: parts[0]["start_us"])
         between = any(after[0]["start_us"] - max(part["end_us"] for part in before) >= BETWEEN for before, after in zip(asks, asks[1:]))
         first = round((began_us[one["id"]] - asked_us.get(one.get("cause") or one["id"], began_us[one["id"]])) / 1000) if one["id"] in began_us else None
@@ -125,7 +149,8 @@ def cases(told):
             wrong += sorted({reason(part, after, one["answers"], began, until, words_of, pieces) for part, after in holes})
             if between:
                 wrong.append("a silence between two parts")
-        yield {"clock": one["clock"], "kind": "somebody stopped it" if stopped else kind if told_end else "its end isn't in the record", "seconds": sounds / V.S, "again": bool(AGAIN.search(one["id"])), "first": first, "wrong": wrong}
+        yield {"clock": one["clock"], "kind": "somebody stopped it" if stopped else kind if told_end else "its end isn't in the record", "seconds": sounds / V.S, "again": bool(AGAIN.search(one["id"])), "first": first, "wrong": wrong, "gave_way": len(way),
+               "quiet": [silence(part, after) / V.S for part, after in holes]}
 
 
 def unheard(told):
@@ -182,13 +207,15 @@ def main():
     print(f"all: {sum(not one['wrong'] for _, one in found)} of {len(found) + left}, virtual 0; in it {left} that nobody heard at all, as they failed or found no moment")
     out = collections.Counter(one["kind"] for _, one in all_ if one["kind"] not in KINDS)
     print("no case here: " + (", ".join(f"{kind} {count}" for kind, count in out.most_common()) or "none"))
+    print(f"stood back between two sentences for a timer or a reminder of its own, no silence: {sum(one['gave_way'] for _, one in found)} times in {sum(bool(one['gave_way']) for _, one in found)} answers")
     print(f"asked for again, whole, as the voice had found no moment, and heard then: {sum(one['again'] for _, one in all_)}")
     print(f"answers of which one part was heard and another never came, though nobody ended it: {sum(some and any(map(left_out, hows)) for hows, some in lost)}")
     print("asked for and never heard: " + (", ".join(f"{status}, {why} {count}" for (status, why), count in silent.most_common()) or "none"))
     print("\nthe wrong ones:")
     for run, one in found:
         if one["wrong"]:
-            print(f"  {os.path.basename(run.rstrip('/'))[:28]}  {one['clock']}  {one['kind']}, {one['seconds']:.1f} s, first sound {one['first']} ms: {', '.join(one['wrong'])}")
+            print(f"  {os.path.basename(run.rstrip('/'))[:28]}  {one['clock']}  {one['kind']}, {one['seconds']:.1f} s, first sound {one['first']} ms: {', '.join(one['wrong'])}"
+                  + (f"  (silent {', '.join(f'{quiet:.2f}' for quiet in sorted(one['quiet'], reverse=True)[:4])} s)" if any(what.startswith("silent") for what in one["wrong"]) else ""))
 
 
 if __name__ == "__main__":

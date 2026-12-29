@@ -99,6 +99,24 @@ class ByKind(unittest.TestCase):
         self.assertEqual(why(part(1_380_000, 1_400_000, 33_120, 33_600), soon, {"n": 1_500_000}), K.WHERE[True])
         self.assertEqual(why(part(1_380_000, 1_400_000, 33_120, 33_600), soon, {"n": 1_410_000}), K.NOISE)
 
+    def test_it_stands_back_for_a_reminder_of_its_own(self):
+        """Behind "Let me look." 3 s without this answer, and in them something else of the lamp's own is said."""
+        def case(words, *own):
+            def build(day):
+                day.tell(9.9, "voice/saying", of="d-a-s1", at=0, words=words, to=2400, **{"from": 0})
+                for n, (since, to) in enumerate(own):
+                    day.lamp(f"timer{n}", since, to, "secret reminder.")
+                return {"hole": 3.0}
+            return build
+        self.assertEqual(self.one(case("Let me look. "))[1], [K.WHERE[True]])
+        self.assertEqual(self.one(case("Let me look. ", (10.5, 12.7)))[1], [])
+        self.assertEqual(self.one(case("Let me look. ", (10.5, 11.3), (11.8, 12.7)))[1], [])
+        # A second of nothing before it, or behind it, was heard as one.
+        self.assertEqual(self.one(case("Let me look. ", (11.4, 12.7)))[1], [K.WHERE[True]])
+        self.assertEqual(self.one(case("Let me look. ", (10.5, 11.9)))[1], [K.WHERE[True]])
+        # It never breaks into a sentence.
+        self.assertEqual(self.one(case("Let me check the ", (10.5, 12.7)))[1], [K.WHERE[False]])
+
     def test_what_somebody_stopped_is_no_case(self):
         def stop(day):
             day.somebody("stop", 11, 11.5, lamp=False)
