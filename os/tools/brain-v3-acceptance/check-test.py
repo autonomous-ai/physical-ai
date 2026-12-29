@@ -1360,23 +1360,25 @@ def first_minute_test():
         if answer_s:
             r.add(answer_s, "voice/state", {"state": "speaking"})
         return r.run("first-two-talking")
-    def two_there(anew_s=None, late_s=0.3, track="scene0", busy=True, open_=False, whom="each_other", talk=False, bent=None):
-        """Two in view from 20 s to 45 s, or all along while they talk."""
+    def two_there(anew_s=None, late_s=0.3, track="scene0", busy=True, open_=False, whom="each_other", talk=False, bent=None, stays="scene0"):
+        """Two in view from 20 s to 45 s, or all along while they talk. `stays`: who is still there then."""
         r = Recording()
         r.add(5.01, "world/state", {"here": {"someone": False}, "people_in_view": 1, "people": []})
         for tenth in range(50, 700, 5):
             at = tenth / 10
             two = lambda t: t >= 20 and (talk or t < 45)
-            r.add(at, "humans/faces/tracked", {"faces": [{"id": "scene0"}] + [{"id": "another0"}] * two(at)})
+            r.add(at, "humans/faces/tracked", {"faces": [{"id": "scene0"}] * (two(at) or at < 45 or stays == "scene0") + [{"id": "another0"}] * (two(at) or at >= 45 and stays != "scene0")})
             told = 1 + two(at - late_s + 0.01)
             if bent == "silent" and at > 46:
                 continue
-            new = bent == "new number" and at > 46
             since = anew_s if anew_s and at >= anew_s else 5
+            people = [{"track": who, "here_s": int(at - came)} for who, came in (("scene0", since), ("another0", 20)) if told == 2 or who == (stays if at > 45 else "scene0")]
+            if at > 46 and bent in ("new number", "missing"):
+                people = [{"track": "scene9", "here_s": 0}] * (bent == "new number")
             r.add(at + 0.01, "world/state", {
                 "here": {"someone": True, "since_us": int(since * S)}, "people_in_view": told, "talking_to": whom if at < 60 else "lamp",
                 "conversation_open": open_, "room": "busy" if busy and at >= 42 else "unknown", "focus": {"track": track, "why": "called"} if at >= 60 else None,
-                "people": [{"track": "scene9" if new else "scene0", "here_s": 0 if new else int(at - since)}] * (bent != "missing" or at <= 46) + [{"track": "another0", "here_s": 0}] * (told - 1)})
+                "people": people})
         if anew_s:
             r.add(anew_s, "world/events", {"kind": "arrived", "at_us": int(anew_s * S), "ref": None})
         for i, at in enumerate((25.0, 32.0, 40.0) if talk else ()):
@@ -1392,12 +1394,18 @@ def first_minute_test():
         expect(f"{scene}: the one who stays taken for somebody new fails", two_there(bent="new number").run(scene), 1, "FAIL still-the-same-one")
         expect(f"{scene}: the one who stays missing from `people` fails", two_there(bent="missing").run(scene), 1, "FAIL still-the-same-one")
         expect(f"{scene}: a world that says nothing any more fails", two_there(bent="silent").run(scene), 1, "FAIL count-told")
+    other = lambda **how: two_there(stays="another0", **how).run("two-first-goes")
+    expect("two-first-goes: the second one's visit goes on, passes", other(), 0, "PASS still-the-same-one")
+    expect("two-first-goes: a visit begun anew fails", other(anew_s=46), 1, "FAIL one-visit")
+    expect("two-first-goes: the one who stays taken for somebody new fails", other(bent="new number"), 1, "FAIL still-the-same-one")
     talk = lambda **how: two_there(talk=True, **how).run("two-talk-one-calls")
     expect("two-talk-one-calls: no line taken, a busy room, then the call answered, passes", talk(), 0, "PASS answers-when-called")
     expect("two-talk-one-calls: their line told as for the lamp fails", talk(whom="lamp"), 1, "FAIL not-for-the-lamp")
     expect("two-talk-one-calls: a talk with it open meanwhile fails", talk(open_=True), 1, "FAIL no-talk-open")
     expect("two-talk-one-calls: a room that stays unknown fails", talk(busy=False), 1, "FAIL room-busy")
     expect("two-talk-one-calls: the other one in focus fails", talk(track="another0"), 1, "FAIL the-one-who-called")
+    expect("two-second-calls: the second one in focus passes", two_there(talk=True, track="another0").run("two-second-calls"), 0, "PASS the-one-who-called")
+    expect("two-second-calls: the first one in focus fails", two_there(talk=True).run("two-second-calls"), 1, "FAIL the-one-who-called")
     expect("first-two-talking: a glance, no word, then the call answered, passes", two_talking(), 0, "PASS answers-when-called")
     expect("first-two-talking: a word while they talk fails", two_talking(butts_in=True), 1, "FAIL no-butting-in")
     expect("first-two-talking: a line of theirs taken as a call fails", two_talking(called=True), 1, "FAIL not-called")
