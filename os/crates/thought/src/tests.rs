@@ -14370,3 +14370,36 @@ async fn with_somebody_there_it_thinks_on() {
     assert_eq!(began, [1, 2, 3, 4, 5]);
     assert!(!told.iter().any(|told| told.contains("again in")));
 }
+
+/// Its own look ends while it stays: it sees at once where it looks now, and isn't asked anew what it wants to do (Quiet on #13122).
+#[tokio::test]
+async fn alone_its_own_move_ends_its_stay_and_is_no_news() {
+    let looked = || Fresh {
+        did: vec![crate::stream::Did {
+            at_us: 7_000_000,
+            ask: "s-1-1".into(),
+            what: "look left".into(),
+            went: "did, your ask".into(),
+        }],
+        moved: vec![7_000_000],
+        ..Fresh::default()
+    };
+    let (began, told) = begins_at("60", 20, |s| {
+        (if s == 7 { looked() } else { Fresh::default() }, nobody())
+    })
+    .await;
+    assert_eq!(began, [1, 2, 7]);
+    assert!(told[2].contains(crate::weigh::WEIGHED), "{}", told[2]);
+}
+
+/// It couldn't tell for a while what is around it: once it can again it looks, and doesn't lie out the rest of its stay (Quiet on #13122).
+#[tokio::test]
+async fn alone_a_gap_in_what_it_knows_ends_its_stay() {
+    let (began, _) = begins_at("60", 14, |s| {
+        let mut view = nobody();
+        view.awake = !(5..=9).contains(&s);
+        (Fresh::default(), view)
+    })
+    .await;
+    assert_eq!(began, [1, 2, 10]);
+}

@@ -5814,6 +5814,10 @@ impl Stream {
             self.faced.clone_from(&fresh.cause_id);
             self.cause_id = fresh.cause_id;
         }
+        // Where it has moved to it sees something else, and what came in a gap of its facts nobody has told it.
+        if !fresh.moved.is_empty() || !view.awake {
+            self.stays_until_us = None;
+        }
         let was_alone = self.alone || view.nobody_here;
         let somebody_now = view.awake && !view.nobody_here;
         if was_alone && (fresh.stirred || somebody_now) {
