@@ -1,0 +1,9 @@
+| list | | asked | late | of these with no end | not heard | over after, middle | lines of nobody's a minute |
+|---|---|---:|---:|---:|---:|---:|---:|
+| many | before | 32 | 0 | 0 | 0 | 0.60 s | 12.0 |
+| | | | *-* | | *-* | | |
+| many | after | 32 | 0 | 0 | 0 | 0.44 s | 2.7 |
+| | | | *-* | | *-* | | |
+
+- many: 0 -> 0, at most one more: held
+- *Beside it, by hand:* `soft15` by levels (compare_soft.py), and whether something beeped in one of a pair and not in the other: then no word from that pair.
