@@ -14428,3 +14428,24 @@ async fn alone_the_end_of_its_own_voice_ends_its_stay() {
     assert_eq!(began, [1, 2, 7]);
     assert!(told[2].contains(crate::weigh::WEIGHED), "{}", told[2]);
 }
+
+/// The same under a thought that still runs: it hasn't seen what came of it, so the number it writes then doesn't count (Quiet on #13165).
+#[tokio::test]
+async fn alone_what_ended_under_a_thought_leaves_it_no_stay() {
+    let ended = || Fresh {
+        moved: vec![3_000_000],
+        ..Fresh::default()
+    };
+    let (began, _) = begins_at("60", 20, |s| {
+        (if s == 3 { ended() } else { Fresh::default() }, nobody())
+    })
+    .await;
+    assert_eq!(began, [1, 2, 3]);
+    let (began, _) = begins_at("60", 20, |s| {
+        let mut view = nobody();
+        view.awake = s != 3;
+        (Fresh::default(), view)
+    })
+    .await;
+    assert_eq!(began, [1, 2, 4]);
+}

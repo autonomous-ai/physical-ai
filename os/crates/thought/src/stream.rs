@@ -1893,7 +1893,7 @@ struct Running {
     when: String,
     /// It was asked for its actions first ([`ACTS_FIRST`]); and those that went out so, once they are written.
     acts_first: bool,
-    /// It was asked how long it stays with its thought ([`Stream::on_its_own`]).
+    /// It was asked how long it stays with its thought ([`Stream::on_its_own`]), and nothing has ended under it since that it hasn't seen.
     on_its_own: bool,
     early: Option<Vec<pai_msgs::ActRequest>>,
     /// The lines in it that were said to the lamp, as far as was known when it began.
@@ -5819,6 +5819,10 @@ impl Stream {
         // nobody has told it.
         if !fresh.moved.is_empty() || has_spoken || !view.awake {
             self.stays_until_us = None;
+            // Nor does the thought that still runs know of it: the number it writes doesn't count.
+            if let Some(running) = &mut self.running {
+                running.on_its_own = false;
+            }
         }
         let was_alone = self.alone || view.nobody_here;
         let somebody_now = view.awake && !view.nobody_here;
