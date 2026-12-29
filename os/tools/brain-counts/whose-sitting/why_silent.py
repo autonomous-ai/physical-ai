@@ -80,7 +80,9 @@ def cause(line, tall=TALL):
 
 
 def curable(why, now, before):
-    """Whether asking again until it's answered would have brought the print that lacked: none can say of whom no line is there."""
+    """Whether asking again until it's answered would have brought the print that lacked. None where nobody can say: a near face of which the journal has no line, now or before."""
+    if why == WHY[6]:
+        return None
     lacks = now if why in (WHY[0], WHY[4]) else before if why in (WHY[1], WHY[7]) else None
     if lacks is None:
         return None if why in SELDOM else False
@@ -209,8 +211,14 @@ def test():
     # Reviewer 5's: near for a second, asked as often as could be, two prints and more, and nobody knows.
     for why, now, before, by_it in ((WHY[0], line(prints=0, near=2000), None, True), (WHY[0], line(prints=0, near=1000), None, False), (WHY[4], line(prints=1, near=4000), None, True), (WHY[4], line(prints=1, near=3900), None, False),
                                     (WHY[1], line(), line(prints=0, near=9000), True), (WHY[1], line(), None, None), (WHY[7], line(prints=3), line(prints=1, near=5000), True), (WHY[7], line(prints=3), line(prints=4, near=60_000), False),
-                                    (WHY[3], line(), line(), False), (WHY[8], None, None, False)):
+                                    (WHY[3], line(), line(), False), (WHY[8], None, None, False), (WHY[6], None, None, None)):
         assert curable(why, now, before) is by_it, (why, now, before)
+    # Results' (#13080, 29 Dec): of ten five would be cured, and the journal lacks one near face. It may be the sixth.
+    import contextlib, io  # noqa: E401
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said):
+        show(10, [(WHY[0], line(prints=0), None, True, 0)] * 5 + [(WHY[6], None, None, curable(WHY[6], None, None), 0)] + [(WHY[3], line(), 2, False, 0)] * 4)
+    assert "not known of 1 · bar 6 in 10 of all 10: **can't be told**" in said.getvalue(), said.getvalue()
     show(anew, found)
     print("\ntest: green")
 
