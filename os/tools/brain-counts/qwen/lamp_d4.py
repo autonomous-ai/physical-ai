@@ -8,6 +8,8 @@
 Use one lamp and build per run. Give --kind only for an independently known
 interval. --history-from limits the ten-minute lookback at a build change.
 The interval includes its start and excludes its end. Files can overlap.
+Use --exclude HH:MM HH:MM to count a known subset separately. It remains
+part of the ten-minute history so an old thought does not become new.
 
 One clock/change question per stream step. Keep missing and partial answers
 in the denominator. Follow what_it_sees for freshness. The model's own people
@@ -24,6 +26,7 @@ import re
 
 from what_it_sees import TEN_MIN, alike, bag, field, somebody, with_me
 
+LIMIT_MS = 2_000
 KINDS = ("work", "alone", "picture", "talk", "arrival", "after-talk", "night")
 EMPTY = re.compile(r"\b(no one|nobody|no people|no person|none|empty room)\b", re.I)
 
@@ -78,13 +81,25 @@ def read(rows, start, end, history, counts):
             people = field(text, "the people") or field(text, "people")
             claim = True if somebody(people) else False if EMPTY.search(people) else None
             duration = facts.get("took_ms")
-            replies[key] = (whole, bag(field(text, "thought")), claim, duration, at)
+            replies[key] = (whole, bag(field(text, "thought")), claim, duration, at,
+                            facts.get("first_ms"), facts.get("last_ms"))
     for key, (at, pictures, cause) in sorted(requests.items(), key=lambda x: x[1][0]):
         presence, talking = worlds.get(key, (None, None))
         yield at, pictures, cause, presence, talking, replies.get(key)
 
 
-def measure(rows, start, end, history, kind):
+def late_phase(first, last, took):
+    """Where a late answer crossed the limit, as seen by the stream, not server time."""
+    if not all(type(t) is int for t in (first, last, took)) or not 0 <= first <= last <= took:
+        return "unknown_phase"
+    if first > LIMIT_MS:
+        return "before_first"
+    if last > LIMIT_MS:
+        return "during_text"
+    return "after_last"
+
+
+def measure(rows, start, end, history, kind, exclude=None):
     sums, times = defaultdict(Counter), defaultdict(list)
     past = deque()
     was_open = None
@@ -92,7 +107,7 @@ def measure(rows, start, end, history, kind):
     for at, pictures, cause, presence, talking, reply in read(rows, start, end, history, counts):
         after = was_open is True and talking is False
         was_open = talking
-        whole, words, claim, ms, replied = reply or (False, set(), None, None, None)
+        whole, words, claim, took, replied, first, last = reply or (False, set(), None, None, None, None, None)
         while past and at - past[0][0] > TEN_MIN:
             past.popleft()
         eligible = whole and len(words) >= 2
@@ -101,14 +116,21 @@ def measure(rows, start, end, history, kind):
             past.append((at, words))
         if at < start:
             continue
+        if exclude and exclude[0] <= at < exclude[1]:
+            counts["excluded"] += 1
+            continue
+        ms = took
         if ms is None and replied is not None:
             ms = replied - at
-        valid = whole and isinstance(ms, int) and ms >= 0
-        quick = valid and ms <= 2_000
+        valid = whole and type(ms) is int and ms >= 0
+        quick = valid and ms <= LIMIT_MS
+        phase = late_phase(first, last, took) if valid and not quick else None
         labels = [kind, cause]
         if after:
             labels.append("first after open talk")
-        if pictures is not None:
+        if pictures is None:
+            labels.append("frames unknown")
+        else:
             labels.append("frames 0" if not pictures else "frames 1-2" if pictures <= 2 else "frames 3+")
         if presence is not None:
             labels.append("in view" if presence else "world empty")
@@ -125,6 +147,8 @@ def measure(rows, start, end, history, kind):
             c["both"] += fresh and quick
             c["first_ten_min"] += at - history < TEN_MIN
             c["unknown_clock"] += whole and not valid
+            if phase:
+                c[phase] += 1
             if valid:
                 times[label].append(ms)
             if whole and claim is not None:
@@ -147,6 +171,15 @@ def report(sums, times, audit, kind):
         numbers = [c[k] for k in ("asked", "missing", "incomplete", "whole", "new", "repeated",
                                   "too_short", "in_time", "both")]
         print("", label, *numbers, *pct, f"{c['agrees']}/{c['comparable']}", c["says_empty"], c["says_present"], "", sep=" | ")
+    print("Where the 2 s limit passed, by arrival of text at the lamp. Only whole, timed replies.")
+    print("| window | timed | on time | late | before first text | between first and last | after last | unknown phase |")
+    print("|---|" + "---:|" * 7)
+    for label in [kind] + sorted(k for k in sums if k.startswith("frames ")):
+        c = sums[label]
+        late = len(times[label]) - c["in_time"]
+        phases = [c[k] for k in ("before_first", "during_text", "after_last", "unknown_phase")]
+        assert sum(phases) == late
+        print("", label, len(times[label]), c["in_time"], late, *phases, "", sep=" | ")
     c = sums[kind]
     print("Asks within 10 min of history start", c["first_ten_min"], "whole with missing clock", c["unknown_clock"])
     if kind == "alone":
@@ -214,6 +247,24 @@ def test():
     recent = sample(0, start - 1, "yellow paper boats") + sample(1, start, "paper boats yellow")
     assert measure(recent, start, end, start, "alone")[0]["alone"]["new"] == 1
     assert measure(recent, start, end, start-TEN_MIN, "alone")[0]["alone"]["new"] == 0
+    # At exactly the limit the stamp has arrived. Missing or inconsistent
+    # piece times must not be blamed on the model, even for a late reply.
+    cases = [(2000, 2000, 2000), (2001, 2001, 2100), (2000, 2001, 2100),
+             (500, 2000, 2001), (None, 2001, 2100), (2001, 500, 2100), (0, 3000, 2100)]
+    rows = []
+    for i, (first, last, took) in enumerate(cases):
+        step = sample(i, start + i*5000, "purple oranges", ms=took)
+        step[1]["facts"]["pictures"] = [1] * i
+        step[2]["facts"].update(first_ms=first, last_ms=last)
+        rows.extend(step)
+    sums, _, _ = measure(reversed(rows), start, end, start-TEN_MIN, "night")
+    c = sums["night"]
+    assert (c["in_time"], c["before_first"], c["during_text"], c["after_last"], c["unknown_phase"]) == (1, 1, 1, 1, 3)
+    assert sums["frames 0"]["in_time"] == sums["frames 1-2"]["before_first"] == sums["frames 3+"]["after_last"] == 1
+    cut = (start, start+5000)
+    night, _, audit = measure(rows, start, end, start-TEN_MIN, "night", exclude=cut)
+    assert night["night"]["asked"] == night["night"]["repeated"] == 6 and audit["excluded"] == 1
+    assert night["night"]["asked"] + measure(rows, *cut, start-TEN_MIN, "alone")[0]["alone"]["asked"] == 7
     print("D4 fixture checks passed")
 
 
@@ -225,18 +276,26 @@ def main():
     parser.add_argument("--to", required=True)
     parser.add_argument("--kind", choices=KINDS, default="all")
     parser.add_argument("--history-from", help="earliest time to use from the same build that day")
+    parser.add_argument("--exclude", nargs=2, metavar=("START", "END"), help="omit asks in [START, END), HH:MM")
     args = parser.parse_args()
     start, end = timestamp(args.day, args.start), timestamp(args.day, args.to)
     if end <= start:
         parser.error("Give a positive interval on one day. Use 24:00 for midnight.")
+    exclude = None
+    if args.exclude:
+        exclude = tuple(timestamp(args.day, t) for t in args.exclude)
+        if not start <= exclude[0] < exclude[1] <= end:
+            parser.error("The omitted interval must be inside this window.")
     history = start - TEN_MIN
     if args.history_from:
         history = max(history, timestamp(args.day, args.history_from))
         if history > start:
             parser.error("History cannot begin after the count.")
     rows = (row for folder in args.record for row in with_me.rows(folder))
-    sums, times, audit = measure(rows, start, end, history, args.kind)
+    sums, times, audit = measure(rows, start, end, history, args.kind, exclude)
     print(args.day, args.start, args.to, "UTC+7")
+    if exclude:
+        print("Excluded from totals", *args.exclude, "asks", audit["excluded"])
     report(sums, times, audit, args.kind)
     if not sums[args.kind]["asked"]:
         raise SystemExit("No Qwen stream requests in this window. No score.")
