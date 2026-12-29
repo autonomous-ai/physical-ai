@@ -1,0 +1,101 @@
+"""python3 delivered_test.py"""
+import base64, contextlib, io, json, os, tempfile, unittest
+
+import delivered
+import every_ask
+
+T0 = 1798513200.0  # 29 December 2026, 10:00 in the lamp's zone.
+CLOCK = 5_000_000_000  # The lamp's own clock then, in microseconds.
+
+
+def said(topic, source, seq, after_s, body, boot="b1"):
+    header = {"topic": topic, "source": source, "boot": boot, "seq": seq, "at_us": CLOCK + int(after_s * 1e6), "at_unix_ms": int((T0 + after_s) * 1000)}
+    return {"header": header, "payload_b64": base64.b64encode(json.dumps(body).encode()).decode()}
+
+
+def ask(seq, after_s, ident, kind="act"):
+    return said("act/request", "thought", seq, after_s, {"id": ident, "action": {"kind": kind, "what": "SECRET"}})
+
+
+def turn(seq, after_s, ident):
+    return said("act/turns", "act", seq, after_s, {"id": ident, "turn": "given"})
+
+
+def world(seq, after_s, boot="b1"):
+    return said("world/state", "lamp_world", seq, after_s, {"happened": "SECRET"}, boot)
+
+
+def printed(rows, *args, drops=None):
+    with tempfile.TemporaryDirectory() as folder:
+        for topic in {row["header"]["topic"] for row in rows}:
+            with open(os.path.join(folder, topic.replace("/", "_") + ".jsonl"), "w") as file:
+                print(json.dumps({"topic": topic, "declaration": {}}), file=file)
+                for row in rows:
+                    if row["header"]["topic"] == topic:
+                        print(json.dumps(row, separators=(",", ":")), file=file)
+        extra = []
+        if drops is not None:
+            # Beside the folder: it is no recording.
+            with open(folder + ".drops", "w") as file:
+                file.write(drops)
+            extra = ["--drops", folder + ".drops"]
+        out, before = io.StringIO(), every_ask.wanted
+        every_ask.wanted = lambda topic: topic in delivered.TOPICS + delivered.ANSWERS
+        try:
+            with contextlib.redirect_stdout(out):
+                delivered.main([folder, *args, *extra])
+        finally:
+            every_ask.wanted = before
+            if extra:
+                os.remove(extra[1])
+    return out.getvalue()
+
+
+class Delivered(unittest.TestCase):
+    def test_what_is_whole(self):
+        text = printed([ask(1, 1, "a"), ask(2, 2, "b"), turn(1, 1.01, "a"), turn(2, 2.05, "b"), world(7, 0), world(8, 1), world(9, 2), world(10, 10)])
+        self.assertIn("| `act/request` | thought, 1 starts | 2 | 2 | 0 | 0 | - |", text)
+        self.assertIn("| `world/state` | lamp_world, 1 starts | 4 | 4 | 0 | 0 | 8.0 s, 10:00:02 |", text)
+        self.assertIn("| act | 2 | 2 | 0 | 0 | 100.0 | 50, 50, 50 |", text)
+        self.assertIn("Taken in another order than asked: 0 of 2", text)
+        self.assertNotIn("SECRET", text)
+
+    def test_one_missing_and_one_out_of_order(self):
+        text = printed([world(1, 0), world(2, 1), world(4, 2), world(3, 3), world(7, 4)])
+        self.assertIn("| 7 | 5 | 2 | 1 |", text)
+        # A writer begun anew numbers from its own start.
+        self.assertIn("2 starts | 4 | 4 | 0 | 0 |", printed([world(8, 0), world(9, 1), world(1, 2, "b2"), world(2, 3, "b2")]))
+
+    def test_an_ask_nobody_took_one_taken_late_and_two_the_other_way_round(self):
+        rows = [ask(1, 1, "a"), ask(2, 2, "b"), ask(3, 3, "c"), ask(4, 3.1, "d"), ask(5, 4, "e", "feel"), ask(6, 19.5, "f"), world(1, 20),
+                turn(1, 1.5, "a"), turn(2, 3.2, "d"), turn(3, 3.25, "c"), said("act/progress", "light", 1, 5, {"id": "x", "status": "done"})]
+        text = printed(rows)
+        self.assertIn("| act | 4 | 3 | 0 | 1 | 33.3 |", text)
+        self.assertIn("| feel | 1 | 0 | 0 | 1 | - |", text)
+        self.assertIn("Taken in another order than asked: 1 of 3", text)
+
+    def test_touches(self):
+        touch = lambda seq, after_s, on=True: said("controls/touch", "controls", seq, after_s, {"enabled": on, "gesture": "tap"})
+        felt = lambda seq, after_s, kind="touch": said("world/events", "lamp_world", seq, after_s, {"kind": kind})
+        text = printed([touch(1, 1), touch(2, 5), touch(3, 7, False), felt(1, 1.02), felt(2, 2, "near"), felt(3, 9)])
+        self.assertIn("2 with touch switched on (tap 2), 1 told on `world/events`, within 0.2 s 100.0 of 100, the longest 20 ms; a `touch` with nothing before it: 1", text)
+
+    def test_a_switch_and_the_bus_own_count(self):
+        rows = [world(1, 0), world(2, 1), world(3, 70), world(60, 130, "b2"), world(61, 130.5, "b2")]
+        self.assertIn("69.0 s, 10:00:01", printed(rows))
+        text = printed(rows, "--without", "10:01-10:01", drops="world/state mind.420.0 dropped=3\nlight/show x.1.0 dropped=9\n")
+        self.assertIn("| 5 | 5 | 0 | 0 | 1.0 s, 10:00:00 |", text)
+        self.assertIn("| `world/state` | mind | 3 |", text)
+        self.assertNotIn("light/show", text)
+
+    def test_a_record_without_numbers_says_nothing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with open(os.path.join(folder, "bus.jsonl"), "w") as file:
+                print(json.dumps({"t": "world/state", "at": int(T0 * 1000), "b": {}}), file=file)
+            with self.assertRaises(SystemExit) as end:
+                delivered.main([folder])
+            self.assertIn("no number can be told", str(end.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()

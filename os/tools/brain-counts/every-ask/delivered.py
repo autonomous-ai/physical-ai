@@ -1,0 +1,179 @@
+"""Did each message of these topics get to whom it is for, in order and in time, by what a real lamp wrote down itself (the PM, 29 December 2026, #13122)?
+usage: python3 -B delivered.py RECORD... [--from WHEN] [--to WHEN] [--drops FILE] [--without WHEN-WHEN ...]
+RECORD: a folder with one file a topic, or such files, as `pai-bus record` writes them: only there each message still has its writer's own number. WHEN as in every_ask.py.
+FILE: what `pai-bus drops` printed on that lamp: for each reader how many messages the bus could not hand it since its writer began. It needs no lamp to be read here.
+--without: while somebody laid a build or began programs anew by hand.
+
+What a record can say, and what it can't:
+- **sent**: a writer numbers what it sends on a topic, from its start on. A number that is missing here never reached the recorder, one more reader of the topic. In order: the numbers only rise.
+- **taken**, by the one it is for, only where that one says so: `pai-act` tells on `act/turns`, or on `act/progress`, what became of an ask, and `pai-world` tells `touch` on `world/events`.
+- `world/state` and `schedule/due` are kept: each says all there is, the newest counts, and it is said again each second. So the longest time without one is told. Who reads them says nothing of it; of them only FILE knows.
+
+It prints topics, programs, kinds, counts and times, never a word. Bars, set before the first run: none missing, none out of order, 99 of 100 taken within 0.2 s, a kept one never older than its 3 s."""
+import base64, collections, json, sys
+
+import every_ask
+from every_ask import clock, code, lines_of, moment, when
+
+TOPICS = ("act/request", "world/state", "schedule/due", "controls/touch")
+ANSWERS = ("act/turns", "act/progress", "world/events")
+KEPT = {"world/state": 3.0, "schedule/due": 3.0}
+IN_TIME_S = 0.2
+FAIR_S = 2.0  # What was sent so shortly before the end may have been taken behind it.
+TOUCH_S = 1.0  # `world/events` names no contact: a `touch` this long behind one is its.
+
+
+def head_of(line):
+    """A message's header alone: a picture of the world is long, and there are many."""
+    at = line.find('"payload_b64"')
+    if at < 0 or not line.startswith('{"header"'):
+        return None, None
+    try:
+        return json.loads(line[:at].rstrip().rstrip(",") + "}")["header"], at
+    except (ValueError, KeyError, TypeError):
+        return None, None
+
+
+def body_of(line, at):
+    try:
+        return json.loads(base64.b64decode(json.loads("{" + line[at:])["payload_b64"]))
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+class Topic:
+    def __init__(self):
+        self.numbers = collections.defaultdict(list)  # {(source, boot): [seq, ...]} as they came
+        self.times = []
+
+
+def read(names, begins, ends, without):
+    topics, asks, told, touches, felt = collections.defaultdict(Topic), {}, {}, [], []
+    for name in names:
+        for line in lines_of(name):
+            head, at = head_of(line)
+            if head is None or head.get("topic") not in TOPICS + ANSWERS:
+                continue
+            topic, seen = head["topic"], head["at_unix_ms"] / 1000
+            if not begins <= seen < ends:
+                continue
+            apart = any(a <= seen < b for a, b in without)
+            if topic in TOPICS:
+                # The numbers go on while programs are begun anew by hand, and a hole there is one as well.
+                topics[topic].numbers[head["source"], head["boot"]].append(head["seq"])
+                if not apart:
+                    topics[topic].times.append(seen)
+            if topic in KEPT or apart:
+                continue
+            body = body_of(line, at)
+            if not isinstance(body, dict):
+                continue
+            if topic == "act/request":
+                asks.setdefault(body.get("id"), (seen, head["at_us"], str((body.get("action") or {}).get("kind"))))
+            elif topic == "controls/touch":
+                if body.get("enabled"):
+                    touches.append((head["at_us"], code(body.get("gesture"))))
+            elif topic == "world/events":
+                if body.get("kind") == "touch":
+                    felt.append(head["at_us"])
+            else:
+                was = told.setdefault(body.get("id"), {})
+                was[topic] = min(was.get(topic, head["at_us"]), head["at_us"])
+    return topics, asks, told, touches, sorted(felt)
+
+
+def numbers_of(topic):
+    """(sent by the numbers, recorded, missing, out of order, {source})."""
+    sent = recorded = back = 0
+    for came in topic.numbers.values():
+        sent += max(came) - min(came) + 1
+        recorded += len(set(came))
+        back += sum(b <= a for a, b in zip(came, came[1:]))
+    return sent, recorded, sent - recorded, back, sorted({source for source, _ in topic.numbers})
+
+
+def share(times, of):
+    return f"{100 * sum(one <= IN_TIME_S for one in times) / of:.1f}" if of else "-"
+
+
+def quantile(times, at):
+    return f"{1000 * sorted(times)[min(len(times) - 1, int(at * len(times)))]:.0f}" if times else "-"
+
+
+def main(args):
+    names, begins, ends, drops, without = [], None, None, None, []
+    while args:
+        arg = args.pop(0)
+        if arg == "--from":
+            begins = args.pop(0)
+        elif arg == "--to":
+            ends = args.pop(0)
+        elif arg == "--drops":
+            drops = args.pop(0)
+        elif arg == "--without":
+            without.append(args.pop(0).split("-"))
+        else:
+            names.append(arg)
+    if not names:
+        sys.exit(__doc__)
+    first = every_ask.first_of(names)
+    if first is None:
+        sys.exit("nothing in this record")
+    topics, asks, told, touches, felt = read(names, when(begins, first) if begins else first, when(ends, first) + 60 if ends else float("inf"),
+                                             [(when(a, first), when(b, first) + 60) for a, b in without])
+    if not topics:
+        sys.exit("none of these topics here as `pai-bus record` writes them, so no number can be told")
+    every = [at for one in topics.values() for at in one.times]
+    if not every:
+        sys.exit("nothing in this record outside of --without")
+    began, last = min(every), max(every)
+    print(f"{moment(began):%Y-%m-%d}, {clock(began)} to {clock(last)}, from the lamp's own record\n")
+    print("| topic | said by | sent, by its writer's numbers | in the record | **missing** | **out of order** | longest without one |\n|---|---|---:|---:|---:|---:|---:|")
+    for name in TOPICS:
+        if name not in topics:
+            print(f"| `{name}` | nobody here | 0 | 0 | - | - | - |")
+            continue
+        sent, recorded, missing, back, who = numbers_of(topics[name])
+        times = sorted(topics[name].times)
+        gaps = [(b - a, a) for a, b in zip(times, times[1:]) if not any(a < y and b > x for x, y in ((when(p, first), when(q, first) + 60) for p, q in without))]
+        longest = f"{max(gaps)[0]:.1f} s, {clock(max(gaps)[1])}" if name in KEPT and gaps else "-"
+        print(f"| `{name}` | {', '.join(map(code, who))}, {len(topics[name].numbers)} starts | {sent} | {recorded} | {missing} | {back} | {longest} |")
+
+    print(f"\n## `act/request`: did `pai-act` take it?\n\n| what was asked | asked | told on `act/turns` | on `act/progress` alone | on neither | within {IN_TIME_S:g} s, of 100 of those on `act/turns` | middle, 99 in 100, longest, ms |\n|---|---:|---:|---:|---:|---:|---|")
+    turns_here = any("act/turns" in was for was in told.values())
+    fair = {ask: one for ask, one in asks.items() if one[0] < last - FAIR_S}
+    for kind in sorted({kind for _, _, kind in fair.values()}):
+        its = {ask: at_us for ask, (_, at_us, its_kind) in fair.items() if its_kind == kind}
+        late = [max(0, told[ask]["act/turns"] - at_us) / 1e6 for ask, at_us in its.items() if "act/turns" in told.get(ask, {})]
+        alone = sum("act/turns" not in told.get(ask, {}) and "act/progress" in told.get(ask, {}) for ask in its)
+        print(f"| {code(kind)} | {len(its)} | {len(late)} | {alone} | {len(its) - len(late) - alone} | {share(late, len(late))} | {quantile(late, .5)}, {quantile(late, .99)}, {quantile(late, 1)} |")
+    if not turns_here:
+        print("\n**`act/turns` isn't in this record,** so in time and in order can't be told, and an ask that waited long shows only by its end.")
+    order = [told[ask]["act/turns"] for ask, _ in sorted(fair.items(), key=lambda one: one[1][1]) if "act/turns" in told.get(ask, {})]
+    if order:
+        print(f"\nTaken in another order than asked: {sum(b < a for a, b in zip(order, order[1:]))} of {len(order)}")
+
+    left, late = list(felt), []
+    for at_us, _ in sorted(touches):
+        its = next((one for one in left if 0 <= one - at_us <= TOUCH_S * 1e6), None)
+        if its is not None:
+            left.remove(its)
+            late.append((its - at_us) / 1e6)
+    print(f"\n## `controls/touch`: did `pai-world` take it?\n\n{len(touches)} with touch switched on ({', '.join(f'{gesture} {n}' for gesture, n in collections.Counter(g for _, g in touches).most_common()) or 'none'}), "
+          f"{len(late)} told on `world/events`, within {IN_TIME_S:g} s {share(late, len(late))} of 100, the longest {quantile(late, 1)} ms; a `touch` with nothing before it: {len(left)}")
+
+    print("\n## What the bus itself could not hand to a reader, by `pai-bus drops`\n")
+    if drops is None:
+        return print("not given: so of who reads `world/state` and `schedule/due` nothing is told here")
+    print("| topic | reader | lost |\n|---|---|---:|")
+    with open(drops, errors="replace") as file:
+        for line in file:
+            words = line.split()
+            if len(words) == 3 and words[0] in TOPICS and words[2].startswith("dropped="):
+                print(f"| `{words[0]}` | {code(words[1].split('.')[0])} | {code(words[2][8:])} |")
+
+
+if __name__ == "__main__":
+    # In a folder with one file a topic only these are opened.
+    every_ask.wanted = lambda topic: topic in TOPICS + ANSWERS
+    main(sys.argv[1:])
