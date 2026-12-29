@@ -93,6 +93,9 @@ A line is called, in this order:
    or up to 1.5 s before it. A caller can enter a radio's line at any time.
    When hearing separates the two, the sound belongs to the line that
    contains it, even if the earlier line was reported over much later.
+   A line that nobody could read also keeps a name that was surely one only just
+   behind its last sound, as in a bare "Hey Lamp.": with the network gone
+   whoever called had heard nothing (29 December).
    An address or a name missed by the reader can call the lamp. A mention
    such as "I bought a new lamp" goes to the ordinary judge, even if the
    detector fired. Or the line's words open with
