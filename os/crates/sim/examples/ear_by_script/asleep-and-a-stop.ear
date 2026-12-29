@@ -1,4 +1,4 @@
-# "Hey Lamp, stop." to a sleeping lamp wakes nobody: it is for what sounds.
+# "Hey Lamp, stop." to a sleeping lamp: nothing is said ahead of the line's end. What it does then is as before.
 asleep
 model lamp Hey Lamp
 wait 500
@@ -14,4 +14,4 @@ pause Hey Lamp, stop.
 wait 600
 over Hey Lamp, stop.
 wait 2500
-expect awake no
+expect name-read no

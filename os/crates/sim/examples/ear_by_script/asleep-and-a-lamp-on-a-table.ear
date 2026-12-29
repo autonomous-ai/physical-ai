@@ -9,3 +9,4 @@ wait 400
 over And the lamp on the table is broken again I think.
 wait 2500
 expect awake no
+expect name-read no

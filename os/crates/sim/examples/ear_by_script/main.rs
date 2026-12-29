@@ -24,12 +24,13 @@
 //! - `empty`: from here on the eyes say that they have seen the room empty for ten minutes; `sure N`: from here on the ear is N of 100 sure that a
 //!   person speaks, told with each pause and each line's end. A model that goes by it has the whole phrase for its LINE;
 //! - `asleep`: somebody had put the lamp to sleep before the play; the real `pai-gate` runs as well (from PROGRAMS too), and opens its ears by a `sounds`
-//!   of 0.6 or more. Said before the line, as the gate opens them for what is said from then on. The real ear tells no words then without "lamp" in them;
+//!   of 0.6 or more. `pai-gate` has to be built with `--features pai-bus/sim-paths` then, or it takes nothing the mind says. Said before the line, as the gate opens them for what is said from then on. The real ear tells no words then without "lamp" in them;
 //! - `wait MS`;
 //! - `expect answered yes|no`: the mind wants to answer; whether a word is heard isn't shown, as the voice has nothing to speak with here; `expect answers N`: it wants to just so
 //!   often; `expect answered-in MS`: each time within so many ms of the pause before; `expect talk-open MS`: `world/state` had a talk open for no longer than that; `expect somebody yes|no`: `world/state` had
 //!   somebody there at any time; `expect busy yes|no`: it had the room busy; `expect awake yes|no`: `gate/senses` had it awake at any
-//!   time; `expect awake-in MS`: so many ms behind the first words with "lamp" in them; `expect called yes|no`: the last
+//!   time; `expect awake-in MS`: so many ms behind the first words with "lamp" in them; `expect name-read yes|no`: a
+//!   `call/verdict` said of an open line that the name was read in it; `expect called yes|no`: the last
 //!   `call/verdict` took a line for the lamp's; `expect finished MS`: behind the last pause the
 //!   voice was told within so many ms that they have finished; `expect own-done MS`: behind the first word that others follow, it was said within so many ms that whoever
 //!   asked was done at a pause before that; `expect judged MS`: behind the last
@@ -44,6 +45,7 @@
 //!
 //! It prints what was told and when, never fewer lines for a failure, and ends with 1 if an `expect` isn't met. Then the play's folder stays, with
 //! what the programs wrote.
+use pai_bus::sim_units::{TABLE_FILE, Table};
 use pai_bus::{Bus, Publisher, Subscriber, monotonic_us};
 use pai_model_standin::{Script, Standin};
 use pai_msgs::{
@@ -212,7 +214,8 @@ impl Ear {
         let until_us = self.sounded_us.unwrap_or(now_us);
         let stamp = json!({"clock_id": "boot", "at_us": now_us, "sequence": 1});
         let state = json!({"stamp": stamp, "session_id": "controls", "enabled": true, "ready": true, "buttons": [], "head_active": false,
-            "base_ready": true, "base_tier": "none", "event_sequence": 0, "rejected_inputs": 0, "no_privacy_slide": true});
+            "base_ready": true, "base_tier": "none", "event_sequence": 0, "rejected_inputs": 0, "no_privacy_slide": false,
+            "privacy": {"stamp": stamp, "reader_session_id": "reader", "muted": false}});
         slide.publish_json(now_us, &state)?;
         let line = open.map(|(id, start_us)| json!({"id": id, "start_us": start_us}));
         heard.publish_json(now_us, &json!({"until_us": until_us, "line": line}))?;
@@ -562,6 +565,10 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
         fs::create_dir_all(at("gate"))?;
         let kept = json!({"version": 1, "muted": true, "sleep": true, "muted_by": "sleep", "by": "said", "at_ms": 1});
         put(&at("gate/mute.json"), &kept.to_string())?;
+        // The gate takes a verdict from the mind's own unit alone. A Mac's kernel names no sender, so it goes by the virtual lamp's table.
+        let mind = running.last().map_or(0, |mind| mind.0.id());
+        let mut units = Table::at(at("bus").join(TABLE_FILE))?;
+        units.started(mind, "pai-mind.service", "pai")?;
         running.push(run(
             "pai-gate",
             &["--state-dir".as_ref(), at("gate").as_ref()],
@@ -607,6 +614,10 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
     let (mut paused_us, mut finished_us, mut answered) = (None, None, false);
     let (mut called, mut was_open) = (None, false);
     let (mut senses, mut woke_us) = (None, None);
+    let name_read = ear
+        .told
+        .iter()
+        .any(|(_, _, said)| said["name_read"] == true);
     let (mut somebody, mut busy, mut ever_here, mut ever_busy) = (false, false, false, false);
     // How many answers it wanted to give, and how long after the pause before it the slowest came.
     let (mut answers, mut slowest_ms, mut last_pause_us) = (0, None, None);
@@ -734,6 +745,7 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
                 );
                 behind.is_some_and(|ms| ms <= most())
             }
+            "name-read" => name_read == (bar == "yes"),
             "somebody" => ever_here == (bar == "yes"),
             "busy" => ever_busy == (bar == "yes"),
             "called" => called == Some(bar == "yes"),
