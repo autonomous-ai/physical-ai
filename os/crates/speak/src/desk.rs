@@ -652,10 +652,14 @@ impl Desk {
     }
 
     /// The last word on `line` as `pai-world` heard it, which tells it once a second: what the mind said of it can be lost on the way
-    /// here, and it says it once. Comes that one all the same, it finds nothing left to do.
-    pub fn told_by_the_world(&mut self, line: &str, to_the_lamp: bool) {
+    /// here, and it says it once. Comes that one all the same, it finds nothing left to do. `open` as the verdict has it: of a stop it
+    /// is no, and what the gate stops ends by the gate.
+    pub fn told_by_the_world(&mut self, line: &str, open: bool) {
+        if !open {
+            self.no_longer_owed(|one| one == line);
+        }
         self.called.retain(|one| one != line);
-        self.settled(line, to_the_lamp);
+        self.settled(line, open);
     }
 
     /// Which minds are there to say it. None, or another than before: what the last one had still to say nobody says. An answer that

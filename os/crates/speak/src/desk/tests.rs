@@ -2004,6 +2004,10 @@ fn the_world_tells_the_word_that_was_lost_on_the_way() {
         let told = room.steps(100).to_vec();
         let cut = told[1].starts_with("a: Cut user_interrupted person");
         assert_eq!((cut, told.len()), (for_it, 2), "{told:?}");
+        // Whoever isn't answered isn't waited for either: it thinks of nothing.
+        if !for_it {
+            assert_eq!(room.desk.state(), Voice::Resting);
+        }
         // The mind's own word comes after all: there is nothing left to do.
         room.desk.judged(&verdict("l-2", false));
         assert_eq!(room.steps(10), told);
