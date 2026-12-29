@@ -6852,7 +6852,9 @@ mod tests {
             let prompt = &job.launch.prompt;
             match told {
                 Some(name) => {
-                    let here = crate::handover::on_computer(name);
+                    let here = format!(
+                        "You are running on the computer \"{name}\", the one this job is for."
+                    );
                     assert!(prompt.contains(&here), "{prompt}");
                 }
                 None => assert!(

@@ -21,12 +21,12 @@ the computer still waits there. See [the handover](contract/0.485.md).
 
 ## The agent knows which computer it is on (#13129)
 
-An agent the lamp starts on your computer is told in its brief that it runs on that
-computer, by the name you know it by: the name the lamp says for it, from
+An agent the lamp starts on your computer is told one sentence in its brief:
+`You are running on the computer "<name>", the one this job is for.` The name
+is the one you know it by: the name the lamp says for it, from
 `targets.names.json`, else `office` for that alias or `computer N`, with ` 2`
-added when two would be the same (`Name 2`). It works there directly, on its
-files and apps, and does not look for that computer elsewhere or through
-Harness; other machines you name are still its to use. Your words stay the
+added when two would be the same (`Name 2`). Nothing more is said about which
+machines or tools to use. Your words stay the
 job's goal, unchanged. The line goes only in a job with a brief (a spoken
 `tasks/request` Start); the socket's prepare and confirm add none, and neither
 does an answer typed to the same agent. An agent in the cloud, the lamp's own

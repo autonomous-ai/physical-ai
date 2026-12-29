@@ -15,12 +15,12 @@ bạn nhấp chuột hoặc nhấn phím, hãy làm việc đó trên máy tính
 
 ## Tác nhân biết nó đang chạy trên máy tính nào (#13129)
 
-Tác nhân do đèn khởi chạy trên máy tính của bạn được cho biết trong phần giới thiệu công việc rằng
-nó đang chạy trên chính máy tính đó, bằng tên bạn biết (tên đèn dùng để gọi
-máy, lấy từ `targets.names.json`; nếu không có thì là `office` cho bí danh đó
-hoặc `computer N`, thêm ` 2` khi hai tên trùng nhau (`Name 2`)). Nó làm việc
-trực tiếp trên máy đó, với tệp và ứng dụng của máy, và không tìm máy đó ở nơi
-khác hay qua Harness; các máy khác bạn nhắc tới thì nó vẫn được dùng. Lời bạn
+Tác nhân do đèn khởi chạy trên máy tính của bạn được cho biết một câu trong
+phần giới thiệu công việc: `You are running on the computer "<name>", the one
+this job is for.` Tên là tên bạn biết (tên đèn dùng để gọi máy, lấy từ
+`targets.names.json`; nếu không có thì là `office` cho bí danh đó hoặc
+`computer N`, thêm ` 2` khi hai tên trùng nhau (`Name 2`)). Ngoài câu đó, đèn
+không nói gì thêm về việc dùng máy hay công cụ nào. Lời bạn
 nói vẫn là mục tiêu của công việc, không đổi. Câu này chỉ có trong công việc
 có phần giới thiệu (một `tasks/request` Start từ lời nói); prepare và confirm
 qua socket không thêm, câu trả lời gửi lại cho cùng tác nhân cũng không. Tác
