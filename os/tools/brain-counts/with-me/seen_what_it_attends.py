@@ -59,14 +59,21 @@ def which_end(sent, way):
         for apart in APART:
             ends = out[rule, apart] = []
             for begun in range(10):
-                at, before, left, end = sent + apart * begun / 10, None, rule == RULES[0], "none"
-                while at <= at_[-1]:
-                    n = which(at)
-                    left = left or not same(0, n) or at - sent >= SETTLE
-                    if left and before is not None and same(before, n) and not (rule == RULES[2] and turning(way, n)):
-                        end = "there" if same(n, -1) else "the old place" if same(0, n) else "on its way" if turning(way, n) else "stopped, moved on later"
+                at, before, newest, left, end = sent + apart * (begun + 1) / 10, None, None, rule == RULES[0], "none"      # from after the sending
+                stands = lambda: before is not None and same(before, newest) and not (rule == RULES[2] and turning(way, newest))  # noqa: E731
+                while at <= at_[-1] or at - apart < sent + SETTLE <= at_[-1]:
+                    # The program asks between two pictures as well: as the time runs out it goes by the two it has (Arena on #13165, 29 Dec, 23:58).
+                    late = not left and at - sent > SETTLE
+                    left = left or late
+                    if not (late and stands()):
+                        if at > at_[-1]:
+                            break
+                        before, newest = newest, which(at)
+                        left = left or not same(0, newest) or at - sent >= SETTLE
+                    if left and stands():
+                        end = "there" if same(newest, -1) else "the old place" if same(0, newest) else "on its way" if turning(way, newest) else "stopped, moved on later"
                         break
-                    before, at = n, at + apart
+                    at += apart
                 ends.append(end)
     return out
 
@@ -214,6 +221,9 @@ def test():
         assert "on its way" in crawl["left first", 250] and set(crawl["left, and not turning", 250]) == {"there"}, crawl
         later = day((9, 8.9, 10.5), (13, 12.9, 14), on=0.3, speeds=speeds)[0][9]
         assert set(later["left first", 600]) == {"stopped, moved on later"}, later
+    # Arena's play, by the built `Turning` itself: it leaves at 1.8 s, and at 2.0 s two pictures of the old place are the newest, at every beginning.
+    edge = day((9, 8.9, 10.5), (13, 12.9, 14), late=1_800)[0][9]
+    assert all(set(edge["left first", apart]) == {"the old place"} for apart in APART), edge
     held = day((9, 8.9, 10.5), (13, 12.9, 14), late=2_500)[0][9]
     assert set(held["left first", 250]) == {"the old place"}, "it waits no longer than SETTLE"
     rules([slow])
