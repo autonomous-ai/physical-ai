@@ -50,7 +50,7 @@ the detector missed: the bridge.
 | `hearing/line` | the final line's words: the backup when no model heard the name, a stop or a pause. An open line's settled words so far: whether they open with the name (contract 0.350), and what is asked at a pause. Never kept or logged |
 | `world/state` | the room and what was said before, for the question about a line nothing called |
 
-On a verdict of kind `pause`, `pai-voice` cuts the lamp's speech at once and
+On a verdict of kind `pause`, `pai-speak` cuts the lamp's speech at once and
 `pai-mind` holds the answer ([mind.md](mind.md), "A pause holds the answer").
 
 It says `call/verdict` as `{line, called: {open, why}, score, waited_ms,
@@ -63,7 +63,7 @@ the call out, the line is judged like any that nothing called. **One `settled: t
 line was, for good. It repeats what was said before it and cuts nothing: a
 stop or a pause always has a verdict of its own first, so who acts on one passes
 over a settled one (`pai-gate`, `pai-mind`, the voice's cut); who asks whether a
-line was called takes it (`pai-voice`, `pai-act`, `pai-tasks`). A line the model
+line was called takes it (`pai-hear`, `pai-act`, `pai-tasks`). A line the model
 is asked about gets an early verdict, not called and with no `kind`, once its
 words are read, so the voice doesn't hold its turn; a line that asked for a stop or a
 pause gets none. It is settled by the model's answer (one for somebody else as soon as anybody speaks, or is asked about once more: rule 3), or at once when it can't be asked. It also says two facts for the model that
@@ -152,17 +152,12 @@ never the words.
 The numbers of the first two are the voice's own. A turn a paired computer opened, and one the
 lamp opened itself, are told by the line's `opened`.
 
-**The voice goes by it, and by nothing else** (contract 0.114; `pai-voice`'s
-`settled.rs`). A heard line's turn is over as soon as its words are out on
-`hearing/line`: it answers nothing and holds nothing. `pai-mind` answers a
-line that is for the lamp, on the verdict, by a talk (`voice/say`) that opens a
-turn of its own. Once the verdict comes, the voice takes a stop, starts an app
-whose trigger the line was, and tells that the lamp owes an answer until it
-comes. While `pai-call` is not running nobody else judges: the voice says every
-line not settled yet again as soon as a new `pai-call` is on `diagnostics`.
-Words of self-harm wait for no verdict.
-
-The voice also keeps its own stop by words until this one is shown on a lamp.
+**Following a verdict in Software V3.** [`pai-hear`](programs/pai-hear.md) publishes
+`hearing/line` without waiting for a verdict. [`pai-mind`](programs/pai-mind.md) matches the
+line to its decision by ID. The two messages can arrive in either order.
+When a reply is called for, [`pai-speak`](programs/pai-speak.md) accepts the words
+on `speak/say`. [`pai-gate`](programs/pai-gate.md) handles a stop.
+The earlier handoff is recorded in [contract 0.114](contract/0.114.md).
 
 ## Stop and pause
 

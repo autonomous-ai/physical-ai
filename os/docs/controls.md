@@ -1218,6 +1218,16 @@ cycle. These are scheduling/resource choices, not measured physical deadlines.
 
 ## Voice and physical privacy
 
+**Software V3.** `pai-controls` reports the physical slide. [`pai-gate`](programs/pai-gate.md)
+publishes the permissions on `gate/senses`, the mute state on `gate/muted` and
+speech permission on `gate/may_say`. See [the current privacy path](privacy-switch.md).
+
+### Earlier slide integration
+
+The `pai-voice` options, log lines and qualification commands below describe
+Software V2 and its hardware trials. For the current services use the
+[Software V3 voice path](voice-path.md).
+
 With `PAI_PRIVACY_CONTROLS` absent or `off`, the existing Voice GPIO worker
 remains the physical slide reader. Selecting the new Controls producer does
 not forge Voice's `PhysicalMute` restart token or grant capture. The consumer

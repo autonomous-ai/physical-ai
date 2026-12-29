@@ -215,7 +215,7 @@ class topics:
     mind_decision = Topic("mind/decision")
     """What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`act`…"""
     mind_moment_reply = Topic("mind/moment/reply")
-    """`taken` (the talk's id or none, `check_answers`), `said` (never of nothing taken), `why` (a short code, only when nothing was said) and `say` (the `voice/say` ask that carries the first words; with…"""
+    """`taken` (the talk's id or none, `check_answers`), `said` (never of nothing taken), `why` (a short code, only when nothing was said) and `say` (the `speak/say` ask that carries the first words; with…"""
     mind_moment_request = Topic("mind/moment/request")
     """The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-act`: a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own bound, `answers` a line or none; contract 0.33; `args`, it…"""
     name_heard = Topic("name/heard")
@@ -306,7 +306,7 @@ class topics:
     speaker_played = Topic("speaker/played")
     """What of an ask was heard (contract 0.252): `of`, its samples `from` to `to`, when they sounded (`start_us`, `end_us`), how loud (`level`, 0 to 1), and once it is over `ended`: `whole`, `dropped` or…"""
     speaker_state = Topic("speaker/state")
-    """The mixer's owner, pai-voice's volume, reports host `stamp`, publisher `session_id`, monotonic `mute_generation`, optional `volume_raw` (0–100) and logical/observed `muted`; unavailable volume gran…"""
+    """The volume service in `pai-sound` reports host `stamp`, publisher `session_id`, monotonic `mute_generation`, optional `volume_raw` (0–100) and logical/observed `muted`; unavailable volume grants no…"""
     speaker_volume = Topic("speaker/volume")
     """The speaker's volume as everyone sees it: `volume` 0–100 of the lamp's allowed range, `muted` exactly at 0."""
     speaker1_play = Topic("speaker1/play")
@@ -328,7 +328,7 @@ class topics:
     update_status = Topic("update/status")
     """What lamp-update is doing and last did: the running build, `now` (`idle`, `checking`, `fetching`, `switching`, `watching`, `restoring`) and the last round's outcome by name, build and time, with no…"""
     voice_heard = Topic("voice/heard")
-    """Text, whether it is finished, and the locale and the request's number if known."""
+    """What the lamp heard or said, as text for apps."""
     voice_line = Topic("voice/line")
     """A line the lamp says, once, as it begins to play (a reply: once it has played out, `cut` when it was talked over or stopped, so its `text` is what the model wrote, not all of what was said; a recor…"""
     voice_mute = Topic("voice/mute")
@@ -340,7 +340,7 @@ class topics:
     voice_phrase = Topic("voice/phrase")
     """When a marked phrase of the lamp's words starts to play, or that those words have ended: `of` (the line answered), then `mark` (the phrase's id, as `voice/say` gave it) or `ended` (`done`, `cut`),…"""
     voice_said = Topic("voice/said")
-    """Text, whether it is finished, and the locale and the request's number if known."""
+    """What the lamp heard or said, as text for apps."""
     voice_set_reply = Topic("voice/set/reply")
     """What it is once kept: `{value, was?, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice."""
     voice_set_request = Topic("voice/set/request")

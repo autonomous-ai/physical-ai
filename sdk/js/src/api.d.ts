@@ -207,7 +207,7 @@ export declare const topics: {
   readonly mic2_over_voice: Topic<"mic2/over_voice", { audio: Audio; pcm_b64: string }>;
   /** What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`act`… */
   readonly mind_decision: Topic<"mind/decision", MindDecision>;
-  /** `taken` (the talk's id or none, `check_answers`), `said` (never of nothing taken), `why` (a short code, only when nothing was said) and `say` (the `voice/say` ask that carries the first words; with… */
+  /** `taken` (the talk's id or none, `check_answers`), `said` (never of nothing taken), `why` (a short code, only when nothing was said) and `say` (the `speak/say` ask that carries the first words; with… */
   readonly mind_moment_reply: Topic<"mind/moment/reply", MindMomentReply>;
   /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-act`: a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own bound, `answers` a line or none; contract 0.33; `args`, it… */
   readonly mind_moment_request: Topic<"mind/moment/request", MindMomentRequest>;
@@ -298,7 +298,7 @@ export declare const topics: {
   readonly speaker_play: Topic<"speaker/play", SpeakerPlay>;
   /** What of an ask was heard (contract 0.252): `of`, its samples `from` to `to`, when they sounded (`start_us`, `end_us`), how loud (`level`, 0 to 1), and once it is over `ended`: `whole`, `dropped` or… */
   readonly speaker_played: Topic<"speaker/played", SpeakerPlayed>;
-  /** The mixer's owner, pai-voice's volume, reports host `stamp`, publisher `session_id`, monotonic `mute_generation`, optional `volume_raw` (0–100) and logical/observed `muted`; unavailable volume gran… */
+  /** The volume service in `pai-sound` reports host `stamp`, publisher `session_id`, monotonic `mute_generation`, optional `volume_raw` (0–100) and logical/observed `muted`; unavailable volume grants no… */
   readonly speaker_state: Topic<"speaker/state", SpeakerState>;
   /** The speaker's volume as everyone sees it: `volume` 0–100 of the lamp's allowed range, `muted` exactly at 0. */
   readonly speaker_volume: Topic<"speaker/volume", SpeakerVolume>;
@@ -320,7 +320,7 @@ export declare const topics: {
   readonly update_engine_install: Topic<"update/engine_install", EngineInstallAsk>;
   /** What lamp-update is doing and last did: the running build, `now` (`idle`, `checking`, `fetching`, `switching`, `watching`, `restoring`) and the last round's outcome by name, build and time, with no… */
   readonly update_status: Topic<"update/status", UpdateStatus>;
-  /** Text, whether it is finished, and the locale and the request's number if known. */
+  /** What the lamp heard or said, as text for apps. */
   readonly voice_heard: Topic<"voice/heard", Speech>;
   /** A line the lamp says, once, as it begins to play (a reply: once it has played out, `cut` when it was talked over or stopped, so its `text` is what the model wrote, not all of what was said; a recor… */
   readonly voice_line: Topic<"voice/line", SaidLine>;
@@ -332,7 +332,7 @@ export declare const topics: {
   readonly voice_permission: Topic<"voice/permission", unknown>;
   /** When a marked phrase of the lamp's words starts to play, or that those words have ended: `of` (the line answered), then `mark` (the phrase's id, as `voice/say` gave it) or `ended` (`done`, `cut`),… */
   readonly voice_phrase: Topic<"voice/phrase", VoicePhrase>;
-  /** Text, whether it is finished, and the locale and the request's number if known. */
+  /** What the lamp heard or said, as text for apps. */
   readonly voice_said: Topic<"voice/said", Speech>;
   /** What it is once kept: `{value, was?, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice. */
   readonly voice_set_reply: Topic<"voice/set/reply", VoiceSetReply>;

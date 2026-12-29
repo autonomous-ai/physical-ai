@@ -1,15 +1,20 @@
 # Keeping the thread across a new session
 
-`crates/voice/src/thread.rs`. Status on 2026-10-13: host tests, and two
-renewals on lamp-4ace with the first wording of the note, which the lamp
-spoke about (below). The present wording has not been through a renewal on a
-lamp yet.
+In Software V3, start with [the voice path](voice-path.md).
+`pai-mind` builds the context for a reply from recent exchanges and
+what the lamp knows now. See [the recent conversation](../crates/mind/src/lately.rs)
+and [the talker's request](../crates/mind/src/lib.rs).
+
+The rest of this page records the earlier `pai-voice` implementation,
+including its session files, settings and tests. These instructions belong
+to that implementation. Software V3 does not run those workers.
 
 ## Why
 
-This page was written for Gemini Live's sessions. That route was removed on
-23 December 2026; the thread itself is kept, and the second route tells it
-to its text model ([second-voice.md](second-voice.md)).
+The original `crates/voice/src/thread.rs` carried a conversation across
+Gemini Live sessions. The team tried two renewals on lamp-4ace in October
+2026. The second route later passed the thread to its text model.
+Gemini Live was removed on 23 December 2026.
 
 A session with the provider does not last. Gemini Live announces its own
 close and a lost connection is replaced by a new one. On lamp-4ace the close

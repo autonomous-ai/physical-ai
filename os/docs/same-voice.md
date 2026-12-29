@@ -2,12 +2,25 @@
 
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
+## Software V3
+
+`pai-hear` asks `pai-same-voice` on `voices/whose` whether a voice matches
+others heard recently. The [service](../crates/same-voice/src/whose.rs)
+returns a temporary number, not a person's identity. `pai-hear` can put it
+in `hearing/line` as `sound.voice`. A missing number means no comparison
+was available. See [the current grouping method](#software-v3-grouping)
+and the [voice path](voice-path.md).
+
+> **Software V2 background.** The original service configuration below
+> ran a worker under `pai-voice`. Software V3 runs `pai-same-voice` as
+> its own service. The older model paths and flags belong to those builds.
+
 Whether two things said to the lamp are the same voice. The question
 comes from two people at the lamp: when B follows up on A's question
 ("And what about tomorrow?"), or A and B go on talking to each other after
-the lamp answered, the busy-room rule now takes anyone who speaks within
+the lamp answered, the earlier busy-room rule took anyone who speaks within
 45 s of an answer as the conversation going on
-([attention.md](attention.md)). A face turned to the lamp cannot stand in
+([attention.md](attention.md)). A face turned to the lamp could not stand in
 for it. On lamp-4ace on 15 October, 6 of the 9 answers let out because a
 conversation was going on had nobody facing, all in one live exchange
 ([#829, 21:23](https://github.com/autonomous-ai/physical-ai/issues/829); its
@@ -17,8 +30,7 @@ evidence is with pull request #864, `docs/verification/two-people-20261015/`).
 
 `crates/same-voice` (`pai-same-voice`), built by the fourth builder on 15
 October 2026: a library, a command to measure with, and since 16 October
-the voice's child (below, "In the voice"). Nothing on the lamp runs it
-until its model is put there and the voice is told where.
+a child of Software V2's voice service (below, “In the voice”).
 
 - **The model since 29 December 2026:** its sister, `3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx` (28,281,165 bytes, SHA-256
   `53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b`), of the same build, licence and source, learnt on more people in two
@@ -60,7 +72,7 @@ until its model is put there and the voice is told where.
 
 ## A number for each voice (`hearing/line`'s `sound.voice`, contract 0.215)
 
-Each print, as it comes, is held against those of the lines before it
+The earlier implementation held each print against those of the lines before it
 (`crates/voice/src/voices_lately.rs`): it gets the number of the likest,
 or, under `DIFFERENT_BELOW` against all of them, a new one. `pai-mind`'s judge of whom a line was for goes by it when
 no face was seen saying the line. Nothing waits for it: a print that is not
@@ -86,7 +98,9 @@ without a number. One person alone never got a second number (60 lines a
 round). **Not measured:** people's own voices, and a lamp's microphone in a
 room.
 
-**With `pai-hear` in the old voice's place** the number comes from `pai-same-voice` as a program of its own, `pai-same-voice
+### Software V3 grouping
+
+The number comes from `pai-same-voice` as a program of its own, `pai-same-voice
 whose MODEL`: `pai-hear` asks it over the bus (`voices/whose`, [contract 0.332](contract/0.332.md); `same-voice/src/whose.rs`),
 and all prints it holds are put in groups anew with each line (`lately.rs`, [contract 0.512](contract/0.512.md)). It lets every
 voice go when the gate says that the senses are shut, or says nothing any more.
@@ -276,6 +290,9 @@ were held, and how many earlier lines were told anew; or that there was no print
 in the `diagnostics`, which an installed program may be given: how many people were heard is nothing for it.
 
 **Not measured:** people's own voices on a lamp, and another lamp.
+
+> **Software V2 measurements and implementation.** The remaining tests,
+> flags and journal excerpts describe the original builds.
 
 ## Measured (fourth builder's Intel Mac, 2026-10-15)
 
