@@ -1606,8 +1606,13 @@ pub fn serve(
             }
         }
         if call.is_to_ask() {
-            let none = room_now(bus).is_some_and(|world| !world.state.conversation_open);
+            let room = room_now(bus);
+            let none = (room.as_ref()).is_some_and(|world| !world.state.conversation_open);
             call.no_talk_is_open(none);
+            // Without the line itself: a line of the talk keeps it open for as long as it is said, and here the talk would keep the line. Two
+            // who talked on behind an answer had held both for 49 s in place of 15 (#13165, 29 Dec).
+            let turn = room.and_then(|world| world.turn);
+            call.a_talk_is_open(turn.is_some_and(|turn| turn.talk_without_it));
         }
         for pause in call.pauses_to_ask() {
             let (line, until_us) = (&as_seen(bus, pause.line.clone()), pause.until_us);

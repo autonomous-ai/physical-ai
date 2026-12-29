@@ -923,6 +923,53 @@ fn a_pause_is_judged_by_who_reads_the_words() {
     assert_eq!(room.line().unwrap().line, "run-line-5");
 }
 
+/// In a talk the first half of a sentence seems to be for another person. The mind says so, and in the same message that they are waited for
+/// (contract 0.389): the line stays open, and is one line in the end.
+#[test]
+fn half_a_sentence_that_seems_for_a_person_stays_open() {
+    let mut room = Room::new("half");
+    let bus = Bus::new(&room.root).unwrap();
+    let _judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
+    room.senses(true);
+    let paused = |room: &mut Room| loop {
+        let line = room.line().expect("the words at the pause");
+        assert!(!line.r#final, "over at {:?}", line.until_us);
+        if line.until_us.is_some() {
+            return line;
+        }
+    };
+    let says = |room: &mut Room, line: &HearingLine, to_others, finished| {
+        let answer = CallPause {
+            theirs: None,
+            to_others,
+            others_follow: false,
+            leaves: None,
+            line: line.line.clone(),
+            until_us: line.until_us.unwrap(),
+            finished,
+            at_us: monotonic_us(),
+        };
+        room.pauses.publish_json(monotonic_us(), &answer).unwrap();
+        thread::sleep(Duration::from_millis(50));
+    };
+    room.hears(1_000, true);
+    room.hears(1_000, false);
+    let half = paused(&mut room);
+    says(&mut room, &half, None, Finished::Asked);
+    // Whose it is comes first, and only then that they haven't finished.
+    says(&mut room, &half, Some(true), Finished::Asked);
+    room.hears(1_000, false);
+    says(&mut room, &half, None, Finished::No);
+    room.hears(3_000, false);
+    // The rest.
+    room.hears(1_000, true);
+    room.hears(1_000, false);
+    let whole = paused(&mut room);
+    assert_eq!(whole.line, half.line);
+    says(&mut room, &whole, Some(false), Finished::Yes);
+    assert_eq!(room.over_in_quiet().words.as_deref(), Some("words words"));
+}
+
 /// The mind knows by its name that the open line is for the lamp: the second reading begins at the pause. They go on,
 /// and it begins anew at the next one; the line that ends there waits for that one and asks for no third.
 #[test]

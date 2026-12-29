@@ -301,7 +301,8 @@ at once. In any other the second waits for the first, and is asked only of words
 to each other, where the answer changes nothing (29 Dec, #13122). That goes by each pause anew, so a call behind other words is asked
 both at once from there on. Where nobody can say whom it was for, it is asked all the same, and nobody waits for it. A line in which its name was heard, and stands in no reading, goes the slower way too. Whether they have finished
 goes to the voice on `call/pause`: the line ends there, or stays open. Until that is there, or the words turn out to be somebody else's, `call/pause` says
-`asked`, at once and each half second, and the line waits for it. Of words said to nobody here "no" isn't said: how it sounded decides. It says "another" where a radio, or
+`asked`, at once and each half second, and the line waits for it. Of words said to nobody here "no" isn't said: how it sounded decides. In a talk with the lamp that is open without this line too (`turn.talk_without_it`, contract 0.560) half a sentence said "to a person" is held all the same:
+the judge gave away the first half of a second question in 7 of 13 that were cut in the middle (29 Dec, #13165), so the whole of it is what counts. To nobody, by a radio or on the phone holds nothing, nor does anything with no talk open. It says "another" where a radio, or
 somebody who talks to others, has spoken on after whoever called: the voice is told "no" with `others_follow`, and has the
 caller's words cut out ([pai-hear.md](pai-hear.md), contract 0.450). That is said only of a line which is the lamp's, called or by its words
 at that pause; where this is known only after it, it is said then. From then on it is asked whether they had finished by
