@@ -959,6 +959,64 @@ fn touch(began_us: u64, observed_us: u64, enabled: bool) -> TouchEvent {
     .unwrap()
 }
 
+/// A hand on the head in a dance somebody asked for, without a word: a stop, as over its words. In a dance or a move of its own, as it
+/// is petted, and once nobody tells any more what it does, a hand is a hand.
+#[test]
+fn a_hand_on_the_head_ends_what_the_lamp_was_asked_for() {
+    let hand = |began_us: u64| {
+        let mut hand = touch(began_us, began_us + 20_000, true);
+        hand.gesture = pai_msgs::TouchGesture::Touch;
+        hand.when_quiet = TouchIntent::Notice;
+        hand.released_us = None;
+        hand
+    };
+    // As `pai-act` says it: its "hm" at a tap is asked by that touch.
+    let act = |from: &str, what: &str| -> ActNow {
+        let mut now = serde_json::json!({"id": "a-1", "from": from, "kind": "act", "what": what, "since_us": 9 * S});
+        match from {
+            "talk" => now["cause"] = "line-1".into(),
+            _ => now["asked_by"] = "touch-1".into(),
+        }
+        let none = serde_json::json!({"now": null, "waiting": []});
+        let head = serde_json::json!({"now": now, "waiting": []});
+        serde_json::from_value(serde_json::json!({"head": head, "voice": none, "skills": none}))
+            .unwrap()
+    };
+    for (from, what, stops) in [
+        ("talk", "dance_529", true),
+        ("skill", "dance_529", true),
+        ("app", "dance_529", true),
+        ("thought", "dance_529", false),
+        ("expression", "hm", false),
+        ("attention", "look", false),
+    ] {
+        let mut gate = read_unmuted();
+        gate.voice(VoiceState::of(Voice::Resting), 10 * S);
+        let act = act(from, what);
+        act.check().unwrap();
+        gate.act(&act, 10 * S);
+        let stop = gate.touched(&hand(10 * S), 10 * S + 25_000);
+        assert_eq!(
+            stop.map(|stop| stop.by),
+            stops.then_some(StopBy::Touch),
+            "{from}"
+        );
+        // The same hand asks no second one.
+        assert!(gate.touched(&hand(10 * S), 10 * S + 45_000).is_none());
+        gate.act(&ActNow::default(), 11 * S);
+        assert!(
+            gate.touched(&hand(11 * S), 11 * S + 25_000).is_none(),
+            "it's over"
+        );
+        gate.act(&act, 12 * S);
+        let later = 12 * S + ActNow::LASTS.as_micros() as u64 + 1;
+        assert!(
+            gate.touched(&hand(later), later + 25_000).is_none(),
+            "nobody tells of it any more"
+        );
+    }
+}
+
 /// A hand on the head: a stop while the lamp speaks, once for each hand, and none in the quiet.
 #[test]
 fn a_hand_on_the_head_stops_the_lamp_while_it_speaks() {

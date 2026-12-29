@@ -8,8 +8,8 @@
 //! `pai-mind` goes by [`Acting::set_going`]. An act of light alone turns no
 //! joint, so neither the body nor a skill tells of it: `act/now` does.
 use crate::{
-    ActFrom, ActNow, BodyLease, BodyMoveRequest, BodyNow, BodyPosture, LeaseState, SkillEvent,
-    SkillStage, Stand,
+    ActFrom, ActHeld, ActNow, BodyLease, BodyMoveRequest, BodyNow, BodyPosture, LeaseState,
+    SkillEvent, SkillStage, Stand,
 };
 use std::time::Duration;
 
@@ -33,6 +33,8 @@ pub struct Acting {
     /// Whether an act that somebody asked for or a program began had its turn (`act/now`), and
     /// when that was read.
     acts: Option<(bool, u64)>,
+    /// The same without its own answers to a hand, which are asked by that hand: its "hm" at a tap.
+    told_to: Option<(bool, u64)>,
     /// The skills let run and not done yet, and since when.
     runs: Vec<(String, u64)>,
 }
@@ -64,19 +66,23 @@ impl Acting {
     /// line, so the talker's counts either way. The lamp's own idea is none of these, and a move or
     /// a look of the body's isn't either: `body/now` says when one plays, and a look may be held long after.
     pub fn act(&mut self, act: &ActNow, now_us: u64) {
-        let is = act.head.now.as_ref().is_some_and(|act| {
-            let asked = act.asked_by.is_some()
-                || matches!(
-                    act.from,
-                    ActFrom::Talk
-                        | ActFrom::App
-                        | ActFrom::Computer
-                        | ActFrom::Skill
-                        | ActFrom::Agent
-                );
-            asked && (act.what.as_deref()).is_some_and(|name| !BodyMoveRequest::is_own(name))
-        });
+        let an_act = |act: &ActHeld| {
+            (act.what.as_deref()).is_some_and(|name| !BodyMoveRequest::is_own(name))
+        };
+        let told = |act: &ActHeld| {
+            let from = matches!(
+                act.from,
+                ActFrom::Talk | ActFrom::App | ActFrom::Computer | ActFrom::Skill | ActFrom::Agent
+            );
+            from && an_act(act)
+        };
+        let is = act
+            .head
+            .now
+            .as_ref()
+            .is_some_and(|act| act.asked_by.is_some() && an_act(act) || told(act));
         self.acts = Some((is, now_us));
+        self.told_to = Some((act.head.now.as_ref().is_some_and(told), now_us));
     }
 
     /// `skills/events`, read at `now_us`.
@@ -117,6 +123,12 @@ impl Acting {
         still_said(self.acts, ActNow::LASTS, now_us) == Some(true)
     }
 
+    /// Whether it does what somebody or a program told it to, be it by a word in its answer. Its own answer to a hand isn't that, so
+    /// this is what a hand may end.
+    pub fn told_to(&self, now_us: u64) -> bool {
+        still_said(self.told_to, ActNow::LASTS, now_us) == Some(true)
+    }
+
     /// Whether a skill runs.
     pub fn runs(&self, now_us: u64) -> bool {
         self.runs
@@ -142,7 +154,7 @@ fn still_said(said: Option<(bool, u64)>, lasts: Duration, now_us: u64) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ActHeld, ActQueue, Aim};
+    use crate::{ActQueue, Aim};
 
     const S: u64 = 1_000_000;
 
