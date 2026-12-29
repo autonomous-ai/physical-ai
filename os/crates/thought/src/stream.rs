@@ -41,7 +41,7 @@ use pai_msgs::memory_record::Withheld;
 use pai_msgs::{ActionKind, ThoughtStep};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
@@ -1704,6 +1704,15 @@ impl Conversation {
 pub(crate) struct Call {
     task: JoinHandle<()>,
     answer: oneshot::Receiver<Result<String, String>>,
+    came: Arc<Mutex<Came>>,
+}
+
+/// When an answer's first words were there, and when its last, from the ask on, in ms: for the day's record. The whole took 1.8 s from a
+/// computer and 2.4 to 3.1 on the lamp with the same texts and pictures, and nothing said where the rest went (29 Dec, #13080).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Came {
+    pub first_ms: Option<u64>,
+    pub last_ms: Option<u64>,
 }
 
 impl Call {
@@ -1720,8 +1729,12 @@ impl Call {
     fn asked(model: &Arc<dyn Model>, ask: Ask, within: Option<Duration>) -> Self {
         let (tx, answer) = oneshot::channel();
         let model = Arc::clone(model);
+        let came = Arc::<Mutex<Came>>::default();
+        // From the ask on, as the step's own time: what this program does before the task has its turn comes before the first word, and
+        // isn't told as something behind the last (Mood 2 on #13080).
+        let when = (Instant::now(), Arc::clone(&came));
         let task = tokio::spawn(async move {
-            let whole = whole(model, ask);
+            let whole = whole(model, ask, when);
             let said = match within {
                 None => whole.await,
                 Some(within) => (tokio::time::timeout(within, whole).await)
@@ -1729,7 +1742,12 @@ impl Call {
             };
             let _ = tx.send(said);
         });
-        Self { task, answer }
+        Self { task, answer, came }
+    }
+
+    /// When its first and its last words came.
+    pub(crate) fn came(&self) -> Came {
+        self.came.lock().map(|came| *came).unwrap_or_default()
     }
 
     /// The answer once it has come.
@@ -1750,12 +1768,23 @@ impl Drop for Call {
 }
 
 /// The model's whole text for `ask`.
-async fn whole(model: Arc<dyn Model>, ask: Ask) -> Result<String, String> {
+async fn whole(
+    model: Arc<dyn Model>,
+    ask: Ask,
+    (began, came): (Instant, Arc<Mutex<Came>>),
+) -> Result<String, String> {
     let mut pieces = model.ask(ask);
     let mut text = String::new();
     while let Some(piece) = pieces.recv().await {
         match piece {
-            Piece::Text(words) => text.push_str(&words),
+            Piece::Text(words) => {
+                let ms = began.elapsed().as_millis() as u64;
+                if let Ok(mut came) = came.lock() {
+                    came.first_ms.get_or_insert(ms);
+                    came.last_ms = Some(ms);
+                }
+                text.push_str(&words);
+            }
             Piece::Calls(_) => {}
             Piece::Done => return Ok(text),
             Piece::Failed(why) => return Err(why),
@@ -1824,7 +1853,8 @@ impl Running {
     fn ended(&self, at_us: u64, how: &'static str, text: Option<&str>, why: Option<&str>) {
         if let Some(about) = &self.about {
             let took_ms = self.began.elapsed().as_millis() as u64;
-            crate::day_rows::came_back(about, at_us, took_ms, how, text, why);
+            let came = self.call.came();
+            crate::day_rows::came_back(about, at_us, (took_ms, came), how, text, why);
         }
     }
 
@@ -4646,7 +4676,8 @@ impl Stream {
                 Ok(text) => ("whole", Some(text.as_str()), None),
                 Err(why) => ("failed", None, Some(why.as_str())),
             };
-            crate::day_rows::came_back(about, now_us, took_ms, how, text, why);
+            let took = (took_ms, waiting.call.came());
+            crate::day_rows::came_back(about, now_us, took, how, text, why);
         }
         self.once_missed = answer.is_err();
         let answer = answer.unwrap_or_default();
@@ -4914,7 +4945,8 @@ impl Stream {
                     Ok(text) => ("whole", Some(text.as_str()), None),
                     Err(why) => ("failed", None, Some(why.as_str())),
                 };
-                crate::day_rows::came_back(&about, now_us, took_ms, how, text, why);
+                let took = (took_ms, Came::default());
+                crate::day_rows::came_back(&about, now_us, took, how, text, why);
             }
             asking.picked = picked;
             if asking.picked.is_none() {
@@ -5030,7 +5062,8 @@ impl Stream {
         {
             let took_ms = asking.began.elapsed().as_millis() as u64;
             let now_us = pai_mind::clock::now_us();
-            crate::day_rows::came_back(about, now_us, took_ms, why, None, None);
+            let took = (took_ms, Came::default());
+            crate::day_rows::came_back(about, now_us, took, why, None, None);
         }
     }
 

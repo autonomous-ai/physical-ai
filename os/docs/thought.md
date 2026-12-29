@@ -814,8 +814,9 @@ the step was told. Nothing the stream does reads them, and no step waits for the
 - **`facts`:** the `world/state` the moment was worded from, whole.
 - **`asked`:** the text as it was sent. The opening with the day so far and each entry of the
   history are kept once an hour and named by a hash; the new moment is there in its own words. With it, what began the step, the model,
-  and when each picture was taken, never a picture.
-- **`answered`:** all the model wrote, and how it ended.
+  when each picture was taken and how many KB they are together, never a picture.
+- **`answered`:** all the model wrote, how it ended, and in ms from the ask on when its first words came (`first_ms`), when its last did (`last_ms`)
+  and when the step took it up (`took_ms`).
 - **What has no words, only ids and times:** each step while the conversation holds a line of self-harm
   (`care` on `hearing/line`). It ends with a fresh conversation, once nothing said or noted before it, nor
   a moment it chose to keep before it, is told either. A forget, of everything or of one thing, lets all of
