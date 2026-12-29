@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Acts and moves told on the bus as played while no joint shows a move: which, how they ended, and what the bus says of why. No model is asked, nothing is written.
+"""Acts and moves told on the bus as played while nothing moved: which, how they ended, and what the bus says of why. No model is asked, nothing is written.
 
     python3 -B -I told_as_played.py [--day YYYY-MM-DD] [--from HH:MM] [--to HH:MM] FILE_OR_FOLDER...
     python3 -B -I told_as_played.py --test
@@ -7,8 +7,8 @@
 FILE: as for `how_big.py`. It prints counts, times of day and the names of the lamp's own acts: no word, no id.
 
 - **Told as played:** `act/progress` says of an act or a move that it began and that it was done or stopped. One that failed, or was let go before it began, says so itself and isn't counted.
-- **No joint shows it:** no move of `how_big.py`'s is this act's: none that went on from its beginning to a second after its end had most of its way for it. *A move on purpose as small as the breath is among
-  them,* so beside it stands how far the joint that turned farthest went, and how often something else moved the lamp just then.
+- **Nothing moved:** from its beginning to a second after its end there's no move of `how_big.py`'s. *A move on purpose as small as the breath is among them,* so beside it stands how far the joint that
+  turned farthest went. Where something else moved the lamp farther just then, as the head after a face, whether the act could be seen isn't known: those are only a number.
 - **Its pieces:** what an act drew is told by itself, with the act as its cause. How those ended is what the act rested on.
 - **Just stood up:** within 30 s after `body/now` last said that it was rising. *That limit is only for this table.*
 
@@ -39,7 +39,7 @@ def ending(body):
 
 
 def told(rows):
-    """Of one run of the lamp: how many were told as played, and those no joint shows: [(ms, name, how it ended, s it lasted, degrees, just stood up, how its pieces ended, whether something else moved the lamp then)]."""
+    """Of one run of the lamp: how many were told as played, how many while something else moved the lamp farther, and those in whose time nothing moved: [(ms, name, how it ended, s it lasted, degrees, just stood up, how its pieces ended)]."""
     begun, ends, rising = {}, {}, []
     for at, topic, body in rows:
         if topic == how_big.BODY and body.get("stand_motion") == "rising":
@@ -55,7 +55,7 @@ def told(rows):
     runs, moves = idle.even(how_big.joints(rows)), how_big.measure(rows)[0]
     # An act's piece may carry the move: whose it is goes by the name `restless.py` gives it.
     whose = {(until, name): by for _, until, _, by, name in restless.count(rows)[0]}
-    many, still = 0, []
+    many, others, still = 0, 0, []
     for name, (until, body) in ends.items():
         if body["status"] == "failed" or not body.get("began", True) or body.get("cause") in ends:      # a piece stands with its act
             continue
@@ -67,22 +67,24 @@ def told(rows):
         many += 1
         what = body.get("what") or ""
         then = [one for one in moves if one[0] <= b and one[0] + one[6] >= a]
-        if not any(one[2] == what and one[1] == whose.get((until, what), one[1]) for one in then):
+        if then:
+            others += not any(one[2] == what and one[1] == whose.get((until, what), one[1]) for one in then)
+        else:
             far = max(max(one) - min(one) for one in zip(*path)) * 360 / 4096
             still.append((since, what, ending(body), (until - since) / 1000, far, any(0 <= since - at <= RISEN_S * 1000 for at in rising),
-                          sorted(how for piece, how in pieces[name] if piece != name), bool(then)))
-    return many, still
+                          sorted(how for piece, how in pieces[name] if piece != name)))
+    return many, others, still
 
 
 def show(parts, known):
-    many, still = sum(one[0] for one in parts), [one for _, its in parts for one in its]
-    print(f"told as played: {many}, and no joint shows a move for {len(still)}; {sum(one[5] for one in still)} of these within {RISEN_S} s after it stood up\n")
+    many, others, still = sum(one[0] for one in parts), sum(one[1] for one in parts), [one for *_, its in parts for one in its]
+    print(f"told as played: {many} · while something else moved the lamp farther: {others}, whether these could be seen isn't known · **nothing moved: {len(still)}**, {sum(one[5] for one in still)} of these within {RISEN_S} s after it stood up\n")
     whose = collections.defaultdict(list)
     for one in still:
         whose[how_big.called(one[1], known), one[2], " · ".join(f"{n} {how}" for how, n in collections.Counter(one[6]).items()) or "none told"].append(one)
-    print("| act or move | it ended | its pieces | times | lasted, the middle | the farthest joint, the middle | something else moved it | just stood up |\n|---|---|---|---:|---:|---:|---:|---:|")
+    print("| act or move | it ended | its pieces | times | lasted, the middle | the farthest joint, the middle | just stood up |\n|---|---|---|---:|---:|---:|---:|")
     for (name, how, its), all_ in sorted(whose.items(), key=lambda one: -len(one[1])):
-        print(f"| {name} | {how} | {its} | {len(all_)} | {how_big.share([one[3] for one in all_], .5):.1f} s | {how_big.share([one[4] for one in all_], .5):.1f} degrees | {sum(one[7] for one in all_)} | {sum(one[5] for one in all_)} |")
+        print(f"| {name} | {how} | {its} | {len(all_)} | {how_big.share([one[3] for one in all_], .5):.1f} s | {how_big.share([one[4] for one in all_], .5):.1f} degrees | {sum(one[5] for one in all_)} |")
     clock = lambda ms: f"{datetime.datetime.fromtimestamp(ms / 1000, restless.ZONE):%H:%M:%S}"
     print("\nwhen: " + (" · ".join(f"{clock(one[0])} {how_big.called(one[1], known)}" for one in sorted(still)[:60]) or "never"))
 
@@ -101,11 +103,11 @@ def test():
              say(60_000, "c", "stopped", why="turn", began=False), say(61_000, "d", "failed", why="gone"), say(70_000, "e", "done", "move.look_up", took_ms=2_000),
              say(80_100, "f", "started", "act.lean"), say(80_200, "f", "stopped", "act.lean", why="hand"),
              (30_000, how_big.BODY, {"stand_motion": "rising"})]
-    many, still = told(sorted(rows, key=lambda row: row[0]))
-    assert many == 4 and [(one[1], one[2], one[3], one[5], one[6], one[7]) for one in still] == [
-        ("act.tilt", "done, 1 steps undone: busy", 3, True, ["stopped, why busy, by body"], False), ("move.look_up", "done", 2, False, [], False), ("act.lean", "stopped, why hand", 0.1, False, [], True)], still
-    assert all(one[4] == 0 for one in still[:2])
-    show([(many, still)], names())
+    many, others, still = told(sorted(rows, key=lambda row: row[0]))
+    assert (many, others) == (4, 1) and [(one[1], one[2], one[3], one[5], one[6]) for one in still] == [
+        ("act.tilt", "done, 1 steps undone: busy", 3, True, ["stopped, why busy, by body"]), ("move.look_up", "done", 2, False, [])], still
+    assert all(one[4] == 0 for one in still)
+    show([(many, others, still)], names())
     print("\ntest: green")
 
 

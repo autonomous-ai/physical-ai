@@ -16,7 +16,7 @@ FILE: as for `restless.py`, with `body/joint_states` in it. It prints centimetre
   or a face (`body/gaze_command`, `pai-attention`'s); it was on its way into its
   seat, as it is after whatever took it out of it; or it sat in its seat, and then nothing on the bus says why. *That it was on its way is what the body says, not a proof that this was the move.*
 - **The nod can be missing** (Peter-actor, 28 December): the head's own goal stands still by the count, whatever plays, and the act is told as whole. So it says for how long its goal stood still for 10 s or
-  more, and which moves played wholly in that time: those that moved the lamp went without a nod, and those no joint shows moved nothing. At rest alone a still goal is no fault: a head held where it stopped doesn't breathe (`body.md`).
+  more, and which moves played wholly in that time: those that moved the lamp went without a nod, and in the time of others nothing moved. Where something else moved the lamp farther just then, whether the act could be seen isn't known. At rest alone a still goal is no fault: a head held where it stopped doesn't breathe (`body.md`).
 - **Still minutes,** by the joints: no unasked move of 5 cm or more went on in it. By where people were for most of that minute, as `restless.py` has it from `world/state`; a minute with joints for less
   than half of it is left out. What a person asked for leaves a minute still.
 
@@ -142,9 +142,13 @@ def meanwhile(found, moves):
 
 
 def nodless(found, still, moves):
-    """The names of the moves that played, from begin to end, while the nod's goal stood still, and whether the joints show each as a move at all."""
+    """The names of the moves that played, from begin to end, while the nod's goal stood still, and what the joints show of each: "itself", "something else", which moved the lamp farther just then, or "nothing"."""
     acts = [one for one in restless.count(found)[0] if one[2] == "moves"]
-    seen = lambda began, ended, by, name: any((one[1], one[2]) == (by, name) and one[0] <= ended / 1000 + AFTER_S and one[0] + one[6] >= began / 1000 for one in moves)
+
+    def seen(began, ended, by, name):
+        then = [(one[1], one[2]) for one in moves if one[0] <= ended / 1000 + AFTER_S and one[0] + one[6] >= began / 1000]
+        return "itself" if (by, name) in then else "something else" if then else "nothing"
+
     return [(name, seen(began, ended, by, name)) for began, ended, _, by, name in acts if any(since <= began and ended <= until for since, until, _ in still or [])]
 
 
@@ -276,7 +280,7 @@ def show(moves, seconds, breath, still, minutes, stance, since, known, said, wit
     print(f"- **The breath between them:** {share(breath, .5):.1f} cm within 6 s in the middle, 9 of 10 under {share(breath, .9):.1f}. *No move is counted for it.*")
     print("- **The nod:** " + ("the joints' goals aren't in this record" if still is None else f"its goal stood still for {sum(b - a for a, b, _ in still) / 60_000:.1f} of {seconds / 60:.1f} min, the longest {max((b - a for a, b, _ in still), default=0) / 1000:.0f} s"))
     if still:
-        for moved, says in ((True, "Moved the lamp in that time, begin to end, but without a nod"), (False, "Told as played in that time, but no joint shows it")):
+        for moved, says in (("itself", "Moved the lamp in that time, begin to end, but without a nod"), ("something else", "Told as played in that time while something else moved the lamp farther"), ("nothing", "Told as played in that time, and nothing moved")):
             its = collections.Counter(called(name, known) for name, did in without if did == moved)
             print(f"  - *{says}:* {its.total()}" + (": " + " · ".join(f"{name} {n}" for name, n in its.most_common()) if its else ""))
     print(f"- **Nobody told, {SEEN_CM} cm or more:** {len(since)}, and how long after the last act had ended: "
@@ -327,9 +331,11 @@ def test():
     lies = [(at * 1_000, "stand", "folded" if at >= 60 else "standing") for at in range(121)]
     lay = stood(lies, [(20, "thought", "x", 18, 20, 9, 2), (30, "thought", "x", 2, 2, 1, 1), (40, restless.CALL, "x", 18, 20, 9, 2), (70, "thought", "x", 18, 20, 9, 2), (300, "thought", "x", 18, 20, 9, 2)])
     assert ([(stand, round(its), many) for stand, its, many in lay[0]], lay[1]) == ([("standing", 1, 1), ("folded", 1, 1)], 1), lay
-    show(moves, seconds, breath, [(19_000, 30_000, 2)], found, lay, after(moves, [22, 50]), {"look_up"}, meanwhile(ran, moves), [("move.look_up", True), ("move.look_up", False)])
-    assert nodless(ran, [(19_000, 30_000, 2)], moves) == [("move.look_up", True)] and nodless(ran, [(21_000, 30_000, 2)], moves) == nodless(ran, None, moves) == []
-    assert nodless(ran, [(19_000, 30_000, 2)], moves[1:]) == [("move.look_up", False)], "told, and no joint went"
+    show(moves, seconds, breath, [(19_000, 30_000, 2)], found, lay, after(moves, [22, 50]), {"look_up"}, meanwhile(ran, moves), [("move.look_up", "itself"), ("move.look_up", "nothing")])
+    assert nodless(ran, [(19_000, 30_000, 2)], moves) == [("move.look_up", "itself")] and nodless(ran, [(21_000, 30_000, 2)], moves) == nodless(ran, None, moves) == []
+    assert nodless(ran, [(19_000, 30_000, 2)], moves[1:]) == [("move.look_up", "nothing")], "told, and no joint went"
+    other = [(*moves[0][:1], "attention", "move.look_at_face", *moves[0][3:])]
+    assert nodless(ran, [(19_000, 30_000, 2)], other) == [("move.look_up", "something else")]
     # The way back begins at 40 s and takes four.
     now = lambda s, **more: (s * 1000, BODY, {"ask": None, "reflex": None, "other": False, "stand_motion": "still", **more})
     says = lambda *told: [one[1:] for one in meanwhile(sorted([*ran, *told], key=lambda row: row[0]), moves)]
