@@ -902,7 +902,7 @@
       "additionalProperties": false
     },
     "sound": {
-      "description": "A sound, by name: `hum`, the voice's built-in short hum, through the voice's quiet, rarity and privacy gates; or one of this computer's own clips (sound.upload), played as an exact say is, once the person isn't talking, refused paused, muted or in quiet hours, with no rarity. Its `done` follows, as a say's does.",
+      "description": "One of this computer's own clips (sound.upload) by its name, played as an exact say is, once the person isn't talking, refused paused, muted or in quiet hours, with no rarity. Its `done` follows, as a say's does.",
       "type": "object",
       "properties": {
         "id": {
@@ -923,7 +923,7 @@
       "additionalProperties": false
     },
     "sound_name": {
-      "description": "`hum`, the lamp's own, or a clip's name: a lowercase letter, then lowercase letters, digits, _ or -, at most 64.",
+      "description": "A clip's name: a lowercase letter, then lowercase letters, digits, _ or -, at most 64. `hum`, the short hum of earlier builds, is refused.",
       "type": "string",
       "pattern": "^[a-z][a-z0-9_-]{0,63}$"
     },
@@ -4433,8 +4433,7 @@
             "app.trigger",
             "app.settings",
             "app.call",
-            "app.call.stopped",
-            "turns.finished"
+            "app.call.stopped"
           ]
         },
         "at": {
@@ -4563,209 +4562,6 @@
             "required": [
               "call",
               "why"
-            ]
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "ev": {
-                "const": "turns.finished"
-              }
-            }
-          },
-          "then": {
-            "description": "A finished turn's record without its words, to a running app that holds turns (voice/turn_record, #8726): the voice's number, the minute it ended, heard to first sound (none when nothing was said), the outcome, the counts (a count the voice does not make yet is null), yes/no signals, each failed call as a case, a yes/no proof for a call that has one, the route and the build. Every string is a name from a fixed list.",
-            "properties": {
-              "turn": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "at_min": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "heard_to_first_sound_ms": {
-                "type": [
-                  "integer",
-                  "null"
-                ],
-                "minimum": 0
-              },
-              "cut_ins": {
-                "type": [
-                  "integer",
-                  "null"
-                ],
-                "minimum": 0
-              },
-              "tool_calls": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "tool_timeouts": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "tool_errors": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "outcome": {
-                "enum": [
-                  "answered",
-                  "stuck",
-                  "refused",
-                  "held",
-                  "asked_again",
-                  "error",
-                  "no_answer",
-                  "lost_answer",
-                  "cancelled"
-                ]
-              },
-              "words_heard": {
-                "type": [
-                  "integer",
-                  "null"
-                ],
-                "minimum": 0
-              },
-              "words_said": {
-                "type": [
-                  "integer",
-                  "null"
-                ],
-                "minimum": 0
-              },
-              "heard_wrongly": {
-                "type": "boolean"
-              },
-              "name_missed": {
-                "type": "boolean"
-              },
-              "held_then_repeated": {
-                "type": "boolean"
-              },
-              "failed": {
-                "type": "array",
-                "maxItems": 16,
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "enum": [
-                        "stt",
-                        "llm",
-                        "tts",
-                        "tool",
-                        "app",
-                        "memory",
-                        "task"
-                      ]
-                    },
-                    "outcome": {
-                      "enum": [
-                        "error",
-                        "timeout",
-                        "refused"
-                      ]
-                    },
-                    "http": {
-                      "type": "integer",
-                      "minimum": 100,
-                      "maximum": 599
-                    },
-                    "fault": {
-                      "enum": [
-                        "local",
-                        "transport",
-                        "connect_timeout",
-                        "response_timeout",
-                        "authentication",
-                        "quota_exceeded",
-                        "rate_limited",
-                        "server_unavailable",
-                        "server_rejected",
-                        "protocol"
-                      ]
-                    },
-                    "waited_ms": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "request": {
-                      "type": "integer",
-                      "minimum": 0
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "outcome",
-                    "waited_ms",
-                    "request"
-                  ],
-                  "additionalProperties": false
-                }
-              },
-              "proofs": {
-                "type": "array",
-                "maxItems": 16,
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "enum": [
-                        "stt",
-                        "llm",
-                        "tts",
-                        "tool",
-                        "app",
-                        "memory",
-                        "task"
-                      ]
-                    },
-                    "proved": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "proved"
-                  ],
-                  "additionalProperties": false
-                }
-              },
-              "route": {
-                "enum": [
-                  "first",
-                  "second",
-                  "unknown"
-                ]
-              },
-              "build": {
-                "type": "integer",
-                "minimum": 0
-              }
-            },
-            "required": [
-              "turn",
-              "at_min",
-              "heard_to_first_sound_ms",
-              "cut_ins",
-              "tool_calls",
-              "tool_timeouts",
-              "tool_errors",
-              "outcome",
-              "words_heard",
-              "words_said",
-              "heard_wrongly",
-              "name_missed",
-              "held_then_repeated",
-              "failed",
-              "proofs",
-              "route",
-              "build"
             ]
           }
         }

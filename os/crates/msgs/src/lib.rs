@@ -1688,9 +1688,8 @@ pub struct SaidLine {
     /// have said in full. Absent when the line played to its end.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cut: bool,
-    /// `owner` on a reply said while the owner was alone in view, every
-    /// moment of it (`voice/src/said_scope.rs`): the only reply a computer
-    /// may be told (pai-control's `lamp.said`). Absent otherwise.
+    /// Nobody says it now: absent means "not known", not that somebody else
+    /// was there. `owner` was a reply said while the owner was alone in view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<LineScope>,
     /// The Brain v3 ask this line says, when the voice took it as one
@@ -3838,13 +3837,12 @@ pub fn mute_topics() -> Vec<(&'static str, Declaration)> {
 /// words.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Decision {
-    /// Which decision this is, by name: `attention` is "is this said to
-    /// the lamp?", `progress` "say this progress now?", `hello` "say hello
-    /// now?".
+    /// Which decision this is, by name: `impulse` alone comes now, one for
+    /// each request's turn. `attention`, `progress` and `hello` don't come
+    /// any more, nor what only they had: `request`, `task`, `arrival`,
+    /// `ask`, `proposal` and the model's `answers`.
     pub about: String,
-    /// What was chosen, by the decision's own names: for `attention`,
-    /// `answer`, `look_up` or `stay_quiet`; for `progress` and `hello`,
-    /// `say_now` or `wait`.
+    /// What was chosen: for `impulse`, `go`, `wait` or `dropped`.
     pub choice: String,
     /// How likely the policy holds it that the lamp should act, from 0 to
     /// 1: what the choice was made from.

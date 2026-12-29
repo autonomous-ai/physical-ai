@@ -513,6 +513,14 @@ class NeverKept(unittest.TestCase):
             rows.write_text("room/state\tthe room\n")
             self.assertEqual(self.run_on(root, alone, "--by-hand", str(rows), "--check", str(base))[0], 1)
 
+    def test_a_field_for_tests_takes_nothing_else_with_it(self):
+        told = orphans.strip_tests(
+            "struct A {\n    #[cfg(test)]\n    seen: Map<u8, Vec<u8>>,\n    kept: u8,\n}\n"
+            "impl A { fn a() { A { kept: 1, #[cfg(test)] seen: Map::new() }; } }\n"
+            "#[cfg(test)]\nmod tests { fn gone() {} }\nfn stays() {}\n")
+        self.assertEqual([w for w in ("seen", "gone") if w in told], [])
+        self.assertEqual([w for w in ("kept: u8", "fn a()", "kept: 1", "fn stays") if w not in told], [])
+
     def test_a_table_of_rows_is_read_by_its_field(self):
         voice = """
             use pai_msgs::{NameHeard, Room};

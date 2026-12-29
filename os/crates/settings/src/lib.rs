@@ -2,6 +2,7 @@
 //! A saved value is not evidence that an actuator or another part applied it.
 pub mod client;
 pub mod engine;
+pub mod json_file;
 pub mod model;
 pub mod protocol;
 pub mod runtime;

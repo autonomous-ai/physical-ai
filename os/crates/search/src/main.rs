@@ -27,12 +27,7 @@ const TYPE: &str = "pai_msgs/SearchAsk";
 const THOUGHT: Writer = Writer::new("pai-thought.service", "root");
 /// An agent at its work, by its door: it isn't in a talk with somebody either.
 const AGENT: Writer = Writer::new("pai-control.service", "pai");
-const CALLERS: &[Writer] = &[
-    Writer::new("pai-mind.service", "pai"),
-    Writer::new("pai-voice.service", "root"),
-    THOUGHT,
-    AGENT,
-];
+const CALLERS: &[Writer] = &[Writer::new("pai-mind.service", "pai"), THOUGHT, AGENT];
 /// Kept of the asker's own wait for the reply's way back.
 const WAY_BACK: Duration = Duration::from_millis(100);
 /// How often new questions are looked for while others are looked up. The bus reader is synchronous.

@@ -711,11 +711,23 @@ mod tests {
                 })
                 .map(|unit| {
                     (
-                        format!("{}.d/exit-note.conf", unit.replacen("pai-", "lamp-", 1)),
+                        format!(
+                            "{}.d/exit-note.conf",
+                            if *unit == "pai-speak.service" {
+                                "lamp-voice.service".to_owned()
+                            } else {
+                                unit.replacen("pai-", "lamp-", 1)
+                            }
+                        ),
                         fs::read("tests/fixtures/21233/exit-note.conf.fixture").unwrap(),
                     )
                 })
                 .collect();
+            // The old image also carried the hourly cleaner, since retired.
+            all.push((
+                "lamp-records.service.d/exit-note.conf".into(),
+                fs::read("tests/fixtures/21233/exit-note.conf.fixture").unwrap(),
+            ));
             // The add-ons' judge is retired (`catalog::RETIRED`) and no build
             // carries it now, but every 21233 lamp has its drop-in.
             all.push((

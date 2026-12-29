@@ -2634,8 +2634,8 @@ async fn the_chat_door_streams_the_answer_as_the_voice_asks_for_it() {
     tokio::spawn(http::serve_identifying(
         listener,
         mind,
-        |_, _| caller::Caller::Service(caller::VOICE_UNIT.into()),
-        false,
+        |_, _| caller::Caller::NoService,
+        true,
     ));
     let ask = json!({"model": MODEL_NAME, "stream": true, "messages": [{"role": "user", "content": "Are you up?"}]})
         .to_string();
@@ -2698,8 +2698,8 @@ async fn the_minds_chat_client_reads_a_streamed_answer() {
     tokio::spawn(http::serve_identifying(
         listener,
         door,
-        |_, _| caller::Caller::Service(caller::VOICE_UNIT.into()),
-        false,
+        |_, _| caller::Caller::NoService,
+        true,
     ));
     let route = Route {
         url: format!("http://{address}/v1/chat/completions"),
@@ -6292,8 +6292,8 @@ async fn the_voice_hanging_up_before_a_word_stops_the_acts() {
     tokio::spawn(http::serve_identifying(
         listener,
         mind,
-        |_, _| caller::Caller::Service(caller::VOICE_UNIT.into()),
-        false,
+        |_, _| caller::Caller::NoService,
+        true,
     ));
     let ask = json!({"model": MODEL_NAME, "stream": true,
                      "messages": [{"role": "user", "content": "nod for me"}]})
@@ -6549,8 +6549,8 @@ async fn an_act_with_nothing_said_ends_whole_on_the_chat_door() {
     tokio::spawn(http::serve_identifying(
         listener,
         mind,
-        |_, _| caller::Caller::Service(caller::VOICE_UNIT.into()),
-        false,
+        |_, _| caller::Caller::NoService,
+        true,
     ));
     let ask = json!({"model": MODEL_NAME, "stream": true, "messages": [{"role": "user", "content": "dance"}]})
         .to_string();
@@ -6643,8 +6643,8 @@ async fn a_warm_opens_the_connection_ahead_of_a_line() {
     tokio::spawn(http::serve_identifying(
         listener,
         door,
-        |_, _| caller::Caller::Service(caller::VOICE_UNIT.into()),
-        false,
+        |_, _| caller::Caller::NoService,
+        true,
     ));
     let route = Route {
         url: format!("http://{address}/v1/chat/completions"),
@@ -7317,8 +7317,8 @@ async fn a_line_with_no_words_is_a_quiet_whole_answer_on_the_chat_door() {
     tokio::spawn(http::serve_identifying(
         listener,
         mind,
-        |_, _| caller::Caller::Service(caller::VOICE_UNIT.into()),
-        false,
+        |_, _| caller::Caller::NoService,
+        true,
     ));
     for content in ["", "   "] {
         let ask = json!({"model": MODEL_NAME, "stream": true,
@@ -18075,13 +18075,14 @@ fn a_note_of_the_lamps_own_is_worded_by_a_talk_under_its_id() {
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let (name, stem) = (MindHearRequest::SERVICE, MindHearRequest::STEM);
-    let voice = Caller {
+    let cloud = Caller {
         pid: 1,
         uid: 0,
-        unit: Some("pai-voice.service".into()),
+        unit: Some("pai-cloud.service".into()),
     };
-    let allowed = [bus_door::VOICE];
-    let server = Server::bind_private_for_test(&bus, name, stem, "mind", &allowed, voice).unwrap();
+    // Test hosts need not have the product's pai account. Keep the real unit.
+    let allowed = [pai_bus::Writer::new(bus_door::CLOUD.unit, "root")];
+    let server = Server::bind_private_for_test(&bus, name, stem, "mind", &allowed, cloud).unwrap();
     let stage = Arc::new(Stage {
         says_end: Some(Went::Did),
         ..Stage::default()
@@ -18099,7 +18100,7 @@ fn a_note_of_the_lamps_own_is_worded_by_a_talk_under_its_id() {
 
     let within = Duration::from_secs(5);
     let asking = std::thread::spawn(move || {
-        let mut asks = Client::new_private(&bus, name, stem, "voice").unwrap();
+        let mut asks = Client::new_private(&bus, name, stem, "cloud").unwrap();
         let empty = json!({"line": "voice-1.2-0", "words": " "});
         assert!(asks.call("voice-1.2-0", &empty, within).is_err());
         let note = json!({"line": "voice-1.2-3", "words": "Tell them the poem is ready."});
