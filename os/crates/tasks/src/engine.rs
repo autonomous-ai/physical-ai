@@ -1254,6 +1254,22 @@ fn gone_past_bound(task: &Task, now: &Clock) -> bool {
                     || now.monotonic_ms.saturating_sub(gone.since.monotonic_ms) >= GONE_AFTER_MS)
         })
 }
+/// Whether a read of `job` that failed with `failure` found gone the run of
+/// `task`, unsettled and handed to the lamp's own agent in an earlier boot
+/// (board E26, Alex task 372): that boot took the gateway and the process
+/// running it, so no later read finds it and nothing waits out the
+/// [`GONE_READS`] / [`GONE_AFTER_MS`] bound. A computer's run outlives the
+/// lamp's boot and keeps the bound.
+fn cut_by_boot(job: &ObservationJob, failure: &str, task: &Task, now: &Clock) -> bool {
+    failure == RUN_GONE
+        && crate::direct::lamp_path(job.engine.argument(), &job.machine_id, &job.agent_id)
+        && !task.observations.iter().any(|o| settled(&o.data))
+        && task
+            .dispatch
+            .finished
+            .as_ref()
+            .is_some_and(|handed| handed.boot_id != now.boot_id)
+}
 fn given_on(task: &Task) -> bool {
     task.close
         .as_ref()
@@ -5354,19 +5370,32 @@ impl<P: Persistence> Engine<P> {
         self.read_job(job)?;
         let index = find(&self.state, job.task_id)?;
         let task = &self.state.tasks[index];
-        // Its run gone read after read, past the bound: ended as failed,
-        // kept as its agent's last reading, so it is settled, no longer
-        // watched or counted as work under way, and told once as stopped.
-        if run_gone(job, failure) && gone_past_bound(task, now) {
-            eprintln!(
-                "tasks: task {}: its agent's run is gone, {} reads in a row: ended as failed, told once",
-                task.id, GONE_READS
-            );
+        // Its run gone read after read, past the bound, or gone with the
+        // boot it was handed over in: ended as failed, kept as its agent's
+        // last reading, so it is settled, no longer watched or counted as
+        // work under way, and told once; cut by the boot, with why.
+        let cut = cut_by_boot(job, failure, task, now);
+        if cut || run_gone(job, failure) && gone_past_bound(task, now) {
+            if cut {
+                eprintln!(
+                    "tasks: task {}: its agent's run went with the boot it was handed over in: ended as failed, told once",
+                    task.id
+                );
+            } else {
+                eprintln!(
+                    "tasks: task {}: its agent's run is gone, {} reads in a row: ended as failed, told once",
+                    task.id, GONE_READS
+                );
+            }
             let ended = Observation {
                 agent_id: job.agent_id.clone(),
                 state: "failed".into(),
                 ask: None,
-                answer: String::new(),
+                answer: if cut {
+                    crate::direct::RESTARTED.into()
+                } else {
+                    String::new()
+                },
                 truncated: false,
                 tools: 0,
             };
@@ -7827,6 +7856,80 @@ mod tests {
         assert_eq!(work.answer.as_deref(), Some("Vienna."));
     }
 
+    /// Board E26 (Alex, task 372): a job on the lamp's own agent, under way
+    /// when the power went. In the boot it was handed over in, a read that
+    /// finds its run gone only counts toward the bound. After a reboot (the
+    /// store kept, its run gone with the old boot's processes) the first
+    /// such read ends it failed, once, with the lamp's words that the restart
+    /// cut it, owed to whoever asked. Any engine on the lamp's own path.
+    #[test]
+    fn a_lamp_job_cut_by_a_reboot_ends_on_the_first_read_and_is_told_once() {
+        use pai_agent_gateway::Engine as Gateway;
+        for (kind, gateway) in [
+            (EngineKind::Hermes, Gateway::Hermes),
+            (EngineKind::Codex, Gateway::Codex),
+        ] {
+            let lamp = std::sync::Arc::new(crate::direct::Direct::new(
+                Box::new(crate::direct::tests::Fake::of(gateway)),
+                std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+            ));
+            lamp.set_lamp_machine(Box::new(|| Some("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into())));
+            crate::direct::set_test_lamp(Some(lamp));
+            let (mut engine, id) = lamp_accepted(kind, 1_000);
+            // Asked aloud: its end is owed to whoever asked.
+            engine.state.tasks[0].asked.as_mut().unwrap().cause = Some("line-1".into());
+            let read = |engine: &mut Engine<Memory>, at: &Clock| {
+                let request = Request::Observe {
+                    guard: guard(engine, "observe"),
+                    id,
+                };
+                engine.handle(&request, at, false).unwrap();
+                let job = engine.begin_observation(at).unwrap().unwrap();
+                engine.observation_failed(&job, RUN_GONE, at).unwrap();
+            };
+            read(&mut engine, &clock(31_000));
+            let task = &engine.state.tasks[0];
+            assert!(
+                task.observations.is_empty(),
+                "{kind:?}: same boot, the bound holds"
+            );
+            assert!(task.gone.is_some(), "{kind:?}: counted");
+            // The power cut: a new boot, the store as it was written.
+            let memory = engine.persistence.clone();
+            let rebooted = |monotonic_ms| Clock {
+                boot_id: "after-the-power-cut".into(),
+                monotonic_ms,
+            };
+            let mut engine =
+                Engine::open(memory, lamp_targets(kind), STORE, RESTART, &rebooted(9_000)).unwrap();
+            engine.close_told(true);
+            read(&mut engine, &rebooted(20_000));
+            crate::direct::set_test_lamp(None);
+            let task = &engine.state.tasks[0];
+            let ended: Vec<_> = task.observations.iter().map(|o| &o.data).collect();
+            assert_eq!(
+                ended.len(),
+                1,
+                "{kind:?}: ended on the first read after the boot"
+            );
+            assert_eq!(ended[0].state, "failed");
+            assert_eq!(ended[0].answer, crate::direct::RESTARTED);
+            assert!(
+                engine.watched(&rebooted(20_000)).is_empty(),
+                "no longer watched"
+            );
+            let told = engine.progress(&rebooted(20_000), &BTreeSet::new(), None);
+            told.check().unwrap();
+            let work = &told.tasks[0];
+            assert_eq!(work.status, WorkStatus::Failed);
+            assert_eq!(work.note.as_deref(), Some(crate::direct::RESTARTED));
+            assert!(
+                work.untold.is_some(),
+                "{kind:?}: owed to whoever asked, once"
+            );
+        }
+    }
+
     /// Twelve's P2 on #8666: a computer's task whose computer is offline
     /// (`harness show` refused `DISCONNECTED`, read `observe_failed`) for
     /// well over [`GONE_AFTER_MS`], read after read, is never ended as
@@ -8882,6 +8985,18 @@ mod tests {
         lamp_launched_in(engine_kind, at, None, outcome)
     }
 
+    /// The lamp's own target, for `engine_kind`.
+    fn lamp_targets(engine_kind: EngineKind) -> BTreeMap<String, Target> {
+        BTreeMap::from([(
+            crate::runtime::PAI_TARGET.to_owned(),
+            Target {
+                machine_id: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into(),
+                project: "lamp-project".into(),
+                engine: engine_kind,
+            },
+        )])
+    }
+
     /// [`lamp_launched`] in the named `session`, if any.
     fn lamp_launched_in(
         engine_kind: EngineKind,
@@ -8889,16 +9004,14 @@ mod tests {
         session: Option<&str>,
         outcome: LaunchOutcome,
     ) -> (Engine<Memory>, u64) {
-        let targets = BTreeMap::from([(
-            crate::runtime::PAI_TARGET.to_owned(),
-            Target {
-                machine_id: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into(),
-                project: "lamp-project".into(),
-                engine: engine_kind,
-            },
-        )]);
-        let mut engine =
-            Engine::open(Memory::default(), targets, STORE, SESSION, &clock(0)).unwrap();
+        let mut engine = Engine::open(
+            Memory::default(),
+            lamp_targets(engine_kind),
+            STORE,
+            SESSION,
+            &clock(0),
+        )
+        .unwrap();
         engine.close_told(true);
         let request = Request::Prepare {
             guard: guard(&engine, "prepare"),

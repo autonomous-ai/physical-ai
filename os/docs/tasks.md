@@ -3057,6 +3057,19 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     ("Vienna.") twice. Tests:
     `engine::tests::a_task_whose_run_stays_gone_is_ended_failed_once_across_a_restart`,
     `a_settled_and_told_task_whose_run_is_gone_is_never_ended_again`.
+  - **A lamp job cut by a reboot** (board E26, Alex task 372: a Hermes job
+    under way at a power cut sat 5 min after the boot, then ended with no
+    reason): a task on the lamp's own agent (direct path), not settled and
+    handed over in an earlier boot, whose first read in this boot finds its
+    run gone (`observe_failed`) is ended `failed` on that read, with no
+    `GONE_READS` / `GONE_AFTER_MS` wait (`engine::cut_by_boot`, one journal
+    line): the old boot took its gateway and process, any engine. Its last
+    words are `direct::RESTARTED` ("This task ended because the lamp
+    restarted while it was under way. Please ask again."), so whoever asked
+    is told once, with why. Not resumed: no lamp engine keeps a run whose
+    process died, and a job re-sent unasked could run twice. A computer's
+    job outlives the lamp's boot and keeps the bound. Test:
+    `engine::tests::a_lamp_job_cut_by_a_reboot_ends_on_the_first_read_and_is_told_once`.
   - **The voice** (`agent_tasks`, `task_news`): reads the lamp's target's
     engine from `{"op":"targets"}` and names it, so a hand-over naming no
     machine is said as "OpenClaw on the lamp" and the tool descriptions
