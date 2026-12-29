@@ -70,8 +70,8 @@ def pages(folder, wanted):
 
 
 def step(wish):
-    """A wish's step: `s-7-1` is the first ask of `s-7`."""
-    return re.sub(r"-\d+$", "", wish or "")
+    """A wish's step: `s-7-1` is the first ask of `s-7`, and `s-7-1-again-2` the same, asked for once more as it had waited for room (`stream.rs`, `AGAIN`; Mirror PM, 29 Dec: without that six of eight had no page)."""
+    return re.sub(r"-\d+(-again-\d+)?$", "", wish or "")
 
 
 def count(said, given, subjects, by=None):
@@ -87,7 +87,7 @@ def count(said, given, subjects, by=None):
                 page = given.get(step(wish), given.get(wish))
                 flat = plain(page or "")
                 known = NO_PAGE if page is None else WORDS if any(plain(old)[:40] in flat for _, old in before) else SUBJECT if match.search(page) else NOTHING
-                out.append((name, at, (at - before[-1][0]) / 60_000, known, judge, (by or {}).get(wish, "no ask on the bus")))
+                out.append((name, at, (at - before[-1][0]) / 60_000, known, judge, (by or {}).get(wish, "no ask on the bus") + (", asked again" if "-again-" in (wish or "") else "")))
             before.append((at, text))
     return sorted(out, key=lambda one: one[1]), often
 
@@ -114,6 +114,7 @@ def test():
     told_ = [line(0, "d-1-s1", "It's a bit dusty in here."), decision(1, "s-1-1", "d-1-s1"), line(5 * minute, "d-2-s1", "So much dust today!"), decision(5 * minute + 1, "s-2-1", "d-2-s1", about="d-1-s1", taken_up=False),
              decision(5 * minute + 9, "s-2-1", "d-2-s1", about="d-1-s1", taken_up=False), line(20 * minute, "d-3-s1", "The dust is back."), decision(20 * minute + 1, "s-3-1", "d-3-s1"), line(21 * minute, "d-4-s1", "Dust, you said?", answers="l-1"),
              line(30 * minute, "d-5-s1", "You look tired."), decision(30 * minute + 1, "s-5-1", "d-5-s1"), line(40 * minute, "d-6-s1", "Dusty again."), decision(40 * minute + 1, "s-6-1", "d-6-s1")]
+    assert [step(wish) for wish in ("s-7-1", "s-7-1-again-2", "boot-1798-56-0-again-11")] == ["s-7", "s-7", "boot-1798-56"]
     said = remarks(told_)
     assert [one[2] for one in said] == ["s-1-1", "s-2-1", "s-3-1", "s-5-1", "s-6-1"], said
     with tempfile.TemporaryDirectory() as folder:
