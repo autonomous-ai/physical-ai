@@ -106,8 +106,9 @@ browser cannot send that header, so the viewer takes both.
   2048), growing with counts (`crates/body/src/bus_out.rs` `radians`). To lamp-school's pose (degrees from standing,
   order pitch, roll, yaw, shoulder, elbow): `counts = 2048 + rad * 4096 / 2π`, then body.ts
   `fromCounts(counts - STAND)` with `STAND = [1900, 2044, 2015, 2639, 2570]` (head pitch up-positive, fewer counts).
-- `body/limits` (`pai_msgs/BodyLimits`): `joints[].name` and `.stand`: the lamp's own stood shoulder and elbow
-  replace STAND's for those two.
+- `body/limits` (`pai_msgs/BodyLimits`): `joints[].name` and `.folded`: the shoulder and the elbow are counted from
+  the lamp's own fold, plus the reference lamp's way from its fold to its stand (body.ts `STAND - FOLDED_ARM`), in
+  STAND's place for those two (`src/viewer/pose.ts`). `.stand` is not read: a v2 lamp's is low (#13140).
 - `light/drawn` and `light/state` (both `pai_msgs/Light`): `on`, `colour` (ten names, RGB from `Light::TINTS`),
   `level` 1 to 5. `light/drawn` is the voice's ring saying what it drew at rest, when it changes and once a second,
   each lasting 3 s (`crates/voice/src/ring_light.rs` `DRAWN_TOPIC`, `drew`); with a computer's pixels it names the
