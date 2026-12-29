@@ -4261,7 +4261,7 @@ it keeps them in its stop note, `/run/pai-body/stop-note.json`
 report as `stop` ([cloud.md](cloud.md), "Health and crash reports"). Never
 the refusal's text. It still exits 1: restarts and the start limit are as
 before. A body stop after it ran (load, heat, the bus …) says its kind and
-no line. A panic says nothing here yet.
+no line. A panic keeps its place instead (`pai_ipc::stop_note::on_panic`).
 The names:
 
 | Names | Why |

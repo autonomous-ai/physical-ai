@@ -2288,16 +2288,21 @@ Every report has:
   `at`, `<file>:<line>` of the line of source that decided it, or null when
   not known; left out when the unit kept no note. With the report's
   `build`, `at` names one line of one commit. `panic` is
-  `{file, line}` for a note of kind `panic` (no unit
-  writes one yet): where it panicked; said only when the unit exited with
+  `{file, line, main_thread}` for a unit that installed the panic
+  hook (`pai_ipc::stop_note::on_panic`): where it panicked, and whether it
+  was the main thread; said only when the unit exited with
   101, a Rust panic's exit, so a panic the process lived through (caught,
   or on a thread that ended alone) is never said of a later stop; null for
   any other stop. Never a
-  message, a payload or any text the unit was given:
+  message, a payload, a thread's name or any text the unit was given:
   `kind` must be one of the lists, and every `file` one of this build's own
   source files (`crates/cloud/build.rs`), or it is null. A signal (a
   segfault, an OOM kill, the watchdog) writes no note: it says only
-  `result` and `signal`. pai-body is the first unit to write one. Added
+  `result` and `signal`. pai-body writes a note for every stop it
+  decides; pai-body, pai-act, pai-controls, pai-eyes,
+  pai-schedule, pai-skills, pai-tasks and pai-memory install the panic
+  hook. A unit with no runtime folder of its own (no `RuntimeDirectory=`)
+  has nowhere to keep one, so its hook writes nothing. Added
   fields, so still `lamp-report/1`.
 - **`stopped`** adds nothing: the last word when the person says no, so the
   backend deletes what it has of this lamp.
