@@ -27490,6 +27490,87 @@ async fn a_remark_from_before_their_words_is_left_out_and_a_danger_is_not() {
     }
 }
 
+/// "Are you okay?", chosen before they asked something: "somebody may be hurt" gets a yes of that as well. With a no to whether it
+/// can't wait and to whether it tells of a danger by itself it isn't said behind the answer; a danger is, and so is one of which nobody
+/// says. Whether the wish had a yes already or only its words makes no difference.
+#[tokio::test]
+async fn a_small_worry_from_before_their_words_is_left_out() {
+    struct ByQuestion {
+        wish_hurts: bool,
+        two: [&'static str; 2],
+    }
+    impl model::Model for ByQuestion {
+        fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+            let said = |n: usize| ask.messages[n]["content"].as_str().unwrap_or_default();
+            let is = |question: &str| said(0) == question.trim_end();
+            let answer = if ask.what == "a moment's words" {
+                "Hey, are you okay?"
+            } else if is(include_str!("guest-wait.md")) {
+                self.two[0]
+            } else if is(include_str!("need-danger.md")) {
+                self.two[1]
+            } else if is(include_str!("may_be_hurt.md")) {
+                match self.wish_hurts || said(1).contains("Hey, are you okay?") {
+                    true => "yes",
+                    false => "no",
+                }
+            } else {
+                "no"
+            };
+            let (tx, rx) = mpsc::channel(2);
+            for piece in [model::Piece::Text(answer.into()), model::Piece::Done] {
+                let _ = tx.try_send(piece);
+            }
+            rx
+        }
+    }
+    for wish_hurts in [true, false] {
+        for (two, theirs, said) in [
+            (["no", "no"], true, false),
+            (["yes", "no"], true, true),
+            (["no", "yes"], true, true),
+            (["", "no"], true, true),
+            // Nobody has spoken since: it is no thought from before.
+            (["no", "no"], false, true),
+        ] {
+            let case = format!("{wish_hurts}, {two:?}, {theirs}");
+            let room = Arc::new(Room::default());
+            let stage = Arc::new(Stage {
+                says_end: Some(Went::Did),
+                ..Stage::default()
+            });
+            let mind = Mind::new(
+                Arc::new(ByQuestion { wish_hurts, two }),
+                room.clone(),
+                Arc::new(Kept::default()),
+                stage.clone(),
+            );
+            *room.world.lock().unwrap() = Some(json!({"happened": {"n": 0, "entries": []}}));
+            let now_us = crate::clock::now_us();
+            let chosen_us = now_us - 20_000_000;
+            let ended_us = chosen_us + 5_000_000;
+            if theirs {
+                mind.lines.lock().unwrap().push_back(LineKept {
+                    id: "l-1".into(),
+                    words: "Is it going to rain?".into(),
+                    by: Sayer::default(),
+                    care: false,
+                    ended_us: Some(ended_us),
+                    at_us: ended_us,
+                });
+            }
+            let talk = json!({"id": "s-7-1", "what": "ask if they are okay",
+                "args": {(pai_msgs::MindTalk::CHOSEN_US): chosen_us}});
+            let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+            let by = std::time::Instant::now() + Duration::from_secs(1);
+            let decision = mind.talk_by(talk, by, |_| {}).await;
+            assert_eq!(decision.said, said, "{case}: {:?}", decision.quiet);
+            let why = (!said).then_some(moment::quiet::SUPERSEDED);
+            assert_eq!(decision.quiet.as_deref(), why, "{case}");
+        }
+    }
+}
+
 /// Two people talk about a sore back, and "somebody may be hurt" is said of the lamp's "Who is that?" as well. It goes over
 /// their words only if it can't wait either, by the wish or by the finished words, or if these tell of a danger by themselves;
 /// and what can't wait only if somebody may be hurt. Else it is a remark, and the voice waits for a pause. Without an answer it
@@ -27545,8 +27626,8 @@ async fn only_what_may_hurt_and_cant_wait_goes_over_others_talk() {
     }
 }
 
-/// Nobody talks to anybody else, and "somebody may be hurt" is said of the lamp's "Are you okay?", by the wish or, where they have
-/// spoken since, by the finished words alone: a remark, that stands still for whoever begins to speak. It is a warning if the
+/// Nobody talks to anybody else, and "somebody may be hurt" is said of the lamp's "Are you okay?", by the wish or by the
+/// finished words alone: a remark, that stands still for whoever begins to speak, and left out where they have spoken since. It is a warning if the
 /// words can't wait or tell of a danger, and without an answer to that.
 #[tokio::test]
 async fn a_worry_is_no_warning_where_nobody_else_talks() {
@@ -27584,8 +27665,8 @@ async fn a_worry_is_no_warning_where_nobody_else_talks() {
         ("nobody says if it can wait", "", "no", true),
         ("nobody says if a danger", "no", "", true),
     ] {
-        for by_the_wish in [true, false] {
-            let what = format!("{what}, by the wish {by_the_wish}");
+        for (by_the_wish, since) in [(true, false), (true, true), (false, true)] {
+            let what = format!("{what}, by the wish {by_the_wish}, spoken since {since}");
             let room = Arc::new(Room::default());
             *room.world.lock().unwrap() = Some(json!({"happened": {"n": 0, "entries": []}}));
             let stage = Arc::new(Stage {
@@ -27599,21 +27680,27 @@ async fn a_worry_is_no_warning_where_nobody_else_talks() {
                 stage.clone(),
             );
             let now_us = crate::clock::now_us();
+            // The step that chose it began 20 s ago.
+            let ended_us = now_us - if since { 10_000_000 } else { 30_000_000 };
             mind.lines.lock().unwrap().push_back(LineKept {
                 id: "l-1".into(),
                 words: "I'm so tired.".into(),
                 by: Sayer::default(),
                 care: false,
-                ended_us: Some(now_us - 10_000_000),
-                at_us: now_us - 10_000_000,
+                ended_us: Some(ended_us),
+                at_us: ended_us,
             });
             let talk = json!({"id": "s-7-1", "what": "ask how they are",
                 "args": {(pai_msgs::MindTalk::CHOSEN_US): now_us - 20_000_000}});
             let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
             let by = std::time::Instant::now() + Duration::from_secs(1);
             let decision = mind.talk_by(talk, by, |_| {}).await;
-            assert!(decision.said, "{what}: {:?}", decision.quiet);
-            assert_eq!(*stage.said_warns.lock().unwrap(), [warns], "{what}");
+            let said = warns || !since;
+            assert_eq!(decision.said, said, "{what}: {:?}", decision.quiet);
+            let why = (!said).then_some(moment::quiet::SUPERSEDED);
+            assert_eq!(decision.quiet.as_deref(), why, "{what}");
+            let warned = stage.said_warns.lock().unwrap().clone();
+            assert_eq!(warned, vec![warns; usize::from(said)], "{what}");
         }
     }
 }

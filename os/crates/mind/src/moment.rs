@@ -1556,8 +1556,8 @@ impl Mind {
             }
         };
         let mut danger = false;
-        // Somebody may be hurt, and it is no danger: a remark, that is said all the same.
-        let mut worry = false;
+        // Whether its finished words are of one, where that was asked of them alone.
+        let mut alone = None;
         // What is known of others' talk, for a warning that shows later.
         let mut beside = Guest::default();
         let unfit = if to != SaidFor::Own {
@@ -1596,10 +1596,9 @@ impl Mind {
                             None => guest.await,
                         }
                     };
-                    danger = self
-                        .talks_over(guest, wish, &lately, &own_words, until)
-                        .await;
-                    worry = !danger;
+                    let over = self.talks_over(guest, wish, &lately, &own_words, until);
+                    let over = over.await;
+                    (danger, alone) = (over.warns, over.alone);
                     None
                 }
                 // Let into their talk because it can't wait, it is a warning to the voice too if somebody may be hurt.
@@ -1627,22 +1626,31 @@ impl Mind {
         // minutes!" (Quiet on #13038, 28 Dec).
         let unfit = if before_theirs
             && to == SaidFor::Own
-            && !danger
-            && !worry
+            && !(danger && (in_need || night))
             && !beside.cant_wait
             && unfit.is_none()
             && !own_words.is_empty()
         {
             let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
-            match self.may_be_hurt(&lately, &own_words, until).await {
-                Err(Warning) => {
-                    let guest = std::future::ready(beside);
-                    danger = self
-                        .talks_over(guest, wish, &lately, &own_words, until)
-                        .await;
-                    None
+            // "Are you okay?" is a yes to "may somebody be hurt?" too, and no danger: kept behind their question, it would come
+            // after each answer.
+            let is_one = match alone {
+                Some(known) => known,
+                None => {
+                    (danger || self.may_be_hurt(&lately, &own_words, until).await.is_err())
+                        && self.is_danger(&lately, &own_words, until).await
                 }
-                Ok(_) => Some(quiet::SUPERSEDED),
+            };
+            if is_one {
+                danger = danger || beside.nobody_talks || {
+                    let guest = std::future::ready(beside);
+                    let over = self.talks_over(guest, wish, &lately, &own_words, until);
+                    over.await.warns
+                };
+                None
+            } else {
+                danger = false;
+                Some(quiet::SUPERSEDED)
             }
         } else {
             unfit

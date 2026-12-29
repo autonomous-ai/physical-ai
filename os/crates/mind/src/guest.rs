@@ -70,11 +70,18 @@ pub(crate) struct Guest {
     /// They can wait, by its clear word. Without one nobody knows, and a warning stays one.
     can_wait: bool,
     /// Nobody talks to anybody else, so it was never asked whether they can wait.
-    nobody_talks: bool,
+    pub(crate) nobody_talks: bool,
     /// What others said, as the questions were told it.
     said: String,
     /// Asked of the wish alone: the finished words can still change the answer.
     of_wish: bool,
+}
+
+/// Whether words that may be of somebody hurt go over what others say.
+pub(crate) struct Over {
+    pub(crate) warns: bool,
+    /// Whether they are of a danger, where nobody else talks and that was asked of them alone.
+    pub(crate) alone: Option<bool>,
 }
 
 /// Both answers belong to the same conversation. With no wish yet, ask about urgency when the words are ready.
@@ -295,12 +302,22 @@ impl Mind {
         lately: &str,
         words: &str,
         until: Instant,
-    ) -> bool {
+    ) -> Over {
+        let warning = Over {
+            warns: true,
+            alone: None,
+        };
+        let Ok(guest) = tokio::time::timeout_at(until.into(), guest).await else {
+            return warning;
+        };
+        if guest.nobody_talks {
+            let danger = self.is_danger(lately, words, until).await;
+            return Over {
+                warns: danger,
+                alone: Some(danger),
+            };
+        }
         let can_wait = async {
-            let guest = guest.await;
-            if guest.nobody_talks {
-                return !self.is_danger(lately, words, until).await;
-            }
             if !guest.can_wait {
                 return false;
             }
@@ -314,9 +331,13 @@ impl Mind {
             let danger = Self::guest_word(self.guest_ask(IN_DANGER, means), until);
             both(draft, async { danger.await.as_deref() == Some("no") }).await
         };
-        !tokio::time::timeout_at(until.into(), can_wait)
-            .await
-            .unwrap_or(false)
+        match tokio::time::timeout_at(until.into(), can_wait).await {
+            Ok(true) => Over {
+                warns: false,
+                alone: None,
+            },
+            _ => warning,
+        }
     }
 
     /// Somebody may be hurt, as another question has it, by what was `said` and what the lamp wishes to say. Whether that is such
