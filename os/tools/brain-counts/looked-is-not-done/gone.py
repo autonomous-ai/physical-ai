@@ -116,7 +116,7 @@ def test():
         rows, there = [], {99}
         for n, row in enumerate(LIST, 1):
             at, its = n * 40_000, []
-            tells = lambda s: its.append({"at": at + s * 1000, "t": "schedule/next", "b": {"more": more, "items": [{"id": one, "kind": "timer"} for one in sorted(there)] + [{"id": 500, "kind": "reminder"}]}})    # noqa: B023, E731
+            tells = lambda s: its.append({"at": at + s * 1000, "t": "schedule/next", "b": {"more": more, "items": [{"id": one, "kind": "timer"} for one in sorted(there) if not (one in undone and at / 1000 + s >= one * 40 + 184)] + [{"id": 500, "kind": "reminder"}]}})    # noqa: B023, E731
             tells(0)
             if n not in unset:
                 there.add(n)
