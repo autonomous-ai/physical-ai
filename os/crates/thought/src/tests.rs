@@ -11481,6 +11481,23 @@ async fn what_gave_way_to_a_question_is_asked_for_behind_the_answer() {
     }
 }
 
+/// They have stopped speaking, and nobody has read yet what they said.
+fn unread() -> View {
+    let mut view = among(false);
+    view.world["signals"] = json!({"turn": {"state": "ended", "since_us": 1, "words": null}});
+    view
+}
+
+/// It gave way as they began to speak. Between their last sound and their words nobody knows yet that there is something to answer.
+#[tokio::test]
+async fn what_gave_way_is_not_asked_for_before_their_words_are_read() {
+    let (_, mut stream) = gave_way(RECORD).await;
+    stream.poll(4_000_000, &among(true), Fresh::default());
+    goes_on(&mut stream, 5, &among(true)).await;
+    let asked = goes_on(&mut stream, 6, &unread()).await;
+    assert!(asked.is_empty(), "{asked:?}");
+}
+
 /// They spoke once more before it was said: it waits for that too.
 #[tokio::test]
 async fn it_gives_way_to_a_second_question_as_well() {
