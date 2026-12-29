@@ -1,0 +1,16 @@
+NOTE BY THE PM, 29 Dec 22:03: of the 11 wakings below ten are the list speaking itself: it took open ears for an awake lamp 23 times and then said "Hey Lamp, go to sleep." (and "wake up" at the end). The television woke it once, 21:03:41.
+
+t1229g-tv30/bus.jsonl.gz: 6580 gate/senses, 318 name/heard, 241 hearing/line, 162 call/verdict
+
+0.85 hours asleep, its ears opened 54 times, 63.6 an hour; open 2.5 s in the middle, 21.0 s the longest
+  a line 54 · no line 0 · it woke 11 · it slept on 43 · a hand, a slide or a mute 0 · the record ends 0
+  what woke it: its name written 11 · its name in the piece alone 0 · not known 0 · no word at all 0
+  by a sound not sure: opened 41, woke 10
+
+| | | bar | |
+|---|---:|---:|---|
+| told without its name | 0 of 11 | 0 | held |
+| opened by less | 0 of 54 | 0 | held |
+| lost behind a breath | 0 of 0 | 0 | none to see |
+| of the lines told, "lamp" not in their words | 0 of 11 | - | from contract 0.543 as of 29 Dec on, each of them had it in the piece up to the name |
+| awake, lines without its name that have words: woken by its name · else | 2 of 4 · 0 of 0 | as else, less 10 in 100 | few |
