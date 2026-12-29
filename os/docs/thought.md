@@ -367,7 +367,16 @@ when at least `MOVING_PCT` = 2% of a picture changed since the one before it, as
 measured it (`changed_pct`). **With nobody here it is the newest alone, whatever began the step:** a picture that differs then shows the lamp's own head or
 its breath (140 of 141 such thoughts by the clock in forty minutes alone), and a noise is in none of the ten. Hands on the desk without a face, and who
 has just gone out, are somebody here. In two hours alone nearly nine in ten thoughts carried them, at 0.4 s each (29 December, #13080; `os/tools/brain-counts/qwen/its_own_head.py`, `what_it_sees.py`). That number is a first one,
-not measured on a lamp yet. The moment's words say `Your camera's newest picture is attached (0 s
+not measured on a lamp yet. **A step that brings words said to the lamp goes without a picture when the step just before looked** (`Stream::goes_by_what_it_saw`; said to it
+by the line's verdict, `called`, or turned to it): they are waiting, and any new picture has the model's service read the whole opening anew, 1.1 s to the first word where it is 0.34 without (29 December, #12192).
+It is told what that step saw and how long ago in its place, and the next step looks again, however much is said: never two in a row without looking.
+Whoever has come since is looked at, and so is anything that happened beside the words (`Fresh::to_look_at`): something falls, and they ask what that was. What somebody holds up as they speak is seen one step later; the talk has its own eyes for "what's this?".
+**Such a step writes its actions first** (`ACTS_FIRST`, a line behind the moment, so the opening stays the one the service knows), and **its moves
+and its light go to `pai-act` as soon as they are written** (`Stream::goes_early`, `Out::Early`), with the ids they have in the whole step, which
+doesn't ask for them again. Not where they asked for one of them in a line that has no verdict yet, nor where somebody may be in need. Only where nothing in it is somebody's or goes with words: what it wants to say, look up or hand on waits for the whole
+record, and its moves with it. They were there 0.5 s after the ask where the record took 1.2, and two readers liked them as well as those it writes
+last (29 December, `os/tools/brain-counts/qwen/acts_first.py`). Breaks the answer off behind them, the move stays, and the next step looks and is
+told what the lamp did. A line of the eleven behind the actions is read as one in every step since (`record::parse`); before, a stray one there refused the whole record. The moment's words say `Your camera's newest picture is attached (0 s
 ago).` or `Your camera's last 10 pictures are attached, oldest first, about a third of a second
 apart; the last is the newest (0 s ago).`, and the pictures follow them in the same user message
 as `image_url` parts (`data:image/jpeg;base64,…`, `Conversation::ask_seeing`). The history holds no
@@ -820,7 +829,7 @@ the step was told. Nothing the stream does reads them, and no step waits for the
 - **`asked`:** the text as it was sent. The opening with the day so far and each entry of the
   history are kept once an hour and named by a hash; the new moment is there in its own words. With it, what began the step, the model,
   when each picture was taken and how many KB they are together, never a picture.
-- **`answered`:** all the model wrote, how it ended, and in ms from the ask on when its first words came (`first_ms`), when its last did (`last_ms`)
+- **`answered`:** all the model wrote, how it ended, and in ms from the ask on when its first words came (`first_ms`), when its last did (`last_ms`), and, where it was asked for its actions first, when those were all there (`acts_ms`)
   and when the step took it up (`took_ms`).
 - **What has no words, only ids and times:** each step while the conversation holds a line of self-harm
   (`care` on `hearing/line`). It ends with a fresh conversation, once nothing said or noted before it, nor

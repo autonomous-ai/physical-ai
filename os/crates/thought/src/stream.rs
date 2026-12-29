@@ -812,6 +812,8 @@ pub struct Fresh {
     pub model_answered: bool,
     /// The id of the newest change among these: an event's ref.
     pub cause_id: Option<String>,
+    /// One of `events` is more than words to the lamp and the turn to it that goes with them: something fell, a hand, somebody came.
+    pub to_look_at: bool,
 }
 
 impl Fresh {
@@ -1386,6 +1388,8 @@ pub fn step_id(run: &str, n: u64) -> String {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Finished {
     pub took: Duration,
+    /// Those of its acts that went out before it was whole ([`Out::Early`]), by their ids.
+    pub gone: Vec<String>,
     pub jobs: Vec<pai_msgs::TasksRequest>,
 }
 
@@ -1394,6 +1398,8 @@ pub struct Finished {
 pub enum Out {
     /// A whole step, checked by the contract, and how long its call took.
     Step(Box<ThoughtStep>, Finished),
+    /// Moves and light of a step still being written: somebody waits for what it does about their words.
+    Early(Vec<pai_msgs::ActRequest>),
     /// The model answered, but not with a record the contract takes.
     Refused(u64, Refused),
     /// The step's call failed: a short reason.
@@ -1765,10 +1771,13 @@ pub(crate) struct Call {
 
 /// When an answer's first words were there, and when its last, from the ask on, in ms: for the day's record. The whole took 1.8 s from a
 /// computer and 2.4 to 3.1 on the lamp with the same texts and pictures, and nothing said where the rest went (29 Dec, #13080).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Came {
     pub first_ms: Option<u64>,
     pub last_ms: Option<u64>,
+    /// Its actions, where it was asked for them first and they are whole, and when that was.
+    pub acts: Option<String>,
+    pub acts_ms: Option<u64>,
 }
 
 impl Call {
@@ -1803,7 +1812,9 @@ impl Call {
 
     /// When its first and its last words came.
     pub(crate) fn came(&self) -> Came {
-        self.came.lock().map(|came| *came).unwrap_or_default()
+        (self.came.lock())
+            .map(|came| came.clone())
+            .unwrap_or_default()
     }
 
     /// The answer once it has come.
@@ -1840,6 +1851,13 @@ async fn whole(
                     came.last_ms = Some(ms);
                 }
                 text.push_str(&words);
+                if let Ok(mut came) = came.lock()
+                    && came.acts.is_none()
+                    && let Some(acts) = record::acts_written(&text)
+                {
+                    came.acts = Some(acts.to_owned());
+                    came.acts_ms = Some(ms);
+                }
             }
             Piece::Calls(_) => {}
             Piece::Done => return Ok(text),
@@ -1865,6 +1883,9 @@ struct Running {
     began: Instant,
     /// The time it was told it was, in words.
     when: String,
+    /// It was asked for its actions first ([`ACTS_FIRST`]); and those that went out so, once they are written.
+    acts_first: bool,
+    early: Option<Vec<pai_msgs::ActRequest>>,
     /// How many of each buffer the moment took: the events and the lines.
     took: (usize, usize),
     /// The second readings it was told of.
@@ -2019,6 +2040,12 @@ struct Summarising {
 /// What the skill question was last asked with: the facts that count for it, and the news it had heard of.
 type Asked = Option<(String, std::collections::BTreeSet<String>)>;
 
+/// Behind the moment of a step that somebody waits for: its opening stays the one the service knows, and what it does stands first. Its
+/// actions were there 0.5 s after the ask where the whole record took 1.2, and on a busy morning 2; two readers liked them as well as
+/// those it writes last (29 Dec, #13080; `os/tools/brain-counts/qwen/acts_first.py`, `thought_after.py`).
+const ACTS_FIRST: &str = "They are waiting for you. This once write your actions first, as they stand in the record, and the eleven \
+lines behind them.\n";
+
 /// The temperature a step is asked at that only thinks ([`Stream::thinking_with`]). At the 0.3 of a reply to a person the same scene gave nearly the
 /// same thought: 62 new ones in 100 steps, and 98 at this, every record whole and as much of what is there (our Qwen, 29 Dec,
 /// #13080; `os/tools/brain-counts/qwen/a_new_thought.py`). A step that is
@@ -2112,6 +2139,8 @@ pub struct Stream {
     /// beside a new picture, so the stream can tell what in it is new (the PM's 21:18 on #12464,
     /// item 1), and said with a step shown none (contract 0.123). With when that picture was taken.
     last_seeing: Option<pai_msgs::MindNotice>,
+    /// Who was there for the step just before, if that one looked: who its picture could tell apart, and whether anybody was in view.
+    last_look: Option<(Who, bool)>,
     /// The picture its newest words on what it sees were first said of ([`Described`]).
     described: Option<Described>,
     /// The newest step's awareness that said anything, and when that step began.
@@ -2252,6 +2281,10 @@ pub struct Stream {
     let_go: usize,
     /// The newest change's id since the last whole step.
     cause_id: Option<String>,
+    /// What the newest change was of, by its event: the line, where somebody turned to it said one. Never a voice that only stirred it.
+    faced: Option<String>,
+    /// Something has happened since the last step began that isn't only words to it ([`Fresh::to_look_at`]).
+    to_look_at: bool,
     /// The day's record of what each step was given and answered, with the model's name.
     record: Option<(DayRecord, String)>,
     /// The steps are told of a line of self-harm (contract 0.121), or may be: their rows have ids and
@@ -2407,6 +2440,7 @@ impl Stream {
             notes: std::collections::VecDeque::new(),
             last_whole_us: None,
             last_seeing: None,
+            last_look: None,
             described: None,
             last_aware: None,
             last_people: None,
@@ -2489,6 +2523,8 @@ impl Stream {
             seen_counts: (0, 0),
             let_go: 0,
             cause_id: None,
+            to_look_at: false,
+            faced: None,
             record: None,
             withheld: None,
             carried_us: None,
@@ -2807,6 +2843,7 @@ impl Stream {
         // What it said it saw describes who was in front of it: a forget drops it too (Reviewer 1
         // on #12745).
         self.last_seeing = None;
+        self.last_look = None;
         self.described = None;
         self.last_aware = None;
         self.last_people = None;
@@ -3983,6 +4020,15 @@ impl Stream {
         }
         if shown == 0 {
             text.push_str("No picture from your camera comes with this moment.\n");
+            // Held back for the words' sake: what it saw stands in for it, as old as it is.
+            if let Some(seeing) = (self.last_seeing.as_ref()).filter(|_| self.sees()) {
+                let words: String = seeing.what.chars().take(SAID_CHARS).collect();
+                text.push_str(&format!(
+                    "What you saw before, {}: \"{}\"\n",
+                    ago(now_us.saturating_sub(seeing.at_us)),
+                    words.replace('"', "'").replace(['\n', '\r'], " ")
+                ));
+            }
         }
         if let Some(failed) = self.look_failed_us {
             text.push_str(&format!(
@@ -4130,6 +4176,86 @@ impl Stream {
         !self.recent.is_empty()
     }
 
+    /// The moves and the light of the step under way, once they are written and it was asked for them first: they needn't wait for the
+    /// record behind them. Only where nothing in it is somebody's or goes with words, as the whole step would leave them alone too:
+    /// what it wants to say, look up or hand on waits for all of it. None while there is nothing to tell, or once it is told.
+    fn goes_early(&self, now_us: u64) -> Option<Vec<pai_msgs::ActRequest>> {
+        let running =
+            (self.running.as_ref()).filter(|one| one.acts_first && one.early.is_none())?;
+        let text = running.call.came().acts?;
+        // Whoever may be in need is thought of first.
+        if running.asked_of.is_none() || running.rang_us.is_some() || running.withheld.is_some() {
+            return Some(Vec::new());
+        }
+        let better = (running.again.iter()).rfind(|(_, _, words)| words.is_some());
+        let better = better.map(|(_, line, _)| line);
+        let (told, cause) = (&running.line_ids, running.cause);
+        let record = record::parse(&text)
+            .and_then(|record| answered(record, told, better, cause, &running.cause_id));
+        let Ok(record) = record else {
+            return Some(Vec::new());
+        };
+        let called =
+            |line: &str| (self.called.iter()).any(|(id, called)| id == line && called.open);
+        // Something they asked for, in a line that no verdict has as the lamp's yet: the whole says whose it is, behind the actions, and
+        // leaves it to the voice. Gone out here, it was done twice (Stage on #13122).
+        let not_known =
+            |action: &record::Action| (action.answers.as_deref()).is_some_and(|line| !called(line));
+        if record.actions.iter().any(not_known) {
+            return Some(Vec::new());
+        }
+        let looked_for = |line: &str| self.looked_for.iter().any(|of| of == line);
+        let (record, _, _) = its_own(record, None, called, looked_for, None);
+        let alone = |action: &record::Action| {
+            let kept = [ActionKind::Note, ActionKind::Intention];
+            action.answers.is_none() && (is_shown(action) || kept.contains(&action.kind))
+        };
+        if !record.actions.iter().all(alone) {
+            return Some(Vec::new());
+        }
+        let step = ThoughtStep {
+            id: step_id(&self.run, running.id),
+            at_us: running.at_us,
+            seen_at_us: running.seen_at_us,
+            last_saw: None,
+            felt: None,
+            attends: None,
+            withheld: running.withheld,
+            forgot_us: Some(running.forgot_us),
+            cause: running.cause,
+            cause_id: running.cause_id.clone(),
+            answers: record.answers,
+            actions: record.actions,
+        };
+        let shown = (step.actions.iter().enumerate()).filter(|(_, action)| is_shown(action));
+        Some(
+            shown
+                .map(|(n, action)| request(&step, n, action, now_us))
+                .collect(),
+        )
+    }
+
+    /// Somebody has said something, and the step just before looked: then this one goes by what that one saw, and is there sooner. Any new
+    /// picture has the model's service read the whole opening anew, 1.1 s to the first word where it is 0.34 without (29 Dec, #12192).
+    /// The next step looks again, however much is said. Who has come since is seen, not guessed from words of before they were there.
+    fn goes_by_what_it_saw(&self, view: &View) -> bool {
+        let now = Who::of(&view.world);
+        // A line that waits says nothing of what began the step: something fell while two others talked. And where something fell and
+        // then they asked "what was that?", the words are the newest cause, and it looks all the same.
+        // By its verdict too: the world tells a call without its line, often before the words, and then no change brings them (Stage).
+        // Alone, any line begins a step: whose it is, it doesn't know, and looks.
+        let to_it = |id: &String| {
+            self.faced.as_ref() == Some(id)
+                || (self.called.iter()).any(|(line, called)| line == id && called.open)
+        };
+        self.line_ids.iter().any(to_it)
+            && !self.to_look_at
+            && self.last_seeing.is_some()
+            && (self.last_look.as_ref()).is_some_and(|(who, somebody)| {
+                (*somebody || !view.sees_somebody()) && now.0.iter().all(|one| who.has(one))
+            })
+    }
+
     /// How many of the newest pictures this moment shows. While somebody is here or in view, all of them when something moves in them,
     /// someone spoke, or a change began the step (a touch, someone arriving), so the model sees the movement; the newest alone when
     /// nothing changes; none without one of now. With nobody here the newest alone, whatever began the step: a picture that differs shows
@@ -4137,6 +4263,9 @@ impl Stream {
     /// at 0.4 s each (29 Dec, #13080; `qwen/its_own_head.py`). Here is more than in view: hands on the desk without a face, and who has
     /// just gone out, are shown as they move (Mirror PM and Quiet 2 there).
     fn to_show(&self, cause: Cause, view: &View) -> usize {
+        if self.goes_by_what_it_saw(view) {
+            return 0;
+        }
         let anybody = view.sees_somebody() || !view.nobody_here;
         let changed = |frame: &Frame| frame.changed_pct.is_some_and(|pct| pct >= MOVING_PCT);
         let moving = || self.recent.iter().any(changed);
@@ -5140,6 +5269,7 @@ impl Stream {
         self.recent
             .retain(|frame| newest.saturating_sub(frame.at_us) <= keeps);
         self.keep_no_picture_of_who_has_gone(view);
+        let acts_first = self.goes_by_what_it_saw(view);
         let shown = self.to_show(cause, view);
         let mut urls: Vec<String> = self
             .recent
@@ -5179,6 +5309,9 @@ impl Stream {
                 {response} If they still need waking, you can call again with this action:\n- talk: wake_again\n",
                 ago(now_us - at)
             ));
+        }
+        if acts_first {
+            moment.push_str(ACTS_FIRST);
         }
         let ask = self
             .conversation
@@ -5221,6 +5354,8 @@ impl Stream {
         self.pending = false;
         self.stirred = false;
         self.alone = view.nobody_here;
+        self.last_look = None;
+        self.to_look_at = false;
         let asked = self.is_asked(view, now_us);
         self.running = Some(Running {
             asked_of: asked.then(|| self.weigh.now()),
@@ -5233,6 +5368,8 @@ impl Stream {
             at_us: now_us,
             began: Instant::now(),
             when: view.time.clone(),
+            acts_first,
+            early: None,
             took: (self.events.len(), self.lines.len()),
             again: self.again.clone(),
             seeing,
@@ -5568,7 +5705,9 @@ impl Stream {
             self.waiting = None;
         }
         let changed = fresh.changed();
+        self.to_look_at |= fresh.to_look_at;
         if changed && fresh.cause_id.is_some() {
+            self.faced.clone_from(&fresh.cause_id);
             self.cause_id = fresh.cause_id;
         }
         let was_alone = self.alone || view.nobody_here;
@@ -5684,6 +5823,18 @@ impl Stream {
         if changed && self.running.is_some() {
             self.pending = true;
         }
+        if let Some(acts) = self.goes_early(now_us) {
+            for act in &acts {
+                let words = format!("{} {}", record::name(act.action.kind), act.action.what);
+                self.asked.push_back((act.id.clone(), words));
+            }
+            if let Some(running) = self.running.as_mut() {
+                running.early = Some(acts.clone());
+            }
+            if !acts.is_empty() {
+                out.push(Out::Early(acts));
+            }
+        }
         if let Some(running) = self.running.as_mut()
             && let Some(said) = running.call.taken()
         {
@@ -5764,7 +5915,13 @@ impl Stream {
                         }
                         theirs = [not_asked, left_out].concat();
                         // A glance goes left, then right, as a person's would.
-                        let mut record = record::packaged(record, running.id % 2 == 1);
+                        // What has gone out already is in no talk's package: a yes taken back meanwhile leaves its words standing, and
+                        // the same lean went once more with them (Mood 2 on #13122).
+                        let went = running.early.as_ref().is_some_and(|acts| !acts.is_empty());
+                        let mut record = match went {
+                            true => record,
+                            false => record::packaged(record, running.id % 2 == 1),
+                        };
                         // Only the receipt this step saw may travel back. A second copy
                         // of the action or a receipt written by the model counts for nothing.
                         let mut still = running
@@ -5929,6 +6086,7 @@ impl Stream {
                                 && !step.answers.seeing.trim().is_empty()
                             {
                                 let seeing = step.answers.seeing.trim();
+                                self.last_look = Some((running.who.clone(), running.somebody));
                                 if let Some((at_us, url, pose)) = running.small
                                     && (self.described.as_ref()).is_none_or(|described| {
                                         described.what != seeing
@@ -5983,6 +6141,13 @@ impl Stream {
                                 }
                             }
                             let jobs = skill_requests(&step, now_us, &running.seen, view);
+                            // Those that are the very same, wherever they stand by now: whatever the whole says otherwise goes as it says.
+                            let early = running.early.as_deref().unwrap_or_default();
+                            let gone: Vec<String> = (step.actions.iter().enumerate())
+                                .map(|(n, action)| request(&step, n, action, now_us))
+                                .filter(|whole| early.iter().any(|act| act.action == whole.action))
+                                .map(|act| act.id)
+                                .collect();
                             for (n, action) in step.actions.iter().enumerate() {
                                 let words =
                                     format!("{} {}", record::name(action.kind), action.what);
@@ -6018,7 +6183,9 @@ impl Stream {
                                         began: false,
                                     });
                                 }
-                                self.asked.push_back((ask, words));
+                                if !gone.contains(&ask) {
+                                    self.asked.push_back((ask, words));
+                                }
                             }
                             while self.asked.len() > MOST_KEPT {
                                 self.asked.pop_front();
@@ -6028,9 +6195,8 @@ impl Stream {
                                 self.looking.extend(asked.map(|ask| (now_us, ask)));
                             }
                             match step.check() {
-                                Ok(()) => {
-                                    out.push(Out::Step(Box::new(step), Finished { took, jobs }))
-                                }
+                                Ok(()) => out
+                                    .push(Out::Step(Box::new(step), Finished { took, gone, jobs })),
                                 Err(_) => out.push(Out::Refused(
                                     running.id,
                                     Refused("a step the contract refuses"),
@@ -6258,6 +6424,12 @@ fn why_it_chose(step: &ThoughtStep) -> Option<String> {
         .join("; ");
     why.truncate(why.floor_char_boundary(ThoughtStep::TEXT_MOST));
     (!why.is_empty()).then_some(why)
+}
+
+/// Whether an action is a move or a light: what somebody sees at once.
+fn is_shown(action: &record::Action) -> bool {
+    let seen = [ActionKind::Act, ActionKind::Body, ActionKind::Light];
+    seen.contains(&action.kind) && skill_of(action).is_none()
 }
 
 /// The acts a published step asks of `pai-act` (`act/request`): what it feels, when its mood answer
