@@ -20,9 +20,11 @@ What each cause would ask for, written before any run:
   against one is wrong of the *same* person in 11 to 21 of 100 (Reviewer 5 on #13080, 29 Dec). With one print of who is there now: print again until it's answered. With more: the one before had only one, or
   the later ones were thrown out as contrary, which `prints` counts too
 - no line at all: too far off for a print all the time, or near and the eyes began again
-**Bar: one mend for 6 of 10 of them is built first. Four of the causes have the same one, print again until it is answered (`SELDOM`), so they are taken together. Has none that many, the row isn't to be had by the eyes alone.** Only counts are printed.
+**Bar: one mend for 6 of 10 of them is built first. Four of the causes have the same one, print again until it is answered (`SELDOM`), so they are
+taken together. But of those only the ones it would cure count for the bar (`curable`, Reviewer 5): whoever lacked a print was near for longer than their prints explain, as the nearest face is printed every
+two seconds already. Who was there for a second, or in the dark, isn't cured by asking again. Has none that many, the row isn't to be had by the eyes alone.** Only counts are printed.
 """
-import argparse, datetime, importlib.util, json, pathlib, re  # noqa: E401
+import argparse, collections, datetime, importlib.util, json, pathlib, re  # noqa: E401
 
 HERE = pathlib.Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("by_this_world", HERE / "by_this_world.py")
@@ -37,6 +39,7 @@ WHY = ("no print of the one who is there", "a print, and nobody to hold it again
        "told after all, of another than the one before", "no line, and near enough for one: the eyes began again, or it isn't written yet", f"under {HOLD:.2f}, printed oftener: the one before only once, or thrown out",
        "no line, and too far off for a print all the time")
 SELDOM = (WHY[0], WHY[1], WHY[4], WHY[7])
+AGAIN = 2_000           # ms: how often the nearest face is printed anyway
 TALL = 0.10             # `SOMEONE_TALL`: under it a face gets no print and no line
 
 
@@ -76,6 +79,15 @@ def cause(line, tall=TALL):
     return WHY[2] if line["alike"] >= SAME else WHY[3] if line["alike"] >= HOLD else WHY[4] if line["prints"] == 1 else WHY[7]
 
 
+def curable(why, now, before):
+    """Whether asking again until it's answered would have brought the print that lacked: none can say of whom no line is there."""
+    lacks = now if why in (WHY[0], WHY[4]) else before if why in (WHY[1], WHY[7]) else None
+    if lacks is None:
+        return None if why in SELDOM else False
+    # One with two prints and more had what it takes; `near` is how long they were large enough for one.
+    return lacks["prints"] <= 1 and lacks["near"] >= AGAIN * (lacks["prints"] + 1)
+
+
 def silent(rows, wrote):
     """The sittings begun anew of whom the eyes never said whether it is the same person: the cause of each, and how the two faces were seen."""
     way = btw.why(rows, btw.ByReach())[0]
@@ -106,7 +118,8 @@ def silent(rows, wrote):
         now = max(theirs, key=lambda had: (had["told"] != "nothing", had["alike"] if had["alike"] is not None else -2, had["prints"]), default=None)
         before = [had for name in one["was_ids"] if (had := next((had for had in wrote.get(name, []) if one["gone"] and abs(had["at"] - one["gone"]) <= GONE), None))]
         tall = max((face for name in one["ids"] for at, face in high.get(name, []) if abs(at - one["at"]) <= GONE), default=0)
-        found.append((cause(now, tall), now, max((had["prints"] for had in before), default=None)))
+        why, most = cause(now, tall), max(before, key=lambda had: had["prints"], default=None)
+        found.append((why, now, most and most["prints"], curable(why, now, most), one["at"]))
     return len(way.anew), found
 
 
@@ -114,7 +127,7 @@ def show(anew, found):
     print(f"**{anew} sittings began anew for another number; of {len(found)} the eyes never said whether it was the same person**\n")
     print("| why | times | near for, in the middle | prints, in the middle | the one before had no print | not known of the one before |\n|---|---:|---:|---:|---:|---:|")
     for why in WHY:
-        its = [(now, before) for said, now, before in found if said == why]
+        its = [(now, before) for said, now, before, *_ in found if said == why]
         if not its:
             continue
         lines = [now for now, _ in its if now]
@@ -123,8 +136,12 @@ def show(anew, found):
         print(f"| {why} | {len(its)} | {near} | {'–' if middle('prints') is None else middle('prints')} | {sum(before == 0 for _, before in its)} | {sum(before is None for _, before in its)} |")
     if found:
         seldom = sum(said in SELDOM for said, *_ in found)
-        print(f"\n- **printed too seldom, one of the two or both** (no print · nobody to hold it against · once · oftener, and the other once): {seldom} of {len(found)} · bar 6 in 10: "
-              + ("held" if seldom * 10 >= len(found) * 6 else "**missed**"))
+        print(f"\n- **printed too seldom, one of the two or both** (no print · nobody to hold it against · once · oftener, and the other once): {seldom} of {len(found)}")
+        cured, unknown = [at for *_, by_it, at in found if by_it], sum(by_it is None for *_, by_it, _ in found)
+        print(f"- **of these asking again would have brought the print that lacked: {len(cured)}** · not known of {unknown} · bar 6 in 10 of all {len(found)}: "
+              + ("held" if len(cured) * 10 >= len(found) * 6 else "**can't be told**" if (len(cured) + unknown) * 10 >= len(found) * 6 else "**missed**"))
+        hours = collections.Counter(datetime.datetime.fromtimestamp(at / 1000, ws.ZONE).hour for at in cured)
+        print("- by the hour, as a long stay without a print in the evening is the dark and not this: " + (" · ".join(f"{hour}: {n}" for hour, n in sorted(hours.items())) or "none"))
     most = max(WHY, key=lambda why: sum(said == why for said, *_ in found))
     n = sum(said == most for said, *_ in found)
     if found:
@@ -175,7 +192,7 @@ def test():
     looks = [(["f1"], {"f1": "a"})] * 2 + [([], {})] * 3 + [(["f2"], {"f2": "b"})] * 3
     first = {"f1": [line(at=1_004_000, prints=0)]}
     anew, found = play({**first, "f2": [line()]}, looks)
-    assert anew == 1 and [(why, before) for why, _, before in found] == [(WHY[7], 0)], found
+    assert anew == 1 and [(why, before, by_it) for why, _, before, by_it, _ in found] == [(WHY[7], 0, True)], found
     # The same name from an hour later, and from before it came, is another's.
     assert [why for why, *_ in play({"f2": [line(at=900_000), line(at=5_000_000)]}, looks)[1]] == [WHY[6]]
     assert play({}, looks, again={"f2": "f1"}) == (1, []) and play({}, looks, unlike={"f2": ["f1"]}) == (1, []), "the eyes had said it"
@@ -189,6 +206,11 @@ def test():
             (pathlib.Path(folder) / topic.replace("/", "-")).write_text("".join(json.dumps({"t": one, "at": at, "b": body}) + "\n" for at, one, body in rows if one == topic))
         read = rows_of([str(one) for one in sorted(pathlib.Path(folder).iterdir())], (None, None))
         assert [one[:2] for one in read] == [one[:2] for one in rows] and silent(read, {**first, "f2": [line()]}) == (anew, found), "in order by the clock"
+    # Reviewer 5's: near for a second, asked as often as could be, two prints and more, and nobody knows.
+    for why, now, before, by_it in ((WHY[0], line(prints=0, near=2000), None, True), (WHY[0], line(prints=0, near=1000), None, False), (WHY[4], line(prints=1, near=4000), None, True), (WHY[4], line(prints=1, near=3900), None, False),
+                                    (WHY[1], line(), line(prints=0, near=9000), True), (WHY[1], line(), None, None), (WHY[7], line(prints=3), line(prints=1, near=5000), True), (WHY[7], line(prints=3), line(prints=4, near=60_000), False),
+                                    (WHY[3], line(), line(), False), (WHY[8], None, None, False)):
+        assert curable(why, now, before) is by_it, (why, now, before)
     show(anew, found)
     print("\ntest: green")
 
