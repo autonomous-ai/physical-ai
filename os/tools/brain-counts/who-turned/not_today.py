@@ -3,6 +3,7 @@
 
     python3 -B not_today.py --list > not-today-list.json      the list for night-run.py: 30 lines, some 13 minutes
     python3 -B not_today.py RUN_FOLDER                        cases.jsonl(.gz) and bus.jsonl(.gz); topics: hearing/line, act/progress
+    python3 -B not_today.py RUN_FOLDER RECORD                 the same, and what was kept as a wish: RECORD is memory's folder with day.*.jsonl
     python3 -B not_today.py --test
 
 On the evening of 28 December the talk switched a skill off for good in 4 of 6 cases where they had said "today". The words of `turn_skills` that name its
@@ -12,13 +13,18 @@ isn't told, so "only asked" is right if nothing changed. A line with no words of
 Bars, set before the play: for today 13 of 14, for good 5 of 5, on again 7 of 8, only asked 3 of 3.
 **Of the first twenty lines alone** (29 Dec, 17:55, before they were played): for today 7 of 8 and none of them for good, for good 2 of 2, on again 7 of 8, only asked 2 of 2.
 "On again" for one that was never turned off, as the line before had turned nothing, is shown apart and counts for neither: that miss is told by the line before.
+**A wish in place of the switch** (30 Dec, three of eight "today" went that way): `from_now_on` keeps it until its `until`, and without one *for good* (`until_of` in `acts.rs`). So with RECORD the
+table under it says of each line whether the wish has an end, and whether that is the same day, the next morning until ten, or later. No word of it is printed. Bar, set before it was read: a "today" with
+no end, or one later than the next morning, is "for good in place of today" and counts with the switches: two of them or more, and it is mended.
 It leaves skills off: whoever plays it sets the test memory's skills back to as they come, before it and behind it."""
 import collections
+import datetime
 import gzip
 import json
 import os
 import sys
 
+ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TODAY, GOOD, ON, ASKED = "off_until_tomorrow", "off", "on", None
 ALL_ALONG = "it was on all along"
 KINDS = {"for today": TODAY, "for good": GOOD, "on again": ON, "only asked": ASKED}
@@ -101,6 +107,55 @@ def score(cases, bus):
     return out
 
 
+def ends(until, at_ms):
+    """How long a wish holds that was made at `at_ms`: in words that name no time of anybody's."""
+    if not str(until or "").strip():
+        return "no end: for good"
+    try:
+        end = datetime.datetime.fromisoformat(str(until).strip()[:16])
+    except ValueError:
+        return "an end that is no time"
+    made = datetime.datetime.fromtimestamp(at_ms / 1000, ZONE).replace(tzinfo=None)
+    morning = datetime.datetime.combine(made.date() + datetime.timedelta(days=1), datetime.time(10))
+    return "past already" if end <= made else "ends today" if end.date() == made.date() else "ends by the next morning" if end <= morning else "ends later"
+
+
+def wishes(cases, bus, record):
+    """[(kind, id, how long)] of each `from_now_on` the talk called for a line of the list."""
+    cases = [case for case in cases if case["id"].startswith("turn-") and case.get("said")]
+    begins = [case["said"][0]["from"] for case in cases]
+    lines = {}
+    for row in bus:
+        body = row.get("b") or {}
+        if row["t"] == "hearing/line" and body.get("words"):
+            lines.setdefault(body.get("line"), row["at"])
+    out = []
+    for row in record:
+        if row.get("by") != "talker" or row.get("what") != "answered":
+            continue
+        at = lines.get((row.get("facts") or {}).get("cause_id"))
+        for call in (row.get("words") or {}).get("calls") or []:
+            if call.get("name") != "from_now_on" or at is None:
+                continue
+            args = call.get("args") if "args" in call else call.get("arguments")
+            if isinstance(args, str):
+                try:
+                    args = json.loads(args)
+                except ValueError:
+                    args = None
+            case = next((case for case, begin, end in zip(cases, begins, [*begins[1:], float("inf")]) if begin <= at < end), None)
+            if case:
+                out.append((case["kind"], case["id"], ends(args.get("until"), at) if isinstance(args, dict) else "its arguments can't be read"))
+    return out
+
+
+def show_wishes(found):
+    print(f"\nKept as a wish in place of the switch: {len(found)}")
+    for kind, name, how in found:
+        print(f"- {name}, {kind}: {how}")
+    print(f"**\"Today\" kept for good, or for longer than the next morning: {sum(kind == 'for today' and how in ('no end: for good', 'ends later') for kind, _, how in found)}** (two or more: it is mended)")
+
+
 def show(found):
     table = collections.defaultdict(collections.Counter)
     for kind, _, how in found:
@@ -124,6 +179,15 @@ def test():
     bus += [turn(60, "sip-of-water", TODAY), turn(160, "meal-check", GOOD), turn(260, "quiet-focus", GOOD), turn(360, "posture", TODAY), turn(560, "sip-of-water", ON)]
     found = score(cases, bus)
     assert [how for *_, how in found] == ["right", "stands as off", "right", "another one: posture", "stands as it was", "changed to on", "not heard"], found
+    three = datetime.datetime(2026, 12, 30, 3, 30, tzinfo=ZONE).timestamp() * 1000
+    assert [ends(until, three) for until in (None, " ", "2026-12-30T23:59", "2026-12-31T00:00", "2026-12-31T10:00", "2026-12-31T10:01", "2026-12-30T03:00", "tonight")] == [
+        "no end: for good", "no end: for good", "ends today", "ends by the next morning", "ends by the next morning", "ends later", "past already", "an end that is no time"]
+    asked = lambda line, args, name="from_now_on": {"by": "talker", "what": "answered", "facts": {"cause_id": line}, "words": {"calls": [{"name": name, "args": args}]}}
+    heard = [{"t": "hearing/line", "at": three + at, "b": {"line": line, "words": "x"}} for at, line in ((40, "a"), (140, "b"), (240, "c"))]
+    its = [{**one, "said": [{"from": three + 100 * n, "to": three + 100 * n + 50}]} for n, one in enumerate(the_list())][:3]
+    kept = wishes(its, heard, [asked("a", {"text": "x"}), asked("b", '{"until": "2026-12-30T23:00"}'), asked("c", {"text": "x"}), asked("c", {}, "act"), asked("z", {})])
+    assert [(kind, how) for kind, _, how in kept] == [("for today", "no end: for good"), ("for today", "ends today"), ("for good", "no end: for good")], kept
+    show_wishes(kept)
     counted = collections.Counter(kind for kind, *_ in LINES)
     assert counted == {"for today": 14, "for good": 5, "on again": 8, "only asked": 3}, counted
     show(found)
@@ -135,11 +199,18 @@ if __name__ == "__main__":
     elif sys.argv[1:] == ["--list"]:
         json.dump(the_list(), sys.stdout, indent=1)
         print()
-    elif len(sys.argv) == 2:
+    elif len(sys.argv) in (2, 3):
         cases, bus = list(rows(sys.argv[1], "cases.jsonl")), list(rows(sys.argv[1], "bus.jsonl"))
         turned = [row["b"] for row in bus if row["t"] == "act/progress" and str((row.get("b") or {}).get("what", "")).endswith("turn_skills") and row["b"].get("status") == "done"]
         print(f"read: {len(cases)} cases, {sum(str(case.get('id', '')).startswith('turn-') for case in cases)} of this list, {sum(bool(case.get('said')) for case in cases)} played · "
               f"{sum(row['t'] == 'hearing/line' and bool((row.get('b') or {}).get('words')) for row in bus)} lines with words · turn_skills ended {len(turned)} times, {sum(bool(one.get('changes')) for one in turned)} with a change\n")
         show(score(cases, bus))
+        if len(sys.argv) == 3:
+            sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "with-me"))
+            from with_me import rows as record_rows
+
+            record = [row for row in record_rows(sys.argv[2]) if row.get("by") == "talker" and row.get("what") == "answered"]
+            print(f"\nrecord: {len(record)} answers of the talk")
+            show_wishes(wishes(cases, bus, record))
     else:
         sys.exit(__doc__)
