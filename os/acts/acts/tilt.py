@@ -1,5 +1,3 @@
-# Learned from: https://commons.wikimedia.org/wiki/File:Barn_owl_and_little_owl_in_a_pet_shop.webm
-# Hungarian Snow, CC BY-SA 2.0, 11.48–13.73 s. The barn owl on the left.
 import math
 import random
 
@@ -7,33 +5,36 @@ from pai_act.flow import Flow, glow
 
 
 async def tilt(robot, size=1.0, speed=1.0):
-    """Tips its head to one side, coming down a little, and holds it: listening, or not quite sure."""
+    """Cocks its head to one side, holds it, leans a little nearer and cocks it more: listening, not quite sure."""
     side = random.choice((-1, 1))
-    # The base turns a little against the tilt, so the face stays with the person.
-    cocked = {"turn": 10 * side, "shoulder": 14, "elbow": -3, "nod": 8, "tilt": -24 * side}
+    roll = 12 / max(1, size) * side  # the head's roll goes no further on a big one
+    cocked = {"tilt": 0.62 * roll, "turn": 4 * side, "shoulder": 5, "elbow": 3, "nod": 7}
+    nearer = cocked | {"shoulder": 17, "elbow": 8, "nod": 9}
+    more = nearer | {"tilt": roll, "turn": 7 * side, "shoulder": 18, "nod": 7}
 
-    # A brow of light on the side that is up.
-    def brow(beat, pixel):
-        progress = min(1, beat / 2, (7 - beat) / 2)
-        arc = (1 - math.cos(math.pi * progress)) / 2
-        angle = math.tau * pixel / 32 - side * arc
-        light = 0.1 + 0.9 * max(0, math.cos(angle))
-        return light, 0.75 * light, 0.32 * light
+    # The light gathers on the side it cocks its head to, as an ear pricked up.
+    def ear(level, wide):
+        def paint(beat, pixel):
+            near = (1 + math.cos(math.tau * (pixel + 6 * side) / 32)) / 2
+            lit = level * (0.06 + 0.94 * near**wide)
+            return lit, 0.74 * lit, 0.36 * lit
+        return paint
 
-    # A little lift, then the owl's quick turn. Let the face settle and wait.
-    # Shorten the reach at fast tempos so the motors still have time to hold.
-    beat = max(0.21, min(0.32, 0.29 / math.sqrt(speed)))
     await Flow(
         body=[
-            (0.5, {"turn": -2 * side, "elbow": 3, "nod": 3}),
-            (2.3, cocked),
-            (5, cocked),
-            (7, {}),
+            (0.7, {"elbow": 4, "nod": 6}), (1.2, {"elbow": 4, "nod": 6}),
+            (2.1, cocked), (5, cocked),
+            (6.6, nearer), (8.2, nearer),
+            (8.9, more), (11.8, more),
+            (13.6, {}),
         ],
         light=[
             (0, glow("warm", 0.32)),
-            (0.3, brow, 0.7),
-            (5, glow("warm", 0.32), 2),
+            (0.1, glow("warm", 0.55), 0.6),
+            (1.2, ear(0.65, 1.5), 0.9),
+            (5, ear(0.85, 2.2), 1.6),
+            (8.2, ear(1, 3.5), 0.7),
+            (11.8, glow("warm", 0.32), 1.8),
         ],
-        beat=beat, size=min(size, beat / 0.24),
+        beat=random.uniform(0.48, 0.52) / min(speed, 1.35), size=min(size, 1.2), follow=0.3,
     ).play(robot)

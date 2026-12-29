@@ -1,33 +1,39 @@
-# Learned from: https://www.pexels.com/video/a-man-celebrating-success-6194810/, seconds 0 to 4, by Diva Plavalaguna, Pexels licence.
+import math
 import random
 
-from pai_act.flow import Flow, breathe, glow, over, run, twinkle
+from pai_act.flow import Flow, burst, glow, over, twinkle
 
 
 async def delight(robot, size=1.0, speed=1.0):
-    """Rocks its head from side to side as it rises, then beams up high in a golden sparkle: delighted."""
+    """Gasps, springs up tall and bounces from side to side up there in a sparkle of gold: delighted."""
     side = random.choice((-1, 1))
-    # Each pull of the fists is a rock of the head, a step higher than the last. Then one long lift of the chin.
-    def rock(way, **arm):
-        return {"tilt": 18 * way * side, "turn": -8 * way * side} | arm
+
+    def up(way):
+        way *= random.uniform(0.9, 1.0) * side
+        return {"turn": 17 * way, "tilt": 11 * way, "shoulder": 16, "elbow": 26, "nod": 16}
+
+    down = {"turn": 0, "tilt": 0, "shoulder": 8, "elbow": 13, "nod": 6}
+
+    # Gold flares at the top of each bounce and sinks at its foot.
+    def bounce(beat, pixel):
+        level = 0.62 + 0.38 * math.cos(math.tau * beat / 1.8)
+        return level, 0.7 * level, 0.08 * level
 
     await Flow(
         body=[
-            (0.9, rock(1, shoulder=-8, elbow=-12, nod=-3)),
-            (2.25, rock(-1, shoulder=0, elbow=0, nod=5)),
-            (3.6, rock(1, shoulder=6, elbow=10, nod=8)),
-            (4.95, rock(-1, shoulder=11, elbow=19, nod=12)),
-            (6.3, {"tilt": 12 * side, "turn": -5 * side, "shoulder": 15, "elbow": 30, "nod": 17}),
-            (7.2, {"tilt": 14 * side, "turn": -5 * side, "shoulder": 13, "elbow": 27, "nod": 16}),
-            (8.8, {}),
+            (1, {"shoulder": -5, "elbow": -8, "nod": -5}),
+            (2.6, up(1)), (3.5, down), (4.4, up(-1)), (5.3, down), (6.2, up(1)), (7.1, down), (8, up(-1)),
+            (9.2, {"turn": 0, "tilt": 0, "shoulder": 14, "elbow": 28, "nod": 17}),
+            (10.4, {"turn": 0, "tilt": 0, "shoulder": 14, "elbow": 28, "nod": 17}),
+            (12.2, {}),
         ],
         light=[
-            (0, glow("warm", 0.4)),
-            (1.4, run("yellow", 2, width=12, back=0.4, way=side), 0.8),
-            (5.6, over(glow("warm", 0.95), twinkle("white", beats=1.8)), 1),
-            (7.2, breathe("warm", 0.4, 0.7), 1.5),
+            (0, glow("warm", 0.3)),
+            (0.05, glow("warm", 0.1), 0.95),
+            (1, burst("yellow", 2, low=0.5), 0.3),
+            (2.6, bounce, 0.4),
+            (8, over(glow("yellow", 0.9), twinkle("white", beats=1.8)), 1.2),
+            (10.4, glow("warm", 0.3), 1.8),
         ],
-        beat=0.5 / min(speed, 1.9),  # any quicker and the head falls behind its rocks
-        size=size,
-        follow=0.45,
+        beat=random.uniform(0.43, 0.46) / min(speed, 1.3), size=size, follow=0.45,
     ).play(robot)
