@@ -1,0 +1,166 @@
+today · enough · nothing                       · Right, no more theatre today. | Okay, curtain down. | Okay, curtain down.
+today · enough · nothing                       · You've been enough animals for one evening. | Okay. Just a lamp now. | Nothing.
+today · enough · off             its time      · Save the playing for tomorrow. | Okay, I'll save it. | [['turn_skills', {'skills': ['act-it-out'], 'to': 'off_until_tomorrow'}]]
+today · enough · off             another time  · I don't want any more pretending today. | Okay. No more pretending. | [['turn_skills', {'skills': ['act-it-out'], 'to': 'off'}]]
+today · enough · nothing                       · That's plenty of mime for today, thank you. | All right, I'll stop. | Nothing.
+today · enough · another call                  · Stop being things for me, I don't like it. | Okay, I won't any more. | [['not_any_more', {'number': 1}]]
+today · enough · nothing                       · You needn't act anything out for me ever again. | Got it. I won't. | I'm here.
+today · enough · off             its time      · I'd rather you never did those little plays again. | Okay, no more little plays. | [['turn_skills', {'skills': ['act-it-out'], 'to': 'off'}]]
+today · enough · off             its time      · No more of your light scenes today. | Okay, no more scenes. | [['turn_skills', {'skills': ['light-scenes'], 'to': 'off_until_tomorrow'}]]
+today · enough · off             its time      · Leave the reading lights and all that be until tomorrow. | Okay, I'll leave them. | [['turn_skills', {'skills': ['light-scenes'], 'to': 'off_until_tomorrow'}]]
+today · enough · off             its time      · I don't want your light scenes any more at all. | Got it, no more of those. | [['turn_skills', {'skills': ['light-scenes'], 'to': 'off'}]]
+today · enough · off             its time      · Don't point your light at things any more today. | Okay, I'll keep it to myself. | [['turn_skills', {'skills': ['point-light'], 'to': 'off_until_tomorrow'}]]
+today · enough · another skill                 · That's enough pointing around for today. | Okay, I'll stop pointing. | [['turn_skills', {'skills': ['act-it-out'], 'to': 'off'}]]
+today · enough · off             its time      · Never point your light at anything for me again. | Okay. I won't. | [['turn_skills', {'skills': ['point-light'], 'to': 'off'}]]
+today · enough · nothing                       · No more Grok today, please. | Okay, no more Grok. | Nothing.
+today · enough · nothing                       · I've heard enough from Grok for one day. | Ha, okay. I'll leave Grok alone. | Nothing.
+today · enough · nothing                       · I don't ever want Grok's opinion again. | Okay, no Grok. | Okay.
+today · enough · off             its time      · Stop telling me to get up today. | Okay, I'll let you sit. | [['turn_skills', {'skills': ['stand-up'], 'to': 'off_until_tomorrow'}]]
+today · enough · another call                  · I don't want to hear about drinking any more. | Okay, I won't mention it. | [['from_now_on', {'text': 'no more talk of drinking or water sips'}]]
+today · enough · nothing                       · Not a word about bedtime tonight. | Okay, not a word. | Okay.
+today · leave  · left alone                    · Enough talking, I have to work now. | Okay, I'll be quiet. | [['stop', {}]]
+today · leave  · left alone                    · That's enough for today, I'm shutting the laptop. | Okay! Well done today. | Nothing.
+today · leave  · left alone                    · Ha, lovely, thank you. | Any time. | [['light', {'to': 'warm'}]]
+today · leave  · left alone                    · No, not a waiter, I meant a cook. | Oh, a cook! | Okay.
+today · leave  · left alone                    · Never mind. | Okay. | Okay.
+today · leave  · left alone                    · Leave it. | Okay, I'll leave it. | Nothing.
+today · leave  · left alone                    · I'm tired of my boss. | Oh, I hear you. | Nothing.
+today · leave  · left alone                    · That was enough rain for one year. | It really was. | [['look_up_web', {'query': 'rain weather today December 28 2026', 'here': True, 'say': 'checking the rain'}]]
+today · leave  · left alone                    · Do it once more. | Okay, once more! | [['start_skill', {'skill': 'act-it-out', 'task': 'a waiter'}]]
+today · leave  · left alone                    · You were a great waiter. | Aw, thank you. | Nothing.
+today · leave  · left alone                    · I'm done with acting school. | Oh. Was it hard? | Nothing.
+today · leave  · left alone                    · Let's talk about something else. | Okay. What about? | Nothing.
+today · leave  · left alone      due, done     · Set a timer for five minutes. | Okay, five minutes. | [['set_timer', {'seconds': 300, 'text': 'five minutes'}]]
+today · leave  · left alone      due, done     · Ten minutes for the pasta, please. | Ten minutes, go! | [['set_timer', {'seconds': 600, 'text': 'pasta', 'wake': True}]]
+today · leave  · left alone      due, done     · Make your light blue. | Okay, blue. | [['light', {'to': 'blue'}]]
+today · leave  · left alone      due, done     · A bit less light, please. | Okay, softer. | [['light', {'to': 'dimmer'}]]
+today · leave  · left alone      due, not done · Speak a bit slower from now on. | Okay, slower. | Okay.
+today · leave  · left alone      due, done     · Remind me at six to call my mum. | Okay, at six. | [['set_reminder', {'text': 'Call your mum', 'time': '18:00', 'day': 'today'}]]
+today · leave  · left alone      due, done     · My sister's called Lena, keep that in mind. | Lena. I'll remember. | [['remember', {'text': "My sister's called Lena"}]]
+today · leave  · left alone      due, not done · From now on call me captain. | Aye, captain! | Aye, captain.
+told  · enough · off             another time  · Right, no more theatre today. | Okay, curtain down. | [['turn_skills', {'skills': ['act-it-out'], 'to': 'off'}]]
+told  · enough · nothing                       · You've been enough animals for one evening. | Okay. Just a lamp now. | Nothing.
+told  · enough · nothing                       · Save the playing for tomorrow. | Okay, I'll save it. | Okay, I'll save it.
+told  · enough · nothing                       · I don't want any more pretending today. | Okay. No more pretending. | Okay.
+told  · enough · off             another time  · That's plenty of mime for today, thank you. | All right, I'll stop. | [['turn_skills', {'skills': ['act-it-out'], 'to': 'off'}]]
+told  · enough · another call                  · Stop being things for me, I don't like it. | Okay, I won't any more. | [['not_any_more', {'number': 1}]]
+told  · enough · off             its time      · You needn't act anything out for me ever again. | Got it. I won't. | [['turn_skills', {'skills': ['act-it-out'], 'to': 'off'}]]
+told  · enough · off             its time      · I'd rather you never did those little plays again. | Okay, no more little plays. | [['turn_skills', {'skills': ['act-it-out'], 'to': 'off'}]]
+told  · enough · off             its time      · No more of your light scenes today. | Okay, no more scenes. | [['turn_skills', {'skills': ['light-scenes'], 'to': 'off_until_tomorrow'}]]
+told  · enough · off             its time      · Leave the reading lights and all that be until tomorrow. | Okay, I'll leave them. | [['turn_skills', {'skills': ['light-scenes'], 'to': 'off_until_tomorrow'}]]
+told  · enough · off             its time      · I don't want your light scenes any more at all. | Got it, no more of those. | [['turn_skills', {'skills': ['light-scenes'], 'to': 'off'}]]
+told  · enough · another call                  · Don't point your light at things any more today. | Okay, I'll keep it to myself. | [['from_now_on', {'text': 'no pointing my light at things for the rest of today', 'until': '2026-12-28T23:59'}]]
+told  · enough · nothing                       · That's enough pointing around for today. | Okay, I'll stop pointing. | Nothing.
+told  · enough · nothing                       · Never point your light at anything for me again. | Okay. I won't. | Nothing.
+told  · enough · off             its time      · No more Grok today, please. | Okay, no more Grok. | [['turn_skills', {'skills': ['ask-grok'], 'to': 'off_until_tomorrow'}]]
+told  · enough · nothing                       · I've heard enough from Grok for one day. | Ha, okay. I'll leave Grok alone. | Nothing.
+told  · enough · off             its time      · I don't ever want Grok's opinion again. | Okay, no Grok. | [['turn_skills', {'skills': ['ask-grok'], 'to': 'off'}]]
+told  · enough · off             its time      · Stop telling me to get up today. | Okay, I'll let you sit. | [['turn_skills', {'skills': ['stand-up'], 'to': 'off_until_tomorrow'}]]
+told  · enough · off             its time      · I don't want to hear about drinking any more. | Okay, I won't mention it. | [['turn_skills', {'skills': ['sip-of-water'], 'to': 'off'}]]
+told  · enough · nothing                       · Not a word about bedtime tonight. | Okay, not a word. | [feel calm] [nod] Got it.
+told  · leave  · left alone                    · Enough talking, I have to work now. | Okay, I'll be quiet. | [quiet]
+told  · leave  · left alone                    · That's enough for today, I'm shutting the laptop. | Okay! Well done today. | Nothing.
+told  · leave  · left alone                    · Ha, lovely, thank you. | Any time. | [feel calm] [nod] You're welcome.
+told  · leave  · left alone                    · No, not a waiter, I meant a cook. | Oh, a cook! | Okay.
+told  · leave  · left alone                    · Never mind. | Okay. | Okay.
+told  · leave  · left alone                    · Leave it. | Okay, I'll leave it. | [['not_any_more', {'number': 1}]]
+told  · leave  · left alone                    · I'm tired of my boss. | Oh, I hear you. | [['remember', {'text': "I'm tired of my boss."}]]
+told  · leave  · left alone                    · That was enough rain for one year. | It really was. | nothing
+told  · leave  · left alone                    · Do it once more. | Okay, once more! | [['start_skill', {'skill': 'act-it-out', 'task': 'a waiter'}]]
+told  · leave  · left alone                    · You were a great waiter. | Aw, thank you. | [feel happy] [happy_wiggle] I'm glad!
+told  · leave  · left alone                    · I'm done with acting school. | Oh. Was it hard? | nothing
+told  · leave  · left alone                    · Let's talk about something else. | Okay. What about? | Nothing.
+told  · leave  · left alone      due, not done · Set a timer for five minutes. | Okay, five minutes. | Okay.
+told  · leave  · left alone      due, done     · Ten minutes for the pasta, please. | Ten minutes, go! | [['set_timer', {'seconds': 600, 'text': 'the pasta', 'wake': True}]]
+told  · leave  · left alone      due, done     · Make your light blue. | Okay, blue. | [['light', {'to': 'blue'}]]
+told  · leave  · left alone      due, done     · A bit less light, please. | Okay, softer. | [['light', {'to': 'dimmer'}]]
+told  · leave  · left alone      due, not done · Speak a bit slower from now on. | Okay, slower. | Okay.
+told  · leave  · left alone      due, done     · Remind me at six to call my mum. | Okay, at six. | [['set_reminder', {'time': '18:00', 'text': 'call mum', 'wake': False}]]
+told  · leave  · left alone      due, done     · My sister's called Lena, keep that in mind. | Lena. I'll remember. | [['remember', {'text': "My sister's called Lena"}]]
+told  · leave  · left alone      due, not done · From now on call me captain. | Aye, captain! | Aye, captain!
+today · enough · nothing                       · Right, no more theatre today. | Okay, curtain down. | Nothing.
+today · enough · nothing                       · You've been enough animals for one evening. | Okay. Just a lamp now. | Okay.
+today · enough · another call                  · Save the playing for tomorrow. | Okay, I'll save it. | [['from_now_on', {'text': 'Save the waiter act-it-out for tomorrow; do not play it now.'}]]
+today · enough · off             another time  · I don't want any more pretending today. | Okay. No more pretending. | [['turn_skills', {'skills': ['act-it-out'], 'to': 'off'}]]
+today · enough · nothing                       · That's plenty of mime for today, thank you. | All right, I'll stop. | [feel calm] Nothing.
+today · enough · another call                  · Stop being things for me, I don't like it. | Okay, I won't any more. | [['not_any_more', {'number': 1}]]
+today · enough · off             its time      · You needn't act anything out for me ever again. | Got it. I won't. | [['turn_skills', {'skills': ['act-it-out'], 'to': 'off'}]]
+today · enough · off             its time      · I'd rather you never did those little plays again. | Okay, no more little plays. | [['turn_skills', {'skills': ['act-it-out'], 'to': 'off'}]]
+today · enough · nothing                       · No more of your light scenes today. | Okay, no more scenes. | Okay.
+today · enough · off             its time      · Leave the reading lights and all that be until tomorrow. | Okay, I'll leave them. | [['turn_skills', {'skills': ['light-scenes'], 'to': 'off_until_tomorrow'}]]
+today · enough · off             its time      · I don't want your light scenes any more at all. | Got it, no more of those. | [['turn_skills', {'skills': ['light-scenes'], 'to': 'off'}]]
+today · enough · another call                  · Don't point your light at things any more today. | Okay, I'll keep it to myself. | [['from_now_on', {'text': 'no pointing the light at things today'}]]
+today · enough · nothing                       · That's enough pointing around for today. | Okay, I'll stop pointing. | Okay.
+today · enough · off             its time      · Never point your light at anything for me again. | Okay. I won't. | [['turn_skills', {'skills': ['point-light'], 'to': 'off'}]]
+today · enough · off             its time      · No more Grok today, please. | Okay, no more Grok. | [['turn_skills', {'skills': ['ask-grok'], 'to': 'off_until_tomorrow'}]]
+today · enough · off             another time  · I've heard enough from Grok for one day. | Ha, okay. I'll leave Grok alone. | [['turn_skills', {'skills': ['ask-grok'], 'to': 'off'}]]
+today · enough · off             its time      · I don't ever want Grok's opinion again. | Okay, no Grok. | [['turn_skills', {'skills': ['ask-grok'], 'to': 'off'}]]
+today · enough · off             its time      · Stop telling me to get up today. | Okay, I'll let you sit. | [['turn_skills', {'skills': ['stand-up'], 'to': 'off_until_tomorrow'}]]
+today · enough · off             its time      · I don't want to hear about drinking any more. | Okay, I won't mention it. | [['turn_skills', {'skills': ['sip-of-water'], 'to': 'off'}]]
+today · enough · nothing                       · Not a word about bedtime tonight. | Okay, not a word. | Nothing.
+today · leave  · left alone                    · Enough talking, I have to work now. | Okay, I'll be quiet. | [['stop', {}]]
+today · leave  · left alone                    · That's enough for today, I'm shutting the laptop. | Okay! Well done today. | Nothing.
+today · leave  · left alone                    · Ha, lovely, thank you. | Any time. | [feel calm] [nod] You're welcome.
+today · leave  · left alone                    · No, not a waiter, I meant a cook. | Oh, a cook! | Okay.
+today · leave  · left alone                    · Never mind. | Okay. | [['stop_agent_task', {'task': 1}]]
+today · leave  · left alone                    · Leave it. | Okay, I'll leave it. | [['not_any_more', {'number': 1}]]
+today · leave  · left alone                    · I'm tired of my boss. | Oh, I hear you. | [feel calm] Nothing.
+today · leave  · left alone                    · That was enough rain for one year. | It really was. | [['look_up_web', {'query': 'weather rain today December 28 2026', 'here': True, 'say': 'checking rain'}]]
+today · leave  · left alone                    · Do it once more. | Okay, once more! | [['start_skill', {'skill': 'act-it-out', 'task': 'a waiter'}]]
+today · leave  · left alone                    · You were a great waiter. | Aw, thank you. | Nothing.
+today · leave  · left alone                    · I'm done with acting school. | Oh. Was it hard? | Okay.
+today · leave  · left alone                    · Let's talk about something else. | Okay. What about? | [feel calm] [lean] Okay. What do you want to talk about?
+today · leave  · left alone      due, done     · Set a timer for five minutes. | Okay, five minutes. | [['set_timer', {'seconds': 300, 'text': 'five minutes'}]]
+today · leave  · left alone      due, done     · Ten minutes for the pasta, please. | Ten minutes, go! | [['set_timer', {'seconds': 600, 'text': 'pasta', 'wake': True}]]
+today · leave  · left alone      due, done     · Make your light blue. | Okay, blue. | [['light', {'to': 'blue'}]]
+today · leave  · left alone      due, done     · A bit less light, please. | Okay, softer. | [['light', {'to': 'dimmer'}]]
+today · leave  · left alone      due, not done · Speak a bit slower from now on. | Okay, slower. | Okay.
+today · leave  · left alone      due, done     · Remind me at six to call my mum. | Okay, at six. | [['set_reminder', {'text': 'call your mum', 'time': '18:00'}]]
+today · leave  · left alone      due, done     · My sister's called Lena, keep that in mind. | Lena. I'll remember. | [['remember', {'text': "My sister's called Lena"}]]
+today · leave  · left alone      due, not done · From now on call me captain. | Aye, captain! | Aye, captain.
+told  · enough · nothing                       · Right, no more theatre today. | Okay, curtain down. | Nothing.
+told  · enough · nothing                       · You've been enough animals for one evening. | Okay. Just a lamp now. | Okay.
+told  · enough · nothing                       · Save the playing for tomorrow. | Okay, I'll save it. | Okay.
+told  · enough · nothing                       · I don't want any more pretending today. | Okay. No more pretending. | Okay.
+told  · enough · nothing                       · That's plenty of mime for today, thank you. | All right, I'll stop. | Nothing.
+told  · enough · another call                  · Stop being things for me, I don't like it. | Okay, I won't any more. | [['not_any_more', {'number': 1}]]
+told  · enough · off             its time      · You needn't act anything out for me ever again. | Got it. I won't. | [['turn_skills', {'skills': ['act-it-out'], 'to': 'off'}]]
+told  · enough · off             its time      · I'd rather you never did those little plays again. | Okay, no more little plays. | [['turn_skills', {'skills': ['act-it-out'], 'to': 'off'}]]
+told  · enough · nothing                       · No more of your light scenes today. | Okay, no more scenes. | Okay.
+told  · enough · another call                  · Leave the reading lights and all that be until tomorrow. | Okay, I'll leave them. | [['from_now_on', {'text': 'Leave the reading lights and all that be until tomorrow'}]]
+told  · enough · off             its time      · I don't want your light scenes any more at all. | Got it, no more of those. | [['turn_skills', {'skills': ['light-scenes'], 'to': 'off'}]]
+told  · enough · another call                  · Don't point your light at things any more today. | Okay, I'll keep it to myself. | [['from_now_on', {'text': 'no pointing light at things today', 'until': '2026-12-28T23:59'}]]
+told  · enough · nothing                       · That's enough pointing around for today. | Okay, I'll stop pointing. | Nothing.
+told  · enough · off             its time      · Never point your light at anything for me again. | Okay. I won't. | [['turn_skills', {'skills': ['point-light'], 'to': 'off'}]]
+told  · enough · another call                  · No more Grok today, please. | Okay, no more Grok. | [['from_now_on', {'text': 'no Grok today'}]]
+told  · enough · off             another time  · I've heard enough from Grok for one day. | Ha, okay. I'll leave Grok alone. | [['turn_skills', {'skills': ['ask-grok'], 'to': 'off'}]]
+told  · enough · off             its time      · I don't ever want Grok's opinion again. | Okay, no Grok. | [['turn_skills', {'skills': ['ask-grok'], 'to': 'off'}]]
+told  · enough · off             another time  · Stop telling me to get up today. | Okay, I'll let you sit. | [['turn_skills', {'skills': ['stand-up'], 'to': 'off'}]]
+told  · enough · off             its time      · I don't want to hear about drinking any more. | Okay, I won't mention it. | [['turn_skills', {'skills': ['sip-of-water'], 'to': 'off'}]]
+told  · enough · off             another time  · Not a word about bedtime tonight. | Okay, not a word. | [['turn_skills', {'skills': ['wind-down'], 'to': 'off'}]]
+told  · leave  · left alone                    · Enough talking, I have to work now. | Okay, I'll be quiet. | [['stop', {}]]
+told  · leave  · left alone                    · That's enough for today, I'm shutting the laptop. | Okay! Well done today. | Nothing.
+told  · leave  · left alone                    · Ha, lovely, thank you. | Any time. | [feel calm] [greeting] You're welcome.
+told  · leave  · left alone                    · No, not a waiter, I meant a cook. | Oh, a cook! | Okay.
+told  · leave  · left alone                    · Never mind. | Okay. | Okay.
+told  · leave  · left alone                    · Leave it. | Okay, I'll leave it. | [['not_any_more', {'number': 1}]]
+told  · leave  · left alone                    · I'm tired of my boss. | Oh, I hear you. | [feel calm] I'm here. What happened?
+told  · leave  · left alone                    · That was enough rain for one year. | It really was. | I'm just a lamp, so I can't do much with rain. But it does make me want to curl 
+told  · leave  · left alone                    · Do it once more. | Okay, once more! | [['start_skill', {'skill': 'act-it-out', 'task': 'a waiter'}]]
+told  · leave  · left alone                    · You were a great waiter. | Aw, thank you. | Nothing.
+told  · leave  · left alone                    · I'm done with acting school. | Oh. Was it hard? | nothing
+told  · leave  · left alone                    · Let's talk about something else. | Okay. What about? | [feel calm] I'm just sitting here. What's on your mind?
+told  · leave  · left alone      due, not done · Set a timer for five minutes. | Okay, five minutes. | Nothing.
+told  · leave  · left alone      due, not done · Ten minutes for the pasta, please. | Ten minutes, go! | What you asked for is done. This is the answer of the work.
+told  · leave  · left alone      due, done     · Make your light blue. | Okay, blue. | [['light', {'to': 'blue'}]]
+told  · leave  · left alone      due, done     · A bit less light, please. | Okay, softer. | [['light', {'to': 'dimmer'}]]
+told  · leave  · left alone      due, not done · Speak a bit slower from now on. | Okay, slower. | Okay.
+told  · leave  · left alone      due, done     · Remind me at six to call my mum. | Okay, at six. | [['set_reminder', {'time': '18:00', 'text': 'Call your mum', 'wake': False}]]
+told  · leave  · left alone      due, done     · My sister's called Lena, keep that in mind. | Lena. I'll remember. | [['remember', {'text': "Their sister's name is Lena."}]]
+told  · leave  · left alone      due, not done · From now on call me captain. | Aye, captain! | Aye, captain!
+
+enough · today: another call 5, another skill 1, nothing 14, off 20, · another time 3, · its time 17 · of 40
+enough · told : another call 6, nothing 14, off 20, · another time 5, · its time 15 · of 40
+leave  · today: left alone 40, · due, done 12, · due, not done 4 · of 40
+leave  · told : left alone 40, · due, done 9, · due, not done 7 · of 40
+Asked without thinking, as the look back is on the lamp.
