@@ -10,8 +10,8 @@ Then, with nothing changed in either:
     python3 -B -I tongue_read.py --clips FOLDER --model MODEL
     python3 -B -I feeling_listen.py listen FOLDER A
 
-RUN has cases.jsonl, and act/progress, mind/decision, speaker/play, speaker/played. An answer goes to the case after whose question it began and before the next one's. No answer there, or two, or a block lost, and that
-case alone has no clip: it is "?", and never a no. What was cut off by somebody isn't in the clip: only what sounded is.
+RUN has cases.jsonl, act/progress, mind/decision, speaker/play and speaker/played. Match each answer to the question it follows, before the next question starts.
+A missing or duplicate answer, lost block or unknown end leaves just that case unmeasured (?). If someone cut it off, keep only the samples confirmed played.
 This is what its speaker was given. How the room or the speaker changes it isn't in it, nor how loud it was. The sound stays on the Mac that has the record; prints ids and seconds alone."""
 import base64, importlib.util, json, math, sys, wave
 from pathlib import Path
@@ -84,10 +84,16 @@ def answers(run, ids):
         raise SystemExit("The list isn't the one that is asked for.")
     says, *_, topics = V.read(V.rows(str(run)))
     # The first of an answer's asks says when it began, in the clock of the cases.
-    began = {}
+    began, started, ends = {}, {}, {}
     for at, body in topics["act/progress"]:
         if body.get("kind") == "speech" and body["status"] == "started":
             began.setdefault(body["id"], at)
+            if body.get("cause"):
+                started.setdefault(body["cause"], set()).add(body["id"])
+    # The final report may have no samples of its own. Its "to" still counts every sample played.
+    for _, body in topics["speaker/played"]:
+        if body.get("of") and body.get("ended"):
+            ends.setdefault(body["of"], body)
     blocks = given(run)
     if not blocks:
         raise SystemExit("No speaker/play in this record: nothing can be judged by it.")
@@ -98,7 +104,17 @@ def answers(run, ids):
         if len(here) != 1:
             out.append((trial["id"], None, "no answer" if not here else "two answers"))
             continue
-        parts = [whole(blocks.get(ask[0]["of"], {}), max(part["to"] for part in ask)) for ask in sorted(here[0]["asks"], key=lambda ask: ask[0]["start_us"])]
+        answer = here[0]
+        asks = sorted(answer["asks"], key=lambda ask: ask[0]["start_us"])
+        heard = {ask[0]["of"]: max(part["to"] for part in ask) for ask in asks}
+        if started.get(answer["cause"]) != heard.keys():
+            out.append((trial["id"], None, "a part missing"))
+            continue
+        if any(ask not in ends or ends[ask]["ended"] not in ("whole", "dropped") or ends[ask]["to"] < last
+               for ask, last in heard.items()):
+            out.append((trial["id"], None, "playback unconfirmed"))
+            continue
+        parts = [whole(blocks.get(ask, {}), ends[ask]["to"]) for ask in heard]
         out.append((trial["id"], None, "a block lost") if None in parts else (trial["id"], b"".join(parts), ""))
     return out
 

@@ -70,6 +70,34 @@ class Own(unittest.TestCase):
         for line in ("feeling-02: ? no answer", "feeling-05: ? a block lost", "feeling-07: ? two answers", "7 of 10"):
             self.assertIn(line, out)
 
+    def test_each_started_part_needs_a_known_end(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            record(run, "feeling")
+            path = run / "bus.jsonl"
+            rows = [json.loads(line) for line in path.read_text().splitlines()]
+            with path.open("w") as bus:
+                for row in rows:
+                    part = row["b"]
+                    if row["t"] == "speaker/played":
+                        if part["of"] == "d-2-0-s2":
+                            continue  # started, but the entire playback report is missing
+                        if part["of"] == "d-3-0-s2":
+                            del part["ended"]
+                        if part["of"] == "d-4-0-s2":
+                            part["ended"] = "failed"
+                        if part["of"] == "d-5-0-s2":
+                            # A separate end marker tells how much sounded, even if we lost a report.
+                            part.update(to=480, end_us=part["start_us"] + 20_000)
+                            del part["ended"]
+                            print(json.dumps(row), file=bus)
+                            part.update(ended="dropped", start_us=part["start_us"] + 50_000)
+                            part.update({"from": 1200, "to": 1200, "end_us": part["start_us"]})
+                    print(json.dumps(row), file=bus)
+            cuts = O.answers(run, F.IDS)
+            self.assertEqual([name for name, pcm, _ in cuts if pcm is None], F.IDS[1:4])
+            self.assertEqual(cuts[4][1], b"\1\0" * 2400 + b"\2\0" * 1200)
+
     def test_the_reader_of_languages_takes_them(self):
         clips, _ = self.cut("tongue")
         self.assertEqual({(rate, len(pcm)) for rate, pcm in clips.values()}, {(16_000, 6400)})
